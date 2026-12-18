@@ -30,6 +30,8 @@ export function useHostChatQueueFollowUps(
   value: boolean | null
   /** A write's reply and reread were both lost; true until the computer next reports the value. */
   unverified: boolean
+  /** A write from this or an earlier editor is still in flight. */
+  writing: boolean
   write: (next: boolean) => Promise<HostChatQueueWriteOutcome>
 } {
   const accepts = hostCapabilities.includes(HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY)
@@ -43,7 +45,10 @@ export function useHostChatQueueFollowUps(
   // The latest pick shows until the host reports, even an unchanged value; a report always wins.
   const [pick, setPick] = useState<boolean | null>(null)
   const [unverified, setUnverified] = useState(false)
+  const [writing, setWriting] = useState(false)
   const latestWrite = useRef(0)
+  const currentPreference = useRef(preference)
+  currentPreference.current = preference
 
   useEffect(() => {
     if (!client || !preference) {
@@ -58,6 +63,7 @@ export function useHostChatQueueFollowUps(
     // An earlier editor's write may still be unverified; the retained value can't settle it, a fresh read can.
     const held = preference.isUnverified()
     setUnverified(held)
+    setWriting(preference.isWriting())
     if (held) {
       invalidateHostSettingsCache(client)
       const answer = preference.beginAnswer()
@@ -74,7 +80,10 @@ export function useHostChatQueueFollowUps(
         })
     }
     const stopReports = preference.onReport(settleOnReport)
-    const stopUnverified = preference.onUnverified(() => setUnverified(preference.isUnverified()))
+    const stopUnverified = preference.onUnverified(() => {
+      setUnverified(preference.isUnverified())
+      setWriting(preference.isWriting())
+    })
     return () => {
       stopReports()
       stopUnverified()
@@ -86,78 +95,87 @@ export function useHostChatQueueFollowUps(
       if (!client || !preference) {
         return 'failed'
       }
-      const id = ++latestWrite.current
-      // Open chats read the shared value, so the host's answer goes there, not only to this row.
-      // An answer the shared value declined (another connection) keeps the pick until a report.
-      const settle = (answer: (value: boolean) => boolean, value: boolean | null): boolean => {
-        if (id !== latestWrite.current) {
-          return true
+      // On the shared value, so a successor editor opened before this settles waits for it.
+      const endWrite = preference.beginWrite()
+      try {
+        const id = ++latestWrite.current
+        // Open chats read the shared value, so the host's answer goes there, not only to this row.
+        // An answer the shared value declined (another connection) keeps the pick until a report.
+        const settle = (answer: (value: boolean) => boolean, value: boolean | null): boolean => {
+          if (id !== latestWrite.current) {
+            return true
+          }
+          const shown = value !== null && answer(value)
+          if (value === null || shown) {
+            setPick(null)
+          }
+          return shown
         }
-        const shown = value !== null && answer(value)
-        if (value === null || shown) {
+        const writeAnswer = preference.beginAnswer()
+        // A report sent any time after the write began shows the current value, so it settles the write.
+        const reportedAfterWrite = preference.reportedSince()
+        const markUnverified = (): void => {
+          preference.holdUnverified(reportedAfterWrite)
+          // A write from a previously selected computer must not lock this one's editor.
+          if (currentPreference.current === preference) {
+            setUnverified(true)
+          }
+        }
+        setPick(next)
+        try {
+          const reply = await nativeChatQueueFollowUpsWrite.request(client, {
+            nativeChatQueueFollowUps: next
+          })
+          const verdict = nativeChatQueueFollowUpsWrite.interpret(reply)
+          if (!verdict.accepted || verdict.value === null) {
+            throw new Error('refused')
+          }
+          // A cached pre-write read must not answer a reread while the change stream is down.
+          invalidateHostSettingsCache(client)
+          if (settle(writeAnswer, verdict.value)) {
+            return 'saved'
+          }
+          // A declined answer (another connection) is unconfirmed until the computer reports again.
           setPick(null)
+          markUnverified()
+          return 'unreadable'
+        } catch (error) {
+          if (!isRpcDeliveryUnknown(error)) {
+            settle(writeAnswer, null)
+            return 'failed'
+          }
         }
-        return shown
-      }
-      const writeAnswer = preference.beginAnswer()
-      // A report sent any time after the write began shows the current value, so it settles the write.
-      const reportedAfterWrite = preference.reportedSince()
-      const markUnverified = (): void => {
-        preference.holdUnverified(reportedAfterWrite)
-        setUnverified(true)
-      }
-      setPick(next)
-      try {
-        const reply = await nativeChatQueueFollowUpsWrite.request(client, {
-          nativeChatQueueFollowUps: next
-        })
-        const verdict = nativeChatQueueFollowUpsWrite.interpret(reply)
-        if (!verdict.accepted || verdict.value === null) {
-          throw new Error('refused')
+        // The host may have applied it, so show what it reports instead of asking for a retry.
+        try {
+          invalidateHostSettingsCache(client)
+          const rereadAnswer = preference.beginAnswer()
+          const reread = nativeChatQueueFollowUpsRead.interpret(
+            await nativeChatQueueFollowUpsRead.request(hostReadClient(client))
+          )
+          // A reread the shared value declined shows nothing, so verification stays pending.
+          if (reread.accepted && reread.value !== null && settle(rereadAnswer, reread.value)) {
+            return 'unconfirmed'
+          }
+        } catch {
+          // Unreadable: the row falls back to the computer's last report below.
         }
-        // A cached pre-write read must not answer a reread while the change stream is down.
-        invalidateHostSettingsCache(client)
-        if (settle(writeAnswer, verdict.value)) {
-          return 'saved'
-        }
-        // A declined answer (another connection) is unconfirmed until the computer reports again.
-        setPick(null)
-        markUnverified()
-        return 'unreadable'
-      } catch (error) {
-        if (!isRpcDeliveryUnknown(error)) {
-          settle(writeAnswer, null)
-          return 'failed'
-        }
-      }
-      // The host may have applied it, so show what it reports instead of asking for a retry.
-      try {
-        invalidateHostSettingsCache(client)
-        const rereadAnswer = preference.beginAnswer()
-        const reread = nativeChatQueueFollowUpsRead.interpret(
-          await nativeChatQueueFollowUpsRead.request(hostReadClient(client))
-        )
-        // A reread the shared value declined shows nothing, so verification stays pending.
-        if (reread.accepted && reread.value !== null && settle(rereadAnswer, reread.value)) {
+        settle(writeAnswer, null)
+        if (reportedAfterWrite()) {
           return 'unconfirmed'
         }
-      } catch {
-        // Unreadable: the row falls back to the computer's last report below.
+        if (id === latestWrite.current) {
+          markUnverified()
+        }
+        return 'unreadable'
+      } finally {
+        endWrite()
       }
-      settle(writeAnswer, null)
-      if (reportedAfterWrite()) {
-        return 'unconfirmed'
-      }
-      if (id === latestWrite.current) {
-        markUnverified()
-      }
-      return 'unreadable'
     },
     [client, preference]
   )
 
   if (reported === null) {
-    return { value: null, unverified, write }
+    return { value: null, unverified, writing, write }
   }
-  return { value: pick ?? reported, unverified, write }
+  return { value: pick ?? reported, unverified, writing, write }
 }

@@ -156,7 +156,7 @@ export default function HostChatSettingsScreen({
   const saving = pendingWrites > 0
   // A guess left on screen locks its own controls until the computer reports that value again.
   const locked = saving || unverified
-  const queueLocked = saving || queueFollowUps.unverified
+  const queueLocked = saving || queueFollowUps.unverified || queueFollowUps.writing
   useEffect(() => {
     // Once both values are reread, only the unconfirmed write is still worth flagging.
     if (!unverified && !queueFollowUps.unverified) {

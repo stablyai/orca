@@ -86,6 +86,7 @@ class MobileNativeChatHostPreference {
   private lastReportConnection = { version: 0, generation: 0 }
   // A write no report has confirmed yet; kept here so a reopened editor stays locked.
   private unverifiedWrite: (() => boolean) | null = null
+  private pendingWrites = 0
 
   constructor(
     private readonly client: RpcClient,
@@ -133,12 +134,32 @@ class MobileNativeChatHostPreference {
   /** Holds a write as unverified until a report sent after it lands; pass `reportedSince()` from its start. */
   holdUnverified = (reportedAfterWrite: () => boolean): void => {
     this.unverifiedWrite = reportedAfterWrite
+    this.notifyUnverified()
+  }
+
+  private notifyUnverified(): void {
     for (const listener of this.unverifiedListeners) {
       listener()
     }
   }
 
-  /** Hears a write become unverified, so an editor opened while it was pending locks too. */
+  /** Counts a write in flight, so an editor reopened meanwhile waits for it; call the result once. */
+  beginWrite = (): (() => void) => {
+    this.pendingWrites += 1
+    this.notifyUnverified()
+    let ended = false
+    return () => {
+      if (!ended) {
+        ended = true
+        this.pendingWrites -= 1
+        this.notifyUnverified()
+      }
+    }
+  }
+
+  isWriting = (): boolean => this.pendingWrites > 0
+
+  /** Hears a write start, end or become unverified, so an editor opened while it was pending locks too. */
   onUnverified = (listener: () => void): (() => void) => {
     this.unverifiedListeners.add(listener)
     return () => this.unverifiedListeners.delete(listener)
