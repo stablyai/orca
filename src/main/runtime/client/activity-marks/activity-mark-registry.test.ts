@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { chatPaneKey } from '../../../../shared/agent-session/view/chat-pane-address'
+import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import { ActivityMarkRegistry } from './activity-mark-registry'
 
@@ -66,6 +68,36 @@ describe('ActivityMarkRegistry', () => {
     expect(registry.readSince(before.epoch, before.revision)).toMatchObject({
       marks: { acknowledgedAgentsByPaneKey: { 'tab:old': null, 'tab:new': 10, other: 20 } }
     })
+  })
+
+  it('keeps a saved chat and a live tabless worker when the window has only reported the latter', () => {
+    const saved = chatPaneKey('saved')
+    const worker = chatPaneKey('worker')
+    const store = fakeStore()
+    const session = getDefaultWorkspaceSession()
+    session.unifiedTabs = {
+      home: [
+        {
+          id: 'tab',
+          entityId: 'saved',
+          worktreeId: 'home',
+          groupId: 'group',
+          contentType: 'agent-session',
+          label: 'Chat',
+          customLabel: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 0
+        }
+      ]
+    }
+    const registry = new ActivityMarkRegistry({ ...store, getWorkspaceSession: () => session })
+    const reads = Object.fromEntries(Array.from({ length: 498 }, (_, i) => [`closed-${i}`, i + 3]))
+    registry.apply({ acknowledgedAgentsByPaneKey: { [saved]: 1, [worker]: 2, ...reads } })
+    registry.apply({ acknowledgedAgentsByPaneKey: { added: 501 } }, [worker])
+    const kept = registry.marks().acknowledgedAgentsByPaneKey
+    expect(Object.keys(kept)).toHaveLength(450)
+    expect(kept).toMatchObject({ [saved]: 1, [worker]: 2, added: 501 })
   })
 
   it('evicts past the cap down to the low mark, oldest first, never an open pane or the key just written', () => {

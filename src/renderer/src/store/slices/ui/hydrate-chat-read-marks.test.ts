@@ -11,6 +11,7 @@ it('caps desktop acknowledgements at hydration when a saved alias has no matchin
       acknowledgements[`terminal-${index}:pane`] = index
     }
     const store = createUIStore()
+    store.setState({ workspaceSessionReady: true })
     store
       .getState()
       .hydratePersistedUI(
@@ -27,7 +28,7 @@ it('caps desktop acknowledgements at hydration when a saved alias has no matchin
   }
 })
 
-it('retains a live chat read and cleared-at mark across hydration even after 500 newer marks', () => {
+it('defers read eviction during startup and protects a restored chat on the next hydration', () => {
   vi.stubGlobal('window', undefined)
   try {
     const liveChat = chatPaneKey('live-chat')
@@ -36,7 +37,19 @@ it('retains a live chat read and cleared-at mark across hydration even after 500
       cleared[`terminal-${index}:pane`] = index + 10
     }
     const store = createUIStore()
+    const ui = makePersistedUI({
+      activityClearedAtByPaneKey: cleared,
+      acknowledgedAgentsByPaneKey: { ...cleared }
+    })
+    store.setState({ workspaceSessionReady: false })
+    store.getState().hydratePersistedUI(ui, 'startup')
+    const cold = store.getState()
+    expect(Object.keys(cold.acknowledgedAgentsByPaneKey)).toHaveLength(501)
+    expect(cold.persistedUIWriteBaseline?.acknowledgedAgentsByPaneKey).toBe(
+      cold.acknowledgedAgentsByPaneKey
+    )
     store.setState({
+      workspaceSessionReady: true,
       unifiedTabsByWorktree: {
         'wt-1': [
           {
@@ -55,13 +68,10 @@ it('retains a live chat read and cleared-at mark across hydration even after 500
         ]
       }
     })
-    store.getState().hydratePersistedUI(
-      makePersistedUI({
-        activityClearedAtByPaneKey: cleared,
-        acknowledgedAgentsByPaneKey: { ...cleared }
-      }),
-      'startup'
-    )
+    store.getState().hydratePersistedUI(ui, 'sync')
+    expect(
+      Object.keys(store.getState().persistedUIWriteBaseline?.acknowledgedAgentsByPaneKey ?? {})
+    ).toHaveLength(500)
 
     for (const field of ['activityClearedAtByPaneKey', 'acknowledgedAgentsByPaneKey'] as const) {
       const hydrated = store.getState()[field]

@@ -102,6 +102,9 @@ export function createAgentStatusLiveActions(
       if (!built.entry) {
         return state
       }
+      if (built.entry.state === 'done' && built.entry.orchestration) {
+        runtime.noteWorkerSettlement(built.existing, built.entry)
+      }
       const reduction = reduceAgentStatusLiveUpdate(state, built, updatedAt, projectConversation)
       changedPaneKeys.add(built.entry.paneKey)
       for (const evicted of reduction.evictedEntries) {
