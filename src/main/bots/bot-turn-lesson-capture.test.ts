@@ -134,10 +134,14 @@ function harness(
     start: () => launch(false),
     resume: () => launch(true),
     compacted: () => context.compacted?.('s1'),
-    plan: async (message = OWNER_MESSAGE, taken = true, held?: string | null) => {
+    plan: async (
+      message = OWNER_MESSAGE,
+      taken: boolean | { instructionsRecorded: boolean } = true,
+      held?: string | null
+    ) => {
       const plan = await context.plan('s1', message, held)
       if (taken && plan) {
-        plan.given(TAKEN)
+        plan.given(typeof taken === 'boolean' ? TAKEN : taken)
       }
       return plan
     },
@@ -156,7 +160,10 @@ function harness(
       return plan
     },
     endTurn: async (
-      bodies: readonly (AgentJournalItemBody | { itemId: string; body: AgentJournalItemBody })[],
+      bodies: readonly (
+        | AgentJournalItemBody
+        | { itemId: string; body: AgentJournalItemBody; sequence?: number }
+      )[],
       options?: { gate?: Promise<void> }
     ) => {
       turnCounter += 1
@@ -168,26 +175,40 @@ function harness(
         requestedAt: turnCounter * 100,
         completedAt: turnCounter * 100 + 10
       }
+      const added: AgentJournalRenderItem[] = []
       for (const entry of [...bodies, turnBody]) {
-        seq += 1
-        const item = 'itemId' in entry ? entry : { itemId: `i-${seq}`, body: entry }
-        items.push({
-          itemId: item.itemId,
+        const hasMeta = 'itemId' in entry
+        const itemSeq = hasMeta && entry.sequence !== undefined ? entry.sequence : ++seq
+        if (itemSeq > seq) {
+          seq = itemSeq
+        }
+        const row: AgentJournalRenderItem = {
+          itemId: hasMeta ? entry.itemId : `i-${itemSeq}`,
           revision: 1,
-          sequence: seq,
+          sequence: itemSeq,
           observedAt: turnCounter * 100,
-          body: item.body,
+          body: hasMeta ? entry.body : entry,
           turnScope: { kind: 'thread' }
-        })
+        }
+        items.push(row)
+        added.push(row)
       }
       const snapshot = [...items]
+      const turnSnapshot = [...added]
       const head = seq
       context.turnEnded?.('s1', turnId, async (since) => {
         if (options?.gate) {
           await options.gate
         }
+        const selected =
+          since === null
+            ? snapshot
+            : [
+                ...turnSnapshot.filter((item) => item.sequence <= since),
+                ...snapshot.filter((item) => item.sequence > since)
+              ]
         return {
-          items: since === null ? snapshot : snapshot.filter((item) => item.sequence > since),
+          items: selected,
           head,
           openerIds: new Map<string, string>()
         }
@@ -281,8 +302,89 @@ it('skips the nudge when the turn recorded a lesson in MEMORY.md, memory/, or bo
   ])
   expect((await withQuotedPatch.plan())?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
 
-  // A companion diff from a failed skill edit does not suppress, whereas a completed one does.
+  // Deleting or moving a skill out of skills/ does not leave a durable lesson.
+  const withDeletedSkill = harness()
+  await withDeletedSkill.start()
+  await withDeletedSkill.plan()
+  await withDeletedSkill.endTurn([
+    OWNER_MESSAGE,
+    failedTool(),
+    {
+      kind: 'tool-call',
+      name: 'apply_patch',
+      input: '*** Begin Patch\n*** Delete File: skills/deploy/SKILL.md\n*** End Patch',
+      state: 'completed'
+    }
+  ])
+  expect((await withDeletedSkill.plan())?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
+
+  const withMovedOutSkill = harness()
+  await withMovedOutSkill.start()
+  await withMovedOutSkill.plan()
+  await withMovedOutSkill.endTurn([
+    OWNER_MESSAGE,
+    failedTool(),
+    {
+      kind: 'tool-call',
+      name: 'apply_patch',
+      input:
+        '*** Begin Patch\n*** Update File: skills/deploy/SKILL.md\n*** Move to: notes/old-deploy.md\n@@\n-old\n+new\n*** End Patch',
+      state: 'completed'
+    }
+  ])
+  expect((await withMovedOutSkill.plan())?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
+
+  // A companion diff with a missing or failed owner does not suppress; a completed owner
+  // (even when opened before `since`) does suppress.
   const skillPath = join(FOLDER, 'skills/deploy/SKILL.md')
+  const withMissingOwnerCompanionDiff = harness()
+  await withMissingOwnerCompanionDiff.start()
+  await withMissingOwnerCompanionDiff.plan()
+  await withMissingOwnerCompanionDiff.endTurn([
+    OWNER_MESSAGE,
+    failedTool(),
+    {
+      itemId: companionDiffItemId('call-missing', skillPath),
+      body: {
+        kind: 'diff',
+        path: skillPath,
+        patch: payload('+# Deploy\n')
+      }
+    }
+  ])
+  expect((await withMissingOwnerCompanionDiff.plan())?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
+
+  const withPreCursorCompletedOwner = harness()
+  await withPreCursorCompletedOwner.start()
+  await withPreCursorCompletedOwner.plan()
+  // Advance scannedThrough cursor first.
+  await withPreCursorCompletedOwner.endTurn([OWNER_MESSAGE])
+  // Simulate an owner call opened before the cursor (`sequence: 1`) whose companion diff landed after.
+  await withPreCursorCompletedOwner.endTurn([
+    OWNER_MESSAGE,
+    failedTool(),
+    {
+      itemId: 'tool-pre-cursor',
+      sequence: 1,
+      body: {
+        kind: 'tool-call',
+        callId: 'call-pre',
+        name: 'acp_edit',
+        input: {},
+        state: 'completed'
+      }
+    },
+    {
+      itemId: companionDiffItemId('call-pre', skillPath),
+      body: {
+        kind: 'diff',
+        path: skillPath,
+        patch: payload('+# Deploy\n')
+      }
+    }
+  ])
+  expect(await withPreCursorCompletedOwner.plan()).toBeNull()
+
   const withFailedCompanionDiff = harness()
   await withFailedCompanionDiff.start()
   await withFailedCompanionDiff.plan()
@@ -401,6 +503,12 @@ it('clears pending state on compaction, rewind, or /clear, and ignores stale in-
   const rewound = harness()
   await rewound.start()
   await rewound.plan()
+  await rewound.endTurn([OWNER_MESSAGE, failedTool()])
+  // First rewind clears pending; simulate receipt write failure so orcaRules.recorded stays null.
+  expect(
+    (await rewound.plan(OWNER_MESSAGE, { instructionsRecorded: false }, null))?.text ?? ''
+  ).not.toContain(BOT_FAILED_TURN_LESSON_NOTE)
+  // Another failure followed by a second in-place rewind must still clear pending.
   await rewound.endTurn([OWNER_MESSAGE, failedTool()])
   expect((await rewound.plan(OWNER_MESSAGE, true, null))?.text ?? '').not.toContain(
     BOT_FAILED_TURN_LESSON_NOTE

@@ -137,7 +137,7 @@ export function endBotTurnMemory(
     return null
   }
   const compactionGen = compactionGeneration(sessionId)
-  const { memoryAtStart, topicsAtStart, receiptAtStart } = entry
+  const { folder, memoryAtStart, topicsAtStart, receiptAtStart } = entry
   const endEpoch = entry.turnEpoch + 1
   update(sessionId, {
     memoryAtStart: null,
@@ -200,11 +200,11 @@ export function endBotTurnMemory(
           alone,
           writeNote
         )
-        const sameConv = () =>
+        const same = () =>
           compactionGeneration(sessionId) === compactionGen &&
           given.get(sessionId)?.conversationEpoch === entry.conversationEpoch
         if (!tagged) {
-          update(sessionId, lessonCaptureUpdate(sameConv(), ended, entry.folder, false, ownTopics))
+          update(sessionId, lessonCaptureUpdate(same(), ended, folder, false, ownTopics, items))
           return undefined
         }
         // Before the record knew the file, nothing it holds is this turn's; an empty change
@@ -287,7 +287,7 @@ export function endBotTurnMemory(
             : null
         update(sessionId, {
           scannedThrough: scanned,
-          ...lessonCaptureUpdate(sameConv(), ended, entry.folder, knownWrite, ownTopics),
+          ...lessonCaptureUpdate(same(), ended, folder, knownWrite, ownTopics, items),
           ...(settledAt !== null ? { lastTurnCompletedAt: settledAt, turnActive: false } : {}),
           ...(ownSoul !== null ? { soul: ownSoul } : {}),
           ...(ownMemory

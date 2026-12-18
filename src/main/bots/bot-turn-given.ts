@@ -144,9 +144,14 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
 
 /** A rewind in place (Codex) drops the record's rules receipt (`held` null) without a relaunch. */
 export function rewoundBotTurnFiles(entry: BotTurnGiven, held: Held): Partial<BotTurnGiven> {
-  return held === null && entry.orcaRules.recorded !== null
+  if (held !== null) {
+    return {}
+  }
+  return entry.orcaRules.recorded !== null
     ? { ...clearedBotTurnFiles(entry), conversationEpoch: entry.conversationEpoch + 1 }
-    : {}
+    : entry.lessonCapturePending
+      ? { lessonCapturePending: false }
+      : {}
 }
 
 /** Snapshot recorded when a turn starts so turn-end bookkeeping can attribute own edits. */

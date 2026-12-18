@@ -53,16 +53,20 @@ export function hasFailedToolCall(rows: readonly AgentJournalRenderItem[]): bool
   )
 }
 
-/** True when the turn wrote a bot-owned skill file strictly under `<folder>/skills/<name>/SKILL.md`. */
+/** True when the turn wrote or kept a bot-owned skill file strictly under `<folder>/skills/<name>/SKILL.md`. */
 export function touchedBotOwnSkill(
   rows: readonly AgentJournalRenderItem[],
-  folder: string
+  folder: string,
+  allRows: readonly AgentJournalRenderItem[] = rows
 ): boolean {
   const hits = (path: string | null): boolean => isBotOwnSkillPath(folder, path)
-  // ACP emits companion diff rows before a tool call finishes; require the owning call to complete.
-  const uncompletedCalls = new Set(
-    rows.flatMap(({ body }) =>
-      body.kind === 'tool-call' && body.callId !== undefined && body.state !== 'completed'
+  const landedSkillWrite = (file: { path: string; changeKind: string }): boolean =>
+    file.changeKind !== 'deleted' && hits(file.path)
+  // ACP emits companion diff rows before a tool call finishes; require positive completion evidence
+  // for the owning call (checked across `allRows` so a completed call opened before `since` counts).
+  const completedCalls = new Set(
+    allRows.flatMap(({ body }) =>
+      body.kind === 'tool-call' && body.callId !== undefined && body.state === 'completed'
         ? [body.callId]
         : []
     )
@@ -71,17 +75,20 @@ export function touchedBotOwnSkill(
     const { body } = item
     if (body.kind === 'diff') {
       const owner = companionDiffCallIdForItemId(item.itemId)
-      if (owner !== null && uncompletedCalls.has(owner)) {
+      if (owner !== null && !completedCalls.has(owner)) {
+        continue
+      }
+      const parsed = body.patch.truncated
+        ? null
+        : editFilesFromPatchText(body.patch.head, body.path, true, body.paths)
+      if (parsed && parsed.length > 0) {
+        if (parsed.some(landedSkillWrite)) {
+          return true
+        }
         continue
       }
       if (body.paths ? body.paths.some(hits) : hits(body.path)) {
         return true
-      }
-      if (!body.patch.truncated) {
-        const parsed = editFilesFromPatchText(body.patch.head, body.path, true, body.paths)
-        if (parsed?.some((file) => hits(file.path) || hits(file.oldPath))) {
-          return true
-        }
       }
       continue
     }
@@ -94,8 +101,11 @@ export function touchedBotOwnSkill(
       state: body.state,
       ...(body.output ? { result: { output: body.output.head } } : {})
     })
-    if (files?.some((file) => hits(file.path) || hits(file.oldPath))) {
-      return true
+    if (files && files.length > 0) {
+      if (files.some(landedSkillWrite)) {
+        return true
+      }
+      continue
     }
     if (
       DIRECT_PATH_TOOLS.has(body.name) &&
@@ -113,12 +123,13 @@ export function lessonCaptureUpdate(
   rows: readonly AgentJournalRenderItem[],
   folder: string,
   ownMemoryWrite: boolean,
-  ownTopicWrite: boolean
+  ownTopicWrite: boolean,
+  allRows: readonly AgentJournalRenderItem[] = rows
 ): { lessonCapturePending?: boolean } {
   if (!sameConversation) {
     return {}
   }
-  if (ownMemoryWrite || ownTopicWrite || touchedBotOwnSkill(rows, folder)) {
+  if (ownMemoryWrite || ownTopicWrite || touchedBotOwnSkill(rows, folder, allRows)) {
     return { lessonCapturePending: false }
   }
   return hasFailedToolCall(rows) ? { lessonCapturePending: true } : {}
