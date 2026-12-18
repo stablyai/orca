@@ -252,7 +252,7 @@ field() { node -e 'let v=JSON.parse(process.argv[1]);for(const k of process.argv
 ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -T \
   -o "ProxyCommand=$(field connection.target.proxyCommand)" \
   "$(field connection.target.username)@$(field connection.target.host)" \
-  "cd $(field connection.projectRoot) && git log --oneline -1 && node --version && npm --version"
+  "cd $(printf %q "$(field connection.projectRoot)") && git log --oneline -1 && node --version && npm --version"
 printf '{"schemaVersion":1,"mode":"destroy","recipeId":"openshell","instanceId":"%s","recipeResult":%s}\n' \
   "$ORCA_VM_INSTANCE_ID" "$result" | ./scripts/orca-vm/openshell-destroy.sh
 ```
