@@ -187,10 +187,10 @@ const rowNodes = () =>
   )
 const spokenLabels = () => rowNodes().map((node) => String(node.props.accessibilityLabel))
 
-it('hands the list 55 rows, 25 more per tap, and redraws no row on clock ticks', () => {
+it('hands the list 55 rows, 25 more per tap, and redraws no row on clock ticks', async () => {
   vi.useFakeTimers()
   vi.setSystemTime(LARGE_LIST_NOW)
-  act(() => {
+  await act(async () => {
     renderer = create(tab(homeData(LARGE_LIST_NOW)))
   })
   expect(rowNodes().length).toBe(55)

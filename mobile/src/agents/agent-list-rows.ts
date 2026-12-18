@@ -3,6 +3,11 @@ import {
   agentListStatusNeedsYou,
   type AgentListVerdict
 } from '../../../src/shared/agent-status/presentation/agent-list-status'
+import {
+  getExecutionHostLabel,
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import {
@@ -68,22 +73,31 @@ export type AgentListRow = Readonly<{
   workers: readonly AgentListRow[]
 }>
 
+export type AgentExecutionHost = Readonly<{
+  computerId: string
+  id: ExecutionHostId
+  /** Keep the name while the selected host has no sessions. */
+  label: string
+  installationId?: string
+  runtimeId?: string
+}>
+
 export type AgentListInput = Readonly<{
   /** Paired desktops in Home's order. */
-  hosts: readonly { id: string }[]
+  hosts: readonly { id: string; name?: string }[]
   hostStates: Readonly<Record<string, ConnectionState>>
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
   now: number
+  agentHostDetails?: (
+    computerId: string,
+    id: ExecutionHostId
+  ) => { installationId?: string; runtimeId?: string; label?: string } | undefined
   /** Writes sent but not yet read back, by row key. */
   pendingActivity?: Readonly<Record<string, AgentActivityChange>>
 }>
 
 /** A read or clear the phone asked its desktop for. */
 export type AgentActivityChange = Readonly<{ unread: boolean } | { cleared: true }>
-
-export function agentListRowKey(hostId: string, paneKey: string): string {
-  return `${hostId}:${paneKey}`
-}
 
 export type HostAgents = {
   hostId: string
@@ -101,39 +115,89 @@ export function liveHostAgents(
   return state === 'connected' && !info?.catalogUnavailable ? info?.agents : undefined
 }
 
-export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
+// A relayed host's pane keys are its own, while direct SSH panes belong to the desktop.
+export function agentListRowKey(hostId: string, paneKey: string, server?: string): string {
+  return server ? `${hostId}:${server}:${paneKey}` : `${hostId}:${paneKey}`
+}
+
+function listedAgentEntries(input: AgentListInput, hostId: string): HomeAgentEntry[] {
+  const info = input.worktreeInfo[hostId]
+  const liveAgents = liveHostAgents(info, input.hostStates[hostId])
+  // Only what the desktop lists, less what the phone just cleared; a cleared agent's workers stay, as roots.
+  return (liveAgents ?? info?.lastSeenAgents ?? info?.agents ?? []).filter((entry) => {
+    const change =
+      input.pendingActivity?.[agentListRowKey(hostId, entry.agent.paneKey, entry.executionHost?.id)]
+    return entry.agent.activity?.listed !== false && !(change && 'cleared' in change)
+  })
+}
+
+export function agentExecutionHostId(entry: HomeAgentEntry) {
+  return entry.executionHost?.id ?? entry.workspaceHostId ?? LOCAL_EXECUTION_HOST_ID
+}
+
+export function agentHostSources(
+  input: AgentListInput,
+  hostFilter: string | null,
+  saved: AgentExecutionHost | null
+) {
+  const available: AgentExecutionHost[] = []
+  const computers = new Map<string, HomeAgentEntry[]>()
+  for (const { id: computerId, name = computerId } of input.hosts) {
+    const included = hostFilter === null || hostFilter === computerId
+    // Resolve across computers first so narrowing Computer can't make a clone look unique.
+    if (!included && !saved?.installationId) {
+      continue
+    }
+    const entries = listedAgentEntries(input, computerId)
+    if (included) {
+      computers.set(computerId, entries)
+    }
+    const seen = new Set<ExecutionHostId>()
+    for (const entry of entries) {
+      const id = agentExecutionHostId(entry)
+      if (seen.has(id)) {
+        continue
+      }
+      seen.add(id)
+      const details = input.agentHostDetails?.(computerId, id)
+      const { installationId, runtimeId } = details ?? {}
+      const label =
+        entry.executionHost?.label ??
+        details?.label ??
+        (id === LOCAL_EXECUTION_HOST_ID ? name : getExecutionHostLabel(id))
+      available.push({ computerId, id, label, installationId, runtimeId })
+    }
+  }
+  return { available, computers }
+}
+
+export function hostAgents(
+  input: AgentListInput,
+  hostId: string,
+  entries = listedAgentEntries(input, hostId)
+): HostAgents {
   const info = input.worktreeInfo[hostId]
   const state = input.hostStates[hostId]
   const connected = state === 'connected'
-  const liveAgents = liveHostAgents(info, state)
-  const live = liveAgents !== undefined
-  // A WSL host's pane keys are its own, so they never meet the desktop's.
-  const rowKey = (server: string | undefined, paneKey: string) =>
-    agentListRowKey(hostId, server ? `${server}:${paneKey}` : paneKey)
-  const pending = (key: string) => input.pendingActivity?.[key]
-  // Only what the desktop lists, less what the phone just cleared; a cleared agent's workers stay, as roots.
-  const entries = (liveAgents ?? info?.lastSeenAgents ?? info?.agents ?? []).filter((entry) => {
-    const change = pending(rowKey(entry.executionHost?.id, entry.agent.paneKey))
-    return entry.agent.activity?.listed !== false && !(change && 'cleared' in change)
-  })
+  const live = liveHostAgents(info, state) !== undefined
   const entryByKey = new Map(
-    entries.map((entry) => [rowKey(entry.executionHost?.id, entry.agent.paneKey), entry])
+    entries.map((row) => [agentListRowKey(hostId, row.agent.paneKey, row.executionHost?.id), row])
   )
   const toRow = (
     node: AgentRowNode,
     depth: number,
     server: string | undefined
   ): AgentListRow | null => {
-    const key = rowKey(server, node.row.paneKey)
+    const key = agentListRowKey(hostId, node.row.paneKey, server)
     const entry = entryByKey.get(key)
     if (!entry) {
       return null
     }
     const { agent } = entry
     const verdict = listedAgentVerdict(agent)
-    // The desktop reads and clears only its own agents, so a WSL host's rows offer neither.
+    // The desktop reads and clears only its own agents, so a relayed host's rows offer neither.
     const liveVerdict = live && !server ? verdict : undefined
-    const change = pending(key)
+    const change = input.pendingActivity?.[key]
     const title = verdict?.title.trim() || agentListTitle(agent)
     return {
       key,

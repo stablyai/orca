@@ -96,7 +96,8 @@ export function useMobileHomeData() {
   useHomeStoredCountsRestore(queryClient, hostCatalog)
 
   // A hidden Home reads nothing; coming back reads what went stale meanwhile.
-  const worktreeInfo = useHomeWorktreeInfo(homeHosts, isLive, homeFocused, hostStates)
+  const sources = useHomeWorktreeInfo(homeHosts, isLive, homeFocused, hostStates)
+  const { worktreeInfo } = sources
   const statsQueries = useMemo(
     () => homeHosts.map((host) => homeQueryOptions(homeStatsQuery, host)),
     [homeHosts]
@@ -252,14 +253,8 @@ export function useMobileHomeData() {
   const agentActivity = useAgentActivityWrites(allClients, refetchHostAgents)
   const { pendingActivity } = agentActivity
   const agentList = useMemo<AgentListInput>(
-    () => ({
-      hosts: sortedHosts,
-      hostStates,
-      worktreeInfo,
-      now,
-      pendingActivity
-    }),
-    [sortedHosts, hostStates, worktreeInfo, now, pendingActivity]
+    () => ({ ...sources, hosts: sortedHosts, hostStates, now, pendingActivity }),
+    [sortedHosts, hostStates, sources, now, pendingActivity]
   )
   const agentsNeedingYou = useMemo(() => selectAgentsNeedingYou(agentList), [agentList])
   const needsYouByHost = useMemo(

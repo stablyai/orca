@@ -9819,7 +9819,13 @@
       "showMoreAgents_one": "Show {{count}} more agent",
       "showMoreAgents_other": "Show {{count}} more agents",
       "showMoreComputers_one": "Show {{count}} more computer",
-      "showMoreComputers_other": "Show {{count}} more computers"
+      "showMoreComputers_other": "Show {{count}} more computers",
+      "noAgents": "No agents to show",
+      "showAllHosts": "Show all hosts",
+      "otherComputer": "Choose All computers to include this host.",
+      "unavailableComputer": "The paired computer is unavailable.",
+      "readFailed": "Unable to load agents from {{desktop}}.",
+      "notConnected": "Not connected to {{desktop}}"
     },
     "actions": {
       "offlineHint": "Its desktop is offline.",
@@ -9883,7 +9889,11 @@
       "computer": "Computer",
       "allComputers": "All computers",
       "show": "Show",
-      "workers": "Workers"
+      "workers": "Workers",
+      "executionHost": "Execution host",
+      "allHosts": "All hosts",
+      "backToFilter": "Back to Filter",
+      "viaComputer": "Via {{computer}}"
     }
   },
   "sidebar": {

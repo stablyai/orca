@@ -1,7 +1,14 @@
 import { useCallback, useMemo } from 'react'
-import { useQueries, type QueryObserverResult } from '@tanstack/react-query'
+import { useQueries, useQueryClient, type QueryObserverResult } from '@tanstack/react-query'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
+import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import { hostQueryKey } from '../query/host-query-key'
+import {
+  HOST_LIST_TARGET,
+  NO_HOST_LIST_INPUT,
+  hostRepoLabelsQuery,
+  type HostRepoLabels
+} from '../host-screen/catalog/host-list-queries'
 import { hostObserverOptions } from '../query/host-query'
 import { useDirectPairingInstallations } from '../host-descriptors/direct-pairing-installations'
 import type { ConnectionState } from '../transport/connection/connection-state'
@@ -17,13 +24,13 @@ import { homeWslHostRowsQuery, homeWslHostsQuery } from './home-wsl-host-queries
 
 type HomeHost = { hostId: string; client: RpcClient | null }
 
-/** Each desktop's own worktree info from its counts read, with its own WSL hosts' agents added. */
+/** Home's counts and agents, with the routes used to identify each execution host. */
 export function useHomeWorktreeInfo(
   homeHosts: readonly HomeHost[],
   isLive: (hostId: string, readAt: number) => boolean,
   subscribed: boolean,
   hostStates: Readonly<Record<string, ConnectionState>>
-): Readonly<Record<string, HostWorktreeInfo>> {
+) {
   const countsQueries = useMemo(
     () =>
       homeHosts.map((host) =>
@@ -55,14 +62,14 @@ export function useHomeWorktreeInfo(
   return useHomeWslAgents(homeHosts, isLive, subscribed, own, hostStates)
 }
 
-/** Adds each desktop's WSL hosts' agents, read only while focused and after a row notice; no unwatch. */
+/** Adds the relayed hosts Home already reads for each desktop. */
 export function useHomeWslAgents(
   homeHosts: readonly HomeHost[],
   isLive: (hostId: string, readAt: number) => boolean,
   subscribed: boolean,
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>,
   hostStates: Readonly<Record<string, ConnectionState>>
-): Readonly<Record<string, HostWorktreeInfo>> {
+) {
   const hostQueries = useMemo(
     () =>
       homeHosts.map((host) =>
@@ -122,8 +129,25 @@ export function useHomeWslAgents(
   )
   const rows = useQueries({ queries: rowQueries, combine: combineRows, subscribed })
   const pairings = useDirectPairingInstallations()
+  const queryClient = useQueryClient()
   return useMemo(
-    () => withWslHostAgents(worktreeInfo, picks, rows, { pairings, hostStates }),
-    [worktreeInfo, picks, rows, pairings, hostStates]
+    () => ({
+      worktreeInfo: withWslHostAgents(worktreeInfo, picks, rows, { pairings, hostStates }),
+      agentHostDetails(computerId: string, id: ExecutionHostId) {
+        if (id === 'local') {
+          return pairings.get(computerId)
+        }
+        if (id.startsWith('runtime:')) {
+          return picks.find((pick) => pick.desktopHostId === computerId && pick.host.hostId === id)
+            ?.host
+        }
+        // Reuse cached SSH labels without starting the workspace list's reads.
+        const { family } = hostRepoLabelsQuery
+        const key = hostQueryKey(computerId, family, HOST_LIST_TARGET, NO_HOST_LIST_INPUT)
+        const labels = queryClient.getQueryData<HostRepoLabels>(key)?.hostLabels
+        return { label: labels?.find(([hostId]) => hostId === id)?.[1] }
+      }
+    }),
+    [worktreeInfo, picks, rows, pairings, hostStates, queryClient]
   )
 }

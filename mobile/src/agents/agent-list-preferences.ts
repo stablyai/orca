@@ -1,4 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { useEffect } from 'react'
+import * as z from 'zod'
+import { normalizedExecutionHostIdSchema } from '../../../src/shared/execution-host/execution-host-id-schema'
+import { useSerializedStoredState } from '../storage/use-serialized-stored-state'
 import {
   AGENT_LIST_GROUP_BY_CHOICES,
   DEFAULT_AGENT_LIST_VIEW,
@@ -7,29 +11,43 @@ import {
 
 const AGENT_LIST_VIEW_KEY = 'orca:agentListView'
 
-export async function loadAgentListView(): Promise<AgentListView> {
+const storedView = z.object({
+  executionHost: z
+    .object({
+      computerId: z.string().regex(/\S/),
+      id: normalizedExecutionHostIdSchema,
+      label: z.string().regex(/\S/),
+      installationId: z.string().min(1).optional().catch(undefined),
+      runtimeId: z.string().min(1).optional().catch(undefined)
+    })
+    .nullable()
+    .catch(null),
+  groupBy: z.enum(AGENT_LIST_GROUP_BY_CHOICES).catch(DEFAULT_AGENT_LIST_VIEW.groupBy),
+  showWorkers: z.boolean().catch(DEFAULT_AGENT_LIST_VIEW.showWorkers),
+  unreadOnly: z.boolean().catch(DEFAULT_AGENT_LIST_VIEW.unreadOnly)
+})
+
+async function loadView(): Promise<AgentListView> {
   try {
     const raw = await AsyncStorage.getItem(AGENT_LIST_VIEW_KEY)
-    const parsed: unknown = raw ? JSON.parse(raw) : null
-    if (!parsed || typeof parsed !== 'object') {
-      return DEFAULT_AGENT_LIST_VIEW
-    }
-    const groupBy = 'groupBy' in parsed ? parsed.groupBy : undefined
-    const showWorkers = 'showWorkers' in parsed ? parsed.showWorkers : undefined
-    const unreadOnly = 'unreadOnly' in parsed ? parsed.unreadOnly : undefined
-    return {
-      groupBy:
-        AGENT_LIST_GROUP_BY_CHOICES.find((choice) => choice === groupBy) ??
-        DEFAULT_AGENT_LIST_VIEW.groupBy,
-      showWorkers:
-        typeof showWorkers === 'boolean' ? showWorkers : DEFAULT_AGENT_LIST_VIEW.showWorkers,
-      unreadOnly: typeof unreadOnly === 'boolean' ? unreadOnly : DEFAULT_AGENT_LIST_VIEW.unreadOnly
-    }
+    return raw ? storedView.parse(JSON.parse(raw)) : DEFAULT_AGENT_LIST_VIEW
   } catch {
     return DEFAULT_AGENT_LIST_VIEW
   }
 }
 
-export async function saveAgentListView(view: AgentListView): Promise<void> {
-  await AsyncStorage.setItem(AGENT_LIST_VIEW_KEY, JSON.stringify(view))
+async function saveView(view: AgentListView | null): Promise<void> {
+  if (view) {
+    await AsyncStorage.setItem(AGENT_LIST_VIEW_KEY, JSON.stringify(view))
+  }
+}
+
+export function useAgentListView() {
+  const { value, setValue, persist, refresh } = useSerializedStoredState(null, loadView, saveView)
+  useEffect(() => refresh(), [refresh])
+  const setView = (next: AgentListView) => {
+    setValue(next)
+    persist(next)
+  }
+  return { view: value, setView }
 }
