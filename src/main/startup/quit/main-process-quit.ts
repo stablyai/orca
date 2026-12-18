@@ -1,4 +1,5 @@
 import { app, type Event } from 'electron'
+import { showBotDockAfterQuitCalledOff } from '../../window/bot-dock-window'
 import {
   closeBrowserHubLoader,
   getLoadedBrowserHub,
@@ -52,6 +53,7 @@ export function abortMainProcessQuit(): void {
   state.isQuitting = false
   quitAttemptCoordinator.abortAttempt()
   clearExpectedRendererReload()
+  showBotDockAfterQuitCalledOff()
   appWindowList.resumeAfterQuitAborted()
   resumeWindowOwnershipAfterQuitAborted()
   // A vetoed replaced-bundle restart held back renderer recovery; hand it back.
