@@ -376,6 +376,18 @@ describe('visible file watches', () => {
     expect(reloads).toEqual([[path]])
   })
 
+  it('clears a deleted mark when a re-shown file is back with the same text', async () => {
+    const paths = ['/outside/a.md', '/outside/b.md']
+    openFiles(paths, [paths[0]])
+    show([paths[1]])
+    await settle()
+    useAppStore.getState().setLastKnownDiskSignature(paths[0], getDiskBaselineSignature('text'))
+    useAppStore.getState().setExternalMutation(paths[0], 'deleted')
+    show([paths[0]])
+    await settle()
+    expect(useAppStore.getState().openFiles[0].externalMutation).toBeFalsy()
+  })
+
   it('releases every watch when the workspace no longer shows the file', async () => {
     const path = '/outside/a.md'
     openFiles([path], [path])

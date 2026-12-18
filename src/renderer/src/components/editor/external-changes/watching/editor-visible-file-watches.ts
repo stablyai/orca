@@ -185,7 +185,9 @@ export class VisibleFileWatches {
     if (!file || (baseline === undefined && file.isDirty)) {
       return
     }
-    if (baseline !== undefined) {
+    // Why: a deleted or renamed mark is cleared only by the reconcile, even when the text is unchanged.
+    const tombstoned = file.externalMutation === 'deleted' || file.externalMutation === 'renamed'
+    if (baseline !== undefined && !tombstoned) {
       const runtimeEnvironmentId = file.runtimeEnvironmentId?.trim() || target.runtimeEnvironmentId
       const disk = await readFileForEchoVerification(target, file, runtimeEnvironmentId).catch(
         () => null
