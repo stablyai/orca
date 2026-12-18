@@ -60,7 +60,6 @@ export class LarkReplyDrainer {
   private readonly again = new Set<string>()
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly retryAttempts = new Map<string, number>()
-  private readonly quotaResumeAt = new Map<string, number>()
   private readonly drainTokens = new Map<string, object>()
 
   constructor(deps: LarkReplyDrainerDeps) {
@@ -70,24 +69,14 @@ export class LarkReplyDrainer {
 
   stop(): void {
     this.retryTimers.forEach((timer) => clearTimeout(timer))
-    ;[
-      this.drainTokens,
-      this.again,
-      this.retryTimers,
-      this.retryAttempts,
-      this.quotaResumeAt
-    ].forEach((m) => m.clear())
+    ;[this.drainTokens, this.again, this.retryTimers, this.retryAttempts].forEach((m) => m.clear())
   }
 
   clearApp(appId: string): void {
     clearTimeout(this.retryTimers.get(appId))
-    ;[
-      this.drainTokens,
-      this.again,
-      this.retryTimers,
-      this.retryAttempts,
-      this.quotaResumeAt
-    ].forEach((m) => m.delete(appId))
+    ;[this.drainTokens, this.again, this.retryTimers, this.retryAttempts].forEach((m) =>
+      m.delete(appId)
+    )
   }
 
   async drain(onlyAppId?: string): Promise<void> {
@@ -109,7 +98,7 @@ export class LarkReplyDrainer {
       do {
         this.again.delete(appId)
         await this.drainApp(journal, appId)
-      } while (this.again.has(appId) && !this.deps.getClient(appId)?.quotaPause?.())
+      } while (this.again.has(appId))
     })().finally(() => {
       this.running.delete(appId)
     })
@@ -195,15 +184,12 @@ export class LarkReplyDrainer {
   }
 
   private pauseIfQuota(appId: string, client: LarkRestClient): boolean {
-    const pause = client.quotaPause?.()
-    if (!pause) {
+    const delayMs = client.quotaPause?.()
+    if (!delayMs) {
       return false
     }
-    if (this.quotaResumeAt.get(appId) !== pause.resumeAt || !this.retryTimers.has(appId)) {
-      clearTimeout(this.retryTimers.get(appId))
-      this.quotaResumeAt.set(appId, pause.resumeAt)
-      this.armTimer(appId, Math.max(1, pause.delayMs))
-    }
+    clearTimeout(this.retryTimers.get(appId))
+    this.armTimer(appId, Math.max(1, delayMs))
     return true
   }
 
@@ -293,7 +279,7 @@ export class LarkReplyDrainer {
   }
 
   private scheduleRetry(appId: string): void {
-    if (this.retryTimers.has(appId) || this.deps.getClient(appId)?.quotaPause?.()) {
+    if (this.retryTimers.has(appId)) {
       return
     }
     const attempt = this.retryAttempts.get(appId) ?? 0
@@ -304,7 +290,6 @@ export class LarkReplyDrainer {
   private armTimer(appId: string, delayMs: number): void {
     const timer = setTimeout(() => {
       this.retryTimers.delete(appId)
-      this.quotaResumeAt.delete(appId)
       void this.drain(appId)
     }, delayMs)
     timer.unref?.()

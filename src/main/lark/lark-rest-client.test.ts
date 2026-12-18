@@ -2,8 +2,12 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
-import { isLarkQuotaExceededError, isLarkTransientError } from './lark-http-transport'
-import { LarkApiError, LarkQuotaPausedError, LarkRestClient } from './lark-rest-client'
+import {
+  isLarkQuotaExceededError,
+  isLarkTransientError,
+  LarkQuotaPausedError
+} from './lark-http-transport'
+import { LarkApiError, LarkRestClient } from './lark-rest-client'
 
 type RouteHandler = (req: IncomingMessage, body: string, res: ServerResponse) => void
 
@@ -442,7 +446,7 @@ describe('LarkRestClient', () => {
       expect(isLarkTransientError(err429)).toBe(true)
       expect(hits1).toBe(1)
       expect(sleeps1).toEqual([])
-      expect(client1.quotaPause()).toEqual({ resumeAt: nowMs + HOUR_MS, delayMs: HOUR_MS })
+      expect(client1.quotaPause()).toBe(HOUR_MS)
 
       // Every request kind (JSON, multipart upload, binary download) fails fast with LarkQuotaPausedError.
       const gatedCalls: Promise<unknown>[] = [
@@ -515,7 +519,7 @@ describe('LarkRestClient', () => {
       await expect(raceClient.patchCardMessage('om_refused', {})).rejects.toBeInstanceOf(
         LarkApiError
       )
-      expect(raceClient.quotaPause()).toEqual({ resumeAt: nowMs + HOUR_MS, delayMs: HOUR_MS })
+      expect(raceClient.quotaPause()).toBe(HOUR_MS)
 
       // Slow request now completes successfully — pause must remain active and ladder must not reset.
       slowGate.resolve(
@@ -525,7 +529,7 @@ describe('LarkRestClient', () => {
         })
       )
       await inFlightSuccess
-      expect(raceClient.quotaPause()).toEqual({ resumeAt: nowMs + HOUR_MS, delayMs: HOUR_MS })
+      expect(raceClient.quotaPause()).toBe(HOUR_MS)
       await expect(raceClient.deleteMessage('om_blocked')).rejects.toBeInstanceOf(
         LarkQuotaPausedError
       )
@@ -535,10 +539,7 @@ describe('LarkRestClient', () => {
       await expect(raceClient.patchCardMessage('om_refused_2', {})).rejects.toBeInstanceOf(
         LarkApiError
       )
-      expect(raceClient.quotaPause()).toEqual({
-        resumeAt: nowMs + 2 * HOUR_MS,
-        delayMs: 2 * HOUR_MS
-      })
+      expect(raceClient.quotaPause()).toBe(2 * HOUR_MS)
 
       // After 2h expires, a fresh request that starts and succeeds resets the backoff back to 1h.
       nowMs += 2 * HOUR_MS
@@ -548,7 +549,7 @@ describe('LarkRestClient', () => {
       await expect(raceClient.patchCardMessage('om_refused_3', {})).rejects.toBeInstanceOf(
         LarkApiError
       )
-      expect(raceClient.quotaPause()).toEqual({ resumeAt: nowMs + HOUR_MS, delayMs: HOUR_MS })
+      expect(raceClient.quotaPause()).toBe(HOUR_MS)
 
       // 4. Other 429 (99991400): keeps existing 3 in-request retries (1s, 2s, 4s) and no pause.
       const sleepsRl: number[] = []

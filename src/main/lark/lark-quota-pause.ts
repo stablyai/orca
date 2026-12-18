@@ -2,60 +2,42 @@
 export const LARK_QUOTA_EXCEEDED_CODE = 99991403
 const QUOTA_PAUSE_LADDER_MS = [1, 2, 4, 6].map((h) => h * 60 * 60 * 1_000)
 
-export type LarkQuotaPauseWindow = { resumeAt: number; delayMs: number }
-
 export class LarkQuotaPausedError extends Error {
   readonly code = LARK_QUOTA_EXCEEDED_CODE
-  readonly path: string
-
-  constructor(
-    readonly appId: string,
-    path: string,
-    readonly resumeAt: number
-  ) {
-    const cleanPath = path.split('?')[0] ?? path
-    super(
-      `Lark API paused for monthly quota on ${cleanPath} until ${new Date(resumeAt).toISOString()}`
-    )
-    this.name = 'LarkQuotaPausedError'
-    this.path = cleanPath
+  constructor(readonly resumeAt: number) {
+    super(`Lark API paused for monthly quota until ${new Date(resumeAt).toISOString()}`)
   }
 }
+
+export const isLarkQuotaExceededError = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && error.code === LARK_QUOTA_EXCEEDED_CODE
 
 export class LarkQuotaPause {
   private pausedUntil = 0
   private attempts = 0
-  private generation = 0
 
   constructor(
     private readonly appId: string,
     private readonly now: () => number
   ) {}
 
-  active(): LarkQuotaPauseWindow | null {
-    const delayMs = this.pausedUntil - this.now()
-    return delayMs > 0 ? { resumeAt: this.pausedUntil, delayMs } : null
+  delayMs(): number | null {
+    const remaining = this.pausedUntil - this.now()
+    return remaining > 0 ? remaining : null
   }
 
-  async run<T>(
-    path: string,
-    work: () => Promise<T>,
-    isQuotaRefusal: (error: unknown) => boolean
-  ): Promise<T> {
-    const paused = this.active()
-    if (paused) {
-      throw new LarkQuotaPausedError(this.appId, path, paused.resumeAt)
+  async run<T>(work: () => Promise<T>): Promise<T> {
+    if (this.delayMs() !== null) {
+      throw new LarkQuotaPausedError(this.pausedUntil)
     }
-    const startedGen = this.generation
     try {
       const result = await work()
-      // Only reset backoff if no refusal occurred since this request started.
-      if (this.generation === startedGen && this.attempts > 0) {
+      if (this.delayMs() === null) {
         this.attempts = 0
       }
       return result
     } catch (error) {
-      if (isQuotaRefusal(error) && !(error instanceof LarkQuotaPausedError)) {
+      if (isLarkQuotaExceededError(error)) {
         this.recordRefusal()
       }
       throw error
@@ -72,7 +54,6 @@ export class LarkQuotaPause {
     const resumeAt = nowMs + delayMs
     this.attempts += 1
     this.pausedUntil = resumeAt
-    this.generation += 1
     console.warn('[lark] Feishu/Lark monthly API quota exceeded; pausing sends', {
       appId: this.appId,
       code: LARK_QUOTA_EXCEEDED_CODE,

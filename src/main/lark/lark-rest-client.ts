@@ -17,8 +17,7 @@ export {
   isLarkAuthError,
   isLarkPermissionPendingError,
   isLarkTokenExpiredError,
-  LarkApiError,
-  LarkQuotaPausedError
+  LarkApiError
 } from './lark-http-transport'
 export type { LarkApiErrorRecord, LarkRestClientOptions } from './lark-http-transport'
 
