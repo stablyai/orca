@@ -32,6 +32,7 @@ const AGENT_ROOT_ENV_ALLOWLIST = [
   // Managed Windows profiles can relocate Devin’s data through APPDATA.
   'APPDATA',
   'CLAUDE_CONFIG_DIR',
+  'CODEBUDDY_CONFIG_DIR',
   'CODEX_HOME',
   'CLINE_SESSION_DATA_DIR',
   'COPILOT_HOME',
