@@ -95,7 +95,12 @@ export const HostedReviewProperties = lazyZodSchema(() =>
 
 export type HostedReviewPropertiesParams = z.infer<typeof HostedReviewProperties>
 
+/** A provider label with its color as the provider sends it (GitHub hex without '#', GitLab with). */
+export type HostedReviewLabel = { name: string; color: string }
+
 export type HostedReviewPropertiesResult = {
+  /** Applied labels; absent from older servers or when the provider's list was incomplete. */
+  labels?: HostedReviewLabel[]
   canClose: boolean
   canReopen: boolean
   canChangeDraft: boolean

@@ -9,6 +9,8 @@ const PAGE_SIZE = 100
 // Bound guessed pages when a proxy strips, garbles or stalls next-page headers.
 const MAX_PROBED_PAGES = 50
 
+type PageOptions = { pinHost?: boolean }
+
 /** A page after the first failed, so the rows read so far are not the whole list. */
 export class GitLabIncompletePaginationError extends Error {}
 
@@ -19,7 +21,8 @@ export async function fetchAllGitLabPages<T>(
   endpoint: string,
   connectionId: string | null | undefined,
   localGitOptions: LocalGitExecOptions,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: PageOptions
 ): Promise<T[]> {
   const items: T[] = []
   await consumeGitLabPages<T>(
@@ -31,7 +34,8 @@ export async function fetchAllGitLabPages<T>(
     (page) => {
       items.push(...page)
     },
-    signal
+    signal,
+    options
   )
   return items
 }
@@ -44,8 +48,13 @@ export async function consumeGitLabPages<T>(
   connectionId: string | null | undefined,
   localGitOptions: LocalGitExecOptions,
   consume: (page: T[]) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: PageOptions
 ): Promise<void> {
+  // An exact review project names its host; a local cwd remote may point elsewhere.
+  const hostArgs = options?.pinHost
+    ? ['--hostname', projectRef.host]
+    : glabHostnameArgs(projectRef, connectionId)
   let probedPages = 0
   let page: number | undefined = 1
   while (page !== undefined) {
@@ -55,7 +64,7 @@ export async function consumeGitLabPages<T>(
     try {
       const { body, headers } = await glabApiWithHeaders(
         [
-          ...glabHostnameArgs(projectRef, connectionId),
+          ...hostArgs,
           `${endpoint}${endpoint.includes('?') ? '&' : '?'}per_page=${PAGE_SIZE}&page=${page}`
         ],
         glabRepoExecOptions(repoPath, connectionId, localGitOptions)
