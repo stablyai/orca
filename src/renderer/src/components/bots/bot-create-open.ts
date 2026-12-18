@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { openBotGroup } from '@/lib/bot-group-catalog'
+import { publishCreatedBotGroup } from '@/lib/bot-group-catalog-snapshot'
 import {
   claimCreatedBotGroupInCurrentWindow,
   claimCreatedBotInCurrentWindow
@@ -16,6 +17,7 @@ import { botErrorText } from './bot-presentation'
 /** Opens a group just made. It exists now, so a failed open is a toast with Retry: pressing
  *  Create again would make a second group. */
 export function openCreatedBotGroup(group: BotGroup): void {
+  publishCreatedBotGroup(group)
   const open = async (): Promise<void> => {
     if (isBotWindow()) {
       const claimed = await claimCreatedBotGroupInCurrentWindow(group)
