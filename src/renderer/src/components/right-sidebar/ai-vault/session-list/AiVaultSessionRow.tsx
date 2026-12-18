@@ -225,6 +225,7 @@ export function VaultSessionRow({
           resumeLabel={resumeLabel}
           worktreeInfo={worktreeInfo}
           onToggleDetails={onToggleDetails}
+          originalPaneTarget={originalPaneTarget}
           onJumpToOriginalPane={onJumpToOriginalPane}
           showJumpToWorktree={showJumpToWorktree}
           onJumpToWorktree={onJumpToWorktree}
@@ -301,6 +302,8 @@ export function VaultSessionRow({
       <ContextMenuContent>
         <SessionActionMenuItems
           menuKind="context"
+          session={session}
+          originalPaneTarget={originalPaneTarget}
           resumeDisabled={resumeDisabled}
           resumeHidden={resumeHidden}
           resumeLabel={resumeLabel}

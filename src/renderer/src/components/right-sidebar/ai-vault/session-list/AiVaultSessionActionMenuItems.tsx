@@ -13,10 +13,15 @@ import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-m
 import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { useTranslate } from '@/i18n/use-translate'
 import { AiVaultSessionSurfaceSwitchMenuItems } from './AiVaultSessionSurfaceSwitchMenuItems'
+import { AiVaultSessionWindowMenuItems } from './AiVaultSessionWindowMenuItems'
+import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-original-pane'
 import { isAiVaultFolderWorkspaceId } from './ai-vault-session-worktree-affordances'
 
 export function SessionActionMenuItems({
   menuKind = 'dropdown',
+  session,
+  originalPaneTarget = null,
   resumeDisabled,
   resumeLabel,
   resumeHidden = false,
@@ -39,6 +44,9 @@ export function SessionActionMenuItems({
   onDelete
 }: {
   menuKind?: 'dropdown' | 'context'
+  /** With Jump to Original Pane, offers moving the session's open tab to another window. */
+  session?: AiVaultSession
+  originalPaneTarget?: AiVaultOriginalPaneTarget | null
   resumeDisabled: boolean
   resumeLabel: string
   resumeHidden?: boolean
@@ -87,6 +95,13 @@ export function SessionActionMenuItems({
             'Jump to Original Pane'
           )}
         </Item>
+      ) : null}
+      {onJumpToOriginalPane && session ? (
+        <AiVaultSessionWindowMenuItems
+          session={session}
+          originalPaneTarget={originalPaneTarget}
+          menuKind={menuKind}
+        />
       ) : null}
       {showJumpToWorktree ? (
         <Item disabled={!onJumpToWorktree} onSelect={onJumpToWorktree}>
