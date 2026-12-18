@@ -57,7 +57,8 @@ jobs:
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 60
     strategy:
-      fail-fast: false
+      # One red shard already fails the PR; scheduled compatibility runs keep every failure.
+      fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
         node: ${{ fromJSON(inputs.node_versions) }}
         shard: ${{ fromJSON(inputs.shards) }}
