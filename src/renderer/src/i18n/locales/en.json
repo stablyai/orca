@@ -580,7 +580,9 @@
         "closed": "Closed",
         "draft": "Draft",
         "merged": "Merged",
-        "open": "Open"
+        "open": "Open",
+        "queued": "queued",
+        "inMergeQueue": "In merge queue"
       },
       "suggested": "Suggested",
       "thisWorkspace": "This workspace",
