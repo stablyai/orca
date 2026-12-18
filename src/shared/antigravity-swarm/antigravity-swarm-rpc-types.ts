@@ -65,6 +65,8 @@ export type AntigravitySwarmReadFrameResult =
       byteOffset: number
       totalBytes: number
       complete: boolean
+      /** Optional version token for chunked read continuity (dev:ino:size:mtimeMs). */
+      etag?: string
     }
   | { ok: false; error: AntigravitySwarmReadFrameError }
 

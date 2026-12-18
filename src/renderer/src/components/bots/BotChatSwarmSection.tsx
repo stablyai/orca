@@ -65,26 +65,28 @@ export function BotChatSwarmBadge({
         <span className="whitespace-nowrap">{badgeLabel}</span>
       </span>
       {swarm.hasSwarm ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={openBoardLabel}
-              onClick={(event) => {
-                event.stopPropagation()
-                onOpenBoard()
-              }}
-              onKeyDown={(event) => event.stopPropagation()}
-            >
-              <Users className="size-3" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            {openBoardLabel}
-          </TooltipContent>
-        </Tooltip>
+        <span className="relative inline-flex">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label={openBoardLabel}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onOpenBoard()
+                }}
+                onKeyDown={(event) => event.stopPropagation()}
+              >
+                <Users className="size-3" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top" sideOffset={4}>
+              {openBoardLabel}
+            </TooltipContent>
+          </Tooltip>
+        </span>
       ) : null}
     </span>
   )

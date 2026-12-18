@@ -33,6 +33,7 @@ export type OpenedSwarmFrame =
       realPath: string
       mimeType: AntigravitySwarmFrameMimeType
       size: number
+      etag: string
     }
   | { ok: false; error: 'not_found' | 'forbidden' | 'too_large' }
 
@@ -206,7 +207,8 @@ export async function openValidatedSwarmFrame(
     handle: opened.handle,
     realPath: opened.realPath,
     mimeType,
-    size: opened.stat.size
+    size: opened.stat.size,
+    etag: `${opened.stat.dev}:${opened.stat.ino}:${opened.stat.size}:${opened.stat.mtimeMs}`
   }
 }
 
@@ -243,7 +245,8 @@ export async function readSwarmFrameChunk(
       base64: buf.subarray(0, readTotal).toString('base64'),
       byteOffset: offset,
       totalBytes: opened.size,
-      complete: offset + readTotal >= opened.size
+      complete: offset + readTotal >= opened.size,
+      etag: opened.etag
     }
   } catch {
     return { ok: false, error: 'not_found' }

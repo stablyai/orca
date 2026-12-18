@@ -1,6 +1,7 @@
 // Session and terminal target resolution for Antigravity Swarm RPCs and live watchers.
 
 import { z } from 'zod'
+import { isLocalHookConnectionId } from '../../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { BotShareMethodAccess } from '../../../../../shared/bots/bot-share-rpc-methods'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type {
@@ -103,24 +104,31 @@ async function resolveSessionTarget(
   return locateSessionSwarm(record, sessionId, getProfileUserDataPath())
 }
 
-async function resolveTerminalTarget(
+export async function resolveTerminalTarget(
   paneKey: string,
   explicitConversationId?: string
 ): Promise<SwarmTargetResolution> {
   const rows = agentHookServer.getStatusSnapshotForPane(paneKey)
-  const agyRow = rows.find((row) => row.agentType === 'antigravity') ?? rows[0]
-  if (agyRow && agyRow.connectionId != null) {
-    return { ok: false, error: 'unsupported_location' }
-  }
-  const convId = explicitConversationId ?? agyRow?.providerSession?.id
-  if (!convId || !isValidSwarmConversationId(convId)) {
+  const agyRow = rows.find((row) => row.agentType === 'antigravity')
+  if (!agyRow) {
     return { ok: true, located: null }
   }
-  const extraAppDataDir = extractAppDataDirFromTranscript(agyRow?.providerSession?.transcriptPath)
+  if (agyRow.connectionId !== undefined && !isLocalHookConnectionId(agyRow.connectionId)) {
+    return { ok: false, error: 'unsupported_location' }
+  }
+  const recordedConvId = agyRow.providerSession?.id
+  if (!recordedConvId || !isValidSwarmConversationId(recordedConvId)) {
+    return { ok: true, located: null }
+  }
+  // Require the pane's recorded session to own any caller-supplied conversation ID.
+  if (explicitConversationId !== undefined && explicitConversationId !== recordedConvId) {
+    return { ok: true, located: null }
+  }
+  const extraAppDataDir = extractAppDataDirFromTranscript(agyRow.providerSession?.transcriptPath)
   const brainDirs = resolveTerminalSwarmBrainDirs(
     extraAppDataDir ? { extraAppDataDirs: [extraAppDataDir] } : undefined
   )
-  return { ok: true, located: await locateSwarmInBrainDirs(brainDirs, convId) }
+  return { ok: true, located: await locateSwarmInBrainDirs(brainDirs, recordedConvId) }
 }
 
 export async function resolveSwarmTarget(

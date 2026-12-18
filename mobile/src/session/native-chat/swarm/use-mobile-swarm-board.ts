@@ -17,7 +17,7 @@ import {
   loadMobileEarlierMessagesPages,
   runMobilePendingFlag
 } from './mobile-swarm-board-transitions'
-import { fetchMobileSwarmFrameDataUrl } from './mobile-swarm-frame-loader'
+import * as mobileSwarmFrameLoader from './mobile-swarm-frame-loader'
 import {
   MOBILE_SWARM_UNAVAILABLE_ERROR,
   readMobileEarlierMessagesRpc,
@@ -89,7 +89,7 @@ export function useMobileSwarmBoard(options: UseMobileSwarmBoardOptions): UseSwa
 
   const snapshotRef = useRef<SwarmSnapshot | null>(null)
   const unsupportedRef = useRef(false)
-  const frameCacheRef = useRef<Map<string, string>>(new Map())
+  const frameCacheRef = useRef(mobileSwarmFrameLoader.createMobileSwarmFrameCache())
   const targetRef = useRef<SwarmTarget | null>(target)
   const clientRef = useRef<RpcClient | null>(client)
   const targetGenerationRef = useRef(0)
@@ -166,7 +166,7 @@ export function useMobileSwarmBoard(options: UseMobileSwarmBoardOptions): UseSwa
     readRequestIdRef.current += 1
     readInFlightGenRef.current = null
     unsupportedRef.current = false
-    frameCacheRef.current.clear()
+    mobileSwarmFrameLoader.clearMobileSwarmFrameCache(frameCacheRef.current)
     commitSnapshot(null)
     setError(null)
     setIsLoadingMoreMessages(false)
@@ -297,7 +297,7 @@ export function useMobileSwarmBoard(options: UseMobileSwarmBoardOptions): UseSwa
     if (!activeClient || !activeTarget || unsupportedRef.current) {
       return null
     }
-    return fetchMobileSwarmFrameDataUrl(
+    return mobileSwarmFrameLoader.fetchMobileSwarmFrameDataUrl(
       frameCacheRef.current,
       activeClient,
       activeTarget,

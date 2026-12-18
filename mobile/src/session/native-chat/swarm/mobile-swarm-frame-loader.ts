@@ -12,6 +12,20 @@ const MOBILE_SWARM_RPC_TIMEOUT_MS = 15_000
 const MAX_FRAME_CACHE_ENTRIES = 16
 const MAX_FRAME_CHUNKS = 64
 
+export type MobileSwarmFrameCache = {
+  generation: number
+  urls: Map<string, string>
+}
+
+export function createMobileSwarmFrameCache(): MobileSwarmFrameCache {
+  return { generation: 0, urls: new Map() }
+}
+
+export function clearMobileSwarmFrameCache(cache: MobileSwarmFrameCache): void {
+  cache.generation += 1
+  cache.urls.clear()
+}
+
 const frameMimeSchema = z.enum(['image/png', 'image/jpeg', 'image/webp'])
 const frameErrorSchema = z.enum(['not_found', 'forbidden', 'too_large', 'unsupported_location'])
 
@@ -22,7 +36,8 @@ const readFrameReplySchema = z.union([
     base64: z.string(),
     byteOffset: z.number(),
     totalBytes: z.number(),
-    complete: z.boolean()
+    complete: z.boolean(),
+    etag: z.string().optional()
   }),
   z.object({
     ok: z.literal(false),
@@ -70,58 +85,84 @@ function cacheFrame(cache: Map<string, string>, key: string, url: string): void 
 }
 
 export async function fetchMobileSwarmFrameDataUrl(
-  cache: Map<string, string>,
+  cache: MobileSwarmFrameCache,
   client: RpcClient,
   target: SwarmTarget,
   framePath: string
 ): Promise<string | null> {
-  const cached = cache.get(framePath)
+  const cached = cache.urls.get(framePath)
   if (cached !== undefined) {
     return cached
   }
+  const generation = cache.generation
   try {
     let offset = 0
-    let mimeType: AntigravitySwarmFrameMimeType | null = null
-    let totalBytes = 0
+    let expectedMime: AntigravitySwarmFrameMimeType | null = null
+    let expectedTotal: number | null = null
+    let expectedEtag: string | undefined
+    let completed = false
     const chunks: Uint8Array[] = []
     for (let i = 0; i < MAX_FRAME_CHUNKS; i += 1) {
+      if (cache.generation !== generation) {
+        return null
+      }
       const response = await mobileSwarmReadFrameOp.request(
         client,
         { target, framePath, offset },
         { timeoutMs: MOBILE_SWARM_RPC_TIMEOUT_MS, budgetSpansConnect: true }
       )
-      if (!response.ok) {
+      if (!response.ok || cache.generation !== generation) {
         return null
       }
       const res: AntigravitySwarmReadFrameResult | null = mobileSwarmReadFrameOp.interpret(response)
-      if (!res || !res.ok) {
+      if (!res || !res.ok || cache.generation !== generation) {
         return null
       }
-      mimeType = res.mimeType
-      totalBytes = res.totalBytes
+      if (i === 0) {
+        expectedMime = res.mimeType
+        expectedTotal = res.totalBytes
+        expectedEtag = res.etag
+      } else if (
+        res.mimeType !== expectedMime ||
+        res.totalBytes !== expectedTotal ||
+        res.byteOffset !== offset ||
+        (expectedEtag !== undefined && res.etag !== expectedEtag)
+      ) {
+        return null
+      }
       if (i === 0 && res.complete) {
         const url = `data:${res.mimeType};base64,${res.base64}`
-        cacheFrame(cache, framePath, url)
+        cacheFrame(cache.urls, framePath, url)
         return url
       }
       const bytes = decodeBase64Bytes(res.base64)
+      if (bytes.byteLength === 0 && !res.complete) {
+        return null
+      }
       chunks.push(bytes)
       offset = res.byteOffset + bytes.byteLength
-      if (res.complete || offset >= totalBytes || bytes.byteLength === 0) {
+      if (res.complete) {
+        completed = true
         break
       }
     }
-    if (!mimeType || chunks.length === 0) {
+    if (
+      !completed ||
+      !expectedMime ||
+      expectedTotal === null ||
+      offset !== expectedTotal ||
+      cache.generation !== generation
+    ) {
       return null
     }
-    const combined = new Uint8Array(chunks.reduce((sum, c) => sum + c.byteLength, 0))
+    const combined = new Uint8Array(offset)
     let cursor = 0
     for (const chunk of chunks) {
       combined.set(chunk, cursor)
       cursor += chunk.byteLength
     }
-    const url = `data:${mimeType};base64,${encodeBase64Bytes(combined)}`
-    cacheFrame(cache, framePath, url)
+    const url = `data:${expectedMime};base64,${encodeBase64Bytes(combined)}`
+    cacheFrame(cache.urls, framePath, url)
     return url
   } catch {
     return null

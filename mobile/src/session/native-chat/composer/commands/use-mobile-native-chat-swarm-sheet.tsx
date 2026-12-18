@@ -7,7 +7,10 @@ import { MobileSwarmBoardSheet } from '../../swarm/MobileSwarmBoardSheet'
 import { MobileSwarmStatusStrip } from '../../swarm/MobileSwarmStatusStrip'
 import { useMobileSwarmBoard } from '../../swarm/use-mobile-swarm-board'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
-import { editMobileNativeChatDraft } from '../drafts/mobile-native-chat-draft-store'
+import {
+  editMobileNativeChatDraft,
+  setMobileNativeChatDraftText
+} from '../drafts/mobile-native-chat-draft-store'
 
 export type MobileSwarmBoardTab = 'overview' | 'board' | 'members' | 'graph'
 
@@ -71,9 +74,22 @@ export function useMobileNativeChatSwarmSheet(args: {
         return false
       }
       openBoard('overview', null)
+      if (draftKey) {
+        let cleared = false
+        setMobileNativeChatDraftText(draftKey, (current) => {
+          if (current.trim() === text.trim()) {
+            cleared = true
+            return ''
+          }
+          return current
+        })
+        if (cleared) {
+          onComposerTextChange?.('')
+        }
+      }
       return true
     },
-    [isAntigravity, openBoard, sessionId]
+    [draftKey, isAntigravity, onComposerTextChange, openBoard, sessionId]
   )
 
   const insertMention = useCallback(

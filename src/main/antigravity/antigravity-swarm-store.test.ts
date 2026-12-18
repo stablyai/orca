@@ -441,7 +441,8 @@ describe('antigravity swarm store invariants', () => {
       base64: payload.subarray(0, 6).toString('base64'),
       byteOffset: 0,
       totalBytes: 16,
-      complete: false
+      complete: false,
+      etag: expect.any(String)
     })
     const chunk2 = await store.readFrame(located, {
       framePath: validPng,
@@ -454,7 +455,8 @@ describe('antigravity swarm store invariants', () => {
       base64: payload.subarray(6).toString('base64'),
       byteOffset: 6,
       totalBytes: 16,
-      complete: true
+      complete: true,
+      etag: chunk1.ok ? chunk1.etag : ''
     })
   })
 
