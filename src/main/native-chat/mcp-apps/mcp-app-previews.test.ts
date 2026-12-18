@@ -295,7 +295,15 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
     const ready = Promise.withResolvers<void>()
     const app = await captureMcpAppSnapshot(
       { server: 's', tool: 't', resourceUri: 'ui://demo', input: {}, result: null },
-      async () => ({ contents: [{ mimeType: 'text/html;profile=mcp-app', text: '<p>Demo</p>' }] })
+      async () => ({
+        contents: [
+          {
+            mimeType: 'text/html;profile=mcp-app',
+            text: '<p>Demo</p>',
+            _meta: { ui: { csp: { resourceDomains: ['https://cdn.example.com'] } } }
+          }
+        ]
+      })
     )
     if (!app) {
       throw new Error('Missing app')
@@ -340,6 +348,7 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
     expect(await readMcpAppSnapshot(saved, true, metadata)).toBeNull()
     expect(await readMcpAppSnapshot(saved, true, row)).toMatchObject({
       html: '<p>Demo</p>',
+      csp: { resourceDomains: ['https://cdn.example.com'] },
       input: null,
       unavailable: true,
       result: { isError: true }
