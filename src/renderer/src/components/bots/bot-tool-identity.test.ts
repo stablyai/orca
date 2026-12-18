@@ -14,7 +14,7 @@ vi.mock('@/lib/bot-hosts', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   callBotRpc: () => reply.promise
 }))
-vi.mock('@/lib/bot-catalog', () => ({
+vi.mock('@/lib/bot-catalog-read', () => ({
   useBots: () => [{ hostId: 'local', id: 'a', agent }],
   readHostBots: () => []
 }))
