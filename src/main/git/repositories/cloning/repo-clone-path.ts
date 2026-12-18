@@ -108,6 +108,22 @@ export function getClonePathComparisonKey(clonePath: string): string {
   return normalizeRuntimePathForComparison(resolvedClonePath)
 }
 
+/** A picker can return a real directory ending in a space. Only correct a missing or non-directory parent. */
+export async function resolveCreateParentPath(parent: string): Promise<string> {
+  const trimmed = parent.trimEnd()
+  if (trimmed === parent) {
+    return parent
+  }
+  try {
+    return (await stat(parent)).isDirectory() ? parent : trimmed
+  } catch (error) {
+    if (isErrnoCode(error, 'ENOENT') || isErrnoCode(error, 'ENOTDIR')) {
+      return trimmed
+    }
+    throw error
+  }
+}
+
 /** Creates the parent folder for a clone or new project; fresh installs may lack it. */
 export async function ensureCloneDestination(destination: string): Promise<void> {
   try {

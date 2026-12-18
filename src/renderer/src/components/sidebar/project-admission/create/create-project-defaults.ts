@@ -23,7 +23,7 @@ function trimTrailingSeparators(pathValue: string): string {
 }
 
 export function joinCreateProjectPath(parentPath: string, childName: string): string {
-  const parent = trimTrailingSeparators(parentPath.trim())
+  const parent = trimTrailingSeparators(parentPath.trimStart())
   const child = childName.trim().replace(/^[\\/]+/, '')
   if (!parent || !child) {
     return parent || child
@@ -36,7 +36,7 @@ export function joinCreateProjectPath(parentPath: string, childName: string): st
 }
 
 export function getDefaultCreateProjectParent(homeDir: string): string {
-  const trimmedHomeDir = trimTrailingSeparators(homeDir.trim())
+  const trimmedHomeDir = trimTrailingSeparators(homeDir.trimStart())
   if (!trimmedHomeDir) {
     return ''
   }
@@ -84,7 +84,7 @@ export function formatCreateProjectParentSummary({
   missingLocationLabel?: string
   missingServerLocationLabel?: string
 }): string {
-  const trimmedParent = parent.trim()
+  const trimmedParent = parent.trimStart()
   if (!trimmedParent) {
     return runtimeEnvironmentId || isRemoteHost ? missingServerLocationLabel : missingLocationLabel
   }

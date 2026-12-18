@@ -91,7 +91,7 @@ export function useCreateRepo(
   const handleCreate = useCallback(
     async (kind: 'git' | 'folder') => {
       const name = createName.trim()
-      const parentPath = createParent.trim()
+      const parentPath = createParent.trimStart()
       // Block unresolved hosts so creation cannot silently fall back to this computer.
       if (!name || !parentPath || options.hostId === null) {
         return

@@ -78,7 +78,7 @@ export function useCreateProjectDefaults({
     if (createParentTouchedRef.current) {
       return false
     }
-    const trimmedParent = parent.trim()
+    const trimmedParent = parent.trimStart()
     return !trimmedParent || autoFilledCreateParentRef.current?.parent === trimmedParent
   }, [])
 
@@ -99,7 +99,7 @@ export function useCreateProjectDefaults({
     (value?: string) => {
       autoFilledCreateParentRef.current = null
       createParentProvenanceRef.current = {
-        parent: (value ?? createParent).trim(),
+        parent: (value ?? createParent).trimStart(),
         targetKey: activeCreateParentTargetKey
       }
       createParentTouchedRef.current = true
@@ -110,13 +110,13 @@ export function useCreateProjectDefaults({
   const createParentDefaultPending =
     step === 'create' &&
     !createParentTouchedRef.current &&
-    Boolean(createParent.trim()) &&
-    autoFilledCreateParentRef.current?.parent === createParent.trim() &&
+    Boolean(createParent.trimStart()) &&
+    autoFilledCreateParentRef.current?.parent === createParent.trimStart() &&
     autoFilledCreateParentRef.current.targetKey !== activeCreateParentTargetKey
   const createParentTargetPending =
     step === 'create' &&
-    Boolean(createParent.trim()) &&
-    createParentProvenanceRef.current?.parent === createParent.trim() &&
+    Boolean(createParent.trimStart()) &&
+    createParentProvenanceRef.current?.parent === createParent.trimStart() &&
     createParentProvenanceRef.current.targetKey !== activeCreateParentTargetKey
   const createParentPending = createParentDefaultPending || createParentTargetPending
 
@@ -133,9 +133,9 @@ export function useCreateProjectDefaults({
       return
     }
     if (
-      createParent.trim() &&
+      createParent.trimStart() &&
       autoFilledCreateParentRef.current?.targetKey !== 'local' &&
-      autoFilledCreateParentRef.current?.parent === createParent.trim()
+      autoFilledCreateParentRef.current?.parent === createParent.trimStart()
     ) {
       setCreateDefaultParent('')
       setCreateParent('')
@@ -143,7 +143,7 @@ export function useCreateProjectDefaults({
     }
     if (
       autoFilledCreateParentRef.current?.targetKey === 'local' &&
-      autoFilledCreateParentRef.current.parent === createParent.trim()
+      autoFilledCreateParentRef.current.parent === createParent.trimStart()
     ) {
       return
     }
@@ -190,9 +190,9 @@ export function useCreateProjectDefaults({
       return
     }
     if (
-      createParent.trim() &&
+      createParent.trimStart() &&
       autoFilledCreateParentRef.current?.targetKey !== `runtime:${runtimeEnvironmentId}` &&
-      autoFilledCreateParentRef.current?.parent === createParent.trim()
+      autoFilledCreateParentRef.current?.parent === createParent.trimStart()
     ) {
       setCreateDefaultParent('')
       setCreateRuntimeParentStatus('checking')
@@ -201,7 +201,7 @@ export function useCreateProjectDefaults({
     }
     if (
       autoFilledCreateParentRef.current?.targetKey === `runtime:${runtimeEnvironmentId}` &&
-      autoFilledCreateParentRef.current.parent === createParent.trim()
+      autoFilledCreateParentRef.current.parent === createParent.trimStart()
     ) {
       setCreateRuntimeParentStatus('idle')
       return
