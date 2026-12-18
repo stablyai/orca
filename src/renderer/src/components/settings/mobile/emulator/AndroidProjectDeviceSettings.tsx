@@ -1,3 +1,4 @@
+import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/window-visibility-timeout-poller'
 import { isRepoOnCatalogHost } from '../../../../../../shared/execution-host/execution-host'
 import { useEffect, useState } from 'react'
 import { Button } from '../../../ui/button'
@@ -25,19 +26,24 @@ export function AndroidProjectDeviceSettings({ devices, settings, updateSettings
   const repos = useAppStoreKey('repos')
   useEffect(() => {
     let active = true
-    void Promise.all([
-      window.api.mobile.listRuntimeAccessGrants(),
-      callRuntimeRpc<Workspace[]>({ kind: 'local' }, 'emulator.requestingWorkspaces', {})
-    ])
-      .then(([{ grants }, workspaces]) => {
-        if (active) {
-          setPeers(grants)
-          setRequests(workspaces)
-        }
-      })
-      .catch(() => {})
+    const stop = installWindowVisibilityTimeoutPoller({
+      getDelayMs: () => 10000,
+      run: () =>
+        Promise.all([
+          window.api.mobile.listRuntimeAccessGrants(),
+          callRuntimeRpc<Workspace[]>({ kind: 'local' }, 'emulator.requestingWorkspaces', {})
+        ])
+          .then(([{ grants }, workspaces]) => {
+            if (active) {
+              setPeers(grants)
+              setRequests(workspaces)
+            }
+          })
+          .catch(() => {})
+    })
     return () => {
       active = false
+      stop()
     }
   }, [revision])
   const android = devices.filter((d) => d.runtime === 'Android')
@@ -57,12 +63,19 @@ export function AndroidProjectDeviceSettings({ devices, settings, updateSettings
       <p className="text-xs text-muted-foreground">
         {t(
           'emulator.project.description',
-          'By default, offer devices to checkouts of Git projects registered on this computer. Open the device picker on a paired desktop to make its workspace available here.'
+          'By default, offer devices to checkouts of Git projects registered on this computer. Paired desktops can request access from their device picker. Choose Specific hosts and workspaces to approve a request for a device.'
         )}
       </p>
       <Button size="xs" variant="outline" onClick={() => setRevision((r) => r + 1)}>
         {t('emulator.project.refresh', 'Refresh requesting workspaces')}
       </Button>
+      {requests.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {t('emulator.project.requestCount', 'Requesting workspaces: {{count}}', {
+            count: requests.length
+          })}
+        </p>
+      )}
       {rows.map((d) => {
         const rule = settings.androidProjectDevices?.[d.udid]
         const save = (next?: AndroidProjectRule) => {

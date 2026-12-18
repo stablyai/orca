@@ -341,8 +341,23 @@ export function EmulatorDeviceFrame({
   return (
     <div
       ref={paneRef}
-      className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-muted"
+      className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-muted"
     >
+      {showStream && previewUrl?.endsWith('/stream.scrcpy') && (
+        <Button
+          variant="theme-accent"
+          size="xs"
+          className={
+            streamSize
+              ? 'absolute right-1 top-1 z-10'
+              : 'absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2'
+          }
+          disabled={!controlStream.connected}
+          onClick={() => controlStream.scrcpyKeyboard?.sendKey('wake', false)}
+        >
+          {t('emulator.share.wake', 'Wake screen')}
+        </Button>
+      )}
       <div
         className="relative"
         style={{
@@ -363,16 +378,6 @@ export function EmulatorDeviceFrame({
             borderRadius: frameLayout ? `${frameLayout.outerRadius}px` : '54px'
           }}
         >
-          {showStream && !streamSize && previewUrl?.endsWith('/stream.scrcpy') && (
-            <Button
-              variant="theme-accent"
-              className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2"
-              disabled={!controlStream.connected}
-              onClick={() => controlStream.scrcpyKeyboard?.sendKey('wake', false)}
-            >
-              {t('emulator.share.wake', 'Wake screen')}
-            </Button>
-          )}
           <EmulatorScreenSurface
             deviceId={deviceId}
             frameLayout={frameLayout}

@@ -15,36 +15,44 @@ export function usePairedAndroidDevices(worktreeId: string) {
     rows: []
   })
   const request = useRef(0)
-  const refresh = useCallback(() => {
+  const refresh = useCallback(async () => {
     const generation = ++request.current
     if (emulatorRuntimeTarget(worktreeId).kind !== 'local') {
       return
     }
     const hosts = useAppStore.getState().runtimeEnvironments
-    setResult({ workspace: worktreeId, rows: [] })
-    for (const host of hosts) {
-      const update = (devices: RawEmulatorDevice[]) => {
-        if (request.current !== generation) {
-          return
+    setResult((current) => {
+      const rows =
+        current.workspace === worktreeId
+          ? current.rows.filter((row) => hosts.some((h) => h.id === row.environmentId))
+          : []
+      return { workspace: worktreeId, rows }
+    })
+    await Promise.all(
+      hosts.map(async (host) => {
+        const update = (devices: RawEmulatorDevice[]) => {
+          if (request.current !== generation) {
+            return
+          }
+          const next = toSimulatorDeviceRows(devices).map((row) => ({
+            ...row,
+            udid: pairedAndroidId(host.id, row.udid),
+            environmentId: host.id,
+            viaHost: host.name
+          }))
+          setResult((current) => ({
+            workspace: worktreeId,
+            rows: [...current.rows.filter((row) => row.environmentId !== host.id), ...next]
+          }))
         }
-        const next = toSimulatorDeviceRows(devices).map((row) => ({
-          ...row,
-          udid: pairedAndroidId(host.id, row.udid),
-          environmentId: host.id,
-          viaHost: host.name
-        }))
-        setResult((current) => ({
-          workspace: worktreeId,
-          rows: [...current.rows.filter((row) => row.environmentId !== host.id), ...next]
-        }))
-      }
-      void callRuntimeRpc<RawEmulatorDevice[]>(
-        { kind: 'environment', environmentId: host.id },
-        'emulator.projectDevices',
-        androidProjectContext(worktreeId),
-        { background: true, timeoutMs: 10_000 }
-      ).then(update, () => update([]))
-    }
+        await callRuntimeRpc<RawEmulatorDevice[]>(
+          { kind: 'environment', environmentId: host.id },
+          'emulator.projectDevices',
+          androidProjectContext(worktreeId),
+          { background: true, timeoutMs: 10_000 }
+        ).then(update, () => update([]))
+      })
+    )
   }, [worktreeId])
   return { rows: result.workspace === worktreeId ? result.rows : [], refresh }
 }

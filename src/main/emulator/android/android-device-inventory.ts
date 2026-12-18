@@ -1,3 +1,5 @@
+import { hasAndroidStreamLock } from './android-stream-lock'
+import { scrcpyVideoRegistry } from '../scrcpy-video-registry'
 import { readAndroidDeviceSystemMetadata } from './android-device-system-metadata'
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
@@ -70,20 +72,56 @@ export async function listAndroidDevices(
   sdk: AndroidSdkPaths,
   options: { includeSystemMetadata?: boolean } = {}
 ): Promise<EmulatorDevice[]> {
-  const [running, avds] = await Promise.all([
-    listRunningAdbDevices(runner, sdk),
+  const [attached, avds] = await Promise.all([
+    listConfirmedAdbDevices(runner, sdk),
     listAvdNames(runner, sdk)
   ])
+  const running = (attached ?? []).filter((d) => d.state === 'device')
   const runningAvdBySerial = await resolveRunningAvdNames(runner, sdk, running)
   const devices = mergeAndroidDevices(running, avds, runningAvdBySerial)
+  for (const d of attached ?? []) {
+    if (d.state !== 'device') {
+      devices.push({
+        backend: 'android',
+        id: d.serial,
+        name: d.model ?? d.serial,
+        state: 'shutdown',
+        detail: d.isEmulator ? 'emulator' : 'device',
+        isAvailable: false,
+        availabilityError:
+          d.state === 'unauthorized'
+            ? 'Unlock the phone and allow USB debugging on its screen.'
+            : d.state === 'no permissions'
+              ? 'The device host needs USB permissions to access this device.'
+              : `ADB reports this device as ${d.state}.`
+      })
+    }
+  }
   if (options.includeSystemMetadata === false) {
     return devices
   }
   return Promise.all(
-    devices.map(async (device) => ({
-      ...device,
-      ...(await readAndroidDeviceSystemMetadata(device, runner, sdk).catch(() => ({})))
-    }))
+    devices.map(async (device) => {
+      if (!device.isAvailable) {
+        return device
+      }
+      if (
+        device.state === 'booted' &&
+        (await hasAndroidStreamLock(device.id)) &&
+        !scrcpyVideoRegistry.has(device.id)
+      ) {
+        return {
+          ...device,
+          isAvailable: false,
+          availabilityError:
+            'Another Orca instance on the device host is using this device. Connect through that instance or close its stream.'
+        }
+      }
+      return {
+        ...device,
+        ...(await readAndroidDeviceSystemMetadata(device, runner, sdk).catch(() => ({})))
+      }
+    })
   )
 }
 

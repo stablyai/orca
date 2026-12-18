@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { lock } from '../../../shared/filesystem/file-lock'
@@ -7,14 +7,36 @@ import { ensureAdbOk } from './android-adb-result'
 import type { AndroidCommandRunner } from './android-command-runner'
 import { newScid, scrcpyRemoveForwardArgs } from './scrcpy-server-deploy'
 
+const STREAM_LOCK_STALE_MS = 60_000
+function streamLockFile(serial: string) {
+  return join(
+    homedir(),
+    '.orca',
+    'android-streams',
+    createHash('sha256').update(serial).digest('hex')
+  )
+}
+
+export async function hasAndroidStreamLock(serial: string): Promise<boolean> {
+  try {
+    const info = await stat(`${streamLockFile(serial)}.lock`)
+    return Date.now() - info.mtimeMs <= STREAM_LOCK_STALE_MS
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return false
+    }
+    throw error
+  }
+}
+
 /** All Orca profiles of this OS user share ownership of the ADB encoder. */
 export async function lockAndroidStream(serial: string, lost: () => void) {
   const directory = join(homedir(), '.orca', 'android-streams')
   await mkdir(directory, { recursive: true, mode: 0o700 })
-  const file = join(directory, createHash('sha256').update(serial).digest('hex'))
+  const file = streamLockFile(serial)
   let release
   try {
-    release = await lock(file, { stale: 60_000, onCompromised: lost })
+    release = await lock(file, { stale: STREAM_LOCK_STALE_MS, onCompromised: lost })
   } catch (error) {
     if (error instanceof Error && 'code' in error && error.code === 'ELOCKED') {
       throw new Error(

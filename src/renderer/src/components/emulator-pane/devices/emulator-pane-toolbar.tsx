@@ -15,7 +15,8 @@ type EmulatorPaneToolbarProps = {
   devices: SimulatorDeviceRow[]
   selectedUdid: string | null
   serverLabel: string | null
-  onOpenPicker?: () => void
+  worktreeId?: string
+  onOpenPicker?: () => Promise<void> | void
   onSelectDevice: (udid: string) => void
   onAttach: () => void
   onShutdown: () => void
@@ -31,6 +32,7 @@ export function EmulatorPaneToolbar({
   devices,
   selectedUdid,
   serverLabel,
+  worktreeId,
   onOpenPicker,
   onSelectDevice,
   onAttach,
@@ -71,6 +73,7 @@ export function EmulatorPaneToolbar({
         devices={devices}
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
+        worktreeId={worktreeId}
         onOpenPicker={onOpenPicker}
         onSelectDevice={onSelectDevice}
       />

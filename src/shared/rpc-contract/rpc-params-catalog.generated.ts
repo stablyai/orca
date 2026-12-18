@@ -1878,6 +1878,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'emulator.openSharedAndroid': SharedAndroidDeviceParams,
   'emulator.permissions': PermissionsParams,
   'emulator.projectDevices': AndroidProjectParams,
+  'emulator.requestProjectAccess': AndroidProjectParams,
   'emulator.requestingWorkspaces': null,
   'emulator.rotate': RotateParams,
   'emulator.shareAndroid': PublishAndroidDeviceParams,

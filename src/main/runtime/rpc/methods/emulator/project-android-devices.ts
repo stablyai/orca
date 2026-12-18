@@ -18,15 +18,6 @@ async function inventory(context: RpcContext, project: AndroidProjectContext) {
   if (!peer) {
     throw new Error('Project device discovery requires a paired host.')
   }
-  const key = JSON.stringify([peer, project.workspace])
-  recentWorkspaces.delete(key)
-  recentWorkspaces.set(key, { ...project, peer })
-  if (recentWorkspaces.size > 128) {
-    const oldest = recentWorkspaces.keys().next().value
-    if (oldest) {
-      recentWorkspaces.delete(oldest)
-    }
-  }
   const store = context.runtime.requireStore()
   const settings = store.getSettings()
   const projects = new Set(
@@ -60,6 +51,28 @@ export const PROJECT_ANDROID_METHODS = [
     }
   }),
   defineMethod({
+    name: 'emulator.requestProjectAccess',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: AndroidProjectParams,
+    handler: (project, context) => {
+      const peer = context.pairedDeviceId
+      if (!peer) {
+        throw new Error('Device access requests require a paired desktop.')
+      }
+      const key = JSON.stringify([peer, project.workspace])
+      recentWorkspaces.delete(key)
+      recentWorkspaces.set(key, { ...project, peer })
+      if (recentWorkspaces.size > 128) {
+        const oldest = recentWorkspaces.keys().next().value
+        if (oldest) {
+          recentWorkspaces.delete(oldest)
+        }
+      }
+      return { requested: true }
+    }
+  }),
+  defineMethod({
     name: 'emulator.projectDevices',
     permission: 'host-admin',
     share: 'not-shared',
@@ -73,6 +86,9 @@ export const PROJECT_ANDROID_METHODS = [
     params: AndroidProjectOpenParams,
     handler: async ({ device, ...project }, context) => {
       const row = (await inventory(context, project)).find((d) => d.id === device)
+      if (row?.isAvailable === false) {
+        throw new Error(row.availabilityError || 'This device is unavailable.')
+      }
       if (!row) {
         throw new Error(
           'The device host does not offer this device to this workspace. Check Mobile Emulator settings on its host.'

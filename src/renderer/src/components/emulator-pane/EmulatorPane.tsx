@@ -93,9 +93,9 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         devices={[...devices, ...paired.rows]}
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
-        onOpenPicker={() => {
-          void refreshDevices()
-          paired.refresh()
+        worktreeId={worktreeId}
+        onOpenPicker={async () => {
+          await Promise.all([refreshDevices(), paired.refresh()])
         }}
         onSelectDevice={(udid) => {
           void attach(udid)

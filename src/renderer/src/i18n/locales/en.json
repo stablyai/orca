@@ -30795,16 +30795,22 @@
       "running": "Running",
       "starting": "Starting",
       "stopped": "Stopped",
-      "otherOnServer": "Other devices on {{host}}"
+      "otherOnServer": "Other devices on {{host}}",
+      "unavailableDevices": "Unavailable devices"
     },
     "project": {
       "heading": "Android devices in paired workspaces",
-      "description": "By default, offer devices to checkouts of Git projects registered on this computer. Open the device picker on a paired desktop to make its workspace available here.",
+      "description": "By default, offer devices to checkouts of Git projects registered on this computer. Paired desktops can request access from their device picker. Choose Specific hosts and workspaces to approve a request for a device.",
       "refresh": "Refresh requesting workspaces",
       "match": "Matching Git projects",
       "select": "Selected Git projects",
       "exact": "Specific hosts and workspaces",
-      "hidden": "Hidden from paired workspace pickers"
+      "hidden": "Hidden from paired workspace pickers",
+      "requestCount": "Requesting workspaces: {{count}}",
+      "requestSent": "Request sent. The device owner can approve this workspace in Mobile Emulator settings.",
+      "requestHeading": "Workspace access",
+      "requested": "Requested from {{host}}",
+      "request": "Request device access from {{host}}"
     }
   },
   "ephemeralVm": {
