@@ -92,7 +92,11 @@ function DockBody({
       return
     }
     const { edit, draft } = readPromptQueuePaneUi(paneKey)
-    updatePromptQueuePaneUi(paneKey, { edit: null, draft: draft || (edit?.text ?? '') })
+    const text = edit?.text ?? ''
+    updatePromptQueuePaneUi(paneKey, {
+      edit: null,
+      draft: draft && text ? `${draft}\n\n${text}` : draft || text
+    })
     setNotice(promptQueueRefusal(t, 'not-found'))
   }, [editGone, paneKey, t])
 
@@ -162,7 +166,8 @@ function DockBody({
     const ok = save
       ? await run({ kind: 'save-edit', itemId: edit.itemId, text: edit.text, subscriberId })
       : await run({ kind: 'cancel-edit', itemId: edit.itemId, subscriberId })
-    if (ok || !save) {
+    // A failed cancel may not have reached the host, whose hold would then outlive a closed editor.
+    if (ok) {
       updatePromptQueuePaneUi(paneKey, { edit: null })
       composeRef.current?.focus()
     }
