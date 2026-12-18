@@ -1,4 +1,8 @@
 import { readNativeChatAnnotationRecord } from './native-chat-annotation-quarantine'
+import {
+  reclaimConsumedAnnotationMarkers,
+  reclaimConsumedSlot
+} from './native-chat-annotation-reclaim'
 import type {
   NativeChatAnnotation,
   NativeChatAnnotationAnchor,
@@ -10,8 +14,20 @@ export function nativeChatAnnotationStorageError(error: unknown): string {
   return error instanceof Error ? error.message : 'Annotations could not be saved.'
 }
 
+export function isValidAnnotationKeyPart(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length === 0) {
+    return false
+  }
+  try {
+    encodeURIComponent(value)
+    return true
+  } catch {
+    return false
+  }
+}
+
 function hasValidRevision(value: object): boolean {
-  return !('revision' in value) || (typeof value.revision === 'string' && value.revision.length > 0)
+  return !('revision' in value) || isValidAnnotationKeyPart(value.revision)
 }
 
 export function nativeChatAnnotationRevision(note: NativeChatAnnotation): string {
@@ -23,7 +39,8 @@ export function nativeChatAnnotationRevision(note: NativeChatAnnotation): string
       note.messageId,
       note.startOffset,
       note.quote,
-      note.comment
+      note.comment,
+      ...(note.endOffset !== undefined ? [note.endOffset] : [])
     ])
   )
 }
@@ -36,7 +53,8 @@ export function nativeChatAnnotationEditorRevision(editor: NativeChatAnnotationE
       editor.anchor.messageId,
       editor.anchor.startOffset,
       editor.anchor.quote,
-      editor.comment
+      editor.comment,
+      ...(editor.anchor.endOffset !== undefined ? [editor.anchor.endOffset] : [])
     ])
   )
 }
@@ -54,7 +72,12 @@ export function isNativeChatAnnotationAnchor(value: unknown): value is NativeCha
     'startOffset' in value &&
     typeof value.startOffset === 'number' &&
     Number.isSafeInteger(value.startOffset) &&
-    value.startOffset >= 0
+    value.startOffset >= 0 &&
+    (!('endOffset' in value) ||
+      value.endOffset === undefined ||
+      (typeof value.endOffset === 'number' &&
+        Number.isSafeInteger(value.endOffset) &&
+        value.endOffset > value.startOffset))
   )
 }
 
@@ -62,8 +85,7 @@ export function isNativeChatAnnotation(value: unknown): value is NativeChatAnnot
   return (
     isNativeChatAnnotationAnchor(value) &&
     'id' in value &&
-    typeof value.id === 'string' &&
-    value.id.length > 0 &&
+    isValidAnnotationKeyPart(value.id) &&
     'comment' in value &&
     typeof value.comment === 'string' &&
     value.comment.trim().length > 0 &&
@@ -83,9 +105,7 @@ export function isNativeChatAnnotationEditor(value: unknown): value is NativeCha
     'comment' in value &&
     typeof value.comment === 'string' &&
     hasValidRevision(value) &&
-    (!('id' in value) ||
-      value.id === undefined ||
-      (typeof value.id === 'string' && value.id.length > 0))
+    (!('id' in value) || value.id === undefined || isValidAnnotationKeyPart(value.id))
   )
 }
 
@@ -118,9 +138,35 @@ export function nativeChatAnnotationStorage(scopeKey: string) {
     `${prefix}consumed-editor:${encodeURIComponent(nativeChatAnnotationEditorRevision(editor))}`
   let readError: string | undefined
   const readRecord = <T>(key: string, validate: (value: unknown) => value is T): T | undefined =>
-    readNativeChatAnnotationRecord(key, `${prefix}quarantine:`, validate, () => {
-      readError = 'Saved annotations could not be read.'
+    readNativeChatAnnotationRecord(key, `${prefix}quarantine:`, validate, (error) => {
+      readError ??= error
+        ? nativeChatAnnotationStorageError(error)
+        : 'Saved annotations could not be read.'
     })
+  const reclaimNote = (id: string, revision: string, markerKey: string): void =>
+    reclaimConsumedSlot({
+      legacyKey,
+      liveKey: noteKey(id),
+      seedKey: legacyNoteKey(id),
+      markerKey,
+      revision,
+      validate: isNativeChatAnnotation,
+      matches: (entry) => entry.id === id,
+      revisionOf: nativeChatAnnotationRevision
+    })
+  const reclaimEditor = (revision: string, markerKey: string): void =>
+    reclaimConsumedSlot({
+      legacyKey,
+      liveKey: editorKey,
+      seedKey: legacyEditorKey,
+      markerKey,
+      revision,
+      validate: isNativeChatAnnotationEditor,
+      matches: () => true,
+      revisionOf: nativeChatAnnotationEditorRevision
+    })
+  const reclaimMarkers = (keys: readonly (string | null)[]): void =>
+    reclaimConsumedAnnotationMarkers(keys, legacyKey, prefix, reclaimNote, reclaimEditor)
   const migrate = (): NativeChatAnnotationsSnapshot => {
     const value = readRecord(legacyKey, isLegacySnapshot)
     if (!value) {
@@ -196,23 +242,30 @@ export function nativeChatAnnotationStorage(scopeKey: string) {
         readRecord(editorKey, isNativeChatAnnotationEditor) ??
         readRecord(legacyEditorKey, isNativeChatAnnotationEditor) ??
         legacy.editor
+      const editorConsumed =
+        editor !== undefined && localStorage.getItem(consumedEditorKey(editor)) !== null
+      reclaimMarkers(keys)
       return {
         notes,
         ...(legacy.persistenceError || readError
           ? { persistenceError: legacy.persistenceError ?? readError }
           : {}),
-        ...(editor === undefined || localStorage.getItem(consumedEditorKey(editor)) !== null
-          ? {}
-          : { editor })
+        ...(editor === undefined || editorConsumed ? {} : { editor })
       }
     },
     writeNote: (note: NativeChatAnnotation): void =>
       localStorage.setItem(noteKey(note.id), JSON.stringify(note)),
     // A revision marker never removes a different window's newer value.
-    consumeNote: (note: NativeChatAnnotation): void =>
-      localStorage.setItem(consumedNoteKey(note), '1'),
-    consumeEditor: (editor: NativeChatAnnotationEditor): void =>
-      localStorage.setItem(consumedEditorKey(editor), '1'),
+    consumeNote: (note: NativeChatAnnotation): void => {
+      const markerKey = consumedNoteKey(note)
+      localStorage.setItem(markerKey, '1')
+      reclaimNote(note.id, nativeChatAnnotationRevision(note), markerKey)
+    },
+    consumeEditor: (editor: NativeChatAnnotationEditor): void => {
+      const markerKey = consumedEditorKey(editor)
+      localStorage.setItem(markerKey, '1')
+      reclaimEditor(nativeChatAnnotationEditorRevision(editor), markerKey)
+    },
     writeEditor: (editor: NativeChatAnnotationEditor): void =>
       localStorage.setItem(editorKey, JSON.stringify(editor))
   }

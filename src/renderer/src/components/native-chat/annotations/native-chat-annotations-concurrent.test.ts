@@ -71,10 +71,76 @@ it('notifies a subscribed view when another window changes or deletes notes', as
   window.dispatchEvent(new StorageEvent('storage', { key }))
   expect(a.getSnapshot().notes).toEqual([note])
   expect(changed).toHaveBeenCalledOnce()
+  const write = localStorage.setItem.bind(localStorage)
+  let removedKey: string | null = null
+  const spy = vi.spyOn(localStorage, 'setItem').mockImplementation((writtenKey, value) => {
+    removedKey = writtenKey
+    write(writtenKey, value)
+  })
   b.remove(note.id)
-  window.dispatchEvent(new StorageEvent('storage', { key }))
+  spy.mockRestore()
+  expect(removedKey).toContain(':consumed-note:')
+  window.dispatchEvent(new StorageEvent('storage', { key: removedKey }))
+  expect(changed).toHaveBeenCalledTimes(2)
   expect(a.getSnapshot().notes).toEqual([])
   unsubscribe()
+})
+
+it('does not replay failed note or editor edits over newer saved revisions from another context', async () => {
+  const scope = 'failed-edit-conflict'
+  const { a, b } = await contexts(scope)
+  const note = a.add(anchor, 'Initial note')
+  if (!note) {
+    throw new Error('Missing note')
+  }
+  a.setEditor({ anchor, comment: 'Initial editor' })
+  b.getSnapshot()
+  const blocked = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new Error('Full')
+  })
+  expect(a.update(note.id, 'Stale edit from A')).toBe(true)
+  expect(a.setEditor({ anchor, comment: 'Stale editor from A' })).toBe(true)
+  expect(a.getSnapshot().persistenceError).toBe('Full')
+  blocked.mockRestore()
+
+  expect(b.update(note.id, 'Newer saved note from B')).toBe(true)
+  expect(b.setEditor({ anchor, comment: 'Newer saved editor from B' })).toBe(true)
+
+  expect(a.retryPersistence()).toBe(false)
+  expect(a.getSnapshot().persistenceError).toBe('Saved annotations changed in another window.')
+  expect(a.getSnapshot().notes[0]?.comment).toBe('Stale edit from A')
+  expect(a.getSnapshot().editor?.comment).toBe('Stale editor from A')
+
+  vi.resetModules()
+  const reloaded = (await import('./native-chat-annotations-store')).getNativeChatAnnotationsStore(
+    scope
+  )
+  expect(reloaded.getSnapshot().notes[0]?.comment).toBe('Newer saved note from B')
+  expect(reloaded.getSnapshot().editor?.comment).toBe('Newer saved editor from B')
+})
+
+it('still saves failed note and editor edits on retry when storage revisions are unchanged', async () => {
+  const scope = 'failed-edit-unchanged'
+  const { a } = await contexts(scope)
+  const note = a.add(anchor, 'Initial note')
+  if (!note) {
+    throw new Error('Missing note')
+  }
+  a.setEditor({ anchor, comment: 'Initial editor' })
+  const blocked = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new Error('Full')
+  })
+  expect(a.update(note.id, 'Retried note from A')).toBe(true)
+  expect(a.setEditor({ anchor, comment: 'Retried editor from A' })).toBe(true)
+  blocked.mockRestore()
+  expect(a.retryPersistence()).toBe(true)
+  expect(a.getSnapshot().persistenceError).toBeUndefined()
+  vi.resetModules()
+  const reloaded = (await import('./native-chat-annotations-store')).getNativeChatAnnotationsStore(
+    scope
+  )
+  expect(reloaded.getSnapshot().notes[0]?.comment).toBe('Retried note from A')
+  expect(reloaded.getSnapshot().editor?.comment).toBe('Retried editor from A')
 })
 
 it('migrates legacy notes and unfinished editor before removing the old copy', async () => {

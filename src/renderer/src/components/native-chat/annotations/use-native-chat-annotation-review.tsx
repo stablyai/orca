@@ -77,10 +77,21 @@ export function useNativeChatAnnotationReview({
     window.getSelection()?.removeAllRanges()
   }
   const edit = (note: NativeChatAnnotation): void => {
+    if (editor?.id === note.id) {
+      setExpanded(false)
+      locate(note)
+      return
+    }
     save()
     review.setEditor({ anchor: note, id: note.id, comment: note.comment })
     setExpanded(false)
     locate(note)
+  }
+  const remove = (id: string): void => {
+    review.remove(id)
+    if (editor?.id === id) {
+      review.setEditor(undefined)
+    }
   }
   const count = review.notes.length
   const iconButton = (label: string, icon: ReactNode, action: () => void) => (
@@ -145,7 +156,7 @@ export function useNativeChatAnnotationReview({
                         </button>
                         <div className="flex shrink-0">
                           {iconButton(copy.edit, <Pencil />, () => edit(note))}
-                          {iconButton(copy.remove, <Trash2 />, () => review.remove(note.id))}
+                          {iconButton(copy.remove, <Trash2 />, () => remove(note.id))}
                         </div>
                       </div>
                       <p className="mt-1 whitespace-pre-wrap break-words pl-5 text-sm">

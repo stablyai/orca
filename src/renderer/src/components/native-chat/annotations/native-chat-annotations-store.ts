@@ -1,11 +1,21 @@
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { NativeChatAnnotationAnchor } from './native-chat-annotation-anchor'
 import {
+  markNativeChatAnnotationDeliveryIssued,
   nativeChatAnnotationDeliveryStorage,
-  removeSupersededNativeChatAnnotationDeliveries,
+  settleNativeChatAnnotationDeliveryRecord,
   withoutReservedNativeChatAnnotations,
   type NativeChatAnnotationDelivery
 } from './native-chat-annotation-delivery'
+import {
+  DISABLED_ANNOTATIONS_STORE,
+  EMPTY_ANNOTATIONS_SNAPSHOT,
+  flushPendingAnnotationEdits,
+  overlayPendingAnnotationState,
+  stageConsumedAnnotations,
+  type PendingEditorEdit,
+  type PendingNoteEdit
+} from './native-chat-annotation-pending'
 import {
   isNativeChatAnnotationAnchor,
   isNativeChatAnnotationEditor,
@@ -52,47 +62,39 @@ export type NativeChatAnnotationsStore = {
   clear: () => boolean
   retryPersistence: () => boolean
   reserve: (delivery: NativeChatAnnotationDelivery) => boolean
+  markDeliveryIssued: (messageId: string, payloadFingerprint?: string) => boolean
   settleDelivery: (messageId: string, outcome: 'accepted' | 'returned' | 'waiting') => boolean
+  reportReadError: (message: string) => void
 }
 
-const EMPTY: NativeChatAnnotationsSnapshot = { notes: [] }
 const stores = new Map<string, NativeChatAnnotationsStore>()
-
-const disabledStore: NativeChatAnnotationsStore = {
-  getSnapshot: () => EMPTY,
-  subscribe: () => () => {},
-  add: () => null,
-  update: () => false,
-  remove: () => false,
-  setEditor: () => false,
-  consume: () => false,
-  clear: () => false,
-  retryPersistence: () => false,
-  reserve: () => false,
-  settleDelivery: () => false
-}
 
 export function getNativeChatAnnotationsStore(scopeKey?: string): NativeChatAnnotationsStore {
   if (!scopeKey) {
-    return disabledStore
+    return DISABLED_ANNOTATIONS_STORE
   }
   const existing = stores.get(scopeKey)
   if (existing) {
     return existing
   }
   const storage = nativeChatAnnotationStorage(scopeKey)
-  const deliveries = nativeChatAnnotationDeliveryStorage(scopeKey)
-  let snapshot = EMPTY
-  const pending = new Map<string, NativeChatAnnotation>()
+  let deliveryReadError: string | undefined
+  let snapshot = EMPTY_ANNOTATIONS_SNAPSHOT
+  const pending = new Map<string, PendingNoteEdit>()
   const consumedNotes = new Map<string, NativeChatAnnotation>()
   const consumedEditors = new Map<string, NativeChatAnnotationEditor>()
-  let pendingEditor: NativeChatAnnotationEditor | undefined
+  let pendingEditor: PendingEditorEdit | undefined
   const listeners = new Set<() => void>()
+  const notify = (): void => listeners.forEach((listener) => listener())
   const reportError = (error: unknown): false => {
     snapshot = { ...snapshot, persistenceError: nativeChatAnnotationStorageError(error) }
-    listeners.forEach((listener) => listener())
+    notify()
     return false
   }
+  const recordDeliveryReadError = (message: string): void => {
+    deliveryReadError ??= message
+  }
+  const deliveries = nativeChatAnnotationDeliveryStorage(scopeKey, recordDeliveryReadError)
   const refresh = (): void => {
     let next: NativeChatAnnotationsSnapshot
     try {
@@ -100,68 +102,50 @@ export function getNativeChatAnnotationsStore(scopeKey?: string): NativeChatAnno
     } catch (error) {
       next = { ...snapshot, persistenceError: nativeChatAnnotationStorageError(error) }
     }
-    const notes = new Map(next.notes.map((note) => [note.id, note]))
-    for (const [id, note] of pending) {
-      notes.set(id, note)
-    }
-    for (const note of consumedNotes.values()) {
-      const current = notes.get(note.id)
-      if (current && nativeChatAnnotationRevision(current) === nativeChatAnnotationRevision(note)) {
-        notes.delete(note.id)
-      }
-    }
-    next = {
-      ...next,
-      notes: [...notes.values()].sort(
-        (a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id)
-      ),
-      ...(pendingEditor ? { editor: pendingEditor } : {}),
-      ...((pending.size > 0 ||
-        pendingEditor ||
-        consumedNotes.size > 0 ||
-        consumedEditors.size > 0) &&
-      snapshot.persistenceError
-        ? { persistenceError: snapshot.persistenceError }
-        : {})
-    }
-    if (
-      next.editor === undefined ||
-      consumedEditors.has(nativeChatAnnotationEditorRevision(next.editor))
-    ) {
-      delete next.editor
-    }
+    next = overlayPendingAnnotationState(
+      next,
+      snapshot.persistenceError,
+      pending,
+      pendingEditor,
+      consumedNotes,
+      consumedEditors
+    )
     try {
       next = withoutReservedNativeChatAnnotations(next, deliveries.read())
+      if (deliveryReadError && !next.persistenceError) {
+        next = { ...next, persistenceError: deliveryReadError }
+      }
     } catch (error) {
       next = { ...next, persistenceError: nativeChatAnnotationStorageError(error) }
     }
     if (JSON.stringify(next) !== JSON.stringify(snapshot)) {
       snapshot = next
-      listeners.forEach((listener) => listener())
+      notify()
     }
   }
   const persist = (): boolean => {
     try {
       // Migrate before mutating; a failed migration must leave the legacy copy intact.
+      deliveryReadError = undefined
       const saved = storage.read(true)
-      if (saved.persistenceError) {
-        throw new Error(saved.persistenceError)
+      deliveries.read()
+      if (saved.persistenceError || deliveryReadError) {
+        throw new Error(saved.persistenceError ?? deliveryReadError)
       }
-      for (const [id, note] of pending) {
-        storage.writeNote(note)
-        pending.delete(id)
-      }
-      for (const [revision, note] of consumedNotes) {
-        storage.consumeNote(note)
-        consumedNotes.delete(revision)
-      }
-      for (const [revision, editor] of consumedEditors) {
-        storage.consumeEditor(editor)
-        consumedEditors.delete(revision)
-      }
-      if (pendingEditor) {
-        storage.writeEditor(pendingEditor)
-        pendingEditor = undefined
+      const flushed = flushPendingAnnotationEdits({
+        saved,
+        pending,
+        pendingEditor,
+        consumedNotes,
+        consumedEditors,
+        writeNote: storage.writeNote,
+        writeEditor: storage.writeEditor,
+        consumeNote: storage.consumeNote,
+        consumeEditor: storage.consumeEditor
+      })
+      pendingEditor = flushed.pendingEditor
+      if (flushed.conflicted) {
+        throw new Error('Saved annotations changed in another window.')
       }
       refresh()
       return true
@@ -172,26 +156,14 @@ export function getNativeChatAnnotationsStore(scopeKey?: string): NativeChatAnno
   }
   const consume: NativeChatAnnotationsStore['consume'] = (notes, editor) => {
     refresh()
-    for (const note of notes) {
-      const unconfirmed = pending.get(note.id)
-      if (
-        unconfirmed &&
-        nativeChatAnnotationRevision(unconfirmed) === nativeChatAnnotationRevision(note)
-      ) {
-        pending.delete(note.id)
-      }
-      consumedNotes.set(JSON.stringify([note.id, nativeChatAnnotationRevision(note)]), note)
-    }
-    if (editor) {
-      if (
-        pendingEditor &&
-        nativeChatAnnotationEditorRevision(pendingEditor) ===
-          nativeChatAnnotationEditorRevision(editor)
-      ) {
-        pendingEditor = undefined
-      }
-      consumedEditors.set(nativeChatAnnotationEditorRevision(editor), editor)
-    }
+    pendingEditor = stageConsumedAnnotations(
+      notes,
+      editor,
+      pending,
+      pendingEditor,
+      consumedNotes,
+      consumedEditors
+    )
     return persist()
   }
   const onStorage = (event: StorageEvent): void => {
@@ -225,9 +197,9 @@ export function getNativeChatAnnotationsStore(scopeKey?: string): NativeChatAnno
         id: createBrowserUuid(),
         revision: createBrowserUuid(),
         comment: comment.trim(),
-        createdAt: Math.max(Date.now(), ...snapshot.notes.map((note) => note.createdAt + 1))
+        createdAt: Math.max(Date.now(), ...snapshot.notes.map((entry) => entry.createdAt + 1))
       }
-      pending.set(note.id, note)
+      pending.set(note.id, { note, baseRevision: undefined })
       persist()
       return note
     },
@@ -237,7 +209,13 @@ export function getNativeChatAnnotationsStore(scopeKey?: string): NativeChatAnno
       if (!note || !comment.trim()) {
         return false
       }
-      pending.set(id, { ...note, comment: comment.trim(), revision: createBrowserUuid() })
+      const existingPending = pending.get(id)
+      pending.set(id, {
+        note: { ...note, comment: comment.trim(), revision: createBrowserUuid() },
+        baseRevision: existingPending
+          ? existingPending.baseRevision
+          : nativeChatAnnotationRevision(note)
+      })
       persist()
       return true
     },
@@ -258,7 +236,17 @@ export function getNativeChatAnnotationsStore(scopeKey?: string): NativeChatAnno
         refresh()
         consume([], snapshot.editor)
       } else {
-        pendingEditor = { ...editor, anchor: { ...editor.anchor }, revision: createBrowserUuid() }
+        if (!pendingEditor) {
+          refresh()
+        }
+        pendingEditor = {
+          editor: { ...editor, anchor: { ...editor.anchor }, revision: createBrowserUuid() },
+          baseRevision: pendingEditor
+            ? pendingEditor.baseRevision
+            : snapshot.editor
+              ? nativeChatAnnotationEditorRevision(snapshot.editor)
+              : undefined
+        }
         persist()
       }
       return true
@@ -281,26 +269,28 @@ export function getNativeChatAnnotationsStore(scopeKey?: string): NativeChatAnno
         return reportError(error)
       }
     },
+    markDeliveryIssued: (messageId, payloadFingerprint) => {
+      try {
+        markNativeChatAnnotationDeliveryIssued(deliveries, messageId, payloadFingerprint)
+        return true
+      } catch (error) {
+        return reportError(error)
+      }
+    },
     settleDelivery: (messageId, outcome) => {
       try {
-        const delivery = deliveries.read().find((entry) => entry.messageId === messageId)
-        if (!delivery) {
-          return true
-        }
-        if (outcome === 'accepted') {
-          if (!consume(delivery.notes, delivery.editor)) {
-            return false
-          }
-          removeSupersededNativeChatAnnotationDeliveries(deliveries, delivery)
-        } else if ((delivery.returned === true) !== (outcome === 'returned')) {
-          const { returned: _returned, ...waiting } = delivery
-          deliveries.write(outcome === 'returned' ? { ...waiting, returned: true } : waiting)
+        if (!settleNativeChatAnnotationDeliveryRecord(deliveries, messageId, outcome, consume)) {
+          return false
         }
         refresh()
         return true
       } catch (error) {
         return reportError(error)
       }
+    },
+    reportReadError: (message) => {
+      recordDeliveryReadError(message)
+      refresh()
     }
   }
   stores.set(scopeKey, store)

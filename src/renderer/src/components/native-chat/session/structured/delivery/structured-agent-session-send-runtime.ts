@@ -44,6 +44,7 @@ export type PendingSendReservation = {
   stop: (reason?: 'dismiss' | 'stop') => void
   drop: () => void
   settlement: Promise<StructuredAgentSessionSendSettlement>
+  target?: RuntimeClientTarget
   retry?: () => void
   cancel?: (reason: 'dismiss' | 'stop' | 'drop') => void
 }
@@ -89,15 +90,15 @@ export function stopStructuredAgentSessionPendingSend(
 
 let uploadTeardownInstalled = false
 
-/** Return unissued upload-backed sends to the composer draft before renderer teardown. */
+/** Return unissued sends to the composer draft before renderer teardown. */
 export function returnUnissuedStructuredAgentSessionUploads(): void {
   for (const sessionId of structuredAgentSessionsWithPendingSends()) {
     for (const entry of getStructuredAgentSessionPendingSends(sessionId)) {
-      if (entry.uploadState !== undefined && !entry.issued) {
+      if (!entry.issued) {
         try {
           stopStructuredAgentSessionPendingSend(sessionId, entry.clientMessageId)
         } catch (error) {
-          console.error('[native-chat-send] an unissued upload could not be returned', error)
+          console.error('[native-chat-send] an unissued send could not be returned', error)
         }
       }
     }
@@ -150,7 +151,8 @@ function returnToComposer(
   expiredUploadIds?: ReadonlySet<string>
 ): boolean {
   try {
-    const target = runtimes.get(entry.clientMessageId)?.target
+    const target =
+      runtimes.get(entry.clientMessageId)?.target ?? reservations.get(entry.clientMessageId)?.target
     return handBackStructuredAgentSessionMessage(
       entry.sessionId,
       entry.clientMessageId,

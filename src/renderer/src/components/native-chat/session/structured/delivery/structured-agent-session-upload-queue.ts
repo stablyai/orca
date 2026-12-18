@@ -3,7 +3,8 @@ import { uploadFailureReasonFromError } from '../../../drafts/native-chat-staged
 import {
   findStructuredAgentSessionPendingSend,
   structuredAgentSessionSendOut,
-  updateStructuredAgentSessionPendingSend
+  updateStructuredAgentSessionPendingSend,
+  type StructuredAgentSessionPendingSend
 } from './structured-agent-session-pending-sends'
 import type { StructuredAgentSessionSendInput } from './structured-agent-session-send-slot'
 import type { StructuredAgentSessionSendOutcome } from './structured-agent-session-send-runtime'
@@ -45,6 +46,7 @@ export function claimStructuredAgentSessionSendChain(
 
 export type ChainedSendReservation = {
   clientMessageId: string
+  body?: StructuredAgentSessionPendingSend['body']
   outcome: Promise<StructuredAgentSessionSendOutcome>
   legacy: () => void
   active: () => boolean
@@ -52,6 +54,7 @@ export type ChainedSendReservation = {
     input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'>
   ) => boolean
   send: (target: RuntimeClientTarget) => unknown
+  release: () => void
 }
 
 export type ChainedSendControls = {
@@ -64,8 +67,11 @@ export function enqueueChainedSend(
   input: StructuredAgentSessionSendInput & { target: RuntimeClientTarget },
   reservation: ChainedSendReservation,
   registerControls: (controls: ChainedSendControls) => void
-): void {
-  input.onCreated?.(reservation.clientMessageId)
+): boolean {
+  if (input.onCreated?.(reservation.clientMessageId, reservation.body) === false) {
+    reservation.release()
+    return false
+  }
   reservation.legacy()
 
   if (!input.prepareAttachments) {
@@ -76,7 +82,7 @@ export function enqueueChainedSend(
       }
       reservation.send(input.target)
     })
-    return
+    return true
   }
 
   const prepareAttachments = input.prepareAttachments
@@ -210,4 +216,5 @@ export function enqueueChainedSend(
   })
 
   runAttempt()
+  return true
 }

@@ -53,6 +53,8 @@ export function useNativeChatInteractiveSendReveal(
   )
 }
 
+const NATIVE_CHAT_MESSAGE_LOCATE_MAX_PAGES = 10
+
 export type NativeChatMessageListHandle = {
   /** After the reader's own send, follow the latest; with that setting off, only for a reader at the end. */
   revealLatest: (readerWasAtEnd?: boolean) => void
@@ -61,6 +63,8 @@ export type NativeChatMessageListHandle = {
   revealFindMatch: (match: Range, bar: DOMRectReadOnly | null) => void
   /** Scroll a loaded message's row into the drawn window, for Find to pick its match there. */
   revealFindRow: (messageId: string, onFailed?: () => void) => void
+  /** Scroll a message row into view, paging bounded older history if needed (e.g. saved annotations). */
+  revealMessageRow?: (messageId: string, onFailed?: () => void) => void
   /** What the row drawing this message copies from its Copy button; null when none draws it. */
   messageCopyText: (messageId: string) => string | null
   /** The group member who wrote this message, whom a Reply to it addresses. */
@@ -122,7 +126,7 @@ export function useNativeChatMessageListHandle(
     /** `returnToLive` is set while an older window shows: a send goes back to the live tail. */
     navigation: {
       beginNavigation: () => void
-      revealItem: NativeChatMessageListHandle['revealFindRow']
+      revealItem: (messageId: string, onFailed?: () => void, maxPages?: number) => void
       returnToLive?: () => void
     }
     scrollToBottom: (reason: 'send') => void
@@ -150,7 +154,9 @@ export function useNativeChatMessageListHandle(
       revealLatest,
       readerAtEnd,
       revealFindMatch,
-      revealFindRow: revealItem,
+      revealFindRow: (messageId, onFailed) => revealItem(messageId, onFailed, 0),
+      revealMessageRow: (messageId, onFailed) =>
+        revealItem(messageId, onFailed, NATIVE_CHAT_MESSAGE_LOCATE_MAX_PAGES),
       messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId)
     }),
     [readerAtEnd, revealLatest, revealFindMatch, revealItem, slots]

@@ -238,4 +238,126 @@ describe('native chat annotation storage', () => {
     })
     expect(store.getSnapshot().persistenceError).toBeUndefined()
   })
+
+  it('keeps readable sibling notes visible on cold start when quarantine cannot write', async () => {
+    const scope = 'quarantine-full-readable'
+    const first = getNativeChatAnnotationsStore(scope)
+    const saved = first.add(anchor, 'Readable note')
+    if (!saved) {
+      throw new Error('Missing note')
+    }
+    const prefix = `orca:native-chat-annotations:v2:${scope}:`
+    const corruptKey = `${prefix}note:corrupt`
+    const corruptEditorKey = `${prefix}editor`
+    localStorage.setItem(corruptKey, '{broken')
+    localStorage.setItem(corruptEditorKey, '{broken-editor')
+    const blocked = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+      throw new DOMException('Storage is full', 'QuotaExceededError')
+    })
+    vi.resetModules()
+    const fresh = await import('./native-chat-annotations-store')
+    const restored = fresh.getNativeChatAnnotationsStore(scope)
+    expect(restored.getSnapshot().notes).toEqual([saved])
+    expect(restored.getSnapshot().persistenceError).toBe('Storage is full')
+    expect(localStorage.getItem(corruptKey)).toBe('{broken')
+    expect(localStorage.getItem(corruptEditorKey)).toBe('{broken-editor')
+    blocked.mockRestore()
+    expect(restored.retryPersistence()).toBe(false)
+    expect(localStorage.getItem(corruptKey)).toBeNull()
+    expect(localStorage.getItem(corruptEditorKey)).toBeNull()
+    expect(restored.retryPersistence()).toBe(true)
+    expect(restored.getSnapshot().notes).toEqual([saved])
+    expect(restored.getSnapshot().persistenceError).toBeUndefined()
+  })
+
+  it('reports quarantined delivery records through persistenceError', async () => {
+    const scope = 'corrupt-delivery'
+    const first = getNativeChatAnnotationsStore(scope)
+    const saved = first.add(anchor, 'Keep this note')
+    const prefix = `orca:native-chat-annotations:v2:${scope}:`
+    const badDeliveryKey = `${prefix}delivery:broken`
+    localStorage.setItem(badDeliveryKey, '{bad-delivery')
+    vi.resetModules()
+    const fresh = await import('./native-chat-annotations-store')
+    const restored = fresh.getNativeChatAnnotationsStore(scope)
+    expect(restored.getSnapshot()).toEqual({
+      notes: [saved],
+      persistenceError: 'Saved annotations could not be read.'
+    })
+    expect(localStorage.getItem(badDeliveryKey)).toBeNull()
+    expect(restored.retryPersistence()).toBe(true)
+    expect(restored.getSnapshot().persistenceError).toBeUndefined()
+  })
+
+  it('rejects and quarantines persisted IDs and revisions containing lone surrogates without hiding valid notes', async () => {
+    const scope = 'lone-surrogate'
+    const first = getNativeChatAnnotationsStore(scope)
+    const valid = first.add(anchor, 'Valid sibling')
+    if (!valid) {
+      throw new Error('Missing valid note')
+    }
+    const prefix = `orca:native-chat-annotations:v2:${scope}:`
+    const badIdA = `${prefix}note:bad-id-a`
+    const badIdB = `${prefix}note:bad-id-b`
+    const badRev = `${prefix}note:bad-rev`
+    const badEditor = `${prefix}editor`
+    localStorage.setItem(
+      badIdA,
+      JSON.stringify({ ...anchor, id: '\ud800', comment: 'a', createdAt: 1 })
+    )
+    localStorage.setItem(
+      badIdB,
+      JSON.stringify({ ...anchor, id: '\ud801', comment: 'b', createdAt: 2 })
+    )
+    localStorage.setItem(
+      badRev,
+      JSON.stringify({ ...anchor, id: 'bad-rev', revision: '\ud800', comment: 'c', createdAt: 3 })
+    )
+    localStorage.setItem(
+      badEditor,
+      JSON.stringify({ anchor, comment: 'draft', revision: '\ud800' })
+    )
+    vi.resetModules()
+    const fresh = await import('./native-chat-annotations-store')
+    const restored = fresh.getNativeChatAnnotationsStore(scope)
+    expect(restored.getSnapshot()).toEqual({
+      notes: [valid],
+      persistenceError: 'Saved annotations could not be read.'
+    })
+    expect(localStorage.getItem(badIdA)).toBeNull()
+    expect(localStorage.getItem(badIdB)).toBeNull()
+    expect(localStorage.getItem(badRev)).toBeNull()
+    expect(localStorage.getItem(badEditor)).toBeNull()
+    expect(restored.retryPersistence()).toBe(true)
+    expect(restored.getSnapshot().persistenceError).toBeUndefined()
+  })
+
+  it('reclaims consumed note payloads, migration seeds and markers after removal', () => {
+    const scope = 'reclaim-consumed'
+    const legacyKey = `orca:native-chat-annotations:v1:${scope}`
+    const prefix = `orca:native-chat-annotations:v2:${scope}:`
+    localStorage.setItem(
+      legacyKey,
+      JSON.stringify({
+        version: 1,
+        notes: [{ ...anchor, id: 'seed', comment: 'Seed note', createdAt: 1 }],
+        editor: { anchor, comment: 'Seed editor' }
+      })
+    )
+    const store = getNativeChatAnnotationsStore(scope)
+    expect(store.update('seed', 'Edited seed')).toBe(true)
+    expect(store.remove('seed')).toBe(true)
+    expect(store.setEditor(undefined)).toBe(true)
+    for (let i = 0; i < 10; i++) {
+      const added = store.add(anchor, `transient ${i}`)
+      if (!added) {
+        throw new Error('Missing added note')
+      }
+      expect(store.remove(added.id)).toBe(true)
+    }
+    const remainingKeys = Array.from({ length: localStorage.length }, (_, index) =>
+      localStorage.key(index)
+    ).filter((key) => key?.startsWith(prefix))
+    expect(remainingKeys).toEqual([])
+  })
 })

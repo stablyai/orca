@@ -24,6 +24,7 @@ import {
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import {
   SkillRefLimitError,
+  agentSessionSendBodyFingerprint,
   structuredAgentSessionSendBody,
   structuredAgentSessionStoredText
 } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -110,15 +111,16 @@ export async function dispatchNativeChatStructuredComposerText(
     StructuredAgentSessionSendRequest,
     | 'alternate'
     | 'onCreated'
+    | 'onIssued'
     | 'prepareAttachments'
     | 'onSettled'
     | 'replyCustody'
     | 'targetSelection'
-  > & { interactionModeCommand?: string } = {},
+  > & { interactionModeCommand?: string; admissionError?: () => string | undefined } = {},
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
   const prompt = nativeChatStructuredPrompt(draftText, attachments)
-  const { interactionModeCommand, ...sendIntent } = intent
+  const { interactionModeCommand, admissionError, ...sendIntent } = intent
   if (!interactionModeCommand) {
     const pickedModeSkill =
       agentSessionInteractionCommand('codex', prompt) !== null &&
@@ -176,7 +178,8 @@ export async function dispatchNativeChatStructuredComposerText(
     accepted: accepted !== false,
     error:
       accepted === false
-        ? (transport.sendBlockedReason ??
+        ? (admissionError?.() ??
+          transport.sendBlockedReason ??
           (requiresSession ? transport.sessionPendingNotice : undefined) ??
           translate(
             'components.native-chat.composer.sendTemporarilyBlocked',
@@ -191,20 +194,38 @@ export function structuredDeliveryCallbacks(
   annotated: ReturnType<typeof prepareNativeChatAnnotatedMessage> | null,
   staged: ReturnType<typeof captureNativeChatStagedInput> | undefined,
   transport: NativeChatStructuredComposerTransport
-): Pick<StructuredAgentSessionSendRequest, 'onCreated' | 'onSettled' | 'prepareAttachments'> {
+): Pick<
+  StructuredAgentSessionSendRequest,
+  'onCreated' | 'onIssued' | 'onSettled' | 'prepareAttachments'
+> & { admissionError?: () => string | undefined } {
   if (!staged && !annotated?.hasAnnotations) {
     return {}
   }
   let messageId: string | undefined
+  let reservationError: string | undefined
+  const fingerprintOf = (body: Parameters<typeof agentSessionSendBodyFingerprint>[1] | undefined) =>
+    body && transport.sessionId
+      ? agentSessionSendBodyFingerprint(transport.sessionId, body)
+      : undefined
   return {
     ...(staged && {
       prepareAttachments: (input, _, controls) => staged.prepare(input, transport, controls)
     }),
     ...(annotated?.hasAnnotations && {
-      onCreated: (id) => {
+      onCreated: (id, body) => {
+        if (!annotated.reserve(id, { payloadFingerprint: fingerprintOf(body), unissued: true })) {
+          reservationError = annotated.persistenceError() ?? 'Annotations could not be saved.'
+          return false
+        }
         messageId = id
-        annotated.reserve(id)
-      }
+        return true
+      },
+      onIssued: (body) => {
+        if (messageId) {
+          annotated.markIssued(messageId, fingerprintOf(body))
+        }
+      },
+      admissionError: () => reservationError
     }),
     onSettled: (outcome) => {
       staged?.release()

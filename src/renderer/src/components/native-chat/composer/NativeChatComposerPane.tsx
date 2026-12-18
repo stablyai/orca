@@ -181,7 +181,8 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
     const localHandle = useRef<C.NativeChatComposerHandle>(null)
     const root = useRef<HTMLDivElement>(null)
     const handlePasteEvent = useNativeChatComposerHandle(localHandle, {
-      resend: (text, imagePaths) => !structuredTransport && sendPty({ text, imagePaths }),
+      resend: (text, imagePaths, pendingId) =>
+        !structuredTransport && sendPty({ text, imagePaths, pendingId }),
       attachmentScopeKey: draftScopeKey,
       acceptsImages: structuredTransport?.acceptsImages !== false,
       textareaRef,

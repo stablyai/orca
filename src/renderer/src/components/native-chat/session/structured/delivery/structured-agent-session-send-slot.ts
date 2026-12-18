@@ -56,7 +56,11 @@ export type StructuredAgentSessionSendInput = {
   skills?: readonly AgentJournalSkillRef[]
   /** Made while the chat read Stopping: drawn after that turn until the host records it. */
   sentWhileStopping?: true
-  onCreated?: (clientMessageId: string) => void
+  onCreated?: (
+    clientMessageId: string,
+    body?: ReturnType<typeof structuredAgentSessionSendBody>
+  ) => boolean | void
+  onIssued?: (body: ReturnType<typeof structuredAgentSessionSendBody>) => void
   /** Read when the message comes back to the chat's composer: the reply custody its send took the
    *  reply under, or null if it took none. Its reply strip returns only while nothing has decided
    *  the chat's reply since; otherwise the words keep their quote. */
@@ -72,6 +76,7 @@ export type StructuredAgentSessionSendRequest = Pick<
   | 'usageLimitContinuationOfTurnItemId'
   | 'skills'
   | 'onCreated'
+  | 'onIssued'
   | 'prepareAttachments'
   | 'replyCustody'
   | 'targetSelection'
@@ -134,6 +139,7 @@ export function takeStructuredAgentSessionSendSlot(
       : {}),
     ...(input.callerKeepsText ? { callerKeepsText: true as const } : {}),
     ...(input.replyCustody ? { replyCustody: input.replyCustody } : {}),
+    ...(input.onIssued ? { onIssued: input.onIssued } : {}),
     ...(input.sentWhileStopping ? { sentWhileStopping: true as const } : {}),
     ...(attachments.some((attachment) => attachment.connectionId)
       ? { imageConnectionIds: attachments.map((attachment) => attachment.connectionId ?? null) }
@@ -142,9 +148,7 @@ export function takeStructuredAgentSessionSendSlot(
     phase: 'sending',
     issued: false
   }
-  if (input.uploadState !== undefined) {
-    installStructuredAgentSessionUploadTeardown()
-  }
+  installStructuredAgentSessionUploadTeardown()
   publishStructuredAgentSessionSends(input.sessionId, {
     entries: [...getStructuredAgentSessionPendingSends(input.sessionId), entry],
     // The notice explains text given back to this chat's composer; only its own sends replace it.

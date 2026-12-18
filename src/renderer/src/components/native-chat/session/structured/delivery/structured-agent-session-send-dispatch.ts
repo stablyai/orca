@@ -1,4 +1,5 @@
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { agentSessionWriteNotDoneParts } from '../../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import { attemptStructuredAgentSessionSend } from './structured-agent-session-send-attempt'
 import {
   findStructuredAgentSessionPendingSend,
@@ -10,11 +11,15 @@ import {
   finish,
   handBack,
   handBackRefused,
+  reservations,
   retainUnconfirmed,
   runtimes,
   settleRecorded,
+  STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS,
+  type StructuredAgentSessionSendSettlement,
   type StructuredAgentSessionSent
 } from './structured-agent-session-send-runtime'
+import type { StructuredAgentSessionCreateSend } from './structured-agent-session-send-slot'
 
 async function attempt(entry: StructuredAgentSessionPendingSend): Promise<void> {
   const runtime = runtimes.get(entry.clientMessageId)
@@ -30,6 +35,7 @@ async function attempt(entry: StructuredAgentSessionPendingSend): Promise<void> 
       updateStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId, {
         issued: true
       })
+      entry.onIssued?.(entry.body)
     },
     abandoned: () => runtime.abort.signal.aborted || runtimes.get(entry.clientMessageId) !== runtime
   })
@@ -58,4 +64,59 @@ export function dispatchStructuredAgentSessionSend(
   const sent = beginSend(entry, target)
   void attempt(entry)
   return sent
+}
+
+export function createStructuredAgentSessionCreateSend(
+  current: StructuredAgentSessionPendingSend,
+  target: RuntimeClientTarget,
+  settleReservation: (result: StructuredAgentSessionSendSettlement) => void
+): StructuredAgentSessionCreateSend | null {
+  const remaining = STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS - (Date.now() - current.queuedAt)
+  if (remaining <= 0) {
+    const reservation = reservations.get(current.clientMessageId)
+    if (reservation) {
+      reservation.target = target
+    }
+    handBack(current, ['unreachable', ...agentSessionWriteNotDoneParts('composer-send')])
+    settleReservation({ outcome: 'returned' })
+    return null
+  }
+  reservations.delete(current.clientMessageId)
+  const sending = beginSend(current, target, remaining)
+  const activity = runtimes.get(current.clientMessageId)?.activity
+  void sending.settlement.then(settleReservation)
+  return {
+    ...sending,
+    message: { clientMessageId: current.clientMessageId, body: current.body },
+    issue: () => {
+      if (!runtimes.has(current.clientMessageId)) {
+        return false
+      }
+      activity?.issue()
+      updateStructuredAgentSessionPendingSend(current.sessionId, current.clientMessageId, {
+        issued: true
+      })
+      current.onIssued?.(current.body)
+      return true
+    },
+    settle: (result) => {
+      activity?.settle(false)
+      const pending = findStructuredAgentSessionPendingSend(
+        current.sessionId,
+        current.clientMessageId
+      )
+      if (!pending || pending.phase === 'recorded') {
+        return
+      }
+      if (result.kind === 'recorded') {
+        settleRecorded(pending, result.submission, 'reply', result.cursor)
+      } else if (result.kind === 'unconfirmed') {
+        retainUnconfirmed(pending)
+      } else if (result.failure) {
+        handBackRefused(pending, result.failure)
+      } else {
+        handBack(pending, agentSessionWriteNotDoneParts('composer-send'))
+      }
+    }
+  }
 }

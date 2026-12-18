@@ -118,7 +118,7 @@ export type NativeChatComposerProps = {
 }
 
 export type NativeChatComposerHandle = {
-  resend?: (text: string, imagePaths?: string[]) => boolean
+  resend?: (text: string, imagePaths?: string[], pendingId?: string) => boolean
   insertAgentReferences: (references: OrchestrationAgentReference[]) => boolean
   isComposing?: () => boolean
   /** `caretAtEnd` puts the caret after text already in the box; `glow` flashes the box once. */
