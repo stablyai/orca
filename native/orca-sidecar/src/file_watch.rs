@@ -17,7 +17,7 @@ const ARM_ATTEMPTS: usize = 3;
 const STOP_WAIT: Duration = Duration::from_millis(1_500);
 const ROOT_DELETED: &str = "File watcher root was deleted";
 
-/// Identity is (dev, ino); Windows watches the folder, so a removed record stands in for it.
+/// Identity is (dev, ino), or the volume serial and file index on Windows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct Snapshot {
     identity: (u64, u64),
@@ -34,7 +34,7 @@ enum Wake {
 }
 
 #[cfg(unix)]
-fn snapshot(meta: &std::fs::Metadata) -> Snapshot {
+fn snapshot(_path: &Path, meta: &std::fs::Metadata) -> Snapshot {
     use std::os::unix::fs::MetadataExt;
     let ns = |s: i64, n: i64| s.saturating_mul(1_000_000_000).saturating_add(n);
     let identity = (meta.dev(), meta.ino());
@@ -47,17 +47,15 @@ fn snapshot(meta: &std::fs::Metadata) -> Snapshot {
 }
 
 #[cfg(windows)]
-fn snapshot(meta: &std::fs::Metadata) -> Snapshot {
+fn snapshot(path: &Path, meta: &std::fs::Metadata) -> Snapshot {
     use std::os::windows::fs::MetadataExt;
     let stamp = (
         meta.file_size(),
         meta.creation_time() as i64,
         meta.last_write_time() as i64,
     );
-    Snapshot {
-        identity: (0, 0),
-        stamp,
-    }
+    let identity = crate::windows_watcher::file_identity(path).unwrap_or_default();
+    Snapshot { identity, stamp }
 }
 
 fn is_missing(err: &io::Error) -> bool {
@@ -70,7 +68,7 @@ fn is_missing(err: &io::Error) -> bool {
 /// `Ok(None)` when the path is gone or no longer a regular file.
 fn stat_file(path: &Path) -> io::Result<Option<Snapshot>> {
     match std::fs::metadata(path) {
-        Ok(meta) if meta.is_file() => Ok(Some(snapshot(&meta))),
+        Ok(meta) if meta.is_file() => Ok(Some(snapshot(path, &meta))),
         Ok(_) => Ok(None),
         Err(err) if is_missing(&err) => Ok(None),
         Err(err) => Err(err),
@@ -236,8 +234,8 @@ fn run_watch(
         } else {
             window
         };
-        let mut lost = false;
-        let next = loop {
+        let (mut lost, mut retries) = (false, 0);
+        let settled = loop {
             let deadline = Instant::now() + rest;
             while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
                 let wake = watcher.wait(Some(remaining));
@@ -250,31 +248,27 @@ fn run_watch(
             }
             counts.settles.fetch_add(1, Ordering::Relaxed);
             lost |= watcher.resume();
-            match stat_file(path) {
-                Ok(Some(next)) => break Some(next),
-                // Removal first seen here: give a delete-then-create save its full delay.
-                Ok(None) if !removed => {
-                    (removed, rest) = (true, REMOVED_SETTLE);
-                    watcher.pause();
+            let found = match stat_file(path) {
+                Ok(Some(next)) if lost || next.identity != last.identity => {
+                    lost = true;
+                    arm(&mut watcher, path)
                 }
+                found => found,
+            };
+            match found {
+                Ok(Some(settled)) => break settled,
+                // Removal first seen here: give a delete-then-create save its full delay.
+                Ok(None) if !removed => removed = true,
                 Ok(None) => return report(Report::Deleted),
-                Err(_) if !lost => break None,
+                // The watch is still in place, so a passing lookup error gets a few more tries.
+                Err(_) if !lost && retries < ARM_ATTEMPTS => retries += 1,
                 Err(err) => return report(Report::Failed(format!("File watch failed: {err}"))),
             }
+            rest = REMOVED_SETTLE;
+            watcher.pause();
         };
         last_settle = Some(Instant::now());
-        let Some(next) = next else { continue };
-        let settled = if lost || next.identity != last.identity {
-            match arm(&mut watcher, path) {
-                Ok(Some(armed)) => armed,
-                Ok(None) => return report(Report::Deleted),
-                Err(err) => return report(Report::Failed(format!("File watch failed: {err}"))),
-            }
-        } else {
-            next
-        };
-        // Windows has no identity, so a removed record alone proves a replacement.
-        if removed || settled != last {
+        if settled != last {
             report(Report::Update);
         }
         last = settled;
