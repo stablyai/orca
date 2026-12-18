@@ -138,7 +138,8 @@ export function MobileQueuedMessageComposer({
             ? {
                 ...context.structured,
                 files: files.files,
-                onAttachFiles: canUpload && sessionId ? () => void files.attachFiles() : undefined,
+                onAttachFiles:
+                  canUpload && sessionId ? (from) => void files.attachFiles(from) : undefined,
                 onAttachPastedText: context.structured.onAttachPastedText
                   ? (files.attachPastedText ?? undefined)
                   : undefined,

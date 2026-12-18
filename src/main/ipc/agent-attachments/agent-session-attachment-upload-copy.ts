@@ -1,5 +1,5 @@
 import { basename } from 'node:path'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
+import { AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
 import { englishTranslate, type CopyTranslate } from '../../../shared/i18n/english-translate'
 import { formatByteCeiling } from '../runtime-transfers/runtime-import-limits'
 
@@ -54,6 +54,6 @@ export const uploadOverLimitMessage = (
     {
       fileName: basename(sourcePath),
       fileSize: formatByteCeiling(byteLength),
-      limit: formatByteCeiling(AGENT_SESSION_ATTACHMENT_MAX_BYTES)
+      limit: formatByteCeiling(AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES)
     }
   )
