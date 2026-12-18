@@ -60,8 +60,8 @@ function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
   return token?.type === 'list' && Array.isArray(token.items)
 }
 
-const CODE_LINK_PREFIX = /^\[([\p{L}\p{M}\p{N} .,:-]*)(?=`)/u
-const CODE_LINK_SUFFIX = /^([\p{L}\p{M}\p{N} .,:-]*)\]\(([^\s<>\\[\]()`]+)\)/u
+const CODE_LINK_PREFIX = /^\[([^\\`*_[\]~<>&$|\p{Cc}]*)(?=`)/u
+const CODE_LINK_SUFFIX = /^([^\\`*_[\]~<>&$|\p{Cc}]*)\]\(([^\s<>\\[\]()`]+)\)/u
 const CODE_WITH_PAIRED_BRACKETS = /^(?:[^\r\n[\]]|\[[^[\]\r\n]*\])+$/
 
 class RichMarkdownTokenizer extends Tokenizer {
@@ -84,6 +84,11 @@ class RichMarkdownTokenizer extends Tokenizer {
     }
     const suffix = CODE_LINK_SUFFIX.exec(source.slice(prefix[0].length + code.raw.length))
     if (!suffix || /&[#a-z]\w*;/i.test(suffix[2])) {
+      return
+    }
+
+    // Tiptap moves whitespace at the edges of a label outside the link on save.
+    if (/^\s/.test(prefix[1]) || /\s$/.test(suffix[1])) {
       return
     }
 

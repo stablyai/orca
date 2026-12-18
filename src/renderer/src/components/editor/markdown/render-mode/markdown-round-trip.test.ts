@@ -94,7 +94,7 @@ describe('rich markdown round trip', () => {
   })
 
   it('keeps linked code separate from punctuation and a preceding URL', () => {
-    const source = 'See \\![``a`b`` example](https://example.org).'
+    const source = 'See \\![``a`b`` example?](https://example.org).'
     expect(roundTripMarkdown(source)).toBe(source)
     expect(roundTripMarkdown('https://example.org。[``a`b`` 例](a.md)')).toBe(
       '[https://example.org](https://example.org)。[``a`b`` 例](a.md)'
