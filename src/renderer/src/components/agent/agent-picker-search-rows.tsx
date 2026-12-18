@@ -23,8 +23,8 @@ export type AgentPickerChoice = {
   id: string
   label: string
   icon?: ReactNode
-  /** Whether a search lists it; by default its label holds every typed word. */
-  matches?: (query: string) => boolean
+  /** Whether a search lists it, given the shown label; by default its label holds every typed word. */
+  matches?: (query: string, label: string) => boolean
   isDefault?: boolean
   onSetDefault?: () => void
   /** The form holds it now; the row shows a check. */
@@ -93,7 +93,7 @@ export function useReportAgentSearchMatches(
 
 export const choiceMatches = (choice: AgentPickerChoice, query: string) => {
   if (choice.matches) {
-    return choice.matches(query)
+    return choice.matches(query, choice.label)
   }
   const label = choice.label.toLowerCase()
   return query

@@ -145,7 +145,9 @@ export function AgentLaunchPickerMenu({
   }
   // Why: Enter in the search picks the first enabled row, so show it highlighted like cmdk comboboxes.
   const enabled = (entry: AgentPickerEntry) => !disabled && entry.surfaces.length > 0
-  const showBlankTerminal = !!onSelectBlankTerminal && agentPickerBlankTerminalMatches(query)
+  const blankTerminalLabel = t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')
+  const showBlankTerminal =
+    !!onSelectBlankTerminal && agentPickerBlankTerminalMatches(query, blankTerminalLabel)
   // Why: a query naming an agent ("codex") should surface that agent before other agents' model setups.
   const firstEntry = showBlankTerminal ? undefined : visible.find(enabled)
   const firstSetup =
@@ -224,7 +226,7 @@ export function AgentLaunchPickerMenu({
                 onSelect={onSelectBlankTerminal}
               >
                 <Terminal className="size-4" />
-                {t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal')}
+                {blankTerminalLabel}
               </DropdownMenuItem>
             </AgentDefaultContextMenu>
           ) : null}
