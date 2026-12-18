@@ -20625,8 +20625,6 @@
           "912e136cd9": "Gönder",
           "a743da52ff": "Ayrıntıları genişlet",
           "a41fb5376e": "Ayrıntıları daralt",
-          "5ae84475cc": "Kapat",
-          "b06e13fcf7": "Ajanı kapat",
           "0272969e28": "Bu ajana gönder",
           "justNow": "az önce",
           "timeAgo": "{{duration}} önce",
@@ -26926,6 +26924,12 @@
     "mobile": {
       "web": {
         "pairFromTerminal": "Bu sunucuyla bir telefon eşleştirmek için bir terminal açın ve `orca pair --mobile` komutunu çalıştırın."
+      }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "Kapat",
+        "closeAgent": "Ajanı kapat"
       }
     }
   },

@@ -20624,8 +20624,6 @@
           "912e136cd9": "Senden",
           "a743da52ff": "Details ausklappen",
           "a41fb5376e": "Details einklappen",
-          "5ae84475cc": "Ausblenden",
-          "b06e13fcf7": "Agenten ausblenden",
           "0272969e28": "An diesen Agenten senden",
           "justNow": "gerade eben",
           "timeAgo": "vor {{duration}}",
@@ -26940,6 +26938,12 @@
     "mobile": {
       "web": {
         "pairFromTerminal": "Um ein Smartphone mit diesem Server zu koppeln, öffne ein Terminal und führe `orca pair --mobile` aus."
+      }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "Schließen",
+        "closeAgent": "Agenten schließen"
       }
     }
   },

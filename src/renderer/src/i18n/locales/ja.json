@@ -19555,8 +19555,6 @@
           "912e136cd9": "送信",
           "a743da52ff": "詳細を展開",
           "a41fb5376e": "詳細を折りたたむ",
-          "5ae84475cc": "閉じる",
-          "b06e13fcf7": "Agent を閉じる",
           "0272969e28": "この Agent に送信",
           "justNow": "たった今",
           "timeAgo": "{{duration}}前",
@@ -25871,6 +25869,12 @@
     "mobile": {
       "web": {
         "pairFromTerminal": "スマートフォンをこのサーバーとペアリングするには、ターミナルを開いて `orca pair --mobile` を実行してください。"
+      }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "閉じる",
+        "closeAgent": "Agent を閉じる"
       }
     }
   },

@@ -20645,8 +20645,6 @@
           "912e136cd9": "Send",
           "a743da52ff": "Expand details",
           "a41fb5376e": "Collapse details",
-          "5ae84475cc": "Dismiss",
-          "b06e13fcf7": "Dismiss agent",
           "0272969e28": "Send to this agent",
           "justNow": "just now",
           "timeAgo": "{{duration}} ago",
@@ -26961,6 +26959,12 @@
     "mobile": {
       "web": {
         "pairFromTerminal": "To pair a phone with this server, open a terminal and run `orca pair --mobile`."
+      }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "Close",
+        "closeAgent": "Close agent"
       }
     }
   },

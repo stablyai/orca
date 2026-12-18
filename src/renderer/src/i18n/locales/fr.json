@@ -20487,8 +20487,6 @@
           "912e136cd9": "Envoyer",
           "a743da52ff": "Développer les détails",
           "a41fb5376e": "Réduire les détails",
-          "5ae84475cc": "Ignorer",
-          "b06e13fcf7": "Rejeter l'agent",
           "0272969e28": "Envoyer à cet agent",
           "justNow": "à l’instant",
           "timeAgo": "il y a {{duration}}",
@@ -26956,6 +26954,12 @@
     "mobile": {
       "web": {
         "pairFromTerminal": "Pour appairer un téléphone avec ce serveur, ouvrez un terminal et exécutez `orca pair --mobile`."
+      }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "Fermer",
+        "closeAgent": "Fermer l'agent"
       }
     }
   },

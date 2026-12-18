@@ -19555,8 +19555,6 @@
           "912e136cd9": "发送",
           "a743da52ff": "展开详情",
           "a41fb5376e": "折叠详情",
-          "5ae84475cc": "关闭",
-          "b06e13fcf7": "关闭智能体",
           "0272969e28": "发送给该智能体",
           "justNow": "刚刚",
           "timeAgo": "{{duration}} 前",
@@ -25871,6 +25869,12 @@
     "mobile": {
       "web": {
         "pairFromTerminal": "要将手机与此服务器配对，请打开终端并运行 `orca pair --mobile`。"
+      }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "关闭",
+        "closeAgent": "关闭 Agent"
       }
     }
   },
