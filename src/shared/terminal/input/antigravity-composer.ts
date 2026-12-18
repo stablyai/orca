@@ -32,8 +32,10 @@ type AntigravityComposerFrame = {
   bottom: number
 }
 
-// agy's opt-in `usageIndicators: ["context"]` labels the bottom rule (`──── ctx 42% ──`) when 8 dashes still fit.
-const COMPOSER_RULE_RE = new RegExp(String.raw`^\u2500{8,}(?: ctx [^\u2500]+ \u2500+)?$`)
+// agy's opt-in `usageIndicators: ["context"]` labels the bottom rule (`──── ctx 42% ──` or `──── ctx 420k/1M ──`) when 8 dashes still fit.
+const COMPOSER_RULE_RE = new RegExp(
+  String.raw`^\u2500{8,}(?: ctx (?:<?\d{1,3}(?:\.\d+)?%|\d+(?:\.\d+)?[kKmM]?/\d+(?:\.\d+)?[kKmM]?) \u2500+)?$`
+)
 
 export function isAntigravityComposerRule(row: string | undefined): boolean {
   const trimmed = row?.trim() ?? ''
