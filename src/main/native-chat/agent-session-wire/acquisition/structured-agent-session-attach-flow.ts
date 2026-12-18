@@ -1,12 +1,12 @@
 import { readForkMarker, withForkMarker } from '../publication/history/agent-session-fork-marker'
 import {
+  settleAcquisitionFailure,
   settlePostAcquisitionAttachFailure,
   settleUnsupportedReservation,
   warnFailedProviderStart
 } from './structured-agent-session-attach-failure'
 import {
   failedAcquisitionRefusal,
-  failedAcquisitionSettlement,
   preSpawnFailureInWords
 } from './structured-agent-session-failed-create-refusal'
 import type * as Provider from '../providers/structured-agent-session-adapter'
@@ -113,6 +113,8 @@ export type AttachFlowInput = {
   startedFor?: string | undefined
   passiveRelayRebind?: boolean | undefined
   onAcquisitionFailed?: (error: unknown) => void
+  /** The launch reserved at `fence` failed to start or attach, with or without a child. */
+  onLaunchFailed?: (fence: number) => void
 }
 
 export async function performAttach(
@@ -223,24 +225,10 @@ export async function performAttach(
         record: reservedRecord ?? store.getRecord(sessionId),
         newSession: !params.providerHandle
       }
-      const spawnToken = reservedRecord?.lease.reservedSpawnToken
-      if (reservedRecord && spawnToken && !unsupportedReservationSettlementAttempted) {
-        try {
-          await store.settleFailedAcquisition({
-            sessionId,
-            fence: reservedRecord.lease.runtimeFence,
-            spawnToken,
-            callerKey: input.callerKey,
-            operationId: params.envelope.clientOperationId,
-            ...failedAcquisitionSettlement(error, wording),
-            now: input.now()
-          })
-        } catch (settlementError) {
-          throw new AggregateError(
-            [error, settlementError],
-            'agent session acquisition failure settlement failed'
-          )
-        }
+      if (reservedRecord) {
+        await settleAcquisitionFailure(input, reservedRecord, error, wording, {
+          reservationSettled: unsupportedReservationSettlementAttempted
+        })
       }
       input.onAcquisitionFailed?.(error)
       const failed = failedAcquisitionRefusal(error, wording)
