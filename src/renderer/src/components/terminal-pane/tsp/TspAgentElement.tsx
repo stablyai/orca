@@ -20,6 +20,7 @@ import { useTspElapsedMs } from './tsp-render-context'
 import { readTspBadges } from './tsp-tool-props'
 import { formatTspCost, formatTspDuration, formatTspElapsed } from './tsp-transcript-format'
 import { useTspDisclosure } from './use-tsp-disclosure'
+import { useTranslate } from '@/i18n/use-translate'
 
 const AGENT_STATES = ['pending', 'running', 'done', 'failed', 'aborted', 'idle', 'parked'] as const
 type TspAgentStatus = (typeof AGENT_STATES)[number]
@@ -126,6 +127,7 @@ function CurrentTool({ node }: { node: TspDocNode }): React.JSX.Element | null {
 }
 
 function RetryLine({ node }: { node: TspDocNode }): React.JSX.Element | null {
+  const t = useTranslate()
   const retry = readRecord(node.props, 'retry')
   if (!retry) {
     return null
@@ -138,9 +140,14 @@ function RetryLine({ node }: { node: TspDocNode }): React.JSX.Element | null {
     <div className="flex min-w-0 items-center gap-1.5 pl-7 text-xs text-chat-warning">
       <RotateCw aria-hidden className="size-3 shrink-0" />
       <span className="shrink-0">
-        Retry {attempt ?? '?'}
-        {max !== undefined ? `/${max}` : ''}
-        {delay !== undefined ? ` in ${formatTspDuration(delay)}` : ''}
+        {delay !== undefined
+          ? t('components.terminal-pane.tsp.agent.retryIn', 'Retry {{attempt}} in {{delay}}', {
+              attempt: `${attempt ?? '?'}${max !== undefined ? `/${max}` : ''}`,
+              delay: formatTspDuration(delay)
+            })
+          : t('components.terminal-pane.tsp.agent.retry', 'Retry {{attempt}}', {
+              attempt: `${attempt ?? '?'}${max !== undefined ? `/${max}` : ''}`
+            })}
       </span>
       {error ? (
         <span className="min-w-0 truncate text-chat-foreground-faint" title={error}>

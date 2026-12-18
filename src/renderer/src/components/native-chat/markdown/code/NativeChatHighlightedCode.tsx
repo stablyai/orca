@@ -27,7 +27,12 @@ function tokenStyle(token: SyntaxToken): CSSProperties {
   return style
 }
 
-const HighlightedLine = memo(function HighlightedLine({ line }: { line: SyntaxLine }) {
+/** One tokenized line in color, with its line ending. */
+export const NativeChatHighlightedLine = memo(function NativeChatHighlightedLine({
+  line
+}: {
+  line: SyntaxLine
+}) {
   return (
     <>
       {line.tokens.map((token) =>
@@ -61,7 +66,7 @@ export const NativeChatHighlightedCode = memo(function NativeChatHighlightedCode
   return (
     <>
       {progress.lines.map((line) => (
-        <HighlightedLine key={line.start} line={line} />
+        <NativeChatHighlightedLine key={line.start} line={line} />
       ))}
       {code.slice(progress.highlightedLength)}
     </>

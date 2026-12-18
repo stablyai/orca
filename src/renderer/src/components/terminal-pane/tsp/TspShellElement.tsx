@@ -15,6 +15,7 @@ import { NativeChatHighlightedCode } from '@/components/native-chat/markdown/cod
 import { cn } from '@/lib/class-names'
 import { keepTerminalFocus } from './tsp-click-action'
 import { useTspPreviewExpanded } from './use-tsp-disclosure'
+import { useTranslate } from '@/i18n/use-translate'
 
 type ShellEffect = { kind: string; glyph: string; label: string; why: string }
 type ShellRow = {
@@ -101,9 +102,13 @@ function previewWindow(
 }
 
 function RowGutter({ row, running }: { row: ShellRow; running: boolean }): React.JSX.Element {
+  const t = useTranslate()
   if (running && row.active) {
     return (
-      <span aria-label="Running" className="flex w-3 shrink-0 items-center justify-center">
+      <span
+        aria-label={t('components.terminal-pane.tsp.shell.running', 'Running')}
+        className="flex w-3 shrink-0 items-center justify-center"
+      >
         <AgentWorkingSpinner size={8} />
       </span>
     )
@@ -111,7 +116,7 @@ function RowGutter({ row, running }: { row: ShellRow; running: boolean }): React
   if (row.failed) {
     return (
       <span
-        aria-label="Failed"
+        aria-label={t('components.terminal-pane.tsp.shell.failed', 'Failed')}
         className="flex w-3 shrink-0 items-center justify-center text-destructive"
       >
         <X aria-hidden className="size-3" />
@@ -126,6 +131,7 @@ function RowGutter({ row, running }: { row: ShellRow; running: boolean }): React
 }
 
 export function TspShellElement({ node }: { node: TspDocNode }): React.JSX.Element | null {
+  const t = useTranslate()
   const presentation = readRecord(node.props, 'presentation') ?? {}
   const rows = readTspShellRows(presentation)
   const running = readBoolean(presentation, 'running') === true
@@ -211,7 +217,9 @@ export function TspShellElement({ node }: { node: TspDocNode }): React.JSX.Eleme
             onClick={() => setExpanded(true)}
             className="mt-1 px-3 font-sans text-xs text-chat-foreground-faint hover:text-chat-foreground-strong"
           >
-            {rows.length - shown.length} more lines
+            {t('components.terminal-pane.tsp.moreLines', '{{count}} more lines', {
+              count: rows.length - shown.length
+            })}
           </button>
         ) : null}
       </div>

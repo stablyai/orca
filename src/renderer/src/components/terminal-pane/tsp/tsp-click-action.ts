@@ -7,6 +7,7 @@ import {
   readText,
   spansToPlainText
 } from '../../../../../shared/tsp/tsp-prop-readers'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useTspDispatch } from './tsp-render-context'
 
 export type TspPointerAction = 'click' | 'dblclick' | 'outside'
@@ -28,7 +29,7 @@ export function useTspRunAction(node: TspDocNode): (act: string) => void {
       }
       const href = readString(node.props, 'href')
       if (act === 'open' && href) {
-        window.open(href, '_blank', 'noreferrer')
+        openAppHttpLink(href)
         return
       }
       // A custom act written `a=b` travels as act `a`, value `b`.

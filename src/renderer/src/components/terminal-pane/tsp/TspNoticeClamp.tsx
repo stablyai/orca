@@ -1,5 +1,5 @@
 // Long transcript notices (omp's MCP status lines) show their first lines under a Show more toggle.
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { keepTerminalFocus } from './tsp-click-action'
@@ -8,15 +8,14 @@ import { keepTerminalFocus } from './tsp-click-action'
 export const TSP_NOTICE_CLAMP_CLASS = '[&_[data-tsp-kind=text]]:line-clamp-3'
 
 export function useTspNoticeClamp(
+  ref: React.RefObject<HTMLDivElement | null>,
   enabled: boolean,
   content: unknown
 ): {
-  ref: React.RefObject<HTMLDivElement | null>
   clamped: boolean
   open: boolean
   toggle: (() => void) | undefined
 } {
-  const ref = useRef<HTMLDivElement | null>(null)
   const [open, setOpen] = useState(false)
   const [overflows, setOverflows] = useState(false)
   // Watches the DOM, as child text updates skip this row; `content` covers a row that mounted empty.
@@ -40,9 +39,8 @@ export function useTspNoticeClamp(
       mutations.disconnect()
       resizes?.disconnect()
     }
-  }, [enabled, open, content])
+  }, [ref, enabled, open, content])
   return {
-    ref,
     clamped: enabled && !open,
     open,
     toggle: enabled && overflows ? () => setOpen(!open) : undefined

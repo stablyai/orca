@@ -14,6 +14,7 @@ import { TspRichText } from './TspRichText'
 import { TspRunStateGlyph, type TspRunState } from './TspRunStateGlyph'
 import { keepTerminalFocus } from './tsp-click-action'
 import { useTspDisclosure } from './use-tsp-disclosure'
+import { useTranslate } from '@/i18n/use-translate'
 
 const ITEM_STATES = ['pending', 'active', 'done', 'dropped', 'blocked'] as const
 type TspChecklistItemStatus = (typeof ITEM_STATES)[number]
@@ -153,6 +154,7 @@ function Phase({
 
 /** The dock pill: the active item (else the next open one) and overall progress. */
 function HudChecklist({ phases }: { phases: readonly ChecklistPhase[] }): React.JSX.Element {
+  const t = useTranslate()
   const items = phases.flatMap((phase) => phase.items)
   const current =
     items.find((item) => item.status === 'active') ??
@@ -166,7 +168,11 @@ function HudChecklist({ phases }: { phases: readonly ChecklistPhase[] }): React.
         <ListChecks aria-hidden className="size-3.5 shrink-0" />
       )}
       <span className="min-w-0 truncate text-chat-foreground">
-        {current ? <TspRichText spans={current.text} className="whitespace-pre" /> : 'All done'}
+        {current ? (
+          <TspRichText spans={current.text} className="whitespace-pre" />
+        ) : (
+          t('components.terminal-pane.tsp.checklist.allDone', 'All done')
+        )}
       </span>
       <span className="shrink-0 tabular-nums">
         {finished.length}/{items.length}
@@ -177,6 +183,7 @@ function HudChecklist({ phases }: { phases: readonly ChecklistPhase[] }): React.
 
 /** A todo list: phases of items, the dock's one-line summary, or a reminder of what is still open. */
 export function TspChecklistElement({ node }: { node: TspDocNode }): React.JSX.Element {
+  const t = useTranslate()
   const phases = readTspChecklistPhases(node.props)
   const mode = readEnum(node.props, 'mode', ['full', 'hud', 'reminder'] as const) ?? 'full'
   const note = readText(node.props, 'note')
@@ -209,7 +216,11 @@ export function TspChecklistElement({ node }: { node: TspDocNode }): React.JSX.E
       {mode === 'reminder' ? (
         <div className="flex items-center gap-1.5 text-xs text-chat-foreground-faint">
           <ListChecks aria-hidden className="size-3.5 shrink-0" />
-          {note.length > 0 ? <TspRichText spans={note} /> : 'Still open'}
+          {note.length > 0 ? (
+            <TspRichText spans={note} />
+          ) : (
+            t('components.terminal-pane.tsp.checklist.stillOpen', 'Still open')
+          )}
         </div>
       ) : null}
       {shown.map((phase) => (

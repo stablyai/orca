@@ -159,6 +159,13 @@ const data = n('d', 'col', { gap: 'md' }, [
     start: 10,
     marks: [{ line: 11, tone: 'warning' }]
   }),
+  n('d.codeWrap', 'code', {
+    text: 'const message = "a long line that wraps inside the pane so its number has to stay on its first row"\nconsole.log(message)\n',
+    lang: 'typescript',
+    numbers: true,
+    wrap: true,
+    marks: [{ line: 2, tone: 'warning' }]
+  }),
   n('d.ansi', 'ansi', {
     text: '\u001b[32m✓\u001b[0m 12 passed \u001b[2m(1.2s)\u001b[0m\n\u001b[31m✗\u001b[0m 1 failed: \u001b[1mtest_none\u001b[0m'
   }),

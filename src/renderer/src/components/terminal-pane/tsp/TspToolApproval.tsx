@@ -6,6 +6,7 @@ import { keepTerminalFocus } from './tsp-click-action'
 import { useTspDispatch } from './tsp-render-context'
 import type { TspToolAsk, TspToolView } from './tsp-tool-props'
 import { useTspLocalOverride } from './use-tsp-local-override'
+import { useTranslate } from '@/i18n/use-translate'
 
 /** The permission ask on a call: Deny / Always / Allow, each sending its action with the chosen scope. */
 export function TspToolApproval({
@@ -17,6 +18,7 @@ export function TspToolApproval({
   ask: TspToolAsk
   confirm: TspToolView['confirm']
 }): React.JSX.Element {
+  const t = useTranslate()
   const dispatch = useTspDispatch()
   const programScope = ask.scope ?? ask.scopes[0]?.id
   const [picked, setScope] = useTspLocalOverride(programScope)
@@ -30,7 +32,7 @@ export function TspToolApproval({
   return (
     <div
       role="group"
-      aria-label="Approval"
+      aria-label={t('components.terminal-pane.tsp.tool.approval', 'Approval')}
       className={cn(
         'flex gap-2 border-t border-status-warning-border bg-status-warning-background px-2.5 py-2 text-sm text-chat-foreground',
         strip ? 'flex-wrap items-center' : 'flex-col'
@@ -42,7 +44,11 @@ export function TspToolApproval({
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         {ask.scopes.length > 1 ? (
-          <div role="radiogroup" aria-label="Scope" className="mr-auto flex items-center gap-0.5">
+          <div
+            role="radiogroup"
+            aria-label={t('components.terminal-pane.tsp.tool.approvalScope', 'Scope')}
+            className="mr-auto flex items-center gap-0.5"
+          >
             {ask.scopes.map((entry) => (
               <Button
                 key={entry.id}

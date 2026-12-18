@@ -1,5 +1,6 @@
 import type { TspSpan } from '../../../../../shared/tsp/tsp-prop-readers'
 import { cn } from '@/lib/class-names'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { tspSpanTokenClasses } from './tsp-tone-classes'
 import { tspWithContentKeys } from './tsp-content-keys'
 import { TspGlyphText, tspHasPrivateUseGlyph } from './tsp-named-icon'
@@ -25,15 +26,22 @@ export function TspRichText({
         )
         const text = glyphs ? <TspGlyphText text={span.t} /> : span.t
         const style = span.fg ? { color: span.fg } : undefined
-        if (span.href) {
+        const href = span.href
+        if (href) {
           return (
             <a
               key={key}
-              href={span.href}
+              href={href}
               className={cn('underline underline-offset-2', classes)}
               style={style}
               target="_blank"
               rel="noreferrer"
+              onClick={(event) => {
+                // Web links follow Orca's link setting; other schemes keep the default handling.
+                if (openAppHttpLink(href, { event }) !== 'none') {
+                  event.preventDefault()
+                }
+              }}
             >
               {text}
             </a>

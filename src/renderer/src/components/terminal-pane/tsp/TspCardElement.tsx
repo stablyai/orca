@@ -22,7 +22,8 @@ import { TspNamedIcon } from './tsp-named-icon'
 import { keepTerminalFocus } from './tsp-click-action'
 import { tspComposerPartClass } from './tsp-composer-part-classes'
 import { tspChatPart } from './tsp-layout-styles'
-import { useTspDispatch, useTspRenderContext } from './tsp-render-context'
+import { useTspRenderContext } from './tsp-render-context'
+import { useTspDisclosure } from './use-tsp-disclosure'
 import { tspBoxDomProps, useTspBoxProps } from './use-tsp-box-props'
 
 const CARD_STATUSES = ['pending', 'running', 'done', 'error', 'cancelled'] as const
@@ -51,16 +52,14 @@ function formatTook(ms: number): string {
   return ms < 60_000 ? `${(ms / 1000).toFixed(1)}s` : `${Math.round(ms / 60_000)}m`
 }
 
-/** Fold state from props; the program flips it in answer to the `toggle` this sends. */
+/** Fold state: a head click flips it at once and sends `toggle`; a new `collapsed` from the program wins. */
 function useFold(node: TspDocNode): { foldable: boolean; folded: boolean; toggle: () => void } {
-  const dispatch = useTspDispatch()
   const foldable = readBoolean(node.props, 'collapsible') === true
-  const folded = foldable && readBoolean(node.props, 'collapsed') === true
-  return {
-    foldable,
-    folded,
-    toggle: () => dispatch({ ev: 'toggle', id: node.id, collapsed: !folded })
-  }
+  const [collapsed, toggle] = useTspDisclosure(
+    node.id,
+    readBoolean(node.props, 'collapsed') === true
+  )
+  return { foldable, folded: foldable && collapsed, toggle }
 }
 
 function FoldHead({

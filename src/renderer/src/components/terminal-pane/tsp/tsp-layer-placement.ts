@@ -81,21 +81,43 @@ function samePlacement(a: TspLayerPlacement | null, b: TspLayerPlacement | null)
   )
 }
 
+function toLayerTarget(
+  type: TspLayerTarget['type'] | undefined,
+  id: string | undefined,
+  side: 'above' | 'below' | undefined
+): TspLayerTarget | undefined {
+  if (type === 'dock') {
+    return { type: 'dock' }
+  }
+  if (type === 'node' && id !== undefined && side !== undefined) {
+    return { type: 'node', id, side }
+  }
+  if (type === 'caret' && id !== undefined) {
+    return { type: 'caret', editorId: id }
+  }
+  return undefined
+}
+
 /** Measures `target` relative to the layer holding `ref`; null when it is not drawn (then place by size). */
 export function useTspLayerPlacement(
   ref: React.RefObject<HTMLElement | null>,
   target: TspLayerTarget | undefined
 ): TspLayerPlacement | null {
   const [placement, setPlacement] = useState<TspLayerPlacement | null>(null)
-  const key = target ? JSON.stringify(target) : ''
+  // Primitive deps keep the observers across renders that rebuild an equal target object.
+  const type = target?.type
+  const id =
+    target?.type === 'node' ? target.id : target?.type === 'caret' ? target.editorId : undefined
+  const side = target?.type === 'node' ? target.side : undefined
   useLayoutEffect(() => {
     const element = ref.current
-    if (!element || !target) {
+    const current = toLayerTarget(type, id, side)
+    if (!element || !current) {
       setPlacement(null)
       return
     }
     const update = (): void => {
-      const next = measure(element, target)
+      const next = measure(element, current)
       setPlacement((previous) => (samePlacement(previous, next) ? previous : next))
     }
     update()
@@ -129,7 +151,6 @@ export function useTspLayerPlacement(
       surface.removeEventListener('scroll', schedule, { capture: true })
       cancelAnimationFrame(frame)
     }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- `key` is the target's identity
-  }, [ref, key])
+  }, [ref, type, id, side])
   return placement
 }

@@ -11,13 +11,19 @@ import {
   readTone
 } from '../../../../../shared/tsp/tsp-prop-readers'
 import { cn } from '@/lib/class-names'
-import { NativeChatHighlightedCode } from '@/components/native-chat/markdown/code/NativeChatHighlightedCode'
+import {
+  NativeChatHighlightedCode,
+  NativeChatHighlightedLine
+} from '@/components/native-chat/markdown/code/NativeChatHighlightedCode'
+import { useHighlightedSyntax } from '@/lib/syntax-highlighting/use-highlighted-syntax'
+import type { SyntaxLine } from '@/lib/syntax-highlighting/incremental-syntax-tokenizer'
 import { NativeChatCopyButton } from '@/components/native-chat/messages/actions/NativeChatCopyButton'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { keepTerminalFocus } from './tsp-click-action'
 import { useTspPreviewExpanded } from './use-tsp-disclosure'
 import { TSP_TONE_DOT_CLASS } from './tsp-tone-classes'
 import { tspBoxDomProps, useTspBoxProps } from './use-tsp-box-props'
+import { useTranslate } from '@/i18n/use-translate'
 
 type CodeFold = { from: number; to: number; label?: string; open: boolean }
 type CodePiece =
@@ -91,7 +97,7 @@ function codePieces(
   for (let index = 0; index < lines.length; index++) {
     const number = numbers[index]
     const fold = folds.find((candidate) => number >= candidate.from && number <= candidate.to)
-    if (fold && !opened.has(fold.from)) {
+    if (fold && !fold.open && !opened.has(fold.from)) {
       if (fold !== inside) {
         flush()
         pieces.push({ kind: 'fold', fold })
@@ -122,16 +128,86 @@ function markTones(node: TspDocNode): Map<number, string> {
   return tones
 }
 
+function CodeLineNumber({
+  number,
+  width,
+  mark
+}: {
+  number: number
+  width: string
+  mark: string | undefined
+}): React.JSX.Element {
+  return (
+    <div className="relative" style={{ minWidth: width }}>
+      {mark ? (
+        <span className={cn('absolute -left-2.5 top-0.5 bottom-0.5 w-0.5 rounded-full', mark)} />
+      ) : null}
+      {number}
+    </div>
+  )
+}
+
+const GUTTER_CLASS =
+  'sticky left-0 shrink-0 select-none bg-chat-code-surface pl-3 pr-3 text-right text-chat-foreground-faint'
+const WRAPPED_PRE_CLASS = 'm-0 min-w-0 flex-1 pr-3 whitespace-pre-wrap [overflow-wrap:anywhere]'
+
+type NumberedRunProps = {
+  text: string
+  numbers: readonly number[]
+  width: string
+  marks: ReadonlyMap<number, string>
+}
+
+/** A wrapping run with a gutter: one row per source line, so a wrapped line keeps its number beside it. */
+function WrappedNumberedRun({
+  highlighted,
+  ...run
+}: NumberedRunProps & { highlighted?: readonly SyntaxLine[] }): React.JSX.Element {
+  return (
+    <div className="min-w-0">
+      {run.text.split('\n').map((line, index) => (
+        <div key={run.numbers[index]} className="flex">
+          <div aria-hidden className={GUTTER_CLASS}>
+            <CodeLineNumber
+              number={run.numbers[index]}
+              width={run.width}
+              mark={run.marks.get(run.numbers[index])}
+            />
+          </div>
+          <pre className={WRAPPED_PRE_CLASS}>
+            <code>
+              {highlighted?.[index] ? (
+                <NativeChatHighlightedLine line={highlighted[index]} />
+              ) : (
+                line
+              )}
+            </code>
+          </pre>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/** Highlights the run as a whole, then lays its lines out row by row. */
+function HighlightedWrappedNumberedRun({
+  language,
+  ...run
+}: NumberedRunProps & { language: string }): React.JSX.Element {
+  const progress = useHighlightedSyntax(run.text, language)
+  return <WrappedNumberedRun {...run} highlighted={progress?.lines} />
+}
+
 function TspCodeElement({ node }: { node: TspDocNode }): React.JSX.Element {
+  const t = useTranslate()
   const box = useTspBoxProps(node)
   const text = readString(node.props, 'text') ?? ''
   const path = readString(node.props, 'path')
   const language = tspCodeLanguage(readString(node.props, 'lang'), path)
   const wrap = readBoolean(node.props, 'wrap') === true
   const folds = useMemo(() => readFolds(node), [node])
-  const [opened, setOpened] = useState<ReadonlySet<number>>(
-    () => new Set(folds.filter((fold) => fold.open).map((fold) => fold.from))
-  )
+  // Folds the user opened; folds sent with `open` draw open on their own, whenever they arrive.
+  const [opened, setOpened] = useState<ReadonlySet<number>>(() => new Set())
   const [expanded, setExpanded] = useState(false)
   const lines = useMemo(() => text.replace(/\n$/, '').split('\n'), [text])
   const numbers = useMemo(() => lineNumbers(node, lines.length), [node, lines.length])
@@ -179,31 +255,47 @@ function TspCodeElement({ node }: { node: TspDocNode }): React.JSX.Element {
             >
               {piece.fold.label ??
                 (piece.fold.from === piece.fold.to
-                  ? `… [line ${piece.fold.from}]`
-                  : `… [lines ${piece.fold.from}-${piece.fold.to}]`)}
+                  ? t('components.terminal-pane.tsp.code.foldLine', '… [line {{line}}]', {
+                      line: piece.fold.from
+                    })
+                  : t('components.terminal-pane.tsp.code.foldLines', '… [lines {{from}}-{{to}}]', {
+                      from: piece.fold.from,
+                      to: piece.fold.to
+                    }))}
             </button>
+          ) : wrap && gutter ? (
+            language ? (
+              <HighlightedWrappedNumberedRun
+                key={`lines:${piece.first}`}
+                language={language}
+                text={piece.text}
+                numbers={piece.numbers}
+                width={width}
+                marks={marks}
+              />
+            ) : (
+              <WrappedNumberedRun
+                key={`lines:${piece.first}`}
+                text={piece.text}
+                numbers={piece.numbers}
+                width={width}
+                marks={marks}
+              />
+            )
           ) : (
             <div
               key={`lines:${piece.first}`}
               className={cn('flex', wrap ? 'min-w-0' : 'min-w-max')}
             >
               {gutter ? (
-                <div
-                  aria-hidden
-                  className="sticky left-0 shrink-0 select-none bg-chat-code-surface pl-3 pr-3 text-right text-chat-foreground-faint"
-                >
+                <div aria-hidden className={GUTTER_CLASS}>
                   {piece.numbers.map((number) => (
-                    <div key={number} className="relative" style={{ minWidth: width }}>
-                      {marks.has(number) ? (
-                        <span
-                          className={cn(
-                            'absolute -left-2.5 top-0.5 bottom-0.5 w-0.5 rounded-full',
-                            marks.get(number)
-                          )}
-                        />
-                      ) : null}
-                      {number}
-                    </div>
+                    <CodeLineNumber
+                      key={number}
+                      number={number}
+                      width={width}
+                      mark={marks.get(number)}
+                    />
                   ))}
                 </div>
               ) : null}
@@ -232,7 +324,9 @@ function TspCodeElement({ node }: { node: TspDocNode }): React.JSX.Element {
             onClick={() => setExpanded(true)}
             className="mt-1 px-3 font-sans text-xs text-chat-foreground-faint hover:text-chat-foreground-strong"
           >
-            {lines.length - shown.length} more lines
+            {t('components.terminal-pane.tsp.moreLines', '{{count}} more lines', {
+              count: lines.length - shown.length
+            })}
           </button>
         ) : null}
       </div>

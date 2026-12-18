@@ -1,6 +1,6 @@
 // One picker row (rows/cards/tree/timeline layouts) and its avatar mark and fact cells.
 import { Check } from 'lucide-react'
-import { getIntlLocale } from '@/i18n/i18n'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { toTspSpans, type TspSpan } from '../../../../../shared/tsp/tsp-prop-readers'
 import { cn } from '@/lib/class-names'
 import { TspRichText } from './TspRichText'
@@ -109,6 +109,7 @@ function FactCell({
   column: TspPickerColumnView
   value: unknown
 }): React.JSX.Element {
+  const locale = useIntlLocale()
   let content: React.ReactNode = null
   if (typeof value === 'number' && column.format === 'bar') {
     content = (
@@ -124,7 +125,7 @@ function FactCell({
       column.format === 'elapsed'
         ? formatElapsed(value)
         : column.format === 'time'
-          ? new Date(value).toLocaleDateString(getIntlLocale(), { month: 'short', day: 'numeric' })
+          ? new Date(value).toLocaleDateString(locale, { month: 'short', day: 'numeric' })
           : COMPACT_NUMBER.format(value)
   } else {
     const spans = toTspSpans(value)
@@ -237,6 +238,7 @@ export function TspPickerRow({
   current: boolean
   onPress: (item: TspPickerItemView) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const disabled = item.disabled !== undefined
   const cards = layout === 'cards'
   return (
@@ -277,7 +279,10 @@ export function TspPickerRow({
         >
           <ItemLabel item={item} />
           {current ? (
-            <Check aria-label="Current" className="size-3.5 shrink-0 text-foreground" />
+            <Check
+              aria-label={t('components.terminal-pane.tsp.picker.current', 'Current')}
+              className="size-3.5 shrink-0 text-foreground"
+            />
           ) : null}
           <ItemChips item={item} />
         </span>
