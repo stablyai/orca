@@ -45,7 +45,7 @@ export function composerCornerStyles<
     bar: unknown
     barCornerFit: unknown
   }
->(styles: T, fitScreenCorners: boolean): T {
+>(styles: T, fitScreenCorners: boolean | undefined): T {
   if (!fitScreenCorners) {
     return styles
   }
