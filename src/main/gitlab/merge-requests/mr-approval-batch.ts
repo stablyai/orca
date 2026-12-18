@@ -9,7 +9,7 @@ import {
 import { acquire, release } from '../requests/glab-request-admission'
 import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
-import { getProjectSlug } from './merge-request-lookup'
+import { getProjectSlug } from '../projects/gitlab-project-slug'
 
 /** One GraphQL read per repo refreshes approval for every open MR shown, at most this often. */
 export const MR_APPROVAL_REFRESH_INTERVAL_MS = 30_000

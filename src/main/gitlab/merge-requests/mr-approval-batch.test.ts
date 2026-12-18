@@ -17,7 +17,7 @@ vi.mock('../requests/glab-request-admission', async (importOriginal) => ({
   acquire: acquireMock,
   release: releaseMock
 }))
-vi.mock('./merge-request-lookup', () => ({ getProjectSlug: getProjectSlugMock }))
+vi.mock('../projects/gitlab-project-slug', () => ({ getProjectSlug: getProjectSlugMock }))
 
 import {
   MR_APPROVAL_REFRESH_INTERVAL_MS,
