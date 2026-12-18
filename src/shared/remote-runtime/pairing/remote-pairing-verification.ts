@@ -15,6 +15,8 @@ export type RemotePairingFailureKind =
   | 'environment-save-failed'
   /** A re-pair link that reaches a server other than the saved one. */
   | 'different-server'
+  /** The user cancelled before the link was saved. */
+  | 'cancelled'
 
 export type RemotePairingFailure = {
   ok: false
@@ -35,6 +37,23 @@ export type VerifyAndAddRuntimeEnvironmentResult =
       updatedExisting?: true
     }
   | RemotePairingFailure
+
+/** Stages of a pairing verification the UI can show while it waits. */
+export type PairingVerificationStage = 'verifying' | 'saving' | 'connecting'
+
+/** Main reports each stage of an in-flight pairing verification for one request id. */
+export const PAIRING_VERIFICATION_STAGE_CHANNEL = 'runtimeEnvironments:pairingVerificationStage'
+export const PAIRING_VERIFICATION_CANCEL_CHANNEL =
+  'runtimeEnvironments:cancelVerifyAndAddFromPairingCode'
+
+export type PairingVerificationStageEvent = {
+  requestId: string
+  stage: PairingVerificationStage
+}
+
+export function cancelledPairingVerificationResult(): RemotePairingFailure {
+  return { ok: false, kind: 'cancelled', message: 'Cancelled.' }
+}
 
 const RUNTIME_GRAPH_STATUSES = new Set(['ready', 'reloading', 'unavailable'])
 

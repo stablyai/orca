@@ -2914,7 +2914,10 @@
         "incompleteCode": "此配对码似乎不完整或被截断。请复制完整链接后重试。",
         "expiredLink": "此访问链接已过期。请在另一台主机上生成新链接。",
         "unsupportedVersion": "此访问链接使用了不受支持的版本。请在两台设备上更新 Orca 后生成新链接。",
-        "incompatiblePayload": "此访问链接无效或与当前版本的 Orca 不兼容。请在另一台主机上生成新链接。"
+        "incompatiblePayload": "此访问链接无效或与当前版本的 Orca 不兼容。请在另一台主机上生成新链接。",
+        "stageVerifying": "正在验证…",
+        "stageSaving": "正在保存…",
+        "stageConnecting": "正在连接…"
       },
       "ensure": {
         "simulator": {
@@ -14345,7 +14348,9 @@
           "addServer": "添加服务器",
           "nameLabel": "名称",
           "optional": "（可选）",
-          "headlessHelpPrefix": "在无窗口模式下运行 Orca？请在那台电脑上运行"
+          "headlessHelpPrefix": "在无窗口模式下运行 Orca？请在那台电脑上运行",
+          "cancelled": "已取消",
+          "cancelledHelp": "未添加该服务器。"
         },
         "CloudVmSetupGuide": {
           "cardTitle": "Cloud VM",

@@ -3,6 +3,7 @@ export const RUNTIME_ENVIRONMENT_HANDLER_CHANNELS = [
   'runtimeEnvironments:desktopCreatedChatIds',
   'runtimeEnvironments:addFromPairingCode',
   'runtimeEnvironments:verifyAndAddFromPairingCode',
+  'runtimeEnvironments:cancelVerifyAndAddFromPairingCode',
   'runtimeEnvironments:repairFromPairingCode',
   'runtimeEnvironments:resolve',
   'runtimeEnvironments:bindTeammateView',

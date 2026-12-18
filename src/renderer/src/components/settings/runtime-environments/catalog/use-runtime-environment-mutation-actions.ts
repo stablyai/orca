@@ -1,4 +1,4 @@
-import { useState, type MutableRefObject } from 'react'
+import { useRef, useState, type MutableRefObject } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -6,6 +6,7 @@ import { useAppStore } from '@/store/index'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { PairingVerificationStage } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
 import { isRuntimeEnvironmentRemovalBlocked } from './runtime-environment-host-details'
 import { defaultServerNameForAccessLink } from '../../../../../../shared/remote-runtime/host-catalog/runtime-host-default-name'
 import { forgetCachedRuntimeHostDetails } from './use-runtime-environment-catalog'
@@ -14,26 +15,25 @@ import { warnWslHostServerStop } from '../../../sidebar/host-lifecycle/wsl-host-
 
 type RuntimeEnvironmentMutationActionParams = {
   settings: GlobalSettings
-  allowLocalRuntime: boolean
   mountedRef: MutableRefObject<boolean>
   setAddServerFormOpen: (open: boolean) => void
   loadEnvironments: (verified?: {
     environmentId: string
     runtimeStatus: RuntimeStatus
   }) => Promise<void>
-  connectEnvironment: (environment: PublicKnownRuntimeEnvironment) => Promise<boolean>
 }
 
 export function useRuntimeEnvironmentMutationActions({
   settings,
-  allowLocalRuntime,
   mountedRef,
   setAddServerFormOpen,
-  loadEnvironments,
-  connectEnvironment
+  loadEnvironments
 }: RuntimeEnvironmentMutationActionParams) {
   const t = useTranslate()
-  const [isSaving, setIsSaving] = useState(false)
+  const [saveStage, setSaveStage] = useState<PairingVerificationStage | null>(null)
+  const saveRequest = useRef<AbortController | null>(null)
+  const saveGeneration = useRef(0)
+  const isSaving = saveStage !== null
   const [removingId, setRemovingId] = useState<string | null>(null)
   const [removeError, setRemoveError] = useState<string | null>(null)
   const [name, setName] = useState('')
@@ -41,8 +41,12 @@ export function useRuntimeEnvironmentMutationActions({
   const [addServerFailure, setAddServerFailure] = useState<RuntimeHostAccessFailure | null>(null)
 
   const closeAddServerForm = (): void => {
-    if (isSaving) {
-      return
+    const controller = saveRequest.current
+    if (controller) {
+      saveRequest.current = null
+      saveGeneration.current += 1
+      controller.abort()
+      setSaveStage(null)
     }
     setAddServerFormOpen(false)
     setName('')
@@ -65,15 +69,37 @@ export function useRuntimeEnvironmentMutationActions({
       return
     }
     setAddServerFailure(null)
-    setIsSaving(true)
+    const controller = new AbortController()
+    const generation = saveGeneration.current + 1
+    saveGeneration.current = generation
+    saveRequest.current = controller
+    const isCurrent = (): boolean =>
+      generation === saveGeneration.current && !controller.signal.aborted
+    setSaveStage('verifying')
     try {
       // Main distinguishes duplicate names from refreshing the same saved server.
-      const result = await window.api.runtimeEnvironments.verifyAndAddFromPairingCode({
-        name: trimmedName,
-        pairingCode: trimmedPairingCode,
-        allowLoopback
-      })
+      const result = await window.api.runtimeEnvironments.verifyAndAddFromPairingCode(
+        {
+          name: trimmedName,
+          pairingCode: trimmedPairingCode,
+          allowLoopback
+        },
+        {
+          signal: controller.signal,
+          onStage: (stage) => {
+            if (generation === saveGeneration.current) {
+              setSaveStage(stage)
+            }
+          }
+        }
+      )
+      if (!isCurrent()) {
+        return
+      }
       if (!result.ok) {
+        if (result.kind === 'cancelled') {
+          return
+        }
         if (mountedRef.current) {
           setAddServerFailure(result)
         }
@@ -83,29 +109,25 @@ export function useRuntimeEnvironmentMutationActions({
         setName('')
         setPairingCode('')
       }
+      setSaveStage('connecting')
+      // The verified snapshot already proves reachability; no second dial is needed.
       await loadEnvironments({
         environmentId: result.environment.id,
         runtimeStatus: result.runtimeStatus
       })
-      if (result.updatedExisting && mountedRef.current) {
-        toast.success(
-          t(
-            'auto.components.settings.RuntimeEnvironmentsPane.serverAlreadyPaired',
-            'This server is already paired as {{value0}}; updated its connection.',
-            { value0: result.environment.name }
-          )
-        )
+      if (!isCurrent()) {
+        return
       }
-      if (!allowLocalRuntime) {
-        const connected = await connectEnvironment(result.environment)
-        // Rollback must not remove an existing server refreshed by this pairing.
-        if (!connected && !result.updatedExisting) {
-          await window.api.runtimeEnvironments.remove({ selector: result.environment.id })
-          await loadEnvironments()
-          return
-        }
-      } else if (!result.updatedExisting) {
-        if (mountedRef.current) {
+      if (mountedRef.current) {
+        if (result.updatedExisting) {
+          toast.success(
+            t(
+              'auto.components.settings.RuntimeEnvironmentsPane.serverAlreadyPaired',
+              'This server is already paired as {{value0}}; updated its connection.',
+              { value0: result.environment.name }
+            )
+          )
+        } else {
           toast.success(
             t(
               'auto.components.settings.RuntimeEnvironmentsPane.connectedNewProjectsRowMenuHint',
@@ -119,6 +141,9 @@ export function useRuntimeEnvironmentMutationActions({
         setAddServerFormOpen(false)
       }
     } catch (error) {
+      if (!isCurrent()) {
+        return
+      }
       if (mountedRef.current) {
         toast.error(
           readIpcErrorDetail(error) ??
@@ -129,8 +154,11 @@ export function useRuntimeEnvironmentMutationActions({
         )
       }
     } finally {
-      if (mountedRef.current) {
-        setIsSaving(false)
+      if (generation === saveGeneration.current) {
+        saveRequest.current = null
+        if (mountedRef.current) {
+          setSaveStage(null)
+        }
       }
     }
   }
@@ -185,6 +213,7 @@ export function useRuntimeEnvironmentMutationActions({
 
   return {
     isSaving,
+    saveStage,
     removingId,
     removeError,
     setRemoveError,

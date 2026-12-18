@@ -7,7 +7,10 @@ import {
 const pendingSubscriptions = new Map<string, WebRuntimeSubscriptionRegistration>()
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { parseHostAccessLink } from '../../../../../shared/remote-runtime/pairing/remote-pairing-address'
-import { verifyRemotePairingRuntimeStatus } from '../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+import {
+  cancelledPairingVerificationResult,
+  verifyRemotePairingRuntimeStatus
+} from '../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parseWebPairingInput } from '../../pairing/web-pairing'
@@ -61,7 +64,11 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
       saveStoredWebRuntimeEnvironment(webRuntimeState.activeEnvironment)
       return { environment: redactStoredWebRuntimeEnvironment(webRuntimeState.activeEnvironment) }
     },
-    verifyAndAddFromPairingCode: async ({ name, pairingCode, allowLoopback }) => {
+    verifyAndAddFromPairingCode: async ({ name, pairingCode, allowLoopback }, options) => {
+      const signal = options?.signal
+      if (signal?.aborted) {
+        return cancelledPairingVerificationResult()
+      }
       const parsed = parseHostAccessLink(pairingCode)
       if (!parsed.ok) {
         return {
@@ -82,10 +89,12 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
       }
       let client: WebRuntimeClient | null = null
       let runtimeStatus: RuntimeStatus
+      options?.onStage?.('verifying')
       try {
         client = new WebRuntimeClient(pairedRuntimeConnectionFromOffer(parsed.value.pairing))
         const response = (await client.call('status.get', undefined, {
-          timeoutMs: 15_000
+          timeoutMs: 15_000,
+          ...(signal ? { signal } : {})
         })) as RuntimeRpcResponse<RuntimeStatus>
         if (!response.ok) {
           return {
@@ -100,6 +109,9 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
         }
         runtimeStatus = statusVerification.runtimeStatus
       } catch (error) {
+        if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
+          return cancelledPairingVerificationResult()
+        }
         if (error instanceof Error && error.message.startsWith('Invalid public key')) {
           return {
             ok: false,
@@ -132,6 +144,10 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
       } finally {
         client?.close()
       }
+      if (signal?.aborted) {
+        return cancelledPairingVerificationResult()
+      }
+      options?.onStage?.('saving')
       const usesSshTunnel = parsed.value.endpointKind === 'loopback' && allowLoopback === true
       const nextEnvironment = {
         ...createStoredWebRuntimeEnvironment({
@@ -141,6 +157,9 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
           ...(usesSshTunnel ? { connectionDependency: 'ssh-tunnel' as const } : {})
         }),
         ...(runtimeStatus.pairedDeviceId ? { pairedDeviceId: runtimeStatus.pairedDeviceId } : {})
+      }
+      if (signal?.aborted) {
+        return cancelledPairingVerificationResult()
       }
       // Why: a browser storage failure must leave the currently active host usable.
       try {

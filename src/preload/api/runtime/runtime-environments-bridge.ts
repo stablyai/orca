@@ -5,7 +5,13 @@ import {
   RUNTIME_HOST_STATUS_CHANNEL,
   type RuntimeHostStatusSnapshot
 } from '../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { VerifyAndAddRuntimeEnvironmentResult } from '../../../shared/remote-runtime/pairing/remote-pairing-verification'
+import {
+  cancelledPairingVerificationResult,
+  PAIRING_VERIFICATION_CANCEL_CHANNEL,
+  PAIRING_VERIFICATION_STAGE_CHANNEL,
+  type PairingVerificationStageEvent,
+  type VerifyAndAddRuntimeEnvironmentResult
+} from '../../../shared/remote-runtime/pairing/remote-pairing-verification'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type {
@@ -70,12 +76,49 @@ export const runtimeEnvironmentsApi = {
     pairingCode: string
   }): Promise<{ environment: PublicKnownRuntimeEnvironment }> =>
     ipcRenderer.invoke('runtimeEnvironments:addFromPairingCode', args),
-  verifyAndAddFromPairingCode: (args: {
-    name: string
-    pairingCode: string
-    allowLoopback?: boolean
-  }): Promise<VerifyAndAddRuntimeEnvironmentResult> =>
-    ipcRenderer.invoke('runtimeEnvironments:verifyAndAddFromPairingCode', args),
+  verifyAndAddFromPairingCode: async (
+    args: {
+      name: string
+      pairingCode: string
+      allowLoopback?: boolean
+    },
+    options?: {
+      signal?: AbortSignal
+      onStage?: (stage: PairingVerificationStageEvent['stage']) => void
+    }
+  ): Promise<VerifyAndAddRuntimeEnvironmentResult> => {
+    const signal = options?.signal
+    if (signal?.aborted) {
+      return cancelledPairingVerificationResult()
+    }
+    const requestId = globalThis.crypto.randomUUID()
+    const onStage = options?.onStage
+    const stageListener = onStage
+      ? (_event: Electron.IpcRendererEvent, payload: PairingVerificationStageEvent): void => {
+          if (payload?.requestId === requestId) {
+            onStage(payload.stage)
+          }
+        }
+      : null
+    if (stageListener) {
+      ipcRenderer.on(PAIRING_VERIFICATION_STAGE_CHANNEL, stageListener)
+    }
+    const onAbort = (): void => {
+      void ipcRenderer.invoke(PAIRING_VERIFICATION_CANCEL_CHANNEL, { requestId })
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    try {
+      return await ipcRenderer.invoke('runtimeEnvironments:verifyAndAddFromPairingCode', {
+        ...args,
+        requestId
+      })
+    } finally {
+      signal?.removeEventListener('abort', onAbort)
+      if (stageListener) {
+        ipcRenderer.removeListener(PAIRING_VERIFICATION_STAGE_CHANNEL, stageListener)
+      }
+    }
+  },
   repairFromPairingCode: (args: {
     selector: string
     pairingCode: string

@@ -1,3 +1,4 @@
+import { abortSignalReason, throwIfSignalAborted } from '../../concurrency/abort-signal-reason'
 import type { PairingOffer } from './mobile-relay-pairing-offer'
 import { encodePairingOffer } from './pairing'
 import { pairedRuntimeConnectionFromOffer } from './paired-runtime-connection'
@@ -26,7 +27,9 @@ export async function exchangeRemotePairingTicket(args: {
   hostCapabilities: readonly string[] | undefined
   send?: typeof sendRemoteRuntimeRequestOnSocket
   timeoutMs?: number
+  signal?: AbortSignal
 }): Promise<string> {
+  throwIfSignalAborted(args.signal)
   if (!args.hostCapabilities?.includes(PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY)) {
     return args.pairingCode
   }
@@ -40,7 +43,7 @@ export async function exchangeRemotePairingTicket(args: {
       args.timeoutMs ?? EXCHANGE_TIMEOUT_MS,
       undefined,
       undefined,
-      undefined,
+      args.signal,
       undefined,
       undefined,
       undefined
@@ -59,13 +62,17 @@ export async function exchangeRemotePairingTicket(args: {
       args.timeoutMs ?? EXCHANGE_TIMEOUT_MS,
       undefined,
       undefined,
-      undefined,
+      args.signal,
       undefined,
       undefined,
       undefined
     ).catch(() => undefined)
+    throwIfSignalAborted(args.signal)
     return encodePairingOffer(exchanged)
   } catch {
+    if (args.signal?.aborted) {
+      throw abortSignalReason(args.signal)
+    }
     return args.pairingCode
   }
 }

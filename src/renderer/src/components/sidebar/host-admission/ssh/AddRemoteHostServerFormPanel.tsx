@@ -3,6 +3,8 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/co
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ParseHostAccessLinkResult } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
+import type { PairingVerificationStage } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+import { pairingStageLabel } from '@/lib/remote-pairing/pairing-stage-copy'
 import { RemoteServerFields } from './AddRemoteHostFields'
 
 export function AddRemoteHostServerFormPanel({
@@ -11,6 +13,7 @@ export function AddRemoteHostServerFormPanel({
   parsedLink,
   allowLoopback,
   disabled,
+  stage,
   canSubmit,
   onNameChange,
   onPairingCodeChange,
@@ -23,6 +26,8 @@ export function AddRemoteHostServerFormPanel({
   parsedLink: ParseHostAccessLinkResult
   allowLoopback: boolean
   disabled: boolean
+  /** Null while idle; while set, closing the dialog cancels instead of blocking. */
+  stage: PairingVerificationStage | null
   canSubmit: boolean
   onNameChange: (value: string) => void
   onPairingCodeChange: (value: string) => void
@@ -73,9 +78,15 @@ export function AddRemoteHostServerFormPanel({
       </p>
 
       <DialogFooter className="sm:justify-between">
-        <span />
+        {stage ? (
+          <p role="status" aria-live="polite" className="text-xs text-muted-foreground">
+            {pairingStageLabel(stage, t)}
+          </p>
+        ) : (
+          <span />
+        )}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button type="button" variant="outline" onClick={onCancel} disabled={disabled}>
+          <Button type="button" variant="outline" onClick={onCancel}>
             {t('auto.components.sidebar.AddRemoteHostDialog.cancel', 'Cancel')}
           </Button>
           <Button

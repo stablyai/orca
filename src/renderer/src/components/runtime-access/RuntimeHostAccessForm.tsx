@@ -1,6 +1,8 @@
 import { Loader2, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { parseHostAccessLink } from '../../../../shared/remote-runtime/pairing/remote-pairing-address'
+import type { PairingVerificationStage } from '../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+import { pairingStageLabel } from '@/lib/remote-pairing/pairing-stage-copy'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { Checkbox } from '../ui/checkbox'
@@ -28,6 +30,8 @@ type RuntimeHostAccessFormProps = {
   takenNames?: readonly { name: string }[]
   accessLink: string
   busy: boolean
+  /** The in-flight stage, while busy; Cancel stays available and aborts it. */
+  stage?: PairingVerificationStage | null
   failure: RuntimeHostAccessFailure | null
   onNameChange: (value: string) => void
   onAccessLinkChange: (value: string) => void
@@ -40,6 +44,7 @@ export function RuntimeHostAccessForm({
   takenNames = NO_TAKEN_NAMES,
   accessLink,
   busy,
+  stage = null,
   failure,
   onNameChange,
   onAccessLinkChange,
@@ -216,19 +221,28 @@ export function RuntimeHostAccessForm({
         </code>
       </p>
 
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={busy}>
-          {t('auto.components.settings.RuntimeHostAccessForm.cancel', 'Cancel')}
-        </Button>
-        <Button type="submit" size="sm" disabled={busy || loopbackBlocked}>
-          {busy ? <Loader2 className="animate-spin" /> : <Plus />}
-          {tunnelOverrideEnabled
-            ? t(
-                'auto.components.settings.RuntimeHostAccessForm.addServerWithTunnel',
-                'Add via tunnel'
-              )
-            : t('auto.components.settings.RuntimeHostAccessForm.addServer', 'Add server')}
-        </Button>
+      <div className="flex items-center justify-between gap-2">
+        {busy && stage ? (
+          <p role="status" aria-live="polite" className="text-xs text-muted-foreground">
+            {pairingStageLabel(stage, t)}
+          </p>
+        ) : (
+          <span />
+        )}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+            {t('auto.components.settings.RuntimeHostAccessForm.cancel', 'Cancel')}
+          </Button>
+          <Button type="submit" size="sm" disabled={busy || loopbackBlocked}>
+            {busy ? <Loader2 className="animate-spin" /> : <Plus />}
+            {tunnelOverrideEnabled
+              ? t(
+                  'auto.components.settings.RuntimeHostAccessForm.addServerWithTunnel',
+                  'Add via tunnel'
+                )
+              : t('auto.components.settings.RuntimeHostAccessForm.addServer', 'Add server')}
+          </Button>
+        </div>
       </div>
     </form>
   )

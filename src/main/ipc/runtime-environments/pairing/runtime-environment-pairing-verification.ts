@@ -10,7 +10,9 @@ import {
   type ParsedHostAccessLink
 } from '../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import {
+  cancelledPairingVerificationResult,
   verifyRemotePairingRuntimeStatus,
+  type PairingVerificationStage,
   type RemotePairingFailure,
   type VerifyAndAddRuntimeEnvironmentResult
 } from '../../../../shared/remote-runtime/pairing/remote-pairing-verification'
@@ -41,11 +43,20 @@ type VerifiedPairingCode = {
   runtimeStatus: RuntimeStatus
 }
 
+type VerifyAndAddOptions = {
+  signal?: AbortSignal
+  onStage?: (stage: PairingVerificationStage) => void
+}
+
 /** Proves a pairing link reaches a compatible host that accepts it, without saving anything. */
 async function verifyPairingCode(
   pairingCode: string,
-  allowLoopback: boolean | undefined
+  allowLoopback: boolean | undefined,
+  signal?: AbortSignal
 ): Promise<VerifiedPairingCode | RemotePairingFailure> {
+  if (signal?.aborted) {
+    return cancelledPairingVerificationResult()
+  }
   const parsed = parseHostAccessLink(pairingCode)
   if (!parsed.ok) {
     return { ok: false, kind: 'access-link-invalid', message: parsed.message }
@@ -65,7 +76,7 @@ async function verifyPairingCode(
       15_000,
       undefined,
       undefined,
-      undefined,
+      signal,
       ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES,
       undefined,
       undefined
@@ -87,26 +98,46 @@ async function verifyPairingCode(
       runtimeStatus: statusVerification.runtimeStatus
     }
   } catch (error) {
-    return classifyPairingVerificationError(error, parsed.value.displayEndpoint)
+    return classifyPairingVerificationError(error, parsed.value.displayEndpoint, signal)
   }
 }
 
 export async function verifyAndAddRuntimeEnvironmentFromPairingCode(
   userDataPath: string,
-  args: VerifyAndAddRuntimeEnvironmentArgs
+  args: VerifyAndAddRuntimeEnvironmentArgs,
+  options: VerifyAndAddOptions = {}
 ): Promise<VerifyAndAddRuntimeEnvironmentResult> {
-  const verified = await verifyPairingCode(args.pairingCode, args.allowLoopback)
+  const { signal } = options
+  options.onStage?.('verifying')
+  const verified = await verifyPairingCode(args.pairingCode, args.allowLoopback, signal)
   if (!verified.ok) {
     return verified
   }
+  if (signal?.aborted) {
+    return cancelledPairingVerificationResult()
+  }
   const { link, runtimeStatus } = verified
   const usesSshTunnel = link.endpointKind === 'loopback' && args.allowLoopback === true
-  // Save a token only this computer holds; the link stops working once it is used.
-  const pairingCode = await exchangeRemotePairingTicket({
-    pairingCode: args.pairingCode,
-    offer: link.pairing,
-    hostCapabilities: runtimeStatus.capabilities
-  })
+  let pairingCode: string
+  try {
+    // Save a token only this computer holds; the link stops working once it is used.
+    pairingCode = await exchangeRemotePairingTicket({
+      pairingCode: args.pairingCode,
+      offer: link.pairing,
+      hostCapabilities: runtimeStatus.capabilities,
+      ...(signal ? { signal } : {})
+    })
+  } catch {
+    if (signal?.aborted) {
+      return cancelledPairingVerificationResult()
+    }
+    pairingCode = args.pairingCode
+  }
+  // A cancelled add must never persist a pairing, even if the exchange finished as abort arrived.
+  if (signal?.aborted) {
+    return cancelledPairingVerificationResult()
+  }
+  options.onStage?.('saving')
   let outcome: Awaited<ReturnType<typeof addOrUpdateEnvironmentFromPairingCode>>
   try {
     outcome = await addOrUpdateEnvironmentFromPairingCode(userDataPath, {
@@ -195,7 +226,14 @@ function pairingSaveFailure(
   }
 }
 
-function classifyPairingVerificationError(error: unknown, endpoint: string): RemotePairingFailure {
+export function classifyPairingVerificationError(
+  error: unknown,
+  endpoint: string,
+  signal?: AbortSignal
+): RemotePairingFailure {
+  if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) {
+    return cancelledPairingVerificationResult()
+  }
   if (error instanceof RemoteRuntimeClientError) {
     if (error.code === 'invalid_argument') {
       return invalidAccessLinkResult()

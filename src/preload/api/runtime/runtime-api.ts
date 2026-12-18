@@ -20,7 +20,10 @@ import type {
   PublicKnownRuntimeEnvironment,
   RuntimeEnvironmentRemoval
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { VerifyAndAddRuntimeEnvironmentResult } from '../../../shared/remote-runtime/pairing/remote-pairing-verification'
+import type {
+  PairingVerificationStage,
+  VerifyAndAddRuntimeEnvironmentResult
+} from '../../../shared/remote-runtime/pairing/remote-pairing-verification'
 import type {
   BrowserClientHostPlacementPreparationRequest,
   BrowserPageCreationPlacement,
@@ -119,11 +122,17 @@ export type RuntimeApi = {
       name: string
       pairingCode: string
     }) => Promise<{ environment: PublicKnownRuntimeEnvironment }>
-    verifyAndAddFromPairingCode: (args: {
-      name: string
-      pairingCode: string
-      allowLoopback?: boolean
-    }) => Promise<VerifyAndAddRuntimeEnvironmentResult>
+    verifyAndAddFromPairingCode: (
+      args: {
+        name: string
+        pairingCode: string
+        allowLoopback?: boolean
+      },
+      options?: {
+        signal?: AbortSignal
+        onStage?: (stage: PairingVerificationStage) => void
+      }
+    ) => Promise<VerifyAndAddRuntimeEnvironmentResult>
     /** Replaces a revoked pairing in place; refuses a link for a different server. */
     repairFromPairingCode: (args: {
       selector: string

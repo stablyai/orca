@@ -1,0 +1,159 @@
+// Saving a remote server pairing: staged verification that Cancel aborts, then refreshing the catalog.
+import { useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { useTranslate } from '@/i18n/use-translate'
+import type { ParseHostAccessLinkResult } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
+import type { PairingVerificationStage } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+import {
+  translateHostAccessLinkError,
+  translateRemotePairingFailureDescription
+} from '@/lib/remote-pairing/remote-pairing-copy'
+import { remoteServerPairingFailureMessage } from '@/lib/remote-pairing/remote-server-pairing-error-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { runWithFinally } from '@/lib/run-with-finally'
+import { appStoreActions } from '@/store/actions'
+
+type AddRemoteHostServerSaveInputs = {
+  serverName: string
+  pairingCode: string
+  allowLoopback: boolean
+  parsedServerLink: ParseHostAccessLinkResult
+  reset: () => void
+  close: () => void
+}
+
+export function useAddRemoteHostServerSave({
+  serverName,
+  pairingCode,
+  allowLoopback,
+  parsedServerLink,
+  reset,
+  close
+}: AddRemoteHostServerSaveInputs): {
+  stage: PairingVerificationStage | null
+  cancel: () => boolean
+  save: () => Promise<void>
+} {
+  const t = useTranslate()
+  const [stage, setStage] = useState<PairingVerificationStage | null>(null)
+  const request = useRef<AbortController | null>(null)
+  const generationRef = useRef(0)
+  const setRuntimeEnvironments = appStoreActions.setRuntimeEnvironments
+  const readRuntimeHostStatusSnapshots = appStoreActions.readRuntimeHostStatusSnapshots
+
+  const cancel = (): boolean => {
+    const controller = request.current
+    if (!controller) {
+      return false
+    }
+    request.current = null
+    generationRef.current += 1
+    controller.abort()
+    setStage(null)
+    return true
+  }
+
+  const save = async (): Promise<void> => {
+    const trimmedName = serverName.trim()
+    const trimmedPairingCode = pairingCode.trim()
+    if (!parsedServerLink.ok) {
+      toast.error(translateHostAccessLinkError(parsedServerLink.kind))
+      return
+    }
+    if (parsedServerLink.value.endpointKind === 'loopback' && !allowLoopback) {
+      toast.error(
+        t(
+          'auto.components.sidebar.AddRemoteHostDialog.loopbackBlocked',
+          'Enable the SSH tunnel override or create a new link using the other host’s Tailscale or LAN address.'
+        )
+      )
+      return
+    }
+
+    const controller = new AbortController()
+    const generation = generationRef.current + 1
+    generationRef.current = generation
+    request.current = controller
+    const isCurrent = (): boolean =>
+      generation === generationRef.current && !controller.signal.aborted
+    setStage('verifying')
+    await runWithFinally(
+      async () => {
+        try {
+          const result = await window.api.runtimeEnvironments.verifyAndAddFromPairingCode(
+            {
+              name: trimmedName,
+              pairingCode: trimmedPairingCode,
+              allowLoopback
+            },
+            {
+              signal: controller.signal,
+              onStage: (next) => {
+                if (generation === generationRef.current) {
+                  setStage(next)
+                }
+              }
+            }
+          )
+          if (!isCurrent()) {
+            return
+          }
+          if (!result.ok) {
+            if (result.kind === 'cancelled') {
+              return
+            }
+            toast.error(
+              result.kind === 'environment-save-failed'
+                ? remoteServerPairingFailureMessage(result)
+                : translateRemotePairingFailureDescription(
+                    result.kind,
+                    parsedServerLink.value.displayEndpoint
+                  )
+            )
+            return
+          }
+          setStage('connecting')
+          const environments = await window.api.runtimeEnvironments.list()
+          if (!isCurrent()) {
+            return
+          }
+          setRuntimeEnvironments(environments)
+          await readRuntimeHostStatusSnapshots()
+          if (!isCurrent()) {
+            return
+          }
+          toast.success(
+            result.updatedExisting
+              ? t(
+                  'auto.components.sidebar.AddRemoteHostDialog.serverAlreadyPaired',
+                  'This server is already paired as {{value0}}; updated its connection.',
+                  { value0: result.environment.name }
+                )
+              : t('auto.components.sidebar.AddRemoteHostDialog.serverSaved', 'Remote server added.')
+          )
+          reset()
+          close()
+        } catch (error) {
+          if (!isCurrent()) {
+            return
+          }
+          toast.error(
+            readIpcErrorDetail(error) ??
+              t(
+                'auto.components.sidebar.AddRemoteHostDialog.serverSaveFailed',
+                'Failed to add remote server.'
+              )
+          )
+        }
+      },
+      () => {
+        if (generation === generationRef.current) {
+          request.current = null
+          setStage(null)
+        }
+      }
+    )
+  }
+
+  return { stage, cancel, save }
+}

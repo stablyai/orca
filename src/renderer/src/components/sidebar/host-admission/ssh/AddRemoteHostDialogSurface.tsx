@@ -5,12 +5,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { EMPTY_FORM, type EditingTarget } from '../../../ssh-host-form/ssh-target-draft'
 import type { SshConfigHostSummary } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import { parseHostAccessLink } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
-import { translateRemotePairingFailureDescription } from '@/lib/remote-pairing/remote-pairing-copy'
 import { AddRemoteHostSshConfigPicker } from './AddRemoteHostSshConfigPicker'
 import { AddRemoteHostSshFormPanel } from './AddRemoteHostSshFormPanel'
 import { AddRemoteHostServerFormPanel } from './AddRemoteHostServerFormPanel'
 import { AddWslHostDialogBody } from '../wsl/AddWslHostDialogBody'
-import { remoteServerPairingFailureMessage } from '@/lib/remote-pairing/remote-server-pairing-error-copy'
 import {
   addAllSshConfigHostsToOrca,
   loadSshConfigHostsForPicker,
@@ -21,6 +19,7 @@ import {
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { appStoreActions } from '@/store/actions'
+import { useAddRemoteHostServerSave } from './use-add-remote-host-server-save'
 
 export type AddRemoteHostMode = 'ssh' | 'server' | 'wsl'
 
@@ -71,11 +70,7 @@ export function AddRemoteHostDialog({
     (parsedServerLink.value.endpointKind !== 'loopback' || allowLoopback)
   const setSshTargetsMetadata = appStoreActions.setSshTargetsMetadata
   const recordSshRepoReadoptions = appStoreActions.recordSshRepoReadoptions
-  const setRuntimeEnvironments = appStoreActions.setRuntimeEnvironments
-  const readRuntimeHostStatusSnapshots = appStoreActions.readRuntimeHostStatusSnapshots
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
-
-  const busy = isSaving || isBulkImporting || resolvingConfigAlias !== null
 
   // Invalidate pending resolution when navigation makes its form obsolete.
   const invalidatePendingConfigResolve = () => {
@@ -101,9 +96,28 @@ export function AddRemoteHostDialog({
     setAllowLoopback(false)
   }
 
+  const serverSave = useAddRemoteHostServerSave({
+    serverName,
+    pairingCode,
+    allowLoopback,
+    parsedServerLink,
+    reset,
+    close: () => onOpenChange(null)
+  })
+  const busy =
+    isSaving || isBulkImporting || resolvingConfigAlias !== null || serverSave.stage !== null
+
   const close = () => {
     // A stuck resolve must not block closing; reset invalidates it.
-    if (isSaving || isBulkImporting) {
+    if (isBulkImporting) {
+      return
+    }
+    if (serverSave.cancel()) {
+      reset()
+      onOpenChange(null)
+      return
+    }
+    if (isSaving) {
       return
     }
     reset()
@@ -243,60 +257,6 @@ export function AddRemoteHostDialog({
     )
   }
 
-  const saveRemoteServer = async () => {
-    const trimmedName = serverName.trim()
-    const trimmedPairingCode = pairingCode.trim()
-    if (!serverFormCanSubmit || !parsedServerLink.ok) {
-      return
-    }
-    setIsSaving(true)
-    await runWithFinally(
-      async () => {
-        try {
-          const result = await window.api.runtimeEnvironments.verifyAndAddFromPairingCode({
-            name: trimmedName,
-            pairingCode: trimmedPairingCode,
-            allowLoopback
-          })
-          if (!result.ok) {
-            toast.error(
-              result.kind === 'environment-save-failed'
-                ? remoteServerPairingFailureMessage(result)
-                : translateRemotePairingFailureDescription(
-                    result.kind,
-                    parsedServerLink.value.displayEndpoint
-                  )
-            )
-            return
-          }
-          const environments = await window.api.runtimeEnvironments.list()
-          setRuntimeEnvironments(environments)
-          await readRuntimeHostStatusSnapshots()
-          toast.success(
-            result.updatedExisting
-              ? t(
-                  'auto.components.sidebar.AddRemoteHostDialog.serverAlreadyPaired',
-                  'This server is already paired as {{value0}}; updated its connection.',
-                  { value0: result.environment.name }
-                )
-              : t('auto.components.sidebar.AddRemoteHostDialog.serverSaved', 'Remote server added.')
-          )
-          reset()
-          onOpenChange(null)
-        } catch (error) {
-          toast.error(
-            readIpcErrorDetail(error) ??
-              t(
-                'auto.components.sidebar.AddRemoteHostDialog.serverSaveFailed',
-                'Failed to add remote server.'
-              )
-          )
-        }
-      },
-      () => setIsSaving(false)
-    )
-  }
-
   const showSshConfigPicker = renderMode === 'ssh' && sshView === 'config-picker'
 
   return (
@@ -363,6 +323,7 @@ export function AddRemoteHostDialog({
             parsedLink={parsedServerLink}
             allowLoopback={allowLoopback}
             disabled={busy}
+            stage={serverSave.stage}
             canSubmit={serverFormCanSubmit}
             onNameChange={setServerName}
             onPairingCodeChange={(value) => {
@@ -370,7 +331,7 @@ export function AddRemoteHostDialog({
               setAllowLoopback(false)
             }}
             onAllowLoopbackChange={setAllowLoopback}
-            onSubmit={() => void saveRemoteServer()}
+            onSubmit={() => void serverSave.save()}
             onCancel={close}
           />
         )}
