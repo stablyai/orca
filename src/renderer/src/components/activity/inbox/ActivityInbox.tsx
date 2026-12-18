@@ -383,7 +383,7 @@ export default function ActivityInbox({
   // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
   const filtersApplied = statusFilter !== 'all' || searchQuery.trim().length > 0
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col" data-activity-inbox="">
       {headerActions}
       <ActivityInboxHeaderCount rows={shownEntries} target={countTarget} pending={itemsPending} />
       {sources.bots.map(({ bot }) => (

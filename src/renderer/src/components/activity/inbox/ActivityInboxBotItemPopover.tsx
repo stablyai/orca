@@ -243,11 +243,21 @@ export function ActivityInboxBotItemPopoverFrame({
             if (document.activeElement && document.activeElement !== document.body) {
               return
             }
-            anchorRef.current
-              ?.querySelector<HTMLButtonElement>('[data-activity-inbox-row-button]')
-              ?.focus({
-                preventScroll: true
-              })
+            const anchorButton = anchorRef.current?.querySelector<HTMLButtonElement>(
+              '[data-activity-inbox-row-button]'
+            )
+            if (anchorButton) {
+              anchorButton.focus({ preventScroll: true })
+              return
+            }
+            const scrollContainer = document.querySelector<HTMLElement>(
+              '[data-activity-inbox] [tabindex="-1"]'
+            )
+            const fallbackTarget =
+              scrollContainer?.querySelector<HTMLButtonElement>(
+                '[data-activity-inbox-row-button]'
+              ) ?? scrollContainer
+            fallbackTarget?.focus({ preventScroll: true })
           }
         }}
         onEscapeKeyDown={(event) => {
