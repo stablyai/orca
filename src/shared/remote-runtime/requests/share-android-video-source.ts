@@ -19,7 +19,7 @@ export async function shareAndroidVideoSource(
 ) {
   const url = new URL(streamUrl)
   if (
-    url.hostname !== '127.0.0.1' ||
+    !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) ||
     url.protocol !== 'http:' ||
     !url.pathname.endsWith(simulatorControlUrl ? '/stream.avcc' : '/stream.scrcpy')
   ) {
@@ -28,7 +28,7 @@ export async function shareAndroidVideoSource(
   if (simulatorControlUrl) {
     const controlUrl = new URL(simulatorControlUrl)
     if (
-      !['127.0.0.1', 'localhost'].includes(controlUrl.hostname) ||
+      !['127.0.0.1', 'localhost', '[::1]'].includes(controlUrl.hostname) ||
       controlUrl.protocol !== 'ws:'
     ) {
       throw new Error('Invalid simulator control source.')

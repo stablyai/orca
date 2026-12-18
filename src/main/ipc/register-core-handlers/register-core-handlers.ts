@@ -193,7 +193,9 @@ export async function registerCoreHandlers(
           throw new Error('The selected device could not be opened.')
         }
         if (backend === 'ios') {
-          const url = runtime.getEmulatorBridge()?.getIosVideoStreamUrl(info.deviceUdid)
+          const { deriveAvccUrlFromStreamUrl } =
+            await import('../../emulator/serve-sim-detached-session')
+          const url = deriveAvccUrlFromStreamUrl(info.streamUrl)
           if (!url || !info.wsUrl) {
             throw new Error('The simulator did not provide a video and control connection.')
           }
