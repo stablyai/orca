@@ -20,7 +20,7 @@ import {
   pruneEmptyProjectGroupHeaders,
   type ForeignProjectMarkerContext
 } from './project-window-marker-model'
-import { pruneEmptyHostHeaders } from './popped-out-workspace-filter'
+import { pruneEmptyHostHeaders, withoutPoppedOutRepoIds } from './popped-out-workspace-filter'
 
 export type SidebarWindowMarkerArgs = {
   readonly rows: HostSectionRow[]
@@ -124,7 +124,7 @@ function applyRepoModeMarkers(
       }
 
       if (popped.length === 0) {
-        result.push(row)
+        result.push(withoutPoppedOutRepoIds(row, ctx.foreignProjectById))
         continue
       }
 
@@ -138,7 +138,7 @@ function applyRepoModeMarkers(
           remainingCount = Math.max(0, remainingCount - poppedHostCount)
         }
         result.push({
-          ...row,
+          ...withoutPoppedOutRepoIds(row, ctx.foreignProjectById),
           repo: kept[0][1],
           hostId: kept.length === 1 ? kept[0][0] : row.hostId,
           hostRepos: kept.length > 1 ? new Map(kept) : undefined,

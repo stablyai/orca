@@ -47,6 +47,8 @@ export type GroupHeaderRow = {
   hostId?: ExecutionHostId
   /** A project checked out on several hosts: each host's own registration, one header per host section. */
   hostRepos?: ReadonlyMap<ExecutionHostId, Repo>
+  /** Every repo id behind a project header, per host it shows; set when the project groups several repos. */
+  hostRepoIds?: ReadonlyMap<ExecutionHostId, readonly string[]>
   /** On a host copy: the project's anchor registration, which project order keys on; `repo` is this host's. */
   anchorRepo?: Repo
   /** An earlier host section already drew this header; order and drag key on that first copy. */
