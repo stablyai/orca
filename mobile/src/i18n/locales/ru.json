@@ -483,6 +483,7 @@
     "hostStatus": {
       "continuedOutside": "Разговор продолжен вне этого чата.",
       "continuedOutsideRewound": "Разговор продолжен вне этого чата. Предыдущие ответы выше больше не входят в его историю.",
+      "continuedInNewHome": "Разговор продолжен в новом главном чате.",
       "antigravityOutdated": "Версия Antigravity CLI ниже 1.5.15. Фоновый субагент может быть остановлен, когда этот чат простаивает, а завершённая фоновая команда может не отображаться до вашего следующего сообщения. Выполните \"agy update\" и начните новый чат.",
       "antigravityUpdated": "Antigravity CLI обновлён. Начните новый чат, чтобы использовать новую версию.",
       "historyItemTooLarge": "Эта часть чата слишком велика для отображения.",
@@ -523,6 +524,10 @@
     "nativeChatProse": {
       "attachedImage": "Прикреплённое изображение",
       "openImageHint": "Открывает изображение в полном размере",
+      "imageUnavailable": "Не удалось загрузить изображение",
+      "imageRetry": "Не удалось загрузить изображение · Нажмите, чтобы повторить попытку",
+      "imageLoading": "Загрузка изображения…",
+      "retryImageHint": "Повторяет попытку загрузить изображение",
       "pastedImage": "Вставленное изображение",
       "imageCount": "Изображений: {{count}}"
     },
@@ -558,7 +563,8 @@
       "task": "Задача",
       "scheduling": "Планирование",
       "scheduled": "Запланировано",
-      "opensDetails": "Открывает подробности"
+      "opensDetails": "Открывает подробности",
+      "loadedSkill": "Загружен навык «{{value0}}»"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Загрузить сообщение повторно",
@@ -587,6 +593,10 @@
       "accountSwitch": "Текущий ответ завершится под учётной записью {{from}}. Для следующего сообщения будет использоваться {{to}}.",
       "antigravityNativeAccountChanged": "Локальная учётная запись Antigravity изменилась. Перед запуском agy снова выберите учётную запись в разделе «Учётные записи».",
       "accountNotMoved": "Не удалось перенести этот чат в учётную запись {{to}}: {{reason}}",
+      "accountSwitchFromUnknown": "Текущий ответ завершится под прежней учётной записью. Для следующего сообщения будет использоваться {{to}}.",
+      "accountSwitchToUnknown": "Текущий ответ завершится под учётной записью {{from}}. Для следующего сообщения будет использоваться выбранная учётная запись.",
+      "accountSwitchBothUnknown": "Текущий ответ завершится под прежней учётной записью. Для следующего сообщения будет использоваться выбранная учётная запись.",
+      "accountNotMovedToUnknown": "Не удалось перенести этот чат на выбранную учётную запись: {{reason}}",
       "modelFallback": "Claude переключил модель: {{from}} → {{to}}.",
       "signIn": "Войти",
       "signInHint": "Открывает терминал на компьютере с этим чатом",
@@ -688,6 +698,8 @@
       "editInChatBox": "Ваш текст для редактирования в поле ввода чата.",
       "queueChangedMove": "Очередь изменилась. Попробуйте переместить сообщение ещё раз.",
       "reconnectToEdit": "Переподключитесь, чтобы редактировать.",
+      "couldNotSend": "Не удалось отправить",
+      "couldNotSendRetryAfterTurn": "Не удалось отправить · Повторите попытку после этого хода",
       "sendFailedWaitForAgent": "Не удалось отправить — нажмите «Отправить», чтобы повторить, когда агент закончит",
       "stoppedBeforeSent": "Остановлено до отправки"
     },
@@ -998,13 +1010,21 @@
       "switchAccount": "Сменить аккаунт",
       "accounts": "Учётные записи",
       "accountUnavailable": "Этот чат нельзя перенести в другую учётную запись. Передайте его другому агенту.",
-      "autoContinueCancelFailed": "Не удалось отменить автоматическое продолжение. Попробуйте ещё раз.",
-      "autoContinueCancel": "Не продолжать",
-      "statusResetAt": "Сброшено в {{time}}",
-      "statusResetsAt": "Сброс в {{time}}",
-      "statusContinuesShortly": "Orca скоро продолжит",
-      "statusContinuesThen": "Orca продолжит тогда",
-      "statusWontContinue": "Orca не продолжит автоматически"
+      "title": "Лимит использования",
+      "titleSession": "Лимит на сессию",
+      "titleWeekly": "Лимит на неделю",
+      "titleWeeklyModel": "Недельный лимит для модели",
+      "titleCredits": "Лимит дополнительного использования",
+      "metaReset": "Лимит сброшен",
+      "metaResets": "Сброс: {{time}}",
+      "metaLimitedAccount": "{{account}} · {{time}}",
+      "autoContinue": "Продолжать автоматически",
+      "autoContinueAt": "Автоматическое продолжение: {{time}}",
+      "autoContinueFailed": "Не удалось изменить настройку автоматического продолжения. Повторите попытку.",
+      "providerAccounts": "Учётная запись {{agent}}",
+      "providerAccountsNote": "Меняет учётную запись для всех чатов с {{agent}} на этом компьютере.",
+      "accountOutUntil": "Лимит исчерпан до {{time}}",
+      "accountPercentUsed": "Использовано {{value}} %"
     },
     "useImageUpload": {
       "attachFailed": "Не удалось прикрепить",
@@ -1217,7 +1237,10 @@
         "message": "Сообщение",
         "handedOff": "Работа передана",
         "task": "Задача"
-      }
+      },
+      "agentWorker": "Исполнитель {{agent}}",
+      "openChat": "Открыть чат",
+      "openWorker": "Открыть исполнителя"
     },
     "urlRequest": {
       "title": "Запрошен вход",
@@ -1717,7 +1740,9 @@
       "planUpdated": "План обновлён",
       "tool": "1 инструмент",
       "tools": "Инструментов: {{value0}}",
-      "failed": "С ошибками: {{value0}}"
+      "failed": "С ошибками: {{value0}}",
+      "worker": "1 исполнитель",
+      "workers": "Исполнителей: {{value0}}"
     },
     "toolSheet": {
       "failed": "Ошибка",
@@ -1733,7 +1758,46 @@
       "copyAnswer": "Копировать ответ",
       "headOnly": "Показано только начало. Откройте снова, чтобы загрузить остальное.",
       "asked": "Запрос",
-      "answer": "Ответ"
+      "answer": "Ответ",
+      "taskResult": "Фоновая задача"
+    },
+    "liveRail": {
+      "title": "Сейчас выполняется",
+      "failedSection": "С ошибкой",
+      "planSection": "План",
+      "planProgress": "Выполнено {{value0}} из {{value1}}",
+      "tasksSection": "В фоновом режиме",
+      "workersSection": "Исполнители",
+      "stopAll": "Остановить всё",
+      "asks": "Нужен ваш ответ: {{value0}}",
+      "working": "Работает",
+      "failed": "Ошибка",
+      "failedCount": "С ошибкой: {{count}}",
+      "needsYou": "Требуется ваше внимание",
+      "needYouCount": "Требуется внимание: {{count}}",
+      "running": "Выполняется",
+      "commandCount_one": "{{count}} команда",
+      "commandCount_other": "{{count}} команды",
+      "commandCount_few": "{{count}} команды",
+      "commandCount_many": "{{count}} команд",
+      "taskCount_one": "{{count}} задача",
+      "taskCount_other": "{{count}} задачи",
+      "taskCount_few": "{{count}} задачи",
+      "taskCount_many": "{{count}} задач",
+      "workerCount_one": "{{count}} исполнитель",
+      "workerCount_other": "{{count}} исполнителя",
+      "workerCount_few": "{{count}} исполнителя",
+      "workerCount_many": "{{count}} исполнителей"
+    },
+    "liveLine": {
+      "waitingOnCommands_one": "Ожидание выполнения {{count}} команды",
+      "waitingOnCommands_other": "Ожидание выполнения {{count}} команды",
+      "waitingOnCommands_few": "Ожидание выполнения {{count}} команд",
+      "waitingOnCommands_many": "Ожидание выполнения {{count}} команд",
+      "waitingOnTasks_one": "Ожидание завершения {{count}} фоновой задачи",
+      "waitingOnTasks_other": "Ожидание завершения {{count}} фоновой задачи",
+      "waitingOnTasks_few": "Ожидание завершения {{count}} фоновых задач",
+      "waitingOnTasks_many": "Ожидание завершения {{count}} фоновых задач"
     }
   },
   "common": {
@@ -2074,7 +2138,9 @@
       "noProjectsYet": "Проектов пока нет"
     },
     "newWorktreeModal": {
-      "remoteRepository": "Удалённый репозиторий"
+      "remoteRepository": "Удалённый репозиторий",
+      "agentDetectionFailed": "Не удалось проверить установленных агентов",
+      "agentDetectionPending": "Проверяем установленных агентов…"
     },
     "newWorktreeModalDrawers": {
       "agent": "Агент",
@@ -2438,22 +2504,10 @@
         "idle": "В ожидании",
         "failed": "Ошибка",
         "stopping": "Останавливается…",
-        "failedCount": "С ошибкой: {{count}}",
-        "needsYouCount": "Требуют внимания: {{count}}",
-        "runningCount": "Выполняется: {{count}}",
         "coordinator": "Ожидает координатора",
         "saving": "Сохранение результата…",
         "unexpected": "Неожиданно остановлен",
-        "workersRegion": "Исполнители",
-        "stopOnComputer": "Останавливайте или убирайте исполнителей на компьютере, где они запущены",
-        "workerCount_one": "{{count}} исполнитель",
-        "workerCount_few": "{{count}} исполнителя",
-        "workerCount_many": "{{count}} исполнителей",
-        "workerCount_other": "{{count}} исполнителя",
-        "taskCount_one": "{{count}} задача",
-        "taskCount_few": "{{count}} задачи",
-        "taskCount_many": "{{count}} задач",
-        "taskCount_other": "{{count}} задачи"
+        "unavailable": "Статус неизвестен"
       },
       "steer": {
         "notAnswered": "Без ответа",
@@ -2995,6 +3049,10 @@
       "emptyFile": "Пустой файл",
       "imageLabel": "Изображение «{{title}}»"
     },
+    "filePreviewShare": {
+      "preparing": "Подготовка файла к отправке…",
+      "retry": "Повторить отправку"
+    },
     "filePreviewEditableSource": {
       "editorLabel": "Редактор «{{title}}»"
     },
@@ -3142,7 +3200,9 @@
       "usage": "Расход",
       "agents": "Агенты",
       "bots": "Боты",
-      "chooseComputer": "{{desktop}}, выбрать другой компьютер"
+      "chooseComputer": "{{desktop}}, выбрать другой компьютер",
+      "more": "Ещё",
+      "activity": "Активность"
     },
     "usage": {
       "active": "Активна",
@@ -3212,6 +3272,25 @@
       "workspaceListUnavailable": "Список рабочих пространств недоступен",
       "workspaceCount_few": "{{count}} рабочих пространства",
       "workspaceCount_many": "{{count}} рабочих пространств"
+    },
+    "search": {
+      "placeholder": "Найти или начать",
+      "start": "Начать",
+      "newWorkspace": "Новое рабочее пространство",
+      "newBot": "Новый бот",
+      "workspaces": "Рабочие пространства",
+      "agents": "Агенты",
+      "noResults": "По запросу «{{query}}» ничего не найдено среди Bots, рабочих пространств и агентов.",
+      "hint": "Поиск среди Bots, рабочих пространств и агентов на всех компьютерах."
+    },
+    "start": {
+      "title": "Начать",
+      "sideChatWith": "Побочный чат с",
+      "allBots": "Все Bots"
+    },
+    "more": {
+      "tasksNeedsComputer": "Подключите компьютер, чтобы увидеть его задачи",
+      "settings": "Настройки"
     }
   },
   "hooks": {
@@ -3303,6 +3382,8 @@
       "terminals_other": "{{count}} терминала",
       "upToDate": "Обновлений нет",
       "alreadyCurrent": "Установлена актуальная версия Orca",
+      "olderThanClient": "Старее этого приложения",
+      "olderThanHost": "Старее, чем {{host}}",
       "serverUpdateAnyway": "Всё равно обновить {{server}}?",
       "updateAnyway": "Всё равно обновить",
       "notNow": "Не сейчас",
@@ -4582,7 +4663,8 @@
       "securing": "Защита соединения"
     },
     "routeScreen": {
-      "openingWorkspace": "Открытие рабочего пространства"
+      "openingWorkspace": "Открытие рабочего пространства",
+      "openingItem": "Открытие элемента"
     },
     "sheets": {
       "browser": "Браузер",
@@ -4903,7 +4985,6 @@
       "badge": "Воркер",
       "badgeTooltip": "Воркер оркестрации",
       "keepOpen": "Не закрывать",
-      "running": "Закроется через 2 мин по завершении",
       "finished": "Закроется через {{countdown}}"
     },
     "terminalLayoutSheet": {
@@ -7478,7 +7559,7 @@
     "section": {
       "title": "Боты",
       "summary": "{{title}}, ботов: {{total}}, ждут вас: {{attention}}, непрочитанных: {{unread}}, работают: {{working}}",
-      "loadingStatus": "Загрузка ботов…",
+      "loadingStatus": "Загрузка Bots…",
       "loadingShort": "Загрузка…",
       "newBot": "Новый бот",
       "reorderTitle": "Порядок ботов",
@@ -8384,6 +8465,7 @@
         "copyLink": "Скопировать ссылку",
         "copyPath": "Скопировать путь",
         "fileOutside": "{{path}} не в папке этого бота",
+        "fileInOtherWorkspace": "{{path}} находится не в папке этого бота. Откройте файл в разделе «Файлы» соответствующего рабочего пространства.",
         "automation": "Автоматизация",
         "automationOn": "Разбудит агента для этого элемента",
         "watchingPr": "Следит за PR #{{number}}"
@@ -9062,7 +9144,7 @@
       "groupNameTaken": "{{name}} уже в этой группе. У участников должны быть разные имена, чтобы упоминания были однозначными.",
       "groupPostFromHost": "Чтобы писать в группу с ботами на других компьютерах, используйте {{host}}.",
       "groupPeerTooOld": "Обновите Orca на {{host}}, чтобы добавить его ботов в группу.",
-      "groupRelayedWslHost": "Боты на WSL-сервере другого компьютера могут быть в группе только с ботами на том же сервере.",
+      "groupRelayedWslHost": "Bots на хосте WSL другого компьютера можно объединять в группы только с другими Bots на том же хосте.",
       "attachmentUnreadable": "Не удаётся прочитать {{name}}.",
       "attachmentTooLarge": "{{name}} больше {{maxMb}} МБ.",
       "attachmentUploading": "{{name}} ещё загружается.",
@@ -9492,7 +9574,7 @@
       "noBotsYet": "Ботов пока нет.",
       "offline": "Не в сети",
       "offEnd": "Боты выключены на {{host}}.",
-      "readFailed": "Не удалось загрузить ботов на {{host}}. Потяните вниз, чтобы повторить.",
+      "readFailed": "Не удалось загрузить Bots на {{host}}. Потяните вниз, чтобы повторить.",
       "updateToSee": "Обновите Orca на {{host}}, чтобы увидеть его ботов.",
       "showMore": "Показать ещё {{count}}",
       "showMoreBots_one": "Показать ещё {{count}} бота",
@@ -10516,5 +10598,31 @@
     "claudeUnrenderableContent": "Claude отправил содержимое, которое Orca пока не может отобразить",
     "commandNotStarted": "Команда ещё не запущена.",
     "piDialogTooLarge": "Pi запросил диалоговое окно слишком большого размера или превысил лимит открытых окон, поэтому Orca отменил его."
+  },
+  "activity": {
+    "access": {
+      "title": "{{person}} хочет задать вопрос боту {{bot}}",
+      "state": "Запрос доступа"
+    },
+    "options": {
+      "clearRead": "Убрать прочитанные"
+    },
+    "sections": {
+      "updates": "Обновления"
+    },
+    "empty": {
+      "itemsFailed": "Не удалось загрузить некоторые элементы ботов",
+      "retry": "Повторить попытку",
+      "caughtUp": "Вы всё просмотрели",
+      "pairComputer": "Выполните сопряжение с компьютером, чтобы видеть здесь его активность.",
+      "loading": "Загрузка активности…",
+      "noComputerBody": "Здесь появится активность компьютера, когда он подключится.",
+      "noUnread": "Нет непрочитанных событий",
+      "body": "Здесь отображаются агенты, которым нужно ваше внимание, завершённые ходы и запросы ботов."
+    },
+    "filter": {
+      "unread": "Непрочитанные",
+      "all": "Все"
+    }
   }
 }

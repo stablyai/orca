@@ -3,8 +3,25 @@ import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 import {
   PACKED_BACKEND_AGENT_SESSION_CHUNK,
   PACKED_BACKEND_ORCHESTRATION_DB_CHUNK,
-  PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK
+  PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK,
+  TERMINAL_EMULATION_CHUNK
 } from './main-chunk-classification-rules'
+import {
+  MAIN_LAZY_DOMAIN_RULES,
+  PACKED_BACKEND_LAZY_CHUNK_PREFIX,
+  PACKED_BACKEND_LAZY_DOMAIN_CHUNKS,
+  PACKED_LAZY_CHUNK_PREFIX
+} from './main-lazy-chunk-classification'
+
+export {
+  classifyMainLazyChunk,
+  classifyPackedBackendLazyChunk,
+  MAIN_LAZY_DOMAIN_RULES,
+  normalizeModulePath,
+  PACKED_BACKEND_LAZY_CHUNK_PREFIX,
+  PACKED_BACKEND_LAZY_DOMAIN_CHUNKS,
+  PACKED_LAZY_CHUNK_PREFIX
+} from './main-lazy-chunk-classification'
 
 // Explicit non-CLI entries unpacked in config/electron-builder.config.cjs.
 export const UNPACKED_MAIN_WORKER_ENTRY_NAMES = [
@@ -91,88 +108,6 @@ export const ZOD_LIGHT_WORKER_ENTRY_NAMES = [
   'foreign-sqlite-reader-entry'
 ] as const
 
-export const PACKED_LAZY_CHUNK_PREFIX = 'main-lazy-'
-export const PACKED_BACKEND_LAZY_CHUNK_PREFIX = 'packed-backend-lazy-'
-
-const REPLY_SCAN = /\/src\/shared\/terminal\/protocol\/queries\/terminal-reply-query-scan\.ts$/
-const TERMINAL_RPC =
-  /\/src\/main\/runtime\/(?:rpc\/methods\/terminal\/terminal|terminal\/query\/runtime-terminal-list)\.ts$/
-const CHAT_STARTUP = /\/src\/main\/runtime\/agent-session\/installation\//
-
-export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }[] = [
-  { chunk: `${PACKED_LAZY_CHUNK_PREFIX}pdf`, pattern: /\/node_modules\/pdfjs-dist\// },
-  // SSH replay and the terminal RPCs both use this scanner. Neither should load the other.
-  { chunk: `${PACKED_LAZY_CHUNK_PREFIX}terminal-queries`, pattern: REPLY_SCAN },
-  // Keep both roots together so terminal.list never loads misc through the second import.
-  { chunk: `${PACKED_LAZY_CHUNK_PREFIX}terminal-rpc`, pattern: TERMINAL_RPC },
-  {
-    chunk: `${PACKED_LAZY_CHUNK_PREFIX}agents`,
-    pattern:
-      /\/src\/(?:main|shared)\/(?:native-chat|acp|claude|claude-accounts|codex|codex-accounts|antigravity|copilot|cursor|droid|grok|hermes|opencode|pi|agent-session|agent-accounts|agent-hooks|agent-launch|agent-status)\/|\/src\/main\/window\/capture\/native-chat-frame-capture\.ts$/
-  },
-  {
-    // Keep cloud startup’s shared bots separate from the on-demand bot deep link.
-    // Automation IPC loads on first use; inside the workspace chunk it would load every bot module.
-    chunk: `${PACKED_LAZY_CHUNK_PREFIX}bots`,
-    pattern:
-      /\/src\/(?:main|shared)\/(?:bots(?!\/shared-)|automations|orchestration|runtime\/orchestration|lark|telegram|external-conversations|connector-cloud)\/|\/src\/main\/ipc\/automations\.ts$/
-  },
-  {
-    chunk: `${PACKED_LAZY_CHUNK_PREFIX}integrations`,
-    pattern:
-      /\/src\/(?:main|shared)\/(?:linear|jira|github|gitlab|google|slack|mcp-servers|connectors)\//
-  },
-  {
-    chunk: `${PACKED_LAZY_CHUNK_PREFIX}browser`,
-    pattern:
-      /\/src\/(?:main|shared)\/(?:browser|computer|emulator)\/(?!extensions\/declarative-net-request\/)/
-  },
-  {
-    chunk: `${PACKED_LAZY_CHUNK_PREFIX}browser-dnr`,
-    pattern: /\/src\/main\/browser\/extensions\/declarative-net-request\//
-  },
-  {
-    chunk: `${PACKED_LAZY_CHUNK_PREFIX}plugins`,
-    pattern:
-      /\/src\/(?:main|shared)\/(?:plugins|skills|startup\/plugin-startup|ipc\/(?:plugins|skills|skill-delete)|rpc-contract\/(?:plugins|skills)|runtime\/integrations\/skill|runtime\/rpc\/methods\/(?:plugins|skills))\//
-  },
-  {
-    chunk: `${PACKED_LAZY_CHUNK_PREFIX}dictation-words`,
-    pattern: /\/src\/shared\/speech\/dictation\/dictation-english-words\.ts$/
-  },
-  {
-    // The renderer's idle update check reaches only these; inside misc it would load every lazy domain.
-    chunk: `${PACKED_LAZY_CHUNK_PREFIX}agent-cli-update`,
-    pattern:
-      /\/src\/main\/(?:agent-cli-update\/|runtime\/rpc\/methods\/host-management\/agent-cli-)/
-  },
-  {
-    chunk: `${PACKED_LAZY_CHUNK_PREFIX}vault-usage`,
-    pattern: /\/src\/(?:main|shared)\/(?:ai-vault|ai-vault-search|usage|speech|rate-limits)\//
-  },
-  {
-    chunk: `${PACKED_LAZY_CHUNK_PREFIX}remote`,
-    pattern:
-      /\/src\/(?:main|shared)\/(?:ssh|wsl|orcad|managed-server|remote-runtime|mobile|ports|serve)\//
-  },
-  {
-    chunk: `${PACKED_LAZY_CHUNK_PREFIX}workspace`,
-    pattern:
-      /\/src\/(?:main|shared)\/(?:ipc(?!\/wsl\/)|git|filesystem|workspaces|worktree|worktrees|source-control|repos|projects)\//
-  },
-  {
-    chunk: `${PACKED_LAZY_CHUNK_PREFIX}wsl-ipc`,
-    pattern: /\/src\/main\/ipc\/wsl\//
-  },
-  // Opening the saved chat journal should leave unrelated methods in misc.
-  { chunk: `${PACKED_LAZY_CHUNK_PREFIX}chat-startup`, pattern: CHAT_STARTUP }
-]
-
-export const PACKED_BACKEND_LAZY_DOMAIN_CHUNKS: readonly string[] = MAIN_LAZY_DOMAIN_RULES.map(
-  (rule) =>
-    `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}${rule.chunk.slice(PACKED_LAZY_CHUNK_PREFIX.length)}`
-)
-
 export const UNPACKED_CHUNK_PREFIX = 'node-'
 
 // Priority-ordered downward-closed chunk tiers so Rolldown's default recursive dependency
@@ -197,6 +132,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-zod-isolated`, priority: 60.2 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-startup`, priority: 60 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-desktop`, priority: 57 },
+  { name: TERMINAL_EMULATION_CHUNK, priority: 55.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon`, priority: 55 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli-zod-shared`, priority: 54.8 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`, priority: 53.5 },
@@ -296,53 +232,4 @@ export function collectReachableModules(
     }
   }
   return visited
-}
-
-export function normalizeModulePath(id: string): string {
-  return id.replaceAll('\\', '/')
-}
-
-export function classifyMainLazyChunk(id: string): string {
-  const normalized = normalizeModulePath(id)
-  // Windows host and automatic move recovery run independently of drive conversion requests.
-  if (
-    /\/src\/main\/ipc\/wsl\/(?!wsl-drive-)/.test(normalized) ||
-    normalized.endsWith('/wsl-move-main-startup.ts') ||
-    normalized.endsWith('/wsl-host-browser-route-partition.ts') ||
-    normalized.endsWith('/wsl-usage-reporter.ts')
-  ) {
-    return `${PACKED_LAZY_CHUNK_PREFIX}wsl-startup`
-  }
-  // The scheduled history migration would otherwise share main-lazy-agents and load every lazy domain.
-  if (normalized.includes('/src/main/codex/history/backfill/')) {
-    return `${PACKED_LAZY_CHUNK_PREFIX}codex-session-backfill`
-  }
-  for (const rule of MAIN_LAZY_DOMAIN_RULES) {
-    if (rule.pattern.test(normalized)) {
-      return rule.chunk
-    }
-  }
-  return `${PACKED_LAZY_CHUNK_PREFIX}misc`
-}
-
-export function classifyPackedBackendLazyChunk(id: string): string {
-  const normalized = normalizeModulePath(id)
-  // Move recovery already needs the remote migration coordinators.
-  if (normalized.includes('/src/main/persistence/moving-wsl-projects/')) {
-    return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}remote`
-  }
-  // MCP hosting shares its SDK transport with agent MCP skills; in integrations it makes GitHub PR refresh load agents.
-  if (/\/src\/(?:main|shared)\/mcp-servers\//.test(normalized)) {
-    return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}agents`
-  }
-  // Worker output reads need only the provider transcript decoders; in bots they would also load every bot module.
-  if (normalized.includes('/src/main/runtime/orchestration/workers/transcripts/')) {
-    return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}agents`
-  }
-  for (const rule of MAIN_LAZY_DOMAIN_RULES) {
-    if (rule.pattern.test(normalized)) {
-      return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}${rule.chunk.slice(PACKED_LAZY_CHUNK_PREFIX.length)}`
-    }
-  }
-  return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}misc`
 }

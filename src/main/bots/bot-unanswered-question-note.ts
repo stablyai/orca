@@ -20,14 +20,18 @@ function chatRoot(sessionId: string): string {
 export function botUnansweredQuestionNote(
   counts: Map<string, number>,
   sessionId: string,
-  personTurn: boolean
+  personTurn: boolean,
+  recordedCount?: string | null
 ): BotTurnNote | null {
   if (!personTurn) {
     return null
   }
-  const next = (counts.get(sessionId) ?? 0) + 1
+  const saved = recordedCount ? Number(recordedCount) : 0
+  const base = counts.get(sessionId) ?? (Number.isSafeInteger(saved) && saved > 0 ? saved : 0)
+  const next = base + 1
   return {
     text: next % UNANSWERED_QUESTION_NOTE_EVERY_TURNS === 0 ? BOT_UNANSWERED_QUESTION_NOTE : '',
+    turns: String(next),
     given: () => {
       counts.delete(sessionId)
       counts.set(sessionId, next)

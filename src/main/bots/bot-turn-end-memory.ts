@@ -1,5 +1,6 @@
 // A bot chat's turn end: tags MEMORY.md's new lines, receipts the turn's own committed writes, and
 // records what of SOUL.md, MEMORY.md and memory/ the chat's next turn already knows.
+import { join } from 'node:path'
 import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { toolCallHasSideEffects } from '../../shared/agent-session/requests/tool-call-side-effects'
 import type {
@@ -185,21 +186,17 @@ export function endBotTurnMemory(
         const guard = await readdGuard(fs, entry, record, turn)
         const keepOut = recorded === null ? undefined : turnEndKeepOut(record, entry, from, guard)
         const tagged = await tagBotMemoryFile(fs, entry.folder, before, label, keepOut)
-        await writeBotTurnMemoryReceipt(
-          {
-            botId: entry.botId,
-            sessionId,
-            turnId,
-            items,
-            before: receiptAtStart,
-            memory: tagged?.text,
-            topics,
-            edited
-          },
-          record,
-          alone,
-          writeNote
-        )
+        const receipt = {
+          botId: entry.botId,
+          sessionId,
+          turnId,
+          items,
+          before: receiptAtStart,
+          memory: tagged?.text,
+          topics,
+          edited
+        }
+        await writeBotTurnMemoryReceipt(receipt, record, alone, writeNote)
         const same = () =>
           compactionGeneration(sessionId) === compactionGen &&
           given.get(sessionId)?.conversationEpoch === entry.conversationEpoch
@@ -215,8 +212,10 @@ export function endBotTurnMemory(
         // Read through the head: an empty window (a refused send's end names no turn row) must
         // not leave the mark at 0, which would make the next end's window the whole chat.
         const scanned = journal.head ?? items.reduce((max, item) => Math.max(max, item.sequence), 0)
-        const writtenSoul =
-          since !== null ? writtenHomeFileText(ended, entry.folder, 'SOUL.md') : null
+        const soulEdit = since !== null ? writtenHomeFileText(ended, entry.folder, 'SOUL.md') : null
+        const soulText = soulEdit
+          ? (soulEdit.text ?? (await fs.readText(join(entry.folder, 'SOUL.md'))))
+          : null
         const memory = fingerprint(tagged.text)
         // Only a file the turn changed has anything to take; an unchanged one is already had.
         const changed =
@@ -280,7 +279,7 @@ export function endBotTurnMemory(
           now.memory === memory &&
           !record.changedBesides(entry.botId, sessionId, now.memoryRecord)
         const ownSoul =
-          uncompacted && writtenSoul !== null && now.soul !== null ? fingerprint(writtenSoul) : null
+          uncompacted && soulEdit !== null && now.soul !== null ? fingerprint(soulText) : null
         const settledAt =
           now.turnEpoch === endEpoch
             ? turnSettledAt(items, turn, turnId, now.lastTurnCompletedAt)

@@ -40,6 +40,10 @@ export type BotTurnGiven = BotTurnSkills & {
   recentChats: string | null
   /** Persisted idle-item memo (`JSON.stringify([[number, lastEventId], ...])`); null: none yet. */
   idleItems: string | null
+  /** Persisted person-turn count for the unanswered-question reminder; null: none yet. */
+  personTurns: string | null
+  /** True once a turn carrying first-run rules was actually taken in this conversation. */
+  firstRunRulesGiven: boolean
   /** The record's version when `memory` was set: a change since by another writer is outside. */
   memoryRecord: number
   /** MEMORY.md when the running turn started; null: unchecked, so nothing it holds is the turn's. */
@@ -109,6 +113,8 @@ export function launchedBotTurnGiven(launch: {
     topicsAtStart: null,
     recentChats: resumedKey('recentChats'),
     idleItems: resumedKey('idleItems'),
+    personTurns: resumedKey('personTurns'),
+    firstRunRulesGiven: kept?.firstRunRulesGiven ?? false,
     memoryRecord: launch.memoryRecord,
     memoryAtStart: null,
     receiptAtStart: null,
@@ -134,6 +140,8 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     memoryText: null,
     recentChats: null,
     idleItems: null,
+    personTurns: null,
+    firstRunRulesGiven: false,
     lessonCapturePending: false,
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
