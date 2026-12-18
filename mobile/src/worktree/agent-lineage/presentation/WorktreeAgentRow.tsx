@@ -104,7 +104,10 @@ function WorktreeAgentRowComponent({
           </>
         ) : forkedLead ? (
           <>
-            <MobileForkMarkedName name={forkedLead.name} />
+            <MobileForkMarkedName
+              name={forkedLead.name}
+              markColor={sleeping ? colors.textSleepingMuted : undefined}
+            />
             {forkedLead.rest}
           </>
         ) : (

@@ -3,26 +3,41 @@ import type { ExecutionHostId } from '../../../../src/shared/execution-host/exec
 import { HostKindIcon } from '../../components/icons/HostKindIcon'
 import { worktreeListRowStylesSheet } from './worktree-list-row-styles'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 /** The computer a row runs on, as the desktop's workspace pill: its icon, name, and its word while down. */
 export function HostContextPill({
   hostId,
   label,
-  healthLabel
+  healthLabel,
+  sleeping = false
 }: {
   hostId: ExecutionHostId | undefined
   label: string | undefined
   healthLabel: string | undefined
+  sleeping?: boolean
 }) {
   const styles = useThemedStyles(worktreeListRowStylesSheet)
+  const colors = useMobileColors()
   return (
     <View
       style={[styles.childBadge, styles.hostBadge]}
       accessibilityLabel={[label, healthLabel].filter(Boolean).join(', ')}
     >
-      <HostKindIcon hostId={hostId} size={10} />
+      <HostKindIcon
+        hostId={hostId}
+        size={10}
+        color={sleeping ? colors.textSleepingMuted : undefined}
+      />
       {label ? (
-        <Text style={[styles.childBadgeText, styles.hostBadgeText]} numberOfLines={1}>
+        <Text
+          style={[
+            styles.childBadgeText,
+            styles.hostBadgeText,
+            sleeping && styles.textSleepingMuted
+          ]}
+          numberOfLines={1}
+        >
           {label}
         </Text>
       ) : null}

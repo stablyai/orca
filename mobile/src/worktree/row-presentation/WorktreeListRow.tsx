@@ -110,6 +110,7 @@ function WorktreeListRowComponent({
   // A paused bot's rows already fade whole; dimming their text too would double it.
   const dimSleeping = isSleeping && !view.dimmed
   const sleepingMuted = dimSleeping ? styles.textSleepingMuted : null
+  const lineageToggleColor = dimSleeping ? colors.textSleepingMuted : colors.textSecondary
   const isFolderWorkspace = item.workspaceKind === 'folder-workspace'
   const folderMeta =
     item.comment?.trim() || item.path || t('components.worktreeListRow.folder', 'Folder')
@@ -271,7 +272,11 @@ function WorktreeListRowComponent({
                     t('components.worktreeListRow.remoteHost', 'Remote host')
                   }
                 >
-                  <HostKindIcon hostId={hostId} size={11} />
+                  <HostKindIcon
+                    hostId={hostId}
+                    size={11}
+                    color={dimSleeping ? colors.textSleepingMuted : undefined}
+                  />
                 </View>
               )}
               {showRepoChip && (
@@ -349,6 +354,7 @@ function WorktreeListRowComponent({
                     hostId={hostId}
                     label={view.hostContextLabel}
                     healthLabel={view.hostContextHealthLabel}
+                    sleeping={dimSleeping}
                   />
                 ) : null}
                 {/* Show repo identity only outside grouping/title-chip cases; Folder fallback matches desktop. */}
@@ -400,8 +406,8 @@ function WorktreeListRowComponent({
                   guardDragRelease(() => onToggleLineage({ row: item, view }))()
                 }}
               >
-                <GitBranch size={12} color={colors.textSecondary} />
-                <Text style={styles.lineageToggleText}>
+                <GitBranch size={12} color={lineageToggleColor} />
+                <Text style={[styles.lineageToggleText, sleepingMuted]}>
                   {count === 1
                     ? t('components.worktreeListRow.children_one', '{{count}} child', { count })
                     : t('components.worktreeListRow.children_other', '{{count}} children', {
@@ -409,9 +415,9 @@ function WorktreeListRowComponent({
                       })}
                 </Text>
                 {view.lineageCollapsed ? (
-                  <ChevronRight size={12} color={colors.textSecondary} />
+                  <ChevronRight size={12} color={lineageToggleColor} />
                 ) : (
-                  <ChevronDown size={12} color={colors.textSecondary} />
+                  <ChevronDown size={12} color={lineageToggleColor} />
                 )}
               </Pressable>
             ) : null}
