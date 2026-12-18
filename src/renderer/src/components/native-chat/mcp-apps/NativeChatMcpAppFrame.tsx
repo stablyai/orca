@@ -17,7 +17,10 @@ import {
   ConfirmationDialogOpenContext
 } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
-import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
+import {
+  openSystemHttpLinkReportingOutcome,
+  resolveLocalhostHttpLinkDisplayUrl
+} from '@/lib/browser/navigation/http-link-routing'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { cn } from '@/lib/class-names'
 import { buildMcpAppDocument } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app-document'
@@ -189,6 +192,19 @@ export function NativeChatMcpAppFrame({
           live.current.forwardGesture?.({ kind: 'wheel', deltaY, zoom: false })
         }
       })
+      const openLink = async (url: string): Promise<void> => {
+        const canOpen = () =>
+          hostRef.current === host &&
+          document.activeElement === frame &&
+          navigator.userActivation?.isActive === true
+        if (!canOpen()) {
+          throw new Error('Links open only from a click in the app.')
+        }
+        const labeled = await resolveLocalhostHttpLinkDisplayUrl(url, { kind: 'local' })
+        if (!canOpen() || !(await openSystemHttpLinkReportingOutcome(labeled ?? url))) {
+          throw new Error('The link could not be opened.')
+        }
+      }
       const link = attachMcpAppDocumentLink(
         frame,
         built.proof,
@@ -208,10 +224,8 @@ export function NativeChatMcpAppFrame({
               document.activeElement === frame &&
               navigator.userActivation?.isActive === true
             ) {
-              openOwnedHttpLink(data.reader, {
-                sourceOwner: { kind: 'local' },
-                forceSystemBrowser: true
-              })
+              // The system opener already reports launch failures.
+              void openLink(data.reader).catch(() => {})
             } else if (
               typeof data.reader === 'number' &&
               Number.isFinite(data.reader) &&
@@ -290,19 +304,8 @@ export function NativeChatMcpAppFrame({
         callTool: (name, args, signal) =>
           callMcpAppTool(row, name, args, (tool) => confirmTool(tool, args, signal)),
         readResource: (uri) => readMcpAppResource(row, uri),
-        openLink: async (url) => {
-          // A click in the app, not a page that opens links as it loads.
-          if (document.activeElement !== frame || navigator.userActivation?.isActive !== true) {
-            throw new Error('Links open only from a click in the app.')
-          }
-          // The app's server is no workspace's host; the link always leaves Orca for the browser.
-          if (
-            openOwnedHttpLink(url, { sourceOwner: { kind: 'local' }, forceSystemBrowser: true }) ===
-            'none'
-          ) {
-            throw new Error('The link could not be opened.')
-          }
-        },
+        readOnly: snapshot.requiresHostUpgrade,
+        openLink,
         // Full screen fills the window; the inline height waits for the app's return.
         onSizeChanged: (reported) => {
           if (live.current.displayMode === 'inline') {
@@ -389,6 +392,14 @@ export function NativeChatMcpAppFrame({
   return (
     <McpAppPresentation
       app={app}
+      notice={
+        snapshot.requiresHostUpgrade
+          ? t(
+              'components.native-chat.mcpApp.readOnly',
+              'Read only. Update the Orca host to enable app actions.'
+            )
+          : undefined
+      }
       height={height}
       displayMode={displayMode}
       confirming={confirming}
