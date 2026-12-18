@@ -268,6 +268,12 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
       throw new RuntimeClientError('invalid_argument', `Flag --${flag} requires a value.`)
     }
     if (!isGlobalFlag && !spec.allowedFlags.includes(flag) && !(flag === 'page' && pageAllowed)) {
+      if (flag === 'permission-mode' && spec.path[0] === 'automations') {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          '--permission-mode cannot be set from the CLI; configure per-automation permissions in the Orca app.'
+        )
+      }
       throw new RuntimeClientError(
         'invalid_argument',
         `Unknown flag --${flag} for command: ${spec.path.join(' ')}`,

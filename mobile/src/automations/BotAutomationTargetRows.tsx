@@ -14,10 +14,21 @@ import {
 } from '../../../src/shared/automations/bot-automation-target-edit'
 import { botAutomationSetup } from '../../../src/shared/bots/bot-agent-setup'
 import { isBotAgent, type BotAgent } from '../../../src/shared/bot-types'
+import { isAgentChatPermissionMode } from '../../../src/shared/agent-launch/permissions/agent-chat-permission-mode'
+import {
+  hasProtectedBotPermission,
+  isNewBotRunsIn,
+  withDefaultBotRunsIn
+} from '../../../src/shared/automations/bot-automation-permission'
+import {
+  mobileBotPermissionCopy,
+  resolveMobileBotPermissionView
+} from './bot-automation-permission-view'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import type { PickerOption } from '../components/sheets/PickerModal'
 import { FieldTextInput } from '../components/composer-input/FieldTextInput'
-import { SwitchRow } from '../host-screen/workspace-options/workspace-option-rows'
+import { ChoiceRows, SwitchRow } from '../host-screen/workspace-options/workspace-option-rows'
+import { SettingsNote } from '../settings/settings-screen-frame'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MobileConnectorSourceIcon } from '../bots/MobileConnectorSourceIcon'
 import { botAgentLabel } from '../bots/mobile-bot-sheet-copy'
@@ -86,6 +97,10 @@ export function BotAutomationTargetRows(props: {
   threadReplies: boolean
   /** The agents its host can start; null until read. */
   agents: readonly BotAgent[] | null
+  eventsOnly?: boolean
+  hasEvents?: boolean
+  isOnce?: boolean
+  permissionModeSupported?: boolean
   onChange: (target: AutomationBotTarget) => void
   present: PresentAutomationSheet
   disabled: boolean
@@ -185,6 +200,42 @@ export function BotAutomationTargetRows(props: {
   const runsInTitle = t('automations.botTarget.runsIn', 'Runs in')
   const agentTitle = t('automations.botTarget.agent', 'Agent')
 
+  const permissionEligible =
+    !props.eventsOnly && !props.hasEvents && !props.isOnce && isNewBotRunsIn(target.runsIn)
+  const hasPermissionOverride = hasProtectedBotPermission(target)
+  const showPermissionSection =
+    hasPermissionOverride || (permissionEligible && props.permissionModeSupported === true)
+  const permissionView = resolveMobileBotPermissionView({
+    target,
+    bot: {
+      agent: bot.agent,
+      ...(bot.launch ? { launch: bot.launch } : {}),
+      ...(bot.permissionMode ? { permissionMode: bot.permissionMode } : {})
+    },
+    eventsOnly: props.eventsOnly,
+    hasEvents: props.hasEvents,
+    isOnce: props.isOnce,
+    sameAsBotId: SAME_AS_BOT
+  })
+  const clearPermissionOverride = () => {
+    const rest: AutomationBotTarget = { ...withDefaultBotRunsIn(target) }
+    delete rest.permissionMode
+    onChange(rest)
+  }
+  const {
+    choices: permissionChoices,
+    clearReason: clearPermissionReason,
+    downgradedNote,
+    noApprovalNote
+  } = mobileBotPermissionCopy({
+    view: permissionView,
+    botName: name,
+    botPermissionMode: bot.permissionMode,
+    permissionEligible,
+    sameAsBotId: SAME_AS_BOT,
+    t
+  })
+
   return (
     <>
       <SectionHeader title={t('automations.botTarget.runs', 'Runs')} />
@@ -239,6 +290,43 @@ export function BotAutomationTargetRows(props: {
           />
         )}
       </ListGroup>
+      {showPermissionSection ? (
+        <>
+          <SectionHeader title={t('bots.settings.permissions', 'Permissions')} />
+          {clearPermissionReason ? (
+            <>
+              <SettingsNote error>{clearPermissionReason}</SettingsNote>
+              <ListGroup>
+                <ListRow
+                  title={t('automations.botTarget.permissionClearOverride', 'Clear override')}
+                  accent
+                  disabled={props.disabled}
+                  onPress={clearPermissionOverride}
+                />
+              </ListGroup>
+            </>
+          ) : (
+            <ChoiceRows
+              choices={permissionChoices}
+              selected={permissionView.selectedId}
+              disabled={props.disabled}
+              onSelect={(next) => {
+                if (next === SAME_AS_BOT) {
+                  clearPermissionOverride()
+                } else if (isAgentChatPermissionMode(next)) {
+                  onChange({ ...withDefaultBotRunsIn(target), permissionMode: next })
+                }
+              }}
+            />
+          )}
+          {downgradedNote ? <SettingsNote error>{downgradedNote}</SettingsNote> : null}
+          {noApprovalNote ? (
+            <SettingsNote error={permissionView.blockedByNoApprovals}>
+              {noApprovalNote}
+            </SettingsNote>
+          ) : null}
+        </>
+      ) : null}
       <SectionHeader title={resultsTitle} />
       <ListGroup>
         <ChoiceRow

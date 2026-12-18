@@ -78,31 +78,24 @@ export class RuntimeAutomationController {
   }
 
   list(): Automation[] {
-    return this.store?.listAutomations ? this.store.listAutomations() : this.unavailable()
+    return this.store?.listAutomations?.() ?? this.unavailable()
   }
 
   listRuns(automationId?: string) {
-    return this.store?.listAutomationRuns
-      ? this.store.listAutomationRuns(automationId)
-      : this.unavailable()
+    return this.store?.listAutomationRuns?.(automationId) ?? this.unavailable()
   }
 
   listRunsByAutomation(automationIds: readonly string[]) {
-    return this.store?.listAutomationRunsByAutomation
-      ? this.store.listAutomationRunsByAutomation(automationIds)
-      : this.unavailable()
+    return this.store?.listAutomationRunsByAutomation?.(automationIds) ?? this.unavailable()
   }
 
   listRunsPage(automationId?: string, limit?: number, cursor?: string) {
-    return this.store?.listAutomationRunsPage
-      ? this.store.listAutomationRunsPage(automationId, limit, cursor)
-      : paginateAutomationRuns(this.listRuns(automationId), limit, cursor)
+    const paged = this.store?.listAutomationRunsPage?.(automationId, limit, cursor)
+    return paged ?? paginateAutomationRuns(this.listRuns(automationId), limit, cursor)
   }
 
   listForScope(params: AutomationListParams = {}): AutomationListResult {
-    return this.store?.listAutomationsForScope
-      ? this.store.listAutomationsForScope(params)
-      : this.unavailable()
+    return this.store?.listAutomationsForScope?.(params) ?? this.unavailable()
   }
 
   ownerPrecondition(id: string): AutomationOwnerPrecondition | null {
@@ -268,7 +261,9 @@ export class RuntimeAutomationController {
     const owner = current.bot ? { botId: current.bot.botId, current } : null
     return await this.webhooks.save(owner, patch.on, async (on) => {
       // Checked with the write, so a pass that read it earlier never overwrites a newer edit.
-      assertBotPlacesUnchanged(this.show(id), options?.unchangedSince)
+      const latest = this.show(id)
+      assertBotPlacesUnchanged(latest, options?.unchangedSince)
+      options?.beforeWrite?.(latest)
       assertAutomationBotAtWrite(store, updates.bot)
       const automation = updateAutomation(id, on ? { ...patch, on } : patch, {
         ...options,
@@ -302,7 +297,8 @@ export class RuntimeAutomationController {
   async runNow(
     id: string,
     expectedOwner?: AutomationOwnerPrecondition,
-    startedBy?: AutomationRunStarter
+    startedBy?: AutomationRunStarter,
+    beforeRun?: (automation: Automation) => void
   ): Promise<AutomationRun> {
     const service = this.requireService()
     const { runAutomationNowFenced } =
@@ -311,7 +307,10 @@ export class RuntimeAutomationController {
       automationId: id,
       service,
       startedBy,
-      fence: () => this.assertOwner(id, expectedOwner, 'execute')
+      fence: () => {
+        this.assertOwner(id, expectedOwner, 'execute')
+        beforeRun?.(this.show(id))
+      }
     })
   }
 

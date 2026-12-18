@@ -82,7 +82,11 @@ export function createAutomationSaveAction(context: AutomationSaveContext) {
       return
     }
     if (botTarget) {
-      const targetError = botTargetError(botTarget)
+      const targetError = botTargetError(botTarget, {
+        eventsOnly: draft.eventsOnly === true,
+        hasEvents: Boolean(draft.savedBotAutomation?.on.length),
+        isOnce: draft.savedBotAutomation?.once === true
+      })
       if (targetError) {
         toast.error(targetError)
         return

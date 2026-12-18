@@ -1,9 +1,16 @@
-import type { AutomationBotTarget } from '../../shared/automations/automation-definition'
+import type {
+  Automation,
+  AutomationBotTarget
+} from '../../shared/automations/automation-definition'
 import type { Bot } from '../../shared/bot-types'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botAutomationSetup, botOnSetup } from '../../shared/bots/bot-agent-setup'
+import {
+  resolveBotAutomationPermission,
+  withDefaultBotRunsIn
+} from '../../shared/automations/bot-automation-permission'
 import { botsBlockedByTeam } from '../bots/bot-team-policy'
 import {
   AUTOMATION_RUN_FAILURE_COPY,
@@ -31,8 +38,9 @@ export const BOT_FOLDER_MISSING = AUTOMATION_RUN_FAILURE_COPY.botFolderMissing
 
 export function resolveBotAutomationRunTarget(
   store: BotTargetStore,
-  target: AutomationBotTarget
+  automation: Pick<Automation, 'dtstart' | 'on' | 'once'> & { bot: AutomationBotTarget }
 ): AutomationBotRunTarget | ({ ok: false } & AutomationRunFailure) {
+  const target = automation.bot
   if (botsBlockedByTeam()) {
     return { ok: false, ...automationRunFailure('botsOffByTeam') }
   }
@@ -51,13 +59,38 @@ export function resolveBotAutomationRunTarget(
   if (!folder) {
     return { ok: false, ...automationRunFailure('botFolderMissing') }
   }
-  const setup = botAutomationSetup(target, bot)
+  const permission = resolveBotAutomationPermission(automation, bot)
+  if (permission.kind === 'blocked') {
+    if (permission.reason === 'no-approval-agent' && permission.requestedMode) {
+      return {
+        ok: false,
+        ...automationRunFailure('botPermissionModeUnsupportedByAgent', {
+          mode: permission.requestedMode,
+          agent: permission.agent
+        })
+      }
+    }
+    if (permission.reason === 'invalid-no-approval-agent') {
+      return {
+        ok: false,
+        ...automationRunFailure('botPermissionModeInvalid', { agent: permission.agent })
+      }
+    }
+    return { ok: false, ...automationRunFailure('botPermissionModeIneligible') }
+  }
+  const normalizedTarget = withDefaultBotRunsIn(target)
+  const setup = botAutomationSetup(normalizedTarget, bot)
+  const baseBot = setup.own ? botOnSetup(bot, setup) : bot
+  const runBot =
+    permission.kind === 'override' || permission.kind === 'invalid'
+      ? { ...baseBot, permissionMode: permission.effectiveMode }
+      : baseBot
   return {
     ok: true,
     cwd: folder.folderPath,
-    // The run starts on the automation's own setup when it has one; the bot's identity stays.
-    bot: setup.own ? botOnSetup(bot, setup) : bot,
+    // The run starts on the automation's own setup and permission copy; the stored bot stays untouched.
+    bot: runBot,
     workspaceId: folderWorkspaceKey(folder.id),
-    runsIn: target.runsIn
+    runsIn: normalizedTarget.runsIn
   }
 }

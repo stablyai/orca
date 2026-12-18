@@ -69,6 +69,12 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   botMissing: 'The bot this automation runs as no longer exists.',
   botFolderMissing: "The bot's folder is no longer available.",
   botPaused: '{{bot}} is paused, so Orca skipped this run.',
+  botPermissionModeUnsupportedByAgent:
+    'This automation requires "{{mode}}" permissions, but {{agent}} asks no approvals. Clear the permission override or switch to an agent that supports approvals.',
+  botPermissionModeInvalid:
+    'This automation has an unrecognized permission override, and {{agent}} asks no approvals. Clear the permission override before running it again.',
+  botPermissionModeIneligible:
+    'This automation has a permission override, which only applies to scheduled runs in a new conversation. Clear the permission override before running it again.',
   earlierRunQueued:
     'An earlier scheduled run was still waiting to start, so Orca skipped this one.',
   sessionBusy: 'Session busy',
@@ -118,10 +124,20 @@ export function automationRunFailure(
     | 'wslBridgeOffline'
     | 'managedHostServer'
     | 'botPaused'
+    | 'botPermissionModeUnsupportedByAgent'
+    | 'botPermissionModeInvalid'
     | AutomationLaunchStepTimeoutCode
     | AutomationAgentNamedFailureCode
     | 'agentCommandMissing'
   >
+): AutomationRunFailure
+export function automationRunFailure(
+  errorCode: 'botPermissionModeUnsupportedByAgent',
+  params: { mode: string; agent: string }
+): AutomationRunFailure
+export function automationRunFailure(
+  errorCode: 'botPermissionModeInvalid',
+  params: { agent: string }
 ): AutomationRunFailure
 export function automationRunFailure(
   errorCode: 'projectSetupNotReady',

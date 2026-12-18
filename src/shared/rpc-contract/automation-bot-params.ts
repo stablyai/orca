@@ -5,6 +5,7 @@ import { AUTOMATION_EVENT_KINDS } from '../automation-event-triggers'
 import { WEBHOOK_WHERE_OPS } from '../connector-webhook-contract'
 import { requiredString } from './rpc-param-primitives'
 import { BotAgentSetupSchema } from '../bots/bot-agent-setup'
+import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
 
 const createResultPlaceRef = () => ({
   ref: z.string().min(1).optional(),
@@ -22,6 +23,7 @@ export const AutomationBotTarget = lazyZodSchema(() => {
       .optional(),
     letBotReact: z.boolean().optional(),
     agentSetup: BotAgentSetupSchema.optional(),
+    permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).nullable().optional(),
     resultsTo: z.union([
       z.literal('chat'),
       z.literal('none'),

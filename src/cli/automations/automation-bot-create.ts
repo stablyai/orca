@@ -165,6 +165,15 @@ function defaultResultsTo(
     : 'chat'
 }
 
+export const CLI_PERMISSION_MODE_REFUSAL =
+  '--permission-mode cannot be set from the CLI; configure per-automation permissions in the Orca app.'
+
+export function assertNoCliPermissionModeFlag(flags: Map<string, string | boolean>): void {
+  if (flags.has('permission-mode')) {
+    throw new RuntimeClientError('invalid_argument', CLI_PERMISSION_MODE_REFUSAL)
+  }
+}
+
 /** The bot target named by --bot, or null when the automation targets a project. A wait answers
  *  the person who asked, so it runs in the bot's Chat and reports there unless told otherwise; the
  *  host moves one made from another of the bot's chats, wait or recurring, to that chat. */
@@ -175,6 +184,7 @@ export async function getBotTargetFlags(
   schedule: { dtstart: number },
   once?: AutomationOnce
 ): Promise<{ bot: Bot; target: AutomationBotTarget } | null> {
+  assertNoCliPermissionModeFlag(flags)
   const selector = getPresentStringFlag(flags, 'bot')
   const agentEdit = getBotAgentSetupEdit(flags)
   if (!selector) {
@@ -231,6 +241,7 @@ export async function getBotTargetFlags(
 export function getBotTargetEditFlags(
   flags: Map<string, string | boolean>
 ): Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo'>> {
+  assertNoCliPermissionModeFlag(flags)
   return {
     // A new --runs-in replaces the saved chat, so one without chat:<id> clears it.
     ...(flags.has('runs-in')

@@ -31,6 +31,8 @@ type AutomationBotTargetFieldsProps = {
   threadReplies: boolean
   /** Shown after Runs in, which decides whether a run can pick its own agent. */
   agentField?: React.ReactNode
+  /** Shown after Agent for scheduled new-conversation permission overrides. */
+  permissionField?: React.ReactNode
   onChange: (target: AutomationBotTarget) => void
 }
 
@@ -43,6 +45,7 @@ export function AutomationBotTargetFields({
   hasEventThread,
   threadReplies,
   agentField,
+  permissionField,
   onChange
 }: AutomationBotTargetFieldsProps): React.JSX.Element {
   const t = useTranslate()
@@ -88,6 +91,7 @@ export function AutomationBotTargetFields({
         </Select>
       </Field>
       {agentField}
+      {permissionField}
       <Field labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS} label={resultsToLabel}>
         <Select
           value={choice}

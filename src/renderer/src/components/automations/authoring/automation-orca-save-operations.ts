@@ -30,7 +30,7 @@ import {
   revalidateAutomationCreateDestination,
   type AutomationCreateDestination
 } from './automation-create-destination'
-import type { AutomationHostTarget } from '../hosts/automation-host-client'
+import type { AutomationHostTarget, AutomationWriteOptions } from '../hosts/automation-host-client'
 import type { AutomationAuthorityChangeReason } from '../hosts/automation-host-invalidation'
 import type { AutomationSaveContext } from './automation-save-context'
 import { automationAuthorityCatalogKey } from '../hosts/automation-host-catalog-types'
@@ -235,10 +235,11 @@ export async function createAutomationOnDestination(
   authority: AutomationAuthorityRef,
   input: AutomationCreateInput,
   target: AutomationCreateDestination,
-  invalidateWrittenHost: AutomationMoveOperationContext['invalidateWrittenHost']
+  invalidateWrittenHost: AutomationMoveOperationContext['invalidateWrittenHost'],
+  options?: AutomationWriteOptions
 ): Promise<AutomationDispatchResult<Automation>> {
   const result = toDispatchResult(
-    await createAutomationAtDestination(authority, input, target.destination)
+    await createAutomationAtDestination(authority, input, target.destination, options)
   )
   if (result.ok) {
     invalidateWrittenHost(target.entry.stableRef, 'definition')
@@ -253,7 +254,8 @@ export async function saveExistingAutomation(
   updates: AutomationUpdateInput,
   destination: AutomationDestination | undefined,
   fallbackTarget: AutomationHostTarget | null,
-  rowKey: string | null
+  rowKey: string | null,
+  options?: AutomationWriteOptions
 ): Promise<AutomationDispatchResult<Automation>> {
   return await dispatchAutomationUpdate(
     context.destination.automationDispatchContext,
@@ -268,10 +270,11 @@ export async function saveExistingAutomation(
           )
         )
       }
-      return updateAutomationForTarget(currentAutomation, updates, fallbackTarget)
+      return updateAutomationForTarget(currentAutomation, updates, fallbackTarget, options)
     },
     'save',
-    destination
+    destination,
+    options
   )
 }
 

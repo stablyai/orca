@@ -8,6 +8,7 @@ import { getAutomationLegacyRepoId } from '../../shared/automations/history/auto
 import { formatAutomationPrecheckTimeout } from '../../shared/automations/launch/automation-precheck'
 import { formatAutomationSchedule } from '../../shared/automations/scheduling/automation-schedules'
 import { hasAutomationSchedule } from '../../shared/automation-event-triggers'
+import { formatBotAutomationPermissionSummary } from '../../shared/automations/bot-automation-permission'
 import {
   describeAutomationEventTrigger,
   formatAutomationEventTrigger
@@ -72,20 +73,21 @@ export function printAutomationResult<
   printResult({ ...response, result: shown }, true, () => '')
 }
 
-/** "agent: codex · gpt-6.1-terra · effort high (own)", or the bot's when it has none. */
-function formatBotAgent(target: NonNullable<Automation['bot']>): string {
+/** "agent: codex · gpt-6.1-terra · effort high (own)", or the bot's when it has none, plus permission. */
+function formatBotAgent(target: NonNullable<Automation['bot']>, automation: Automation): string[] {
+  const permission = formatBotAutomationPermissionSummary(automation)
   if (target.runsIn !== 'new') {
-    return "agent: the chat's (a run continues the chat on its agent)"
+    return ["agent: the chat's (a run continues the chat on its agent)", permission]
   }
   const setup = target.agentSetup
   if (!setup) {
-    return "agent: the bot's"
+    return ["agent: the bot's", permission]
   }
   const choices = [
     setup.launch?.model,
     ...Object.entries(setup.launch?.options ?? {}).map(([key, value]) => `${key} ${value}`)
   ].filter(Boolean)
-  return `agent: ${[setup.agent, ...choices].join(' · ')} (own)`
+  return [`agent: ${[setup.agent, ...choices].join(' · ')} (own)`, permission]
 }
 
 // An event-only automation keeps a schedule no Orca reaches; show what starts it instead.
@@ -179,7 +181,7 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
     `id: ${automation.id}`,
     `name: ${automation.name}`,
     `provider: ${automation.agentId}`,
-    ...(automation.bot ? [formatBotAgent(automation.bot)] : []),
+    ...(automation.bot ? formatBotAgent(automation.bot, automation) : []),
     ...(automation.extraAgentArgs ? [`extraAgentArgs: ${automation.extraAgentArgs}`] : []),
     `enabled: ${automation.enabled}`,
     ...ruleWarnings(result, automation),

@@ -11,6 +11,7 @@ import type {
   Automation,
   AutomationUpdateInput
 } from '../../../shared/automations/automation-definition'
+import { mergeBotTargetPermission } from '../../../shared/automations/bot-automation-permission'
 import { normalizeAutomationPrecheck } from '../../../shared/automations/launch/automation-precheck'
 import { assertAutomationExtraAgentArgs } from '../../../shared/automations/launch/automation-extra-agent-args-record'
 import { settleAutomationTriggers } from '../../webhooks/webhook-rule-check'
@@ -150,9 +151,17 @@ export function mergeAutomationUpdate(
     selectorMoveRequested && repo ? getAutomationSchedulerOwner(repo) : current.schedulerOwner
   const contexts = getAutomationContextsForRepo(repo, operations.state.projectHostSetups ?? [])
   const workspaceMode = updates.workspaceMode ?? current.workspaceMode
+  const { bot: incomingBot, ...restDefinedUpdates } = definedUpdates
+  const mergedBot =
+    current.bot && incomingBot
+      ? mergeBotTargetPermission(current.bot, incomingBot, {
+          allowClear: options?.allowClearBotPermission === true
+        })
+      : undefined
   const merged: Automation = {
     ...current,
-    ...definedUpdates,
+    ...restDefinedUpdates,
+    ...(mergedBot ? { bot: mergedBot } : {}),
     name: updates.name !== undefined ? updates.name.trim() || 'Untitled automation' : current.name,
     precheck: Object.hasOwn(definedUpdates, 'precheck')
       ? normalizeAutomationPrecheck(definedUpdates.precheck)

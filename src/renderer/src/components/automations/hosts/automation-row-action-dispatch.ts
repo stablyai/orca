@@ -27,6 +27,7 @@ import {
 } from './automation-owner-action-runner'
 import { actionBlockNotice, ownerConflictNotice } from './AutomationOwnerConflictNotice'
 import type { AutomationHostRecoveryAction } from './automation-host-status-descriptors'
+import type { AutomationWriteOptions } from './automation-host-client'
 
 export type AutomationActionNotice = {
   message: string
@@ -110,7 +111,8 @@ export async function dispatchAutomationUpdate(
   updates: AutomationUpdateInput,
   legacy: () => Promise<Automation>,
   action: AutomationRowAction = 'toggle',
-  destination?: AutomationDestination
+  destination?: AutomationDestination,
+  options?: AutomationWriteOptions
 ): Promise<AutomationDispatchResult<Automation>> {
   return await dispatch(
     context,
@@ -122,7 +124,8 @@ export async function dispatchAutomationUpdate(
         capturedAutomationOwner(context.capturedOwners, row.rowKey).authority ?? context.authority,
         row.automationId,
         updates,
-        destination
+        destination,
+        options
       ),
     legacy
   )

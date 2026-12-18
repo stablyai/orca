@@ -5,6 +5,7 @@ import {
   type AutomationRunFailureCode
 } from '../../../../../shared/automations/history/automation-run-failure-copy'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import { BOT_PERMISSION_RUN_ERROR_COPY } from './bot-permission-run-error-copy'
 
 // One whole sentence per non-ready setup state; unknown states keep the stored English.
 const SETUP_STATE_COPY: Record<string, (t: Translate) => string> = {
@@ -199,6 +200,7 @@ const COPY: Record<
       ? translate('automations.runFailures.botPaused', EN.botPaused, { bot })
       : null
   },
+  ...BOT_PERMISSION_RUN_ERROR_COPY,
   earlierRunQueued: () =>
     translate('automations.runFailures.earlierRunQueued', EN.earlierRunQueued),
   sessionBusy: () => translate('automations.runFailures.sessionBusy', EN.sessionBusy),

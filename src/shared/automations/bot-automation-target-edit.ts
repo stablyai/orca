@@ -13,6 +13,7 @@ import {
 } from '../automation-event-triggers'
 import { sameBotAgentSetup } from '../bots/bot-agent-setup'
 import { botResultsPlace } from '../automation-bot-target'
+import { sameBotPermissionMode, withDefaultBotRunsIn } from './bot-automation-permission'
 
 type PostedResultsTo = Extract<AutomationBotResultsTo, object>
 
@@ -98,14 +99,19 @@ export function isSameBotTarget(
   left: AutomationBotTarget | undefined,
   right: AutomationBotTarget
 ): boolean {
+  if (left === undefined) {
+    return false
+  }
+  const normalizedLeft = withDefaultBotRunsIn(left)
+  const normalizedRight = withDefaultBotRunsIn(right)
   return (
-    left !== undefined &&
-    left.botId === right.botId &&
-    left.runsIn === right.runsIn &&
-    left.chat?.sessionId === right.chat?.sessionId &&
-    resultsKey(left) === resultsKey(right) &&
-    Boolean(left.letBotReact) === Boolean(right.letBotReact) &&
-    sameBotAgentSetup(left.agentSetup, right.agentSetup)
+    normalizedLeft.botId === normalizedRight.botId &&
+    normalizedLeft.runsIn === normalizedRight.runsIn &&
+    normalizedLeft.chat?.sessionId === normalizedRight.chat?.sessionId &&
+    resultsKey(normalizedLeft) === resultsKey(normalizedRight) &&
+    Boolean(normalizedLeft.letBotReact) === Boolean(normalizedRight.letBotReact) &&
+    sameBotAgentSetup(normalizedLeft.agentSetup, normalizedRight.agentSetup) &&
+    sameBotPermissionMode(normalizedLeft, normalizedRight)
   )
 }
 

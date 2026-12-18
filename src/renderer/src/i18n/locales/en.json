@@ -30370,6 +30370,9 @@
       "botMissing": "The bot this automation runs as no longer exists.",
       "botFolderMissing": "The bot's folder is no longer available.",
       "botPaused": "{{bot}} is paused, so Orca skipped this run.",
+      "botPermissionModeUnsupportedByAgent": "This automation requires \"{{mode}}\" permissions, but {{agent}} asks no approvals. Clear the permission override or switch to an agent that supports approvals.",
+      "botPermissionModeInvalid": "This automation has an unrecognized permission override, and {{agent}} asks no approvals. Clear the permission override before running it again.",
+      "botPermissionModeIneligible": "This automation has a permission override, which only applies to scheduled runs in a new conversation. Clear the permission override before running it again.",
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "sessionBusy": "Session busy",
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
@@ -30457,7 +30460,16 @@
       "agentInChat": "This chat's agent",
       "agentInChatHelp": "A run in a chat continues on that chat's agent.",
       "sessionInChat": "Continues the chat",
-      "agentSameAsBot": "Same as {{name}}"
+      "agentSameAsBot": "Same as {{name}}",
+      "permissionInherit": "Same as {{name}}",
+      "permissionInvalidStored": "Unrecognized saved permission override ({{value}}). Runs are restricted until you clear it.",
+      "permissionClearOverride": "Clear override",
+      "permissionClearBeforeChange": "Clear the permission override before switching to a chat, adding events, or removing the schedule.",
+      "permissionClearAndSaveBeforeEvents": "Clear and save the permission override before adding or editing event triggers.",
+      "permissionDowngraded": "{{agent}} doesn't support {{selected}}; runs will use {{effective}}.",
+      "permissionNoApprovalAgentWarning": "{{agent}} asks no approvals, so restrictive overrides will block runs. Clear the override or switch agents.",
+      "permissionNoApprovalAgentHint": "{{agent}} asks no approvals and runs with every tool it has.",
+      "permissionHostUpdateRequired": "Saving an independent permission override requires a newer Orca server. Update the host and try again."
     },
     "botEvents": {
       "label": "Events",

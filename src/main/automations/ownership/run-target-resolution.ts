@@ -171,7 +171,7 @@ export function resolveAutomationRunTarget(
   options: AutomationRunTargetOptions = {}
 ): AutomationRunTargetResult {
   if (automation.bot) {
-    return resolveBotAutomationRunTarget(store, automation.bot)
+    return resolveBotAutomationRunTarget(store, { ...automation, bot: automation.bot })
   }
   const managedHost = managedOrcadHostOf(store, automation)
   if (managedHost) {

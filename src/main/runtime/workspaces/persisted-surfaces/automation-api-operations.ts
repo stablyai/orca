@@ -205,11 +205,12 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
   runAutomationNow(
     id: string,
     expectedOwner?: AutomationOwnerPrecondition,
-    startedBy?: AutomationRunStarter
+    startedBy?: AutomationRunStarter,
+    beforeRun?: (automation: Automation) => void
   ): Promise<AutomationRun> {
     return this.withAutomationProbePriority(async () => {
       await this.loadDeferredAutomations()
-      return this.automation.runNow(id, expectedOwner, startedBy)
+      return this.automation.runNow(id, expectedOwner, startedBy, beforeRun)
     })
   }
 

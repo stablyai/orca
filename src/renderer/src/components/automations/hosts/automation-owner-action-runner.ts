@@ -26,6 +26,7 @@ import type {
   AutomationActionBlock
 } from './automation-captured-owner'
 import type { AutomationHostRecoveryAction } from './automation-host-status-descriptors'
+import type { AutomationWriteOptions } from './automation-host-client'
 import { AutomationHostScopeUnsupportedError } from './automation-capability-probe'
 import {
   createAutomationForDestination,
@@ -163,12 +164,13 @@ export async function updateOwnedAutomation(
   authority: AutomationAuthorityRef,
   id: string,
   updates: AutomationUpdateInput,
-  destination?: AutomationDestination
+  destination?: AutomationDestination,
+  options?: AutomationWriteOptions
 ): Promise<AutomationActionResult<Automation>> {
   return await attempt(
     availability,
-    (owner) => updateAutomationForOwner(owner, id, updates, destination),
-    () => updateOrphanAutomation(authority, id, updates, destination)
+    (owner) => updateAutomationForOwner(owner, id, updates, destination, options),
+    () => updateOrphanAutomation(authority, id, updates, destination, options)
   )
 }
 
@@ -241,12 +243,13 @@ export async function listOwnedAutomationRunsPage(
 export async function createAutomationAtDestination(
   authority: AutomationAuthorityRef,
   input: AutomationCreateInput,
-  destination: AutomationDestination
+  destination: AutomationDestination,
+  options?: AutomationWriteOptions
 ): Promise<AutomationActionOutcome<Automation>> {
   try {
     return {
       status: 'ok',
-      value: await createAutomationForDestination(authority, input, destination)
+      value: await createAutomationForDestination(authority, input, destination, options)
     }
   } catch (error) {
     return classify(error)

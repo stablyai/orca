@@ -30226,6 +30226,9 @@
       "botMissing": "运行这个自动化的机器人已不存在",
       "botFolderMissing": "机器人的文件夹已不可用",
       "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行",
+      "botPermissionModeUnsupportedByAgent": "此自动化要求“{{mode}}”权限，但 {{agent}} 不支持审批提示。请清除权限覆盖或切换为支持审批的智能体。",
+      "botPermissionModeInvalid": "此自动化包含无法识别的权限覆盖，且 {{agent}} 不支持审批提示。请先清除权限覆盖再重新运行。",
+      "botPermissionModeIneligible": "此自动化包含独立权限覆盖，但该覆盖仅适用于每次新建对话的纯定时运行。请先清除权限覆盖再重新运行。",
       "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Orca 跳过了这次运行。",
       "sessionBusy": "会话繁忙",
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
@@ -30312,7 +30315,16 @@
       "agentInChat": "此聊天的智能体",
       "agentInChatHelp": "在聊天中的运行会沿用该聊天的智能体",
       "agentSameAsBot": "与 {{name}} 相同",
-      "sessionInChat": "继续当前聊天"
+      "sessionInChat": "继续当前聊天",
+      "permissionInherit": "与 {{name}} 相同",
+      "permissionClearOverride": "清除覆盖",
+      "permissionClearBeforeChange": "切换为在聊天中运行、添加事件触发器或移除定时计划前，请先清除独立权限覆盖。",
+      "permissionClearAndSaveBeforeEvents": "添加或修改事件触发器前，请先清除独立权限覆盖并保存。",
+      "permissionDowngraded": "{{agent}} 不支持「{{selected}}」，运行时将按「{{effective}}」执行。",
+      "permissionHostUpdateRequired": "保存独立权限覆盖需要更新的 Orca 服务器。请更新主机后重试。",
+      "permissionInvalidStored": "已保存的权限覆盖无法识别（{{value}}）。在清除前运行将受限。",
+      "permissionNoApprovalAgentWarning": "{{agent}} 不支持审批提示，限制性权限覆盖会阻止运行。请清除覆盖或切换智能体。",
+      "permissionNoApprovalAgentHint": "{{agent}} 不支持审批提示，运行时将使用其全部可用工具。"
     },
     "botEvents": {
       "label": "事件",

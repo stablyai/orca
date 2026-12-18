@@ -53,7 +53,11 @@ export function desktopRuntimeCaller(method?: string) {
   return method === 'status.get' ||
     method === 'agentCliUpdate.autoReceipts' ||
     method === 'agentCliUpdate.consentGet' ||
-    method === 'agentCliUpdate.consentSet'
+    method === 'agentCliUpdate.consentSet' ||
+    method === 'automation.create' ||
+    method === 'automation.update' ||
+    method === 'automation.delete' ||
+    method === 'automation.runNow'
     ? scopedDesktop
     : desktop
 }

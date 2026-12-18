@@ -1,9 +1,16 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { getRuntimeEnvironmentStatus } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
+import { translate } from '@/i18n/i18n'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import type { BotReadAuthority } from '@/components/bots/bot-read-authority'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { prepareAutomationLaunchSetup } from './automation-capability-probe'
+import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { AUTOMATION_BOT_PERMISSION_MODE_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
+import {
+  AutomationHostScopeUnsupportedError,
+  prepareAutomationLaunchSetup
+} from './automation-capability-probe'
 import type {
   Automation,
   AutomationCreateInput,
@@ -14,6 +21,36 @@ import type { AutomationRun } from '../../../../../shared/automations/history/au
 import type { StableAutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+
+export type AutomationWriteOptions = {
+  /** Require `automations.bot-permission-mode.v1` on the verified runtime instance before sending the write RPC. */
+  requireBotPermissionMode?: boolean
+}
+
+/** Rejects writes when the last verified runtime status lacks bot-permission-mode support. */
+export function botPermissionParamsForStatus<TParams>(
+  params: TParams,
+  options?: AutomationWriteOptions
+): { paramsForStatus: (status: RuntimeStatus | null) => TParams } | Record<string, never> {
+  if (!options?.requireBotPermissionMode) {
+    return {}
+  }
+  return {
+    paramsForStatus: (status) => {
+      if (
+        status?.capabilities?.includes(AUTOMATION_BOT_PERMISSION_MODE_RUNTIME_CAPABILITY) !== true
+      ) {
+        throw new AutomationHostScopeUnsupportedError(
+          translate(
+            'automations.botTarget.permissionHostUpdateRequired',
+            'Saving an independent permission override requires a newer Orca server. Update the host and try again.'
+          )
+        )
+      }
+      return params
+    }
+  }
+}
 
 type RuntimeAutomationCreateInput = Omit<
   AutomationCreateInput,
@@ -190,7 +227,8 @@ export async function listRecentAutomationRunsForTarget(
 export async function updateAutomationForTarget(
   automation: Pick<Automation, 'id' | 'runContext'>,
   updates: AutomationUpdateInput,
-  sourceTarget?: AutomationHostTarget | null
+  sourceTarget?: AutomationHostTarget | null,
+  options?: AutomationWriteOptions
 ): Promise<Automation> {
   const target = getAutomationOwnerTarget(automation, sourceTarget)
   const prepared = await prepareAutomationLaunchSetup(
@@ -203,11 +241,27 @@ export async function updateAutomationForTarget(
       : { kind: 'desktop' },
     updates
   )
+  const params = { id: automation.id, updates: toRuntimeAutomationUpdateInput(prepared) }
+  const permissionGuard =
+    target.kind === 'environment' ? botPermissionParamsForStatus(params, options) : {}
+  let expectedEnvironmentRuntimeId: string | undefined
+  if (target.kind === 'environment' && options?.requireBotPermissionMode) {
+    // Uncaptured fallback writes must probe fresh host capabilities instead of reusing cached success.
+    const freshStatus = await getRuntimeEnvironmentStatus(target.environmentId, 15_000)
+    if ('paramsForStatus' in permissionGuard) {
+      permissionGuard.paramsForStatus(freshStatus)
+    }
+    expectedEnvironmentRuntimeId = freshStatus.runtimeId
+  }
   const result = await callRuntimeRpc<{ automation: Automation }>(
     target,
     'automation.update',
-    { id: automation.id, updates: toRuntimeAutomationUpdateInput(prepared) },
-    { timeoutMs: 15_000 }
+    params,
+    {
+      timeoutMs: 15_000,
+      ...permissionGuard,
+      ...(expectedEnvironmentRuntimeId !== undefined ? { expectedEnvironmentRuntimeId } : {})
+    }
   )
   return result.automation
 }

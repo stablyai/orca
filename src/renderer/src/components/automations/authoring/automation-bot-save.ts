@@ -28,13 +28,51 @@ import {
   missingBotResultsPlace,
   trimmedBotTarget
 } from '../../../../../shared/automations/bot-automation-target-edit'
+import {
+  botTargetForUpdate,
+  hasProtectedBotPermission,
+  isNewBotRunsIn
+} from '../../../../../shared/automations/bot-automation-permission'
 import { botAutomationSetup } from '../../../../../shared/bots/bot-agent-setup'
 import { isBotAgent } from '../../../../../shared/bot-types'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import { automationHostRecoveryActions } from '../hosts/automation-host-status-descriptors'
 
+/** Blocks handing off a saved automation to bot chat while its persisted definition still carries a permission override. */
+export function runBotEventChatHandoff(
+  saved: { hasPermissionOverride?: true } | undefined,
+  actions: { onBlocked: (message: string) => void; onProceed: () => void }
+): boolean {
+  if (saved?.hasPermissionOverride) {
+    actions.onBlocked(
+      translate(
+        'automations.botTarget.permissionClearAndSaveBeforeEvents',
+        'Clear and save the permission override before adding or editing event triggers.'
+      )
+    )
+    return false
+  }
+  actions.onProceed()
+  return true
+}
+
 /** Why the target cannot be saved yet, or null when it can. */
-export function botTargetError(target: AutomationBotTarget): string | null {
+export function botTargetError(
+  target: AutomationBotTarget,
+  scheduleContext?: { eventsOnly?: boolean; hasEvents?: boolean; isOnce?: boolean }
+): string | null {
+  if (
+    hasProtectedBotPermission(target) &&
+    (!isNewBotRunsIn(target.runsIn) ||
+      scheduleContext?.eventsOnly === true ||
+      scheduleContext?.hasEvents === true ||
+      scheduleContext?.isOnce === true)
+  ) {
+    return translate(
+      'automations.botTarget.permissionClearBeforeChange',
+      'Clear the permission override before switching to a chat, adding events, or removing the schedule.'
+    )
+  }
   switch (missingBotResultsPlace(target)) {
     case 'channel':
       return translate(
@@ -108,11 +146,16 @@ export async function saveBotAutomation(
     const { edited, scheduleEdited: scheduleFieldsEdited } = draftEdits(draft, draftAtOpen)
     const scheduleEdited = edited('eventsOnly') || (!draft.eventsOnly && scheduleFieldsEdited)
     const botEdited = !draftAtOpen?.bot || !isSameBotTarget(trimmedBotTarget(draftAtOpen.bot), bot)
+    const botPatch = botTargetForUpdate(current?.bot ?? draftAtOpen?.bot ?? undefined, bot)
+    const requireBotPermissionMode =
+      hasProtectedBotPermission(bot) ||
+      hasProtectedBotPermission(current?.bot) ||
+      hasProtectedBotPermission(draftAtOpen?.bot)
     const updates: AutomationUpdateInput = {
       ...(edited('name') ? { name: draft.name } : {}),
       ...(edited('prompt') ? { prompt: draft.prompt } : {}),
       // Unchanged, it is left out, so an automation whose bot was deleted can still be renamed.
-      ...(botEdited && !isSameBotTarget(current?.bot, bot) ? { bot } : {}),
+      ...(botEdited && !isSameBotTarget(current?.bot, bot) ? { bot: botPatch } : {}),
       ...(edited('missedRunGraceMinutes') ? { missedRunGraceMinutes } : {}),
       ...(scheduleEdited
         ? botSchedulePatch(draft.eventsOnly === true, current, {
@@ -129,7 +172,8 @@ export async function saveBotAutomation(
       updates,
       undefined,
       destination.automationHostTarget,
-      editingRowKey
+      editingRowKey,
+      { requireBotPermissionMode }
     )
     if (!saved.ok) {
       local.setEditorNotice(saved.notice)
@@ -170,7 +214,8 @@ export async function saveBotAutomation(
     here.authority,
     input,
     here,
-    destination.invalidateWrittenHost
+    destination.invalidateWrittenHost,
+    { requireBotPermissionMode: hasProtectedBotPermission(bot) }
   )
   if (!saved.ok) {
     local.setEditorNotice(saved.notice)
