@@ -196,9 +196,9 @@ export function ancestry(cwd: string): string[] {
   }
 }
 
-// Grok and Antigravity pick models from user-level config, not project model settings.
+// Grok, Antigravity and Lumo pick models from user-level config, not project model settings.
 export function agentReadsProjectModelConfig(agent: string): boolean {
-  return agent !== 'grok' && agent !== 'antigravity'
+  return agent !== 'grok' && agent !== 'antigravity' && agent !== 'lumo'
 }
 
 export async function workspaceMayOverrideDefaultModel(input: {

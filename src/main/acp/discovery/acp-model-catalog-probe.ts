@@ -96,7 +96,7 @@ export function createAcpModelCatalogProbe(
         resolveWorkingDirectory: () => cwd
       })
     assertStructuredAgentResolutionCurrent(operation)
-    const { inputStamp, configEffortsInput } = await acpModelCatalogStampWithConfig(spec, {
+    const { inputStamp, modelConfigInput } = await acpModelCatalogStampWithConfig(spec, {
       command,
       prefixArgs,
       env,
@@ -167,12 +167,12 @@ export function createAcpModelCatalogProbe(
             models = await discoveryPolicy.applyLazyCommandConfigModelEfforts(
               listing.parse(withoutLeadingTerminalEscapes(stdout)),
               spec.modelConfigEfforts,
-              configEffortsInput
+              modelConfigInput
             )
           } else if (listing.kind === 'session') {
             const configEfforts = await discoveryPolicy.readAcpModelConfigEfforts(
               spec.modelConfigEfforts,
-              configEffortsInput
+              modelConfigInput
             )
             current()
             // Remove disposable session storage after the process closes.
@@ -275,11 +275,9 @@ export function createAcpModelCatalogProbe(
               },
               run
             )
-            // The listed default replaces one an earlier chat recorded.
-            if (listing.listingNamesConfiguredModel) {
-              const named = models.find((model) => model.isDefault)?.id
-              configured = named ? { model: named } : {}
-            }
+          }
+          if (listing.kind !== 'session') {
+            configured = discoveryPolicy.configuredListingModel(listing, models, modelConfigInput)
           }
         } catch (error) {
           throw gate.stopped(error)

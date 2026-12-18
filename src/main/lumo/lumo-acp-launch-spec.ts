@@ -2,10 +2,13 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import type { AcpModelConfigInput } from '../acp/discovery/acp-model-discovery-policy'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverAppendSystemPromptFileInstructions } from '../acp/launch/acp-instructions'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
+import { parseJsonObject } from '../ai-vault/parsing/session-json-object'
 import {
   resumeInvocationFromOptions,
   titleSearchResumeAsTargetless,
@@ -22,6 +25,23 @@ const modelListing = lazyZodSchema(() =>
     })
   )
 )
+
+function lumoConfigPath({ env, homePath }: AcpModelConfigInput): string {
+  return join(resolveAbsoluteDirOverride(env.LUMO_HOME, join(homePath, '.lumo')), 'config.json')
+}
+
+function readLumoConfiguredModel(input: AcpModelConfigInput): string | undefined {
+  const { env, configFiles } = input
+  if (env.LUMO_MODEL !== undefined) {
+    return env.LUMO_MODEL
+  }
+  const bytes = configFiles?.get(lumoConfigPath(input))
+  const config = bytes && parseJsonObject(bytes.toString('utf8'))
+  if (env.LUMO_PROVIDER !== undefined && env.LUMO_PROVIDER !== (config?.provider ?? 'lumo')) {
+    return undefined
+  }
+  return typeof config?.model === 'string' ? config.model : undefined
+}
 
 function parseLumoModelListing(stdout: string): AgentSessionModelOption[] {
   let json: unknown
@@ -86,8 +106,10 @@ export const LUMO_LAUNCH_SPEC: AcpLaunchSpec = {
     kind: 'command',
     args: ['models', '--json'],
     parse: parseLumoModelListing,
+    readConfiguredModel: readLumoConfiguredModel,
     listingNamesConfiguredModel: false
   },
+  modelConfigFiles: (input) => [lumoConfigPath(input)],
   instructions: deliverAppendSystemPromptFileInstructions,
   transcriptImport: LUMO_TRANSCRIPT_IMPORT,
   sessionHistory: LUMO_SESSION_HISTORY,
