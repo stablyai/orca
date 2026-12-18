@@ -1,3 +1,5 @@
+import { parseExactHostId } from '../../../shared/window-ownership/window-claim-codec'
+import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
 import { app, type BrowserWindow } from 'electron'
 import {
   MAIN_WINDOW_KEY,
@@ -25,6 +27,7 @@ export type SelectWorkspaceMainWindowOpener = {
 
 export type SelectWorkspaceOptions = {
   focus?: boolean
+  revealFolderPath?: string
   /** Optional tab id to reveal inside the window that owns that tab (may be a tab window). */
   tabId?: string
   portUrl?: string
@@ -40,6 +43,19 @@ export type SelectWorkspaceOptions = {
   deliver?: (window: BrowserWindow) => void
   /** Optional follow-up sent to the same resolved owner window right after `ui:activateWorktree`. */
   afterSelect?: (window: BrowserWindow) => void
+}
+
+export function isFolderReveal(hostId: string, options?: SelectWorkspaceOptions): boolean {
+  const path = options?.revealFolderPath
+  return Boolean(
+    parseExactHostId(hostId) &&
+    hostId.startsWith('runtime:') &&
+    Object.keys(options ?? {}).every((key) => key === 'focus' || key === 'revealFolderPath') &&
+    typeof path === 'string' &&
+    path.length <= 4096 &&
+    (path.startsWith('/') || isWindowsAbsolutePathLike(path)) &&
+    !/\p{Cc}|[\\/]\.{1,2}(?:[\\/]|$)/u.test(path)
+  )
 }
 
 let mainWindowOpener: SelectWorkspaceMainWindowOpener | null = null
@@ -184,6 +200,7 @@ export async function selectWorkspace(
         ...(executionHostId ? { executionHostId } : {}),
         ...(options.tabId ? { tabId: options.tabId } : {}),
         ...(options.portUrl ? { portUrl: options.portUrl } : {}),
+        ...(options.revealFolderPath ? { revealFolderPath: options.revealFolderPath } : {}),
         ...(options.setup ? { setup: options.setup } : {}),
         ...(options.startup ? { startup: options.startup } : {}),
         ...(options.defaultTabs ? { defaultTabs: options.defaultTabs } : {}),

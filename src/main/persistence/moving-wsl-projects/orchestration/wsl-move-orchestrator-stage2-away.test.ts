@@ -32,7 +32,7 @@ describe('a bridge-only distro opened while the user is at the computer', () => 
     away = true
     await h.ports.advance(WSL_MOVE_ORCHESTRATOR_AWAY_RECHECK_MS)
     await h.orchestrator().whenIdle()
-    expect(h.connect).toHaveBeenCalledWith('Ubuntu', { noBoot: true })
+    expect(h.connect).toHaveBeenCalledWith('Ubuntu', { noBoot: true, background: true })
     expect(h.ports.start).toHaveBeenCalledTimes(1)
     expect(stateOf(h.orchestrator(), 'Ubuntu')).toEqual({ kind: 'done', migrationId: 'm1' })
   })
