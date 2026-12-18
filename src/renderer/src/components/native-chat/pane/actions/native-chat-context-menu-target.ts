@@ -2,6 +2,7 @@ import type { FileLinkActions } from '@/components/terminal-pane/links/files/ter
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
 import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-file-link-context'
 import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
+import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { readNativeChatQuotableSelection } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 import type { NativeChatReplySource } from '../../composer/reply/native-chat-reply-context'
@@ -9,6 +10,8 @@ import type { NativeChatReplySource } from '../../composer/reply/native-chat-rep
 export type NativeChatContextMenuTarget = {
   /** The selection the "Add to chat" offer would quote. */
   quoteText: string | null
+  /** Opens a search for that selection the way a link in this chat opens. */
+  openSearch: ((url: string) => void) | null
   link: FileLinkActions | null
   codeText: string | null
   messageText: string | null
@@ -21,6 +24,7 @@ export type NativeChatContextMenuTarget = {
 
 export const noNativeChatContextMenuTarget: NativeChatContextMenuTarget = {
   quoteText: null,
+  openSearch: null,
   link: null,
   codeText: null,
   messageText: null,
@@ -64,6 +68,15 @@ export function readNativeChatContextMenuTarget(
   const messageText = (messageId && messageList?.messageCopyText?.(messageId)) || null
   return {
     quoteText: quotable?.text ?? null,
+    openSearch:
+      quotable && root
+        ? (url) => {
+            const context = typeof linkContext === 'function' ? linkContext(url, root) : linkContext
+            // The Open links setting and the chat's host decide where it opens.
+            const open = nativeChatLinkActions(url, context)?.primary
+            void (open ? open.run() : openOwnedHttpLink(url, { sourceOwner: { kind: 'local' } }))
+          }
+        : null,
     link:
       href && link
         ? nativeChatLinkActions(
