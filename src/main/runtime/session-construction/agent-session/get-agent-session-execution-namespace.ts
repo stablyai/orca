@@ -231,7 +231,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
       signal: _caller.signal
     }
     // A second client can see the claim before its pane is registered. Only wait for registration.
-    const key = agentSessionClaimKey(claim)
+    const key = `${agentSessionClaimKey(claim)}:${claim.worktreeScopeDigest}`
     const queue = this.sessionResumes.get(key) ?? new PrioritySemaphore(1)
     this.sessionResumes.set(key, queue)
     const release = await queue.acquire(0, options.signal).catch((error: unknown) => {
