@@ -7,6 +7,7 @@ import type {
   FsChangeEvent
 } from '../../../../../../shared/file-watch/filesystem-change-event'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import {
   forgetLocalWatchRoot,
@@ -33,13 +34,25 @@ function sameSnapshot(a: FileWatchSnapshot | undefined, b: FileWatchSnapshot): b
 const documentKey = (worktreeId: string, filePath: string): string =>
   `${worktreeId}\0${normalizeRuntimePathForComparison(filePath)}`
 
+function hasUnbaselinedEdits(target: HeldFileWatch['target']): boolean {
+  const document = documentKey(target.worktreeId, target.documentPath)
+  return useAppStore
+    .getState()
+    .openFiles.some(
+      (file) =>
+        file.isDirty &&
+        file.lastKnownDiskSignature === undefined &&
+        documentKey(file.worktreeId, file.filePath) === document
+    )
+}
+
 /**
  * Holds one main file watch per visible uncovered file. A file shown again reconciles once when its
  * snapshot differs from the last one seen, which catches up a tab that changed while hidden.
  */
 export class VisibleFileWatches {
   private readonly held = new Map<string, HeldFileWatch>()
-  /** Per document shown so far: the last snapshot seen, or none until a watch has answered. */
+  /** Per document shown so far: the last snapshot seen, or none while its first watch has not answered. */
   private readonly reconciled = new Map<
     string,
     { snapshot: FileWatchSnapshot | undefined; document: string }
@@ -97,8 +110,8 @@ export class VisibleFileWatches {
   private acquire(key: string, target: HeldFileWatch['target']): void {
     const held: HeldFileWatch = { id: `${this.owner}:${++this.nextId}`, target, unavailable: false }
     this.held.set(key, held)
-    // Why no snapshot counts as a first show: with no baseline, a different snapshot proves no change.
-    const firstShow = this.reconciled.get(key)?.snapshot === undefined
+    // Why only then: the tab has just read the file. A later show with no snapshot yet may have missed a change.
+    const firstShow = !this.reconciled.has(key)
     if (firstShow) {
       const document = documentKey(target.worktreeId, target.documentPath)
       this.reconciled.set(key, { snapshot: undefined, document })
@@ -158,7 +171,11 @@ export class VisibleFileWatches {
     this.reconciled.set(key, { snapshot, document: documentKey(worktreeId, documentPath) })
     // Why not a first look: the tab just read the file, and a change nobody saw would flag unsaved edits as a conflict.
     const firstLook = firstShow && previous === undefined && snapshot.state === 'bound'
-    if (!firstLook && !sameSnapshot(previous, snapshot)) {
+    if (firstLook || sameSnapshot(previous, snapshot)) {
+      return
+    }
+    // Why: with no snapshot before, a clean tab re-reads, but unsaved edits with no disk baseline have nothing to verify against.
+    if (previous !== undefined || snapshot.state !== 'bound' || !hasUnbaselinedEdits(held.target)) {
       this.reconcileAs(held.target, snapshot.state === 'missing' ? 'delete' : 'update')
     }
   }
