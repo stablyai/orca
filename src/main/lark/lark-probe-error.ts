@@ -1,9 +1,5 @@
-import {
-  LARK_CONNECT_ERRORS,
-  type ConnectorLarkResult,
-  type LarkRegion
-} from '../../shared/connector-bot-lark-contract'
-import { startSpan } from '../observability/tracer'
+import { LARK_CONNECT_ERRORS, type LarkRegion } from '../../shared/connector-bot-lark-contract'
+import { LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE } from '../../shared/connectors/local-connector-host-contract'
 import type { LarkAccessProbeResult, LarkBotInfo } from './lark-rest-client'
 import {
   isLarkAuthError,
@@ -13,91 +9,46 @@ import {
 } from './lark-http-transport'
 import { checkLarkSendAsBotPermission } from './lark-send-permission'
 
-const PLATFORM_POLICY_CODE = 21001
-const BOT_FEATURE_DISABLED_CODES = new Set([11205, 230006])
-const ERROR_CODE_RE = /^[a-z][a-z0-9_]{1,40}$/
+const API_CODE_ERRORS: Record<number, string> = {
+  21001: LARK_CONNECT_ERRORS.platformPolicy,
+  11205: LARK_CONNECT_ERRORS.botFeatureDisabled,
+  230006: LARK_CONNECT_ERRORS.botFeatureDisabled
+}
 const NETWORK_ERR_RE =
-  /net::ERR_|fetch failed|ECONN|ENOTFOUND|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|EAI_|UND_ERR_|CERT_|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS_|ERR_SSL_/i
-const SECRET_TEXT_RE =
-  /\b(?:Bearer\s+\S+|(?:app_secret|client_secret|tenant_access_token|app_access_token|access_token|refresh_token|secret|token)\s*[:=]\s*["']?[^\s"',;}]+["']?|(?:t|u|a)-[A-Za-z0-9._-]{8,})\b/gi
+  /net::ERR_|fetch failed|ECONN|ENOTFOUND|ETIMEDOUT|EAI_|UND_ERR_|CERT_|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS_|ERR_SSL_|AbortError|TimeoutError/i
 
-export function sanitizeLarkErrorText(text: string, appSecret?: string): string {
-  return (appSecret ? text.replaceAll(appSecret, '[redacted]') : text)
-    .replace(SECRET_TEXT_RE, '[redacted]')
-    .replace(/[\p{Cc}\p{Cf}\u2028\u2029\s]+/gu, ' ')
+export function reportLarkConnectError(region: LarkRegion, error: unknown, appSecret: string) {
+  const api = error instanceof LarkApiError ? error : null
+  const raw = api ? api.apiMessage : error instanceof Error ? `${error.name}: ${error.message}` : ''
+  const message = (appSecret ? raw.replaceAll(appSecret, '[redacted]') : raw)
+    .replace(/\bBearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [redacted]')
+    .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 240)
-    .trim()
-}
-
-function isLarkNetworkError(error: unknown): boolean {
-  if (!(error instanceof Error) || error instanceof LarkApiError) {
-    return false
-  }
-  if (error.name === 'AbortError' || error.name === 'TimeoutError') {
-    return true
-  }
-  const { cause } = error
-  const causeText =
-    typeof cause === 'object' && cause !== null
-      ? `${cause instanceof Error ? cause.message : ''} ${'code' in cause ? String(cause.code) : ''}`
-      : ''
-  return NETWORK_ERR_RE.test(`${error.message} ${causeText}`)
-}
-
-export function classifyLarkConnectError(
-  error: unknown,
-  appSecret?: string
-): { error: string; detail?: string; step: string; apiCode: number | null; logMessage: string } {
-  if (!(error instanceof LarkApiError)) {
-    const raw = error instanceof Error ? error.message : 'connect_failed'
-    const code = isLarkNetworkError(error)
+  const code = api
+    ? api.code === null
       ? LARK_CONNECT_ERRORS.network
-      : ERROR_CODE_RE.test(raw)
-        ? raw
+      : (API_CODE_ERRORS[api.code] ?? LARK_CONNECT_ERRORS.apiRefused)
+    : NETWORK_ERR_RE.test(message)
+      ? LARK_CONNECT_ERRORS.network
+      : error instanceof Error && error.message === LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
+        ? LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE
         : 'connect_failed'
-    return {
-      error: code,
-      step: 'connectManual',
-      apiCode: null,
-      logMessage: sanitizeLarkErrorText(raw, appSecret)
-    }
-  }
-  const logMessage = sanitizeLarkErrorText(error.apiMessage, appSecret)
-  const step = sanitizeLarkErrorText(error.path, appSecret) || 'api'
-  const base = { step, apiCode: error.code, logMessage }
-  if (error.code === PLATFORM_POLICY_CODE) {
-    return { error: LARK_CONNECT_ERRORS.platformPolicy, ...base }
-  }
-  if (error.code !== null && BOT_FEATURE_DISABLED_CODES.has(error.code)) {
-    return { error: LARK_CONNECT_ERRORS.botFeatureDisabled, ...base }
-  }
-  if (isLarkAuthError(error)) {
-    return { error: 'invalid_credentials', ...base }
-  }
   const detail =
-    logMessage && error.code !== null
-      ? `${logMessage} (${error.code})`
-      : logMessage || (error.code !== null ? String(error.code) : undefined)
-  return { error: LARK_CONNECT_ERRORS.apiRefused, ...(detail ? { detail } : {}), ...base }
-}
-
-export function reportLarkConnectError(
-  region: LarkRegion,
-  error: unknown,
-  appSecret?: string
-): Extract<ConnectorLarkResult<never>, { ok: false }> {
-  const {
+    api && api.code !== null && code === LARK_CONNECT_ERRORS.apiRefused
+      ? message
+        ? `${message} (${api.code})`
+        : String(api.code)
+      : undefined
+  const entry = {
+    region,
+    step: api?.path ?? 'connect',
+    code: api?.code ?? null,
     error: code,
-    detail,
-    step,
-    apiCode,
-    logMessage
-  } = classifyLarkConnectError(error, appSecret)
-  const attrs = { region, step, code: apiCode, error: code }
-  console.warn('[lark] connectManual failed', { ...attrs, message: logMessage })
-  startSpan('bots.lark.connectManual.failed', { attributes: attrs }).fail(logMessage || code)
-  return detail ? { ok: false, error: code, detail } : { ok: false, error: code }
+    message
+  }
+  console.warn('[lark] connectManual failed', entry)
+  return { ok: false as const, error: code, ...(detail ? { detail } : {}) }
 }
 
 export function classifyProbeError(

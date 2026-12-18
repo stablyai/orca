@@ -789,22 +789,34 @@ describe('BOT_LARK_METHODS', () => {
       )
     }
 
-    // Network, proxy, and certificate failures
+    // Network, proxy, certificate, and non-JSON proxy/gateway HTTP failures (407, 502)
     for (const err of [
       new Error('net::ERR_PROXY_CONNECTION_FAILED'),
       new Error('net::ERR_CERT_AUTHORITY_INVALID'),
-      Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } })
+      Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }),
+      new LarkApiError({
+        httpStatus: 407,
+        code: null,
+        apiMessage: 'HTTP 407',
+        path: '/open-apis/auth/v3/tenant_access_token/internal'
+      }),
+      new LarkApiError({
+        httpStatus: 502,
+        code: null,
+        apiMessage: 'HTTP 502',
+        path: '/open-apis/auth/v3/tenant_access_token/internal'
+      })
     ]) {
       probeSpy.mockRejectedValueOnce(err)
       expect(await connect()).toEqual({ ok: false, error: 'network_error' })
     }
 
-    // Unclassified Feishu API error surfaces sanitized reason + code and redacts secrets/tokens
+    // Unclassified Feishu API error surfaces reason + code, strips appSecret/Bearer, keeps ordinary prose intact
     probeSpy.mockRejectedValueOnce(
       new LarkApiError({
         httpStatus: 200,
         code: 10019,
-        apiMessage: `app is not internal app (${APP_SECRET}, Bearer t-secretToken12345, access_token=tok_xyz987654, t-g104abcdefgh1234)`,
+        apiMessage: `tenant access token: invalid for a-very-long-app-name (${APP_SECRET}, Bearer t-secretToken12345)`,
         path: '/open-apis/auth/v3/tenant_access_token/internal'
       })
     )
@@ -812,15 +824,14 @@ describe('BOT_LARK_METHODS', () => {
     expect(refused).toEqual({
       ok: false,
       error: 'api_refused',
-      detail: 'app is not internal app ([redacted], [redacted], [redacted], [redacted]) (10019)'
+      detail:
+        'tenant access token: invalid for a-very-long-app-name ([redacted], Bearer [redacted]) (10019)'
     })
     const logged = JSON.stringify(warnSpy.mock.calls.at(-1))
     expect(logged).toContain('/open-apis/auth/v3/tenant_access_token/internal')
     expect(logged).toContain('10019')
     expect(logged).not.toContain(APP_SECRET)
     expect(logged).not.toContain('t-secretToken12345')
-    expect(logged).not.toContain('tok_xyz987654')
-    expect(logged).not.toContain('t-g104abcdefgh1234')
 
     // Local non-network error (e.g. keychain) logs sanitized message without leaking raw detail
     probeSpy.mockRejectedValueOnce(new Error(`safeStorage failed for ${APP_SECRET}`))

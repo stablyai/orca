@@ -81,10 +81,7 @@ export function LarkErrorAlert(p: {
                 ? t(
                     'bots.lark.error.apiRefused',
                     '{{service}} refused the connection: {{reason}}',
-                    {
-                      service: p.service,
-                      reason: p.error.detail
-                    }
+                    { service: p.service, reason: p.error.detail }
                   )
                 : p.error === LARK_SETUP_ERR.platformPolicy
                   ? t(

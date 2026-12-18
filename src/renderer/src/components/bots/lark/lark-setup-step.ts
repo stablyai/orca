@@ -13,12 +13,10 @@ export type LarkAppAlreadyLinkedError = {
   where: 'local' | 'unknown' | { host: string }
 }
 
-export type LarkApiRefusedError = {
-  code: typeof LARK_SETUP_ERR.apiRefused
-  detail: string
-}
-
-export type LarkSetupError = string | LarkAppAlreadyLinkedError | LarkApiRefusedError
+export type LarkSetupError =
+  | string
+  | LarkAppAlreadyLinkedError
+  | { code: typeof LARK_SETUP_ERR.apiRefused; detail: string }
 
 export type LarkSetupStep =
   | { kind: 'region'; region: LarkRegion; error: LarkSetupError | null }
