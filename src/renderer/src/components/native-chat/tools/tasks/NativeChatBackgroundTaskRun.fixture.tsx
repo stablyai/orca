@@ -106,3 +106,42 @@ export const reportedFailureExpanded = defineFixture({
     await new Promise((resolve) => setTimeout(resolve, 400))
   }
 })
+
+const PUSH_COMMAND =
+  'example-cli add -A && example-cli commit -m "update" && example-cli push -u origin example-branch'
+const MULTILINE_PUSH_COMMAND = `example-cli add -A && example-cli commit -m "$(cat <<'MSG'
+update the example
+MSG
+)" && example-cli push`
+
+const reportedSuccess = (
+  id: string,
+  label: string,
+  command: string
+): NativeChatBackgroundTaskBlock => ({
+  type: 'background-task',
+  taskId: id,
+  parentToolUseId: `toolu_${id}`,
+  kind: 'command',
+  label,
+  state: 'done',
+  startedAt: 0,
+  settledAt: 14_000,
+  summary: `Background command "${command}" completed (exit code 0)`,
+  outputFile: `/tmp/example-tasks/${id}.output`
+})
+
+/** Provider-reported successes: the outcome sentence and log path stay behind the chevron. */
+export const reportedSuccessRows = defineFixture({
+  width: 640,
+  render: () => (
+    <div {...CHAT_FRAME}>
+      <NativeChatBackgroundTaskRun
+        block={reportedSuccess('bg-8', 'Commit and push changes', PUSH_COMMAND)}
+      />
+      <NativeChatBackgroundTaskRun
+        block={reportedSuccess('bg-9', 'Commit and push changes', MULTILINE_PUSH_COMMAND)}
+      />
+    </div>
+  )
+})

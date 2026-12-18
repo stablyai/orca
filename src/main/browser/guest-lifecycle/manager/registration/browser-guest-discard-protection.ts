@@ -24,7 +24,7 @@ import {
   readChildFrames
 } from './browser-guest-subframe-discard-protection'
 
-export const owners = new WeakMap<Electron.WebContents, ProtectionOwner>()
+const owners = new WeakMap<Electron.WebContents, ProtectionOwner>()
 export function invalidateBrowserGuestDiscardProtection(guest: Electron.WebContents): void {
   try {
     owners.get(guest)?.changed()

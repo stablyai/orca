@@ -33,9 +33,10 @@ import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-
 import { handOffPastedPairingCode } from '../pairing/pasted-pairing-code'
 import { useMobileHomeData } from './use-mobile-home-data'
 import { useHomeSparePage } from './use-home-spare-page'
-import { HOME_BAR_TABS, HOME_TABS, type HomeTabId } from './tabs/home-tabs'
+import { HOME_TABS, type HomeTabId } from './tabs/home-tabs'
 import { MobileHomeActivityTab } from './tabs/MobileHomeActivityTab'
 import { MobileHomeAgentsTab } from './tabs/MobileHomeAgentsTab'
+import { useHomeSessionsSegment } from './tabs/use-home-sessions-segment'
 import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
 import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
 import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
@@ -44,8 +45,8 @@ import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useOpenBotHome } from '../bots/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
-import { MobileHomeMoreTab } from './tabs/MobileHomeMoreTab'
-import { HomeTabBarUnderKeyboard, HomeTabPane, MobileHomeTabBar } from './tabs/MobileHomeTabBar'
+import { MobileHomeNavigation } from './tabs/MobileHomeNavigation'
+import { HomeTabBarUnderKeyboard, HomeTabPane } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
 
 // Floating button height (56), gap above the tab bar, hitSlop (6), and breathing room for trailing controls.
@@ -120,9 +121,8 @@ export function MobileHomeScreen() {
 
   // Stable handlers keep the memoized Feed sections and desktop rows from redrawing on every Home update.
   const { router, setHostCatalog } = data
-  const seeAllAgents = useCallback(() => selectTab('agents'), [selectTab])
+  const sessionsTab = useHomeSessionsSegment(useCallback(() => selectTab('agents'), [selectTab]))
   const seeAllBots = useCallback(() => selectTab('bots'), [selectTab])
-
   const openHost = useCallback(
     (host: HostCatalogEntry) => {
       if (host.credentialStatus === 'missing') {
@@ -242,7 +242,7 @@ export function MobileHomeScreen() {
                     data={data}
                     bottomInset={spacing.xl}
                     agentHandlers={agentActions.handlers}
-                    onSeeAllAgents={seeAllAgents}
+                    onSeeAllAgents={sessionsTab.seeAllAgents}
                     onOpenBot={openBot}
                     onSeeAllBots={seeAllBots}
                     onOpenHost={openHost}
@@ -273,6 +273,8 @@ export function MobileHomeScreen() {
                     active={id === tab}
                     onBarHeightChange={setAgentsBarHeight}
                     onNewWorkspace={data.connectedHosts.length > 0 ? newWorkspace : undefined}
+                    segment={sessionsTab.segment}
+                    onSegmentChange={sessionsTab.setSegment}
                   />
                 ) : id === 'usage' ? (
                   <MobileHomeUsageTab
@@ -322,21 +324,15 @@ export function MobileHomeScreen() {
         </View>
         <View onLayout={(event) => setTabBarHeight(event.nativeEvent.layout.height)}>
           <HomeTabBarUnderKeyboard focused={focused}>
-            <MobileHomeTabBar
-              tabs={HOME_BAR_TABS}
+            <MobileHomeNavigation
+              focused={focused}
               active={tab}
               bottomInset={insets.bottom}
               agentsBadge={data.agentsNeedingYou.length}
               botsBadge={data.bots.needsYou}
+              activityBadge={data.activityNeedsYou}
+              connectedHosts={data.connectedHosts}
               onSelect={selectTab}
-              trailing={
-                <MobileHomeMoreTab
-                  active={tab}
-                  activityBadge={data.activityNeedsYou}
-                  connectedHosts={data.connectedHosts}
-                  onSelect={selectTab}
-                />
-              }
             />
           </HomeTabBarUnderKeyboard>
         </View>
