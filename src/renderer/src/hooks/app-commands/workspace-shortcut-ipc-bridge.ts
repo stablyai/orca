@@ -8,10 +8,7 @@ import {
   navigateWithActivation
 } from '@/lib/workspace/activation/deferred-workspace-navigation'
 import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
-import { selectWorkspaceByHostTarget } from '@/store/workspaces/selection/workspace-host-target'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
-import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
+import { workspaceNavigationTarget } from '@/lib/workspace/activation/workspace-navigation-target'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { useAppStore } from '../../store/index'
@@ -78,27 +75,22 @@ export function jumpToWorktreeIndexFromShortcut(index: number, signal?: AbortSig
       void focusWindowByKey(target.focusWindowKey)
       return
     }
-    const hostId =
-      target.executionHostId ?? store.getKnownWorktreeById(target.id)?.hostId ?? 'local'
-    const destination = hostWorktreeTarget({ id: target.id, hostId })
-    const isCurrent = () => {
-      const state = useAppStore.getState()
-      const row = selectWorkspaceByHostTarget(state, destination)
-      return (
-        !signal?.aborted &&
-        !!row &&
-        !isWorktreeRetiredByRemoval(row) &&
-        !getDeleteStateForWorktreeHost(row, state.deleteStateByWorktreeId)?.isDeleting
-      )
-    }
-    navigateWithActivation(({ activateAndRevealWorkspace }) => {
-      activateAndRevealWorkspace(target.id, {
-        navigationIntent: 'user-open',
-        // Why: the digit addresses a workspace-list row, so show the list it acted on.
-        showWorkspaceList: true,
-        executionHostId: hostId
-      })
-    }, isCurrent)
+    const destination = workspaceNavigationTarget(
+      useAppStore.getState,
+      target.id,
+      target.executionHostId
+    )
+    navigateWithActivation(
+      ({ activateAndRevealWorkspace }) => {
+        activateAndRevealWorkspace(target.id, {
+          navigationIntent: 'user-open',
+          // Why: the digit addresses a workspace-list row, so show the list it acted on.
+          showWorkspaceList: true,
+          executionHostId: destination.executionHostId
+        })
+      },
+      () => !signal?.aborted && destination.isLive()
+    )
   }
 }
 

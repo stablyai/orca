@@ -14,43 +14,20 @@ import { HideSidebarMenu, SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME } from './sidebar-n
 import { WorktreeJumpPalette } from '@/components/worktree-jump/worktree-jump-palette-preload'
 import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import * as visibility from './sidebar-nav-visibility'
 import { useBotsEnabled } from '@/lib/bot-catalog-read'
 import { selectAppRailVisible } from '../../app-rail/app-rail-layout'
 import { useCurrentWindowProjectClaim } from '@/lib/workspace/ownership/window-ownership-client'
 import { findProjectWindowRepo } from '@/lib/workspace/creation/project-window-create-target'
 import { appStoreActions } from '@/store/actions'
 
-export function shouldShowMobileButton(
-  settings: Partial<Pick<GlobalSettings, 'showMobileButton'>> | null | undefined
-): boolean {
-  // Default-off: existing profiles without a choice were migrated to an explicit true on load.
-  return settings?.showMobileButton === true
-}
-
-export function shouldShowAutomationsButton(
-  settings: Partial<Pick<GlobalSettings, 'showAutomationsButton'>> | null | undefined
-): boolean {
-  return settings?.showAutomationsButton !== false
-}
-
-export function shouldShowArtifactsButton(
-  settings: Partial<Pick<GlobalSettings, 'showArtifactsButton'>> | null | undefined
-): boolean {
-  return settings?.showArtifactsButton === true
-}
-
-export function shouldShowSkillsButton(
-  settings: Partial<Pick<GlobalSettings, 'showSkillsButton'>> | null | undefined
-): boolean {
-  return settings?.showSkillsButton === true
-}
-
-export function shouldShowAgentDashboardButton(
-  settings: Partial<Pick<GlobalSettings, 'experimentalAgentDashboardPopout'>> | null | undefined
-): boolean {
-  return settings?.experimentalAgentDashboardPopout === true
-}
+export {
+  shouldShowMobileButton,
+  shouldShowAutomationsButton,
+  shouldShowArtifactsButton,
+  shouldShowSkillsButton,
+  shouldShowAgentDashboardButton
+} from './sidebar-nav-visibility'
 
 const AgentDashboardSidebarEntry = lazyWithRetry(
   () => import('../../dashboard/sidebar/AgentDashboardSidebarEntry')
@@ -79,28 +56,15 @@ const SidebarNav = React.memo(function SidebarNav({
     return findProjectWindowRepo(repos, projectClaim)?.displayName ?? projectClaim.repoId
   }, [projectClaim, projectScoped, repos])
   const worktreePaletteShortcutCombos = useShortcutKeyComboDetails('worktree.palette')
-  const openAutomationsPage = appStoreActions.openAutomationsPage
-  const openMobilePage = appStoreActions.openMobilePage
-  const openArtifactsPage = appStoreActions.openArtifactsPage
-  const openSkillsPage = appStoreActions.openSkillsPage
-  const openModal = appStoreActions.openModal
-  const updateSettings = appStoreActions.updateSettings
   const activeView = useAppStoreKey('activeView')
-  const showAgentDashboardButton = useAppStoreKey('settings', (settings) =>
-    shouldShowAgentDashboardButton(settings)
+  const showAgentDashboardButton = useAppStoreKey(
+    'settings',
+    visibility.shouldShowAgentDashboardButton
   )
-  const showAutomationsButton = useAppStoreKey('settings', (settings) =>
-    shouldShowAutomationsButton(settings)
-  )
-  const showMobileButton = useAppStoreKey('settings', (settings) =>
-    shouldShowMobileButton(settings)
-  )
-  const showArtifactsButton = useAppStoreKey('settings', (settings) =>
-    shouldShowArtifactsButton(settings)
-  )
-  const showSkillsButton = useAppStoreKey('settings', (settings) =>
-    shouldShowSkillsButton(settings)
-  )
+  const showAutomationsButton = useAppStoreKey('settings', visibility.shouldShowAutomationsButton)
+  const showMobileButton = useAppStoreKey('settings', visibility.shouldShowMobileButton)
+  const showArtifactsButton = useAppStoreKey('settings', visibility.shouldShowArtifactsButton)
+  const showSkillsButton = useAppStoreKey('settings', visibility.shouldShowSkillsButton)
   const automationsActive = activeView === 'automations'
   // With the experimental rail on, Tasks, Automations, Artifacts, Skills and Orca Mobile live on the rail instead.
   const appRailVisible = useAppStore(selectAppRailVisible)
@@ -111,18 +75,6 @@ const SidebarNav = React.memo(function SidebarNav({
   const mobileOnboardingBadge = useMobileSidebarOnboardingBadge(
     !projectScoped && showMobileButton && !appRailVisible
   )
-  const hideAutomationsButton = React.useCallback(() => {
-    void updateSettings({ showAutomationsButton: false })
-  }, [updateSettings])
-  const hideMobileButton = React.useCallback(() => {
-    void updateSettings({ showMobileButton: false })
-  }, [updateSettings])
-  const hideArtifactsButton = React.useCallback(() => {
-    void updateSettings({ showArtifactsButton: false })
-  }, [updateSettings])
-  const hideSkillsButton = React.useCallback(() => {
-    void updateSettings({ showSkillsButton: false })
-  }, [updateSettings])
 
   return (
     <div
@@ -131,7 +83,7 @@ const SidebarNav = React.memo(function SidebarNav({
     >
       <button
         type="button"
-        onClick={() => openModal('worktree-palette')}
+        onClick={() => appStoreActions.openModal('worktree-palette')}
         onPointerEnter={WorktreeJumpPalette.preload}
         onFocus={WorktreeJumpPalette.preload}
         aria-label={
@@ -185,7 +137,7 @@ const SidebarNav = React.memo(function SidebarNav({
               <ContextMenuTrigger asChild>
                 <button
                   type="button"
-                  onClick={openArtifactsPage}
+                  onClick={appStoreActions.openArtifactsPage}
                   aria-current={artifactsActive ? 'page' : undefined}
                   className={cn(
                     'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium tracking-tight transition-colors',
@@ -206,7 +158,7 @@ const SidebarNav = React.memo(function SidebarNav({
                   </span>
                 </button>
               </ContextMenuTrigger>
-              <HideSidebarMenu onHide={hideArtifactsButton} />
+              <HideSidebarMenu onHide={visibility.hideArtifactsButton} />
             </ContextMenu>
           ) : null}
           {showSkillsButton && !appRailVisible ? (
@@ -214,7 +166,7 @@ const SidebarNav = React.memo(function SidebarNav({
               <ContextMenuTrigger asChild>
                 <button
                   type="button"
-                  onClick={openSkillsPage}
+                  onClick={appStoreActions.openSkillsPage}
                   aria-current={skillsActive ? 'page' : undefined}
                   className={cn(
                     'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium tracking-tight transition-colors',
@@ -235,7 +187,7 @@ const SidebarNav = React.memo(function SidebarNav({
                   </span>
                 </button>
               </ContextMenuTrigger>
-              <HideSidebarMenu onHide={hideSkillsButton} />
+              <HideSidebarMenu onHide={visibility.hideSkillsButton} />
             </ContextMenu>
           ) : null}
           {showAutomationsButton && !appRailVisible ? (
@@ -243,7 +195,7 @@ const SidebarNav = React.memo(function SidebarNav({
               <ContextMenuTrigger asChild>
                 <button
                   type="button"
-                  onClick={openAutomationsPage}
+                  onClick={appStoreActions.openAutomationsPage}
                   aria-current={automationsActive ? 'page' : undefined}
                   className={cn(
                     'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] font-medium tracking-tight transition-colors',
@@ -264,7 +216,7 @@ const SidebarNav = React.memo(function SidebarNav({
                   </span>
                 </button>
               </ContextMenuTrigger>
-              <HideSidebarMenu onHide={hideAutomationsButton} />
+              <HideSidebarMenu onHide={visibility.hideAutomationsButton} />
             </ContextMenu>
           ) : null}
           {showAgentDashboardButton ? (
@@ -287,7 +239,7 @@ const SidebarNav = React.memo(function SidebarNav({
                     type="button"
                     onClick={() => {
                       mobileOnboardingBadge.dismiss()
-                      openMobilePage()
+                      appStoreActions.openMobilePage()
                     }}
                     aria-current={mobileActive ? 'page' : undefined}
                     className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left"
@@ -322,7 +274,7 @@ const SidebarNav = React.memo(function SidebarNav({
                           )}
                           onClick={(event) => {
                             event.stopPropagation()
-                            hideMobileButton()
+                            visibility.hideMobileButton()
                           }}
                           aria-label={t(
                             'auto.components.sidebar.SidebarNav.d599269755',
@@ -339,7 +291,7 @@ const SidebarNav = React.memo(function SidebarNav({
                   ) : null}
                 </div>
               </ContextMenuTrigger>
-              <HideSidebarMenu onHide={hideMobileButton} />
+              <HideSidebarMenu onHide={visibility.hideMobileButton} />
             </ContextMenu>
           ) : null}
         </>

@@ -1,3 +1,4 @@
+import { workspaceNavigationTarget } from '@/lib/workspace/activation/workspace-navigation-target'
 import {
   navigateWithActivation,
   invalidateWorkspaceNavigation
@@ -46,13 +47,14 @@ function navigationFor(worktreeId: string) {
   if (!target) {
     return null
   }
+  const destination = workspaceNavigationTarget(useAppStore.getState, target.id, target.hostId)
   return {
     isCurrent: () => {
       const current = resolveTarget(worktreeId)
-      return !!current && current.hostId === target.hostId
+      return !!current && current.hostId === target.hostId && destination.isLive()
     },
     open: ({ activateAndRevealWorkspace }: Activation) =>
-      activateAndRevealWorkspace(target.id, { executionHostId: target.hostId })
+      activateAndRevealWorkspace(target.id, { executionHostId: destination.executionHostId })
   }
 }
 

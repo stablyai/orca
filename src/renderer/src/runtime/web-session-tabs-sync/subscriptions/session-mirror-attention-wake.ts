@@ -16,6 +16,7 @@ import { sessionTabsFrameOtherOwner } from '../identity/session-tabs-frame-owner
 import {
   clearAttentionHostClocks,
   isFreshHostAttention,
+  isStaleMirrorCompletion,
   observeAttentionHostClock
 } from '../snapshots/attention-host-clock'
 import { useAppStore } from '@/store/index'
@@ -158,21 +159,30 @@ export function prepareSessionMirrorAttention(
     }
   }
 
-  const matches = new Map<AgentStatusEntry, 'attested' | 'stale'>()
+  const matches = new Map<AgentStatusEntry, 'exact' | 'implicit' | 'stale'>()
   const consumed = new Set<PendingWake>()
-  function recordTransition(
+  function record(
     frame: HostSessionMirrorPatchFrame,
     row: AgentStatusEntry,
-    knownPane: boolean
+    knownPane: boolean,
+    transition: boolean,
+    turnCompletedAt?: number
   ): void {
-    const group = wakes.get(frame)
+    const group = transition ? wakes.get(frame) : undefined
     for (const wake of group?.exact ?? []) {
       if (wake.edge?.paneKey === row.paneKey && matchesAttentionEdge(row, wake.edge)) {
         consumed.add(wake)
-        matches.set(row, 'attested')
+        matches.set(row, 'exact')
       }
     }
     if (matches.has(row)) {
+      return
+    }
+    if (isStaleMirrorCompletion(frame.environmentId, row, turnCompletedAt)) {
+      matches.set(row, 'stale')
+      return
+    }
+    if (!transition) {
       return
     }
     const legacy = group?.legacy.length && (knownPane || mode !== 'bootstrap')
@@ -184,7 +194,7 @@ export function prepareSessionMirrorAttention(
       return
     }
     if (mode === 'background-update' && knownPane) {
-      matches.set(row, 'attested')
+      matches.set(row, 'implicit')
     }
     if (legacy) {
       group.candidates.set(row, undefined)
@@ -209,7 +219,11 @@ export function prepareSessionMirrorAttention(
             continue
           }
           const at = attentionStamp(row)
-          if (at === undefined || !isFreshHostAttention(frame.environmentId, row)) {
+          if (
+            at === undefined ||
+            !isFreshHostAttention(frame.environmentId, row) ||
+            isStaleMirrorCompletion(frame.environmentId, row, surface.turnCompletedAt)
+          ) {
             continue
           }
           const announce = findSilentAttention(
@@ -230,12 +244,12 @@ export function prepareSessionMirrorAttention(
           break
         }
         consumed.add(wake)
-        matches.set(row, 'attested')
+        matches.set(row, 'implicit')
         candidates.get(row)?.()
       }
     }
     consumed.forEach(acceptSessionMirrorAttention)
     return matches
   }
-  return { recordTransition, bySource, commit }
+  return { record, bySource, commit }
 }

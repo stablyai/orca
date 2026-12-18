@@ -122,6 +122,10 @@ export function findSilentAttention(
       paneKey,
       worktreeId,
       hostAttestedEdge: true,
+      // A workspace-only confirmation leaves the original deadline for one exact retry.
+      onUnannouncedAttention: bootstrapOnly
+        ? () => silent.set(row, { ...match, bootstrap: false })
+        : undefined,
       payload: mirrorNotificationPayload(row)
     })
   }

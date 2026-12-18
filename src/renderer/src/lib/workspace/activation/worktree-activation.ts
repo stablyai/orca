@@ -1,7 +1,7 @@
 import { resumeEphemeralVmWorkspace } from './sidebar-worktree-activation'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { registerLoadedWorktreeActivation } from './lazy-worktree-activation'
-import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
+import { canActivateWorktree } from './workspace-navigation-target'
 import { signalWorkspaceActivation } from './workspace-activation-signal'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../ownership/worktree-runtime-owner'
 import { noteUserWorkspaceOpen } from './workspace-switch-user-act'
@@ -52,7 +52,7 @@ export function activateAndRevealWorktreeWithOutcome(
     return openFloatingWorkspace(state)
   }
   const wt = state.getKnownWorktreeById(worktreeId, opts?.executionHostId)
-  if (!wt || isWorktreeRetiredByRemoval(wt)) {
+  if (!wt || !canActivateWorktree(state, wt)) {
     return { refused: { reason: 'workspace-missing', failureNotified: false } }
   }
   const pendingCreationId = findPendingWorktreeCreationId(state.pendingWorktreeCreations, wt.id)

@@ -8,7 +8,7 @@ import {
 } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
-import { captureWorkspaceNavigation } from './deferred-workspace-navigation'
+import { captureWorkspaceNavigation, runWorkspaceFallback } from './deferred-workspace-navigation'
 import { withWorktreeActivation } from './lazy-worktree-activation'
 import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
 import { getSidebarSleepingSweepRetainedIds } from '@/components/sidebar/worktree-list/listing/sleeping-sweep-retained-ids'
@@ -122,11 +122,11 @@ export function leaveActiveWorktreeBeingDeleted(
       getDeleteStateForWorktreeHost(row, current.deleteStateByWorktreeId)?.isDeleting === true
     )
   })
-  if (isCurrent()) {
+  runWorkspaceFallback(isCurrent, () => {
     activateRemovalSuccessor(useAppStore.getState, removed, isCurrent, () => {
       useAppStore.getState().setActiveWorktree(null)
     })
-  }
+  })
 }
 
 function isSelectionEmptyTerminalView(state: AppState): boolean {
@@ -170,15 +170,17 @@ export function installActiveWorktreeRemovalSuccessor(store = useAppStore): () =
         store.getState().setActiveWorktree(null)
       }
     }
-    if (retiring && !removalSuccessor(store.getState(), removed)) {
-      clearSelection()
-      return
-    }
-    // Let removal's synchronous follow-up writes finish before opening the successor.
-    queueMicrotask(() => {
-      if (isCurrent()) {
-        activateRemovalSuccessor(store.getState, removed, isCurrent, clearSelection)
+    runWorkspaceFallback(isCurrent, () => {
+      if (retiring && !removalSuccessor(store.getState(), removed)) {
+        clearSelection()
+        return
       }
+      // Let removal's synchronous follow-up writes finish before opening the successor.
+      queueMicrotask(() => {
+        if (isCurrent()) {
+          activateRemovalSuccessor(store.getState, removed, isCurrent, clearSelection)
+        }
+      })
     })
   }
   const retireAcceptedSelection = (state: AppState): boolean => {

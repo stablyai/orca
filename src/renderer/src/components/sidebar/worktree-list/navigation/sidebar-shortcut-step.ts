@@ -1,3 +1,4 @@
+import { workspaceNavigationTarget } from '@/lib/workspace/activation/workspace-navigation-target'
 import { useAppStore } from '@/store'
 import {
   invalidateWorkspaceNavigation,
@@ -105,7 +106,7 @@ function toTarget(
       reveal,
       activate: () =>
         queueWorkspaceStep(
-          { worktreeId: row.worktree.id, executionHostId },
+          workspaceNavigationTarget(useAppStore.getState, row.worktree.id, executionHostId),
           ({ activateWorktreeFromSidebar }) => {
             void activateWorktreeFromSidebar(row.worktree.id, executionHostId, {
               revealInSidebar: false

@@ -11,7 +11,8 @@ export type {
   WorktreeNavHistoryAutomationsPageEntry
 } from './workspace-navigation-entries'
 import { navigateHistoryStep } from '@/lib/workspace/activation/deferred-workspace-navigation'
-import type { Activation } from '@/lib/workspace/activation/lazy-worktree-activation'
+import { workspaceNavigationTarget } from '@/lib/workspace/activation/workspace-navigation-target'
+import { findKnownWorktreeById } from '../worktrees/listing/detected-worktree-meta'
 import { applyWorktreeNavViewEntry } from '@/lib/workspace/activation/worktree-nav-view-history-replay'
 import { previewWorkspaceHistory } from './app-rail-preview-history'
 import type { StateCreator, StoreApi } from 'zustand'
@@ -157,9 +158,10 @@ export function findLastVisitedLiveWorkspaceId(
 
 export function findPrevLiveWorktreeHistoryIndex(
   state: AppState,
-  snap?: OwnershipSnap
+  snap?: OwnershipSnap,
+  fromIndex = state.worktreeNavHistoryIndex
 ): number | null {
-  for (let i = state.worktreeNavHistoryIndex - 1; i >= 0; i--) {
+  for (let i = fromIndex - 1; i >= 0; i--) {
     if (isLiveEntry(state.worktreeNavHistory[i], state, snap)) {
       return i
     }
@@ -182,9 +184,10 @@ export function findPrevLiveNonTaskStackHistoryIndex(
 
 export function findNextLiveWorktreeHistoryIndex(
   state: AppState,
-  snap?: OwnershipSnap
+  snap?: OwnershipSnap,
+  fromIndex = state.worktreeNavHistoryIndex
 ): number | null {
-  for (let i = state.worktreeNavHistoryIndex + 1; i < state.worktreeNavHistory.length; i++) {
+  for (let i = fromIndex + 1; i < state.worktreeNavHistory.length; i++) {
     if (isLiveEntry(state.worktreeNavHistory[i], state, snap)) {
       return i
     }
@@ -232,45 +235,67 @@ export const createWorktreeNavHistorySlice: StateCreator<
 
   recordWorktreeVisit: (id) => set((s) => appendWorkspaceVisit(s, id) ?? s),
   recordViewVisit: (entry) => set((s) => appendHistoryEntry(s, entry)),
-  goBackWorktree: (signal) =>
-    navigateHistoryStep((activation) => navigateToIndex(get, set, 'back', activation), signal),
-  goForwardWorktree: (signal) =>
-    navigateHistoryStep((activation) => navigateToIndex(get, set, 'forward', activation), signal)
+  goBackWorktree: (signal) => navigateToIndex(get, set, 'back', signal),
+  goForwardWorktree: (signal) => navigateToIndex(get, set, 'forward', signal)
 })
 
 function navigateToIndex(
   get: () => AppState,
   set: StoreApi<AppState>['setState'],
   direction: 'back' | 'forward',
-  activation?: Activation
-): 'needs-activation' | void {
-  const state = get()
-  const targetIndex =
-    direction === 'back'
-      ? findPrevLiveWorktreeHistoryIndex(state)
-      : findNextLiveWorktreeHistoryIndex(state)
-  if (targetIndex === null) {
-    return
-  }
-  const targetEntry = state.worktreeNavHistory[targetIndex]
-
-  if (!isViewEntry(targetEntry) && !activation) {
-    return 'needs-activation'
-  }
-  set({ isNavigatingHistory: true })
-  try {
-    if (isViewEntry(targetEntry)) {
-      applyWorktreeNavViewEntry(targetEntry, get, set)
-      set({ worktreeNavHistoryIndex: targetIndex })
-    } else if (
-      activation &&
-      activation.activateAndRevealWorkspace(targetEntry, { navigationIntent: 'user-open' }) !==
-        false
-    ) {
-      const preview = previewWorkspaceHistory(get(), targetEntry, direction, targetIndex)
-      set({ worktreeNavHistoryIndex: targetIndex, ...preview })
+  signal?: AbortSignal
+): void {
+  // Each press keeps its original catalog, but advances from the last committed index.
+  const scheduled = get()
+  const findIndex =
+    direction === 'back' ? findPrevLiveWorktreeHistoryIndex : findNextLiveWorktreeHistoryIndex
+  const resolve = () => {
+    const index = findIndex(scheduled, undefined, get().worktreeNavHistoryIndex)
+    if (index === null) {
+      return
     }
-  } finally {
-    set({ isNavigatingHistory: state.isNavigatingHistory })
+    const entry = scheduled.worktreeNavHistory[index]
+    if (isViewEntry(entry)) {
+      return { index, view: entry }
+    }
+    const row = findKnownWorktreeById(scheduled, entry)
+    if (!row) {
+      return
+    }
+    const target = workspaceNavigationTarget(get, entry, row.hostId ?? 'local')
+    return target.isLive() ? { index, target } : undefined
   }
+  navigateHistoryStep(
+    (activation): 'needs-activation' | void => {
+      const destination = resolve()
+      if (!destination) {
+        return
+      }
+      const { index, view, target } = destination
+      if (target && !activation) {
+        return 'needs-activation'
+      }
+      const { isNavigatingHistory } = get()
+      set({ isNavigatingHistory: true })
+      try {
+        if (view) {
+          applyWorktreeNavViewEntry(view, get, set)
+          set({ worktreeNavHistoryIndex: index })
+        } else if (
+          activation &&
+          activation.activateAndRevealWorkspace(target.worktreeId, {
+            navigationIntent: 'user-open',
+            executionHostId: target.executionHostId
+          }) !== false
+        ) {
+          const preview = previewWorkspaceHistory(get(), target.worktreeId, direction, index)
+          set({ worktreeNavHistoryIndex: index, ...preview })
+        }
+      } finally {
+        set({ isNavigatingHistory })
+      }
+    },
+    signal,
+    () => !!resolve()
+  )
 }

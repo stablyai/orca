@@ -1,3 +1,4 @@
+import { workspaceNavigationTarget } from '@/lib/workspace/activation/workspace-navigation-target'
 import {
   computeUnmountedSidebarRows,
   getPublishedVisibleWorktreeShortcutTargets,
@@ -86,13 +87,14 @@ function resolveCycledPublishedShortcutTarget(args: {
 export function registerUnmountedWorkspaceCycleShortcutListener(): () => void {
   const controller = new AbortController()
   const open = (id: string, executionHostId?: ExecutionHostId): void => {
+    const target = workspaceNavigationTarget(useAppStore.getState, id, executionHostId)
     queueWorkspaceStep(
-      { worktreeId: id, executionHostId: executionHostId ?? null },
+      target,
       ({ activateAndRevealWorkspace }) => {
         activateAndRevealWorkspace(id, {
           navigationIntent: 'user-open',
           revealInSidebar: false,
-          ...(executionHostId ? { executionHostId } : {})
+          executionHostId: target.executionHostId
         })
       },
       controller.signal

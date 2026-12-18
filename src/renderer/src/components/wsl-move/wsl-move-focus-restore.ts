@@ -11,7 +11,10 @@ import {
   parseWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import type { WslMoveProgressEvent } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import { captureWorkspaceNavigation } from '@/lib/workspace/activation/deferred-workspace-navigation'
+import {
+  captureWorkspaceNavigation,
+  runWorkspaceFallback
+} from '@/lib/workspace/activation/deferred-workspace-navigation'
 import { withWorktreeActivation } from '@/lib/workspace/activation/lazy-worktree-activation'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
@@ -50,15 +53,14 @@ export function restoreWslMoveFocus(progress: WslMoveProgressEvent): (() => void
         : findWorktreeById(state, workspaceId, LOCAL_EXECUTION_HOST_ID)
     )
   })
-  if (!isCurrent()) {
-    return
-  }
-  withWorktreeActivation(({ activateAndRevealWorkspace }) => {
-    activateAndRevealWorkspace(workspaceId, {
-      revealInSidebar: false,
-      executionHostId: LOCAL_EXECUTION_HOST_ID
-    })
-  }, isCurrent)
+  runWorkspaceFallback(isCurrent, () => {
+    withWorktreeActivation(({ activateAndRevealWorkspace }) => {
+      activateAndRevealWorkspace(workspaceId, {
+        revealInSidebar: false,
+        executionHostId: LOCAL_EXECUTION_HOST_ID
+      })
+    }, isCurrent)
+  })
   return () => {
     cancelled = true
   }

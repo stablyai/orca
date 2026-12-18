@@ -20,6 +20,7 @@ import {
 import { gateAndReseedEmptyWorkspace } from './worktree-activation-gated-empty-reseed'
 import { markVisited, readPreviousActive, recordShownTabFocus } from './worktree-activation-visit'
 import { noteUserWorkspaceOpen } from './workspace-switch-user-act'
+import { canActivateWorktree } from './workspace-navigation-target'
 import { signalWorkspaceActivation } from './workspace-activation-signal'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type {
@@ -51,6 +52,9 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   const folderWorkspaceHostId =
     opts?.executionHostId ?? getFolderWorkspaceHostId(folderWorkspace, state.projectGroups)
   const workspaceKey = folderWorkspaceKey(folderWorkspaceId)
+  if (!canActivateWorktree(state, { id: workspaceKey, hostId: folderWorkspaceHostId })) {
+    return { refused: { reason: 'workspace-missing', failureNotified: false } }
+  }
   const runtimeEnvironmentId =
     opts && 'runtimeEnvironmentId' in opts
       ? (opts.runtimeEnvironmentId ?? null)

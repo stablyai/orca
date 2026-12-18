@@ -1,3 +1,4 @@
+import { normalizeTurnCompletedAtField } from '../../../../../shared/agent-status/contracts/agent-status-field-normalization'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { HostSessionMirrorPatchFrame } from '../hydration/mirror-settle'
 import { attentionStamp, ATTENTION_HOLD_MS } from './wake-attention-edge'
@@ -44,7 +45,11 @@ export function observeAttentionHostClock(frame: HostSessionMirrorPatchFrame): v
       row.evidenceObservedAt ?? -Infinity,
       row.turnEndedAt ?? -Infinity
     )
-    clock.latest = Math.max(clock.latest, observed)
+    clock.latest = Math.max(
+      clock.latest,
+      observed,
+      normalizeTurnCompletedAtField(tab.turnCompletedAt, row.state) ?? -Infinity
+    )
     if (attentionStamp(row) === undefined) {
       independent = Math.max(independent, observed)
     }
@@ -54,6 +59,18 @@ export function observeAttentionHostClock(frame: HostSessionMirrorPatchFrame): v
     clock.observedAt = performance.now()
     clock.latest = Math.max(clock.latest, independent)
   }
+}
+
+// A legacy timestamp can veto a completion, but cannot identify an edge for a wake.
+export function isStaleMirrorCompletion(
+  environmentId: string,
+  row: AgentStatusEntry,
+  turnCompletedAt?: number
+): boolean {
+  const at =
+    turnCompletedAt ?? (row.state === 'done' ? (row.turnEndedAt ?? row.stateStartedAt) : undefined)
+  const clock = clocks.get(environmentId)
+  return at !== undefined && !!clock && clock.latest - at >= ATTENTION_HOLD_MS
 }
 
 export function isFreshHostAttention(

@@ -47,8 +47,8 @@ export function createMirrorCompletionNotifications(
       priorRow.connectionId === row.connectionId &&
       !priorRow.restoredUnconfirmed
     const transition = !row.restoredUnconfirmed && isWakeAttentionEdge(priorRow, row)
-    if (frame && transition) {
-      attention.recordTransition(frame, hostRow, knownPane)
+    if (frame && (transition || row.state === 'done' || status.turnCompletedAt !== undefined)) {
+      attention.record(frame, hostRow, knownPane, transition, status.turnCompletedAt)
     }
     statuses.push({ ...status, knownPane, transition })
   }
@@ -73,7 +73,7 @@ export function createMirrorCompletionNotifications(
       const frame = attention.bySource.get(snapshot)
       const match = matches.get(hostRow)
       const backgroundUpdate = mode === 'background-update' && knownPane
-      const wakeEdge = match === 'attested'
+      const wakeEdge = match === 'exact' || match === 'implicit'
       const notifyCompletion =
         match !== 'stale' &&
         ((mode === true && (knownPane || clientOwnedNotification)) ||
@@ -110,7 +110,7 @@ export function createMirrorCompletionNotifications(
         worktreeId,
         ...(!notifyCompletion ? { seedOnly: true } : {}),
         ...(wakeEdge ? { hostAttestedEdge: true } : {}),
-        ...(frame && transition && !wakeEdge && !clientOwnedNotification
+        ...(frame && transition && match !== 'exact' && !clientOwnedNotification
           ? {
               onUnannouncedAttention: () =>
                 rememberSilentAttention(frame, hostRow.paneKey, row, false)
