@@ -59,7 +59,8 @@ function themeMediaErrors(read: PluginArtifactTextReader, themeText: string | nu
       background?.path,
       background?.videoPath,
       composerDecoration?.path,
-      composerDecoration?.spritePath
+      composerDecoration?.spritePath,
+      composerDecoration?.cornerPath
     ].flatMap((path) =>
       path !== undefined && read(path) === null ? [`${path}: file not found`] : []
     )

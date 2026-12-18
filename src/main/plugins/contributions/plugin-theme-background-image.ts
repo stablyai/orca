@@ -17,7 +17,7 @@ import {
 } from '../artifacts/plugin-contained-artifact'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 
-const THEME_MEDIA_SLOT = /^theme-(0|[1-9]\d{0,2})(-video|-composer|-composer-sprite)?$/
+const THEME_MEDIA_SLOT = /^theme-(0|[1-9]\d{0,2})(-video|-composer(?:-sprite|-corner)?)?$/
 type ThemePlugin = Pick<ValidDiscoveredPlugin, 'isDev' | 'pluginKey' | 'rootDir' | 'contentHash'>
 
 function themeAssetUrls(plugin: ThemePlugin, themeIndex: number) {
@@ -44,11 +44,16 @@ export async function resolvePluginComposerDecoration(
   if (!decoration || !url) {
     return undefined
   }
-  const [strip, spriteUrl] = await Promise.all([
-    url('-composer', decoration.path),
-    decoration.spritePath ? url('-composer-sprite', decoration.spritePath) : undefined
+  const [strip, spriteUrl, cornerUrl] = await Promise.all([
+    decoration.path ? url('-composer', decoration.path) : undefined,
+    decoration.spritePath ? url('-composer-sprite', decoration.spritePath) : undefined,
+    decoration.cornerPath ? url('-composer-corner', decoration.cornerPath) : undefined
   ])
-  return { url: strip, ...(spriteUrl ? { spriteUrl } : {}) }
+  return {
+    ...(strip ? { url: strip } : {}),
+    ...(spriteUrl ? { spriteUrl } : {}),
+    ...(cornerUrl ? { cornerUrl } : {})
+  }
 }
 
 /** The renderer-facing image and video. Bytes are checked when served, not here: registering every
@@ -110,6 +115,10 @@ export async function pluginThemeMediaFile(
     PLUGIN_THEME_MAX_BYTES
   )
   const { background, composerDecoration } = parsePluginAppThemeArtifact(text)
+  if (suffix === '-composer-corner') {
+    const path = composerDecoration?.cornerPath
+    return path ? { kind: 'theme-composer', path } : null
+  }
   if (suffix === '-composer' || suffix === '-composer-sprite') {
     const path = suffix === '-composer' ? composerDecoration?.path : composerDecoration?.spritePath
     return path ? { kind: 'theme-composer', path } : null

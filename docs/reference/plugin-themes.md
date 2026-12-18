@@ -161,9 +161,9 @@ An app theme may add one image painted behind the window's translucent surfaces:
 
 ### Native chat composer decoration
 
-An app theme can put a non-interactive image strip along the top edge of the docked message
-box. The strip moves with the composer, independent of the window background and its opacity.
-It uses the `data` profile and has no access to the draft.
+An app theme can decorate the top edge of the docked message box, its four corners, or both.
+The images move with the composer, independent of the window background and its opacity.
+They work with the `data` profile and have no access to the draft.
 
 ```json
 {
@@ -171,18 +171,23 @@ It uses the `data` profile and has no access to the draft.
   "tokens": { "--background": "#1b1430", "--foreground": "#e8e0ff" },
   "composerDecoration": {
     "path": "images/ridge.webp",
-    "spritePath": "images/sleigh.png"
+    "spritePath": "images/sleigh.png",
+    "cornerPath": "images/frost.webp"
   }
 }
 ```
 
-- Both files must be static PNG or WebP images inside the plugin, at most 2048×256 and
+- Use static PNG or WebP images inside the plugin, at most 2048×256 and
   256 KiB each. Transparent pixels let the chat show through.
-- `path` tiles horizontally at 24–40 CSS pixels high. Make its left and right edges meet.
-- `spritePath` is optional. A single image (4:1 recommended) moves across the strip from
-  left to right. Reduced motion keeps it centered. Reduce Visual Effects hides the strip.
-- A joined tray or usage card takes precedence. The strip also stays out of compact panes,
-  launch prompts and queued-message edits. Missing artwork never blocks typing.
+- Supply `cornerPath` on its own for corners with no extra height. Design the top left corner
+  as a transparent square (256×256 recommended). Orca mirrors it into all four corners behind
+  the content. Keep details near the top and left edges, as the artwork fades out within 12 CSS pixels.
+- `path` adds a strip that tiles horizontally at 24–40 CSS pixels high. Make its edges meet.
+  A joined tray, notices or usage card takes precedence. Short panes also hide the strip.
+- `spritePath` requires `path`. A single image (4:1 recommended) moves across the strip
+  from left to right. Reduced motion keeps it centered.
+- Reduce Visual Effects and forced colors hide all composer art. Launch prompts and queued
+  edits stay undecorated. The worker API `appearance.apply` only accepts colors.
 
 ## Terminal themes
 

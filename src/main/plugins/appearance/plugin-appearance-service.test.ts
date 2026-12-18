@@ -29,7 +29,10 @@ it('keeps both runtime palettes intact when a worker submits manifest-only compo
     changed: () => {},
     warn: () => {}
   })
-  const publish = (base: 'dark' | 'light', composerDecoration?: { path: string }) => {
+  const publish = (
+    base: 'dark' | 'light',
+    composerDecoration?: { path: string } | { cornerPath: string }
+  ) => {
     const tokens = { '--background': '#121212', '--foreground': '#eeeeee' }
     const terminal = { background: '#121212', foreground: '#eeeeee', red: '#ff0000' }
     return service.apply(
@@ -47,6 +50,9 @@ it('keeps both runtime palettes intact when a worker submits manifest-only compo
   const file = join(rootDir, pluginKey, 'appearance.json')
   const before = readFileSync(file, 'utf8')
   expect(() => publish('dark', { path: 'ridge.png' })).toThrow(
+    expect.objectContaining({ code: 'invalid_params' })
+  )
+  expect(() => publish('light', { cornerPath: 'corner.png' })).toThrow(
     expect.objectContaining({ code: 'invalid_params' })
   )
   expect(readFileSync(file, 'utf8')).toBe(before)
