@@ -15,22 +15,24 @@ import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { readBots } from '@/lib/bot-catalog'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { assignBotSlot, readBotSlots } from './bot-number-slots'
 
 export function BotNumberMenu({ bot }: { bot: BotRef }): React.JSX.Element | null {
   const t = useTranslate()
-  const slots = readBotSlots()
+  const profileId = useAppStoreKey('activeOrcaProfileId')
+  const slots = profileId ? readBotSlots(profileId) : []
   const selected = slots.indexOf(botRefKey(bot))
   const choices = slots.map((id, index) => ({ id, number: index + 1 }))
   const bots = readBots()
   const workspace = useShortcutKeyDetails('workspace.selectByIndex')
   const tab = useShortcutKeyDetails('tab.selectByIndex')
-  if (!isMainWindow()) {
+  if (!isMainWindow() || !profileId) {
     return null
   }
   const assign = (value: string): void => {
     try {
-      assignBotSlot(bot, value === 'none' ? null : Number(value))
+      assignBotSlot(profileId, bot, value === 'none' ? null : Number(value))
     } catch {
       toast.error(t('bots.row.slotError', 'Could not save the bot shortcut.'))
     }
@@ -69,7 +71,7 @@ export function BotNumberMenu({ bot }: { bot: BotRef }): React.JSX.Element | nul
         <ContextMenuLabel className="max-w-64 whitespace-normal">
           {t(
             'bots.row.slotHint',
-            'In bot chats, assigned workspace numbers switch bots. Tab numbers open Home (1) and saved chats (2–6).'
+            'Assign at least one bot number to enable chat shortcuts in bot chats. Workspace numbers switch assigned bots. Tab 1 opens Home and 2–6 open side chats.'
           )}
           {tab.keys.length ? (
             <ShortcutKeyCombo

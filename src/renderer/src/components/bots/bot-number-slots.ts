@@ -1,7 +1,10 @@
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 
 export const BOT_SLOT_COUNT = 7
-const BOT_SLOTS_KEY = 'orca:bot-number-slots:v1'
+// v1 had no profile owner. Leave it untouched rather than claiming another profile's assignments.
+function botSlotsKey(profileId: string): string {
+  return `orca:bot-number-slots:v2:${profileId}`
+}
 const CHAT_SLOT_COUNT = 5
 
 function readIds(key: string, count?: number): (string | null)[] {
@@ -18,17 +21,17 @@ function readIds(key: string, count?: number): (string | null)[] {
   return Array.from({ length: count ?? 0 }, () => null)
 }
 
-export function readBotSlots(): (string | null)[] {
-  return readIds(BOT_SLOTS_KEY, BOT_SLOT_COUNT)
+export function readBotSlots(profileId: string): (string | null)[] {
+  return readIds(botSlotsKey(profileId), BOT_SLOT_COUNT)
 }
 
-export function assignBotSlot(bot: BotRef, index: number | null): void {
+export function assignBotSlot(profileId: string, bot: BotRef, index: number | null): void {
   const key = botRefKey(bot)
-  const slots = readBotSlots().map((id) => (id === key ? null : id))
+  const slots = readBotSlots(profileId).map((id) => (id === key ? null : id))
   if (index !== null) {
     slots[index] = key
   }
-  localStorage.setItem(BOT_SLOTS_KEY, JSON.stringify(slots))
+  localStorage.setItem(botSlotsKey(profileId), JSON.stringify(slots))
 }
 
 // Keep holes when a tab closes. Only a newly seen chat may take a vacant number.
@@ -56,8 +59,12 @@ export function reconcileChatSlots(
   return [...slots, ...open.filter((id) => !slots.includes(id))]
 }
 
-export function chatSlots(bot: BotRef, open: readonly string[]): (string | null)[] {
-  const key = `orca:bot-chat-slots:v1:${botRefKey(bot)}`
+export function chatSlots(
+  profileId: string,
+  bot: BotRef,
+  open: readonly string[]
+): (string | null)[] {
+  const key = `orca:bot-chat-slots:v2:${JSON.stringify([profileId, botRefKey(bot)])}`
   const previous = readIds(key)
   const next = reconcileChatSlots(previous, open)
   if (next.some((id, i) => id !== previous[i]) || next.length !== previous.length) {
