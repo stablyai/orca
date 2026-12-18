@@ -106,7 +106,7 @@ export async function existingAgentSessionDirectory(
   record: SessionFolder,
   options?: Pick<DirectoryOptions, 'workspaceOptional'>
 ): Promise<string | null> {
-  // At-rest operations share one recovery policy. Provider launch still requires a live lookup.
+  // At-rest operations and existing conversations can revalidate a saved local root.
   return (
     (await existingSessionFolders(deps, record, { ...options, allowSavedRoot: true }))?.cwd ?? null
   )
@@ -129,7 +129,11 @@ export async function resolveAgentSessionLaunchDirectory(
   remember?: (sessionId: string, cwd: string, workspaceRoot: string) => void
 ): Promise<string> {
   const pinned = record.launchDirectory !== undefined
-  const folders = pinned ? await existingSessionFolders(deps, record) : null
+  const folders = pinned
+    ? await existingSessionFolders(deps, record, {
+        allowSavedRoot: record.providerHandleChain.length > 0
+      })
+    : null
   const resolved = pinned ? (folders?.cwd ?? null) : await sessionWorkspaceRoot(deps, record)
   if (resolved === null) {
     throw agentSessionLaunchFolderMissing(record.launchDirectory ?? record.location.workspaceId)

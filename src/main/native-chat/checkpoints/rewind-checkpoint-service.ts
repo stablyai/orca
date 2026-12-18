@@ -102,7 +102,7 @@ export class RewindCheckpointService {
         sessionId,
         cwd,
         wslDistro,
-        checkpointRef,
+        bindDirectory: workspaceRoot !== cwd,
         lockKey,
         now,
         baseRow,

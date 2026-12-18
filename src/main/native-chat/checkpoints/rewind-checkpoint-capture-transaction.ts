@@ -9,6 +9,7 @@ import {
   resolveCheckpointGitCommonDir
 } from './git-checkpoint-repo-probe'
 import { captureGitCheckpoint } from './git-checkpoint-capture'
+import { checkpointDirectorySuffix, verifyCheckpointDirectory } from './git-checkpoint-directory'
 import { copyGitCheckpointRefIfUnchanged } from './git-checkpoint-restore'
 import {
   ADMISSION_CAP_ROWS_PER_SESSION,
@@ -55,7 +56,7 @@ export async function runRewindCheckpointCaptureAttempt(input: {
   sessionId: string
   cwd: string
   wslDistro: string | null
-  checkpointRef: string
+  bindDirectory: boolean
   lockKey: string
   now: number
   baseRow: Omit<RewindCheckpointRow, 'status'>
@@ -72,7 +73,7 @@ export async function runRewindCheckpointCaptureAttempt(input: {
     sessionId,
     cwd,
     wslDistro,
-    checkpointRef,
+    bindDirectory,
     lockKey,
     now,
     baseRow,
@@ -125,7 +126,7 @@ export async function runRewindCheckpointCaptureAttempt(input: {
         sessionId,
         cwd,
         wslDistro,
-        checkpointRef,
+        bindDirectory,
         lockKey,
         baseRow,
         signal
@@ -144,13 +145,12 @@ export async function executeRewindCheckpointCapture(input: {
   sessionId: string
   cwd: string
   wslDistro: string | null
-  checkpointRef: string
+  bindDirectory: boolean
   lockKey: string
   baseRow: Omit<RewindCheckpointRow, 'status'>
   signal: AbortSignal
 }): Promise<void> {
-  const { storage, logger, timeouts, sessionId, cwd, wslDistro, checkpointRef, lockKey, baseRow } =
-    input
+  const { storage, logger, timeouts, sessionId, cwd, wslDistro, lockKey, baseRow } = input
   const saveRow = (row: RewindCheckpointRow, rowSignal?: AbortSignal) =>
     saveRewindCheckpointRow(storage, logger, row, rowSignal)
   if (input.signal.aborted) {
@@ -182,6 +182,12 @@ export async function executeRewindCheckpointCapture(input: {
     await saveRow({ ...baseRow, status: 'missing' }, input.signal)
     return
   }
+  const suffix =
+    input.bindDirectory && !checkpointWslDistro(cwd, wslDistro)
+      ? await checkpointDirectorySuffix(cwd)
+      : ''
+  baseRow.checkpointRef += suffix
+  const { checkpointRef } = baseRow
   baseRow.gitCommonDir = await resolveCheckpointGitCommonDir(target).catch(() => null)
   // Persist capture ownership with gitCommonDir BEFORE publishing any Git ref, separate from deleting debt.
   if (!(await saveRow({ ...baseRow, status: 'capturing' }, input.signal))) {
@@ -190,25 +196,15 @@ export async function executeRewindCheckpointCapture(input: {
   const latest = await storage
     .read({ kind: 'latest-ready', sessionId, cwd, wslDistro }, input.signal)
     .catch(() => null)
-  if (
+  const reuse =
     latest &&
     latest.checkpointRef !== checkpointRef &&
+    latest.checkpointRef.endsWith(suffix) &&
     (await copyGitCheckpointRefIfUnchanged(target, latest.checkpointRef, checkpointRef).catch(
       () => false
     ))
-  ) {
-    timeouts.clear(lockKey)
-    await saveRow(
-      {
-        ...baseRow,
-        gitCommonDir: latest.gitCommonDir ?? baseRow.gitCommonDir,
-        status: 'ready'
-      },
-      input.signal
-    )
-    return
-  }
-  const captured = await captureGitCheckpoint(target, checkpointRef)
+  const captured = reuse ? latest : await captureGitCheckpoint(target, checkpointRef)
+  await verifyCheckpointDirectory(cwd, checkpointRef)
   timeouts.clear(lockKey)
   await saveRow(
     {

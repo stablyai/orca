@@ -113,7 +113,7 @@ describe('workspace-relative chat launches', () => {
     await expect(resume()).rejects.toMatchObject({ reason: 'launchFolderMissing' })
   })
 
-  it('rechecks cold Codex probes against the saved local workspace when a scan fails', async () => {
+  it('rechecks cold probes and resumed chats against the saved local workspace during a scan failure', async () => {
     const { root, api, sibling } = await workspace()
     const folder = storeFolderWorkspace({
       id: 'parent',
@@ -151,13 +151,24 @@ describe('workspace-relative chat launches', () => {
     await expect(probe()).rejects.toThrow('worktree_execution_host_unresolved')
     failure = 'catalog unavailable'
     await expect(probe()).resolves.toEqual({ cwd: api, workspaceCwd: api })
+    const resume = (source = record) =>
+      resolveAgentSessionLaunchDirectory(
+        { resolveWorkspacePath, store: { pinLaunchDirectory: async () => record } },
+        source
+      )
+    await expect(resume()).resolves.toBe(api)
+    await expect(resume({ ...record, providerHandleChain: [] })).rejects.toThrow(
+      'catalog unavailable'
+    )
     failure = 'selector_not_found'
     folder.executionHostId = 'ssh:elsewhere'
     await expect(probe()).rejects.toThrow('selector_not_found')
+    await expect(resume()).rejects.toThrow('selector_not_found')
     folder.executionHostId = 'local'
     await rm(api, { recursive: true })
     await symlink(sibling, api, 'junction')
     await expect(probe()).resolves.toEqual({ cwd: resolveHiddenProbeCwd(), workspaceCwd: null })
+    await expect(resume()).rejects.toMatchObject({ reason: 'launchFolderMissing' })
   })
 
   it('requires Git ownership to recover a pinned fork without worktree metadata', async () => {

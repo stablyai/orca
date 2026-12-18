@@ -6,6 +6,7 @@ import {
   readdir,
   readFile,
   realpath,
+  rename,
   rm,
   stat,
   symlink,
@@ -130,6 +131,33 @@ async function fileExists(target: string): Promise<boolean> {
 }
 
 describe('RewindCheckpointService', () => {
+  it('refuses a saved checkpoint after the chat folder redirects within the same checkout', async () => {
+    const repo = await realpath(await createRepo())
+    const cwd = path.join(repo, 'api')
+    const sibling = path.join(repo, 'web')
+    await mkdir(cwd)
+    await mkdir(sibling)
+    await writeFile(path.join(cwd, 'file'), 'api')
+    const file = path.join(sibling, 'file')
+    await writeFile(file, 'web')
+    await git(repo, ['add', '.'])
+    await git(repo, ['commit', '-m', 'add both folders'])
+    const { storage } = createSqliteStorage()
+    const input = { sessionId: 'chat', itemId: 'turn', isWorkspaceBusy: notBusy }
+    const service = new RewindCheckpointService(storage, silentLogger)
+    await service.captureTurnBaseline({ ...input, cwd, workspaceRoot: repo, wslDistro: null })
+    expect(await service.preflightRestoreForRewind(input)).toBeNull()
+
+    await rename(cwd, path.join(repo, 'moved'))
+    await symlink(sibling, cwd, 'junction')
+    await writeFile(file, 'unsaved web edits')
+    const restarted = new RewindCheckpointService(storage, silentLogger)
+    const result = await restarted.restoreForRewind({ ...input, operationId: 'attempt' })
+    expect(await readFile(file, 'utf8')).toBe('unsaved web edits')
+    expect(result).toEqual({ ok: false, reason: 'checkpoint-unavailable' })
+    expect(await restarted.preflightRestoreForRewind(input)).toBe('checkpoint-unavailable')
+  })
+
   it('keeps a pinned writer visible to rewind during a cold workspace scan', async () => {
     const workspace = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-multi-')))
     onTestFinished(() => rm(workspace, { recursive: true, force: true }))

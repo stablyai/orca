@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { orchestrationMailNotice } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionRecordFixture } from '../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { dispatchRejectedByTransientStartFailure } from '../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import {
   toSshExecutionHostId,
@@ -43,11 +44,12 @@ const store = (
   }) as never
 
 it('a removed workspace fails its chat start finally; an unreachable one fails as itself', async () => {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the launch reads only location and launchDirectory.
+  const fixture = agentSessionRecordFixture()
   const record = {
+    ...fixture,
     sessionId: SESSION,
-    location: { workspaceId: WORKTREE, workspaceKind: 'git-worktree', executionHostId: 'local' }
-  } as unknown as AgentSessionRecord
+    location: { ...fixture.location, workspaceId: WORKTREE }
+  }
   const launch = (
     error: Error,
     catalog: ReturnType<typeof store>,
