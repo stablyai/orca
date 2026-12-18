@@ -10,6 +10,11 @@ import {
   MobileAgentMessageContext
 } from './mobile-agent-message-context'
 
+vi.mock('../messages/MobileNativeChatEventSheet', () => ({
+  // Like the drawer, its content draws only while it shows.
+  MobileNativeChatEventSheet: ({ visible, children }: { visible: boolean; children: unknown }) =>
+    visible ? children : null
+}))
 vi.mock('react-native', () => vi.importActual('react-native-web'))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null }
