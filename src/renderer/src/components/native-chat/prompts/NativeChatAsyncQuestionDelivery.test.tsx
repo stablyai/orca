@@ -151,6 +151,14 @@ function chat(
 
 const card = (): HTMLElement | null =>
   document.querySelector<HTMLElement>('[data-native-chat-question-card]')
+const dockContents = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>('[data-native-chat-dock-contents]')
+const promptStrip = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>('[data-native-chat-prompt-strip="true"]')
+const collapseButton = (): HTMLButtonElement | null =>
+  card()?.querySelector<HTMLButtonElement>('button[aria-label="Collapse"]') ?? null
+const expandButton = (): HTMLButtonElement | null =>
+  promptStrip()?.querySelector<HTMLButtonElement>('button[aria-label="Expand"]') ?? null
 const confirmButton = (): HTMLButtonElement => {
   const buttons = card()!.querySelectorAll<HTMLButtonElement>(
     '.native-chat-question-card-footer button'
@@ -380,4 +388,123 @@ it('keeps a steer refused at handoff closed while its returned card holds it, th
   view.rerender(chat(transcript([ask], [], refused), send, { submissions: refused }))
   expect(card()!.textContent).toContain(PAUSE)
   expect(sending()).toBe(false)
+})
+
+it('folds a multi-question async card into a prompt strip without sending or dismissing', () => {
+  const ask = askRow([
+    { title: PAUSE, options: ['Yes', 'No'] },
+    { title: SCOPE, options: ['src/main', 'src/renderer'] }
+  ])
+  const { send } = sender()
+  render(chat(transcript([ask]), send))
+
+  const collapse = collapseButton()
+  expect(collapse).not.toBeNull()
+  expect(collapse!.getAttribute('aria-expanded')).toBe('true')
+  expect(promptStrip()).toBeNull()
+  expect(dockContents()!.hidden).toBe(false)
+  expect(dockContents()!.hasAttribute('inert')).toBe(false)
+
+  act(() => collapse!.click())
+
+  expect(dockContents()!.hidden).toBe(true)
+  expect(dockContents()!.hasAttribute('inert')).toBe(true)
+  expect(promptStrip()).not.toBeNull()
+  expect(promptStrip()!.textContent).toContain(PAUSE)
+  expect(expandButton()).not.toBeNull()
+  expect(expandButton()!.getAttribute('aria-expanded')).toBe('false')
+  expect(card()).not.toBeNull()
+  expect(send).not.toHaveBeenCalled()
+})
+
+it('preserves step, selections, and draft across collapse, unmount/remount, and expand', () => {
+  const ask = askRow([{ title: PAUSE, options: ['Yes', 'No'] }, { title: SCOPE }])
+  const messages = transcript([ask])
+  const { send, sentText } = sender()
+  const view = render(chat(messages, send))
+
+  pickFirstOption()
+  expect(card()!.textContent).toContain(SCOPE)
+  typeAnswer('src/main')
+
+  act(() => collapseButton()!.click())
+  expect(dockContents()!.hidden).toBe(true)
+  expect(promptStrip()).not.toBeNull()
+
+  view.unmount()
+  render(chat(messages, send))
+
+  expect(dockContents()!.hidden).toBe(true)
+  expect(dockContents()!.hasAttribute('inert')).toBe(true)
+  expect(promptStrip()).not.toBeNull()
+
+  act(() => expandButton()!.click())
+
+  expect(dockContents()!.hidden).toBe(false)
+  expect(dockContents()!.hasAttribute('inert')).toBe(false)
+  expect(promptStrip()).toBeNull()
+  expect(card()!.textContent).toContain(SCOPE)
+  const field = card()!.querySelector<HTMLTextAreaElement | HTMLInputElement>('textarea, input')!
+  expect(field.value).toBe('src/main')
+
+  submit()
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(sentText()).toBe(`> ${PAUSE}\n\nYes\n\n> ${SCOPE}\n\nsrc/main`)
+})
+
+it('folds on Escape when idle, and blocks collapse and Escape while submitting', () => {
+  const ask = askRow([{ title: PAUSE, options: ['Yes', 'No'] }, { title: SCOPE }])
+  const { send } = sender()
+  render(chat(transcript([ask]), send))
+
+  act(() => {
+    card()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  })
+  expect(dockContents()!.hidden).toBe(true)
+  expect(promptStrip()).not.toBeNull()
+  expect(send).not.toHaveBeenCalled()
+
+  act(() => expandButton()!.click())
+  expect(promptStrip()).toBeNull()
+
+  pickFirstOption()
+  typeAnswer('src/main')
+  submit()
+  expect(sending()).toBe(true)
+  expect(collapseButton()!.disabled).toBe(true)
+
+  act(() => {
+    collapseButton()!.click()
+    card()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  })
+  expect(dockContents()!.hidden).toBe(false)
+  expect(promptStrip()).toBeNull()
+})
+
+it('clears the collapsed strip when answered via composer and expands a newer question', () => {
+  const first = askRow([{ title: PAUSE }, { title: SCOPE }])
+  const { send } = sender()
+  const view = render(chat(transcript([first]), send, true))
+
+  act(() => collapseButton()!.click())
+  expect(promptStrip()).not.toBeNull()
+
+  const answerText = `> ${PAUSE}\n\nyes\n\n> ${SCOPE}\n\nsrc/main`
+  view.rerender(chat(transcript([first], steering('composer-1', answerText)), send, true))
+  expect(card()).toBeNull()
+  expect(promptStrip()).toBeNull()
+  expect(dockContents()).toBeNull()
+
+  const delivered = deliveredRow('composer-1', answerText)
+  view.rerender(chat(transcript([first, delivered]), send))
+  expect(card()).toBeNull()
+  expect(promptStrip()).toBeNull()
+
+  const second = askRow([{ title: 'Run tests after applying?' }])
+  view.rerender(chat(transcript([first, delivered, second]), send))
+  expect(card()).not.toBeNull()
+  expect(card()!.textContent).toContain('Run tests after applying?')
+  expect(dockContents()!.hidden).toBe(false)
+  expect(dockContents()!.hasAttribute('inert')).toBe(false)
+  expect(promptStrip()).toBeNull()
 })

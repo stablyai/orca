@@ -18,6 +18,7 @@ import { createNativeChatAnswerGivenBackHook } from '../../../../../shared/nativ
 import { nativeChatAnswerSendIntent } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
 import { NativeChatQuestionCard } from './NativeChatQuestionCard'
+import { NativeChatPromptStrip } from './NativeChatPromptCollapse'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
 import { useNativeChatAsyncQuestions } from './use-native-chat-async-questions'
 import {
@@ -89,47 +90,64 @@ export function NativeChatStructuredAsyncQuestion({
     queuedCards: answerCards,
     working
   })
-  if (!prompt) {
+  const promptKey = prompt ? JSON.stringify([ownerKey, nativeChatAskDismissKey(prompt)]) : undefined
+  // Kept with the chat tab: a released chat returns with the question folded if the reader folded it.
+  const [collapsed, setCollapsed] = useNativeChatViewState(
+    promptKey === undefined ? undefined : `async-question-collapsed:${promptKey}`,
+    false,
+    KEPT_PROMPT_VIEWS
+  )
+  if (!prompt || promptKey === undefined) {
     return null
   }
-  const promptKey = JSON.stringify([ownerKey, nativeChatAskDismissKey(prompt)])
   return (
-    <NativeChatQuestionCard
-      key={promptKey}
-      prompt={prompt}
-      memoryKey={`async-question:${promptKey}`}
-      isSubmitting={answerPending || (operation?.promptKey === promptKey && !givenBack)}
-      onAnswer={(selections) => {
-        const current: PromptAnswerOperation = { promptKey, inFlight: true }
-        const sent = send(formatAskAnswer(prompt, selections), [], {
-          ...nativeChatAnswerSendIntent(sendFollowUp),
-          callerKeepsText: true,
-          onCreated: (id) => {
-            current.clientMessageId = id
-          },
-          onSettled: (outcome) =>
-            setOperation((active) => {
-              // By its message: a queued card's sighting replaces the kept object.
-              if (active === null || active.clientMessageId !== current.clientMessageId) {
-                return active
-              }
-              // With no message to wait on, its question comes back.
-              if (active.clientMessageId === undefined) {
-                return null
-              }
-              if (outcome === 'unconfirmed') {
-                return { ...active, inFlight: false, unconfirmed: true }
-              }
-              // A returned or dropped answer never reached the host, so its question comes back.
-              return outcome === 'recorded' ? { ...active, inFlight: false } : null
+    <>
+      <div data-native-chat-dock-contents hidden={collapsed} inert={collapsed} className="contents">
+        <NativeChatQuestionCard
+          key={promptKey}
+          prompt={prompt}
+          memoryKey={`async-question:${promptKey}`}
+          isSubmitting={answerPending || (operation?.promptKey === promptKey && !givenBack)}
+          onAnswer={(selections) => {
+            const current: PromptAnswerOperation = { promptKey, inFlight: true }
+            const sent = send(formatAskAnswer(prompt, selections), [], {
+              ...nativeChatAnswerSendIntent(sendFollowUp),
+              callerKeepsText: true,
+              onCreated: (id) => {
+                current.clientMessageId = id
+              },
+              onSettled: (outcome) =>
+                setOperation((active) => {
+                  // By its message: a queued card's sighting replaces the kept object.
+                  if (active === null || active.clientMessageId !== current.clientMessageId) {
+                    return active
+                  }
+                  // With no message to wait on, its question comes back.
+                  if (active.clientMessageId === undefined) {
+                    return null
+                  }
+                  if (outcome === 'unconfirmed') {
+                    return { ...active, inFlight: false, unconfirmed: true }
+                  }
+                  // A returned or dropped answer never reached the host, so its question comes back.
+                  return outcome === 'recorded' ? { ...active, inFlight: false } : null
+                })
             })
-        })
-        if (sent) {
-          setOperation(current)
-        }
-      }}
-      onCancel={dismiss}
-    />
+            if (sent) {
+              setOperation(current)
+            }
+          }}
+          onCancel={dismiss}
+          onCollapse={() => setCollapsed(true)}
+        />
+      </div>
+      {collapsed ? (
+        <NativeChatPromptStrip
+          card={{ kind: 'question', prompt }}
+          onExpand={() => setCollapsed(false)}
+        />
+      ) : null}
+    </>
   )
 }
 
