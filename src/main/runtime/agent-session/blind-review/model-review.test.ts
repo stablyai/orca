@@ -143,13 +143,15 @@ test('one final text report crosses each provider boundary, with no reasoning or
       ]
     },
     messages: {
+      model,
       type: 'message',
       role: 'assistant',
       stop_reason: 'end_turn',
       content: [{ type: 'text', text: 'verdict-marker' }]
     },
-    responses: { status: 'completed', output: [reasoning, message] },
+    responses: { model, status: 'completed', output: [reasoning, message] },
     gemini: {
+      modelVersion: model,
       candidates: [
         { finishReason: 'STOP', content: { role: 'model', parts: [{ text: 'verdict-marker' }] } }
       ]
@@ -158,8 +160,9 @@ test('one final text report crosses each provider boundary, with no reasoning or
   const invalid = {
     chat: { ...valid.chat, model: 'other' },
     messages: { ...valid.messages, content: [...valid.messages.content, { type: 'tool_use' }] },
-    responses: { status: 'completed', output: [{ type: 'function_call' }, message] },
+    responses: { model, status: 'completed', output: [{ type: 'function_call' }, message] },
     gemini: {
+      modelVersion: model,
       candidates: [
         {
           finishReason: 'STOP',
@@ -176,12 +179,24 @@ test('one final text report crosses each provider boundary, with no reasoning or
         undefined,
         new AbortController().signal
       )
-    replies.push(valid[protocol], invalid[protocol])
-    expect(await run()).toBe('verdict-marker')
-    await expect(run()).rejects.toThrow()
-    expect(seen).toHaveLength(2)
+    const field = protocol === 'gemini' ? 'modelVersion' : 'model'
+    replies.push(
+      valid[protocol],
+      invalid[protocol],
+      { ...valid[protocol], model, [field]: undefined },
+      { ...valid[protocol], [field]: 'other' }
+    )
+    expect(await run()).toEqual({ model, report: 'verdict-marker' })
+    for (let i = 0; i < 3; i++) {
+      await expect(run()).rejects.toThrow()
+    }
+    expect(seen).toHaveLength(4)
     expect(seen[0]).toEqual(seen[1])
     expect(JSON.stringify(seen)).not.toMatch(/private|fixture-key|verdict-marker/)
     seen.length = 0
+    if (protocol === 'gemini') {
+      replies.push({ ...valid.gemini, model: 'other' })
+      await expect(run()).rejects.toThrow('Unconfirmed review model.')
+    }
   }
 })

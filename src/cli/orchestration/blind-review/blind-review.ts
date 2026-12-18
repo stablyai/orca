@@ -1,5 +1,6 @@
 import {
   completionSchema,
+  confirmedReviewModel,
   reviewCompletionBody,
   reviewServiceUrl
 } from '../../../shared/agent-conversations/blind-review-completion'
@@ -77,13 +78,18 @@ export async function runBlindReview(options: {
   try {
     const result = await readFetchResponseJsonWithinLimit<unknown>(response, BLIND_REVIEW_BYTES)
     const [choice] = completionSchema.parse(result).choices
-    return { model, inputSha256, report: choice.message.content }
+    return {
+      requestedModel: model,
+      model: confirmedReviewModel(result, model, 'chat'),
+      inputSha256,
+      report: choice.message.content
+    }
   } catch {
     throw new RuntimeClientError(
       'blind_review_failed',
       signal.aborted
         ? 'Blind review timed out.'
-        : 'Expected one complete text report without tool calls.'
+        : 'Expected the requested model ID and one complete text report without tool calls.'
     )
   }
 }

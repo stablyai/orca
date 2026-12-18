@@ -1,19 +1,22 @@
 import { z } from 'zod'
 import {
   completionSchema,
+  confirmedReviewModel,
   reviewCompletionBody,
+  type ReviewProtocol,
   reviewServiceUrl
 } from '../../../../shared/agent-conversations/blind-review-completion'
 import { readFetchResponseJsonWithinLimit } from '../../../../shared/network/fetch-response-body'
 import {
   BLIND_REVIEW_BYTES,
   BLIND_REVIEW_INSTRUCTIONS,
-  type NativeReview
+  type NativeReview,
+  type ReviewAnswer
 } from '../../../../shared/rpc-contract/agent-blind-review-params'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 
 export type ReviewConnection = {
-  protocol: 'chat' | 'messages' | 'gemini' | 'responses'
+  protocol: ReviewProtocol
   base: string
   key: string
   model: string
@@ -141,7 +144,7 @@ export async function reviewWithModel(
   content: string,
   effort: NativeReview['effort'],
   signal: AbortSignal
-): Promise<string> {
+): Promise<ReviewAnswer> {
   const base = reviewServiceUrl(connection.base)
   if (
     !base ||
@@ -168,13 +171,8 @@ export async function reviewWithModel(
     throw new Error('Model request failed.')
   }
   const result = await readFetchResponseJsonWithinLimit<unknown>(response, BLIND_REVIEW_BYTES)
-  if (
-    result &&
-    typeof result === 'object' &&
-    'model' in result &&
-    result.model !== connection.model
-  ) {
-    throw new Error('Provider changed the requested model.')
+  return {
+    model: confirmedReviewModel(result, connection.model, connection.protocol),
+    report: readReport(connection.protocol, result)
   }
-  return readReport(connection.protocol, result)
 }

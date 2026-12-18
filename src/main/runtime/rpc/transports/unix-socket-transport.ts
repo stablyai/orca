@@ -10,10 +10,15 @@ import { MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES } from '../../../../shared/remote-r
 const RUNTIME_RPC_SOCKET_IDLE_TIMEOUT_MS = 30_000
 // Drop non-critical streaming binary frames when the local socket buffer backs up.
 const UNIX_STREAM_BINARY_HIGH_WATER_BYTES = 512 * 1024
-import { AGENT_WAIT_LONG_POLL_CAP } from '../server/runtime-rpc-long-poll'
+import {
+  AGENT_WAIT_LONG_POLL_CAP,
+  BLIND_REVIEW_LONG_POLL_CAP,
+  LONG_POLL_CAP
+} from '../server/runtime-rpc-long-poll'
 
-// 32 baseline connections (16 shared long polls + 16 short RPCs) plus the separate agent-wait pool.
-export const MAX_RUNTIME_RPC_CONNECTIONS = 32 + AGENT_WAIT_LONG_POLL_CAP
+// Preserve 16 short requests even when every long-poll pool is full.
+export const MAX_RUNTIME_RPC_CONNECTIONS =
+  16 + LONG_POLL_CAP + AGENT_WAIT_LONG_POLL_CAP + BLIND_REVIEW_LONG_POLL_CAP
 const DEFAULT_KEEPALIVE_INTERVAL_MS = 10_000
 
 export type UnixSocketTransportOptions = {

@@ -132,7 +132,8 @@ export async function openCodeConnection(
   }
   const dataHome =
     env.XDG_DATA_HOME || join(env.HOME || env.USERPROFILE || homedir(), '.local', 'share')
-  const inline = env[`${app.toUpperCase()}_AUTH_CONTENT`]
+  // Kilo and MiMo always have a pinned data home. A shell login cannot override it.
+  const inline = agent === 'opencode' ? env.OPENCODE_AUTH_CONTENT : undefined
   const auth = inline || (await readAccountFile(join(dataHome, app, 'auth.json')))
   const { key } = z
     .object({ type: z.literal('api'), key: z.string() })

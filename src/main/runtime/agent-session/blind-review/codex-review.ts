@@ -41,7 +41,7 @@ export async function reviewWithCodex(launch: ReviewLaunch): Promise<string> {
   )
 }
 
-type ReviewServer = Pick<CodexAppServerConnection, 'request' | 'close' | 'processTreeUnproven'>
+type ReviewServer = Pick<CodexAppServerConnection, 'request' | 'close' | 'closeResult'>
 
 // One dedicated child, one new ephemeral thread and exactly one turn. Only the
 // turn is allowed to carry the handoff, after the server has proved isolation.
@@ -121,7 +121,6 @@ export async function runIsolatedTurn(
     }
   })
   let text: string
-  let closed: boolean
   try {
     active.throwIfAborted()
     const start = await waitForPromiseWithSignal(
@@ -176,9 +175,10 @@ export async function runIsolatedTurn(
     text = await waitForPromiseWithSignal(completed.promise, active)
     active.throwIfAborted()
   } finally {
-    closed = await server.close()
+    await server.close()
   }
-  if (!closed || server.processTreeUnproven) {
+  const closed = server.closeResult
+  if (closed?.root !== 'exited' || closed.tree !== 'exited') {
     throw new Error('Could not confirm Codex shutdown.')
   }
   return text

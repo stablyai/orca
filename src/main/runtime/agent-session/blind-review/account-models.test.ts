@@ -128,6 +128,28 @@ test('OpenCode cannot apply account credentials to a config URL or reuse a stale
   })
 })
 
+test('pinned Kilo and MiMo accounts ignore inline logins even when their saved key is absent', async () => {
+  const home = await account()
+  const login = (key: string) => JSON.stringify({ openai: { type: 'api', key } })
+  for (const [agent, dir] of [
+    ['kilo', 'kilo'],
+    ['mimo-code', 'mimocode']
+  ] as const) {
+    const env = {
+      HOME: home,
+      XDG_DATA_HOME: home,
+      XDG_CONFIG_HOME: home,
+      KILO_AUTH_CONTENT: login('other'),
+      MIMOCODE_AUTH_CONTENT: login('other')
+    }
+    await mkdir(join(home, dir))
+    const read = () => openCodeConnection(agent, env, 'openai/model')
+    await expect(read()).rejects.toThrow()
+    await writeFile(join(home, dir, 'auth.json'), login('pinned'))
+    await expect(read()).resolves.toMatchObject({ key: 'pinned' })
+  }
+})
+
 test('Kimi selects the configured alias and never redirects a managed token or copies refresh state', async () => {
   const nowSeconds = 1_800_000_000
   vi.useFakeTimers({ toFake: ['Date'], now: nowSeconds * 1000 })

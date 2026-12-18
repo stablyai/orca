@@ -1,22 +1,16 @@
 import { writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
-import {
-  BLIND_REVIEW_INSTRUCTIONS,
-  BLIND_REVIEW_TIMEOUT_MS
-} from '../../../../shared/rpc-contract/agent-blind-review-params'
+import { BLIND_REVIEW_INSTRUCTIONS } from '../../../../shared/rpc-contract/agent-blind-review-params'
 import { resolveAcpLaunchCommandAsync } from '../../../acp/launch/acp-launch-command'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/antigravity-acp-launch-spec'
 import { assertHostCredentialAuthority } from '../../../antigravity/agy-launch-credential-authority'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
-import { prepareAntigravityAccountForLaunch } from '../../../antigravity/native-account-launch'
 import {
   agyHomeCanAuthWithoutGoogleLogin,
   agyHomeMayUseFileGateway
 } from '../../../antigravity/agy-non-google-auth'
 import { agySignsInWithPersonalGoogle } from '../../../antigravity/antigravity-host-acp'
 import { savedChatAuthIsPersonal } from '../../../antigravity/antigravity-chat-auth-method'
-import { readAntigravityPosixCredential } from '../../../antigravity/native-credential-backend'
-import type { AntigravityNativeCredential } from '../../../antigravity/native-credential-codec'
+import { captureHostReviewGrant } from './antigravity-review-grant'
 import type { ReviewLaunch } from './run-native-review'
 
 export const REVIEW_AGENT = 'orca-review'
@@ -46,26 +40,6 @@ IFS= read -r login
 printf '%s' "$login" > "$HOME/.gemini/antigravity-cli/antigravity-oauth-token"
 unset login
 exec /agy "$@"`
-
-export function reviewAccessGrant(credential: AntigravityNativeCredential | null): string {
-  if (
-    !credential?.accessToken ||
-    credential.authMethod !== 'consumer' ||
-    credential.unified ||
-    !credential.accessTokenExpiresAt ||
-    credential.accessTokenExpiresAt <= Date.now() + BLIND_REVIEW_TIMEOUT_MS
-  ) {
-    throw new Error('A current personal Google login is required.')
-  }
-  return JSON.stringify({
-    auth_method: 'consumer',
-    token: {
-      access_token: credential.accessToken,
-      token_type: 'Bearer',
-      expiry: new Date(credential.accessTokenExpiresAt).toISOString()
-    }
-  })
-}
 
 // Bind individual glibc files. Mounting /usr or even /lib would also expose unrelated
 // host programs and data. An unsupported loader layout fails before the handshake.
@@ -206,27 +180,10 @@ export async function prepareAntigravityReview(launch: ReviewLaunch) {
   }
   await assertHostCredentialAuthority(env, { command, prefixArgs, explicitCommand: true })
   signal.throwIfAborted()
-  const selected = await prepareAntigravityAccountForLaunch({
-    launchAgent: 'antigravity',
-    env,
-    envIsComplete: true,
-    mayPrompt: false,
-    skipNotePane: true,
-    authorityVerified: true
-  })
-  const revision = AGY_HOST_SELECTION.choiceRevision
-  signal.throwIfAborted()
   const definition = join(cwd, 'review.md')
   await writeFile(definition, agent, { flag: 'wx', mode: 0o600 })
   signal.throwIfAborted()
-  const login = reviewAccessGrant(await readAntigravityPosixCredential(userHome))
-  const sameAccount = () =>
-    selected != null &&
-    (AGY_HOST_SELECTION.current() ?? '') === selected &&
-    AGY_HOST_SELECTION.choiceRevision === revision
-  if (!sameAccount()) {
-    throw new Error('Antigravity account changed.')
-  }
+  const { login, checkAccount } = await captureHostReviewGrant(userHome, signal)
   const args = antigravitySandboxArgs(command, definition, model, effort)
-  return { login, sameAccount, program: { command: '/usr/bin/bwrap', args, cwd } }
+  return { login, checkAccount, program: { command: '/usr/bin/bwrap', args, cwd } }
 }

@@ -100,9 +100,34 @@ export class AntigravityReviewStream {
   }
 }
 
+export async function* antigravityFrames(output: AsyncIterable<unknown>): AsyncGenerator<unknown> {
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  let bytes = 0
+  const fragments: string[] = []
+  for await (const chunk of output) {
+    requireFrame(chunk instanceof Uint8Array)
+    bytes += chunk.byteLength
+    requireFrame(bytes <= 4 * BLIND_REVIEW_BYTES)
+    const text = decoder.decode(chunk, { stream: true })
+    let start = 0
+    for (let end = text.indexOf('\n'); end !== -1; end = text.indexOf('\n', start)) {
+      fragments.push(text.slice(start, end))
+      const line = fragments.join('')
+      fragments.length = 0
+      start = end + 1
+      const frame: unknown = JSON.parse(line)
+      yield frame
+    }
+    if (start < text.length) {
+      fragments.push(text.slice(start))
+    }
+  }
+  requireFrame(!decoder.decode() && fragments.length === 0)
+}
+
 export async function reviewWithAntigravity(launch: ReviewLaunch): Promise<string> {
   const { signal, model, content } = launch
-  const { program, login, sameAccount } = await waitForPromiseWithSignal(
+  const { program, login, checkAccount } = await waitForPromiseWithSignal(
     prepareAntigravityReview(launch),
     signal
   )
@@ -116,44 +141,35 @@ export async function reviewWithAntigravity(launch: ReviewLaunch): Promise<strin
   })
   const { child } = managed
   const stream = new AntigravityReviewStream(model)
-  let pending = ''
-  let bytes = 0
+  const stopped = new AbortController()
+  const active = AbortSignal.any([signal, stopped.signal])
   try {
-    const completed = new Promise<void>((resolve, reject) => {
+    const closed = new Promise<void>((resolve, reject) => {
       child.on('error', reject)
       child.stdin.on('error', reject)
-      child.stdout.on('error', reject)
       child.once('close', (code) => {
-        if (code === 0 && !child.outcomeLost && !pending) {
+        if (code === 0 && !child.outcomeLost) {
           resolve()
         } else {
           reject(new Error('Antigravity review failed.'))
         }
       })
-      function consume(chunk: string): void {
-        try {
-          bytes += Buffer.byteLength(chunk)
-          requireFrame(bytes <= 4 * BLIND_REVIEW_BYTES)
-          const lines = (pending + chunk).split('\n')
-          pending = lines.pop() ?? ''
-          for (const line of lines) {
-            signal.throwIfAborted()
-            if (stream.accept(JSON.parse(line))) {
-              requireFrame(sameAccount())
-              child.stdin.end(`${JSON.stringify({ event: 'user', message: { content } })}\n`)
-            }
-          }
-        } catch (error) {
-          child.stdout.off('data', consume)
-          reject(error)
+    })
+    const consume = async () => {
+      child.stdin.write(`${login}\n`)
+      for await (const frame of antigravityFrames(child.stdout)) {
+        active.throwIfAborted()
+        if (stream.accept(frame)) {
+          await checkAccount()
+          active.throwIfAborted()
+          child.stdin.end(`${JSON.stringify({ event: 'user', message: { content } })}\n`)
         }
       }
-      child.stdout.setEncoding('utf8').on('data', consume)
-      child.stdin.write(`${login}\n`)
-    })
-    await waitForPromiseWithSignal(completed, signal)
+    }
+    await waitForPromiseWithSignal(Promise.all([closed, consume()]), signal)
     return stream.finish()
   } finally {
+    stopped.abort()
     await managed.close()
   }
 }

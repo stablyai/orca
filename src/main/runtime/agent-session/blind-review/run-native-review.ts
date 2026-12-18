@@ -8,6 +8,7 @@ import {
   BLIND_REVIEW_BYTES,
   BLIND_REVIEW_TIMEOUT_MS,
   type NativeReview,
+  type ReviewAnswer,
   type ReviewReceipt
 } from '../../../../shared/rpc-contract/agent-blind-review-params'
 import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
@@ -35,7 +36,7 @@ async function review(
   deps: StructuredAgentModelCatalogDeps,
   signal: AbortSignal,
   content: string
-): Promise<string> {
+): Promise<ReviewAnswer> {
   // Teams is a launcher for the Claude login. Never start the team wrapper
   // or give the reviewer a task directory or mailbox.
   const cli = agent === 'claude-agent-teams' ? 'claude' : agent
@@ -54,12 +55,12 @@ async function review(
   const environment = createStructuredAgentEnvironmentResolvers({ ...deps, prewarm: false })
   const cwd = await mkdtemp(join(tmpdir(), 'orca-review-'))
   try {
-    const run = {
-      codex: reviewWithCodex,
-      claude: reviewWithClaude,
-      antigravity: reviewWithAntigravity
-    }[cli]
-    return await run({ deps, environment, home, cwd, signal, content, model, effort })
+    const launch = { deps, environment, home, cwd, signal, content, model, effort }
+    if (cli === 'claude') {
+      return await reviewWithClaude(launch)
+    }
+    const run = cli === 'codex' ? reviewWithCodex : reviewWithAntigravity
+    return { model, report: await run(launch) }
   } finally {
     await rm(cwd, { recursive: true, force: true })
   }
@@ -75,12 +76,12 @@ export async function runNativeReview(
   try {
     signal.throwIfAborted()
     const { inputSha256, content } = serializeReview(params.packet)
-    const report = await review(params, deps, signal, content)
+    const { model, report } = await review(params, deps, signal, content)
     signal.throwIfAborted()
     if (!report.trim() || Buffer.byteLength(report) > BLIND_REVIEW_BYTES) {
       throw new Error('Invalid review report.')
     }
-    return { model: params.model, inputSha256, report }
+    return { requestedModel: params.model, model, inputSha256, report }
   } catch {
     // Neither a provider error nor a validation excerpt can cross the RPC boundary.
     throw new Error('Native review did not produce an isolated report.')

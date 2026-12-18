@@ -2,7 +2,8 @@ import { z } from 'zod'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import {
   BLIND_REVIEW_INSTRUCTIONS,
-  BLIND_REVIEW_BYTES
+  BLIND_REVIEW_BYTES,
+  type ReviewAnswer
 } from '../../../../shared/rpc-contract/agent-blind-review-params'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { claudeConfigDirEnvPatch } from '../../../claude/structured/launch/claude-config-dir-pin'
@@ -25,7 +26,7 @@ const isolationArgs = [
   ''
 ]
 
-export async function reviewWithClaude(launch: ReviewLaunch): Promise<string> {
+export async function reviewWithClaude(launch: ReviewLaunch): Promise<ReviewAnswer> {
   const { cwd, home, model, effort, signal, content } = launch
   const program = await waitForPromiseWithSignal(
     resolveClaudeStructuredInvocation({ ...claudeListingDeps(launch), signal }, (base) => ({
@@ -122,22 +123,42 @@ const result = lazyZodSchema(() =>
   })
 )
 
-export function readClaudeReport(stdout: string, model: string): string {
+function claudeReportsModel(requested: string, reported: string): boolean {
+  if (requested === reported) {
+    return true
+  }
+  return (
+    /^(opus|sonnet|haiku)$/.test(requested) &&
+    /^claude-(opus|sonnet|haiku)-\d+(?:-\d+)*$/.test(reported) &&
+    reported.startsWith(`claude-${requested}-`)
+  )
+}
+
+export function readClaudeReport(stdout: string, model: string): ReviewAnswer {
   const records = stdout
     .trim()
     .split(/\r?\n/)
     .map((line): unknown => JSON.parse(line))
   const events = records.filter((event) => !invalidate.safeParse(event).success)
-  if (init.parse(events.shift()).model !== model) {
+  const requested = model.replace(/\[1m\]$/, '')
+  const started = init.parse(events.shift()).model.replace(/\[1m\]$/, '')
+  if (!claudeReportsModel(requested, started)) {
     throw new Error('Unexpected Claude model.')
   }
   const report = result.parse(events.pop()).result
   let final: string | undefined
+  let confirmed: string | undefined
   for (const record of events) {
     const message = assistant.parse(record).message
-    if (message.model !== model) {
+    const reported = message.model.replace(/\[1m\]$/, '')
+    if (
+      reported.length > 256 ||
+      !claudeReportsModel(started, reported) ||
+      (confirmed && reported !== confirmed)
+    ) {
       throw new Error('Claude switched models.')
     }
+    confirmed = reported
     for (const block of message.content) {
       if (block.type === 'text') {
         if (final !== undefined) {
@@ -147,8 +168,8 @@ export function readClaudeReport(stdout: string, model: string): string {
       }
     }
   }
-  if (final !== report) {
+  if (!confirmed || final !== report) {
     throw new Error('Incomplete Claude report.')
   }
-  return report
+  return { model: confirmed, report }
 }

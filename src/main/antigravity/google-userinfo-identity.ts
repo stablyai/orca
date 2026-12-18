@@ -13,14 +13,16 @@ const REJECTED =
 const UNCONFIRMED = 'Google did not confirm the signed-in Antigravity account; nothing was saved.'
 
 export async function fetchGoogleIdentity(
-  accessToken: string
+  accessToken: string,
+  signal?: AbortSignal
 ): Promise<AntigravityCredentialIdentity> {
   let response: Response
+  const timeout = AbortSignal.timeout(10_000)
   try {
     response = await getMainHttpClient().fetch(USERINFO_URL, {
       headers: { Authorization: `Bearer ${accessToken}` },
       redirect: 'error',
-      signal: AbortSignal.timeout(10_000)
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout
     })
   } catch {
     throw new HostCopyError('antigravityIdentifyUnreachable')

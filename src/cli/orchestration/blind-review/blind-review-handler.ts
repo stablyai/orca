@@ -9,20 +9,26 @@ import { readStdin } from '../../arguments/flag-or-stdin-payload'
 import { getRequiredStringFlag } from '../../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../../dispatch/dispatch'
 import { rejectRemoteSelectionFlags } from '../../dispatch/remote-selection-flag-rejection'
-import { RuntimeClientError } from '../../runtime/connection/types'
+import {
+  LocalRequestTooLargeError,
+  RuntimeClientError,
+  RuntimeRpcFailureError
+} from '../../runtime/connection/types'
 import { printOrchestrationReceipt } from '../agent-view'
 import { runBlindReview, snapshot } from './blind-review'
 
-async function requestReview({ flags, client }: HandlerContext): Promise<ReviewReceipt> {
+async function requestReview(ctx: HandlerContext): Promise<ReviewReceipt> {
+  const { flags } = ctx
   rejectRemoteSelectionFlags(flags, 'blind review. Run the command on the intended host.')
-  if (process.env.ORCA_CLI_CWD || client.isRemote) {
+  const endpoint = !flags.has('agent') && !flags.has('effort')
+  if (process.env.ORCA_CLI_CWD || flags.has('host') || (!endpoint && ctx.client.isRemote)) {
     throw new RuntimeClientError(
       'invalid_environment',
       'Run blind review directly on the intended local host.'
     )
   }
   const model = getRequiredStringFlag(flags, 'model')
-  if (!flags.has('agent') && !flags.has('effort')) {
+  if (endpoint) {
     return runBlindReview({
       model,
       endpoint: process.env.ORCA_BLIND_REVIEW_URL,
@@ -49,18 +55,28 @@ async function requestReview({ flags, client }: HandlerContext): Promise<ReviewR
     )
   }
   try {
-    const { result } = await client.call<ReviewReceipt>('agent.blindReview', selection.data, {
+    const { result } = await ctx.client.call<ReviewReceipt>('agent.blindReview', selection.data, {
       timeoutMs: BLIND_REVIEW_TIMEOUT_MS + 15_000
     })
     if (
-      result.model === model &&
+      result.requestedModel === model &&
+      typeof result.model === 'string' &&
+      result.model.length > 0 &&
+      result.model.length <= 256 &&
+      !/[\s\p{Cc}]/u.test(result.model) &&
       result.inputSha256 === inputSha256 &&
       typeof result.report === 'string' &&
       result.report.trim()
     ) {
-      return { model, inputSha256, report: result.report }
+      return { requestedModel: model, model: result.model, inputSha256, report: result.report }
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof LocalRequestTooLargeError) {
+      throw error
+    }
+    if (error instanceof RuntimeRpcFailureError && error.code === 'runtime_busy') {
+      throw new RuntimeClientError('runtime_busy', 'Blind review is busy. Retry later.')
+    }
     // Provider diagnostics can contain the packet or account details.
   }
   throw new RuntimeClientError(
@@ -75,8 +91,8 @@ export const BLIND_REVIEW_HANDLERS: Record<string, CommandHandler> = {
     printOrchestrationReceipt(
       { id: 'local', ok: true, result, _meta: { runtimeId: 'local' } },
       ctx,
-      ({ model, inputSha256, report }) =>
-        `model=${model} inputSha256=${inputSha256}\n${escapeTerminalControlCharacters(report)}`
+      ({ requestedModel, model, inputSha256, report }) =>
+        `requestedModel=${requestedModel} model=${model} inputSha256=${inputSha256}\n${escapeTerminalControlCharacters(report)}`
     )
   }
 }

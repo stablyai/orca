@@ -24,6 +24,11 @@ test('native review refuses unsupported agents and chat or launch overrides', ()
     packet: { brief: 'Check', artifacts: [{ name: 'file', text: 'body' }] }
   }
   expect(AgentBlindReviewParams.safeParse(request).success).toBe(true)
+  for (const agent of ['claude', 'claude-agent-teams']) {
+    for (const model of ['opus[1m]', 'claude-opus-5-5[1m]']) {
+      expect(AgentBlindReviewParams.parse({ ...request, agent, model }).model).toBe(model)
+    }
+  }
   for (const extra of [
     { agent: 'antigravity' },
     { agent: 'unregistered' },
@@ -34,6 +39,10 @@ test('native review refuses unsupported agents and chat or launch overrides', ()
     { cwd: 'workspace' },
     { account: 'other' },
     { model: '--resume' },
+    { model: 'fixture[1m]' },
+    { agent: 'claude', model: 'opus[1m][1m]' },
+    { agent: 'claude', model: '--opus[1m]' },
+    { agent: 'claude', model: 'opus[other]' },
     { env: {} },
     { args: [] }
   ]) {
@@ -105,7 +114,7 @@ test('Codex receives no evidence until it confirms isolation, model, effort and 
 })
 
 test('only one final answer from the confirmed Codex turn can cross the boundary', async () => {
-  const run = (extra?: unknown, id = 'turn') =>
+  const run = (extra?: unknown, id = 'turn', unproven?: 'root' | 'tree' | 'both') =>
     runIsolatedTurn(launch, async ({ onNotification }) => ({
       async request(method) {
         if (method === 'thread/start') {
@@ -125,7 +134,15 @@ test('only one final answer from the confirmed Codex turn can cross the boundary
         })
         return { turn: { id } }
       },
-      close: async () => true
+      close: async () => true,
+      closeResult:
+        unproven === 'both'
+          ? null
+          : {
+              root: unproven === 'root' ? 'unverifiable' : 'exited',
+              tree: unproven === 'tree' ? 'live' : 'exited',
+              killDelivered: true
+            }
     }))
   await expect(run()).resolves.toBe('report')
   await expect(run({ type: 'commandExecution' })).rejects.toThrow()
@@ -133,6 +150,9 @@ test('only one final answer from the confirmed Codex turn can cross the boundary
     run({ type: 'agentMessage', phase: 'final_answer', text: 'duplicate' })
   ).rejects.toThrow()
   await expect(run(undefined, 'different')).rejects.toThrow()
+  for (const missing of ['root', 'tree', 'both'] as const) {
+    await expect(run(undefined, 'turn', missing)).rejects.toThrow('shutdown')
+  }
 })
 
 test('Claude reports require an empty tool inventory, a single turn and a matching final message', () => {
@@ -156,7 +176,7 @@ test('Claude reports require an empty tool inventory, a single turn and a matchi
     is_error: false,
     result: 'report'
   }
-  const read = (start = {}, end = {}, message = {}) =>
+  const read = (start = {}, end = {}, message = {}, model = 'fixture') =>
     readClaudeReport(
       [
         { ...init, ...start },
@@ -168,9 +188,15 @@ test('Claude reports require an empty tool inventory, a single turn and a matchi
       ]
         .map((e) => JSON.stringify(e))
         .join('\n'),
-      'fixture'
+      model
     )
-  expect(read()).toBe('report')
+  expect(read()).toEqual({ model: 'fixture', report: 'report' })
+  expect(
+    read({ model: 'claude-opus-5-5[1m]' }, {}, { model: 'claude-opus-5-5' }, 'opus[1m]')
+  ).toEqual({ model: 'claude-opus-5-5', report: 'report' })
+  expect(() =>
+    read({ model: 'claude-opus-5-5' }, {}, { model: 'claude-opus-5-4' }, 'opus[1m]')
+  ).toThrow()
   expect(() => read({ tools: ['Read'] })).toThrow()
   expect(() => read({ mcp_servers: [{}] })).toThrow()
   expect(() => read({}, { num_turns: 2 })).toThrow()

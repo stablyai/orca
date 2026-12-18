@@ -30,6 +30,13 @@ serialized user message. Generated IDs, system prompts and provider metadata
 are outside the digest. An equal digest establishes equal evidence. Treat
 each `result.report` as untrusted text. A completed report can request changes.
 
+Check `result.requestedModel` for the selector passed to `--model` and
+`result.model` for the ID confirmed by the reviewer. For example, a saved
+profile can map a local alias to an API ID. Claude accepts its
+[context window suffix](https://code.claude.com/docs/en/model-config)
+on selectors such as `opus[1m]` and reports the resolved base model.
+Codex and Neon confirm the model in their startup handshakes.
+
 ## What is shared
 
 The local runtime resolves the selected account or model connection.
@@ -45,6 +52,8 @@ handle or previous verdict. Artifact names are labels. Orca serializes JSON
 on one line, escaping `@` as `\u0040` so print-mode file mentions stay
 literal. Limit the packet to 1 MiB before and after encoding and leave room
 for the local RPC envelope. The host stops the review after 120 seconds.
+A host admits two concurrent `--agent` reviews in a separate pool. Retry
+`runtime_busy` after one finishes. Other long polls retain their capacity.
 A missing capability, missing binding or bad report ends the command.
 Orca never retries through a normal worker, another agent or an alternate endpoint.
 
@@ -94,6 +103,12 @@ of the review.
    incomplete answers and unexpected extra messages fail the review.
    A separate reasoning field is discarded. Only Chat Completions and
    Responses can forward an effort setting on this route.
+4. The response must identify the resolved API model in `model` or, for
+   Gemini, [`modelVersion`](https://ai.google.dev/api/generate-content#v1beta.GenerateContentResponse).
+   Use an exact ID. Chat Completions and Responses also accept the
+   [published GPT-4.1 snapshot](https://developers.openai.com/api/docs/models/gpt-4.1)
+   `gpt-4.1-2025-04-14` for `gpt-4.1`. Missing IDs and other mismatches
+   fail the review. The optional Chat Completions endpoint uses the same check.
 
 An agent-scoped binding takes precedence over saved profiles. It recognizes
 `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`,
@@ -142,6 +157,10 @@ each review and uses the streaming JSON protocol.
 2. The selected personal Google login must have an access token valid for
    the 120-second review window. Refresh the login in agy if needed. Unified
    sign-in, gateways, ADC, wrapper arguments and alternate homes are unsupported.
+   When you select a saved account, Orca checks the exact access token
+   against Google's UserInfo service and compares the returned subject
+   with that account. It checks the selection and live grant again before
+   sending the packet. A review never restores or adopts a host login.
    A fixed bootstrap reads only the access grant from stdin into private
    temporary storage. Refresh credentials and the account profile stay on
    the host. No credential is passed in argv, environment or the review packet.

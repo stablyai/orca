@@ -32,11 +32,15 @@ async function reviewer(reply: (response: ServerResponse) => void) {
 
 test('two reviewers receive the same snapshot without the other verdict or provider state', async () => {
   const message = { role: 'assistant', content: 'Changes requested', reasoning: 'private marker' }
+  const models = ['first', 'second']
   const { requests, options } = await reviewer((response) => {
-    response.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message }] }))
+    response.end(
+      JSON.stringify({ model: models.shift(), choices: [{ finish_reason: 'stop', message }] })
+    )
   })
   for (const model of ['first', 'second']) {
     expect(await runBlindReview({ ...options, model })).toEqual({
+      requestedModel: model,
       model,
       inputSha256: '3db45005877e7b47ee8437b249069b9036cae074ca543ca64ebfa7d6905ea647',
       report: 'Changes requested'
@@ -54,6 +58,24 @@ test('two reviewers receive the same snapshot without the other verdict or provi
     expect(requests.at(-1)).not.toMatch(/private marker|Changes requested|fixture-key/)
   }
   expect(requests).toHaveLength(2)
+})
+
+test('receipts distinguish a published snapshot from its alias and reject missing or unrelated IDs', async () => {
+  const models = [undefined, 'other', 'gpt-4.1-2099-01-01', 'gpt-4.1-2025-04-14']
+  const { options } = await reviewer((response) => {
+    const message = { role: 'assistant', content: 'review' }
+    response.end(
+      JSON.stringify({ model: models.shift(), choices: [{ finish_reason: 'stop', message }] })
+    )
+  })
+  const run = () => runBlindReview({ ...options, model: 'gpt-4.1' })
+  for (let i = 0; i < 3; i++) {
+    await expect(run()).rejects.toMatchObject({ code: 'blind_review_failed' })
+  }
+  await expect(run()).resolves.toMatchObject({
+    requestedModel: 'gpt-4.1',
+    model: 'gpt-4.1-2025-04-14'
+  })
 })
 
 test('rejects ambient context and file references before sending anything', async () => {
@@ -82,7 +104,7 @@ test('a redirect cannot replay the packet to another route', async () => {
 test('a tool request cannot become a report even if the model returns text', async () => {
   const { requests, options } = await reviewer((response) => {
     const message = { role: 'assistant', content: 'Approved', tool_calls: [{ id: 'read' }] }
-    response.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message }] }))
+    response.end(JSON.stringify({ model: 'first', choices: [{ finish_reason: 'stop', message }] }))
   })
   await expect(runBlindReview(options)).rejects.toMatchObject({ code: 'blind_review_failed' })
   expect(requests).toHaveLength(1)

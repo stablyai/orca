@@ -239,11 +239,15 @@ orca orchestration blind-review --agent kimi --model "$KIMI_ALIAS" --json < revi
 
 Set the variables for your chosen example first. Compare `result.inputSha256` to verify reviewers received the same user message. Keep prior verdicts and private traces out of the packet. The selected provider sees the whole packet. Names are labels.
 
+Compare `result.requestedModel` (your selector) with `result.model` (the confirmed model ID). A saved alias or a Claude selector like `opus[1m]` can resolve to a concrete model. An unconfirmed model fails the review. A host accepts two concurrent reviews with `--agent`. If the CLI reports `runtime_busy`, retry after one finishes.
+
 Codex, Claude, Claude Agent Teams and Antigravity use a fresh process in an empty directory. Teams uses the standalone Claude login with team communication disabled.
 
 For every other agent the runtime sends one text request to its existing model connection, without launching the agent or loading a chat. A compatible key in that agent's Orca launch environment takes precedence. Use the exact API model ID for that connection. With a supported saved account, use its model selector, such as a Kimi alias or an OpenCode or Pi `provider/model`. Only supported credentials work. A login available exclusively to an interactive client can be insufficient. The command never substitutes a shared shell key, a different agent or a normal worker.
 
 Codex must confirm isolated mode before receiving evidence. Standalone Claude Code requires safe mode and reports its tool inventory after submission. Antigravity supports Neon on Linux with agy 1.5.30, bubblewrap, unprivileged user namespaces and a current personal Google login. Its private home excludes host history and rules. The CLI can still query its own empty task list. Orca rejects any run with tool steps. Network access remains available to the provider. Use trusted providers and managed policies. Unsupported configurations fail without a fallback.
+
+For a saved Antigravity account, Orca verifies the active access token with Google before starting the sandbox and rechecks the login before sending the packet. If the login has changed, confirm the account in agy before retrying.
 
 ## Full guide
 

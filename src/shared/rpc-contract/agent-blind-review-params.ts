@@ -26,14 +26,16 @@ export const AgentBlindReviewParams = lazyZodSchema(() =>
       model: z
         .string()
         .max(256)
-        .regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/+-]*$/),
+        .regex(/^[a-zA-Z0-9][a-zA-Z0-9._:/+-]*(?:\[1m\])?$/),
       effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
       packet: BlindReviewPacket
     })
     .refine(
       ({ agent, model, effort }) =>
-        agent !== 'antigravity' || (model === 'gemini-4-neon' && effort !== 'max')
+        (!model.endsWith('[1m]') || agent === 'claude' || agent === 'claude-agent-teams') &&
+        (agent !== 'antigravity' || (model === 'gemini-4-neon' && effort !== 'max'))
     )
 )
 export type NativeReview = z.infer<typeof AgentBlindReviewParams>
-export type ReviewReceipt = { model: string; inputSha256: string; report: string }
+export type ReviewAnswer = { model: string; report: string }
+export type ReviewReceipt = ReviewAnswer & { requestedModel: string; inputSha256: string }

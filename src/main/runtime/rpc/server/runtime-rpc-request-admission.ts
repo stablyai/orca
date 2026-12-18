@@ -5,7 +5,11 @@ import type { RpcMessageContext } from '../transport'
 import type { PairingAdminRpcContext, RpcRequest, RpcResponse } from '../core'
 import { errorResponse } from '../responses/rpc-response'
 import { RuntimeRpcBinaryRouting } from './runtime-rpc-binary-routing'
-import { classifyRuntimeLongPoll, type RuntimeLongPollClass } from './runtime-rpc-long-poll'
+import {
+  BLIND_REVIEW_LONG_POLL_CAP,
+  classifyRuntimeLongPoll,
+  type RuntimeLongPollClass
+} from './runtime-rpc-long-poll'
 import { OWNER_RPC_CALLER_SCOPE, type RpcCallerScope } from '../callers/rpc-caller-scope'
 import { LOCAL_CLI_RPC_CALLER } from '../callers/rpc-caller-identity'
 
@@ -21,6 +25,8 @@ const DISCONNECT_FORWARDED_METHODS = new Set([
 ])
 
 export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
+  private activeBlindReviews = 0
+
   // One-shot Unix requests use shared tokens from mode-0600 metadata (design §3.1).
   protected async handleMessage(
     rawMessage: string,
@@ -151,6 +157,13 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     if (!longPoll) {
       return null
     }
+    if (longPoll === 'blind-review') {
+      if (this.activeBlindReviews >= BLIND_REVIEW_LONG_POLL_CAP) {
+        return 'Blind review capacity reached. Retry with backoff.'
+      }
+      this.activeBlindReviews += 1
+      return null
+    }
     if (longPoll === 'agent-wait') {
       if (this.activeAgentWaitLongPolls >= this.agentWaitLongPollCap) {
         return 'agent.wait capacity reached; retry with backoff'
@@ -198,6 +211,10 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
 
   protected releaseLongPoll(longPoll: RuntimeLongPollClass | null, pairedDeviceId?: string): void {
     if (!longPoll) {
+      return
+    }
+    if (longPoll === 'blind-review') {
+      this.activeBlindReviews = Math.max(0, this.activeBlindReviews - 1)
       return
     }
     if (longPoll === 'agent-wait') {

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { AgentBlindReviewParams } from '../../../../shared/rpc-contract/agent-blind-review-params'
-import { AntigravityReviewStream } from './antigravity-review'
-import { reviewAccessGrant } from './antigravity-sandbox'
+import { AntigravityReviewStream, antigravityFrames } from './antigravity-review'
+import { captureReviewGrant, reviewAccessGrant } from './antigravity-review-grant'
 
 const model = 'gemini-4-neon'
 const init = { model, cwd: '/review', agent: 'orca-review', permission_mode: 'strict' }
@@ -116,4 +116,58 @@ test('the guest login excludes refresh tokens, identity, raw contents and unusab
   ]) {
     expect(() => reviewAccessGrant({ ...credential, ...change })).toThrow()
   }
+})
+
+test('Neon decodes split Unicode once and refuses malformed bytes and partial frames', async () => {
+  async function* chunks(data: Buffer) {
+    for (const byte of data) {
+      yield Buffer.of(byte)
+    }
+  }
+  const read = (data: Buffer) => Array.fromAsync(antigravityFrames(chunks(data)))
+  await expect(read(Buffer.from('"分割😀"\n"ok"\n'))).resolves.toEqual(['分割😀', 'ok'])
+  await expect(read(Buffer.from([34, 0xff, 34, 10]))).rejects.toThrow()
+  await expect(read(Buffer.from([34, 34, 10, 0xe2]))).rejects.toThrow()
+  await expect(read(Buffer.from('"partial"'))).rejects.toThrow()
+})
+
+test('the sandbox grant must belong to the saved subject and remain current at handoff', async () => {
+  const original = {
+    accessToken: 'a',
+    accessTokenExpiresAt: Date.parse('2099-01-01T00:00:00Z'),
+    authMethod: 'consumer',
+    contents: 'raw login',
+    unified: false,
+    refreshToken: null,
+    identity: { issuer: 'https://accounts.google.com', subject: 'a', email: null }
+  } as const
+  let token = 'b'
+  let revision = 0
+  let selected: { id: string; subject: string } | null = { id: 'selected', subject: 'a' }
+  const controller = new AbortController()
+  const capture = () =>
+    captureReviewGrant(
+      {
+        selection: async () => selected,
+        credential: async () => ({ ...original, accessToken: token }),
+        identify: async (accessToken) => ({ subject: accessToken }),
+        revision: () => revision
+      },
+      controller.signal
+    )
+  await expect(capture()).rejects.toThrow('mismatch')
+  token = 'a'
+  const bound = await capture()
+  await bound.checkAccount()
+  token = 'b'
+  await expect(bound.checkAccount()).rejects.toThrow('changed')
+  token = 'a'
+  revision++
+  await expect(bound.checkAccount()).rejects.toThrow('changed')
+  selected = null
+  const hostLogin = await capture()
+  token = 'b'
+  await expect(hostLogin.checkAccount()).rejects.toThrow('changed')
+  controller.abort()
+  await expect(capture()).rejects.toThrow()
 })

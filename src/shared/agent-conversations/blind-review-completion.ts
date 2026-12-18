@@ -23,6 +23,34 @@ export const completionSchema = lazyZodSchema(() =>
   })
 )
 
+const responseIdentity = lazyZodSchema(() =>
+  z.object({ model: z.string().optional(), modelVersion: z.string().optional() })
+)
+
+export type ReviewProtocol = 'chat' | 'messages' | 'gemini' | 'responses'
+
+// Only accept published snapshots for aliases, never an arbitrary date suffix.
+export function confirmedReviewModel(
+  result: unknown,
+  sent: string,
+  protocol: ReviewProtocol
+): string {
+  const identity = responseIdentity.parse(result)
+  const reported = protocol === 'gemini' ? identity.modelVersion : identity.model
+  const knownSnapshot =
+    (protocol === 'chat' || protocol === 'responses') &&
+    sent === 'gpt-4.1' &&
+    reported === 'gpt-4.1-2025-04-14'
+  if (
+    typeof reported !== 'string' ||
+    (reported !== sent && !knownSnapshot) ||
+    (protocol === 'gemini' && identity.model !== undefined && identity.model !== reported)
+  ) {
+    throw new Error('Unconfirmed review model.')
+  }
+  return reported
+}
+
 export function reviewServiceUrl(value: string | undefined): URL | null {
   const cleaned = cleanCloudServiceUrl(value, true)
   const url = cleaned && new URL(cleaned)
