@@ -10,6 +10,7 @@ import { translate } from '@/i18n/i18n'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
+import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../shared/identifiers/non-secure-context-uuid'
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from './agent-session/open/chat-open-intent'
@@ -44,10 +45,14 @@ export async function openBotGroup(group: BotGroup, threadId?: string): Promise<
 
 /** A new thread in the group, opened in its own room tab beside the others. */
 export async function startBotGroupThread(group: BotGroup): Promise<void> {
+  const workspace = folderWorkspaceKey(group.folderWorkspaceId)
+  const environmentId = runtimeTargetEnvironmentId(botTarget(group))
+  const openTab =
+    environmentId !== null && serverLayoutApplyRoute(environmentId, workspace) === null
   const { group: saved, threadId } = await callBotGroupRpc<{ group: BotGroup; threadId: string }>(
     group,
     'bots.groups.newThread',
-    { groupId: group.id }
+    openTab ? { groupId: group.id } : { groupId: group.id, openTab: false }
   )
   await refreshBotHostGroups(group.hostId)
   await openBotGroupRoom(saved, threadId, botGroupRoomLabel(saved, threadId))
