@@ -84,6 +84,20 @@ const relRespZ = () =>
     heldInput: z.record(z.string(), cz(isSegs)),
     flushIncomplete: z.boolean().optional()
   })
+const persistedRecordZ = () =>
+  z.object({
+    windowKey: z.string(),
+    kind: z.enum(['main', 'project', 'bot', 'workspace', 'tab']),
+    parentWindowKey: z.string().optional(),
+    payload: z.unknown().optional()
+  })
+const restoredRecordZ = () =>
+  z.object({
+    windowKey: s(),
+    kind: z.enum(['project', 'bot', 'workspace', 'tab']),
+    payload: cz(isPay),
+    title: z.string().nullable()
+  })
 
 export const BackendWindowVisibilityStateSchema = lazyZodSchema(() =>
   z.object({
@@ -104,6 +118,10 @@ export const BackendWindowReleaseResultSchema = lazyZodSchema(() =>
   z.object({ response: relRespZ(), rendererId: u() }).nullable()
 )
 export const WindowOwnershipSnapshotSchema = lazyZodSchema(() => cz(snap))
+export const BackendWindowRestoreResultSchema = lazyZodSchema(() =>
+  z.object({ restorable: z.array(restoredRecordZ()) })
+)
+export type BackendWindowRestoreResult = z.infer<typeof BackendWindowRestoreResultSchema>
 
 export const BackendWindowHostActionSchema = lazyZodSchema(() =>
   z.discriminatedUnion('type', [
@@ -156,6 +174,22 @@ export const BackendWindowHostCoreCallSchema = lazyZodSchema(() =>
         allowedWorkspaces: z.array(z.custom<WorkspaceIdentity>(str)),
         rendererId: u()
       })
+    }),
+    z.object({
+      call: z.literal('restore'),
+      args: z.object({ records: z.array(persistedRecordZ()) })
+    }),
+    z.object({
+      call: z.literal('finishRestore'),
+      args: z.object({ registeredWindowKeys: z.array(s()) })
+    }),
+    z.object({
+      call: z.literal('quitFreeze'),
+      args: z.object({ frozen: z.boolean() })
+    }),
+    z.object({
+      call: z.literal('rendererGone'),
+      args: z.object({ windowKey: s(), rendererId: u().nullable() })
     })
   ])
 )
