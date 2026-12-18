@@ -45,6 +45,10 @@ export class StructuredAgentSessionDeliveryLoop {
 
   constructor(private readonly deps: StructuredAgentSessionDeliveryLoopDeps) {}
 
+  get isDisposed(): boolean {
+    return this.disposed
+  }
+
   isRunning(sessionId: string): boolean {
     return this.running.has(sessionId)
   }
@@ -115,17 +119,13 @@ export class StructuredAgentSessionDeliveryLoop {
           }
           continue
         }
-        if (prepared.readiness) {
-          await prepared.readiness.wait()
+        const { readiness, awaited, clientMessageId } = prepared
+        if (readiness) {
+          await readiness.wait()
         }
         await prepared.before
         const handed = await owned(() =>
-          this.handOver(
-            sessionId,
-            prepared.awaited,
-            prepared.clientMessageId,
-            prepared.readiness !== null
-          )
+          this.handOver(sessionId, awaited, clientMessageId, readiness !== null)
         )
         if (handed === 'stop') {
           return

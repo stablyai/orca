@@ -3,10 +3,9 @@ import {
   agentCliManualUpdate,
   type AgentCliUpdateAgent
 } from '../../shared/agent-launch/installation/agent-cli-update'
-import { agentCliUpdateDefinition, agentCliUpdaterLimits } from './agent-cli-update-agents'
+import { agentCliUpdateDefinition } from './agent-cli-update-agents'
 import { latestReleaseFor, updatePlan } from './agent-cli-update-plan'
 import type { OwnAgentCli } from './agent-cli-own-install'
-import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-updater-process'
 
 const SELF_UPDATE = { runnable: true, args: ['update'] } as const
 const claude = agentCliUpdateDefinition('claude')
@@ -305,33 +304,5 @@ describe('installs this account cannot write', () => {
     }
     const kimi = { ...found('/usr/bin/kimi', 'kimi'), managedPackage: old }
     expect(updatePlan('kimi', kimi, '0.12.0')).not.toMatchObject({ command: old.upgradeCommand })
-  })
-})
-
-describe('updater limits', () => {
-  it.each([
-    ['codex', '/Users/a/.local/bin/codex'],
-    ['antigravity', '/Users/a/.local/bin/agy']
-  ] as const)('lets %s download silently up to the longer limit', (agent, realPath) => {
-    expect(agentCliUpdaterLimits(agent, realPath)).toEqual({
-      idleStop: false,
-      timeoutMs: SILENT_DOWNLOAD_UPDATER_MAX_MS
-    })
-  })
-
-  it('lets an npm install go silent within the usual limit', () => {
-    expect(
-      agentCliUpdaterLimits(
-        'claude',
-        '/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js'
-      )
-    ).toEqual({ idleStop: false, timeoutMs: UPDATER_MAX_MS })
-  })
-
-  it('keeps the idle stop for a native claude install', () => {
-    expect(agentCliUpdaterLimits('claude', '/Users/a/.local/bin/claude')).toEqual({
-      idleStop: true,
-      timeoutMs: UPDATER_MAX_MS
-    })
   })
 })

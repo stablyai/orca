@@ -1,3 +1,4 @@
+import { getCachedHasAnyWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -44,8 +45,7 @@ export function ActiveWorkspaceSyncGate(): React.JSX.Element {
   const hasPollableWorktree = useAppStoreFields(
     ['activeWorktreeId', 'worktreesByRepo'],
     (state) =>
-      state.activeWorktreeId !== null ||
-      Object.values(selectWorktreesByRepo(state)).some((worktrees) => worktrees.length > 0)
+      state.activeWorktreeId !== null || getCachedHasAnyWorktrees(selectWorktreesByRepo(state))
   )
   const hasSourceControlSections = useSourceControlWatchConsumers().length > 0
   return (

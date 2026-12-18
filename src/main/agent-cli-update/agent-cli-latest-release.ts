@@ -52,7 +52,7 @@ export type AgentCliReleaseSource =
 const ACP_REGISTRY = 'https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json'
 const AGY_MANIFESTS =
   'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests'
-/** No single release lookup waits longer than this, so a version check always settles. */
+/** No release feed is waited for longer than this, so a version check always settles; mise and system packages set their own limits. */
 export const RELEASE_LOOKUP_TIMEOUT_MS = 10_000
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 

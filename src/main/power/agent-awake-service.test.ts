@@ -8,7 +8,11 @@ import {
   type AgentAwakeStatus
 } from './agent-awake-status-lease'
 
-function createService(start: () => number, isStarted: () => boolean = () => true) {
+function createService(
+  start: (type: 'prevent-app-suspension' | 'prevent-display-sleep') => number,
+  isStarted: () => boolean = () => true,
+  platform: NodeJS.Platform = 'win32'
+) {
   const assertion = { start: vi.fn(() => false), stop: vi.fn(), dispose: vi.fn() }
   const stop = vi.fn()
   const published = vi.fn()
@@ -18,7 +22,7 @@ function createService(start: () => number, isStarted: () => boolean = () => tru
     logger: { debug: vi.fn(), warn: vi.fn() },
     macosAssertion: assertion,
     windowsAssertion: assertion,
-    platform: 'win32',
+    platform,
     powerMonitor: null
   })
   service.subscribe(published)
@@ -214,5 +218,20 @@ describe('AgentAwakeService', () => {
     expect(service.getMaintenanceActiveWorktreeIds()).toEqual([])
     expect(service.getStatus()).toEqual({ mode: 'auto', active: true })
     service.dispose()
+  })
+
+  it('uses prevent-app-suspension fallback on Windows and macOS when keepScreenOn is off, switching macOS to prevent-display-sleep when on', () => {
+    for (const [platform, keepScreenOn, expected] of [
+      ['win32', false, 'prevent-app-suspension'],
+      ['darwin', false, 'prevent-app-suspension'],
+      ['darwin', true, 'prevent-display-sleep'],
+      ['linux', false, 'prevent-display-sleep']
+    ] as const) {
+      const start = vi.fn(() => 7)
+      const { service } = createService(start, () => true, platform)
+      service.applySettings({ mode: 'on', keepScreenOn })
+      expect(start).toHaveBeenCalledWith(expected)
+      service.dispose()
+    }
   })
 })

@@ -20,6 +20,16 @@ import type { SavedProviderTurnReads } from '../../native-chat/agent-session-jou
 import type { AcpLaunchVisualsDeps } from './acp-structured-launch-skill-roots'
 import type { AcpVisualsLaunchFields } from './acp-visuals-instructions'
 import type * as contract from './acp-launch-contract'
+import {
+  OPENCODE_BACKGROUND_COMPACTION_MIN_VERSION,
+  withOpenCodeBackgroundCompactionDisabled
+} from '../../opencode/opencode-inline-config'
+import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
+import {
+  overlayLaunchEnvironment,
+  readEnvironmentVariable
+} from '../../../shared/shell/launch/environment-overlay'
+import { childEnvironmentView } from './acp-structured-launch-skill-roots'
 import type { AcpKeptLaunch, AcpLaunchSpec } from './acp-launch-contract'
 
 export type AcpLaunchArgsInput = {
@@ -70,6 +80,8 @@ export type AcpStructuredLaunch = StructuredAgentCommand &
     preparedAccount?: contract.AcpPreparedAccount
     /** The launched program's version, when its check or managed release names it. */
     version?: string
+    /** OpenCode 2.3.1+ background compaction state applied at launch, when controllable. */
+    backgroundCompactionApplied?: boolean
     /** The home this launch runs on (moved home before first turn, else the record's home). */
     accountHome?: AgentSessionAccountHome
     /** The home this launch moved the chat to, which the chat keeps from now on. */
@@ -97,6 +109,8 @@ export type AcpStructuredLaunchPartDeps = {
   inheritedEnv?: NodeJS.ProcessEnv
   probeVersion?: AgentCliVersionReader
   dataDirectory: string
+  /** This host's opt-in to background compaction; when provided and false, disables OpenCode 2.x's default. */
+  backgroundCompaction?: () => boolean
 } & Pick<AcpLaunchVisualsDeps, 'logger'>
 
 export type AcpLaunchSettings = StructuredAgentCommandSettings &
@@ -256,4 +270,40 @@ export function acpProcessEnvironment(launch: {
       ])
     ]
   }
+}
+
+export function withOpenCodeBackgroundCompactionEnv(
+  launched: { env: Record<string, string>; envToDelete: string[] },
+  input: {
+    agent: string
+    version: string | null
+    backgroundCompaction?: () => boolean
+    inherited: NodeJS.ProcessEnv
+  }
+): { env: Record<string, string>; envToDelete: string[]; backgroundCompactionApplied?: boolean } {
+  if (
+    (input.agent !== 'opencode' && input.agent !== 'opencode2') ||
+    !input.backgroundCompaction ||
+    input.version === null ||
+    !hasReachedAppVersion(input.version, OPENCODE_BACKGROUND_COMPACTION_MIN_VERSION)
+  ) {
+    return launched
+  }
+  if (input.backgroundCompaction()) {
+    return { ...launched, backgroundCompactionApplied: true }
+  }
+  const existingContent = readEnvironmentVariable(
+    childEnvironmentView(launched.env, input.inherited, launched.envToDelete),
+    'OPENCODE_CONFIG_CONTENT',
+    process.platform
+  )
+  const config = withOpenCodeBackgroundCompactionDisabled(existingContent)
+  return config
+    ? {
+        ...overlayLaunchEnvironment(launched, process.platform, {
+          OPENCODE_CONFIG_CONTENT: config
+        }),
+        backgroundCompactionApplied: false
+      }
+    : launched
 }

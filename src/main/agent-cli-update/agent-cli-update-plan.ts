@@ -5,6 +5,7 @@ import { parseCliVersion } from '../../shared/app-lifecycle/identity/app-version
 import { agentSessionInstallCommand } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import type { OwnAgentCli } from './agent-cli-own-install'
 import { latestAgentCliRelease } from './agent-cli-latest-release'
+import { agentCliUpdaterLaunch } from './agent-cli-updater-environment'
 import {
   agentCliUpdateDefinition,
   isNpmInstall,
@@ -60,6 +61,9 @@ function managedPackageOf(
   if (!managedPackage || (packaged && asCliReports(agent, packaged) !== version)) {
     return undefined
   }
+  if (managedPackage.ownsCommand) {
+    return managedPackage
+  }
   const plan = agentCliUpdateDefinition(agent).plan(version, cli.realPath)
   return writesInstall(agent, cli, plan) || addsSecondCopy(agent, plan) ? managedPackage : undefined
 }
@@ -93,7 +97,9 @@ export async function latestReleaseFor(
   const managedPackage = managedPackageOf(agent, cli, installed)
   const definition = agentCliUpdateDefinition(agent)
   if (!managedPackage) {
-    return latestAgentCliRelease(definition.latest(installed, cli.realPath, cli), afterUpdate)
+    // Grok is asked as its update starts, or another Node on PATH could answer for it.
+    const launch = await agentCliUpdaterLaunch(agent, cli)
+    return latestAgentCliRelease(definition.latest(installed, cli.realPath, launch), afterUpdate)
   }
   const offered = await managedPackage.candidateVersion(installed)
   const latest = offered && asCliReports(agent, offered)
@@ -102,8 +108,4 @@ export async function latestReleaseFor(
     latest?.split('.')[0] !== installed.split('.')[0]
     ? null
     : latest
-}
-
-export function planCommand(cli: OwnAgentCli, plan: AgentCliUpdatePlan): string {
-  return plan.runnable ? [cli.command, ...plan.args].join(' ') : plan.command
 }

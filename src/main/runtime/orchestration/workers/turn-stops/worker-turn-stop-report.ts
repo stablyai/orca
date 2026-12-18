@@ -307,12 +307,12 @@ export function approvalReportId(dispatchId: string, approvalId: string): string
 export function reportWorkerApprovalClosed(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
-  closed: { from: string; approval: WorkerApprovalPayload },
+  closed: { from: string; approval: WorkerApprovalPayload; selfAnswered?: boolean },
   deps: Pick<WorkerTurnStopReportDeps, 'notify'>,
   /** Names how an already-closed prompt closed: its card's receipt changes, the coordinator is not woken. */
   refines = false
 ): void {
-  const { approval } = closed
+  const { approval, selfAnswered = false } = closed
   const status = db.getDispatchContextById(dispatch.id)?.status
   // Unanswered, and its worker already ended: the card reads that on its own, and the coordinator
   // was told the worker ended; a second notice adds nothing.
@@ -335,8 +335,10 @@ export function reportWorkerApprovalClosed(
       }),
       payload: { taskId: dispatch.task_id, dispatchId: dispatch.id, handle: closed.from, approval },
       // Only a person at the worker's terminal can answer it now: that needs the coordinator to act.
-      ...(approval.outcome?.by === 'terminal-only' ? {} : { notice: true as const })
+      ...(approval.outcome?.by === 'terminal-only' ? {} : { notice: true as const }),
+      // The caller owns this report mailbox and already received the synchronous answer receipt.
+      ...(selfAnswered ? { handled: true as const } : {})
     },
-    refines ? () => {} : deps.notify
+    refines || selfAnswered ? () => {} : deps.notify
   )
 }
