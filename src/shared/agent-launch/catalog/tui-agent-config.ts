@@ -347,10 +347,10 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
   // prettier-ignore
   reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' },
-  // Bare `empryo [prompt]` opens the TUI with that task; `--headless` is a one-shot and would close the pane.
-  // It has no `--` separator, so prompts equal to a subcommand name are reserved.
+  // `empryo [prompt]` (4.1.1+) opens a new session and sends the task in its first tab; `--new-session` keeps a
+  // prompt-less launch off the session picker. No `--` separator, so subcommand-equal prompts are reserved.
   // prettier-ignore
-  empryo: { detectCmd: 'empryo', detectCmdAliases: ['em'], promptInjectionMode: 'argv', argvReservedPrompts: EMPRYO_SUBCOMMANDS }
+  empryo: { detectCmd: 'empryo', launchCmd: 'empryo --new-session', expectedProcess: 'empryo', promptInjectionMode: 'argv', argvReservedPrompts: EMPRYO_SUBCOMMANDS }
 }
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(

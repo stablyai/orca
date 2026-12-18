@@ -1,15 +1,19 @@
-// Subcommands from https://empryo.com/docs/reference/cli; a bare prompt equal to one of them would run it.
+// Words `empryo` dispatches as subcommands when they are the whole first argument.
 export const EMPRYO_SUBCOMMANDS: readonly string[] = [
   'acp',
   'addon',
   'addons',
   'bot',
+  'cells',
   'cua',
   'doctor',
+  'engine',
   'lsp',
+  'mcp',
   'phone',
   'presets',
   'soulstack',
+  'uninstall',
   'update',
   'upgrade'
 ]
