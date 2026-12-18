@@ -11,6 +11,7 @@ const DISTRO = 'Ubuntu'
 // Settle, stopping-list, verify and first-backoff waits fire at once; heartbeats never.
 const FIRES_BELOW_MS = 30_000
 const S2 = new OrcadLaunchBlockedError('S2', false)
+const BACKGROUND = { noBoot: true, background: true, requireRunning: async () => true }
 
 function connection(pid: number): WslOrcadConnection {
   return {
@@ -30,7 +31,8 @@ function connection(pid: number): WslOrcadConnection {
 
 function harness(visible: boolean) {
   let clock = 0
-  let dead = false
+  // `dead`: the orcad is gone. `refusal`: what each launch throws (null launches orcad).
+  const host: { dead: boolean; refusal: Error | null } = { dead: false, refusal: null }
   let exitWatch: (code: number | null) => void = () => {}
   const published: WslOrcadConnectionStatus[] = []
   const launches: string[] = []
@@ -39,9 +41,10 @@ function harness(visible: boolean) {
     manager: {
       ensure: async () => {
         launches.push(DISTRO)
-        if (dead) {
-          throw S2
+        if (host.refusal) {
+          throw host.refusal
         }
+        host.dead = false
         retired = false
         return connection(1)
       },
@@ -53,9 +56,9 @@ function harness(visible: boolean) {
       }
     },
     readRunning: async () => ({ status: 'confirmed', distros: [DISTRO] }),
-    readIdentity: async () => ({ distroInstance: 'boot-1', orcad: dead ? null : 'orcad-1' }),
+    readIdentity: async () => ({ distroInstance: 'boot-1', orcad: host.dead ? null : 'orcad-1' }),
     openWatch: async () =>
-      dead
+      host.dead
         ? { signal: 'refused', onExit: () => {}, close: () => {}, proving: () => false }
         : {
             signal: 'ready',
@@ -83,16 +86,17 @@ function harness(visible: boolean) {
     },
     random: () => 0
   })
-  const settled = () =>
-    vi.waitFor(() => expect(['failed', 'idle']).toContain(published.at(-1)?.state))
-  // Without the exit, liveness has not heard yet and still holds the dead orcad's listener.
-  const kill = (heard = true) => {
-    dead = true
+  const settled = (states = ['failed', 'idle']) =>
+    vi.waitFor(() => expect(states).toContain(published.at(-1)?.state))
+  // Without `heard`, liveness has not heard yet and still holds the dead orcad's listener.
+  const kill = (refusal: Error | null = S2, heard = true) => {
+    host.dead = true
+    host.refusal = refusal
     if (heard) {
       exitWatch(1)
     }
   }
-  return { supervisor, published, launches, settled, kill }
+  return { supervisor, host, published, launches, settled, kill }
 }
 
 describe('WSL liveness after a lasting launch refusal', () => {
@@ -105,14 +109,23 @@ describe('WSL liveness after a lasting launch refusal', () => {
 
     launches.length = 0
     published.length = 0
-    const background = { requireRunning: async () => true }
-    await expect(supervisor.connect(DISTRO, background)).rejects.toBe(S2)
-    await expect(supervisor.connect(DISTRO, background)).rejects.toBe(S2)
+    await expect(supervisor.connect(DISTRO, BACKGROUND)).rejects.toBe(S2)
     expect(launches).toEqual([])
     expect(published).toEqual([])
 
-    await expect(supervisor.connect(DISTRO)).rejects.toBe(S2)
+    // A user's connect retries, a no-boot one too (Move to host, a focus).
+    await expect(supervisor.connect(DISTRO, { noBoot: true })).rejects.toBe(S2)
     expect(launches).toEqual([DISTRO])
+    await supervisor.dispose()
+  })
+
+  it('keeps the refusal up after a user connect, not idle', async () => {
+    const { supervisor, published, settled, kill } = harness(false)
+    await supervisor.connect(DISTRO)
+    kill(S2, false)
+    await expect(supervisor.connect(DISTRO)).rejects.toBe(S2)
+    await settled()
+    expect(published.at(-1)).toMatchObject({ state: 'failed', reason: S2.message })
     await supervisor.dispose()
   })
 
@@ -123,18 +136,34 @@ describe('WSL liveness after a lasting launch refusal', () => {
     await settled()
     launches.length = 0
     supervisor.forgetLaunchRefusal(DISTRO)
-    await expect(supervisor.connect(DISTRO, { requireRunning: async () => true })).rejects.toBe(S2)
+    await expect(supervisor.connect(DISTRO, BACKGROUND)).rejects.toBe(S2)
     expect(launches).toEqual([DISTRO])
     await supervisor.dispose()
   })
 
-  it('keeps the refusal up after a user connect, not idle', async () => {
-    const { supervisor, published, settled, kill } = harness(false)
+  it('drops the refusal once the serving orcad is watched again', async () => {
+    const { supervisor, host, launches, settled, kill } = harness(true)
     await supervisor.connect(DISTRO)
-    kill(false)
-    await expect(supervisor.connect(DISTRO)).rejects.toBe(S2)
+    // An Update refused with S2 while the incumbent still serves: liveness re-arms the incumbent.
+    host.refusal = S2
+    await expect(supervisor.connect(DISTRO, { intent: 'update' })).rejects.toBe(S2)
+    launches.length = 0
+    host.refusal = null
+    kill(null)
+    await settled(['ready'])
+    expect(launches).toEqual([DISTRO])
+    await supervisor.dispose()
+  })
+
+  it('does not hold a self-clearing check that only hit its retry cap', async () => {
+    const capped = new OrcadLaunchBlockedError('M2', false)
+    const { supervisor, launches, settled, kill } = harness(true)
+    await supervisor.connect(DISTRO)
+    kill(capped)
     await settled()
-    expect(published.at(-1)).toMatchObject({ state: 'failed', reason: S2.message })
+    launches.length = 0
+    await expect(supervisor.connect(DISTRO, BACKGROUND)).rejects.toBe(capped)
+    expect(launches).toEqual([DISTRO])
     await supervisor.dispose()
   })
 })

@@ -29,7 +29,7 @@ export type WslHostConnector = {
   connect(distro: string, options?: WslOrcadConnectIntent): Promise<WslOrcadConnection>
   /** Explicit retry must clear pairing-repair failures and spent caps. */
   forgetPairingFailures?(environmentId: string): void
-  /** The user opened work on the host: background work may relaunch past a lasting launch refusal. */
+  /** The user opened work on the host, or its distro was seen stopped: background work may launch again. */
   forgetLaunchRefusal?(distro: string): void
   get(distro: string): WslOrcadConnection | null
   /** Checks the paired server without starting a stopped or unconfirmed distro. */

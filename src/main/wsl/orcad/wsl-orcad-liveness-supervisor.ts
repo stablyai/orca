@@ -25,7 +25,7 @@ import {
   isSupervisedSettling,
   isWatchOrHolderExit,
   noteSupervisedExit,
-  newSupervised,
+  supervisedEntryFor,
   noteSupervisedLaunchRefusal,
   retireStoppedSupervised,
   WSL_ORCAD_HEARTBEAT_MS,
@@ -39,7 +39,6 @@ import {
   type WslLivenessEvidence,
   type WslLivenessVerdict
 } from './wsl-orcad-liveness-verdict'
-import { WslOrcadReconnectBackoff } from './wsl-orcad-reconnect-backoff'
 
 export class WslOrcadLivenessSupervisor {
   private readonly supervised = new Map<string, Supervised>()
@@ -66,7 +65,7 @@ export class WslOrcadLivenessSupervisor {
   /** User-initiated (unless `requireRunning`), so it may boot the distro. Resolves once armed. */
   async connect(distro: string, options: WslOrcadConnectIntent = {}): Promise<WslOrcadConnection> {
     const entry = this.entryFor(distro)
-    admitSupervisedConnect(entry, Boolean(options.requireRunning))
+    admitSupervisedConnect(entry, Boolean(options.background))
     // Clear prior failures even if the bridge offer is unchanged.
     const reportReady = entry.busy || (entry.state !== null && entry.state !== 'ready')
     // Explicit connect supersedes pending recovery/rechecks and owns rearming.
@@ -108,7 +107,12 @@ export class WslOrcadLivenessSupervisor {
     }
   }
 
-  /** The user opened work on the host: its next relaunch may try past a lasting refusal. */
+  /** The refusal background work may not launch past (see admitSupervisedConnect). */
+  heldLaunchRefusal(distro: string): Error | null {
+    return this.supervised.get(wslDistroHolderKey(distro))?.launchRefusal ?? null
+  }
+
+  /** The user opened work on the host, or its distro stopped: the next relaunch may try again. */
   forgetLaunchRefusal(distro: string): void {
     const entry = this.supervised.get(wslDistroHolderKey(distro))
     if (entry) {
@@ -138,15 +142,7 @@ export class WslOrcadLivenessSupervisor {
   }
 
   private entryFor(distro: string): Supervised {
-    const key = wslDistroHolderKey(distro)
-    const existing = this.supervised.get(key)
-    if (existing) {
-      return existing
-    }
-    const backoff = new WslOrcadReconnectBackoff(this.deps.random)
-    const entry = newSupervised(distro, key, this.now(), backoff)
-    this.supervised.set(key, entry)
-    return entry
+    return supervisedEntryFor(this.supervised, distro, this.now(), this.deps.random)
   }
 
   private publish(entry: Supervised, status: WslOrcadConnectionStatus): void {
@@ -185,6 +181,8 @@ export class WslOrcadLivenessSupervisor {
     if (!watched) {
       return entry.generation === generation ? this.scheduleVerify(entry) : undefined
     }
+    // A watched orcad serves: a refusal held from an earlier launch no longer describes the host.
+    entry.launchRefusal = null
     // A holder that took the previous orcad's idle release just before this launch is gone now.
     await ensureHolderQuietly(this.deps.ensureHolder, entry.distro)
     // Do not overwrite the timer owned by a superseding connect.
@@ -283,6 +281,7 @@ export class WslOrcadLivenessSupervisor {
     switch (verdict.kind) {
       case 'live': {
         entry.verifyStreak = 0
+        entry.launchRefusal = null
         const connection = this.deps.manager.get(entry.distro)
         if (!entry.watch && connection) {
           await this.attachWatch(entry, connection)
