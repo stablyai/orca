@@ -1,3 +1,4 @@
+import { tryLockMcpAppChats } from './mcp-app-admission'
 import type { PreparedMcpAppTool } from '../agent-session-wire/providers/structured-agent-session-adapter'
 import {
   mcpAppCallRecord,
@@ -23,13 +24,8 @@ export class McpAppToolOutcomeUnknown extends Error {
   }
 }
 
-const MAX_TRACKED_CALLS = 4096
 const running = new Set<string>()
 const activeReceipts = new Set<string>()
-
-// Before a legacy alias is resolved we only know which chat owns the call.
-const validating = new Map<string, string>()
-const settling = new Set<string>()
 
 export async function recoverMcpAppCalls(
   sessionId: string,
@@ -40,37 +36,11 @@ export async function recoverMcpAppCalls(
   if ('inspectChatOutcomes' in request) {
     return recoverChatCalls(sessionId, request, activeReceipts, check)
   }
-  if (settling.has(sessionId) || Array.from(validating.values()).includes(sessionId)) {
+  using lock = tryLockMcpAppChats([sessionId])
+  if (!lock) {
     throw new Error('A tool call in this chat is still running.')
   }
-  settling.add(sessionId)
-  try {
-    return await recoverChatCalls(sessionId, request, activeReceipts, check)
-  } finally {
-    settling.delete(sessionId)
-  }
-}
-
-export function checkMcpAppAdmission(view: string) {
-  if (validating.has(view)) {
-    throw new Error('A tool call from this view is still running.')
-  }
-}
-
-export function reserveMcpAppAdmission(view: string, sessionId: string) {
-  if (settling.has(sessionId)) {
-    throw new Error('A receipt in this chat is being cleared.')
-  }
-  checkMcpAppAdmission(view)
-  if (validating.size >= MAX_TRACKED_CALLS) {
-    throw new Error('Too many pending tool calls.')
-  }
-  validating.set(view, sessionId)
-  return {
-    [Symbol.dispose]() {
-      validating.delete(view)
-    }
-  }
+  return await recoverChatCalls(sessionId, request, activeReceipts, check)
 }
 
 function requireSettled(key: McpAppCallKey) {
@@ -137,8 +107,8 @@ export async function runMcpAppCall(
       throw unknown(call, error)
     })
     if (!acknowledgesDelivery) {
-      await record.release(call).catch((error: unknown) => {
-        throw unknown(call, error)
+      await record.release(call).catch(() => {
+        console.warn('[mcp-apps] Tool returned a result but its receipt could not be cleared.')
       })
       return { result }
     }

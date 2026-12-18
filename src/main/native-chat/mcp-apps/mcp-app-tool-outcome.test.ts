@@ -2,7 +2,7 @@ import { agentSessionAttachmentStoreRoot } from '../agent-session-attachments/ag
 import { mcpAppCallDirectoryName } from './mcp-app-call-directories'
 import { McpAppConfirmationRequired } from './mcp-app-confirmation'
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store'
@@ -11,14 +11,17 @@ import {
   getAgentSessionAttachmentStore,
   setAgentSessionAttachmentStore
 } from '../agent-session-attachments/agent-session-attachment-store-registry'
+import {
+  checkMcpAppAdmission,
+  reserveMcpAppAdmission,
+  tryLockMcpAppChats
+} from './mcp-app-admission'
 import { mcpAppCallRecord } from './mcp-app-call-record'
 import { assert, expect, it, beforeEach } from 'vitest'
 import {
   McpAppToolOutcomeUnknown,
   acknowledgeMcpAppCall,
   checkMcpAppCall,
-  checkMcpAppAdmission,
-  reserveMcpAppAdmission,
   recoverMcpAppCalls,
   invokeMcpAppTool,
   runMcpAppCall
@@ -166,6 +169,63 @@ it('recovers the same receipt after a downstream error and host restart', async 
   await acknowledgeMcpAppCall(viewKey('restart'), lost.receipt)
   install(root)
   await expect(checkMcpAppCall(viewKey('restart'))).resolves.toBeUndefined()
+})
+
+it('keeps the provider reply and a retry barrier if receipt removal fails', async () => {
+  const root = getAgentSessionAttachmentStore()!.rootDir
+  const ledger = join(root, 'mcp-app-outcomes')
+  const offline = join(root, 'offline')
+  const result = { content: [{ type: 'text', text: 'delivered' }] }
+  const send = () =>
+    callTool(
+      'offline',
+      'send',
+      async () => {
+        await rename(ledger, offline)
+        return result
+      },
+      false
+    )
+  expect(await send()).toEqual({ result })
+  await rename(offline, ledger)
+  await expect(send()).rejects.toMatchObject({ previousTool: 'send', receipt: expect.any(String) })
+})
+
+it('excludes deletion across the full chat lineage until provider settlement', async () => {
+  const lineage = ['parent', 'chat']
+  const started = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<void>()
+  const send = async () => {
+    using _admission = reserveMcpAppAdmission('busy', 'chat')
+    return await callTool(
+      'busy',
+      'send',
+      async () => {
+        started.resolve()
+        await finish.promise
+        return { content: [] }
+      },
+      false
+    )
+  }
+  const pending = send()
+  await started.promise
+  try {
+    expect(tryLockMcpAppChats(lineage)).toBeNull()
+    using _parent = reserveMcpAppAdmission('free', 'parent')
+    expect(tryLockMcpAppChats(['chat'])).toBeNull()
+  } finally {
+    finish.resolve()
+  }
+  await pending
+  {
+    using lock = tryLockMcpAppChats(lineage)
+    assert.isNotNull(lock)
+    expect(tryLockMcpAppChats(['parent'])).toBeNull()
+    await expect(send()).rejects.toThrow(/cleared/)
+    using _other = reserveMcpAppAdmission('other', 'unrelated')
+  }
+  await expect(send()).resolves.toEqual({ result: { content: [] } })
 })
 
 it('releases legacy successes but keeps unknown effects inspectable without replay', async () => {

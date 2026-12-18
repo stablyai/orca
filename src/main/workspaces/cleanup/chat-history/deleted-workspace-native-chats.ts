@@ -10,6 +10,7 @@ import { WORKSPACE_CLEANUP_RULE_GRACE_MS } from '../../../../shared/workspace-cl
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { JournalIndeterminateWriteError } from '../../../native-chat/agent-session-journal/journal-sql-owner-worker'
+import { tryLockMcpAppChats } from '../../../native-chat/mcp-apps/mcp-app-admission'
 import { forgetHostChatFiles } from '../../../native-chat/chat-files/chat-file-cleanup'
 import { agentSessionRecordLastUsedAt } from '../../../runtime/agent-session/records/agent-session-record-forget'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
@@ -129,6 +130,10 @@ export async function forgetHostNativeChats(
         // Any history read opens the conversation, so an open one may be on screen. A worker that
         // still owes a dispatch is settled through its record, so it stays until that is done.
         if (host.hasSession(sessionId) || host.deps.hasOpenDispatch?.(chat)) {
+          return false
+        }
+        using lock = tryLockMcpAppChats([sessionId])
+        if (!lock) {
           return false
         }
         const tabShown = host.isSessionTabVisible(sessionId)

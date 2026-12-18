@@ -1,3 +1,5 @@
+import { captureMcpAppPairing } from './mcp-app-pairing'
+import { McpAppRowOutcomeReview } from './McpAppOutcomeReview'
 import { McpAppContextControl } from './McpAppContextControl'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -65,9 +67,11 @@ function NativeChatMcpApp({
   if (!isVisible && failed) {
     setRead({ ...read, failed: false, loadedRevision: null })
   }
+  const [pairing] = useState(() => captureMcpAppPairing(owner.target))
   const row = useMemo<McpAppRow>(
     () => ({
       target: owner.target,
+      pairing,
       sessionId: owner.sessionId,
       itemId: app.itemId,
       legacyRow: app.legacyRow,
@@ -82,7 +86,8 @@ function NativeChatMcpApp({
       app.legacyRow,
       owner.tabId,
       owner.sessionId,
-      owner.target
+      owner.target,
+      pairing
     ]
   )
 
@@ -168,6 +173,9 @@ function NativeChatMcpApp({
         </Button>
       ) : null}
       <McpAppContextControl row={row} revision={contextRevision} />
+      {loaded?.snapshot.toolsDisabled && !loaded.snapshot.requiresHostUpgrade ? (
+        <McpAppRowOutcomeReview row={row} />
+      ) : null}
       {failed ? (
         <p className="flex items-center gap-2 text-xs text-chat-foreground-faint">
           {failed === 'upgrade'

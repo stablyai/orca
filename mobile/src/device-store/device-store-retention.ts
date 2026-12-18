@@ -25,7 +25,12 @@ export function indexStoreRead(index: RootIndex, row: DeviceStoreRow, read: Stor
     forgetIndexedFile(index, row.legacyUri)
   }
   if (read) {
+    const pending = index.entries.get(uri)?.retainFor
     recordIndexedFile(index, uri, read.bytes, Date.now())
+    // A conditional write may stop at the comparison without changing the warning.
+    if (pending && read.legacy && isStoredOutcome(read.value)) {
+      index.entries.get(uri)!.retainFor = pending
+    }
   } else {
     forgetIndexedFile(index, uri)
   }
@@ -87,9 +92,10 @@ export async function finishStoreRetention(
     const hostUri = entry.retainFor
     if (hostUri) {
       await enqueue(async () => {
-        if (index.entries.get(uri) === entry) {
-          delete entry.retainFor
-          await promote(fs, index, uri, hostUri, entry.bytes)
+        const current = index.entries.get(uri)
+        if (current?.retainFor === hostUri) {
+          delete current.retainFor
+          await promote(fs, index, uri, hostUri, current.bytes)
         }
       })
     }

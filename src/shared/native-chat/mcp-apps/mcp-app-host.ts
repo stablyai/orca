@@ -1,7 +1,11 @@
 // The host half of the MCP Apps protocol (SEP-1865): JSON-RPC over the frame's document link.
 
 import { MCP_APP_PROTOCOL_VERSION, type McpAppToolResult } from './native-chat-mcp-app'
-import { answerMcpAppExtraRequest, mcpAppExtraCapabilities } from './mcp-app-host-extras'
+import {
+  answerMcpAppExtraRequest,
+  mcpAppExtraCapabilities,
+  readerExtras
+} from './mcp-app-host-extras'
 import type { McpAppHost, McpAppHostOptions, McpAppHostContext } from './mcp-app-host-types'
 import { createMcpAppHostRequests } from './mcp-app-host-requests'
 import { jsonFitsBudget } from './mcp-app-json-budget'
@@ -40,9 +44,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   let sentContext: McpAppHostContext | null = null
   let nextHostRequest = 0
   let appDisplayModes: string[] | undefined
-  const extras = options.readOnly
-    ? { requestDisplayMode: options.extras?.requestDisplayMode }
-    : (options.extras ?? {})
+  const extras = options.readOnly ? readerExtras(options.extras) : (options.extras ?? {})
   const hostRequests = new Map<string, () => void>()
 
   const post = (message: unknown): void => {

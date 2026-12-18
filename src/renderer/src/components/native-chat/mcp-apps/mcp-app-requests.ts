@@ -1,20 +1,15 @@
 import type { AfterMcpAppDelivery } from '../../../../../shared/native-chat/mcp-apps/mcp-app-host-types'
 import { readMcpAppPages } from '../../../../../shared/native-chat/mcp-apps/mcp-app-document-pages'
-import { verifyLegacyRow, type McpAppRow } from './mcp-app-row'
+import {
+  verifyLegacyRow,
+  rowAccess,
+  rowParams,
+  McpAppHostUpgradeRequired,
+  type McpAppRow
+} from './mcp-app-row'
 import { supportsStructuredAgentSessionItemDetail } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import {
-  captureRuntimeEnvironmentRequestRevision,
-  getRuntimeEnvironmentRevision,
-  resolveContinuedRuntimeEnvironmentRevision
-} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { ensureLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
-import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
-import {
-  MCP_APP_CONTEXT_INSPECTION_CAPABILITY,
-  MCP_APP_RECEIPT_CAPABILITY,
-  MCP_APP_ROW_CAPABILITY
-} from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { pairingChanged, pairingRevision } from './mcp-app-pairing'
 import type {
   McpAppContextInspection,
   AgentSessionMcpAppCallToolResult,
@@ -26,104 +21,21 @@ import type {
   McpAppToolResult
 } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 
-export type { McpAppRow } from './mcp-app-row'
-const rowPairings = new WeakMap<McpAppRow, number>()
-
-function pairingRevision(row: McpAppRow) {
-  if (row.target.kind !== 'environment') {
-    return undefined
-  }
-  const id = row.target.environmentId.trim()
-  const original = captureRuntimeEnvironmentRequestRevision(id, rowPairings.get(row))
-  if (original !== undefined) {
-    rowPairings.set(row, original)
-  }
-  return resolveContinuedRuntimeEnvironmentRevision(id, original)
-}
-
-function pairingChanged(row: McpAppRow) {
-  if (row.target.kind !== 'environment') {
-    return false
-  }
-  return pairingRevision(row) !== getRuntimeEnvironmentRevision(row.target.environmentId.trim())
-}
-
-// Older hosts reject unknown fields. Only opt in to delivery acknowledgements on hosts that accept them.
-async function rowAccess(
-  row: McpAppRow,
-  operation: 'document' | 'app' | 'inspect' | 'tool' = 'app'
-) {
-  if (pairingChanged(row)) {
-    throw new Error('The app host has changed.')
-  }
-  const revision = pairingRevision(row)
-  // Recheck for every dispatch, including after confirmation and between pages.
-  const options = () => {
-    if (pairingChanged(row)) {
-      throw new Error('The app host has changed.')
-    }
-    return { expectedEnvironmentPairingRevision: pairingRevision(row) }
-  }
-  const strict = operation === 'inspect' || operation === 'tool'
-  const base = rowParams(row)
-  const tool = operation === 'tool'
-  if (!strict && row.viewId && !row.legacyRow) {
-    return { params: base, options, supported: false }
-  }
-  if ((!strict && !row.legacyRow) || (tool && !row.viewId)) {
-    throw new McpAppHostUpgradeRequired()
-  }
-  const id = row.target.kind === 'environment' ? row.target.environmentId.trim() : undefined
-  const capability = tool
-    ? MCP_APP_RECEIPT_CAPABILITY
-    : operation === 'inspect'
-      ? MCP_APP_CONTEXT_INSPECTION_CAPABILITY
-      : MCP_APP_ROW_CAPABILITY
-  try {
-    const proof = id === undefined ? null : await runtimeEnvironmentCapabilityProof(id, capability)
-    const supported = proof
-      ? proof.supported
-      : (await ensureLocalRuntimeCapabilities())?.includes(capability)
-    if (operation === 'app' && !supported) {
-      throw new McpAppHostUpgradeRequired()
-    }
-    if (strict && supported === undefined) {
-      throw new Error('App host capabilities unavailable.')
-    }
-    return {
-      params: supported && row.legacyRow ? { ...base, legacyRow: row.legacyRow } : base,
-      options: proof
-        ? () => ({ ...options(), expectedEnvironmentRuntimeId: proof.runtimeId })
-        : options,
-      supported
-    }
-  } catch (error) {
-    if (
-      operation !== 'document' ||
-      (id !== undefined && (revision === undefined || pairingChanged(row)))
-    ) {
-      throw error
-    }
-    return { params: base, options, supported: undefined }
-  }
-}
-
-export class McpAppHostUpgradeRequired extends Error {}
+export { McpAppHostUpgradeRequired, type McpAppRow } from './mcp-app-row'
 
 // Snapshots run to megabytes; keep the few a reader scrolls back and forth between.
 const KEPT_DOCUMENTS = 8
 const keptDocuments = new Map<string, Promise<McpAppSnapshot | null>>()
 
-function rowParams(row: McpAppRow) {
-  return {
-    sessionId: row.sessionId,
-    itemId: row.itemId,
-    ...(row.viewId ? { viewId: row.viewId } : {})
-  }
-}
-
 const rowKey = (row: McpAppRow): string =>
-  JSON.stringify([row.target, rowParams(row), row.legacyRow, row.revision, pairingRevision(row)])
+  JSON.stringify([
+    row.target,
+    rowParams(row),
+    row.legacyRow,
+    row.revision,
+    row.pairing?.scope,
+    pairingRevision(row)
+  ])
 
 /** Null when the host has no snapshot for this row; only a snapshot is kept, so a failed or
  *  missing read is asked again. */
@@ -155,6 +67,9 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
         { ...params, ...page },
         options()
       )
+      if (pairingChanged(row)) {
+        throw new Error('The app host has changed.')
+      }
       if (!answer.ok) {
         return answer
       }
@@ -195,13 +110,16 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
 }
 
 export async function checkMcpAppPreview(row: McpAppRow) {
+  if (pairingChanged(row)) {
+    return undefined
+  }
   const reply = await callStructuredAgentSession<AgentSessionMcpAppDocumentResult>(
     row.target,
     'agentSession.mcpAppDocument',
     { ...rowParams(row), revision: row.revision, checkPreview: true },
     { expectedEnvironmentPairingRevision: pairingRevision(row) }
   )
-  return reply.ok ? reply.snapshot : undefined
+  return reply.ok && !pairingChanged(row) ? reply.snapshot : undefined
 }
 
 async function request<T>(

@@ -25,11 +25,11 @@ import {
   readMcpAppHtmlRange
 } from '../../../../../native-chat/mcp-apps/mcp-app-html-ranges'
 import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
+import { reserveMcpAppAdmission } from '../../../../../native-chat/mcp-apps/mcp-app-admission'
 import {
   acknowledgeMcpAppCall,
   checkMcpAppCall,
   recoverMcpAppCalls,
-  reserveMcpAppAdmission,
   runMcpAppCall
 } from '../../../../../native-chat/mcp-apps/mcp-app-tool-outcome'
 import { answerMcpAppRequest } from './structured-agent-session-mcp-app-answer'

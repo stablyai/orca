@@ -5,7 +5,11 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
-import { MCP_APP_CHAT_OUTCOMES_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { rowAccess, type McpAppRow } from './mcp-app-row'
+import {
+  MCP_APP_CHAT_OUTCOMES_CAPABILITY,
+  MCP_APP_RECEIPT_CAPABILITY
+} from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   AgentSessionMcpAppCallToolResult,
@@ -24,11 +28,54 @@ export function McpAppOutcomeReview({ target, sessionId }: Props) {
   )
   const hostId = target.kind === 'environment' ? target.environmentId : null
   return supported ? (
-    <ChatOutcomes key={JSON.stringify([hostId, sessionId])} sessionId={sessionId} target={target} />
+    <OutcomeReview
+      key={JSON.stringify([hostId, sessionId])}
+      load={() => loadOutcomes({ target, sessionId }, undefined)}
+    />
   ) : null
 }
 
-type Page = { outcomes: McpAppChatOutcomes; pin: Pin }
+type LoadPage = () => Promise<Page | undefined>
+type Page = {
+  calls: (Omit<Call, 'slot'> & { clear: LoadPage })[]
+  next?: LoadPage
+  unreadable?: boolean
+}
+
+export function McpAppRowOutcomeReview({ row }: { row: McpAppRow }) {
+  const supported = useStructuredAgentSessionHostCapability(row.target, MCP_APP_RECEIPT_CAPABILITY)
+  return supported ? <OutcomeReview load={() => loadRowOutcome(row)} /> : null
+}
+
+async function loadRowOutcome(row: McpAppRow): Promise<Page | undefined> {
+  const access = await rowAccess(row, 'receipt')
+  const send = (params: { inspectOutcome: true } | { acknowledge: string }) =>
+    callStructuredAgentSession<AgentSessionMcpAppCallToolResult>(
+      row.target,
+      'agentSession.mcpAppCallTool',
+      { ...access.params, ...params },
+      access.options()
+    )
+  const reply = await send({ inspectOutcome: true })
+  if (reply.ok) {
+    return { calls: [] }
+  }
+  const { receipt } = reply
+  if (!('unknownOutcome' in reply) || !reply.previousTool || !receipt) {
+    return
+  }
+  return {
+    calls: [
+      {
+        receipt,
+        tool: reply.previousTool,
+        running: false,
+        clear: async () =>
+          (await send({ acknowledge: receipt })).ok ? loadRowOutcome(row) : undefined
+      }
+    ]
+  }
+}
 
 async function loadOutcomes(
   { target, sessionId }: Props,
@@ -68,32 +115,47 @@ async function loadOutcomes(
     return
   }
   const reply = await send({ inspectChatOutcomes: true, after })
-  return reply.ok && reply.outcomes ? { outcomes: reply.outcomes, pin } : undefined
+  if (!reply.ok || !reply.outcomes) {
+    return
+  }
+  const { calls, unreadable, next } = reply.outcomes
+  return {
+    calls: calls.map((entry) => ({
+      ...entry,
+      clear: () => loadOutcomes({ target, sessionId }, pin, entry)
+    })),
+    unreadable,
+    next: next ? () => loadOutcomes({ target, sessionId }, pin, undefined, next) : undefined
+  }
 }
 
-function ChatOutcomes({ target, sessionId }: Props) {
+function OutcomeReview({ load }: { load: LoadPage }) {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const [page, setPage] = useState<Page>()
+  const [outcomes, setPage] = useState<Page>()
   const [confirm, setConfirm] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
 
-  async function review(call?: Call, after?: string) {
+  async function review(read: LoadPage) {
     setBusy(true)
     setFailed(false)
     setConfirm(undefined)
-    const next = await loadOutcomes({ target, sessionId }, page?.pin, call, after).catch(
-      () => undefined
-    )
+    const next = await read().catch(() => undefined)
     setPage(next)
     setFailed(!next)
     setBusy(false)
   }
-  const outcomes = page?.outcomes
+  const nextPage = outcomes?.next
   return (
     <div className="scrollbar-sleek max-h-48 overflow-y-auto border-t border-border px-3 py-1">
-      <Button type="button" variant="ghost" size="xs" disabled={busy} onClick={() => void review()}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        disabled={busy}
+        onClick={() => void review(load)}
+      >
         {t('components.native-chat.mcpApp.reviewCalls', 'Check unconfirmed app calls')}
       </Button>
       <div role="status">
@@ -124,7 +186,12 @@ function ChatOutcomes({ target, sessionId }: Props) {
                   'Verify this call with the provider first. Clearing its receipt allows another call. It does not undo or repeat the action.'
                 )}
               </p>
-              <Button type="button" size="xs" disabled={busy} onClick={() => void review(call)}>
+              <Button
+                type="button"
+                size="xs"
+                disabled={busy}
+                onClick={() => void review(call.clear)}
+              >
                 {t(
                   'components.native-chat.mcpApp.clearCall',
                   'I verified this call. Clear receipt'
@@ -147,13 +214,13 @@ function ChatOutcomes({ target, sessionId }: Props) {
           )}
         </div>
       ))}
-      {outcomes?.next ? (
+      {nextPage ? (
         <Button
           type="button"
           size="xs"
           variant="outline"
           disabled={busy}
-          onClick={() => void review(undefined, outcomes.next)}
+          onClick={() => void review(nextPage)}
         >
           {t('components.native-chat.mcpApp.nextCalls', 'Next calls')}
         </Button>

@@ -258,6 +258,29 @@ it('keeps reserved context under capacity pressure until dispatch releases it', 
   dropMcpAppModelContext(session)
 })
 
+it('rejects a partial handoff and retries only the still-owned context once', async () => {
+  const session = 'partial-context'
+  for (const itemId of ['valid', 'unreadable', 'stale']) {
+    setMcpAppModelContext(session, { itemId, server: 's', tool: 't', text: itemId })
+  }
+  await expect(
+    reserveMcpAppModelContext(session, async (_, id) => {
+      if (id === 'unreadable') {
+        throw new Error('Journal unavailable')
+      }
+      return id === 'valid'
+    })
+  ).rejects.toMatchObject({
+    outcome: { state: 'rejected', rejection: { kind: 'hostFault', neverReachedAgent: true } }
+  })
+  using retry = await reserveMcpAppModelContext(session, async () => true)
+  expect(retry?.text).toContain('\nvalid\n')
+  expect(retry?.text).toContain('\nunreadable\n')
+  expect(retry?.text).not.toContain('\nstale\n')
+  retry?.delivered()
+  expect(await reserveMcpAppModelContext(session, async () => true)).toBeNull()
+})
+
 it('keeps a reserved legacy capture through a row edit but drops it on replacement', async () => {
   const session = 'edited-legacy-row'
   const capture = {
@@ -303,11 +326,12 @@ it('keeps a reserved legacy capture through a row edit but drops it on replaceme
     text: 'keep'
   })
   let revision = 2
-  using stale = await reserveMcpAppModelContext(session, async () => {
-    rewrite(++revision, 'a.json')
-    return false
-  })
-  expect(stale).toBeNull()
+  await expect(
+    reserveMcpAppModelContext(session, async () => {
+      rewrite(++revision, 'a.json')
+      return false
+    })
+  ).rejects.toMatchObject({ outcome: { state: 'rejected' } })
   using retry = await reserveMcpAppModelContext(
     session,
     async (_, __, ___, generation) => generation === '[1,4]'

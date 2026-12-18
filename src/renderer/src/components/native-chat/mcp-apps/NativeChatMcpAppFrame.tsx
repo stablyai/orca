@@ -382,7 +382,7 @@ export function NativeChatMcpAppFrame({
         snapshot.requiresHostUpgrade
           ? t(
               'components.native-chat.mcpApp.readOnly',
-              'Read only. Update the Orca host to enable app actions.'
+              'Update the Orca host to use tools, linked resources and app context.'
             )
           : snapshot.toolsDisabled
             ? t(

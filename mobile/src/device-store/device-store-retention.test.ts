@@ -39,6 +39,33 @@ it('charges a legacy promotion against the last available block only after a com
   expect(index.total).toBe(1024 * 1024 + 4096)
 })
 
+it('preserves pending retention across refused conditional writes before and during the sweep', async () => {
+  const fs = createFakeGenerationFileSystem()
+  const roots = { cache: fs.rootUri, draft: fs.rootUri + '/drafts' }
+  const host = hostDirectoryUri(roots, 'draft', 'host')
+  const rows = deviceStoreRows(roots, 'host', 'draft', [
+    'draft:mcp-outcome:keep',
+    'draft:mcp-outcome:changed'
+  ])
+  const index = createRootIndex()
+  const value = encodeDeviceStoreValue({ attemptId: '0e83ad66-7a0b-4f56-8190-446243de3897' })
+  const read = { legacy: true, value, bytes: 96 }
+  for (const row of rows) {
+    await fs.writeBytes(row.legacyUri!, new Uint8Array(read.bytes))
+    await retainStoreRead(fs, index, host, row, read)
+    indexStoreRead(index, row, read)
+  }
+  index.exact = true
+  index.complete = true
+  await finishStoreRetention(fs, index, async (run) => {
+    indexStoreRead(index, rows[0]!, read)
+    indexStoreRead(index, rows[1]!, { ...read, value: 'invalid' })
+    await run()
+  })
+  expect(await fs.fileExists(rows[0]!.uri)).toBe(true)
+  expect(await fs.fileExists(rows[1]!.uri)).toBe(false)
+})
+
 it('replaces an unreadable legacy warning at the retained path without resurrecting it on deletion', async () => {
   const fs = createFakeGenerationFileSystem()
   const roots = { cache: fs.rootUri, draft: fs.rootUri + '/drafts' }
