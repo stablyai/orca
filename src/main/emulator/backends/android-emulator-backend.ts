@@ -1,3 +1,5 @@
+import type { AndroidReverseParams } from '../../../shared/rpc-contract/emulator/android-reverse-params'
+import { androidReversePort } from '../android/android-reverse-port'
 import { EmulatorError, emulatorErrorCodedMessage } from '../emulator-errors'
 import {
   emulatorCodedMessage,
@@ -106,6 +108,10 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
       resolveSerial: (deviceId) => this.resolveDeviceId(deviceId),
       sleep: this.sleep
     })
+  }
+
+  reversePort(params: AndroidReverseParams) {
+    return androidReversePort(this.runner, this.requireSdk(), params)
   }
 
   isSupportedOnHost(): boolean {

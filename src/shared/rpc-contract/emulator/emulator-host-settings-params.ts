@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-const identifier = z.string().min(1).max(4096)
+const identifier = lazyZodSchema(() => z.string().min(1).max(4096))
 export const EmulatorRuleChange = lazyZodSchema(() =>
   z.strictObject({
     device: identifier.refine((key) => !['__proto__', 'constructor', 'prototype'].includes(key)),

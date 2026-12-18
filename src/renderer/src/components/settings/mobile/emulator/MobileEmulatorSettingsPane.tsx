@@ -122,11 +122,7 @@ export function MobileEmulatorSettingsPane({
   const refreshAvailability = useCallback(async (): Promise<void> => {
     setRefreshing(true)
     try {
-      const result = (await callRuntimeRpc(
-        target,
-        'emulator.availability',
-        {}
-      )) as EmulatorAvailability
+      const result = await callRuntimeRpc<EmulatorAvailability>(target, 'emulator.availability', {})
       setAvailability(result)
     } catch (error) {
       setAvailability({

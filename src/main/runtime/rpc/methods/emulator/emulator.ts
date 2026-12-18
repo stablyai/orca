@@ -53,18 +53,7 @@ export const EMULATOR_METHODS = [
       if (runtime.requireStore().getSettings().mobileEmulatorEnabled === false) {
         throw new Error('Mobile emulator support is disabled on this host.')
       }
-      const { discoverAndroidSdkFromHost, setConfiguredAndroidSdkPath } =
-        await import('../../../../emulator/android/android-sdk-host-discovery')
-      const { execFileAndroidCommandRunner } =
-        await import('../../../../emulator/android/android-command-runner')
-      const { androidReversePort } =
-        await import('../../../../emulator/android/android-reverse-port')
-      setConfiguredAndroidSdkPath(runtime.requireStore().getSettings().androidSdkPath ?? null)
-      const sdk = discoverAndroidSdkFromHost()
-      if (!sdk) {
-        throw new Error('Set up Android platform tools on the device host.')
-      }
-      return androidReversePort(execFileAndroidCommandRunner, sdk, params)
+      return runtime.emulatorAndroidReverse(params)
     }
   }),
   ...PROJECT_ANDROID_METHODS,

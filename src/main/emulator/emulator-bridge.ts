@@ -31,7 +31,7 @@ export class EmulatorBridge {
   private tearingDown = false
   private readonly backends: EmulatorBackend[]
   private readonly iosBackend: IosEmulatorBackend
-  private readonly androidBackend: AndroidEmulatorBackend
+  readonly androidBackend: AndroidEmulatorBackend
 
   constructor(options: EmulatorBridgeOptions = {}) {
     this.iosBackend = new IosEmulatorBackend(
