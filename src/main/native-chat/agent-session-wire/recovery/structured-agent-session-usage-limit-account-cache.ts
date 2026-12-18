@@ -216,7 +216,7 @@ export function timedQuota(
   ) {
     return cut
   }
-  const failed = usageLimitCutLaunch(record.launchedAccount, failure.fence).accountId
+  const failed = usageLimitCutLaunch(record, failure.fence).accountId
   const adapter = auto.automaticSwitchAdapters?.get(record.provider)
   if (
     !failed ||
@@ -252,10 +252,7 @@ export function followMove(
   ) {
     return false
   }
-  const source = usageLimitCutLaunch(
-    record.launchedAccount,
-    cut.signedOut?.fence ?? cut.fence
-  ).accountId
+  const source = usageLimitCutLaunch(record, cut.signedOut?.fence ?? cut.fence).accountId
   const adapter = deps.host.usageLimitAutoContinue?.automaticSwitchAdapters?.get(record.provider)
   return (
     !!source &&

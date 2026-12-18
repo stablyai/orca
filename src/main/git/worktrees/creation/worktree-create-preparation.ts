@@ -153,6 +153,8 @@ export type FinalizedPreparedWorktree = AddWorktreeResult & {
   preparedHeadReset: boolean
 }
 
+export { PreparedCheckoutBranchConfigError } from './worktree-preparation-finalization-work'
+
 export class PreparedWorktreeFinalizationPendingError extends Error {
   constructor(readonly originalError: unknown) {
     super('The prepared checkout still has an unverified target writer.', { cause: originalError })

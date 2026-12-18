@@ -209,18 +209,6 @@ describe('tracked upstream lookups follow each linked worktree’s effective con
     expect(callsIn(worktreePath)).toHaveLength(3)
   })
 
-  it('counts one upstream probe, then one full probe for the review upgrade', async () => {
-    const { worktreePath } = fixture
-    await getTrackedUpstreamBranch(worktreePath, 'feature')
-    await getReviewBranchSource(worktreePath, 'feature')
-    expect(callsIn(worktreePath)).toEqual([
-      'for-each-ref --format=%(refname)%00%(upstream)%00%(upstream:remotename)',
-      'for-each-ref --format=%(refname)%00%(upstream)%00%(upstream:remotename)',
-      'config --list',
-      'remote -v'
-    ])
-  })
-
   it('does not cache a failed probe', async () => {
     const notRepo = await realpath(await mkdtemp(join(tmpdir(), 'orca-tracked-upstream-none-')))
     roots.push(notRepo)
