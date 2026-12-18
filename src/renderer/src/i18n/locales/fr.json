@@ -6489,7 +6489,7 @@
             "openFailed": "Impossible d’ouvrir « {{value0}} ».",
             "downloadRevealInFinder": "Télécharger et révéler dans le Finder",
             "downloadRevealInFileExplorer": "Télécharger et révéler dans l'explorateur de fichiers",
-            "downloadOpenContainingFolder": "Télécharger et ouvrir le dossier contenant"
+            "downloadOpenContainingFolder": "Télécharger et ouvrir le dossier contenant le fichier"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Analyse de l’espace disque",

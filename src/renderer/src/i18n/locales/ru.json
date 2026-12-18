@@ -7088,7 +7088,7 @@
             "openFailed": "Не удалось открыть «{{value0}}».",
             "downloadRevealInFinder": "Скачать и показать в Finder",
             "downloadRevealInFileExplorer": "Скачать и показать в проводнике",
-            "downloadOpenContainingFolder": "Скачать и открыть содержащую папку"
+            "downloadOpenContainingFolder": "Скачать и открыть папку с файлом"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Анализ диска",

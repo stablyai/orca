@@ -173,22 +173,33 @@ export async function downloadAndRevealRemoteTerminalFile(
   { grant, isCurrent = () => true }: { grant?: TerminalFileGrant; isCurrent?: () => boolean } = {}
 ): Promise<void> {
   const name = linkName(filePath)
+  let download: Awaited<ReturnType<typeof downloadRuntimeFileToClient>>
   try {
-    const download = await downloadRuntimeFileToClient(
-      linkFileReadSource(fileContext, filePath, grant)
-    )
-    if (!isCurrent()) {
-      return
-    }
-    if (!download) {
-      await revealInFileManager(filePath, LOCAL_EXECUTION_HOST_ID)
-    } else if (!download.canceled) {
-      await revealInFileManager(download.destinationPath, LOCAL_EXECUTION_HOST_ID)
-    }
+    download = await downloadRuntimeFileToClient(linkFileReadSource(fileContext, filePath, grant))
   } catch (error) {
     if (isCurrent()) {
       showDownloadFailedToast(error, name)
     }
+    return
+  }
+  if (!download) {
+    if (isCurrent()) {
+      await revealInFileManager(filePath, LOCAL_EXECUTION_HOST_ID, { isCurrent })
+    }
+    return
+  }
+  if (download.canceled) {
+    return
+  }
+  if (!isCurrent()) {
+    showDownloadedFileToast(download.destinationPath)
+    return
+  }
+  const revealed = await revealInFileManager(download.destinationPath, LOCAL_EXECUTION_HOST_ID, {
+    isCurrent
+  })
+  if (!revealed) {
+    showDownloadedFileToast(download.destinationPath)
   }
 }
 
@@ -212,7 +223,9 @@ export async function runTerminalFileDownload(
   }
   if (options.isDirectory) {
     if (options.canRevealLocally) {
-      await revealInFileManager(targetPath, LOCAL_EXECUTION_HOST_ID)
+      await revealInFileManager(targetPath, LOCAL_EXECUTION_HOST_ID, {
+        isCurrent: options.isCurrent
+      })
     } else {
       downloadRemoteTerminalFolder(fileContext, targetPath)
     }

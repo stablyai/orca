@@ -5926,7 +5926,7 @@
             "openFailed": "'{{value0}}'을(를) 열지 못했습니다.",
             "downloadRevealInFinder": "다운로드 후 Finder에서 보기",
             "downloadRevealInFileExplorer": "다운로드 후 파일 탐색기에 표시",
-            "downloadOpenContainingFolder": "다운로드 후 포함된 폴더 열기"
+            "downloadOpenContainingFolder": "다운로드 후 파일이 저장된 폴더 열기"
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "호스트를 사용할 수 없음",

@@ -85,27 +85,49 @@ export function getOpenFileRevealOwner(
   })
 }
 
-/** Shows a path in the OS file manager when this computer can reach it, and says why when it cannot. */
-export async function revealInFileManager(path: string, owner: LocalPathOpenOwner): Promise<void> {
-  const ownerHostId = getLocalPathOpenOwnerHostId(owner)
-  if (isRevealOrEditorOpenBlocked(owner) || ownerHostId === 'unresolved') {
-    showLocalPathOpenBlockedToast()
-    return
-  }
-  const result = await window.api.shell.openInFileManager(path, ownerHostId)
-  if (result.ok) {
-    return
-  }
-  if (result.reason === 'remote-runtime-unsupported') {
-    showLocalPathOpenBlockedToast()
-    return
-  }
+function showRevealFailureToast(reason: 'launch-failed' | 'not-found'): void {
   toast.error(
-    result.reason === 'launch-failed'
+    reason === 'launch-failed'
       ? translate('auto.lib.reveal.in.file.manager.launchFailed', 'Could not reveal the file.')
       : translate(
           'auto.lib.reveal.in.file.manager.notFound',
           'File not found. It may have been moved or deleted.'
         )
   )
+}
+
+/** Shows a path in the OS file manager when this computer can reach it, and says why when it cannot. */
+export async function revealInFileManager(
+  path: string,
+  owner: LocalPathOpenOwner,
+  { isCurrent = () => true }: { isCurrent?: () => boolean } = {}
+): Promise<boolean> {
+  const ownerHostId = getLocalPathOpenOwnerHostId(owner)
+  if (isRevealOrEditorOpenBlocked(owner) || ownerHostId === 'unresolved') {
+    if (isCurrent()) {
+      showLocalPathOpenBlockedToast()
+    }
+    return false
+  }
+  let result: Awaited<ReturnType<typeof window.api.shell.openInFileManager>>
+  try {
+    result = await window.api.shell.openInFileManager(path, ownerHostId)
+  } catch {
+    if (isCurrent()) {
+      showRevealFailureToast('launch-failed')
+    }
+    return false
+  }
+  if (result.ok) {
+    return true
+  }
+  if (!isCurrent()) {
+    return false
+  }
+  if (result.reason === 'remote-runtime-unsupported') {
+    showLocalPathOpenBlockedToast()
+    return false
+  }
+  showRevealFailureToast(result.reason === 'launch-failed' ? 'launch-failed' : 'not-found')
+  return false
 }
