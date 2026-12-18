@@ -11,8 +11,9 @@ import { RELAY_CLOSE_CODE } from '../../../packages/relay-contract/src/close-cod
 import { RELAY_PROTOCOL_LIMITS } from '../../../packages/relay-contract/src/protocol-limits'
 import { metric } from './metrics'
 import { RelayCredentialStore } from '../../relay/src/credentials/credential-store'
-import type { AssignBody, DeviceRow, VerifyBody, VerifyResult } from './admin'
+import type { AssignBody, DeviceRow, InspectBody, InspectResult, VerifyBody, VerifyResult } from './admin'
 import { verifiesHere, verifyCredential } from './verify'
+import { inspectHost } from './inspect'
 import { ADMIN_JTI_KEY, admitJti, type AdminReplayGuard, type ReplayRefusal, type SeenJtis } from './admin-jti'
 import type { AssignResult, StoredAssignment } from './object-store'
 import type { EdgeClaims } from './env'
@@ -131,6 +132,17 @@ export class HostRelay extends HostRelayDirector {
     const refused = await this.claimAdminJti(replay)
     if (refused) { return refused }
     return await verifyCredential(this.store, this.config.cellId, body)
+  }
+
+  // The director's census read (inspect.ts): read-only, like verify. An object nobody pushed
+  // (pushed() reads sqlite_master, so no schema is created) answers none before the jti is
+  // recorded and writes nothing; otherwise the jti is its only write. Never refused under
+  // DIRECTOR_TAKE_BACK: it changes no placement.
+  async adminInspect(body: InspectBody, replay?: AdminReplayGuard | null): Promise<InspectResult | ReplayRefusal> {
+    if (!this.pushed()) { return { outcome: 'none' } }
+    const refused = await this.claimAdminJti(replay)
+    if (refused) { return refused }
+    return inspectHost(this.store, this.config.cellId, body)
   }
 
   // Health probe (GET /__health/object, health.ts, on the canary object; region-probe.ts, on the
