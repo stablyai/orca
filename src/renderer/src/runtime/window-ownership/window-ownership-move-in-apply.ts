@@ -106,6 +106,19 @@ function mergeNonClobberingFrameDrawnState(
       }
     }
   }
+  // Frames draw an editor's file but never a desktop-only unsaved draft; the session read carries it.
+  for (const ws of workspaceKeys) {
+    for (const saved of session.openFilesByWorktree?.[ws] ?? []) {
+      if (saved.dirtyDraftContent === undefined || saved.readOnly === true) {
+        continue
+      }
+      const file = fresh.openFiles.find((f) => f.worktreeId === ws && f.filePath === saved.filePath)
+      if (file && fresh.editorDrafts[file.id] === undefined) {
+        fresh.setEditorDraft(file.id, saved.dirtyDraftContent)
+        fresh.markFileDirty(file.id, true)
+      }
+    }
+  }
   if (!store.setState) {
     return
   }
