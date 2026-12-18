@@ -42,6 +42,7 @@ export type SessionSearchDeferredCommitScheduler = (
 export type SessionSearchBatchState = {
   session: number | null
   replaced: boolean
+  retainPrefix?: boolean
   orphaned: number | null
   preservedWorkspace: { sessionId: string; cwd: string | null } | null
 }
@@ -93,8 +94,16 @@ export function applySessionSearchBatchRows(args: {
     captureWorkspace(previous)
     state.session = records.createSessionRow(candidate)
     if (previous !== null) {
+      // Even an append needs a new owner so older Kimi writers see that the manifest cursor changed.
+      if (state.retainPrefix) {
+        db.prepare('UPDATE messages SET session_row_id = ? WHERE session_row_id = ?').run(
+          state.session,
+          previous
+        )
+      } else {
+        state.orphaned = previous
+      }
       records.deleteSession(previous)
-      state.orphaned = previous
     }
     state.replaced = true
   }
@@ -181,6 +190,11 @@ export function commitSessionSearchBatchTransaction(args: {
 
 export function runDeferredSessionSearchCommit(args: {
   buffer: SessionSearchWriteBuffer
+  priorKimi?: {
+    db: SyncDatabase
+    opened: SessionSearchFileCursor
+    state: SessionSearchBatchState
+  }
   commitChars: number
   outcome: TranscriptReadOutcome
   isAborted: () => boolean
@@ -201,6 +215,23 @@ export function runDeferredSessionSearchCommit(args: {
   }
   return (async () => {
     try {
+      if (args.priorKimi) {
+        const { db, opened, state } = args.priorKimi
+        if (
+          !state.replaced &&
+          opened.session_row_id !== null &&
+          opened.byte_offset !== PARTIAL_FILE_CURSOR
+        ) {
+          state.retainPrefix = await args.buffer.skipIndexedPrefix(
+            db,
+            opened.session_row_id,
+            args.isAborted
+          )
+          if (args.isAborted()) {
+            return false
+          }
+        }
+      }
       while (!args.buffer.isEmpty) {
         if (args.isAborted()) {
           return false

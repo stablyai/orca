@@ -1,6 +1,11 @@
+import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import SyncDatabase from '../../sqlite/sync-database'
+import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type { TranscriptMessage } from '../../ai-vault/transcripts/session-transcript-consumers'
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
+
+// Bound the synchronous owner change in the first commit.
+const MAX_RETAINED_ROWS = 32_768
 
 /** Shared by all handles; a capped row can overshoot the resident budget by at most 16,256 bytes. */
 export class SessionSearchStagingBudget {
@@ -95,6 +100,65 @@ export class SessionSearchWriteBuffer {
     this.spilledCharacters = this.characters
     this.budget.bytes -= this.residentBytes
     this.residentBytes = 0
+  }
+
+  // A Kimi wire can grow without its manifest changing. Keep the indexed prefix if every search row still matches.
+  async skipIndexedPrefix(
+    db: SyncDatabase,
+    owner: number,
+    aborted: () => boolean
+  ): Promise<boolean> {
+    this.spill()
+    if (!this.spilled) {
+      return false
+    }
+    const prior = db.prepare(`SELECT m.id, m.role, m.ts, m.text_truncated,
+        CASE m.role WHEN 'user' THEN f.user_text WHEN 'assistant' THEN f.assistant_text END AS text
+        FROM messages m LEFT JOIN messages_fts f ON f.rowid = m.id
+        WHERE m.session_row_id = ? AND m.id > ? ORDER BY m.id LIMIT 128`)
+    const staged = this.spilled.prepare(
+      'SELECT role, ts, text_truncated, text FROM messages WHERE rowid > ? ORDER BY rowid LIMIT 128'
+    )
+    const same = (old: SqliteRow | undefined, next: SqliteRow | undefined) =>
+      old &&
+      next &&
+      old.role === next.role &&
+      old.ts === next.ts &&
+      old.text_truncated === next.text_truncated &&
+      old.text === next.text
+
+    // Catch edits to the last message before comparing the entire transcript.
+    const tail = db
+      .prepare(`SELECT max(id) AS id, count(*) AS n FROM (
+        SELECT id FROM messages WHERE session_row_id = ? ORDER BY id LIMIT ?
+      )`)
+      .get(owner, MAX_RETAINED_ROWS + 1)
+    if (
+      !tail?.id ||
+      Number(tail.n) > MAX_RETAINED_ROWS ||
+      !same(prior.get(owner, Number(tail.id) - 1), staged.get(Number(tail.n) - 1))
+    ) {
+      return false
+    }
+    let last = 0
+    let consumed = 0
+    while (!aborted()) {
+      const rows = prior.all(owner, last)
+      if (rows.length === 0) {
+        this.spilledAfterRowId = consumed
+        return consumed > 0
+      }
+      const candidates = staged.all(consumed)
+      for (const [index, row] of rows.entries()) {
+        if (!same(row, candidates[index])) {
+          return false
+        }
+        last = Number(row.id)
+      }
+      consumed += rows.length
+      await yieldToEventLoop()
+    }
+    return false
   }
 
   /** Drain at most maxChars of buffered or spilled rows so large anonymous commits stay bounded per tick. */
