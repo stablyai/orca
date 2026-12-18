@@ -20607,6 +20607,9 @@
           "cloudLimitReached": "Dictation stopped at the 10-minute cloud limit.",
           "retryUnmatched": "Retry couldn't tell which words were already typed, so it inserted them all."
         },
+        "queued-send": {
+          "canceled": "Send canceled because you left the draft. Your text is still saved as a draft."
+        },
         "dictation-transcript-delivery": {
           "copiedAfterFailedInsert": "Dictation couldn't be inserted, so it was copied to the clipboard.",
           "copiedWithoutTarget": "No text field was focused, so dictation was copied to the clipboard.",
@@ -28363,7 +28366,6 @@
       "signIn": "Sign in",
       "moreSignInOptions": "More sign-in options",
       "copySignInLink": "Copy sign-in link instead",
-      "signInLinkCopied": "Sign-in link copied. Open it in a private window to sign in with a different account.",
       "signInLinkCopyFailed": "Could not copy the link.",
       "switchSessions": {
         "title": "Switched to {{account}}",
