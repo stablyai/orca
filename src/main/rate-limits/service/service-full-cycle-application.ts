@@ -124,7 +124,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const shouldApplyClaude =
       !prepared.claudeFetchGated &&
       isCurrent('claude') &&
-      this.settleClaudeFetch(prepared, latestClaudeAuthPreparation, claude)
+      this.settleClaudeFetch(prepared, latestClaudeAuthPreparation, claude, providerSignals.claude)
     const shouldApplyOpencode =
       !prepared.opencodeSkipped &&
       isCurrent('opencode-go') &&

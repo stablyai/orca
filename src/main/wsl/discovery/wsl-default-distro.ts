@@ -61,7 +61,9 @@ async function readDefault(): Promise<WslDefaultDistro> {
 }
 
 /** The default distro: the act's pinned answer inside one, else a short-lived shared read. */
-export async function resolveWslDefaultDistro(): Promise<WslDefaultDistro> {
+export async function resolveWslDefaultDistro(options?: {
+  refresh?: boolean
+}): Promise<WslDefaultDistro> {
   const pin = pinned.getStore()
   if (pin?.active) {
     return pin.value
@@ -71,6 +73,8 @@ export async function resolveWslDefaultDistro(): Promise<WslDefaultDistro> {
   }
   // A changed distro list (an import, unregister or set-default seen by a list read) invalidates.
   if (
+    !options?.refresh &&
+    !inFlight &&
     cached &&
     performance.now() - cached.at < WSL_DEFAULT_DISTRO_TTL_MS &&
     cached.revision === getWslDistroCatalogRevision()

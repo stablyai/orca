@@ -12,6 +12,7 @@ import {
 import {
   MIN_REFETCH_MS,
   type ActiveRateLimitProvider,
+  type ClaudeFetchOptions,
   type GatedUsageProvider,
   type ProviderUsagePolicy
 } from './service-types'
@@ -162,13 +163,34 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceClaude
     return (provider === 'claude' || provider === 'antigravity') && this.isRetryAfterActive(limits)
   }
 
+  protected queueClaudeDefaultRetry(
+    target: FetchAllCyclePrepared['claudeTarget'],
+    providerSignal: AbortSignal,
+    options?: ClaudeFetchOptions
+  ): void {
+    if (
+      target === this.claudeFetchTarget &&
+      target.runtime === 'wsl' &&
+      !target.wslDistro &&
+      !options?.defaultRetry &&
+      !providerSignal.aborted
+    ) {
+      this.claudeOnlyFetchQueued ||= {
+        allowDisabled: options?.allowDisabled,
+        defaultRetry: { generation: this.claudeFetchGeneration, providerSignal }
+      }
+    }
+  }
+
   protected settleClaudeFetch(
     attempt: Pick<
       FetchAllCyclePrepared,
       'claudeGeneration' | 'claudeTarget' | 'claudeAuthPreparation' | 'claudeProvenance'
     >,
     latest: ClaudeRuntimeAuthPreparation | undefined,
-    fresh: ProviderRateLimits
+    fresh: ProviderRateLimits,
+    providerSignal: AbortSignal,
+    options?: ClaudeFetchOptions
   ): boolean {
     // Both auth reads can name the old default if discovery changed during the last await.
     const current = this.reconcileClaudeTarget()
@@ -176,8 +198,18 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceClaude
     const account = claudeAuthPreparation?.readingAccount
     const attempted =
       fresh.usageMetadata?.attemptedAccount ?? fresh.usageMetadata?.readingAccount ?? account
+    if (claudeGeneration !== this.claudeFetchGeneration) {
+      if (
+        current.wslDistro &&
+        current.wslDistro.toLowerCase() !== attempted?.wslDistro?.toLowerCase() &&
+        this.isClaudeOAuthUsageEnabled() &&
+        !this.isRetryAfterActive(fresh)
+      ) {
+        this.queueClaudeDefaultRetry(claudeTarget, providerSignal, options)
+      }
+      return false
+    }
     if (
-      claudeGeneration !== this.claudeFetchGeneration ||
       !sameClaudeTarget(claudeTarget, this.claudeFetchTarget) ||
       claudeProvenance !== (latest?.provenance ?? 'system') ||
       ((account || latest?.readingAccount) && !isSameUsageSlot(account, latest?.readingAccount)) ||

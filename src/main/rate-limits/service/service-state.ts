@@ -16,6 +16,7 @@ import {
   type CodexHomePathResolver,
   type KimiHomeResolver,
   type ClaudeAuthPreparationResolver,
+  type ClaudeFetchOptions,
   type OpenCodeGoRateLimitConfig,
   type MiniMaxRateLimitConfig,
   type ClaudeOAuthUsageEnabledResolver,
@@ -103,7 +104,7 @@ export abstract class RateLimitServiceState {
   protected fetchThrewAt = 0
   protected fullFetchQueued: { force: boolean } | null = null
   protected codexOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
-  protected claudeOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
+  protected claudeOnlyFetchQueued: false | 'gated' | 'allow-disabled' | ClaudeFetchOptions = false
   protected grokOnlyFetchQueued = false
   protected kimiOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
   protected cursorOnlyFetchQueued = false

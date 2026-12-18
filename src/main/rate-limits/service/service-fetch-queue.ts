@@ -103,11 +103,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
   protected fetchClaudeOnly(options?: { force?: boolean; allowDisabled?: boolean }): Promise<void> {
     return this.fetchGatedProvider(
       'claudeOnlyFetchQueued',
-      (s) =>
-        this.runFetchClaudeOnlyCycle(s, {
-          force: options?.force ?? false,
-          allowDisabled: options?.allowDisabled ?? false
-        }),
+      (s) => this.runFetchClaudeOnlyCycle(s, options),
       options
     )
   }
@@ -285,6 +281,9 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     if (this.fullFetchQueued) {
       const options = this.fullFetchQueued
       this.fullFetchQueued = null
+      if (typeof this.claudeOnlyFetchQueued === 'object' && this.isProviderUsageEnabled('claude')) {
+        this.claudeOnlyFetchQueued = false
+      }
       return (signal) => this.runFetchAllCycle(signal, options)
     }
     if (this.codexOnlyFetchQueued) {
@@ -293,9 +292,11 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       return (signal) => this.runFetchCodexOnlyCycle(signal, { allowDisabled })
     }
     if (this.claudeOnlyFetchQueued) {
-      const allowDisabled = this.claudeOnlyFetchQueued === 'allow-disabled'
+      const queued = this.claudeOnlyFetchQueued
       this.claudeOnlyFetchQueued = false
-      return (signal) => this.runFetchClaudeOnlyCycle(signal, { force: true, allowDisabled })
+      const allowDisabled = queued === 'allow-disabled'
+      const options = typeof queued === 'object' ? queued : { force: true, allowDisabled }
+      return (signal) => this.runFetchClaudeOnlyCycle(signal, options)
     }
     if (this.kimiOnlyFetchQueued) {
       const allowDisabled = this.kimiOnlyFetchQueued === 'allow-disabled'

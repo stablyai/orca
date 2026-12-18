@@ -83,6 +83,32 @@ it('keeps newer snapshot usage and replays only fresher deltas for the same acco
   expect(published[0].inactiveClaudeAccounts[0].rateLimits).toEqual(reading(30, account))
 })
 
+it('keeps the newer selected reading when a saved login shares the host System default', async () => {
+  const { initial, published, snapshot, attempt } = setup()
+  const slot = { accountId: null, runtime: 'host', wslDistro: null } as const
+  const selected = { provider: 'claude', accountId: null, isFetching: false } as const
+  initial.remember([
+    { ...selected, rateLimits: reading(30, slot) },
+    { ...selected, rateLimits: reading(40, { ...slot, accountId: 'other' }) }
+  ])
+  snapshot.resolve(
+    createEmptyRateLimitState({
+      claude: reading(20, slot),
+      inactiveClaudeAccounts: [
+        {
+          accountId: 'claude-system-default',
+          rateLimits: reading(20, slot),
+          updatedAt: 20,
+          isFetching: false
+        }
+      ]
+    })
+  )
+  await attempt
+  expect(published[0].claude?.updatedAt).toBe(30)
+  expect(published[0].inactiveClaudeAccounts[0].updatedAt).toBe(20)
+})
+
 it('keeps newer usage for the Ubuntu slot resolved by an unnamed WSL target on retry', async () => {
   const { initial, published, attempt, disconnect } = setup()
   const ubuntu = { accountId: null, runtime: 'wsl', wslDistro: 'Ubuntu' } as const

@@ -56,7 +56,9 @@ function newerThanSnapshot(state: RateLimitState, update: AccountUsageUpdate): b
   const matchesTarget = defaultWsl
     ? previous?.runtime === 'wsl'
     : isSameUsageSlot(slot, { ...target, accountId: slot.accountId })
-  return matchesTarget && !rows.some((item) => item.accountId === id)
+  // A saved login can share the selected host slot with the inactive System default row.
+  const sharedSystemLogin = slot.runtime === 'host' && slot.accountId === null && !!previous
+  return matchesTarget && (sharedSystemLogin || !rows.some((item) => item.accountId === id))
 }
 
 function rememberNewest(

@@ -67,8 +67,10 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
 
   protected selectClaudeTarget(target?: ClaudeAccountSelectionTarget) {
     const previous = this.resolvedClaudeTarget
-    this.checkingClaudeDefault = undefined
     this.claudeFetchTarget = normalizeClaudeAccountSelectionTarget(target)
+    if (this.claudeFetchTarget.runtime !== 'wsl' || this.claudeFetchTarget.wslDistro) {
+      this.checkingClaudeDefault = undefined
+    }
     this.claudeFetchGeneration += 1
     const next = currentClaudeTarget(this.claudeFetchTarget, this.selectedClaudeAccountId)
     this.resolvedClaudeTarget = next
@@ -201,10 +203,8 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
       }
       return
     }
-    if (
-      this.lastClaudeAuthSnapshot &&
-      matchesClaudeTarget(target, this.lastClaudeAuthSnapshot.readingAccount)
-    ) {
+    const snapshot = this.lastClaudeAuthSnapshot
+    if (snapshot && matchesClaudeTarget(target, snapshot.readingAccount)) {
       this.acceptLiveClaudeRateLimits(event)
       return
     }
@@ -222,14 +222,14 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
 
   // The first report from a different distro may be the only hint of --set-default.
   private async checkClaudeDefault(pending: PendingClaudeReceipts): Promise<void> {
-    await resolveWslDefaultDistro().catch(() => null)
+    await resolveWslDefaultDistro({ refresh: true }).catch(() => null)
     if (this.checkingClaudeDefault !== pending) {
       return
     }
     this.checkingClaudeDefault = undefined
     const target = this.reconcileClaudeTarget()
     for (const { event, source } of pending.receipts) {
-      if (matchesClaudeTarget(target, source)) {
+      if (sameClaudeTarget(target, source)) {
         this.ingestLiveClaudeRateLimits(event, source)
       }
     }

@@ -1,6 +1,7 @@
 import { RateLimitServiceFullCycleApplication } from './service-full-cycle-application'
 import { runKimiOnlyUsageCycle } from './service-kimi-usage-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
+import type { ClaudeFetchOptions } from './service-types'
 import type { AntigravityFetchOptions } from './antigravity-reading-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
@@ -116,9 +117,13 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
 
   protected async runFetchClaudeOnlyCycle(
     signal: AbortSignal,
-    options?: { force?: boolean; allowDisabled?: boolean }
+    options?: ClaudeFetchOptions
   ): Promise<void> {
-    if (signal.aborted) {
+    const retry = options?.defaultRetry
+    if (
+      signal.aborted ||
+      (retry && (retry.generation !== this.claudeFetchGeneration || retry.providerSignal.aborted))
+    ) {
       return
     }
     const allowDisabled = options?.allowDisabled === true
@@ -130,6 +135,8 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     const claudeSignal = allowDisabled
       ? AbortSignal.any([signal, this.claudeUsageAbortController.signal])
       : AbortSignal.any([signal, this.claudeUsageAbortController.signal, claudeProviderSignal])
+    const cancelled = () =>
+      claudeSignal.aborted || (!allowDisabled && !this.isProviderUsageEnabled('claude'))
     // Why: automated checks must honor the endpoint's Retry-After even when live display is available.
     if (!options?.force && this.shouldSkipAutomatedFetch('claude', this.state.claude)) {
       return
@@ -139,24 +146,14 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     // Why: capture before the resolver await so an account switch during it invalidates both the snapshot and the state apply.
     const claudeGeneration = this.claudeFetchGeneration
     const claudeAuthPreparation = await this.claudeAuthPreparationResolver?.(claudeTarget)
-    if (
-      signal.aborted ||
-      (!allowDisabled && (claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude')))
-    ) {
-      return
-    }
-    if (claudeGeneration !== this.claudeFetchGeneration) {
-      // The auth read itself may have discovered a new default before we started the fetch.
-      if (
-        claudeTarget === this.claudeFetchTarget &&
-        claudeTarget.runtime === 'wsl' &&
-        !claudeTarget.wslDistro
-      ) {
-        this.claudeOnlyFetchQueued ||= allowDisabled ? 'allow-disabled' : 'gated'
-      }
+    if (cancelled()) {
       return
     }
     this.rememberClaudeAuthSnapshot(claudeAuthPreparation, claudeGeneration, claudeTarget)
+    if (claudeGeneration !== this.claudeFetchGeneration) {
+      this.queueClaudeDefaultRetry(claudeTarget, claudeProviderSignal, options)
+      return
+    }
     // After the snapshot: statusLine posts are dropped until one names the selected account.
     if (!oauthEnabled || !this.isClaudeOAuthUsageEnabled()) {
       this.updateState({ ...this.state, claude: this.claudeUsageWithoutOAuth() })
@@ -176,10 +173,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       this.lastClaudeAuthSnapshot?.configDir,
       claudeSignal
     )
-    if (
-      signal.aborted ||
-      (!allowDisabled && (claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude')))
-    ) {
+    if (cancelled()) {
       return
     }
     const claude = await import('../providers/claude/claude-active-usage-fetch')
@@ -203,25 +197,21 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
         status: 'error'
       }))
 
-    if (
-      signal.aborted ||
-      (!allowDisabled && (claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude')))
-    ) {
+    if (cancelled()) {
       return
     }
 
     const latestClaudeAuthPreparation = await this.claudeAuthPreparationResolver?.(claudeTarget)
-    if (
-      signal.aborted ||
-      (!allowDisabled && (claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude')))
-    ) {
+    if (cancelled()) {
       return
     }
     if (
       this.settleClaudeFetch(
         { claudeGeneration, claudeTarget, claudeAuthPreparation, claudeProvenance },
         latestClaudeAuthPreparation,
-        claude
+        claude,
+        claudeProviderSignal,
+        options
       )
     ) {
       this.updateState({
