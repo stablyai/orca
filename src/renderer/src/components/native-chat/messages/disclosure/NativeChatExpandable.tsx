@@ -4,12 +4,14 @@ import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 /** Mount children only while open or closing; keep open-only work inside a child component. */
 export function NativeChatExpandable({
   open,
-  children
+  children,
+  deferMount = false
 }: {
+  deferMount?: boolean
   open: boolean
   children: React.ReactNode
 }): React.JSX.Element | null {
-  const [mounted, setMounted] = useState(open)
+  const [mounted, setMounted] = useState(open || !deferMount)
   if (!open && !mounted) {
     return null
   }
