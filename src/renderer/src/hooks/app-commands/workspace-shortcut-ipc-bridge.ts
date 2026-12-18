@@ -8,6 +8,7 @@ import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-cli
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { useAppStore } from '../../store/index'
+import { createPageToggleHandlers } from '../../lib/app-commands/page-toggle-handlers'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
@@ -101,6 +102,19 @@ export function navigateWorktreeHistoryFromShortcut(direction: 'back' | 'forward
   }
 }
 
+export function togglePageFromShortcut(page: 'automations' | 'activity'): void {
+  const store = useAppStore.getState()
+  if (store.activeView === 'settings') {
+    return
+  }
+  const actionId = page === 'automations' ? 'view.automations' : 'view.activity'
+  const toggle = createPageToggleHandlers(store.activeView, useAppStore.getState, (id, run) => {
+    runBuiltInOrReplacement(id, run)
+    return true
+  }).find(([id]) => id === actionId)
+  toggle?.[1]()
+}
+
 export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(registerUnmountedWorkspaceCycleShortcutListener())
   unsubs.push(
@@ -121,6 +135,7 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
     unsubs.push(window.api.ui.onToggleAgentDashboard(toggleAgentDashboardFromWindowShortcut))
   }
   unsubs.push(window.api.ui.onOpenTasks(openTasksFromShortcut))
+  unsubs.push(window.api.ui.onTogglePage(togglePageFromShortcut))
   unsubs.push(window.api.ui.onJumpToWorktreeIndex(jumpToWorktreeIndexFromShortcut))
   unsubs.push(window.api.ui.onJumpToTabIndex(jumpToTabIndexFromShortcut))
   unsubs.push(window.api.ui.onWorktreeHistoryNavigate(navigateWorktreeHistoryFromShortcut))

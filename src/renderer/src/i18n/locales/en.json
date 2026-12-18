@@ -29832,7 +29832,9 @@
       "pageSearch": "Search this page",
       "editorNavigateBack": "Navigate back",
       "editorNavigateForward": "Navigate forward",
-      "editorGoToSymbolInWorkspace": "Go to symbol in workspace"
+      "editorGoToSymbolInWorkspace": "Go to symbol in workspace",
+      "viewAutomations": "Toggle automations",
+      "viewActivity": "Toggle activity"
     },
     "group": {
       "global": "Global",

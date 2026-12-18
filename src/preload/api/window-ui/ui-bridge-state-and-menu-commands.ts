@@ -142,6 +142,11 @@ export const uiStateAndMenuCommandsApi = {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     return subscribeToIpc('ui:openTasks', listener)
   },
+  onTogglePage: (callback: (page: 'automations' | 'activity') => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, page: 'automations' | 'activity') =>
+      callback(page)
+    return subscribeToIpc('ui:togglePage', listener)
+  },
   onToggleAgentDashboard: (callback: () => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent) => callback()
     return subscribeToIpc('ui:toggleAgentDashboard', listener)

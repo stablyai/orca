@@ -39,6 +39,7 @@ import {
   openTasksFromShortcut,
   openWorkspaceBoardFromShortcut,
   toggleAgentDashboardFromWindowShortcut,
+  togglePageFromShortcut,
   toggleQuickCommandsMenuFromShortcut
 } from './workspace-shortcut-ipc-bridge'
 import {
@@ -88,6 +89,8 @@ function runWindowShortcutAction(
       return openWorkspaceBoardFromShortcut()
     case 'openTasks':
       return openTasksFromShortcut()
+    case 'togglePage':
+      return togglePageFromShortcut(action.page)
     case 'toggleAgentDashboard':
       return toggleAgentDashboardFromWindowShortcut()
     case 'switchRecentTab':
