@@ -88,6 +88,7 @@ export function launchAiVaultSessionInNewTab(args: {
   }
 
   const tab = store.createTab(args.worktreeId, args.targetGroupId, undefined, {
+    launchAgent: args.agent,
     ...(split ? { split } : {}),
     ...(args.cwd ? { startupCwd: args.cwd } : {}),
     pendingStartup: {
