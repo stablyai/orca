@@ -128,9 +128,13 @@ export function revokeRemoteFilePreviewGrants(environmentId: string): void {
   }
 }
 
-export function remotePreviewVersion(grant: PreviewGrant): Promise<RemotePreviewVersion> {
+/** `fresh` skips the reused stat, for a caller that pins its later reads to this version. */
+export function remotePreviewVersion(
+  grant: PreviewGrant,
+  fresh = false
+): Promise<RemotePreviewVersion> {
   const now = Date.now()
-  if (!grant.stat || now - grant.stat.at > REMOTE_STAT_REUSE_MS) {
+  if (fresh || !grant.stat || now - grant.stat.at > REMOTE_STAT_REUSE_MS) {
     // Not tied to one request's abort: other ranges in the burst may be waiting on it.
     const signal = new AbortController().signal
     const version = callRemotePreview(grant, async (remote) => ({

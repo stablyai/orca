@@ -67,7 +67,8 @@ export async function readPreviewGrantRange(
     // A closed window stops its remote chunk reads instead of draining them.
     const lifetime = abortWhenRendererGone(sender)
     try {
-      const current = await remotePreviewVersion(grant)
+      // A save's first range pins a fresh stat: a reused one may predate a replace done just before it.
+      const current = await remotePreviewVersion(grant, pin === true && version === undefined)
       const pinned = assertPinnedVersion(remotePreviewVersionKey(current.snapshot), version)
       const read = remotePreviewReader(grant, current)
       const bytes = await read((remote) =>

@@ -4,8 +4,7 @@ import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoo
 import { renderImagePngDataUrl } from './image-png-export'
 import {
   PREVIEW_IMAGE_MAX_BYTES,
-  PREVIEW_RANGE_READ_MAX_BYTES,
-  PREVIEW_RANGE_VERSION_CHANGED_MESSAGE
+  PREVIEW_RANGE_READ_MAX_BYTES
 } from '../../../../../shared/file-preview/preview-range-read-limit'
 import {
   IMAGE_FILE_NAME_EXTENSION,
@@ -78,15 +77,13 @@ async function readPreviewImageBlob(src: string): Promise<Blob> {
     pieces.push(new Uint8Array(piece.bytes))
     offset += piece.bytes.byteLength
     if (offset > PREVIEW_IMAGE_MAX_BYTES) {
-      // Past what the viewer would show; the caller falls back to a PNG render.
-      throw new Error('Image too large to save as is')
+      throw new Error('Image is too large to save.')
     }
     if (piece.bytes.byteLength < length) {
       // The grant's type comes from the file name; the name's extension follows the bytes instead.
       const type = sniffedImageType(pieces[0])
       if (!type) {
-        // Not an image the browser shows; the caller falls back to a PNG render.
-        throw new Error('Unrecognized image bytes')
+        throw new Error('The file is not an image this viewer can save.')
       }
       return new Blob(pieces, { type })
     }
@@ -96,14 +93,8 @@ async function readPreviewImageBlob(src: string): Promise<Blob> {
 /** The original bytes; null saves the PNG of what is shown, 'unreadable' a web image without CORS. */
 async function fetchImageBlob(src: string): Promise<Blob | 'unreadable' | null> {
   if (src.startsWith('orca-media:')) {
-    // Unreadable bytes fall back to a PNG render, which reloads the URL and fails if that can't load.
-    return readPreviewImageBlob(src).catch((error: unknown) => {
-      // A file replaced mid-read fails the download rather than saving a mix of two versions.
-      if (error instanceof Error && error.message.includes(PREVIEW_RANGE_VERSION_CHANGED_MESSAGE)) {
-        throw error
-      }
-      return null
-    })
+    // No PNG fallback: orca-media has no CORS, so a canvas drawn from it can't be read back.
+    return readPreviewImageBlob(src)
   }
   let response: Response
   try {
