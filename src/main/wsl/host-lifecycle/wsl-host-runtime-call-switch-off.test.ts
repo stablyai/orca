@@ -67,7 +67,7 @@ it.each([
 it('reconnects a host that reached Ready this session after it drops, as before', async () => {
   const { value, connect } = port(false, { background: true, ready: 1 })
   await ensureWslHostForRuntimeCall(ENVIRONMENT_ID, value)
-  expect(connect).toHaveBeenCalledExactlyOnceWith('Ubuntu', { noBoot: true })
+  expect(connect).toHaveBeenCalledExactlyOnceWith('Ubuntu', { noBoot: true, background: true })
 })
 
 it('still serves a host that is already connected', async () => {
@@ -79,7 +79,7 @@ it('still serves a host that is already connected', async () => {
 it('connects a running host without booting it while the switch is on', async () => {
   const { value, connect } = port(true)
   await ensureWslHostForRuntimeCall(ENVIRONMENT_ID, value)
-  expect(connect).toHaveBeenCalledExactlyOnceWith('Ubuntu', { noBoot: true })
+  expect(connect).toHaveBeenCalledExactlyOnceWith('Ubuntu', { noBoot: true, background: true })
 })
 
 it('reads the distro once per host, not on every refused call', async () => {

@@ -88,7 +88,8 @@ export function UpdateDelaySetting({
       <SettingsRow
         label={title}
         labelId={labelId}
-        className={teamDelayDays === undefined ? 'flex-nowrap' : undefined}
+        description={description}
+        descriptionId={descriptionId}
         control={
           teamDelayDays === undefined ? (
             <Select
@@ -115,9 +116,6 @@ export function UpdateDelaySetting({
           )
         }
       />
-      <span id={descriptionId} className="sr-only">
-        {description}
-      </span>
     </SearchableSetting>
   )
 }
