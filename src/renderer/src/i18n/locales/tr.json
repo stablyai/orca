@@ -23401,6 +23401,9 @@
         "compactionTokensAfter": "şimdi {{after}} token",
         "idleCompaction": "Bağlam boştayken sıkıştırıldı",
         "harnessSwitched": "{{from}} ajanından {{to}} ajanına geçildi",
+        "changedFromCli": "Komut satırından değiştirildi · {{when}}",
+        "changedInChat": "Bu sohbette değiştirildi · {{when}}",
+        "changedAt": "Değiştirildi · {{when}}",
         "automaticSwitchMoved": "{{account}} hesabına geçildi",
         "automaticSwitchOnwardMoved": "{{from}} oturumu açık değil. {{to}} hesabına geçildi",
         "permissionNextMessage": "{{mode}} sonraki mesajınızdan itibaren geçerli olur. Şimdi uygulamak için bu yanıtı durdurun.",
@@ -25354,7 +25357,8 @@
         "zoomToggleLabel": "{{current}} — {{action}}"
       },
       "harnessSwitch": {
-        "pendingNextTurn": "Sonraki mesajınızda {{agent}} ajanına geçilecek",
+        "pendingNextTurn": "Sonraki mesajınızda {{agent}} kullanılacak",
+        "viaCli": "CLI ile",
         "queuedMessageSwitchesTo": "Sıradaki mesajla {{agent}} ajanına geçilir",
         "thisServer": "bu sunucu",
         "updateHostToSwitchAgents": "Geçiş yapmak için {{host}} üzerinde daha yeni bir sürüm gerekiyor",

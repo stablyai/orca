@@ -22825,6 +22825,9 @@
         "compactionTokensAfter": "현재 {{after}} 토큰",
         "idleCompaction": "유휴 중 컨텍스트 압축됨",
         "harnessSwitched": "{{from}}에서 {{to}}(으)로 전환됨",
+        "changedFromCli": "명령줄에서 변경됨 · {{when}}",
+        "changedInChat": "이 채팅에서 변경됨 · {{when}}",
+        "changedAt": "변경됨 · {{when}}",
         "automaticSwitchMoved": "{{account}}(으)로 이동됨",
         "automaticSwitchOnwardMoved": "{{from}}에 로그인되어 있지 않습니다. {{to}}(으)로 전환됨",
         "permissionNextMessage": "{{mode}}은(는) 다음 메시지부터 적용됩니다. 지금 적용하려면 이 응답을 중지하세요.",
@@ -24306,6 +24309,7 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "다음 메시지부터 {{agent}}(으)로 전환됩니다",
+        "viaCli": "CLI에서",
         "queuedMessageSwitchesTo": "대기열의 메시지가 {{agent}}(으)로 전환됩니다",
         "thisServer": "이 서버",
         "updateHostToSwitchAgents": "전환하려면 {{host}}에 더 최신 버전이 필요합니다",

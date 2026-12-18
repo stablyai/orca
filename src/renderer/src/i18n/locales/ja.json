@@ -22810,6 +22810,9 @@
         "compactionTokensAfter": "現在 {{after}} トークン",
         "idleCompaction": "アイドル中にコンテキストを圧縮しました",
         "harnessSwitched": "{{from}} から {{to}} に切り替えました",
+        "changedFromCli": "コマンドラインから変更 · {{when}}",
+        "changedInChat": "このチャットで変更 · {{when}}",
+        "changedAt": "変更 · {{when}}",
         "automaticSwitchMoved": "{{account}} に切り替えました",
         "automaticSwitchOnwardMoved": "{{from}} にサインインしていません。{{to}} に切り替えました",
         "permissionNextMessage": "{{mode}} は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
@@ -24289,6 +24292,7 @@
       },
       "harnessSwitch": {
         "pendingNextTurn": "次のメッセージから {{agent}} に切り替わります",
+        "viaCli": "CLI 経由",
         "queuedMessageSwitchesTo": "キュー内のメッセージで {{agent}} に切り替わります",
         "thisServer": "このサーバー",
         "updateHostToSwitchAgents": "切り替えるには {{host}} を新しいバージョンに更新する必要があります",
