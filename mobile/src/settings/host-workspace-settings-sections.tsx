@@ -25,6 +25,19 @@ type DeletionKey = (typeof DELETION_KEYS)[number]
 export function isCleanupOptOut(key: HostChatSettingKey, value: unknown): boolean {
   return value === false && DELETION_KEYS.some((deletionKey) => deletionKey === key)
 }
+
+/** Once a host reports split cleanup keys, a lost combined opt-out retries as each part, so a
+ *  later confirmed part settles only its own retry. */
+export function splitLegacyCleanupRetries(
+  keys: readonly HostChatSettingKey[]
+): readonly HostChatSettingKey[] {
+  if (!keys.includes('deleteChatHistoryWithWorkspace')) {
+    return keys
+  }
+  const parts = ['deleteOrcaChatsWithWorkspace', 'deleteAgentTranscriptsWithWorkspace'] as const
+  const rest = keys.filter((key) => key !== 'deleteChatHistoryWithWorkspace')
+  return [...rest, ...parts.filter((key) => !rest.includes(key))]
+}
 type Write = <K extends HostChatSettingKey>(key: K, value: HostChatSettings[K]) => void
 
 const BRANCH_PREFIXES: readonly BranchPrefix[] = ['git-username', 'custom', 'none']

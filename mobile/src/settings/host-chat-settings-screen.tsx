@@ -27,6 +27,7 @@ import { useHostChatQueueFollowUps } from './host-chat-queue-follow-ups'
 import { WriteNoticeSection, type WriteNotice } from './host-chat-settings-write-notes'
 import {
   isCleanupOptOut,
+  splitLegacyCleanupRetries,
   useHostWorkspaceSettingsSections
 } from './host-workspace-settings-sections'
 
@@ -166,6 +167,13 @@ export default function HostChatSettingsScreen({
       cancelled = true
     }
   }, [client, readAttempt])
+
+  const reportsSplitCleanup = settings?.deleteOrcaChatsWithWorkspace !== undefined
+  useEffect(() => {
+    if (reportsSplitCleanup && cleanupRetries.includes('deleteChatHistoryWithWorkspace')) {
+      setCleanupRetries(splitLegacyCleanupRetries)
+    }
+  }, [reportsSplitCleanup, cleanupRetries])
 
   // One change at a time, so a rollback snapshot never holds another pending change.
   function mutate(run: () => Promise<void>): Promise<void> {
