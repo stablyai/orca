@@ -100,6 +100,21 @@ describe('PiAtRestCommandCatalog', () => {
     }
   })
 
+  it('reports an ambiguous workspace and hides cached commands until the pin is verified again', async () => {
+    const record = { ...piRecord(), launchDirectory: workspace }
+    const resolveWorkspacePath = vi.fn(async () => workspace)
+    const { catalog } = rig({ resolveWorkspacePath })
+    try {
+      expect(await catalog.settled(record, 5_000, true)).toHaveLength(1)
+      resolveWorkspacePath.mockRejectedValueOnce(new Error('selector_ambiguous'))
+      await expect(catalog.settled(record, 5_000, true)).rejects.toThrow('selector_ambiguous')
+      expect(catalog.snapshot(record).commands).toBeUndefined()
+      expect(await catalog.settled(record, 5_000, true)).toHaveLength(1)
+    } finally {
+      await catalog.closeAll()
+    }
+  })
+
   it('starts no Pi process for a passive read until an explicit read joins', async () => {
     const { catalog, launches } = rig()
     const record = piRecord()

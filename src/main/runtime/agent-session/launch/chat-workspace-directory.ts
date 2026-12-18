@@ -1,4 +1,4 @@
-import { access, constants, realpath, stat } from 'node:fs/promises'
+import { access, constants, lstat, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, resolve, win32 } from 'node:path'
 import type { AgentLaunchTarget } from '../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
@@ -122,6 +122,25 @@ export function chatWorkspacePathResolver(
 
 export type ChatLaunchDirectory = { cwd: string; workspaceRoot: string }
 
+async function matchesLegacyDirectory(directory: string, folder: string): Promise<boolean> {
+  let saved = resolve(directory)
+  if (saved === folder) {
+    return true
+  }
+  if (process.platform !== 'win32' || isWslUncPath(saved) || win32.relative(saved, folder) !== '') {
+    return false
+  }
+  // A junction on a case-sensitive Windows volume can redirect to a case-only sibling.
+  while (saved !== folder && win32.dirname(saved) !== saved) {
+    if ((await lstat(saved)).isSymbolicLink()) {
+      return false
+    }
+    saved = win32.dirname(saved)
+    folder = win32.dirname(folder)
+  }
+  return true
+}
+
 export async function canonicalWorkspaceDirectory(
   root: string,
   directory: string,
@@ -132,8 +151,10 @@ export async function canonicalWorkspaceDirectory(
     return null
   }
   if (
-    (mode === 'legacy' ? resolve(directory) : directory) !== folder &&
-    (mode === 'pinned' || (mode === 'legacy' && isCanonicalPathContained(directory, base)))
+    (mode === 'pinned' && directory !== folder) ||
+    (mode === 'legacy' &&
+      isCanonicalPathContained(directory, base) &&
+      !(await matchesLegacyDirectory(directory, folder)))
   ) {
     return null
   }

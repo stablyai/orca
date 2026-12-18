@@ -98,6 +98,21 @@ describeCow('worktree CoW clone helper and template engine', () => {
     await rm(root, { recursive: true, force: true })
   })
 
+  it('moves a directory only if the destination is absent, even for an empty destination', async () => {
+    const helper = await resolveWorktreeCowHelperPath()
+    const source = join(root, 'source')
+    const target = join(root, 'target')
+    await mkdir(source)
+    await writeFile(join(source, 'edit'), 'original')
+    await mkdir(target)
+    const move = () => execFileAsync(helper!, ['rename-exclusive', source, target])
+    await expect(move()).rejects.toMatchObject({ code: 11 })
+    expect(await readFile(join(source, 'edit'), 'utf8')).toBe('original')
+    await rm(target, { recursive: true })
+    await move()
+    expect(await readFile(join(target, 'edit'), 'utf8')).toBe('original')
+  })
+
   it('seeds clean, isolated SHA-1 and SHA-256 worktrees from a CoW template (including diverged commits, tag/branch disambiguation, and post-checkout hooks)', async () => {
     expect(await resolveWorktreeCowHelperPath()).not.toBeNull()
     if ((await probeCowSupport(root, root)) === null) {

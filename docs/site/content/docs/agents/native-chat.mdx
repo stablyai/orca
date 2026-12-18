@@ -156,6 +156,8 @@ On Linux, a missing creation time or a blocked `statx` call can prevent new file
 
 Orca prepares each regular file on the destination volume before restoring it. If there is too little space or the volume does not support hard links, you may need to recover the file from the backup.
 
+On macOS and Linux, Orca restores a moved directory only if it can do so without replacing anything. If the destination is occupied, even by an empty folder, or the host lacks this operation, the directory stays in the backup.
+
 If the chat rewound but file rollback stopped, the warning shows the backup directory on the execution host. If you missed it, look for `backupDir` in that host's `rewind-checkpoint-rollback` log entry. A repeat of the same request returns the saved outcome. It never applies file changes again.
 
 If the host stopped before showing a warning, look for `orca-rewind-backup-*` in the affected checkout's shared Git directory (`git rev-parse --path-format=absolute --git-common-dir`) or the host's temporary directory.

@@ -1,4 +1,4 @@
-import { constants as fsConstants } from 'node:fs'
+import { type BigIntStats, constants as fsConstants } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { lstat, open, readdir, readlink, realpath, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
@@ -14,10 +14,13 @@ export {
 const CHUNK_BYTES = 64 * 1024
 
 /** Lossless bigint stat tuple (`dev:ino:mode:size:mtimeNs:ctimeNs`) for file-identity checks. */
+export function statFingerprint(info: BigIntStats): string {
+  return `${info.dev}:${info.ino}:${info.mode}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`
+}
+
 export async function pathStatFingerprint(hostPath: string): Promise<string> {
   try {
-    const info = await lstat(hostPath, { bigint: true })
-    return `${info.dev}:${info.ino}:${info.mode}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`
+    return statFingerprint(await lstat(hostPath, { bigint: true }))
   } catch {
     return 'absent'
   }

@@ -9,12 +9,12 @@ import type {
 import { atRestCommandContextReady } from './at-rest-command-context'
 import { existingAgentSessionDirectory } from '../../../runtime/agent-session/launch/agent-session-launch-directory'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import {
-  type AtRestCommandStamped,
-  rescanIfStampChanged,
-  stampBeforeScan
-} from './at-rest-command-stamp'
-import type { AtRestCommandScan, AtRestCommandSource } from './at-rest-command-source'
+import { rescanIfStampChanged, stampBeforeScan } from './at-rest-command-stamp'
+import type {
+  AtRestCommandScan,
+  AtRestCommandSource,
+  AtRestCommandEntry as Entry
+} from './at-rest-command-source'
 
 export type { AtRestCommandScan, AtRestCommandSource }
 
@@ -28,24 +28,6 @@ const EVICT_UNREAD_MS = 60 * 60_000
 /** Phones read once per menu; finish within their request timeout. */
 export const AT_REST_COMMANDS_READ_BUDGET_MS = 10_000
 
-type Entry = {
-  key: string
-  workspaceId: string
-  generation: number
-  commands?: AgentSessionSlashCommand[]
-  fromAgent?: boolean
-  /** Failures age the retained answer for earlier retry. */
-  scannedAt: number
-  failures: number
-  scanning: boolean
-  demand?: AtRestCommandDemand
-  attempt?: AbortController
-  lastReadAt: number
-  settled: Set<() => void>
-  stamped?: AtRestCommandStamped
-  restamping?: Promise<void>
-}
-
 /** Cache commands from each resting chat’s launch folder; publish changed scan results. */
 export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommands {
   private readonly entries = new Map<string, Entry>()
@@ -56,11 +38,18 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
 
   constructor(private readonly source: AtRestCommandSource) {}
 
-  private discard(entry: Entry, notify = true): void {
-    this.entries.delete(entry.key)
+  private invalidate(entry: Entry, reason: 'retired' | 'missing' | 'failed'): void {
+    if (reason === 'failed') {
+      entry.commands = undefined
+      entry.fromAgent = undefined
+      entry.stamped = undefined
+      entry.scannedAt = Number.NEGATIVE_INFINITY
+    } else {
+      this.entries.delete(entry.key)
+      entry.settled.forEach((done) => done())
+    }
     entry.attempt?.abort()
-    entry.settled.forEach((done) => done())
-    if (notify) {
+    if (reason !== 'retired') {
       const retired = (r: AgentSessionRecord) => this.source.accepts(r) && this.key(r) === entry.key
       this.listeners.forEach((listener) => listener({ retired }))
     }
@@ -74,7 +63,7 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
     const matches = (id: string) => workspaceId === undefined || id === workspaceId
     for (const entry of this.entries.values()) {
       if (matches(entry.workspaceId)) {
-        this.discard(entry, false)
+        this.invalidate(entry, 'retired')
       }
     }
     queueMicrotask(() => {
@@ -106,15 +95,23 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
     }
   }
 
+  private directory(record: AgentSessionRecord, entry: Entry, signal: AbortSignal) {
+    const check = existingAgentSessionDirectory(this.source, record)
+    return waitForPromiseWithSignal(check, signal).catch((error) => {
+      if (record.launchDirectory && entry.commands && this.entries.get(entry.key) === entry) {
+        this.invalidate(entry, 'failed')
+      }
+      throw error
+    })
+  }
+
   settled = async (record: AgentSessionRecord, budgetMs: number, independent = false) => {
     const deadline = Date.now() + budgetMs
     const opened = this.source.accepts(record) ? this.entries.get(this.key(record)) : undefined
     if (opened?.commands && record.launchDirectory) {
-      const check = existingAgentSessionDirectory(this.source, record)
-      const signal = AbortSignal.timeout(budgetMs)
-      const cwd = await waitForPromiseWithSignal(check, signal).catch(() => null)
-      if (!cwd && this.entries.get(opened.key) === opened) {
-        this.discard(opened)
+      const cwd = await this.directory(record, opened, AbortSignal.timeout(budgetMs))
+      if (cwd === null && this.entries.get(opened.key) === opened) {
+        this.invalidate(opened, 'missing')
         return undefined
       }
     }
@@ -246,20 +243,21 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
       const wait = <T>(work: Promise<T>): Promise<T> =>
         waitForPromiseWithSignal(work, attempt.signal)
       await wait(Promise.resolve(atRestCommandContextReady()))
-      const cwd = await wait(existingAgentSessionDirectory(this.source, record))
-      const accountHome =
-        (await wait(Promise.resolve(this.source.resolveAccountHome?.()))) ?? record.accountHome
-      const chat = { ...record, accountHome }
+      const cwd = await this.directory(record, entry, attempt.signal)
       attempt.signal.throwIfAborted()
       if (cwd === null) {
         if (record.launchDirectory && entry.commands && owns()) {
-          this.discard(entry)
+          this.invalidate(entry, 'missing')
         }
         if (this.source.missingWorkspaceIsFailure) {
           throw new Error('Command discovery workspace unavailable')
         }
         return { commands: undefined, fromAgent: false }
       }
+      const accountHome =
+        (await wait(Promise.resolve(this.source.resolveAccountHome?.()))) ?? record.accountHome
+      const chat = { ...record, accountHome }
+      attempt.signal.throwIfAborted()
       const stamped = await wait(stampBeforeScan(this.source.stamp, chat, cwd, attempt.signal))
       const answer = await wait(
         this.source.scan(

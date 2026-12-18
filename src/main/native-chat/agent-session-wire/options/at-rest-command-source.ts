@@ -2,7 +2,7 @@ import type { AgentSessionSlashCommand } from '../../../../shared/agent-session/
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AtRestCommandDemand } from './at-rest-command-demand'
-import type { AtRestCommandStamp } from './at-rest-command-stamp'
+import type { AtRestCommandStamp, AtRestCommandStamped } from './at-rest-command-stamp'
 
 /** Fallbacks never replace agent-provided lists; undefined means no provider list. */
 export type AtRestCommandScan = {
@@ -38,4 +38,22 @@ export type AtRestCommandSource = {
   label: string
   now?: () => number
   dispose?: () => void
+}
+
+export type AtRestCommandEntry = {
+  key: string
+  workspaceId: string
+  generation: number
+  commands?: AgentSessionSlashCommand[]
+  fromAgent?: boolean
+  /** Failures age the retained answer for earlier retry. */
+  scannedAt: number
+  failures: number
+  scanning: boolean
+  demand?: AtRestCommandDemand
+  attempt?: AbortController
+  lastReadAt: number
+  settled: Set<() => void>
+  stamped?: AtRestCommandStamped
+  restamping?: Promise<void>
 }

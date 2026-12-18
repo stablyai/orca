@@ -9,20 +9,20 @@ import {
   realpath,
   rename,
   rm,
-  rmdir,
   symlink,
   writeFile
 } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { runProcess } from '@orca/process-host'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { findEnclosingGitDir } from '../../git/source-control/resolve-git-dir'
+import { resolveWorktreeCowHelperPath } from '../../git/worktrees/creation/worktree-cow-clone-helper'
 import { statIfPresent } from './git-checkpoint-attributes-guard'
 import type { CheckpointGitTarget } from './git-checkpoint-env'
 import {
   canSafelyOverwriteForRollback,
   copyFileNoFollow,
-  pathStatFingerprint,
   type RollbackCandidateEntry
 } from './git-checkpoint-file-identity'
 import { isHostPathContainedIn } from './git-checkpoint-path-containment'
@@ -111,20 +111,19 @@ export async function restoreMovedPath(
       // Moving the original Windows reparse point keeps junctions and permissions intact.
       return rename(backupPath, hostPath)
     }
-    // POSIX rename can replace an empty directory. Claim the name first.
-    await mkdir(hostPath, { mode: 0o700 })
-    const reserved = await pathStatFingerprint(hostPath)
-    if (reserved === 'absent') {
-      throw new Error(`Cannot verify rollback directory: ${hostPath}`)
+    // Only the filesystem can rule out replacing a late empty directory.
+    const helper = await resolveWorktreeCowHelperPath()
+    if (!helper) {
+      throw new Error('Exclusive directory rollback is unavailable on this host.')
     }
-    try {
-      await rename(backupPath, hostPath)
-    } catch (error) {
-      await verifyTarget()
-      if ((await pathStatFingerprint(hostPath)) === reserved) {
-        await rmdir(hostPath).catch(logCleanupFailure)
-      }
-      throw error
+    await verifyTarget()
+    const result = await runProcess({
+      program: helper,
+      args: ['rename-exclusive', backupPath, hostPath],
+      timeoutMs: 5_000
+    })
+    if (result.code !== 0) {
+      throw new Error(`Cannot restore directory without replacing the destination: ${hostPath}`)
     }
   } else {
     await (info.isSymbolicLink()

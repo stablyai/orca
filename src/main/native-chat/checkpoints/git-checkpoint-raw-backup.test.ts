@@ -127,6 +127,7 @@ it('leaves the untracked file in place when its recovery map cannot be saved', a
   await mkdir(backup.backupDir)
   const replacement = path.join(backup.backupDir, 'keep')
   await writeFile(replacement, 'unrelated')
+  await expect(backup.moveOutPath(root, 'gone')).resolves.toBe('missing')
   await expect(backup.moveOutPath(root, 'file')).rejects.toThrow(
     'The rewind backup directory changed.'
   )

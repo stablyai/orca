@@ -17,6 +17,7 @@ import {
   resolveContainedHostTarget,
   snapshotDirectoryTree,
   snapshotPolicyFilesForPath,
+  statFingerprint,
   type RollbackCandidateEntry
 } from './git-checkpoint-file-identity'
 
@@ -112,7 +113,7 @@ export class RawWorkspaceBackup {
       this.entries.set(hostPath, { ...loc, kind: 'absent' })
       return
     }
-    const preFingerprint = `${info.dev}:${info.ino}:${info.mode}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`
+    const preFingerprint = statFingerprint(info)
     if (info.isSymbolicLink()) {
       const bytes = await readlink(hostPath, { encoding: 'buffer' })
       const target = isUtf8(bytes) ? bytes.toString() : bytes
@@ -189,6 +190,10 @@ export class RawWorkspaceBackup {
       return 'invalid'
     }
     const { hostBaseDir, hostPath } = resolved
+    const info = await statIfPresent(hostPath)
+    if (!info) {
+      return 'missing'
+    }
     const backupPath = path.join(this.backupDir, `clean-${++this.counter}`)
     const moved: BackupEntry = {
       ...resolved,
@@ -200,32 +205,31 @@ export class RawWorkspaceBackup {
       commitOid,
       expectedBlobOid
     }
-    const plan = await this.directory.record([moved], 'plan')
-    await this.verifyTarget(resolved, 'move')
-    const info = await statIfPresent(hostPath)
-    if (!info) {
-      return 'missing'
-    }
     if (
       approvedDir &&
       (!info.isDirectory() || `${info.dev}:${info.ino}` !== approvedDir.rootIdentity)
     ) {
       throw new Error(`Refused to move replaced directory during restore: ${relPath}`)
     }
-    // A same-volume rename can succeed where exclusive rollback via link would fail.
-    if (info.isFile() && !this.checkedLinks && plan) {
-      await link(plan, `${plan}.check`)
-      await unlink(`${plan}.check`)
-      this.checkedLinks = true
-      await this.verifyTarget(resolved, 'move')
-      const current = await lstat(hostPath, { bigint: true })
-      if (current.ino !== info.ino || current.ctimeNs !== info.ctimeNs || !current.isFile()) {
-        throw new Error(`Untracked file changed before rewind: ${relPath}`)
-      }
-    }
     // Use the filesystem's own clock. NTFS file times can run ahead of Date.now().
     if (!expectedBlobOid && info.isFile() && info.mtimeNs > this.directory.startedAt) {
       throw new Error(`Untracked file was modified after rewind started: ${relPath}`)
+    }
+    const plan = await this.directory.record([moved], 'plan')
+    // A same-volume rename can succeed where exclusive rollback via link would fail.
+    if (info.isFile() && !this.checkedLinks && plan) {
+      await this.directory.verify()
+      await link(plan, `${plan}.check`)
+      await unlink(`${plan}.check`)
+      this.checkedLinks = true
+    }
+    await this.verifyTarget(resolved, 'move')
+    const current = await statIfPresent(hostPath)
+    if (!current) {
+      return 'missing'
+    }
+    if (statFingerprint(current) !== statFingerprint(info)) {
+      throw new Error(`Untracked path changed before rewind: ${relPath}`)
     }
     await rename(hostPath, backupPath)
     if (!this.entries.has(hostPath)) {

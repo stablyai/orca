@@ -6,6 +6,9 @@
  *     Exit 0 ("apfs" or "reflink") if both paths share a CoW-capable volume;
  *     exit 10 (EX_UNSUPPORTED) otherwise.
  *
+ *   rename-exclusive <srcPath> <dstPath>
+ *     Move without overwriting dstPath, even if it is an empty directory.
+ *
  *   clone-tree <srcPath> <dstPath>
  *     Atomically CoW-clone a file or directory tree without overwriting dstPath.
  *     Exit 0 on success, 10 if CoW unsupported, 11 if dstPath already exists.
@@ -1417,6 +1420,11 @@ int main(int argc, char **argv) {
   if (strcmp(argv[1], "probe") == 0) {
     if (argc != 4) return EX_USAGE;
     return cmd_probe(argv[2], argv[3]);
+  }
+  if (strcmp(argv[1], "rename-exclusive") == 0) {
+    if (argc != 4) return EX_USAGE;
+    if (rename_exclusive(argv[2], argv[3]) == 0) return EX_OK;
+    return errno == EEXIST ? EX_EXISTS : EX_ERR;
   }
   if (strcmp(argv[1], "clone-tree") == 0) {
     if (argc != 4 && argc != 6) return EX_USAGE;
