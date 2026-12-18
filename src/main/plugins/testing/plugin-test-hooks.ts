@@ -142,9 +142,11 @@ export async function resolve(
   if (resolution.kind === 'keep') {
     return nextResolve(specifier, context)
   }
-  const target = posix.join(posix.dirname(from), decodeURIComponent(resolution.specifier))
+  const [pathPart] = resolution.specifier.split(/[?#]/, 1)
+  const suffix = resolution.specifier.slice(pathPart.length)
+  const target = posix.join(posix.dirname(from), decodeURIComponent(pathPart))
   return {
-    url: pathToFileURL(`${pluginRoot}${sep}${target.split(posix.sep).join(sep)}`).href,
+    url: pathToFileURL(`${pluginRoot}${sep}${target.split(posix.sep).join(sep)}`).href + suffix,
     shortCircuit: true
   }
 }

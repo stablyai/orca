@@ -18,8 +18,21 @@ import { cn } from '@/lib/class-names'
 
 export type ConfirmationDialogRequest = {
   id: number
+  opener?: Element | null
   options: ConfirmationDialogOptions
   resolve: (confirmed: boolean) => void
+}
+
+/** The aria-labelledby fallback covers DropdownMenu only, excluding ContextMenu and submenus. */
+function restoreTarget(opener: Element | null | undefined): HTMLElement | null {
+  if (!(opener instanceof HTMLElement)) {
+    return null
+  }
+  if (opener.isConnected) {
+    return opener
+  }
+  const id = opener.closest('[role="menu"]')?.getAttribute('aria-labelledby')
+  return id ? document.getElementById(id) : null
 }
 
 /** The confirm footer's "Don't ask again", for the provider and for confirms drawn in place. */
@@ -163,6 +176,13 @@ export function ConfirmationDialogSurface({
           if (activeRequest?.options.initialFocus === 'confirm') {
             event.preventDefault()
             confirmButtonRef.current?.focus()
+          }
+        }}
+        onCloseAutoFocus={(event) => {
+          // Why: Radix returns focus only to a DialogTrigger; a confirm has none, so focus falls to body.
+          const active = document.activeElement
+          if (!event.defaultPrevented && (!active || active === document.body)) {
+            restoreTarget(displayedRequest?.opener)?.focus({ preventScroll: true })
           }
         }}
       >

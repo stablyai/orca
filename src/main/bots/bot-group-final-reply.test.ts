@@ -18,6 +18,7 @@ const operationSent = vi.hoisted(() => vi.fn(async () => true))
 vi.mock('./bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => ({
+    deps: { store: {} },
     journalReads: () => ({ operationWindow: journal, operationSent })
   })
 }))
