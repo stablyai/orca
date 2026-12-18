@@ -14,6 +14,7 @@ import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-att
 import { notifyLarkDispatchFailed } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
+import { expandLarkMergeForward } from './lark-merge-forward'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { sendLarkFiles } from './lark-outbound-files'
 import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
@@ -162,20 +163,18 @@ export class LarkBridge {
     if (!seam || !client) {
       return
     }
-    let text = routed.text
-    let images: string[] = []
-    if (hasLarkMessageAttachments(routed.event.msgType, routed.event.content)) {
-      const prepared = await prepareLarkInboundMessage({
-        client,
-        event: routed.event,
-        text,
-        agent: routed.bot.agent,
-        ensureChat: () => this.deps.host().chat?.ensure()
-      })
-      if (!prepared.text) {
-        return
-      }
-      ;({ text, images } = prepared)
+    const { event, text, bot } = routed
+    const ensureChat = () => this.deps.host().chat?.ensure()
+    const hasAttachments =
+      event.msgType !== 'merge_forward' && hasLarkMessageAttachments(event.msgType, event.content)
+    const prepared =
+      event.msgType === 'merge_forward'
+        ? await expandLarkMergeForward({ ...this.deps, client, routed, ensureChat })
+        : hasAttachments
+          ? await prepareLarkInboundMessage({ client, event, text, agent: bot.agent, ensureChat })
+          : { text, images: [] }
+    if (hasAttachments && !prepared.text) {
+      return
     }
     const { appId } = routed.app
     const { messageId } = routed.event
@@ -213,8 +212,7 @@ export class LarkBridge {
       containerId,
       externalId,
       routed,
-      text,
-      images,
+      ...prepared,
       existingThread,
       timeoutMs: this.deps.topicHistoryTimeoutMs,
       now: this.now

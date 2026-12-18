@@ -58,7 +58,12 @@ import {
   noteUserConnectRunning
 } from './wsl-orcad-background-stop-fences'
 import { runAsWslUserAct } from '../discovery/wsl-user-act-scope'
-import { openWslConnectStopFence, whileBackgroundFenced } from './wsl-orcad-connect-stop-fence'
+import {
+  ADOPTED_HOLDER_POLL_MS,
+  openWslConnectStopFence,
+  wslConnectDeploySpawns
+} from './wsl-orcad-connect-stop-fence'
+import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import {
   WslDistroConfirmedStoppedError,
   WslDistroNotRunningError,
@@ -280,16 +285,105 @@ describe('an unasked death mark', () => {
     }
   })
 
-  it('refuses after a closed terminal under a held fence, but proves no stop', async () => {
-    reset([])
-    await whileBackgroundFenced('ClosedTerminalDistro', async () => {
-      noteWslDistroMayHaveStopped('ClosedTerminalDistro', { shellExit: true })
-      const refusal = await assertBackgroundStillRunning('ClosedTerminalDistro').catch(
-        (error: unknown) => error
+  it('holds no-boot work on a stop note only until a list proves the distro runs', async () => {
+    // QA: right after orcad was killed, its bridge closing and an old pane's shell exit refused
+    // the reconnect to a distro that ran throughout.
+    reset(['running', 'running'])
+    const fence = openWslConnectStopFence('NoteOnlyDistro')
+    holdBackgroundStopFence('NoteOnlyDistro', fence)
+    try {
+      noteWslDistroMayHaveStopped('NoteOnlyDistro', { shellExit: true })
+      await assertBackgroundStillRunning('NoteOnlyDistro')
+      expect(reads.startedAfter).toEqual([])
+      noteWslDistroMayHaveStopped('NoteOnlyDistro')
+      await fence.proveRunning()
+      expect(reads.startedAfter).toHaveLength(2)
+      expect(() => fence.assertNotStopped()).not.toThrow()
+    } finally {
+      fence.dispose()
+    }
+  })
+
+  it.each(['holder', 'command', 'deploy re-check'] as const)(
+    'proves the distro runs past a stop note before a no-boot connect starts its %s',
+    async (entry) => {
+      reset(['stopped'])
+      const distro = `NoBootEntry-${entry}`
+      const started: string[] = []
+      const { gated } = gatedDials(distro)
+      const transport: OrcadHostTransport = Object.create(gated, {
+        exec: { value: async () => started.push('command') }
+      })
+      const holder: WslDistroHolder = {
+        ensureHeld: async (_distro, options) => {
+          if (await options?.requireRunning?.()) {
+            started.push('holder')
+          }
+          throw new Error('no holder record in this test')
+        },
+        adoptHolders: async () => [],
+        release: async () => 'exited',
+        releaseAll: async () => [],
+        holderState: async () => 'exited'
+      }
+      const spawns = wslConnectDeploySpawns(
+        distro,
+        transport,
+        { holder },
+        { requireRunning: async () => true }
       )
-      expect(refusal).toBeInstanceOf(WslDistroNotRunningError)
-      expect(refusal).not.toBeInstanceOf(WslDistroConfirmedStoppedError)
-    })
+      try {
+        // A link or loop ended: no proof of a stop, but the list read past it omits the distro.
+        noteWslDistroMayHaveStopped(distro)
+        const run = {
+          holder: () => spawns.options.holder!.ensureHeld(distro),
+          command: () =>
+            spawns.options.createTransport!({
+              kind: 'wsl',
+              id: `wsl:${distro}`,
+              distro,
+              label: distro
+            }).exec('true'),
+          'deploy re-check': () => spawns.options.requireRunning!()
+        }[entry]
+        await expect(run()).rejects.toBeInstanceOf(WslDistroConfirmedStoppedError)
+        expect(started).toEqual([])
+      } finally {
+        spawns.dispose()
+      }
+    }
+  )
+
+  it("treats an adopted holder's exit as an unproven stop, noted once", async () => {
+    reset(['running', 'running'])
+    vi.useFakeTimers()
+    const fence = openWslConnectStopFence('AdoptedHolderDistro')
+    try {
+      fence.watchAdoptedHolder(async () => 'exited')
+      await vi.advanceTimersByTimeAsync(ADOPTED_HOLDER_POLL_MS)
+      expect(() => fence.assertNotStopped()).not.toThrow()
+      expect(() => fence.assertMaySpawn()).toThrow(WslDistroUnverifiableConnectError)
+      await fence.proveRunning()
+      // Still exited on the next poll: no second note, so spawns pass.
+      await vi.advanceTimersByTimeAsync(ADOPTED_HOLDER_POLL_MS)
+      expect(() => fence.assertMaySpawn()).not.toThrow()
+    } finally {
+      fence.dispose()
+      vi.useRealTimers()
+    }
+  })
+
+  it('refuses no-boot work once a list read past a stop note omits the distro', async () => {
+    reset(['stopped'])
+    const fence = openWslConnectStopFence('TerminatedDistro')
+    holdBackgroundStopFence('TerminatedDistro', fence)
+    try {
+      noteWslDistroMayHaveStopped('TerminatedDistro')
+      await expect(fence.proveRunning()).rejects.toBeInstanceOf(WslDistroConfirmedStoppedError)
+      expect(() => fence.assertNotStopped()).toThrow(WslDistroNotRunningError)
+    } finally {
+      fence.dispose()
+    }
   })
 
   it('is proven past by a fenceless read, though not inside a user act on the distro', async () => {
