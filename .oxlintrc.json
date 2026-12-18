@@ -677,6 +677,7 @@
     "src/shared/rpc-contract/rpc-params-catalog.generated.ts",
     "src/cli/skills/bundled-skill-guides.ts",
     "resources/plugins/declarative/*.mjs",
+    "resources/plugins/launch/*/worker/quibo-core.mjs",
     "**/node_modules",
     "**/dist",
     "**/out",

@@ -16,6 +16,8 @@ import {
 
 const SOURCE_FILE_PATTERN = /\.(?:[cm]?[jt]sx?)$/
 const ROOT_CODE_QUALITY_IGNORED_PREFIXES = ['cloud/']
+// Generated esbuild bundle; the nested scan configs cannot ignore it.
+const GENERATED_BUNDLE_PATTERN = /^resources\/plugins\/launch\/[^/]+\/worker\/quibo-core\.mjs$/
 const CASTING_RULE = 'typescript/consistent-type-assertions'
 const CASTING_DISABLE_PATTERN =
   /\/[/*]\s*(?:oxlint|eslint)-disable(?:-next-line|-line)?\s[^\n]*typescript\/consistent-type-assertions/
@@ -127,7 +129,10 @@ function splitNullDelimited(output) {
 }
 
 export function isRootCodeQualityPath(file) {
-  return !ROOT_CODE_QUALITY_IGNORED_PREFIXES.some((prefix) => file.startsWith(prefix))
+  return (
+    !GENERATED_BUNDLE_PATTERN.test(file) &&
+    !ROOT_CODE_QUALITY_IGNORED_PREFIXES.some((prefix) => file.startsWith(prefix))
+  )
 }
 
 function resolveBase(root, requestedBase) {

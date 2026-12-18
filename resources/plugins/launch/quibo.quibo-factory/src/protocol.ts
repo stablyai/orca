@@ -1,0 +1,17 @@
+// The panel and worker contract.
+import type { ColumnId } from './columns'
+
+export type TicketCard = { id: string; title: string; phase: string }
+
+export type Board = {
+  columns: Record<ColumnId, TicketCard[]> | null
+  unmapped: TicketCard[]
+  error: string | null
+}
+
+declare module 'orca' {
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- declaration merging needs an interface
+  interface PluginRequests {
+    tickets: { input: null; output: Board }
+  }
+}
