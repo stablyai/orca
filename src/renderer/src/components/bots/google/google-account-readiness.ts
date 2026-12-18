@@ -3,6 +3,7 @@ import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
 import type { GoogleAccountView } from '../../../../../shared/google/google-connect-types'
 import {
   GOOGLE_CHOICE_SERVICES,
@@ -86,13 +87,20 @@ export function googleReadinessFixer({
         return
       case 'copy-for-admin':
         if (clientId) {
-          void window.api.ui
-            .writeClipboardText(googleAdminRequest(clientId))
-            .then(() =>
+          void window.api.ui.writeClipboardText(googleAdminRequest(clientId)).then(
+            () =>
               toast.success(
                 translate('bots.google.copied', 'Copied. Send it to your Google admin.')
+              ),
+            (error: unknown) =>
+              toast.error(
+                translate(
+                  'auto.components.github.project.GhAuthErrorHelp.8a7f6bf5dc',
+                  'Failed to copy'
+                ),
+                { description: describeClipboardWriteFailure(error) }
               )
-            )
+          )
         }
         return
       case 'check-again':

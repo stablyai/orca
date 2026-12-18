@@ -5,6 +5,7 @@ import React from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
 import { botTarget, type BotRef } from '@/lib/bot-hosts'
 import {
   googleSetupAccount,
@@ -116,8 +117,15 @@ export function GoogleSetupBlockerPanel({
       }
       case 'copy-for-admin':
         if (client) {
-          await window.api.ui.writeClipboardText(googleAdminRequest(client.clientId))
-          toast.success(t('bots.google.copied', 'Copied. Send it to your Google admin.'))
+          try {
+            await window.api.ui.writeClipboardText(googleAdminRequest(client.clientId))
+            toast.success(t('bots.google.copied', 'Copied. Send it to your Google admin.'))
+          } catch (error) {
+            toast.error(
+              t('auto.components.github.project.GhAuthErrorHelp.8a7f6bf5dc', 'Failed to copy'),
+              { description: describeClipboardWriteFailure(error) }
+            )
+          }
         }
         return
       case 'check-again':
