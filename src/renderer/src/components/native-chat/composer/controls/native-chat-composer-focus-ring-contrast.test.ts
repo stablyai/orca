@@ -51,6 +51,25 @@ function paintedChatFocusRingContrast(args: {
   return contrastRatio(painted, composer)
 }
 
+/** Compact dictation sits on `BotItemQuickReplyRows` open-question fill (`bg-foreground/[0.035]`). */
+function paintedOpenQuestionFocusRingContrast(args: {
+  foreground: Rgba
+  background: Rgba
+  canvasMixPercent: number
+  ringMixPercent: number
+  openQuestionTint: number
+}): number {
+  const canvas = paintedChannels(mix(args.foreground, args.background, args.canvasMixPercent))
+  const openQuestion = paintedChannels(
+    over(
+      [args.foreground[0], args.foreground[1], args.foreground[2], args.openQuestionTint],
+      canvas
+    )
+  )
+  const ring = paintedChannels(mix(args.foreground, canvas, args.ringMixPercent))
+  return contrastRatio(ring, openQuestion)
+}
+
 describe('chat composer focus-ring contrast (#71821)', () => {
   it('keeps at least 3:1 when the ring is opaque, and fails that bar at Button 50% opacity', () => {
     const lightHalf = paintedChatFocusRingContrast({
@@ -133,6 +152,45 @@ describe('chat composer focus-ring contrast (#71821)', () => {
     expect(fixedMixContrast).toBeLessThan(MIN_NON_TEXT_CONTRAST)
     expect(checkedMix).toBeGreaterThan(TERMINAL_CHAT_FOCUS_RING_BASE_MIX)
     expect(checkedContrast).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST)
+  })
+
+  it('keeps Solarized Light compact dictation ≥3:1 on the Other-row open-question fill', () => {
+    const fg = hexToRgb(SOLARIZED_LIGHT_FOREGROUND)
+    const bg = hexToRgb(SOLARIZED_LIGHT_BACKGROUND)
+    const probe = (value: string): Rgba | null => {
+      if (value === SOLARIZED_LIGHT_FOREGROUND) {
+        return fg
+      }
+      if (value === SOLARIZED_LIGHT_BACKGROUND) {
+        return bg
+      }
+      return null
+    }
+    // Composer-only search (~82%) clears the composer but fails the tinted Other row.
+    const composerOnlyMix = 82
+    const composerOnlyOnOpenQuestion = paintedOpenQuestionFocusRingContrast({
+      foreground: fg,
+      background: bg,
+      canvasMixPercent: 0,
+      ringMixPercent: composerOnlyMix,
+      openQuestionTint: 0.035
+    })
+    const checkedMix = terminalChatFocusRingMix(
+      { foreground: SOLARIZED_LIGHT_FOREGROUND, background: SOLARIZED_LIGHT_BACKGROUND },
+      'light',
+      probe
+    )
+    const checkedOnOpenQuestion = paintedOpenQuestionFocusRingContrast({
+      foreground: fg,
+      background: bg,
+      canvasMixPercent: 0,
+      ringMixPercent: checkedMix,
+      openQuestionTint: 0.035
+    })
+
+    expect(composerOnlyOnOpenQuestion).toBeLessThan(MIN_NON_TEXT_CONTRAST)
+    expect(checkedMix).toBeGreaterThan(composerOnlyMix)
+    expect(checkedOnOpenQuestion).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST)
   })
 
   it('clears 3:1 for Match Terminal app-theme Solarized text (readable-corrected fg)', () => {

@@ -1,5 +1,5 @@
 import { browserColorProbe, paintedThemeColors, type ColorProbe } from './plugin-theme-tokens'
-import { contrastRatio, mix, type Rgba } from '../../../../shared/color/rgba-contrast'
+import { contrastRatio, mix, over, type Rgba } from '../../../../shared/color/rgba-contrast'
 
 export const CHAT_HINT_MIX_TOKEN = '--chat-hint-mix'
 // Keep in sync with --chat-hint-mix in main.css, which these searches reproduce for Orca's own colors.
@@ -90,9 +90,17 @@ export function terminalChatHintMix(
 let lastTerminalFocusRingMix: { key: string; mix: number } | null = null
 
 /**
+ * Open-question block fill under compact dictation (`BotItemQuickReplyRows`
+ * `bg-foreground/[0.035]` / `dark:bg-foreground/[0.04]`). A mix that only clears 3:1 on the
+ * composer can fall short on this slightly tinted surface (Solarized Light).
+ */
+const OPEN_QUESTION_FOREGROUND_TINT = { light: 0.035, dark: 0.04 } as const
+
+/**
  * How much terminal foreground the chat focus ring mixes into the canvas so an opaque ring
- * keeps 3:1 on the composer (Solarized Light needs ~88%; the fixed 44%/50% mixes fall short).
- * `canvasMixPercent` is the painted `--chat-canvas-mix` lift (dark app themes keep 5%).
+ * keeps 3:1 on the composer and the open-question block (Solarized Light needs ~84%; the fixed
+ * 44%/50% mixes fall short). `canvasMixPercent` is the painted `--chat-canvas-mix` lift (dark
+ * app themes keep 5%).
  */
 export function terminalChatFocusRingMix(
   colors: { foreground: string; background: string },
@@ -113,8 +121,18 @@ export function terminalChatFocusRingMix(
   const [r, g, b, a] = mix(foreground, background, canvasMixPercent)
   const canvas = painted([r - 0.01, g - 0.01, b - 0.01, a])
   const composer = painted(mix(foreground, canvas, COMPOSER_MIX[chatBase]))
+  const openQuestion = painted(
+    over(
+      [foreground[0], foreground[1], foreground[2], OPEN_QUESTION_FOREGROUND_TINT[chatBase]],
+      canvas
+    )
+  )
   for (let percent = TERMINAL_CHAT_FOCUS_RING_BASE_MIX; percent <= 100; percent++) {
-    if (contrastRatio(painted(mix(foreground, canvas, percent)), composer) >= FOCUS_RING_CONTRAST) {
+    const ring = painted(mix(foreground, canvas, percent))
+    if (
+      contrastRatio(ring, composer) >= FOCUS_RING_CONTRAST &&
+      contrastRatio(ring, openQuestion) >= FOCUS_RING_CONTRAST
+    ) {
       if (probe === browserColorProbe) {
         lastTerminalFocusRingMix = { key, mix: percent }
       }
