@@ -39,7 +39,7 @@ const documentKey = (worktreeId: string, filePath: string): string =>
  */
 export class VisibleFileWatches {
   private readonly held = new Map<string, HeldFileWatch>()
-  /** Per document shown so far: the last snapshot seen, or none while its first watch has not answered. */
+  /** Per document shown so far: the last snapshot seen, or none until a watch has answered. */
   private readonly reconciled = new Map<
     string,
     { snapshot: FileWatchSnapshot | undefined; document: string }
@@ -97,8 +97,8 @@ export class VisibleFileWatches {
   private acquire(key: string, target: HeldFileWatch['target']): void {
     const held: HeldFileWatch = { id: `${this.owner}:${++this.nextId}`, target, unavailable: false }
     this.held.set(key, held)
-    // Why only then: the tab has just read the file. A later show with no snapshot yet may have missed a change.
-    const firstShow = !this.reconciled.has(key)
+    // Why no snapshot counts as a first show: with no baseline, a different snapshot proves no change.
+    const firstShow = this.reconciled.get(key)?.snapshot === undefined
     if (firstShow) {
       const document = documentKey(target.worktreeId, target.documentPath)
       this.reconciled.set(key, { snapshot: undefined, document })

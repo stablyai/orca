@@ -222,17 +222,20 @@ describe('visible file watches', () => {
     expect(reloads).toEqual([[paths[1]]])
   })
 
-  it('reloads a file that changed while hidden when its first watch never answered', async () => {
+  it('does not flag unsaved edits when the first watch never answered, then flags a later change', async () => {
     const paths = ['/outside/a.md', '/outside/b.md']
     openFiles(paths, [paths[0]])
+    useAppStore.getState().markFileDirty(paths[0], true)
     // Hidden before the first reply: no snapshot was recorded for it.
     show([paths[1]])
     await settle()
-    disk.set(paths[0], bound('written while hidden'))
-    reloads = []
     show([paths[0]])
     await settle()
-    expect(reloads).toEqual([[paths[0]]])
+    expect(useAppStore.getState().openFiles[0].externalMutation).toBeFalsy()
+
+    listener?.({ filePath: paths[0], kind: 'update', snapshot: bound('write') })
+    await settle()
+    expect(useAppStore.getState().openFiles[0].externalMutation).toBe('changed')
   })
 
   it('reads only store fields the hook subscribes to', () => {
