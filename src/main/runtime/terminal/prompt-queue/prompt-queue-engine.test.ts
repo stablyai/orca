@@ -160,9 +160,21 @@ describe('TerminalPromptQueueEngine', () => {
     await settle()
     expect(agent.sent).toEqual(['A'])
 
+    const firstAttempt = uncertain.items[0]!.id
+    engine.update(PANE, { kind: 'resolve-uncertain', itemId: firstAttempt, outcome: 'not-sent' })
+    await settle()
+    expect(agent.sent).toEqual(['A', 'A'])
+    const retry = engine.snapshot(PANE)!
+    expect(retry.items.map((item) => item.state)).toEqual(['uncertain', 'pending'])
+    // A late answer about the first attempt must not settle the retry.
+    expect(
+      engine.update(PANE, { kind: 'resolve-uncertain', itemId: firstAttempt, outcome: 'sent' }).ok
+    ).toBe(false)
+    expect(engine.snapshot(PANE)!.items.map((item) => item.state)).toEqual(['uncertain', 'pending'])
+
     engine.update(PANE, {
       kind: 'resolve-uncertain',
-      itemId: uncertain.items[0]!.id,
+      itemId: retry.items[0]!.id,
       outcome: 'sent'
     })
     agent.replaceSession()
@@ -170,7 +182,7 @@ describe('TerminalPromptQueueEngine', () => {
     await settle()
     engine.update(PANE, { kind: 'resume' })
     await settle()
-    expect(agent.sent).toEqual(['A'])
+    expect(agent.sent).toEqual(['A', 'A'])
     expect(engine.snapshot(PANE)!.items.map((item) => item.state)).toEqual(['orphaned'])
   })
 })
