@@ -50,7 +50,8 @@ export function openWorkspaceFromShortcut(asChild = false): void {
   const parent = sidebar
     ? resolveSelectedChildWorktreeParent(
         getWorktreeLookupIndex(state).byId.get(id)?.owners,
-        sidebar.selectedWorktreeOwner
+        sidebar.selectedWorktreeOwner,
+        sidebar.selectedWorktreeHostKey
       )
     : findWorktreeById(state, id)
   if (!parent || getDeleteStateForWorktreeHost(parent, state.deleteStateByWorktreeId)?.isDeleting) {

@@ -20,11 +20,16 @@ import {
 import { useListMultiSelection } from '@/lib/list-interaction/use-list-multi-selection'
 import { useReusedArrayIdentity } from '../listing/use-reused-array-identity'
 import { useAppStore } from '@/store'
+import { worktreeOwnerIdentity } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import { focusActiveWorkspaceSurfaceFromSidebar } from './focus-workspace-surface'
 import { markSidebarListPointerFocus } from './list-pointer-focus'
 
 const getSidebarContainer = (): Element | null =>
   document.querySelector('[data-worktree-sidebar-container]')
+
+function getSelectionFocus(worktree: Worktree): { key: string; owner: string } {
+  return { key: getWorktreeHostIdentity(worktree), owner: worktreeOwnerIdentity(worktree) }
+}
 
 export function useSidebarWorktreeSelection(args: {
   sectionRows: HostSectionRow[]
@@ -61,7 +66,9 @@ export function useSidebarWorktreeSelection(args: {
     getScope: getSidebarContainer
   })
   const { updateSelectionForGesture: updateSelection } = selection
-  const [focusedKey, setFocusedKey] = useState<string | null>(null)
+  // A runtime and direct SSH row share a selection key. Keep the gesture's owner before deduplication.
+  const [focus, setFocus] = useState<{ key: string; owner: string } | null>(null)
+  const focusedKey = focus?.key ?? null
   const focusedWorktree =
     focusedKey !== null && selection.selectedKeys.has(focusedKey)
       ? (selection.getItemForKey(focusedKey) ?? null)
@@ -70,18 +77,18 @@ export function useSidebarWorktreeSelection(args: {
     ? getWorktreeExecutionHostId(focusedWorktree, repoByWorktree.get(focusedWorktree))
     : null
   if (focusedKey !== null && focusedWorktree === null) {
-    setFocusedKey(null)
+    setFocus(null)
   }
   const selectWorktree = useCallback(
     (worktree: Worktree) => {
-      setFocusedKey(getWorktreeHostIdentity(worktree))
+      setFocus(getSelectionFocus(worktree))
       updateSelection({ metaKey: false, ctrlKey: false, shiftKey: false }, worktree)
     },
     [updateSelection]
   )
   const updateSelectionForGesture = useCallback(
     (event: React.MouseEvent<HTMLElement>, worktree: Worktree): boolean => {
-      setFocusedKey(getWorktreeHostIdentity(worktree))
+      setFocus(getSelectionFocus(worktree))
       const selectionOnly = updateSelection(event, worktree)
       const list = event.currentTarget?.closest<HTMLElement>('[data-worktree-sidebar]')
       // Why: a plain click opens the workspace, whose terminal or chat takes the keys; only multi-select keeps them in the list.
@@ -121,7 +128,7 @@ export function useSidebarWorktreeSelection(args: {
   // Why keep the event arg: kanban and list cards share the onContextMenuSelect prop shape.
   const selectForContextMenu = useCallback(
     (_event: React.MouseEvent<HTMLElement>, worktree: Worktree): readonly Worktree[] => {
-      setFocusedKey(getWorktreeHostIdentity(worktree))
+      setFocus(getSelectionFocus(worktree))
       return selectItemForContextMenu(worktree)
     },
     [selectItemForContextMenu]
@@ -143,8 +150,11 @@ export function useSidebarWorktreeSelection(args: {
     renderedWorktreeIdentities: selection.visibleKeys,
     selectedWorktreeIds: selection.selectedKeys,
     selectedWorktrees: selection.selectedItems,
-    focusedWorktree,
-    focusedWorkspaceExecutionHostId,
+    focusProps: {
+      focusedWorktree,
+      focusedWorktreeOwner: focusedWorktree ? focus?.owner : undefined,
+      focusedWorkspaceExecutionHostId
+    },
     selectWorktree,
     updateSelectionForGesture,
     selectForContextMenu

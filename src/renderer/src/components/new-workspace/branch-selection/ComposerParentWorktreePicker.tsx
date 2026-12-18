@@ -9,10 +9,10 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { findWorktreeById, findUniqueWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getIndexedAllWorktrees,
-  getIndexedWorktreeById,
   getIndexedWorktreeMap
 } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { compareWorktreeDisplayName } from '../../../../../shared/worktree/display-name-order'
@@ -85,7 +85,9 @@ function ComposerParentWorktreePickerImpl({
       ? getIndexedAllWorktrees(selectWorktreesByRepo(s)).find(
           (row) => getWorktreeHostIdentity(row) === value
         )
-      : getIndexedWorktreeById(selectWorktreesByRepo(s), value)
+      : executionHostId
+        ? findWorktreeById(s, value, executionHostId)
+        : findUniqueWorktreeById(s, value)
     return parent && !parent.isArchived && !isWorktreeRetiredByRemoval(parent)
       ? parent.displayName
       : null
