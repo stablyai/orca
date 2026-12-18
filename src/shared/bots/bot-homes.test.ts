@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  getBotHiddenWorktreeIdentities,
   getBotListedWorktreeIdentities,
   getBotWorkerWorktrees,
   type BotOwnerMatchTarget
@@ -560,6 +561,93 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
     expect(renderedWorktreeRows).toEqual([
       { id: explicitTop.id, repoId: repo1.id, depth: 0 },
       { id: explicitTopChild.id, repoId: repo1.id, depth: 1 }
+    ])
+
+    // Projects-list hide filter (Hide on) drops top-level bot creates and their subtree while
+    // keeping normal and released rows visible; Hide off still lists top-level rows under Projects.
+    const normalRow = makeWorktree('repo-1::/work/normal-row')
+    const releasedTop = makeWorktree('repo-1::/work/released-top', {
+      botOwner: { ...topLevelStamp, released: true }
+    })
+    const normalFolder = makeFolder('fw-normal')
+    const projectHidden = getBotHiddenWorktreeIdentities([homeNova], childrenByParent, {
+      rows: [...allRows, normalRow, releasedTop],
+      owners: [novaOwner]
+    })
+    expect(
+      withoutBotListedWorktrees([...allWorktrees, normalRow, releasedTop], projectHidden).map(
+        (w) => w.id
+      )
+    ).toEqual([normalRow.id, releasedTop.id])
+    expect(
+      withoutBotListedFolderWorkspaces([explicitTopFolder, normalFolder], projectHidden).map(
+        (f) => f.id
+      )
+    ).toEqual([normalFolder.id])
+
+    const feedWithNormal = [...feedWorktrees, normalRow]
+    const feedIndexWithNormal: SidebarFeedIndex = { ...feedIndex, worktrees: feedWithNormal }
+    const feedHideOn = getBotHiddenWorktreeIdentities([homeNova], childrenByParent, {
+      rows: feedWithNormal,
+      owners: [novaOwner]
+    })
+    const plannedHideOn = planSidebarFeedRows(
+      feedDomains,
+      feedIndexWithNormal,
+      {
+        repos: [repo1],
+        projectGroups: [],
+        projectGrouping: { projects: [], projectHostSetups: [] }
+      },
+      {
+        groupBy: 'repo',
+        sortBy: 'name',
+        projectOrderBy: 'manual',
+        collapsedGroups: new Set(),
+        filters: NO_WORKSPACE_ROW_FILTERS,
+        workspaceHostScope: 'all',
+        visibleWorkspaceHostIds: null,
+        workspaceStatuses: [],
+        pinnedDisplayPolicy: 'single-location',
+        defaultHostId: LOCAL_EXECUTION_HOST_ID,
+        hostLabelOverrides: new Map(),
+        localHostLabel: 'Local'
+      },
+      [],
+      { botListedWorktreeIdentities: feedHideOn }
+    )
+    expect(plannedHideOn.visibleWorktrees.map((w) => w.id)).toEqual([normalRow.id])
+    const plannedHideOff = planSidebarFeedRows(
+      feedDomains,
+      feedIndexWithNormal,
+      {
+        repos: [repo1],
+        projectGroups: [],
+        projectGrouping: { projects: [], projectHostSetups: [] }
+      },
+      {
+        groupBy: 'repo',
+        sortBy: 'name',
+        projectOrderBy: 'manual',
+        collapsedGroups: new Set(),
+        filters: NO_WORKSPACE_ROW_FILTERS,
+        workspaceHostScope: 'all',
+        visibleWorkspaceHostIds: null,
+        workspaceStatuses: [],
+        pinnedDisplayPolicy: 'single-location',
+        defaultHostId: LOCAL_EXECUTION_HOST_ID,
+        hostLabelOverrides: new Map(),
+        localHostLabel: 'Local'
+      },
+      [],
+      {}
+    )
+    expect(plannedHideOff.visibleWorktrees.map((w) => w.id)).toEqual([
+      explicitTop.id,
+      explicitTopChild.id,
+      oldStampedTop.id,
+      childUnderHome.id,
+      normalRow.id
     ])
   })
 })

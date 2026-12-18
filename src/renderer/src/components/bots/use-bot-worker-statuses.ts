@@ -34,39 +34,45 @@ import type { BotRef } from '@/lib/bot-hosts'
 
 const EMPTY_STAMPED_ROWS: readonly Worktree[] = []
 
-let cachedStamped: {
-  byRepo: Record<string, Worktree[]>
-  folders: readonly FolderWorkspace[]
-  rows: readonly Worktree[]
-} | null = null
-
-/** All worktree and folder rows carrying a durable `botOwner` stamp, cached per store snapshot. */
-export function selectStampedBotWorktrees(state: AppState): readonly Worktree[] {
-  const byRepo = selectWorktreesByRepo(state)
-  const folders = selectFolderWorkspaces(state)
-  if (cachedStamped?.byRepo === byRepo && cachedStamped.folders === folders) {
-    return cachedStamped.rows
-  }
-  const next = [
-    ...getIndexedAllWorktrees(byRepo).filter((worktree) =>
-      Boolean(worktree.botOwner && !worktree.botOwner.released && !isTopLevelBotWorkspace(worktree))
-    ),
-    ...folders.flatMap((folder) =>
-      folder.botOwner && !folder.botOwner.released && !isTopLevelBotWorkspace(folder)
-        ? [getFolderWorkspaceWorktree(folder)]
-        : []
+function createStampedBotWorktreesSelector(
+  includeTopLevel: boolean
+): (state: AppState) => readonly Worktree[] {
+  let cached: {
+    byRepo: Record<string, Worktree[]>
+    folders: readonly FolderWorkspace[]
+    rows: readonly Worktree[]
+  } | null = null
+  const matches = (row: Pick<Worktree, 'botOwner'>): boolean =>
+    Boolean(
+      row.botOwner && !row.botOwner.released && (includeTopLevel || !isTopLevelBotWorkspace(row))
     )
-  ]
-  const prev = cachedStamped?.rows
-  const rows =
-    next.length === 0
-      ? EMPTY_STAMPED_ROWS
-      : prev?.length === next.length && next.every((row, i) => row === prev[i])
-        ? prev
-        : next
-  cachedStamped = { byRepo, folders, rows }
-  return rows
+  return (state) => {
+    const byRepo = selectWorktreesByRepo(state)
+    const folders = selectFolderWorkspaces(state)
+    if (cached?.byRepo === byRepo && cached.folders === folders) {
+      return cached.rows
+    }
+    const next = [
+      ...getIndexedAllWorktrees(byRepo).filter(matches),
+      ...folders.flatMap((folder) => (matches(folder) ? [getFolderWorkspaceWorktree(folder)] : []))
+    ]
+    const prev = cached?.rows
+    const rows =
+      next.length === 0
+        ? EMPTY_STAMPED_ROWS
+        : prev?.length === next.length && next.every((row, i) => row === prev[i])
+          ? prev
+          : next
+    cached = { byRepo, folders, rows }
+    return rows
+  }
 }
+
+/** Non-top-level worktree and folder rows carrying a durable `botOwner` stamp, cached per store snapshot. */
+export const selectStampedBotWorktrees = createStampedBotWorktreesSelector(false)
+
+/** All worktree and folder rows carrying a durable `botOwner` stamp (including top-level), cached per store snapshot. */
+export const selectAllStampedBotWorktrees = createStampedBotWorktreesSelector(true)
 
 export function selectBotStoreInstallationId(
   state: AppState,

@@ -1,4 +1,5 @@
 import { botPreviewFacts } from '../../../src/shared/bots/bot-collapsed-preview'
+import { getBotHiddenWorktreeIdentities } from '../../../src/shared/bots/bot-homes'
 import { hostBotActivity } from './host-bot-activity'
 import { accessRequestPerson } from '../../../src/shared/bots/bot-access-request'
 import { getBotSidebarEntries } from '../../../src/shared/bots/bot-sidebar-entries'
@@ -25,6 +26,7 @@ import {
   listedHostBotGroups
 } from './host-bot-group-row'
 import { hostBotWorkerLines, type lazyHostBotLineage } from './host-bot-worker-lines'
+import { asHostWorktree } from '../worktree/catalog/host-worktree-from-row'
 import { readersRows } from './mobile-bot-row-line'
 import { hostBotChatItems } from './host-bot-chat-items'
 import { botLineLive } from '../../../src/shared/bots/bot-sidebar-chat-groups'
@@ -118,9 +120,6 @@ export function drawHostBotEntries(
       paused: bot.paused,
       ...(othersWork ? { others: othersWork } : {})
     })
-    if (listing.hideBotCreated) {
-      allLines.forEach((line) => listed.add(identity(line.row)))
-    }
 
     const groupKey = hostBotFoldKey(hostId, home.id)
     // The bot's own workspaces count, as on the desktop; their children only show under them.
@@ -255,6 +254,36 @@ export function drawHostBotEntries(
         activityAt: activityAt([home.row, ...statusWorkers])
       }
     })
+  }
+  if (listing.hideBotCreated) {
+    const botEntries = entries.filter((entry) => entry.kind === 'bot')
+    if (botEntries.length > 0) {
+      const hostInstallationId =
+        hostId === LOCAL_EXECUTION_HOST_ID
+          ? inputs.lineageStores?.ownInstallationId
+          : inputs.lineageStores?.servers.find((server) => server.hostId === hostId)?.installationId
+      const stampedRows = inputs.rows.flatMap((row) =>
+        row.botOwner && !row.botOwner.released ? [asHostWorktree(row, hostOf(row))] : []
+      )
+      for (const id of getBotHiddenWorktreeIdentities(
+        botEntries.map(({ home }) => ({
+          id: home.id,
+          connectionId: null,
+          executionHostId: hostId
+        })),
+        lineageOf().childrenByParentIdentity,
+        {
+          rows: stampedRows,
+          owners: botEntries.map(({ bot }) => ({
+            botId: bot.id,
+            hostId,
+            installationId: hostInstallationId
+          }))
+        }
+      )) {
+        listed.add(id)
+      }
+    }
   }
   return { drawn, listed, total: entries.length }
 }

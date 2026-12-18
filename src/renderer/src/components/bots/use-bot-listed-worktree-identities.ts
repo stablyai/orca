@@ -8,11 +8,14 @@ import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtim
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
-import { getBotHomes, getBotListedWorktreeIdentities } from '../../../../shared/bots/bot-homes'
+import { getBotHiddenWorktreeIdentities, getBotHomes } from '../../../../shared/bots/bot-homes'
 import type { Bot } from '../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../../../../shared/worktree/types'
-import { selectBotStoreInstallationId, selectStampedBotWorktrees } from './use-bot-worker-statuses'
+import {
+  selectAllStampedBotWorktrees,
+  selectBotStoreInstallationId
+} from './use-bot-worker-statuses'
 
 const NONE: ReadonlySet<string> = new Set()
 const NO_CHILDREN: ReadonlyMap<string, readonly Worktree[]> = new Map()
@@ -27,7 +30,7 @@ function listedIdentities(
   if (botHomes.length === 0) {
     return NONE
   }
-  return getBotListedWorktreeIdentities(
+  return getBotHiddenWorktreeIdentities(
     botHomes.map(({ home }) => home),
     childrenByParent,
     {
@@ -53,7 +56,7 @@ export function readBotListedWorktreeIdentities(
   return listedIdentities(
     homes,
     selectSidebarChildrenByParentIdentity(state, statuses),
-    selectStampedBotWorktrees(state),
+    selectAllStampedBotWorktrees(state),
     homes.map(({ bot }) => selectBotStoreInstallationId(state, statuses, bot.hostId) ?? '')
   )
 }
@@ -65,7 +68,7 @@ export function useBotListedWorktreeIdentities(): ReadonlySet<string> {
   const bots = useBots(hideBotCreated && botsEnabled)
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
   const stampedRows = useAppStore((s) =>
-    bots.length === 0 ? EMPTY_ROWS : selectStampedBotWorktrees(s)
+    bots.length === 0 ? EMPTY_ROWS : selectAllStampedBotWorktrees(s)
   )
   // With no bot to list, Projects skip the sidebar-wide children projection.
   const childrenByParent = useAppStoreWithHostStatuses((s, statuses) =>

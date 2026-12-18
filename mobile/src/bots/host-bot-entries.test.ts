@@ -8,7 +8,7 @@ import type { WorkspaceLineage } from '../../../src/shared/worktree/lineage-type
 import type { Translate } from '../i18n/mobile-i18n'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { hostBotTreeKey } from './bot-chat-tree-reads'
-import { buildHostBotSections, type HostBotListing } from './host-bot-sections'
+import { buildHostBotSections, isProjectListRow, type HostBotListing } from './host-bot-sections'
 import { hostBotsKey } from './host-bots-read'
 import { drawnHostBotSections } from './host-bots-cap'
 
@@ -127,5 +127,87 @@ function drawn(): string[] {
 describe('drawHostBotEntries', () => {
   it('lists the reader’s own live worker from a chat with no tab under Home Chat, and no one else’s', () => {
     expect(drawn()).toEqual(['Bot', 'home', 'mine-live'])
+  })
+
+  it('hides top-level agent workspaces from Projects only when hideBotCreated is on, keeping normal rows visible', () => {
+    const home = row('folder:home', {
+      displayName: 'Alpha',
+      workspaceKind: 'folder-workspace',
+      botHome: true
+    })
+    const topLocal = row('repo::/work/top-local', {
+      botOwner: {
+        installationId: 'inst-alpha',
+        botId: 'agent-alpha',
+        how: 'created',
+        placement: 'top-level'
+      }
+    })
+    const topPaired = row('repo-srv::/srv/top-paired', {
+      repoId: 'repo-srv',
+      hostId: 'runtime:env-srv',
+      botOwner: {
+        installationId: 'inst-alpha',
+        botId: 'agent-alpha',
+        how: 'created',
+        placement: 'top-level'
+      }
+    })
+    const normal = row('repo::/work/normal')
+    const allRows = [home, topLocal, topPaired, normal]
+    const build = (hideBotCreated: boolean) =>
+      buildHostBotSections({
+        rows: allRows,
+        listings: [
+          {
+            kind: 'listed',
+            hostId: LOCAL_EXECUTION_HOST_ID,
+            hostLabel: 'Desk',
+            bots: [
+              {
+                id: 'agent-alpha',
+                name: 'Alpha',
+                folderWorkspaceId: 'home',
+                avatar: null,
+                paused: false,
+                chatSessionId: null
+              }
+            ],
+            hideBotCreated,
+            view: DEFAULT_BOT_SIDEBAR_VIEW,
+            workspaceLineage: {},
+            worktreeLineage: {}
+          }
+        ],
+        collapsedGroups: new Set(),
+        repoHostIdByRepoId: new Map(),
+        search: '',
+        drawRow: (r) => ({ row: r, view: {} }),
+        pairedHostId: 'paired',
+        chatTrees: new Map(),
+        chatFolds: {},
+        chatSteps: {},
+        lineageStores: {
+          ownInstallationId: 'inst-alpha',
+          servers: [{ hostId: 'runtime:env-srv', installationId: 'inst-srv' }]
+        },
+        t
+      })
+
+    const on = build(true)
+    expect(
+      allRows
+        .filter((r) => isProjectListRow(r, on.listedIdentities, new Map()))
+        .map((r) => r.worktreeId)
+    ).toEqual([normal.worktreeId])
+    // Top-level rows stay out of the bot's own section.
+    expect(on.sections[0].data.map((item) => item.row.worktreeId)).toEqual([home.worktreeId])
+
+    const off = build(false)
+    expect(
+      allRows
+        .filter((r) => isProjectListRow(r, off.listedIdentities, new Map()))
+        .map((r) => r.worktreeId)
+    ).toEqual([topLocal.worktreeId, topPaired.worktreeId, normal.worktreeId])
   })
 })
