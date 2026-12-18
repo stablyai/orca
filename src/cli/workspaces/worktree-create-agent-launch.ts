@@ -110,7 +110,7 @@ export async function createWorktreeWithAgent(args: {
     ),
     launch.operationId !== undefined
   )
-  // First, so the running agent's early turns are already muted.
+  // Before the show call, to shorten the unmuted window.
   const muted = await muteCreated(client, launched.result.worktreeId, flags)
   const worktree = await showLaunchedWorktree(client, launched.result.worktreeId)
   const setupWarning = await folderSetupUnsupportedWarning(
