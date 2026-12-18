@@ -1,3 +1,4 @@
+import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -9,6 +10,8 @@ import {
   BG_TASK_CHAT,
   TASK_CHAT,
   makeBot,
+  makeAuto,
+  NO_TASK_CHAT,
   attachChat
 } from './bot-finished-chat-close.test-fixture'
 import type { RpcContext } from '../runtime/rpc/core'
@@ -43,6 +46,7 @@ async function setup() {
   const tabPeople = new Map<string, string[]>()
   const runtime = {
     ensureStructuredAgentSessionHost: async () => setStructuredAgentSessionHost(r.host),
+    getExistingOrchestrationDb: () => null,
     bots: { list: () => [makeBot(HOME)] },
     lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
     chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
@@ -79,34 +83,41 @@ it('closes only an idle owner side chat and keeps its agent read history', async
 })
 
 it('follows a committed clear from the listed root but refuses a group successor', async () => {
-  const { r, ctx } = await setup()
+  const { r, ctx, runtime } = await setup()
   const store = r.host.deps.store
   const read = store.getConversation
   const record = read(TASK_CHAT)!
   let root = 'bot-group-member-example'
   vi.spyOn(store, 'getConversation').mockImplementation((id) =>
-    id === root
+    id === root || id === NO_TASK_CHAT
       ? {
           ...record,
-          sessionId: root,
+          sessionId: id,
           conversationCommand: {
             command: 'clear',
             state: 'completed',
             phase: 'committed',
             operationId: 'test-clear',
             callerKey: 'owner',
-            replacementSessionId: TASK_CHAT
+            replacementSessionId: id === root ? NO_TASK_CHAT : TASK_CHAT
           }
         }
       : read(id)
   )
   const previous = store.latestClearedFrom
-  store.latestClearedFrom = (id) => (id === TASK_CHAT ? root : null)
+  store.latestClearedFrom = (id) =>
+    id === TASK_CHAT ? NO_TASK_CHAT : id === NO_TASK_CHAT ? root : null
   onTestFinished(() => {
     store.latestClearedFrom = previous
   })
   await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toThrow(/personal chat/)
   root = BG_TASK_CHAT
+  const links = new Set<string>([NO_TASK_CHAT])
+  Object.assign(runtime, {
+    getExternalConversationSeam: () => ({ linkForSession: (id: string) => links.has(id) })
+  })
+  await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toThrow(/personal chat/)
+  links.clear()
   await expect(closeIdleChat(root, ctx)).resolves.toMatchObject({
     sessionId: root,
     liveSessionId: TASK_CHAT,
@@ -135,4 +146,38 @@ it('keeps the chat when a thread or background run claims it during idle admissi
   linkForSession.mockReturnValue(false)
   await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toThrow(/not confirmed/)
   expect(r.host.isSessionTabVisible(TASK_CHAT)).toBe(true)
+})
+
+it.each([true, false])(
+  'keeps the saved destination of an automation (enabled=%s)',
+  async (enabled) => {
+    const { ctx, runtime } = await setup()
+    Object.assign(runtime, {
+      listAutomations: () => [makeAuto('pin', makeBot().id, TASK_CHAT, enabled)]
+    })
+    await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toThrow(/personal chat/)
+  }
+)
+
+it('keeps an idle coordinator with a pending dispatch', async () => {
+  const { ctx, runtime } = await setup()
+  const d = new OrchestrationDb(':memory:')
+  onTestFinished(() => d.close())
+  Object.assign(runtime, { getExistingOrchestrationDb: () => d })
+
+  const run = d.createRun({
+    objective: 'worker',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: TASK_CHAT
+  })
+  const task = d.createTask({ runId: run.id, spec: 'do work' })
+  d.createDispatchContext({
+    taskId: task.id,
+    assigneeHandle: 'term_w1',
+    creator: { kind: 'system' },
+    maxDepth: 5
+  })
+
+  await expect(closeIdleChat(TASK_CHAT, ctx)).rejects.toThrow(/personal chat/)
 })

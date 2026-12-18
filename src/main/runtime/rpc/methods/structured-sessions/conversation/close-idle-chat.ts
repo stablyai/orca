@@ -1,3 +1,8 @@
+import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import {
+  sideChatBoundAutomations,
+  sideChatOwesNoRunsOrAutomations
+} from '../../../../../bots/bot-side-chat-active-runs'
 import { botHomeOfSession } from '../../../../../../shared/bots/bot-home-of'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
 import { botOfSession } from '../../../../../bots/bot-session-tabs'
@@ -44,14 +49,29 @@ export async function closeIdleChat(requestedId: string, ctx: RpcContext) {
   const root = rootOf(sessionId)
   const eligible = () => {
     const live = resolveLineageRunningSession(store, requestedId)
+    const chain = resolveLineageRunningSession(store, root)
+    const ids = new Set(chain.lineage)
     return (
+      chain.kind === 'here' &&
+      chain.sessionId === sessionId &&
+      ids.has(requestedId) &&
       live.kind === 'here' &&
       live.sessionId === sessionId &&
       live.record.currentFence === target.record.currentFence &&
       createChatOrcaSessionIdResolver(store)(sessionId) === root &&
       !isBotGroupMemberSession(root) &&
       !isBotGroupMemberSession(sessionId) &&
-      !isThreadLinkedChat(runtime, [root, sessionId]) &&
+      !isThreadLinkedChat(runtime, chain.lineage) &&
+      // Handover can rewrite even disabled schedules. Leave all saved destinations intact.
+      (!bot ||
+        (sideChatBoundAutomations(runtime.listAutomations?.() ?? [], bot.id, ids).length === 0 &&
+          sideChatOwesNoRunsOrAutomations(
+            runtime.getExistingOrchestrationDb(),
+            [],
+            bot.id,
+            chain.lineage.filter(isOrcaSessionId),
+            ids
+          ))) &&
       !isBotBackgroundRun(runtime.lookAround, live.record) &&
       owned() &&
       open() &&
