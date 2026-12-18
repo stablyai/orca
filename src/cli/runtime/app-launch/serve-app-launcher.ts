@@ -1,4 +1,5 @@
-import { delimiter, dirname, isAbsolute, join, relative } from 'node:path'
+import { accessSync, constants, lstatSync, readlinkSync, realpathSync, statSync } from 'node:fs'
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { RuntimeClientError } from '../connection/types'
 import { resolveLaunchUserDataPath } from '../profile/launch-user-data-path'
 import { appImageEphemeralRootOf } from '../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
@@ -83,4 +84,124 @@ export function resolveServiceCommand(
       ? `Could not find the \`${name}\` command on PATH. Install it from Orca Settings, or pass --command <absolute path>.`
       : serverOnlyServiceInstallMessage(deps.platform)
   )
+}
+
+export type ServeServiceLaunch = {
+  command: string
+  commandArgs?: readonly string[]
+  extraEnv?: Readonly<Record<string, string>>
+}
+
+const MAX_SYMLINK_HOPS = 40
+
+function isReadableFile(candidate: string): boolean {
+  try {
+    if (!statSync(candidate).isFile()) {
+      return false
+    }
+    accessSync(candidate, constants.R_OK)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function packagedDarwinAppPathOf(candidate: string): string | null {
+  if (basename(candidate) !== 'orca') {
+    return null
+  }
+  const binDir = dirname(candidate)
+  const resourcesDir = dirname(binDir)
+  const contentsDir = dirname(resourcesDir)
+  const appPath = dirname(contentsDir)
+  const appName = basename(appPath)
+  if (
+    basename(binDir) !== 'bin' ||
+    basename(resourcesDir) !== 'Resources' ||
+    basename(contentsDir) !== 'Contents' ||
+    !appName.endsWith('.app') ||
+    appName.length <= '.app'.length
+  ) {
+    return null
+  }
+  return appPath
+}
+
+function resolvePackagedDarwinAppPath(command: string): string | null {
+  let current = resolve(command)
+  const visited = new Set<string>()
+  for (let hop = 0; hop <= MAX_SYMLINK_HOPS; hop += 1) {
+    const matched = packagedDarwinAppPathOf(current)
+    if (matched) {
+      return matched
+    }
+    if (visited.has(current)) {
+      break
+    }
+    visited.add(current)
+    let isSymlink = false
+    try {
+      isSymlink = lstatSync(current).isSymbolicLink()
+    } catch {
+      break
+    }
+    if (!isSymlink) {
+      break
+    }
+    try {
+      current = resolve(dirname(current), readlinkSync(current))
+    } catch {
+      break
+    }
+  }
+  try {
+    return packagedDarwinAppPathOf(realpathSync(command))
+  } catch {
+    return null
+  }
+}
+
+function isVersionScopedPath(dir: string, userData: string): boolean {
+  if (isVersionScopedDir(dir, userData)) {
+    return true
+  }
+  try {
+    const realUserData = realpathSync(userData)
+    return realUserData !== userData && isVersionScopedDir(dir, realUserData)
+  } catch {
+    return false
+  }
+}
+
+/** Unwrap packaged macOS `.app` launchers so launchd attributes TCC to the signed Orca binary. */
+export function resolveServiceLaunch(
+  explicit: string | null,
+  deps: { platform: NodeJS.Platform; env: NodeJS.ProcessEnv }
+): ServeServiceLaunch {
+  const command = resolveServiceCommand(explicit, deps)
+  if (deps.platform !== 'darwin') {
+    return { command }
+  }
+  const appPath = resolvePackagedDarwinAppPath(command)
+  if (!appPath || isVersionScopedPath(appPath, resolveLaunchUserDataPath(deps.env))) {
+    return { command }
+  }
+  const electronPath = join(appPath, 'Contents', 'MacOS', 'Orca')
+  const cliEntryPath = join(
+    appPath,
+    'Contents',
+    'Resources',
+    'app.asar.unpacked',
+    'out',
+    'cli',
+    'index.js'
+  )
+  if (!isRunnableCommand('darwin', electronPath) || !isReadableFile(cliEntryPath)) {
+    return { command }
+  }
+  return {
+    command,
+    commandArgs: [electronPath, cliEntryPath],
+    extraEnv: { ELECTRON_RUN_AS_NODE: '1' }
+  }
 }
