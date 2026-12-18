@@ -14,6 +14,23 @@ type WhisperModelFileStore = {
   ) => unknown
 }
 
+/** The voice settings a renderer write carries, with the stored file in place of the renderer's. */
+export function withStoredWhisperModelFile(
+  update: VoiceSettings,
+  stored: VoiceSettings | undefined
+): VoiceSettings {
+  const next = { ...update }
+  delete next.whisperModelFile
+  delete next.whisperModelFileLanguages
+  if (stored?.whisperModelFile !== undefined) {
+    next.whisperModelFile = stored.whisperModelFile
+  }
+  if (stored?.whisperModelFileLanguages !== undefined) {
+    next.whisperModelFileLanguages = stored.whisperModelFileLanguages
+  }
+  return next
+}
+
 // Each pick and each Forget takes a new number; a pick saves only if nothing came after it.
 let latestFileIntent = 0
 
