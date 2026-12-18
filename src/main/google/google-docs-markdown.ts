@@ -3,6 +3,7 @@
 
 import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
 import { codeSpanEnds, matchLinkDestination } from './google-docs-markdown-scan'
+import { markdownHardBreaks } from './google-docs-hard-breaks'
 
 type Span = { start: number; end: number; bold?: true; italic?: true; code?: true; link?: string }
 type Paragraph = { start: number; end: number; heading?: number; list?: 'bullet' | 'numbered' }
@@ -115,7 +116,9 @@ function inline(line: string, offset: number, marks = INLINE): { text: string; s
 }
 
 export function markdownToDocText(markdown: string): MarkdownText {
-  const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  const source = markdown.replace(/\r\n?/g, '\n')
+  const lines = source.split('\n')
+  const hardBreaks = markdownHardBreaks(source)
   const paragraphs: Paragraph[] = []
   const spans: Span[] = []
   const out: string[] = []
@@ -123,6 +126,7 @@ export function markdownToDocText(markdown: string): MarkdownText {
   let inCode = false
   // A soft-wrapped line continues the paragraph above it.
   let open = false
+  let hardBreak: 'spaces' | 'backslash' | undefined
   const push = (line: string, style: Omit<Paragraph, 'start' | 'end'> = {}, raw = false) => {
     const start = length + (out.length ? 1 : 0)
     const shown = raw ? { text: line, spans: [] } : inline(line, start)
@@ -134,7 +138,7 @@ export function markdownToDocText(markdown: string): MarkdownText {
       spans.push({ start, end: length, code: true })
     }
   }
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
     if (/^\s*```/.test(line)) {
       inCode = !inCode
       open = false
@@ -167,18 +171,21 @@ export function markdownToDocText(markdown: string): MarkdownText {
       })
       open = false
     } else if (open && !trimmed.startsWith('|')) {
-      const joined = inline(` ${trimmed.replace(/^>\s?/, '')}`, length)
+      if (hardBreak === 'backslash') {
+        out[out.length - 1] = out.at(-1)!.slice(0, -1)
+        length -= 1
+      }
+      // A vertical tab is Docs' line break inside the same paragraph.
+      const joined = inline(`${hardBreak ? '\v' : ' '}${trimmed.replace(/^>\s?/, '')}`, length)
       out[out.length - 1] += joined.text
       length += joined.text.length
-      const paragraph = paragraphs.at(-1)
-      if (paragraph) {
-        paragraph.end = length
-      }
+      paragraphs.at(-1)!.end = length
       spans.push(...joined.spans)
     } else {
       push(trimmed.replace(/^>\s?/, ''))
       open = !trimmed.startsWith('|')
     }
+    hardBreak = hardBreaks.get(index + 1)
   }
   return { text: out.join('\n'), paragraphs, spans }
 }
@@ -210,16 +217,14 @@ export function appendRequests(markdown: string, index: number, newParagraph: bo
       updateTextStyle: { range: all, textStyle: {}, fields: 'bold,italic,link,weightedFontFamily' }
     }
   ]
-  for (const paragraph of converted.paragraphs) {
-    if (paragraph.heading) {
-      requests.push({
-        updateParagraphStyle: {
-          range: range(paragraph),
-          paragraphStyle: { namedStyleType: `HEADING_${paragraph.heading}` },
-          fields: 'namedStyleType'
-        }
-      })
-    }
+  for (const paragraph of converted.paragraphs.filter((entry) => entry.heading)) {
+    requests.push({
+      updateParagraphStyle: {
+        range: range(paragraph),
+        paragraphStyle: { namedStyleType: `HEADING_${paragraph.heading}` },
+        fields: 'namedStyleType'
+      }
+    })
   }
   for (const span of converted.spans.filter((entry) => entry.end > entry.start)) {
     const style = span.bold
