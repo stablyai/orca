@@ -6,6 +6,7 @@ import type {
   AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { BOT_MEMORY_ARCHIVE } from '../../shared/bots/bot-memory-archive'
+import type { BotMemoryTopics } from './bot-turn-memory-update'
 import { companionDiffCallIdForItemId } from '../../shared/native-chat/tools/native-chat-companion-diff'
 import { editFilesFromToolPair } from '../../shared/native-chat/tools/native-chat-edit-normalize'
 import { editFilesFromPatchText } from '../../shared/native-chat/tools/native-chat-edit-patch-files'
@@ -84,6 +85,25 @@ function isBotOwnTopicPath(
   }
   const lower = parts[0]!.toLowerCase()
   return lower.length > 3 && lower.endsWith('.md') && lower !== BOT_MEMORY_ARCHIVE
+}
+
+function isBotOwnMemoryPath(
+  folder: string,
+  filePath: string | null,
+  baseDir: string | null = folder
+): boolean {
+  if (!filePath || (baseDir === null && !isAbsoluteForContext(folder, filePath))) {
+    return false
+  }
+  const isWin = isWinPathContext(folder)
+  const effectiveBase = baseDir ?? folder
+  const resolved = isWin
+    ? win32.resolve(effectiveBase, filePath).toLowerCase()
+    : comparableLocalPath(resolve(effectiveBase, filePath))
+  const target = isWin
+    ? win32.resolve(folder, 'MEMORY.md').toLowerCase()
+    : comparableLocalPath(resolve(folder, 'MEMORY.md'))
+  return resolved === target
 }
 
 /** True when a turn had a real tool execution failure, excluding user interrupts and lost processes. */
@@ -181,6 +201,37 @@ export function touchedBotOwnTopic(
   )
 }
 
+/** True when the turn completed a non-deleting write to `<folder>/MEMORY.md`. */
+export function touchedBotOwnMemory(
+  rows: readonly AgentJournalRenderItem[],
+  folder: string,
+  allRows: readonly AgentJournalRenderItem[] = rows
+): boolean {
+  return touchedBotOwnPath(rows, folder, allRows, (path, baseDir) =>
+    isBotOwnMemoryPath(folder, path, baseDir)
+  )
+}
+
+/** True when a solo turn added or modified a non-archive topic file on disk (deletions excluded). */
+export function hasSavedBotTopicChange(
+  before: BotMemoryTopics | null | undefined,
+  after: BotMemoryTopics
+): boolean {
+  if (!before) {
+    return false
+  }
+  for (const [name, topic] of after) {
+    if (name.toLowerCase() === BOT_MEMORY_ARCHIVE) {
+      continue
+    }
+    const prev = before.get(name)
+    if (!prev || prev.fingerprint !== topic.fingerprint) {
+      return true
+    }
+  }
+  return false
+}
+
 /** State transition for `lessonCapturePending` at turn end; empty when stale or unrelated. */
 export function lessonCaptureUpdate(
   sameConversation: boolean,
@@ -188,20 +239,59 @@ export function lessonCaptureUpdate(
   folder: string,
   ownMemoryWrite: boolean,
   ownTopicWrite: boolean,
-  allRows: readonly AgentJournalRenderItem[] = rows
-): { lessonCapturePending?: boolean } {
+  allRows: readonly AgentJournalRenderItem[] = rows,
+  currentRevision = 0
+): { lessonCapturePending?: boolean; lessonCaptureRevision?: number } {
   if (!sameConversation) {
     return {}
   }
   if (
     ownMemoryWrite ||
     ownTopicWrite ||
+    touchedBotOwnMemory(rows, folder, allRows) ||
     touchedBotOwnTopic(rows, folder, allRows) ||
     touchedBotOwnSkill(rows, folder, allRows)
   ) {
-    return { lessonCapturePending: false }
+    return { lessonCapturePending: false, lessonCaptureRevision: currentRevision + 1 }
   }
-  return hasFailedToolCall(rows) ? { lessonCapturePending: true } : {}
+  return hasFailedToolCall(rows)
+    ? { lessonCapturePending: true, lessonCaptureRevision: currentRevision + 1 }
+    : {}
+}
+
+/** Evaluates `lessonCaptureUpdate` against live session epoch and revision state at turn end. */
+export function turnEndLessonUpdate(params: {
+  live: { conversationEpoch: number; lessonCaptureRevision: number } | undefined
+  entry: { conversationEpoch: number; lessonCaptureRevision: number }
+  uncompacted: boolean
+  rows: readonly AgentJournalRenderItem[]
+  folder: string
+  ownMemoryWrite: boolean
+  ownTopics: boolean
+  beforeTopics: BotMemoryTopics | null | undefined
+  topics: BotMemoryTopics
+  allRows: readonly AgentJournalRenderItem[]
+}): { lessonCapturePending?: boolean; lessonCaptureRevision?: number } {
+  const {
+    live,
+    entry,
+    uncompacted,
+    rows,
+    folder,
+    ownMemoryWrite,
+    ownTopics,
+    beforeTopics,
+    topics
+  } = params
+  return lessonCaptureUpdate(
+    uncompacted && live?.conversationEpoch === entry.conversationEpoch,
+    rows,
+    folder,
+    ownMemoryWrite,
+    ownTopics && hasSavedBotTopicChange(beforeTopics, topics),
+    params.allRows,
+    live?.lessonCaptureRevision ?? entry.lessonCaptureRevision
+  )
 }
 
 /** One-shot lesson-capture prompt for direct owner turns only; connector and automation turns skip it. */

@@ -141,22 +141,29 @@ export function createBotTurnContext(
     const rules = carriesBotFirstRunRules(message)
       ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
       : null
-    const lesson = botTurnLessonNote(entry, message)
+    const live = given.get(sessionId) ?? entry
+    const lesson = botTurnLessonNote(live, message)
+    const lessonRevision = live.lessonCaptureRevision
     const skillsNow = skillsUpdate(entry)
     const noteKeys = noteContextKeys(unanswered)
-    return { gen, entry, unanswered, work, recent, home, rules, lesson, skillsNow, noteKeys }
+    const taken = (recentKey?: string | null) =>
+      withNoteGiven(unanswered, () => {
+        if (compactionGeneration(sessionId) !== gen) {
+          return
+        }
+        update(sessionId, {
+          ...home.given(),
+          ...(rules ? { firstRunRulesGiven: true } : {}),
+          ...(recentKey ? { recentChats: recentKey } : {}),
+          ...(skillsNow ? { skills: skillsNow.skills } : {}),
+          ...noteKeys,
+          ...(lesson && given.get(sessionId)?.lessonCaptureRevision === lessonRevision
+            ? { lessonCapturePending: false }
+            : {})
+        })
+      })
+    return { entry, unanswered, work, recent, home, rules, lesson, skillsNow, noteKeys, taken }
   }
-  const takeTurnUpdate = (
-    sessionId: string,
-    gen: number,
-    unanswered: BotTurnNote | null,
-    fields: () => Partial<Omit<Given, 'botId' | 'folder'>>
-  ) =>
-    withNoteGiven(unanswered, () => {
-      if (compactionGeneration(sessionId) === gen) {
-        update(sessionId, fields())
-      }
-    })
   /** Orca's Tools and Rules, under the bot's current name, go first, where they outrank memory. */
   const withOrcaRules = (sessionId: string, entry: Given, held: Held, plan: TurnPlan | null) =>
     withBotRulesUpdate(
@@ -225,67 +232,55 @@ export function createBotTurnContext(
     },
     compactionGeneration,
     launchUpdate: async (sessionId, message, held) => {
-      const turn = await prepareTurn(sessionId, message, held, false)
-      if (!turn) {
+      const t = await prepareTurn(sessionId, message, held, false)
+      if (!t) {
         return null
       }
-      const { gen, entry, unanswered, home, rules, lesson, skillsNow, noteKeys } = turn
-      const text = [rules, ...home.updates, skillsNow?.text, unanswered?.text, lesson].filter(
-        Boolean
-      )
+      const text = [
+        t.rules,
+        ...t.home.updates,
+        t.skillsNow?.text,
+        t.unanswered?.text,
+        t.lesson
+      ].filter(Boolean)
       const botContextKeys =
-        home.contextKeys || Object.keys(noteKeys).length > 0
-          ? { ...home.contextKeys, ...noteKeys }
+        t.home.contextKeys || Object.keys(t.noteKeys).length > 0
+          ? { ...t.home.contextKeys, ...t.noteKeys }
           : undefined
       const plan =
-        text.length === 0 && !unanswered
+        text.length === 0 && !t.unanswered
           ? null
           : {
               text: text.join('\n\n'),
-              ...(home.note ? { note: home.note } : {}),
+              ...(t.home.note ? { note: t.home.note } : {}),
               ...(botContextKeys ? { botContextKeys } : {}),
-              given: takeTurnUpdate(sessionId, gen, unanswered, () => ({
-                ...home.given(),
-                ...(rules ? { firstRunRulesGiven: true } : {}),
-                ...(skillsNow ? { skills: skillsNow.skills } : {}),
-                ...noteKeys,
-                ...(lesson ? { lessonCapturePending: false } : {})
-              }))
+              given: t.taken()
             }
-      return withOrcaRules(sessionId, entry, held, plan)
+      return withOrcaRules(sessionId, t.entry, held, plan)
     },
     plan: async (sessionId, message, held, clientMessageId) => {
-      const turn = await prepareTurn(sessionId, message, held, true, clientMessageId)
-      if (!turn) {
+      const t = await prepareTurn(sessionId, message, held, true, clientMessageId)
+      if (!t) {
         return null
       }
-      const { gen, entry, unanswered, work, recent, home, rules, lesson, skillsNow, noteKeys } =
-        turn
-      const recentKey = recent ? fingerprint(recent.key) : null
-      const others = recent && recentKey !== entry.recentChats ? recent.text : null
+      const recentKey = t.recent ? fingerprint(t.recent.key) : null
+      const others = t.recent && recentKey !== t.entry.recentChats ? t.recent.text : null
       const nextRecent =
-        recentKey && recentKey !== entry.recentChats ? { recentChats: recentKey } : undefined
+        recentKey && recentKey !== t.entry.recentChats ? { recentChats: recentKey } : undefined
       const botContextKeys =
-        home.contextKeys || nextRecent || Object.keys(noteKeys).length > 0
-          ? { ...home.contextKeys, ...nextRecent, ...noteKeys }
+        t.home.contextKeys || nextRecent || Object.keys(t.noteKeys).length > 0
+          ? { ...t.home.contextKeys, ...nextRecent, ...t.noteKeys }
           : undefined
-      const workNotes = [work, unanswered?.text, lesson].filter(Boolean)
-      const updates = [...home.updates, skillsNow?.text, others].filter(Boolean)
-      if (updates.length === 0 && !rules && workNotes.length === 0 && !unanswered) {
-        return withOrcaRules(sessionId, entry, held, null)
+      const workNotes = [t.work, t.unanswered?.text, t.lesson].filter(Boolean)
+      const updates = [...t.home.updates, t.skillsNow?.text, others].filter(Boolean)
+      if (updates.length === 0 && !t.rules && workNotes.length === 0 && !t.unanswered) {
+        return withOrcaRules(sessionId, t.entry, held, null)
       }
-      return withOrcaRules(sessionId, entry, held, {
-        text: [...(rules ? [rules] : []), ...updates, ...workNotes].join('\n\n'),
-        ...(home.note ? { note: home.note } : {}),
+      return withOrcaRules(sessionId, t.entry, held, {
+        text: [...(t.rules ? [t.rules] : []), ...updates, ...workNotes].join('\n\n'),
+        ...(t.home.note ? { note: t.home.note } : {}),
         ...(botContextKeys ? { botContextKeys } : {}),
-        given: takeTurnUpdate(sessionId, gen, unanswered, () => ({
-          ...home.given(),
-          ...(rules ? { firstRunRulesGiven: true } : {}),
-          ...(recentKey ? { recentChats: recentKey } : {}),
-          ...(skillsNow ? { skills: skillsNow.skills } : {}),
-          ...noteKeys,
-          ...(lesson ? { lessonCapturePending: false } : {})
-        }))
+        given: t.taken(recentKey)
       })
     },
     handedOver: (sessionId) =>

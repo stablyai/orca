@@ -1,14 +1,22 @@
 // Resolves the effective working directory of a completed tool call (including explicit cwd/workdir
 // fields and directory changes preceding a shell-invoked apply_patch envelope).
-import { isAbsolute, resolve, win32 } from 'node:path'
 import {
   APPLY_COMMAND,
-  pipedApplySegment,
+  commandName,
+  isAbsoluteForContext,
+  isApplyInvocation,
+  isWinPathContext,
+  parseEnvCommand,
+  parseInputRecord,
+  resolveCdTarget,
+  resolveForContext,
+  shellCommandWordLists,
   splitShellCommands,
-  staticShellPath
+  stripShellControlPrefix
 } from './bot-turn-shell-lex'
 
-const WINDOWS_PATH = /^[a-zA-Z]:[\\/]|^\\\\/
+export { isAbsoluteForContext, isWinPathContext }
+
 const COMMAND_PATCH_TOOLS = new Set([
   'exec',
   'shell',
@@ -17,122 +25,90 @@ const COMMAND_PATCH_TOOLS = new Set([
   'shell_command'
 ])
 const WORKDIR_FIELDS = ['cwd', 'workdir', 'working_directory', 'workingDirectory'] as const
-const COMMAND_FIELDS = ['input', 'command', 'cmd', 'patch', 'arguments', 'script'] as const
 const PATCH_BEGIN = '*** Begin Patch'
 const PATCH_END_LINE = '\n*** End Patch'
 const CD_COMMANDS = new Set(['cd', 'pushd', 'chdir', 'set-location', 'sl'])
 const PS_CD_COMMANDS = new Set(['set-location', 'sl'])
 const PS_SHELLS = new Set(['powershell', 'pwsh', 'cmd'])
 const POSIX_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh'])
-const CD_FLAGS = new Set(['-L', '-P', '-e', '-n'])
-const ENV_ASSIGN = /^[A-Za-z_]\w*=/
-const ENV_VALUE_FLAGS = new Set(['-u', '--unset', '-S', '--split-string', '--argv0'])
-const ENV_NO_VALUE_FLAGS = new Set(['-i', '--ignore-environment', '-0', '--null', '-v', '--debug'])
 
-export const isWinPathContext = (folder: string): boolean =>
-  process.platform === 'win32' || WINDOWS_PATH.test(folder)
-
-export const isAbsoluteForContext = (folder: string, filePath: string): boolean =>
-  isWinPathContext(folder) ? win32.isAbsolute(filePath) : isAbsolute(filePath)
-
-const resolveForContext = (folder: string, baseDir: string, filePath: string): string =>
-  isWinPathContext(folder) ? win32.resolve(baseDir, filePath) : resolve(baseDir, filePath)
-
-const commandName = (word: string): string =>
-  word
-    .replace(/^.*[\\/]/, '')
-    .replace(/\.exe$/i, '')
-    .toLowerCase()
-
-const isApplyInvocation = (words: readonly string[], cmd: string): boolean =>
-  APPLY_COMMAND.test(words[0]!) ||
-  ((cmd === 'command' || cmd === 'exec') && words[1] !== undefined && APPLY_COMMAND.test(words[1]!))
-
-function parseInputRecord(input: unknown): Record<string, unknown> | null {
-  if (typeof input === 'object' && input !== null && !Array.isArray(input)) {
-    return input as Record<string, unknown>
-  }
-  if (typeof input !== 'string' || !input.trimStart().startsWith('{')) {
-    return null
-  }
-  try {
-    const parsed: unknown = JSON.parse(input)
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : null
-  } catch {
-    return null
-  }
-}
-
-function resolveCdTarget(words: readonly string[], literalBackslash: boolean): string | null {
-  let ignoreOptions = false
-  const targets: string[] = []
-  for (let i = 1; i < words.length; i++) {
-    const arg = words[i]!
-    if (!ignoreOptions && arg === '--') {
-      ignoreOptions = true
-    } else if (!ignoreOptions && CD_FLAGS.has(arg)) {
-      continue
-    } else if (
-      !ignoreOptions &&
-      (arg.toLowerCase() === '-path' || arg.toLowerCase() === '-literalpath')
-    ) {
-      if (i + 1 < words.length) {
-        targets.push(words[++i]!)
-      }
-    } else if (!arg.startsWith('<') && !arg.startsWith('>')) {
-      targets.push(arg)
-    }
-  }
-  return targets.length === 1 ? staticShellPath(targets[0]!, literalBackslash) : null
-}
-
-function parseEnvCommand(
-  folder: string,
-  startDir: string,
-  words: readonly string[],
+/** Extracts the pipeline suffix feeding an envelope into its own `| ... apply_patch` stage. */
+function pipedApplySegment(
+  afterEnd: string,
+  openQuote: "'" | '"' | null,
   literalBackslash: boolean
-): { dir: string | null; subcmd: string | null } {
-  let current = startDir
-  for (let i = 1; i < words.length; i++) {
-    const arg = words[i]!
-    if (arg === '--') {
-      return { dir: current, subcmd: words[i + 1] ?? null }
-    }
-    const raw =
-      arg === '-C' || arg === '--chdir'
-        ? (words[++i] ?? '')
-        : arg.startsWith('--chdir=')
-          ? arg.slice('--chdir='.length)
-          : arg.startsWith('-C') && arg.length > 2
-            ? arg.slice(2)
-            : null
-    if (raw !== null) {
-      const target = staticShellPath(raw, literalBackslash)
-      if (!target) {
-        return { dir: null, subcmd: null }
+): string | null {
+  let quote: "'" | '"' | null = openQuote
+  let pipeStart = -1
+  let hasPipeContent = false
+  let parenDepth = 0
+  let atWordStart = openQuote === null
+  let i = 0
+  for (; i < afterEnd.length; i++) {
+    const ch = afterEnd[i]!
+    if (quote) {
+      if (!literalBackslash && quote === '"' && ch === '\\' && i + 1 < afterEnd.length) {
+        i++
+      } else if (ch === quote) {
+        quote = null
+        atWordStart = false
       }
-      current = resolveForContext(folder, current, target)
-    } else if (ENV_VALUE_FLAGS.has(arg)) {
-      i++
-    } else if (
-      ENV_NO_VALUE_FLAGS.has(arg) ||
-      ENV_ASSIGN.test(arg) ||
-      arg.startsWith('--unset=') ||
-      arg.startsWith('--argv0=') ||
-      arg.startsWith('--split-string=')
-    ) {
       continue
-    } else if (arg.startsWith('-')) {
-      if (arg.includes('C')) {
-        return { dir: null, subcmd: null }
+    }
+    if (!literalBackslash && ch === '\\' && i + 1 < afterEnd.length) {
+      i++
+      atWordStart = false
+      hasPipeContent ||= pipeStart !== -1
+    } else if (ch === '#' && atWordStart) {
+      if (parenDepth === 0) {
+        break
       }
-    } else if (commandName(arg) !== 'env') {
-      return { dir: current, subcmd: arg }
+      while (i + 1 < afterEnd.length && afterEnd[i + 1] !== '\n') {
+        i++
+      }
+    } else if (ch === "'" || ch === '"') {
+      quote = ch
+      atWordStart = false
+      hasPipeContent ||= pipeStart !== -1
+    } else if (ch === '(') {
+      parenDepth++
+      atWordStart = true
+      hasPipeContent ||= pipeStart !== -1
+    } else if (ch === ')') {
+      if (parenDepth === 0) {
+        break
+      }
+      parenDepth--
+      atWordStart = true
+    } else if (ch === '|') {
+      atWordStart = true
+      if (afterEnd[i + 1] === '|') {
+        if (parenDepth === 0) {
+          break
+        }
+        i++
+      } else if (parenDepth === 0 && pipeStart === -1) {
+        pipeStart = i + 1
+        hasPipeContent = false
+      }
+    } else if (ch === ';' || ch === '\n' || ch === '\r' || ch === '&') {
+      atWordStart = true
+      if (parenDepth > 0 || (pipeStart !== -1 && ch === '\n' && !hasPipeContent)) {
+        continue
+      }
+      break
+    } else if (/\s/.test(ch)) {
+      atWordStart = true
+    } else {
+      atWordStart = false
+      hasPipeContent ||= pipeStart !== -1
     }
   }
-  return { dir: current, subcmd: null }
+  if (pipeStart === -1) {
+    return null
+  }
+  const piped = afterEnd.slice(pipeStart, i)
+  return APPLY_COMMAND.test(piped) ? piped : null
 }
 
 type PrefixState = {
@@ -142,9 +118,11 @@ type PrefixState = {
   literalBackslash: boolean
 }
 
+type Frame = { current: string; dirUnknown: boolean; conditionalCd: boolean; listHadCd: boolean }
+
 function evaluateShellPrefix(
   folder: string,
-  startDir: string,
+  startDir: string | null,
   snippet: string,
   literalBackslash: boolean,
   depth = 0
@@ -157,56 +135,91 @@ function evaluateShellPrefix(
     snippet,
     literalBackslash
   )
-  let current = startDir
-  const subshellStack: string[] = []
+  let current = startDir ?? folder
+  let dirUnknown = startDir === null
+  let conditionalCd = false
+  let listHadCd = false
+  let controlDepth = 0
+  const stack: Frame[] = []
   let lastCmd: string | null = null
-  let childDirForTail: string | null = null
+  let childDirForTail: string | null | undefined
   let applyDir: string | null | undefined
   for (let idx = 0; idx < commands.length; idx++) {
-    const rawWords = commands[idx]!
-    const firstIdx = rawWords.findIndex((word) => !ENV_ASSIGN.test(word))
-    if (firstIdx === -1) {
+    const { sep, words: rawWords } = commands[idx]!
+    const nextSep = commands[idx + 1]?.sep
+    if (sep !== '&&' && sep !== '(' && sep !== ')') {
+      if (conditionalCd) {
+        dirUnknown = true
+        conditionalCd = false
+      }
+      if (sep === '||' && listHadCd) {
+        dirUnknown = true
+      }
+      if (sep === ';' || sep === '&') {
+        listHadCd = false
+      }
+    }
+    let words: string[]
+    ;({ words, controlDepth } = stripShellControlPrefix(rawWords, controlDepth))
+    if (words.length === 0) {
       continue
     }
-    const words = rawWords.slice(firstIdx)
     const cmd = commandName(words[0]!)
     const isLast = idx === commands.length - 1
     lastCmd = cmd
-    childDirForTail = null
+    childDirForTail = undefined
     if (cmd === '(') {
-      subshellStack.push(current)
+      stack.push({ current, dirUnknown, conditionalCd, listHadCd })
+      conditionalCd = false
+      listHadCd = false
     } else if (cmd === ')') {
-      const restored = subshellStack.pop()
-      if (restored === undefined) {
+      const restored = stack.pop()
+      if (!restored) {
         return fail
       }
-      current = restored
+      ;({ current, dirUnknown, conditionalCd, listHadCd } = restored)
     } else if (cmd === 'popd') {
-      return fail
+      dirUnknown = true
+      listHadCd = true
     } else if (/^[a-z]:$/i.test(cmd) && isWinPathContext(folder)) {
-      current = `${cmd}\\`
+      if (sep === '||' || controlDepth > 0) {
+        dirUnknown = true
+      } else {
+        current = `${cmd}\\`
+        dirUnknown = false
+        conditionalCd = sep === '&&'
+      }
+      listHadCd = true
     } else if (cmd === 'env') {
-      // `env -C` only scopes its child process; never persist it into `current`.
-      const parsed = parseEnvCommand(folder, current, words, literalBackslash)
+      const parsed = parseEnvCommand(folder, dirUnknown ? null : current, words, literalBackslash)
       if (parsed.subcmd) {
         lastCmd = commandName(parsed.subcmd)
       }
       if (isLast && unclosedQuotedTail !== null) {
-        if (!parsed.dir) {
-          return fail
-        }
         childDirForTail = parsed.dir
       } else if (parsed.subcmd && APPLY_COMMAND.test(parsed.subcmd)) {
         applyDir = parsed.dir
       }
     } else if (CD_COMMANDS.has(cmd)) {
-      const target = resolveCdTarget(words, literalBackslash || PS_CD_COMMANDS.has(cmd))
-      if (!target) {
-        return fail
+      if (sep === '|' || nextSep === '|' || nextSep === '&') {
+        continue
       }
-      current = resolveForContext(folder, current, target)
+      const target = resolveCdTarget(words, literalBackslash || PS_CD_COMMANDS.has(cmd))
+      if (!target || sep === '||' || controlDepth > 0) {
+        dirUnknown = true
+      } else if (isAbsoluteForContext(folder, target)) {
+        current = resolveForContext(folder, folder, target)
+        dirUnknown = false
+        conditionalCd = sep === '&&'
+      } else if (!dirUnknown) {
+        current = resolveForContext(folder, current, target)
+        if (sep === '&&') {
+          conditionalCd = true
+        }
+      }
+      listHadCd = true
     } else if (isApplyInvocation(words, cmd)) {
-      applyDir = current
+      applyDir = dirUnknown ? null : current
     }
   }
   if (unclosedQuotedTail !== null) {
@@ -217,40 +230,25 @@ function evaluateShellPrefix(
           ? false
           : literalBackslash
       : literalBackslash
+    const nextStart = childDirForTail !== undefined ? childDirForTail : dirUnknown ? null : current
     const inner = evaluateShellPrefix(
       folder,
-      childDirForTail ?? current,
+      nextStart,
       unclosedQuotedTail,
       innerLiteral,
       depth + 1
     )
     return { ...inner, openQuote: inner.openQuote ?? unclosedQuote }
   }
-  return applyDir !== undefined
-    ? { dir: applyDir, invokesApply: true, openQuote: null, literalBackslash }
-    : { dir: current, invokesApply: false, openQuote: null, literalBackslash }
-}
-
-function shellCommandWordLists(input: unknown): string[][] {
-  if (typeof input === 'string') {
-    const parsed = parseInputRecord(input)
-    return parsed ? shellCommandWordLists(parsed) : [[input]]
+  if (applyDir !== undefined) {
+    return { dir: applyDir, invokesApply: true, openQuote: null, literalBackslash }
   }
-  const rec = parseInputRecord(input)
-  if (!rec) {
-    return []
+  return {
+    dir: dirUnknown ? null : current,
+    invokesApply: false,
+    openQuote: null,
+    literalBackslash
   }
-  return COMMAND_FIELDS.flatMap((key) => {
-    const val = rec[key]
-    if (typeof val === 'string') {
-      return [[val]]
-    }
-    if (Array.isArray(val)) {
-      const words = val.filter((entry): entry is string => typeof entry === 'string')
-      return words.length > 0 ? [words] : []
-    }
-    return []
-  })
 }
 
 /** Resolves the effective working directory of a tool call; null when a shell directory change cannot be statically resolved. */
@@ -291,7 +289,7 @@ export function toolEffectiveBaseDir(
         }
       }
       const prefix = evaluateShellPrefix(folder, baseDir, text.slice(0, beginIdx), literalBackslash)
-      if (prefix.dir === null || prefix.invokesApply) {
+      if (prefix.invokesApply) {
         return prefix.dir
       }
       const piped = pipedApplySegment(

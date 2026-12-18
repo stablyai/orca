@@ -61,6 +61,8 @@ export type BotTurnGiven = BotTurnSkills & {
   turnActive: boolean
   /** True after a turn had an unrecorded tool failure; nudges the next direct owner turn once. */
   lessonCapturePending: boolean
+  /** Monotonic revision bumped whenever `lessonCapturePending` transitions, so an accepted send only consumes its own reminder. */
+  lessonCaptureRevision: number
   /** Orca's Tools and Rules: the host's now, and what the agent holds. */
   orcaRules: BotTurnRules
 }
@@ -124,6 +126,7 @@ export function launchedBotTurnGiven(launch: {
     lastTurnCompletedAt: resumed ? (prior?.lastTurnCompletedAt ?? null) : null,
     turnActive: true,
     lessonCapturePending: kept?.lessonCapturePending ?? false,
+    lessonCaptureRevision: kept?.lessonCaptureRevision ?? 0,
     skillsNow: null,
     skills: fingerprint(null),
     skillProjects: launch.skillProjects,
@@ -143,6 +146,7 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     personTurns: null,
     firstRunRulesGiven: false,
     lessonCapturePending: false,
+    lessonCaptureRevision: entry.lessonCaptureRevision + 1,
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
       memory: entry.memory ?? entry.lastHad.memory
@@ -155,11 +159,14 @@ export function rewoundBotTurnFiles(entry: BotTurnGiven, held: Held): Partial<Bo
   if (held !== null) {
     return {}
   }
+  const epoch = { conversationEpoch: entry.conversationEpoch + 1 }
   return entry.orcaRules.recorded !== null
-    ? { ...clearedBotTurnFiles(entry), conversationEpoch: entry.conversationEpoch + 1 }
-    : entry.lessonCapturePending
-      ? { lessonCapturePending: false }
-      : {}
+    ? { ...clearedBotTurnFiles(entry), ...epoch }
+    : {
+        lessonCapturePending: false,
+        lessonCaptureRevision: entry.lessonCaptureRevision + 1,
+        ...epoch
+      }
 }
 
 /** Snapshot recorded when a turn starts so turn-end bookkeeping can attribute own edits. */

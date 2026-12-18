@@ -77,7 +77,12 @@ const applyPatchSkill = (relativePath: string): AgentJournalItemBody => ({
 function harness(
   memory: string | null = '- 2026-11-01 ships on Fridays\n',
   turnEndWaitMs?: number,
-  folder = FOLDER
+  folder = FOLDER,
+  options?: {
+    orcaRules?: typeof HELD_BOT_RULES
+    failReplace?: () => void
+    unansweredNote?: () => Promise<null>
+  }
 ) {
   const files = new Map<string, string>([[join(folder, 'SOUL.md'), 'Be brief.']])
   if (memory !== null) {
@@ -85,9 +90,13 @@ function harness(
   }
   const fs = {
     readText: async (path: string) => files.get(path) ?? null,
-    listNames: async (folder: string) =>
-      [...files.keys()].filter((path) => dirname(path) === folder).map((path) => basename(path)),
+    listNames: async (dir: string) =>
+      [...files.keys()].filter((path) => dirname(path) === dir).map((path) => basename(path)),
     replaceText: async (path: string, expected: string, text: string) => {
+      if (options?.failReplace) {
+        options.failReplace()
+        throw new Error('EACCES: permission denied')
+      }
       if (files.get(path) !== expected) {
         return false
       }
@@ -113,7 +122,7 @@ function harness(
     undefined,
     undefined,
     undefined,
-    undefined,
+    options?.unansweredNote,
     undefined,
     turnEndWaitMs
   )
@@ -131,7 +140,7 @@ function harness(
         memory: files.get(join(folder, 'MEMORY.md')) ?? null
       },
       !resumed,
-      HELD_BOT_RULES,
+      options?.orcaRules ?? HELD_BOT_RULES,
       resumed
     )
     await new Promise((resolve) => setTimeout(resolve, 0))
@@ -139,6 +148,7 @@ function harness(
 
   return {
     write: (name: string, text: string) => files.set(join(folder, name), text),
+    remove: (name: string) => files.delete(join(folder, name)),
     start: () => launch(false),
     startPeer: async (sessionId = 's-peer') => {
       activePeers.add(sessionId)
@@ -543,6 +553,24 @@ it('clears pending state on compaction, rewind, or /clear, and ignores stale in-
   await new Promise((resolve) => setTimeout(resolve, 15))
   expect((await rewoundLate.plan())?.text ?? '').not.toContain(BOT_FAILED_TURN_LESSON_NOTE)
 
+  // Late turn-end after in-place rewind with null rules receipt must NOT re-arm the reminder.
+  const rewoundNullReceipt = harness(undefined, 5, FOLDER, {
+    orcaRules: { ...HELD_BOT_RULES, recorded: null }
+  })
+  await rewoundNullReceipt.start()
+  await rewoundNullReceipt.plan()
+  let releaseNullReceipt!: () => void
+  const nullReceiptGate = new Promise<void>((resolve) => {
+    releaseNullReceipt = resolve
+  })
+  await rewoundNullReceipt.endTurn([OWNER_MESSAGE, failedTool()], { gate: nullReceiptGate })
+  expect((await rewoundNullReceipt.plan(OWNER_MESSAGE, true, null))?.text ?? '').not.toContain(
+    BOT_FAILED_TURN_LESSON_NOTE
+  )
+  releaseNullReceipt()
+  await new Promise((resolve) => setTimeout(resolve, 15))
+  expect((await rewoundNullReceipt.plan())?.text ?? '').not.toContain(BOT_FAILED_TURN_LESSON_NOTE)
+
   const cleared = harness()
   await cleared.start()
   await cleared.plan()
@@ -617,6 +645,110 @@ it('recognizes completed own topic writes during overlapping peer turns without 
     completedEdit(join(FOLDER, 'memory', 'archive.md'))
   ])
   expect((await deletedOrArchiveTopic.plan())?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
+
+  // Solo turn deleting an existing topic on disk does NOT count as saving a lesson.
+  const soloDeletedTopic = harness()
+  soloDeletedTopic.write('memory/deploy.md', '# Deploy\n- old note\n')
+  await soloDeletedTopic.start()
+  await soloDeletedTopic.plan()
+  soloDeletedTopic.remove('memory/deploy.md')
+  await soloDeletedTopic.endTurn([
+    OWNER_MESSAGE,
+    failedTool(),
+    {
+      kind: 'tool-call',
+      name: 'apply_patch',
+      input: '*** Begin Patch\n*** Delete File: memory/deploy.md\n*** End Patch',
+      state: 'completed'
+    }
+  ])
+  expect((await soloDeletedTopic.plan())?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
+
+  // Completed prose edit to MEMORY.md during an overlapping peer turn suppresses the reminder,
+  // while a peer-only MEMORY.md edit leaves the reminder armed.
+  const ownMemoryDuringOverlap = harness()
+  await ownMemoryDuringOverlap.start()
+  await ownMemoryDuringOverlap.startPeer()
+  await ownMemoryDuringOverlap.plan()
+  ownMemoryDuringOverlap.write(
+    'MEMORY.md',
+    '# Notes\nAlways rebuild workspace packages before typecheck.\n'
+  )
+  await ownMemoryDuringOverlap.endTurn([
+    OWNER_MESSAGE,
+    failedTool(),
+    completedEdit(join(FOLDER, 'MEMORY.md'))
+  ])
+  expect((await ownMemoryDuringOverlap.plan())?.text ?? '').not.toContain(
+    BOT_FAILED_TURN_LESSON_NOTE
+  )
+
+  const peerOnlyMemory = harness()
+  await peerOnlyMemory.start()
+  await peerOnlyMemory.startPeer()
+  await peerOnlyMemory.plan()
+  peerOnlyMemory.write('MEMORY.md', '# Peer prose\nUnrelated peer change.\n')
+  await peerOnlyMemory.endTurn([OWNER_MESSAGE, failedTool(), completedEdit('/tmp/unrelated.txt')])
+  expect((await peerOnlyMemory.plan())?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
+
+  // When MEMORY.md tagging rejects (e.g. write permission error), the lesson reminder still arms.
+  let replaceAttempts = 0
+  const taggingRejected = harness(undefined, undefined, FOLDER, {
+    failReplace: () => {
+      replaceAttempts += 1
+    }
+  })
+  await taggingRejected.start()
+  await taggingRejected.plan()
+  // Removing an existing recorded fact forces tagBotMemoryFile to restore it via replaceText.
+  taggingRejected.write('MEMORY.md', '')
+  await taggingRejected.endTurn([OWNER_MESSAGE, failedTool()])
+  expect(replaceAttempts).toBe(1)
+  expect((await taggingRejected.plan())?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
+})
+
+it('uses live pending state during plan assembly and only consumes the reminder revision carried by the accepted send', async () => {
+  // 1. Live pending check: if a turn-end clears the reminder while plan reads are in flight, do not send it.
+  let releaseReads!: () => void
+  let readsPaused!: () => void
+  const paused = new Promise<void>((resolve) => {
+    readsPaused = resolve
+  })
+  const gate = new Promise<void>((resolve) => {
+    releaseReads = resolve
+  })
+  let pauseOnce = true
+  const liveCheck = harness(undefined, 5, FOLDER, {
+    unansweredNote: async () => {
+      if (pauseOnce) {
+        pauseOnce = false
+        readsPaused()
+        await gate
+      }
+      return null
+    }
+  })
+  await liveCheck.start()
+  await liveCheck.endTurn([OWNER_MESSAGE, failedTool()])
+  const planPromise = liveCheck.plan(OWNER_MESSAGE, true)
+  await paused
+  await liveCheck.endTurn([OWNER_MESSAGE, applyPatchSkill('skills/deploy/SKILL.md')])
+  releaseReads()
+  expect((await planPromise)?.text ?? '').not.toContain(BOT_FAILED_TURN_LESSON_NOTE)
+
+  // 2. Revision guard: accepting a plan carrying reminder A must not consume a newer failure B that landed before taken().
+  const revGuard = harness(undefined, 5)
+  await revGuard.start()
+  await revGuard.plan()
+  await revGuard.endTurn([OWNER_MESSAGE, failedTool()])
+  const planA = await revGuard.plan(OWNER_MESSAGE, false)
+  expect(planA?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
+  // Newer failure B arrives while planA is awaiting send acceptance.
+  await revGuard.endTurn([AUTOMATION_MESSAGE, failedTool()])
+  planA?.given(TAKEN)
+  // Failure B stays pending for the next direct owner turn.
+  expect((await revGuard.plan(OWNER_MESSAGE, true))?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
+  expect(await revGuard.plan(OWNER_MESSAGE, true)).toBeNull()
 })
 
 it('resolves shell apply_patch paths against explicit cwd/workdir and preceding cd commands', async () => {
@@ -644,20 +776,34 @@ it('resolves shell apply_patch paths against explicit cwd/workdir and preceding 
     expect((await otherCwd.plan())?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
   }
 
-  // Patch preceded by `cd /other/project`, wrapped `bash -lc`, or a dynamic `cd "$DIR"` must NOT suppress.
-  for (const cmd of [
-    `cd /other/project && ${topicPatch('memory/deploy.md')}`,
-    `bash -lc "cd /other/project && ${topicPatch('memory/deploy.md')}"`,
-    `cd "$OTHER_DIR" && ${topicPatch('memory/deploy.md')}`,
-    `cd .. && ${topicPatch('memory/deploy.md')}`,
-    `env -C /other/project ${topicPatch('memory/deploy.md')}`,
-    `cd /other/project && env -C '${FOLDER}' true; ${topicPatch('memory/deploy.md')}`,
-    `printf '*** Begin Patch\n*** Update File: memory/deploy.md\n@@\n-old\n+new\n*** End Patch\n' | env -C /other/project apply_patch`
-  ]) {
+  // Patch preceded by `cd /other/project`, wrapped `bash -lc`, conditional/skipped `cd`, or piped into another dir must NOT suppress.
+  for (const [cmd, extra] of [
+    [`cd /other/project && ${topicPatch('memory/deploy.md')}`, {}],
+    [`bash -lc "cd /other/project && ${topicPatch('memory/deploy.md')}"`, {}],
+    [`cd "$OTHER_DIR" && ${topicPatch('memory/deploy.md')}`, {}],
+    [`cd .. && ${topicPatch('memory/deploy.md')}`, {}],
+    [`env -C /other/project ${topicPatch('memory/deploy.md')}`, {}],
+    [`cd /other/project && env -C '${FOLDER}' true; ${topicPatch('memory/deploy.md')}`, {}],
+    [
+      `printf '*** Begin Patch\n*** Update File: memory/deploy.md\n@@\n-old\n+new\n*** End Patch\n' | env -C /other/project apply_patch`,
+      {}
+    ],
+    [
+      `printf '*** Begin Patch\n*** Update File: memory/deploy.md\n@@\n-old\n+new\n*** End Patch\n' | env -C /other#branch apply_patch`,
+      {}
+    ],
+    [
+      `printf '*** Begin Patch\n*** Update File: memory/deploy.md\n@@\n-old\n+new\n*** End Patch\n' | (cd /other/project && apply_patch)`,
+      {}
+    ],
+    [`false && cd '${FOLDER}'; ${topicPatch('memory/deploy.md')}`, { cwd: '/other/project' }],
+    [`true || cd '${FOLDER}' && ${topicPatch('memory/deploy.md')}`, { cwd: '/other/project' }],
+    [`cd '${FOLDER}' || ${topicPatch('memory/deploy.md')}`, { cwd: '/other/project' }]
+  ] as const) {
     const cdAway = harness()
     await cdAway.start()
     await cdAway.plan()
-    await cdAway.endTurn([OWNER_MESSAGE, failedTool(), shellPatch(cmd)])
+    await cdAway.endTurn([OWNER_MESSAGE, failedTool(), shellPatch(cmd, extra)])
     expect((await cdAway.plan())?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
   }
 
@@ -668,6 +814,7 @@ it('resolves shell apply_patch paths against explicit cwd/workdir and preceding 
     [`(cd /other/project && ls) && ${topicPatch('memory/deploy.md')}`, {}],
     [`cd memory && ${topicPatch('deploy.md')}`, {}],
     [`cd '${FOLDER}' && ${topicPatch('memory/deploy.md')}`, { cwd: '/other/project' }],
+    [`echo ok && cd '${FOLDER}' && ${topicPatch('memory/deploy.md')}`, { cwd: '/other/project' }],
     [`cd /other/project && ${topicPatch(`${FOLDER}/memory/deploy.md`)}`, {}],
     [`env -C /other/project true; ${topicPatch('memory/deploy.md')}`, {}],
     [`# note; cd /other/project\n${topicPatch('memory/deploy.md')}`, {}],
@@ -675,6 +822,10 @@ it('resolves shell apply_patch paths against explicit cwd/workdir and preceding 
     [
       `printf '*** Begin Patch\n*** Update File: memory/deploy.md\n@@\n-old\n+new\n*** End Patch\n' | apply_patch\ncd /other/project && ${topicPatch('README.md')}`,
       {}
+    ],
+    [
+      `printf '*** Begin Patch\n*** Update File: memory/deploy.md\n@@\n-old\n+new\n*** End Patch\n' | (cd '${FOLDER}' && apply_patch)`,
+      { cwd: '/other/project' }
     ]
   ] as const) {
     const inBotHome = harness()
@@ -703,7 +854,7 @@ it('resolves shell apply_patch paths against explicit cwd/workdir and preceding 
     expect(await psChat.plan()).toBeNull()
   }
 
-  // POSIX backslash escapes remain intact for bash/POSIX commands.
+  // POSIX backslash escapes remain intact for explicit bash/POSIX commands on any host OS.
   const spaceFolder = '/home/me/my bot'
   const posixEscaped = harness(undefined, undefined, spaceFolder)
   await posixEscaped.start()
@@ -711,7 +862,7 @@ it('resolves shell apply_patch paths against explicit cwd/workdir and preceding 
   await posixEscaped.endTurn([
     OWNER_MESSAGE,
     failedTool(),
-    shellPatch(`cd /home/me/my\\ bot && ${topicPatch('memory/deploy.md')}`, {
+    shellPatch(`bash -lc "cd /home/me/my\\ bot && ${topicPatch('memory/deploy.md')}"`, {
       cwd: '/other/project'
     })
   ])

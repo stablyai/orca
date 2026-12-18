@@ -25,7 +25,6 @@ import { memoryFactProof, writtenHomeFileText, wroteMemoryFacts } from './bot-tu
 import {
   besideTurn,
   type BotChatJournal,
-  type BotTurnBeside,
   eligibleTurnPeers,
   peerTurnRows,
   turnOpenedAt,
@@ -35,7 +34,7 @@ import {
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, tagBotMemoryFile } from './bot-memory-record'
 import { readdGuard, turnEndKeepOut } from './bot-memory-readd-guard'
-import { lessonCaptureUpdate } from './bot-turn-lesson-capture'
+import { turnEndLessonUpdate } from './bot-turn-lesson-capture'
 import { writeBotTurnMemoryReceipt } from './bot-turn-memory-receipt'
 
 export type BotTurnEndMemory = {
@@ -62,61 +61,6 @@ const hasEditRow = (rows: readonly AgentJournalRenderItem[]): boolean =>
       body.kind === 'diff' ||
       (body.kind === 'tool-call' && toolCallHasSideEffects(body.name, body.input))
   )
-
-async function memoryWriter(
-  chats: BotChatJournal,
-  alongside: () => Promise<readonly BotTurnBeside[]>,
-  sessionId: string,
-  ownRows: readonly AgentJournalRenderItem[],
-  windowEdited: boolean,
-  folder: string,
-  before: string,
-  after: string,
-  change: BotMemoryChange,
-  opened: number | null
-): Promise<string> {
-  const onlyFacts = onlyBotMemoryFactsChanged(before, after)
-  if (!onlyFacts && !windowEdited) {
-    return ''
-  }
-  const peers = await alongside()
-  if (peers.length === 0) {
-    return windowEdited ? sessionId : ''
-  }
-  if (peers.length > MAX_CONCURRENT_WRITER_PEERS || !onlyFacts) {
-    return ''
-  }
-  const ownProof = windowEdited ? memoryFactProof(ownRows, folder, change, before) : 'none'
-  if (ownProof === 'truncated') {
-    return ''
-  }
-  const writers = ownProof === 'wrote' ? [sessionId] : []
-  const peerRowsList = await Promise.all(
-    peers.map((peer) => chats.latestTurn(peer.sessionId).catch(() => null))
-  )
-  // A failed or truncated peer read is missing evidence, not proof that the peer wrote nothing.
-  if (peerRowsList.some((rows) => rows === null)) {
-    return ''
-  }
-  for (const [index, peer] of peers.entries()) {
-    const proof = memoryFactProof(
-      peerTurnRows(peerRowsList[index] ?? [], peer, opened),
-      folder,
-      change,
-      before
-    )
-    if (proof === 'truncated') {
-      return ''
-    }
-    if (proof === 'wrote') {
-      writers.push(peer.sessionId)
-      if (writers.length > 1) {
-        return ''
-      }
-    }
-  }
-  return writers.length === 1 ? writers[0]! : ''
-}
 
 // The bot's own SOUL.md or MEMORY.md edit is what its next turn already knows; any other change
 // stays unrecorded so the next turn sends it. A MEMORY.md change made during the turn is the
@@ -174,34 +118,55 @@ export function endBotTurnMemory(
         // memory/ by the MEMORY.md rule, with no record: the turn's own when it ran alone, from
         // the files the agent had at its start.
         const hadTopics = given.get(sessionId)?.topics
-        const topicsChanged =
-          edited && topicsAtStart !== null && botMemoryTopicsKey(topics) !== topicsAtStart
-        const ownTopics = topicsChanged && (await alone())
+        const ownTopics =
+          edited &&
+          topicsAtStart !== null &&
+          botMemoryTopicsKey(topics) !== topicsAtStart &&
+          (await alone())
         if (ownTopics && hadTopics && botMemoryTopicsKey(hadTopics) === topicsAtStart) {
           update(sessionId, { topics })
         }
+        const lessonUpdate = (ownMemoryWrite: boolean) =>
+          turnEndLessonUpdate({
+            live: given.get(sessionId),
+            entry,
+            uncompacted: compactionGeneration(sessionId) === compactionGen,
+            rows: ended,
+            folder,
+            ownMemoryWrite,
+            ownTopics,
+            beforeTopics: receiptAtStart?.topics ?? hadTopics,
+            topics,
+            allRows: items
+          })
         // Not known yet: everything in the file is new.
         const before = recorded ?? ''
         const from = receiptAtStart?.version ?? entry.memoryRecord
         const guard = await readdGuard(fs, entry, record, turn)
         const keepOut = recorded === null ? undefined : turnEndKeepOut(record, entry, from, guard)
-        const tagged = await tagBotMemoryFile(fs, entry.folder, before, label, keepOut)
-        const receipt = {
-          botId: entry.botId,
-          sessionId,
-          turnId,
-          items,
-          before: receiptAtStart,
-          memory: tagged?.text,
-          topics,
-          edited
-        }
-        await writeBotTurnMemoryReceipt(receipt, record, alone, writeNote)
-        const same = () =>
-          compactionGeneration(sessionId) === compactionGen &&
-          given.get(sessionId)?.conversationEpoch === entry.conversationEpoch
+        const tagged = await tagBotMemoryFile(fs, entry.folder, before, label, keepOut).catch(
+          (e) => {
+            update(sessionId, lessonUpdate(false))
+            throw e
+          }
+        )
+        await writeBotTurnMemoryReceipt(
+          {
+            botId: entry.botId,
+            sessionId,
+            turnId,
+            items,
+            before: receiptAtStart,
+            memory: tagged?.text,
+            topics,
+            edited
+          },
+          record,
+          alone,
+          writeNote
+        )
         if (!tagged) {
-          update(sessionId, lessonCaptureUpdate(same(), ended, folder, false, ownTopics, items))
+          update(sessionId, lessonUpdate(false))
           return undefined
         }
         // Before the record knew the file, nothing it holds is this turn's; an empty change
@@ -229,20 +194,42 @@ export function endBotTurnMemory(
           : recorded === null
             ? botMemoryChange('', tagged.text)
             : null
+        const memoryWriter = async (change: BotMemoryChange): Promise<string> => {
+          const onlyFacts = onlyBotMemoryFactsChanged(before, tagged.text)
+          if (!onlyFacts && !windowEdited) {
+            return ''
+          }
+          const peers = await alongside()
+          if (peers.length === 0) {
+            return windowEdited ? sessionId : ''
+          }
+          if (peers.length > MAX_CONCURRENT_WRITER_PEERS || !onlyFacts) {
+            return ''
+          }
+          const ownProof = windowEdited ? memoryFactProof(ownRows, folder, change, before) : 'none'
+          if (ownProof === 'truncated') {
+            return ''
+          }
+          const writers = ownProof === 'wrote' ? [sessionId] : []
+          const peerRowsList = await Promise.all(
+            peers.map((peer) => chats.latestTurn(peer.sessionId).catch(() => null))
+          )
+          // A failed or truncated peer read is missing evidence, not proof that the peer wrote nothing.
+          if (peerRowsList.some((rows) => rows === null)) {
+            return ''
+          }
+          for (const [index, peer] of peers.entries()) {
+            const peerRows = peerTurnRows(peerRowsList[index] ?? [], peer, opened)
+            const proof = memoryFactProof(peerRows, folder, change, before)
+            if (proof === 'truncated' || (proof === 'wrote' && writers.push(peer.sessionId) > 1)) {
+              return ''
+            }
+          }
+          return writers.length === 1 ? writers[0]! : ''
+        }
         const writer =
           commitChange && !isEmptyBotMemoryChange(commitChange)
-            ? await memoryWriter(
-                chats,
-                alongside,
-                sessionId,
-                ownRows,
-                windowEdited,
-                entry.folder,
-                before,
-                tagged.text,
-                commitChange,
-                opened
-              )
+            ? await memoryWriter(commitChange)
             : tagged.text !== recorded
               ? windowEdited && (await alone())
                 ? sessionId
@@ -286,7 +273,7 @@ export function endBotTurnMemory(
             : null
         update(sessionId, {
           scannedThrough: scanned,
-          ...lessonCaptureUpdate(same(), ended, folder, knownWrite, ownTopics, items),
+          ...lessonUpdate(knownWrite),
           ...(settledAt !== null ? { lastTurnCompletedAt: settledAt, turnActive: false } : {}),
           ...(ownSoul !== null ? { soul: ownSoul } : {}),
           ...(ownMemory
