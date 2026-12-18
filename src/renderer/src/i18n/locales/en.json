@@ -31379,7 +31379,18 @@
       "title": "Connectors"
     },
     "files": {
-      "tab": "Files"
+      "tab": "Files",
+      "maxFoldersReached": "You can attach up to {{max}} folders per bot.",
+      "alreadyBotHome": "This folder is already the bot’s own folder.",
+      "addFolderFailed": "Could not add folder.",
+      "removeFolderFailed": "Could not remove folder.",
+      "foldersHeading": "Folders",
+      "addFolder": "Add folder",
+      "addManagedFolderTooltip": "Add folder managed by this bot",
+      "botFilesTitle": "Bot files",
+      "removeFolderAria": "Remove {{name}}",
+      "removeFolderTooltip": "Remove from bot folders",
+      "addFolderAction": "Add folder…"
     },
     "paused": {
       "banner": "Paused. Nothing runs for you until you turn it back on.",

@@ -16,6 +16,7 @@ import {
   BotSharesSchema,
   botItemActivityMarksSchema
 } from './bot-team-shares'
+import { BOT_MAX_MANAGED_FOLDERS } from './bot-managed-folders'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
 import { BOT_AGENTS } from './bot-agents'
@@ -29,6 +30,7 @@ export const BOT_NEW_AGENT_PRIORITY: readonly BotAgent[] = BOT_AGENTS.flatMap((a
   agent === 'antigravity' ? [] : agent === 'pi' ? [agent, 'antigravity' as const] : [agent]
 )
 
+export { BOT_MAX_MANAGED_FOLDERS } from './bot-managed-folders'
 export const BOT_NAME_MAX_LENGTH = 64
 export const BOT_HANDED_PAIRED_WORKSPACES_MAX = 50
 export const BOT_MAX_MEMBERS = 200
@@ -229,6 +231,12 @@ export const BotSchema = lazyZodSchema(() =>
     hostMcpServers: z.boolean().optional().catch(undefined),
     /** Projects (repo ids) whose skills the bot loads when a chat starts; absent is none. */
     skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
+    /** Folders the owner attached to this bot for browsing in its Files sidebar. Older hosts drop it. */
+    managedFolders: z
+      .array(z.string().min(1).max(4096))
+      .max(BOT_MAX_MANAGED_FOLDERS)
+      .optional()
+      .catch(undefined),
     /** Optional bound Project id; absent keeps the bot as a standalone folder bot. Older hosts drop it. */
     projectId: z.string().min(1).max(256).optional().catch(undefined),
     /** Explicit owner-approved subset of the bound Project's declared secret names this bot may use.

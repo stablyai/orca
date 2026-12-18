@@ -16,6 +16,7 @@ import { botLookAround, patchLookAround } from '../bots/bot-look-around'
 import { withBotOfferAnswer } from '../bots/bot-offer-answers'
 import { type BotCancelledWait, withBotCancelledWait } from '../bots/bot-cancelled-waits'
 import { withUnrecordedBotHomeAgents } from '../bots/bot-home-of'
+import { normalizeBotManagedFolders } from '../bots/bot-managed-folders'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
@@ -217,6 +218,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     permissionMode,
     launch,
     projectId,
+    managedFolders,
     removeMember,
     removeMembers,
     addMembers,
@@ -233,6 +235,14 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     delete next.projectId
   } else if (projectId !== undefined) {
     next.projectId = projectId
+  }
+  if (managedFolders !== undefined) {
+    const normalizedFolders = normalizeBotManagedFolders(managedFolders)
+    if (normalizedFolders.length === 0) {
+      delete next.managedFolders
+    } else {
+      next.managedFolders = normalizedFolders
+    }
   }
   if (
     bot.generatedOverMascot &&

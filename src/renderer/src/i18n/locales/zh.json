@@ -30887,7 +30887,18 @@
       "title": "连接器"
     },
     "files": {
-      "tab": "文件"
+      "tab": "文件",
+      "foldersHeading": "文件夹",
+      "botFilesTitle": "BOT 文件",
+      "addFolder": "添加文件夹",
+      "addFolderAction": "添加文件夹…",
+      "addManagedFolderTooltip": "添加此 BOT 管理的文件夹",
+      "removeFolderAria": "移除 {{name}}",
+      "removeFolderTooltip": "从 BOT 文件夹中移除",
+      "maxFoldersReached": "每个 BOT 最多可添加 {{max}} 个文件夹。",
+      "alreadyBotHome": "该文件夹已是此 BOT 自身的文件夹。",
+      "addFolderFailed": "无法添加文件夹。",
+      "removeFolderFailed": "无法移除文件夹。"
     },
     "upcoming": {
       "empty": "在聊天中让 {{name}} 按计划运行任务，或在某件事发生时运行",

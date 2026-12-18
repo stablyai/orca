@@ -30901,7 +30901,18 @@
       "title": "連接器"
     },
     "files": {
-      "tab": "檔案"
+      "tab": "檔案",
+      "foldersHeading": "資料夾",
+      "botFilesTitle": "BOT 檔案",
+      "addFolder": "加入資料夾",
+      "addFolderAction": "加入資料夾…",
+      "addManagedFolderTooltip": "加入此 BOT 管理的資料夾",
+      "removeFolderAria": "移除 {{name}}",
+      "removeFolderTooltip": "從 BOT 資料夾中移除",
+      "maxFoldersReached": "每個 BOT 最多可加入 {{max}} 個資料夾。",
+      "alreadyBotHome": "該資料夾已是此 BOT 自身的資料夾。",
+      "addFolderFailed": "無法加入資料夾。",
+      "removeFolderFailed": "無法移除資料夾。"
     },
     "paused": {
       "banner": "已暫停。在你重新開啟之前，不會替你執行任何事。",

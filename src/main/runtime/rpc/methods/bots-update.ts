@@ -1,5 +1,15 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
+import { isAbsolute, resolve } from 'node:path'
 import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
+import { normalizeBotManagedFolders } from '../../../../shared/bots/bot-managed-folders'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import {
+  isDeviceNamespacePath,
+  isNetworkSharePath
+} from '../../../ipc/filesystem/access/automatic-load-path-text'
+import { isWindowsReservedDeviceName } from '../../../filesystem/windows-entry-name'
+import { extractUncShareHost } from '../../../../shared/file-access/unc-host'
+import { isApprovedUncHost } from '../../../ipc/filesystem/access/unc-host-approval'
 import { ownerOnly } from './bots-caller-gates'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
@@ -43,7 +53,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.removeMembers !== undefined ||
     u.permissionMode !== undefined ||
     u.projectId !== undefined ||
-    u.projectSecretGrants !== undefined
+    u.projectSecretGrants !== undefined ||
+    u.managedFolders !== undefined
   ) {
     const refusal = 'Only your owner changes your Who can ask or permissions, in Orca.'
     ownerOnly(context, refusal)
@@ -51,6 +62,40 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     if (isTeammate) {
       throw new InvalidArgumentError(refusal)
     }
+  }
+  let sanitizedManagedFolders: string[] | undefined
+  if (u.managedFolders !== undefined) {
+    const allowedUncHosts = context.runtime.requireStore?.().getSettings?.().allowedUncHosts
+    const existingBot = context.runtime.bots.list?.().find((entry) => entry.id === params.botId)
+    const existingFolderKeys = new Set(
+      normalizeBotManagedFolders(existingBot?.managedFolders).map(normalizeRuntimePathForComparison)
+    )
+    const resolvedFolders: string[] = []
+    for (const rawFolder of normalizeBotManagedFolders(u.managedFolders)) {
+      if (!isAbsolute(rawFolder)) {
+        throw new InvalidArgumentError('Managed folders must be absolute paths.')
+      }
+      const resolvedFolder = resolve(rawFolder)
+      if (
+        isDeviceNamespacePath(rawFolder) ||
+        isDeviceNamespacePath(resolvedFolder) ||
+        isWindowsReservedDeviceName(rawFolder) ||
+        isWindowsReservedDeviceName(resolvedFolder)
+      ) {
+        throw new InvalidArgumentError('Managed folder path is not allowed.')
+      }
+      if (isNetworkSharePath(resolvedFolder)) {
+        const isRetainedExisting = existingFolderKeys.has(
+          normalizeRuntimePathForComparison(resolvedFolder)
+        )
+        const uncHost = extractUncShareHost(resolvedFolder)
+        if (!isRetainedExisting && (!uncHost || !isApprovedUncHost(uncHost, allowedUncHosts))) {
+          throw new InvalidArgumentError('Managed folder network share is not approved.')
+        }
+      }
+      resolvedFolders.push(resolvedFolder)
+    }
+    sanitizedManagedFolders = normalizeBotManagedFolders(resolvedFolders)
   }
   if (
     isTeammate &&
@@ -71,7 +116,11 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
   const bot = await context.runtime.bots.update(params.botId, (current) => {
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
-    const normalized = normalizeBotProjectUpdate(current.projectId, params.updates)
+    const effectiveUpdates =
+      sanitizedManagedFolders !== undefined
+        ? { ...params.updates, managedFolders: sanitizedManagedFolders }
+        : params.updates
+    const normalized = normalizeBotProjectUpdate(current.projectId, effectiveUpdates)
     projectChanged =
       params.updates.projectId !== undefined && current.projectId !== normalized.projectId
     return normalized
