@@ -19,7 +19,10 @@ import {
   SPEECH_MODEL_WIDE_ONLY,
   VoiceSpeechModelRow
 } from './VoiceSpeechModelRow'
-import { withWhisperModelFileLanguages } from '../../../../../shared/speech/models/whisper-model-file'
+import {
+  WHISPER_FILE_MODEL_ID,
+  withWhisperModelFileLanguages
+} from '../../../../../shared/speech/models/whisper-model-file'
 import { VoiceDictationLanguageSetting } from './VoiceDictationLanguageSetting'
 import { VOICE_SETTING_ANCHORS } from './voice-pane-search'
 import { cancelSpeechModelDownload, startSpeechModelDownload } from './speech-model-download'
@@ -82,8 +85,12 @@ export function VoiceSpeechModelSection({
       return next
     })
 
+  // Picking and forgetting the Whisper file wait for each other, so one can't undo the other.
   const deleteModel = (modelId: string): void => {
-    if (pendingDeleteModelIds.has(modelId)) {
+    if (
+      pendingDeleteModelIds.has(modelId) ||
+      (modelId === WHISPER_FILE_MODEL_ID && chooseFilePending)
+    ) {
       return
     }
     setDeletePending(modelId, true)
@@ -98,7 +105,7 @@ export function VoiceSpeechModelSection({
 
   // Main opens the picker and keeps the file only once the engine loaded it, selecting it then.
   const chooseModelFile = (): void => {
-    if (chooseFilePending) {
+    if (chooseFilePending || pendingDeleteModelIds.has(WHISPER_FILE_MODEL_ID)) {
       return
     }
     setChooseFilePending(true)

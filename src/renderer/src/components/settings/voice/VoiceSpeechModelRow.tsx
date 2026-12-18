@@ -85,7 +85,7 @@ export function VoiceSpeechModelRow({
           <button
             type="button"
             className="shrink-0 text-foreground underline-offset-2 hover:underline disabled:opacity-50"
-            disabled={chooseFilePending}
+            disabled={chooseFilePending || deletePending}
             onClick={onChooseFile}
           >
             {t('components.settings.voice.models.changeFile', 'Change…')}
@@ -154,7 +154,7 @@ export function VoiceSpeechModelRow({
         ? t('components.settings.voice.models.checkingFile', 'Checking…')
         : t('components.settings.voice.models.chooseFile', 'Choose file…'),
       onChooseFile,
-      { disabled: chooseFilePending }
+      { disabled: chooseFilePending || deletePending }
     )
   } else if (ready && active) {
     action = (
@@ -251,7 +251,7 @@ export function VoiceSpeechModelRow({
             size="icon-xs"
             aria-label={deleteLabel}
             title={fileRow ? deleteLabel : undefined}
-            disabled={deletePending}
+            disabled={deletePending || (fileRow && chooseFilePending)}
             onClick={() => onDelete(manifest.id)}
           >
             {deletePending ? <Loader2 className="animate-spin" /> : fileRow ? <X /> : <Trash2 />}
