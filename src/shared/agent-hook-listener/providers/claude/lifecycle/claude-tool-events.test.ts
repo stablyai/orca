@@ -72,3 +72,15 @@ describe('Claude post-Stop plugin tool calls', () => {
     expect(subagentBatch).toBeNull()
   })
 })
+
+it('marks a permission request as an approval and AskUserQuestion as a question', () => {
+  const state = createHookListenerState()
+  expect(
+    normalizeClaudeEvent(state, 'PermissionRequest', '', 'pane-1', { tool_name: 'Bash' })?.waitKind
+  ).toBe('approval')
+  const ask = createHookListenerState()
+  expect(
+    normalizeClaudeEvent(ask, 'PreToolUse', '', 'pane-2', { tool_name: 'AskUserQuestion' })
+      ?.waitKind
+  ).toBe('question')
+})

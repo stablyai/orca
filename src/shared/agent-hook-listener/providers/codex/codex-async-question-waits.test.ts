@@ -157,6 +157,29 @@ it('holds no question accepted as the turn was interrupted', () => {
   expect(report({ hook_event_name: 'PostToolUse', ...QUESTION }).state).not.toBe('waiting')
 })
 
+it('classifies a child approval from the child tool after the root question finishes', () => {
+  const ask = {
+    tool_name: 'request_user_input',
+    tool_input: { questions: [{ question: 'Plan or code?' }] }
+  }
+  const childApproval = {
+    hook_event_name: 'PermissionRequest',
+    agent_id: 'child-1',
+    tool_name: 'Bash',
+    tool_input: { command: 'rm -rf tmp' }
+  }
+  const during = codexPane()
+  during({ hook_event_name: 'UserPromptSubmit', prompt: 'Build it' })
+  during({ hook_event_name: 'PreToolUse', ...ask })
+  expect(during(childApproval).waitKind).toBe('question')
+
+  const after = codexPane()
+  after({ hook_event_name: 'UserPromptSubmit', prompt: 'Build it' })
+  after({ hook_event_name: 'PreToolUse', ...ask })
+  after({ hook_event_name: 'PostToolUse', ...ask })
+  expect(after(childApproval)).toMatchObject({ state: 'waiting', waitKind: 'approval' })
+})
+
 // Codex's approvals reviewer decides these while the turn keeps working.
 it('keeps working behind a question while the approvals reviewer decides an approval', () => {
   const rollout = join(mkdtempSync(join(tmpdir(), 'orca-codex-reviewer-')), 'rollout.jsonl')

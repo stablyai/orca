@@ -66,7 +66,13 @@ export function ThreadAgentStateIndicator({
     <Tooltip>
       <TooltipTrigger asChild>
         <span className="inline-flex size-4 shrink-0 items-center justify-center">
-          <AgentStateDot state={state} size="md" title={null} unread={thread.unread} />
+          <AgentStateDot
+            state={state}
+            size="md"
+            title={null}
+            unread={thread.unread}
+            approval={thread.currentAgentEntry?.waitKind === 'approval'}
+          />
         </span>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>

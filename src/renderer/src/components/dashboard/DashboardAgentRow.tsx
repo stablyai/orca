@@ -8,6 +8,7 @@ import { useClaudeAgentRowView } from './rows/use-claude-agent-row-view'
 import { useAgentSendTargetRow } from './rows/use-agent-send-target-row'
 import {
   AgentStateDot,
+  agentApprovalLabel,
   agentStateLabel,
   agentStateProgressLabel,
   type AgentDotState
@@ -207,10 +208,13 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
       : [formatAgentTypeLabel(agent.agentType), model].filter(Boolean).join(' · ')
   // Surface failed main-agent outcomes even while subagents continue running.
   const dotState: AgentDotState = dotStateOverride ?? agentRowDisplayDotState(agent)
+  const isApproval =
+    agent.entry.waitKind === 'approval' &&
+    (dotState === 'permission' || dotState === 'waiting' || dotState === 'blocked')
   const dotStatusLabel = agentStateProgressLabel(
     dotState,
-    presentation.progress,
-    stateDotTooltipLabel(agent, dotState, now, t)
+    isApproval ? undefined : presentation.progress,
+    isApproval ? agentApprovalLabel(t) : stateDotTooltipLabel(agent, dotState, now, t)
   )
   const dotTooltipLabel =
     isUnvisited && dotState === 'done'
@@ -340,6 +344,7 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
                 title={null}
                 progress={presentation.progress}
                 unread={isUnvisited}
+                approval={isApproval}
               />
             </span>
           </TooltipTrigger>
