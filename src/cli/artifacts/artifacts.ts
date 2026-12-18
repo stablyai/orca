@@ -22,7 +22,11 @@ import {
   REMOTE_SELECTION_FLAGS,
   rejectRemoteSelectionFlags
 } from '../dispatch/remote-selection-flag-rejection'
-import { publishingHostSignInError, readPublishingHostName } from '../hosts/publishing-host-name'
+import {
+  publishingHostSignInError,
+  readPublishingHostName,
+  withOldHostRecovery
+} from '../hosts/publishing-host-name'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { formatArtifactListPage, formatArtifactShared } from './artifact-format'
 import { printResult } from '../output/command-result-output'
@@ -97,15 +101,15 @@ async function preflightPublishCapability(ctx: HandlerContext): Promise<void> {
   } catch {
     return
   }
-  if (settings.artifactSharingEnabled !== false) {
-    return
-  }
   // A team block locks the switch, so pointing at it would not help.
   if (settings.artifactSharingBlockedByTeam === true) {
     throw new RuntimeClientError(
       ARTIFACT_SHARING_DISABLED_CODE,
       ARTIFACT_SHARING_TEAM_BLOCKED_MESSAGE
     )
+  }
+  if (settings.artifactSharingEnabled !== false) {
+    return
   }
   const { message, nextSteps } = artifactSharingDisabledError(await readPublishingHostName(ctx))
   throw new RuntimeClientError(ARTIFACT_SHARING_DISABLED_CODE, message, { nextSteps })
@@ -173,7 +177,7 @@ async function requireOperation<T>(
   throw new RuntimeClientError('authentication_unconfigured', operation.message)
 }
 
-export const ARTIFACT_HANDLERS: Record<string, CommandHandler> = {
+const ARTIFACT_COMMANDS: Record<string, CommandHandler> = {
   'artifacts list': async (ctx) => {
     await rejectArtifactRemoteSelectionFlags(ctx)
     const cursor = stringFlag(ctx, 'cursor')
@@ -227,3 +231,10 @@ export const ARTIFACT_HANDLERS: Record<string, CommandHandler> = {
     printResult({ ...response, result: { deleted: true } }, ctx.json, () => 'Artifact deleted.')
   }
 }
+
+export const ARTIFACT_HANDLERS: Record<string, CommandHandler> = Object.fromEntries(
+  Object.entries(ARTIFACT_COMMANDS).map(([key, handler]) => [
+    key,
+    withOldHostRecovery('artifacts', handler)
+  ])
+)

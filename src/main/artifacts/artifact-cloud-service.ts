@@ -216,7 +216,18 @@ export class ArtifactCloudService {
     assertAllowed()
     return this.withAuth(options, (token, apiUrl, auth) => {
       assertAllowed()
-      return operation(token, apiUrl, auth)
+      // A replay after a rate-limit wait is a new public write; the switch or team may have changed.
+      const { assertCanReplay } = auth.rateLimitReplay
+      return operation(token, apiUrl, {
+        ...auth,
+        rateLimitReplay: {
+          ...auth.rateLimitReplay,
+          assertCanReplay: () => {
+            assertCanReplay()
+            assertAllowed()
+          }
+        }
+      })
     })
   }
 

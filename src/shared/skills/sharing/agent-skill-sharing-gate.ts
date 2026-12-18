@@ -11,7 +11,7 @@ export function agentSkillSharingDisabledError(host: string): {
     message: `Skill sharing is off for ${host}.`,
     nextSteps: [
       `In Orca Settings > Share Skills, select ${host} and turn on "Allow agents and the Orca CLI to publish skill links".`,
-      'Run the share command again.'
+      'Run the command again.'
     ]
   }
 }

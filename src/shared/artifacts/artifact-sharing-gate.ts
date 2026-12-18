@@ -12,7 +12,7 @@ export function artifactSharingDisabledError(host: string): {
     message: `Publishing is off for ${host}.`,
     nextSteps: [
       `In Orca Settings > Artifacts, select ${host} and turn on "Allow publishing public artifact links".`,
-      'Run the share command again.'
+      'Run the command again.'
     ]
   }
 }

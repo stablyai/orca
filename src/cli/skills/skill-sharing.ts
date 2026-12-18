@@ -12,7 +12,11 @@ import type { SkillDiscoveryResult } from '../../shared/skills/discovery/skills'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
-import { publishingHostSignInError, readPublishingHostName } from '../hosts/publishing-host-name'
+import {
+  publishingHostSignInError,
+  readPublishingHostName,
+  withOldHostRecovery
+} from '../hosts/publishing-host-name'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
@@ -150,7 +154,7 @@ export const SKILL_SHARING_HANDLERS: Record<string, CommandHandler> = {
       formatInstalledSkills(value.skills)
     )
   },
-  'skills share': async (ctx) => {
+  'skills share': withOldHostRecovery('skills', async (ctx) => {
     rejectForwardedSkillFilesystem(ctx, 'share')
     const skillSelectors = getPresentNonBlankRepeatedStringFlag(ctx.flags, 'skill')
     if (skillSelectors.length === 0) {
@@ -179,5 +183,5 @@ export const SKILL_SHARING_HANDLERS: Record<string, CommandHandler> = {
     })
     const value = sharedSummary(await requireCloudOperation(ctx, response.result))
     printResult({ ...response, result: value }, ctx.json, formatSharedSkill)
-  }
+  })
 }

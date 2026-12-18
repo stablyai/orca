@@ -1,4 +1,10 @@
-import type { HandlerContext } from '../dispatch/dispatch'
+import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
+import { RuntimeClientError } from '../runtime/connection/types'
+import {
+  SHARING_UNAVAILABLE_ON_HOST_CODE,
+  sharingUnavailableOnHostError,
+  type SharingFeature
+} from '../../shared/remote-runtime/host-status/sharing-unavailable-on-host'
 
 /** Names the host that publishes, as paired Settings lists it; older hosts answer without it. */
 export async function readPublishingHostName(ctx: HandlerContext): Promise<string> {
@@ -20,5 +26,29 @@ export async function publishingHostSignInError(
     nextSteps: [
       `In Orca Settings > Orca Account, select ${host} and sign in, or run \`orca auth login\` on ${host}.`
     ]
+  }
+}
+
+/** Names the host and the update step when a server too old to publish refuses. */
+export function withOldHostRecovery(
+  feature: SharingFeature,
+  handler: CommandHandler
+): CommandHandler {
+  return async (ctx) => {
+    try {
+      await handler(ctx)
+    } catch (error) {
+      if (
+        !(error instanceof RuntimeClientError) ||
+        error.code !== SHARING_UNAVAILABLE_ON_HOST_CODE
+      ) {
+        throw error
+      }
+      const { message, nextSteps } = sharingUnavailableOnHostError(
+        feature,
+        await readPublishingHostName(ctx)
+      )
+      throw new RuntimeClientError(SHARING_UNAVAILABLE_ON_HOST_CODE, message, { nextSteps })
+    }
   }
 }

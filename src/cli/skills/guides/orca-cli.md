@@ -332,7 +332,7 @@ for new profiles; there is no CLI or RPC way to grant it. `list`, `unshare`, and
 stay auditable and revocable.
 
 A denied share fails with `artifact_sharing_disabled` before any upload. Do not retry. Tell
-the user publishing is off; mention the setting only if they asked for Orca by name, and
+the user publishing is off, or that their team blocks it; mention the setting only if they asked for Orca by name, and
 otherwise deliver the file as your Orca session rules say, locally, or through the provider they
 chose.
 

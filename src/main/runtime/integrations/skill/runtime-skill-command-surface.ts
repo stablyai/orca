@@ -77,8 +77,15 @@ export class RuntimeSkillCommands
         join(this.userDataPath(), 'agent-skill-share-operations'),
         {
           findOwnedPackageId: (name, input) => cloud.findOwnedPackageId(name, input),
-          publishVersion: (input) => cloud.publishVersion(input),
-          createShare: (packageId, input) => cloud.createShare(packageId, input)
+          // Upload can outlast a switch change, so each public write rechecks it.
+          publishVersion: (input) => {
+            this.assertAgentSkillSharingAllowed()
+            return cloud.publishVersion(input)
+          },
+          createShare: (packageId, input) => {
+            this.assertAgentSkillSharingAllowed()
+            return cloud.createShare(packageId, input)
+          }
         },
         { installStateDirectory: join(this.userDataPath(), 'skill-installs') }
       )
