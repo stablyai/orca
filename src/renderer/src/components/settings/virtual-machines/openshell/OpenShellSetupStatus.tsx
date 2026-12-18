@@ -5,6 +5,7 @@ import {
   type OpenShellSetupStatus as SetupStatus
 } from '../../../../../../shared/remote-runtime/openshell/openshell-setup-status'
 import { useTranslate } from '@/i18n/use-translate'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { Button } from '@/components/ui/button'
 import { Label } from '../../../ui/label'
 import {
@@ -17,6 +18,19 @@ import {
 
 // Radix Select cannot hold an empty value, so the active gateway gets a sentinel.
 const ACTIVE_GATEWAY = '__active__'
+
+async function readSetupStatus(gateway: string): Promise<SetupStatus> {
+  try {
+    return await window.api.ephemeralVm.checkOpenShellSetup({ gateway })
+  } catch (error) {
+    return {
+      cli: null,
+      gateways: [],
+      gateway: null,
+      error: error instanceof Error ? error.message : String(error)
+    }
+  }
+}
 
 type Props = {
   gateway: string
@@ -31,18 +45,8 @@ export function OpenShellSetupStatus({ gateway, onGatewayChange }: Props): React
 
   const check = useCallback(async (): Promise<void> => {
     setChecking(true)
-    try {
-      setStatus(await window.api.ephemeralVm.checkOpenShellSetup({ gateway }))
-    } catch (error) {
-      setStatus({
-        cli: null,
-        gateways: [],
-        gateway: null,
-        error: error instanceof Error ? error.message : String(error)
-      })
-    } finally {
-      setChecking(false)
-    }
+    setStatus(await readSetupStatus(gateway))
+    setChecking(false)
   }, [gateway])
 
   useEffect(() => {
@@ -110,7 +114,7 @@ export function OpenShellSetupStatus({ gateway, onGatewayChange }: Props): React
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => void window.api.shell.openUrl(OPENSHELL_INSTALL_DOCS_URL)}
+              onClick={(event) => openAppHttpLink(OPENSHELL_INSTALL_DOCS_URL, { event })}
             >
               {t('auto.components.settings.openShell.installGuide', 'Install guide')}
             </Button>

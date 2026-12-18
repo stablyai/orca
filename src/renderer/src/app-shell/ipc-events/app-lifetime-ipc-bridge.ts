@@ -47,7 +47,6 @@ import { registerContentCreationIpcBridge } from '@/lib/simulator/launch/content
 import { registerDirectSshStateIpcBridge } from '@/app-shell/ipc-events/direct-ssh/direct-ssh-state-ipc-bridge'
 import { registerRuntimePortForwardsIpcBridge } from '@/app-shell/ipc-events/runtime-events/runtime-port-forwards-ipc-bridge'
 import { registerEphemeralVmLifecycleIpcBridge } from '@/runtime/ephemeral-vm/ephemeral-vm-lifecycle-ipc-bridge'
-import { registerOpenShellAccessRequestNotifier } from '@/runtime/ephemeral-vm/openshell-access-request-notifier'
 import { registerMobileAndTerminalCloseIpcBridge } from '@/app-shell/ipc-events/mobile-driver/mobile-terminal-close-ipc-bridge'
 import { registerMobileDriverIpcBridge } from '@/app-shell/ipc-events/mobile-driver/mobile-driver-ipc-bridge'
 import { registerOrcaProfileAuthIpcBridge } from '@/components/orca-profiles/orca-profile-auth-ipc-bridge'
@@ -200,7 +199,6 @@ export function installAppLifetimeIpcEvents(): () => void {
   }
   registerRuntimePortForwardsIpcBridge(unsubs)
   registerEphemeralVmLifecycleIpcBridge(unsubs)
-  registerOpenShellAccessRequestNotifier(unsubs)
   registerProjectCatalogIpcBridge(
     unsubs,
     worktreeRuntime.worktreeChangeRefreshQueue,

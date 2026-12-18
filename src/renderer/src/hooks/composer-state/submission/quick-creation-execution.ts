@@ -3,7 +3,7 @@ import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-
 import { useCallback } from 'react'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
-import { isOpenShellRecipe } from '../../../../../shared/remote-runtime/openshell/openshell-recipe'
+import { vmRecipeNeedsTrust } from '../../../../../shared/remote-runtime/openshell/openshell-recipe'
 import { useAppStore } from '@/store/index'
 import { isWorkspaceStatusAllowedOnHost } from '@/store/workspaces/status/host-workspace-status-columns'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
@@ -140,9 +140,6 @@ export function useQuickCreationExecution(
         ephemeralVmRecipes,
         selectedWorkspaceTarget
       )
-      // Built-in environments run Orca's own driver, not repo scripts, so there is nothing to trust.
-      const selectedRecipe = ephemeralVmRecipes.find((r) => r.id === activeEphemeralVmRecipeId)
-      const ephemeralVmRecipeNeedsTrust = !selectedRecipe || !isOpenShellRecipe(selectedRecipe)
 
       const promptDelivery = quickDraftPrompt ? 'draft' : 'auto-submit'
       const launch = quickLaunchRoutes(useAppStore.getState(), {
@@ -245,7 +242,7 @@ export function useQuickCreationExecution(
           ? {
               ...hookPreparation,
               executionHostId: selectedRepoExecutionHostId ?? undefined,
-              confirmVmRecipe: ephemeralVmRecipeNeedsTrust
+              confirmVmRecipe: vmRecipeNeedsTrust(ephemeralVmRecipes, ephemeralVmRecipe.recipeId)
             }
           : hookPreparation,
         pendingFirstAgentMessageRename,
