@@ -47,8 +47,8 @@ export async function writeInChatThrough(
     const destination = await host.captureAgentStartDestination(sessionId)
     if (destination) {
       const line = { body, messageId: `${messageIdPrefix}${randomUUID()}` }
-      await host.appendAgentStart(destination, line, Date.now())
-      return true
+      // The journal answers false when the chat's context moved on: the line is not in the chat.
+      return await host.appendAgentStart(destination, line, Date.now())
     }
   } catch (error) {
     console.warn('[bots] chat status line failed', error)
