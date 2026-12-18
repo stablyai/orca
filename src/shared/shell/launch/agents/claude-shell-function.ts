@@ -17,7 +17,7 @@ const PINNED_UNSET_NAMES = [...CLAUDE_AUTH_ENV_VARS, 'ORCA_CLAUDE_INJECTED_CONFI
 const PINNED_ENV_UNSETS = PINNED_UNSET_NAMES.map((name) => `-u ${name}`).join(' ')
 const POWERSHELL_AUTH_NAMES = CLAUDE_AUTH_ENV_VARS.map((name) => `'${name}'`).join(', ')
 const AUTH_HEADER_PATTERN = CLAUDE_AUTH_HEADER_WORDS.join('|')
-const PINNED_AWK_UNSETS = `for __orca_n in $(command awk 'BEGIN { for (k in ENVIRON) { u = toupper(k); if (u ~ /^(${PINNED_UNSET_NAMES.join('|')})$/ || (u == "ANTHROPIC_CUSTOM_HEADERS" && tolower(ENVIRON[k]) ~ /${AUTH_HEADER_PATTERN}/)) print k } }' 2>/dev/null); do command unset "$__orca_n" 2>/dev/null; done`
+const PINNED_AWK_UNSETS = `__orca_ro=; for __orca_n in $(command awk 'BEGIN { for (k in ENVIRON) { u = toupper(k); if (u ~ /^(${PINNED_UNSET_NAMES.join('|')})$/ || (u == "ANTHROPIC_CUSTOM_HEADERS" && tolower(ENVIRON[k]) ~ /${AUTH_HEADER_PATTERN}/)) print k } }' 2>/dev/null); do command unset "$__orca_n" 2>/dev/null || __orca_ro="$__orca_ro -u $__orca_n"; done`
 
 /**
  * Re-read account selection on every launch in Orca-routed panes with a real claude binary.
@@ -34,7 +34,7 @@ const PINNED_AWK_UNSETS = `for __orca_n in $(command awk 'BEGIN { for (k in ENVI
  * - WSL pointers start with `~/`, resolved against guest `$HOME`.
  * - `exec` + `unset -f`: keeps Claude leading the foreground group in bash (where `exec` only runs external binaries, not `command`) and avoids zsh function recursion or hijacking (`claude` or a user `env` such as grc).
  * - MSYS/Cygwin: exec Claude directly since exec of MSYS `env` orphans it from the pane tree; `command` (zsh: `posix_builtins`) turns a readonly error into the `env` fallback.
- * - Pinned: `awk` also names env logins in any case, as Windows reads them, and a credential ANTHROPIC_CUSTOM_HEADERS.
+ * - Pinned: `awk` also names env logins in any case, as Windows reads them, and a credential ANTHROPIC_CUSTOM_HEADERS; a readonly one goes to `env -u` (`$(printf ...)` splits in zsh too).
  * - `mkdir -p -m 700`: matches Orca's private credentials folder mode.
  */
 export function getPosixClaudeShellFunction(): string {
@@ -62,10 +62,10 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
         [ -z "\${ZSH_VERSION:-}" ] || setopt posix_builtins
         ${PINNED_AWK_UNSETS}
         case "\${OSTYPE:-}" in msys*|cygwin*)
-          command unset ${PINNED_UNSET_NAMES.join(' ')} 2>/dev/null &&
+          [ -z "$__orca_ro" ] && command unset ${PINNED_UNSET_NAMES.join(' ')} 2>/dev/null &&
             command export CLAUDE_CONFIG_DIR="$${CLAUDE_PINNED_CONFIG_DIR_ENV}" 2>/dev/null &&
             { unset -f claude; exec claude "$@"; } ;; esac
-        unset -f env 2>/dev/null || :; exec env ${PINNED_ENV_UNSETS} CLAUDE_CONFIG_DIR="$${CLAUDE_PINNED_CONFIG_DIR_ENV}" claude "$@" ); return
+        unset -f env 2>/dev/null || :; exec env ${PINNED_ENV_UNSETS} $(printf %s "$__orca_ro") CLAUDE_CONFIG_DIR="$${CLAUDE_PINNED_CONFIG_DIR_ENV}" claude "$@" ); return
     fi
     if [ -z "$__orca_claude_pointer" ]; then
       __orca_claude_hook_plugin "\${CLAUDE_CONFIG_DIR:-}"
