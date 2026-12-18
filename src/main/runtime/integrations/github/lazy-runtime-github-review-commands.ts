@@ -42,6 +42,9 @@ export class LazyRuntimeGitHubReviewQueryCommands implements ReviewQuerySurface 
   getRepoPRChecks: ReviewQuerySurface['getRepoPRChecks'] = async (...args) =>
     (await this.load()).getRepoPRChecks(...args)
 
+  getRepoBranchTipChecks: ReviewQuerySurface['getRepoBranchTipChecks'] = async (...args) =>
+    (await this.load()).getRepoBranchTipChecks(...args)
+
   getRepoPRCheckDetails: ReviewQuerySurface['getRepoPRCheckDetails'] = async (...args) =>
     (await this.load()).getRepoPRCheckDetails(...args)
 

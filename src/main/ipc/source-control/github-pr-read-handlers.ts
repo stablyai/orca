@@ -3,6 +3,7 @@ import type { GitHubReactionContent } from '../../../shared/github/comments/comm
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import { getPRCheckDetails } from '../../github/client/check/get-pr-check-details'
+import { getBranchTipChecks } from '../../github/client/check/get-branch-tip-checks'
 import { getPRChecks } from '../../github/client/check/get-pr-checks'
 import { getPRComments } from '../../github/client/fetch/get-pr-comments'
 import { getRepoSlug, getRepoUpstream } from '../../github/client/fetch/repo-slug-upstream'
@@ -66,6 +67,36 @@ export function registerGitHubPRReadHandlers(store: Store, ipc: IpcHandleRegistr
             args.headSha,
             args.prRepo ?? null,
             { noCache: args.noCache, ...(args.userRefresh === true ? { userRefresh: true } : {}) },
+            getGitHubRepoConnectionId(repo),
+            ...getGitHubLocalGitOptionArgs(store, repo)
+          ),
+        { wake: args.wakeWslDistro === true }
+      )
+    }
+  )
+
+  ipc.handle(
+    'gh:branchTipChecks',
+    (
+      _event,
+      args: {
+        repoPath: string
+        repoId?: string | null
+        sourceContext?: TaskSourceContext | null
+        branch: string
+        noCache?: boolean
+        wakeWslDistro?: boolean
+      }
+    ) => {
+      const repo = assertRegisteredGitHubRepo(args, store)
+      return readGitHubRepoUnlessWslStopped(
+        store,
+        repo,
+        () =>
+          getBranchTipChecks(
+            repo.path,
+            args.branch,
+            { noCache: args.noCache },
             getGitHubRepoConnectionId(repo),
             ...getGitHubLocalGitOptionArgs(store, repo)
           ),

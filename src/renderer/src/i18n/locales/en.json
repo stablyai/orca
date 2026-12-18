@@ -27297,6 +27297,15 @@
     },
     "pull": {
       "pending": "Pulling…"
+    },
+    "defaultBranch": {
+      "error": "Could not read branch checks: {{message}}"
+    },
+    "childWorktrees": {
+      "title": "Child worktrees",
+      "noPr": "{{count}} without a PR",
+      "openTab": "Open in a tab",
+      "refresh": "Refresh child worktree checks"
     }
   },
   "newWorkspace": {

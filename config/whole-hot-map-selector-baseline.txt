@@ -252,7 +252,7 @@
 2 src/renderer/src/components/right-sidebar/folder-workspaces/FolderWorkspaceWorktreesPanel.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/hosted-review/creation/pull-request-generation-request-outcome.ts:wildcard
 1 src/renderer/src/components/right-sidebar/hosted-review/creation/use-create-pull-request-base-ref-discovery.ts:wildcard
-3 src/renderer/src/components/right-sidebar/hosted-review/folder-checks/FolderWorkspacePrChecksPanel.tsx:wildcard
+2 src/renderer/src/components/right-sidebar/hosted-review/folder-checks/FolderWorkspacePrChecksPanel.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/layout/use-right-sidebar-panel-width.ts:wildcard
 1 src/renderer/src/components/right-sidebar/ports/PortsPanel.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/ports/relayed-forwards-host-note.tsx:wildcard

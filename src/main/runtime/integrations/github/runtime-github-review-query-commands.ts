@@ -4,6 +4,7 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { getIssue } from '../../../github/issues/issues'
 import { getPRCheckDetails } from '../../../github/client/check/get-pr-check-details'
+import { getBranchTipChecks } from '../../../github/client/check/get-branch-tip-checks'
 import { getPRChecks } from '../../../github/client/check/get-pr-checks'
 import { getPRComments } from '../../../github/client/fetch/get-pr-comments'
 import { getPRFileContents } from '../../../github/pull-requests/files/pull-request-file-contents'
@@ -55,6 +56,21 @@ export class RuntimeGitHubReviewQueryCommands {
       prRepo ?? null,
       // Only a client's timer is capped by this host's cadence; other reasons stay fresh.
       { ...readOptions, timed: reason === 'swr' },
+      getRepoRoutingConnectionId(repo),
+      ...this.deps.getLocalGitArgs(repo)
+    )
+  }
+
+  async getRepoBranchTipChecks(
+    repoSelector: string,
+    branch: string,
+    options?: { noCache?: boolean }
+  ): Promise<Awaited<ReturnType<typeof getBranchTipChecks>>> {
+    const repo = await this.deps.resolveRepo(repoSelector)
+    return getBranchTipChecks(
+      repo.path,
+      branch,
+      options,
       getRepoRoutingConnectionId(repo),
       ...this.deps.getLocalGitArgs(repo)
     )
