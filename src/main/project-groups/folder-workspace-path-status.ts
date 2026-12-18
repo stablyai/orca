@@ -7,6 +7,7 @@ import { stat as statLocalPath } from 'node:fs/promises'
 import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 import type {
   FolderWorkspacePathStatus,
+  FolderWorkspacePathStatusReason,
   FolderWorkspacePathStatusRequest
 } from '../../shared/folder-workspaces/folder-workspace-path-status'
 import { getProjectGroupSubtreeIds } from '../../shared/project/groups/project-groups'
@@ -257,9 +258,19 @@ export function folderWorkspacePathRefusal(status: FolderWorkspacePathStatus): s
   return `folder_workspace_path_unavailable:${status.path}`
 }
 
+export class FolderWorkspacePathError extends Error {
+  constructor(
+    readonly reason: FolderWorkspacePathStatusReason,
+    message: string
+  ) {
+    super(message)
+    this.name = 'FolderWorkspacePathError'
+  }
+}
+
 export function assertFolderWorkspacePathUsable(status: FolderWorkspacePathStatus): void {
   const refusal = folderWorkspacePathRefusal(status)
   if (refusal) {
-    throw new Error(refusal)
+    throw new FolderWorkspacePathError(status.reason ?? 'unavailable', refusal)
   }
 }
