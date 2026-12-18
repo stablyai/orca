@@ -33,6 +33,7 @@ import {
 } from '../../../diff-comments/diff-comment-popover-position'
 import {
   getMonacoMarkdownSelectionAnnotationTarget,
+  MONACO_REVIEW_NOTES_AVAILABLE,
   type MonacoMarkdownSelectionAnnotationTarget
 } from './monaco-markdown-selection-annotation'
 import { appStoreActions } from '@/store/actions'
@@ -124,7 +125,13 @@ export function useMonacoMarkdownAnnotations(params: {
   const shouldShowMarkdownAnnotationsRef = useRef(shouldShowMarkdownAnnotations)
   useEffect(() => {
     shouldShowMarkdownAnnotationsRef.current = shouldShowMarkdownAnnotations
-  }, [shouldShowMarkdownAnnotations])
+    const availability = mountedEditor?.createContextKey<boolean>(
+      MONACO_REVIEW_NOTES_AVAILABLE,
+      false
+    )
+    availability?.set(shouldShowMarkdownAnnotations)
+    return () => availability?.reset()
+  }, [mountedEditor, shouldShowMarkdownAnnotations])
 
   const pendingScrollForThisEditor = useMemo(() => {
     if (!shouldShowMarkdownAnnotations || !scrollToDiffCommentId) {

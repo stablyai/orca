@@ -15,8 +15,10 @@ import {
   installMonacoEditorFindShortcut,
   installMonacoEditorHistoryBindings
 } from '../commands/editor-shortcuts'
+import { focusReviewNoteDraft } from '../commands/review-note-dictation'
 import {
   getMonacoMarkdownSelectionAnnotationTarget,
+  MONACO_REVIEW_NOTES_AVAILABLE,
   type MonacoMarkdownSelectionAnnotationTarget
 } from '../markdown-source-tools/monaco/monaco-markdown-selection-annotation'
 import { handleMonacoLargeTextPaste, MONACO_PASTE_MAX_BYTES } from './monaco-large-text-paste'
@@ -68,12 +70,13 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
     ? () => {}
     : installMonacoEditorHistoryBindings(editorInstance)
   const addReviewNote = (): boolean => {
-    // Preserve open drafts during same-tick chords before the composer guard mounts.
-    if (commentPopoverRef.current) {
-      return true
-    }
     if (!shouldShowMarkdownAnnotationsRef.current) {
       return false
+    }
+    // Preserve open drafts during same-tick chords before the composer guard mounts.
+    if (commentPopoverRef.current) {
+      focusReviewNoteDraft(editorContainerRef.current)
+      return true
     }
     // The shortcut uses the live selection or caret, independent of the plus button.
     const target = getMonacoMarkdownSelectionAnnotationTarget(
@@ -100,7 +103,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
       'auto.components.diff.comments.DiffCommentPopover.f6c449191e',
       'Add note for the AI'
     ),
-    precondition: 'editorHasSelection',
+    precondition: `editorHasSelection && ${MONACO_REVIEW_NOTES_AVAILABLE}`,
     contextMenuGroupId: '9_cutcopypaste',
     contextMenuOrder: 6,
     run: () => {

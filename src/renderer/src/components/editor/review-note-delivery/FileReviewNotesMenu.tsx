@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   findOwnedFolder,
@@ -73,9 +74,7 @@ export function FileReviewNotesMenu({
     if (getRelativePathInsideRoot(filePath, root) === null) {
       return
     }
-    state.setEditorViewMode(filePath, 'edit')
-    state.setMarkdownViewMode(filePath, 'source')
-    state.openFile(
+    const opened = appStoreActions.openFile(
       {
         filePath,
         relativePath: note.filePath,
@@ -89,7 +88,19 @@ export function FileReviewNotesMenu({
       },
       { targetGroupId: groupId }
     )
-    state.setScrollToDiffCommentId(note.id)
+    const revealNote = (fileId: string | undefined): void => {
+      if (!fileId) {
+        return
+      }
+      appStoreActions.setEditorViewMode(fileId, 'edit')
+      appStoreActions.setMarkdownViewMode(fileId, 'source')
+      appStoreActions.setScrollToDiffCommentId(note.id)
+    }
+    if (typeof opened === 'string') {
+      revealNote(opened)
+    } else {
+      void opened.then(revealNote)
+    }
     setOpen(false)
   }
 

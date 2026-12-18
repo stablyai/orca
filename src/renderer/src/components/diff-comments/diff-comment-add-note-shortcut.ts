@@ -3,6 +3,7 @@ import type { editor as monacoEditor, Selection } from 'monaco-editor'
 // (see monaco-nls-import-order.test.ts); the enum module carries no localized labels.
 import { EditorOption } from 'monaco-editor/esm/vs/editor/common/standalone/standaloneEnums.js'
 import { installEditorAddReviewNoteShortcut } from '../editor/commands/editor-shortcuts'
+import { focusReviewNoteDraft } from '../editor/commands/review-note-dictation'
 import { getDiffCommentPopoverTop } from './diff-comment-popover-position'
 import {
   clampFocusLineToCommentable,
@@ -54,9 +55,11 @@ export function installDiffCommentAddNoteShortcut({
   isComposerOpen: () => boolean
   onOpenComposer: (args: { lineNumber: number; startLine?: number; top: number }) => void
 }): () => void {
-  return installEditorAddReviewNoteShortcut(editor.getContainerDomNode(), () => {
+  const editorDomNode = editor.getContainerDomNode()
+  return installEditorAddReviewNoteShortcut(editorDomNode, () => {
     // The open composer owns this chord; reopening at the editor selection would move the user’s draft.
     if (isComposerOpen()) {
+      focusReviewNoteDraft(editorDomNode)
       return true
     }
     const target = resolveDiffCommentShortcutTarget(editor.getSelection(), commentableLineSet)

@@ -2,6 +2,7 @@ import type { IRange } from 'monaco-editor'
 import { getSelectionEndLine } from '../../../diff-comments/diff-comment-line-range'
 
 const FALLBACK_LINE_HEIGHT_PX = 19
+export const MONACO_REVIEW_NOTES_AVAILABLE = 'orcaReviewNotesAvailable'
 
 export type MonacoMarkdownSelectionAnnotationTarget = {
   lineNumber: number

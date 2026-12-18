@@ -2,6 +2,10 @@ import { useAppStore } from '@/store/index'
 import { dispatchDictationControl } from '../../dictation/dictation-control-events'
 import { showDictationDisabledToast } from '../../dictation/dictation-toasts'
 
+export function focusReviewNoteDraft(container: ParentNode | null): void {
+  container?.querySelector<HTMLTextAreaElement>('textarea[data-review-note-draft]')?.focus()
+}
+
 function isNoteInput(element: EventTarget | null): element is HTMLTextAreaElement {
   return element instanceof HTMLTextAreaElement && element.hasAttribute('data-review-note-draft')
 }
