@@ -265,6 +265,7 @@ export function normalizeProviderEvent(input: {
       break
     case 'coda':
       payload = normalizeCodaEvent(state, eventName, promptText, paneKey, hookPayload)
+      break
   }
   const replyCandidate = state.eventReplyCandidate
   state.eventReplyCandidate = undefined

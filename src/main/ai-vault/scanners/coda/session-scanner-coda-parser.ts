@@ -37,8 +37,13 @@ function isInjectedContextMessage(message: Record<string, unknown>): boolean {
   if (message.role === 'system') {
     return true
   }
+  const rawText = typeof message.content === 'string' ? message.content : ''
   const text = extractContentText(message.content) ?? ''
-  return text.startsWith('[Scheduled task]') || text.startsWith('<system-reminder>')
+  return (
+    text.startsWith('[Scheduled task]') ||
+    text.startsWith('<system-reminder>') ||
+    rawText.trimStart().startsWith('<system-reminder>')
+  )
 }
 
 export async function parseCodaSessionFile(

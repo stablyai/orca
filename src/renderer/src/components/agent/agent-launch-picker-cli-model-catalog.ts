@@ -12,10 +12,11 @@ import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git
 import { discoverRuntimeCommitMessageModels } from '@/runtime/source-control/git/runtime-git-model-discovery'
 import { readCodaModelCatalog } from '../../../../shared/agent-session/options/model-catalog/coda-model-catalog-reader'
 
-/** Agents with no structured chat (Agent Teams counts as Claude) list models through their CLI. */
+/** Agents with no structured chat (Agent Teams counts as Claude) list models through their CLI.
+ *  Coda is a native-chat agent but has no models subcommand: its catalog is read from disk. */
 export function agentPickerListsCliModels(entry: Pick<AgentPickerEntry, 'agent'>): boolean {
   return (
-    !isNativeChatAgent(optionCatalogAgent(entry.agent)) &&
+    (entry.agent === 'coda' || !isNativeChatAgent(optionCatalogAgent(entry.agent))) &&
     getAgentSessionOptionCatalog(entry.agent)?.listModels !== undefined
   )
 }

@@ -38,7 +38,8 @@ export function nativeChatRequiresLocalTranscript(agent: string | null | undefin
     transcriptAgent === 'copilot' ||
     transcriptAgent === 'grok' ||
     transcriptAgent === 'omp' ||
-    transcriptAgent === 'opencode'
+    transcriptAgent === 'opencode' ||
+    transcriptAgent === 'coda'
   )
 }
 
@@ -55,9 +56,11 @@ export function nativeChatAskRequiresTerminal(agent: string | null | undefined):
   return resolveNativeChatTranscriptAgent(agent) === 'omp'
 }
 
-/** OpenCode confirms an interrupt with a second Escape; Claude Code and Codex read Esc-Esc at an idle prompt as rewind. */
+/** OpenCode confirms an interrupt with a second Escape; Coda needs it to stop child processes.
+ *  Claude Code and Codex read Esc-Esc at an idle prompt as rewind. */
 export function nativeChatStopSendsSecondEscape(agent: string | null | undefined): boolean {
-  return resolveNativeChatTranscriptAgent(agent) === 'opencode'
+  const transcriptAgent = resolveNativeChatTranscriptAgent(agent)
+  return transcriptAgent === 'opencode' || transcriptAgent === 'coda'
 }
 
 export function resolveNativeChatTranscriptAgent(

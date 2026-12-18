@@ -41,6 +41,7 @@ type CodaTranscriptTailRequest = {
   dbPath: string
   sessionId: string
   limit: number
+  beforeOffset?: number
 }
 
 type CodaSessionTitleUpdateRequest = {

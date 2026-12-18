@@ -131,6 +131,7 @@ export const MANAGED_AGENT_HOOK_REMOVERS: readonly ManagedAgentHookRemover[] = [
   ['zcode', () => zcodeHookService.remove()],
   ['dsh', () => dshHookService.remove()],
   ['jcode', () => jcodeHookService.remove()],
+  ['coda', () => codaHookService.remove()],
   ['kiro', () => kiroHookService.remove()]
 ]
 
@@ -161,5 +162,6 @@ export const MANAGED_AGENT_HOOK_STATUS_READERS: readonly ManagedAgentHookStatusR
   ['zcode', () => zcodeHookService.getStatus()],
   ['dsh', () => dshHookService.getStatus()],
   ['jcode', () => jcodeHookService.getStatus()],
+  ['coda', () => codaHookService.getStatus()],
   ['kiro', () => kiroHookService.getStatus()]
 ]

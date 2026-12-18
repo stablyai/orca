@@ -40,18 +40,14 @@ function codaMessageBlocks(role: string, content: string): NativeChatMessage['bl
   return [{ type: 'text', text: content }]
 }
 
-function toNativeChatMessage(row: {
-  id: string
-  role: string
-  content: string
-  created_at: number
-}): NativeChatMessage | null {
+function toNativeChatMessage(row: CodaMessageRow): NativeChatMessage | null {
   if (row.role === 'tool') {
     return {
       id: row.id,
       role: 'tool',
       blocks: [{ type: 'tool-result', output: toolResultOutput(row.content) }],
       timestamp: row.created_at,
+      transcriptOrder: row.application_position,
       source: 'transcript'
     }
   }
@@ -64,6 +60,7 @@ function toNativeChatMessage(row: {
     role: row.role === 'user' ? 'user' : 'assistant',
     blocks,
     timestamp: row.created_at,
+    transcriptOrder: row.application_position,
     source: 'transcript'
   }
 }
@@ -116,7 +113,11 @@ function openCodaStore(dbPath: string): SyncDatabase | null {
     return new SyncDatabase(dbPath, { readonly: true, fileMustExist: true, timeout: 3000 })
   } catch (error) {
     // A missing store is retryable (first launch may not have flushed it yet).
-    if (isENOENT(error)) {
+    // SyncDatabase throws its own missing-file error that isENOENT does not match.
+    if (
+      isENOENT(error) ||
+      (error instanceof Error && error.message.startsWith('SQLite database does not exist'))
+    ) {
       return null
     }
     throw error
@@ -156,7 +157,8 @@ export function readCodaTranscriptFull(dbPath: string, sessionId: string): ReadT
 export function readCodaTranscriptTail(
   dbPath: string,
   sessionId: string,
-  limit: number
+  limit: number,
+  beforeOffset?: number
 ): {
   messages: NativeChatMessage[]
   hasMore: boolean
@@ -172,12 +174,15 @@ export function readCodaTranscriptTail(
       return { messages: [], hasMore: false, beforeOffset: 0, notFound: true as const }
     }
     // application_position is coda's canonical display order; created_at only breaks ties.
+    const cursorPredicate =
+      beforeOffset !== undefined && beforeOffset > 0 ? ' AND application_position < ?' : ''
+    const cursorParams = beforeOffset !== undefined && beforeOffset > 0 ? [beforeOffset] : []
     const rows = readCodaRows(
       db,
       `SELECT id, role, content, created_at, application_position
-       FROM messages WHERE session_id = ?
+       FROM messages WHERE session_id = ?${cursorPredicate}
        ORDER BY application_position DESC, created_at DESC LIMIT ?`,
-      [sessionId, boundedLimit]
+      [sessionId, ...cursorParams, boundedLimit]
     )
     const messages: NativeChatMessage[] = []
     for (const row of rows) {

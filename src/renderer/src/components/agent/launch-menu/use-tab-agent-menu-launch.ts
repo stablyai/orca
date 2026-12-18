@@ -9,7 +9,10 @@ import {
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import {
+  agentMenuRowSupportsChat,
+  type NewTabAgentMenuRow
+} from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
@@ -87,7 +90,9 @@ export function useTabAgentMenuLaunch({
         focusIntent: captureNativeChatComposerFocusIntent(),
         ...(row.kind === 'chat' || row.kind === 'cli'
           ? {
-              requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
+              requestedSurface: agentMenuRowSupportsChat(row)
+                ? ('chat' as const)
+                : ('terminal' as const),
               selectedExecutionHostId: row.executionHostId
             }
           : {}),
@@ -96,7 +101,7 @@ export function useTabAgentMenuLaunch({
           ? agentPickerFreshLaunchInputs(
               draft,
               {
-                surface: row.kind === 'chat' ? 'chat' : 'terminal',
+                surface: agentMenuRowSupportsChat(row) ? 'chat' : 'terminal',
                 executionHostId: row.executionHostId
               },
               pickerEntry

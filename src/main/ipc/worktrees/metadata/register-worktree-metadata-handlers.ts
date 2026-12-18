@@ -95,7 +95,7 @@ export function registerWorktreeMetadataHandlers(
         void renameCodaSessionForWorktree(
           args.worktreeId,
           args.updates.displayName,
-          agentHookServer.getStatusSnapshot(),
+          agentHookServer.getStatusSnapshot({ excludeEndedProviderSessions: true }),
           {
             logger: {
               warn: (message, meta) => console.warn('[coda-title-bridge]', message, meta ?? '')

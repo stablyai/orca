@@ -1,5 +1,6 @@
 import { readOpenCodeNativeChatTranscriptTail } from '../opencode/transcript-opencode'
 import { readCodaNativeChatTranscriptTail } from './transcript-coda'
+import { resolveNativeChatTranscriptAgent } from '../../../../shared/native-chat/native-chat-agent-support'
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import type { ResolveSessionFileOptions } from '../../session-file-resolver'
 import type {
@@ -35,7 +36,7 @@ export function readSqliteAgentTailIfMatched(
   if (agent === 'coda') {
     return readCodaNativeChatTranscriptTail(args, signal)
   }
-  if (agent === 'opencode' || agent === 'zcode') {
+  if (resolveNativeChatTranscriptAgent(agent) === 'opencode') {
     return readOpenCodeNativeChatTranscriptTail(
       { ...args, agent: agent === 'zcode' ? 'zcode' : undefined },
       {},

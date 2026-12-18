@@ -132,9 +132,10 @@ export function readCodaNativeChatTranscriptFull(
 export function readCodaNativeChatTranscriptTail(
   dbPath: string,
   sessionId: string,
-  limit: number
+  limit: number,
+  beforeOffset?: number
 ): Promise<CodaTranscriptTailResult> {
-  return sharedCodaLanes.readCodaTranscriptTail(dbPath, sessionId, limit)
+  return sharedCodaLanes.readCodaTranscriptTail(dbPath, sessionId, limit, beforeOffset)
 }
 
 /** Update the sessions.title column Coda's own UI reads, inside the reader worker.

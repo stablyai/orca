@@ -41,7 +41,12 @@ export function handleForeignSqliteReaderRequest(
         return {
           id,
           ok: true,
-          value: readCodaTranscriptTail(request.dbPath, request.sessionId, request.limit)
+          value: readCodaTranscriptTail(
+            request.dbPath,
+            request.sessionId,
+            request.limit,
+            request.beforeOffset
+          )
         }
       case 'codaSessionTitleUpdate':
         return {

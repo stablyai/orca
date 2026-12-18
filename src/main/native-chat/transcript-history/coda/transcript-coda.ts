@@ -35,5 +35,10 @@ export async function readCodaNativeChatTranscriptTail(
   | { error: string; notFound?: true }
 > {
   signal?.throwIfAborted()
-  return readTailInWorker(codaTranscriptDatabasePath(), args.sessionId, args.limit)
+  return readTailInWorker(
+    codaTranscriptDatabasePath(),
+    args.sessionId,
+    args.limit,
+    args.beforeOffset
+  )
 }

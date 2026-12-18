@@ -15,7 +15,7 @@ import { prepareDroidImport } from './journal-droid-import'
 import { prepareKimiImport } from './journal-kimi-import'
 import { prepareDshImport } from './journal-dsh-import'
 import { createNewestItemWindow } from './journal-newest-item-window'
-import { replacementItem } from './journal-replacement-items'
+import { replacementItem, replacementItems } from './journal-replacement-items'
 import { decodeJsonlReplacementItems } from './journal-jsonl-import'
 import {
   LEGACY_IMPORT_BLOCK_LIMITS,

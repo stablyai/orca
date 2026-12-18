@@ -17,6 +17,7 @@ export class ForeignSqliteReaderCodaLanes {
   private readonly codaTranscriptFull: ForeignSqliteReaderLane<CodaTranscriptFullResult>
   private readonly codaTranscriptTail: ForeignSqliteReaderLane<CodaTranscriptTailResult>
   private readonly codaSessionTitleUpdate: ForeignSqliteReaderLane<CodaTitleUpdateResult>
+  private nextTitleWriteSeq = 0
 
   constructor(options: Parameters<typeof ForeignSqliteReaderLane.settingsFactory>[0]) {
     const settings = ForeignSqliteReaderLane.settingsFactory(options)
@@ -52,15 +53,20 @@ export class ForeignSqliteReaderCodaLanes {
   readCodaTranscriptTail(
     dbPath: string,
     sessionId: string,
-    limit: number
+    limit: number,
+    beforeOffset?: number
   ): Promise<CodaTranscriptTailResult> {
-    return this.codaTranscriptTail.read(JSON.stringify([dbPath, sessionId, limit]), (id) => ({
-      id,
-      kind: 'codaTranscriptTail',
-      dbPath,
-      sessionId,
-      limit
-    }))
+    return this.codaTranscriptTail.read(
+      JSON.stringify([dbPath, sessionId, limit, beforeOffset ?? null]),
+      (id) => ({
+        id,
+        kind: 'codaTranscriptTail',
+        dbPath,
+        sessionId,
+        limit,
+        ...(beforeOffset !== undefined ? { beforeOffset } : {})
+      })
+    )
   }
 
   readCodaSessionTitleUpdate(
@@ -68,14 +74,19 @@ export class ForeignSqliteReaderCodaLanes {
     sessionId: string,
     title: string
   ): Promise<number | null> {
+    // A title write is not a read: identical arguments must still hit coda.db, so the
+    // dedupe key carries a per-call nonce instead of sharing one pending write.
     return this.codaSessionTitleUpdate
-      .readWithStatus(JSON.stringify([dbPath, sessionId, title]), (id) => ({
-        id,
-        kind: 'codaSessionTitleUpdate',
-        dbPath,
-        sessionId,
-        title
-      }))
+      .readWithStatus(
+        JSON.stringify([dbPath, sessionId, title, this.nextTitleWriteSeq++]),
+        (id) => ({
+          id,
+          kind: 'codaSessionTitleUpdate',
+          dbPath,
+          sessionId,
+          title
+        })
+      )
       .then((result) => (result.ok ? result.value.changes : null))
   }
 

@@ -3,6 +3,7 @@ import {
   type AgentStatusState,
   type ParsedAgentStatusPayload
 } from '../../../agent-status/contracts/agent-status-types'
+import { failedMainAgentStatus } from '../../../agent-status/lifecycle/main-agent-status'
 import { clearPaneTurnCacheState, type HookListenerState } from '../../listener-state'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
@@ -59,6 +60,10 @@ export function normalizeCodaEvent(
     agentType: 'coda',
     // Keep live model stamps after in-session /model switches.
     model: readString(hookPayload, 'model'),
+    // Why: a failed turn's verdict must survive the later SessionEnd.
+    ...(eventName === 'Stop' && hookPayload.status === 'error'
+      ? { mainAgent: failedMainAgentStatus() }
+      : {}),
     ...snapshot,
     ...(errorText !== undefined
       ? { lastAssistantMessage: errorText, lastAssistantMessageIsToolOutput: errorIsToolOutput }

@@ -130,6 +130,8 @@ async function updateCodaDbTitle(
   }
 }
 
+const CODA_SESSION_ID = /^[0-9a-f-]{16,64}$/i
+
 /** Orca -> Coda: writes the bridge file and Coda's own title. A coda.db miss is not a
  *  failure: the bridge file is the integration contract; coda.db only serves Coda's UI. */
 export async function writeCodaSessionTitle(
@@ -137,6 +139,9 @@ export async function writeCodaSessionTitle(
   title: string,
   options?: { logger?: CodaSessionTitleBridgeLogger }
 ): Promise<{ ok: boolean; error?: string }> {
+  if (!CODA_SESSION_ID.test(sessionId)) {
+    return { ok: false, error: 'invalid session id' }
+  }
   const sanitized = sanitizeCodaTitle(title)
   if (!sanitized) {
     return { ok: false, error: 'empty title' }
@@ -193,6 +198,7 @@ export function startCodaSessionTitleWatcher(
   deps: CodaSessionTitleBridgeDeps
 ): CodaSessionTitleWatcher {
   const lastTitles = new Map<string, string | null>()
+  let disposed = false
   const logDir = deps.logDir ?? join(homedir(), '.orca', 'logs')
   void mkdir(logDir, { recursive: true }).catch(() => {
     // Log dir is best-effort; console logging still works without it.
@@ -205,13 +211,15 @@ export function startCodaSessionTitleWatcher(
     })
   }
   const applyTitle = (sessionId: string, title: string | null): void => {
+    if (disposed) {
+      return
+    }
     if (!title) {
       return
     }
     if (lastTitles.get(sessionId) === title) {
       return
     }
-    lastTitles.set(sessionId, title)
     log('coda title bridge: title change detected', { sessionId, title })
     const rows = deps.getProviderSessionSourceRowsForSessionId(sessionId)
     const worktreeId = rows.find((row) => row.agentType === 'coda' && row.worktreeId)?.worktreeId
@@ -233,6 +241,7 @@ export function startCodaSessionTitleWatcher(
         return
       }
       if (folder.name === title) {
+        lastTitles.set(sessionId, title)
         return
       }
       try {
@@ -242,6 +251,7 @@ export function startCodaSessionTitleWatcher(
           firstAgentMessageRenameError: null
         })
         deps.notifyFolderWorkspaceChanged?.()
+        lastTitles.set(sessionId, title)
         log('coda title bridge: folder workspace renamed', {
           worktreeId,
           updated: updated !== null && updated !== undefined
@@ -256,6 +266,7 @@ export function startCodaSessionTitleWatcher(
     }
     const meta = deps.getWorktreeMeta(worktreeId)
     if (!meta || meta.displayName === title) {
+      lastTitles.set(sessionId, title)
       return
     }
     try {
@@ -266,6 +277,7 @@ export function startCodaSessionTitleWatcher(
         firstAgentMessageRenameError: null
       })
       deps.notifyWorktreesChanged(getRepoIdFromWorktreeId(worktreeId))
+      lastTitles.set(sessionId, title)
     } catch (error) {
       deps.logger?.warn('coda title apply failed', { worktreeId, error: String(error) })
     }
@@ -286,6 +298,9 @@ export function startCodaSessionTitleWatcher(
   let activeWatcher: ReturnType<typeof watch> | null = null
   void mkdir(sessionsDir, { recursive: true })
     .then(async () => {
+      if (disposed) {
+        return
+      }
       // Apply titles written while the watcher was not yet active (or Orca was closed).
       for (const entry of await readdir(sessionsDir)) {
         if (entry.endsWith('.json')) {
@@ -308,6 +323,7 @@ export function startCodaSessionTitleWatcher(
       deps.logger?.warn('coda sessions watcher failed to start', { error: String(error) })
     })
   return () => {
+    disposed = true
     activeWatcher?.close()
   }
 }

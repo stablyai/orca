@@ -56,7 +56,14 @@ export function resolveAgentMenuSelection(input: {
       agent,
       route,
       executionHostId: input.executionHostId,
-      ...(surface ? { requestedSurface: route === 'terminal-tui' ? 'terminal' : 'chat' } : {})
+      ...(surface
+        ? {
+            requestedSurface:
+              route === 'terminal-tui' && !(agent === 'coda' && surface === 'chat')
+                ? 'terminal'
+                : 'chat'
+          }
+        : {})
     }
   }
 }

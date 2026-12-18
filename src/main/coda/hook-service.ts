@@ -15,6 +15,7 @@ import {
   writeTextFileRemoteAtomic
 } from '../agent-hooks/installation/remote/hook-text-files-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
+import { POSIX_HOOK_STDIN_DRAIN_COMMAND } from '../agent-hooks/installation/scripts/hook-stdin-contract'
 import {
   buildWindowsHookEnvironmentGuardLines,
   WINDOWS_HOOK_STDIN_READER
@@ -73,6 +74,7 @@ function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ] || [ -z "$ORCA_PANE_KEY" ]; then',
     // Drain gated input before every exit path so coda cannot block mid-write.
     '  case "$-" in *i*) : ;; esac',
+    `  ${POSIX_HOOK_STDIN_DRAIN_COMMAND}`,
     '  exit 0',
     'fi',
     // Coda delivers the JSON payload on stdin (no CODA_HOOK_* env vars exist); capture it once.
@@ -175,7 +177,7 @@ export class CodaHookService {
       CODA_HOOK_EVENTS,
       getCodaManagedCommand(scriptPath)
     )
-    await writeConfigContent(configPath, edited.content)
+    await writeConfigContent(configPath, content, edited.content)
     return this.getStatus()
   }
 
@@ -258,7 +260,7 @@ export class CodaHookService {
     const content = await readConfigContent(configPath)
     const removed = removeCodaManagedHooks(content)
     if (removed.changed) {
-      await writeConfigContent(configPath, removed.content)
+      await writeConfigContent(configPath, content, removed.content)
     }
     return this.getStatus()
   }
@@ -294,9 +296,17 @@ async function readConfigContent(configPath: string): Promise<string> {
   }
 }
 
-async function writeConfigContent(configPath: string, content: string): Promise<void> {
-  if ((await readConfigContent(configPath)) === content) {
+async function writeConfigContent(
+  configPath: string,
+  sourceContent: string,
+  content: string
+): Promise<void> {
+  const current = await readConfigContent(configPath)
+  if (current === content) {
     return
+  }
+  if (current !== sourceContent) {
+    throw new Error('coda settings.json changed during hook edit; retry to reapply')
   }
   await mkdir(dirname(configPath), { recursive: true })
   await writeFile(configPath, content, 'utf-8')
