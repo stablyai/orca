@@ -7,6 +7,7 @@ import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
+import { publishBots } from '@/lib/bot-catalog-snapshot'
 
 const mocks = vi.hoisted(() => {
   const openBotWorkspacePromises: Promise<boolean>[] = []
