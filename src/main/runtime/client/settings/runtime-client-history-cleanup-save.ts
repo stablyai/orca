@@ -31,17 +31,21 @@ export class HistoryCleanupSave {
     }
   }
 
-  /** Runs after the update's reconciliation, so a failed save can't skip it. An update naming no
-   *  setting finishes an earlier save, which is how a client retries without resending values;
-   *  an unrelated update doesn't wait for it, so its failure can't fail that update. */
+  /** Runs after the update's reconciliation. An update naming no setting finishes an earlier save,
+   *  which is how a client retries without resending values; an unrelated update doesn't wait for it.
+   *  A failed save doesn't fail the update, which already applied: the reply reports it unsaved. */
   async save(store: FlushStore, updates: WorkspaceChatHistorySettings): Promise<void> {
     const retry = this.unsaved && Object.values(updates).every((value) => value === undefined)
     if ((!touchesHistoryCleanup(updates) && !retry) || !store.flushPendingOrThrowAsync) {
       return
     }
     const covered = this.applied
-    // Drained, so the value the reply reads next is the one on disk.
-    await store.flushPendingOrThrowAsync()
-    this.saved = Math.max(this.saved, covered)
+    try {
+      // Drained, so the value the reply reads next is the one on disk.
+      await store.flushPendingOrThrowAsync()
+      this.saved = Math.max(this.saved, covered)
+    } catch (error) {
+      console.warn('[settings] history cleanup change not saved', error)
+    }
   }
 }

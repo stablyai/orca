@@ -26,6 +26,19 @@ export function isCleanupOptOut(key: HostChatSettingKey, value: unknown): boolea
   return value === false && DELETION_KEYS.some((deletionKey) => deletionKey === key)
 }
 
+/** Whether a write reply holds a chosen value; a combined cleanup choice also covers the parts a newer host reports. */
+export function replyKeeps(
+  reply: HostChatSettings,
+  key: HostChatSettingKey,
+  value: unknown
+): boolean {
+  const covered: readonly HostChatSettingKey[] =
+    key === 'deleteChatHistoryWithWorkspace' ? DELETION_KEYS : [key]
+  return covered.every(
+    (name) => reply[name] === value || (name !== key && reply[name] === undefined)
+  )
+}
+
 type Write = <K extends HostChatSettingKey>(key: K, value: HostChatSettings[K]) => void
 
 const BRANCH_PREFIXES: readonly BranchPrefix[] = ['git-username', 'custom', 'none']

@@ -28,6 +28,7 @@ import { WriteNoticeSection, type WriteNotice } from './host-chat-settings-write
 import {
   deletionKeys,
   isCleanupOptOut,
+  replyKeeps,
   useHostWorkspaceSettingsSections
 } from './host-workspace-settings-sections'
 
@@ -205,9 +206,11 @@ export default function HostChatSettingsScreen({
       if (kept) {
         showSettings(kept)
         setRereadPending(false)
+        // The reply is the host's current settings, so an earlier failed reread no longer applies.
+        setReadFailed(false)
         // A retry asks to keep the cleanup choices shown; another editor's value may have replaced them.
         const chosen = key === undefined ? deletionKeys(previous) : [key]
-        if (chosen.some((name) => kept[name] !== guess[name])) {
+        if (chosen.some((name) => !replyKeeps(kept, name, guess[name]))) {
           setWriteNotice('unconfirmed')
         }
         return
