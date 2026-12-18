@@ -1,5 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionMcpAppCallToolResult } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
+import { MCP_APP_DOCUMENT_HANDSHAKE } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app-document'
+import { attachMcpAppDocumentLink } from './mcp-app-document-link'
 import { createMcpAppHost } from './mcp-app-host'
 import { callMcpAppTool, type McpAppRow } from './mcp-app-requests'
 import {
@@ -63,6 +65,7 @@ function mountFrameHost(
   })
   return {
     host,
+    gate,
     replies,
     call: (id: number | string, name: string, args: Record<string, unknown> = {}) =>
       host.receive({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args } }),
@@ -79,6 +82,10 @@ async function flushMicrotasks(): Promise<void> {
 
 beforeEach(() => {
   mockCallStructuredAgentSession.mockReset()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 describe('MCP App tool confirmation gate (#72747)', () => {
@@ -263,5 +270,166 @@ describe('MCP App tool confirmation gate (#72747)', () => {
       { jsonrpc: '2.0', id: 1, result: { content: [{ type: 'text', text: 'ran' }] } }
     ])
     reopened.host.dispose()
+  })
+
+  it('re-arms prompts after user interaction in the frame so explicit retries prompt again, and re-suppresses after another Cancel', async () => {
+    mockCallStructuredAgentSession.mockImplementation(async (_target, _method, params) => {
+      if (!params.confirmed) {
+        return { ok: false, message: 'Confirmation required.', confirm: { tool: params.name } }
+      }
+      return {
+        ok: true,
+        value: { content: [{ type: 'text', text: `ran:${String(params.arguments.value)}` }] }
+      }
+    })
+
+    const promptedArgs: Record<string, unknown>[] = []
+    const outcomes: McpAppToolConfirmationOutcome[] = ['declined', 'declined', 'approved']
+    const { host, gate, replies, call } = mountFrameHost(async (_tool, args) => {
+      promptedArgs.push(args)
+      return outcomes.shift() ?? 'declined'
+    })
+
+    // First attempt is cancelled; background retry without interaction is suppressed.
+    call(1, 'save_item', { value: 'typo' })
+    await flushMicrotasks()
+    call(2, 'save_item', { value: 'typo' })
+    await flushMicrotasks()
+    expect(promptedArgs).toEqual([{ value: 'typo' }])
+    expect(mockCallStructuredAgentSession).toHaveBeenCalledTimes(1)
+
+    // User edits arguments and clicks retry inside the frame -> prompts again with updated args.
+    gate.noteUserInteraction()
+    call(3, 'save_item', { value: 'still-wrong' })
+    await flushMicrotasks()
+    expect(promptedArgs).toEqual([{ value: 'typo' }, { value: 'still-wrong' }])
+
+    // Another Cancel suppresses automatic retries again until the next user interaction.
+    call(4, 'save_item', { value: 'still-wrong' })
+    await flushMicrotasks()
+    expect(promptedArgs).toEqual([{ value: 'typo' }, { value: 'still-wrong' }])
+    expect(mockCallStructuredAgentSession).toHaveBeenCalledTimes(2)
+
+    // Next user interaction re-arms again; clicking Run succeeds.
+    gate.noteUserInteraction()
+    call(5, 'save_item', { value: 'fixed' })
+    await flushMicrotasks()
+    expect(promptedArgs).toEqual([{ value: 'typo' }, { value: 'still-wrong' }, { value: 'fixed' }])
+    expect(replies).toEqual([
+      { jsonrpc: '2.0', id: 1, error: { code: -32000, message: MCP_APP_TOOL_DECLINED_ERROR } },
+      { jsonrpc: '2.0', id: 2, error: { code: -32000, message: MCP_APP_TOOL_DECLINED_ERROR } },
+      { jsonrpc: '2.0', id: 3, error: { code: -32000, message: MCP_APP_TOOL_DECLINED_ERROR } },
+      { jsonrpc: '2.0', id: 4, error: { code: -32000, message: MCP_APP_TOOL_DECLINED_ERROR } },
+      { jsonrpc: '2.0', id: 5, result: { content: [{ type: 'text', text: 'ran:fixed' }] } }
+    ])
+    host.dispose()
+  })
+
+  it('processes document-link user interaction before delivering a synchronous tools/call from that interaction', async () => {
+    mockCallStructuredAgentSession.mockImplementation(async (_target, _method, params) => {
+      if (!params.confirmed) {
+        return { ok: false, message: 'Confirmation required.', confirm: { tool: params.name } }
+      }
+      return { ok: true, value: { content: [{ type: 'text', text: 'retried' }] } }
+    })
+
+    const windowEvents = new EventTarget()
+    const frameEvents = new EventTarget()
+    const contentWindow = {} as Window
+    vi.stubGlobal('window', {
+      addEventListener: windowEvents.addEventListener.bind(windowEvents),
+      removeEventListener: windowEvents.removeEventListener.bind(windowEvents),
+      location: { origin: 'https://orca.test' }
+    })
+
+    const frame = {
+      contentWindow,
+      addEventListener: frameEvents.addEventListener.bind(frameEvents),
+      removeEventListener: frameEvents.removeEventListener.bind(frameEvents)
+    } as unknown as HTMLIFrameElement
+
+    const channel = new MessageChannel()
+    const appPort = channel.port1
+    const replies: unknown[] = []
+    appPort.onmessage = (event: MessageEvent) => {
+      const data = event.data as Record<string, unknown>
+      if ('alive' in data) {
+        appPort.postMessage({ alive: data.alive })
+      } else if ('message' in data) {
+        replies.push(data.message)
+      }
+    }
+
+    const decisions: McpAppToolConfirmationOutcome[] = ['declined', 'approved']
+    const ask = vi.fn<() => Promise<McpAppToolConfirmationOutcome>>(
+      async () => decisions.shift() ?? 'declined'
+    )
+    const gate = createMcpAppToolConfirmationGate({ ask })
+    const link = attachMcpAppDocumentLink(
+      frame,
+      'proof-1',
+      (data) => host.receive(data),
+      vi.fn(),
+      () => gate.noteUserInteraction()
+    )
+    const host = createMcpAppHost({
+      appVersion: 'test',
+      csp: undefined,
+      post: link.post,
+      hostContext: vi.fn(),
+      callTool: (name, args, signal) =>
+        callMcpAppTool(
+          ROW,
+          name,
+          args,
+          (tool) => gate.confirm(name, tool, args, signal),
+          () => gate.beforeCall(name, signal)
+        ),
+      readResource: vi.fn(),
+      openLink: vi.fn(),
+      onSizeChanged: vi.fn(),
+      onRequestTeardown: vi.fn()
+    })
+
+    const sendFromApp = (data: unknown, ports: MessagePort[] = []) => {
+      const event = new Event('message') as MessageEvent
+      Object.defineProperties(event, {
+        source: { value: contentWindow },
+        data: { value: data },
+        ports: { value: ports }
+      })
+      windowEvents.dispatchEvent(event)
+    }
+    const waitForReplies = async (count: number) => {
+      await vi.waitFor(() => {
+        expect(replies).toHaveLength(count)
+      })
+    }
+
+    // Complete document handshake.
+    sendFromApp({ orca: MCP_APP_DOCUMENT_HANDSHAKE, proof: 'proof-1' }, [channel.port2])
+
+    // First call is declined; background retry without interaction is suppressed.
+    sendFromApp({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'preview_poll' } })
+    await waitForReplies(1)
+    sendFromApp({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'preview_poll' } })
+    await waitForReplies(2)
+    expect(ask).toHaveBeenCalledTimes(1)
+
+    // Trusted user interaction posts `{ interaction: true }` immediately before the same event handler posts `tools/call`.
+    appPort.postMessage({ interaction: true })
+    sendFromApp({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'preview_poll' } })
+    await waitForReplies(3)
+
+    expect(ask).toHaveBeenCalledTimes(2)
+    expect(replies).toEqual([
+      { jsonrpc: '2.0', id: 1, error: { code: -32000, message: MCP_APP_TOOL_DECLINED_ERROR } },
+      { jsonrpc: '2.0', id: 2, error: { code: -32000, message: MCP_APP_TOOL_DECLINED_ERROR } },
+      { jsonrpc: '2.0', id: 3, result: { content: [{ type: 'text', text: 'retried' }] } }
+    ])
+
+    appPort.close()
+    host.dispose()
+    link.dispose()
   })
 })

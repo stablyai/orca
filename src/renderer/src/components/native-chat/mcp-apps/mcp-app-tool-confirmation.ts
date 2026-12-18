@@ -1,20 +1,23 @@
-// Per-frame confirmation gate for MCP App tool calls: remembers tools declined in this frame
-// and serializes overlapping prompts for the same tool so polling retries cannot spam modals.
+// Per-frame confirmation gate for MCP App tool calls: suppresses background retries for tools
+// declined in this frame until the next user interaction in the frame re-arms prompts, and
+// serializes overlapping prompts for the same tool so polling retries cannot spam modals.
 
 export const MCP_APP_TOOL_DECLINED_ERROR = 'Declined by the user.'
 
 export type McpAppToolConfirmationOutcome = 'approved' | 'declined' | 'aborted'
 
 export type McpAppToolConfirmationGate = {
-  /** Rejects immediately if `name` was already declined in this frame, or waits while a prompt for it is open. */
+  /** Rejects immediately if `name` is currently suppressed after Cancel, or waits while a prompt for it is open. */
   beforeCall: (name: string, signal?: AbortSignal) => Promise<void>
-  /** Serializes prompts per tool, records user declines, and suppresses subsequent retries. */
+  /** Serializes prompts per tool, records user declines, and suppresses automatic retries until re-armed. */
   confirm: (
     name: string,
     tool: string,
     args: Record<string, unknown>,
     signal?: AbortSignal
   ) => Promise<boolean>
+  /** Re-arms prompts for previously declined tools after a real user interaction inside the frame. */
+  noteUserInteraction: () => void
 }
 
 async function waitWithAbort(promise: Promise<void>, signal?: AbortSignal): Promise<boolean> {
@@ -106,6 +109,9 @@ export function createMcpAppToolConfirmationGate(options: {
         }
         gate.resolve()
       }
+    },
+    noteUserInteraction: () => {
+      declined.clear()
     }
   }
 }

@@ -31,10 +31,7 @@ import { askWithPromptSignal } from './mcp-app-prompt-signal'
 import { createMcpAppHost, type McpAppHost, type McpAppHostContext } from './mcp-app-host'
 import { mcpAppStyleVariables } from './mcp-app-style-variables'
 import { callMcpAppTool, readMcpAppResource, type McpAppRow } from './mcp-app-requests'
-import {
-  createMcpAppToolConfirmationGate,
-  type McpAppToolConfirmationOutcome
-} from './mcp-app-tool-confirmation'
+import { createMcpAppToolConfirmationGate } from './mcp-app-tool-confirmation'
 import { createMcpAppFrameExtras, MCP_APP_FULLSCREEN_SUPPORTED } from './mcp-app-frame-extras'
 import type { McpAppDisplayMode } from './mcp-app-host-extras'
 import { NativeChatMcpAppChatContext } from './native-chat-mcp-app-chat'
@@ -192,16 +189,6 @@ export function NativeChatMcpAppFrame({
         },
         ...(snapshot.tool ? { toolInfo: { tool: snapshot.tool } } : {})
       })
-      const link = attachMcpAppDocumentLink(
-        frame,
-        built.proof,
-        (data) => host.receive(data),
-        (reason) => {
-          hostRef.current = null
-          host.dispose()
-          setStopped(reason)
-        }
-      )
       // A prompt still showing when the frame goes is withdrawn.
       const prompts = new AbortController()
       // The prompt shows over the chat, so the app steps out of full screen first.
@@ -222,44 +209,50 @@ export function NativeChatMcpAppFrame({
           : prompts.signal
         return askWithPromptSignal(combined, (signal) => ask({ ...options, signal }))
       }
-      const confirmTool = async (
-        tool: string,
-        args: Record<string, unknown>,
-        requestSignal?: AbortSignal
-      ): Promise<McpAppToolConfirmationOutcome> => {
-        if (prompts.signal.aborted || requestSignal?.aborted || !live.current.confirmDialog) {
-          return 'aborted'
-        }
-        const { t } = live.current
-        const approved = await confirm(
-          {
-            title: t(
-              'components.native-chat.mcpApp.confirmTitle',
-              'Let the {{server}} app run {{tool}}?',
-              { server: live.current.app.server, tool }
-            ),
-            subtitle: t(
-              'components.native-chat.mcpApp.confirmSubtitle',
-              "Your agent doesn't ask before running tools an app calls."
-            ),
-            // Every argument the call sends stays readable, a long one scrolling in place.
-            description: JSON.stringify(args, null, 2),
-            descriptionClassName:
-              'max-h-48 overflow-y-auto whitespace-pre-wrap break-all font-mono text-xs',
-            confirmLabel: t('components.native-chat.mcpApp.confirmRun', 'Run'),
-            surface: 'security'
-          },
-          requestSignal
-        )
-        if (approved) {
-          return 'approved'
-        }
-        return prompts.signal.aborted || requestSignal?.aborted ? 'aborted' : 'declined'
-      }
       const toolConfirmation = createMcpAppToolConfirmationGate({
         frameSignal: prompts.signal,
-        ask: confirmTool
+        ask: async (tool, args, requestSignal) => {
+          if (prompts.signal.aborted || requestSignal?.aborted || !live.current.confirmDialog) {
+            return 'aborted'
+          }
+          const { t } = live.current
+          const approved = await confirm(
+            {
+              title: t(
+                'components.native-chat.mcpApp.confirmTitle',
+                'Let the {{server}} app run {{tool}}?',
+                { server: live.current.app.server, tool }
+              ),
+              subtitle: t(
+                'components.native-chat.mcpApp.confirmSubtitle',
+                "Your agent doesn't ask before running tools an app calls."
+              ),
+              // Every argument the call sends stays readable, a long one scrolling in place.
+              description: JSON.stringify(args, null, 2),
+              descriptionClassName:
+                'max-h-48 overflow-y-auto whitespace-pre-wrap break-all font-mono text-xs',
+              confirmLabel: t('components.native-chat.mcpApp.confirmRun', 'Run'),
+              surface: 'security'
+            },
+            requestSignal
+          )
+          if (approved) {
+            return 'approved'
+          }
+          return prompts.signal.aborted || requestSignal?.aborted ? 'aborted' : 'declined'
+        }
       })
+      const link = attachMcpAppDocumentLink(
+        frame,
+        built.proof,
+        (data) => host.receive(data),
+        (reason) => {
+          hostRef.current = null
+          host.dispose()
+          setStopped(reason)
+        },
+        toolConfirmation.noteUserInteraction
+      )
       const host = createMcpAppHost({
         appVersion,
         csp: snapshot.csp,

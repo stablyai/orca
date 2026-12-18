@@ -29,12 +29,14 @@ const escapeAttribute = (value: string): string =>
 
 /**
  * Runs before the app's own code. It hands the host a private port, so the host answers only this
- * document, and confirms over it that the document is still alive before the host acts on any
- * message: a page the frame navigated to never gets the port. `document.open()` clears listeners
- * on the same Document, which the check event catches. WebRTC, which CSP doesn't govern, is gone.
- * Opaque documents throw on cookie reads that analytics expect to return ''. Nothing here stops the
- * app navigating its own frame (an opaque document gets no `navigate` events): on desktop the main
- * process's frame guard blocks it, and on the web client the frame may leave, as any page's can.
+ * document, confirms over it that the document is still alive before the host acts on any message
+ * (a page the frame navigated to never gets the port), and reports trusted pointer/key interactions
+ * so the host can tell user-initiated retries apart from background polling. `document.open()`
+ * clears listeners on the same Document, which the check event catches. WebRTC, which CSP doesn't
+ * govern, is gone. Opaque documents throw on cookie reads that analytics expect to return ''.
+ * Nothing here stops the app navigating its own frame (an opaque document gets no `navigate`
+ * events): on desktop the main process's frame guard blocks it, and on the web client the frame may
+ * leave, as any page's can.
  */
 function bootstrapScript(proof: string): string {
   return `<script>(function(){
@@ -47,12 +49,15 @@ var checkDocument=document.dispatchEvent.bind(document);
 document.addEventListener(check.type,function(event){if(event===check)confirmed=true;},true);
 document.currentScript.remove();
 function stop(){if(!live)return;live=false;post({closed:true});close();}
+function aliveDocument(){confirmed=false;checkDocument(check);if(!confirmed){stop();return false;}return true;}
+function noteInteraction(event){if(live&&event.isTrusted&&aliveDocument())post({interaction:true});}
 window.addEventListener("pagehide",function(event){if(event.isTrusted)stop();},true);
+window.addEventListener("pointerdown",noteInteraction,true);
+window.addEventListener("click",noteInteraction,true);
+window.addEventListener("keydown",function(event){if(!event.isTrusted||event.repeat||event.key==="Shift"||event.key==="Control"||event.key==="Alt"||event.key==="Meta"||event.key==="Escape"||event.key==="Tab")return;noteInteraction(event);},true);
 port.onmessage=function(event){
   var data=event.data;
-  if(!live||!data)return;
-  confirmed=false;checkDocument(check);
-  if(!confirmed){stop();return;}
+  if(!live||!data||!aliveDocument())return;
   if("alive" in data)post({alive:data.alive});
   else{
     var theme=data.message&&(data.message.params&&data.message.params.theme||data.message.result&&data.message.result.hostContext&&data.message.result.hostContext.theme);
