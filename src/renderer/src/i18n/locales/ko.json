@@ -18660,7 +18660,9 @@
           "copiedPng": "PNG로 복사했습니다",
           "copyPngFailed": "이미지를 복사할 수 없습니다",
           "download": "다운로드",
-          "downloadFailed": "이미지를 다운로드할 수 없습니다"
+          "downloadFailed": "이미지를 다운로드할 수 없습니다",
+          "openImage": "이미지 열기",
+          "downloadBlocked": "서버가 이 페이지에서 이미지 다운로드를 허용하지 않습니다."
         },
         "MermaidBlock": {
           "dcc132e691": "다이어그램 오류:",

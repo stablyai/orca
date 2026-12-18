@@ -19658,7 +19658,9 @@
           "copiedPng": "已複製為 PNG",
           "copyPngFailed": "無法複製圖片",
           "download": "下載",
-          "downloadFailed": "無法下載圖片"
+          "downloadFailed": "無法下載圖片",
+          "openImage": "開啟圖片",
+          "downloadBlocked": "伺服器不允許此頁面下載該圖片。"
         },
         "MermaidBlock": {
           "dcc132e691": "圖表錯誤：",

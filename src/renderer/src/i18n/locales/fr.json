@@ -19553,7 +19553,9 @@
           "copiedPng": "Copié en PNG",
           "copyPngFailed": "Impossible de copier l’image",
           "download": "Télécharger",
-          "downloadFailed": "Impossible de télécharger l’image"
+          "downloadFailed": "Impossible de télécharger l’image",
+          "openImage": "Ouvrir l’image",
+          "downloadBlocked": "Le serveur ne permet pas à cette page de télécharger l’image."
         },
         "MermaidBlock": {
           "dcc132e691": "Erreur de diagramme :",

@@ -1,4 +1,3 @@
-import { MAX_FILE_RANGE_READ_BYTES } from '../../shared/file-content/file-range-read'
 import {
   PREVIEW_RANGE_READ_MAX_BYTES,
   PREVIEW_RANGE_VERSION_CHANGED_MESSAGE
@@ -72,11 +71,9 @@ export async function readPreviewGrantRange(
       const bytes = await read((remote) =>
         readRemotePreviewRange(remote, offset, length, version.snapshot.size, lifetime.signal)
       )
-      // Why: the version above may be a reused stat, and a multi-chunk read can tear; a later stat proves the bytes.
-      if (expectedVersion !== undefined || bytes.byteLength > MAX_FILE_RANGE_READ_BYTES) {
-        const after = await read((remote) => statRemotePreviewFile(remote, lifetime.signal))
-        assertPinnedVersion(remoteVersionKey(after), pinned)
-      }
+      // Why: the version above may be a reused stat and chunked reads can tear; a later stat proves the bytes.
+      const after = await read((remote) => statRemotePreviewFile(remote, lifetime.signal))
+      assertPinnedVersion(remoteVersionKey(after), pinned)
       return { bytes, version: pinned }
     } catch (error) {
       if (error instanceof RemotePreviewPairingChangedError) {
@@ -98,6 +95,12 @@ export async function readPreviewGrantRange(
     )
     const buffer = Buffer.alloc(Math.max(0, Math.min(length, stats.size - offset)))
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset)
+    // Why: the version was stat'd at open; a write or truncate during the read must not pass as it.
+    const after = await handle.stat()
+    assertPinnedVersion(
+      `${after.dev}:${after.ino}:${after.size}:${after.mtimeMs}:${after.ctimeMs}`,
+      version
+    )
     return { bytes: new Uint8Array(buffer.buffer, buffer.byteOffset, bytesRead), version }
   } finally {
     await handle.close()

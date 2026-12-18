@@ -19653,6 +19653,8 @@
           "copyPngFailed": "Bild konnte nicht kopiert werden",
           "download": "Herunterladen",
           "downloadFailed": "Bild konnte nicht heruntergeladen werden",
+          "openImage": "Bild öffnen",
+          "downloadBlocked": "Der Server erlaubt dieser Seite keinen Download des Bildes.",
           "previous": "Vorheriges Bild",
           "next": "Nächstes Bild"
         },

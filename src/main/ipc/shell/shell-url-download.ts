@@ -3,6 +3,10 @@ import { basename, extname, join } from 'node:path'
 
 // Why long: will-download waits for the response headers of a slow server.
 const WILL_DOWNLOAD_TIMEOUT_MS = 60_000
+// How long a timed-out request's late item is still cancelled rather than left to the default save routine.
+const LATE_ITEM_CANCEL_MS = 10 * 60_000
+// Callers still waiting for an item, per window and URL; a late item goes to them before it is cancelled.
+const waitingCallers = new Map<string, number>()
 // Why: two downloads of one URL both match its first item; each item settles one caller.
 const claimedItems = new WeakSet<DownloadItem>()
 
@@ -29,6 +33,43 @@ function saveDialogName(suggested: string, item: DownloadItem): string | null {
   return /\.[a-z0-9]{1,5}$/i.test(name) ? name : `${name}${extname(item.getFilename())}`
 }
 
+function countWaiting(key: string, delta: number): void {
+  const count = (waitingCallers.get(key) ?? 0) + delta
+  if (count > 0) {
+    waitingCallers.set(key, count)
+  } else {
+    waitingCallers.delete(key)
+  }
+}
+
+/** Settles with the item's end: a cancelled save resolves, an interruption cancels it and rejects. */
+function settleWithItem(
+  item: DownloadItem,
+  resolve: () => void,
+  reject: (error: Error) => void
+): void {
+  const interrupted = (): void => {
+    item.off('updated', onUpdated)
+    reject(new Error('The download was interrupted'))
+  }
+  // Why: a resumable interruption only emits updated; nothing would resume it, so end it.
+  const onUpdated = (_event: Event, state: string): void => {
+    if (state === 'interrupted') {
+      interrupted()
+      item.cancel()
+    }
+  }
+  item.on('updated', onUpdated)
+  item.once('done', (_done, state) => {
+    if (state === 'interrupted') {
+      interrupted()
+    } else {
+      item.off('updated', onUpdated)
+      resolve()
+    }
+  })
+}
+
 /**
  * Downloads an http(s) URL through Electron, which reads it without the renderer's CORS rules, and
  * settles when it ends: a cancelled save resolves, an interrupted transfer rejects.
@@ -43,26 +84,47 @@ export async function downloadUrlThroughElectron(
     return
   }
   const { session } = sender
+  const key = `${sender.id} ${url}`
   await new Promise<void>((resolve, reject) => {
-    const stop = (error: Error | null): void => {
+    let waiting = true
+    const stopWaiting = (): void => {
+      if (waiting) {
+        waiting = false
+        countWaiting(key, -1)
+      }
+    }
+    const detach = (): void => {
+      stopWaiting()
       clearTimeout(timer)
       session.off('will-download', onWillDownload)
       sender.off('destroyed', onDestroyed)
-      if (error) {
-        reject(error)
-      }
     }
-    const onDestroyed = (): void => stop(new Error('The window closed before the download started'))
-    const timer = setTimeout(
-      () => stop(new Error('The download did not start')),
-      WILL_DOWNLOAD_TIMEOUT_MS
-    )
-    function onWillDownload(_event: Event, item: DownloadItem, contents: WebContents): void {
+    const onDestroyed = (): void => {
+      detach()
+      reject(new Error('The window closed before the download started'))
+    }
+    // Why: downloadURL has no cancel handle; after the timeout, keep listening to cancel its late item.
+    let timer = setTimeout(() => {
+      stopWaiting()
+      reject(new Error('The download did not start'))
+      timer = setTimeout(detach, LATE_ITEM_CANCEL_MS)
+    }, WILL_DOWNLOAD_TIMEOUT_MS)
+    function onWillDownload(event: Event, item: DownloadItem, contents: WebContents): void {
       if (contents !== sender || requestedUrl(item) !== url || claimedItems.has(item)) {
         return
       }
+      if (!waiting) {
+        // Same window and URL: a caller still waiting takes it; its own item comes back here.
+        if (waitingCallers.has(key)) {
+          return
+        }
+        claimedItems.add(item)
+        detach()
+        event.preventDefault()
+        return
+      }
       claimedItems.add(item)
-      stop(null)
+      detach()
       // An item that fails before its response starts may never emit done.
       if (item.getState() === 'interrupted') {
         reject(new Error('The download was interrupted'))
@@ -72,14 +134,9 @@ export async function downloadUrlThroughElectron(
       if (name) {
         item.setSaveDialogOptions({ defaultPath: join(app.getPath('downloads'), name) })
       }
-      item.once('done', (_done, state) => {
-        if (state === 'interrupted') {
-          reject(new Error('The download was interrupted'))
-        } else {
-          resolve()
-        }
-      })
+      settleWithItem(item, resolve, reject)
     }
+    countWaiting(key, 1)
     session.on('will-download', onWillDownload)
     sender.once('destroyed', onDestroyed)
     sender.downloadURL(url)

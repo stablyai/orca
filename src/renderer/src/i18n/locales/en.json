@@ -19679,7 +19679,9 @@
           "previous": "Previous image",
           "next": "Next image",
           "download": "Download",
-          "downloadFailed": "Could not download the image"
+          "downloadFailed": "Could not download the image",
+          "openImage": "Open image",
+          "downloadBlocked": "The server does not let this page download the image."
         },
         "MermaidBlock": {
           "dcc132e691": "Diagram error:",

@@ -3,6 +3,7 @@ import type { WebContents } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { LocalFileAccess } from '../../shared/file-access/local-file-access'
 import { MEDIA_PREVIEW_SCHEME } from '../../shared/file-preview/media-preview-scheme'
+import { PREVIEW_RANGE_VERSION_CHANGED_MESSAGE } from '../../shared/file-preview/preview-range-read-limit'
 import { isDocumentPreview, type FilePreview } from '../../shared/file-preview/file-preview-kind'
 import type { RemoteFilePreviewAddress } from '../../shared/file-preview/remote-file-preview-address'
 import { abortWhenRendererGone } from '../ipc/renderer-requests/renderer-lifetime-abort'
@@ -228,7 +229,7 @@ export function remotePreviewReader(
       const renewed = await renewedRemoteTarget(grant, lapsed)
       const renewedSnapshot = await statRemotePreviewFile(renewed, new AbortController().signal)
       if (!sameFileVersion(renewedSnapshot, served.snapshot)) {
-        throw new Error('The file changed on its host while it was being read.')
+        throw new Error(PREVIEW_RANGE_VERSION_CHANGED_MESSAGE)
       }
       remote = renewed
       return call(renewed)

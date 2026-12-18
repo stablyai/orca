@@ -8,6 +8,7 @@ import {
 } from '../../../../../shared/file-preview/preview-range-read-limit'
 import { detectBrowserImageMimeType } from '../../../../../shared/file-content/image-file-signature'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 const EXTENSION_BY_TYPE: Record<string, string> = {
   'image/png': 'png',
@@ -70,7 +71,12 @@ async function readPreviewImageBlob(src: string): Promise<Blob> {
     offset += piece.bytes.byteLength
     if (piece.bytes.byteLength < PREVIEW_RANGE_READ_MAX_BYTES) {
       // The grant's type comes from the file name; the name's extension follows the bytes instead.
-      return new Blob(pieces, { type: sniffedImageType(pieces[0]) })
+      const type = sniffedImageType(pieces[0])
+      if (!type) {
+        // Not an image the browser shows (e.g. a replaced file); the PNG fallback saves what is shown.
+        throw new Error('Unrecognized image bytes')
+      }
+      return new Blob(pieces, { type })
     }
   }
 }
@@ -99,15 +105,30 @@ async function fetchImageBlob(src: string): Promise<Blob | null> {
   return response.blob()
 }
 
-function saveAs(href: string, fileName: string, newTab = false): void {
+function saveAs(href: string, fileName: string): void {
   const link = document.createElement('a')
   link.href = href
   link.download = fileName
-  if (newTab) {
-    link.target = '_blank'
-    link.rel = 'noopener noreferrer'
-  }
   link.click()
+}
+
+function downloadFailedToast(description: string | undefined, openUrl?: string): void {
+  toast.error(
+    translate(
+      'auto.components.editor.PanZoomImageDialog.downloadFailed',
+      'Could not download the image'
+    ),
+    {
+      description,
+      // The toast's button is a fresh user gesture, so the browser lets it open a tab.
+      action: openUrl
+        ? {
+            label: translate('auto.components.editor.PanZoomImageDialog.openImage', 'Open image'),
+            onClick: () => openAppHttpLink(openUrl, { destination: 'system' })
+          }
+        : undefined
+    }
+  )
 }
 
 /** Saves the shown image as a file; the browser (or Electron's save dialog) picks where. */
@@ -129,8 +150,14 @@ export async function downloadImage(
     if (/^https?:/i.test(src)) {
       // The web client's missing desktop methods are callable no-op proxies, so test the host.
       if (isWebClientLocation()) {
-        // A browser can't read a server without CORS headers; it downloads or opens the URL itself.
-        saveAs(src, safeBaseName(title), true)
+        // A browser can't read or download a cross-origin image without CORS; the user opens it to save it.
+        downloadFailedToast(
+          translate(
+            'auto.components.editor.PanZoomImageDialog.downloadBlocked',
+            'The server does not let this page download the image.'
+          ),
+          src
+        )
         return
       }
       if (window.api.shell.downloadUrl) {
@@ -143,12 +170,6 @@ export async function downloadImage(
     const png = await renderImagePngDataUrl(src, size, background ?? null, false)
     saveAs(png, imageDownloadFileName(title, 'image/png'))
   } catch (error) {
-    toast.error(
-      translate(
-        'auto.components.editor.PanZoomImageDialog.downloadFailed',
-        'Could not download the image'
-      ),
-      { description: error instanceof Error ? error.message : undefined }
-    )
+    downloadFailedToast(error instanceof Error ? error.message : undefined)
   }
 }

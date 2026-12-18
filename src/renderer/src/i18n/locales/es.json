@@ -18938,6 +18938,8 @@
           "copyPngFailed": "No se pudo copiar la imagen",
           "download": "Descargar",
           "downloadFailed": "No se pudo descargar la imagen",
+          "openImage": "Abrir imagen",
+          "downloadBlocked": "El servidor no permite que esta página descargue la imagen.",
           "previous": "Imagen anterior",
           "next": "Imagen siguiente"
         },

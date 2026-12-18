@@ -18655,6 +18655,8 @@
           "copyPngFailed": "画像をコピーできませんでした",
           "download": "ダウンロード",
           "downloadFailed": "画像をダウンロードできませんでした",
+          "openImage": "画像を開く",
+          "downloadBlocked": "サーバーがこのページからの画像のダウンロードを許可していません。",
           "previous": "前の画像",
           "next": "次の画像"
         },
