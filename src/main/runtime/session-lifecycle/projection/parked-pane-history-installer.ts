@@ -6,6 +6,7 @@ import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { coldRestorePayloadFromInfo } from '../../../daemon/history/restoration/cold-restore-payload-cache'
 import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
+import { legacyScrollbackIsAltScreenOnly } from '../../../daemon/history/restoration/terminal-history-legacy-scrollback-restore'
 import { isValidTerminalHistorySize } from '../../../daemon/history/restoration/terminal-history-dimensions'
 import {
   newTerminalHistoryMeta,
@@ -111,14 +112,21 @@ function runSerialized(dir: string, run: () => Promise<string | null>): Promise<
   return pending
 }
 
-async function assertRestorablePayload(historyRoot: string, sessionId: string): Promise<void> {
+async function classifyInstalledPayload(
+  historyRoot: string,
+  sessionId: string
+): Promise<'restorable' | 'empty'> {
   const detection = await new HistoryReader(historyRoot).detectColdRestoreState(sessionId)
   if (
-    detection.status !== 'restored' ||
-    !coldRestorePayloadFromInfo(detection.restoreInfo)?.scrollback
+    detection.status === 'restored' &&
+    coldRestorePayloadFromInfo(detection.restoreInfo)?.scrollback
   ) {
-    throw new Error('parked_pane_history_not_restorable')
+    return 'restorable'
   }
+  if (await legacyScrollbackIsAltScreenOnly(historyRoot, sessionId)) {
+    return 'empty'
+  }
+  throw new Error('parked_pane_history_not_restorable')
 }
 
 async function inspectDestination(
@@ -137,8 +145,11 @@ async function inspectDestination(
     if (metaRead.meta.endedAt !== null) {
       throw new Error('parked_pane_history_destination_ended')
     }
-    await assertRestorablePayload(historyRoot, sessionId)
-    return 'already-restorable'
+    if ((await classifyInstalledPayload(historyRoot, sessionId)) === 'restorable') {
+      return 'already-restorable'
+    }
+    await rm(dir, { recursive: true, force: true })
+    return 'absent'
   }
   try {
     const entries = await readdir(dir)
@@ -227,6 +238,13 @@ async function installLeaf(plan: LeafInstallPlan): Promise<string | null> {
     await rm(stageDir, { recursive: true, force: true }).catch(() => {})
     throw err
   }
-  await assertRestorablePayload(historyRoot, sessionId)
-  return sessionId
+  let restorable = false
+  try {
+    restorable = (await classifyInstalledPayload(historyRoot, sessionId)) === 'restorable'
+    return restorable ? sessionId : null
+  } finally {
+    if (!restorable) {
+      await rm(dir, { recursive: true, force: true }).catch(() => {})
+    }
+  }
 }
