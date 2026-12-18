@@ -17,7 +17,6 @@ import {
   type HomebrewDelivery
 } from './agent-cli-homebrew-install'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
-import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-updater-process'
 
 /** Runs `args` on the found CLI, or names a command the user runs themselves; a bare http(s) URL as `command` names a page to open. */
 export type AgentCliUpdatePlan =
@@ -34,8 +33,6 @@ type AgentCliUpdateDefinition = {
   staysOnMajor?: true
   /** Its installer replaces an older product, which a package manager goes on offering. */
   installerReplacesOlder?: true
-  /** Its own updater downloads without printing progress, so going quiet doesn't mean it waits on a prompt. */
-  silentDownload?: true
   latest: (
     installed: string,
     realPath: string,
@@ -134,7 +131,6 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   }),
   codex: viaHomebrew(CODEX_HOMEBREW, {
     parseVersion: parseCodexCliVersion,
-    silentDownload: true,
     // Codex's npm and standalone builds publish from this release.
     latest: () => ({ kind: 'github', repo: 'openai/codex', tagPrefix: 'rust-v' }),
     plan: (installed, realPath) =>
@@ -263,15 +259,17 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
     }
   ),
   // `devin update` needs a terminal: without one it exits 130 before checking.
-  devin: {
-    latest: () => ({ kind: 'acp-registry', id: 'devin' }),
-    plan: () => ({ runnable: false, command: 'devin update' })
-  },
+  devin: viaHomebrew(
+    { casks: ['devin-cli'] },
+    {
+      latest: () => ({ kind: 'acp-registry', id: 'devin' }),
+      plan: () => ({ runnable: false, command: 'devin update' })
+    }
+  ),
   // `codebuddy update` follows how it was installed (npm, Homebrew or its native installer).
   codebuddy: { latest: () => npm('@tencent-ai/codebuddy-code'), plan: selfUpdate('update') },
   // `agy update` installs the build Google's manifest names, as its own background updater does.
   antigravity: {
-    silentDownload: true,
     latest: () => ({ kind: 'agy' }),
     plan: selfUpdate('update')
   },
@@ -294,17 +292,4 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
 
 export function agentCliUpdateDefinition(agent: AgentCliUpdateAgent): AgentCliUpdateDefinition {
   return AGENT_CLI_UPDATE_DEFINITIONS[agent]
-}
-
-export function agentCliUpdaterLimits(
-  agent: AgentCliUpdateAgent,
-  realPath: string
-): { idleStop: boolean; timeoutMs: number } {
-  const { silentDownload } = AGENT_CLI_UPDATE_DEFINITIONS[agent]
-  // npm prints nothing while it downloads, and its install can outlast the idle stop; killing it
-  // mid-install leaves the CLI it replaced without the binary it needs.
-  return {
-    idleStop: !silentDownload && !isNpmInstall(realPath),
-    timeoutMs: silentDownload ? SILENT_DOWNLOAD_UPDATER_MAX_MS : UPDATER_MAX_MS
-  }
 }

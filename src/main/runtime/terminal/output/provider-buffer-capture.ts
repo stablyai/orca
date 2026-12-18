@@ -19,7 +19,8 @@ import {
   terminalReadLimit
 } from './tail/terminal-tail-read'
 import { DEFAULT_TERMINAL_READ_LIMIT } from './tail/terminal-tail-limits'
-import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { projectAnsiSnapshot } from './terminal-snapshot-projection'
 import {
   projectTerminalTailLines,
   projectTerminalVisibleLines
@@ -31,17 +32,9 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
   protected abstract readVisibleTerminalState(
     ptyId: string
   ): Promise<RuntimeVisibleTerminalState | null>
-  protected abstract readRendererVisibleSnapshotLines(
-    ptyId: string
-  ): Promise<RuntimeTerminalProjection>
   protected abstract readWholeScreenModel(
     ptyId: string | null | undefined
   ): RuntimeHeadlessTerminal | null
-  protected abstract parseVisibleSnapshot(snapshot: {
-    data: string
-    cols: number
-    rows: number
-  }): Promise<RuntimeTerminalProjection>
 
   protected async captureProviderTerminalBuffer(
     ptyId: string,
@@ -255,32 +248,37 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
     if (!snapshot) {
       return { lines: [] }
     }
-    if (snapshotOptions.visibleScreenOnly) {
-      const projection = snapshot.visibleProjection ?? (await this.parseVisibleSnapshot(snapshot))
-      // Live bytes ordered after the provider frame make that frame stale.
-      return this.ptyLifecycleGenerationById.get(ptyId) === generation &&
-        this.getPtyOutputSequence(ptyId) <= snapshot.seq
-        ? projection
-        : { lines: [] }
-    }
-    const data = `${snapshot.scrollbackAnsi ?? ''}${snapshot.data}`
-    if (data.length === 0) {
+    const projection = snapshotOptions.visibleScreenOnly
+      ? (snapshot.visibleProjection ?? (await projectAnsiSnapshot(snapshot)))
+      : await projectAnsiSnapshot(snapshot, lineLimit)
+    // Live bytes ordered after the provider frame make that frame stale.
+    return projection &&
+      this.ptyLifecycleGenerationById.get(ptyId) === generation &&
+      this.getPtyOutputSequence(ptyId) <= snapshot.seq
+      ? projection
+      : { lines: [] }
+  }
+
+  protected async readRendererVisibleSnapshotLines(
+    ptyId: string
+  ): Promise<RuntimeTerminalProjection> {
+    const controller = this.ptyController
+    if (!controller?.serializeBuffer) {
       return { lines: [] }
     }
-    const emulator = new HeadlessEmulator({
-      cols: snapshot.cols,
-      rows: snapshot.rows,
-      scrollback: lineLimit
-    })
+    if (controller.hasRendererSerializer && !controller.hasRendererSerializer(ptyId)) {
+      return { lines: [] }
+    }
     try {
-      await emulator.write(data)
-      const projection = projectTerminalTailLines(emulator, lineLimit)
-      return this.ptyLifecycleGenerationById.get(ptyId) === generation &&
-        this.getPtyOutputSequence(ptyId) <= snapshot.seq
-        ? projection
-        : { lines: [] }
-    } finally {
-      emulator.dispose()
+      // Raw tails can be blank while full-screen TUIs paint visible cells; ask renderer for the active screen.
+      const snapshot = await withTimeout(
+        controller.serializeBuffer(ptyId, { scrollbackRows: 0 }),
+        VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS,
+        null
+      )
+      return (snapshot && (await projectAnsiSnapshot(snapshot))) ?? { lines: [] }
+    } catch {
+      return { lines: [] }
     }
   }
 }
