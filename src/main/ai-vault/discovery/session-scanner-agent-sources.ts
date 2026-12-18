@@ -47,7 +47,6 @@ const COPILOT_SESSIONS_DIR = join(
   resolveAbsoluteDirOverride(process.env.COPILOT_HOME, join(homedir(), '.copilot')),
   'session-state'
 )
-const CODEBUDDY_PROJECTS_DIR = join(homedir(), '.codebuddy', 'projects')
 const ROVO_SESSIONS_DIR = join(homedir(), '.rovodev', 'sessions')
 export function piSessionHistorySessionsDir(): string {
   return normalizeAgentSessionsDir(
@@ -108,10 +107,19 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
     directoryPredicate: (name) => name !== SUBAGENT_DIR_NAME
   },
   codebuddy: {
-    rootDirs: (options, wslHomeDirs) => [
-      options.codebuddyProjectsDir ?? CODEBUDDY_PROJECTS_DIR,
-      ...wslHomeDirs.map((homeDir) => join(homeDir, '.codebuddy', 'projects'))
-    ],
+    rootDirs: (options, wslHomeDirs) =>
+      sessionRootDirs(
+        options.codebuddyProjectsDir ??
+          join(
+            resolveAbsoluteDirOverride(
+              process.env.CODEBUDDY_CONFIG_DIR,
+              join(homedir(), '.codebuddy')
+            ),
+            'projects'
+          ),
+        wslHomeDirs,
+        ['.codebuddy', 'projects']
+      ),
     extensions: ['.jsonl'],
     // Nested subagent transcripts are not independent top-level conversations.
     directoryPredicate: (name) => name !== SUBAGENT_DIR_NAME
