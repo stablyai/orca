@@ -115,8 +115,8 @@ export function NativeChatHarnessSwitchedRow({
       <HarnessBadge agent={look.fromAgent} label={fromLabel} />
       <ArrowRight aria-hidden="true" className="size-3 shrink-0 opacity-60" />
       <HarnessBadge agent={look.toAgent} label={toLabel} strong />
-      {thisChatOnly ? <span className="shrink-0">· {thisChatOnly}</span> : null}
-      {viaCli ? <span className="min-w-0 truncate">· {viaCli}</span> : null}
+      {thisChatOnly ? <span className="shrink-0 whitespace-nowrap">· {thisChatOnly}</span> : null}
+      {viaCli ? <span className="shrink-0 whitespace-nowrap">· {viaCli}</span> : null}
       {time ? (
         // Hidden on narrow panes; the tooltip and label still carry it.
         <time
