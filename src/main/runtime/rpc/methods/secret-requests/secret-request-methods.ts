@@ -51,8 +51,7 @@ function registryFor(runtime: RpcContext['runtime']): SecretRequestRegistry {
   registry = new SecretRequestRegistry(
     createSecretRequestDelivery({
       listProjects: () => runtime.listProjects(),
-      updateProject: (projectId, updates) => runtime.updateProject(projectId, updates),
-      botProjectId: (botId) => runtime.bots.list().find((bot) => bot.id === botId)?.projectId
+      updateProject: (projectId, updates) => runtime.updateProject(projectId, updates)
     }),
     {
       matches: async (name, answer) => {
@@ -129,8 +128,7 @@ function targetOf(params: SecretRequestCreateParams, ctx: RpcContext): SecretReq
       `${bot.name} has no project to keep secrets in. Give it one in its settings, or use --scope once.`
     )
   }
-  const { projectId } = projectOf({ projectId: bot.projectId }, ctx)
-  return { scope: 'bot', botId: bot.id, projectId, keptIn: bot.name }
+  return { scope: 'bot', ...projectOf({ projectId: bot.projectId }, ctx) }
 }
 
 function friendly(error: unknown): never {

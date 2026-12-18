@@ -54,17 +54,11 @@ export function SecretRequestCard({
             'secretRequests.card.once',
             'Used for this request only, not kept as a project secret. Orca on this host holds it in memory until it restarts, only to mask it in output.'
           )
-        : card.scope === 'bot'
-          ? t(
-              'secretRequests.card.keptForBot',
-              "Kept sealed on this host as a secret of {{keptIn}}'s project, replacing any {{name}} there. The project's terminals and agents get it; bot turns don't.",
-              { keptIn: card.keptIn ?? '', name: card.name }
-            )
-          : t(
-              'secretRequests.card.keptForProject',
-              "Kept sealed on this host as a secret of {{keptIn}}, replacing any {{name}} there. The project's terminals and agents get it; bot turns don't.",
-              { keptIn: card.keptIn ?? '', name: card.name }
-            )
+        : t(
+            'secretRequests.card.keptForProject',
+            "Kept sealed on this host as a secret of {{keptIn}}, replacing any {{name}} there. The project's terminals and agents get it; bot turns don't.",
+            { keptIn: card.keptIn ?? '', name: card.name }
+          )
 
   return (
     <SecuritySurface>

@@ -15,8 +15,6 @@ export const SECRET_REQUEST_FILE_TTL_MS = 10 * 60_000
 export type SecretRequestKeepers = {
   listProjects: () => Project[]
   updateProject: (projectId: string, updates: ProjectUpdateArgs['updates']) => Project
-  /** Undefined once the bot is gone. Bots get no grant: bot turns receive no project secrets. */
-  botProjectId: (botId: string) => string | undefined
 }
 
 export function secretRequestFolder(): string {
@@ -54,9 +52,6 @@ async function keep(
   const project = keepers.listProjects().find((entry) => entry.id === target.projectId)
   if (!project) {
     throw new Error('Project not found on this host.')
-  }
-  if (target.scope === 'bot' && keepers.botProjectId(target.botId) !== project.id) {
-    throw new Error(`${target.keptIn} is no longer in that project; nothing was saved.`)
   }
   // Sealing first: a host without an encrypted store refuses before the project changes.
   await getHostProjectSecretBindingStore().setBinding(
@@ -122,7 +117,11 @@ export function createSecretRequestDelivery(
       requirePrivateWindowsFile: true
     })
     // Timed from staging: however long keeping takes doesn't extend the file's life.
-    const forget = setTimeout(() => void removeStaged(file), SECRET_REQUEST_FILE_TTL_MS)
+    let removed = false
+    const forget = setTimeout(() => {
+      removed = true
+      void removeStaged(file)
+    }, SECRET_REQUEST_FILE_TTL_MS)
     forget.unref?.()
     try {
       await keep(keepers, target, card.name, value)
@@ -130,6 +129,12 @@ export function createSecretRequestDelivery(
       clearTimeout(forget)
       await removeStaged(file)
       throw error
+    }
+    if (removed) {
+      // Only a kept scope gets here: keeping is what can outlast the file.
+      throw new Error(
+        `The value is sealed on this host as ${card.name}, but its file expired before it was handed over; the project's terminals and agents get it from the vault.`
+      )
     }
     return file
   }

@@ -66,7 +66,7 @@ export const SecretRequestCard = lazyZodSchema(() =>
     name: z.string(),
     why: z.string(),
     scope: z.enum(SECRET_REQUEST_SCOPES),
-    /** Where a kept value is saved: the project's or the bot's name. */
+    /** Where a kept value is saved: the project's name, also for a bot's request. */
     keptIn: z.string().nullable(),
     /** Set on a verify-only request: the answer is compared on the host, never kept. */
     verify: z.object({ triesLeft: z.number().int().nonnegative() }).optional(),

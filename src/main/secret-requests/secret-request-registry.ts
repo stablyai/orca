@@ -11,8 +11,8 @@ import {
 
 /** Where a provided value goes; resolved at request time so a bad scope fails before anyone types. */
 export type SecretRequestTarget =
-  | { scope: 'project'; projectId: string; keptIn: string }
-  | { scope: 'bot'; botId: string; projectId: string; keptIn: string }
+  /** A bot's request names the project it was in when asking, so approval binds to that project. */
+  | { scope: 'project' | 'bot'; projectId: string; keptIn: string }
   | { scope: 'once' }
   /** Compared with the value `orca secret set` sealed on this host; nothing is kept. */
   | { scope: 'verify' }

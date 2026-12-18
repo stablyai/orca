@@ -292,7 +292,7 @@ export const SECRET_HANDLERS: Record<string, CommandHandler> = {
     } catch {
       throw new RuntimeClientError(
         'invalid_argument',
-        "The secret was saved on the Orca host this command reached, which isn't this computer. Run it in a terminal on that host."
+        "Couldn't read the secret's file: it expired after 10 minutes, or the Orca host this command reached isn't this computer. Ask again, from a terminal on the computer that runs Orca."
       )
     }
     await rm(outcome.file, { force: true })

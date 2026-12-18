@@ -2237,7 +2237,6 @@
     "runtimeRpc.startupFailure.unknownCause",
     "secretRequests.card.check",
     "secretRequests.card.decline",
-    "secretRequests.card.keptForBot",
     "secretRequests.card.keptForProject",
     "secretRequests.card.onHost",
     "secretRequests.card.once",
