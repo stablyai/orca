@@ -11,6 +11,9 @@ describe('masking attachment-store paths', () => {
     expect(mask(`Saved /Users/a/.orca/${STORE}/shot.png`)).toBe('Saved [image]')
     expect(mask(`see ~/My Files/${STORE}/a.png`)).toBe('see [image]')
     expect(mask(`(~/.orca/${STORE}/a.png)`)).toBe('[image]')
+    expect(mask(`Check /Users/Al\`ice Smith/.orca/${STORE}/shot.png`)).toBe('Check [image]')
+    expect(mask(`Check /Users/alice/.orca/${STORE}/private\`notes.png`)).toBe('Check [image]')
+    expect(mask(`Check /Users/A \`B\` C/.orca/${STORE}/shot.png`)).toBe('Check [image]')
     expect(
       mask(`see src/x and C:\\Users\\Al B\\AppData\\agent-session-attachments\\${ID}\\a.png done`)
     ).toBe('see src/x and [image] done')
@@ -32,6 +35,12 @@ describe('masking attachment-store paths', () => {
     expect(mask(`${prefix} \`${path}\``)).toBe(`${prefix} \`[image]\``)
   })
 
+  it('preserves the matching run when an inline code path contains a literal backtick', () => {
+    expect(mask(`Check \`\`/Users/Al\`ice Smith/.orca/${STORE}/shot.png\`\`.`)).toBe(
+      'Check ``[image]``.'
+    )
+  })
+
   it('masks each of several paths on one line, and leaves other words alone', () => {
     expect(mask(`two /Users/A B/${STORE}/a.png and /Users/C D/${STORE}/b.png`)).toBe(
       'two [image] and [image]'
@@ -43,7 +52,7 @@ describe('masking attachment-store paths', () => {
     expect(mask(`"/Users/A B" then /tmp/${STORE}/a.png`)).toBe('"/Users/A B" then [image]')
     expect(mask(`/Users/A B\nsee /x/${STORE}/a.png`)).toBe('/Users/A B\nsee [image]')
     expect(mask(`Check "/Users/Alice's Files/.orca/${STORE}/a.png"`)).toBe('Check "[image]"')
-    expect(mask(`\`\`\`text\n/Users/A B/.orca/${STORE}/a.png\n\`\`\``)).toBe(
+    expect(mask(`\`\`\`text\n/Users/A B/.orca/${STORE}/a\`b.png\n\`\`\``)).toBe(
       '```text\n[image]\n```'
     )
   })
