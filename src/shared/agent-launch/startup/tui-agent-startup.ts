@@ -179,7 +179,10 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   if (config.promptInjectionMode === 'flag-prompt-interactive' && !windowsUnsafeInlinePrompt) {
     return {
       agent,
-      launchCommand: `${launchCommand} --prompt-interactive ${quotedPrompt}`,
+      // Why: yargs won't take a dash-leading next token as the flag's value (gemini drops the prompt).
+      launchCommand: trimmedPrompt.startsWith('-')
+        ? `${launchCommand} ${quoteStartupArg(`--prompt-interactive=${trimmedPrompt}`, shell)}`
+        : `${launchCommand} --prompt-interactive ${quotedPrompt}`,
       expectedProcess: config.expectedProcess,
       followupPrompt: null,
       launchConfig,

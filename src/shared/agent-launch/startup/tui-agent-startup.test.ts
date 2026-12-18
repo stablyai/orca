@@ -136,6 +136,24 @@ describe('argv prompt separator (#48072)', () => {
   })
 })
 
+describe('dash-leading --prompt-interactive value', () => {
+  // gemini's yargs `nargs: 1` reads a separate `- [ ] …` token as a flag, not as the value.
+  it.each<[AgentStartupShell, string]>([
+    ['posix', "gemini '--prompt-interactive=- [ ] fix the failing tests'"],
+    ['powershell', "gemini '--prompt-interactive=- [ ] fix the failing tests'"],
+    ['cmd', 'gemini "--prompt-interactive=- [ ] fix the failing tests"']
+  ])('keeps the prompt inside the flag token on %s', (shell, launchCommand) => {
+    const plan = buildAgentStartupPlan({
+      agent: 'gemini',
+      prompt: '- [ ] fix the failing tests',
+      cmdOverrides: {},
+      platform: shell === 'posix' ? 'darwin' : 'win32',
+      shell
+    })
+    expect(plan?.launchCommand).toBe(launchCommand)
+  })
+})
+
 describe('PowerShell typographic single quotes (#57253)', () => {
   it('reads a doubled typographic quote inside a single-quoted literal as one', () => {
     const parsed = tokenizeStartupCommand(
