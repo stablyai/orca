@@ -143,6 +143,9 @@ function mergeSettings(
   return settings
 }
 
+// forceLogin* only restrict which login is accepted, so a same-org account matches them on purpose.
+const COPIED_CREDENTIAL_KEYS = ['apiKeyHelper', 'awsAuthRefresh', 'awsCredentialExport'] as const
+
 // A sign-in value equal to the default home's is a copy from before sign-in keys stopped being
 // shared, and it would answer instead of the account's own login. Values the account set differently stay.
 function withoutCopiedSignIn(
@@ -150,7 +153,7 @@ function withoutCopiedSignIn(
   source: Record<string, unknown>
 ): Record<string, unknown> {
   const kept = { ...settings }
-  for (const key of PRIVATE_SETTINGS_KEYS) {
+  for (const key of COPIED_CREDENTIAL_KEYS) {
     if (
       Object.hasOwn(kept, key) &&
       Object.hasOwn(source, key) &&

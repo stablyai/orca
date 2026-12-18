@@ -137,13 +137,18 @@ it('skips sign-in keys when copying defaults and keeps the account’s own sign-
   })
 })
 
-it('removes sign-in values an older sync copied from the default home', () => {
+it('removes sign-in credentials an older sync copied from the default home, not login policy', () => {
   const source = join(dir, 'default-settings.json')
   const target = join(dir, 'account-settings.json')
   const record = join(dir, 'settings-sync.json')
   const write = (file: string, value: unknown): void => writeFileSync(file, JSON.stringify(value))
+  const loginPolicy = {
+    forceLoginMethod: 'claudeai',
+    forceLoginOrgUUID: '00000000-0000-0000-0000-000000000001'
+  }
   write(source, {
     apiKeyHelper: '/bin/default-key-helper',
+    ...loginPolicy,
     model: 'opus',
     env: {
       CLAUDE_CODE_OAUTH_TOKEN: 'oauth-default-fake',
@@ -155,6 +160,7 @@ it('removes sign-in values an older sync copied from the default home', () => {
   // What a sync before sign-in keys stopped being shared left in the account.
   write(target, {
     apiKeyHelper: '/bin/default-key-helper',
+    ...loginPolicy,
     model: 'opus',
     env: {
       claude_code_oauth_token: 'oauth-default-fake',
@@ -165,6 +171,7 @@ it('removes sign-in values an older sync copied from the default home', () => {
   expect(syncClaudeProfileSettings(source, target, record)).toBe('synced')
 
   expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({
+    ...loginPolicy,
     model: 'opus',
     env: {
       ANTHROPIC_API_KEY: 'sk-ant-account-fake',
