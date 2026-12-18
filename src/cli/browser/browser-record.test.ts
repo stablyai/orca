@@ -39,6 +39,14 @@ describe('buildRecordStartCommand', () => {
     expect(() => buildRecordStartCommand(flags, dir, false)).toThrow('Folder does not exist')
   })
 
+  it('refuses an empty --fps instead of recording at the default', () => {
+    const flags = new Map([
+      ['path', '/srv/run.webm'],
+      ['fps', '']
+    ])
+    expect(() => buildRecordStartCommand(flags, '/caller', true)).toThrow('Missing value for --fps')
+  })
+
   it.each(['/srv/run', '/srv/run.gif'])('refuses the unsupported file %s', (path) => {
     expect(() => remoteArgs(path)).toThrow('--path must end in .webm or .mp4')
   })

@@ -71,6 +71,8 @@ export function buildRecordStartCommand(
   if (!isRemote && !statSync(dirname(path), { throwIfNoEntry: false })?.isDirectory()) {
     throw new RuntimeClientError('invalid_argument', `Folder does not exist: ${dirname(path)}`)
   }
+  // An empty value, like an unset shell variable, must fail rather than record at the default.
+  getPresentStringFlag(flags, 'fps')
   const fps = getOptionalPositiveIntegerFlag(flags, 'fps')
   if (fps !== undefined && fps > MAX_FPS) {
     throw new RuntimeClientError('invalid_argument', `--fps must be between 1 and ${MAX_FPS}`)
