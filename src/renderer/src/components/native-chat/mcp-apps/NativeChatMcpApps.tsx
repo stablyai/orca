@@ -19,7 +19,12 @@ import { observeTranscriptVisibility } from '../media/images/native-chat-image-v
 import { useNativeChatPaneVisible } from '../pane/ownership/native-chat-pane-lifetime'
 import { MCP_APP_RESERVED_HEIGHT, NativeChatMcpAppFrame } from './NativeChatMcpAppFrame'
 import { watchMcpAppPreview } from '../../../../../shared/native-chat/mcp-apps/mcp-app-refresh'
-import { checkMcpAppPreview, readMcpAppDocument, type McpAppRow } from './mcp-app-requests'
+import {
+  checkMcpAppPreview,
+  McpAppHostUpgradeRequired,
+  readMcpAppDocument,
+  type McpAppRow
+} from './mcp-app-requests'
 
 let appVersion: Promise<string> | null = null
 function readAppVersion(): Promise<string> {
@@ -49,7 +54,7 @@ function NativeChatMcpApp({
   const [near, setNear] = useState(false)
   const [read, setRead] = useState<{
     loadedRevision: string | null | undefined
-    failed: boolean
+    failed: boolean | 'upgrade'
     loaded: Loaded
   }>({ loadedRevision: null, failed: false, loaded: null })
   const { loadedRevision, failed, loaded } = read
@@ -113,9 +118,13 @@ function NativeChatMcpApp({
           })
         }
       },
-      () => {
+      (error: unknown) => {
         if (current) {
-          setRead({ loadedRevision: row.revision, failed: true, loaded })
+          setRead({
+            loadedRevision: row.revision,
+            failed: error instanceof McpAppHostUpgradeRequired ? 'upgrade' : true,
+            loaded
+          })
         }
       }
     )
@@ -161,9 +170,14 @@ function NativeChatMcpApp({
       <McpAppContextControl row={row} revision={contextRevision} />
       {failed ? (
         <p className="flex items-center gap-2 text-xs text-chat-foreground-faint">
-          {t('components.native-chat.mcpApp.unavailable', 'The {{server}} app is unavailable', {
-            server: app.server
-          })}
+          {failed === 'upgrade'
+            ? t(
+                'components.native-chat.mcpApp.upgradeHost',
+                'Update the Orca host to open this interactive app. The tool output remains in the chat.'
+              )
+            : t('components.native-chat.mcpApp.unavailable', 'The {{server}} app is unavailable', {
+                server: app.server
+              })}
           <Button
             size="xs"
             variant="ghost"

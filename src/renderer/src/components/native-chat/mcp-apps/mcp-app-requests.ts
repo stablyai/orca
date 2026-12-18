@@ -1,4 +1,6 @@
 import { readMcpAppPages } from '../../../../../shared/native-chat/mcp-apps/mcp-app-document-pages'
+import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { supportsStructuredAgentSessionItemDetail } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import {
   captureRuntimeEnvironmentRequestRevision,
@@ -19,7 +21,7 @@ import type {
   AgentSessionMcpAppRequestResult
 } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
 import {
-  mcpAppUpgradeNotice,
+  mcpAppLegacyRow,
   type McpAppSnapshot,
   type McpAppToolResult
 } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
@@ -101,9 +103,35 @@ async function rowAccess(row: McpAppRow, operation: 'document' | 'app' | 'inspec
     return {
       params: base,
       options,
-      supported: false
+      supported: undefined
     }
   }
+}
+
+export class McpAppHostUpgradeRequired extends Error {}
+
+// Older hosts expose the row generation through item detail, outside the document reply.
+async function verifyLegacyRow(
+  row: McpAppRow,
+  options: Parameters<typeof callStructuredAgentSession>[3]
+) {
+  const { item } = await callStructuredAgentSession<{ item: AgentJournalRenderItem | null }>(
+    row.target,
+    'agentSession.item',
+    { sessionId: row.sessionId, itemId: row.itemId },
+    options
+  )
+  const app = item?.body.kind === 'tool-call' && !item.body.mcpAppView && item.body.mcpApp
+  if (
+    !item ||
+    item.itemId !== row.itemId ||
+    !app ||
+    app.viewId ||
+    mcpAppLegacyRow(item) !== row.legacyRow
+  ) {
+    throw new Error('The app row has changed.')
+  }
+  return JSON.stringify([app.server, app.tool, app.resourceUri, app.documentPath, app.snapshotPath])
 }
 
 // Snapshots run to megabytes; keep the few a reader scrolls back and forth between.
@@ -128,7 +156,7 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
     return Promise.resolve(null)
   }
   if (!row.viewId && !row.legacyRow) {
-    return Promise.resolve(mcpAppUpgradeNotice)
+    return Promise.reject(new McpAppHostUpgradeRequired())
   }
   const key = rowKey(row)
   const kept = keptDocuments.get(key)
@@ -137,8 +165,14 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
     keptDocuments.set(key, kept)
     return kept
   }
-  const read = rowAccess(row, 'document').then(({ params, options }) =>
-    readMcpAppPages(row.revision, async (page) => {
+  const read = rowAccess(row, 'document').then(async ({ params, options, supported }) => {
+    const legacy =
+      row.legacyRow &&
+      supported === false &&
+      (await supportsStructuredAgentSessionItemDetail(row.target))
+        ? await verifyLegacyRow(row, options())
+        : undefined
+    return readMcpAppPages(row.revision, async (page) => {
       const answer = await callStructuredAgentSession<AgentSessionMcpAppDocumentResult>(
         row.target,
         'agentSession.mcpAppDocument',
@@ -149,18 +183,25 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
         return answer
       }
       if (!row.viewId && !answer.legacyRow) {
-        return { ok: true, snapshot: mcpAppUpgradeNotice } as const
+        if (!legacy) {
+          throw new McpAppHostUpgradeRequired()
+        }
+        if (legacy !== (await verifyLegacyRow(row, options())) || pairingChanged(row)) {
+          throw new Error('The app row has changed.')
+        }
+        forget()
+        return answer
       }
       if (answer.legacyRow !== row.legacyRow) {
         return { ok: false, reason: 'not-an-app' } as const
       }
       return answer
     })
-  )
+  })
   keptDocuments.set(key, read)
   const forget = () => keptDocuments.get(key) === read && keptDocuments.delete(key)
   read.then((snapshot) => {
-    if (!snapshot || snapshot === mcpAppUpgradeNotice || snapshot.preview || snapshot.unavailable) {
+    if (!snapshot || snapshot.preview || snapshot.unavailable) {
       forget()
     }
   }, forget)

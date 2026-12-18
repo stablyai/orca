@@ -29,8 +29,7 @@ export function attachMcpAppDocumentLink(
   let handshakeTimer: ReturnType<typeof setTimeout> | undefined
   let nextProbe = 0
   const anchors = new Map<number, AnchorClick>()
-  let synchronousClick: number | undefined
-  let deferredClick: number | undefined
+  let activeClick: number | undefined
   const unconfirmed = new Map<number, { data: unknown; click?: AnchorClick }>()
 
   const dispose = (): void => {
@@ -143,7 +142,6 @@ export function attachMcpAppDocumentLink(
     }
     if (typeof data === 'object' && data) {
       if ('method' in data && data.method === 'ui/open-link') {
-        const activeClick = synchronousClick ?? deferredClick
         probeDocument(data, activeClick === undefined ? undefined : anchors.get(activeClick))
         return
       } else if (
@@ -157,19 +155,15 @@ export function attachMcpAppDocumentLink(
         switch (data.phase) {
           case 'start':
             anchors.set(id, { pending: 0, opened: false })
-            synchronousClick = id
+            activeClick = id
             break
           case 'resume':
-            // A timer cannot run inside a later click's synchronous handlers.
-            synchronousClick = undefined
-            deferredClick = id
+            activeClick = anchors.has(id) ? id : undefined
             break
+          case 'pause':
           case 'end':
-            if (synchronousClick === id) {
-              synchronousClick = undefined
-            }
-            if (deferredClick === id) {
-              deferredClick = undefined
+            if (activeClick === id) {
+              activeClick = undefined
             }
             if (data.phase === 'end') {
               const click = anchors.get(id)
