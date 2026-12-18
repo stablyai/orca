@@ -1,3 +1,60 @@
+diff --git a/lib/module/web/tools/GestureHandlerWebDelegate.js b/lib/module/web/tools/GestureHandlerWebDelegate.js
+index 9614c970a6b51e050e645b03096eacf493250940..91d4a789dcfcd3db7027ecdc450138d6e0eb8cdc 100644
+--- a/lib/module/web/tools/GestureHandlerWebDelegate.js
++++ b/lib/module/web/tools/GestureHandlerWebDelegate.js
+@@ -21,12 +21,14 @@ export class GestureHandlerWebDelegate {
+   };
+   areContextMenuListenersAdded = false;
+   wasContextMenuEnabled = false;
++  isViewDisplayContents = false;
+   init(viewRef, handler) {
+     if (!viewRef) {
+       throw new Error(`Cannot find HTML Element for handler ${handler.handlerTag}`);
+     }
+     this.gestureHandler = handler;
+     this.view = handler.usesNativeOrVirtualDetector() && !isRNSVGElement(viewRef) ? viewRef : findNodeHandle(viewRef);
++    this.isViewDisplayContents = hasDisplayContents(this.view);
+     this.defaultViewStyles = {
+       userSelect: this.view.style.userSelect,
+       touchAction: this.view.style.touchAction
+@@ -54,6 +56,7 @@ export class GestureHandlerWebDelegate {
+     });
+     this.removeContextMenuListeners();
+     this._view = null;
++    this.isViewDisplayContents = false;
+     this.eventManagers = [];
+     this.isInitialized = false;
+   }
+@@ -169,6 +172,11 @@ export class GestureHandlerWebDelegate {
+     this.setViewStyle('WebkitTouchCallout', value);
+   }
+   setContextMenu() {
++    const desired = !this.gestureHandler.enabled ? 'none' : this.shouldDisableContextMenu() ? 'disable' : this.gestureHandler.enableContextMenu ? 'enable' : 'none';
++    const current = !this.areContextMenuListenersAdded ? 'none' : this.wasContextMenuEnabled ? 'enable' : 'disable';
++    if (desired === current) {
++      return;
++    }
+     // Enabling and disabling the context menu use different listeners, so
+     // drop the current one before attaching the right one.
+     this.removeContextMenuListeners();
+@@ -212,14 +220,14 @@ export class GestureHandlerWebDelegate {
+   }
+   setViewStyle(property, value) {
+     this.ensureView(this.view);
+-    if (hasDisplayContents(this.view)) {
++    if (this.view.style.display === 'contents' || this.isViewDisplayContents) {
+       for (const child of Array.from(this.view.children)) {
+-        if (child instanceof HTMLElement) {
++        if (child instanceof HTMLElement && child.style[property] !== value) {
+           // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
+           child.style[property] = value;
+         }
+       }
+-    } else {
++    } else if (this.view.style[property] !== value) {
+       // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
+       this.view.style[property] = value;
+     }
 diff --git a/lib/module/web/tools/PointerEventManager.js b/lib/module/web/tools/PointerEventManager.js
 index 7879b636fba999d9da79c6eb4c028e6898c2d442..71f9f613ab474ad4a91cfa55fdde0dbdd6cb36b2 100644
 --- a/lib/module/web/tools/PointerEventManager.js
@@ -52,6 +109,74 @@ index 7879b636fba999d9da79c6eb4c028e6898c2d442..71f9f613ab474ad4a91cfa55fdde0dbd
    }
    mapEvent(event, eventType) {
      const local = viewportToLocal(this.view, {
+diff --git a/src/web/tools/GestureHandlerWebDelegate.ts b/src/web/tools/GestureHandlerWebDelegate.ts
+index cc58f8b402031fc0abc69b68eec2615003de9797..8e1200cb0b18873fff72d1d0936bf3719f6398ae 100644
+--- a/src/web/tools/GestureHandlerWebDelegate.ts
++++ b/src/web/tools/GestureHandlerWebDelegate.ts
+@@ -43,6 +43,7 @@ export class GestureHandlerWebDelegate
+ 
+   private areContextMenuListenersAdded = false;
+   private wasContextMenuEnabled = false;
++  private isViewDisplayContents = false;
+ 
+   init(viewRef: number, handler: IGestureHandler): void {
+     if (!viewRef) {
+@@ -58,6 +59,7 @@ export class GestureHandlerWebDelegate
+       !isRNSVGElement(viewRef as unknown as SVGRef)
+         ? (viewRef as unknown as HTMLElement)
+         : (findNodeHandle(viewRef) as unknown as HTMLElement);
++    this.isViewDisplayContents = hasDisplayContents(this.view);
+ 
+     this.defaultViewStyles = {
+       userSelect: this.view.style.userSelect,
+@@ -100,6 +102,7 @@ export class GestureHandlerWebDelegate
+ 
+     this.removeContextMenuListeners();
+     this._view = null;
++    this.isViewDisplayContents = false;
+     this.eventManagers = [];
+ 
+     this.isInitialized = false;
+@@ -257,6 +260,21 @@ export class GestureHandlerWebDelegate
+   }
+ 
+   private setContextMenu() {
++    const desired = !this.gestureHandler.enabled
++      ? 'none'
++      : this.shouldDisableContextMenu()
++        ? 'disable'
++        : this.gestureHandler.enableContextMenu
++          ? 'enable'
++          : 'none';
++    const current = !this.areContextMenuListenersAdded
++      ? 'none'
++      : this.wasContextMenuEnabled
++        ? 'enable'
++        : 'disable';
++    if (desired === current) {
++      return;
++    }
+     // Enabling and disabling the context menu use different listeners, so
+     // drop the current one before attaching the right one.
+     this.removeContextMenuListeners();
+@@ -320,14 +338,14 @@ export class GestureHandlerWebDelegate
+   ): void {
+     this.ensureView(this.view);
+ 
+-    if (hasDisplayContents(this.view)) {
++    if (this.view.style.display === 'contents' || this.isViewDisplayContents) {
+       for (const child of Array.from(this.view.children)) {
+-        if (child instanceof HTMLElement) {
++        if (child instanceof HTMLElement && (child.style as any)[property] !== value) {
+           // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
+           (child.style as any)[property] = value;
+         }
+       }
+-    } else {
++    } else if ((this.view.style as any)[property] !== value) {
+       // eslint-disable-next-line @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access
+       (this.view.style as any)[property] = value;
+     }
 diff --git a/src/web/tools/PointerEventManager.ts b/src/web/tools/PointerEventManager.ts
 index 7c928914a9078ef0052966b631331ec870132bb6..2a9d28418896884645d007111127db30e19d8e09 100644
 --- a/src/web/tools/PointerEventManager.ts
