@@ -235,13 +235,15 @@ export function MobileEmulatorSettingsPane({
             ) : null}
           </div>
 
-          {enabled && (
-            <AndroidProjectDeviceSettings
-              settings={settings}
-              devices={devices}
-              updateSettings={updateSettings}
-            />
-          )}
+          {enabled &&
+            (devices.some((device) => device.runtime === 'Android') ||
+              Object.keys(settings.androidProjectDevices ?? {}).length > 0) && (
+              <AndroidProjectDeviceSettings
+                settings={settings}
+                devices={devices}
+                updateSettings={updateSettings}
+              />
+            )}
           <EmulatorOpeningSettings
             settings={settings}
             devices={devices}
