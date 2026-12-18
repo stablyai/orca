@@ -1,33 +1,32 @@
 import { describe, expect, it } from 'vitest'
 import {
   asleepRecipeWorktreeRows,
-  isAsleepRelayHostHealth,
+  isRecipeEnvironmentAsleep,
   markRelayedWorktreesAsleep,
   resolveRelayedWorktreesForPhone
 } from './asleep-recipe-worktree-rows'
 import type { MobileRelayServerWorktreeRow } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 
+const suspended = {
+  runtimeEnvironmentId: 'env-1',
+  workspaceId: 'repo::/wt',
+  workspaceName: 'payments',
+  repoId: 'repo',
+  recipeId: 'linux-box',
+  recipe: { id: 'linux-box', name: 'Linux box', create: 'create.sh' },
+  status: 'suspended' as const
+}
+
 describe('asleepRecipeWorktreeRows', () => {
-  it('builds an inactive phone row from a suspended recipe VM record', () => {
-    const rows = asleepRecipeWorktreeRows('env-1', [
-      {
-        runtimeEnvironmentId: 'env-1',
-        workspaceId: 'repo::/wt',
-        workspaceName: 'payments',
-        repoId: 'repo',
-        repoPath: '/srv/repo',
-        recipeId: 'linux-box',
-        recipe: { id: 'linux-box', name: 'Linux box', create: 'create.sh' },
-        status: 'suspended'
-      }
-    ])
+  it('builds an inactive phone row without the desktop checkout path', () => {
+    const rows = asleepRecipeWorktreeRows('env-1', [suspended])
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({
       hostId: 'runtime:env-1',
       worktreeId: 'repo::/wt',
       repoId: 'repo',
       displayName: 'payments',
-      path: '/srv/repo',
+      path: '',
       status: 'inactive',
       isActive: false,
       unread: false,
@@ -55,12 +54,6 @@ describe('asleepRecipeWorktreeRows', () => {
       {
         runtimeEnvironmentId: 'env-other',
         workspaceId: 'c',
-        recipeId: 'r',
-        status: 'suspended'
-      },
-      {
-        runtimeEnvironmentId: 'env-1',
-        workspaceId: undefined,
         recipeId: 'r',
         status: 'suspended'
       }
@@ -97,31 +90,33 @@ describe('markRelayedWorktreesAsleep', () => {
   })
 })
 
-describe('isAsleepRelayHostHealth', () => {
-  it('recognizes suspended and resume_failed only', () => {
-    expect(isAsleepRelayHostHealth('suspended')).toBe(true)
-    expect(isAsleepRelayHostHealth('resume_failed')).toBe(true)
-    expect(isAsleepRelayHostHealth('available')).toBe(false)
-    expect(isAsleepRelayHostHealth('error')).toBe(false)
+describe('isRecipeEnvironmentAsleep', () => {
+  it('reads suspended and resume_failed from the VM record, not transport health', () => {
+    expect(isRecipeEnvironmentAsleep('env-1', [suspended])).toBe(true)
+    expect(isRecipeEnvironmentAsleep('env-1', [{ ...suspended, status: 'resume_failed' }])).toBe(
+      true
+    )
+    expect(isRecipeEnvironmentAsleep('env-1', [{ ...suspended, status: 'running' }])).toBe(false)
+    expect(isRecipeEnvironmentAsleep('env-1', [])).toBe(false)
   })
 })
 
 describe('resolveRelayedWorktreesForPhone', () => {
-  it('builds from the VM record when suspended and the cache is empty', () => {
-    const rows = resolveRelayedWorktreesForPhone('suspended', null, 'env-1', [
-      {
-        runtimeEnvironmentId: 'env-1',
-        workspaceId: 'wt',
-        workspaceName: 'sleepy',
-        recipeId: 'r',
-        status: 'suspended'
-      }
-    ])
-    expect(rows).toHaveLength(1)
-    expect(rows?.[0]).toMatchObject({ worktreeId: 'wt', status: 'inactive', displayName: 'sleepy' })
+  it('builds from the VM record when suspended and the cache is null or empty', () => {
+    for (const cached of [null, []]) {
+      const resolved = resolveRelayedWorktreesForPhone(cached, 'env-1', [suspended])
+      expect(resolved.asleep).toBe(true)
+      expect(resolved.worktrees).toHaveLength(1)
+      expect(resolved.worktrees?.[0]).toMatchObject({
+        worktreeId: 'repo::/wt',
+        status: 'inactive',
+        displayName: 'payments',
+        path: ''
+      })
+    }
   })
 
-  it('marks a stale live cache inactive while the host is asleep', () => {
+  it('marks a stale live cache inactive while the VM record is asleep', () => {
     const cached = [
       {
         hostId: 'runtime:env-1',
@@ -132,8 +127,11 @@ describe('resolveRelayedWorktreesForPhone', () => {
         agents: [{ paneKey: 'p' }]
       } as unknown as MobileRelayServerWorktreeRow
     ]
-    const rows = resolveRelayedWorktreesForPhone('resume_failed', cached, 'env-1', [])
-    expect(rows?.[0]).toMatchObject({
+    const resolved = resolveRelayedWorktreesForPhone(cached, 'env-1', [
+      { ...suspended, status: 'resume_failed' }
+    ])
+    expect(resolved.asleep).toBe(true)
+    expect(resolved.worktrees?.[0]).toMatchObject({
       worktreeId: 'wt',
       status: 'inactive',
       liveTerminalCount: 0,
@@ -141,7 +139,7 @@ describe('resolveRelayedWorktreesForPhone', () => {
     })
   })
 
-  it('leaves an available host cache unchanged and returns null when nothing to list', () => {
+  it('leaves a live host cache unchanged and does not invent rows without a VM record', () => {
     const cached = [
       {
         hostId: 'runtime:env-1',
@@ -149,9 +147,17 @@ describe('resolveRelayedWorktreesForPhone', () => {
         status: 'working'
       } as MobileRelayServerWorktreeRow
     ]
-    expect(resolveRelayedWorktreesForPhone('available', cached, 'env-1', [])?.[0]).toMatchObject({
-      status: 'working'
+    expect(resolveRelayedWorktreesForPhone(cached, 'env-1', [])).toEqual({
+      worktrees: cached,
+      asleep: false
     })
-    expect(resolveRelayedWorktreesForPhone('suspended', null, 'env-1', [])).toBeNull()
+    expect(resolveRelayedWorktreesForPhone(null, 'env-1', [])).toEqual({
+      worktrees: null,
+      asleep: false
+    })
+    expect(resolveRelayedWorktreesForPhone([], 'env-1', [])).toEqual({
+      worktrees: [],
+      asleep: false
+    })
   })
 })

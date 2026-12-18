@@ -318,23 +318,26 @@ export class MobileRelayHostCatalog {
     const cached = snapshotPoll
       ? newerServerRows(this.options.serverRows, host.environmentId, fence)
       : this.options.serverRows.rows(host.environmentId, fence)
-    const rows = resolveRelayedWorktreesForPhone(
-      host.health,
+    // Asleep comes from the VM record lifecycle, not transport health (never 'suspended' here).
+    const resolved = resolveRelayedWorktreesForPhone(
       cached,
       host.environmentId,
       () => this.options.asleepRuntimesFor?.(host.environmentId) ?? []
     )
-    if (!current || !rows) {
+    if (!current || !resolved.worktrees) {
       return { worktrees: null }
     }
     const desktopDeviceIds = getPairedDeviceIdsByEnvironment([current], statusByEnvironmentId)
-    const sessionActivity = new Set(
-      [
-        ...getWorkspaceSessionTabActivityIds(
-          this.options.getWorkspaceSession(toRuntimeExecutionHostId(host.environmentId))
+    // Skip session stamps while asleep so a kept tab cannot re-mark rebuilt rows active.
+    const sessionActivity = resolved.asleep
+      ? new Set<string>()
+      : new Set(
+          [
+            ...getWorkspaceSessionTabActivityIds(
+              this.options.getWorkspaceSession(toRuntimeExecutionHostId(host.environmentId))
+            )
+          ].map(worktreeIdentityKey)
         )
-      ].map(worktreeIdentityKey)
-    )
     let recipeEnvironments: ReadonlyMap<string, RecipeEnvironmentDescription> | undefined
     try {
       recipeEnvironments = this.options.recipeEnvironmentsFor?.(
@@ -344,7 +347,7 @@ export class MobileRelayHostCatalog {
       // Tag-only; an unreadable VM store must not blank the phone's list.
     }
     const pending = this.options.pendingVmCheckouts?.()
-    const listed = rows.filter(
+    const listed = resolved.worktrees.filter(
       (row) => row.removing !== true && !(pending && isPendingVmCheckout(pending, row))
     )
     return {
