@@ -127,6 +127,7 @@ const FORK_ARGV: Partial<
   claude: ({ id }) => ['claude', '--resume', id, '--fork-session'],
   codex: ({ id }) => ['codex', 'fork', id],
   grok: ({ id }) => ['grok', '--resume', id, '--fork-session'],
+  lumo: ({ id }) => (LUMO_SESSION_ID.test(id) ? ['lumo', '--resume', id, '--fork-session'] : null),
   pi: ({ transcriptPath }) => (transcriptPath ? ['pi', '--fork', transcriptPath] : null)
 }
 

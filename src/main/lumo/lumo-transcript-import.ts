@@ -1,12 +1,14 @@
 import { createReadStream } from 'node:fs'
-import { readdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readdir, realpath } from 'node:fs/promises'
+import { isAbsolute, join } from 'node:path'
 import { LUMO_SESSION_ID } from '../../shared/agent-launch/startup/agent-resume-argv'
+import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import { isMissingTranscriptPathError } from '../ai-vault/discovery/session-path-absence'
 import { parseJsonObject } from '../ai-vault/parsing/session-json-object'
 import { MAX_SESSION_TRANSCRIPT_RECORD_BYTES } from '../ai-vault/transcripts/session-transcript-record-budget'
+import { isDescendantOrEqualAsync } from '../filesystem/local-file-io/filesystem-path-containment'
 import { directoryTranscriptImport } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
-import { admitTranscriptPath } from '../native-chat/transcript-discovery/transcript-path-admission'
+import { needsWslHostResolution } from '../native-chat/transcript-discovery/host-readable-transcript-path'
 import { splitTranscriptStreamLines } from '../native-chat/transcript-streaming/transcript-stream-lines'
 import { lumoSessionHeader } from './lumo-session-transcript'
 
@@ -36,7 +38,12 @@ export const LUMO_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   conversationStore: ({ accountHomePath }) => join(accountHomePath, 'sessions'),
   accountHomeCandidates: ({ selectedAccountHomePath }) => [selectedAccountHomePath],
   findTranscript: async ({ providerSessionId, store, workspaceCwd }) => {
-    if (!LUMO_SESSION_ID.test(providerSessionId)) {
+    if (
+      !LUMO_SESSION_ID.test(providerSessionId) ||
+      !isAbsolute(store) ||
+      isWslUncPath(store) ||
+      needsWslHostResolution(store)
+    ) {
       return null
     }
     const suffix = `_${providerSessionId.slice(0, 8)}.jsonl`
@@ -49,9 +56,15 @@ export const LUMO_TRANSCRIPT_IMPORT = directoryTranscriptImport({
       const directory = join(store, folder.name)
       for (const entry of await sessionEntries(directory)) {
         if (entry.isFile() && entry.name.endsWith(suffix)) {
-          const admitted = await admitTranscriptPath(store, join(directory, entry.name))
-          if (admitted && (await matchesSession(admitted.path, providerSessionId))) {
-            return admitted.path
+          const [root, file] = await Promise.all([
+            realpath(store),
+            realpath(join(directory, entry.name))
+          ])
+          if (
+            (await isDescendantOrEqualAsync(file, root)) &&
+            (await matchesSession(file, providerSessionId))
+          ) {
+            return file
           }
         }
       }
