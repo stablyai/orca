@@ -1,6 +1,6 @@
 import type React from 'react'
-import { AlertTriangle, Loader2 } from 'lucide-react'
-import { useEffect } from 'react'
+import { Loader2 } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -10,142 +10,159 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { Progress } from '@/components/ui/progress'
-import { useAppStore } from '@/store/index'
-import type { RemoteServerUpdateEntry } from '@/runtime/hosts/updates/remote-server-update-coordinator'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
-  getRemoteServerManualUpdateHelp,
-  RemoteServerUpdateStatus
-} from './RemoteServerUpdateStatus'
+  getRemoteServerBatchState,
+  RemoteServerRestartWarning,
+  ServerUpdateRow
+} from './remote-server-update-rows'
+import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
+import { isRemoteServerCurrentButOlderThanClient } from '../../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
+import type { RemoteServerUpdateCheck } from '@/store/slices/runtime-host-updates/remote-server-updates'
+import type { UpdateCheckOptions } from '../../../../../../shared/updater/update-status-types'
+import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
-function versionDescription(entry: RemoteServerUpdateEntry, t: Translate = translate): string {
-  if (entry.currentVersion && entry.targetVersion && entry.currentVersion !== entry.targetVersion) {
-    return `${entry.currentVersion} → ${entry.targetVersion}`
+let getUpdateDialogTrigger: (() => HTMLElement | null) | undefined
+// A modifier-click's release track, for the checks of the opening it started.
+let openingCheckOptions: { openingId: number; options: UpdateCheckOptions } | undefined
+
+export function openRemoteServerUpdateDialog(
+  getTrigger: () => HTMLElement | null,
+  checkOptions?: UpdateCheckOptions
+): void {
+  const state = useAppStore.getState()
+  if (!state.remoteServerUpdateDialogOpen) {
+    getUpdateDialogTrigger = getTrigger
+    state.setRemoteServerUpdateDialogOpen(true)
+    const { remoteServerUpdateDialogOpeningId } = useAppStore.getState()
+    openingCheckOptions = checkOptions
+      ? { openingId: remoteServerUpdateDialogOpeningId, options: checkOptions }
+      : undefined
   }
-  if (entry.currentVersion) {
-    return `v${entry.currentVersion}`
-  }
-  return t(
-    'auto.components.settings.RemoteServerUpdateDialog.versionUnavailable',
-    'Version unavailable'
-  )
 }
 
-function entryHelp(entry: RemoteServerUpdateEntry, t: Translate = translate): string | null {
-  if (entry.error) {
-    return entry.error
+function restoreUpdateDialogFocus(event: Event): void {
+  const trigger = getUpdateDialogTrigger?.()
+  getUpdateDialogTrigger = undefined
+  if (!event.defaultPrevented && trigger?.isConnected) {
+    event.preventDefault()
+    trigger.focus()
   }
-  if (entry.phase === 'manual') {
-    return getRemoteServerManualUpdateHelp(entry, t)
-  }
-  if (entry.phase === 'restarting') {
-    return t(
-      'auto.components.settings.RemoteServerUpdateDialog.restartingHelp',
-      'Waiting for the replacement server to reconnect on the new version.'
-    )
-  }
-  return null
 }
 
-function ServerUpdateRow({
-  entry,
-  disabled,
-  onUpdate
-}: {
-  entry: RemoteServerUpdateEntry
-  disabled: boolean
-  onUpdate: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  const canUpdate = entry.phase === 'available' || entry.phase === 'failed'
-  const help = entryHelp(entry, t)
-  return (
-    <div className="space-y-2 px-3 py-3">
-      <div className="flex items-start gap-3">
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm font-medium">{entry.name}</span>
-            <RemoteServerUpdateStatus entry={entry} compact />
-          </div>
-          <p className="text-xs text-muted-foreground">{versionDescription(entry, t)}</p>
-        </div>
-        {canUpdate ? (
-          <Button type="button" variant="outline" size="xs" onClick={onUpdate} disabled={disabled}>
-            {entry.phase === 'failed'
-              ? t('auto.components.settings.RemoteServerUpdateDialog.retry', 'Retry')
-              : t('auto.components.settings.RemoteServerUpdateDialog.update', 'Update server')}
-          </Button>
-        ) : null}
-      </div>
-      {entry.phase === 'downloading' && entry.progress !== null ? (
-        <Progress
-          value={entry.progress}
-          aria-label={t(
-            'auto.components.settings.RemoteServerUpdateDialog.downloadProgress',
-            '{{value0}} download progress',
-            { value0: entry.name }
-          )}
-        />
-      ) : null}
-      {help ? (
-        <p
-          className={
-            entry.phase === 'failed'
-              ? 'text-xs break-words text-destructive'
-              : 'text-xs break-words text-muted-foreground'
-          }
-        >
-          {help}
-        </p>
-      ) : null}
-    </div>
-  )
+function lockHeightToContent(content: HTMLElement): void {
+  content.style.height = ''
+  content.style.height = `${content.offsetHeight}px`
 }
 
 export function RemoteServerUpdateDialog(): React.JSX.Element {
   const t = useTranslate()
-  const open = useAppStore((state) => state.remoteServerUpdateDialogOpen)
-  const setOpen = useAppStore((state) => state.setRemoteServerUpdateDialogOpen)
-  const entryMap = useAppStore((state) => state.remoteServerUpdates)
+  const open = useAppStoreKey('remoteServerUpdateDialogOpen')
+  const setOpen = appStoreActions.setRemoteServerUpdateDialogOpen
+  const entryMap = useRemoteServerUpdates()
   const entries = [...entryMap.values()]
-  const checking = useAppStore((state) => state.remoteServerUpdatesChecking)
-  const running = useAppStore((state) => state.remoteServerUpdatesRunning)
-  const refresh = useAppStore((state) => state.refreshRemoteServerUpdates)
-  const start = useAppStore((state) => state.startRemoteServerUpdates)
-  const eligible = entries.filter(
-    (entry) => entry.phase === 'available' || entry.phase === 'failed'
-  )
+  const checking = useAppStoreKey('remoteServerUpdatesChecking')
+  const running = useAppStoreKey('remoteServerUpdatesRunning')
+  const refresh = appStoreActions.refreshRemoteServerUpdates
+  const start = appStoreActions.startRemoteServerUpdates
+  const { eligible, liveTabCount, liveLeafCount, showUpdateAll, showRestartWarning } =
+    getRemoteServerBatchState(entries)
   const allCurrent =
     entries.length > 0 &&
     !checking &&
     !running &&
-    entries.every((entry) => entry.phase === 'current' || entry.phase === 'updated')
-  const liveTabCount = eligible.reduce((total, entry) => total + entry.liveTabCount, 0)
-  const liveLeafCount = eligible.reduce((total, entry) => total + entry.liveLeafCount, 0)
-  const liveTabLabel =
-    liveTabCount === 1
-      ? t('auto.components.settings.RemoteServerUpdateDialog.liveTabOne', '1 live tab')
-      : t('auto.components.settings.RemoteServerUpdateDialog.liveTabs', '{{value0}} live tabs', {
-          value0: liveTabCount
-        })
-  const liveLeafLabel =
-    liveLeafCount === 1
-      ? t('auto.components.settings.RemoteServerUpdateDialog.livePaneOne', '1 live pane')
-      : t('auto.components.settings.RemoteServerUpdateDialog.livePanes', '{{value0}} live panes', {
-          value0: liveLeafCount
-        })
-
-  useEffect(() => {
-    if (open) {
-      void refresh()
+    entries.every((entry) => entry.phase === 'current' || entry.phase === 'updated') &&
+    !entries.some(isRemoteServerCurrentButOlderThanClient)
+  // Updates act only on targets and live-session counts this dialog checked itself: it owns the
+  // check its own refresh returned, for the current revision. A refresh skipped because another
+  // check or update was running is retried once that work ends; a failed one waits for Retry.
+  // The opening id is bumped synchronously by the store on every open and close, so a check or
+  // failure from an earlier opening never counts for this one, even across a batched reopen.
+  const revision = useAppStoreKey('remoteServerUpdatesCheckRevision')
+  const openingId = useAppStoreKey('remoteServerUpdateDialogOpeningId')
+  const [owned, setOwned] = useState<{ check: RemoteServerUpdateCheck; openingId: number } | null>(
+    null
+  )
+  const [failedIn, setFailedIn] = useState<number | null>(null)
+  // The store clears `checking` before this dialog receives the check its refresh returned, so the
+  // dialog tracks its own refresh until it settles; otherwise that gap starts another check.
+  const [refreshingIn, setRefreshingIn] = useState<number | null>(null)
+  const refreshFailed = failedIn === openingId
+  const currentCheck =
+    owned?.openingId === openingId && owned.check.revision === revision ? owned.check : null
+  const runRefresh = useCallback((): void => {
+    const store = useAppStore.getState()
+    // Skip when the store would skip: a refresh that returns no check keeps the marker set, so
+    // this opening would not re-check once the running check or update ends.
+    if (store.remoteServerUpdatesChecking || store.remoteServerUpdatesRunning) {
+      return
     }
-  }, [open, refresh])
+    const startedIn = store.remoteServerUpdateDialogOpeningId
+    setFailedIn(null)
+    setRefreshingIn(startedIn)
+    // A check that settles after a close or reopen belongs to an earlier opening and must not
+    // replace or fail the current one's.
+    const stillCurrent = (): boolean =>
+      useAppStore.getState().remoteServerUpdateDialogOpeningId === startedIn
+    const options =
+      openingCheckOptions?.openingId === startedIn ? openingCheckOptions.options : undefined
+    void refresh(options).then(
+      (check) => {
+        // Clearing the marker without a check would re-arm the effect and refresh in a loop.
+        if (check && stillCurrent()) {
+          setRefreshingIn(null)
+          setOwned({ check, openingId: startedIn })
+        }
+      },
+      () => {
+        if (stillCurrent()) {
+          setRefreshingIn(null)
+          setFailedIn(startedIn)
+        }
+      }
+    )
+  }, [refresh])
+  // Each opening gets its own check, so the opening id is a dependency too.
+  const needsCheck =
+    open &&
+    currentCheck === null &&
+    !refreshFailed &&
+    refreshingIn !== openingId &&
+    !checking &&
+    !running
+  useEffect(() => {
+    if (needsCheck) {
+      runRefresh()
+    }
+  }, [needsCheck, openingId, runRefresh])
+  const updatesBlocked = currentCheck === null || checking || running
+
+  // Sized to its rows when it mounts (each opening), then held there so a row that grows scrolls
+  // in the list and the footer stays put. Re-measured once when this opening's check settles,
+  // since its results bring the restart warning and the Update all footer.
+  const contentRef = useRef<HTMLDivElement | null>(null)
+  const lockContentHeight = useCallback((content: HTMLDivElement | null): void => {
+    contentRef.current = content
+    if (content) {
+      lockHeightToContent(content)
+    }
+  }, [])
+  const checkSettled = currentCheck !== null || refreshFailed
+  useLayoutEffect(() => {
+    if (checkSettled && contentRef.current) {
+      lockHeightToContent(contentRef.current)
+    }
+  }, [checkSettled])
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-h-[min(720px,calc(100vh-2rem))] gap-4 sm:max-w-2xl">
+      <DialogContent
+        ref={lockContentHeight}
+        className="flex max-h-[min(36rem,calc(100dvh-2rem))] flex-col sm:max-w-2xl"
+        onCloseAutoFocus={restoreUpdateDialogFocus}
+      >
         <DialogHeader>
           <DialogTitle>
             {t(
@@ -161,20 +178,11 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
           </DialogDescription>
         </DialogHeader>
 
-        {eligible.length > 0 && (liveTabCount > 0 || liveLeafCount > 0) ? (
-          <div className="flex gap-2 rounded-lg border border-border bg-muted/40 p-3 text-xs">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-            <p>
-              {t(
-                'auto.components.settings.RemoteServerUpdateDialog.restartWarning',
-                'Updating restarts these servers. {{value0}} and {{value1}} may briefly disconnect.',
-                { value0: liveTabLabel, value1: liveLeafLabel }
-              )}
-            </p>
-          </div>
+        {showRestartWarning ? (
+          <RemoteServerRestartWarning liveTabCount={liveTabCount} liveLeafCount={liveLeafCount} />
         ) : null}
 
-        <div className="scrollbar-sleek min-h-0 overflow-y-auto rounded-lg border border-border/50 bg-card/30">
+        <div className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto rounded-lg border border-border/50 bg-card/30">
           {entries.length === 0 ? (
             <div className="px-4 py-8 text-center text-sm text-muted-foreground">
               {checking ? (
@@ -185,7 +193,8 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
                     'Checking paired servers…'
                   )}
                 </span>
-              ) : (
+              ) : refreshFailed ? null : (
+                // A failed check says nothing about pairing; its error line below says what happened.
                 t(
                   'auto.components.settings.RemoteServerUpdateDialog.empty',
                   'No paired Remote Orca Servers.'
@@ -198,8 +207,16 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
                 <ServerUpdateRow
                   key={entry.environmentId}
                   entry={entry}
-                  disabled={running || checking}
-                  onUpdate={() => void start([entry.environmentId])}
+                  disabled={updatesBlocked}
+                  onUpdate={() => {
+                    if (currentCheck) {
+                      void start(
+                        [entry.environmentId],
+                        currentCheck,
+                        entry.updateAnyway ? { updateAnyway: true } : undefined
+                      )
+                    }
+                  }}
                 />
               ))}
             </div>
@@ -214,6 +231,22 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
               'Checking paired servers…'
             )}
           </div>
+        ) : refreshFailed ? (
+          <p className="text-xs text-destructive">
+            {t(
+              'auto.components.settings.RemoteServerUpdateDialog.refreshFailed',
+              'Could not check paired servers.'
+            )}{' '}
+            <Button
+              type="button"
+              variant="link"
+              size="inlineInherit"
+              disabled={running}
+              onClick={runRefresh}
+            >
+              {t('auto.components.settings.RemoteServerUpdateDialog.retry', 'Retry')}
+            </Button>
+          </p>
         ) : allCurrent ? (
           <p className="text-xs text-muted-foreground">
             {t(
@@ -223,14 +256,18 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
           </p>
         ) : null}
 
-        {eligible.length > 1 ? (
+        {showUpdateAll ? (
           <DialogFooter>
             <Button
               type="button"
               size="sm"
               autoFocus={eligible.length > 0}
-              onClick={() => void start()}
-              disabled={checking || running}
+              onClick={() => {
+                if (currentCheck) {
+                  void start(undefined, currentCheck)
+                }
+              }}
+              disabled={updatesBlocked}
             >
               {t(
                 'auto.components.settings.RemoteServerUpdateDialog.updateAll',
@@ -245,4 +282,5 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
   )
 }
 
+export { getRemoteServerBatchState }
 export default RemoteServerUpdateDialog

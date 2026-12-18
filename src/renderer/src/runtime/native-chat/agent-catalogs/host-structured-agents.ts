@@ -10,6 +10,7 @@ import {
   type RuntimeEnvironmentStatus
 } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { ensureLocalRuntimeCapabilities } from '../../hosts/capabilities/local-runtime-capabilities'
+import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 
 /** One registered-agent cache per execution host/runtime. Query only capable hosts; unknown/unsupported hosts offer built-ins. Runtime changes invalidate learned lists until that instance answers. */
@@ -52,7 +53,7 @@ function currentRuntimeId(
   if (host?.kind !== 'runtime') {
     return undefined
   }
-  return lastVerifiedRuntimeStatus(statuses?.get(host.environmentId))?.runtimeId
+  return lastVerifiedRuntimeStatus(runtimeHostStatusEntry(statuses, host.environmentId))?.runtimeId
 }
 
 /** The agents a host's given runtime listed; undefined when that runtime has not answered. */

@@ -16,7 +16,7 @@ type DropdownInput = Parameters<typeof resolveDropdownItems>[0]
 
 export function useSourceControlActionModel({
   grouped,
-  commitMessage,
+  hasCommitMessage,
   unresolvedConflictCount,
   isCommitting,
   isRemoteOperationActive,
@@ -42,10 +42,11 @@ export function useSourceControlActionModel({
   conflictOperation,
   effectiveBaseRef,
   rebaseMenu,
-  suppressPullAfterRebase
+  suppressPullAfterRebase,
+  divergedTwinsNextStep
 }: {
   grouped: SourceControlEntryGroups
-  commitMessage: string
+  hasCommitMessage: boolean
   unresolvedConflictCount: number
   isCommitting: boolean
   isRemoteOperationActive: boolean
@@ -75,6 +76,7 @@ export function useSourceControlActionModel({
     'rebaseBehindCount' | 'rebaseBlockedByDirtyTree' | 'rebaseContinueState'
   >
   suppressPullAfterRebase: boolean
+  divergedTwinsNextStep: PrimaryInput['divergedTwinsNextStep']
 }) {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
@@ -104,7 +106,7 @@ export function useSourceControlActionModel({
         hasUnstagedChanges,
         hasStageableChanges,
         hasPartiallyStagedChanges,
-        hasMessage: commitMessage.trim().length > 0,
+        hasMessage: hasCommitMessage,
         hasUnresolvedConflicts: unresolvedConflictCount > 0,
         isCommitting,
         isRemoteOperationActive: isRemoteOperationActive || isAbortingOperation,
@@ -119,11 +121,13 @@ export function useSourceControlActionModel({
         hasCurrentBranch: Boolean(branchName),
         canPushLinkedReviewWithoutUpstream: canUseHostedReviewPushTarget,
         isPrIntentInFlight: isCreatePrIntentInFlight,
-        suppressPullAfterRebase
+        suppressPullAfterRebase,
+        divergedTwinsNextStep
       }),
     [
       suppressPullAfterRebase,
-      commitMessage,
+      divergedTwinsNextStep,
+      hasCommitMessage,
       grouped.staged.length,
       hasStageableChanges,
       hasUnstagedChanges,
@@ -156,7 +160,7 @@ export function useSourceControlActionModel({
         hasUnstagedChanges,
         hasStageableChanges,
         hasPartiallyStagedChanges,
-        hasMessage: commitMessage.trim().length > 0,
+        hasMessage: hasCommitMessage,
         hasUnresolvedConflicts: unresolvedConflictCount > 0,
         isCommitting,
         isRemoteOperationActive: isRemoteOperationActive || isAbortingOperation,
@@ -194,7 +198,7 @@ export function useSourceControlActionModel({
     branchName,
     branchSummary?.commitsAhead,
     branchSummary?.status,
-    commitMessage,
+    hasCommitMessage,
     grouped.staged.length,
     hasPartiallyStagedChanges,
     hasStageableChanges,
@@ -232,7 +236,7 @@ export function useSourceControlActionModel({
         hasUnstagedChanges,
         hasStageableChanges,
         hasPartiallyStagedChanges,
-        hasMessage: commitMessage.trim().length > 0,
+        hasMessage: hasCommitMessage,
         hasUnresolvedConflicts: unresolvedConflictCount > 0,
         isCommitting,
         isRemoteOperationActive: isRemoteOperationActive || isAbortingOperation,
@@ -252,16 +256,18 @@ export function useSourceControlActionModel({
         rebaseBlockedByDirtyTree,
         rebaseContinueReady: rebaseContinueState === 'ready',
         suppressPullAfterRebase,
-        primaryActionKind: primaryAction.disabled ? undefined : primaryAction.kind
+        divergedTwinsNextStep,
+        primaryActionKind: primaryAction.disabled ? undefined : primaryAction.kind,
+        primaryRequiresForceWithLease: primaryAction.requiresForceWithLease === true
       }),
     [
+      divergedTwinsNextStep,
+      primaryAction,
       rebaseBehindCount,
       rebaseContinueState,
       rebaseBlockedByDirtyTree,
       suppressPullAfterRebase,
-      primaryAction.disabled,
-      primaryAction.kind,
-      commitMessage,
+      hasCommitMessage,
       grouped.staged.length,
       hasStageableChanges,
       hasUnstagedChanges,
@@ -287,6 +293,8 @@ export function useSourceControlActionModel({
     ]
   )
   return {
+    // The eligibility the dropdown's Create item reflects, so its click follows the same blocker.
+    createReviewEligibility,
     hasPartiallyStagedChanges,
     primaryAction,
     createPrHeaderAction,

@@ -1,43 +1,46 @@
-import { getAutoRenameBranchSearchEntries } from './auto-rename-branch-search'
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import type { SettingsSearchEntry } from '../search/settings-search'
+import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { getAutoRenameBranchSearchEntries } from './auto-rename-branch-search'
 
-export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
-  {
-    title: translate('auto.components.settings.git.search.25eac7e904', 'Branch prefix'),
-    description: translate(
-      'auto.components.settings.git.search.5ecd91c5ef',
-      'Prefix added to branch names when creating worktrees.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.git.search.f83c8937c4', 'branch naming'),
-      ...translateSearchKeyword('auto.components.settings.git.search.1d2fae1fa2', 'git username'),
-      ...translateSearchKeyword('auto.components.settings.git.search.769ddd7f81', 'custom')
-    ]
-  },
-  {
-    title: translate('auto.components.settings.git.search.f760fc929e', 'Jira key casing'),
-    description: translate(
-      'auto.components.settings.git.search.jiraIssueKeyCasingDescription',
-      'Casing of the Jira issue key in the workspace and branch names Orca suggests for new Jira-linked workspaces, such as PROJ-123-fix-login instead of proj-123-fix-login. Existing workspaces and names you type are never changed.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.git.search.jira', 'jira'),
-      ...translateSearchKeyword('auto.components.settings.git.search.issueKey', 'issue key'),
-      ...translateSearchKeyword('auto.components.settings.git.search.f83c8937c4', 'branch naming'),
-      ...translateSearchKeyword('auto.components.settings.git.search.uppercase', 'uppercase'),
-      ...translateSearchKeyword('auto.components.settings.git.search.lowercase', 'lowercase')
-    ]
-  },
-  {
+export const getBranchPrefixSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('auto.components.settings.git.search.25eac7e904', 'Branch prefix'),
+  description: translate(
+    'auto.components.settings.git.search.5ecd91c5ef',
+    'Prefix added to branch names when creating worktrees.'
+  ),
+  keywords: [
+    ...translateSearchKeyword('auto.components.settings.git.search.f83c8937c4', 'branch naming'),
+    ...translateSearchKeyword('auto.components.settings.git.search.1d2fae1fa2', 'git username'),
+    ...translateSearchKeyword('auto.components.settings.git.search.769ddd7f81', 'custom')
+  ]
+}))
+
+export const getJiraIssueKeyCasingSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('auto.components.settings.git.search.f760fc929e', 'Jira issue key case'),
+  description: translate(
+    'auto.components.settings.git.search.jiraIssueKeyCasingDescription',
+    'Choose PROJ-123 or proj-123 in suggested workspace and branch names. Existing and manually entered names stay unchanged.'
+  ),
+  keywords: [
+    ...translateSearchKeyword('auto.components.settings.git.search.jira', 'jira'),
+    ...translateSearchKeyword('auto.components.settings.git.search.issueKey', 'issue key'),
+    ...translateSearchKeyword('auto.components.settings.git.search.f83c8937c4', 'branch naming'),
+    ...translateSearchKeyword('auto.components.settings.git.search.uppercase', 'uppercase'),
+    ...translateSearchKeyword('auto.components.settings.git.search.lowercase', 'lowercase')
+  ]
+}))
+
+export const getKeepLocalMainUpToDateSearchEntry = createLocalizedCatalog(
+  (): SettingsSearchEntry => ({
     title: translate(
       'auto.components.settings.git.search.410e821889',
-      'Keep local main up to date'
+      'Update the local base branch'
     ),
     description: translate(
       'auto.components.settings.git.search.0e993bf00f',
-      'When you create a workspace, Orca refreshes the remote base and safely fast-forwards your matching local branch, such as main or master. This keeps commands like git diff main...HEAD from comparing against stale history. Orca skips the update if that branch has uncommitted changes or local-only commits.'
+      'Refresh the remote base and fast-forward the matching local branch when creating a workspace. Skip branches with uncommitted changes or local-only commits.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.git.search.e3e9adde59', 'main'),
@@ -56,8 +59,11 @@ export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.git.search.0c75583ca9', 'safely'),
       ...translateSearchKeyword('auto.components.settings.git.search.035134fcd9', 'worktree')
     ]
-  },
-  {
+  })
+)
+
+export const getSourceControlGroupOrderSearchEntry = createLocalizedCatalog(
+  (): SettingsSearchEntry => ({
     title: translate(
       'auto.components.settings.git.search.85983bb4f9',
       'Source control group order'
@@ -83,54 +89,54 @@ export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
       ),
       ...translateSearchKeyword('auto.components.settings.git.search.gitChanges', 'git changes')
     ]
-  },
-  {
-    title: translate('auto.components.settings.git.search.1ad8060ddc', 'Default compare base'),
-    description: translate(
-      'auto.components.settings.git.search.compareAgainstUpstreamDescription',
-      "Choose which base Source Control uses by default for committed-change comparisons. Branch upstream follows the current branch automatically and falls back to the repository default branch when no upstream exists. You can still change the compare base per worktree from that worktree's Git panel. Pull Request and rebase targets don't change."
+  })
+)
+
+export const getDefaultCompareBaseSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('auto.components.settings.git.search.1ad8060ddc', 'Default comparison base'),
+  description: translate(
+    'auto.components.settings.git.search.compareAgainstUpstreamDescription',
+    'Compare commits against the repository default or the branch’s upstream. If there’s no upstream, use the repository default. Override per worktree in Git. PR and rebase targets stay unchanged.'
+  ),
+  keywords: [
+    ...translateSearchKeyword('auto.components.settings.git.search.compareBase', 'compare base'),
+    ...translateSearchKeyword(
+      'auto.components.settings.git.search.defaultCompareBase',
+      'default compare base'
     ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.git.search.compareBase', 'compare base'),
-      ...translateSearchKeyword(
-        'auto.components.settings.git.search.defaultCompareBase',
-        'default compare base'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.git.search.defaultBranch',
-        'default branch'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.git.search.repositoryDefault',
-        'repository default'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.git.search.branchUpstream',
-        'branch upstream'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.git.search.currentBranch',
-        'current branch'
-      ),
-      ...translateSearchKeyword('auto.components.settings.git.search.upstream', 'upstream'),
-      ...translateSearchKeyword(
-        'auto.components.settings.git.search.localChanges',
-        'local changes'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.git.search.originMaster',
-        'origin/master'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.git.search.committedChanges',
-        'committed changes'
-      ),
-      ...translateSearchKeyword('auto.components.settings.git.search.diffBase', 'diff base'),
-      ...translateSearchKeyword(
-        'auto.components.settings.git.search.sourceControl',
-        'source control'
-      )
-    ]
-  },
+    ...translateSearchKeyword(
+      'auto.components.settings.git.search.defaultBranch',
+      'default branch'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.git.search.repositoryDefault',
+      'repository default'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.git.search.branchUpstream',
+      'branch upstream'
+    ),
+    ...translateSearchKeyword(
+      'auto.components.settings.git.search.currentBranch',
+      'current branch'
+    ),
+    ...translateSearchKeyword('auto.components.settings.git.search.upstream', 'upstream'),
+    ...translateSearchKeyword('auto.components.settings.git.search.localChanges', 'local changes'),
+    ...translateSearchKeyword('auto.components.settings.git.search.originMaster', 'origin/master'),
+    ...translateSearchKeyword(
+      'auto.components.settings.git.search.committedChanges',
+      'committed changes'
+    ),
+    ...translateSearchKeyword('auto.components.settings.git.search.diffBase', 'diff base'),
+    ...translateSearchKeyword('auto.components.settings.git.search.sourceControl', 'source control')
+  ]
+}))
+
+export const getGitPaneSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
+  getBranchPrefixSearchEntry(),
+  getJiraIssueKeyCasingSearchEntry(),
+  getKeepLocalMainUpToDateSearchEntry(),
+  getSourceControlGroupOrderSearchEntry(),
+  getDefaultCompareBaseSearchEntry(),
   ...getAutoRenameBranchSearchEntries()
 ])

@@ -1,15 +1,16 @@
 // An item's links as one or two lines of chips under its frozen title, so they stay in view while the
 // owner reads and answers lower down. Each chip opens its link as its row in the full list would; the
 // chips with no room go behind "+N", whose popover lists every link as full rows.
-import { FileText, GitPullRequest, Hourglass, Link2, Square } from 'lucide-react'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { FileText, GitPullRequest, Link2, Square } from 'lucide-react'
+import { useMemo, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { botTarget } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItemLinkView, BotItemWorkerState } from '../../../../../shared/bots/bot-items'
+import type { BotItemLinkView } from '../../../../../shared/bots/bot-items'
 import {
   BOT_ITEM_LINK_ROWS,
   botItemLinkPage,
@@ -17,6 +18,7 @@ import {
   botItemWorkerRow,
   type BotItemLinkRow
 } from '../../../../../shared/bots/bot-item-link-rows'
+import { botItemLinkChipOrder } from '../../../../../shared/bots/bot-item-link-order'
 import { BotAppBrandLogo } from '../apps/BotAppBrandLogo'
 import {
   botChatTreeWorkerOpen,
@@ -24,16 +26,15 @@ import {
   WorkerStateIcon
 } from '../BotChatTreeWorkerRow'
 import { useWorkerStop, WorkerActivityDetails } from '../WorkerActivityRow'
-import { openBotItemFile, type BotItemFileContext } from './bot-item-file-open'
+import type { BotItemFileContext } from './bot-item-file-open'
+import { useBotItemFileContext } from './bot-item-link-context'
+import { useBotItemLinkOpened } from './bot-item-link-opened'
 import { BotItemChipButton as ChipButton } from './BotItemChipButton'
 import { BotItemGitHubChip as GitHubChip } from './BotItemGitHubChip'
-import {
-  BotItemLinkRowList,
-  useBotItemFileContext,
-  useLinearTitle,
-  useOpenWeb
-} from './BotItemLinks'
+import { BotItemLinkRowList, useLinearTitle, useOpenBotItemFile, useOpenWeb } from './BotItemLinks'
 import { useBotItemPrWorkspacesVisible } from './use-bot-item-live-pr'
+import { ItemAutomationChip } from './ItemAutomationChip'
+import { useChipsThatFit } from './use-bot-item-chips-that-fit'
 
 export function BotItemLinkChips({
   bot,
@@ -69,7 +70,8 @@ function LinkChips({
   const fileContext = useBotItemFileContext(bot)
   const list = useRef<HTMLUListElement | null>(null)
   const overflow = useRef<HTMLDivElement | null>(null)
-  const shown = useChipsThatFit(list, rows)
+  const measured = useChipsThatFit(list, rows)
+  const shown = measured ?? rows.length
   if (rows.length === 0) {
     return null
   }
@@ -90,7 +92,13 @@ function LinkChips({
             aria-hidden={index >= shown || undefined}
             className="flex min-w-0 max-w-full"
           >
-            <Chip bot={bot} chat={chat} row={row} fileContext={fileContext} />
+            <Chip
+              bot={bot}
+              chat={chat}
+              row={row}
+              fileContext={fileContext}
+              visible={measured !== null && index < shown}
+            />
           </li>
         ))}
       </ul>
@@ -132,60 +140,6 @@ function LinkChips({
   )
 }
 
-/** The list's order, but a worker that has finished goes last: with many links, the ones still
- *  moving and the PRs keep their place in view, and a finished worker is the first behind "+N". */
-export function botItemLinkChipOrder(rows: readonly BotItemLinkRow[]): BotItemLinkRow[] {
-  const settled = (row: BotItemLinkRow): boolean =>
-    row.kind === 'worker' && SETTLED_WORKER.has(row.link.state)
-  return [...rows.filter((row) => !settled(row)), ...rows.filter(settled)]
-}
-
-const SETTLED_WORKER: ReadonlySet<BotItemWorkerState> = new Set([
-  'completed',
-  'failed',
-  'stopped',
-  'missing'
-])
-
-/** How many chips, from the first, sit wholly inside the list's box. Read on mount and when the list or
- *  a chip changes size, never on scroll; a clipped chip has nothing to read later but its own box. */
-function useChipsThatFit(
-  list: React.RefObject<HTMLUListElement | null>,
-  rows: readonly BotItemLinkRow[]
-): number {
-  const count = rows.length
-  // A new set of chips is new elements to watch; a chip that only changes its text keeps its element.
-  const keys = rows.map((row) => row.key).join('\n')
-  const [shown, setShown] = useState(count)
-  useLayoutEffect(() => {
-    const root = list.current
-    if (!root) {
-      return
-    }
-    const measure = (): void => {
-      const height = root.clientHeight
-      const chips = Array.from(root.children).filter(
-        (chip): chip is HTMLElement => chip instanceof HTMLElement
-      )
-      const firstClipped = chips.findIndex(
-        (chip) => chip.offsetTop + chip.offsetHeight > height + 0.5
-      )
-      setShown(firstClipped === -1 ? chips.length : firstClipped)
-    }
-    measure()
-    if (typeof ResizeObserver === 'undefined') {
-      return
-    }
-    const observer = new ResizeObserver(measure)
-    observer.observe(root)
-    for (const chip of Array.from(root.children)) {
-      observer.observe(chip)
-    }
-    return () => observer.disconnect()
-  }, [list, keys])
-  return Math.min(shown, count)
-}
-
 /** A worker, as its row in the full list offers it: open on click, its details card on hover or
  *  focus, and Stop beside its name while it runs. */
 function WorkerChip({
@@ -198,10 +152,18 @@ function WorkerChip({
   link: Extract<BotItemLinkRow, { kind: 'worker' }>['link']
 }): React.JSX.Element {
   const t = useTranslate()
+  const onLinkOpened = useBotItemLinkOpened()
   const worker = botItemWorkerRow(link)
-  const open = botChatTreeWorkerOpen(bot, worker)
+  const openWorker = botChatTreeWorkerOpen(bot, worker)
+  const open =
+    openWorker && onLinkOpened
+      ? () => {
+          openWorker()
+          onLinkOpened()
+        }
+      : openWorker
   const canStop = botChatTreeWorkerRunning(worker) && Boolean(worker.dispatchId)
-  const { stopping, stop } = useWorkerStop(worker.dispatchId ?? '')
+  const { stopping, stop } = useWorkerStop(worker.dispatchId ?? '', botTarget(bot), worker.title)
   return (
     <HoverCard openDelay={400} closeDelay={100}>
       <div className="flex h-6 min-w-0 max-w-60 items-center rounded-md border border-border bg-background text-xs text-foreground">
@@ -254,19 +216,21 @@ function Chip({
   bot,
   chat,
   row,
-  fileContext
+  fileContext,
+  visible
 }: {
   bot: Bot
   chat: string
   row: BotItemLinkRow
   fileContext: BotItemFileContext | undefined
+  visible: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   switch (row.kind) {
     case 'worker':
       return <WorkerChip bot={bot} chat={chat} link={row.link} />
     case 'github':
-      return <GitHubChip row={row} />
+      return <GitHubChip row={row} visible={visible} />
     case 'server-pr':
       return (
         <ChipButton
@@ -280,18 +244,7 @@ function Chip({
     case 'file':
       return <FileChip row={row} fileContext={fileContext} />
     case 'automation':
-      return (
-        <ChipButton
-          icon={<Hourglass className="size-3.5 text-muted-foreground" />}
-          label={row.name ?? t('bots.items.link.automation', 'Automation')}
-          tip={
-            row.active
-              ? t('bots.items.link.automationOn', 'Will wake the agent for this item')
-              : t('bots.items.link.automationEnded', 'Ended')
-          }
-          disabled={!row.active}
-        />
-      )
+      return <ItemAutomationChip bot={bot} row={row} />
   }
 }
 
@@ -322,17 +275,14 @@ function FileChip({
   row: Extract<BotItemLinkRow, { kind: 'file' }>
   fileContext: BotItemFileContext | undefined
 }): React.JSX.Element {
+  const openFile = useOpenBotItemFile(fileContext)
   return (
     <ChipButton
       icon={<FileText className="size-3.5 text-muted-foreground" />}
       label={row.name}
       tip={row.path}
       disabled={!fileContext}
-      onClick={() => {
-        if (fileContext) {
-          void openBotItemFile(row.path, fileContext)
-        }
-      }}
+      onClick={(event) => openFile(row.path, event)}
     />
   )
 }

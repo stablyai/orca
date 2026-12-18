@@ -2,7 +2,10 @@ import { parseWorkerTerminalHostScope } from '../../../../../../../shared/orches
 import type { RuntimeTerminalInteractiveWait } from '../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import type { OrchestrationFleetWorker } from '../../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
+import type {
+  FleetModelWait,
+  OrchestrationFleetWorker
+} from '../../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import { projectWorkerFleet } from '../fleet/worker-list-projection'
 import { createSessionWorkerLivenessReader } from '../../../../../orchestration/workers/lifecycle/session-worker-liveness'
 import { inspectSessionWorker } from './session-worker-observation'
@@ -11,7 +14,6 @@ import type {
   FederatedDispatchRow,
   WorkerDispatchRow
 } from '../../../../../orchestration/db/orchestration-records'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../../shared/workspace-layout/layout-owner-switch'
 import { exposeDispatchContext } from './dispatch-context-exposure'
 import { resolvePinnedFederatedServer } from '../../../../../orchestration/legacy-remote-home/pinned-federated-server'
 
@@ -105,8 +107,8 @@ export async function inspectWorkerTerminal(
         terminalHandle: effectiveHandle
       }
     }
-    // Switch point: main's rows carry the host's verdict; `connected` alone is the old word.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && terminal.verdict === 'unverifiable') {
+    // Main's rows carry the host's verdict; `connected` alone is the old word.
+    if (terminal.verdict === 'unverifiable') {
       return {
         terminal,
         exact,
@@ -119,12 +121,11 @@ export async function inspectWorkerTerminal(
     return {
       terminal,
       exact,
-      status:
-        ORCA_LAYOUT_OWNER_IS_MAIN && terminal.verdict
-          ? terminal.verdict
-          : terminal.connected === false
-            ? 'exited'
-            : 'live',
+      status: terminal.verdict
+        ? terminal.verdict
+        : terminal.connected === false
+          ? 'exited'
+          : 'live',
       agentWait,
       terminalHandle: effectiveHandle
     }
@@ -177,7 +178,7 @@ export async function showContextOnlyWorker(
   return {
     dispatch: exposeDispatchContext(dispatch),
     worker: exposeContextOnlyWorker(dispatch),
-    projection: projectFleetWorker(runtime, db, dispatch.id),
+    projection: projectFleetWorker(runtime, db, dispatch.id, { forShow: true }),
     terminal: observation.exact ? observation.terminal : null,
     observation: exposeObservation(observation),
     terminalResource: null
@@ -207,7 +208,8 @@ export function exposeWorker(worker: WorkerDispatchRow) {
 export function projectFleetWorkerPage(
   runtime: WorkerTerminalReleaseRuntime,
   db: OrchestrationDb,
-  dispatchId: string
+  dispatchId: string,
+  options?: { forShow?: true }
 ): ReturnType<typeof projectWorkerFleet> | null {
   const rows = db.listWorkerTerminalResources({ dispatchIds: [dispatchId], limit: 1 })
   if (rows.length === 0) {
@@ -221,8 +223,10 @@ export function projectFleetWorkerPage(
     statuses,
     limit: 1,
     now,
+    includeModelWait: options?.forShow,
     observeSession: createSessionWorkerLivenessReader(db, statuses, undefined, {
-      includeResumeGuidance: true
+      includeResumeGuidance: true,
+      includeLatestActivity: options?.forShow
     })
   })
 }
@@ -230,13 +234,19 @@ export function projectFleetWorkerPage(
 export function projectFleetWorker(
   runtime: WorkerTerminalReleaseRuntime,
   db: OrchestrationDb,
-  dispatchId: string
+  dispatchId: string,
+  options?: { forShow?: true }
 ): OrchestrationFleetWorker | null {
-  return projectFleetWorkerPage(runtime, db, dispatchId)?.workers[0] ?? null
+  return projectFleetWorkerPage(runtime, db, dispatchId, options)?.workers[0] ?? null
 }
 
 export function exposeFederatedWorkerObservation(
-  observation: { status?: string; exactWorker: boolean; reason?: string },
+  observation: {
+    status?: string
+    exactWorker: boolean
+    reason?: string
+    modelWait?: FleetModelWait
+  },
   projected: boolean
 ) {
   if (!projected) {
@@ -279,6 +289,7 @@ export async function callFederatedWorkerShow(
     reason?: string
     /** Absent from servers that predate the field; absence is unknown, not "not waiting". */
     agentWait?: RuntimeTerminalInteractiveWait | null
+    modelWait?: FleetModelWait
   }
 }> {
   const server = await resolvePinnedFederatedServer(runtime, federated)

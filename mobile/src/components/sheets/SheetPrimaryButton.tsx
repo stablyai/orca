@@ -1,8 +1,8 @@
 import type { LucideIcon } from 'lucide-react-native'
-import { colors, feedback, radii, spacing } from '../../theme/mobile-theme'
+import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { MobilePendingButton } from '../controls/MobilePendingButton'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 type SheetPrimaryButtonProps = {
   label: string
@@ -14,6 +14,8 @@ type SheetPrimaryButtonProps = {
   tone?: 'default' | 'merge'
   size?: 'default' | 'compact'
   icon?: LucideIcon
+  accessibilityLabel?: string
+  accessibilityHint?: string
 }
 
 /** A sheet's full-width commit at its foot, e.g. "Create worktree". */
@@ -25,9 +27,12 @@ export function SheetPrimaryButton({
   testID,
   tone = 'default',
   size = 'default',
-  icon: Icon
+  icon: Icon,
+  accessibilityLabel,
+  accessibilityHint
 }: SheetPrimaryButtonProps) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const sheetPrimaryButtonStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
   const foreground = tone === 'merge' ? colors.onMergeGreen : colors.bgBase
   return (
     <MobilePendingButton
@@ -49,11 +54,13 @@ export function SheetPrimaryButton({
       onPress={onPress}
       hitSlop={size === 'compact' ? 8 : undefined}
       testID={testID}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
     />
   )
 }
 
-export const sheetPrimaryButtonStyles = themedStyleSheet(() => ({
+export const sheetPrimaryButtonStylesSheet = themedStyleSheet((colors) => ({
   button: {
     height: 48,
     borderRadius: radii.control,
@@ -65,8 +72,8 @@ export const sheetPrimaryButtonStyles = themedStyleSheet(() => ({
     paddingHorizontal: spacing.lg
   },
   compact: { height: 32, paddingHorizontal: spacing.md },
-  compactLabel: { fontSize: 13 },
+  compactLabel: type.buttonCompact,
   merge: { backgroundColor: colors.mergeGreen },
   pressed: { opacity: feedback.pressedOpacity },
-  label: { color: colors.bgBase, fontSize: 15, fontWeight: '600' }
+  label: { ...type.button, color: colors.bgBase }
 }))

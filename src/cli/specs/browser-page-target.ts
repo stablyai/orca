@@ -12,7 +12,8 @@ const NOT_PAGE_TARGETED = new Set([
   'tab profile create',
   'tab profile delete',
   'browser identity get',
-  'browser identity set'
+  'browser identity set',
+  'cookie sources'
 ])
 
 // These change the page or its stored state and can check its URL first. `exec` stays out because
@@ -36,6 +37,7 @@ const EXPECT_URL_COMMANDS = new Set([
   'hover',
   'inserttext',
   'keypress',
+  'mouse click',
   'mouse down',
   'mouse move',
   'mouse up',

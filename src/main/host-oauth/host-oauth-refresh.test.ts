@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { setMainHttpClient } from '../network/http-client'
 import {
   createHostOAuthRefresher,
   type HostOAuthRefreshed,
@@ -9,6 +10,10 @@ type Login = { refreshToken: string; expiresAt: number; clientId: string; client
 
 const NOW = 1_800_000_000_000
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
+
+afterEach(() => {
+  setMainHttpClient(null)
+})
 
 function setup(options: { rotates: boolean; endedErrors?: string[]; login?: Partial<Login> }) {
   const logins = new Map<string, Login>([
@@ -66,6 +71,38 @@ describe('a login refreshed on this host', () => {
     ])
     expect(outcomes).toEqual(['refreshed', 'refreshed'])
     expect(due.forms).toHaveLength(1)
+  })
+
+  it('forces a refresh when joining a non-forced check that returns fresh', async () => {
+    const { refresher, deps, forms } = setup({
+      rotates: false,
+      login: { expiresAt: NOW + 60 * 60_000 }
+    })
+
+    const nonForced = refresher.refresh('a', deps, false)
+    const forcedFirst = refresher.refresh('a', deps, true)
+    const forcedSecond = refresher.refresh('a', deps, true)
+
+    expect(await Promise.all([nonForced, forcedFirst, forcedSecond])).toEqual([
+      'fresh',
+      'refreshed',
+      'refreshed'
+    ])
+    expect(forms).toHaveLength(1)
+  })
+
+  it('refreshes through the main HTTP client without cookies by default', async () => {
+    const seen: [string, RequestInit['credentials']][] = []
+    setMainHttpClient({
+      fetch: async (url, init) => {
+        seen.push([url, init?.credentials])
+        return json(200, { access_token: 'a2', expires_in: 3600 })
+      },
+      proxySession: () => null
+    })
+    const { refresher } = setup({ rotates: false, login: { expiresAt: 0 } })
+    expect(await refresher.refresh('a')).toBe('refreshed')
+    expect(seen).toEqual([['https://provider.example/token', 'omit']])
   })
 
   it('sends a client secret only for a login that has one', async () => {

@@ -1,8 +1,8 @@
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import type { MainThreadHangWatchdogHandle } from '../hang-watchdog/main-thread-hang-watchdog'
-import { switchBrowserExtensionSupport } from '../browser/extensions/browser-extension-startup'
 import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { syncMacMenuBarIcon } from './main-window/main-window-actions'
+import { loadBrowserHub } from '../browser/hub/browser-hub-loader'
 
 /** Main's native effects of settings changes: the pre-ready HTTP/1 marker, extensions and menu-bar icon. */
 export function followNativeSettingChanges(
@@ -22,7 +22,16 @@ export function followNativeSettingChanges(
       )
     }
     if ('browserExtensionsEnabled' in updates) {
-      void switchBrowserExtensionSupport(settings.browserExtensionsEnabled !== false)
+      const enabled = settings.browserExtensionsEnabled !== false
+      // Extension sessions attach to the hub's browser profiles.
+      void Promise.all([
+        import('../browser/extensions/browser-extension-startup'),
+        loadBrowserHub()
+      ])
+        .then(([{ switchBrowserExtensionSupport }]) => switchBrowserExtensionSupport(enabled))
+        .catch((error: unknown) =>
+          console.warn('[browser-extensions] Could not switch browser extension support:', error)
+        )
     }
     if ('showMenuBarIcon' in updates) {
       options.hangWatchdog?.setMenuBarIconSetting(settings.showMenuBarIcon !== false)

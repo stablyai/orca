@@ -9,12 +9,14 @@ import { hasRegisteredRuntimeTerminalTab } from '@/runtime/hosted-terminals/moun
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { useAppStore } from '../../../store/index'
 import type { AppState } from '../../../store/types'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { resolveBrowserSessionTabTarget } from '../browser/browser-session-tab-target'
 import { resolveWindowTabIdForHostTab } from '../session-tabs/host-session-tab-target'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
-import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { isBotPage } from '@/components/bots/bot-workspace'
+import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import {
+  findTabByChatPaneKey,
   findTabByIdOrChatAlias,
   structuredAgentSessionIdOfTab
 } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
@@ -45,6 +47,27 @@ function focusChatWhenListed(worktreeId: string, hostTabId: string): void {
     // An empty workspace is still provisioning; its Setup and first terminal tabs must not cancel this.
     populated ? resolveWebSessionVisibleTabId(store, worktreeId) : undefined
   )
+}
+
+/** The host's chat becomes its workspace's tab, now or once listed, while the window stays where it is. */
+function selectChatInPlace(worktreeId: string, hostTabId: string, tab: Tab | undefined): void {
+  const store = useAppStore.getState()
+  if (!tab) {
+    const populated = (store.unifiedTabsByWorktree[worktreeId] ?? []).length > 0
+    recordWebSessionFocusIntent(
+      { environmentId: LOCAL_STRUCTURED_SESSION_OWNER },
+      worktreeId,
+      hostTabId,
+      undefined,
+      // A new workspace's Setup tab may be drawn before its chat; only a pick in a drawn one cancels this.
+      populated ? resolveWebSessionVisibleTabId(store, worktreeId) : undefined
+    )
+    return
+  }
+  store.focusGroup(worktreeId, tab.groupId)
+  // The host's pick, not a user visit: recent-tab order stays the user's.
+  store.activateTab(tab.id, { worktreeId, recordFocus: false })
+  store.setActiveTabType('agent-session', worktreeId)
 }
 
 type TerminalOwnershipEvidence = {
@@ -184,10 +207,16 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
   )
 
   unsubs.push(
-    window.api.ui.onFocusEditorTab(({ tabId, worktreeId, userInitiated }) => {
+    window.api.ui.onFocusEditorTab(({ tabId, worktreeId, paneKey, userInitiated, inPlace }) => {
       const localTabId = resolveWindowTabIdForHostTab(worktreeId, tabId)
       const store = useAppStore.getState()
-      const tab = findTabByIdOrChatAlias(store.unifiedTabsByWorktree[worktreeId], localTabId)
+      const tab = paneKey
+        ? findTabByChatPaneKey(store.unifiedTabsByWorktree[worktreeId], paneKey)
+        : findTabByIdOrChatAlias(store.unifiedTabsByWorktree[worktreeId], localTabId)
+      if (inPlace && isStructuredAgentSessionHostTabId(tabId)) {
+        selectChatInPlace(worktreeId, tabId, tab)
+        return
+      }
       const browserTarget = resolveBrowserSessionTabTarget(store, worktreeId, localTabId)
       // Courtesy completion reveals must not undo user navigation; explicit notification clicks may reveal before async activation updates the active ID.
       if (
@@ -198,13 +227,17 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
         return
       }
       if (!tab) {
-        const chatSessionId =
-          userInitiated && isBotPage(worktreeId) ? structuredAgentSessionIdOfTab(tabId) : null
-        if (chatSessionId) {
-          // A bot's thread or run chat has no tab here; it opens the way Session History opens one.
-          void activateAiVaultStructuredSession({
-            structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId }
-          })
+        const chatSessionId = userInitiated ? structuredAgentSessionIdOfTab(tabId) : null
+        if (chatSessionId && (isBotGroupMemberSession(chatSessionId) || isBotPage(worktreeId))) {
+          // A bot's thread or run chat, or a bot group member (whose group's folder is no bot's home),
+          // has no tab here; it opens the way Session History opens one.
+          void import('@/lib/agent-session/open/activate-ai-vault-structured-session')
+            .then(({ activateAiVaultStructuredSession }) =>
+              activateAiVaultStructuredSession({
+                structuredSession: { sessionId: chatSessionId, workspaceId: worktreeId }
+              })
+            )
+            .catch(() => {})
           return
         }
         if (userInitiated && isStructuredAgentSessionHostTabId(tabId)) {

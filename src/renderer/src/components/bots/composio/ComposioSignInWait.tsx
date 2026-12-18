@@ -4,7 +4,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import { BotAppLogo } from '../apps/BotAppRow'
 import { BotAppBrowserWait, BotAppOutcome } from '../apps/BotAppStepParts'
-import { openComposioPage, useComposioBot } from './composio-client'
+import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
+import { useComposioBot } from './composio-client'
+import { ComposioBrowserPicker } from './ComposioBrowserPicker'
 
 /**
  * A Composio app's sign-in, waited for in Add to <bot>. The host drops its wait when the sign-in
@@ -94,7 +96,25 @@ export function ComposioSignInWait({
         app: app.name
       })}
       onClose={onClose}
-      onOpenAgain={pending ? () => openComposioPage(pending.url) : undefined}
+      openAgainAction={
+        pending && (
+          <ComposioBrowserPicker
+            bot={bot}
+            app={app.slug}
+            url={pending.url}
+            label={t('bots.apps.openPageAgain', 'Open page again')}
+            size="sm"
+            onOpened={(destination, page) => {
+              if (destination !== 'regular') {
+                onClose()
+                if (page) {
+                  requestAnimationFrame(() => focusOpenedBrowserLink(page))
+                }
+              }
+            }}
+          />
+        )
+      }
     />
   )
 }

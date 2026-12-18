@@ -31,6 +31,8 @@ export const TerminalSplit = lazyZodSchema(() =>
         .optional(),
       newLeafId: OptionalString,
       cwd: OptionalString,
+      // Without `cwd`: main starts in the source pane's live cwd, else `fallback`.
+      inheritCwd: z.object({ fallback: OptionalString }).optional(),
       initialSize: z
         .object({
           cols: z.number().int().min(1).max(1000),

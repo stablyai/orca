@@ -1,3 +1,4 @@
+import { isPiMaintenance } from '../../../../../shared/agent-status/title/terminal-title-agent-type'
 import { detectAgentStatusFromTitle } from '../../../../../shared/agent-status/title/agent-title-status'
 import type { AgentStatus } from '../../../../../shared/agent-status/title/agent-title-core'
 import {
@@ -39,6 +40,9 @@ export function createAgentCompletionTitleObserver({
     if (/\bclaude\b/.test(normalized)) {
       return 'claude'
     }
+    if (/\bgemini\b/.test(normalized)) {
+      return 'gemini'
+    }
     if (/\bcursor(?: agent)?\b/.test(normalized)) {
       return 'cursor'
     }
@@ -68,6 +72,9 @@ export function createAgentCompletionTitleObserver({
 
   function observeTitle(title: string): void {
     recordPaneActivity()
+    if (isPiMaintenance(title)) {
+      return
+    }
     const status = detectAgentStatusFromTitle(title)
     const inconclusiveDroidTitle = titleIsInconclusiveNativeDroidTitle(title)
     const explicitIdentity = titleHasExplicitAgentIdentity(title) && !inconclusiveDroidTitle

@@ -1,4 +1,5 @@
 import { constants } from 'node:fs'
+import { countTrailingIncompleteUtf8Bytes } from '../../../text/utf8-byte-limits'
 
 export const TRANSCRIPT_READ_MAX_BYTES = 1024 * 1024
 export const TRANSCRIPT_LINE_MAX_BYTES = 256 * 1024
@@ -8,6 +9,9 @@ export type JsonlCursor = {
   filePath?: string
   offset: number
   carry: string
+  pendingUtf8?: Buffer
+  /** Bytes up to the next newline finish a line that is skipped: oversized, or its start was never read. */
+  discardingLine?: boolean
 }
 
 export type JsonRecord = Record<string, unknown>
@@ -44,27 +48,18 @@ export type JsonlCursorBytes = {
   filePath: string
   offset: number
   carry: string
+  discardingLine?: boolean
   /** Where unread bytes begin: the cursor offset, or 0 after the file shrank. */
   from: number
   start: number
   bytes: Buffer
   /** The open or read failed after a size was seen; a shrink still resets the cursor. */
   failed?: true
+  /** A line from [from, start) the read was asked to recover; it is applied before the read bytes. */
+  skippedRecord?: JsonRecord
 }
 
 const NO_BYTES = Buffer.alloc(0)
-
-// Why: a poll can land mid-character; leave that partial character for the next read to decode whole.
-function completeUtf8Length(bytes: Buffer): number {
-  for (let i = bytes.length - 1; i >= Math.max(0, bytes.length - 3); i--) {
-    const byte = bytes[i]!
-    if ((byte & 0xc0) !== 0x80) {
-      const width = byte > 0xf4 ? 1 : byte >= 0xf0 ? 4 : byte >= 0xe0 ? 3 : byte >= 0xc2 ? 2 : 1
-      return bytes.length - i < width ? i : bytes.length
-    }
-  }
-  return bytes.length
-}
 
 export function planJsonlRead(
   cursor: JsonlCursor & { filePath: string },
@@ -73,8 +68,8 @@ export function planJsonlRead(
   const from = size < cursor.offset ? 0 : cursor.offset
   const length = Math.min(size - from, TRANSCRIPT_READ_MAX_BYTES)
   const start = size - from > length ? size - length : from
-  const { filePath, offset, carry } = cursor
-  return { filePath, offset, carry, from, start, length, bytes: NO_BYTES }
+  const { filePath, offset, carry, discardingLine } = cursor
+  return { filePath, offset, carry, discardingLine, from, start, length, bytes: NO_BYTES }
 }
 
 /** The part of `read` the cursor has not consumed; undefined when the read cannot serve the cursor's position. */
@@ -85,7 +80,11 @@ export function alignJsonlCursorBytes(
   if (cursor.filePath !== read.filePath) {
     return undefined
   }
-  if (cursor.offset === read.offset && cursor.carry === read.carry) {
+  if (
+    cursor.offset === read.offset &&
+    cursor.carry === read.carry &&
+    !!cursor.discardingLine === !!read.discardingLine
+  ) {
     return read
   }
   // Another reader consumed a prefix (or all) of these bytes since they were read; whatever remains is still new.
@@ -101,6 +100,7 @@ export function alignJsonlCursorBytes(
     filePath: read.filePath,
     offset: cursor.offset,
     carry: cursor.carry,
+    discardingLine: cursor.discardingLine,
     from: cursor.offset,
     start: cursor.offset,
     bytes: cursor.offset >= end ? NO_BYTES : read.bytes.subarray(cursor.offset - read.start)
@@ -121,26 +121,37 @@ export function applyJsonlCursorBytes(
     return 'stale'
   }
   const carry = read.from === read.offset ? read.carry : ''
-  if (read.failed) {
+  const discardingLine = read.from === read.offset && !!read.discardingLine
+  if (read.from !== read.offset) {
+    cursor.pendingUtf8 = undefined
+  }
+  if (read.failed || read.bytes.length === 0) {
     cursor.offset = read.from
     cursor.carry = carry
-    return undefined
+    cursor.discardingLine = discardingLine
+    return read.failed ? undefined : []
   }
-  if (read.bytes.length === 0) {
-    cursor.offset = read.from
-    cursor.carry = carry
-    return []
-  }
-  const skippedPrefix = read.start !== read.from
-  const completeBytes = completeUtf8Length(read.bytes)
-  const content = `${skippedPrefix ? '' : carry}${read.bytes.toString('utf8', 0, completeBytes)}`
+  const skippedPrefix = read.start !== read.from || discardingLine
+  // Keep up to three bytes off the next read budget so a full window still completes this line.
+  const bytes =
+    !skippedPrefix && cursor.pendingUtf8
+      ? Buffer.concat([cursor.pendingUtf8, read.bytes])
+      : read.bytes
+  const pending = countTrailingIncompleteUtf8Bytes(bytes)
+  const content = `${skippedPrefix ? '' : carry}${bytes.toString('utf8', 0, bytes.length - pending)}`
   const lines = content.split('\n')
-  cursor.offset = read.start + completeBytes
-  cursor.carry = lines.pop() ?? ''
+  cursor.offset = read.start + read.bytes.length
+  const tail = lines.pop() ?? ''
+  cursor.discardingLine =
+    (skippedPrefix && lines.length === 0) ||
+    Buffer.byteLength(tail, 'utf8') > TRANSCRIPT_LINE_MAX_BYTES
+  cursor.carry = cursor.discardingLine ? '' : tail
+  cursor.pendingUtf8 =
+    !cursor.discardingLine && pending ? Buffer.from(bytes.subarray(-pending)) : undefined
   if (skippedPrefix) {
     lines.shift()
   }
-  const records: JsonRecord[] = []
+  const records: JsonRecord[] = read.skippedRecord ? [read.skippedRecord] : []
   for (const line of lines) {
     if (
       (lineFilter && !lineFilter(line)) ||

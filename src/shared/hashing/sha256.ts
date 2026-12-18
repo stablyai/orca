@@ -13,7 +13,9 @@ function rotateRight(value: number, bits: number): number {
   return (value >>> bits) | (value << (32 - bits))
 }
 
-export function sha256(message: Uint8Array): Uint8Array {
+export type Sha256Digest = (message: Uint8Array) => Uint8Array
+
+function sha256Js(message: Uint8Array): Uint8Array {
   const hash = new Uint32Array([
     0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
   ])
@@ -84,4 +86,14 @@ export function sha256(message: Uint8Array): Uint8Array {
     digestView.setUint32(index * 4, hash[index], false)
   }
   return digest
+}
+
+let sha256Digest: Sha256Digest = sha256Js
+
+export function setSha256Digest(digest: Sha256Digest | null): void {
+  sha256Digest = digest ?? sha256Js
+}
+
+export function sha256(message: Uint8Array): Uint8Array {
+  return sha256Digest(message)
 }

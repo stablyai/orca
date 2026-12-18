@@ -79,7 +79,7 @@ export function TerminalTabLeadingIcon({
     )
   }
 
-  // Share activity mapping with recent-tab badges; idle states retain agent/shell identity.
+  // Live and error states show a dot beside identity; seen done and idle show only the identity icon.
   const dotState = terminalTabActivityToAgentDotState(activityStatus)
   if (dotState) {
     return (

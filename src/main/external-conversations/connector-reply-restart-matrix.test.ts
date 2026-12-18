@@ -209,6 +209,65 @@ describe('a restart cut, continued at launch', () => {
     await p.recovery.boot()
     expect(p.outcomes()).toEqual({ d1: { outcome: 'answered', prose: 'Picked up.', head: 'd1' } })
   })
+
+  it('claims and chains a Claude-aliased turn whose userItemId is a provider alias of the user message', async () => {
+    const launch = Promise.withResolvers<void>()
+    const before = start()
+    admit(before.db, 'm1', asked('d1'))
+    before.db.close()
+
+    const aliases = {
+      'claude:sess-a:t1': agentJournalSubmissionKey('m1'),
+      'claude:sess-a:t2': agentJournalSubmissionKey('c1'),
+      'claude:sess-a:t3': agentJournalSubmissionKey('c2')
+    }
+    const p = start({ continuationsSettled: launch.promise, aliases })
+    p.show([
+      p.message('m1'),
+      ...p.turn('item:t1', 'm1', 'interrupted', undefined, { userItemId: 'claude:sess-a:t1' })
+    ])
+    await p.recovery.boot()
+    expect(p.outcomes()).toEqual({ d1: { outcome: null } })
+
+    const first = await p.recovery.claimFor('chat-1', {
+      turnId: 'provider-item:t1',
+      kind: 'restart'
+    })
+    expect(first?.origin.map((stamp) => stamp.deliveryId)).toEqual(['d1'])
+    admit(p.db, 'c1', {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Continue.' }],
+      connectorClaim: first!
+    })
+    // A second restart cuts the first aliased continuation too; the second continuation must chain it.
+    p.show([
+      ...p.items(),
+      p.message('c1'),
+      ...p.turn('item:t2', 'c1', 'interrupted', undefined, { userItemId: 'claude:sess-a:t2' })
+    ])
+    const second = await p.recovery.claimFor('chat-1', {
+      turnId: 'provider-item:t2',
+      kind: 'restart'
+    })
+    expect(second?.origin.map((stamp) => stamp.deliveryId)).toEqual(['d1'])
+    admit(p.db, 'c2', {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Continue.' }],
+      connectorClaim: second!
+    })
+    p.show([
+      ...p.items(),
+      p.message('c2'),
+      ...p.turn('item:t3', 'c2', 'completed', 'Resumed answer.', { userItemId: 'claude:sess-a:t3' })
+    ])
+    launch.resolve()
+    await p.publish()
+    expect(p.outcomes()).toEqual({
+      d1: { outcome: 'answered', prose: 'Resumed answer.', head: 'd1' }
+    })
+  })
 })
 
 describe('a usage-limit pause', () => {
@@ -343,15 +402,22 @@ describe('a bot’s words before its quiet marker across a pause', () => {
     })
   })
 
-  it('keeps a continue that wrote only the marker quiet', async () => {
-    expect(await pausedThenContinued('NO_REPLY')).toEqual({ d1: { outcome: 'quiet', head: 'd1' } })
-  })
+  // Some models glue stray characters onto the marker; the thread still hears nothing.
+  it.each(['NO_REPLY', 'NO_REPLYgm\n'])(
+    'keeps a continue that wrote only the marker quiet (%j)',
+    async (said) => {
+      expect(await pausedThenContinued(said)).toEqual({ d1: { outcome: 'quiet', head: 'd1' } })
+    }
+  )
 })
 
 describe('an upgrade restart between a bot’s quiet reply and its fill', () => {
   // The thread asks; the turn ends with words and the marker while the app restarts, and the next
   // launch's recovery fills the row. `olderBuild`: the row was admitted before the trailing rule.
-  const recoveredAfterUpgrade = async (olderBuild: boolean) => {
+  const recoveredAfterUpgrade = async (
+    olderBuild: boolean,
+    said: string | readonly string[] = 'Checked it.\n\nNO_REPLY'
+  ) => {
     const before = start({ bot: true })
     admit(before.db, 'm1', asked('d1'))
     if (olderBuild) {
@@ -359,7 +425,7 @@ describe('an upgrade restart between a bot’s quiet reply and its fill', () => 
     }
     before.db.close()
     const p = start({ bot: true, continuationsSettled: Promise.resolve() })
-    p.show([p.message('m1'), ...p.turn('item:t1', 'm1', 'completed', 'Checked it.\n\nNO_REPLY')])
+    p.show([p.message('m1'), ...p.turn('item:t1', 'm1', 'completed', said)])
     await p.recovery.boot()
     return p.outcomes()
   }
@@ -370,6 +436,19 @@ describe('an upgrade restart between a bot’s quiet reply and its fill', () => 
 
   it('posts the words before the marker for a reply this build admitted', async () => {
     expect(await recoveredAfterUpgrade(false)).toEqual({
+      d1: { outcome: 'answered', prose: 'Checked it.', head: 'd1' }
+    })
+  })
+
+  // The answer leaves out a last message of only the marker; the older rule still reads it.
+  it('keeps quiet an older build’s reply whose last message is only the marker', async () => {
+    expect(await recoveredAfterUpgrade(true, ['Checked it.', 'NO_REPLY'])).toEqual({
+      d1: { outcome: 'quiet', head: 'd1' }
+    })
+  })
+
+  it('posts the answer before a marker-only message for a reply this build admitted', async () => {
+    expect(await recoveredAfterUpgrade(false, ['Checked it.', 'NO_REPLY'])).toEqual({
       d1: { outcome: 'answered', prose: 'Checked it.', head: 'd1' }
     })
   })

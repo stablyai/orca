@@ -59,12 +59,12 @@ export function slackPeopleOf(messages: readonly AskedMessage[]): SlackPeople | 
   return scan.people
 }
 
-function tokenNodes(
+function appendTokenNodes(
   value: string,
   people: SlackPeople,
-  mention: (text: string) => MarkdownNode
-): MarkdownNode[] {
-  const nodes: MarkdownNode[] = []
+  mention: (text: string) => MarkdownNode,
+  nodes: MarkdownNode[]
+): void {
   let last = 0
   for (const match of value.matchAll(MENTION_TOKEN)) {
     if (match.index > last) {
@@ -83,6 +83,15 @@ function tokenNodes(
   if (last < value.length) {
     nodes.push({ type: 'text', value: value.slice(last) })
   }
+}
+
+function tokenNodes(
+  value: string,
+  people: SlackPeople,
+  mention: (text: string) => MarkdownNode
+): MarkdownNode[] {
+  const nodes: MarkdownNode[] = []
+  appendTokenNodes(value, people, mention, nodes)
   return nodes
 }
 
@@ -96,11 +105,11 @@ function htmlLineNodes(
   const nodes: MarkdownNode[] = []
   let last = 0
   for (const match of html.matchAll(CODE_SPAN)) {
-    nodes.push(...tokenNodes(html.slice(last, match.index), people, mention))
+    appendTokenNodes(html.slice(last, match.index), people, mention, nodes)
     nodes.push({ type: 'inlineCode', value: match[2]!.replace(/^ (.*) $/s, '$1') })
     last = match.index + match[0].length
   }
-  nodes.push(...tokenNodes(html.slice(last), people, mention))
+  appendTokenNodes(html.slice(last), people, mention, nodes)
   return nodes
 }
 
