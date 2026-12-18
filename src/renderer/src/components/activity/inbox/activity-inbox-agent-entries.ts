@@ -4,6 +4,7 @@ import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
+import { isRunningActivityState } from '../events/activity-event-state'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
 import { activityInboxKind, isActivityInboxToDo, isChildWorkerThread } from './activity-inbox'
 import { botOfWorkspace } from './activity-inbox-bot-workspace'
@@ -42,7 +43,7 @@ function agentEntryOf(
   }
   // An agent blocked on you is a to-do: it stays until it is answered, read or not.
   const todo = isActivityInboxToDo(thread)
-  const running = kind === null && thread.currentAgentState !== null
+  const running = kind === null && isRunningActivityState(thread.currentAgentState)
   return {
     hidden: false,
     entry: {

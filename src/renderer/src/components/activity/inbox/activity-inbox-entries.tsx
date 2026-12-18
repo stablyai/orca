@@ -124,6 +124,7 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
         a.thread === b.thread &&
         a.ask === b.ask &&
         a.todo === b.todo &&
+        a.running === b.running &&
         a.bot === b.bot
       )
     case 'item':
