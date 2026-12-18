@@ -158,16 +158,27 @@ function getNewlyDisconnectedRuntimeEnvironmentIds(
   return getNewlyConnectedRuntimeEnvironmentIds(next, previous)
 }
 
+function runtimeEnvironmentSessionKey(environmentId: string): string {
+  return `${getRuntimeEnvironmentConnectionGeneration(environmentId)}:${getRuntimeEnvironmentRevision(environmentId) ?? 'unknown'}`
+}
+
 function getRuntimeProjectRefreshEnvironmentIds(args: {
   previousDesired: readonly string[]
   nextDesired: readonly string[]
   previousReachable: readonly string[]
   nextReachable: readonly string[]
+  previousReachableSessions: ReadonlyMap<string, string>
+  nextReachableSessions: ReadonlyMap<string, string>
 }): string[] {
+  const sessionChanged = args.nextReachable.filter((environmentId) => {
+    const previous = args.previousReachableSessions.get(environmentId)
+    return previous !== undefined && previous !== args.nextReachableSessions.get(environmentId)
+  })
   return [
     ...new Set([
       ...getNewlyConnectedRuntimeEnvironmentIds(args.previousDesired, args.nextDesired),
-      ...getNewlyConnectedRuntimeEnvironmentIds(args.previousReachable, args.nextReachable)
+      ...getNewlyConnectedRuntimeEnvironmentIds(args.previousReachable, args.nextReachable),
+      ...sessionChanged
     ])
   ]
 }
@@ -196,6 +207,9 @@ export function createRuntimeEnvironmentStoreSyncSubscriber(
   let desiredEnvironmentKey = deps.buildEnvironmentKey(desiredEnvironmentIds)
   let reachableEnvironmentIds = deps.initialReachableEnvironmentIds
   let reachableEnvironmentKey = deps.buildEnvironmentKey(reachableEnvironmentIds)
+  let reachableSessionKeys = new Map(
+    reachableEnvironmentIds.map((id) => [id, runtimeEnvironmentSessionKey(id)])
+  )
   let handlingStoreWrite = false
 
   return (state, previousState) => {
@@ -208,11 +222,16 @@ export function createRuntimeEnvironmentStoreSyncSubscriber(
     try {
       const nextDesiredEnvironmentIds = deps.getDesiredEnvironmentIds(state)
       const nextReachableEnvironmentIds = deps.getReachableEnvironmentIds(state)
+      const nextReachableSessionKeys = new Map(
+        nextReachableEnvironmentIds.map((id) => [id, runtimeEnvironmentSessionKey(id)])
+      )
       const refreshEnvironmentIds = getRuntimeProjectRefreshEnvironmentIds({
         previousDesired: desiredEnvironmentIds,
         nextDesired: nextDesiredEnvironmentIds,
         previousReachable: reachableEnvironmentIds,
-        nextReachable: nextReachableEnvironmentIds
+        nextReachable: nextReachableEnvironmentIds,
+        previousReachableSessions: reachableSessionKeys,
+        nextReachableSessions: nextReachableSessionKeys
       })
       const disconnectedEnvironmentIds = getNewlyDisconnectedRuntimeEnvironmentIds(
         reachableEnvironmentIds,
@@ -221,6 +240,7 @@ export function createRuntimeEnvironmentStoreSyncSubscriber(
 
       desiredEnvironmentIds = nextDesiredEnvironmentIds
       reachableEnvironmentIds = nextReachableEnvironmentIds
+      reachableSessionKeys = nextReachableSessionKeys
       for (const environmentId of refreshEnvironmentIds) {
         deps.requestProjectRefresh(environmentId)
       }

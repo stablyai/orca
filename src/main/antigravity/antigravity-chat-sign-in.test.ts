@@ -153,10 +153,12 @@ it('falls back to agy acp --login once, only when agy predates agy login and the
 it('takes only a refusal of agy login itself as an older agy', () => {
   const refusals = [
     'Error: unknown command "login" for "agy"',
+    'Error: unexpected argument "login".',
     'Error: unknown flag: --no-browser',
     'flag provided but not defined: -no-browser'
   ]
   const others = [
+    'Error: unexpected argument "other".',
     'Error: unknown flag: --no-browser-extra',
     'flag provided but not defined: -other',
     'Error: billing plan selection is required'
@@ -165,8 +167,45 @@ it('takes only a refusal of agy login itself as an older agy', () => {
     true,
     true,
     true,
+    true,
+    false,
     false,
     false,
     false
   ])
+})
+
+it('delivers the Google verification URL only to the client that started the sign-in flow', async () => {
+  const owner = 'verify-owner'
+  const verifyUrl =
+    'https://accounts.google.com/v3/signin/continue?plt=AKgnsbOwnerOnly&continue=https://developers.google.com/gemini-code-assist/auth/auth_success_gemini&sarp=1&scc=1&flowName=GlifWebSignIn&authuser'
+  const proc = fakeAgy()
+  agy.queue = [proc]
+  const { flowId } = startAntigravityChatSignIn(
+    { agy: async () => ({ command: '/usr/local/bin/agy', env: {} }), signedIn: () => {} },
+    owner
+  )
+  await vi.waitFor(() => expect(agy.args).toHaveLength(1))
+  proc.stdout.write(`Open this link in a browser to log in with Google:\n${LINK}\n`)
+  await vi.waitFor(() => expect(readAntigravityChatSignInStatus(owner).flow?.phase).toBe('waiting'))
+  await completeAntigravityChatSignIn(owner, flowId, '4/0AeanS0secretCode12345')
+  proc.stderr.write(
+    `Error: Account verification is required for your personal Antigravity plan. Verify your account to continue.\nVerify:\n${verifyUrl}\n`
+  )
+  proc.emit('close', 1, null)
+  await vi.waitFor(() => expect(readAntigravityChatSignInStatus(owner).flow?.phase).toBe('failed'))
+
+  expect(readAntigravityChatSignInStatus(owner).flow).toMatchObject({
+    flowId,
+    phase: 'failed',
+    verificationRequired: true,
+    verificationUrl: verifyUrl
+  })
+  const otherClient = readAntigravityChatSignInStatus('other-client').flow
+  expect(otherClient).toMatchObject({
+    flowId: null,
+    phase: 'failed',
+    verificationRequired: true
+  })
+  expect(otherClient?.verificationUrl).toBeUndefined()
 })

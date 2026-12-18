@@ -33,6 +33,7 @@ const LarkAppCredentialSchema = lazyZodSchema(() =>
     botName: z.string().optional(),
     groupMsgStatus: LarkGroupMsgStatusSchema.optional(),
     appEnabled: z.boolean().optional(),
+    canSendReplies: z.boolean().optional(),
     installationId: z.string().min(1).optional(),
     updatedAt: z.string().min(1)
   })
@@ -57,6 +58,7 @@ export type LarkAppCredential = {
   botName?: string
   groupMsgStatus?: LarkGroupMsgStatus
   appEnabled?: boolean
+  canSendReplies?: boolean
   installationId?: string
   updatedAt: string
 }
@@ -104,7 +106,16 @@ export class LarkCredentialStore {
   saveApp(input: LarkAppCredentialInput): Promise<LarkAppCredential> {
     return this.serialized(async () => {
       const map = await this.readMap()
+      const current = map[input.appId]
+      const preservedSend =
+        input.canSendReplies === undefined &&
+        current?.botId === input.botId &&
+        current.region === input.region &&
+        current.canSendReplies !== undefined
+          ? { canSendReplies: current.canSendReplies }
+          : {}
       const saved: LarkAppCredential = LarkAppCredentialSchema.parse({
+        ...preservedSend,
         ...input,
         installationId: input.installationId ?? randomUUID(),
         updatedAt: input.updatedAt ?? new Date().toISOString()

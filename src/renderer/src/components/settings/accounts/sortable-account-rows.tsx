@@ -97,8 +97,10 @@ function SortableAccountRow({
   const { setNodeRef, setActivatorNodeRef, listeners, transform, transition, isDragging } =
     useSortable({ id, disabled: saving })
   return (
+    // The row rule and the in-card scroller's row count land on this wrapper, not the card inside.
     <div
       ref={setNodeRef}
+      data-settings-row=""
       style={{ transform: CSS.Translate.toString(transform), transition }}
       className={cn('group/account-row', isDragging && 'relative z-10 opacity-80')}
     >

@@ -40,6 +40,9 @@ function relayStopReason(exit: ProviderRelayExit | null): ProviderRelayStopReaso
   if (exit.idleStopped) {
     return 'idle-stopped'
   }
+  if (exit.closed) {
+    return 'closed'
+  }
   return undefined
 }
 
@@ -138,7 +141,7 @@ export function relayedManagedProcess(
       return observed || child.handedOff ? 'exited' : 'live'
     },
     get rootExitObserved() {
-      return observed !== null && !observed.outcomeLost
+      return observed !== null && !observed.outcomeLost && !observed.ownerLost
     },
     executableMissing: false,
     spawnAbsence: null,

@@ -1,4 +1,3 @@
-import { createHostedReviewCreation } from './hosted-review-creation'
 import type { StateCreator } from 'zustand'
 import type {
   CreateHostedReviewResult,
@@ -9,6 +8,7 @@ import type {
 } from '../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { AppState } from '../../types'
+import { deferAsyncActions } from '../../lazy-async-slice-actions'
 import { nextLookupGeneration } from './refresh/lookup-generation-sequence'
 import {
   getHostedReviewCacheKey,
@@ -97,7 +97,11 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
     )
   },
 
-  ...createHostedReviewCreation(get),
+  // User-triggered PR creation loads its runtime capability checks on first use.
+  ...deferAsyncActions(
+    () => import('./hosted-review-creation').then((m) => m.createHostedReviewCreation(get)),
+    ['createHostedReview', 'createStackedHostedReview']
+  ),
 
   fetchHostedReviewForBranch: async (
     repoPath,

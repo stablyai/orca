@@ -97,8 +97,8 @@ When finishing a Linear-linked task with a PR/MR:
 
 1. Read the current ticket and state.
 2. Attach the PR/MR link when the ticket should show it as a Linear attachment.
-3. Post exactly one completion comment containing the PR/MR link and a 2-4 sentence summary.
-4. Move the ticket to the team's review state when doing so would not regress the ticket.
+3. Resolve and apply the team's review state when doing so would not regress the ticket. If the move is rejected or its outcome is uncertain, keep that result for the completion comment and verify before any retry.
+4. Post exactly one completion comment containing the PR/MR link, a 2-4 sentence summary, and the status outcome. If the status stayed unchanged, explain why.
 5. Do not post running commentary unless the user explicitly asked for an in-progress update.
 
 The PR/MR command is `ORCA linear attach`; there is no `attach-pr` command.
@@ -169,12 +169,13 @@ Rerun the original command only if the intended change did not land.
 
 For an unconfirmed comment delete, use the payload's read-back command for the original issue and workspace. A missing ID supports only observed absence when `result.comments` is an array without that ID, `result.meta.includeErrors` is an array without a `comments` include error, and `result.meta.sections.comments.hasMore` is explicitly `false`. Otherwise report uncertainty: response success or `meta.partial: false` alone is insufficient, and omitted, failed or incomplete comments or missing metadata cannot establish absence. Observed absence does not prove the earlier delete caused it.
 
-If the retry or the read-back also fails, stop and report the uncertainty to the user.
+If the retry or the read-back also fails, stop attempting that write and report the uncertainty to the user.
 
 ## Errors
 
 - `linear_issue_required`: pass an issue id or `--current`.
 - `linear_invalid_state`: inspect `error.data.states`; choose only a deterministic valid state.
+- When Linear returns `linear_rate_limited`, check `error.data.retryAfter` for a delay in seconds and `error.data.resetAt` for a Unix timestamp in seconds. Either field may be absent.
 - `linear_write_unconfirmed`: follow the payload rules above — retry once when `error.data.writeId` is present, otherwise read back first.
 - `linear_invalid_workspace`: rerun with the workspace id returned by search or issue context.
 - `linear_comment_not_found`: the checked workspaces have no issue comment with that id; list ids with `--comments`.

@@ -10,10 +10,12 @@ export async function fetchBoundedJson(
     signal: AbortSignal.timeout(timeoutMs)
   })
   if (!response.ok) {
+    void response.body?.cancel().catch(() => undefined)
     throw new Error(`${label} request failed with HTTP ${response.status}`)
   }
   const declaredBytes = Number(response.headers.get('content-length') ?? '0')
   if (Number.isFinite(declaredBytes) && declaredBytes > maxBytes) {
+    void response.body?.cancel().catch(() => undefined)
     throw new Error(`${label} response exceeds its size limit`)
   }
   if (!response.body) {

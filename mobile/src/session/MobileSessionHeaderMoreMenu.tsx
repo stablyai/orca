@@ -30,7 +30,7 @@ import { continueMobileTerminalInChat } from './mobile-terminal-chat-continuatio
 import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host'
 import { isTerminalPhoneDisplayMode } from '../terminal/session/pane-layout/terminal-phone-display-mode'
 import { getMobileTerminalActionSheetActions } from '../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
-import { useMobileAllowAutoCloseActions, workerSubjectOf } from './tabs/mobile-worker-auto-close'
+import { useMobileWorkerKeepOpenActions, workerSubjectOf } from './tabs/mobile-worker-auto-close'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import {
   mobileSessionHeaderMenuScopeKey,
@@ -92,7 +92,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
   const renamesChats = useRouteCapability(AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY)
   const tabActionsDisabled = createTabBusy || connState !== 'connected'
   // Asked only while the menu shows, as the sheet it replaced asked only once opened.
-  const workerActions = useMobileAllowAutoCloseActions(
+  const workerActions = useMobileWorkerKeepOpenActions(
     controller.client,
     menu.visible ? workerSubjectOf(menu.tab ?? undefined) : null
   )
