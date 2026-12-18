@@ -10,9 +10,11 @@ import type {
 } from './rpc-client-stream-request'
 import {
   buildRequestStreamUnsubscribe,
+  isTerminalSubscribedAck,
+  stripTerminalSubscribeIntentForReplay,
   updateTerminalSubscriptionViewport
 } from './rpc-client-terminal-subscription'
-import { buildReadyStreamUnsubscribe, isReadyIdStream } from './rpc-client-server-subscription'
+import * as ready from '../../../../src/shared/remote-runtime/relay/client/relay-stream-unsubscribe'
 import { isStreamingOpenerReply } from './rpc-acceptance-policies'
 import {
   isStreamEndResult,
@@ -40,14 +42,7 @@ export class RpcClientStreamRegistry {
     subscribeOptions?: RpcStreamSubscribeOptions
   ): () => void {
     const id = this.options.nextId()
-    const stream: StreamRequest = {
-      method,
-      params,
-      envelope: subscribeOptions?.envelope,
-      listener,
-      onBinaryFrame: subscribeOptions?.onBinaryFrame,
-      holdReplay: subscribeOptions?.holdReplay
-    }
+    const stream: StreamRequest = { ...subscribeOptions, method, params, listener }
     this.streams.set(id, stream)
     if (method === 'browser.screencast') {
       this.replaceBrowserStream(id)
@@ -213,6 +208,9 @@ export class RpcClientStreamRegistry {
         this.activeBrowserRequestId = response.id
       }
     }
+    if (isTerminalSubscribedAck(result)) {
+      stripTerminalSubscribeIntentForReplay(stream)
+    }
     if (isTerminalSubscribedResult(result) && stream.listener) {
       this.terminalRouter.register(response.id, result.streamId, stream.listener)
     }
@@ -228,7 +226,7 @@ export class RpcClientStreamRegistry {
       stream.listener = undefined
       stream.onBinaryFrame = undefined
     }
-    if (stream && isReadyIdStream(stream.method)) {
+    if (stream && ready.isReadyIdStream(stream.method)) {
       if (stream.method === 'browser.screencast') {
         this.clearBrowserRequest(id)
       }
@@ -273,7 +271,7 @@ export class RpcClientStreamRegistry {
     if (!stream.subscriptionId) {
       return
     }
-    const unsubscribe = buildReadyStreamUnsubscribe(stream.method, stream.subscriptionId)
+    const unsubscribe = ready.buildReadyStreamUnsubscribe(stream.method, stream.subscriptionId)
     if (unsubscribe) {
       this.sendRpc(unsubscribe.method, unsubscribe.params, stream.envelope)
     }

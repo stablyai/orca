@@ -1,12 +1,16 @@
+import { collectProviderHistory } from './journal-provider-history-pages'
 import type { JournalForkPreparationInput } from './journal-fork-preparation'
 import { JournalSqlConversionReader, JournalSqlForkReader } from './journal-sql-reader-reservations'
-import { JournalReaderRunningRecord } from './journal-sql-reader-running'
+import { JournalReaderRunningRecord, type PendingRead } from './journal-sql-reader-running'
 
 import { spawnJournalSqlReader, type JournalSqlReaderWorker } from './journal-sql-reader-spawn'
 
 import { restoreJournalSqlFailure } from './journal-sql-failure'
 import { AgentSessionJournalError } from './writing/journal-write-guards'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import {
+  abortSignalReason,
+  waitForPromiseWithSignal
+} from '../../../shared/concurrency/abort-signal-reason'
 import {
   claimJournalReaderRecord,
   describeJournalReaderOperation,
@@ -30,19 +34,14 @@ import type {
   JournalReaderReplyCredit,
   JournalReaderReplyCreditClaim
 } from './journal-sql-reader-reply-credit'
+import { reportSlowReaderReply } from './journal-read-snapshot-span'
+import type { ReaderSlotRequestOptions } from './journal-sql-reader-coalescing'
 
 export class ReaderSlot {
   private readonly worker: JournalSqlReaderWorker
   private nextId = 0
-  private readonly pending = new Map<
-    number,
-    {
-      operation: JournalSqlReaderOperation
-      chat?: string | null
-      resolve: (response: JournalSqlReaderResult, release?: () => void) => void
-      reject: (error: Error) => void
-    }
-  >()
+  private readonly pending = new Map<number, PendingRead>()
+  private opening = true
   private readonly running: JournalReaderRunningRecord
   failed = false
   private failure?: Error
@@ -55,6 +54,14 @@ export class ReaderSlot {
   /** `unreleasedBytes`: relayed by a hosted reader, not yet released; in-process ones use credit. */
   admissionStats() {
     return { ...this.admission.stats(), unreleasedBytes: this.worker.unreleasedBytes ?? 0 }
+  }
+
+  get openingDatabaseRead() {
+    if (!this.opening || this.pendingCount !== 1) {
+      return
+    }
+    const request = this.pending.values().next().value?.operation
+    return request?.kind === 'database' ? request.operation : undefined
   }
 
   get pendingCount(): number {
@@ -88,6 +95,7 @@ export class ReaderSlot {
     // A hosted reader's release frees its relay budget; anything no caller takes frees it at once.
     this.worker.on('message', (reply: JournalSqlReaderReply, release?: () => void) => {
       if (reply.type === 'ready') {
+        this.opening = false
         release?.()
         this.ready.resolve()
         // A hosted reader that moved in-process now has a thread id.
@@ -101,12 +109,9 @@ export class ReaderSlot {
         this.admission.creditWaitExpired()
       }
       const pending = reply.id === undefined ? undefined : this.pending.get(reply.id)
+      reportSlowReaderReply(reply, pending?.operation.kind)
       if (reply.id !== undefined) {
-        this.pending.delete(reply.id)
-        this.recordRunning()
-      }
-      if (this.pending.size === 0) {
-        this.worker.unref()
+        this.deletePending(reply.id)
       }
       if (reply.type === 'failed') {
         release?.()
@@ -164,9 +169,7 @@ export class ReaderSlot {
         return null
       }
       const { chat } = describeJournalReaderOperation(operation)
-      const release = () => {
-        this.conversions--
-      }
+      const release = () => void this.conversions--
       return new JournalSqlConversionReader(response.conversion, this, request.id, release, chat)
     } catch (error) {
       this.conversions--
@@ -177,30 +180,25 @@ export class ReaderSlot {
   runsOn(workers: readonly unknown[]): boolean {
     return workers.includes(this.worker)
   }
-
   /** `chat` names a reservation step's chat, which its operation doesn't carry. */
-  request(
-    operation: JournalSqlReaderOperation,
-    options: { signal?: AbortSignal; chat?: string | null } = {}
-  ): Promise<JournalSqlReaderResult> {
-    return this.send(operation, options).result
+  request(operation: JournalSqlReaderOperation, options: ReaderSlotRequestOptions = {}) {
+    return collectProviderHistory(this, operation, this.send(operation, options), options.signal)
   }
 
   private send(
     operation: JournalSqlReaderOperation,
-    { signal, chat }: { signal?: AbortSignal; chat?: string | null } = {}
-  ): { id: number; result: Promise<JournalSqlReaderResult> } {
+    { signal, chat, onPosted }: ReaderSlotRequestOptions = {}
+  ) {
     const id = ++this.nextId
-    if (this.closing) {
-      return {
-        id,
-        result: Promise.reject(
-          new AgentSessionJournalError('journal_closed', 'journal SQL reader is closed')
-        )
-      }
-    }
-    if (this.failed) {
-      return { id, result: Promise.reject(this.failure ?? new Error('journal SQL reader failed')) }
+    const closedError = this.closing
+      ? new AgentSessionJournalError('journal_closed', 'journal SQL reader is closed')
+      : this.failed
+        ? (this.failure ?? new Error('journal SQL reader failed'))
+        : signal?.aborted
+          ? abortSignalReason(signal)
+          : null
+    if (closedError) {
+      return { id, result: Promise.reject(closedError) }
     }
     this.worker.ref()
     const admits = journalReaderOperationAdmitted(operation)
@@ -209,26 +207,49 @@ export class ReaderSlot {
     const admissionSignal = signal ? AbortSignal.any([signal, settled.signal]) : settled.signal
     const result = new Promise<JournalSqlReaderResult>((resolve, reject) => {
       let ticket: JournalReaderTicket | undefined
+      let posted = false
+      let abandoned = false
+      const onAbort = () => {
+        const entry = this.pending.get(id)
+        if (!entry) {
+          return
+        }
+        if (!posted) {
+          this.deletePending(id)
+          entry.reject(abortSignalReason(signal!))
+        } else {
+          // Keep pending/admission accounting until the worker replies, while releasing the caller now.
+          abandoned = true
+          reject(abortSignalReason(signal!))
+        }
+      }
+      signal?.addEventListener('abort', onAbort, { once: true })
+      const done = (reply: JournalSqlReaderResult, release?: () => void) => {
+        ticket?.consumed()
+        release?.()
+        this.credit?.release(reply.bytes ?? 0)
+      }
       this.pending.set(id, {
         operation,
         chat,
         resolve: (reply, release) => {
-          const bytes = reply.bytes ?? 0
-          ticket?.received(bytes)
-          resolve(reply)
-          // Credit returns once the awaiting caller has taken the reply.
-          queueMicrotask(() => {
-            ticket?.consumed()
-            release?.()
-            if (reply.bytes !== undefined) {
-              this.credit?.release(reply.bytes)
-            }
-          })
+          signal?.removeEventListener('abort', onAbort)
+          ticket?.received(reply.bytes ?? 0)
+          if (abandoned) {
+            done(reply, release)
+          } else {
+            resolve(reply)
+            // Credit returns once the awaiting caller has taken the reply.
+            queueMicrotask(() => done(reply, release))
+          }
         },
         reject: (error) => {
+          signal?.removeEventListener('abort', onAbort)
           ticket?.consumed()
           settled.abort(error)
-          reject(error)
+          if (!abandoned) {
+            reject(error)
+          }
         }
       })
       this.recordRunning()
@@ -247,16 +268,14 @@ export class ReaderSlot {
         })
         .then(() => {
           if (this.pending.has(id)) {
+            posted = true
+            onPosted?.()
             this.worker.postMessage({ id, operation } satisfies JournalSqlReaderRequest)
           }
         })
         .catch((error: unknown) => {
           ticket?.consumed()
-          this.pending.delete(id)
-          this.recordRunning()
-          if (this.pending.size === 0) {
-            this.worker.unref()
-          }
+          this.deletePending(id)
           reject(error)
         })
     })
@@ -292,6 +311,14 @@ export class ReaderSlot {
     }
     this.pending.clear()
     this.recordRunning()
+  }
+
+  private deletePending(id: number): void {
+    this.pending.delete(id)
+    this.recordRunning()
+    if (this.pending.size === 0) {
+      this.worker.unref()
+    }
   }
 
   private recordRunning(): void {

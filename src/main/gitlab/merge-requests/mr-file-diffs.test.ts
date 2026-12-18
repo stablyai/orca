@@ -40,3 +40,86 @@ it('reads the changes route on GitLab before 15.7 and remembers the host', async
     'projects/team%2Fapp/merge_requests/8/changes'
   ])
 })
+
+it('pages through up to 100 files on a host that rejects per_page=100', async () => {
+  const changedFiles = (count: number) =>
+    Array.from({ length: count }, (_, index) => ({ ...changedFile, new_path: `src/f${index}.ts` }))
+  const filesByMR = new Map([
+    [9, changedFiles(45)],
+    [10, changedFiles(130)]
+  ])
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+    const endpoint = args.at(-1) ?? ''
+    const match = /merge_requests\/(\d+)\/diffs\?per_page=(\d+)(?:&page=(\d+))?$/.exec(endpoint)
+    if (!match || match[2] === '100') {
+      throw glabFailure('glab: HTTP 400\n', '{"error":"per_page does not have a valid value"}')
+    }
+    const start = (Number(match[3]) - 1) * 20
+    const rows = filesByMR.get(Number(match[1]))?.slice(start, start + 20) ?? []
+    return { stdout: JSON.stringify(rows), stderr: '' }
+  })
+  const projectRef = { host: 'gitlab.capped-many.example', path: 'team/app' }
+
+  const fortyFive = await fetchMRFiles('/repo', projectRef, 9)
+  const capped = await fetchMRFiles('/repo', projectRef, 10)
+
+  expect(fortyFive.map((file) => file.path)).toEqual(changedFiles(45).map((file) => file.new_path))
+  expect(capped.map((file) => file.path)).toEqual(changedFiles(100).map((file) => file.new_path))
+  const endpoints = vi.mocked(glabExecFileAsync).mock.calls.map(([args]) => args.at(-1))
+  expect(endpoints).toEqual([
+    'projects/team%2Fapp/merge_requests/9/diffs?per_page=100',
+    ...[1, 2, 3].map(
+      (page) => `projects/team%2Fapp/merge_requests/9/diffs?per_page=20&page=${page}`
+    ),
+    ...[1, 2, 3, 4, 5].map(
+      (page) => `projects/team%2Fapp/merge_requests/10/diffs?per_page=20&page=${page}`
+    )
+  ])
+})
+
+it('does not retry or remember the host when a 5xx body mentions per_page', async () => {
+  const mixed = glabFailure('glab: HTTP 500\n', '{"error":"per_page does not have a valid value"}')
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+    const endpoint = args.at(-1) ?? ''
+    if (endpoint.includes('diffs?per_page=100')) {
+      throw mixed
+    }
+    if (endpoint.includes('diffs?per_page=20')) {
+      return { stdout: JSON.stringify([changedFile]), stderr: '' }
+    }
+    throw glabFailure('glab: unexpected endpoint\n', '')
+  })
+  const projectRef = { host: 'gitlab.mixed-5xx.example', path: 'team/app' }
+
+  await expect(fetchMRFiles('/repo', projectRef, 12)).rejects.toBe(mixed)
+  await expect(fetchMRFiles('/repo', projectRef, 13)).rejects.toBe(mixed)
+
+  const endpoints = vi.mocked(glabExecFileAsync).mock.calls.map(([args]) => args.at(-1))
+  expect(endpoints).toEqual([
+    'projects/team%2Fapp/merge_requests/12/diffs?per_page=100',
+    'projects/team%2Fapp/merge_requests/13/diffs?per_page=100'
+  ])
+})
+
+it('ignores per_page and HTTP status text in a partial diff left on stdout', async () => {
+  const partialDiff =
+    '[{"old_path":"api.ts","new_path":"api.ts","diff":"+// per_page HTTP 400 HTTP 404'
+  const killed = glabFailure('', partialDiff)
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+    const endpoint = args.at(-1) ?? ''
+    if (endpoint.includes('diffs?per_page=100')) {
+      throw killed
+    }
+    return { stdout: JSON.stringify({ changes: [changedFile], overflow: false }), stderr: '' }
+  })
+  const projectRef = { host: 'gitlab.partial.example', path: 'team/app' }
+
+  await expect(fetchMRFiles('/repo', projectRef, 14)).rejects.toBe(killed)
+  await expect(fetchMRFiles('/repo', projectRef, 15)).rejects.toBe(killed)
+
+  const endpoints = vi.mocked(glabExecFileAsync).mock.calls.map(([args]) => args.at(-1))
+  expect(endpoints).toEqual([
+    'projects/team%2Fapp/merge_requests/14/diffs?per_page=100',
+    'projects/team%2Fapp/merge_requests/15/diffs?per_page=100'
+  ])
+})

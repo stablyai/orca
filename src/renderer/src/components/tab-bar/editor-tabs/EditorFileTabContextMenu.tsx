@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/context-menu'
 import { useAppStore } from '@/store/index'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
 import { useTranslate } from '@/i18n/use-translate'
 import { LocalOnlyMenuHint } from '@/components/ui/local-only-menu-hint'
@@ -99,10 +100,10 @@ export function EditorFileTabContextMenu({
           return
         }
         skipMenuFocusRestoreRef.current = false
-        event.preventDefault()
-        // Open rename after menu autofocus closes; onSelect would let menu focus restoration blur-commit it immediately.
-        onActivate()
-        onOpenRenameInput()
+        restoreFocusOnClose(event, () => {
+          onActivate()
+          onOpenRenameInput()
+        })
       }}
     >
       <TabWorkspaceLayoutMenuSection
@@ -127,9 +128,19 @@ export function EditorFileTabContextMenu({
           ? t('auto.components.tab.bar.EditorFileTabContextMenu.8e9d603a09', 'Unpin Tab')
           : t('auto.components.tab.bar.EditorFileTabContextMenu.fdd29eb669', 'Pin Tab')}
       </ContextMenuItem>
-      <CopyTabIdMenuItem menuKind="context" unifiedTabId={unifiedTabId} />
+      <CopyTabIdMenuItem
+        menuKind="context"
+        reference={{
+          unifiedTabId,
+          kind: 'editor',
+          // Virtual tabs (check details, git graph) hold a synthetic id, not an on-disk path.
+          filePath: isVirtualEditorFile(file)
+            ? null
+            : formatClipboardFilePath(file.filePath, revealOwner)
+        }}
+      />
       <ContextMenuSeparator />
-      <ContextMenuItem onSelect={() => !isPinned && onClose()} disabled={isPinned}>
+      <ContextMenuItem onSelect={onClose}>
         <X className="size-3.5" />
         {t('auto.components.tab.bar.EditorFileTabContextMenu.1ba8492c5b', 'Close')}
         {closeShortcut ? <ContextMenuShortcut>{closeShortcut}</ContextMenuShortcut> : null}

@@ -40,7 +40,16 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Send a multi-point gesture sequence',
     usage: "orca emulator gesture '<json>' [--device <id>] [--worktree <selector>] [--json]",
     allowedFlags: [...GLOBAL_FLAGS, 'points', 'device', 'emulator', 'worktree'],
-    positionalArgs: ['points']
+    positionalArgs: ['points'],
+    notes: [
+      '<json> is an array of 2 to 64 touch points, or {"points":[...]}; one point alone is rejected.',
+      'Each point is {"type":"begin"|"move"|"end","x":<0..1>,"y":<0..1>}, top-left origin.',
+      'Send begin, then any move points, then end. Orca paces the points; there is no delay field.',
+      'iOS only: an optional integer "edge" marks a system edge gesture (0 none, 1 left, 2 top, 3 bottom, 4 right).'
+    ],
+    examples: [
+      'orca emulator gesture \'[{"type":"begin","x":0.5,"y":0.8},{"type":"move","x":0.5,"y":0.4},{"type":"end","x":0.5,"y":0.2}]\' --json'
+    ]
   },
   {
     path: ['emulator', 'button'],

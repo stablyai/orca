@@ -9,6 +9,7 @@ import type {
 import { ampHookService } from '../../amp/hook-service'
 import { claudeHookService } from '../../claude/hook-service'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
+import { geminiHookService } from '../../gemini/hook-service'
 import { antigravityHookService } from '../../antigravity/hook-service'
 import { cursorHookService } from '../../cursor/hook-service'
 import { commandCodeHookService } from '../../command-code/hook-service'
@@ -34,6 +35,8 @@ export type RemoteManagedHookInstallOptions = {
   /** Login-shell KIRO_HOME on the execution host; it replaces ~/.kiro outright. */
   kiroHomeDir?: string
   claudeVersion?: string
+  /** Enabled only for WSL guest installs whose relay hands spooled tool events over on attach. */
+  spoolClaudeToolEvents?: boolean
   /** Cancellation stops the next installer; individual mutations remain atomic. */
   signal?: AbortSignal
   /** Only positively detected, enabled agents may mutate configs; omitted/empty installs nothing. */
@@ -54,7 +57,8 @@ const REMOTE_MANAGED_HOOK_INSTALLERS: readonly RemoteManagedHookInstaller[] = [
     'claude',
     (sftp, remoteHome, options) =>
       claudeHookService.installRemote(sftp, remoteHome, {
-        claudeVersion: options?.claudeVersion
+        claudeVersion: options?.claudeVersion,
+        spoolClaudeToolEvents: options?.spoolClaudeToolEvents
       })
   ],
   ['openclaude', (sftp, remoteHome) => openClaudeHookService.installRemote(sftp, remoteHome)],
@@ -66,6 +70,7 @@ const REMOTE_MANAGED_HOOK_INSTALLERS: readonly RemoteManagedHookInstaller[] = [
         deferTrustUntilConfigToml: options?.deferTrustUntilConfigToml
       })
   ],
+  ['gemini', (sftp, remoteHome) => geminiHookService.installRemote(sftp, remoteHome)],
   ['qoder', (sftp, remoteHome) => qoderHookService.installRemote(sftp, remoteHome)],
   ['qoder-cn', (sftp, remoteHome) => qoderCnHookService.installRemote(sftp, remoteHome)],
   ['qwen-code', (sftp, remoteHome) => qwenCodeHookService.installRemote(sftp, remoteHome)],

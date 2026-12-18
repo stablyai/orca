@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalGitAdmissionTier } from './git-admission-tier-params'
 import { CONFLICT_RESOLUTIONS } from '../../source-control/listing/source-control-entry-actions'
+import { GIT_DIFF_ENCODINGS } from '../../git/diff/git-diff-encoding'
 
 export const WorktreeSelector = lazyZodSchema(() =>
   z.object({
@@ -63,10 +64,18 @@ export const GitResolveConflict = lazyZodSchema(() =>
   })
 )
 
+const GitDiffEncoding = lazyZodSchema(() =>
+  z.object({
+    fileEncoding: z.enum(GIT_DIFF_ENCODINGS).optional(),
+    guessFileEncoding: z.boolean().optional()
+  })
+)
+
 export const GitDiff = lazyZodSchema(() =>
   GitFilePath.extend({
     staged: z.boolean(),
     compareAgainstHead: z.boolean().optional(),
+    encoding: GitDiffEncoding.optional(),
     oldPath: z.string().optional()
   })
 )
@@ -108,7 +117,16 @@ export const GitCommitCompare = lazyZodSchema(() =>
 
 export const GitSequencer = lazyZodSchema(() =>
   WorktreeSelector.extend({
-    operation: z.enum(['cherry-pick', 'revert'])
+    operation: z.enum(['cherry-pick', 'revert']),
+    // Abort refuses unless the paused run is still the one Source Control showed.
+    expectedRunIdentity: z.string().min(1).optional()
+  })
+)
+
+export const GitAbortOperation = lazyZodSchema(() =>
+  WorktreeSelector.extend({
+    // Abort refuses unless the paused run is still the one Source Control showed.
+    expectedRunIdentity: z.string().min(1).optional()
   })
 )
 
@@ -153,6 +171,7 @@ export const GitBranchDiff = lazyZodSchema(() =>
       headOid: FullGitObjectId,
       mergeBase: FullGitObjectId
     }),
+    encoding: GitDiffEncoding.optional(),
     oldPath: z.string().optional()
   })
 )
@@ -161,6 +180,7 @@ export const GitCommitDiff = lazyZodSchema(() =>
   GitFilePath.extend({
     commitOid: FullGitObjectId,
     parentOid: FullGitObjectId.nullable().optional(),
+    encoding: GitDiffEncoding.optional(),
     oldPath: z.string().optional()
   })
 )

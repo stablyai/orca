@@ -7,7 +7,6 @@ import {
   formatCrashReportText,
   formatUncapturedCrashReportText
 } from '../../../shared/crash-reporting/crash-reporting'
-import { submitFeedback } from '../feedback/feedback'
 import type { CrashReportStore } from '../../crash-reporting/reports/crash-report-store'
 import {
   diagnosticBundleForReportOnlyRetry,
@@ -20,6 +19,7 @@ import {
   rememberSubmittedReportId,
   submittedReportIds
 } from './crash-reporting-sendable-reports'
+import { translateMain } from '../../i18n/main-i18n'
 
 export function buildUncapturedCrashReportText(
   notes: string | undefined,
@@ -44,6 +44,8 @@ export async function submitCrashReport(
   store: CrashReportStore,
   args: CrashReportSubmitArgs
 ): Promise<CrashReportSubmitResult> {
+  // Keep feedback.ts out of the boot module graph; crash submission is the only eager importer.
+  const { submitFeedback } = await import('../feedback/feedback')
   const report = await getRequestedCrashReport(store, args)
   if (!report) {
     const diagnosticUpload = await prepareCrashDiagnosticBundle(
@@ -93,7 +95,10 @@ export async function submitCrashReport(
     return {
       ok: false,
       status: null,
-      error: 'Crash report submission already in progress.',
+      error: translateMain(
+        'crashReporting.errors.submissionInProgress',
+        'Crash report submission already in progress.'
+      ),
       report
     }
   }

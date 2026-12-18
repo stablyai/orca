@@ -6,6 +6,7 @@ import { WebSocketServer, type WebSocket } from 'ws'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { E2EEChannel } from './e2ee-channel'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
+import { subscribeRemoteRuntimeTransport } from '../../../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
 import { createRemoteRuntimeClientHandshake } from '../../../../../shared/remote-runtime/remote-runtime-client-framing'
 import {
   configureRemoteRuntimeE2EEV2HostLatch,
@@ -13,7 +14,10 @@ import {
 } from '../../../../../shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
 import type { PairedRuntimeConnection } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type * as AuthValidation from './mobile-e2ee-auth-validation'
-import { E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/pairing/device-key-capability'
+import {
+  E2EE_V2_AES256GCM_RUNTIME_CAPABILITY,
+  E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY
+} from '../../../../../shared/remote-runtime/pairing/device-key-capability'
 
 // Hosts released between v2 and capability-carrying v2 token auth refused the extra field.
 const TOKEN_FOR_HOST_WITHOUT_V2_TOKEN_CAPABILITIES = 'device-token-v2-exact'
@@ -32,12 +36,13 @@ vi.mock('./mobile-e2ee-auth-validation', async (importOriginal) => {
   }
 })
 
-type HostKind = 'current' | 'v2-without-token-capabilities' | 'pre-v2'
+type HostKind = 'current' | 'v2-without-aes-gcm' | 'v2-without-token-capabilities' | 'pre-v2'
 type TestHost = {
   connection: PairedRuntimeConnection
   authFramings: ('legacy' | 'v2')[]
   capabilities: unknown[]
   requests: string[]
+  rejectedCiphersHellos: () => number
   close: () => Promise<void>
 }
 
@@ -53,9 +58,13 @@ async function startHost(kind: HostKind, keyPair = nacl.box.keyPair()): Promise<
   const authFramings: TestHost['authFramings'] = []
   const capabilities: unknown[] = []
   const requests: string[] = []
-  const hostCapabilities = kind.startsWith('current')
-    ? [E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY]
-    : []
+  let rejectedCiphersHellos = 0
+  const hostCapabilities =
+    kind === 'current'
+      ? [E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY, E2EE_V2_AES256GCM_RUNTIME_CAPABILITY]
+      : kind === 'v2-without-aes-gcm'
+        ? [E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY]
+        : []
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
   server.on('connection', (ws: WebSocket) => {
     let sawHello = false
@@ -81,16 +90,22 @@ async function startHost(kind: HostKind, keyPair = nacl.box.keyPair()): Promise<
     channel.onMessage((plaintext, reply) => {
       const { id, method } = JSON.parse(plaintext)
       requests.push(`${method} over ${channel.transcriptHashB64 ? 'v2' : 'legacy'}`)
-      const result = method === 'status.get' ? { capabilities: hostCapabilities } : 'pong'
+      const result =
+        method === 'status.get' ? { runtimeId: 'r', capabilities: hostCapabilities } : 'pong'
       reply(JSON.stringify({ id, ok: true, result, _meta: { runtimeId: 'r' } }))
     })
     ws.on('message', (data: Buffer) => {
       const text = data.toString()
       if (!sawHello) {
         sawHello = true
-        // A host from before v2 rejects a hello without a legacy public key.
-        const refusesV2 = kind === 'pre-v2'
-        if (refusesV2 && !JSON.parse(text).publicKeyB64) {
+        const hello = JSON.parse(text)
+        // A host from before v2 rejects a hello without a legacy public key; a pre-AES-GCM v2 host rejects `ciphers`.
+        if (kind === 'pre-v2' && !hello.publicKeyB64) {
+          ws.close(4001, 'Invalid e2ee_hello')
+          return
+        }
+        if (kind === 'v2-without-aes-gcm' && hello.capabilities?.ciphers !== undefined) {
+          rejectedCiphersHellos += 1
           ws.close(4001, 'Invalid e2ee_hello')
           return
         }
@@ -110,6 +125,7 @@ async function startHost(kind: HostKind, keyPair = nacl.box.keyPair()): Promise<
     authFramings,
     capabilities,
     requests,
+    rejectedCiphersHellos: () => rejectedCiphersHellos,
     close: () =>
       new Promise((resolve) => {
         for (const client of server.clients) {
@@ -200,5 +216,36 @@ describe('remote runtime client E2EE framing', () => {
 
     expect(downgraded.requests).toEqual(['status.get over legacy', 'status.ping over legacy'])
     expect(latchedHosts()).toEqual([])
+  })
+
+  it('retries the first dedicated subscription with XSalsa20 when a rolled-back v2 host rejects cached AES-GCM', async () => {
+    const keyPair = nacl.box.keyPair()
+    const current = await startHost('current', keyPair)
+    const preflight = await sendRemoteRuntimeRequestOnSocket(
+      current.connection,
+      'status.ping',
+      undefined,
+      5_000,
+      undefined,
+      () => {}
+    )
+    expect(preflight.ok).toBe(true)
+    await current.close()
+
+    const rolledBack = await startHost('v2-without-aes-gcm', keyPair)
+    const subscription = await subscribeRemoteRuntimeTransport(
+      rolledBack.connection,
+      'test.subscribe',
+      undefined,
+      5_000,
+      {
+        onResponse: () => {},
+        onError: () => {}
+      }
+    )
+    subscription.close()
+
+    expect(rolledBack.rejectedCiphersHellos()).toBe(1)
+    expect(rolledBack.authFramings).toEqual(['v2'])
   })
 })

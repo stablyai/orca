@@ -69,6 +69,10 @@ function primaryShortcode(shortcodes: readonly string[]): string {
 }
 
 export function replaceKnownEmojiWithShortcodes(input: string): string {
+  // Why: every catalog emoji matches containsEmoji, so plain names never build the catalog.
+  if (!containsEmoji(input)) {
+    return input
+  }
   const { primaryShortcodeByEmoji, segmenter } = loadCatalog()
   return Array.from(segmenter.segment(input), ({ segment }) => {
     const shortcode = primaryShortcodeByEmoji.get(normalizeEmojiLookup(segment))

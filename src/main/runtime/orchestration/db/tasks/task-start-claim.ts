@@ -1,13 +1,14 @@
 import type { TaskRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { taskNotStartableError } from '../../coordinator/dispatch/task-dispatch-refusal'
+import { DISPATCH_CIRCUIT_BREAK_FAILURES } from '../dispatch-context/dispatch-circuit-breaker'
 import {
   getLiveRemotePlacement,
   retireRemotePlacement
 } from '../remote-owned/remote-placement-hold'
 import {
-  getRemoteDispatch,
-  isRemoteAttemptSettledForRetry
+  isRemoteAttemptSettledForRetry,
+  type RemoteDispatchRow
 } from '../remote-owned/remote-dispatch-records'
 
 /**
@@ -18,7 +19,7 @@ import {
 export function claimTaskForStart(
   db: OrchestrationDb,
   task: TaskRow,
-  start: { retryOf?: string; onServer?: string }
+  start: { retryOf?: string; onServer?: string; retriesAttemptHere?: boolean }
 ): { priorFailures: number } {
   const placement = getLiveRemotePlacement(db, task.id)
   if (placement?.state === 'reserved') {
@@ -28,7 +29,21 @@ export function claimTaskForStart(
       task
     )
   }
-  if (start.onServer !== undefined) {
+  const remotePrior =
+    start.retryOf && placement?.dispatch_id === start.retryOf
+      ? getRemoteRetryPrior(db, start.retryOf)
+      : undefined
+  if (remotePrior?.status === 'circuit_broken') {
+    throw circuitBrokenError(
+      db,
+      task,
+      start.retryOf!,
+      DISPATCH_CIRCUIT_BREAK_FAILURES,
+      remotePrior.last_failure
+    )
+  }
+  // A retry of an attempt that ran here is checked as a retry here, wherever it is placed.
+  if (start.onServer !== undefined && !start.retriesAttemptHere) {
     // The server checks the rest of the retry chain on its own attempt; here it must be the Task's latest.
     if (
       start.retryOf !== undefined &&
@@ -49,10 +64,6 @@ export function claimTaskForStart(
     return { priorFailures: 0 }
   }
   let priorFailures = 0
-  const remotePrior =
-    start.retryOf && placement?.dispatch_id === start.retryOf
-      ? getRemoteDispatch(db, start.retryOf)
-      : undefined
   if (remotePrior) {
     // The Task's latest attempt ran on a paired server: a retry here follows it by the same rule.
     if (
@@ -71,13 +82,7 @@ export function claimTaskForStart(
     const priorWorker = db.getWorkerDispatch(start.retryOf)
     const latest = db.getDispatchContext(task.id)
     if (prior?.task_id === task.id && prior.status === 'circuit_broken') {
-      throw taskNotStartableError(
-        db,
-        `Task ${task.id} failed ${prior.failure_count} times, so Orca will not retry it again (last error: ${prior.last_failure ?? 'unknown'}). Report the failure to the user instead of retrying.`,
-        task,
-        start.retryOf,
-        prior.failure_count
-      )
+      throw circuitBrokenError(db, task, start.retryOf, prior.failure_count, prior.last_failure)
     }
     // Context-only Dispatches have no worker row; read settlement from the Dispatch itself.
     const priorSettled = priorWorker
@@ -90,7 +95,8 @@ export function claimTaskForStart(
       // A later attempt on a paired server, not the local one named, is the Task's latest.
       placement?.dispatch_id != null ||
       !priorSettled ||
-      !['failed', 'blocked'].includes(task.status)
+      // A worker that exited put its Task back to ready; retrying from it is retrying that attempt.
+      !['failed', 'blocked', 'ready'].includes(task.status)
     ) {
       throw taskNotStartableError(
         db,
@@ -106,6 +112,40 @@ export function claimTaskForStart(
   }
   retireRemotePlacement(db, task.id)
   return { priorFailures }
+}
+
+type RemoteRetryPrior = Pick<
+  RemoteDispatchRow,
+  'status' | 'worker_state' | 'last_failure' | 'task_settled_here'
+>
+
+function getRemoteRetryPrior(
+  db: OrchestrationDb,
+  dispatchId: string
+): RemoteRetryPrior | undefined {
+  // Narrow projection avoids reading large last_report blobs on retry claims.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column projection matches RemoteRetryPrior.
+  return db.db
+    .prepare(
+      'SELECT status, worker_state, last_failure, task_settled_here FROM remote_dispatches WHERE dispatch_id = ?'
+    )
+    .get(dispatchId) as RemoteRetryPrior | undefined
+}
+
+function circuitBrokenError(
+  db: OrchestrationDb,
+  task: TaskRow,
+  retryOf: string,
+  failureCount: number,
+  lastFailure: string | null
+) {
+  return taskNotStartableError(
+    db,
+    `Task ${task.id} failed ${failureCount} times, so Orca will not retry it again (last error: ${lastFailure ?? 'unknown'}). Report the failure to the user instead of retrying.`,
+    task,
+    retryOf,
+    failureCount
+  )
 }
 
 function requireReadyTask(db: OrchestrationDb, task: TaskRow): void {

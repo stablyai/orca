@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import {
   anchorFloatingTerminalPanelBounds,
   clampFloatingTerminalBounds,
@@ -21,9 +21,10 @@ type FloatingTerminalPanelGeometryInput = Pick<
   | 'maximized'
   | 'stagedBoundsRef'
   | 'lastPersistedBoundsRef'
-  | 'setMarkdownCwd'
 > &
-  Pick<FloatingTerminalPanelStoreState, 'floatingTerminalCwd' | 'setFloatingWorkspacePath'>
+  Pick<FloatingTerminalPanelStoreState, 'floatingTerminalCwd' | 'setFloatingWorkspacePath'> & {
+    needsTerminalCwd: boolean
+  }
 
 export function useFloatingTerminalPanelGeometry({
   boundsSourceRef,
@@ -33,8 +34,8 @@ export function useFloatingTerminalPanelGeometry({
   stagedBoundsRef,
   lastPersistedBoundsRef,
   setFloatingWorkspacePath,
-  setMarkdownCwd,
-  floatingTerminalCwd
+  floatingTerminalCwd,
+  needsTerminalCwd
 }: FloatingTerminalPanelGeometryInput) {
   const persistUserBounds = useCallback(
     (nextBounds: FloatingTerminalPanelCommittedBounds): void => {
@@ -101,30 +102,49 @@ export function useFloatingTerminalPanelGeometry({
     return () => window.removeEventListener('resize', handleResize)
   }, [reconcileBounds])
 
+  // Latch resolved and in-flight directory lookups so rapid open/close cycles never overlap, repeat, or publish stale results.
+  const latestCwdSettingRef = useRef<string>(floatingTerminalCwd)
+  const loadedCwdSettingRef = useRef<string | undefined>(undefined)
+  const inFlightCwdSettingRef = useRef<string | undefined>(undefined)
+  const mountedRef = useRef(true)
+
   useEffect(() => {
-    let cancelled = false
-    void window.api.app.getFloatingTerminalCwd({ path: floatingTerminalCwd }).then((nextCwd) => {
-      if (!cancelled) {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
+
+  useEffect(() => {
+    latestCwdSettingRef.current = floatingTerminalCwd
+    // Drop a previously published cwd if its setting changed while resolution is deferred.
+    if (
+      loadedCwdSettingRef.current !== undefined &&
+      loadedCwdSettingRef.current !== floatingTerminalCwd
+    ) {
+      loadedCwdSettingRef.current = undefined
+      setFloatingWorkspacePath(null)
+    }
+    if (
+      !needsTerminalCwd ||
+      loadedCwdSettingRef.current === floatingTerminalCwd ||
+      inFlightCwdSettingRef.current === floatingTerminalCwd
+    ) {
+      return
+    }
+    const requestedSetting = floatingTerminalCwd
+    inFlightCwdSettingRef.current = requestedSetting
+    void window.api.app.getFloatingTerminalCwd({ path: requestedSetting }).then((nextCwd) => {
+      if (inFlightCwdSettingRef.current === requestedSetting) {
+        inFlightCwdSettingRef.current = undefined
+      }
+      if (mountedRef.current && latestCwdSettingRef.current === requestedSetting) {
+        loadedCwdSettingRef.current = requestedSetting
         // Publish the resolved directory once for every floating-workspace consumer, including row creation.
         setFloatingWorkspacePath(nextCwd)
       }
     })
-    return () => {
-      cancelled = true
-    }
-  }, [floatingTerminalCwd, setFloatingWorkspacePath])
-
-  useEffect(() => {
-    let cancelled = false
-    void window.api.app.getFloatingMarkdownDirectory().then((nextMarkdownCwd) => {
-      if (!cancelled) {
-        setMarkdownCwd(nextMarkdownCwd)
-      }
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [setMarkdownCwd])
+  }, [floatingTerminalCwd, needsTerminalCwd, setFloatingWorkspacePath])
 
   return { previewUserBounds, commitUserBounds }
 }

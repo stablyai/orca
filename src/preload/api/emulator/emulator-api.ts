@@ -4,7 +4,13 @@ export type EmulatorApi = {
     callback: (data: {
       worktreeId: string
       info: { deviceUdid: string; streamUrl: string; wsUrl: string; axUrl?: string }
+      /** False: only a pane already showing this workspace's simulator takes the session. */
+      openTab?: boolean
     }) => void
+  ) => () => void
+  /** A shutdown or kill ended this workspace's session; `deviceStopped` is false for a kill. */
+  onSessionEnded: (
+    callback: (data: { worktreeId: string; deviceUdid: string; deviceStopped: boolean }) => void
   ) => () => void
   startFrameStream: (args: { streamUrl: string; streamKey?: string }) => Promise<{
     streamId: string
@@ -16,7 +22,12 @@ export type EmulatorApi = {
   onFrameStreamError: (
     callback: (data: { streamId: string; message: string }) => void
   ) => () => void
-  startVideoStream: (args: { deviceId: string; streamId: string }) => Promise<{ streamId: string }>
+  /** `streamUrl`: the pane's iOS stream, which names a paired server's simulator through a forward. */
+  startVideoStream: (args: {
+    deviceId: string
+    streamId: string
+    streamUrl?: string
+  }) => Promise<{ streamId: string }>
   stopVideoStream: (args: { streamId: string }) => Promise<void>
   onVideoStreamMeta: (
     callback: (data: {

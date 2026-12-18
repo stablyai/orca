@@ -6,7 +6,7 @@ vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
   glabExecFileAsync: vi.fn()
 }))
 
-it('retains new-side discussion ranges without assigning old-side positions to the current file', async () => {
+it('retains new-side discussion ranges and falls back to single-line positions', async () => {
   vi.mocked(glabExecFileAsync).mockResolvedValue({
     stdout: `HTTP/2 200 OK\r\nX-Next-Page: \r\n\r\n${JSON.stringify([
       {
@@ -45,6 +45,14 @@ it('retains new-side discussion ranges without assigning old-side positions to t
                 end: { old_line: 10, new_line: 12 }
               }
             }
+          },
+          {
+            id: 5,
+            position: {
+              old_path: 'removed.ts',
+              old_line: 13,
+              line_range: { start: { new_line: 9 }, end: { new_line: 2 } }
+            }
           }
         ]
       }
@@ -64,7 +72,8 @@ it('retains new-side discussion ranges without assigning old-side positions to t
   expect(comments.map(({ id, path, line, startLine }) => ({ id, path, line, startLine }))).toEqual([
     { id: 1, path: 'src/app.ts', line: 7, startLine: 3 },
     { id: 2, path: 'src/app.ts', line: 10, startLine: undefined },
-    { id: 3, path: 'src/app.ts', line: undefined, startLine: undefined },
-    { id: 4, path: 'src/app.ts', line: 12, startLine: 8 }
+    { id: 3, path: 'src/app.ts', line: 9, startLine: undefined },
+    { id: 4, path: 'src/app.ts', line: 12, startLine: 8 },
+    { id: 5, path: 'removed.ts', line: 13, startLine: undefined }
   ])
 })

@@ -5,7 +5,7 @@ const VERSION = 'codex-cli 0.167.0'
 
 const launch = (cwd: string, args: string[]) => ({
   command: '/usr/local/bin/codex',
-  args: ['app-server', ...args],
+  args: [...args, 'app-server'],
   cwd,
   env: { CODEX_HOME: '/home/a/.codex' }
 })
@@ -42,5 +42,24 @@ describe('shared Codex server key', () => {
     const a = await codexSharedServerSpec(launch('/repo/wt-a', []), [], null)
     const b = await codexSharedServerSpec(launch('/repo/wt-a', []), [], null)
     expect(a.key).not.toBe(b.key)
+  })
+
+  it('requests immediate unload when supported and keys explicit delays separately', async () => {
+    const config = ['-c', 'model_provider=custom']
+    const stock = launch('/repo/wt-a', config)
+    const immediate = await codexSharedServerSpec(stock, [], VERSION)
+    const older = await codexSharedServerSpec(stock, [], '0.153.0')
+    const explicit = launch('/repo/wt-a', [...config, '--config=thread_unload_delay_secs=30'])
+    const delayed = await codexSharedServerSpec(explicit, [], VERSION)
+
+    expect(immediate.launch.args).toEqual([
+      ...config,
+      '-c',
+      'thread_unload_delay_secs=0',
+      'app-server'
+    ])
+    expect(older.launch.args).toEqual(stock.args)
+    expect(delayed.launch.args).toEqual(explicit.args)
+    expect(immediate.key).not.toBe(delayed.key)
   })
 })

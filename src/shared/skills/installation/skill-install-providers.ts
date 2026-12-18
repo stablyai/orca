@@ -31,11 +31,19 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     globalSegments: ['.cursor', 'skills'],
     workspaceSegments: null
   },
+  // Gemini CLI also reads ~/.agents/skills and warns when ~/.gemini/skills repeats a name.
+  {
+    id: 'gemini',
+    displayName: 'Gemini CLI',
+    globalSegments: null,
+    workspaceSegments: null
+  },
+  // Droid also reads .agents/skills and warns when .factory/skills repeats a name.
   {
     id: 'droid',
     displayName: 'Droid',
-    globalSegments: ['.factory', 'skills'],
-    workspaceSegments: ['.factory', 'skills']
+    globalSegments: null,
+    workspaceSegments: null
   },
   {
     id: 'continue',
@@ -210,6 +218,12 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
     workspaceSegments: null
   },
   {
+    id: 'minimax-code',
+    displayName: 'MiniMax Code',
+    globalSegments: null,
+    workspaceSegments: null
+  },
+  {
     id: 'omp',
     displayName: 'OMP',
     globalSegments: null,
@@ -260,6 +274,12 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
   {
     id: 'dsh',
     displayName: 'DeepSeek Harness',
+    globalSegments: null,
+    workspaceSegments: null
+  },
+  {
+    id: 'reasonix',
+    displayName: 'Reasonix',
     globalSegments: null,
     workspaceSegments: null
   }

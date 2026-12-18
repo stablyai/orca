@@ -13,6 +13,19 @@ export type JournalOutgrownChildRead = { fence: number; nextClientMessageId?: st
 
 export type JournalOutgrownChild = {
   signedOut: boolean
+  usageLimited: boolean
   newestTurnCompletedAt: number | undefined
   nextMessage: AgentJournalMessageItem | null
+}
+
+export type JournalExecutionOutputProbe = {
+  afterSequence: number
+  scopedTurns: readonly { index: number; turnItemId: string }[]
+  unscopedSpans: readonly {
+    index: number
+    startSequence: number
+    startSequenceIndex: number
+    endSequence?: number
+    endSequenceIndex?: number
+  }[]
 }

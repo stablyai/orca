@@ -1,10 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
-  isOrcadUncountedTerminalsDeferral,
+  orcadUpdateAnywayConfirmation,
   ORCAD_RECOVERY_CHANGED_STATE_CODE,
-  ORCAD_UPDATE_TERMINALS_RUNNING_CODE,
-  type OrcadManagedDeferral,
   type OrcadManagedPastLiveTerminals,
   type OrcadManagedRuntimeStatus
 } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
@@ -12,6 +10,11 @@ import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/rem
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { managedServerOutcomeLabel } from './managed-server-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+
+/** Update anyway's consent plus the counted terminals its strip names. */
+type HeldUpdate = OrcadManagedPastLiveTerminals & { liveTerminals?: number }
 
 export type ManagedServerAction =
   | 'update'
@@ -32,26 +35,13 @@ export type ManagedServerLifecycle = {
   confirmingForget: boolean
   confirmingRestore: boolean
   /** An Update deferred only by running or uncounted terminals, which Update anyway restarts past. */
-  confirmingForceUpdate: OrcadManagedPastLiveTerminals | null
-  setConfirmingForceUpdate: (value: OrcadManagedPastLiveTerminals | null) => void
+  confirmingForceUpdate: HeldUpdate | null
+  setConfirmingForceUpdate: (value: HeldUpdate | null) => void
   setConfirmingStop: (value: boolean) => void
   setConfirmingForget: (value: boolean) => void
   setConfirmingRestore: (value: boolean) => void
   loadStatus: () => Promise<void>
   run: (action: ManagedServerAction) => Promise<void>
-}
-
-/** The confirmation an Update anyway needs, or null when force cannot pass this result. */
-function forceableTerminalsDeferral(
-  result: { outcome: string } | OrcadManagedDeferral
-): 'counted' | 'uncounted' | null {
-  if (result.outcome !== 'deferred' || !('code' in result) || result.forceable !== true) {
-    return null
-  }
-  if (result.code === ORCAD_UPDATE_TERMINALS_RUNNING_CODE) {
-    return 'counted'
-  }
-  return isOrcadUncountedTerminalsDeferral(result.code) ? 'uncounted' : null
 }
 
 function outcomeMessage(result: Parameters<typeof managedServerOutcomeLabel>[0]): string | null {
@@ -78,12 +68,11 @@ export function useManagedServerLifecycle({
   const [confirmingStop, setStopConfirmation] = useState(false)
   const [confirmingForget, setForgetConfirmation] = useState(false)
   const [confirmingRestore, setRestoreConfirmation] = useState(false)
-  const [forceUpdateRequest, setForceUpdateRequest] =
-    useState<OrcadManagedPastLiveTerminals | null>(null)
+  const [forceUpdateRequest, setForceUpdateRequest] = useState<HeldUpdate | null>(null)
   // Why one choke point: the row shows one confirmation, so opening any closes the rest.
   const openConfirmation = (
     open: 'stop' | 'forget' | 'restore' | 'forceUpdate' | null,
-    forceUpdate: OrcadManagedPastLiveTerminals | null = null
+    forceUpdate: HeldUpdate | null = null
   ): void => {
     setStopConfirmation(open === 'stop')
     setForgetConfirmation(open === 'forget')
@@ -93,7 +82,7 @@ export function useManagedServerLifecycle({
   const setConfirmingStop = (value: boolean): void => openConfirmation(value ? 'stop' : null)
   const setConfirmingForget = (value: boolean): void => openConfirmation(value ? 'forget' : null)
   const setConfirmingRestore = (value: boolean): void => openConfirmation(value ? 'restore' : null)
-  const setConfirmingForceUpdate = (value: OrcadManagedPastLiveTerminals | null): void =>
+  const setConfirmingForceUpdate = (value: HeldUpdate | null): void =>
     openConfirmation(value ? 'forceUpdate' : null, value)
   // Why derived: another desktop's activation, a stop or a migration voids the confirmation.
   const confirmingForceUpdate =
@@ -115,7 +104,7 @@ export function useManagedServerLifecycle({
       }
     } catch (error) {
       if (mountedRef.current) {
-        setStatusError(error instanceof Error ? error.message : String(error))
+        setStatusError(readIpcErrorDetail(error) ?? String(error))
       }
     } finally {
       if (mountedRef.current) {
@@ -124,9 +113,21 @@ export function useManagedServerLifecycle({
     }
   }, [api, environment.id, mountedRef])
 
+  // A dialog update attempt lands in the store; reload once it settles, whether updated, already current or held.
+  const dialogAttemptRunning = useAppStoreKey(
+    'remoteServerUpdates',
+    (entries) => entries.get(environment.id)?.phase === 'restarting'
+  )
+  const wasDialogAttemptRunning = useRef(dialogAttemptRunning)
   useEffect(() => {
     void loadStatus()
   }, [loadStatus])
+  useEffect(() => {
+    if (!dialogAttemptRunning && wasDialogAttemptRunning.current) {
+      void loadStatus()
+    }
+    wasDialogAttemptRunning.current = dialogAttemptRunning
+  }, [loadStatus, dialogAttemptRunning])
 
   const run = async (action: ManagedServerAction): Promise<void> => {
     const pastLiveTerminals = action === 'forceUpdate' ? confirmingForceUpdate : null
@@ -140,7 +141,17 @@ export function useManagedServerLifecycle({
       const selector = { selector: environment.id }
       const result =
         action === 'update' || action === 'forceUpdate'
-          ? await api.update(pastLiveTerminals ? { ...selector, pastLiveTerminals } : selector)
+          ? await api.update(
+              pastLiveTerminals
+                ? {
+                    ...selector,
+                    pastLiveTerminals: {
+                      incumbentVersion: pastLiveTerminals.incumbentVersion,
+                      ...(pastLiveTerminals.uncounted ? { uncounted: true as const } : {})
+                    }
+                  }
+                : selector
+            )
           : action === 'rollback'
             ? await api.rollback(selector)
             : action === 'recover' || action === 'restoreSnapshot'
@@ -153,13 +164,17 @@ export function useManagedServerLifecycle({
                 : action === 'forget'
                   ? await api.forget(selector)
                   : await api.cancelStop(selector)
-      const forceable = action === 'update' ? forceableTerminalsDeferral(result) : null
+      const forceable = action === 'update' ? orcadUpdateAnywayConfirmation(result) : null
       const message = forceable ? null : outcomeMessage(result)
       if (mountedRef.current) {
         if (forceable) {
           setConfirmingForceUpdate({
             incumbentVersion,
-            ...(forceable === 'uncounted' ? { uncounted: true as const } : {})
+            ...(forceable === 'uncounted'
+              ? { uncounted: true as const }
+              : 'liveTerminals' in result && result.liveTerminals !== undefined
+                ? { liveTerminals: result.liveTerminals }
+                : {})
           })
         } else if (action === 'update' || action === 'forceUpdate') {
           setConfirmingForceUpdate(null)
@@ -179,7 +194,7 @@ export function useManagedServerLifecycle({
       }
       onChanged()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(readIpcErrorDetail(error) ?? String(error))
     } finally {
       if (mountedRef.current) {
         setBusy(null)

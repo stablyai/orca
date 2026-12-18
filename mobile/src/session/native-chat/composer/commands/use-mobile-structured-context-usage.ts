@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import type { AgentSessionContextUsage } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AgentJournalRenderItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionOptionsResult } from '../../../../../../src/shared/agent-session/options/protocol/agent-session-options-result'
 import { selectStructuredAgentSessionContextUsage } from '../../../../../../src/shared/agent-session/conversation-context/structured-agent-session-context-usage'
@@ -7,14 +8,22 @@ import {
   type NativeChatContextUsageSummary
 } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
 
-/** The composer ring's readout, from desktop's rule; an older host's missing answer leaves the loaded window's facts. */
+/** The chat's context readout, from desktop's rule; an older host's missing answer leaves the loaded window's facts. */
 export function useMobileStructuredContextUsage(
-  journalItems: readonly AgentJournalRenderItem[],
-  support: AgentSessionOptionsResult['contextUsage'],
-  journalEpoch: string | null
+  state: {
+    items: readonly AgentJournalRenderItem[]
+    epoch: string | null
+    liveContextUsage?: AgentSessionContextUsage | null
+  },
+  support: AgentSessionOptionsResult['contextUsage']
 ): NativeChatContextUsageSummary | null {
   return useMemo(() => {
-    const usage = selectStructuredAgentSessionContextUsage(journalItems, support, journalEpoch)
+    const usage = selectStructuredAgentSessionContextUsage(
+      state.items,
+      support,
+      state.epoch,
+      state.liveContextUsage
+    )
     return usage ? summarizeContextUsage(usage) : null
-  }, [journalItems, support, journalEpoch])
+  }, [state.items, support, state.epoch, state.liveContextUsage])
 }

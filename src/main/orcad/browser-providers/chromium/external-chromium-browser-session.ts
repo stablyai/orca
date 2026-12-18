@@ -3,6 +3,7 @@ import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { BrowserError } from '../../../browser/browser-error'
 import {
   AGENT_BROWSER_BATCH_ARGS,
@@ -16,11 +17,11 @@ import {
   agentBrowserScreenshotArgs,
   readAgentBrowserScreenshot
 } from '../../../browser/agent-browser/observation/agent-browser-screenshot-arguments'
+import { AGENT_BROWSER_EXEC_TIMEOUT_MS as COMMAND_TIMEOUT_MS } from '../../../browser/agent-browser/helper-process/agent-browser-exec-options'
 import { runProcess } from '@orca/process-host'
 import { resolveExternalChromiumProfilePath } from './external-chromium-profile-path'
 import { externalChromiumAgentBrowserEnvironment } from './external-chromium-agent-browser-environment'
 
-const COMMAND_TIMEOUT_MS = 90_000
 const MAX_OUTPUT_BYTES = 50 * 1024 * 1024
 const CLOSE_TIMEOUT_MS = 5_000
 
@@ -202,16 +203,18 @@ export class ExternalChromiumBrowserSession {
     }
   }
 
-  async selectPage(agentPageId: string): Promise<void> {
+  async selectPage(agentPageId: string): Promise<{ switched: boolean; tab?: AgentBrowserTab }> {
+    const tab = (await this.readTabs()).find((candidate) => candidate.tabId === agentPageId)
     // Selecting any tab, even the active one, discards the refs of the last snapshot.
-    if ((await this.readTabs()).some((tab) => tab.tabId === agentPageId && tab.active)) {
-      return
+    if (tab?.active) {
+      return { switched: false, tab }
     }
     await this.run(['tab', agentPageId])
+    return { switched: true, tab }
   }
 
   async readTabs(signal?: AbortSignal): Promise<AgentBrowserTab[]> {
-    return AgentBrowserTabsResult.parse(await this.run(['tab'], { signal })).tabs ?? []
+    return parseAgentBrowserTabs(await this.run(['tab'], { signal }))
   }
 
   async screenshot(params: Record<string, unknown>, full: boolean): Promise<unknown> {
@@ -257,12 +260,12 @@ export class ExternalChromiumBrowserSession {
   /** Runs commands in one helper process; `bail` stops at the first failed step. */
   async runSteps(
     commands: readonly (readonly string[])[],
-    { bail = false }: { bail?: boolean } = {}
+    options: { bail?: boolean; timeoutMs?: number; signal?: AbortSignal } = {}
   ): Promise<AgentBrowserStep[]> {
     const { envelope, stderr } = await this.execute(
-      [...AGENT_BROWSER_BATCH_ARGS, ...(bail ? ['--bail'] : [])],
+      [...AGENT_BROWSER_BATCH_ARGS, ...(options.bail ? ['--bail'] : [])],
       agentBrowserBatchInput(...commands),
-      {},
+      options,
       (stdout) => AgentBrowserBatch.parse(parseAgentBrowserJsonOutput(stdout, { cliArgv: true }))
     )
     // A launch or daemon failure answers the whole batch with one envelope.
@@ -313,10 +316,14 @@ export class ExternalChromiumBrowserSession {
     try {
       return { envelope: read(result.stdout), stderr: result.stderr }
     } catch {
-      const detail = result.stderr.trim() || `exit ${String(result.code)}`
-      throw new BrowserError('browser_error', `Browser command failed: ${detail.slice(0, 1000)}`)
+      const detail = sliceAtCodeUnitLimit(result.stderr.trim() || `exit ${result.code}`, 1000)
+      throw new BrowserError('browser_error', `Browser command failed: ${detail}`)
     }
   }
+}
+
+export function parseAgentBrowserTabs(raw: unknown): AgentBrowserTab[] {
+  return AgentBrowserTabsResult.parse(raw).tabs ?? []
 }
 
 export function agentBrowserError(error: string | null | undefined): BrowserError {

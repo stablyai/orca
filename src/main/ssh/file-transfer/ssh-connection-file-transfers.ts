@@ -1,16 +1,16 @@
 import type { SFTPWrapper } from 'ssh2'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 import type { FileUploadSession } from '../../providers/filesystem/provider-contract'
-import {
-  resolveSftpTransferPathIfMapped,
-  type SftpNamespacePathMapping
-} from './sftp/sftp-namespace-resolution'
+import type { SshExecOptions } from '../connection/ssh-exec-options'
+import { isWindowsRemoteHost } from '../remote-host/ssh-remote-platform'
+import { resolveSftpTransferPathIfMapped } from './sftp/sftp-namespace-resolution'
 import {
   createLinkedSshFileTransferSignal,
   raceSftpFileTransferWithAbort,
   sftpSessionClosedError
 } from './ssh-file-transfer-abort'
-import type { RemoteHostPlatform } from '../remote-host/ssh-remote-platform'
+import { tryUploadDirectoryViaSsh2Tar } from './ssh-tar-exec-transfer'
 import {
   downloadFileViaSystemSsh,
   uploadFileViaSystemSsh,
@@ -21,20 +21,21 @@ import {
   writeFileViaSystemSsh
 } from '../system-transport/file-transfer/system-ssh-file-transfer'
 import type { SystemSshBuildArgsOptions } from '../system-transport/system-ssh-args'
+import type { SshRemoteFileOptions } from './ssh-remote-file-options'
 
-export type SshRemoteFileOptions = {
-  hostPlatform?: RemoteHostPlatform
-  // Only uploadDirectory and writeFile honor this, and only on the non-Windows ssh2 branch.
-  sftpNamespace?: SftpNamespacePathMapping
-}
+export type { SshRemoteFileOptions }
 
 /** What a transfer reads from its connection; getters so each read sees the live transport. */
 export type SshFileTransferHost = {
   target: SshTarget
+  /** Connection instance identity used to scope per-connection transfer capability caches. */
+  connectionKey?: object
   usesSystemSshTransport: () => boolean
+  getConnectGeneration?: () => number
   systemOperationSignal: () => AbortSignal
   systemSshBuildArgsOptions: () => SystemSshBuildArgsOptions
   sftp: (signal?: AbortSignal) => Promise<SFTPWrapper>
+  exec?: (command: string, options?: SshExecOptions) => Promise<RemoteCommandChannel>
 }
 
 export async function uploadSshDirectory(
@@ -43,6 +44,37 @@ export async function uploadSshDirectory(
   remoteDir: string,
   options?: SshRemoteFileOptions & { signal?: AbortSignal }
 ): Promise<void> {
+  if (
+    !host.usesSystemSshTransport() &&
+    host.exec &&
+    options?.hostPlatform &&
+    !isWindowsRemoteHost(options.hostPlatform)
+  ) {
+    const linkedSignal = createLinkedSshFileTransferSignal(
+      [host.systemOperationSignal(), options.signal].filter(
+        (signal): signal is AbortSignal => signal !== undefined
+      )
+    )
+    try {
+      const uploaded = await tryUploadDirectoryViaSsh2Tar(
+        {
+          connectionKey: host.connectionKey,
+          exec: host.exec,
+          usesSystemSshTransport: host.usesSystemSshTransport,
+          getConnectGeneration: host.getConnectGeneration
+        },
+        localDir,
+        remoteDir,
+        options.hostPlatform,
+        linkedSignal.signal
+      )
+      if (uploaded) {
+        return
+      }
+    } finally {
+      linkedSignal.dispose()
+    }
+  }
   await withLinkedSftpTransfer(host, remoteDir, options, {
     sftp: async (sftp, targetDir, signal, endSession) => {
       const { uploadDirectory } = await import('./sftp/sftp-upload')

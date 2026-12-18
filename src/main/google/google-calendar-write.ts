@@ -4,6 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import type { CalendarWriteView } from '../../shared/google/google-write-types'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
+import { attendeeEmails } from './google-calendar-attendees'
 import { eventLength, targetEvent } from './google-calendar-event-target'
 import {
   CALENDAR,
@@ -16,6 +17,7 @@ import {
 } from './google-calendar-read'
 import { addDays } from './google-time-zone'
 import {
+  checkAllDayStart,
   parseDuration,
   parseEventTime,
   recurrenceRule,
@@ -37,20 +39,6 @@ export type CalendarEventFields = {
 }
 
 type Notify = { notify: boolean }
-
-const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/
-
-function emails(entries: string[]): string[] {
-  return entries.map((entry) => {
-    const email = (/<([^<>]+)>/.exec(entry)?.[1] ?? entry).trim().toLowerCase()
-    if (!EMAIL.test(email)) {
-      throw new GoogleToolError(
-        `"${entry.slice(0, 80)}" isn't an email address. \`orca contacts find <name>\` looks one up.`
-      )
-    }
-    return email
-  })
-}
 
 const meetRequest = () => ({
   createRequest: { requestId: randomUUID(), conferenceSolutionKey: { type: 'hangoutsMeet' } }
@@ -102,19 +90,14 @@ export async function createCalendarEvent(
   const calendar = await pickCalendar(api, args.calendar)
   const timeZone = validTimeZone(args.tz) ?? calendar.timeZone ?? 'UTC'
   const start = parseEventTime(args.start, timeZone, '--start')
-  if (args.allDay && start.kind !== 'day') {
-    throw new GoogleToolError('--all-day takes days: --start 2026-11-05 [--end 2026-11-06].')
-  }
-  if (!args.allDay && start.kind === 'day') {
-    throw new GoogleToolError('--start is a day: add --all-day, or give a time (2026-11-05T10:00).')
-  }
+  checkAllDayStart(start, args.allDay)
   const end = args.end ? parseEventTime(args.end, timeZone, '--end') : null
   if (end && args.duration) {
     throw new GoogleToolError('Pick one: --end or --duration.')
   }
   const minutes = args.duration ? parseDuration(args.duration) : null
   const repeat = args.repeat ? recurrenceRule(args.repeat) : null
-  const attendees = emails(args.with)
+  const attendees = attendeeEmails(args.with)
   const event = await api.send(
     'calendar',
     {
@@ -146,6 +129,13 @@ export async function updateCalendarEvent(
   args: CalendarEventFields &
     Notify & { ref: string; calendar?: string; series?: boolean; without: string[]; now: number }
 ): Promise<CalendarWriteView> {
+  if (args.end && args.duration) {
+    throw new GoogleToolError('Pick one: --end or --duration.')
+  }
+  // Why: without a day, --all-day would be dropped silently and the event would stay timed.
+  if (args.allDay && !args.start) {
+    throw new GoogleToolError('--all-day takes days: --start 2026-11-05 [--end 2026-11-06].')
+  }
   const { calendar, event } = await targetEvent(api, args)
   const timeZone = validTimeZone(args.tz) ?? event.start.timeZone ?? calendar.timeZone ?? 'UTC'
   const patch: Record<string, unknown> = {}
@@ -160,16 +150,20 @@ export async function updateCalendarEvent(
   }
   if (args.start || args.end || args.duration || args.tz) {
     const length = eventLength(event)
+    const wasAllDay = length.minutes === null
     const start = parseEventTime(
       args.start ?? event.start.dateTime ?? event.start.date ?? '',
       timeZone,
       '--start'
     )
+    // A day alone would drop a timed event's time, so making it all-day takes --all-day.
+    checkAllDayStart(start, args.allDay, wasAllDay)
+    const switched = (start.kind === 'day') !== wasAllDay
     const end = args.end ? parseEventTime(args.end, timeZone, '--end') : null
     const minutes = args.duration ? parseDuration(args.duration) : null
-    // A moved start keeps the event's length.
+    // A moved start keeps the event's length; a switch to or from all-day takes the default one.
     const kept =
-      end || minutes !== null
+      end || minutes !== null || switched
         ? { end, minutes }
         : start.kind === 'day'
           ? {
@@ -177,11 +171,19 @@ export async function updateCalendarEvent(
               minutes: null
             }
           : { end: null, minutes: length.minutes }
-    Object.assign(patch, startAndEnd(start, kept.end, kept.minutes, timeZone))
+    const times = startAndEnd(start, kept.end, kept.minutes, timeZone)
+    // PATCH merges start and end into the stored ones, so a switch clears the old kind's fields.
+    const cleared = switched
+      ? wasAllDay
+        ? { date: null }
+        : { dateTime: null, timeZone: null }
+      : {}
+    patch.start = { ...times.start, ...cleared }
+    patch.end = { ...times.end, ...cleared }
   }
   if (args.with.length > 0 || args.without.length > 0) {
-    const add = emails(args.with)
-    const drop = new Set(emails(args.without))
+    const add = attendeeEmails(args.with)
+    const drop = new Set(attendeeEmails(args.without))
     const kept = event.attendees.filter((attendee) => !drop.has(attendee.email.toLowerCase()))
     const known = new Set(kept.map((attendee) => attendee.email.toLowerCase()))
     patch.attendees = [

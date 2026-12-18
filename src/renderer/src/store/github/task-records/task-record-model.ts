@@ -57,13 +57,14 @@ export function sameFacts(a: TaskFacts, b: TaskFacts, unknownAssigneesMatch = tr
   return (
     a.title === b.title &&
     a.state === b.state &&
+    (a.stateReason ?? null) === (b.stateReason ?? null) &&
     sorted(a.labels) === sorted(b.labels) &&
     (left && right ? sorted(left) === sorted(right) : unknownAssigneesMatch || left === right)
   )
 }
 export function facts(item: GitHubWorkItem): Partial<GitHubWorkItem> {
-  const { title, state, labels, assignees } = item
-  return { title, state, labels, ...(assignees === undefined ? {} : { assignees }) }
+  const { title, state, stateReason, labels, assignees } = item
+  return { title, state, stateReason, labels, ...(assignees === undefined ? {} : { assignees }) }
 }
 export function withFacts(row: GitHubWorkItem, visible: GitHubWorkItem): GitHubWorkItem {
   const users = new Map(row.assignees?.map((user) => [login(user.login), user]))

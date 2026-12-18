@@ -73,6 +73,7 @@ export const WORKSPACE_CARD_DISPLAY_CHOICES = [
   { id: 'issue', label: 'GitHub issues' },
   { id: 'linear-issue', label: 'Linear issues' },
   { id: 'jira-issue', label: 'Jira issues' },
+  { id: 'pr', label: 'PR/MR link' },
   { id: 'comment', label: 'Notes' },
   { id: 'automation', label: 'Automation' },
   { id: 'cli', label: 'Orca CLI' },

@@ -22,7 +22,7 @@ import {
   type NativeChatSignInNoticeView
 } from '../native-chat/host-access/native-chat-sign-in-notice'
 import { useNativeChatVisualOwner } from '../native-chat/media/visuals/native-chat-visual-owner'
-import { useBotForWorkspace } from './bot-workspace'
+import { useBotForChat } from './bot-workspace'
 import { BotAvatar } from './BotAvatar'
 import { StepIcon } from '../worktree-creation/WorktreeSetupSteps'
 import { NativeChatDetailsDisclosure } from '../native-chat/messages/diagnostics/NativeChatProviderDetails'
@@ -31,6 +31,7 @@ import { useStructuredAgentSessionHostExecutionPhase } from '../native-chat/sess
 import { NativeChatInstallStrip } from '../native-chat/host-access/NativeChatInstallStrip'
 import { NativeChatSignInStrip } from '../native-chat/host-access/NativeChatSignInStrip'
 import { useBotSetupInstall } from './BotSetupInstall'
+import { useBotSignInWhere } from './bot-sign-in-where'
 
 function RowMark({ state }: { state: FirstLookRow['state'] }): React.JSX.Element {
   switch (state) {
@@ -55,12 +56,15 @@ async function tryAgain(bot: Bot): Promise<void> {
 function TryAgain({
   bot,
   commandSetting,
-  signIn
+  signIn,
+  signInWhere
 }: {
   bot: Bot
   /** The agent's Command setting is why it failed, so its fix is one press away. */
   commandSetting: boolean
   signIn: NativeChatSignInNoticeView | null
+  /** The computer the agent isn't signed in on, when that is why it failed. */
+  signInWhere: string | null
 }): React.JSX.Element {
   const t = useTranslate()
   const [asked, setAsked] = useState(false)
@@ -70,7 +74,7 @@ function TryAgain({
     <div className="mt-1 flex items-center gap-2 border-t border-border pt-2">
       {/* An agent whose Sign in opens its CLI says the step to take there. */}
       <span className="min-w-0 flex-1 text-xs text-muted-foreground">
-        {signIn?.steps ?? t('bots.firstScreen.failed', 'Couldn’t finish setting up')}
+        {signIn?.steps ?? signInWhere ?? t('bots.firstScreen.failed', 'Couldn’t finish setting up')}
       </span>
       {commandSetting ? (
         <Button variant="outline" size="xs" onClick={settingsAction.onClick}>
@@ -150,6 +154,7 @@ function BotSetupSteps({
   const { install, signIn } = useBotSetupInstall(bot, failed && isVisible, retry)
   const setup = useNativeChatHostSetupView()
   const owed = nativeChatFirstScreenSignIn(firstScreen)
+  const signInWhere = useBotSignInWhere(bot.hostId, agent, owed !== null)
   const signInView =
     owed && !install && !signIn
       ? nativeChatSignInNoticeView(
@@ -205,6 +210,7 @@ function BotSetupSteps({
           bot={bot}
           commandSetting={firstScreen.refused?.kind === 'agentCommandNotRunnable'}
           signIn={signInView}
+          signInWhere={signInWhere}
         />
       ) : null}
     </div>
@@ -220,7 +226,7 @@ export function BotFirstScreen({
   isVisible: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const bot = useBotForWorkspace(useNativeChatVisualOwner()?.worktreeId ?? null)
+  const bot = useBotForChat(useNativeChatVisualOwner())
   const failed = firstScreen.phase === 'failed'
   const rows = useMemo(() => firstLookRows(firstScreen.turn, failed), [firstScreen.turn, failed])
   if (!bot) {

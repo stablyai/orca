@@ -1,4 +1,5 @@
-import { mkdirSync } from 'node:fs'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { mkdir } from 'node:fs/promises'
 import {
   buildJcodeRuntimeDirEnv,
   JCODE_RUNTIME_DIR_ENV_KEY
@@ -60,7 +61,8 @@ export function stampPtySpawnPaneEnv(
     delete env.ORCA_TAB_ID
   }
   if (pane.worktreeId !== undefined) {
-    env.ORCA_WORKTREE_ID = pane.worktreeId
+    // The shell and the CLI in it name the folder they run in: a teammate's own workspace, its Home.
+    env.ORCA_WORKTREE_ID = physicalWorkspaceOf(pane.worktreeId)
   } else {
     delete env.ORCA_WORKTREE_ID
   }
@@ -72,18 +74,18 @@ export function stampPtySpawnPaneEnv(
   applyScrubSafeAgentEnvAliases(env)
 }
 
-/** Window local providers validate asynchronously; daemon spawns retain their synchronous preparation. */
-export function selectWindowJcodeRuntimeDir(
+/** Window local providers validate asynchronously; daemon spawns prepare the directory asynchronously here. */
+export async function selectWindowJcodeRuntimeDir(
   paneKey: string,
   isDaemonHostSpawn: boolean
-): string | undefined {
+): Promise<string | undefined> {
   const runtimeDir = buildJcodeRuntimeDirEnv(paneKey)?.[JCODE_RUNTIME_DIR_ENV_KEY]
   if (runtimeDir === undefined) {
     return undefined
   }
   if (isDaemonHostSpawn) {
     try {
-      mkdirSync(runtimeDir, { recursive: true })
+      await mkdir(runtimeDir, { recursive: true })
     } catch {
       // Directory failure must not prevent an ordinary shell from opening.
       return undefined

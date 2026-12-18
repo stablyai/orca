@@ -22,13 +22,13 @@ export function resolveAiVaultServiceEntryPath(
 }
 
 export function resolveAiVaultServiceEntryPathWithoutApp(
-  cwd: string,
+  bundleDir: string,
   resourcesPath: string | undefined,
   pathExists: (candidate: string) => boolean = existsSync
 ): string {
   return resolveForkedChildEntryPathWithoutApp(
     AI_VAULT_SERVICE_ENTRY_FILENAME,
-    cwd,
+    bundleDir,
     resourcesPath,
     pathExists
   )

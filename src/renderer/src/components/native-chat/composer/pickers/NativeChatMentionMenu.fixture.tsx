@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { Users } from 'lucide-react'
 import { BotMentionHostText } from '@/components/bots/BotMentionHostBadge'
 import type { NativeChatRoomMention } from '../native-chat-composer-types'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
@@ -167,11 +168,13 @@ export const pausedNameGrowth = defineFixture({
   width: 560,
   render: () => <MentionPicker query="growth" members={WITH_PAUSED_GROWTH} />
 })
+const GROUP_NAMES = new Set(['Eng - Nell', 'Compass', 'Garden', 'Planner'])
 const GROUP: Member[] = [
-  ...MEMBERS.filter((member) =>
-    ['Eng - Nell', 'Compass', 'Garden', 'Planner'].includes(member.name)
-  ).map(({ detail: _detail, ...member }) => member),
-  { name: 'everyone', icon: <span className="size-4 shrink-0" /> }
+  ...BOTS.filter(([name]) => GROUP_NAMES.has(name)).map(([name, _detail, emoji]) => ({
+    name,
+    icon: <BotAvatarTile src={null} fallback={emoji} className="size-5 shrink-0" />
+  })),
+  { name: 'everyone', icon: <Users className="size-5 shrink-0 p-0.5 text-muted-foreground" /> }
 ]
 export const groupRoomBareAt = defineFixture({
   width: 560,

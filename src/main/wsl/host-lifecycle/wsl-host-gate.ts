@@ -14,6 +14,12 @@ import type {
   WslHostsMovedProjects,
   WslHostsPolicyState
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+import { wslBridgeOffline } from './wsl-bridge-offline'
+import { adoptWslBridgeOffline } from './wsl-bridge-offline-rollout'
+import {
+  isWslHostsSettingOn,
+  type WslHostsSetting
+} from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 
 export const WSL_HOSTS_GATED_OFF_MESSAGE = 'WSL hosts are turned off for this launch of Orca.'
 
@@ -88,6 +94,40 @@ export async function configureWslHostsGate(facts: {
   publishWslHostsGateState(process.env, state)
 }
 
+/** Main's resolved gate, handed to the backend core it spawns so both read it the same way. */
+export type WslHostsResolvedGate = {
+  state: WslHostsGateState
+  policy: WslHostsPolicyState | null
+  movedProjects: WslHostsMovedProjects
+  /** The bridge's end state for the run; absent from older mains, so off. */
+  bridgeOffline?: boolean
+}
+
+export function resolvedWslHostsGate(): WslHostsResolvedGate {
+  return {
+    state: wslHostsGateState(),
+    policy: policyState,
+    movedProjects,
+    bridgeOffline: wslBridgeOffline()
+  }
+}
+
+/**
+ * The backend core takes main's gate instead of reading the disk, so a backend restarted mid-run
+ * keeps main's launch answer rather than a newer cache or move journal.
+ */
+export function adoptWslHostsGate(gate: WslHostsResolvedGate): void {
+  notePolicy(gate.policy, () => gate.movedProjects)
+  adoptWslBridgeOffline(gate.bridgeOffline === true)
+  // Serve-only is all that a promoted fact decides, so one stands for both.
+  promoted =
+    gate.state === 'open'
+      ? null
+      : { hasSavedWslHost: gate.state === 'serve-only', hasWslMoveCutover: false }
+  noteWslHostsServeOnly(gate.state === 'serve-only')
+  publishWslHostsGateState(process.env, gate.state)
+}
+
 export function wslHostsGateState(): WslHostsGateState {
   return resolveWslHostsGateState({
     gateOpen: wslHostsGateOpen(),
@@ -105,14 +145,20 @@ export function wslHostsWindowArguments(): string[] {
 }
 
 /**
- * Stage 1 is opt-in: work that changes behaviour for projects the user already has needs the
- * WSL hosts setting on as well as the gate, so turning the setting off (rollback layer 1) undoes it.
+ * Work that changes behaviour for projects the user already has needs the WSL hosts setting on
+ * as well as the gate, so turning the setting off (rollback layer 1) undoes it.
  * A block learned this run undoes it too, the moment it lands.
  */
-export function wslHostsOptedIn(
-  settings: { experimentalWslHosts?: boolean } | null | undefined
-): boolean {
-  return settings?.experimentalWslHosts === true && wslHostsAcceptNewWork()
+export function wslHostsOptedIn(settings: WslHostsSetting | null | undefined): boolean {
+  return isWslHostsSettingOn(settings) && wslHostsAcceptNewWork()
+}
+
+/** Turns the move orchestrator's automatic starts off; the user's own moves still run. */
+export const WSL_MOVE_ORCHESTRATOR_AUTO_ENV = 'ORCA_WSL_MOVE_AUTO'
+
+/** Whether the orchestrator may start a move on its own now (Stage 2 also needs its rollout). */
+export function wslMoveAutoStartsEnabled(settings: WslHostsSetting | null | undefined): boolean {
+  return process.env[WSL_MOVE_ORCHESTRATOR_AUTO_ENV] !== '0' && wslHostsOptedIn(settings)
 }
 
 /** The internal gate itself, less a remote policy block: adding hosts and starting moves need it. */
@@ -154,11 +200,6 @@ export function wslHostsPolicyBlocked(): boolean {
 /** The cached remote policy this launch applied; null when the internal gate was closed. */
 export function wslHostsAppliedPolicyState(): WslHostsPolicyState | null {
   return policyState
-}
-
-/** This run's block asks for already-moved projects to come back to this computer. */
-export function wslHostsBringBackMovedProjects(): boolean {
-  return movedProjects === 'bring-back'
 }
 
 /** What this run's block asks for moved projects; null when nothing blocks. */

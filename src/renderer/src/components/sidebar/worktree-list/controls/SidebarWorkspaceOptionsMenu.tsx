@@ -1,13 +1,25 @@
-import React from 'react'
+import React, { Suspense } from 'react'
+import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useAppStore } from '@/store/index'
-import { WorktreeCardsKeptHintContent } from '../../workspace-card/template/WorktreeCardsIntroNotice'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SidebarOptionsPopover } from './SidebarOptionsPopover'
-import {
-  useWorkspaceOptionsFilterBadge,
-  WorkspaceOptionsMenuItems
-} from './workspace-options-menu-items'
+import { useWorkspaceOptionsFilterBadge } from './use-workspace-options-filter-badge'
+
+const WorkspaceOptionsMenuItems = lazy(() =>
+  import('./workspace-options-menu-items').then((module) => ({
+    default: module.WorkspaceOptionsMenuItems
+  }))
+)
+
+const LazyWorktreeCardsKeptHintContent = lazy(
+  () =>
+    import('../../workspace-card/template/WorktreeCardsIntroNotice').then((module) => ({
+      default: module.WorktreeCardsKeptHintContent
+    })),
+  { reloadKey: 'worktree-cards-kept-hint-content' }
+)
 
 const dismissKeptHint = (): void => useAppStore.getState().setWorktreeCardsIntroKeptHintOpen(false)
 
@@ -22,8 +34,9 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
 }: SidebarWorkspaceOptionsMenuProps) {
   const t = useTranslate()
   useUiLanguageRevision()
-  const { hasAnyFilter, activeFilterCount } = useWorkspaceOptionsFilterBadge()
-  const keptHintOpen = useAppStore((s) => s.worktreeCardsIntroKeptHintOpen)
+  const { hasAnyFilter, activeFilterCount, showClearProjectFilter } =
+    useWorkspaceOptionsFilterBadge()
+  const keptHintOpen = useAppStoreKey('worktreeCardsIntroKeptHintOpen')
 
   return (
     <SidebarOptionsPopover
@@ -51,16 +64,24 @@ const SidebarWorkspaceOptionsMenu = React.memo(function SidebarWorkspaceOptionsM
             )
           : t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.9919ae1082', 'Workspace options')
       }
-      activeFilterCount={activeFilterCount}
       preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
       onMenuOpenChange={onMenuOpenChange}
       hint={{
         open: keptHintOpen,
         onDismiss: dismissKeptHint,
-        content: <WorktreeCardsKeptHintContent />
+        content: keptHintOpen ? (
+          <Suspense fallback={null}>
+            <LazyWorktreeCardsKeptHintContent />
+          </Suspense>
+        ) : null
       }}
     >
-      <WorkspaceOptionsMenuItems preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen} />
+      <Suspense fallback={null}>
+        <WorkspaceOptionsMenuItems
+          preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
+          showClearProjectFilter={showClearProjectFilter}
+        />
+      </Suspense>
     </SidebarOptionsPopover>
   )
 })

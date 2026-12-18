@@ -21,6 +21,8 @@ export type SshApi = {
   addTarget: (args: { target: SshTargetCreateInput }) => Promise<SshTargetAddResult>
   updateTarget: (args: { id: string; updates: SshTargetUpdateInput }) => Promise<SshTarget>
   removeTarget: (args: { id: string }) => Promise<void>
+  /** Rejects with the refusal removeTarget would give right now; changes nothing. */
+  checkRemoveTarget: (args: { id: string }) => Promise<void>
   importConfig: (args?: { reAdopt?: boolean }) => Promise<SshConfigImportResult>
   listConfigHosts: (args?: SshConfigHostListArgs) => Promise<SshConfigHostListResult>
   resolveConfigHost: (args: { alias: string }) => Promise<SshConfigHostResolution | null>
@@ -47,6 +49,7 @@ export type SshApi = {
   ensurePortForward?: (args: {
     targetId: string
     remotePort: number
+    remoteHost?: string
   }) => Promise<{ entry: PortForwardEntry; created: boolean }>
   updatePortForward: (args: {
     id: string

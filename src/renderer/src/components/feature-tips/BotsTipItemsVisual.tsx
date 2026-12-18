@@ -110,7 +110,7 @@ function ItemRow({
   return (
     <div ref={rowRef} className={closed ? 'bt-item bt-closed' : 'bt-item'} data-state={state}>
       <span className="bt-item-glyph">
-        <BotItemStatusIcon status={status} live={status === 'working'} />
+        <BotItemStatusIcon status={status} />
       </span>
       <span className="bt-item-number">#{item.number}</span>
       <span className="bt-item-text">
@@ -125,9 +125,9 @@ function ItemRow({
 function GroupHead({ label, count }: { label: string; count: number }): JSX.Element {
   return (
     <div className="bt-ghead">
-      <ChevronDown className="size-3" />
       {label}
       <span className="bt-gcount">{count}</span>
+      <ChevronDown className="size-3" />
     </div>
   )
 }

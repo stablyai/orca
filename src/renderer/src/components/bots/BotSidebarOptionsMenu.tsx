@@ -1,16 +1,36 @@
 import React from 'react'
-import { Moon, Pause } from 'lucide-react'
-import { DropdownMenuLabel, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
+import { GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
+import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
+import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
 import { OptionChoiceSubmenu } from '@/components/sidebar/worktree-list/controls/OptionChoiceSubmenu'
 import { SidebarOptionsPopover } from '@/components/sidebar/worktree-list/controls/SidebarOptionsPopover'
+import { SidebarHostScopeMenuSection } from '@/components/sidebar/worktree-list/controls/SidebarHostScopeMenuSection'
+import { SectionHeading } from '@/components/sidebar/worktree-list/controls/workspace-options-menu-items'
+import { useSidebarHostScopeOptions } from '@/components/sidebar/worktree-list/controls/use-sidebar-host-scope-options'
+import {
+  getSidebarHostVisibilityLabel,
+  type SidebarHostOption
+} from '@/components/sidebar/worktree-list/controls/sidebar-host-options'
+import { pickerExecutionHosts } from '../../../../shared/execution-host/managed-orcad-execution-host'
+import {
+  botSidebarHostOptions,
+  shouldShowBotHostFilter,
+  type HostedEntry
+} from '../../../../shared/bots/bot-sidebar-host-filter'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  isSharedBotHost,
+  useSharedBotHosts,
+  useTeamSharingOffered
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   BOT_SIDEBAR_SORT_CHOICES,
   countActiveBotSidebarFilters,
   type BotSidebarSortBy
 } from '../../../../shared/bots/bot-sidebar-view'
+import { appStoreActions } from '@/store/actions'
 
 // Take the render's t: React Compiler caches the choices on their inputs, so module translate()
 // here kept the sort menu in the previous language after a switch.
@@ -27,12 +47,63 @@ const SORT_DESCRIPTIONS: Partial<Record<BotSidebarSortBy, (t: Translate) => stri
     t('bots.options.sortSmartDescription', 'Bots that need you, then most recent activity.')
 }
 
-/** The Bots header's options: how the section orders its bots and what it leaves out. */
-export function BotSidebarOptionsMenu(): React.JSX.Element {
+function BotHostsOptionItem({
+  botHostOptions
+}: {
+  botHostOptions: readonly SidebarHostOption[]
+}): React.JSX.Element {
   const t = useTranslate()
-  const view = useAppStore((s) => s.botSidebarView)
-  const setView = useAppStore((s) => s.setBotSidebarView)
-  const activeFilterCount = countActiveBotSidebarFilters(view)
+  const visibleHostIds = useAppStoreKey('botsVisibleHostIds')
+  const setVisibleHostIds = appStoreActions.setBotsVisibleHostIds
+  return (
+    <SidebarHostScopeMenuSection
+      hostVisibilityLabel={getSidebarHostVisibilityLabel(visibleHostIds, botHostOptions, t)}
+      hostOptions={botHostOptions}
+      preserveWorkspaceBoardOpen={false}
+      // Why: the section only calls this to reset to "all hosts".
+      setWorkspaceHostScope={() => setVisibleHostIds(null)}
+      visibleWorkspaceHostIds={visibleHostIds}
+      setVisibleWorkspaceHostIds={setVisibleHostIds}
+    />
+  )
+}
+
+/** The Bots header's options: which computers' bots list, how they order and what they leave out. */
+export function BotSidebarOptionsMenu({
+  entries,
+  onMenuOpenChange
+}: {
+  entries: readonly HostedEntry[]
+  onMenuOpenChange?: (open: boolean) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const sharingOffered = useTeamSharingOffered()
+  const anyShared = useSharedBotHosts().length > 0
+  // Hosts lists only this account's own computers that run a bot, never a shared agent's host.
+  const { hostOptions } = useSidebarHostScopeOptions()
+  const botHostOptions = botSidebarHostOptions(
+    hostOptions,
+    entries,
+    (hostId) => anyShared && isSharedBotHost(hostId)
+  )
+  const showHosts = useAppStoreKey('botsVisibleHostIds', (botsVisibleHostIds) =>
+    shouldShowBotHostFilter(pickerExecutionHosts(botHostOptions).length, botsVisibleHostIds)
+  )
+  const view = useAppStoreKey('botSidebarView')
+  const setView = appStoreActions.setBotSidebarView
+  const hostFiltered = useAppStoreKey(
+    'botsVisibleHostIds',
+    (botsVisibleHostIds) => botsVisibleHostIds !== null
+  )
+  const showHidePoppedOut = canHidePoppedOut()
+  const activeFilterCount =
+    countActiveBotSidebarFilters({
+      ...view,
+      hideSharedBots: sharingOffered && view.hideSharedBots,
+      hidePoppedOutBots: showHidePoppedOut && view.hidePoppedOutBots
+    }) + Number(hostFiltered)
+  // Only while team sharing is offered and something is shared with this account (or on to undo).
+  const showHideShared = sharingOffered && (anyShared || view.hideSharedBots)
   const title = t('bots.options.title', 'Bot options')
   const choices = BOT_SIDEBAR_SORT_CHOICES.map(({ id }) => ({
     id,
@@ -50,9 +121,15 @@ export function BotSidebarOptionsMenu(): React.JSX.Element {
           : title
       }
       tooltip={title}
-      activeFilterCount={activeFilterCount}
+      onMenuOpenChange={onMenuOpenChange}
     >
-      <DropdownMenuLabel>{title}</DropdownMenuLabel>
+      {showHosts ? (
+        <>
+          <SectionHeading section="show" />
+          <BotHostsOptionItem botHostOptions={botHostOptions} />
+          <DropdownMenuSeparator />
+        </>
+      ) : null}
       <OptionChoiceSubmenu
         label={t('bots.options.sortBy', 'Sort by')}
         choices={choices}
@@ -60,11 +137,17 @@ export function BotSidebarOptionsMenu(): React.JSX.Element {
         onChange={(sortBy) => setView({ sortBy })}
       />
       <DropdownMenuSeparator />
-      <div className="flex items-center justify-between px-2 py-1">
-        <span className="text-[11px] font-semibold text-muted-foreground">
-          {t('bots.options.filters', 'Filters')}
-        </span>
-      </div>
+      <SectionHeading section="filters" />
+      <FilterToggleRow
+        icon={<Moon className="size-3.5" />}
+        label={t('bots.options.hideSleepingBots', 'Hide sleeping bots')}
+        ariaLabel={t(
+          'bots.options.hideSleepingBotsAria',
+          'Hide bots with nothing running, waiting on you, or unread'
+        )}
+        checked={view.hideSleepingBots}
+        onChange={(hideSleepingBots) => setView({ hideSleepingBots })}
+      />
       <FilterToggleRow
         icon={<Pause className="size-3.5" />}
         label={t('bots.options.hidePaused', 'Hide paused bots')}
@@ -72,7 +155,7 @@ export function BotSidebarOptionsMenu(): React.JSX.Element {
         onChange={(hidePausedBots) => setView({ hidePausedBots })}
       />
       <FilterToggleRow
-        icon={<Moon className="size-3.5" />}
+        icon={<GitBranch className="size-3.5" />}
         label={t('bots.options.hideSleepingWorkers', 'Hide sleeping workers')}
         ariaLabel={t(
           'bots.options.hideSleepingWorkersAria',
@@ -81,6 +164,22 @@ export function BotSidebarOptionsMenu(): React.JSX.Element {
         checked={view.hideSleepingWorkers}
         onChange={(hideSleepingWorkers) => setView({ hideSleepingWorkers })}
       />
+      {showHidePoppedOut ? (
+        <FilterToggleRow
+          icon={<SquareArrowOutUpRight className="size-3.5" />}
+          label={t('bots.options.hidePoppedOut', 'Hide popped-out bots')}
+          checked={view.hidePoppedOutBots}
+          onChange={(hidePoppedOutBots) => setView({ hidePoppedOutBots })}
+        />
+      ) : null}
+      {showHideShared ? (
+        <FilterToggleRow
+          icon={<Users className="size-3.5" />}
+          label={t('bots.options.hideShared', 'Hide shared agents')}
+          checked={view.hideSharedBots}
+          onChange={(hideSharedBots) => setView({ hideSharedBots })}
+        />
+      ) : null}
     </SidebarOptionsPopover>
   )
 }
