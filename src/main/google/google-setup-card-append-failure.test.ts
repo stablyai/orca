@@ -155,6 +155,7 @@ describe('a Google setup card whose journal append fails afterwards', () => {
     state.failAppend = false
     ensureGoogleSetupWaitingCard('chat-B', named)
     await settle()
+    expect(state.bodies.at(-1)).toMatchObject({ googleSetup: { card: 'path', copy: 1 } })
     expect(runs.get('bot-copy')).toEqual(named)
   })
 
