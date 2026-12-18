@@ -5,6 +5,11 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { AndroidReverseParams } from '../../shared/rpc-contract/emulator/android-reverse-params'
 export const emulatorReverse: CommandHandler = async ({ client, flags, json }) => {
   const device = getRequiredStringFlag(flags, 'device')
+  for (const flag of ['device-port', 'host-port']) {
+    if (flags.has(flag)) {
+      getRequiredStringFlag(flags, flag)
+    }
+  }
   const devicePort = getOptionalPositiveIntegerFlag(flags, 'device-port')
   const hostPort = getOptionalPositiveIntegerFlag(flags, 'host-port')
   const remove = flags.get('remove') === true

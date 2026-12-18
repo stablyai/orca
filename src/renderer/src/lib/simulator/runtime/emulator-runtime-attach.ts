@@ -250,6 +250,9 @@ export async function attachEmulatorOnRuntime<TResult extends { info?: EmulatorS
     const result = await callRuntimeRpc<TResult>(target, 'emulator.openSharedAndroid', {
       device: params.device
     })
+    if (target.kind === 'local' && result.info && stream.generation === generation) {
+      releaseEmulatorStream(worktreeId)
+    }
     if (!result.info || target.kind === 'local') {
       return result
     }

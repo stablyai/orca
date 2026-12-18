@@ -173,7 +173,9 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
               }
             }}
             onStreamLost={
-              scrcpyDeviceIdFromStreamUrl(previewUrl) || previewUrl?.endsWith('/stream.scrcpy')
+              sharedIos ||
+              scrcpyDeviceIdFromStreamUrl(previewUrl) ||
+              previewUrl?.endsWith('/stream.scrcpy')
                 ? markStreamLost
                 : undefined
             }

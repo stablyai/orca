@@ -41,6 +41,7 @@ export class AndroidStreamController {
     if (this.handles.has(serial) && scrcpyVideoRegistry.has(serial)) {
       return androidStreamSessionInfo(serial)
     }
+    await this.handles.get(serial)?.close()
     this.handles.delete(serial)
     const jarPath = await this.deps.ensureJar()
     const { info, handle } = await this.deps.startStreamSession({
@@ -61,8 +62,10 @@ export class AndroidStreamController {
     }
     const handle = this.handles.get(serial)
     if (handle) {
-      handle.close()
-      this.handles.delete(serial)
+      await handle.close()
+      if (this.handles.get(serial) === handle) {
+        this.handles.delete(serial)
+      }
     }
   }
 }

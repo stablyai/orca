@@ -49,7 +49,7 @@ export function RemoteEmulatorSharing({
           }
         } catch (cause) {
           if (active) {
-            setDevices(null)
+            setDevices([])
             setError(cause instanceof Error ? cause.message : String(cause))
           }
         }

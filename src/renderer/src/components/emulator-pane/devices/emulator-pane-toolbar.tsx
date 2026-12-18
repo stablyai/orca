@@ -68,6 +68,7 @@ export function EmulatorPaneToolbar({
       </span>
       <div className="flex-1" />
       <EmulatorDevicePicker
+        disabled={loading}
         devices={devices}
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}

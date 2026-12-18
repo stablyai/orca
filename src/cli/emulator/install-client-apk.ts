@@ -1,3 +1,4 @@
+import type { PathStat } from '../../shared/file-access/path-stat'
 import { mkdtemp, open, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -53,6 +54,18 @@ export async function installClientApk(
         if (result.eof) {
           if (!offset || (result.size !== undefined && result.size !== offset)) {
             throw new Error('Incomplete APK transfer.')
+          }
+          const { result: after } = await source.call<PathStat & { ctime?: number }>('files.stat', {
+            worktree,
+            relativePath
+          })
+          if (
+            after.isDirectory ||
+            after.size !== offset ||
+            (first.mtime !== undefined && first.mtime !== after.mtime) ||
+            (first.ctime !== undefined && first.ctime !== after.ctime)
+          ) {
+            throw new Error('The APK changed during transfer. Build it again and retry.')
           }
           break
         }

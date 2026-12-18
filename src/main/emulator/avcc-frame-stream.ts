@@ -48,6 +48,10 @@ export class AvccFrameStream {
         return
       }
       const stall = response.headers['x-orca-heartbeat'] === '1' ? 45_000 : this.stallMs
+      if (stall > 0 && url.pathname.endsWith('/stream.scrcpy')) {
+        this.lastDataAt = Date.now()
+        this.watchForStall(response.socket, stall)
+      }
       response.on('data', (chunk: Buffer) => {
         // serve-sim sends nothing until capture starts; the renderer's first-frame timeout covers that wait.
         if (this.lastDataAt === 0 && stall > 0) {

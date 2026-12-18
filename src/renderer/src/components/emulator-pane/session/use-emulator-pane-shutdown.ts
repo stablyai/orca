@@ -45,14 +45,14 @@ export function useEmulatorPaneShutdown({
         const target = emulatorRuntimeTarget(worktreeId)
         const session = acceptedEmulatorStreamSession(worktreeId)
         const started = emulatorSessionStartedHere(worktreeId)
-        const disconnect = isPairedAndroidViewer(worktreeId)
-        const res =
-          disconnect || /^shared-(android|ios):/.test(deviceTarget ?? '')
-            ? { deviceUdid: deviceTarget }
-            : await callRuntimeRpc<{ deviceUdid?: string } | null>(target, 'emulator.shutdown', {
-                ...(deviceTarget ? { device: deviceTarget } : {}),
-                worktree: worktreeId
-              })
+        const disconnect =
+          isPairedAndroidViewer(worktreeId) || /^shared-(android|ios):/.test(deviceTarget ?? '')
+        const res = disconnect
+          ? { deviceUdid: deviceTarget }
+          : await callRuntimeRpc<{ deviceUdid?: string } | null>(target, 'emulator.shutdown', {
+              ...(deviceTarget ? { device: deviceTarget } : {}),
+              worktree: worktreeId
+            })
         if (started) {
           noteEmulatorSessionStopped(worktreeId, started.generation)
         }

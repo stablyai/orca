@@ -8,7 +8,7 @@ import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
 import { ScrcpyStreamSession } from './scrcpy-stream-session'
 
-export type AndroidStreamHandle = { close: () => void }
+export type AndroidStreamHandle = { close: () => void | Promise<void> }
 
 export type StartAndroidStreamParams = {
   runner: AndroidCommandRunner
@@ -37,7 +37,7 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
 }) => {
   let session: ScrcpyStreamSession | null = null
   const hostClipboard = androidHostClipboard()
-  let ended = false
+  let released: Promise<void> | undefined
   const lease = await lockAndroidStream(serial, () =>
     scrcpyVideoRegistry.stop(serial, 'Another Orca instance took ownership of this Android stream.')
   )
@@ -45,8 +45,8 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
   scrcpyVideoRegistry.register(
     serial,
     () => {
-      ended = true
-      void lease.release().catch(() => {})
+      released = lease.release()
+      void released.catch(() => {})
       void androidApkTransfers.cancel(serial).catch(() => {})
       session?.close()
     },
@@ -86,17 +86,24 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
     )
   } catch (error) {
     scrcpyVideoRegistry.stop(serial)
+    await released
     throw error
   }
-  if (ended) {
+  if (released) {
     session.close()
+    await released
     throw new Error('The Android stream ended during startup. Reconnect to the device.')
   }
   scrcpyVideoRegistry.attachControl(serial, session)
 
   return {
     info: androidStreamSessionInfo(serial),
-    handle: { close: () => session?.close() }
+    handle: {
+      close: async () => {
+        session?.close()
+        await released
+      }
+    }
   }
 }
 

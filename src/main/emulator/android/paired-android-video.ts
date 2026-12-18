@@ -38,8 +38,14 @@ export async function listenForPairedAndroidVideo(
       'X-Orca-Heartbeat': '1'
     })
     res.flushHeaders()
+    // Initial replay is bounded by the registry. Allow its bytes in addition to live backpressure.
+    let replaying = true
+    let replayBytes = 0
     const unsubscribe = registry.subscribe(device, (event) => {
-      if (event.type === 'end' || res.writableLength > 4 * 1024 * 1024) {
+      if (
+        event.type === 'end' ||
+        (!replaying && res.writableLength > replayBytes + 4 * 1024 * 1024)
+      ) {
         res.destroy()
       } else if (event.type === 'frame' && !res.destroyed) {
         const { bytes, config, keyFrame } = event.frame
@@ -51,6 +57,11 @@ export async function listenForPairedAndroidVideo(
         res.write(Buffer.from(bytes))
         res.uncork()
       }
+    })
+    replaying = false
+    replayBytes = res.writableLength
+    res.once('drain', () => {
+      replayBytes = 0
     })
     res.once('close', () => {
       viewers.delete(res)

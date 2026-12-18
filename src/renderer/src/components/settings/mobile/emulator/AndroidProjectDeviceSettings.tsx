@@ -121,7 +121,11 @@ function DeviceSharingRow({
 }) {
   const t = useTranslate()
   const rule = settings.androidProjectDevices?.[d.udid]
-  const save = (rule?: AndroidProjectRule) => void setAudience(d.udid, rule ?? null)
+  const [saving, setSaving] = useState(false)
+  const save = (next?: AndroidProjectRule) => {
+    setSaving(true)
+    void setAudience(d.udid, next ?? null).finally(() => setSaving(false))
+  }
   const workspaces = rule?.mode === 'workspaces' ? rule.workspaces : []
   const choices = [
     ...workspaces,
@@ -144,6 +148,7 @@ function DeviceSharingRow({
         )}
       </div>
       <Select
+        disabled={saving}
         value={rule?.mode ?? 'matching'}
         onValueChange={(v) => {
           if (v === 'matching') {
@@ -194,6 +199,7 @@ function DeviceSharingRow({
           <label key={project} className="flex items-center gap-2 text-xs">
             <input
               type="checkbox"
+              disabled={saving}
               checked={rule.projects.includes(project)}
               onChange={(e) =>
                 save({
@@ -235,6 +241,7 @@ function DeviceSharingRow({
             >
               <input
                 type="checkbox"
+                disabled={saving}
                 checked={checked}
                 onChange={(e) =>
                   save({

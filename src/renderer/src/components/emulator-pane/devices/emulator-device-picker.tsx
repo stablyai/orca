@@ -86,7 +86,7 @@ export function EmulatorDevicePicker({
         key={device.udid}
         value={device.udid}
         keywords={[device.name, location, description, device.udid, device.availabilityError ?? '']}
-        disabled={device.isAvailable === false}
+        disabled={disabled || device.isAvailable === false}
         selection="palette"
         data-current={device.udid === selectedUdid || undefined}
         onSelect={() => {

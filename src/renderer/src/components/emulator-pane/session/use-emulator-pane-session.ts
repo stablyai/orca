@@ -140,7 +140,7 @@ export function useEmulatorPaneSession({
   const attach = useCallback(
     async (deviceTarget?: string, automatic = false) => {
       const paired = pairedAndroidRoute(deviceTarget)
-      if (loading && !paired) {
+      if (loading) {
         return
       }
       const request = ++attachRequestRef.current

@@ -1,3 +1,4 @@
+import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/window-visibility-timeout-poller'
 import { SettingsSearchableSelect } from '../../settings/form-controls/SettingsSearchableSelect'
 import { Button } from '../../ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -26,7 +27,7 @@ export function AndroidDeviceShare({
     let active = true
     const refresh = () => {
       const current = revision.current
-      void window.api.emulator
+      return window.api.emulator
         .deviceShare({ device, action: 'status' })
         .then((value) => {
           if (active && !pending.current && current === revision.current) {
@@ -35,11 +36,10 @@ export function AndroidDeviceShare({
         })
         .catch(() => {})
     }
-    refresh()
-    window.addEventListener('focus', refresh)
+    const stop = installWindowVisibilityTimeoutPoller({ run: refresh, getDelayMs: () => 5000 })
     return () => {
       active = false
-      window.removeEventListener('focus', refresh)
+      stop()
     }
   }, [device])
   async function toggle() {

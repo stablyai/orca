@@ -135,3 +135,40 @@ it('relays an iOS simulator video packet and touch input through the server', as
     publisher.close()
   }
 })
+
+it('replays a full cached keyframe and its deltas to a late HTTP viewer', async () => {
+  const { ScrcpyVideoRegistry } = await import('../scrcpy-video-registry')
+  const registry = new ScrcpyVideoRegistry()
+  registry.register('phone', () => {})
+  registry.attachControl('phone', { sendControl: () => true, videoSize: () => null })
+  const stop = new AbortController()
+  try {
+    const frame = {
+      config: false,
+      keyFrame: true,
+      pts: '0',
+      bytes: new ArrayBuffer(5 * 1024 * 1024)
+    }
+    registry.pushFrame('phone', frame)
+    registry.pushFrame('phone', { ...frame, keyFrame: false, bytes: Uint8Array.of(42).buffer })
+    const response = await fetch(await registry.pairedUrl('phone'), { signal: stop.signal })
+    const reader = response.body?.getReader()
+    if (!reader) {
+      throw new Error('Expected a video stream')
+    }
+    let received = 0
+    let lastByte: number | undefined
+    while (received < frame.bytes.byteLength + 11) {
+      const chunk = await reader.read()
+      if (chunk.done) {
+        break
+      }
+      received += chunk.value.length
+      lastByte = chunk.value.at(-1)
+    }
+    expect(lastByte).toBe(42)
+  } finally {
+    stop.abort()
+    registry.stop('phone')
+  }
+})

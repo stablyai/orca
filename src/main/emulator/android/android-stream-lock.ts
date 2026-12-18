@@ -2,12 +2,11 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { lock } from '../../../shared/filesystem/file-lock'
+import { acquireStreamLease, STREAM_LOCK_STALE_MS } from './android-stream-lease'
 import { ensureAdbOk } from './android-adb-result'
 import type { AndroidCommandRunner } from './android-command-runner'
 import { newScid, scrcpyRemoveForwardArgs } from './scrcpy-server-deploy'
 
-const STREAM_LOCK_STALE_MS = 60_000
 function streamLockFile(serial: string) {
   return join(
     homedir(),
@@ -34,17 +33,7 @@ export async function lockAndroidStream(serial: string, lost: () => void) {
   const directory = join(homedir(), '.orca', 'android-streams')
   await mkdir(directory, { recursive: true, mode: 0o700 })
   const file = streamLockFile(serial)
-  let release
-  try {
-    release = await lock(file, { stale: STREAM_LOCK_STALE_MS, onCompromised: lost })
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ELOCKED') {
-      throw new Error(
-        'Another Orca instance on the device host is streaming this Android device. Connect through that instance, or close its stream and retry.'
-      )
-    }
-    throw error
-  }
+  const release = await acquireStreamLease(`${file}.lock`, lost)
   return {
     release,
     async prepareForward(runner: AndroidCommandRunner, adb: string) {

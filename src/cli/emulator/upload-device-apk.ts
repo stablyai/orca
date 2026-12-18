@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { constants } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import type { RuntimeClient } from '../runtime/client'
@@ -16,7 +17,7 @@ export async function uploadDeviceApk(
   if (!path.toLowerCase().endsWith('.apk')) {
     throw new Error('Choose an APK file.')
   }
-  const file = await open(resolve(cwd, path), 'r')
+  const file = await open(resolve(cwd, path), constants.O_RDONLY | (constants.O_NONBLOCK ?? 0))
   const id = randomUUID()
   const send = (part: AndroidApkPart) =>
     client.call('emulator.androidApkUpload', { device, id, part }, { timeoutMs: 100000 })

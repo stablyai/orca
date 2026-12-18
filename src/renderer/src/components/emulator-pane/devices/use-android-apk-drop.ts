@@ -45,16 +45,20 @@ export function useAndroidApkDrop(worktreeId: string, device: string | undefined
       const route = pairedAndroidRoute(device)
       const target = route?.target ?? emulatorRuntimeTarget(worktreeId)
       const id = createNonSecureContextUuid()
-      const send = (part: AndroidApkPart) =>
-        callRuntimeRpc(
+      const send = (part: AndroidApkPart) => {
+        // Let the relay acknowledge the in-flight part before sending cancellation.
+        if (part.action !== 'cancel') {
+          controller.signal.throwIfAborted()
+        }
+        return callRuntimeRpc(
           target,
           'emulator.androidApkUpload',
           { device: route?.device ?? device, id, part },
           {
-            signal: part.action === 'cancel' ? undefined : controller.signal,
             timeoutMs: 100_000
           }
         )
+      }
       const status = toast.loading(
         t('emulator.apk.upload', 'Uploading {{file}}…', { file: file.name })
       )
@@ -73,7 +77,7 @@ export function useAndroidApkDrop(worktreeId: string, device: string | undefined
           id: status
         })
       } catch (error) {
-        void send({ action: 'cancel' }).catch(() => {})
+        await send({ action: 'cancel' }).catch(() => {})
         if (controller.signal.aborted) {
           toast.dismiss(status)
         } else {

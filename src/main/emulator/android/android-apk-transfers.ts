@@ -75,6 +75,9 @@ export class AndroidApkTransfers {
           throw new Error('APK transfer interrupted. Drop the APK again.')
         }
         await staged.file.writeFile(bytes)
+        if (upload.cancelled) {
+          throw new Error('APK transfer cancelled.')
+        }
         upload.offset += bytes.length
       }
       if (part.action === 'install') {
@@ -82,9 +85,10 @@ export class AndroidApkTransfers {
           throw new Error('The APK upload is incomplete.')
         }
         await staged.file.close()
-        if (!upload.cancelled) {
-          await install(staged.path)
+        if (upload.cancelled) {
+          throw new Error('APK transfer cancelled.')
         }
+        await install(staged.path)
         upload.cancelled = true
       }
     } catch (error) {
