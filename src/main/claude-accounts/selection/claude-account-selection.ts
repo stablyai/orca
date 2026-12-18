@@ -166,7 +166,7 @@ export class ClaudeAccountSelection {
 
   async remove(accountId: string, expectedEmail?: string): Promise<ClaudeRateLimitAccountsState> {
     const account = this.requireAccount(accountId)
-    await assertClaudeRemovalEmail(
+    const verifiedWslHome = await assertClaudeRemovalEmail(
       expectedEmail,
       account,
       this.runtimeAuth.router.accountHome(accountId)
@@ -192,7 +192,8 @@ export class ClaudeAccountSelection {
         (() =>
           this.applySelection(this.store.getSettings(), target, settings).then(() =>
             this.selectionApplied('moved')
-          ))
+          )),
+      verifiedWslHome
     )
     this.rateLimits.deleteAccountReadings?.('claude', accountId)
     this.saveSettings(claudeAccountRemovalPatch(this.store.getSettings(), accountId))

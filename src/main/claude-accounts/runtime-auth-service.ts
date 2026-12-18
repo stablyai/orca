@@ -116,7 +116,8 @@ export class ClaudeRuntimeAuthService {
   /** Throws when a host folder stays; resolves false when a WSL folder may (removal goes on). */
   async removeAccountFolder(
     accountId: string,
-    target: ClaudeAccountSelectionTarget
+    target: ClaudeAccountSelectionTarget,
+    verifiedWslHome?: string | null
   ): Promise<boolean> {
     const wsl = this.wslRouteFor(target)
     if (!wsl) {
@@ -124,7 +125,7 @@ export class ClaudeRuntimeAuthService {
       return true
     }
     // Deleted distros must not block account removal.
-    return wsl.router.removeAccount(wsl.distro, accountId).then(
+    return wsl.router.removeAccount(wsl.distro, accountId, verifiedWslHome).then(
       () => true,
       (error: unknown) => {
         console.warn(

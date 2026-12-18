@@ -95,10 +95,11 @@ export async function removeClaudeAccountFolderOrRestore(
   runtimeAuth: Pick<ClaudeAccountRuntime, 'removeAccountFolder'>,
   accountId: string,
   target: ClaudeAccountSelectionTarget,
-  restore: false | (() => Promise<void>)
+  restore: false | (() => Promise<void>),
+  verifiedWslHome?: string | null
 ): Promise<boolean> {
   try {
-    return await runtimeAuth.removeAccountFolder(accountId, target)
+    return await runtimeAuth.removeAccountFolder(accountId, target, verifiedWslHome)
   } catch (error) {
     console.warn('[claude-accounts] Could not delete the account folder:', error)
     const restored =

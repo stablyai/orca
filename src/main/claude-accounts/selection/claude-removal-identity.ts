@@ -63,7 +63,12 @@ async function wslCleanupTarget(distro: string, accountId: string): Promise<stri
     : null
 }
 
-async function wslFolderEmail(account: ClaudeManagedAccount, home: string, distro: string) {
+/** The login to confirm and the only WSL profile home cleanup may delete (null: none was checked). */
+async function wslFolderEmail(
+  account: ClaudeManagedAccount,
+  home: string,
+  distro: string
+): Promise<{ email: string; cleanupHome: string | null }> {
   const held = await claudeFolderEmail(
     toWindowsWslPath(home, distro),
     account.email,
@@ -77,32 +82,33 @@ async function wslFolderEmail(account: ClaudeManagedAccount, home: string, distr
     if (target !== home) {
       throw new Error(CLAUDE_WSL_FOLDER_MOVED_MESSAGE)
     }
-    return held
+    return { email: held, cleanupHome: home }
   }
   // Saved folder is gone, but cleanup deletes the current home's folder: check the login there.
-  // An unresolvable home makes cleanup fail before deleting anything.
+  // An unresolved home binds cleanup to delete nothing, even if a later lookup recovers.
   if (target === null || target === home) {
-    return account.email
+    return { email: account.email, cleanupHome: target }
   }
-  return (
-    (await claudeFolderEmail(
-      toWindowsWslPath(target, distro),
-      account.email,
-      CLAUDE_WSL_FOLDER_UNVERIFIED_MESSAGE
-    )) ?? account.email
+  const email = await claudeFolderEmail(
+    toWindowsWslPath(target, distro),
+    account.email,
+    CLAUDE_WSL_FOLDER_UNVERIFIED_MESSAGE
   )
+  return { email: email ?? account.email, cleanupHome: target }
 }
 
-/** Refuses a removal confirmed for a login the row's folder no longer holds or cannot be read. */
+/** Refuses a removal confirmed for a login the row's folder no longer holds or cannot be read.
+ *  Returns the WSL profile home cleanup may delete; undefined leaves cleanup unbound. */
 export async function assertClaudeRemovalEmail(
   expectedEmail: string | undefined,
   account: ClaudeManagedAccount,
   hostHome: string
-): Promise<void> {
+): Promise<string | null | undefined> {
   if (expectedEmail === undefined) {
-    return
+    return undefined
   }
   let email = account.email
+  let cleanupHome: string | null | undefined
   if (account.managedAuthRuntime !== 'wsl') {
     email =
       (await claudeFolderEmail(hostHome, account.email, CLAUDE_FOLDER_UNVERIFIED_MESSAGE)) ??
@@ -112,8 +118,9 @@ export async function assertClaudeRemovalEmail(
     const home = savedWslClaudeAccountHome(account)
     const distro = account.wslDistro?.trim()
     if (home && distro) {
-      email = await wslFolderEmail(account, home, distro)
+      ;({ email, cleanupHome } = await wslFolderEmail(account, home, distro))
     }
   }
   assertManagedAccountEmail(expectedEmail, () => email)
+  return cleanupHome
 }
