@@ -1,5 +1,4 @@
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { supportsStructuredAgentSessionItemDetail } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import {
   pairingChanged,
@@ -142,10 +141,10 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
     return kept
   }
   const read = rowAccess(row, 'document').then(async ({ params, options, supported }) => {
-    const legacy =
-      supported === false && (await supportsStructuredAgentSessionItemDetail(row.target))
-        ? await verifyLegacyRow(row, options())
-        : undefined
+    // The item RPC can still verify an older document when capability discovery fails.
+    const legacy = supported
+      ? undefined
+      : await verifyLegacyRow(row, options()).catch(() => undefined)
     const answer = await callStructuredAgentSession<AgentSessionMcpAppDocumentResult>(
       row.target,
       'agentSession.mcpAppDocument',

@@ -7,8 +7,8 @@ type AnchorClick = { id: number; pending: number; opened: boolean; fallback?: st
 
 export type McpAppDocumentLink = {
   post: (message: unknown) => void
-  /** The document has handed over its port. */
-  currentGesture: () => number | undefined
+  openingGesture: () => number | undefined
+  confirmGesture: (id: number) => Promise<boolean>
   connected: () => boolean
   dispose: () => void
 }
@@ -32,10 +32,33 @@ export function attachMcpAppDocumentLink(
   const anchors = new Map<number, AnchorClick>()
   let latestGesture: number | undefined
   let activeClick: number | undefined
-  const unconfirmed = new Map<number, { data: unknown; click?: AnchorClick }>()
+  let admitted: number | undefined
+  let confirmation: { probe: number; finish: (gesture?: unknown) => void } | undefined
+  const unconfirmed = new Map<number, { data: unknown; click?: AnchorClick; gesture?: number }>()
+
+  // Recheck on the private port after URL resolution, independently of window message ordering.
+  function confirmGesture(id: number): Promise<boolean> {
+    const current = port
+    if (!current || id !== latestGesture) {
+      return Promise.resolve(false)
+    }
+    confirmation?.finish()
+    const probe = nextProbe++
+    return new Promise((resolve) => {
+      const finish = (gesture?: unknown) => {
+        clearTimeout(timeout)
+        confirmation = undefined
+        resolve(!disposed && latestGesture === id && gesture === id)
+      }
+      const timeout = setTimeout(finish, 1000)
+      confirmation = { probe, finish }
+      current.postMessage({ alive: probe })
+    })
+  }
 
   const dispose = (): void => {
     disposed = true
+    confirmation?.finish()
     clearTimeout(handshakeTimer)
     window.removeEventListener('message', receive)
     frame.removeEventListener('load', onLoad)
@@ -53,17 +76,17 @@ export function attachMcpAppDocumentLink(
   }
   function tryFallback(click: AnchorClick): void {
     if (!disposed && !click.pending && !click.opened && click.fallback) {
-      probeDocument({ reader: click.fallback, proof, gesture: click.id })
+      probeDocument({ reader: click.fallback, proof, gesture: click.id }, undefined, click.id)
     }
   }
-  function probeDocument(data: unknown, click?: AnchorClick): void {
+  function probeDocument(data: unknown, click?: AnchorClick, gesture?: number): void {
     if (!port || unconfirmed.size >= MAX_UNCONFIRMED_MESSAGES) {
       return
     }
     if (click) {
       click.pending++
     }
-    unconfirmed.set(nextProbe, { data, click })
+    unconfirmed.set(nextProbe, { data, click, gesture })
     port.postMessage({ alive: nextProbe++ })
   }
   function receive(event: MessageEvent): void {
@@ -106,12 +129,26 @@ export function attachMcpAppDocumentLink(
         if (typeof probe !== 'number') {
           return
         }
+        const reported = 'gesture' in answer ? answer.gesture : undefined
+        if (confirmation?.probe === probe) {
+          confirmation.finish(reported)
+          return
+        }
         const message = unconfirmed.get(probe)
         if (!message) {
           return
         }
         unconfirmed.delete(probe)
-        const { click } = message
+        const { click, gesture } = message
+        // Only the initiating gesture can authorize this synchronous delivery.
+        const dispatch = (track?: (opening: Promise<void>) => void) => {
+          admitted = gesture === latestGesture && gesture === reported ? gesture : undefined
+          try {
+            deliver(message.data, track)
+          } finally {
+            admitted = undefined
+          }
+        }
         if (!click) {
           const data = message.data
           if (
@@ -125,12 +162,12 @@ export function attachMcpAppDocumentLink(
           ) {
             return
           }
-          deliver(data)
+          dispatch()
           return
         }
         // Admission is synchronous. A refused request never starts an open.
         let opening: Promise<void> | undefined
-        deliver(message.data, (attempt) => {
+        dispatch((attempt) => {
           opening = attempt
         })
         const settle = (opened: boolean): void => {
@@ -156,7 +193,11 @@ export function attachMcpAppDocumentLink(
     }
     if (typeof data === 'object' && data) {
       if ('method' in data && data.method === 'ui/open-link') {
-        probeDocument(data, activeClick === undefined ? undefined : anchors.get(activeClick))
+        probeDocument(
+          data,
+          activeClick === undefined ? undefined : anchors.get(activeClick),
+          activeClick
+        )
         return
       } else if (
         'proof' in data &&
@@ -214,7 +255,8 @@ export function attachMcpAppDocumentLink(
   frame.addEventListener('load', onLoad)
   return {
     dispose,
-    currentGesture: () => latestGesture,
+    openingGesture: () => admitted,
+    confirmGesture,
     connected: () => port !== undefined,
     post: (message) => port?.postMessage({ message, origin: window.location.origin })
   }
