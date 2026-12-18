@@ -175,3 +175,47 @@ describe('a child ending wakes a finished subagent it was launched from', () => 
     ])
   })
 })
+
+describe('SendMessage-resumed subagents with new tool_use_id aliases', () => {
+  it('promotes a fresh task_started while the prior run is still live, ignores the stale run ending, and settles on the new run notification', () => {
+    const decoder = new ClaudeChildWorkDecoder()
+    observe(decoder, start(OWNER, 'toolu_agent_1'))
+    const resumed = observe(decoder, start(OWNER, 'toolu_send_2'))
+    expect(resumed).toContainEqual(
+      expect.objectContaining({
+        type: 'live',
+        child: expect.objectContaining({
+          handle: { idKind: 'task_id', id: OWNER, runId: 'toolu_send_2' },
+          state: 'working'
+        })
+      })
+    )
+    // A late notification for the superseded first run must not end the active SendMessage run.
+    expect(observe(decoder, notification(OWNER, 'toolu_agent_1', 'completed'))).toEqual([])
+    expect(decoder.live.has(OWNER)).toBe(true)
+
+    const ended = observe(decoder, notification(OWNER, 'toolu_send_2', 'completed'))
+    expect(ended).toContainEqual(
+      expect.objectContaining({
+        type: 'ended',
+        handle: { idKind: 'task_id', id: OWNER, runId: 'toolu_send_2' },
+        outcome: 'succeeded'
+      })
+    )
+    expect(decoder.live.has(OWNER)).toBe(false)
+  })
+
+  it('settles a live subagent when task_notification carries an unseen SendMessage tool_use_id after a missed start', () => {
+    const decoder = new ClaudeChildWorkDecoder()
+    observe(decoder, start(OWNER, 'toolu_agent_1'))
+    const ended = observe(decoder, notification(OWNER, 'toolu_send_2', 'completed'))
+    expect(ended).toContainEqual(
+      expect.objectContaining({
+        type: 'ended',
+        handle: { idKind: 'task_id', id: OWNER, runId: 'toolu_send_2' },
+        outcome: 'succeeded'
+      })
+    )
+    expect(decoder.live.has(OWNER)).toBe(false)
+  })
+})

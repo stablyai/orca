@@ -52,7 +52,8 @@ export class ClaudeTaskInvocations {
       }
       const run = taskAliasId(frame.tool_use_id) ?? taskAliasId(record(frame.patch)?.tool_use_id)
       const start = message.subtype === 'task_started'
-      const selection = this.select(id, run, start)
+      const terminal = message.subtype === 'task_notification'
+      const selection = this.select(id, run, start, terminal)
       const { invocation, acceptsStart } = selection
       if ((!start && !roster) || acceptsStart) {
         invocation.observed ||= selection.current
@@ -142,7 +143,7 @@ export class ClaudeTaskInvocations {
     this.tasks.clear()
   }
 
-  private select(id: string, run: string | undefined, start: boolean): Selection {
+  private select(id: string, run: string | undefined, start: boolean, terminal = false): Selection {
     let task = this.tasks.get(id)
     if (!task) {
       const latest = this.saved?.background(id)
@@ -156,14 +157,16 @@ export class ClaudeTaskInvocations {
     let invocation = task.current
     if (run !== undefined && invocation.toolUseId !== undefined && invocation.toolUseId !== run) {
       const saved = this.saved?.background(id, run)
+      const knownAlias = task.aliases.has(run)
       invocation = task.aliases.get(run) ?? this.recover(id, run)
-      // A known historical alias cannot replace the current invocation; a pending tool result can.
-      if (
-        start &&
-        !invocation.observed &&
-        saved?.toolUseId !== run &&
-        (task.current.ended !== undefined || !task.current.observed)
-      ) {
+      // Known historical aliases never replace current; fresh SendMessage resumes or missed-start endings can.
+      const freshRun = !knownAlias && !invocation.observed && saved?.toolUseId !== run
+      if (freshRun && (start || (terminal && task.current.ended === undefined))) {
+        if (terminal) {
+          invocation.parentTaskId ??= task.current.parentTaskId
+          invocation.excluded ||= task.current.excluded
+          invocation.monitor ||= task.current.monitor
+        }
         task.current = invocation
       }
       task.aliases.set(run, invocation)
