@@ -346,4 +346,131 @@ describe('starting worker terminal observation before handover binding', () => {
       })
     ).toBe(false)
   })
+
+  it('fences pre-bind observation once another active dispatch binds the same pane, and rejects drifted federated creation identity', async () => {
+    const { db, runtime } = setupLocalFixture()
+    vi.spyOn(runtime, 'detectProjectLaunchContext').mockResolvedValue({
+      agents: ['antigravity'],
+      workspaceKind: 'git-worktree',
+      executionContext: { kind: 'ssh' }
+    })
+
+    // 1. Drifted process between createTerminal and pre-readiness custody must fail without recording custody, while preserving residualResources.
+    vi.spyOn(runtime, 'createTerminal').mockResolvedValueOnce({
+      handle: 'term_worker',
+      worktreeId: 'repo::worktree',
+      title: 'worker',
+      ptyId: 'pty-worker',
+      incarnationId: '00000000-0000-4000-8000-000000000000'
+    })
+    const driftedId = 'ctx_feddrift0001'
+    const driftedReceipt = await callFederationMethod(
+      ORCHESTRATION_FEDERATION_ATTACH_METHODS,
+      'orchestration.federationAttachStart',
+      {
+        dispatchId: driftedId,
+        taskId: 'task_feddrift001',
+        taskSpec: 'drifted start',
+        protocolVersion: 3,
+        worktree: 'id:repo::worktree',
+        agent: 'antigravity'
+      },
+      {
+        runtime,
+        authenticatedCallerFingerprint: 'home_peer',
+        orchestrationMutation: {
+          callerFingerprint: 'home_peer',
+          requestId: 'attach_drift_1',
+          method: 'orchestration.federationAttachStart',
+          payloadHash: 'hash_drift_1'
+        }
+      }
+    )
+    expect(driftedReceipt).toMatchObject({
+      dispatchId: driftedId,
+      state: 'failed',
+      residualResources: [expect.objectContaining({ kind: 'terminal', id: 'term_worker' })]
+    })
+    expect(db.getWorkerTerminalResourceByOwner(driftedId)).toBeUndefined()
+
+    // 2. If a second active remote attachment binds the same pane, the earlier unbound start can no longer read it.
+    const readiness = deferred<RuntimeTerminalWait>()
+    vi.spyOn(runtime, 'waitForTerminal').mockImplementation(() => readiness.promise)
+    const firstId = 'ctx_fedfirst0001'
+    const firstStart = callFederationMethod(
+      ORCHESTRATION_FEDERATION_ATTACH_METHODS,
+      'orchestration.federationAttachStart',
+      {
+        dispatchId: firstId,
+        taskId: 'task_fedfirst001',
+        taskSpec: 'first remote work',
+        protocolVersion: 3,
+        worktree: 'id:repo::worktree',
+        agent: 'antigravity'
+      },
+      {
+        runtime,
+        authenticatedCallerFingerprint: 'home_peer',
+        orchestrationMutation: {
+          callerFingerprint: 'home_peer',
+          requestId: 'attach_first_1',
+          method: 'orchestration.federationAttachStart',
+          payloadHash: 'hash_first_1'
+        }
+      }
+    )
+    await vi.waitFor(() => {
+      expect(db.getRemoteDispatchAttachment(firstId)?.stage).toBe('terminal_readying')
+    })
+
+    const secondId = 'ctx_fedsecond001'
+    db.createRemoteDispatchAttachment({
+      dispatchId: secondId,
+      runId: 'run_second',
+      taskId: 'task_second',
+      homePeerFingerprint: 'other_home',
+      protocolVersion: 3,
+      runtimeEpoch: runtime.getRuntimeId(),
+      mutationReceipt: {
+        callerFingerprint: 'other_home',
+        requestId: 'attach_second_1',
+        method: 'orchestration.federationAttachStart',
+        payloadHash: 'hash_second_1'
+      }
+    })
+    db.prepareRemoteAttachmentAuthority({
+      dispatchId: secondId,
+      paneKey: workerPaneKey,
+      processIncarnation: workerIncarnation,
+      worktreeId: 'repo::worktree',
+      terminalHandle: 'term_worker',
+      setupState: 'not_applicable',
+      effects: [],
+      terminalOwnership: 'external'
+    })
+    db.markRemoteAttachmentReady(secondId)
+
+    const showCtx: RpcContext = { runtime, authenticatedCallerFingerprint: 'home_peer' }
+    const fencedShow = await callFederationMethod(
+      ORCHESTRATION_FEDERATION_CONTROL_METHODS,
+      'orchestration.federationShow',
+      { dispatchId: firstId },
+      showCtx
+    )
+    expect(fencedShow).toMatchObject({
+      terminal: null,
+      observation: { status: 'identity_changed', exactWorker: false }
+    })
+    await expect(
+      callFederationMethod(
+        ORCHESTRATION_FEDERATION_CONTROL_METHODS,
+        'orchestration.federationReadOutput',
+        { dispatchId: firstId },
+        showCtx
+      )
+    ).rejects.toMatchObject({ code: 'worker_identity_changed' })
+
+    readiness.reject(new Error('aborted'))
+    await firstStart
+  })
 })

@@ -1,5 +1,7 @@
+import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../db/orchestration-db'
+import { OrchestrationError } from '../orchestration-error'
 import type { FederationEffect } from './federation-effects'
 import {
   requireWorkerAuthority,
@@ -9,13 +11,29 @@ import {
 /** Record created PTY custody before readiness wait so observation and handover pin the exact process. */
 export function recordCreatedFederatedTerminalCustody(
   runtime: OrcaRuntimeService,
-  stage: { db: OrchestrationDb; dispatchId: string; worktreeId: string; terminalHandle: string },
+  stage: {
+    db: OrchestrationDb
+    dispatchId: string
+    worktreeId: string
+    terminalHandle: string
+    terminalCreation?: Pick<RuntimeTerminalCreate, 'ptyId' | 'incarnationId'>
+  },
   created: boolean
 ): void {
   if (!created) {
     return
   }
   const authority = requireWorkerAuthority(runtime, stage.terminalHandle)
+  const createdIncarnation =
+    stage.terminalCreation?.ptyId && stage.terminalCreation.incarnationId
+      ? `${stage.terminalCreation.ptyId}:${stage.terminalCreation.incarnationId}`
+      : null
+  if (createdIncarnation && authority.processIncarnation !== createdIncarnation) {
+    throw new OrchestrationError(
+      'worker_identity_changed',
+      `Terminal ${stage.terminalHandle} no longer runs the process Remote Dispatch ${stage.dispatchId} started.`
+    )
+  }
   stage.db.recordCreatedRemoteAttachmentTerminalCustody({
     dispatchId: stage.dispatchId,
     handle: stage.terminalHandle,

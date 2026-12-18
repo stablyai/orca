@@ -200,6 +200,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           dispatchId: params.dispatchId,
           worktreeId: worktree.id,
           terminalHandle,
+          terminalCreation,
           setup,
           effects
         }

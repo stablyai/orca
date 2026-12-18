@@ -1,3 +1,4 @@
+import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import {
@@ -12,6 +13,7 @@ type FederationSetupStageArgs = {
   dispatchId: string
   worktreeId: string
   terminalHandle: string
+  terminalCreation?: Pick<RuntimeTerminalCreate, 'ptyId' | 'incarnationId'>
   setup: WorkerSetupReceipt
   effects: FederationEffect[]
 }

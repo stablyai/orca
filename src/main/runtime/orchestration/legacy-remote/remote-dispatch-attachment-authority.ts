@@ -1,7 +1,7 @@
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
 import { isEquivalentPaneKey } from '../db/pane-key-match'
-import { matchesPreBindWorkerCustody } from '../db/worker-dispatch/worker-dispatch-authority'
+import { matchesPreBindWorkerCustody } from '../db/worker-dispatch/worker-observed-process'
 import type { OrchestrationDb } from '../db/orchestration-db'
 
 export function prepareRemoteAttachmentAuthority(
