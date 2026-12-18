@@ -29,7 +29,7 @@ import { GROK_TRANSCRIPT_IMPORT } from '../../grok/grok-transcript-import'
 import { OPENCODE_SESSION_HISTORY } from '../../opencode/transcripts/opencode-session-history'
 import { OPENCODE_TRANSCRIPT_IMPORT } from '../../opencode/transcripts/opencode-transcript-import'
 import { assertOpenCodeCopyUsesLocalStore } from '../../../shared/agent-launch/startup/opencode-launch-command'
-import { ompAgentDir, readOmpMcpServers } from '../../omp/omp-mcp-servers'
+import { ompAgentDir, ompDefaultAgentDir, readOmpMcpServers } from '../../omp/omp-mcp-servers'
 import { OMP_SESSION_HISTORY } from '../../omp/omp-session-history'
 import { OMP_TRANSCRIPT_IMPORT } from '../../omp/omp-transcript-import'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
@@ -100,6 +100,8 @@ function openCodeLaunchSpec(
 ): AcpLaunchSpec {
   return {
     ...row,
+    // `acp` always starts its own private server and refuses the terminal's `--standalone`.
+    commandSettingArgs: (prefixArgs) => prefixArgs.filter((arg) => arg !== '--standalone'),
     // No bypass flag; full access approves permission requests individually.
     args: () => ['acp'],
     // 1.x cannot answer ACP questions; 2.x ignores this guard and negotiates form support.
@@ -166,9 +168,7 @@ const OMP_LAUNCH_SPEC: AcpLaunchSpec = {
   env: { PI_NO_PTY: '1' },
   dialect: OMP_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('omp')?.loginCommand ?? [],
-  account: directoryAccountBinding('PI_CODING_AGENT_DIR', (homePath) =>
-    join(homePath, '.omp', 'agent')
-  ),
+  account: directoryAccountBinding('PI_CODING_AGENT_DIR', ompDefaultAgentDir),
   installDirectories: () => [],
   // First release verified to serve ACP.
   minimumVersions: ['17.0.5'],

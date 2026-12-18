@@ -98,8 +98,14 @@ export function parseGitConfigFlag(
 ): boolean | undefined {
   let inSection = false
   let value: boolean | undefined
-  for (const rawLine of configContent.split(/\r?\n/)) {
-    let rest = stripGitConfigComment(rawLine).trim()
+  for (const rawLine of configContent.split('\n')) {
+    let rest = rawLine.trim()
+    if (!inSection && !rest.startsWith('[')) {
+      continue
+    }
+    if (rest.includes('#') || rest.includes(';')) {
+      rest = stripGitConfigComment(rest).trimEnd()
+    }
     for (
       let header = rest.match(GIT_CONFIG_SECTION_HEADER);
       header;

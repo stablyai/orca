@@ -57,12 +57,11 @@ type ChordHeadInput = Pick<
 /** The card an empty Cmd/Ctrl+Enter presses, or null where it presses none. */
 export function mobileNativeChatChordHeadId(
   input: ChordHeadInput,
-  alternateSteers: boolean
+  offersChoice: boolean
 ): string | null {
   const { cards, steerHeld, agentWorking = false, steerInterrupts = false, editor } = input
-  // Mid-turn only where the chord's other way is steer, or a second press would steer the card
-  // the first one just queued; with no turn running the card's own Send (a paused queue after Stop).
-  const steers = !steerHeld && (alternateSteers || !agentWorking)
+  // Mid-turn in either follow-up mode where the chord offers a choice, or with no turn running (a paused queue after Stop).
+  const steers = !steerHeld && (offersChoice || !agentWorking)
   const head =
     cards && steers ? headSendableQueuedMessageCard(cards, agentWorking, steerInterrupts) : null
   return head && editor?.messageId !== head.messageId ? head.messageId : null

@@ -32,7 +32,7 @@ import { nativeChatAskRequiresTerminal } from '../../../../src/shared/native-cha
 import { tuiAgentDisplayName } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import { MobileNativeChatNoticeContext } from './transcript/notices/mobile-native-chat-notice-context'
 import { useMobileChatCliUpdate } from './transcript/notices/use-mobile-chat-cli-update'
-import { useMobileAntigravityChatAccountSheet } from './transcript/notices/MobileAntigravityChatAccountSheet'
+import { useMobileChatAccountSheets } from './transcript/notices/MobileChatProviderAccountSheet'
 import type { MobileNativeChatImageSource } from './visual/mobile-native-chat-image-preview'
 import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-host-outage'
 import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
@@ -202,7 +202,8 @@ export function MobileNativeChatOverlayContent({
   const t = useMobileTranslation()
   const continuation = controller.nativeChatInterruptedContinue
   const usageLimit = controller.nativeChatUsageLimit
-  const agySheet = useMobileAntigravityChatAccountSheet(usageLimit?.antigravityAccounts, onToast)
+  const host = { hostId, client: imageSource?.client ?? null, connState }
+  const accounts = useMobileChatAccountSheets(agent, host, usageLimit, onOpenAccounts, onToast)
   const cliUpdate = useMobileChatCliUpdate({ client: imageSource?.client ?? null, connState })
   const noticeView = useMemo(
     () => ({
@@ -211,10 +212,9 @@ export function MobileNativeChatOverlayContent({
       onRunInTerminal: runInTerminal,
       usageLimit,
       unresolvedFailureRows: controller.nativeChatUnresolvedFailureRows,
-      ...(onOpenAccounts ? { openAccounts: onOpenAccounts } : {}),
+      ...accounts.links,
       ...(onToast ? { toast: onToast } : {}),
       ...(accountSignIn ? { accountSignIn } : {}),
-      ...(agySheet.open ? { openAntigravityAccounts: agySheet.open } : {}),
       ...(cliUpdate ? { cliUpdate } : {}),
       ...(continuation
         ? {
@@ -237,10 +237,9 @@ export function MobileNativeChatOverlayContent({
       runInTerminal,
       usageLimit,
       controller.nativeChatUnresolvedFailureRows,
-      onOpenAccounts,
+      accounts.links,
       onToast,
       accountSignIn,
-      agySheet.open,
       cliUpdate
     ]
   )
@@ -385,7 +384,7 @@ export function MobileNativeChatOverlayContent({
           {chat}
         </MobileNativeChatLaunchedTasksProvider>
       </MobileNativeChatLiveSheetProvider>
-      {agySheet.sheet}
+      {accounts.sheets}
     </MobileMarkdownSlackPeopleContext.Provider>
   )
 }
