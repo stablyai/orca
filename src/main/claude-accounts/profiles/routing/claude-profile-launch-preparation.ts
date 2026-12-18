@@ -7,6 +7,7 @@ import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
 import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
 import { isDirectory } from '../claude-profile-homes'
+import type { ClaudeConfigDirRoutes } from './claude-profile-config-dirs'
 
 /** First construction requires setup; a prepared profile keeps its existing bounded refresh behavior. */
 export async function prepareClaudeProfileForLaunch(
@@ -31,6 +32,41 @@ export async function prepareClaudeProfileForLaunch(
     console.warn('[claude-profile] Account refresh failed:', error)
   })
   await Promise.race([refresh, new Promise((resolve) => setTimeout(resolve, waitMs).unref())])
+}
+
+const LAUNCH_ROUTE_ATTEMPTS = 3
+
+/** Check and set up the route a launch returns; a selection or folder change mid-await repeats both. */
+export async function prepareClaudeLaunchRoute<T>(
+  router: {
+    configDirs: Pick<ClaudeConfigDirRoutes, 'account' | 'systemDefault' | 'assertUsable'>
+    preparation: () => T
+  },
+  args: {
+    route: () => ClaudeProfileDescriptor | null
+    prepareProfile: (profile: ClaudeProfileDescriptor) => Promise<void>
+  }
+): Promise<T> {
+  const { configDirs } = router
+  const key = (profile: ClaudeProfileDescriptor | null): string =>
+    JSON.stringify(
+      profile
+        ? [profile.accountId, configDirs.account(profile.accountId)]
+        : [null, configDirs.systemDefault()]
+    )
+  for (let attempt = 0; attempt < LAUNCH_ROUTE_ATTEMPTS; attempt++) {
+    const profile = args.route()
+    const checked = key(profile)
+    await configDirs.assertUsable(profile?.accountId ?? null)
+    if (profile) {
+      await args.prepareProfile(profile)
+    }
+    // Same tick as the check, so the returned route is the one validated and set up.
+    if (key(args.route()) === checked) {
+      return router.preparation()
+    }
+  }
+  throw claudeProfileSetupFailed()
 }
 
 /** Serialize account removal against in-flight setup and concurrent removals for the same account. */

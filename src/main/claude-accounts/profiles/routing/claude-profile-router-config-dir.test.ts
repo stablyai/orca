@@ -9,7 +9,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ClaudeConfigDirs } from '../../../../shared/agent-accounts/claude/claude-config-dirs'
 import {
   ClaudeAccountSelection,
@@ -309,6 +309,44 @@ describe('Managed account config folder', () => {
 
     expect(workerCalls).toBe(1)
     expect(existsSync(router.accountHome('acct'))).toBe(false)
+  })
+
+  function signIn(router: ClaudeProfileRouter): void {
+    mkdirSync(router.accountHome('acct'), { recursive: true })
+    writeFileSync(
+      join(router.accountHome('acct'), '.claude.json'),
+      JSON.stringify({ oauthAccount: { emailAddress: 'me@example.com' } })
+    )
+  }
+
+  it('checks System default again when the selection moves to it during account setup', async () => {
+    const missing = '/nonexistent/.claude-personal'
+    const ctx = managedRouter(
+      async () => {
+        ctx.store.updateSettings({ activeClaudeManagedAccountId: null })
+        return { outcome: 'prepared', surfaces: {}, warnings: [] }
+      },
+      { activeAccountId: 'acct' }
+    )
+    ctx.store.updateSettings({
+      claudeConfigDirs: { systemDefault: missing, accounts: { acct: ctx.work } }
+    })
+    signIn(ctx.router)
+    await expect(ctx.router.prepareLaunch()).rejects.toThrow(`Folder not found: ${missing}`)
+  })
+
+  it('checks a managed account again when the selection moves to it during the System default check', async () => {
+    const missing = '/nonexistent/.claude-work'
+    const { router, store } = managedRouter(undefined, {
+      claudeConfigDirs: { accounts: { acct: missing } }
+    })
+    signIn(router)
+    const assertUsable = router.configDirs.assertUsable.bind(router.configDirs)
+    vi.spyOn(router.configDirs, 'assertUsable').mockImplementationOnce(async (accountId) => {
+      store.updateSettings({ activeClaudeManagedAccountId: 'acct' })
+      return assertUsable(accountId)
+    })
+    await expect(router.prepareLaunch()).rejects.toThrow(`Folder not found: ${missing}`)
   })
 
   it('serializes concurrent saves for the same account so two failures restore the original folder', async () => {

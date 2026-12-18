@@ -198,20 +198,20 @@ export class ClaudeProfileRouter {
     if (!selected || !this.accountLogin(selected.accountId)) {
       await this.envReady
     }
-    // Login changes since publication can change the route.
-    this.writePointer()
-    const profile = this.routedProfile()
-    await this.configDirs.assertUsable(profile?.accountId ?? null)
-    if (!profile) {
-      return this.preparation()
-    }
-    await profileLifecycle.prepareClaudeProfileForLaunch(
-      profile,
-      (value) => this.setUp(value),
-      this.args.refreshWaitMs,
-      await this.configDirs.sourceChanged(profile.accountId, profile.home, this.envResolved)
-    )
-    return this.preparation()
+    return profileLifecycle.prepareClaudeLaunchRoute(this, {
+      route: () => {
+        // Login changes since publication can change the route.
+        this.writePointer()
+        return this.routedProfile()
+      },
+      prepareProfile: async (profile) =>
+        profileLifecycle.prepareClaudeProfileForLaunch(
+          profile,
+          (value) => this.setUp(value),
+          this.args.refreshWaitMs,
+          await this.configDirs.sourceChanged(profile.accountId, profile.home, this.envResolved)
+        )
+    })
   }
 
   accountHome(accountId: string): string {
