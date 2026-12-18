@@ -232,14 +232,7 @@ for (const arm of ['control', 'treatment'] as const) {
       const modal = orcaPage.locator('[data-onboarding-modal]')
       const title = modal.getByRole('heading', { name: 'How do you want to work with agents?' })
       await expect(title).toBeVisible({ timeout: 30_000 })
-      await expect(
-        modal.getByText(
-          arm === 'control' ? 'Pick where new agents open.' : 'Change any time in Settings.',
-          {
-            exact: true
-          }
-        )
-      ).toBeVisible()
+      await expect(modal.getByText('Pick where new agents open.', { exact: true })).toBeVisible()
       const telemetry = await orcaPage.evaluate(
         async () => (await window.api.settings.get()).telemetry
       )
@@ -274,7 +267,7 @@ for (const arm of ['control', 'treatment'] as const) {
         expect(
           await orcaPage.evaluate(async () => (await window.api.settings.get()).agentDefaultSurface)
         ).toBe(surfaceBefore)
-        // Back through the step bar: the focused bar stays mounted across the treatment page's bare stepper.
+        // Jumping back keeps focus on the step bar.
         const surfaceStep = modal.getByRole('button', {
           name: /^Go to onboarding step \d+: Chat or Terminal$/
         })
