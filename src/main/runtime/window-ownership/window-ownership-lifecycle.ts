@@ -118,7 +118,10 @@ export function reconcileNewProjectWorkspacesSync(
   const roots = hasMembershipClaim(pruned.windows)
     ? resolveWindowClaimMembershipRoots(membershipInput, pruned.windows)
     : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
-  const diff = diffWorkspaceOwners(state.applied, desiredOwners(pruned.windows, rows, roots))
+  const diff = diffWorkspaceOwners(
+    state.applied,
+    desiredOwners(pruned.windows, rows, roots, state.applied)
+  )
   const committedCount = commitImmediateNewProjectWorkspaces(state, ports, diff.changes)
   const hasRemainingLiveChange =
     diff.changes.length > committedCount &&
@@ -254,7 +257,10 @@ export async function runMembershipReconcile(params: {
     ? resolveWindowClaimMembershipRoots(membershipInput, pruned.windows)
     : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
   const parentChanged = state.syncParentWindowKeys(roots)
-  const diff = diffWorkspaceOwners(state.applied, desiredOwners(pruned.windows, rows, roots))
+  const diff = diffWorkspaceOwners(
+    state.applied,
+    desiredOwners(pruned.windows, rows, roots, state.applied)
+  )
   // Commit brand-new PTY-less workspaces in a live popped-out project synchronously without quiesce (F8/R3).
   const committedImmediate = commitImmediateNewProjectWorkspaces(state, ports, diff.changes)
   const hasRemainingLiveChange =

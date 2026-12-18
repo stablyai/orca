@@ -67,11 +67,15 @@ export function ownerByWorkspaceRecord(
  *
  * `workspaces` and `membershipRoots` must come from the same unfiltered rows revision (pass
  * `EMPTY_WORKSPACE_MEMBERSHIP_ROOTS` when `hasMembershipClaim(windowClaims)` is false).
+ *
+ * When `previousOwners` is supplied, a workspace previously owned by a window that still holds a
+ * project claim keeps that owner while its row is absent from the listing; archived rows still drop.
  */
 export function desiredOwners(
   windowClaims: readonly WindowClaims[],
   workspaces: Iterable<OwnershipWorkspaceRow>,
-  membershipRoots: WorkspaceMembershipRoots
+  membershipRoots: WorkspaceMembershipRoots,
+  previousOwners?: ReadonlyMap<WorkspaceIdentity, string>
 ): Map<WorkspaceIdentity, string> {
   const workspaceClaimsByIdentity = new Map<
     WorkspaceIdentity,
@@ -192,6 +196,16 @@ export function desiredOwners(
   for (const [homeIdentity, windowKey] of botOwnerByHome) {
     if (!seenIdentities.has(homeIdentity)) {
       desired.set(homeIdentity, windowKey)
+    }
+  }
+  const projectWindowKeys = new Set(projectOwnerByIdentity.values())
+  for (const [identity, windowKey] of previousOwners ?? []) {
+    if (
+      !seenIdentities.has(identity) &&
+      !desired.has(identity) &&
+      projectWindowKeys.has(windowKey)
+    ) {
+      desired.set(identity, windowKey)
     }
   }
 

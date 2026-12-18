@@ -539,6 +539,33 @@ describe('window-ownership pure model', () => {
     })
   })
 
+  it('12b. keeps prior project-owned workspaces omitted by a transient catalog refresh', () => {
+    const rows = [
+      wt('repoA::/a1', 'repoA', { instanceId: 'i1' }),
+      wt('repoA::/a2', 'repoA', { instanceId: 'i2' })
+    ]
+    const roots = resolveWorkspaceMembershipRoots({ rows })
+    const claims = assignWindowClaim([], 'win-proj-a', projClaim('repoA')).windows
+    const [id1, id2] = rows.map((r) => wsId(r.id))
+    const applied = desiredOwners(claims, rows, roots)
+    expectOwners(applied, { [id1]: 'win-proj-a', [id2]: 'win-proj-a' })
+
+    expectOwners(desiredOwners(claims, [], roots, applied), {
+      [id1]: 'win-proj-a',
+      [id2]: 'win-proj-a'
+    })
+    expectOwners(desiredOwners(claims, [rows[0]], roots, applied), {
+      [id1]: 'win-proj-a',
+      [id2]: 'win-proj-a'
+    })
+    // An archived row is still present in the listing, so it must lose project ownership.
+    expectOwners(
+      desiredOwners(claims, [{ ...rows[0], isArchived: true }, rows[1]], roots, applied),
+      { [id1]: 'main', [id2]: 'win-proj-a' }
+    )
+    expect(desiredOwners(claims, [], roots).size).toBe(0)
+  })
+
   it('13. N8/W18: repo removed drops project and nested workspace claims on that host only', () => {
     const [a1, a2, b1] = [
       wt('repoA::/a1', 'repoA', { instanceId: 'i1' }),

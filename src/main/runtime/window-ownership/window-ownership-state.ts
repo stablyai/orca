@@ -250,7 +250,7 @@ export class WindowOwnershipState {
     const roots = hasMembershipClaim(windows)
       ? resolveWindowClaimMembershipRoots(membershipInput, windows)
       : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
-    const desired = desiredOwners(windows, rows, roots)
+    const desired = desiredOwners(windows, rows, roots, this.applied)
     const diff = diffWorkspaceOwners(this.applied, desired)
     return { rows, roots, desired, diff }
   }

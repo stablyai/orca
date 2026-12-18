@@ -472,4 +472,34 @@ describe('WindowOwnershipService project-window invariants (U3)', () => {
     expect(hB.service.ownerOf(ID_1)).toBe(claimedWin)
     expect(hB.service.ownerOf(ID_2)).toBe('win-proj-b')
   })
+
+  it('keeps project-window ownership through a temporarily empty catalog refresh, but releases archived rows', async () => {
+    const h = makeHarness([row(WS_1), row(WS_2)])
+    const projectRes = await h.service.claim(
+      { kind: 'project', hostId: HOST, repoId: REPO_A },
+      'new-window',
+      { cause: 'user' }
+    )
+    expect(projectRes.ok).toBe(true)
+    const projectWin = projectRes.ok ? projectRes.windowKey : ''
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+
+    // A refresh briefly omits every worktree row; ownership must not bounce through main.
+    h.rows.splice(0)
+    await h.service.reconcileMembershipNow()
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+
+    h.rows.push(row(WS_1), row(WS_2))
+    await h.service.reconcileMembershipNow()
+    expect(h.service.ownerOf(ID_1)).toBe(projectWin)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+
+    // An archived row is present in the listing, so it still leaves the project window.
+    h.rows.splice(0, h.rows.length, row(WS_1, REPO_A, { isArchived: true }), row(WS_2))
+    await h.service.reconcileMembershipNow()
+    expect(h.service.ownerOf(ID_1)).toBe(MAIN_WINDOW_KEY)
+    expect(h.service.ownerOf(ID_2)).toBe(projectWin)
+  })
 })
