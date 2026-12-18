@@ -100,10 +100,14 @@ function drawnCircle(button: { props: { children?: unknown } }): {
   props: { style?: unknown; children?: unknown }
 } {
   const child = button.props.children
-  if (child == null || typeof child !== 'object') {
+  if (child == null || typeof child !== 'object' || !('props' in child)) {
     throw new Error('rail back circle is the pressable child')
   }
-  return child as { props: { style?: unknown; children?: unknown } }
+  const props = child.props
+  if (!props || typeof props !== 'object') {
+    throw new Error('rail back circle has props')
+  }
+  return { props }
 }
 
 function chevronsIn(circle: { props: { children?: unknown } }): { props: { size?: number } }[] {
