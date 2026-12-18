@@ -28279,7 +28279,6 @@
       "signIn": "登入",
       "moreSignInOptions": "更多登入選項",
       "copySignInLink": "改為複製登入連結",
-      "signInLinkCopied": "已複製登入連結。請在隱私視窗中開啟它以使用其他帳戶登入。",
       "signInLinkCopyFailed": "無法複製連結。",
       "switchSessions": {
         "title": "已切換至 {{account}}",

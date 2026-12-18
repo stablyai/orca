@@ -28262,7 +28262,6 @@
       "signIn": "Oturum aç",
       "moreSignInOptions": "Diğer oturum açma seçenekleri",
       "copySignInLink": "Bunun yerine oturum açma bağlantısını kopyala",
-      "signInLinkCopied": "Oturum açma bağlantısı kopyalandı. Farklı bir hesapla oturum açmak için bağlantıyı gizli pencerede açın.",
       "signInLinkCopyFailed": "Bağlantı kopyalanamadı.",
       "switchSessions": {
         "title": "{{account}} hesabına geçildi",

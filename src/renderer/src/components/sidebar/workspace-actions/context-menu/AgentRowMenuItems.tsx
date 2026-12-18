@@ -19,9 +19,11 @@ export function AgentRowAwareMenuContent({
   worktreeId,
   openedFromKeyboard,
   onClose,
+  onCloseAutoFocus,
   children,
   ...props
-}: React.ComponentProps<typeof DropdownMenuContent> & {
+}: Omit<React.ComponentProps<typeof DropdownMenuContent>, 'onCloseAutoFocus'> & {
+  onCloseAutoFocus: (event: Event) => 'parent-picker' | void
   agentRow: AgentRowMenuTarget | null
   worktreeId: string
   openedFromKeyboard: boolean
@@ -32,14 +34,23 @@ export function AgentRowAwareMenuContent({
     <DropdownMenuContent
       {...props}
       onOpenAutoFocus={(event) => {
-        // Radix misses the key press that mounted this lazy popup; Enter must still act on the first item.
+        // Radix can miss the key press that mounted this lazy popup.
         if (openedFromKeyboard && event.currentTarget instanceof HTMLElement) {
-          event.preventDefault()
-          event.currentTarget.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+          const firstItem = event.currentTarget.querySelector<HTMLElement>(
+            '[role="menuitem"]:not([data-disabled])'
+          )
+          if (firstItem) {
+            event.preventDefault()
+            firstItem.focus()
+          }
         }
       }}
       onCloseAutoFocus={(event) => {
-        props.onCloseAutoFocus?.(event)
+        const canceled = event.defaultPrevented
+        const handoff = onCloseAutoFocus(event)
+        if (canceled || handoff === 'parent-picker') {
+          return
+        }
         const active = document.activeElement
         const row = agentRow?.element
         if (openedFromKeyboard && row?.isConnected && (!active || active.contains(row))) {
