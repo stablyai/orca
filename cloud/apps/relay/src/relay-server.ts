@@ -29,6 +29,7 @@ import { EDGE_CELL_ID, EdgeAssignments, edgeLockedCallsMax } from './edge-relay.
 import { EdgeEvacuation } from './edge-relay-evacuation.js'
 import type { EdgeControl } from './edge-relay-control.js'
 import { createEdgeAdmin } from './edge-admin-client.js'
+import { EdgeHostCensus } from './edge-host-census.js'
 import { classifyAssignmentLease } from './assignment/assignment-lease.js'
 import { defaultIntakePerSec, type CellFlags } from './cell-flags.js'
 import { CellReserveBook } from './cell-reserve-book.js'
@@ -191,6 +192,15 @@ export function createRelayServer(
           cellUrl: config.edge.cellUrl,
           signingKey: config.edge.adminSigningKey,
           issuer: config.publicUrl
+        })
+      : undefined
+  // The edge host census and index backfill (admin routes): reads the edge's rows, asks the edge.
+  const edgeHostCensus =
+    edgeAdmin && config.edge?.adminSigningKey
+      ? new EdgeHostCensus({
+          admin: edgeAdmin,
+          rows: (after, limit) => assignments.edgeAssignmentCensusPage(after, limit),
+          adminSigningKey: config.edge.adminSigningKey
         })
       : undefined
   const edgeConfig =
@@ -560,6 +570,7 @@ export function createRelayServer(
     shadowSeats: shadowSeatPoller?.directory,
     reservePlacement,
     edgeAssignments,
+    edgeHostCensus,
     compareShadowSeats: shadowCompare
       ? (route, identity, answer) => {
           shadowCompare.compare(route, identity, answer)
