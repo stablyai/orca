@@ -40,7 +40,7 @@ export const SIDE_CHAT_CONTEXT = [
 
 export type SideChatStartup = { command: string; env?: Record<string, string> }
 
-/** The line the side chat would run cannot be checked for permission flags. */
+/** The command the side chat would run does not fork the parent as built, or cannot be checked. */
 export type SideChatRefusal = { refused: 'unreadable-permissions' }
 
 export type SideChatLaunch = SideChatStartup | SideChatRefusal

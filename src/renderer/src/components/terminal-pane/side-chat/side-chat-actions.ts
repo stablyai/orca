@@ -177,7 +177,7 @@ export function toggleSideChatFromPane(
     toast.error(
       translate(
         'components.sideChat.unreadablePermissions',
-        "Side chat can't confirm that this conversation's launch command gives it no more access than the main chat, so it didn't open."
+        "Side chat can't confirm that this conversation's launch command would start it as a private copy with no more access than the main chat, so it didn't open."
       )
     )
     return

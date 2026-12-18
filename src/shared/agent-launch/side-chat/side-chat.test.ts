@@ -141,6 +141,24 @@ describe('a Claude side chat never gets more permission than its parent', () => 
     expect(claudeFork('default', '', agentCommand)).toEqual({ refused: 'unreadable-permissions' })
   })
 
+  // The resume rewriter must not read another option's value as a selector or a terminator.
+  it.each([
+    [
+      "--system-prompt '--resume=--permission-mode=plan' --verbose",
+      "--system-prompt '--resume=--permission-mode=plan' --verbose '--resume'"
+    ],
+    ['--system-prompt -- --verbose', "--system-prompt -- --verbose '--resume'"]
+  ])('forks intact past %s', (options, kept) => {
+    expect(commandOf(claudeFork('default', '', `claude ${options}`))).toContain(`claude ${kept}`)
+  })
+
+  // The planner appends after the prompt when it cannot splice; Claude would then start unforked.
+  it('refuses a command whose fork arguments would land in the prompt', () => {
+    expect(claudeFork(undefined, '', 'claude --verbose -- "$(date)"')).toEqual({
+      refused: 'unreadable-permissions'
+    })
+  })
+
   it("keeps another option's value that reads like a permission flag", () => {
     const command = commandOf(
       claudeFork('default', '', "claude --system-prompt '--permission-mode=plan' --verbose")

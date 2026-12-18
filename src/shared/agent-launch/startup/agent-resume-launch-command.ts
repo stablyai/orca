@@ -1,6 +1,10 @@
 import type { ResumableTuiAgent } from '../../agent-session/lifecycle/agent-session-resume'
 import { findAgentExecutableIndex, isAgentExecutableToken } from './agent-executable-args'
 import {
+  agentArgTerminatorIndex,
+  agentRequiredValueOptions
+} from '../../agent-session/options/launch/agent-session-option-agent-args'
+import {
   quoteStartupArg,
   tokenizeStartupCommand,
   type AgentStartupShell
@@ -83,13 +87,16 @@ export function buildClaudeResumeLaunchCommand(
     }
   }
   const cuts: { start: number; end: number }[] = []
-  let terminatorStart: number | null = null
-  for (let i = claudeIndex + 1; i < tokens.length; i += 1) {
+  // Keep selectors before Claude's -- terminator; preserve source spans instead of the launch builder's re-quoting.
+  const terminator = agentArgTerminatorIndex('claude', tokens, claudeIndex + 1)
+  const terminatorStart = terminator < tokens.length ? spans[terminator].start : null
+  const valueOptions = agentRequiredValueOptions('claude')
+  for (let i = claudeIndex + 1; i < terminator; i += 1) {
     const token = tokens[i]
-    if (token === '--') {
-      // Keep selectors before Claude's -- terminator; preserve source spans instead of the launch builder's re-quoting.
-      terminatorStart = spans[i].start
-      break
+    // Another option's value is never a selector or a terminator, whatever it reads like.
+    if (valueOptions.includes(token)) {
+      i += 1
+      continue
     }
     if (!isClaudeResumeSelector(token)) {
       continue

@@ -1,76 +1,137 @@
-import { findClaudeExecutableIndex } from '../startup/agent-resume-launch-command'
-import { tokenizeStartupCommand, type AgentStartupShell } from '../startup/tui-agent-startup-shell'
+import type { CommandTokenSpan } from '../../source-control/ai/generation/commit-message-prompt'
 import {
   agentArgTerminatorIndex,
   agentRequiredValueOptions
 } from '../../agent-session/options/launch/agent-session-option-agent-args'
+import { findClaudeExecutableIndex } from '../startup/agent-resume-launch-command'
+import { tokenizeStartupCommand, type AgentStartupShell } from '../startup/tui-agent-startup-shell'
 
 const BYPASS_FLAGS = new Set([
   '--dangerously-skip-permissions',
   '--allow-dangerously-skip-permissions'
 ])
 const MODE_FLAG = '--permission-mode'
-// Also inside a larger word, such as a `sh -c '…'` script this cannot edit.
+// Also inside a larger word, such as a `sh -c '…'` script.
 const PERMISSION_TEXT = /--(?:allow-)?dangerously-skip-permissions|--permission-mode/
 
-/**
- * `line` with no permission flags of its own on the `claude` it runs, so the explicit
- * `--permission-mode` the side chat adds is the only one; source spans are spliced so every other
- * byte keeps its quoting. Null when the line cannot be checked: it does not tokenize as its shell
- * reads it, names no `claude`, expands anything into Claude's options, or carries a flag elsewhere.
- */
-export function withOnlyClaudePermissionMode(
-  line: string,
-  shell: AgentStartupShell
-): string | null {
+type ClaudeLine = {
+  tokens: string[]
+  spans: CommandTokenSpan[]
+  claudeIndex: number
+  /** Claude's `--`, or the end; words after it are its prompt, never its options. */
+  optionsEnd: number
+}
+
+/** One `claude` command whose options can be read; null for anything else, such as a newline that would run a second command. */
+function readClaudeLine(line: string, shell: AgentStartupShell): ClaudeLine | null {
   const tokenized = tokenizeStartupCommand(line, shell)
   if (!tokenized.ok) {
     return null
   }
   const { tokens, spans } = tokenized
-  // A newline between words would run a second command, outside the one checked here.
   const gaps = spans.map((span, i) => line.slice(i === 0 ? 0 : spans[i - 1].end, span.start))
   gaps.push(line.slice(spans.at(-1)?.end ?? 0))
-  if (gaps.some((gap) => !/^[ \t]*$/.test(gap))) {
-    return null
-  }
   const claudeIndex = findClaudeExecutableIndex(tokens, shell)
-  if (claudeIndex === -1 || tokens.slice(0, claudeIndex + 1).some((t) => PERMISSION_TEXT.test(t))) {
+  if (
+    gaps.some((gap) => !/^[ \t]*$/.test(gap)) ||
+    claudeIndex === -1 ||
+    tokens.slice(0, claudeIndex + 1).some((token) => PERMISSION_TEXT.test(token))
+  ) {
     return null
   }
-  // Words after `--` are Claude's prompt, never its options.
-  const optionsEnd = agentArgTerminatorIndex('claude', tokens, claudeIndex + 1)
+  return {
+    tokens,
+    spans,
+    claudeIndex,
+    optionsEnd: agentArgTerminatorIndex('claude', tokens, claudeIndex + 1)
+  }
+}
+
+/** Claude's option words, each with its value word when it takes one; a value is text, never a flag. */
+function* claudeOptions(line: ClaudeLine): Generator<{ index: number; value?: number }> {
   const valueOptions = agentRequiredValueOptions('claude')
-  // `$FLAGS`, `$(…)`, globs or braces can yield a permission flag only at runtime.
+  for (let i = line.claudeIndex + 1; i < line.optionsEnd; i += 1) {
+    const token = line.tokens[i]
+    const takesValue =
+      valueOptions.includes(token) ||
+      (token === '--resume' && line.tokens[i + 1]?.startsWith('-') === false)
+    yield takesValue ? { index: i, value: i + 1 } : { index: i }
+    i += takesValue ? 1 : 0
+  }
+}
+
+/** `line` without the permission flags of its `claude`, spliced so every other byte keeps its quoting. */
+export function withoutClaudePermissionFlags(line: string, shell: AgentStartupShell): string {
+  const read = readClaudeLine(line, shell)
+  if (!read) {
+    // Left whole: the side chat's launch check refuses what it cannot read.
+    return line
+  }
+  const { tokens, spans } = read
+  let result = line
+  const options = [...claudeOptions(read)].toReversed()
+  for (const { index, value } of options) {
+    const token = tokens[index]
+    const end =
+      token === MODE_FLAG && value !== undefined && value < tokens.length
+        ? spans[value].end
+        : BYPASS_FLAGS.has(token) || token.startsWith(`${MODE_FLAG}=`)
+          ? spans[index].end
+          : null
+    if (end !== null) {
+      result = `${result.slice(0, spans[index - 1].end)}${result.slice(end)}`
+    }
+  }
+  return result
+}
+
+/**
+ * Whether the command a side chat will run forks the parent as built: one `claude` whose own
+ * options carry the fork's resume, session id and settings (the transcript stays off), and, under a
+ * restricted parent, its live `--permission-mode` and no other permission flag. Anything the shell
+ * could reshape at runtime among those options fails it.
+ */
+export function isClaudeSideChatLaunchIntact(
+  command: string,
+  shell: AgentStartupShell,
+  fork: { parentId: string; sideSessionId: string; settings: string; permissionMode?: string }
+): boolean {
+  const read = readClaudeLine(command, shell)
+  if (!read) {
+    return false
+  }
+  const { tokens, spans, optionsEnd } = read
+  const expected: Record<string, string | null> = {
+    '--resume': fork.parentId,
+    '--fork-session': null,
+    '--session-id': fork.sideSessionId,
+    '--settings': fork.settings,
+    ...(fork.permissionMode ? { [MODE_FLAG]: fork.permissionMode } : {})
+  }
   const unchecked = (index: number): boolean =>
     index >= optionsEnd ||
     spans[index].shellExpands ||
     spans[index].divergesFromShell ||
     spans[index].unquotedShellSyntax === true
-  const cuts: { start: number; end: number }[] = []
-  for (let i = claudeIndex + 1; i < optionsEnd; i += 1) {
-    const token = tokens[i]
-    // A value option's own word is text, never a flag, so it is skipped with it.
-    const takesNextWord = valueOptions.includes(token)
-    if (unchecked(i) || (takesNextWord && unchecked(i + 1))) {
-      return null
+  const found = new Set<string>()
+  for (const { index, value } of claudeOptions(read)) {
+    const token = tokens[index]
+    const valueText = value === undefined ? null : tokens[value]
+    // The fork's own words are quoted by the launch builder, so their text is what Claude reads.
+    const ours = Object.hasOwn(expected, token) && expected[token] === valueText
+    if (ours) {
+      found.add(token)
+      continue
     }
-    if (BYPASS_FLAGS.has(token) || token.startsWith(`${MODE_FLAG}=`)) {
-      cuts.push({ start: spans[i - 1].end, end: spans[i].end })
-    } else if (token === MODE_FLAG) {
-      cuts.push({ start: spans[i - 1].end, end: spans[i + 1].end })
-    } else if (
-      !takesNextWord &&
-      !valueOptions.some((option) => token.startsWith(`${option}=`)) &&
-      PERMISSION_TEXT.test(token)
-    ) {
-      return null
+    if (unchecked(index) || (value !== undefined && unchecked(value))) {
+      return false
     }
-    i += takesNextWord ? 1 : 0
+    if (fork.permissionMode && value === undefined && PERMISSION_TEXT.test(token)) {
+      return false
+    }
+    if (fork.permissionMode && token === MODE_FLAG) {
+      return false
+    }
   }
-  let result = line
-  for (let i = cuts.length - 1; i >= 0; i -= 1) {
-    result = `${result.slice(0, cuts[i].start)}${result.slice(cuts[i].end)}`
-  }
-  return result
+  return Object.keys(expected).every((flag) => found.has(flag))
 }

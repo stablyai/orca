@@ -8,7 +8,10 @@ import type {
   AiVaultResumeLaunchSettings
 } from '../../ai-vault/resume/ai-vault-resume-startup'
 import { resolveResumeLaunchRecipe } from '../choices/resume-launch-recipe'
-import { withOnlyClaudePermissionMode } from './claude-side-chat-permission'
+import {
+  isClaudeSideChatLaunchIntact,
+  withoutClaudePermissionFlags
+} from './claude-side-chat-permission'
 import { buildAgentResumeStartupPlan } from '../startup/tui-agent-resume-startup'
 import { resolveStartupShell, type AgentStartupShell } from '../startup/tui-agent-startup-shell'
 import { isClaudeSideChatSessionId } from './claude-side-chat-session-id'
@@ -64,46 +67,48 @@ type ClaudeLaunchRecipe = {
   agentEnv?: Record<string, string>
   agentCommand?: string | null
   claudeOverride?: string
-  permissionArgs: string[]
+  /** The parent's live mode, passed explicitly; unset when unreported or bypass, which nothing widens. */
+  permissionMode?: string
 }
 
 /**
- * The parent's recorded launch under its live permission mode, so a side chat never runs with more
- * permission than the conversation it forks: the mode is passed explicitly, which outranks
- * `permissions.defaultMode` and the mode a resume restores, and the line that will run keeps no
- * permission flag of its own. Null when that line cannot be checked.
+ * The parent's recorded launch under its live permission mode: the mode is passed explicitly, which
+ * outranks `permissions.defaultMode` and the mode a resume restores, and the words the resume
+ * planner will run lose their own permission flags. The built command is checked afterwards.
  */
 function parentLaunchRecipe(
   parentSession: AgentProviderSessionMetadata,
   launchConfig: SleepingAgentLaunchConfig | undefined,
   claudeOverride: string | undefined,
   shell: AgentStartupShell
-): ClaudeLaunchRecipe | null {
+): ClaudeLaunchRecipe {
   const recipe = resolveResumeLaunchRecipe(launchConfig, 'claude', parentSession)
   const live = parentSession.permissionMode
   // Unreported: the fork resumes the parent's own launch and saved mode, as a resume of it would.
-  // Bypass: nothing is wider.
   if (!live || live === 'bypassPermissions') {
-    return { ...recipe, claudeOverride, permissionArgs: [] }
+    return { ...recipe, claudeOverride }
   }
-  const permissionArgs = ['--permission-mode', live]
-  // Only the line the resume planner runs: the recorded command, else the override with the args.
+  // The planner runs the recorded command, else the override with the recorded args.
   const agentCommand = recipe.agentCommand?.trim()
   if (agentCommand) {
-    const line = withOnlyClaudePermissionMode(agentCommand, shell)
-    return line === null ? null : { ...recipe, agentCommand: line, claudeOverride, permissionArgs }
-  }
-  const override = withOnlyClaudePermissionMode(claudeOverride?.trim() || 'claude', shell)
-  // Recorded args follow the `claude` the launch builder puts before them.
-  const args = withOnlyClaudePermissionMode(`claude ${recipe.agentArgs ?? ''}`, shell)
-  if (override === null || args === null) {
-    return null
+    return {
+      ...recipe,
+      agentCommand: withoutClaudePermissionFlags(agentCommand, shell),
+      claudeOverride,
+      permissionMode: live
+    }
   }
   return {
     ...recipe,
-    agentArgs: args.slice('claude '.length),
-    claudeOverride: claudeOverride === undefined ? undefined : override,
-    permissionArgs
+    // Recorded args follow the `claude` the launch builder puts before them.
+    agentArgs: withoutClaudePermissionFlags(`claude ${recipe.agentArgs ?? ''}`, shell).slice(
+      'claude '.length
+    ),
+    claudeOverride:
+      claudeOverride === undefined
+        ? undefined
+        : withoutClaudePermissionFlags(claudeOverride, shell),
+    permissionMode: live
   }
 }
 
@@ -122,16 +127,15 @@ export function buildClaudeSideChatStartup(args: {
   if (parentSession.key !== 'session_id' || isClaudeSideChatSessionId(parentSession.id)) {
     return null
   }
+  const shell = resolveStartupShell(host.platform, host.liveShell)
   const recipe = parentLaunchRecipe(
     parentSession,
     args.launchConfig,
     settings?.agentCmdOverrides?.claude,
-    resolveStartupShell(host.platform, host.liveShell)
+    shell
   )
-  if (!recipe) {
-    return { refused: 'unreadable-permissions' }
-  }
-  const { permissionArgs, claudeOverride } = recipe
+  const { permissionMode, claudeOverride } = recipe
+  const settingsJson = buildClaudeSideChatSettings()
   const plan = buildAgentResumeStartupPlan({
     agent: 'claude',
     providerSession: parentSession,
@@ -147,7 +151,7 @@ export function buildClaudeSideChatStartup(args: {
     resumeInLaunchCwd: true,
     fork: true,
     forkArgs: [
-      ...permissionArgs,
+      ...(permissionMode ? ['--permission-mode', permissionMode] : []),
       ...buildClaudeSideChatForkArgs({
         sideSessionId: args.sideSessionId,
         effort: parentSession.effort,
@@ -158,6 +162,17 @@ export function buildClaudeSideChatStartup(args: {
   })
   if (!plan) {
     return null
+  }
+  // Safe by construction: whatever the recorded launch held, the command that runs must fork as built.
+  if (
+    !isClaudeSideChatLaunchIntact(plan.launchCommand, shell, {
+      parentId: parentSession.id,
+      sideSessionId: args.sideSessionId,
+      settings: settingsJson,
+      ...(permissionMode ? { permissionMode } : {})
+    })
+  ) {
+    return { refused: 'unreadable-permissions' }
   }
   const env = plan.env && Object.keys(plan.env).length > 0 ? plan.env : undefined
   return {
