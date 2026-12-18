@@ -784,6 +784,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
+      '@orca/process-host':
+        specifier: workspace:*
+        version: link:../process-host
       zod:
         specifier: ~4.6.7
         version: 4.6.7
