@@ -13,12 +13,16 @@ afterEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
-function openNotesTabContextMenu(filePath: string, relativePath: string): void {
+function openNotesTabContextMenu(
+  filePath: string,
+  relativePath: string,
+  activeWorktreeId = 'wt-1'
+): void {
   const worktree = makeWorktree({ id: 'wt-1', repoId: TEST_REPO.id, path: 'C:/project' })
   useAppStore.setState({
     repos: [TEST_REPO],
     worktreesByRepo: { [TEST_REPO.id]: [worktree] },
-    activeWorktreeId: 'wt-1',
+    activeWorktreeId,
     activeFileId: 'other-tab',
     rightSidebarOpen: false,
     rightSidebarTab: 'source-control',
@@ -82,6 +86,14 @@ it('opens the Files tree at the file from the context menu, even when another ta
 
 it('omits the Orca Explorer action for files outside the tab worktree', () => {
   openNotesTabContextMenu('C:/elsewhere/notes.md', 'C:/elsewhere/notes.md')
+
+  expect(
+    within(screen.getByRole('menu')).queryByRole('menuitem', { name: 'Reveal in Orca Explorer' })
+  ).toBeNull()
+})
+
+it('omits the Orca Explorer action when the tab belongs to a different worktree than the active workspace', () => {
+  openNotesTabContextMenu('C:/project/docs/notes.md', 'docs/notes.md', 'wt-parent')
 
   expect(
     within(screen.getByRole('menu')).queryByRole('menuitem', { name: 'Reveal in Orca Explorer' })

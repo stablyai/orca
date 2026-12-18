@@ -17,6 +17,7 @@ import {
   ContextMenuContent
 } from '@/components/ui/context-menu'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
@@ -104,9 +105,11 @@ export function EditorFileTabContextMenu({
     })
   )
   const revealBlocked = isRevealOrEditorOpenBlocked(revealOwner)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const worktreePath =
     useWorktreeById(file.worktreeId, getOpenFileExecutionHostId(file))?.path ?? null
   const canRevealInOrcaExplorer =
+    activeWorktreeId === file.worktreeId &&
     Boolean(getRelativePathInsideRoot(file.filePath, worktreePath)) &&
     (file.mode === 'edit' || file.mode === 'markdown-preview') &&
     !file.isUntitled &&
