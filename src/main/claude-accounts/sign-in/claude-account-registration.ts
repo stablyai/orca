@@ -35,7 +35,7 @@ import {
 export const CLAUDE_SIGN_IN_NOT_FINISHED_MESSAGE =
   'Claude has not finished signing in to this account yet. Finish the sign-in in the terminal, then try again.'
 const CLAUDE_STAGED_FOLDER_LEFT_MESSAGE =
-  'Removed the account, but Orca could not delete the folder of its unfinished sign-in. Orca deletes it during the next re-sign-in.'
+  'Removed the account, but Orca could not delete the folder of its unfinished sign-in, so that sign-in may stay on this device.'
 const CLAUDE_LOGIN_WITHOUT_ACCOUNT_MESSAGE =
   'Claude login completed, but Orca could not resolve the account email.'
 
@@ -270,7 +270,7 @@ export class ClaudeAccountRegistration {
           return true
         }
       )
-      // The next re-auth sweeps leftover staging folders, so reporting it is enough.
+      // No later sign-in sweeps a removed account's folder, so the warning promises no cleanup.
       return stagedLeft
         ? { ...state, cleanupWarning: state.cleanupWarning ?? CLAUDE_STAGED_FOLDER_LEFT_MESSAGE }
         : state

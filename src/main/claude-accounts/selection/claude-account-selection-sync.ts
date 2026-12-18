@@ -86,15 +86,15 @@ export const CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE =
 export const CLAUDE_WSL_FOLDER_LEFT_MESSAGE =
   'Removed the account, but Orca could not delete its Claude folder in WSL. Delete it there to remove its sign-in.'
 
-// No folder was checked, so a folder found there later may hold another sign-in.
+// No folder cleanup would delete was checked, so a folder found there may hold another sign-in.
 export const CLAUDE_WSL_FOLDER_UNCHECKED_MESSAGE =
-  "Removed the account. Orca couldn't find its Claude folder in WSL to check who is signed in there, so it deleted nothing in WSL. Don't delete anything there unless you know whose sign-in it is."
+  "Removed the account. Orca couldn't confirm which Claude folder in WSL holds its sign-in, so it deleted nothing in WSL. Don't delete anything there unless you know whose sign-in it is."
 
 export const CLAUDE_SELECTION_NOT_RESTORED_MESSAGE =
   'Orca also could not select it again, so new Claude launches may use System default; check the selected account.'
 
-/** Deletes the account's folder; 'left' when a WSL folder may stay, 'unchecked' when no WSL folder
- *  was checked (null) so none is deleted. If deletion throws, the account stays, so `restore` puts
+/** Deletes the account's folder; 'left' when deleting a WSL folder failed, 'unchecked' when no WSL
+ *  folder was checked (null) or the home moved off the checked one, so none is deleted. If deletion throws, the account stays, so `restore` puts
  *  back the selection removal moved before the in-use error is thrown. */
 export async function removeClaudeAccountFolderOrRestore(
   runtimeAuth: Pick<ClaudeAccountRuntime, 'removeAccountFolder'>,
@@ -107,9 +107,7 @@ export async function removeClaudeAccountFolderOrRestore(
     return 'unchecked'
   }
   try {
-    return (await runtimeAuth.removeAccountFolder(accountId, target, verifiedWslHome))
-      ? 'removed'
-      : 'left'
+    return await runtimeAuth.removeAccountFolder(accountId, target, verifiedWslHome)
   } catch (error) {
     console.warn('[claude-accounts] Could not delete the account folder:', error)
     const restored =

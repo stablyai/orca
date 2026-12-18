@@ -193,16 +193,17 @@ export class ClaudeWslProfileRouter {
   }
 
   /** Wait for setup so it cannot recreate the folder; guest rm preserves linked history.
-   *  A defined verifiedHome deletes only that profile home. */
-  async removeAccount(distro: string, accountId: string, verifiedHome?: string): Promise<void> {
+   *  A defined verifiedHome deletes only that profile home: false when the home moved off it. */
+  async removeAccount(distro: string, accountId: string, verifiedHome?: string): Promise<boolean> {
     await this.setups.get(accountId)?.catch(() => {})
     const { home } = await this.resolve(distro)
     const profileHome = wslClaudeProfile(home, distro, accountId).profile.home
     if (verifiedHome !== undefined && verifiedHome !== profileHome) {
-      throw new Error('The Claude folder in WSL moved after its login was checked.')
+      return false
     }
     const folder = posix.dirname(profileHome)
     await runGuest(distro, { script: 'rm -rf -- "$1"', args: [folder], loginPath: 'none' })
+    return true
   }
 
   /** Falling back would run the wrong account. */

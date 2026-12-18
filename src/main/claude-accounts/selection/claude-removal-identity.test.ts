@@ -31,3 +31,8 @@ it('refuses a confirmed removal when the folder login cannot be read, but not wh
     assertClaudeRemovalEmail('a@example.com', account, join(root, 'missing'))
   ).resolves.toBeUndefined()
 })
+
+it('binds a confirmed WSL removal with no saved home to delete nothing', async () => {
+  const wslRow = { ...account, managedAuthRuntime: 'wsl' as const, wslDistro: 'Ubuntu' }
+  await expect(assertClaudeRemovalEmail('a@example.com', wslRow, '/unused')).resolves.toBeNull()
+})

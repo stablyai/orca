@@ -113,26 +113,27 @@ export class ClaudeRuntimeAuthService {
     return { configDir: home, readPath: toWindowsWslPath(home, wsl.distro) }
   }
 
-  /** Throws when a host folder stays; resolves false when a WSL folder may (removal goes on). */
+  /** Throws when a host folder stays. A WSL folder may stay (removal goes on): `left` when deleting
+   *  it failed, `unchecked` when the home moved off the checked one, so nothing was deleted. */
   async removeAccountFolder(
     accountId: string,
     target: ClaudeAccountSelectionTarget,
     verifiedWslHome?: string
-  ): Promise<boolean> {
+  ): Promise<'removed' | 'left' | 'unchecked'> {
     const wsl = this.wslRouteFor(target)
     if (!wsl) {
       await this.router.removeAccount(accountId)
-      return true
+      return 'removed'
     }
     // Deleted distros must not block account removal.
     return wsl.router.removeAccount(wsl.distro, accountId, verifiedWslHome).then(
-      () => true,
+      (deleted) => (deleted ? 'removed' : 'unchecked'),
       (error: unknown) => {
         console.warn(
           `[claude-profile] Could not delete the Claude account folder in WSL ${wsl.distro}:`,
           error
         )
-        return false
+        return 'left' as const
       }
     )
   }

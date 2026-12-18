@@ -119,6 +119,9 @@ export async function assertClaudeRemovalEmail(
     const distro = account.wslDistro?.trim()
     if (home && distro) {
       ;({ email, cleanupHome } = await wslFolderEmail(account, home, distro))
+    } else {
+      // Unchecked: undefined would let cleanup delete the derived folder unguarded.
+      cleanupHome = null
     }
   }
   assertManagedAccountEmail(expectedEmail, () => email)

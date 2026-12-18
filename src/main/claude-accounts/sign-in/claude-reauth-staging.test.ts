@@ -59,7 +59,7 @@ it('isolates refused/failed re-auth and merges mcpOAuth only on same-account re-
   const runLogin = vi.fn<typeof runClaudeCommandProcess>(async () => '')
   const removeAccountFolder = vi.fn(async (id: string) => {
     rmSync(join(root, 'claude-profiles', id), { recursive: true, force: true })
-    return true
+    return 'removed' as const
   })
   const router = new ClaudeProfileRouter({
     getSettings: () => settings,
