@@ -18,6 +18,8 @@ type CompletionSensitivePtyProvider = IPtyProvider & {
 export type PtyProcessInspectionOptions = {
   foregroundOnly?: boolean
   expectedIncarnationId?: PtyIncarnationId
+  /** Only an adoption attempt may release a claim whose command has returned to an idle shell. */
+  releaseCompletedAgent?: { generation: string; requestedAtMs: number }
   scanChildProcesses?: boolean
   /** Workspace cleanup requests a process capture from after the user clicked. */
   runningWorkSinceMs?: number
@@ -28,8 +30,7 @@ export type PtyProcessInspectionOptions = {
   steadyState?: boolean
   /** With steadyState: the caller tracks no agent, so Windows judges children by PTY job membership alone. */
   jobMembershipOnly?: boolean
-  /** Also reach a session the daemon still runs that no window has reattached since a relaunch.
-   *  The WSL move gate and the cleanup runner, which must see what teardown would stop; others read it as gone. */
+  /** Teardown and explicit resume also check daemon sessions no window has reattached since relaunch. */
   includeUnattached?: boolean
 }
 

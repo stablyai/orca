@@ -1,5 +1,7 @@
 import type { AgentSessionOwnerBinding } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { agentSessionOwnerBindingsEqual } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner-snapshot'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { inspectPtyProviderProcess } from '../../../providers/pty/process-inspection'
 import { addNodePtyRecoveryHint } from '../../../daemon/pty-subprocess/node-pty-error-hints'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
@@ -132,12 +134,31 @@ export function finishPtyShutdown(
 }
 
 export async function isRegisteredAgentSessionOwnerLive(
-  owner: AgentSessionOwnerBinding
+  owner: AgentSessionOwnerBinding,
+  recovered: AgentSessionOwnerBinding | null,
+  requestedAtMs: number | undefined
 ): Promise<boolean> {
   const ownerProvider = tryGetProviderForPty(owner.ptyId)
   if (!ownerProvider) {
     // Why: an owner on a host this process cannot reach is unknown, never absent.
     throw new Error('execution_owner_unavailable')
+  }
+  const expectedIncarnationId = ptyIncarnationById.get(owner.ptyId)
+  if (
+    process.platform !== 'win32' &&
+    requestedAtMs !== undefined &&
+    recovered &&
+    agentSessionOwnerBindingsEqual(recovered, owner) &&
+    ptyOwnership.get(owner.ptyId) === LOCAL_EXECUTION_HOST_ID &&
+    expectedIncarnationId &&
+    ownerProvider.providesAgentSessionOwnerListings?.(owner.ptyId)
+  ) {
+    // Let the daemon retire a completed agent before adoption. Only its owner listing proves absence.
+    await inspectPtyProviderProcess(ownerProvider, owner.ptyId, {
+      expectedIncarnationId,
+      releaseCompletedAgent: { generation: owner.generation, requestedAtMs },
+      includeUnattached: true
+    }).catch(() => undefined)
   }
   return await isProviderAgentSessionOwnerLive(ownerProvider, owner)
 }

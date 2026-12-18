@@ -130,6 +130,7 @@ export type RuntimePtyController = {
     launcherColorQueryReplies?: { foreground?: string; background?: string }
     /** That launcher's palette and cursor, so its PTY's OSC 4/12 agree with its OSC 10/11. */
     launcherViewAttributes?: TerminalViewAttributes
+    agentSessionRequestedAtMs?: number
     agentSessionEnsure?: {
       claim: AgentSessionExecutionClaim
       surface: AgentSessionSurfaceBinding

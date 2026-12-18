@@ -141,6 +141,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     if (!this.store) {
       throw new Error('runtime_unavailable')
     }
+    const agentSessionRequestedAtMs = Date.now()
     // An explicit ensure is the caller's own act (automatic is refused above), as its spawn below.
     const workspace = await this.resolveTerminalWorkspaceLaunchScope(request.worktree, undefined, {
       wslUserAct: true
@@ -221,6 +222,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
       tabId: request.placement?.tabId,
       leafId: request.placement?.leafId,
       agentSessionClaim: claim,
+      agentSessionRequestedAtMs,
       ...(request.spawnIntent ? { spawnIntent: request.spawnIntent } : {}),
       signal: _caller.signal
     })

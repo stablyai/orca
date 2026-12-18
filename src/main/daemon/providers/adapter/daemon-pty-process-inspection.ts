@@ -66,6 +66,9 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
         ...(options?.expectedIncarnationId
           ? { expectedIncarnationId: options.expectedIncarnationId }
           : {}),
+        ...(options?.releaseCompletedAgent
+          ? { releaseCompletedAgent: options.releaseCompletedAgent }
+          : {}),
         ...(options?.foregroundOnly === true ? { foregroundOnly: true } : {}),
         ...(options?.runningWorkSinceMs !== undefined && options.expectedIncarnationId
           ? { runningWorkSinceMs: options.runningWorkSinceMs }

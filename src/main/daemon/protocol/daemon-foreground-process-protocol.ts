@@ -20,6 +20,7 @@ export type InspectProcessRequest = Omit<GetForegroundProcessRequest, 'type'> & 
   payload: GetForegroundProcessRequest['payload'] & {
     foregroundOnly?: boolean
     expectedIncarnationId?: string
+    releaseCompletedAgent?: PtyProcessInspectionOptions['releaseCompletedAgent']
     runningWorkSinceMs?: number
     /** Older daemons ignore this and return a full capture. */
     steadyState?: boolean
@@ -47,6 +48,12 @@ export function inspectProcessOptions(
       : {}),
     ...(payload.expectedIncarnationId
       ? { expectedIncarnationId: payload.expectedIncarnationId }
+      : {}),
+    ...(payload.expectedIncarnationId &&
+    typeof payload.releaseCompletedAgent?.generation === 'string' &&
+    Number.isSafeInteger(payload.releaseCompletedAgent.requestedAtMs) &&
+    payload.releaseCompletedAgent.requestedAtMs <= Date.now()
+      ? { releaseCompletedAgent: payload.releaseCompletedAgent }
       : {}),
     ...(payload.steadyState === true ? { steadyState: true } : {}),
     ...(payload.jobMembershipOnly === true ? { jobMembershipOnly: true } : {}),

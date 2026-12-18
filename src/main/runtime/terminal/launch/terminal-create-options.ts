@@ -111,6 +111,7 @@ export type TerminalCreateOptions = {
    *  host layout, and its PTY record stamped with them as it registers. */
   holder?: TeammateTabListKey
   agentSessionClaim?: AgentSessionExecutionClaim
+  agentSessionRequestedAtMs?: number
   agentSessionCreateOperationId?: string
   /** The paired client's declared intent; the host's fork gate validates and may defer it. */
   spawnIntent?: SpawnIntent

@@ -33,6 +33,21 @@ export function inspectTerminalHostSession(
     sessionId,
     options?.expectedIncarnationId
   )
+  const release = options?.releaseCompletedAgent
+  // A release-only probe needs no process table until the shell reports a completed command.
+  if (
+    release &&
+    runningWorkSinceMs === undefined &&
+    session?.isAlive &&
+    incarnationId === session.incarnationId &&
+    !completedBeforeResume(session, release.requestedAtMs)
+  ) {
+    return Promise.resolve({
+      foregroundProcess: session.getForegroundProcess({ cachedOnly: true }),
+      hasChildProcesses: true,
+      childProcessEvidence: 'unverifiable'
+    })
+  }
   return inspectTerminalHostProcess({
     sessionId,
     currentSession: () => sessions.get(sessionId),
@@ -55,6 +70,22 @@ export function inspectTerminalHostSession(
       }
     }
     const evidence = result.foregroundProcessEvidence
+    if (
+      release?.generation &&
+      owners &&
+      result.idleShellProven &&
+      evidence?.verdict === 'live' &&
+      evidence.fence.platform === 'posix' &&
+      !evidence.fence.process &&
+      session?.isAlive &&
+      !session.isTerminating &&
+      sessions.get(sessionId) === session &&
+      incarnationId === session.incarnationId &&
+      evidence.ptyIncarnationId === incarnationId &&
+      completedBeforeResume(session, release.requestedAtMs)
+    ) {
+      owners.release(sessionId, release.generation)
+    }
     const proven = provenAgentProcess(evidence)
     return foregroundExitWatches?.noteInspection(
       sessionId,
@@ -68,6 +99,15 @@ export function inspectTerminalHostSession(
       ? { ...result, foregroundExitWatched: true as const }
       : result
   })
+}
+
+function completedBeforeResume(session: Session, requestedAtMs: number): boolean {
+  // Exclude the initial prompt and commands that finished while Resume was queued.
+  return (
+    session.inputWrites > 0 &&
+    session.lastActivityAt < requestedAtMs &&
+    session.getCommandActivity(requestedAtMs) === 'idle'
+  )
 }
 
 function provenAgentProcess(
