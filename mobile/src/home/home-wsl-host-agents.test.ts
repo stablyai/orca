@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import {
@@ -9,8 +9,16 @@ import {
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import { hostAgents, selectActiveAgents } from '../agents/agent-list-rows'
+import {
+  recordHostInstallation,
+  resetDirectPairingInstallationsForTests
+} from '../host-descriptors/direct-pairing-installations'
 import { HOME_ROWS_TOO_LARGE, pickHomeWslHosts, withWslHostAgents } from './home-wsl-host-agents'
 import { agentsByHome, homeAgentsKey } from './bots/home-bot-row-views'
+
+afterEach(() => {
+  resetDirectPairingInstallationsForTests()
+})
 
 const wsl: MobileRelayHost = {
   hostId: 'runtime:wsl',
@@ -272,8 +280,199 @@ describe('Home WSL host agents', () => {
     expect(active('disconnected')).toEqual(viaB)
     // Connected, but A's list has not landed yet.
     expect(active('connected', { info: { B: own.B } })).toEqual(viaB)
-    // A clone of A's store, served by another process, is another computer's agent.
+    // A clone of A's store, served by another process, is another computer's agent (#63444).
     expect(active('connected', { relayedRuntime: 'run-clone' })).toEqual(both)
+  })
+
+  it('hides a relayed copy still naming the process id a direct reconnect replaced', () => {
+    const live = (hostId: string, agents: RuntimeWorktreeAgentRow[]): HostWorktreeInfo => {
+      const workspace = { worktreeId: 'example-workspace', repo: 'r', branch: 'b', agents }
+      const entries = homeAgentEntries([{ ...workspace, displayName: 'example-workspace' }])
+      const data = { totalWorktrees: 1, activeCount: 1, agents: entries }
+      const info = homeWorktreeInfo(hostId, { data, dataUpdatedAt: 1, failed: false }, () => true)
+      if (!info) {
+        throw new Error('no worktree info')
+      }
+      return info
+    }
+    recordHostInstallation('A', 'install-a', 'run-old')
+    recordHostInstallation('A', 'install-a', 'run-a')
+    const relayedA: MobileRelayHost = {
+      ...paired,
+      hostId: 'runtime:a',
+      label: 'a',
+      installationId: 'install-a',
+      runtimeId: 'run-old'
+    }
+    const picks = pickHomeWslHosts(['A', 'B'], { A: [], B: [relayedA] })
+    const rows = [[row('runtime:a', 'example-workspace')]]
+    const pairings = new Map([['A', { installationId: 'install-a', runtimeId: 'run-a' }]])
+    const hostStates = { A: 'connected' as const, B: 'connected' as const }
+    const worktreeInfo = withWslHostAgents(
+      { A: live('A', [agent]), B: live('B', [{ ...agent, paneKey: 'pane-b' }]) },
+      picks,
+      rows,
+      { pairings, hostStates }
+    )
+    const keys = selectActiveAgents(
+      { hosts: [{ id: 'A' }, { id: 'B' }], hostStates, worktreeInfo, now: 0 },
+      () => true
+    )
+      .map((r) => r.key)
+      .sort()
+    expect(keys).toEqual(['A:pane-1', 'B:pane-b'])
+
+    // A's relay is still useful after A disconnects, even while a clone is connected.
+    pairings.set('clone', { installationId: 'install-a', runtimeId: 'run-clone' })
+    const disconnectedStates = {
+      ...hostStates,
+      A: 'disconnected' as const,
+      clone: 'connected' as const
+    }
+    const afterDisconnect = withWslHostAgents(
+      {
+        A: live('A', [agent]),
+        B: live('B', [{ ...agent, paneKey: 'pane-b' }]),
+        clone: live('clone', [{ ...agent, paneKey: 'pane-clone' }])
+      },
+      picks,
+      rows,
+      { pairings, hostStates: disconnectedStates }
+    )
+    const viaB = selectActiveAgents(
+      {
+        hosts: [{ id: 'A' }, { id: 'B' }, { id: 'clone' }],
+        hostStates: disconnectedStates,
+        worktreeInfo: afterDisconnect,
+        now: 0
+      },
+      (hostId) => hostId !== 'A'
+    )
+      .map((r) => r.key)
+      .sort()
+    expect(viaB).toEqual(['B:pane-b', 'B:runtime:a:pane-1', 'clone:pane-clone'])
+  })
+
+  it('keeps a live clone’s relay after an explicit re-pair to another copy of the store', () => {
+    const live = (hostId: string, agents: RuntimeWorktreeAgentRow[]): HostWorktreeInfo => {
+      const workspace = { worktreeId: 'example-workspace', repo: 'r', branch: 'b', agents }
+      const entries = homeAgentEntries([{ ...workspace, displayName: 'example-workspace' }])
+      const data = { totalWorktrees: 1, activeCount: 1, agents: entries }
+      const info = homeWorktreeInfo(hostId, { data, dataUpdatedAt: 1, failed: false }, () => true)
+      if (!info) {
+        throw new Error('no worktree info')
+      }
+      return info
+    }
+    // Pairing reuse of host A: X (run-old) → Y (run-a) must not mark X stale.
+    recordHostInstallation('A', 'install-a', 'run-old')
+    recordHostInstallation('A', 'install-a', 'run-a', { endpointReplacement: true })
+    const relayedX: MobileRelayHost = {
+      ...paired,
+      hostId: 'runtime:a',
+      label: 'a',
+      installationId: 'install-a',
+      runtimeId: 'run-old'
+    }
+    const picks = pickHomeWslHosts(['A', 'B'], { A: [], B: [relayedX] })
+    const rows = [[row('runtime:a', 'example-workspace')]]
+    const pairings = new Map([['A', { installationId: 'install-a', runtimeId: 'run-a' }]])
+    const hostStates = { A: 'connected' as const, B: 'connected' as const }
+    const worktreeInfo = withWslHostAgents(
+      { A: live('A', [agent]), B: live('B', [{ ...agent, paneKey: 'pane-b' }]) },
+      picks,
+      rows,
+      { pairings, hostStates }
+    )
+    const keys = selectActiveAgents(
+      { hosts: [{ id: 'A' }, { id: 'B' }], hostStates, worktreeInfo, now: 0 },
+      () => true
+    )
+      .map((r) => r.key)
+      .sort()
+    expect(keys).toEqual(['A:pane-1', 'B:pane-b', 'B:runtime:a:pane-1'])
+  })
+
+  it('clears prior restart stale history when an explicit re-pair replaces the endpoint', () => {
+    const live = (hostId: string, agents: RuntimeWorktreeAgentRow[]): HostWorktreeInfo => {
+      const workspace = { worktreeId: 'example-workspace', repo: 'r', branch: 'b', agents }
+      const entries = homeAgentEntries([{ ...workspace, displayName: 'example-workspace' }])
+      const data = { totalWorktrees: 1, activeCount: 1, agents: entries }
+      const info = homeWorktreeInfo(hostId, { data, dataUpdatedAt: 1, failed: false }, () => true)
+      if (!info) {
+        throw new Error('no worktree info')
+      }
+      return info
+    }
+    // Restart X→Y marks X stale, then re-pair to clone Z must drop that history.
+    recordHostInstallation('A', 'install-a', 'run-x')
+    recordHostInstallation('A', 'install-a', 'run-y')
+    recordHostInstallation('A', 'install-a', 'run-z', { endpointReplacement: true })
+    const relayedX: MobileRelayHost = {
+      ...paired,
+      hostId: 'runtime:a',
+      label: 'a',
+      installationId: 'install-a',
+      runtimeId: 'run-x'
+    }
+    const picks = pickHomeWslHosts(['A', 'B'], { A: [], B: [relayedX] })
+    const rows = [[row('runtime:a', 'example-workspace')]]
+    const pairings = new Map([['A', { installationId: 'install-a', runtimeId: 'run-z' }]])
+    const hostStates = { A: 'connected' as const, B: 'connected' as const }
+    const worktreeInfo = withWslHostAgents(
+      { A: live('A', [agent]), B: live('B', [{ ...agent, paneKey: 'pane-b' }]) },
+      picks,
+      rows,
+      { pairings, hostStates }
+    )
+    const keys = selectActiveAgents(
+      { hosts: [{ id: 'A' }, { id: 'B' }], hostStates, worktreeInfo, now: 0 },
+      () => true
+    )
+      .map((r) => r.key)
+      .sort()
+    expect(keys).toEqual(['A:pane-1', 'B:pane-b', 'B:runtime:a:pane-1'])
+  })
+
+  it('clears stale history on re-pair even when the recorded runtime id is unchanged', () => {
+    const live = (hostId: string, agents: RuntimeWorktreeAgentRow[]): HostWorktreeInfo => {
+      const workspace = { worktreeId: 'example-workspace', repo: 'r', branch: 'b', agents }
+      const entries = homeAgentEntries([{ ...workspace, displayName: 'example-workspace' }])
+      const data = { totalWorktrees: 1, activeCount: 1, agents: entries }
+      const info = homeWorktreeInfo(hostId, { data, dataUpdatedAt: 1, failed: false }, () => true)
+      if (!info) {
+        throw new Error('no worktree info')
+      }
+      return info
+    }
+    // Restart X→Y, then re-pair reporting the same Y must still clear X.
+    recordHostInstallation('A', 'install-a', 'run-x')
+    recordHostInstallation('A', 'install-a', 'run-y')
+    recordHostInstallation('A', 'install-a', 'run-y', { endpointReplacement: true })
+    const relayedX: MobileRelayHost = {
+      ...paired,
+      hostId: 'runtime:a',
+      label: 'a',
+      installationId: 'install-a',
+      runtimeId: 'run-x'
+    }
+    const picks = pickHomeWslHosts(['A', 'B'], { A: [], B: [relayedX] })
+    const rows = [[row('runtime:a', 'example-workspace')]]
+    const pairings = new Map([['A', { installationId: 'install-a', runtimeId: 'run-y' }]])
+    const hostStates = { A: 'connected' as const, B: 'connected' as const }
+    const worktreeInfo = withWslHostAgents(
+      { A: live('A', [agent]), B: live('B', [{ ...agent, paneKey: 'pane-b' }]) },
+      picks,
+      rows,
+      { pairings, hostStates }
+    )
+    const keys = selectActiveAgents(
+      { hosts: [{ id: 'A' }, { id: 'B' }], hostStates, worktreeInfo, now: 0 },
+      () => true
+    )
+      .map((r) => r.key)
+      .sort()
+    expect(keys).toEqual(['A:pane-1', 'B:pane-b', 'B:runtime:a:pane-1'])
   })
 
   it('names a server too large for one reply on its desktop’s card, with no agents or counts', () => {

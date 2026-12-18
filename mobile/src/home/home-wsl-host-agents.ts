@@ -2,7 +2,10 @@
 // Its own WSL hosts also add their workspace counts to its card.
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { liveHostAgents } from '../agents/agent-list-rows'
-import type { DirectPairing } from '../host-descriptors/direct-pairing-installations'
+import {
+  isStaleRelayedRuntimeId,
+  type DirectPairing
+} from '../host-descriptors/direct-pairing-installations'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import {
   homeAgentEntries,
@@ -117,6 +120,8 @@ export type HomeDirectPairings = {
   hostStates: Readonly<Record<string, ConnectionState>>
 }
 
+type ListedDirectPairing = DirectPairing & { hostId: string }
+
 /**
  * Pairings whose agents Home lists live under the phone's own connection.
  * Their relayed copies stay out, so an agent lists once; while that connection redials, the relayed copy shows.
@@ -124,14 +129,17 @@ export type HomeDirectPairings = {
 function directlyListedPairings(
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>,
   direct: HomeDirectPairings | undefined
-): ReadonlyMap<string, DirectPairing[]> {
-  const listed = new Map<string, DirectPairing[]>()
+): ReadonlyMap<string, ListedDirectPairing[]> {
+  const listed = new Map<string, ListedDirectPairing[]>()
   if (!direct) {
     return listed
   }
   for (const [hostId, pairing] of direct.pairings) {
     if (liveHostAgents(worktreeInfo[hostId], direct.hostStates[hostId]) !== undefined) {
-      listed.set(pairing.installationId, [...(listed.get(pairing.installationId) ?? []), pairing])
+      listed.set(pairing.installationId, [
+        ...(listed.get(pairing.installationId) ?? []),
+        { ...pairing, hostId }
+      ])
     }
   }
   return listed
@@ -155,7 +163,15 @@ export function withWslHostAgents(
     }
     const listedDirectly =
       host.installationId !== undefined ? directlyListed.get(host.installationId) : undefined
-    if (listedDirectly?.some((pairing) => sameProcess(pairing, host))) {
+    // Same running process, or a relay still naming a process id that a live direct connection
+    // replaced in place (#71906). Only that connection's live list hides it: once it is gone the
+    // relay fallback shows, even beside another live clone of the store (#63444).
+    if (
+      listedDirectly?.some(
+        (pairing) =>
+          sameProcess(pairing, host) || isStaleRelayedRuntimeId(pairing.hostId, host.runtimeId)
+      )
+    ) {
       continue
     }
     const sum = added.get(desktopHostId) ?? {

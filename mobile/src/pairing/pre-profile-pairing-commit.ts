@@ -54,7 +54,9 @@ function recordWinnerDescriptor(
     return
   }
   try {
-    recordDescriptorFromStatusFn(hostId, status)
+    // Pairing may reuse this host id for a different live clone (shared public key). Do not
+    // treat the previous runtimeId as a dead restart id (#63444 / #71906).
+    recordDescriptorFromStatusFn(hostId, status, { endpointReplacement: true })
   } catch {
     // Best-effort bookkeeping; the host is already saved.
   }
