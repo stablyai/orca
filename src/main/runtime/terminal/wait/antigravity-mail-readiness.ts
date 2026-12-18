@@ -143,10 +143,14 @@ export function prepareUnverifiedAntigravityMail(
   options: AntigravityMailPreparationOptions
 ): void {
   const pty = deps.getPty(ptyId)
-  if (!pty?.connected || !isStatuslessPty(pty)) {
+  if (!pty?.connected) {
     return
   }
+  const statusless = isStatuslessPty(pty)
   const agent = deps.getPaneTerminalAgent(ptyId)
+  if (!statusless && (agent !== null || deps.isAgentSettledForDelivery(ptyId))) {
+    return
+  }
   if (agent !== 'antigravity' && agent !== null) {
     return
   }
@@ -169,11 +173,15 @@ export function prepareUnverifiedAntigravityMail(
         return
       }
       const { shouldRetry, reservedByMailbox } = outcome
-      if (currentAgent === 'antigravity') {
+      const currentPty = deps.getPty(ptyId)
+      if (
+        currentAgent === 'antigravity' ||
+        (currentPty && !isStatuslessPty(currentPty) && currentAgent !== null)
+      ) {
         options.onIdentified(reservedByMailbox)
       } else if (
         shouldRetry &&
-        deps.getPty(ptyId)?.connected &&
+        currentPty?.connected &&
         currentAgent === null &&
         deps.hasDeliverableMail(ptyId, reservedByMailbox)
       ) {
@@ -184,6 +192,9 @@ export function prepareUnverifiedAntigravityMail(
       .refreshForegroundAgent(ptyId)
       .then(settle, settle)
       .catch(() => undefined)
+    return
+  }
+  if (!statusless) {
     return
   }
   deps.discoveryRetries.reset(ptyId)

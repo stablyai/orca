@@ -195,4 +195,80 @@ describe('orchestration mailbox crash recovery', () => {
     expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
     db.close()
   })
+
+  it('caches the identified foreground agent when restoreReattachedAgentStatus recognizes a non-launched pane', async () => {
+    vi.useFakeTimers()
+    const db = new OrchestrationDb(':memory:')
+    const harness = await createRuntime(db, {
+      launchAgent: null,
+      foregroundProcess: 'agy',
+      size: { cols: 120, rows: 40 }
+    })
+    const { runtime } = harness
+    await runtime.listTerminals()
+    // No saved hook row: restoreReattachedAgentStatus proves foreground='antigravity' via identifyForeground
+    // and waits for a repaint via restoreFromReattachedReadyScreen without firing applyTrackedPtyTitle yet.
+    vi.spyOn(agentHookServer, 'readRestoredAgentStatus').mockResolvedValue(null)
+    vi.spyOn(
+      runtime as unknown as { isRetainedFrameProven: () => Promise<boolean> },
+      'isRetainedFrameProven'
+    ).mockResolvedValue(false)
+    runtime.seedHeadlessTerminal(PTY_ID, '', { cols: 120, rows: 40 })
+    runtime.startReattachedOutputClock(PTY_ID)
+    runtime.restoreReattachedAgentStatus(PTY_ID)
+    await vi.advanceTimersByTimeAsync(0)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+
+    expect(runtime.getPaneTerminalAgent(PTY_ID)).toBe('antigravity')
+    db.close()
+  })
+
+  it('rediscovers foreground agent for a live-idle pane whose foregroundAgent was missing when mail is held unsettled', async () => {
+    vi.useFakeTimers()
+    let currentForeground: string | null = null
+    const db = new OrchestrationDb(':memory:')
+    const harness = await createRuntime(db, {
+      launchAgent: null,
+      foregroundProcess: async () => currentForeground,
+      size: { cols: 120, rows: 40 }
+    })
+    const { runtime, write } = harness
+    await runtime.listTerminals()
+    // Reattached pane receives live idle title 'agy' while the foreground probe transiently returns null,
+    // leaving lastAgentStatusObservedLive=true and foregroundAgent=null while not yet painted since reattach.
+    runtime.seedHeadlessTerminal(PTY_ID, '', { cols: 120, rows: 40 })
+    runtime.startReattachedOutputClock(PTY_ID)
+    runtime.onPtyData(PTY_ID, '\x1b]0;agy\x07', 1)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(runtime.getPaneTerminalAgent(PTY_ID)).toBeNull()
+
+    // Foreground process is now readable as agy; a waiting mail delivery pass must rediscover it
+    // instead of exiting early because !isStatuslessPty(pty).
+    currentForeground = 'agy'
+    const run = createBoundRun(db, 'Recover missing foregroundAgent')
+    const message = insertDirectRunMessage(db, run.id, 'Deliver after rediscovery')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(4_000)
+
+    expect(runtime.getPaneTerminalAgent(PTY_ID)).toBe('antigravity')
+
+    const rule = '─'.repeat(80)
+    const customStatusLineScreen = [
+      '\x1b[2J\x1b[H',
+      rule,
+      '>',
+      rule,
+      '╭─ READY | Gemini 4 Neon (High) | 3ef1dd21',
+      '├─ ctx 97.5% (1.0M/1.0M)',
+      '╰─ 5H 99.5%  AC'
+    ].join('\r\n')
+    runtime.onPtyData(PTY_ID, customStatusLineScreen, 2)
+    await runtime.serializeMainTerminalBuffer(PTY_ID)
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(pointerCount(write)).toBe(1)
+    expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    db.close()
+  })
 })
