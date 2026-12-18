@@ -1833,8 +1833,8 @@
       "move": {
         "title": "将 {{name}} 移至 Orca？",
         "allTitle": "将 {{count}} 个服务器移至 Orca？",
-        "line": "添加或复用此主机的服务器条目。Orca 会先备份 {{agents}} 的设置，再尝试移除符合条件的副本。",
-        "allLine": "逐个移动服务器，失败时停止。Orca 会添加或复用各主机条目，先备份 {{agents}} 的设置，再尝试移除符合条件的副本。",
+        "line": "添加或复用此主机的服务器条目。Orca 会尝试从 {{agents}} 的设置中移除符合条件的副本，并在编辑每个文件前备份该文件。",
+        "allLine": "逐个移动服务器，遇到失败时停止。Orca 会添加或复用主机上的各个条目，尝试从 {{agents}} 的设置中移除符合条件的副本，并在编辑每个文件前备份该文件。",
         "confirm": "移动",
         "allTitle_other": "将 {{count}} 个服务器移至 Orca？",
         "allTitle_one": "将 {{count}} 个服务器移至 Orca？"
@@ -2312,6 +2312,17 @@
           "memory": "内存",
           "performance": "性能",
           "startup": "启动"
+        }
+      },
+      "slackQuestionCards": {
+        "title": "Bots 的 Slack 提问卡片",
+        "description": "事项需要你回答时，Bots 会在 Slack 中通过卡片提问。",
+        "kw": {
+          "slack": "slack",
+          "question": "问题",
+          "cards": "卡片",
+          "bots": "机器人",
+          "items": "事项"
         }
       }
     },
@@ -2894,6 +2905,7 @@
         "nonConnectableDestination": "此访问链接包含无法连接的目标地址",
         "loopback": "环回地址",
         "tailscale": "Tailscale 地址",
+        "vpn": "VPN 地址",
         "lan": "专用 LAN 地址",
         "public": "公网地址",
         "custom": "自定义主机名",
@@ -3218,18 +3230,25 @@
             "toast": {
               "undecryptableAppBound": "Orca 无法解密此浏览器中使用应用绑定加密的 {{value0}} 个 Cookie，你可以使用“从文件…”导入 Cookie",
               "undecryptableAppBoundMixed": "Orca 无法解密此浏览器中使用应用绑定加密的 {{value0}} 个 Cookie，另有 {{value1}} 个 Cookie 因其他原因无法解密，你可以使用“从文件…”导入 Cookie",
-              "undecryptableKeyring": "由于系统密钥环不可用，{{value0}} 个 Cookie 无法解密，请解锁登录密钥环（或安装 gnome-keyring 等 Secret Service 提供程序）后重新导入",
-              "undecryptableKeyringMixed": "由于系统密钥环不可用，{{value0}} 个 Cookie 无法解密，另有 {{value1}} 个 Cookie 因其他原因无法解密，请解锁登录密钥环（或安装 gnome-keyring 等 Secret Service 提供程序）后重新导入",
+              "undecryptableKeyring_one": "由于系统密钥环不可用，{{value0}} 个 Cookie 无法解密，请解锁登录密钥环（或安装 gnome-keyring 等 Secret Service 提供程序）后重新导入",
+              "undecryptableKeyring_other": "由于系统密钥环不可用，{{value0}} 个 Cookie 无法解密，请解锁登录密钥环（或安装 gnome-keyring 等 Secret Service 提供程序）后重新导入",
+              "undecryptableKeyringMixed_one": "由于系统密钥环不可用，{{value0}} 个 Cookie 无法解密，另有 {{value1}} 个 Cookie 因其他原因无法解密，请解锁登录密钥环（或安装 gnome-keyring 等 Secret Service 提供程序）后重新导入",
+              "undecryptableKeyringMixed_other": "由于系统密钥环不可用，{{value0}} 个 Cookie 无法解密，另有 {{value1}} 个 Cookie 因其他原因无法解密，请解锁登录密钥环（或安装 gnome-keyring 等 Secret Service 提供程序）后重新导入",
               "secretToolMissing": "Orca 无法读取 {{browser}} 的 {{count}} 个加密 Cookie，因为未安装 secret-tool。请安装 libsecret-tools（或你的发行版的等效软件包）后重新导入",
               "cookieKeyLocked": "Orca 无法读取 {{browser}} 的 {{count}} 个加密 Cookie，因为系统密钥环已锁定或拒绝访问。请解锁你的登录密钥环，并在提示时允许访问，然后重新导入",
               "cookieKeyUnavailable": "Orca 无法读取 {{browser}} 的 {{count}} 个加密 Cookie，因为无法读取 Cookie 加密密钥。请重试导入、使用“从文件…”导入 Cookie，或直接在 Orca 中登录",
-              "otherUndecryptableCookies": "另有 {{count}} 个 Cookie 因其他原因无法解密",
-              "undecryptableUnknown": "{{value0}} 个 Cookie 无法解密并已跳过，请完全关闭源浏览器后重新导入",
+              "otherUndecryptableCookies_one": "另有 {{count}} 个 Cookie 因其他原因无法解密",
+              "otherUndecryptableCookies_other": "另有 {{count}} 个 Cookie 因其他原因无法解密",
+              "undecryptableUnknown_one": "{{value0}} 个 Cookie 无法解密并已跳过，请完全关闭源浏览器后重新导入",
+              "undecryptableUnknown_other": "{{value0}} 个 Cookie 无法解密并已跳过，请完全关闭源浏览器后重新导入",
               "unrecognizedWarning": "Cookie 导入已完成，但出现了此版本 Orca 无法识别的警告，请更新 Orca 以查看详情，并在使用此配置文件的 Cookie 前进行检查",
-              "undecryptableUnrecognizedReason": "由于此版本 Orca 无法识别的原因，{{value0}} 个 Cookie 无法解密并已跳过，请更新 Orca 以查看详情，然后重试导入",
-              "cookiesSkipped": "已跳过 {{value0}} 个 Cookie",
+              "undecryptableUnrecognizedReason_one": "由于此版本 Orca 无法识别的原因，{{value0}} 个 Cookie 无法解密并已跳过，请更新 Orca 以查看详情，然后重试导入",
+              "undecryptableUnrecognizedReason_other": "由于此版本 Orca 无法识别的原因，{{value0}} 个 Cookie 无法解密并已跳过，请更新 Orca 以查看详情，然后重试导入",
+              "cookiesSkipped_one": "已跳过 {{value0}} 个 Cookie",
+              "cookiesSkipped_other": "已跳过 {{value0}} 个 Cookie",
               "partitionSkippedCounts": "无法读取网站分区的 Cookie：{{value0}}。同时跳过的相关 Cookie：{{value1}}。再次登录前，请在此配置文件中检查这些网站",
-              "partitionSkipped": "由于无法读取站点分区，{{value0}} 个 Cookie 未被导入，请在 Orca 中重新登录这些站点",
+              "partitionSkipped_one": "由于无法读取站点分区，{{value0}} 个 Cookie 未被导入，请在 Orca 中重新登录这些站点",
+              "partitionSkipped_other": "由于无法读取站点分区，{{value0}} 个 Cookie 未被导入，请在 Orca 中重新登录这些站点",
               "locationClientHosted": "已在此设备上为 {{value0}} 保存。",
               "locationRemoteHost": "已在 {{value0}} 上读取并保存。",
               "googleCookiesSkippedLocal": "未导入 Google Cookie，请在 Orca 中使用此配置文件打开浏览器，然后登录 Google",
@@ -7889,10 +7908,12 @@
           "removeBatchGit_other": "删除 {{count}} 个工作树及其分支（未合并的分支会保留）",
           "removeWithChildrenFolder_other": "从 Orca 中移除此工作区和 {{count}} 个子工作区，保留磁盘文件夹。",
           "removeWithChildrenMixed_other": "从 Orca 中移除此工作区和 {{count}} 个子工作区。Git 工作树和已合并的分支将从磁盘删除；文件夹工作区保留在磁盘上。",
-          "removeWithChildrenGit_other": "从磁盘删除此工作区和 {{count}} 个子工作区。已合并的分支也会一并删除。",
+          "alsoDeletesChildren_one": "同时删除 {{count}} 个子工作区。",
+          "alsoDeletesChildren_other": "同时删除 {{count}} 个子工作区。",
+          "keepsChildren_one": "保留 {{count}} 个子工作区。",
+          "keepsChildren_other": "保留 {{count}} 个子工作区。",
           "removeSingleFolderFromOrca": "将其从 Orca 中移除。磁盘上的文件夹会保留",
           "deleteSingleWorktreeAndBranch": "从磁盘删除此工作区。已合并的分支也会一并删除。",
-          "removeWithChildrenGit_one": "从磁盘删除此工作区和 {{count}} 个子工作区。已合并的分支也会一并删除。",
           "removeWithChildrenFolder_one": "从 Orca 中移除此工作区和 {{count}} 个子工作区，保留磁盘文件夹。",
           "removeWithChildrenMixed_one": "从 Orca 中移除此工作区和 {{count}} 个子工作区。Git 工作树和已合并的分支将从磁盘删除；文件夹工作区保留在磁盘上。",
           "removeBatchFolder_one": "从 Orca 中移除 <target>{{count}} 个工作区</target>。磁盘上的项目文件夹不会被删除。",
@@ -9493,8 +9514,7 @@
           "bd16d363ed": "Codex 账户",
           "4d274a02f0": "OpenCode Go 会话 Cookie",
           "4d41177f74": "MiniMax 会话 Cookie",
-          "109431f707": "OpenCode Go 工作区 ID",
-          "340d6f7a85": "每个账户的登录信息相互独立，且保留在此设备上。"
+          "109431f707": "OpenCode Go 工作区 ID"
         },
         "AdvancedPane": {
           "40b29e0bf3": "重新启动",
@@ -11479,7 +11499,8 @@
                 "github": "github",
                 "aic": "aic"
               }
-            }
+            },
+            "claudePolling": "轮询"
           }
         },
         "advanced": {
@@ -15094,6 +15115,7 @@
           "updateFailedLead": "上次更新未完成",
           "unreachableHint": "请确认服务器上正在运行 Orca，且此电脑能访问其地址",
           "tailscaleTip": "这是 Tailscale 地址，因此两台电脑都需要登录同一个 tailnet",
+          "vpnTip": "这是 VPN 地址（例如 Tailscale 地址），两台电脑都需要连接到同一个 VPN。",
           "loopbackTip": "127.0.0.1 地址只能通过 SSH 隧道使用",
           "lastSeen": "上次在线 {{when}}",
           "retry": "重试",
@@ -22948,6 +22970,8 @@
         "paused": "已暂停",
         "resume": "继续",
         "fromSender": "来自",
+        "automationSender": "自动化",
+        "couldNotSendRetryAfterTurn": "发送失败 · 请在本轮结束后重试",
         "pausedSendFailedWaiting": "无法发送，智能体完成后，点按发送以重试",
         "save": "保存",
         "editChanged": "你编辑时此消息已更改，你编辑的内容已放入聊天输入框",
@@ -24776,7 +24800,13 @@
         "claudeArtifactToolSearchTokens": "令牌",
         "claudeArtifactToolTitle": "Claude Artifacts",
         "continueInTerminalButtonTitle": "显示“在终端中继续”按钮",
-        "continueInTerminalButtonSearchCli": "CLI"
+        "continueInTerminalButtonSearchCli": "CLI",
+        "backgroundCompactionToggleLabel": "切换后台压缩",
+        "backgroundCompactionTitle": "后台压缩",
+        "backgroundCompactionCopy": "在 Codex、Claude、Pi 和 OpenCode 2.3.1+ 中，智能体工作时会预先生成上下文摘要。即使聊天在压缩前结束，生成摘要也会计入用量。",
+        "backgroundCompactionSearchCompact": "压缩",
+        "backgroundCompactionSearchBackground": "后台",
+        "backgroundCompactionSearchContext": "上下文"
       },
       "voice": {
         "dictationLanguage": {
@@ -28187,7 +28217,6 @@
       "busy": "请等待账户更新完成。",
       "checkWsl": "正在检查 WSL 可用性…",
       "codexSessions": "只有新的 Codex 会话使用所选账户。",
-      "copyClaude": "复制 Claude 登录链接",
       "details": "详情",
       "done": "完成",
       "include": "纳入自动切换",
@@ -33463,6 +33492,9 @@
       "place": "{{connector}}（{{workspace}}）",
       "titleOne": "要授予 {{person}} 访问 {{name}} 的权限吗？",
       "titleMany": "要授予 {{count}} 人访问 {{name}} 的权限吗？",
+      "titleManyGroups": "允许 {{count}} 个群组访问 {{name}} 吗？",
+      "titleManyRoles": "允许 {{count}} 个身份组访问 {{name}} 吗？",
+      "titleMixed": "允许访问 {{name}} 吗？",
       "confirm": "授予访问权限",
       "reject": "拒绝",
       "confirmWarning": "他们将以你的身份在 {{computer}} 上操作",
@@ -33471,9 +33503,15 @@
       "confirmMaySkipApprovals": "可能不先询问就执行操作",
       "confirmApproveOne": "{{person}} 可以批准它的权限请求",
       "confirmApproveMany": "他们可以批准它的权限请求",
+      "confirmApproveOwnerOnly": "只有你能批准 bot 的权限请求",
+      "confirmApproveOnlyOne": "只有你和 {{person}} 能批准 bot 的权限请求",
+      "confirmApproveOnlyInvited": "只有你和受邀者能批准 bot 的权限请求",
       "confirmGoogle": "使用你的 Google 账户",
       "confirmGitHub": "以你的身份在 GitHub 上评论和推送",
       "confirmLinear": "以你的身份更新 Linear 议题",
+      "confirmRoleScope": "在 {{server}} 中拥有 {{roles}} 身份组的所有人都可以向 {{name}} 提问，包括之后加入的人。",
+      "confirmGroupScopeOne": "{{groups}} 的所有成员都可以在该群组中 @{{name}} 提问，不能通过私信提问。",
+      "confirmGroupScopeMany": "{{groups}} 的所有成员都可以在这些群组中 @{{name}} 提问，不能通过私信提问。",
       "whoCanAsk": "谁可以向 {{name}} 提问",
       "summaryOnlyYou": "只有你可以向 {{name}} 提问",
       "summaryOne": "你和 {{person}} 可以向 {{name}} 提问",
@@ -33496,6 +33534,8 @@
       "codexOwnSandbox": "Codex 使用其已配置的沙盒",
       "codexNoSandbox": "不使用 Codex 沙盒",
       "whoeverAskedApproves": "如果它请求批准，提问的人可以批准",
+      "onlyYouApprove": "只有你能批准 bot 的请求。",
+      "peopleOrOwnerApprove": "只有你和受邀者能批准 bot 的请求。",
       "reachLinear": "以你的身份评论、更新和创建 Linear 议题",
       "reachSlack": "以 {{name}} 的身份在 Slack 中发消息",
       "reachGitHub": "以你的身份在 GitHub 上评论、评审和推送",
@@ -33875,7 +33915,8 @@
       "removeAllPrompt": "确定移除全部 {{count}} 人？",
       "removeAllPrompt_one": "确定移除全部 {{count}} 人？",
       "removeAllPrompt_other": "确定移除全部 {{count}} 人？",
-      "showLess": "收起"
+      "showLess": "收起",
+      "addSelected": "添加 {{count}} 项"
     },
     "workspaces": {
       "showMore": "再显示 {{count}} 个",
@@ -34599,7 +34640,19 @@
       "whoCanAsk": {
         "peopleIn": "{{org}} 中的用户",
         "outsiders": "{{org}} 中的其他用户会收到提示，告知只有所有者或受邀人员才能提问。",
-        "notYet": "重新连接 {{service}} 以添加 {{org}} 中的用户。"
+        "notYet": "重新连接 {{service}} 以添加 {{org}} 中的用户。",
+        "groupTag": "群组",
+        "addOneGroup": "添加 1 个群组",
+        "addManyGroups": "添加 {{count}} 个群组",
+        "loadFailedWithGroups": "无法从 {{service}} 加载人员或群组。请重试。",
+        "searchInWithGroups": "搜索 {{org}} 中的群组或人员",
+        "groupsHeading": "{{service}} 群组",
+        "addPeopleOrGroups": "添加人员或群组",
+        "noMatchWithGroups": "没有与“{{query}}”匹配的群组或人员",
+        "noMatchWithGroupsDetail": "这里会显示 {{name}} 所在的群组，以及它在 {{org}} 中见过的人员。",
+        "outsidersWithGroups": "{{org}} 中不属于 {{groups}} 的其他人会收到提示，告知只有所有者或受邀者可以提问。",
+        "groupNoteOne": "{{groups}} 的所有成员都可以在该群组中 @{{name}} 提问，但不能给它发私信或批准操作。",
+        "groupNoteMany": "{{groups}} 的所有成员都可以在这些群组中 @{{name}} 提问，但不能给它发私信或批准操作。"
       },
       "connection": {
         "diagnosticsCopied": "诊断信息已复制到剪贴板",
@@ -34627,7 +34680,10 @@
         "credentialsUnreadableDetail": "无法读取 {{host}} 上已保存的 {{service}} 凭据。它们可能是由另一个 Orca 副本保存的。重新设置会替换此处所有智能体已保存的 {{service}} 应用。",
         "hostStartFailedDetail": "无法在 {{host}} 上启动 {{service}}。请检查文件权限或重启 Orca。",
         "appNotEnabled": "应用未启用",
-        "appNotEnabledDetail": "{{org}} 的管理员需要先启用 {{name}}，私聊或 <code>@{{name}}</code> 提及才能生效。"
+        "appNotEnabledDetail": "{{org}} 的管理员需要先启用 {{name}}，私聊或 <code>@{{name}}</code> 提及才能生效。",
+        "cantSendReplies": "无法发送回复",
+        "cantSendRepliesDetail": "启用“以应用的身份发消息”（Send messages as an app）权限并发布应用后，{{name}} 才能在 {{service}} 中回复。",
+        "openPermissions": "打开 {{service}} 权限设置"
       }
     },
     "toolOauth": {

@@ -1085,7 +1085,9 @@
     },
     "more": {
       "tasksNeedsComputer": "Connect a computer to see its tasks",
-      "settings": "Settings"
+      "settings": "Settings",
+      "artifacts": "Artifacts",
+      "artifactsOn": "Open Artifacts on"
     }
   },
   "hooks": {
@@ -10215,5 +10217,38 @@
       "unread": "Unread",
       "all": "All"
     }
+  },
+  "artifacts": {
+    "openError": "Couldn’t open the link",
+    "back": "Back to artifacts",
+    "phone": "Use phone layout",
+    "desktop": "Use desktop layout",
+    "browser": "Open in browser",
+    "previewError": "Preview unavailable",
+    "previewHint": "Check your connection or open the link in your browser.",
+    "retry": "Try again",
+    "previewLoading": "Opening artifact…",
+    "results": "Search results",
+    "today": "Today",
+    "week": "Previous 7 days",
+    "older": "Older",
+    "close": "Close artifacts",
+    "refresh": "Refresh artifacts",
+    "search": "Search artifacts",
+    "loading": "Loading artifacts…",
+    "signIn": "Sign in on your computer",
+    "error": "Couldn’t load artifacts",
+    "disabled": "Artifact sharing is off on this computer.",
+    "unconfigured": "Artifacts aren’t configured on this computer.",
+    "signInHint": "Sign in to Orca on {{host}}, then try again.",
+    "noResults": "No matches in loaded artifacts",
+    "clear": "Clear search",
+    "empty": "No artifacts yet",
+    "emptyHint": "HTML and Markdown files you publish from Orca will appear here.",
+    "retryMore": "Try loading more again",
+    "more": "Load more artifacts",
+    "expired": "Link expired",
+    "offline": "Computer disconnected",
+    "reconnect": "Reconnect your computer to see its artifacts."
   }
 }

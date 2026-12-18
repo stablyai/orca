@@ -1,6 +1,6 @@
 import { ipcMain, type IpcMainEvent } from 'electron'
-import { parseExactHostId } from '../../../shared/window-ownership/window-claim-codec'
-import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
+import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { parseBotOpenTarget } from '../../../shared/window-ownership/bot-open-request'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
@@ -25,7 +25,7 @@ import { resolveWindowDropTarget } from './window-drop-target'
 import { registerBotOpenRoutingIpc, resetBotOpenRoutingState } from './bot-open-routing'
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
 import { createWorkspaceAgentLaunchRouter } from './workspace-agent-launch-router'
-import { openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
+import { isFolderReveal, openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
 
 const FOLLOW_UP_RELEASE_TTL_MS = 10_000
 
@@ -205,7 +205,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
     async (
       event,
       workspace: WindowWorkspaceRef,
-      options?: { focus?: boolean; tabId?: string; revealFolderPath?: string }
+      options?: { focus?: boolean; tabId?: string; portUrl?: string; revealFolderPath?: string }
     ): Promise<{ ok: boolean }> => {
       assertFullTrust('ownership:select', event.sender)
       if (
@@ -216,17 +216,21 @@ export function installDesktopWindowOwnershipIpc(deps: {
       ) {
         return { ok: false }
       }
+      const portUrl = options?.portUrl
+      if (portUrl !== undefined) {
+        const host = parseRoutableExecutionHostId(workspace.hostId)
+        if (
+          !host ||
+          host.id !== workspace.hostId ||
+          host.kind === 'ssh' ||
+          options?.tabId !== undefined ||
+          !parseBotOpenTarget({ kind: 'web', url: portUrl, background: false })
+        ) {
+          return { ok: false }
+        }
+      }
       const path = options?.revealFolderPath
-      if (
-        path !== undefined &&
-        (!parseExactHostId(workspace.hostId) ||
-          !workspace.hostId.startsWith('runtime:') ||
-          Object.keys(options ?? {}).some((key) => key !== 'focus' && key !== 'revealFolderPath') ||
-          typeof path !== 'string' ||
-          path.length > 4096 ||
-          (!path.startsWith('/') && !isWindowsAbsolutePathLike(path)) ||
-          /\p{Cc}|[\\/]\.{1,2}(?:[\\/]|$)/u.test(path))
-      ) {
+      if (path !== undefined && !isFolderReveal(workspace.hostId, options)) {
         return { ok: false }
       }
       const identity = workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)
@@ -235,6 +239,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
       // Use the gated main-window opener registered by main-window-actions (N2).
       const ok = await selectWorkspace(identity, {
         focus: options?.focus !== false,
+        ...(portUrl ? { portUrl } : {}),
         ...(path ? { revealFolderPath: path } : {}),
         ...(tabId ? { tabId } : {})
       })
