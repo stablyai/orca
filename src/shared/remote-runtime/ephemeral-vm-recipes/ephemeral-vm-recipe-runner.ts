@@ -57,6 +57,8 @@ export type EphemeralVmRecipeStartFailure = {
   exitCode: number | null
   signal: NodeJS.Signals | null
   recipeResult?: EphemeralVmRecipeResult
+  /** Kept on the failed runtime row so destroy can find what create left behind. */
+  userData?: Record<string, string>
 } & EphemeralVmFailure
 
 export type EphemeralVmRecipeStartResult =
@@ -68,6 +70,8 @@ export type EphemeralVmRecipeCleanupArgs = {
   repoPath: string
   context: EphemeralVmRecipeContext
   recipeResult?: EphemeralVmRecipeResult
+  /** A failed create's `userData`, when the runtime never got a result. */
+  failedStartUserData?: Record<string, string>
   env?: NodeJS.ProcessEnv
   maxCaptureBytes?: number
   signal?: AbortSignal

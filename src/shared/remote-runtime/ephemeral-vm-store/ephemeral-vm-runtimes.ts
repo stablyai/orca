@@ -79,7 +79,9 @@ export const EphemeralVmRuntimeRecordSchema = lazyZodSchema(() =>
     createdAt: z.number().finite(),
     updatedAt: z.number().finite(),
     /** Absent only on write-ahead records persisted before `create` returned a result. */
-    recipeResult: EphemeralVmRecipeResultSchema.optional()
+    recipeResult: EphemeralVmRecipeResultSchema.optional(),
+    /** What a create that failed without a result left for destroy, such as the owning gateway. */
+    failedStartUserData: z.record(z.string(), z.string()).optional()
   })
 )
 
@@ -119,6 +121,7 @@ export type EphemeralVmRuntimeStatusPatch = {
   runtimeEnvironmentId?: string
   sshTargetId?: string | null
   recipeResult?: EphemeralVmRuntimeRecord['recipeResult']
+  failedStartUserData?: Record<string, string>
   updatedAt?: number
 }
 

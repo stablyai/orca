@@ -95,10 +95,13 @@ export async function persistFailedEphemeralVmStart(
   }
   if (!start.recipeResult) {
     // Why: create may have allocated resources before failing; keep the row so the user can destroy it.
-    markProvisionFailed(args.userDataPath, writeAhead.instanceId, {
-      error: start.error,
-      ...pickEphemeralVmFailureCode(start)
-    })
+    markProvisionFailed(
+      args.userDataPath,
+      writeAhead.instanceId,
+      { error: start.error, ...pickEphemeralVmFailureCode(start) },
+      undefined,
+      start.userData
+    )
     return
   }
   const cleaned = await cleanupFailedEphemeralVmStart(args, {
@@ -185,12 +188,14 @@ function markProvisionFailed(
   userDataPath: string,
   runtimeId: string,
   failure: EphemeralVmFailure,
-  now = Date.now()
+  now = Date.now(),
+  failedStartUserData?: Record<string, string>
 ): EphemeralVmRuntimeRecord {
   // cleanupLastError is the row's displayed error, which older builds also render.
   return updateEphemeralVmRuntimeStatus(userDataPath, runtimeId, {
     status: 'failed',
     cleanupLastError: failure,
+    ...(failedStartUserData ? { failedStartUserData } : {}),
     updatedAt: now
   })
 }
