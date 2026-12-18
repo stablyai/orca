@@ -69,8 +69,8 @@ it('matches a repeated request once per recorded turn when agy omitted the inter
     ).alignmentBudgetExceeded
   ).toBe(true)
 
-  // Work/byte budget bounds worst-case ride-along and context-prefix alignment inside the cell cap.
-  const pad = `${'x'.repeat(31_000)}\n\n`
+  // Work/byte budget bounds context-prefix scanning independently of cell (262,144) and comparison (32,768) caps.
+  const ctxPrefix = `[Orca: your live work now]\n<<<\n${'x'.repeat(60_000)}\n>>\n`
   const makeStep = (fullText: string, i: number): AntigravityTranscriptTurn => ({
     ...repliedStep,
     user: { ...repliedStep.user!, recordId: `w-${i}`, fullText, boundedText: fullText }
@@ -80,16 +80,14 @@ it('matches a repeated request once per recorded turn when agy omitted the inter
     userItemId: `w-${i}`,
     userTextDigest: digestAntigravityText(t),
     userTextLength: t.length,
-    hasAssistText: i === 511,
+    hasAssistText: i === 149,
     unansweredSteer: false,
-    unrecordedFailure: i < 511
+    unrecordedFailure: i < 149
   })
   expect(
     matchAntigravityTranscript(
-      Array.from({ length: 512 }, (_, i) => makeFail(`p-${i}-${'a'.repeat(20 + (i % 50))}`, i)),
-      Array.from({ length: 512 }, (_, i) =>
-        makeStep(`${pad}other-${i}-${'b'.repeat(20 + (i % 50))}`, i)
-      )
+      Array.from({ length: 150 }, (_, i) => makeFail(`p-${i}`, i)),
+      Array.from({ length: 150 }, (_, i) => makeStep(`${ctxPrefix}other-${i}`, i))
     ).alignmentBudgetExceeded
   ).toBe(true)
 
