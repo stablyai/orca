@@ -127,14 +127,18 @@ export class ProviderTimelineTextStreams {
     return stream.channel === channel && stream.producer?.agentId === producer?.agentId
   }
 
-  planAppend(plan: ProviderTimelinePlan, stream: ProviderTimelineStream, text: string): void {
+  planAppend(
+    plan: ProviderTimelinePlan,
+    stream: ProviderTimelineStream,
+    text: string,
+    restart = false
+  ): void {
     plan.onAdmitted(() => {
       if (!this.byId.has(stream.id)) {
         this.streams.set(stream.key, stream)
         this.byId.set(stream.id, stream)
       }
-      const held = stream.named ? this.coalescer.snapshot(stream.id) : undefined
-      if (held && held.observedBytes === held.text.length && text.startsWith(held.text)) {
+      if (restart) {
         this.coalescer.forget(stream.id)
       }
       this.coalescer.append(stream.id, text)

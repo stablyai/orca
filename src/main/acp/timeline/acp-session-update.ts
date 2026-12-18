@@ -191,6 +191,8 @@ export function acpSessionUpdate(
                   : { stream: ACP_ANONYMOUS_TEXT_STREAM },
               channel,
               text: update.content.text,
+              // A messageId names one row; a re-send of its text restarts that row (#64312).
+              ...(update.messageId ? { restart: true } : {}),
               join: {
                 ...join.join,
                 ...(update.messageId

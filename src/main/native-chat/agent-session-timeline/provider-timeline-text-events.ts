@@ -60,7 +60,7 @@ export function applyProviderTimelineTextDelta(
     })
     plan.onAdmitted(serials.commit)
   }
-  streams.planAppend(plan, stream, event.text)
+  streams.planAppend(plan, stream, event.text, event.restart === true)
   return { admission: plan.submit(host.sink) }
 }
 

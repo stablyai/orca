@@ -99,6 +99,8 @@ export type ProviderTimelineEvent =
       item: ProviderTimelineTextItem
       channel: ProviderTimelineTextChannel
       text: string
+      /** The producer re-sent this row's whole text; restart the row instead of appending. */
+      restart?: boolean
     } & Produced &
       Joined)
   /** Final text overrides accumulated deltas; join must match the same item. */
