@@ -1,6 +1,6 @@
 import { systemPreferences } from 'electron'
 import { runProcess } from '@orca/process-host'
-import { browserPasswordSettings } from './browser-password-vault-access'
+import { browserPasswordSettings } from './browser-password-settings-source'
 import type { BrowserPasswordReauthMethod } from '../../shared/browser/passwords/browser-passwords-types'
 
 // Chrome and Firefox both keep a successful check for five minutes.
