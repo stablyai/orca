@@ -35,12 +35,17 @@ export type HistoryCatchUpJournalView = { physicalCursor: AgentJournalCursor }
 /** A view certifies every named answer against physical progress, including context cuts. */
 export async function captureHistoryCatchUpView<View>(
   history: StructuredAgentSessionHistoryJournal,
-  read: (physicalCursor: AgentJournalCursor) => Promise<View>
+  read: (physicalCursor: AgentJournalCursor) => Promise<View>,
+  signal?: AbortSignal
 ): Promise<View & HistoryCatchUpJournalView> {
+  signal?.throwIfAborted()
   return await history.readInOrder(async () => {
-    const physicalCursor = await history.reads.physicalCursor()
+    signal?.throwIfAborted()
+    const physicalCursor = await history.reads.physicalCursor(signal)
+    signal?.throwIfAborted()
     const view = await read(physicalCursor)
-    const after = await history.reads.physicalCursor()
+    signal?.throwIfAborted()
+    const after = await history.reads.physicalCursor(signal)
     if (physicalCursor.epoch !== after.epoch || physicalCursor.sequence !== after.sequence) {
       throw new Error('stale-history')
     }
@@ -72,6 +77,7 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
   signal?: AbortSignal
   assertCurrent?: () => void
   timeoutMs: number
+  rethrowError?: (error: unknown) => boolean
   logger?: StructuredAgentSessionLogger
   readView: (history: StructuredAgentSessionHistoryJournal, signal: AbortSignal) => Promise<View>
   /** Several plans commit in order, each on its own (an import past one commit's bound). */
@@ -91,6 +97,7 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
   }
   const deadline = Date.now() + input.timeoutMs
   const timer = setTimeout(() => controller.abort(new Error('catch-up-deadline')), input.timeoutMs)
+  timer.unref?.()
   const check = () => {
     if (controller.signal.aborted || Date.now() >= deadline) {
       throw new Error('catch-up-cancelled')
@@ -140,7 +147,7 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
             kind: 'history-catch-up',
             expectedCursor,
             expectedItems: plan.expectedItems ?? [],
-            mutations: plan.mutations,
+            serializedMutations: plan.serializedMutations,
             permit,
             deadline
           }
@@ -157,6 +164,9 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
       controller.signal
     )
     if (!committed.ok) {
+      if (input.rethrowError?.(committed.error)) {
+        throw committed.error
+      }
       warn('write-failed', committed.error)
       return 'skipped'
     }
@@ -207,16 +217,22 @@ export async function runHistoryCatchUp<View extends HistoryCatchUpJournalView>(
         plan.expectedCursor ??
         (index === 0
           ? (await waitForPromiseWithSignal(view(), controller.signal)).physicalCursor
-          : await waitForPromiseWithSignal(history.reads.physicalCursor(), controller.signal))
+          : await waitForPromiseWithSignal(
+              history.reads.physicalCursor(controller.signal),
+              controller.signal
+            ))
       check()
       const outcome = await commitHistoryCatchUpPlan(history, plan, expectedCursor)
       if (outcome !== 'committed') {
         return outcome
       }
-      wrote ||= plan.mutations.length > 0
+      wrote ||= plan.serializedMutations.length > 0
     }
     return wrote ? 'committed' : 'checked'
   } catch (error) {
+    if (input.rethrowError?.(error)) {
+      throw error
+    }
     warn('import-skipped', error)
     return 'skipped'
   } finally {

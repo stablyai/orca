@@ -54,6 +54,28 @@ const controllers = new Map<
     release: () => void
   }
 >()
+const keysBySession = new Map<string, Set<string>>()
+const keysByHost = new Map<string, Set<string>>()
+
+function addIndexKey(index: Map<string, Set<string>>, bucket: string, key: string): void {
+  let keys = index.get(bucket)
+  if (!keys) {
+    keys = new Set()
+    index.set(bucket, keys)
+  }
+  keys.add(key)
+}
+
+function deleteIndexKey(index: Map<string, Set<string>>, bucket: string, key: string): void {
+  const keys = index.get(bucket)
+  if (!keys) {
+    return
+  }
+  keys.delete(key)
+  if (keys.size === 0) {
+    index.delete(bucket)
+  }
+}
 
 function selectionKey(target: RuntimeClientTarget, sessionId: string, agent: AgentType): string {
   return JSON.stringify([
@@ -126,6 +148,8 @@ export function structuredSessionSelectionController(
     originalRevision: () => originalRevision,
     release: () => release()
   })
+  addIndexKey(keysBySession, sessionId, key)
+  addIndexKey(keysByHost, host, key)
   if (store && !store.read().runtimeEnvironmentCatalogHydrated) {
     release = store.subscribe((state) => {
       if (state.runtimeEnvironmentCatalogHydrated) {
@@ -141,6 +165,8 @@ function endSelection(key: string): void {
   const entry = controllers.get(key)
   if (entry) {
     controllers.delete(key)
+    deleteIndexKey(keysBySession, entry.sessionId, key)
+    deleteIndexKey(keysByHost, entry.host, key)
     entry.release()
     entry.controller.abandon()
   }
@@ -160,17 +186,26 @@ export function forgetStructuredSessionSelection(
   sessionId: string,
   target?: RuntimeClientTarget
 ): void {
+  const keys = keysBySession.get(sessionId)
+  if (!keys) {
+    return
+  }
   const host = target?.kind === 'local' ? 'local' : target?.environmentId
-  for (const [key, entry] of controllers) {
-    if (entry.sessionId === sessionId && (host === undefined || entry.host === host)) {
+  for (const key of Array.from(keys)) {
+    const entry = controllers.get(key)
+    if (entry && (host === undefined || entry.host === host)) {
       endSelection(key)
     }
   }
 }
 
 const retireHosts = (ids: readonly string[]) => {
-  for (const [key, entry] of controllers) {
-    if (ids.includes(entry.host)) {
+  for (const id of ids) {
+    const keys = keysByHost.get(id)
+    if (!keys) {
+      continue
+    }
+    for (const key of Array.from(keys)) {
       endSelection(key)
     }
   }
@@ -178,20 +213,27 @@ const retireHosts = (ids: readonly string[]) => {
 onRuntimeEnvironmentsRetired(retireHosts)
 
 onRuntimeEnvironmentRevisionsChanged((ids) => {
-  for (const [key, entry] of controllers) {
-    if (!ids.includes(entry.host)) {
+  for (const id of ids) {
+    const keys = keysByHost.get(id)
+    if (!keys) {
       continue
     }
-    const original = entry.originalRevision()
-    const continued =
-      original === undefined
-        ? undefined
-        : resolveContinuedRuntimeEnvironmentRevision(entry.host, original)
-    if (
-      continued !== getRuntimeEnvironmentRevision(entry.host) &&
-      !isRuntimeEnvironmentContinuationPending(entry.host, continued)
-    ) {
-      endSelection(key)
+    for (const key of Array.from(keys)) {
+      const entry = controllers.get(key)
+      if (!entry) {
+        continue
+      }
+      const original = entry.originalRevision()
+      const continued =
+        original === undefined
+          ? undefined
+          : resolveContinuedRuntimeEnvironmentRevision(entry.host, original)
+      if (
+        continued !== getRuntimeEnvironmentRevision(entry.host) &&
+        !isRuntimeEnvironmentContinuationPending(entry.host, continued)
+      ) {
+        endSelection(key)
+      }
     }
   }
 })

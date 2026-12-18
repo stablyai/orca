@@ -1,6 +1,17 @@
 import { useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import {
+  CircleCheck,
+  CircleDashed,
+  CircleMinus,
+  CircleX,
+  LoaderCircle,
+  MessageCircle,
+  type LucideIcon
+} from 'lucide-react-native'
+import type { PrGateRow, PrGateTone } from './pr-tab-gates'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import type { PrSidebarData } from '../mobile-pr-sidebar-state'
@@ -12,66 +23,81 @@ import type { MobilePrTab } from '../use-mobile-pr-tab'
 import { prTabStylesSheet } from '../pr-tab-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
-// The PR tab's changes card and its collapsed description.
-export function PrChangesCard({ data, onPress }: { data: PrSidebarData; onPress?: () => void }) {
-  const styles = useThemedStyles(prTabStylesSheet)
-  const t = useMobileTranslation()
+export type PrChangesSummary = { title: string; meta: string; additions: number; deletions: number }
+
+// The PR's files as one row of the gates group: "12 files changed", +340 −44, "3 of 12 viewed · 6 comments".
+export function prChangesSummary(data: PrSidebarData, t: Translate): PrChangesSummary | null {
   const details = data.details && !isPrSidebarDetailsPlaceholder(data.details) ? data.details : null
-  // Older hosts send no file list; a zero card would claim the PR is empty.
+  // Older hosts send no file list; a zero row would claim the PR is empty.
   const files = details?.files
   if (!files || files.length === 0) {
     return null
   }
-  const additions = files.reduce((sum, file) => sum + file.additions, 0)
-  const deletions = files.reduce((sum, file) => sum + file.deletions, 0)
   const viewed = files.filter((file) => file.viewerViewedState === 'VIEWED').length
-  const inlineComments = details.comments.filter((comment) => comment.path)
-  const commentedFiles = new Set(inlineComments.map((comment) => comment.path)).size
+  const inlineComments = details.comments.filter((comment) => comment.path).length
   const meta = [
     t('pullRequest.tab.viewedOf', '{{viewed}} of {{total}} viewed', {
       viewed,
       total: files.length
     }),
-    inlineComments.length > 0
-      ? t('pullRequest.tab.commentsOnFiles', '{{comments}} comments on {{files}} files', {
-          comments: inlineComments.length,
-          files: commentedFiles
-        })
-      : null
+    inlineComments === 0
+      ? null
+      : inlineComments === 1
+        ? t('pullRequest.tab.fileComments_one', '{{count}} comment', { count: inlineComments })
+        : t('pullRequest.tab.fileComments_other', '{{count}} comments', { count: inlineComments })
   ]
     .filter(Boolean)
     .join(' · ')
-  const title =
-    files.length === 1
-      ? t('pullRequest.tab.filesChanged_one', '{{count}} file changed', { count: files.length })
-      : t('pullRequest.tab.filesChanged_other', '{{count}} files changed', {
-          count: files.length
-        })
-  const content = (
-    <>
-      <View style={styles.changesTop}>
-        <Text style={styles.changesTitle}>{title}</Text>
-        <Text style={styles.additions}>+{additions}</Text>
-        <Text style={styles.deletions}>−{deletions}</Text>
-      </View>
-      <View style={styles.progressTrack}>
-        <View style={[styles.progressFill, { width: `${(viewed / files.length) * 100}%` }]} />
-      </View>
-      <Text style={styles.changesMeta}>{meta}</Text>
-    </>
-  )
-  if (!onPress) {
-    return <View style={styles.changesCard}>{content}</View>
+  return {
+    title:
+      files.length === 1
+        ? t('pullRequest.tab.filesChanged_one', '{{count}} file changed', { count: files.length })
+        : t('pullRequest.tab.filesChanged_other', '{{count}} files changed', {
+            count: files.length
+          }),
+    meta,
+    additions: files.reduce((sum, file) => sum + file.additions, 0),
+    deletions: files.reduce((sum, file) => sum + file.deletions, 0)
   }
+}
+
+const GATE_ICON: Record<Exclude<PrGateTone, 'loading'>, LucideIcon> = {
+  passed: CircleCheck,
+  blocking: CircleX,
+  waiting: CircleDashed,
+  idle: CircleMinus
+}
+
+export function PrGateIcon({ row }: { row: PrGateRow }) {
+  const colors = useMobileColors()
+  if (row.tone === 'loading') {
+    return <ActivityIndicator size="small" color={colors.textSecondary} />
+  }
+  const Icon =
+    row.tone === 'waiting' && row.key === 'threads'
+      ? MessageCircle
+      : row.tone === 'waiting' && row.key === 'checks'
+        ? LoaderCircle
+        : GATE_ICON[row.tone]
+  const color =
+    row.tone === 'passed'
+      ? colors.statusGreen
+      : row.tone === 'blocking'
+        ? colors.statusRed
+        : row.tone === 'waiting'
+          ? colors.statusAmber
+          : colors.textMuted
+  return <Icon size={20} color={color} strokeWidth={2} />
+}
+
+/** The changes row's value: lines added and removed in their diff colours. */
+export function PrChangesValue({ summary }: { summary: PrChangesSummary }) {
+  const styles = useThemedStyles(prTabStylesSheet)
   return (
-    <Pressable
-      style={({ pressed }) => [styles.changesCard, pressed && pressedStyle]}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${title}, ${meta}`}
-    >
-      {content}
-    </Pressable>
+    <Text style={styles.changesValue} numberOfLines={1}>
+      <Text style={styles.additions}>+{summary.additions}</Text>{' '}
+      <Text style={styles.deletions}>−{summary.deletions}</Text>
+    </Text>
   )
 }
 

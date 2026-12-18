@@ -1,4 +1,5 @@
 import { orchestrationDbFile } from '../../orchestration/db/orchestration-db-file'
+import { whenOrchestrationDbClassLoads } from '../../orchestration/db/orchestration-db-class'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { OrcaRuntimeWithPtyForegroundProcessReads } from '../../client/runtime-client-state'
 import { getWorkerTerminalAutoReleaseScheduler } from '../../orchestration/terminal-authority/release/worker-terminal-auto-release-scheduler'
@@ -6,6 +7,7 @@ import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import type { AgentActivityOrchestrationResult } from '../../../../shared/rpc-contract/agent-activity/agent-activity-params'
 import { createAgentOrchestrationChangeNotice } from './agent-orchestration-change-notice'
 import { AgentOrchestrationSnapshotRevision } from './agent-orchestration-snapshot-revision'
+import { retireStrandedWorkerMailMonitor } from '../../orchestration/workers/reports/unread-worker-mail-bounce'
 
 // Keyed by runtime, not a field: the database can open while the runtime is still constructing.
 const runtimesWatchingAutoReleaseSetting = new WeakSet<object>()
@@ -13,6 +15,11 @@ const runtimesWatchingAutoReleaseSetting = new WeakSet<object>()
 export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRuntimeWithPtyForegroundProcessReads {
   protected orchestrationDbPath(): string {
     return orchestrationDbFile(getAppEnvironment().getPath('userData'))
+  }
+
+  /** For sync hooks that may create the database: writes now, or once its code has loaded. */
+  withOrchestrationDb(write: (db: OrchestrationDb) => void): void {
+    whenOrchestrationDbClassLoads(() => write(this.getOrchestrationDb()))
   }
 
   /** A paired computer handed back replies to asks: the asking chats' cards read them again. */
@@ -37,9 +44,23 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
   protected bindWorkerTerminalAutoRelease(db: OrchestrationDb): void {
     // A worker can settle with no agent phase change (a failed start, a release); bots re-read.
     db.workerStatusListener = (dispatchId, change) => {
+      if (change === 'progress' && dispatchId !== null) {
+        // Progress notes only touch active dispatches (never cached in the settled worker cache)
+        // and never alter lineage or usage-limit facts.
+        const owners = this.botChatTreeIndex?.knownDispatchOwners(dispatchId)
+        if (owners?.size !== 0) {
+          this.botChangeNotices.changed({
+            ...(owners ? { botIds: [...owners] } : {}),
+            kinds: ['workers']
+          })
+        }
+        return
+      }
       this.workerTurnStopReportDeps.usageLimitStall?.retire(dispatchId)
+      retireStrandedWorkerMailMonitor(this, () => this._orchestrationDb, dispatchId)
       this.botDispatchChanged(dispatchId, change)
       this.agentOrchestrationSnapshot.invalidate()
+      this.agentProjections.orchestrationReply.invalidate()
       this.noteAgentOrchestrationChanged()
     }
     db.workerTerminalAutoReleaseListener = () => {
@@ -54,6 +75,7 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
     // A paired server's changed verdict writes no row, so its readers are told here.
     db.federatedWorkersListener = (dispatchIds) => {
       this.botFederatedWorkersChanged(dispatchIds)
+      this.agentProjections.orchestrationReply.invalidate()
       const sessions = new Set(
         dispatchIds.flatMap((id) => db.getDispatchContextById(id)?.creator_orca_session_id ?? [])
       )

@@ -29,20 +29,25 @@ export function workerDockAnchorIndex(
   return Math.min(anchor.index, rows.length - 1)
 }
 
-/** Where the open card's list rests: its first visible row and how far into that row it is. */
+type RowSpan = { index: number; start: number; end: number }
+
+/** Where the open card's list rests: its first visible row and how far into that row it is. A
+ *  windowed list reads that row from its virtualizer's positions of every row: the window drawn last
+ *  render may not reach a far scroll yet. */
 export function workerDockScrollAnchorAt(
   element: HTMLElement,
-  drawn: readonly { index: number; start: number; end: number }[] | null,
+  windowed: { getVirtualItemForOffset: (offset: number) => RowSpan | undefined } | null,
   rows: readonly { id: string }[]
 ): WorkerDockScrollAnchor | null {
-  const first = (
-    drawn ??
-    [...element.querySelectorAll<HTMLElement>('[data-index]')].map((node) => ({
-      index: Number(node.dataset.index),
-      start: node.offsetTop,
-      end: node.offsetTop + node.offsetHeight
-    }))
-  ).find((item) => item.end > element.scrollTop)
+  const first = windowed
+    ? windowed.getVirtualItemForOffset(element.scrollTop)
+    : [...element.querySelectorAll<HTMLElement>('[data-index]')]
+        .map((node) => ({
+          index: Number(node.dataset.index),
+          start: node.offsetTop,
+          end: node.offsetTop + node.offsetHeight
+        }))
+        .find((item) => item.end > element.scrollTop)
   return first && rows[first.index]
     ? {
         id: rows[first.index].id,

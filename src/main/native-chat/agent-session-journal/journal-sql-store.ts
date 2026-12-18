@@ -30,6 +30,7 @@ import type {
 import { AgentSessionJournalError } from './writing/journal-write-guards'
 import { SqlJournalQueuedMessages, type JournalSqlQueueWrite } from './journal-sql-queued-messages'
 import { SqlJournalReopenMarks } from './journal-sql-reopen-marks'
+import type { JournalQueueReopenCause } from './queued-messages/queued-message-pause-marks'
 import { SqlJournalStopMarks } from './journal-sql-stop-marks'
 import { SqlJournalAppends } from './journal-sql-appends'
 import type { JournalCurrentWorkAuthority } from './journal-observer-read'
@@ -71,6 +72,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   private closing: Promise<void> | undefined
   private listener: ((commit: JournalWriterCommit) => void) | undefined
   readonly epochReplacements = new JournalEpochReplacements()
+  readonly stateDirectory: string
 
   private constructor(
     private readonly database: JournalSqlDatabase,
@@ -80,6 +82,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     opened: JournalWriterCommit
   ) {
     super()
+    this.stateDirectory = database.stateDirectory
     this.goalAttachments = new JournalGoalAttachmentInverse(identity.sessionId)
     this.reads = journalSqlReads(database.readers, identity.sessionId)
     this.stopMarks = new SqlJournalStopMarks(this.reads, (run) => this.readInOrder(run))
@@ -109,32 +112,29 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   static async open(
     options: Pick<
       AgentSessionJournalOptions,
-      'database' | 'identity' | 'now' | 'recover' | 'keptWriter' | 'onRecoveryFailure'
+      'database' | 'identity' | 'now' | 'recover' | 'keptWriter' | 'onRecoveryFailure' | 'signal'
     >
   ): Promise<SqlAgentSessionJournal> {
+    const { database, identity } = options
     const now = options.now ?? Date.now
-    const { target, commit } = await options.database.openSession(
-      options.identity,
+    const { target, commit } = await database.openSession(
+      identity,
       now(),
-      options.keptWriter ? 'keptWriter' : options.recover
-    )
-    const journal = new SqlAgentSessionJournal(
-      options.database,
-      options.identity,
-      target,
-      now,
-      commit
+      options.keptWriter ? 'keptWriter' : options.recover,
+      options.signal
     )
     for (const failure of commit.openRecovery?.failures ?? []) {
       options.onRecoveryFailure?.(failure)
     }
-    return journal
+    // The database drains admitted writes on close. An opening command takes no edit leases.
+    options.signal?.throwIfAborted()
+    return new SqlAgentSessionJournal(database, identity, target, now, commit)
   }
 
   /** The immutable physical position this handle opened at; never the reopen floor. */
   openingCursor = (): AgentJournalCursor => ({ ...this.openedThrough })
   /** Fallback reopen boundary until this handle's mark commits; usually null. */
-  reopenFloor = (): AgentJournalCursor | null => this.reopenMarks.floor()
+  reopenFloor = (): ReturnType<SqlJournalReopenMarks['floor']> => this.reopenMarks.floor()
   cursor = (): AgentJournalCursor => ({ ...this.acknowledged })
   physicalCursor = (): AgentJournalCursor => ({
     epoch: this.target.epoch,
@@ -207,12 +207,14 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
         }
         if (operation.kind === 'epoch-replace' || commit.forkInstalled) {
           // Public context identities need not equal the physical epoch a command targets.
-          const epoch = await this.database.sessionEpoch(this.identity.sessionId)
+          const installed = commit.forkInstalled?.epoch
+          const epoch = installed ?? (await this.database.sessionEpoch(this.identity.sessionId))
           if (epoch === null) {
             throw new Error('a committed journal replacement has no physical epoch')
           }
           this.database.rememberSessionEpoch(this.identity.sessionId, epoch)
           this.target = { ...this.target, epoch }
+          this.reopenMarks.keepEpoch(epoch)
         }
       } catch (error) {
         if (!commit) {
@@ -260,7 +262,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
   }
 
   /** Mark preexisting cards; failed writes retain a conservative reopenFloor and throw. */
-  markQueueReopen(fence: number, since?: number): Promise<void> {
+  markQueueReopen(fence: number, cause: JournalQueueReopenCause, since?: number): Promise<void> {
     return this.reopenMarks.mark(
       async () => {
         const answer = await this.readInOrder((reads) =>
@@ -273,13 +275,10 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
       },
       () =>
         this.answerOf<number | null>(
-          this.write({
-            kind: 'queue-reopen-mark',
-            fence,
-            ...(since !== undefined ? { since } : {})
-          })
+          this.write({ kind: 'queue-reopen-mark', fence, cause, since })
         ),
-      since
+      since,
+      cause
     )
   }
 
@@ -297,9 +296,10 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
 
   readWork<K extends JournalWorkRead['kind']>(
     capture: () => JournalCurrentWorkAuthority,
-    operation: Extract<JournalWorkRead, { kind: K }>
+    operation: Extract<JournalWorkRead, { kind: K }>,
+    signal?: AbortSignal
   ): Promise<JournalWorkAnswer<K>> {
-    return readJournalSqlWorkAnswer(this, capture, operation)
+    return readJournalSqlWorkAnswer(this, capture, operation, signal)
   }
 
   /** Refuse admission now; already admitted work retains its ownership until it drains. */
@@ -310,8 +310,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
     this.queuedMessages.editLeases.dispose()
     const released = this.write({ kind: 'edit-lease', operation: { kind: 'release-owner' } })
     this.closed = true
-    this.closing = released.then(() => undefined)
-    return this.closing
+    return (this.closing = released.then(() => undefined))
   }
 
   private admit<T>(

@@ -1,4 +1,5 @@
 import {
+  botFailure,
   botFailureText,
   readBotFailure,
   type BotFailure
@@ -47,8 +48,15 @@ export function botRefusalText(refusal: AgentSessionRefusalReference, hostName?:
 /** The bot failure code the host sent with an error; null when it sent none. */
 export function botFailureOf(error: unknown): BotFailure | null {
   const data = error instanceof RuntimeRpcCallError ? error.response.error.data : undefined
-  return readBotFailure(
+  const failure = readBotFailure(
     typeof data === 'object' && data !== null && 'botFailure' in data ? data.botFailure : undefined
+  )
+  // Hosts from before the code sent only items_read_only.
+  return (
+    failure ??
+    (error instanceof RuntimeRpcCallError && error.code === 'items_read_only'
+      ? botFailure('itemsReadOnly')
+      : null)
   )
 }
 
@@ -60,7 +68,8 @@ export function botFailureMessage(error: unknown): string | null {
 
 /** The host's own words for a refusal, translated when it sent a code. */
 export function botErrorText(error: unknown): string {
-  return botFailureMessage(error) ?? (error instanceof Error ? error.message : String(error))
+  const text = botFailureMessage(error) ?? (error instanceof Error ? error.message : String(error))
+  return text.trim() || translate('bots.errors.generic', 'Something went wrong. Try again.')
 }
 
 // A sentence for people: capital first, end punctuation, and no snake_case code inside.

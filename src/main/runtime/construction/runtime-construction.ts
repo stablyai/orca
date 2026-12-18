@@ -1,4 +1,6 @@
+import { agentCliAutoUpdate } from './runtime-agent-cli-auto-update'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import * as teammate from '../../bots/team-share/teammate-view-caller'
 import { collectLocalSavedStructuredAgentSessionIds } from '../agent-session/lifecycle/saved-structured-agent-session-restoration'
 import type {
   RuntimeConstructionBindings as Bindings,
@@ -11,7 +13,7 @@ import type { OrcaRuntimeWithPreservedBranchCleanup as HostServices } from './ru
 import type { RuntimeEdgeCommandSurface } from './runtime-edge-command-controller'
 import type { OrcaRuntimeWithListManagedWorktrees as ListManagedWorktrees } from '../workspaces/managed-workspace-operations'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
-import { OrcaRuntimeWithBots } from '../orca-runtime-bots'
+import { OrcaRuntimeWithBotSessionHost } from '../orca-runtime-bot-session-host'
 
 import type { RuntimeStore } from './runtime-store-contract'
 import { installGitHubProjectAccounts } from '../../github/accounts/github-project-account'
@@ -60,7 +62,7 @@ import { setPRConflictSummaryRemoteFetches } from '../../github/pull-requests/co
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../shared/terminal/replay/terminal-scrollback-policy'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The constructor installs every checked canonical surface.
-export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
+export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessionHost {
   declare protected readonly getLocalProviderFn: HostServices['getLocalProviderFn']
   declare readonly onPtyStopped: HostServices['onPtyStopped']
   declare protected readonly onTerminalAgentStatus: HostServices['onTerminalAgentStatus']
@@ -96,6 +98,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
   declare protected readonly resolveCodexStructuredLaunchHomeFn: HostServices['resolveCodexStructuredLaunchHomeFn']
   declare protected readonly prepareCodexCatalogProbeHomeFn: HostServices['prepareCodexCatalogProbeHomeFn']
   declare protected readonly agentSessionClaimSigner: HostServices['agentSessionClaimSigner']
+  readonly agentCliAutoUpdate = agentCliAutoUpdate
   declare protected readonly store: IdentityState['store']
   declare protected readonly clientSettings: IdentityState['clientSettings']
   declare protected readonly automation: IdentityState['automation']
@@ -234,13 +237,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
       showRepo: (selector) => this.showRepo(selector),
       showManagedWorktree: (selector, hostId) => this.showManagedWorktree(selector, hostId)
     })
-    const persistedClientTabSelections = store?.getMobileClientTabSelections?.()
-    if (persistedClientTabSelections) {
-      this.clientSessionTabSelections.hydrate(persistedClientTabSelections)
-    }
-    this.clientSessionTabSelections.setPersistListener((state) => {
-      this.store?.setMobileClientTabSelections?.(state)
-    })
+    this.wireSessionTabLists(store?.getMobileClientTabSelections?.())
     this.orchestrationEnvironmentTransport = deps?.orchestrationEnvironmentTransport ?? null
     this.workspaceSleepPlatform = deps?.workspaceSleepPlatform ?? null
     this.orchestrationFederation = new LazyRuntimeOrchestrationFederation(
@@ -264,10 +261,12 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
     this.getAgentProviderSessionRowsForPaneFn = deps?.getAgentProviderSessionRowsForPane ?? null
     this.getAcceptedAgentReply = deps?.getAcceptedAgentReply ?? (() => undefined)
     this.subscribeAgentStatusRowChanges = deps?.subscribeAgentStatusRowChanges ?? (() => () => {})
+    this.subscribeAgentStatusRowChanges(() => this.agentProjections.orchestrationReply.invalidate())
     this.attestAgentHookCompatibilityAuthorityFn =
       deps?.attestAgentHookCompatibilityAuthority ?? null
     this.retireAgentHookCompatibilityAuthorityFn =
       deps?.retireAgentHookCompatibilityAuthority ?? null
+    this.retireUserClosedPaneResumeFn = deps?.retireUserClosedPaneResume ?? null
     this.readHookCliWriterObservationFn = deps?.readHookCliWriterObservation ?? null
     this.checkHookAgentPresenceFn = deps?.checkHookAgentPresence ?? null
     this.subscribeAgentProviderSessionChangesFn = deps?.subscribeAgentProviderSessionChanges ?? null
@@ -275,7 +274,12 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
     this.forgetHookAgentExitFn = deps?.forgetHookAgentExit ?? null
     this.dropAgentStatusForRemovedWorktreeFn = deps?.dropAgentStatusForRemovedWorktree ?? null
     this.canRecoverPersistentLocalPtysFn = deps?.canRecoverPersistentLocalPtys ?? (() => true)
-    this.getPairedDeviceNameFn = deps?.getPairedDeviceName ?? (() => null)
+    const pairedDeviceName = deps?.getPairedDeviceName ?? (() => null)
+    // The owner's view of a teammate's workspace is a device on this computer, named as it is.
+    this.getPairedDeviceNameFn = (pairedDeviceId) =>
+      teammate.isTeammateViewDevice(pairedDeviceId) && !teammate.viewerDeviceOfView(pairedDeviceId)
+        ? this.machineName.read()
+        : pairedDeviceName(pairedDeviceId)
     this.getPairedDeviceAccountFn = deps?.getPairedDeviceAccount ?? (() => null)
     // Headless serve skips registerCoreHandlers but still needs managed-Codex/WSL/folder AiVault sources.
     configureRuntimeAiVaultSessionSources(store, deps?.getAdditionalAiVaultCodexHomePaths)
@@ -311,7 +315,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
   }
 }
 
-// oxlint-disable-next-line typescript/consistent-type-definitions -- SAFETY: This merge models the constructor-installed canonical methods.
+// oxlint-disable-next-line typescript/consistent-type-definitions, typescript/no-unsafe-declaration-merging -- SAFETY: This merge models the constructor-installed canonical methods.
 export interface OrcaRuntimeWithStateFields
   extends
     RuntimeFileCommandSurface,

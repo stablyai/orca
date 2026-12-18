@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import type { LayoutChangeEvent } from 'react-native'
 import { Bot } from 'lucide-react-native'
+import { ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
 import {
   type ActivePanel,
   resolvePanelAction,
@@ -83,6 +84,7 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
               }
               void sendDiffNotesToNewAgent(delivery, async () => {
                 await handleCreateTerminal(option.agent, {
+                  chatOnly: option.chatOnly,
                   initialPrompt: delivery.prompt,
                   onPromptSent: () => void clearDeliveredDiffComments(delivery.comments)
                 })
@@ -95,8 +97,13 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
     setSessionContentRowWidth((prev) => (prev === width ? prev : width))
   }, [])
 
-  const handlePanelTap = (tapped: Exclude<ActivePanel, null>) => {
-    const action = resolvePanelAction({ canDock: canDockPanel, tapped, current: activePanel })
+  // `params` say where a pushed panel opens; a docked one is told by its own state.
+  const handlePanelTap = (tapped: Exclude<ActivePanel, null>, params?: Record<string, string>) => {
+    const action = resolvePanelAction({
+      canDock: canDockPanel && params?.[ITEM_ONLY_PARAM] !== '1',
+      tapped,
+      current: activePanel
+    })
     if (action.kind === 'dock') {
       setActivePanel(action.next)
       return
@@ -109,6 +116,7 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
         worktreeId,
         name: worktreeName || '',
         ...descriptor.params,
+        ...params,
         ...workspaceRouteParams(executionHost)
       }
     })

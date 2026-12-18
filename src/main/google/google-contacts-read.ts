@@ -101,13 +101,17 @@ export async function findContacts(api: GoogleApi, query: string): Promise<Conta
   const people: ContactsFindView['people'] = []
   for (const result of settled) {
     for (const person of 'people' in result ? result.people : []) {
-      const emails = person.emailAddresses
-        .flatMap((entry) => (entry.value ? [entry.value.toLowerCase()] : []))
-        .filter((email) => !seen.has(email))
+      const emails: string[] = []
+      for (const entry of person.emailAddresses) {
+        const email = entry.value?.toLowerCase()
+        if (email && !seen.has(email)) {
+          seen.add(email)
+          emails.push(email)
+        }
+      }
       if (emails.length === 0) {
         continue
       }
-      emails.forEach((email) => seen.add(email))
       const organization = person.organizations[0]
       const title = [organization?.title, organization?.name].filter(Boolean).join(', ')
       people.push({

@@ -6,7 +6,7 @@ import {
 } from '../agent-session-wire/publication/history/agent-session-item-wire-form'
 import type Database from '../../sqlite/sync-database'
 import {
-  AGENT_SESSION_HISTORY_MAX_LIMIT,
+  AGENT_SESSION_INITIAL_HISTORY_LIMIT,
   type AgentSessionHistoryPage,
   type AgentSessionHistoryRequest,
   type AgentSessionHistoryResult
@@ -17,10 +17,8 @@ import type {
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   BOUNDED_FRAME_CONTENT_BUDGET_BYTES,
-  oversizedHistoryItem,
   resolveHistoryLimit,
-  type HistoryReader,
-  type HistoryItemForm
+  type HistoryReader
 } from '../agent-session-wire/publication/history/agent-session-history-page-bounds'
 import { buildAgentSessionHistoryPage } from '../agent-session-wire/publication/history/agent-session-history-page-result'
 import {
@@ -39,15 +37,12 @@ import { journalContextEpoch } from './context-epochs/journal-context-epoch'
 import {
   latestTurnItem,
   readJournalDomainForwardHistory,
-  readJournalDomainHistorySnapshot,
-  itemSubmissions
+  readJournalDomainHistorySnapshot
 } from './journal-domain-history-after'
 import { readJournalDomainHistoryRoster } from './journal-domain-history-roster'
-import { formJournalDomainHistoryGroups } from './journal-domain-history-groups'
+import { materializeJournalDomainHistoryGroups } from './journal-domain-history-groups'
 import {
-  admitJournalDomainHistoryGroups,
-  readJournalDomainHistoryEnvelope,
-  journalDomainSequenceGroups,
+  HYDRATE_HISTORY_TURN_TARGET,
   selectJournalDomainHistoryWindow
 } from './journal-domain-history-window'
 
@@ -56,6 +51,8 @@ export type JournalDomainHistoryRequest = Omit<AgentSessionHistoryRequest, 'dire
   fence?: number
   scope?: 'every-agent' | 'own-agent'
   rowReplay?: boolean
+  /** Return a hydrate page directly when a retained same-epoch `after` gap exceeds `limit`. */
+  snapshotCatchUp?: boolean
   /** Also answer whether an accepted send has no turn yet, in the page's snapshot. */
   acceptedUnopened?: true
   reader?: {
@@ -184,18 +181,17 @@ function readHistory(
   request: JournalDomainHistoryRequest,
   reader: HistoryReaderForm
 ): AgentSessionHistoryResult {
-  const reset = (
-    reason: Extract<AgentSessionHistoryResult, { ok: false }>['reset']
-  ): AgentSessionHistoryResult => ({
-    ok: false,
-    reset: reason,
-    page: historyPage(
+  const ownAgent = request.scope === 'own-agent'
+  const hydrate = () =>
+    historyPage(
       db,
       head,
-      { ...request, direction: 'hydrate', fence: undefined, scope: 'every-agent' },
+      { ...request, direction: 'hydrate', fence: undefined, scope: request.scope ?? 'every-agent' },
       reader
     )
-  })
+  const reset = (
+    reason: Extract<AgentSessionHistoryResult, { ok: false }>['reset']
+  ): AgentSessionHistoryResult => ({ ok: false, reset: reason, page: hydrate() })
   if (request.direction === 'after') {
     return readJournalDomainForwardHistory(
       db,
@@ -203,7 +199,6 @@ function readHistory(
       request.cursor,
       resolveHistoryLimit(request.limit),
       reader,
-      latestTurnItem(db, head),
       (ids, forms, states, ordinals, orderedIds) =>
         readJournalDomainHistorySnapshot(
           db,
@@ -214,13 +209,16 @@ function readHistory(
           forms,
           states,
           ordinals,
-          orderedIds
+          orderedIds,
+          ownAgent
         ),
       reset,
       request.reader?.queuedImages,
       reader.form === CLIENT_HISTORY_READER.form &&
         (reader.presentSubmission === undefined ||
-          reader.presentSubmission === unchangedQueuedImageSubmission)
+          reader.presentSubmission === unchangedQueuedImageSubmission),
+      ownAgent,
+      request.snapshotCatchUp ? hydrate : undefined
     )
   }
   const cursor = request.direction === 'before' ? request.cursor : undefined
@@ -242,44 +240,47 @@ function historyPage(
   const prefix = [head.sessionId, head.epoch] as const
   const cursor = request.direction === 'before' ? request.cursor : undefined
   const end = cursor?.sequence ?? Number.MAX_SAFE_INTEGER
+  const from = cursor ? request.fromSequence : undefined
   const where = `session_id=? AND epoch=? AND hidden=0${request.scope === 'own-agent' ? ' AND root=1' : ''}`
-  const limit =
-    request.direction === 'hydrate'
-      ? AGENT_SESSION_HISTORY_MAX_LIMIT
-      : resolveHistoryLimit(request.limit)
+  const isHydrate = request.direction === 'hydrate'
+  const limit = isHydrate ? AGENT_SESSION_INITIAL_HISTORY_LIMIT : resolveHistoryLimit(request.limit)
+  const turnTarget =
+    isHydrate && request.reader?.form !== 'bounded' ? HYDRATE_HISTORY_TURN_TARGET : undefined
+  const sourceLimit = 2 * (turnTarget?.maxOwnRows ?? limit)
   const sourceWindow = (window: Parameters<typeof readJournalDomainSourceHeaders>[2]) =>
     readJournalDomainSourceHeaders(
       new JournalSqlScope(db, ...prefix),
       queuedImageSourceIds(request) ?? [],
       { ...window, own: request.scope === 'own-agent' }
     )
-  let sources = sourceWindow({ before: end, limit: 2 * limit })
-  if (sources.length === 2 * limit) {
+  let sources = sourceWindow({ before: end, from, limit: sourceLimit })
+  if (sources.length === sourceLimit) {
     const boundary = sources.at(-1)!.sequence
     sources = [
       ...sources.filter((source) => source.sequence > boundary),
       ...sourceWindow({ before: boundary + 1, from: boundary })
     ]
   }
-  const window = selectJournalDomainHistoryWindow(db, where, prefix, end, limit, sources)
-  const forms = new Map<string, HistoryItemForm>()
-  const admitted = request.reader?.queuedImages
-    ? { groups: [...journalDomainSequenceGroups(window)], oversized: false }
-    : admitJournalDomainHistoryGroups(window, reader.budgetBytes, db, head, forms)
-  const { groups, submissions } = admitted.oversized
-    ? {
-        groups: [
-          admitted.groups[0]!.map((header) =>
-            oversizedHistoryItem(readJournalDomainHistoryEnvelope(db, prefix, header.itemId))
-          )
-        ],
-        submissions: itemSubmissions(
-          db,
-          head,
-          admitted.groups[0]!.map((header) => header.itemId)
-        )
-      }
-    : formJournalDomainHistoryGroups(db, head, admitted.groups, reader, forms)
+  const window = selectJournalDomainHistoryWindow(
+    db,
+    where,
+    prefix,
+    end,
+    limit,
+    sources,
+    from,
+    turnTarget
+  )
+  const tailBudget =
+    request.direction === 'hydrate' ||
+    (request.direction === 'tail' &&
+      request.scope !== 'own-agent' &&
+      limit <= AGENT_SESSION_INITIAL_HISTORY_LIMIT)
+  const { groups, submissions } = materializeJournalDomainHistoryGroups(db, head, window, reader, {
+    tailBudget,
+    queuedImages: Boolean(request.reader?.queuedImages),
+    bounded: request.reader?.form === 'bounded'
+  })
   const items = groups.toReversed().flat()
   const oldest = items[0]?.sequence ?? end
   const turn = latestTurnItem(db, head)

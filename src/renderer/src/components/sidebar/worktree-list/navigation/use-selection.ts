@@ -14,13 +14,14 @@ import {
 } from './worktree-sidebar-row-preference'
 import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
-  setVisibleWorktreeIds,
+  buildShortcutTargetsFromRenderedRows,
   setVisibleWorktreeShortcutTargets
 } from '../listing/visible-worktrees'
 import { useListMultiSelection } from '@/lib/list-interaction/use-list-multi-selection'
 import { useReusedArrayIdentity } from '../listing/use-reused-array-identity'
 import { useAppStore } from '@/store'
 import { focusActiveWorkspaceSurfaceFromSidebar } from './focus-workspace-surface'
+import { markSidebarListPointerFocus } from './list-pointer-focus'
 
 const getSidebarContainer = (): Element | null =>
   document.querySelector('[data-worktree-sidebar-container]')
@@ -85,6 +86,7 @@ export function useSidebarWorktreeSelection(args: {
       const list = event.currentTarget?.closest<HTMLElement>('[data-worktree-sidebar]')
       // Why: a plain click opens the workspace, whose terminal or chat takes the keys; only multi-select keeps them in the list.
       if (selectionOnly) {
+        markSidebarListPointerFocus(list)
         list?.focus({ preventScroll: true })
         list?.setAttribute('data-keyboard-navigation', '')
       } else if (list) {
@@ -127,32 +129,14 @@ export function useSidebarWorktreeSelection(args: {
 
   // Why layout effect: the Cmd/Ctrl+1–9 handler can fire right after commit; publishing after paint would leave the shortcut cache stale.
   useLayoutEffect(() => {
-    const chipKeysByIdentity = new Map<string, string>()
-    for (const row of sectionRows) {
-      if (row.type === 'item' && row.lineageGroupKey && row.lineageChildCount > 0) {
-        chipKeysByIdentity.set(getWorktreeHostIdentity(row.worktree), row.lineageGroupKey)
-      }
-    }
-    setVisibleWorktreeIds(renderedWorktreeIds)
-    const hasLineageChips = chipKeysByIdentity.size > 0
     setVisibleWorktreeShortcutTargets(
-      renderedWorktrees.map((worktree) => {
-        const lineageGroupKey = hasLineageChips
-          ? chipKeysByIdentity.get(getWorktreeHostIdentity(worktree))
-          : undefined
-        return {
-          id: worktree.id,
-          ...(worktree.hostId ? { executionHostId: worktree.hostId } : {}),
-          ...(lineageGroupKey ? { lineageGroupKey } : {})
-        }
-      })
+      buildShortcutTargetsFromRenderedRows(sectionRows, pinnedDisplayPolicy)
     )
     // Why null, not []: [] is a real rendered order (all collapsed/filtered); null tells shortcuts the list is unmounted.
     return () => {
-      setVisibleWorktreeIds(null)
       setVisibleWorktreeShortcutTargets(null)
     }
-  }, [renderedWorktreeIds, renderedWorktrees, sectionRows])
+  }, [pinnedDisplayPolicy, sectionRows])
 
   return {
     renderedWorktreeIds,

@@ -1,3 +1,5 @@
+import { isMobileFileCall } from '../rpc/callers/active-call'
+import { mobileTaskFileRoot } from '../files/mobile-task-file-root'
 import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree } from '../terminal/launch/terminal-workspace-scope'
 import type { OrcaRuntimeWithTransitionGraphReloadToTerminalState } from '../session-graph/session-graph-authority'
 import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
@@ -44,6 +46,14 @@ export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOper
     localGitOptions?: { wslDistro?: string }
   }> {
     const store = this.requireStore()
+    // A folder workspace is its own folder, as its files are (a shared agent's Home is one).
+    const folderScope = await this.resolveFolderWorkspaceLaunchScope(worktreeSelector)
+    if (folderScope?.folderWorkspace) {
+      return {
+        worktree: this.folderWorkspaceToResolvedWorktree(folderScope.folderWorkspace),
+        executionHostId: getConnectionExecutionHostId(folderScope.connectionId)
+      }
+    }
     const worktree = await this.resolveGitWorktreeSelector(worktreeSelector)
     const routing = resolveWorktreeHostRouting(store.getRepos(), worktree)
     if (routing.kind === 'ambiguous') {
@@ -62,6 +72,7 @@ export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOper
 
   // Resolve the worktree's filesystem host; getRepo(id) conflates host twins, runtime targets, unresolved owners and local paths (#11163).
   async resolveRuntimeFileTarget(worktreeSelector: string): Promise<{
+    checkoutPath?: string
     worktree: ResolvedWorktree
     executionHostId: ExecutionHostId
   }> {
@@ -83,9 +94,18 @@ export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOper
       }
     }
 
-    return this.runtimeFileTargetForWorktree(
+    const target = this.runtimeFileTargetForWorktree(
       await this.resolveGitWorktreeSelector(worktreeSelector)
     )
+    const { worktree } = target
+    // Phone tabs and the file explorer share paths relative to the task, including sibling checkouts.
+    const root = isMobileFileCall()
+      ? mobileTaskFileRoot(worktree, target.executionHostId)
+      : undefined
+    if (root) {
+      return { ...target, checkoutPath: worktree.path, worktree: { ...worktree, path: root } }
+    }
+    return target
   }
 
   protected runtimeFileTargetForWorktree(worktree: ResolvedWorktree): {

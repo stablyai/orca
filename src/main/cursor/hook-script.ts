@@ -14,8 +14,9 @@ import {
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
-import { posixCurlCommand } from '../agent-hooks/installation/scripts/hook-post-command'
+import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
 import {
+  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
   buildPosixHookPayloadCapture,
   buildPosixHookSpoolLines,
   buildWindowsHookEnvironmentGuardLines
@@ -140,10 +141,14 @@ export function getWindowsManagedCommand(scriptPath: string, eventName: CursorEv
   )
 }
 
+export function getPosixShellManagedCommand(scriptPath: string, eventName: CursorEvent): string {
+  // Cursor uses the login shell; wrap the POSIX guard in sh with portable quoting.
+  return `/bin/sh -c ${quoteStartupArg(getPosixManagedCommand(scriptPath, eventName), 'posix')}`
+}
+
 export function getManagedCommand(scriptPath: string, eventName: CursorEvent): string {
   if (process.platform !== 'win32') {
-    // Cursor uses the login shell; wrap the POSIX guard in sh with portable quoting.
-    return `/bin/sh -c ${quoteStartupArg(getPosixManagedCommand(scriptPath, eventName), 'posix')}`
+    return getPosixShellManagedCommand(scriptPath, eventName)
   }
   return getWindowsManagedCommand(scriptPath, eventName)
 }
@@ -157,7 +162,7 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
       // Cursor permission hooks reject empty or invalid stdout (#15462).
       `if defined ${CURSOR_HOOK_RESPONSE_ENV} (echo %${CURSOR_HOOK_RESPONSE_ENV}%) else (echo {})`,
       // Refresh endpoints for PTYs that survived an Orca restart.
-      'if defined ORCA_AGENT_HOOK_ENDPOINT if exist "%ORCA_AGENT_HOOK_ENDPOINT%" call "%ORCA_AGENT_HOOK_ENDPOINT%" 2>nul',
+      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       ...buildWindowsHookEnvironmentGuardLines(),
       ...buildWindowsGrokReplayGuardLines(),
       buildWindowsAgentHookPostCommand('cursor'),
@@ -185,18 +190,19 @@ export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
     '  spool_hook_event',
     '  exit 0',
     'fi',
-    // Form encoding handles path-bearing IDs; stdin keeps large payloads off the command line.
-    `printf '%s' "$payload" | ${posixCurlCommand()} -sS -X POST "http://127.0.0.1:\${ORCA_AGENT_HOOK_PORT}/hook/cursor" \\`,
-    '  --connect-timeout 0.5 --max-time 1.5 \\',
-    '  -H "Content-Type: application/x-www-form-urlencoded" \\',
-    '  -H "X-Orca-Agent-Hook-Token: ${ORCA_AGENT_HOOK_TOKEN}" \\',
-    '  --data-urlencode "paneKey=${ORCA_PANE_KEY}" \\',
-    '  --data-urlencode "tabId=${ORCA_TAB_ID}" \\',
-    '  --data-urlencode "launchToken=${ORCA_AGENT_LAUNCH_TOKEN}" \\',
-    '  --data-urlencode "worktreeId=${ORCA_WORKTREE_ID}" \\',
-    '  --data-urlencode "env=${ORCA_AGENT_HOOK_ENV}" \\',
-    '  --data-urlencode "version=${ORCA_AGENT_HOOK_VERSION}" \\',
-    '  --data-urlencode "payload@-" >/dev/null 2>&1 || spool_hook_event',
+    // Form encoding handles path-bearing IDs; stdin and curl -K keep payloads and tokens off argv.
+    ...buildPosixFormHookPostCommand({
+      pathname: '/hook/cursor',
+      includeLaunchToken: true,
+      dataUrlencodeFields: [
+        'paneKey=${ORCA_PANE_KEY}',
+        'tabId=${ORCA_TAB_ID}',
+        'worktreeId=${ORCA_WORKTREE_ID}',
+        'env=${ORCA_AGENT_HOOK_ENV}',
+        'version=${ORCA_AGENT_HOOK_VERSION}'
+      ],
+      suffix: ' >/dev/null 2>&1 || spool_hook_event'
+    }),
     'exit 0',
     ''
   ].join('\n')

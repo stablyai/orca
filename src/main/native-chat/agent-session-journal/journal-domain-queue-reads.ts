@@ -1,26 +1,31 @@
 import type Database from '../../sqlite/sync-database'
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
 import { compareQueuedRows } from './input-order/journal-queued-row-index'
 import { deriveQueuePauses, type DerivedQueuePause } from './queued-messages/queued-message-pause'
-import { journalUserStopInForce } from './queued-messages/queued-message-pause-marks'
+import {
+  journalUserStopInForce,
+  type JournalReopenFloor
+} from './queued-messages/queued-message-pause-marks'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
 import {
   readJournalDomainQueueRow,
   SELECT_JOURNAL_DOMAIN_QUEUE_ROW
 } from './journal-domain-queue-rows'
-import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
+import {
+  readJournalDomainQueuePauseContext,
+  readJournalDomainQueueStopState
+} from './journal-domain-queue-pauses'
 
 type Target = { sessionId: string; epoch: string }
 
-function liveCards(db: Database.Database, target: Target): QueuedMessageRow[] {
+export function readJournalDomainLiveQueueRows(db: Database.Database, target: Target) {
   return db
     .prepare(`${SELECT_JOURNAL_DOMAIN_QUEUE_ROW} WHERE session_id=? AND epoch=?
       AND state IN ('waiting','returned') ORDER BY position, message_id`)
     .all(target.sessionId, target.epoch)
-    .map((row) => readJournalDomainQueueRow(target.sessionId, row).card)
+    .map((row) => readJournalDomainQueueRow(target.sessionId, row))
 }
 
 /** A card a failed send returned, with whether an editor holds it and when its send was taken. */
@@ -81,13 +86,18 @@ function owedDispatchedCards(
     })
 }
 
+export type JournalQueueReadCard = QueuedMessageRow & { rowRevision?: number }
+
 /** Membership outlives automatic eligibility until the card's handoff completes. */
 export function readJournalDomainQueueList(
   db: Database.Database,
   target: Target
-): QueuedMessageRow[] {
+): JournalQueueReadCard[] {
   return [
-    ...liveCards(db, target),
+    ...readJournalDomainLiveQueueRows(db, target).map(({ card, revision }) => ({
+      ...card,
+      rowRevision: revision
+    })),
     ...owedDispatchedCards(db, target, isQueuedAgentJournalSubmission)
   ].sort(compareQueuedRows)
 }
@@ -124,11 +134,12 @@ export function journalDomainQueueAwaitsReopen(db: Database.Database, target: Ta
 export function readJournalDomainQueuePauses(
   db: Database.Database,
   target: Target,
-  reopenFloor: AgentJournalCursor | null
+  reopenFloor: JournalReopenFloor | null,
+  rows = readJournalDomainLiveQueueRows(db, target)
 ): DerivedQueuePause[] {
-  const cards = liveCards(db, target).filter(
-    (card) => card.state === 'waiting' && card.holdReason === null
-  )
+  const cards = rows
+    .map(({ card }) => card)
+    .filter((card) => card.state === 'waiting' && card.holdReason === null)
   const context = readJournalDomainQueuePauseContext(
     db,
     target,
@@ -150,9 +161,6 @@ export function readJournalDomainUserStopInForce(
   db: Database.Database,
   target: Target
 ): JournalLatestStop | null {
-  const context = readJournalDomainQueuePauseContext(db, target, null, [])
-  return journalUserStopInForce(
-    context.marks,
-    context.latestPersonAcceptedTurnSequence ?? context.latestAcceptedTurnSequence
-  )
+  const stop = readJournalDomainQueueStopState(db, target)
+  return journalUserStopInForce(stop.marks, stop.latestPersonAcceptedTurnSequence)
 }

@@ -43,11 +43,25 @@ export function refreshedWithoutIdToken(generation: number, refreshToken = 'refr
 }
 
 /** `keychain`: agy's login sits where reading it may raise a dialog, as in the macOS keychain;
- *  its fingerprint changes with every write. */
-export function harness(initial: string | null = credential('a'), { keychain = false } = {}) {
+ *  its fingerprint changes with every write. `cdat`: every write updates that item in place,
+ *  keeping its creation time, as `security add-generic-password -U` does. */
+export function harness(
+  initial: string | null = credential('a'),
+  {
+    keychain = false,
+    cdat,
+    accountSwitchingEnabled = () => false
+  }: {
+    keychain?: boolean
+    cdat?: string
+    accountSwitchingEnabled?: () => boolean
+  } = {}
+) {
   let native = initial
+  let createdAt = cdat
   let revision = 0
   let signInHeld = false
+  let driftingAccounts = new Set<string>()
   let vault: AntigravityAccountVault = { accounts: [], selectedAccountId: null }
   const store: AntigravityAccountStore = {
     read: vi.fn(async () => structuredClone(vault)),
@@ -68,7 +82,12 @@ export function harness(initial: string | null = credential('a'), { keychain = f
       ? {
           readWithoutPrompt: vi.fn(async () =>
             native
-              ? { fingerprint: `revision-${revision}`, stableFrom: 0, settled: true }
+              ? {
+                  fingerprint: `revision-${revision}`,
+                  ...(createdAt ? { createdAt } : {}),
+                  stableFrom: 0,
+                  settled: true
+                }
               : { credential: null }
           )
         }
@@ -83,14 +102,29 @@ export function harness(initial: string | null = credential('a'), { keychain = f
     store,
     backend,
     lookupIdentity,
-    service: new AntigravityAccountService(store, backend, Date.now, lookupIdentity, {
-      signInHoldsLogin: () => signInHeld
-    }),
+    service: new AntigravityAccountService(
+      store,
+      backend,
+      Date.now,
+      lookupIdentity,
+      {
+        signInHoldsLogin: () => signInHeld,
+        mayHaveDrifted: (id) => driftingAccounts.has(id),
+        onLoginObserved: (id) => {
+          driftingAccounts = new Set([...driftingAccounts].filter((x) => x === id))
+        }
+      },
+      accountSwitchingEnabled
+    ),
     setSignInHeld: (held: boolean) => {
       signInHeld = held
     },
-    setNative: (contents: string | null) => {
+    setDriftingAccounts: (ids: Iterable<string>) => void (driftingAccounts = new Set(ids)),
+    setNative: (contents: string | null, nextCdat?: string) => {
       native = contents
+      if (nextCdat !== undefined) {
+        createdAt = nextCdat
+      }
       revision++
     },
     getNative: () => native,

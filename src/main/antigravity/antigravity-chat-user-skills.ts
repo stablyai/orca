@@ -90,13 +90,13 @@ async function linkSkillFolders(
   for (const [linkSegments, targetSegments] of folders) {
     const link = join(chatHome, ...linkSegments)
     const target = join(userHome, '.gemini', ...targetSegments)
-    await linkSkillFolder(link, target, platform).catch((error: unknown) => {
+    await linkAntigravityFolder(link, target, platform).catch((error: unknown) => {
       console.warn('[antigravity] user skills not linked into the chat home:', link, error)
     })
   }
 }
 
-async function linkSkillFolder(
+export async function linkAntigravityFolder(
   link: string,
   target: string,
   platform: NodeJS.Platform
@@ -142,7 +142,15 @@ async function linkSkillFolder(
 
 async function linksTo(link: string, target: string, platform: NodeJS.Platform): Promise<boolean> {
   const linked = resolve(dirname(link), await readlink(link))
-  return platform === 'win32' ? linked.toLowerCase() === target.toLowerCase() : linked === target
+  if (platform !== 'win32') {
+    return linked === target
+  }
+  const norm = (p: string) =>
+    p
+      .replace(/^\\\\\?\\/, '')
+      .replace(/[\\/]+$/, '')
+      .toLowerCase()
+  return norm(linked) === norm(target)
 }
 
 function isMissing(error: unknown): boolean {

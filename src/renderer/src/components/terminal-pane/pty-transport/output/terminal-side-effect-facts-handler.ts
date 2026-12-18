@@ -285,7 +285,7 @@ export type TerminalSideEffectFactConsumerOptions = {
 /** Replace stale registrations so one PTY never double-fires bell/completion policy. */
 export function registerTerminalSideEffectFactConsumer(
   options: TerminalSideEffectFactConsumerOptions
-): () => void {
+): (unregisterOptions?: { deferFlush?: boolean }) => void {
   ensureSideEffectChannelSubscription()
   // Flush queued live titles before swapping consumers so ordering and lastLiveTitleSeq stay exact.
   flushPendingTerminalSideEffectBatches()
@@ -312,8 +312,10 @@ export function registerTerminalSideEffectFactConsumer(
     }
   }
 
-  return () => {
-    flushPendingTerminalSideEffectBatches()
+  return (unregisterOptions) => {
+    if (!unregisterOptions?.deferFlush) {
+      flushPendingTerminalSideEffectBatches()
+    }
     if (consumersByPtyId.get(options.ptyId) === entry) {
       consumersByPtyId.delete(options.ptyId)
       // Why: the pane that replaces this consumer registers only after its async reattach resolves; hold facts across that handoff.

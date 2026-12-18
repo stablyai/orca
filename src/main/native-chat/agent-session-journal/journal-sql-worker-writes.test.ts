@@ -25,6 +25,7 @@ function fixture() {
     executor,
     forks,
     stateDirectory: '/tmp',
+    legacyCustody: undefined,
     destinationCurrent: () => true
   }
   return { context, writer, forks }

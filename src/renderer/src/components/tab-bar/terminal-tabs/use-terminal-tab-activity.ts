@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { useAppStore } from '../../../store/index'
+import { useMemo, useState } from 'react'
+import { useAppStoreEntry, useAppStoreFields } from '@/store/use-app-store-keys'
+import { useLiveRuntimePaneTitles } from '../../../store/keyed-subscriptions/use-keyed-store-hooks'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { getPaneForegroundAgentsByTabId } from '@/components/sidebar/workspace-card/activity/worktree-card-status-inputs'
 import {
@@ -90,18 +91,32 @@ export function useTerminalTabActivity(
 ): TerminalTabActivity {
   // Every store write reruns this per mounted tab; skip title heuristics when this tab's inputs held.
   const [selectActivityStatus] = useState(createActivityStatusSelector)
-  const activityStatus = useAppStore((s) =>
-    selectActivityStatus({
-      tab,
-      agentStatusByPaneKey: s.agentStatusByPaneKey,
-      agentStatusEpoch: s.agentStatusEpoch,
-      runtimePaneTitlesByTabId: s.runtimePaneTitlesByTabId,
-      ptyIdsByTabId: s.ptyIdsByTabId,
-      terminalLayout: s.terminalLayoutsByTabId?.[tab.id],
-      paneForegroundAgentByPaneKey: s.paneForegroundAgentByPaneKey
-    })
+  const baselinePaneTitles = useAppStoreEntry('runtimePaneTitlesByTabId', tab.id)
+  const livePaneTitles = useLiveRuntimePaneTitles(tab.id, baselinePaneTitles)
+  const singleTabPaneTitles = useMemo(
+    () => ({ [tab.id]: livePaneTitles }),
+    [tab.id, livePaneTitles]
   )
-  const programProgress = useAppStore((s) =>
+  const activityStatus = useAppStoreFields(
+    [
+      'agentStatusByPaneKey',
+      'agentStatusEpoch',
+      'ptyIdsByTabId',
+      'terminalLayoutsByTabId',
+      'paneForegroundAgentByPaneKey'
+    ],
+    (s) =>
+      selectActivityStatus({
+        tab,
+        agentStatusByPaneKey: s.agentStatusByPaneKey,
+        agentStatusEpoch: s.agentStatusEpoch,
+        runtimePaneTitlesByTabId: singleTabPaneTitles,
+        ptyIdsByTabId: s.ptyIdsByTabId,
+        terminalLayout: s.terminalLayoutsByTabId?.[tab.id],
+        paneForegroundAgentByPaneKey: s.paneForegroundAgentByPaneKey
+      })
+  )
+  const programProgress = useAppStoreFields(['agentStatusByPaneKey', 'agentStatusEpoch'], (s) =>
     resolveTerminalTabProgramProgress({
       tabId: tab.id,
       status: activityStatus,

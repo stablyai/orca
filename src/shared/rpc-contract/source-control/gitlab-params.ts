@@ -25,7 +25,8 @@ export const GitLabProjectRef = lazyZodSchema(() =>
   z
     .object({
       host: requiredString('Missing GitLab host'),
-      path: requiredString('Missing GitLab project path')
+      path: requiredString('Missing GitLab project path'),
+      subfolder: OptionalString
     })
     .nullish()
 )
@@ -50,7 +51,8 @@ export const IssuesList = lazyZodSchema(() =>
     state: z.unknown().optional(),
     assignee: OptionalString,
     limit: OptionalFiniteNumber,
-    page: OptionalFiniteNumber
+    page: OptionalFiniteNumber,
+    query: OptionalString
   })
 )
 

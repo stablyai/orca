@@ -69,7 +69,7 @@ export class RelayedProviderConsumption {
   private readonly lineSeqs: number[] = []
   private head = 0
   private consumed = 0
-  private readonly caughtUp: (() => void)[] = []
+  private readonly caughtUp = new Set<() => void>()
 
   constructor(private readonly onTaken: () => void) {}
 
@@ -100,16 +100,24 @@ export class RelayedProviderConsumption {
   }
 
   /** Settles once a claiming reader has taken every line handed on (at once if none claims). */
-  allTaken(): Promise<void> {
-    if (this.mode !== 'claimed' || this.head === this.after.length) {
+  allTaken(signal?: AbortSignal): Promise<void> {
+    if (this.mode !== 'claimed' || this.head === this.after.length || signal?.aborted) {
       return Promise.resolve()
     }
-    return new Promise((resolve) => this.caughtUp.push(resolve))
+    return new Promise((resolve) => {
+      const done = () => {
+        this.caughtUp.delete(done)
+        signal?.removeEventListener('abort', done)
+        resolve()
+      }
+      this.caughtUp.add(done)
+      signal?.addEventListener('abort', done, { once: true })
+    })
   }
 
   private notifyCaughtUp(): void {
     if (this.mode !== 'claimed' || this.head === this.after.length) {
-      this.caughtUp.splice(0).forEach((resolve) => resolve())
+      this.caughtUp.forEach((done) => done())
     }
   }
 

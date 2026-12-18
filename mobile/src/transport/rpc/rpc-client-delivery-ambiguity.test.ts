@@ -247,4 +247,76 @@ describe('mobile rpc-client socket recovery', () => {
       client.close()
     }
   )
+
+  it('keeps connect waiters alive and skips phantom retry logs when replacing a stale dial', async () => {
+    const retryLogs: string[] = []
+    const client = connect('ws://100.64.0.2:6768', 'token', 'server-key', {
+      onLog: (entry) => {
+        if (entry.code === 'retry-scheduled') {
+          retryLogs.push(entry.message)
+        }
+      }
+    })
+    const socket = mockSockets.at(-1)!
+    socket.open()
+    socket.receive(JSON.stringify({ type: 'e2ee_ready' }))
+    socket.receive('encrypted:{"type":"e2ee_authenticated"}')
+    socket.drop()
+    for (let i = 0; i < 12; i++) {
+      await vi.advanceTimersToNextTimerAsync()
+      if (i < 11) {
+        mockSockets.at(-1)!.drop()
+      }
+    }
+    expect(client.getState()).toBe('connecting')
+    retryLogs.length = 0
+
+    await vi.advanceTimersByTimeAsync(3_000)
+    const pending = client.sendRequest('status.get')
+
+    client.notifyForeground('app-resume')
+    expect(retryLogs).toEqual([])
+    const freshSocket = mockSockets.at(-1)!
+    freshSocket.open()
+    freshSocket.receive(JSON.stringify({ type: 'e2ee_ready' }))
+    freshSocket.receive('encrypted:{"type":"e2ee_authenticated"}')
+    await Promise.resolve()
+    const statusReq = freshSocket.sent.map(readRequest).find((req) => req?.method === 'status.get')
+    expect(statusReq).toBeDefined()
+    freshSocket.receive(`encrypted:${JSON.stringify({ id: statusReq!.id, ok: true, result: {} })}`)
+
+    await expect(pending).resolves.toMatchObject({ ok: true })
+    client.close()
+  })
+
+  it('gives connected Tailscale sockets two 4s network-change probes while keeping LAN at one', async () => {
+    const tailnet = connectAuthenticated('ws://100.64.0.2:6768')
+    const lan = connectAuthenticated('ws://192.168.1.20:6768')
+
+    tailnet.client.notifyForeground('network-change')
+    lan.client.notifyForeground('network-change')
+
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(lan.client.getState()).toBe('reconnecting')
+    expect(tailnet.client.getState()).toBe('connected')
+
+    await vi.advanceTimersByTimeAsync(1_500)
+    const secondProbe = tailnet.socket.sent
+      .map(readRequest)
+      .findLast((req) => req?.id.startsWith('mobile-liveness-'))
+    expect(secondProbe).toBeDefined()
+    tailnet.socket.receive(
+      `encrypted:${JSON.stringify({ id: secondProbe!.id, ok: true, result: {} })}`
+    )
+    expect(tailnet.client.getState()).toBe('connected')
+
+    // A genuinely dead Tailscale link still closes after the second 4s miss (8s total).
+    await vi.advanceTimersByTimeAsync(10_000)
+    tailnet.client.notifyForeground('network-change')
+    await vi.advanceTimersByTimeAsync(8_000)
+    expect(tailnet.client.getState()).toBe('reconnecting')
+
+    tailnet.client.close()
+    lan.client.close()
+  })
 })

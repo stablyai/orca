@@ -2,6 +2,7 @@
 import type { Translate } from '../../i18n/mobile-i18n'
 import { HOST_OFFLINE } from './bot-slack-operations'
 import {
+  BOT_SLACK_DESKTOP_ERRORS,
   slackErrorParts,
   slackTeamState,
   type SlackErrorSource
@@ -79,8 +80,13 @@ export function slackErrorMessage(
         'bots.slack.errors.unreachable',
         'Orca Cloud could not be reached. Check your connection and try again.'
       )
-    default:
-      return t('bots.errors.generic', 'Something went wrong. Try again.')
+    default: {
+      if (reason) {
+        return reason
+      }
+      const generic = t('bots.errors.generic', 'Something went wrong. Try again.')
+      return code && code !== BOT_SLACK_DESKTOP_ERRORS.failed ? `${generic} (${code})` : generic
+    }
   }
 }
 
@@ -113,7 +119,7 @@ export function slackRowFace(
   if (view.status === 'failed') {
     return {
       workspace: null,
-      description: slackErrorMessage(view.error, hostName, t),
+      description: slackErrorMessage(view, hostName, t),
       status: { label: t('settings.bots.slackStatus.unknown', 'Can’t check'), attention: false },
       next: 'retry'
     }
@@ -123,7 +129,7 @@ export function slackRowFace(
     case 'installed':
       return {
         workspace: slack.teamName ?? slack.teamId,
-        description: t('bots.slack.connection.installedBy', 'installed by {{installer}}', {
+        description: t('bots.slack.connection.installedBy', 'Installed by {{installer}}', {
           installer: slack.installerName ?? slack.installerUserId
         }),
         status: slack.updateNeeded

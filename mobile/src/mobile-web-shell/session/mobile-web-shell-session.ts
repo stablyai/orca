@@ -35,7 +35,7 @@ import {
   openCached,
   rendersRoute
 } from '../update-recovery/mobile-web-shell-cached-generation'
-import { step } from './mobile-web-shell-session-step'
+import { createMobileWebShellSession, step } from './mobile-web-shell-session-step'
 import { reducePageDocumentLifecycle } from '../page-document/page-document-lifecycle'
 import {
   CLEAR_RETRY_FLAGS,
@@ -44,42 +44,14 @@ import {
   resolveManifestOpen,
   type RefetchAfterDelete
 } from '../update-recovery/shell-failure-recovery'
+import {
+  reduceDownloadDeferred,
+  reduceRouteUnsupported,
+  ROUTE_UNSUPPORTED_WALL,
+  shouldRecheckUnsupportedWall
+} from '../update-recovery/shell-route-unsupported'
 
-export function createMobileWebShellSession(
-  routePathname: string,
-  wide = false,
-  appNamesRoute = true
-): MobileWebShellSession {
-  return {
-    routePathname,
-    appNamesRoute,
-    wide,
-    pageRoutes: [],
-    pageRouteGrants: [],
-    routeGrants: [],
-    routes: undefined,
-    ownsHostArea: false,
-    state: CHECKING,
-    retriedOnce: false,
-    remountedOnce: false,
-    reclaimedOnce: false,
-    pageRemountedOnce: false,
-    pageReady: false,
-    pagePainted: false,
-    documentLoaded: false,
-    pageBackClaimed: false,
-    gates: null,
-    cached: null,
-    updateNotice: null,
-    requestedBuildId: null,
-    requestedCompat: null,
-    verdicted: false,
-    pageFaultBuildId: null,
-    verifiedDownloadBuildId: null,
-    ...CLEAR_RETRY_FLAGS,
-    flow: 0
-  }
-}
+export { createMobileWebShellSession }
 
 // Route initial entry, retry and recovery through the same gates; run before-effects even when gates close so suspect cache still gets deleted.
 function startFlow(
@@ -93,6 +65,7 @@ function startFlow(
     updateNotice: null,
     requestedBuildId: null,
     requestedCompat: null,
+    confirmedHostBuildId: null,
     verdicted: false,
     ...patch,
     gates,
@@ -124,6 +97,7 @@ function onCacheRead(
     if (
       generation !== null &&
       !manifestFirst &&
+      generation.buildId !== session.unsupportedBuildId &&
       shellRunsGeneration(generation.compat) &&
       cachedGenerationWall(verdict, gates, generation.compat) === null
     ) {
@@ -136,7 +110,11 @@ function onCacheRead(
       { kind: 'read-manifest' }
     ])
   }
-  if (generation === null || !shellRunsGeneration(generation.compat)) {
+  if (
+    generation === null ||
+    generation.buildId === session.unsupportedBuildId ||
+    !shellRunsGeneration(generation.compat)
+  ) {
     // Nothing to show yet: offline says so unless the dial is still retrying; dialling and pending wait for the host.
     const settledOffline = verdict.kind === 'offline' && gates.retrying !== true
     return step(session, { ...patch, ...(settledOffline ? { state: OFFLINE } : {}) })
@@ -192,14 +170,25 @@ function onManifestRead(
         : ROUTE_UNAVAILABLE
     return step(session, { ...view, ...CLEAR_RETRY_FLAGS, state })
   }
+  if (session.unsupportedBuildId === manifest.buildId) {
+    return step(session, {
+      ...view,
+      ...CLEAR_RETRY_FLAGS,
+      confirmedHostBuildId: manifest.buildId,
+      state: ROUTE_UNSUPPORTED_WALL
+    })
+  }
   return resolveManifestOpen(session, manifest, view, openCached)
 }
 
 // Reenter gates after failure: ready may hold unreadable reconnect status, which must not become a bundle-unavailable wall.
-const refetchAfterDelete: RefetchAfterDelete = (session, gates) =>
-  startFlow(session, gates, { retriedOnce: true, cached: null, ...CLEAR_RETRY_FLAGS }, [
-    { kind: 'delete-cache' }
-  ])
+const refetchAfterDelete: RefetchAfterDelete = (session, gates, buildId) =>
+  startFlow(
+    session,
+    gates,
+    { retriedOnce: true, repairedGenerationBuildId: buildId, cached: null, ...CLEAR_RETRY_FLAGS },
+    [{ kind: 'delete-cache' }]
+  )
 
 function onLayoutChanged(session: MobileWebShellSession, wide: boolean): MobileWebShellStep {
   if (session.state.kind === 'failed' && session.state.reason === 'host-profile-unreadable') {
@@ -209,10 +198,12 @@ function onLayoutChanged(session: MobileWebShellSession, wide: boolean): MobileW
   if (session.gates === null || sameRouteView(view, session)) {
     return step(session, { wide })
   }
-  // Preserve flow so startFlow advances beyond in-flight results, and keep verifiedDownloadBuildId so rotation cannot grant another redownload.
+  // Preserve flow so startFlow advances beyond in-flight results, and keep verifiedDownloadBuildId and repairedGenerationBuildId so rotation cannot grant another redownload.
   const fresh = {
     ...createMobileWebShellSession(session.routePathname, wide, session.appNamesRoute),
     verifiedDownloadBuildId: session.verifiedDownloadBuildId,
+    repairedGenerationBuildId: session.repairedGenerationBuildId,
+    unsupportedBuildId: session.unsupportedBuildId,
     flow: session.flow
   }
   return startFlow(fresh, session.gates)
@@ -232,6 +223,9 @@ export function reduceMobileWebShellSession(
         return session.gates === null || gateKey(session.gates) !== gateKey(event.gates)
           ? startFlow(session, event.gates)
           : step(session, { gates: event.gates })
+      }
+      if (shouldRecheckUnsupportedWall(session, event.gates)) {
+        return startFlow(session, event.gates, { manifestFirst: true })
       }
       return session.state.kind === 'ready'
         ? onDocumentGates(session, event.gates, session.state.compat, startFlow)
@@ -256,6 +250,8 @@ export function reduceMobileWebShellSession(
       return session.state.kind === 'fetching'
         ? step(session, { state: { kind: 'activating', source: 'download' } })
         : step(session, {})
+    case 'download-deferred':
+      return reduceDownloadDeferred(session)
     case 'activated':
       return onActivated(session, event, startFlow)
     case 'download-failed':
@@ -304,5 +300,7 @@ export function reduceMobileWebShellSession(
       return onResumeEvent(session, event.type, startFlow)
     case 'retry-pressed':
       return reduceRetryPressed(session, startFlow)
+    case 'route-unsupported':
+      return reduceRouteUnsupported(session, startFlow)
   }
 }

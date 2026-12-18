@@ -12,7 +12,8 @@ const currentBatch = new AsyncLocalStorage<GhExecutableAbsenceBatch>()
 const batches = new Set<GhExecutableAbsenceBatch>()
 
 function searchScope(command: ResolvedCommand, env: NodeJS.ProcessEnv): string | null {
-  if (command.wsl || command.binary !== 'gh' || !command.cwd) {
+  const logicalCommand = command.command ?? command.binary
+  if (command.wsl || logicalCommand !== 'gh' || !command.cwd) {
     return null
   }
   const isWin = process.platform === 'win32'
@@ -30,7 +31,7 @@ function searchScope(command: ResolvedCommand, env: NodeJS.ProcessEnv): string |
     return null
   }
   const extensions = Object.entries(env).find(([key]) => key.toLowerCase() === 'pathext')?.[1]
-  return JSON.stringify([process.platform, command.binary, searchPath, extensions])
+  return JSON.stringify([process.platform, logicalCommand, searchPath, extensions])
 }
 
 /** A finite recovery batch shares only proved native executable absence, never API failures. */
@@ -59,25 +60,34 @@ export class GhExecutableAbsenceBatch {
     if (!scope || !batch.missing.has(scope)) {
       return null
     }
-    if (resolveSelectedLocalCommand('gh', { env, cwd: command.cwd }) !== 'gh') {
-      batch.missing.delete(scope)
-      return null
-    }
-    if (process.platform === 'win32') {
-      // Windows searches each checkout before PATH; a peer may have its own executable.
-      const localEnv = Object.fromEntries(
-        Object.entries(env).filter(([key]) => key.toLowerCase() !== 'path')
-      )
-      return isCommandOnLocalPath('gh', {
-        env: { ...localEnv, PATH: '' },
-        cwd: command.cwd
-      }).then((found) => {
+    return resolveSelectedLocalCommand('gh', { env, cwd: command.cwd }).then(async (resolved) => {
+      if (resolved !== 'gh') {
+        batch.missing.delete(scope)
+        return
+      }
+      const missingError = batch.missing.get(scope)
+      if (missingError === undefined) {
+        return
+      }
+      if (process.platform === 'win32') {
+        // Windows searches each checkout before PATH; a peer may have its own executable.
+        const localEnv = Object.fromEntries(
+          Object.entries(env).filter(([key]) => key.toLowerCase() !== 'path')
+        )
+        const found = await isCommandOnLocalPath('gh', {
+          env: { ...localEnv, PATH: '' },
+          cwd: command.cwd
+        })
         if (!found) {
-          throw batch.missing.get(scope)
+          const currentError = batch.missing.get(scope)
+          if (currentError !== undefined) {
+            throw currentError
+          }
         }
-      })
-    }
-    throw batch.missing.get(scope)
+        return
+      }
+      throw missingError
+    })
   }
 
   static async recordMissing(
@@ -102,7 +112,7 @@ export class GhExecutableAbsenceBatch {
       if (
         command.cwd &&
         (await stat(command.cwd)).isDirectory() &&
-        resolveSelectedLocalCommand('gh', { env, cwd: command.cwd }) === 'gh' &&
+        (await resolveSelectedLocalCommand('gh', { env, cwd: command.cwd })) === 'gh' &&
         !(await isCommandOnLocalPath('gh', { env, cwd: command.cwd })) &&
         batches.has(batch)
       ) {

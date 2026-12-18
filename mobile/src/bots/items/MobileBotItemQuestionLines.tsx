@@ -18,7 +18,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../platform/text-selection/inline-text-selection'
 import { pressedStyle, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { useBotItemProseScale } from './bot-item-prose-scale'
+import { useBotItemProse } from './bot-item-prose-scale'
 
 const NO_ANSWERS: readonly (BotItemEvent | null)[] = []
 
@@ -53,7 +53,7 @@ export function MobileBotItemQuestionLines({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const proseScale = useBotItemProseScale()
+  const prose = useBotItemProse()
   const several = shape.decisions.length > 1
   const posted = sent?.askId === askId ? sent.answers : null
   const answered = shape.decisions.map((_, index) => {
@@ -84,7 +84,8 @@ export function MobileBotItemQuestionLines({
             content={decision.question}
             tone={waiting && !answers[index] ? 'strong' : 'muted'}
             rangeSelectable={INLINE_TEXT_SELECTION}
-            textScale={proseScale}
+            textScale={prose.textScale}
+            lineSpacing={prose.lineSpacing}
           />
         )
       })}

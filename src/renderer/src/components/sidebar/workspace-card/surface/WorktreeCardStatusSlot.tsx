@@ -1,4 +1,3 @@
-import { getProviderChecksOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
 import React from 'react'
 import { Bell, GitBranch, Moon } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -10,11 +9,10 @@ import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import '../activity/worktree-card-empty-inputs'
 import { FilledBellIcon } from '../identity/worktree-card-glyphs'
-import { checksLabel } from '../review/workspace-review-check-label'
 import StatusIndicator from './StatusIndicator'
 import { useWorktreeActivityStatus } from '../activity/use-worktree-activity-status'
 import { laneStatusWithLineage } from './worktree-card-lineage-lane-status'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
 import {
   selectEphemeralVmWorkspaceRuntime,
@@ -24,11 +22,8 @@ import { selectIsSleepingWorktree } from '../../workspace-actions/sleep/use-work
 import { getEphemeralVmHostState } from '../../../../../../shared/execution-host/execution-host-health'
 import { getVmStateLabel, VmStateIcon, WorktreeCardVmStateBadge } from './WorktreeCardVmStateBadge'
 import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
-import {
-  getReviewLabel,
-  ReviewIcon,
-  STALE_REVIEW_SHIMMER
-} from '../review/worktree-review-presentation'
+import { ReviewIcon } from '@/components/github/review-status-icon'
+import { getReviewStatusLabel, STALE_REVIEW_SHIMMER } from '../review/worktree-review-presentation'
 import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
 import type { WorkspaceReviewChecksSummary } from '../../../../../../shared/workspace-attachments/workspace-review-checks'
 import {
@@ -86,7 +81,8 @@ export function getUnreadToggleTooltip(isUnread: boolean): string {
 
 export function overlayNewCardUnreadStatus(
   status: React.JSX.Element,
-  showUnreadAlert: boolean
+  showUnreadAlert: boolean,
+  sizeClassName = 'size-5'
 ): React.JSX.Element {
   if (!showUnreadAlert) {
     return status
@@ -95,41 +91,12 @@ export function overlayNewCardUnreadStatus(
   return (
     <span
       data-worktree-status-lane-unread=""
-      className="relative inline-flex size-5 shrink-0 items-center justify-center"
+      className={cn('relative inline-flex shrink-0 items-center justify-center', sizeClassName)}
     >
       {status}
       <span data-worktree-unread-alert="" className={unreadAlertDotClassName} aria-hidden="true" />
     </span>
   )
-}
-
-function getReviewStatusLabel(review: WorktreeCardPrDisplay, t: Translate = translate): string {
-  const values = { review: getReviewLabel(review) }
-  if (review.state === 'merged') {
-    return t('workspace.reviewStatus.merged', '{{review}}: Merged', values)
-  }
-  if (review.state === 'closed') {
-    return t('workspace.reviewStatus.closed', '{{review}}: Closed', values)
-  }
-  if (review.state === 'draft') {
-    return t('workspace.reviewStatus.draft', '{{review}}: Draft', values)
-  }
-  const outcome = review.status
-    ? getProviderChecksOutcome(review.checksSummary, review.status)
-    : undefined
-  if (outcome === 'cancelled') {
-    return `${getReviewLabel(review)}: ${checksLabel(outcome, t)}`
-  }
-  if (outcome === 'failure') {
-    return t('workspace.reviewStatus.checksFailed', '{{review}} checks: Failed', values)
-  }
-  if (outcome === 'pending') {
-    return t('workspace.reviewStatus.checksPending', '{{review}} checks: Pending', values)
-  }
-  if (outcome === 'success') {
-    return t('workspace.reviewStatus.checksPassing', '{{review}} checks: Passing', values)
-  }
-  return t('workspace.reviewStatus.open', '{{review}}: Open', values)
 }
 
 export function WorktreeCardStatusSlot({
@@ -167,14 +134,17 @@ export function WorktreeCardStatusSlot({
   const vmState = vmRuntime ? getEphemeralVmHostState(vmRuntime.status, vmWaking) : null
   const vmFailure = vmRuntime?.failure ?? null
   const statusLabel = getWorktreeStatusLabel(status) || status
-  // Sleeping remains distinct from quiet done/branch/review states; attention keeps its own glyph.
-  const canShowSleepingStatus =
-    newCardStyle && showStatus && isSleeping && QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
   const canShowReviewStatus =
     newCardStyle &&
     showStatus &&
     (prDisplay !== null || Boolean(collectionChecks)) &&
-    !canShowSleepingStatus &&
+    QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
+  // Review outranks sleep: the dimmed row already shows sleep, only the glyph can show the PR.
+  const canShowSleepingStatus =
+    newCardStyle &&
+    showStatus &&
+    isSleeping &&
+    !canShowReviewStatus &&
     QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
   const canShowBranchStatus =
     newCardStyle &&
@@ -197,21 +167,29 @@ export function WorktreeCardStatusSlot({
     isReviewStale && canShowReviewStatus && (collectionChecks || prDisplay)
       ? `${passiveStatusLabel} · ${t('workspace.links.lastKnownStatus', 'Last known status')}`
       : passiveStatusLabel
+  const laneLabel =
+    canShowReviewStatus && isSleeping
+      ? `${reviewLabel} · ${getSleepingStatusLabel(t)}`
+      : reviewLabel
   const hasAlertDot = isUnread || hasHeldBrowserPrompt
-  const passiveStatusAnnouncement =
+  const pendingPromptLabel = t('browserTab.pendingPrompt', 'Page is waiting for a response')
+  const statusWithUnread =
     newCardStyle && isUnread
-      ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status: reviewLabel })
-      : newCardStyle && hasHeldBrowserPrompt
-        ? `${reviewLabel} · ${t('browserTab.pendingPrompt', 'Page is waiting for a response')}`
-        : reviewLabel
+      ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status: laneLabel })
+      : laneLabel
+  const passiveStatusAnnouncement = hasHeldBrowserPrompt
+    ? `${statusWithUnread} · ${pendingPromptLabel}`
+    : statusWithUnread
   // The lane holds the card's only unread dot (agent rows and the folded pill draw none), so it
   // stays on over working/permission glyphs; the corner ring keeps it legible against them.
-  const showNewCardUnreadAlert = newCardStyle && hasAlertDot && showStatus
+  const showPassiveAlert = showStatus && (newCardStyle ? hasAlertDot : hasHeldBrowserPrompt)
+  const passiveAlertSizeClassName = newCardStyle ? 'size-5' : 'size-4'
   const reviewStaleProps = isReviewStale
     ? { ref: observeOffscreenAnimation, onAnimationStart: handleShimmerAnimationStart }
     : undefined
   const reviewStatusIconClassName = cn(
     compactReviewAndBranchStatusIconClassName,
+    isSleeping && 'contrast-75 saturate-60 forced-colors:filter-none',
     // Same last-known treatment as the hover card's reference rows.
     isReviewStale && STALE_REVIEW_SHIMMER
   )
@@ -257,7 +235,7 @@ export function WorktreeCardStatusSlot({
         className={className}
         tooltipSide="right"
       />
-      <span className="sr-only">{statusLabel}</span>
+      <span className="sr-only">{passiveStatusAnnouncement}</span>
     </>
   )
 
@@ -271,18 +249,22 @@ export function WorktreeCardStatusSlot({
   // The classic card's unread toggle keeps its button and shows the VM state inside it.
   if (vmState && showStatus && !unreadActionEnabled) {
     return overlayNewCardUnreadStatus(
-      <WorktreeCardVmStateBadge
-        state={vmState}
-        failure={vmFailure}
-        // The classic card's status lane is 16px; match it so titles stay aligned.
-        className={cn(!newCardStyle && 'size-4 p-0', className)}
-      />,
-      newCardStyle && hasAlertDot
+      <>
+        <WorktreeCardVmStateBadge
+          state={vmState}
+          failure={vmFailure}
+          // The classic card's status lane is 16px; match it so titles stay aligned.
+          className={cn(!newCardStyle && 'size-4 p-0', className)}
+        />
+        {hasHeldBrowserPrompt ? <span className="sr-only">{pendingPromptLabel}</span> : null}
+      </>,
+      showPassiveAlert,
+      passiveAlertSizeClassName
     )
   }
 
   if (!unreadActionEnabled) {
-    return overlayNewCardUnreadStatus(passiveStatus, showNewCardUnreadAlert)
+    return overlayNewCardUnreadStatus(passiveStatus, showPassiveAlert, passiveAlertSizeClassName)
   }
 
   const actionLabel = isUnread
@@ -293,15 +275,27 @@ export function WorktreeCardStatusSlot({
   // Monitoring keeps the bell: that turn has ended and its result is waiting for the user.
   const showsUnreadBell =
     isUnread && !(showStatus && !vmState && (status === 'working' || status === 'permission'))
-  const tooltip =
-    showStatus && !showsUnreadBell ? `${statusTooltipLabel} · ${unreadTooltip}` : unreadTooltip
+  const tooltip = [
+    showStatus && !showsUnreadBell ? statusTooltipLabel : null,
+    hasHeldBrowserPrompt ? pendingPromptLabel : null,
+    unreadTooltip
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const classicStatusAnnouncement = [
+    showStatus ? (vmState ? statusTooltipLabel : statusLabel) : null,
+    hasHeldBrowserPrompt ? pendingPromptLabel : null
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   const classicAlertDot = (
     <span
       data-worktree-unread-alert=""
       className={cn(
         unreadAlertDotClassName,
-        'transition-opacity group-hover/unread:opacity-0 group-focus-within/unread:opacity-0'
+        !hasHeldBrowserPrompt &&
+          'transition-opacity group-hover/unread:opacity-0 group-focus-within/unread:opacity-0'
       )}
       aria-hidden="true"
     />
@@ -347,7 +341,13 @@ export function WorktreeCardStatusSlot({
                 <span className="sr-only">{actionLabel}</span>
               )
             ) : showsUnreadBell ? (
-              <FilledBellIcon className="size-[13px] text-unread-bell drop-shadow-sm" />
+              <>
+                <FilledBellIcon
+                  className="size-[13px] text-unread-bell drop-shadow-sm"
+                  data-status-glyph-ink="bell"
+                />
+                {hasHeldBrowserPrompt ? classicAlertDot : null}
+              </>
             ) : showStatus ? (
               <>
                 {vmState ? (
@@ -386,7 +386,9 @@ export function WorktreeCardStatusSlot({
           <span>{tooltip}</span>
         </TooltipContent>
       </Tooltip>
-      {showStatus && <span className="sr-only">{vmState ? statusTooltipLabel : statusLabel}</span>}
+      {classicStatusAnnouncement ? (
+        <span className="sr-only">{classicStatusAnnouncement}</span>
+      ) : null}
     </>
   )
 }

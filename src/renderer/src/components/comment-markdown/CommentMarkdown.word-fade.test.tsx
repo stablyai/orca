@@ -1,12 +1,47 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
+import { memo, type ComponentProps } from 'react'
 
-import CommentMarkdown from './CommentMarkdown'
+import CommentMarkdown, { type CommentMarkdownExtension } from './CommentMarkdown'
 
 afterEach(cleanup)
 
+type MarkdownNode = { type: string; data?: { hName?: string }; children?: MarkdownNode[] }
+
+function emphasisAsSpan(node: MarkdownNode): void {
+  for (const child of node.children ?? []) {
+    if (child.type === 'emphasis') {
+      child.data = { hName: 'span' }
+    }
+    emphasisAsSpan(child)
+  }
+}
+
+const markedSpans: CommentMarkdownExtension = {
+  remarkPlugins: [() => emphasisAsSpan],
+  sanitizeAttributes: {},
+  components: {
+    span: memo(function Marked({ children }: ComponentProps<'span'>) {
+      return <mark>{children}</mark>
+    })
+  }
+}
+
 describe('word fade', () => {
+  it("keeps an extension's own spans while words fade and after", () => {
+    const content = 'Read *the note* now'
+    const view = render(<CommentMarkdown content={content} extension={markedSpans} />)
+    expect(view.container.querySelector('mark')?.textContent).toBe('the note')
+    view.rerender(
+      <CommentMarkdown content={content} extension={markedSpans} growing fadeFrom={0} />
+    )
+    expect(view.container.querySelector('mark')?.textContent).toBe('the note')
+    expect(view.container.querySelectorAll('[data-word]').length).toBeGreaterThan(0)
+    view.rerender(<CommentMarkdown content={content} extension={markedSpans} />)
+    expect(view.container.querySelector('mark')?.textContent).toBe('the note')
+  })
+
   it('fades words in text that a plugin split off', () => {
     const view = render(
       <CommentMarkdown

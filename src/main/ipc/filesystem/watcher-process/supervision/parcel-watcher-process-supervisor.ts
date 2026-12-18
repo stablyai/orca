@@ -4,20 +4,15 @@ import { WatcherCancellationTracker } from './parcel-watcher-cancellation-tracke
 import { getWatcherProcessEntryPath, watcherProcessEntryExists } from '../parcel-watcher-entry-path'
 import { WatcherChildSlot } from '../child-lifecycle/parcel-watcher-child-slot'
 import * as termination from '../child-lifecycle/parcel-watcher-child-termination'
-import { launchWatcherChild } from '../child-lifecycle/parcel-watcher-child-launch'
+import * as launch from '../child-lifecycle/parcel-watcher-child-launch'
 import * as ipc from '../child-lifecycle/parcel-watcher-child-messaging'
-import {
-  recoverWatcherRecordsAfterChildGone,
-  terminateDisconnectedWatcherChild
-} from './parcel-watcher-child-recovery'
+import * as recovery from './parcel-watcher-child-recovery'
 import { resetWatcherChildRegistryForTest } from '../child-lifecycle/parcel-watcher-child-registry'
 import { WatcherSupervisorCapacityWait } from './parcel-watcher-supervisor-capacity-wait'
 import { WatcherProcessCrashFuse } from './parcel-watcher-crash-fuse'
 import { WatcherDeliveryHealthMonitor } from '../event-delivery/parcel-watcher-delivery-health'
-import { cancelInterruptedWatcherSubscribe } from './parcel-watcher-interrupted-cancellation'
 import {
   type PendingWatcherUnsubscribe,
-  reportWatcherTerminalError,
   resolvePendingWatcherUnsubscribes
 } from './parcel-watcher-host-subscriptions'
 import { cancelPendingWatcherSubscribe } from './parcel-watcher-pending-cancellation'
@@ -45,6 +40,8 @@ export class WatcherProcessSupervisor {
   private nextSubscriptionId = 1
   private readonly crashFuse = new WatcherProcessCrashFuse()
   private shutdown = { requested: false, disposalRevision: 0 }
+  private disposeAbort = new AbortController()
+  private disposalBarrier: Promise<void> | null = null
   private readonly slot = new WatcherChildSlot()
   private readonly terminationQueue = new termination.WatcherTerminationQueue()
   private readonly records = new Map<number, WatcherProcessSubscriptionRecord>()
@@ -53,6 +50,7 @@ export class WatcherProcessSupervisor {
   private readonly cancelledSubscribes = new WatcherCancellationTracker()
   private readonly capacityWait = new WatcherSupervisorCapacityWait()
   private ownedChildren = new WatcherOwnedChildren()
+  private readonly drainingChildren = new Set<ChildProcess>()
 
   constructor(private readonly options: WatcherProcessSupervisorOptions = {}) {}
 
@@ -62,7 +60,13 @@ export class WatcherProcessSupervisor {
     opts: WatcherProcessSubscribeOptions,
     hooks: WatcherProcessHooks = {}
   ): Promise<WatcherProcessSubscription> {
-    const queued = this.terminationQueue.waitFor(() => this.subscribe(dir, callback, opts, hooks))
+    const queued =
+      this.terminationQueue.waitFor(() => this.subscribe(dir, callback, opts, hooks)) ??
+      launch.waitForRustSidecarBeforeLaunch(
+        this.options.entryPath === undefined,
+        () => this.subscribe(dir, callback, opts, hooks),
+        { signal: hooks.signal, disposeSignal: this.disposeAbort.signal }
+      )
     if (queued) {
       return queued
     }
@@ -80,7 +84,7 @@ export class WatcherProcessSupervisor {
         pendingUnsubscribes: this.pendingUnsubscribes,
         ensureWatcherProcess: (entryPath) => this.ensureWatcherProcess(entryPath),
         getChild: () => this.slot.child,
-        getTerminationPromise: () => this.terminationQueue.getCurrent(),
+        getTerminationPromise: () => this.terminationQueue.getCurrent() ?? this.disposalBarrier,
         killWatcherChildIfIdle: () => this.killWatcherChildIfIdle(),
         terminateUnavailableChild: (child) => this.terminateUnavailableChild(child),
         sendSubscribe: sendWatcherSubscribe,
@@ -95,23 +99,29 @@ export class WatcherProcessSupervisor {
   dispose(): void {
     this.shutdown.requested = true
     this.shutdown.disposalRevision++
+    this.disposeAbort.abort()
     this.capacityWait.dispose()
     this.deliveryHealth.dispose()
     const proc = this.slot.child
     this.slot.child = null
-    this.slot.canaryDir = disposeWatcherSupervisor(
+    const existingBarrier = this.terminationQueue.getCurrent() ?? this.disposalBarrier
+    const { canaryDir, barrier } = disposeWatcherSupervisor(
       proc,
-      this.records,
-      this.pendingUnsubscribes,
-      this.cancelledSubscribes,
+      this.slot.terminating,
+      existingBarrier,
+      this.getRecoveryBindings(),
       this.slot.canaryDir
     )
+    this.slot.canaryDir = canaryDir
+    this.disposalBarrier = barrier
   }
 
   resetForTest(): void {
     this.dispose()
     this.ownedChildren = new WatcherOwnedChildren()
     this.shutdown.requested = false
+    this.disposeAbort = new AbortController()
+    this.disposalBarrier = null
     this.slot.terminating = null
     this.terminationQueue.resetForTest()
     this.crashFuse.reset()
@@ -119,6 +129,18 @@ export class WatcherProcessSupervisor {
   }
 
   disposeAndWait = (): Promise<void> => this.ownedChildren.disposeAndWait(() => this.dispose())
+
+  private getRecoveryBindings(): recovery.WatcherRecoveryBindings {
+    return {
+      records: this.records,
+      pendingUnsubscribes: this.pendingUnsubscribes,
+      cancelledSubscribes: this.cancelledSubscribes,
+      crashFuse: this.crashFuse,
+      ensureWatcherProcess: () => this.ensureWatcherProcess(),
+      sendSubscribe: sendWatcherSubscribe,
+      removeCanary: () => this.slot.removeCanary()
+    }
+  }
 
   private ensureWatcherProcess(
     entryPath = this.options.entryPath ?? getWatcherProcessEntryPath()
@@ -132,12 +154,22 @@ export class WatcherProcessSupervisor {
     if (this.crashFuse.isOpen() || !watcherProcessEntryExists(entryPath)) {
       return null
     }
-    const launched = launchWatcherChild(
+    const replacedDeadChild = this.slot.child
+    if (replacedDeadChild) {
+      this.drainingChildren.add(replacedDeadChild)
+    }
+    const existingRecords = replacedDeadChild ? Array.from(this.records.values()) : []
+    const launched = launch.launchWatcherChild(
       entryPath,
       this.slot.canaryDir,
       (child, message) => {
-        if (this.slot.child === child) {
-          this.handleChildMessage(message)
+        if (this.slot.child === child || this.slot.terminating === child) {
+          this.handleChildMessage(child, message)
+        } else if (
+          this.drainingChildren.has(child) &&
+          (message.op === 'events' || message.op === 'overflow')
+        ) {
+          this.handleChildMessage(child, message)
         }
       },
       (child, code, signal) => this.handleChildGone(child, code, signal),
@@ -150,36 +182,34 @@ export class WatcherProcessSupervisor {
     this.slot.canaryDir = launched.canaryDir
     this.slot.child = this.ownedChildren.track(launched.child)
     this.deliveryHealth.childStarted(this.options.onDeliveryStallChange)
+    if (replacedDeadChild) {
+      recovery.replayRecordsOntoReplacementChild(
+        replacedDeadChild,
+        launched.child,
+        existingRecords,
+        this.getRecoveryBindings()
+      )
+    }
     return launched.child
   }
 
-  private handleChildMessage(message: WatcherToHostMessage): void {
+  private handleChildMessage(sourceChild: ChildProcess, message: WatcherToHostMessage): void {
     if (message.op === 'delivery-health') {
-      this.deliveryHealth.update(message.state)
+      if (this.slot.child === sourceChild) {
+        this.deliveryHealth.update(message.state)
+      }
       return
     }
-    const child = this.slot.child
     const disposalRevision = this.shutdown.disposalRevision
     handleWatcherSupervisorMessage(message, {
       records: this.records,
       pendingUnsubscribes: this.pendingUnsubscribes,
       cancelledSubscribes: this.cancelledSubscribes,
-      child,
+      child: sourceChild,
       cancelPendingSubscribe: (record, error) => this.cancelPendingSubscribe(record, error),
-      cancelInterruptedSubscribe: (record, error) =>
-        cancelInterruptedWatcherSubscribe({
-          record,
-          error,
-          records: this.records,
-          reportTerminalError: reportWatcherTerminalError,
-          restartChild: () => this.restartAfterCancelledSubscribe(child)
-        }),
       restartAfterCancelledSubscribe: (child) => this.restartAfterCancelledSubscribe(child),
-      terminateUnavailableChild: (child) => {
-        if (child) {
-          this.terminateUnavailableChild(child)
-        }
-      },
+      terminateUnavailableChild: (child) =>
+        child ? void this.terminateUnavailableChild(child) : undefined,
       shouldReportTerminalError: () => this.shutdown.disposalRevision === disposalRevision,
       killWatcherChildIfIdle: () =>
         termination.ignoreWatcherTermination(this.killWatcherChildIfIdle())
@@ -191,6 +221,7 @@ export class WatcherProcessSupervisor {
     code?: number | null,
     signal?: NodeJS.Signals | null
   ): void {
+    this.drainingChildren.delete(proc)
     if (this.slot.child !== proc) {
       return
     }
@@ -202,62 +233,46 @@ export class WatcherProcessSupervisor {
     this.deliveryHealth.reset()
     this.cancelledSubscribes.completeForChild(proc)
     resolvePendingWatcherUnsubscribes(this.pendingUnsubscribes)
-    recoverWatcherRecordsAfterChildGone(
-      this.records,
-      this.crashFuse,
+    recovery.recoverWatcherRecordsAfterChildGone(
+      this.getRecoveryBindings(),
       this.shutdown.requested,
-      () => this.ensureWatcherProcess(),
-      sendWatcherSubscribe,
-      () => this.slot.removeCanary(),
       code,
       signal
     )
   }
 
+  private finishTermination = (exited: boolean): boolean => {
+    this.slot.terminating = null
+    if (!exited) {
+      this.shutdown.requested = true
+    }
+    return !this.shutdown.requested
+  }
+
   private terminateUnavailableChild(requestedChild: ChildProcess | null): Promise<void> {
-    const currentTermination = this.terminationQueue.getCurrent()
-    if (currentTermination) {
-      return currentTermination
-    }
+    const current = this.terminationQueue.getCurrent()
     const proc = requestedChild ?? this.slot.terminating
-    if (!proc) {
-      return Promise.resolve()
+    if (current || !proc) {
+      return current ?? Promise.resolve()
     }
-    this.slot.child = null
-    this.slot.beginTermination(proc)
-    return this.terminationQueue.track(
-      terminateDisconnectedWatcherChild(
+    return this.trackTermination(
+      proc,
+      recovery.terminateDisconnectedWatcherChild(
         proc,
-        this.records,
-        this.pendingUnsubscribes,
-        this.cancelledSubscribes,
-        this.crashFuse,
-        (exited) => {
-          this.slot.terminating = null
-          if (!exited) {
-            this.shutdown.requested = true
-          }
-          return !this.shutdown.requested
-        },
-        () => this.ensureWatcherProcess(),
-        sendWatcherSubscribe,
-        () => this.slot.removeCanary()
+        this.getRecoveryBindings(),
+        this.finishTermination
       )
     )
   }
 
   private killWatcherChildIfIdle(): Promise<void> {
-    const terminationPromise = this.terminationQueue.getCurrent()
-    if (terminationPromise) {
-      return terminationPromise
-    }
+    const current = this.terminationQueue.getCurrent()
     const proc = this.slot.child
-    if (!proc || this.records.size > 0) {
-      return Promise.resolve()
+    if (current || !proc || this.records.size > 0) {
+      return current ?? Promise.resolve()
     }
-    this.slot.child = null
-    this.slot.beginTermination(proc)
-    return this.terminationQueue.track(
+    return this.trackTermination(
+      proc,
       termination.terminateIdleWatcherChild(proc, this.pendingUnsubscribes, () => {
         this.slot.terminating = null
       })
@@ -281,31 +296,21 @@ export class WatcherProcessSupervisor {
   }
 
   private restartAfterCancelledSubscribe(proc: ChildProcess | null): Promise<void> {
-    const activeTermination = this.terminationQueue.getCurrent()
-    if (activeTermination || !proc || !this.cancelledSubscribes.beginRestart(proc)) {
-      return activeTermination ?? Promise.resolve()
+    const active = this.terminationQueue.getCurrent()
+    if (active || !proc || !this.cancelledSubscribes.beginRestart(proc)) {
+      return active ?? Promise.resolve()
     }
+    return this.trackTermination(
+      proc,
+      restartCancelledWatcherChild(proc, this.getRecoveryBindings(), this.finishTermination)
+    )
+  }
+
+  private trackTermination(proc: ChildProcess, work: Promise<void>): Promise<void> {
     if (this.slot.child === proc) {
       this.slot.child = null
     }
     this.slot.beginTermination(proc)
-    return this.terminationQueue.track(
-      restartCancelledWatcherChild(
-        proc,
-        this.records,
-        this.pendingUnsubscribes,
-        this.cancelledSubscribes,
-        (exited) => {
-          this.slot.terminating = null
-          if (!exited) {
-            this.shutdown.requested = true
-          }
-          return !this.shutdown.requested
-        },
-        () => this.ensureWatcherProcess(),
-        sendWatcherSubscribe,
-        () => this.slot.removeCanary()
-      )
-    )
+    return this.terminationQueue.track(work)
   }
 }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
 import { worktreePurgeClosedFileIds } from '@/store/slices/worktrees/teardown/worktree-purge-closed-files'
@@ -23,8 +24,10 @@ export function useRemovalUnsavedFiles(
   targets: readonly WorktreePurgeTarget[],
   enabled: boolean
 ): ReturnType<typeof lastViewUnsavedFiles> {
-  const openFiles = useAppStore((s) => (enabled ? s.openFiles : null))
-  const editorDrafts = useAppStore((s) => (enabled ? s.editorDrafts : null))
+  const openFiles = useAppStoreKey('openFiles', (openFiles) => (enabled ? openFiles : null))
+  const editorDrafts = useAppStoreKey('editorDrafts', (editorDrafts) =>
+    enabled ? editorDrafts : null
+  )
 
   useEffect(() => {
     if (enabled) {

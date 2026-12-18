@@ -1,3 +1,4 @@
+import { createDraftOverlay } from '../../../status-transaction/draft-overlay'
 import {
   recordDraft,
   replaceRecordEntries,
@@ -30,6 +31,7 @@ export type AgentStatusStateUpdate =
 
 export type AgentStatusRuntime = {
   projectConversation: typeof projectAgentPaneConversation
+  storeOwner: { getState: () => AppState }
   get: () => AppState
   subscribeAgentStatusChanges: (listener: AgentStatusChangeListener) => () => void
   set: (update: AgentStatusStateUpdate) => void
@@ -229,7 +231,7 @@ export function createAgentStatusRuntime(
     const paneKeys = new Set<string>()
     batchedPaneKeys = paneKeys
     const revisionAtStart = batchedAgentStatusRevision
-    batchedAgentStatusState = { ...initialState }
+    batchedAgentStatusState = createDraftOverlay(initialState, Object.create(null))
     batchedAgentStatusTouchedKeys = touchedKeys
     batchedAgentStatusEffects = []
     batchedGeneratedTabTitleUpdates = []
@@ -303,6 +305,7 @@ export function createAgentStatusRuntime(
   return {
     projectConversation,
     subscribeAgentStatusChanges,
+    storeOwner: { getState: storeGet },
     get,
     set,
     runAfterCommit,

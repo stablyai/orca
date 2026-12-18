@@ -21,7 +21,12 @@ vi.mock('react-native', () => ({
   Linking: { openURL: () => Promise.resolve() },
   Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios }
 }))
-vi.mock('lucide-react-native', () => ({ Check: 'Check', ChevronDown: 'ChevronDown', X: 'X' }))
+vi.mock('lucide-react-native', () => ({
+  Check: 'Check',
+  ChevronDown: 'ChevronDown',
+  MessageCircleQuestion: 'MessageCircleQuestion',
+  X: 'X'
+}))
 // Leaves that load native modules; the question text renders as plain Text so steps can be read.
 vi.mock('../../transcript/message-content/MobileNativeChatQuestionText', async () => {
   const React = await import('react')
@@ -31,6 +36,12 @@ vi.mock('../../transcript/message-content/MobileNativeChatQuestionText', async (
   }
 })
 vi.mock('../../../../components/composer-input/MessageBox', () => ({ MessageBox: 'MessageBox' }))
+vi.mock('../../composer/dictation/MobileNativeChatComposerMic', () => ({
+  MobileNativeChatComposerMic: 'MobileNativeChatComposerMic'
+}))
+vi.mock('../../composer/dictation/MobileNativeChatDictationLeading', () => ({
+  MobileNativeChatDictationLeading: 'MobileNativeChatDictationLeading'
+}))
 vi.mock('../session-options/MobileNativeChatOptionPreviewSheet', () => ({
   MobileNativeChatOptionPreviewSheet: 'OptionPreviewSheet'
 }))

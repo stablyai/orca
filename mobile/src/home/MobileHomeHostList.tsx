@@ -1,6 +1,7 @@
 import { Plus } from 'lucide-react-native'
-import { Fragment, memo, useCallback } from 'react'
-import { Pressable, Text, View } from 'react-native'
+import { Fragment, memo, useCallback, type ReactNode } from 'react'
+import { View } from 'react-native'
+import { ListRow } from '../components/list/ListGroup'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { ConnectionState } from '../transport/connection/connection-state'
@@ -29,6 +30,10 @@ type MobileHomeHostListProps = {
   onOpen: (host: HostCatalogEntry) => void
   onOpenActions: (host: HostCatalogEntry) => void
   onPairDesktop: () => void
+  /** Stands in for the computers' rows until the paired list is read; "Pair a computer" stays real. */
+  placeholder?: ReactNode
+  /** Keeps the placeholder's room outside the card, so no empty card shows before it reveals. */
+  placeholderHidden?: boolean
 }
 
 /** Home's Computers section: one row per paired computer, then "Pair a computer". */
@@ -39,11 +44,13 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
   return (
     <>
       <MobileHomeSectionHeading
+        flush
         title={t('home.listHeader.computersHeading', 'Computers')}
         first={props.first}
       />
+      {props.placeholderHidden ? props.placeholder : null}
       <View style={homeListStyles.group}>
-        {props.hosts.map((host, index) => (
+        {props.hosts.map((host) => (
           <Fragment key={host.id}>
             <MobileHomeHostRow
               item={host}
@@ -57,30 +64,16 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
               onOpen={props.onOpen}
               onOpenActions={props.onOpenActions}
             />
-            <View
-              style={[
-                homeListStyles.separator,
-                index === props.hosts.length - 1 && homeListStyles.fullSeparator
-              ]}
-            />
+            <View style={homeListStyles.separator} />
           </Fragment>
         ))}
-        <Pressable
-          accessibilityRole="button"
-          style={({ pressed }) => [
-            homeListStyles.actionRow,
-            homeListStyles.columnActionRow,
-            pressed && homeListStyles.rowPressed
-          ]}
+        {props.placeholderHidden ? null : props.placeholder}
+        <ListRow
+          title={t('home.computers.pairComputer', 'Pair a computer')}
+          accent
+          leading={<Plus size={18} color={colors.accentBlue} />}
           onPress={props.onPairDesktop}
-        >
-          <View style={homeListStyles.actionColumn}>
-            <Plus size={18} color={colors.accentBlue} />
-          </View>
-          <Text style={homeListStyles.actionLabel}>
-            {t('home.computers.pairComputer', 'Pair a computer')}
-          </Text>
-        </Pressable>
+        />
       </View>
     </>
   )

@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getBrowserExtensionSessionForProfile: vi.fn(),
   whenBrowserMainWindowReady: vi.fn(),
   createBrowserTabInRenderer: vi.fn(),
+  closeBrowserTabInRenderer: vi.fn(),
   waitForTabRegistration: vi.fn(),
   getGuestWebContentsId: vi.fn(),
   getWebContentsIdByTabId: vi.fn(),
@@ -31,6 +32,10 @@ vi.mock('../../guest-lifecycle/browser-main-window-readiness', () => ({
 
 vi.mock('../../../runtime/browser/tabs/browser-tab-renderer-create', () => ({
   createBrowserTabInRenderer: mocks.createBrowserTabInRenderer
+}))
+
+vi.mock('../../../runtime/browser/tabs/browser-tab-renderer-close', () => ({
+  closeBrowserTabInRenderer: mocks.closeBrowserTabInRenderer
 }))
 
 vi.mock('../../../ipc/browser/browser-tab-registration-wait', () => ({
@@ -236,6 +241,7 @@ describe('openBrowserExtensionTab on This-device route profiles', () => {
     )
     mocks.getBrowserExtensionProfile.mockReturnValue(ROUTE_PROFILE)
     mocks.whenBrowserMainWindowReady.mockResolvedValue({ id: 42 })
+    mocks.closeBrowserTabInRenderer.mockResolvedValue(undefined)
     mocks.waitForTabRegistration.mockResolvedValue(undefined)
     mocks.getWorktreeIdForTab.mockReturnValue(undefined)
   })
@@ -308,6 +314,46 @@ describe('openBrowserExtensionTab on This-device route profiles', () => {
       openBrowserExtensionTab(ROUTE_PROFILE.id, EXT_URL, { active: true })
     ).rejects.toThrow(BrowserExtensionApiError)
     expect(leakedGuest.loadURL).not.toHaveBeenCalled()
+    expect(mocks.closeBrowserTabInRenderer).toHaveBeenCalledWith(42, 'page-leaked', undefined, {
+      allowClientHosted: true
+    })
+  })
+
+  it('closes the newly created client-hosted tab if registration times out or the extension unloads', async () => {
+    const routeSession = makeSession([EXT_ID])
+    const sourceGuest = makeGuest(101, routeSession)
+    const guestsById = new Map<number, StubGuest>([[101, sourceGuest]])
+    const pageToGuest = new Map<string, number>([['page-active', 101]])
+
+    mocks.getBrowserExtensionSessionForProfile.mockReturnValue(routeSession)
+    mocks.getActiveBrowserPageId.mockReturnValue('page-active')
+    mocks.getWebContentsIdByTabId.mockReturnValue(pageToGuest)
+    mocks.getGuestWebContentsId.mockImplementation(
+      (pageId: string) => pageToGuest.get(pageId) ?? null
+    )
+    mocks.fromId.mockImplementation((id: number) => guestsById.get(id))
+    mocks.createBrowserTabInRenderer.mockResolvedValue({ browserPageId: 'page-late' })
+    mocks.waitForTabRegistration.mockRejectedValueOnce(new Error('Tab registration timed out'))
+
+    await expect(
+      openBrowserExtensionTab(ROUTE_PROFILE.id, EXT_URL, { active: true })
+    ).rejects.toThrow('Tab registration timed out')
+    expect(mocks.closeBrowserTabInRenderer).toHaveBeenCalledWith(42, 'page-late', undefined, {
+      allowClientHosted: true
+    })
+
+    // Missing extension must fail before creating a tab on the paired server.
+    mocks.createBrowserTabInRenderer.mockClear()
+    mocks.closeBrowserTabInRenderer.mockClear()
+    const emptySession = makeSession([])
+    const emptySourceGuest = makeGuest(101, emptySession)
+    guestsById.set(101, emptySourceGuest)
+    mocks.getBrowserExtensionSessionForProfile.mockReturnValue(emptySession)
+
+    await expect(
+      openBrowserExtensionTab(ROUTE_PROFILE.id, EXT_URL, { active: true })
+    ).rejects.toThrow(BrowserExtensionApiError)
+    expect(mocks.createBrowserTabInRenderer).not.toHaveBeenCalled()
   })
 
   it('passes regular https URLs directly to client-hosted creation without a second loadURL', async () => {

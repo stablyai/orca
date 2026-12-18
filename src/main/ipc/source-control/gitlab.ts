@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import {
@@ -6,7 +5,7 @@ import {
   getAuthenticatedViewer,
   getRateLimit
 } from '../../gitlab/requests/gitlab-auth-and-rate-limit'
-import { getProjectSlug } from '../../gitlab/merge-requests/merge-request-lookup'
+import { getProjectSlug } from '../../gitlab/projects/gitlab-project-slug'
 import { listTodos } from '../../gitlab/work-items/work-item-queries'
 import { registerGitLabCiJobHandlers } from './gitlab-ci-job-handlers'
 import { registerGitLabIssueHandlers } from './gitlab-issue-handlers'
@@ -22,7 +21,7 @@ import {
 } from './gitlab-repo-access'
 import { registerGitLabWorkItemHandlers } from './gitlab-work-item-handlers'
 
-export function registerGitLabHandlers(store: Store, ipc: IpcHandleRegistrar = ipcMain): void {
+export function registerGitLabHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   ipc.handle('gitlab:viewer', async () => {
     return getAuthenticatedViewer()
   })

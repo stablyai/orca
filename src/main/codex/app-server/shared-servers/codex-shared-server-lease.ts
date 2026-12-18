@@ -3,6 +3,7 @@ import type { ProviderProcessCloseResult } from '../../../provider-process/provi
 import type { DescendantTreeVerdict } from '../../../pty/process-retirement/pty-descendant-exit-verification'
 import type {
   CodexAppServerConnection,
+  CodexAppServerRequestOptions,
   CodexAppServerConnectionHandlers
 } from '../codex-app-server-connection-types'
 import type { CodexSharedServerFrame } from './codex-shared-server-frames'
@@ -85,17 +86,31 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     return this.keptWorkload !== null
   }
 
+  get launchAccount() {
+    return this.host.spec?.launchAccount
+  }
+
   /** What the chat sees of the daemon running its server; absent when its run ends with this app. */
   get relay(): CodexAppServerConnection['relay'] {
     return codexSharedLeaseRelayView(this)
+  }
+
+  /** Marks a temporary delete lease as closing/releasing before claiming threads so server
+   *  requests are refused and any backlogged shared reader wakes up. */
+  beginDeleteRelease(): void {
+    this.state = 'closing'
+    this.releasing = true
+    this.noteWaiting()
   }
 
   /** Leaves this app stopping nothing of its run (quit, or a kept run's failed reopen). */
   endQuietly(): void {
     if (this.state !== 'ended') {
       this.state = 'ended'
+      this.releasing = false
       this.workload = () => 'exited'
       endCodexLeaseQuietly(this)
+      this.noteWaiting()
     }
   }
 
@@ -129,14 +144,14 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   request(
     method: string,
     params?: Record<string, unknown>,
-    options: { timeoutMs?: number | null; onReply?: (result?: unknown) => void } = {}
+    options: CodexAppServerRequestOptions = {}
   ): Promise<unknown> {
     if (this.state !== 'open') {
       return Promise.reject(new Error(`codex app-server connection is closed (${method})`))
     }
     // The server was initialized once when it started; Codex refuses a second initialize.
     if (method === 'initialize') {
-      return Promise.resolve({})
+      return Promise.resolve(this.host.initializeResult ?? {})
     }
     return sendCodexLeaseRequest(this, method, params, options)
   }
@@ -157,10 +172,8 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     this.host.connection.notify(method, params)
   }
 
-  respond(id: number | string, result: unknown): void {
-    if (this.state === 'open' && this.host.answer(id)) {
-      this.host.connection.respond(id, result)
-    }
+  respond(id: number | string, result: unknown): boolean {
+    return this.state === 'open' && this.host.answer(id) && this.host.connection.respond(id, result)
   }
 
   respondWithError(id: number | string, code: number, message: string): void {
@@ -244,6 +257,10 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     }
   }
 
+  markOutdated = (): void => {
+    this.host.draining = true
+  }
+
   close(): Promise<boolean> {
     if (this.handedOff) {
       this.endQuietly()
@@ -276,7 +293,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     this.noteWaiting()
     return this.host
       .release(this)
-      .catch((): CodexLeaseRelease => ({ writerStopped: true, workloadGone: false }))
+      .catch((): CodexLeaseRelease => ({ writerStopped: false, workloadGone: false }))
       .then(({ writerStopped, workloadGone }) => {
         this.releasing = false
         this.noteWaiting()

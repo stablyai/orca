@@ -9,7 +9,7 @@ import { RpcDispatcher } from '../../../rpc/dispatcher'
 import { ORCHESTRATION_METHODS } from '../../../rpc/methods/orchestration/orchestration'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { recordRemoteStart, reserveRemotePlacement } from '../../db/remote-owned/remote-placements'
-import { openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
+import { closeRemoteRunLink, openRemoteRunLink } from '../../db/remote-owned/remote-run-links'
 
 vi.mock('../../../hosts/platform-probe/host-descriptor', async (original) => ({
   ...(await original<object>()),
@@ -25,12 +25,25 @@ const SERVER = {
 }
 const REMOTE_DISPATCH = 'ctx_remote000001'
 const REMOTE_QUESTION = 'msg_remotequestion1'
+const LOCAL_CHAT = 'b1f0c2d4-0000-4000-8000-000000000001'
 
 // The paired server is asleep: a refusal that depended on asking it could not be made at all.
-describe('send --item about a worker or question an asleep paired server owns', () => {
+describe('send about a worker or question an asleep paired server owns', () => {
   let dir: string
   let db: OrchestrationDb
   let runtime: OrcaRuntimeService
+  let conversationId: string
+
+  const send = (params: Record<string, unknown>) =>
+    // Every CLI send carries a fresh request id, so the key alone says nothing about a retry.
+    new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS }).dispatch({
+      id: 'send_1',
+      authToken: 'local',
+      method: 'orchestration.send',
+      params: { from: 'term_coord', subject: 'more', body: 'more', ...params },
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+      orchestrationRequestId: randomUUID()
+    })
 
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), 'orca-remote-item-mail-'))
@@ -53,6 +66,7 @@ describe('send --item about a worker or question an asleep paired server owns', 
       coordinatorPaneKey: null
     }).id
     const link = openRemoteRunLink(db, runId, SERVER)
+    conversationId = link.conversation_id
     reserveRemotePlacement(db, {
       link,
       taskId: 'task_0123456789ab',
@@ -82,19 +96,29 @@ describe('send --item about a worker or question an asleep paired server owns', 
   })
 
   it.each([
-    ['a follow-up for its Dispatch', { to: `dispatch:${REMOTE_DISPATCH}`, type: 'dispatch' }],
-    ['item mail in its question thread', { to: 'bot:Docs', threadId: REMOTE_QUESTION }],
-    ['item mail whose payload names its Dispatch', { to: 'bot:Docs', payload: REMOTE_DISPATCH }]
+    [
+      'a follow-up for its Dispatch',
+      { to: `dispatch:${REMOTE_DISPATCH}`, type: 'dispatch', item: '2463' }
+    ],
+    [
+      'item mail in its question thread',
+      { to: 'bot:Docs', threadId: REMOTE_QUESTION, item: '2463' }
+    ],
+    [
+      'item mail whose payload names its Dispatch',
+      { to: 'bot:Docs', payload: REMOTE_DISPATCH, item: '2463' }
+    ],
+    [
+      'a new chat in its question thread',
+      { to: 'bot:Docs', type: 'handoff', threadId: REMOTE_QUESTION, chat: 'new' }
+    ],
+    [
+      'chat mail whose payload names its Dispatch',
+      { to: 'bot:Docs', payload: REMOTE_DISPATCH, chat: LOCAL_CHAT }
+    ],
+    ['chat mail to its Dispatch', { to: `dispatch:${REMOTE_DISPATCH}`, chat: LOCAL_CHAT }]
   ])('is refused as %s, having changed nothing', async (_form, params) => {
-    // Every CLI send carries a fresh request id, so the key alone says nothing about a retry.
-    const response = await new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS }).dispatch({
-      id: 'send_1',
-      authToken: 'local',
-      method: 'orchestration.send',
-      params: { from: 'term_coord', subject: 'more', body: 'more', item: '2463', ...params },
-      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
-      orchestrationRequestId: randomUUID()
-    })
+    const response = await send(params)
 
     expect(response).toMatchObject({
       ok: false,
@@ -103,6 +127,18 @@ describe('send --item about a worker or question an asleep paired server owns', 
     // Nor did it write here: not even the caller identity a forward would have gone out under.
     expect(db.db.prepare('SELECT COUNT(*) AS n FROM mutation_caller_identities').get()).toEqual({
       n: 0
+    })
+  })
+
+  // A send the closed link stopped here never reached the server, and the caller must be told so.
+  it('reports no effects when the Run was reset before a send left', async () => {
+    closeRemoteRunLink(db, conversationId, 'Run reset.')
+
+    const response = await send({ to: `dispatch:${REMOTE_DISPATCH}` })
+
+    expect(response).toMatchObject({
+      ok: false,
+      error: { code: 'runtime_error', data: { effectsApplied: false } }
     })
   })
 })

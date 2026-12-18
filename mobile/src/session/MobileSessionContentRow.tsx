@@ -1,4 +1,4 @@
-import { useContext, useState } from 'react'
+import { memo, useContext, useState } from 'react'
 import { View, Text, Pressable } from 'react-native'
 import { AlertTriangle, X } from 'lucide-react-native'
 import { SessionDockColumn } from './SessionDockColumn'
@@ -12,13 +12,21 @@ import { stylesSheet } from './mobile-session-styles'
 import type { MobileSessionController } from './use-mobile-session-controller'
 import { MobileSessionActiveContent } from './MobileSessionActiveContent'
 import { MobileSessionCommandDock } from './MobileSessionCommandDock'
+import { MobileSessionConnectionBanner } from './MobileSessionConnectionBanner'
 import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-context'
 import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
 import { useThemedStyles } from '../theme/themed-styles'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { MobileSessionDockOverlapContext } from './mobile-session-dock-overlap'
 
-export function MobileSessionContentRow({ controller }: { controller: MobileSessionController }) {
+// Memoized so sidebar shown/open transitions never re-render the live chat or terminal subtree.
+export const MobileSessionContentRow = memo(function MobileSessionContentRow({
+  controller,
+  connectionIssue
+}: {
+  controller: MobileSessionController
+  connectionIssue: boolean
+}) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -103,6 +111,7 @@ export function MobileSessionContentRow({ controller }: { controller: MobileSess
             onOverlapChange={setDockOverlap}
           />
         </MobileDictationLiveContext.Provider>
+        <MobileSessionConnectionBanner controller={controller} connectionIssue={connectionIssue} />
       </View>
       {canDockPanel && activePanel !== null && (
         <SessionDockColumn
@@ -110,13 +119,15 @@ export function MobileSessionContentRow({ controller }: { controller: MobileSess
           hostId={hostId}
           worktreeId={worktreeId}
           name={worktreeName || ''}
+          itemsOpen={controller.botPanel}
+          itemsSlot={controller.botItemsPageSlot}
           availableWidth={sessionContentRowWidth}
           onRequestClose={() => setActivePanel(null)}
         />
       )}
     </View>
   )
-}
+})
 
 function CreateWarningDismiss(props: { label: string; onPress: () => void }) {
   const colors = useMobileColors()

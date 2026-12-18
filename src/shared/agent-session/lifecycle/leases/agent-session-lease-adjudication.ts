@@ -1,4 +1,7 @@
-import type { AgentSessionOwnerObservation } from './agent-session-conversation-view'
+import type {
+  AgentSessionObservedLease,
+  AgentSessionOwnerObservation
+} from './agent-session-conversation-view'
 /**
  * Single-writer lease adjudication.
  *
@@ -121,7 +124,7 @@ export function agentSessionOwnerObservationVerdict(
 }
 
 /** Founding is not an observed death; every reservation/recovery leaves a different tuple. */
-export function agentSessionLeaseNeverAcquired(lease: AgentSessionLease): boolean {
+export function agentSessionLeaseNeverAcquired(lease: AgentSessionObservedLease): boolean {
   return (
     lease.runtimeKind === 'native' &&
     lease.runtimeFence === 1 &&

@@ -23,6 +23,7 @@ import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import type { GitWorktreeInfo } from '../../../../../../shared/worktree/types'
 import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 import { runWithFinally } from '@/lib/run-with-finally'
 
 export function DeleteNestedWorktreesDialog({
@@ -100,13 +101,20 @@ export function DeleteNestedWorktreesDialog({
       return row ? [row] : []
     })
     state.markWorktreesDeleting(nestedRows)
+    let refreshAfterRemoval = true
     await runWithFinally(
       async () => {
         try {
-          const result = await state.removeWorktree(target, true, {
+          const removal = state.removeWorktree(target, true, {
             approvedNestedWorktrees: plan,
             confirmedDiscards
           })
+          // Leave once the parent is marked deleting too, so neither it nor a nested row becomes the successor.
+          leaveActiveWorktreeBeingDeleted([
+            ...nestedRows,
+            { id: target.id, hostId: target.executionHostId ?? undefined }
+          ])
+          const result = await removal
           if (!result.ok) {
             setPlan(null)
             toast.error(
@@ -121,6 +129,10 @@ export function DeleteNestedWorktreesDialog({
             return
           }
           dismissToast()
+          if (result.replacementCheckoutAtPath) {
+            refreshAfterRemoval = false
+            return
+          }
           onDeleted?.()
         } catch (failure) {
           setPlan(null)
@@ -136,15 +148,17 @@ export function DeleteNestedWorktreesDialog({
         }
       },
       async () => {
-        try {
-          await useAppStore.getState().fetchAllWorktrees()
-        } catch (failure) {
-          toast.error(
-            t('worktree.nestedRemoval.refreshFailed', 'Could not refresh the workspace list'),
-            {
-              description: failure instanceof Error ? failure.message : String(failure)
-            }
-          )
+        if (refreshAfterRemoval) {
+          try {
+            await useAppStore.getState().fetchAllWorktrees()
+          } catch (failure) {
+            toast.error(
+              t('worktree.nestedRemoval.refreshFailed', 'Could not refresh the workspace list'),
+              {
+                description: failure instanceof Error ? failure.message : String(failure)
+              }
+            )
+          }
         }
         for (const row of nestedRows) {
           useAppStore.getState().clearWorktreeDeleteState(row.id, row.hostId)

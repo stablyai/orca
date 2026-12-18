@@ -1,3 +1,8 @@
+import {
+  isBunAotExecutable,
+  isBunCompiledExecutable
+} from '../../../shared/runtime/bun-compiled-executable'
+
 /** Allowlist child environments to exclude secrets and Node flags that override heap caps or load code. */
 
 // Also used by the plain-node WSL transcript filesystem process.
@@ -27,12 +32,18 @@ const AGENT_ROOT_ENV_ALLOWLIST = [
   // Managed Windows profiles can relocate Devin’s data through APPDATA.
   'APPDATA',
   'CLAUDE_CONFIG_DIR',
+  'CODEBUDDY_CONFIG_DIR',
   'CODEX_HOME',
+  'CLINE_DATA_DIR',
+  'CLINE_DIR',
   'CLINE_SESSION_DATA_DIR',
   'COPILOT_HOME',
   'DEVIN_HOME',
+  'DSH_HOME',
+  'FACTORY_HOME_OVERRIDE',
   'GROK_HOME',
   'HERMES_HOME',
+  'JCODE_HOME',
   'KIMI_CODE_HOME',
   'KIRO_HOME',
   // Hermes' Windows installs live in %LOCALAPPDATA%\hermes.
@@ -86,6 +97,9 @@ export function buildAiVaultServiceEnv(
     platform
   )
   env.ELECTRON_RUN_AS_NODE = '1'
+  if (isBunCompiledExecutable() && !isBunAotExecutable()) {
+    env.BUN_BE_BUN = '1'
+  }
   return env
 }
 
@@ -95,7 +109,7 @@ export function buildRelayAiVaultServiceEnv(
   platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
   return pickAllowedEnv(
-    [...RUNTIME_ENV_ALLOWLIST, 'XDG_DATA_HOME', 'OPENCODE_DB', 'KIRO_HOME'],
+    [...RUNTIME_ENV_ALLOWLIST, 'XDG_DATA_HOME', 'OPENCODE_DB', 'KIRO_HOME', 'DEVIN_HOME'],
     baseEnv,
     platform
   )

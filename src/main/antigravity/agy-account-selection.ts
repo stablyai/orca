@@ -2,18 +2,21 @@
 // inside one home, so the home can't tell; the selected saved account names it. A chat that
 // launched on another account moves to the selected one at its next send.
 
-import { providerRelayRunningChats } from '../provider-relay/provider-relay-running-chats'
+import { getOptionalEmailAccountInlineLabel } from '../../shared/agent-accounts/managed-account-display-names'
+import { AgyAccountProcessTracker, type TrackedAgyProcess } from './agy-account-process-tracker'
 
 type SelectionChangedListener = (committed: () => boolean) => void
 type Vault = {
   selectedAccountId: string | null
-  accounts: readonly { id: string; email: string | null }[]
+  driftingAccountIds?: readonly string[]
+  accounts: readonly {
+    id: string
+    email: string | null
+    displayName?: string
+    updatedAt?: number
+  }[]
 }
-/** The shortest gap between asks of the hosts' lists about relayed agys whose exit went unproven. */
-const UNPROVEN_EXIT_RECHECK_MS = 2 * 60_000
-
-/** `outcomeLost`: the host couldn't prove the exit, so the agy may still run on its login. */
-type Process = { onExit(listener: (exit?: { outcomeLost?: true }) => void): void }
+type Process = TrackedAgyProcess
 /** Where a launch's preparation left agy's login: on `key`, prepared for `target`; `failure` says
  *  why they differ. */
 export type AgyPreparedLogin = { key: string; target: string; failure?: string }
@@ -26,30 +29,25 @@ export class AgyAccountSelection {
   /** Undefined until the host's vault was first read. */
   private selected: string | null | undefined
   private revision = 0
+  private choice = 0
+  get choiceRevision() {
+    return this.choice
+  }
   private emails = new Map<string, string>()
+  private labels = new Map<string, string>()
+  private updatedAts = new Map<string, number>()
+  private readonly tracked = new AgyAccountProcessTracker()
   private readVault: (() => Promise<unknown>) | null = null
+  private readingVault: Promise<void> | null = null
   private readonly listeners = new Set<SelectionChangedListener>()
-  private readonly processes = new Map<Process, string>()
-  /** How many tracked processes run on each account, so a check never walks them all. */
-  private readonly perAccount = new Map<string, number>()
-  /** A chat's relayed agy whose exit the host couldn't prove: counted until that chat's next agy
-   *  spawns or every terminal host lists none running for the chat. */
-  private readonly unproven = new Map<string, Process>()
-  private readonly chats = new Map<Process, string>()
-  private readonly exited = new WeakSet<Process>()
-  /** Exited unproven before `spawned` named its chat. */
-  private readonly lostBeforeSpawned = new WeakSet<Process>()
-  /** Run by a terminal host as this relay, so its lists can prove it gone. */
-  private readonly relayIds = new WeakMap<Process, string>()
-  private recheck: ReturnType<typeof setTimeout> | null = null
-  /** A list round is under way. */
-  private rechecking = false
-  private lastRecheck = Number.NEGATIVE_INFINITY
   private readonly oldLoginsGone = new Set<() => void>()
+  private readonly driftingChanged = new Set<() => void>()
   private readonly notMoved = new Set<(chat: AgyChatNotMoved) => void>()
-  // The selection the latest preparation failed to put agy's login on, until one reaches it or
-  // another is selected: relaunching a chat for it would only fail again.
-  private stuck: string | null = null
+  // The selection the latest preparation failed to put agy's login on and the login left on disk,
+  // until one reaches it or another is selected: relaunching a chat for it would only fail again.
+  private stuck: { target: string; holder: string } | null = null
+  // A selection whose native drift repair wrote the credential but failed readback before cleanup ran.
+  private pendingRepair: { accountId: string; from: string | null } | null = null
 
   /** How the selection is read before anything noted it. */
   readWith(read: () => Promise<unknown>): void {
@@ -58,23 +56,135 @@ export class AgyAccountSelection {
 
   /** The vault as the host's account service last read or wrote it. */
   note(vault: Vault): void {
+    const before = this.selected
+    const needsDriftSync = this.tracked.syncVault(
+      vault.accounts.map((account) => account.id),
+      before,
+      vault.selectedAccountId,
+      vault.driftingAccountIds
+    )
+    if (
+      vault.accounts.length === 0 &&
+      vault.selectedAccountId === null &&
+      !this.tracked.hasProcesses()
+    ) {
+      this.stuck = null
+      this.pendingRepair = null
+    }
     this.emails = new Map(
       vault.accounts.flatMap((account) => (account.email ? [[account.id, account.email]] : []))
     )
-    const before = this.selected
+    this.labels = new Map(
+      vault.accounts.flatMap((account) => {
+        const label = getOptionalEmailAccountInlineLabel(account, '')
+        return label ? [[account.id, label]] : []
+      })
+    )
+    this.updatedAts = new Map(
+      vault.accounts.flatMap((account) =>
+        typeof account.updatedAt === 'number' && Number.isFinite(account.updatedAt)
+          ? [[account.id, account.updatedAt]]
+          : []
+      )
+    )
     this.selected = vault.selectedAccountId
+    if (needsDriftSync) {
+      this.emitDriftingChanged()
+    }
     if (before !== undefined && before !== vault.selectedAccountId) {
+      this.choice++
       this.stuck = null
+      this.pendingRepair = null
       this.revision += 1
       this.notify()
-      this.recheckHeld()
     }
+  }
+
+  /** Saved credential timestamp for `accountId`, when noted from the vault. */
+  updatedAt(accountId: string): number | undefined {
+    return this.updatedAts.get(accountId)
+  }
+
+  /** Monotonic counter bumped on every host selection or login change. */
+  selectionRevision(): number {
+    return this.revision
+  }
+
+  /** Marks an account ID as removed while any live tracked invocation still references it. */
+  noteRemoved(accountId: string): void {
+    if (this.tracked.noteRemoved(accountId)) {
+      this.emitDriftingChanged()
+    }
+  }
+
+  /** Whether a running terminal on `account` matches a switch leaving `from` (including removed
+   *  accounts when leaving an unsaved/removed login `''`). */
+  matchesMoveFrom(account: string, from: string): boolean {
+    return this.tracked.matchesMoveFrom(account, from)
+  }
+
+  /** Records a native drift repair whose post-write readback failed so the next verified select still cleans up. */
+  notePendingRepair(accountId: string, from: string | null): void {
+    this.pendingRepair = { accountId, from }
+  }
+
+  /** Whether `accountId` has a pending drift repair whose post-write readback failed. */
+  hasPendingRepair(accountId: string): boolean {
+    return this.pendingRepair?.accountId === accountId
+  }
+
+  readonly driftGeneration = (): number => this.tracked.driftGeneration()
+  readonly beginSwitch = (target: string | null) => this.tracked.beginSwitch(target)
+  readonly mayHaveDrifted = (id: string): boolean => this.tracked.mayHaveDrifted(id, this.selected)
+  readonly driftingAccountIdsFor = (
+    sel: string | null,
+    accs: readonly { id: string }[]
+  ): string[] => this.tracked.driftingAccountIdsFor(this.selected, sel, accs)
+  readonly noteObservedLogin = (
+    id: string | null,
+    at?: number | null,
+    opts?: { sync?: boolean }
+  ): void => {
+    if (this.tracked.noteObservedLogin(id, this.selected, at) && opts?.sync !== false) {
+      this.emitDriftingChanged()
+    }
+  }
+  onDriftingChanged(listener: () => void): () => void {
+    this.driftingChanged.add(listener)
+    return () => this.driftingChanged.delete(listener)
+  }
+
+  /** Records that agy's login verifiably holds `accountId`; notifies listeners once when unblocking
+   *  `stuck`, completing a pending repair, or finishing an explicit drift repair. */
+  noteVerifiedLogin(
+    accountId: string,
+    options?: { repaired?: boolean }
+  ): { repaired: boolean; pendingFrom?: string | null } {
+    const wasStuck = this.stuck !== null && accountId === this.stuck.target
+    if (wasStuck) {
+      this.stuck = null
+    }
+    const pending = this.pendingRepair?.accountId === accountId ? this.pendingRepair : null
+    if (pending) {
+      this.pendingRepair = null
+    }
+    const repaired = Boolean(pending) || options?.repaired === true
+    if (wasStuck || repaired) {
+      this.revision += 1
+      this.notify()
+    }
+    return pending ? { repaired, pendingFrom: pending.from } : { repaired }
   }
 
   /** What a start records: the account it launches on. */
   readonly atLaunch = async (): Promise<string> => {
-    if (this.selected === undefined) {
-      await this.readVault?.().catch(() => undefined)
+    if (this.selected === undefined && this.readVault) {
+      this.readingVault ??= this.readVault()
+        .catch(() => undefined)
+        .then(() => {
+          this.readingVault = null
+        })
+      await this.readingVault
     }
     return this.selected ?? NONE
   }
@@ -87,26 +197,63 @@ export class AgyAccountSelection {
    *  fail. In memory only, so a send's check does no IO. */
   readonly target = (): string | null => {
     const current = this.current()
-    return current !== null && current === this.stuck ? null : current
+    return current !== null && current === this.stuck?.target ? null : current
   }
+
+  /** On-disk login holding `target` when its latest preparation failed, else null. */
+  readonly stuckHolder = (target: string): string | null =>
+    this.stuck?.target === target ? this.stuck.holder : null
 
   /** A failed preparation stops chats moving to its selection; the next evidence that agy's login
    *  holds it (a launch, listing, exit-time restore or the switch itself) lets them move again,
    *  each at its next send. */
   prepared(login: AgyPreparedLogin): void {
     if (login.failure !== undefined) {
-      this.stuck = login.target
-    } else if (this.stuck !== null && login.key === this.stuck) {
+      this.stuck = { target: login.target, holder: login.key }
+    } else if (this.stuck !== null && login.key === this.stuck.target) {
       this.stuck = null
       this.revision += 1
       this.notify()
-      this.recheckHeld()
     }
   }
 
   /** The saved account's email, when it has one. */
   email(key: string): string | null {
     return this.emails.get(key) ?? null
+  }
+
+  /** The saved account's custom display name, falling back to its email. */
+  label(key: string): string | null {
+    return this.labels.get(key) ?? null
+  }
+
+  /** Saved emails indexed by account id for the given keys. */
+  emailsFor(keys: Iterable<string>): Record<string, string> {
+    const out: Record<string, string> = {}
+    for (const key of keys) {
+      const email = key === NONE ? null : this.email(key)
+      if (email) {
+        out[key] = email
+      }
+    }
+    return out
+  }
+
+  /** Saved display labels (alias or email) indexed by account id for the given keys. */
+  labelsFor(keys: Iterable<string>): Record<string, string> {
+    const out: Record<string, string> = {}
+    for (const key of keys) {
+      const label = key === NONE ? null : this.label(key)
+      if (label) {
+        out[key] = label
+      }
+    }
+    return out
+  }
+
+  /** Account id reported for a terminal during a switch leaving `from` (maps removed accounts to null on unsaved drift recovery). */
+  terminalAccountIdForMove(account: string, from: string | null): string | null {
+    return this.tracked.terminalAccountIdForMove(account, from)
   }
 
   /** Listeners hear each new selection with `committed`, false once a later one replaced it. */
@@ -117,119 +264,63 @@ export class AgyAccountSelection {
     }
   }
 
-  /** An agy process Orca started now, on the selected account until `spawned` says otherwise. */
-  readonly started = (process: Process): void => {
-    this.track(process, this.current() ?? NONE)
-    this.recheckHeld()
-    process.onExit((exit) => {
-      const chat = this.chats.get(process)
-      this.chats.delete(process)
-      this.exited.add(process)
-      // Still counted as running: no restore of the selected login is trusted over it.
-      if (exit?.outcomeLost && this.processes.has(process)) {
-        if (chat === undefined) {
-          // A chat's `spawned` follows its start synchronously; anything else (a listing) ends here.
-          this.lostBeforeSpawned.add(process)
-          queueMicrotask(() => this.lostBeforeSpawned.delete(process) && this.ended(process))
-        } else {
-          this.holdUnproven(chat, process)
-        }
+  /** Tracks a non-ACP agy process (such as a PTY terminal) running on `key`; call the returned
+   *  disposer when it exits so `onOldLoginsGone` fires once the last old-account process ends. */
+  track(key: string, options?: { markDrifting?: boolean }): () => void {
+    const process: Process = { onExit: () => {} }
+    if (this.tracked.setProcess(process, key, this.selected, options)) {
+      this.emitDriftingChanged()
+    }
+    return () => {
+      const { previous: recorded, driftingAdded } = this.tracked.deleteProcess(
+        process,
+        this.selected
+      )
+      if (recorded === undefined) {
         return
       }
-      this.ended(process)
+      const removed = this.tracked.releaseRemovedIfUnused(recorded)
+      if (driftingAdded || removed) {
+        this.emitDriftingChanged()
+      }
+      if (recorded !== this.current() && !this.tracked.otherAccountRunning(this.current())) {
+        this.oldLoginsGone.forEach((listener) => listener())
+      }
+    }
+  }
+
+  /** An agy process Orca started now, on the selected account until `spawned` says otherwise. */
+  readonly started = (process: Process): void => {
+    this.tracked.setProcess(process, this.current() ?? NONE, this.selected, { tentative: true })
+    process.onExit(() => {
+      const { previous: key, driftingAdded } = this.tracked.deleteProcess(process, this.selected)
+      const removed = key !== undefined ? this.tracked.releaseRemovedIfUnused(key) : false
+      if (driftingAdded || removed) {
+        this.emitDriftingChanged()
+      }
+      if (
+        key !== undefined &&
+        key !== this.current() &&
+        !this.tracked.otherAccountRunning(this.current())
+      ) {
+        this.oldLoginsGone.forEach((listener) => listener())
+      }
     })
-  }
-
-  /** Only a relayed agy is held: the hosts' lists can prove it gone. One spawned directly has no
-   *  such proof, so its lost exit ends it as before. */
-  private holdUnproven(chat: string, process: Process): void {
-    if (!this.relayIds.has(process)) {
-      this.ended(process)
-      return
-    }
-    this.unproven.set(chat, process)
-    // Its daemon may still list it a moment after the loss, so the first ask waits a round.
-    this.recheckHeld(UNPROVEN_EXIT_RECHECK_MS)
-  }
-
-  /**
-   * Asks the hosts' lists about the held agys when something happens that a restore could follow:
-   * one is held, an agy starts, or the selection changes. Never on an idle timer: an unchanged
-   * answer waits for the next such event. At most one ask per UNPROVEN_EXIT_RECHECK_MS; one that
-   * comes sooner is deferred to the end of that gap.
-   */
-  private recheckHeld(atLeast = 0): void {
-    if (this.unproven.size === 0 || this.recheck || this.rechecking) {
-      return
-    }
-    const wait = Math.max(atLeast, this.lastRecheck + UNPROVEN_EXIT_RECHECK_MS - Date.now(), 0)
-    this.recheck = setTimeout(() => {
-      this.recheck = null
-      this.rechecking = true
-      this.lastRecheck = Date.now()
-      // Only holds from before the lists were asked for: a later one may be missing from them.
-      const asked = [...this.unproven]
-      void providerRelayRunningChats(
-        asked.map(([chat, process]) => ({ chatKey: chat, relayId: this.relayIds.get(process) }))
-      )
-        .catch(() => null)
-        .then((running) => {
-          this.rechecking = false
-          for (const [chat, process] of asked) {
-            if (running && !running.has(chat) && this.unproven.get(chat) === process) {
-              this.unproven.delete(chat)
-              this.ended(process)
-            }
-          }
-          // One held while this round was out (a chat's newer agy too) was never asked about.
-          const askedAgys = new Set(asked.map(([, process]) => process))
-          if ([...this.unproven.values()].some((process) => !askedAgys.has(process))) {
-            this.recheckHeld()
-          }
-        })
-    }, wait)
-    this.recheck.unref?.()
-  }
-
-  private ended(process: Process): void {
-    const key = this.processes.get(process)
-    this.untrack(process)
-    if (key !== undefined && key !== this.current() && !this.otherAccountRunning()) {
-      this.oldLoginsGone.forEach((listener) => listener())
-    }
   }
 
   /** A chat's agy spawned on `key`; one whose preparation failed says so in that chat. */
   readonly spawned = (
     process: Process,
-    chat: { sessionId: string; key?: string; prepared?: AgyPreparedLogin; relayId?: string }
+    chat: { sessionId: string; key?: string; prepared?: AgyPreparedLogin }
   ): void => {
-    // The chat's agy again: one before it whose exit went unproven is gone now.
-    const earlier = this.unproven.get(chat.sessionId)
-    this.unproven.delete(chat.sessionId)
-    if (chat.relayId !== undefined) {
-      this.relayIds.set(process, chat.relayId)
-    }
-    // One that already exited (before its attach finished) is held only if that exit went unproven.
-    if (!this.exited.has(process)) {
-      this.chats.set(process, chat.sessionId)
-    }
     // One on a login no saved account names (another home or store, a key) writes none of theirs back.
     if (chat.key === undefined) {
-      this.untrack(process)
-    } else if (this.processes.has(process)) {
-      this.track(process, chat.key)
-    }
-    if (earlier && earlier !== process) {
-      this.ended(earlier)
-    }
-    // Nothing left to prove gone: no list round for it.
-    if (this.recheck && this.unproven.size === 0) {
-      clearTimeout(this.recheck)
-      this.recheck = null
-    }
-    if (this.lostBeforeSpawned.delete(process) && this.processes.has(process)) {
-      this.holdUnproven(chat.sessionId, process)
+      this.tracked.deleteProcess(process, this.selected, { exited: false })
+    } else if (this.tracked.hasProcess(process)) {
+      const markDrifting = chat.prepared?.failure === undefined
+      if (this.tracked.setProcess(process, chat.key, this.selected, { markDrifting })) {
+        this.emitDriftingChanged()
+      }
     }
     const { prepared } = chat
     if (prepared?.failure !== undefined) {
@@ -241,44 +332,27 @@ export class AgyAccountSelection {
   /** Hears each chat that started on another account than the selected one it was prepared for. */
   onChatNotMoved(listener: (chat: AgyChatNotMoved) => void): () => void {
     this.notMoved.add(listener)
-    return () => {
-      this.notMoved.delete(listener)
-    }
+    return () => this.notMoved.delete(listener)
   }
 
   /** The last agy Orca started on an account other than the selected one exited: one that
    *  refreshed its token may have written its login back over the selected account's. */
   onOldLoginsGone(listener: () => void): () => void {
     this.oldLoginsGone.add(listener)
-    return () => {
-      this.oldLoginsGone.delete(listener)
-    }
+    return () => this.oldLoginsGone.delete(listener)
   }
 
-  private track(process: Process, key: string): void {
-    this.untrack(process)
-    this.processes.set(process, key)
-    this.perAccount.set(key, (this.perAccount.get(key) ?? 0) + 1)
-  }
+  /** Whether any live Orca-started agy process is currently tracked for `key`. */
+  readonly hasTrackedProcess = (key: string): boolean => this.tracked.hasTrackedProcess(key)
 
-  private untrack(process: Process): void {
-    const key = this.processes.get(process)
-    if (key === undefined) {
-      return
+  private emitDriftingChanged(): void {
+    for (const listener of this.driftingChanged) {
+      try {
+        listener()
+      } catch (error) {
+        console.warn('[antigravity] a drifting-account listener failed:', error)
+      }
     }
-    this.processes.delete(process)
-    const left = (this.perAccount.get(key) ?? 1) - 1
-    if (left > 0) {
-      this.perAccount.set(key, left)
-    } else {
-      this.perAccount.delete(key)
-    }
-  }
-
-  private otherAccountRunning(): boolean {
-    const current = this.current()
-    // Unknown selection: every running agy is on another account.
-    return this.perAccount.size > (current !== null && this.perAccount.has(current) ? 1 : 0)
   }
 
   private notify(): void {

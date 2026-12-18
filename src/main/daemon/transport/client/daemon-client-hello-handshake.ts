@@ -42,6 +42,8 @@ export type DaemonHelloOutcome = {
   remainder: Buffer
 }
 
+export class DaemonHelloTimeoutError extends DaemonProtocolError {}
+
 export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHelloOutcome> {
   const { socket, token, role, timeoutMs, protocolVersion, clientId } = request
   const requestBinaryStream =
@@ -56,7 +58,8 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
       ...(request.frontConnectionId !== undefined
         ? { frontConnectionId: request.frontConnectionId }
         : {}),
-      ...(requestBinaryStream ? { streamFraming: BINARY_STREAM_FRAMING } : {})
+      ...(requestBinaryStream ? { streamFraming: BINARY_STREAM_FRAMING } : {}),
+      ...(role === 'control' ? { windowsProviderRelay: true as const } : {})
     }
 
     const chunks: Buffer[] = []
@@ -143,7 +146,7 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
 
     // An accepted socket can still be a hung daemon; bound the hello wait, but not by our own freezes.
     cancelDeadline = startResponsiveDeadline(timeoutMs, () => {
-      finish(new DaemonProtocolError('Hello response timed out'))
+      finish(new DaemonHelloTimeoutError('Hello response timed out'))
       socket.destroy()
     })
     socket.on('data', onData)
@@ -169,7 +172,14 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     providerRelay?: unknown
     providerRelayKeep?: unknown
     providerRelayAcks?: unknown
+    providerRelayTypedDialogs?: unknown
+    providerRelayUnendableCap?: unknown
     toolRelayFront?: unknown
+    shellStartupPlan?: unknown
+    retainedForChats?: unknown
+    windowsReleasableHostJob?: unknown
+    launchSocketPath?: unknown
+    launchTokenPath?: unknown
   }
   if (
     !Number.isSafeInteger(identity.pid) ||
@@ -189,7 +199,18 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
       ? { providerRelayKeep: true as const }
       : {}),
     ...(identity.providerRelayAcks === true ? { providerRelayAcks: true as const } : {}),
+    ...(identity.providerRelay === true && identity.providerRelayTypedDialogs === true
+      ? { providerRelayTypedDialogs: true as const }
+      : {}),
+    ...(identity.providerRelay === true && identity.providerRelayUnendableCap === true
+      ? { providerRelayUnendableCap: true as const }
+      : {}),
     ...(identity.toolRelayFront === true ? { toolRelayFront: true as const } : {}),
+    ...(identity.shellStartupPlan === true ? { shellStartupPlan: true as const } : {}),
+    ...(identity.retainedForChats === true ? { retainedForChats: true as const } : {}),
+    ...(identity.windowsReleasableHostJob === true
+      ? { windowsReleasableHostJob: true as const }
+      : {}),
     pid: identity.pid as number,
     startedAtMs: identity.startedAtMs,
     launchNonce: identity.launchNonce,
@@ -201,6 +222,12 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
       : {}),
     ...(typeof identity.spawnerExecPath === 'string' && identity.spawnerExecPath.length > 0
       ? { spawnerExecPath: identity.spawnerExecPath }
+      : {}),
+    ...(typeof identity.launchSocketPath === 'string' && identity.launchSocketPath.length > 0
+      ? { launchSocketPath: identity.launchSocketPath }
+      : {}),
+    ...(typeof identity.launchTokenPath === 'string' && identity.launchTokenPath.length > 0
+      ? { launchTokenPath: identity.launchTokenPath }
       : {})
   }
 }

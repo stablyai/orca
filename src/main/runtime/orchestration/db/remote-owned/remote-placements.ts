@@ -28,11 +28,13 @@ import {
   getRemotePlacement,
   noteRemoteRunLinkPeerRun,
   resendRemoteReservation,
+  resolveRemotePlacementCreator,
   type RemotePlacementRow
 } from './remote-placement-hold'
 import { writtenRow } from './written-row'
 import { ensureRemoteDispatchRecord, type RemoteDispatchIdentity } from './remote-dispatch-identity'
-import { recordedCreatorIdentity, type DispatchCreator } from '../dispatch-depth'
+import { settleRemoteStartAnswer, type RemoteStartAnswer } from './remote-start-answer'
+import type { DispatchCreator } from '../dispatch-depth'
 
 type TaskCreation = Omit<Parameters<OrchestrationDb['createTask']>[0], 'id' | 'runId'>
 
@@ -72,7 +74,7 @@ export function reserveRemotePlacement(
       existing?.request_key === params.requestKey &&
       existing.conversation_id === link.conversation_id
     ) {
-      resendRemoteReservation(db, existing, params.creator)
+      resendRemoteReservation(db, existing, params.creator, params)
       const sendAttempt = existing.send_attempt + 1
       db.db
         .prepare('UPDATE remote_placements SET send_attempt = ? WHERE task_id = ?')
@@ -98,7 +100,7 @@ export function reserveRemotePlacement(
     }
     const { retryOf, retriesAttemptHere } = params
     claimTaskForStart(db, task, { retryOf, retriesAttemptHere, onServer: link.environment_id })
-    const creator = recordedCreatorIdentity(params.creator)
+    const creator = resolveRemotePlacementCreator(db, link.run_id, params)
     db.db
       .prepare(
         `INSERT INTO remote_placements (
@@ -194,17 +196,15 @@ export function releaseRemotePlacement(
 /**
  * The server confirmed it runs `dispatchId` for the Task (launch, then record). Recorded only while
  * the link is still open and the Task is still placed there, so a late answer after a reset records
- * nothing. Identity only; the Dispatch's state comes from the server's queue.
+ * nothing. Identity only, unless the answer proves the start failed there: then its attempt settles
+ * here too, in this one transaction, as its queue would.
  */
 export function recordRemoteStart(
   db: OrchestrationDb,
-  params: {
+  params: RemoteStartAnswer & {
     conversationId: string
-    taskId: string
     dispatchId: string
     requestKey: string
-    peerRunId?: string
-    agent?: string | null
     /** The workspace the server's answer says the start created. */
     worktreeId?: string | null
   }
@@ -216,15 +216,19 @@ export function recordRemoteStart(
     const ours =
       placement?.conversation_id === params.conversationId &&
       (placement.request_key === params.requestKey || placement.dispatch_id === params.dispatchId)
-    const record = link && ours ? adoptRemoteAttempt(db, link, params) : undefined
+    const adopted = link && ours ? adoptRemoteAttempt(db, link, params) : undefined
     // This Orca's own receipt of the start it sent: its asker is the attempt's, as a local creator.
-    if (record && placement?.request_key === params.requestKey && !placement.asker_unproven) {
-      markRemoteAskerProven(db, record.dispatch_id, placement)
+    if (adopted && placement?.request_key === params.requestKey && !placement.asker_unproven) {
+      markRemoteAskerProven(db, adopted.dispatch_id, placement)
     }
+    const record = link && adopted ? settleRemoteStartAnswer(db, link, adopted, params) : undefined
     if (record && params.peerRunId) {
       noteRemoteRunLinkPeerRun(db, params.conversationId, params.peerRunId)
     }
     commitLifecycleWriteTransaction(db.db, transaction)
+    if (record) {
+      db.crewChanges.notify()
+    }
     return record
   } catch (error) {
     rollbackLifecycleWriteTransaction(db.db, transaction)
@@ -242,7 +246,7 @@ export function adoptRemoteAttempt(
   attempt: RemoteDispatchIdentity
 ): RemoteDispatchRow {
   const known = getRemoteDispatch(db, attempt.dispatchId)
-  const record = ensureRemoteDispatchRecord(db, link, attempt)
+  const record = ensureRemoteDispatchRecord(db, link, attempt, known)
   const placement = getRemotePlacement(db, attempt.taskId)
   if (
     placement?.conversation_id !== link.conversation_id ||
@@ -325,22 +329,24 @@ export function settleRemoteAttemptHere(
   dispatchId: string,
   how: 'stopped' | 'abandoned'
 ): void {
-  runLifecycleWriteTransaction(db.db, 'settle_remote_attempt_here', () => {
+  const settled = runLifecycleWriteTransaction(db.db, 'settle_remote_attempt_here', () => {
     const record = getRemoteDispatch(db, dispatchId)
-    if (!record) {
-      return
+    if (record) {
+      if (how === 'abandoned' || !record.task_settled_here) {
+        db.db
+          .prepare('UPDATE remote_dispatches SET task_settled_here = ? WHERE dispatch_id = ?')
+          .run(how === 'abandoned' ? ABANDONED_HERE : 1, dispatchId)
+      }
+      if (
+        !record.task_settled_here &&
+        currentRemoteAttempt(db, record.task_id)?.dispatch_id === dispatchId
+      ) {
+        reconcileTaskAfterDispatchInterruption(db, record.task_id, dispatchId)
+      }
     }
-    const settledValue = how === 'abandoned' ? ABANDONED_HERE : 1
-    if (how === 'abandoned' || !record.task_settled_here) {
-      db.db
-        .prepare('UPDATE remote_dispatches SET task_settled_here = ? WHERE dispatch_id = ?')
-        .run(settledValue, dispatchId)
-    }
-    if (
-      !record.task_settled_here &&
-      currentRemoteAttempt(db, record.task_id)?.dispatch_id === dispatchId
-    ) {
-      reconcileTaskAfterDispatchInterruption(db, record.task_id, dispatchId)
-    }
+    return record
   })
+  if (settled) {
+    db.crewChanges.notify()
+  }
 }

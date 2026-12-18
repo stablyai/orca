@@ -1,4 +1,4 @@
-const WINDOWS_DRIVE_PATH_PATTERN = /^[A-Za-z]:/
+import { isAbsoluteSparseDirectoryPath } from '../../../shared/worktree/creation/sparse-directory-paths'
 
 export class InvalidSparseDirectoryError extends Error {
   constructor() {
@@ -6,30 +6,35 @@ export class InvalidSparseDirectoryError extends Error {
   }
 }
 
-function isAbsoluteSparseDirectoryPath(entry: string): boolean {
-  return entry.startsWith('/') || entry.startsWith('\\') || WINDOWS_DRIVE_PATH_PATTERN.test(entry)
-}
-
 export function normalizeSparseDirectories(directories: string[]): string[] {
   const seen = new Set<string>()
-  return directories
-    .map((entry) => entry.trim())
-    .map((entry) => {
-      // Why: absolute paths can look repo-relative after slash normalization.
-      if (isAbsoluteSparseDirectoryPath(entry)) {
+  const normalized: string[] = []
+  for (const rawEntry of directories) {
+    const entry = rawEntry.trim()
+    // Why: absolute paths can look repo-relative after slash normalization.
+    if (isAbsoluteSparseDirectoryPath(entry)) {
+      throw new InvalidSparseDirectoryError()
+    }
+    const segments: string[] = []
+    for (const segment of entry.replace(/\\/g, '/').split('/')) {
+      if (segment === '..') {
         throw new InvalidSparseDirectoryError()
       }
-      return entry.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '')
-    })
-    .filter((entry) => entry.length > 0 && entry !== '.')
-    .filter((entry) => {
-      if (entry.split('/').includes('..')) {
-        throw new InvalidSparseDirectoryError()
+      if (segment && segment !== '.') {
+        segments.push(segment)
       }
-      if (seen.has(entry)) {
-        return false
-      }
-      seen.add(entry)
-      return true
-    })
+    }
+    const path = segments.join('/')
+    // Why: saved output is normalized again, so reject paths that only become
+    // drive paths or gain edge whitespace once './' segments are dropped.
+    if (path !== path.trim() || isAbsoluteSparseDirectoryPath(path)) {
+      throw new InvalidSparseDirectoryError()
+    }
+    if (!path || seen.has(path)) {
+      continue
+    }
+    seen.add(path)
+    normalized.push(path)
+  }
+  return normalized
 }

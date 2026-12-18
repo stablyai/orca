@@ -43,9 +43,17 @@ const ZCODE_PLAN_CREDENTIALS_CHANNELS = [
   'zcodePlanCredentials:clearApiKey'
 ] as const
 
+const DEEPSEEK_CREDENTIALS_CHANNELS = [
+  'deepseekCredentials:getStatus',
+  'deepseekCredentials:saveApiKey',
+  'deepseekCredentials:clearApiKey'
+] as const
+
 const GROK_ACCOUNT_CHANNELS = ['grokAccounts:getStatus'] as const
 
 const CURSOR_ACCOUNT_CHANNELS = ['cursorAccounts:getStatus'] as const
+
+const COPILOT_ACCOUNT_CHANNELS = ['copilotAccounts:getStatus'] as const
 
 export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimitService): void {
   registerLazyIpcHandleGroup(DIAGNOSTICS_CHANNELS, async (ipc) => {
@@ -86,6 +94,11 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
     registerZcodePlanCredentialsHandlers(rateLimits, ipc)
   })
 
+  registerLazyIpcHandleGroup(DEEPSEEK_CREDENTIALS_CHANNELS, async (ipc) => {
+    const { registerDeepSeekCredentialsHandlers } = await import('../accounts/deepseek-credentials')
+    registerDeepSeekCredentialsHandlers(rateLimits, ipc)
+  })
+
   registerLazyIpcHandleGroup(GROK_ACCOUNT_CHANNELS, async (ipc) => {
     const { registerGrokAccountHandlers } = await import('../accounts/grok-accounts')
     registerGrokAccountHandlers(ipc)
@@ -94,5 +107,10 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
   registerLazyIpcHandleGroup(CURSOR_ACCOUNT_CHANNELS, async (ipc) => {
     const { registerCursorAccountHandlers } = await import('../accounts/cursor-accounts')
     registerCursorAccountHandlers(ipc)
+  })
+
+  registerLazyIpcHandleGroup(COPILOT_ACCOUNT_CHANNELS, async (ipc) => {
+    const { registerCopilotAccountHandlers } = await import('../accounts/copilot-accounts')
+    registerCopilotAccountHandlers(ipc)
   })
 }

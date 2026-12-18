@@ -15,7 +15,12 @@ import { useMobileNativeChatFullMessage } from './MobileNativeChatFullContent'
 import { MobileNativeChatMarkdown } from './MobileNativeChatMarkdown'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatLongPressContent } from './MobileNativeChatLongPressContent'
-import { stylesSheet } from '../messages/mobile-native-chat-message-styles'
+import {
+  chatRowType,
+  scaledTranscriptGlyphSize,
+  stylesSheet,
+  TRANSCRIPT_CHEVRON_SIZE
+} from '../messages/mobile-native-chat-message-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
 /** A grouped thought keeps its own source recovery when its original transcript row is hidden. */
@@ -64,23 +69,34 @@ export function MobileNativeChatReasoningRow({
     onToggle ? onToggle(nativeChatReasoningDisclosureKey(message.id)) : setLocalExpanded(!expanded)
   const headline = nativeChatReasoningHeadlineText(nativeChatReasoningHeadline(message, { live }))
   const label = nativeChatReasoningHeadlineText({ kind: 'reasoning' })
+  const headlineType = chatRowType(fontScale)
+  const glyphSize = scaledTranscriptGlyphSize(fontScale)
   return (
     <View testID={mobileNativeChatMemberId(`thought:${message.id}`)}>
       <Pressable
         style={({ pressed }) => [styles.reasoningToggle, pressed && styles.reasoningPressed]}
         onPress={toggle}
-        hitSlop={6}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         // Desktop's screen-reader prefix: the headline alone does not say what was thought.
         accessibilityLabel={headline === label ? label : `${label}: ${headline}`}
       >
-        <Brain size={15} color={colors.textMuted} strokeWidth={2} />
-        <Text style={styles.reasoningHeadline} numberOfLines={1}>
+        <View style={styles.glyphSlot}>
+          <Brain
+            size={glyphSize}
+            color={live ? colors.textSecondary : colors.textMuted}
+            strokeWidth={2}
+          />
+        </View>
+        <Text style={[styles.reasoningHeadline, headlineType]} numberOfLines={1}>
           {headline}
         </Text>
-        <View style={expanded ? styles.reasoningCaretOpen : undefined}>
-          <ChevronRight size={14} color={colors.textMuted} strokeWidth={2} />
+        <View style={[styles.rowEnd, expanded && styles.reasoningCaretOpen]}>
+          <ChevronRight
+            size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
+            color={colors.textMuted}
+            strokeWidth={2}
+          />
         </View>
       </Pressable>
       {expanded ? (

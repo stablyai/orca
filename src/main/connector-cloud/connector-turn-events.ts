@@ -240,6 +240,11 @@ export class ConnectorTurnEvents {
     this.dropped = true
   }
 
+  /** A new hello rebuilds the snapshot; other work cannot be dropped when a setup hold ends. */
+  hasWorkBeyondSnapshot(): boolean {
+    return this.replies.owed > 0 || this.outbox.holds((event) => event.kind !== 'snapshot')
+  }
+
   /** Events not yet accepted by the cloud, and filled replies not yet handed to it. */
   get owed(): number {
     return this.outbox.size + this.replies.owed

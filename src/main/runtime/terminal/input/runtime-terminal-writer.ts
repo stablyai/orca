@@ -1,4 +1,5 @@
 import {
+  getAgentPromptSubmitDelayMs,
   getWindowsInputRecordPasteBurstMs,
   resolveAgentPromptSubmitDelayForAgent
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
@@ -16,10 +17,12 @@ import {
 export type RuntimeTerminalWriteOptions = {
   inputSource?: TerminalInputSource
   inputKind: TerminalInputKind
+  /** Exempts Orca-internal writes whose exact bytes must not be rewritten by plugin hooks. */
+  bypassPluginHooks?: true
   signal?: AbortSignal
   /** performance.now() at arrival; bounds a queued frame's endpoint re-attach wait. */
   arrivedAt?: number
-  beforeWrite?: (ptyId: string) => void | Promise<void>
+  beforeWrite?: (ptyId: string, data?: string) => void | Promise<void>
   reserveWrite?: (ptyId: string) => void
   afterWrite?: (ptyId: string) => void | Promise<void>
   suffixFailureError?: string
@@ -93,7 +96,9 @@ export class RuntimeTerminalWriter {
       if (text && !(isSingleLine(text) && (await this.claimIdleShellPrompt(ptyId)))) {
         const platform = this.getWriteHostPlatform(ptyId)
         const agent = this.getAgent(ptyId)
-        const ingestDelayMs = resolveAgentPromptSubmitDelayForAgent(platform, text, agent)
+        const ingestDelayMs = action.enter
+          ? resolveAgentPromptSubmitDelayForAgent(platform, text, agent)
+          : getAgentPromptSubmitDelayMs(platform, Buffer.byteLength(text, 'utf8'))
         // Enter must wait for host ingestion; a flat 500ms cannot cover 16MB.
         // Windows Codex also reads typed text one key event at a time and keeps a mid-burst Enter
         // as a newline, so add that burst, capped so the send still answers inside a phone's RPC timeout.
@@ -114,7 +119,7 @@ export class RuntimeTerminalWriter {
         throw new Error('request_aborted')
       }
       try {
-        await options.beforeWrite?.(ptyId)
+        await options.beforeWrite?.(ptyId, suffix)
       } catch (error) {
         if (options.suffixFailureError) {
           throw new Error(options.suffixFailureError)
@@ -132,7 +137,7 @@ export class RuntimeTerminalWriter {
     if (text) {
       return options.requireWriteSettlement ? WRITE_ACCEPTED : undefined
     }
-    await options.beforeWrite?.(ptyId)
+    await options.beforeWrite?.(ptyId, payload)
     options.reserveWrite?.(ptyId)
     const settlement = await this.writeInput(ptyId, payload, options)
     if (settlement && settlement.outcome !== 'accepted') {
@@ -150,7 +155,7 @@ export class RuntimeTerminalWriter {
     const chunks = iterateTerminalInputChunks(text)
     let chunk = chunks.next()
     while (!chunk.done) {
-      await options.beforeWrite?.(ptyId)
+      await options.beforeWrite?.(ptyId, chunk.value)
       options.reserveWrite?.(ptyId)
       const settlement = await this.writeInput(ptyId, chunk.value, options)
       if (settlement && settlement.outcome !== 'accepted') {

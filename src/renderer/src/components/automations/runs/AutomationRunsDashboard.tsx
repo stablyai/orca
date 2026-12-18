@@ -31,6 +31,7 @@ import {
   type AutomationRunsStatusFilter
 } from './automation-runs-dashboard-model'
 import { AutomationRunsTable } from './AutomationRunsTable'
+import { AUTOMATIONS_FLUSH_BAND_CLASS } from '../use-automations-list-chrome'
 
 const STATUS_LABELS: Record<AutomationRunsStatusFilter, { key: string; fallback: string }> = {
   all: { key: 'allStatuses', fallback: 'All statuses' },
@@ -123,6 +124,7 @@ export function AutomationRunsDashboard({
     <>
       <RailPageToolbar
         start={tabs}
+        className={AUTOMATIONS_FLUSH_BAND_CLASS}
         end={
           <>
             <DropdownMenu>

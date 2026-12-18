@@ -9,16 +9,26 @@ import {
   type ComponentProps,
   type ReactNode
 } from 'react'
+import type { Element } from 'hast'
 import CommentMarkdown, {
   type CommentMarkdownExtension
 } from '@/components/comment-markdown/CommentMarkdown'
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { createDocumentCommentMarkdownComponents } from '@/components/comment-markdown/comment-markdown-element-renderers'
+import {
+  MarkdownList,
+  MarkdownListItem,
+  markdownNodeDirection
+} from '@/components/comment-markdown/markdown-text-direction'
 import { cn } from '@/lib/class-names'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
 import { useNativeChatVisualMarkdownExtension } from '../media/visuals/native-chat-visual-markdown-extension'
-import { useNativeChatFileLinkExists } from '../links/actions/use-native-chat-file-link-existence'
+import {
+  useNativeChatFileLinkExists,
+  useNativeChatFileLinkWindowsHost,
+  useNativeChatFileLinkRootName
+} from '../links/actions/use-native-chat-file-link-existence'
 import {
   NativeChatMarkdownImageLinkContext,
   NativeChatMarkdownImage
@@ -28,8 +38,12 @@ import {
   CommentMarkdownCarouselImageContext,
   type CommentMarkdownCarouselImageRenderer
 } from '@/components/comment-markdown/comment-markdown-code-renderers'
-import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
+import {
+  NATIVE_CHAT_PREVIEWED_LINK_PROPERTY,
+  remarkNativeChatFileDestinations
+} from './native-chat-markdown-file-destinations'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
+import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
 import {
   createNativeChatMentionExtension,
@@ -59,7 +73,12 @@ function useWordFadeArmed(fading: boolean): boolean {
 
 type NativeChatMarkdownProps = Omit<
   ComponentProps<typeof CommentMarkdown>,
-  'fileLinkExists' | 'onLinkClick' | 'allowFileUriLinks' | 'singleTildeStrikethrough'
+  | 'fileLinkExists'
+  | 'fileLinkWindowsHost'
+  | 'fileLinkRootName'
+  | 'onLinkClick'
+  | 'allowFileUriLinks'
+  | 'singleTildeStrikethrough'
 > & {
   /** Underline file paths in the text that exist in the chat's workspace, when the chat can open them. */
   linkifyFilePaths?: boolean
@@ -99,20 +118,31 @@ function withFileDestinations(
         slackPeople
       )
     : null
+  // Mentions draw their spans over a visual's, as the merge below already lets them.
+  const items = createNativeChatItemLinkExtension(
+    mentions?.components.span ?? visualExtension?.components.span
+  )
   return {
     remarkPlugins: [
       ...(visualExtension?.remarkPlugins ?? []),
       remarkNativeChatFileDestinations,
-      ...(mentions?.remarkPlugins ?? [])
+      ...(mentions?.remarkPlugins ?? []),
+      ...items.remarkPlugins
     ],
     extraFlowSyntaxMarkers: visualExtension?.remarkPlugins.length
       ? visualExtension.extraFlowSyntaxMarkers
       : [],
     sanitizeAttributes: {
       ...visualExtension?.sanitizeAttributes,
-      ...mentions?.sanitizeAttributes
+      ...mentions?.sanitizeAttributes,
+      a: [NATIVE_CHAT_PREVIEWED_LINK_PROPERTY],
+      span: [
+        ...(visualExtension?.sanitizeAttributes.span ?? []),
+        ...(mentions?.sanitizeAttributes.span ?? []),
+        ...(items.sanitizeAttributes.span ?? [])
+      ]
     },
-    components: { ...visualExtension?.components, ...mentions?.components }
+    components: { ...visualExtension?.components, ...mentions?.components, ...items.components }
   }
 }
 
@@ -126,20 +156,77 @@ function containsImage(children: ReactNode): boolean {
   )
 }
 
+// A heading gets twice the 10px block gap above it and just the block gap under it, so it reads as
+// the start of what follows: blocks with wider margins (tables, code, quotes, headings) take the
+// block gap after a heading. Paragraphs and lists keep theirs, so item cards' denser heading
+// overrides space as before. Blocks are named because a `+ *` rule costs Blink style invalidation.
+const HEADING_SPACING =
+  'mt-5 mb-2.5 font-semibold first:mt-0 [&+:is(div,pre,blockquote,hr,h1,h2,h3,h4,h5,h6)]:mt-2.5'
+
+// Agents often title a section with a bold-only line. A top-level one spaces like a heading once a
+// block follows it (so a streaming "**Note:**" doesn't jump) and stays tight under a heading or
+// another bold line. `:where` keeps its weight low so cards' own paragraph margins still win.
+const PARAGRAPH_SPACING = 'my-2.5 first:mt-0 last:mb-0'
+const BOLD_LINE_HEADING_SPACING = `${PARAGRAPH_SPACING} [:where(.native-chat-markdown)>&:where(:not(:first-child,:last-child,:is(h1,h2,h3,h4,h5,h6,[data-bold-line])+p))]:mt-5 [:where(.native-chat-markdown)>&+:is(div,pre,blockquote,hr,h1,h2,h3,h4,h5,h6)]:mt-2.5`
+
+function isBoldOnlyParagraph(node: Element | undefined): boolean {
+  const content = node?.children.filter(
+    (child) => child.type !== 'text' || child.value.trim() !== ''
+  )
+  return content?.length === 1 && content[0].type === 'element' && content[0].tagName === 'strong'
+}
+
+function nativeChatHeading(
+  Tag: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6',
+  className = HEADING_SPACING
+): CommentMarkdownExtension['components']['h1'] {
+  return ({ node, children }) => (
+    <Tag dir={markdownNodeDirection(node)} className={className}>
+      {children}
+    </Tag>
+  )
+}
+
 // The chat's own text blocks: list items take the paragraphs' line height (the shared comment
 // renderer gives them leading-relaxed), 10px between blocks and 3px between items at 13px.
 const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] = {
-  p: ({ children }) => <p className="my-2.5 first:mt-0 last:mb-0">{children}</p>,
-  ul: ({ children }) => <ul className="my-2.5 ml-5 list-disc space-y-0.75">{children}</ul>,
-  ol: ({ children, start }) => (
-    <ol start={start} className="my-2.5 ml-5 list-decimal space-y-0.75">
+  h1: nativeChatHeading('h1', `${HEADING_SPACING} leading-tight`),
+  h2: nativeChatHeading('h2', `${HEADING_SPACING} leading-tight`),
+  h3: nativeChatHeading('h3', `${HEADING_SPACING} leading-tight`),
+  h4: nativeChatHeading('h4'),
+  h5: nativeChatHeading('h5'),
+  h6: nativeChatHeading('h6'),
+  p: ({ node, children }) => {
+    const boldLine = isBoldOnlyParagraph(node)
+    return (
+      <p
+        dir={markdownNodeDirection(node)}
+        className={boldLine ? BOLD_LINE_HEADING_SPACING : PARAGRAPH_SPACING}
+        data-bold-line={boldLine ? '' : undefined}
+      >
+        {children}
+      </p>
+    )
+  },
+  ul: ({ node, children }) => (
+    <MarkdownList tag="ul" node={node} className="my-2.5 ms-5 list-disc space-y-0.75">
       {children}
-    </ol>
+    </MarkdownList>
   ),
-  li: ({ children, value }) => (
-    <li value={value} className="[&>input]:pointer-events-none">
+  ol: ({ node, children, start }) => (
+    <MarkdownList
+      tag="ol"
+      node={node}
+      start={start}
+      className="my-2.5 ms-5 list-decimal space-y-0.75"
+    >
       {children}
-    </li>
+    </MarkdownList>
+  ),
+  li: ({ node, children, value }) => (
+    <MarkdownListItem node={node} value={value} className="[&>input]:pointer-events-none">
+      {children}
+    </MarkdownListItem>
   )
 }
 
@@ -160,14 +247,10 @@ function NativeChatMarkdownImageFallback({
   if (insideLink) {
     return <span>{label}</span>
   }
-  return (
-    <NativeChatLinkPeek href={src}>
-      {typeof Anchor === 'function' ? (
-        <Anchor href={src}>{label}</Anchor>
-      ) : (
-        <a href={src}>{label}</a>
-      )}
-    </NativeChatLinkPeek>
+  return typeof Anchor === 'function' ? (
+    <Anchor href={src}>{label}</Anchor>
+  ) : (
+    <a href={src}>{label}</a>
   )
 }
 
@@ -178,7 +261,8 @@ function createNativeChatImageExtension(
   everyone: boolean,
   slackMentions: boolean,
   slackPeople: SlackPeople | null,
-  renderImages: boolean
+  renderImages: boolean,
+  documentVariant: boolean
 ): CommentMarkdownExtension {
   const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
   const base = withFileDestinations(
@@ -190,10 +274,14 @@ function createNativeChatImageExtension(
   )
   return {
     ...base,
-    remarkPlugins: [...base.remarkPlugins, remarkNativeChatListItemNumbers],
-    sanitizeAttributes: { ...base.sanitizeAttributes, li: ['value'] },
+    ...(documentVariant
+      ? {
+          remarkPlugins: [...base.remarkPlugins, remarkNativeChatListItemNumbers],
+          sanitizeAttributes: { ...base.sanitizeAttributes, li: ['value'] }
+        }
+      : {}),
     components: {
-      ...NATIVE_CHAT_TEXT_BLOCK_COMPONENTS,
+      ...(documentVariant ? NATIVE_CHAT_TEXT_BLOCK_COMPONENTS : {}),
       ...base.components,
       img: ({ src, alt }) =>
         renderImages ? (
@@ -202,15 +290,24 @@ function createNativeChatImageExtension(
           <NativeChatMarkdownImageFallback src={src} alt={alt} Anchor={Anchor} />
         ),
       a: (props) => {
-        const renderAnchor = (children: ReactNode): ReactNode => (
-          <NativeChatLinkPeek href={props.href}>
-            {typeof Anchor === 'function' ? (
+        const renderAnchor = (children: ReactNode): ReactNode => {
+          const anchor =
+            typeof Anchor === 'function' ? (
               <Anchor {...props}>{children}</Anchor>
             ) : (
               <a href={props.href}>{children}</a>
-            )}
-          </NativeChatLinkPeek>
-        )
+            )
+          return documentVariant ? (
+            <NativeChatLinkPeek
+              href={props.href}
+              imageShown={renderImages && 'data-native-chat-image-previewed' in props}
+            >
+              {anchor}
+            </NativeChatLinkPeek>
+          ) : (
+            anchor
+          )
+        }
         if (!renderImages) {
           return renderAnchor(
             <NativeChatMarkdownImageLinkContext.Provider value={props.href ?? ''}>
@@ -264,17 +361,16 @@ export function NativeChatMarkdown({
   const slackPeople = slackMentions ? null : chatSlackPeople
   const extension = useMemo(
     () =>
-      variant === 'document'
-        ? createNativeChatImageExtension(
-            visualExtension,
-            onLinkClick,
-            mentionNames,
-            everyone,
-            slackMentions,
-            slackPeople,
-            renderImages
-          )
-        : withFileDestinations(visualExtension, mentionNames, everyone, slackMentions, slackPeople),
+      createNativeChatImageExtension(
+        visualExtension,
+        onLinkClick,
+        mentionNames,
+        everyone,
+        slackMentions,
+        slackPeople,
+        renderImages,
+        variant === 'document'
+      ),
     [
       everyone,
       mentionNames,
@@ -290,6 +386,8 @@ export function NativeChatMarkdown({
     linkifyFilePaths && onLinkClick !== undefined,
     streaming
   )
+  const fileLinkWindowsHost = useNativeChatFileLinkWindowsHost()
+  const fileLinkRootName = useNativeChatFileLinkRootName()
   const { githubRepo } = useContext(NativeChatLinkPeekContext)
   const contentGrowing = growing || streaming
   const codeBlockContext = useMemo(
@@ -299,9 +397,7 @@ export function NativeChatMarkdown({
   return (
     <NativeChatMarkdownCodeBlockContext.Provider value={codeBlockContext}>
       <CommentMarkdownCarouselImageContext.Provider
-        value={
-          !renderImages ? false : variant === 'document' ? renderNativeChatCarouselImage : null
-        }
+        value={!renderImages ? false : renderNativeChatCarouselImage}
       >
         <CommentMarkdown
           {...props}
@@ -309,6 +405,9 @@ export function NativeChatMarkdown({
           growing={contentGrowing}
           // Only the document variant's links can peek; bare #123 links follow it.
           githubRepo={variant === 'document' ? githubRepo?.referenceRepo : undefined}
+          linkQualifiedGitHubReferences={
+            variant === 'document' && githubRepo?.linkQualifiedGitHubReferences
+          }
           onLinkClick={onLinkClick}
           allowFileUriLinks={onLinkClick !== undefined}
           content={
@@ -319,6 +418,8 @@ export function NativeChatMarkdown({
           math
           extension={extension}
           fileLinkExists={fileLinkExists}
+          fileLinkWindowsHost={fileLinkWindowsHost}
+          fileLinkRootName={fileLinkRootName}
           fadeFrom={fadeFrom}
           renderMermaid={!streaming}
           keepMermaidSourceWhilePending

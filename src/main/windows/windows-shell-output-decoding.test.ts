@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { decodeWindowsShellOutput } from './windows-shell-output-decoding'
+import { decodeShellOutputTail, decodeWindowsShellOutput } from './windows-shell-output-decoding'
 
 vi.mock('./windows-native-registry', () => ({
   loadWindowsNativeRegistry: () => ({
@@ -32,4 +32,22 @@ it.each([
   const bytes = Buffer.from([...prefix, ...Buffer.from('中文 ok', 'utf8'), ...utf8CutCharacter])
 
   expect(decodeWindowsShellOutput(bytes)).toBe(expected)
+})
+
+it('looks for OEM lines only in the last 64 KiB of long output', () => {
+  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+  const earlyOemLine = Buffer.from(gbkCmdMessage)
+  const filler = Buffer.from(`${'x'.repeat(1023)}\n`.repeat(64))
+  const bytes = Buffer.concat([earlyOemLine, filler, Buffer.from(gbkCmdMessage)])
+
+  expect(decodeWindowsShellOutput(bytes)).toBe(
+    `${earlyOemLine.toString('utf8')}${filler.toString('utf8')}'x' 中文\r\n`
+  )
+})
+
+it('drops the rest of a UTF-8 character a tail cut split so the line stays UTF-8', () => {
+  Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+  const bytes = Buffer.from('中文 ok', 'utf8').subarray(1)
+
+  expect(decodeShellOutputTail(bytes, true)).toBe('文 ok')
 })

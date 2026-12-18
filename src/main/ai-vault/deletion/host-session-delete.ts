@@ -1,17 +1,29 @@
 import { lstat, readdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import type { AiVaultPrepareSessionResumeArgs } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import { prepareAntigravitySlotResumeForTerminal } from '../../antigravity/antigravity-session-slot-lookup'
+import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { getAiVaultWslHomeDirs } from '../discovery/ai-vault-scan-roots'
 import { invalidateAiVaultSessionListCache } from '../listing/cached-session-list'
 import { deleteAiVaultSessionFile, type AiVaultSessionPathRemover } from './session-delete'
 import { invalidateSessionParseCacheEntry } from '../parse-cache/session-parse-cache-store'
 import { invalidateAiVaultBackgroundCache } from '../scan-service/session-scanner-background'
-import { antigravitySiblingTranscriptPath } from '../scanners/antigravity/session-scanner-antigravity-paths'
+import {
+  antigravitySiblingTranscriptPath,
+  isAntigravitySessionSlotTranscriptPath
+} from '../scanners/antigravity/session-scanner-antigravity-paths'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type {
   AiVaultDeleteSessionArgs,
   AiVaultDeleteSessionResult
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import { isAiVaultDatabaseRowAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+import { buildOpenCodeSqliteCandidatePath } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { deleteHostCodexSession } from './codex-session-delete'
+import { deleteHostOpenCodeSession, resolveOpenCodeSessionRow } from './opencode-session-delete'
 import {
   getRemoteAiVaultSessionDeleteDeps,
   removeAiVaultSessionPathPermanently,
@@ -41,20 +53,37 @@ export async function deleteHostAiVaultSession(
 ): Promise<AiVaultDeleteSessionResult> {
   // Default absent payload fields because the validator destructures its input.
   const wslHomeDirs = await getAiVaultWslHomeDirs()
-  const result = await deleteAiVaultSessionFile(
-    {
-      // SAFETY: the validator rejects any agent outside the deletable list.
-      agent: args?.agent as AiVaultAgent,
-      sessionId: args?.sessionId,
-      filePath: args?.filePath ?? '',
-      executionHostId: args?.executionHostId,
-      wslHomeDirs
-    },
-    deps.removePath
-  )
+  const agent = args?.agent as AiVaultAgent
+  const filePath = args?.filePath ?? ''
+  const result =
+    agent === 'codex'
+      ? await deleteHostCodexSession({
+          filePath,
+          sessionId: args?.sessionId,
+          executionHostId: args?.executionHostId,
+          wslHomeDirs
+        })
+      : isAiVaultDatabaseRowAgent(agent)
+        ? await deleteHostOpenCodeSession({
+            agent,
+            filePath,
+            sessionId: args?.sessionId,
+            executionHostId: args?.executionHostId,
+            wslHomeDirs
+          })
+        : await deleteAiVaultSessionFile(
+            {
+              agent,
+              sessionId: args?.sessionId,
+              filePath,
+              executionHostId: args?.executionHostId,
+              wslHomeDirs
+            },
+            deps.removePath
+          )
 
   if (result.outcome === 'deleted') {
-    const cachePaths = deletedCachePaths(args?.agent, args?.filePath ?? '')
+    const cachePaths = deletedCachePaths(agent, filePath, args?.sessionId)
     // Invalidate desktop, shared runtime/mobile and raw-path parse caches to prevent resurrection.
     deps.invalidateMultiHostListCache?.()
     invalidateAiVaultSessionListCache()
@@ -91,7 +120,8 @@ export async function deleteHostAiVaultSessionsPermanently(
   shouldDelete: (target: {
     agent: AiVaultAgent
     filePath: string
-  }) => Promise<boolean> = async () => true
+  }) => Promise<boolean> = async () => true,
+  signal?: AbortSignal
 ): Promise<{ deleted: number; failed: number; freedBytes: number }> {
   const wslHomeDirs = await getAiVaultWslHomeDirs()
   const deletedPaths: string[] = []
@@ -100,30 +130,47 @@ export async function deleteHostAiVaultSessionsPermanently(
   let freedBytes = 0
   // Measured per validated removal, so companion folders count and a refused removal doesn't.
   const removeAndMeasure: AiVaultSessionPathRemover = async (removal) => {
+    signal?.throwIfAborted()
     const sizeBytes = await measurePathBytes(removal.path)
+    signal?.throwIfAborted()
     await removeAiVaultSessionPathPermanently(removal)
     freedBytes += sizeBytes
   }
-  for (const target of targets) {
-    if (!(await shouldDelete(target))) {
-      continue
+  try {
+    for (const target of targets) {
+      if (signal?.aborted) {
+        break
+      }
+      if (!(await shouldDelete(target))) {
+        continue
+      }
+      const result = await deleteAiVaultSessionFile(
+        { ...target, executionHostId: LOCAL_EXECUTION_HOST_ID, wslHomeDirs },
+        removeAndMeasure
+      )
+      if (result.outcome === 'deleted') {
+        deleted += 1
+        deletedPaths.push(...deletedCachePaths(target.agent, target.filePath))
+      } else {
+        failed += 1
+      }
     }
-    const result = await deleteAiVaultSessionFile(
-      { ...target, executionHostId: LOCAL_EXECUTION_HOST_ID, wslHomeDirs },
-      removeAndMeasure
-    )
-    if (result.outcome === 'deleted') {
-      deleted += 1
-      deletedPaths.push(...deletedCachePaths(target.agent, target.filePath))
-    } else {
-      failed += 1
-    }
+  } finally {
+    await invalidateDeletedAiVaultSessionPaths(deletedPaths)
   }
-  await invalidateDeletedAiVaultSessionPaths(deletedPaths)
   return { deleted, failed, freedBytes }
 }
 
-function deletedCachePaths(agent: AiVaultAgent | undefined, filePath: string): string[] {
+function deletedCachePaths(
+  agent: AiVaultAgent | undefined,
+  filePath: string,
+  sessionId?: string
+): string[] {
+  if (agent && isAiVaultDatabaseRowAgent(agent)) {
+    const row = resolveOpenCodeSessionRow(filePath, sessionId)
+    const candidatePath = row ? buildOpenCodeSqliteCandidatePath(row.dbPath, row.sessionId) : null
+    return candidatePath && candidatePath !== filePath ? [filePath, candidatePath] : [filePath]
+  }
   const sibling = agent === 'antigravity' ? antigravitySiblingTranscriptPath(filePath) : null
   return sibling ? [filePath, sibling] : [filePath]
 }
@@ -146,4 +193,38 @@ export async function invalidateDeletedAiVaultSessionPaths(
   ]).catch((error) => {
     console.warn('[ai-vault] background cache invalidation failed:', error)
   })
+}
+
+export async function prepareAntigravitySlotTerminalResume(
+  args: Pick<AiVaultPrepareSessionResumeArgs, 'agent' | 'fork' | 'filePath' | 'sessionId'>,
+  fallbackDataDirectory?: string
+): Promise<void> {
+  const dataDirectory = hasAppEnvironment() ? getProfileUserDataPath() : fallbackDataDirectory
+  const { agent, fork, filePath, sessionId } = args
+  if (agent !== 'antigravity' || fork || isWslUncPath(filePath) || !dataDirectory) {
+    return
+  }
+  if (await prepareAntigravitySlotResumeForTerminal({ dataDirectory, filePath, sessionId })) {
+    await invalidateDeletedAiVaultSessionPaths(deletedCachePaths('antigravity', filePath))
+  }
+}
+
+export async function ensureAntigravitySlotDeleteOwnership(
+  args: { agent?: AiVaultAgent; filePath?: unknown } | undefined,
+  ensureHost?: () => Promise<void>
+): Promise<AiVaultDeleteSessionResult | null> {
+  const path = typeof args?.filePath === 'string' ? args.filePath.trim() : ''
+  if (args?.agent !== 'antigravity' || !ensureHost || !path) {
+    return null
+  }
+  if (!isAntigravitySessionSlotTranscriptPath(resolve(path))) {
+    return null
+  }
+  try {
+    await ensureHost()
+    return null
+  } catch (e) {
+    const error = e instanceof Error ? e.message : String(e)
+    return { outcome: 'failed', agent: args.agent, error }
+  }
 }

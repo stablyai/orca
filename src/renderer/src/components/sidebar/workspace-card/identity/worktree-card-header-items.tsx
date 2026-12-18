@@ -1,10 +1,10 @@
 import React from 'react'
-import { FolderMinus, House, Server, ServerOff, Star, Trash2 } from 'lucide-react'
+import { FolderMinus, House, Star, Trash2 } from 'lucide-react'
 
 import { ProjectPeekPopover } from '@/components/repo/project-peek/ProjectPeekPopover'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge'
-import { Badge } from '@/components/ui/badge'
+import { Badge, badgeVariants } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -14,6 +14,7 @@ import type { WorktreeGitIdentityDisplay } from '../../../../../../shared/worktr
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import { formatSparseDirectoryPreview } from '../controller/worktree-card-model'
 import { DetachedHeadIcon } from './worktree-card-glyphs'
+export { WorktreeCardRuntimeHostMark } from './worktree-card-runtime-host-mark'
 
 export function WorktreeCardRepoChip({
   repo,
@@ -36,7 +37,6 @@ export function WorktreeCardRepoChip({
   }
   return (
     <ProjectPeekPopover repo={repo} onOpenChange={handleEditorOpenChange}>
-      {/* Why: the name squeezed titles out of narrow cards; the mark is kept distinct per project instead. */}
       <button
         type="button"
         aria-haspopup="dialog"
@@ -44,6 +44,7 @@ export function WorktreeCardRepoChip({
           value0: repo.displayName
         })}
         data-worktree-card-identity-indicator=""
+        data-window-marker-avatar=""
         // Why: the card activates on pointerdown; pressing the mark opens its editor instead.
         onPointerDown={(event) => event.stopPropagation()}
         onPointerMove={(event) => {
@@ -66,48 +67,78 @@ export function WorktreeCardRepoChip({
   )
 }
 
-export function WorktreeCardRuntimeHostMark({
-  disconnected,
-  hostLabel
+export function WorktreeCardProjectNameBadge({
+  repo,
+  card,
+  hasHoverDetails = false
 }: {
-  disconnected: boolean
-  hostLabel: string | null
+  repo: Repo
+  card: IdentityBadgeProps['card']
+  hasHoverDetails?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const hover = identityIndicatorHoverHandlers({ card, hasHoverDetails })
+  const [editorOpen, setEditorOpen] = React.useState(false)
   return (
     <Tooltip>
-      <TooltipTrigger asChild>
-        <span className="shrink-0 inline-flex items-center">
-          {disconnected ? (
-            // This surface shows runtime disconnection passively; reconnect controls belong to host management.
-            <ServerOff className="size-3 text-destructive" />
-          ) : (
-            <Server className="size-3 text-muted-foreground" />
-          )}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent side="right" sideOffset={8}>
-        {disconnected
-          ? hostLabel
-            ? t(
-                'auto.components.sidebar.WorktreeCard.runtimeHostDisconnectedNamed',
-                '{{hostName}} disconnected',
-                { hostName: hostLabel }
-              )
-            : t(
-                'auto.components.sidebar.WorktreeCard.runtimeHostDisconnected',
-                'Server disconnected'
-              )
-          : hostLabel
-            ? t(
-                'auto.components.sidebar.WorktreeCard.runtimeHostProjectNamed',
-                'Project on {{hostName}}',
-                { hostName: hostLabel }
-              )
-            : t(
-                'auto.components.sidebar.WorktreeCard.runtimeHostProject',
-                'Project on Orca server'
-              )}
+      <ProjectPeekPopover
+        repo={repo}
+        onOpenChange={(open) => {
+          setEditorOpen(open)
+          if (open) {
+            hover.onPointerEnter()
+          }
+        }}
+      >
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-label={t('auto.components.sidebar.WorktreeCard.35ccfe2475', 'Project {{value0}}', {
+              value0: repo.displayName
+            })}
+            data-worktree-card-project-name=""
+            data-worktree-card-identity-indicator=""
+            onPointerDown={(event) => event.stopPropagation()}
+            onDoubleClick={(event) => event.stopPropagation()}
+            onPointerMove={(event) => {
+              if (editorOpen) {
+                event.stopPropagation()
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.stopPropagation()
+              }
+            }}
+            onPointerEnter={hover.onPointerEnter}
+            onPointerLeave={(event) => {
+              if (!editorOpen) {
+                hover.onPointerLeave(event)
+              }
+            }}
+            onFocus={hover.onFocus}
+            className={cn(
+              badgeVariants({ variant: 'projectName' }),
+              'max-w-full has-[~[data-worktree-card-branch-slot]]:max-w-[min(100%,55cqi)] cursor-pointer outline-none hover:bg-foreground/10 focus-visible:ring-2 focus-visible:ring-ring'
+            )}
+          >
+            <span dir="auto" className="min-w-0 truncate">
+              {repo.displayName}
+            </span>
+          </button>
+        </TooltipTrigger>
+      </ProjectPeekPopover>
+      <TooltipContent
+        side="right"
+        sideOffset={8}
+        className={cn(
+          (editorOpen ||
+            (card.newCardStyle && hasHoverDetails && card.detailsHoverControl.hoverOpen)) &&
+            'hidden'
+        )}
+      >
+        {repo.displayName}
       </TooltipContent>
     </Tooltip>
   )
@@ -126,14 +157,16 @@ export type IdentityBadgeProps = {
 }
 
 // Why: an indicator's own popup replaces the card details while hovered, then hands hover back.
-export function identityIndicatorHoverHandlers({ card, hasHoverDetails }: IdentityBadgeProps): {
+export function createIndicatorHoverHandlers(
+  onHoverOpenChange: (open: boolean) => void,
+  hasHoverDetails: boolean
+): {
   onPointerEnter: () => void
-  onPointerLeave: (event: React.PointerEvent<HTMLSpanElement>) => void
+  onPointerLeave: (event: React.PointerEvent<HTMLElement>) => void
   onFocus: () => void
 } {
-  const { detailsHoverControl } = card
-  const closeDetails = (): void => detailsHoverControl.handleHoverOpenChange(false)
-  const resumeDetails = (event: React.PointerEvent<HTMLSpanElement>): void => {
+  const closeDetails = (): void => onHoverOpenChange(false)
+  const resumeDetails = (event: React.PointerEvent<HTMLElement>): void => {
     const root = event.currentTarget.closest('[data-worktree-card-hover-trigger]')
     const next = event.relatedTarget
     if (
@@ -142,12 +175,25 @@ export function identityIndicatorHoverHandlers({ card, hasHoverDetails }: Identi
       next instanceof Element &&
       root.contains(next) &&
       !next.closest('[data-worktree-card-identity-indicator]') &&
-      !root.querySelector('[data-worktree-card-identity-indicator]:focus-visible')
+      !root.querySelector(
+        '[data-worktree-card-identity-indicator]:focus-visible, [data-worktree-card-identity-indicator] :focus-visible'
+      )
     ) {
-      detailsHoverControl.handleHoverOpenChange(true)
+      onHoverOpenChange(true)
     }
   }
   return { onPointerEnter: closeDetails, onPointerLeave: resumeDetails, onFocus: closeDetails }
+}
+
+export function identityIndicatorHoverHandlers({ card, hasHoverDetails }: IdentityBadgeProps): {
+  onPointerEnter: () => void
+  onPointerLeave: (event: React.PointerEvent<HTMLElement>) => void
+  onFocus: () => void
+} {
+  return createIndicatorHoverHandlers(
+    card.detailsHoverControl.handleHoverOpenChange,
+    hasHoverDetails
+  )
 }
 
 function renderIdentityIcon(
@@ -322,10 +368,11 @@ export function WorktreeCardDeleteQuickAction({
         <button
           type="button"
           data-workspace-board-preserve-open=""
+          data-workspace-delete-quick-action=""
           onPointerDown={onPointerDown}
           onClick={onClick}
           className={cn(
-            'inline-flex size-4 items-center justify-center rounded bg-transparent opacity-0 transition-colors transition-opacity',
+            'absolute top-1/2 right-1.5 inline-flex size-4 -translate-y-1/2 items-center justify-center rounded bg-transparent opacity-0 transition-colors transition-opacity',
             'group-hover/worktree-card:opacity-100 group-focus-within/worktree-card:opacity-100 focus-visible:opacity-100',
             'text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive'
           )}

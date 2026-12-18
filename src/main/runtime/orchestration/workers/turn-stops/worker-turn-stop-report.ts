@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
 import { hasOutboundCoordinatorReport } from '../../db/messages/dispatch-outbound-coordinator-report'
 import { rejectedReportInTurn } from '../../db/messages/rejected-worker-report'
+import { shortHash } from '../../db/messages/short-hash'
 import type {
   DispatchContextRow,
   RemoteDispatchAttachmentRow
@@ -10,8 +10,9 @@ import type {
 import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import { recordRemoteQuotaReceipt, relayWorkerReport } from './worker-stop-report-relay'
 import { describeApprovalClosed } from './worker-approval-text'
-import { describeStop, WORKER_STOP_SUBJECTS } from './worker-turn-stop-wording'
+import { describeStop, describeStopSubject } from './worker-turn-stop-wording'
 import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
 import type { UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
@@ -50,6 +51,8 @@ export type WorkerTurnStop = {
   turnStartedAfterSequence?: number
   /** Why the worker went away, for an `exited`, `lost` or `start-failed` stop. */
   cause?: string
+  /** Optional sanitized warning attached to a `start-failed` stop. */
+  warning?: string
   /** An exited chat: mail starts it again, keeping its history. */
   restartsOnMail?: true
   /** What the worker left behind, such as the workspace of a start that failed. */
@@ -93,8 +96,14 @@ export type WorkerRequestError = {
   detail?: string
   /** The shared failure kind, when the failure was typed. */
   kind?: string
+  /** Minimum CLI release from `modelUnavailableUpdate`, when the error sentence already advises updating. */
+  agentUpdate?: string
   /** A usage limit's reset and, when Orca continues the worker by itself, when (epoch ms). */
   usageLimit?: UsageLimitFacts
+  /** Orca automatically continued this worker once after the error; normal status notice, not an action alert. */
+  autoContinued?: true
+  /** Orca already used this Dispatch's one automatic continuation; this recurrence escalates for coordinator action. */
+  autoContinueExhausted?: true
   /** A terminal's failure, held back like its other rests while it waits for mail; a chat's is not. */
   heldByWaits?: true
   /** What the coordinator's mail carries about the failed request. */
@@ -109,7 +118,8 @@ export type WorkerTurnStopReportDeps = {
   getDb: () => OrchestrationDb | null
   /** `check --wait` holds a `dispatch:<id>` waiter: a deliberate wait. */
   isWaitingForMail: (mailbox: string) => boolean
-  notify: (handle: string, messageType: string) => void
+  notify: (handle: string, messageType: string, committedEscalationId?: string) => void
+  retryGoneReport?: (dispatchId: string, retry: () => Promise<boolean>) => void
   /** Whether a mailbox reaches a chat coordinator, whose user sees the approval card; unknown reads as no. */
   isChatMailbox?: (mailbox: string) => boolean
   /** Whether the user lets coordinator agents allow this machine's workers' prompts; unknown reads as no. */
@@ -175,17 +185,7 @@ export function sendWorkerReport(
   stored: () => void = () => {}
 ): boolean {
   const dispatchId = workerTurnStopDispatchId(target)
-  const subject = stop.approval
-    ? 'Worker is waiting for permission'
-    : stop.requestError?.usageLimit?.stalledSince !== undefined
-      ? 'Worker is still on its usage limit'
-      : stop.requestError?.kind === 'usageLimitReached'
-        ? 'Worker hit its usage limit'
-        : stop.startEvidence?.mailNotice
-          ? "Worker's mailbox notice may not have been submitted"
-          : stop.startEvidence?.continuePrompt
-            ? "Worker's continue prompt may not have been submitted"
-            : WORKER_STOP_SUBJECTS[stop.reason]
+  const subject = describeStopSubject(stop)
   const payload = {
     dispatchId,
     handle: stop.from,
@@ -197,14 +197,24 @@ export function sendWorkerReport(
     return false
   }
   const woken: [string, string][] = []
+  let relaySequence: number | undefined
   let sent: boolean
   try {
-    // The report and the record of having sent it commit together.
+    // The report and the worker's reporting state commit together.
     sent = runLifecycleWriteTransaction(db.db, 'worker_stop_report', () => {
       const inMail =
         target.kind === 'local'
           ? mailWorkerReport(db, target.dispatch, stop, { id, subject, payload }, deps, woken)
-          : relayWorkerReport(db, target.attachment, stop, { id, subject, payload }, deps)
+          : relayWorkerReport(
+              db,
+              target.attachment,
+              stop,
+              { id, subject, payload },
+              deps,
+              (sequence) => {
+                relaySequence = sequence
+              }
+            )
       if (inMail) {
         stored()
       }
@@ -214,10 +224,13 @@ export function sendWorkerReport(
     console.warn('[orchestration] failed to send a worker stop report', dispatchId, error)
     return false
   }
-  // Committed is sent: a wake that fails does not unsend it.
+  if (sent && relaySequence !== undefined && !db.db.isTransaction) {
+    recordRemoteQuotaReceipt(db, dispatchId, stop, id, relaySequence)
+  }
+  // Wake the coordinator only once the report commits.
   for (const [handle, type] of woken) {
     try {
-      deps.notify(handle, type)
+      deps.notify(handle, type, id)
     } catch (error) {
       console.warn('[orchestration] waking for a worker stop report failed', handle, error)
     }
@@ -228,7 +241,7 @@ export function sendWorkerReport(
 
 export type WorkerReportMail = { id: string; subject: string; payload: Record<string, unknown> }
 
-/** Stored is sent: a failed wake or an earlier send of this stop still reached the mailbox. */
+/** True when this report or an earlier copy is stored in the mailbox. */
 function mailWorkerReport(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
@@ -255,54 +268,12 @@ function mailWorkerReport(
           coordinatorApprovals: deps.coordinatorApprovals?.() === true
         })
       }),
-      payload: { taskId: dispatch.task_id, ...payload }
+      payload: { taskId: dispatch.task_id, ...payload },
+      ...(stop.requestError?.autoContinued ? { notice: true as const } : {})
     },
     (handle, type) => woken.push([handle, type])
   )
   return db.getMessageById(id) !== undefined
-}
-
-/** The Run home imports relayed worker mail into the coordinator's Run and wakes it. The queued
- *  item outlives a crash, and the stable id makes a repeat a no-op here and at the home. */
-function relayWorkerReport(
-  db: OrchestrationDb,
-  attachment: Pick<RemoteDispatchAttachmentRow, 'dispatch_id' | 'task_id'>,
-  stop: WorkerTurnStop,
-  { id, subject, payload }: WorkerReportMail,
-  deps: WorkerTurnStopReportDeps
-): true {
-  const body = describeStop(stop, {
-    task: attachment.task_id,
-    taskId: attachment.task_id,
-    dispatchId: attachment.dispatch_id,
-    coordinatorApprovals: deps.coordinatorApprovals?.() === true
-  })
-  return relayWorkerMail(db, attachment, { id, from: stop.from, subject, body, payload })
-}
-
-/** Queues worker mail for its Run home, which imports it into the coordinator's Run and wakes it. */
-export function relayWorkerMail(
-  db: OrchestrationDb,
-  attachment: Pick<RemoteDispatchAttachmentRow, 'dispatch_id' | 'task_id'>,
-  mail: WorkerReportMail & { from: string; body: string; notice?: true }
-): true {
-  db.enqueueFederationRelay({
-    dispatchId: attachment.dispatch_id,
-    direction: 'to_home',
-    kind: 'escalation',
-    messageId: mail.id,
-    payload: JSON.stringify({
-      from: mail.from,
-      subject: mail.subject,
-      body: mail.body,
-      type: mail.notice ? 'status' : 'escalation',
-      priority: mail.notice ? 'normal' : 'high',
-      threadId: null,
-      // Relayed payloads travel as strings, as a worker's own `send` relays them.
-      payload: JSON.stringify({ taskId: attachment.task_id, ...mail.payload })
-    })
-  })
-  return true
 }
 
 const FAILED_LEAD_FENCE_PREFIX = 'failed-lead:'
@@ -315,10 +286,6 @@ export function failedLeadTurnFence(since: number): string {
 
 export function isFailedLeadTurnFence(fence: string | null): fence is string {
   return fence?.startsWith(FAILED_LEAD_FENCE_PREFIX) === true
-}
-
-function shortHash(parts: unknown[]): string {
-  return createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 24)
 }
 
 /** A stable message id: writing the same report twice is a no-op. */
@@ -340,12 +307,12 @@ export function approvalReportId(dispatchId: string, approvalId: string): string
 export function reportWorkerApprovalClosed(
   db: OrchestrationDb,
   dispatch: DispatchContextRow,
-  closed: { from: string; approval: WorkerApprovalPayload },
+  closed: { from: string; approval: WorkerApprovalPayload; selfAnswered?: boolean },
   deps: Pick<WorkerTurnStopReportDeps, 'notify'>,
   /** Names how an already-closed prompt closed: its card's receipt changes, the coordinator is not woken. */
   refines = false
 ): void {
-  const { approval } = closed
+  const { approval, selfAnswered = false } = closed
   const status = db.getDispatchContextById(dispatch.id)?.status
   // Unanswered, and its worker already ended: the card reads that on its own, and the coordinator
   // was told the worker ended; a second notice adds nothing.
@@ -368,8 +335,10 @@ export function reportWorkerApprovalClosed(
       }),
       payload: { taskId: dispatch.task_id, dispatchId: dispatch.id, handle: closed.from, approval },
       // Only a person at the worker's terminal can answer it now: that needs the coordinator to act.
-      ...(approval.outcome?.by === 'terminal-only' ? {} : { notice: true as const })
+      ...(approval.outcome?.by === 'terminal-only' ? {} : { notice: true as const }),
+      // The caller owns this report mailbox and already received the synchronous answer receipt.
+      ...(selfAnswered ? { handled: true as const } : {})
     },
-    refines ? () => {} : deps.notify
+    refines || selfAnswered ? () => {} : deps.notify
   )
 }

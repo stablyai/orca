@@ -2,10 +2,11 @@ import { expect, it } from 'vitest'
 import type { BotItemQuestionShape } from './bot-item-ask'
 import { BOT_ITEM_LIMITS } from './bot-items'
 import {
+  botItemCommentOverLimit,
   botItemHeldAnswer,
   botItemHeldAnswersAfterDelivery,
   botItemHeldAnswersComment,
-  botItemHeldAnswersOverLimit,
+  botItemLoneCommentOverLimit,
   readBotItemHeldAnswers,
   writeBotItemHeldAnswers
 } from './bot-item-held-answers'
@@ -98,12 +99,15 @@ it('measures words with nothing held as sent, not as the quoted held-answers com
   expect(botItemHeldAnswersComment(shape, [null, null, null], words).text.length).toBeGreaterThan(
     BOT_ITEM_LIMITS.text
   )
-  expect(botItemHeldAnswersOverLimit(shape, [null, null, null], words)).toBeNull()
-  const photos = Array.from({ length: 21 }, (_, index) => `/tmp/${index}.png`)
+  expect(botItemLoneCommentOverLimit(words.words)).toBeNull()
   expect(
-    botItemHeldAnswersOverLimit(shape, [null, null, null], botItemHeldAnswer('see', photos))
-  ).toEqual({ kind: 'images', max: 20 })
-  expect(botItemHeldAnswersOverLimit(shape, [botItemHeldAnswer('all'), null, null], words)).toEqual(
-    { kind: 'text', max: BOT_ITEM_LIMITS.text }
-  )
+    botItemCommentOverLimit(
+      botItemHeldAnswersComment(shape, [botItemHeldAnswer('all'), null, null], words)
+    )
+  ).toEqual({ kind: 'text', max: BOT_ITEM_LIMITS.text })
+  expect(botItemLoneCommentOverLimit('x'.repeat(BOT_ITEM_LIMITS.text + 1))).toEqual({
+    kind: 'text',
+    max: BOT_ITEM_LIMITS.text,
+    alone: true
+  })
 })

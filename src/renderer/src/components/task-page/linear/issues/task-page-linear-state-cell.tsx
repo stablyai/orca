@@ -5,6 +5,7 @@ import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import React, { useState, useRef, useCallback } from 'react'
 import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTeamStates } from '../../../../lib/work-items/linear/useIssueMetadata'
 import { linearUpdateIssue } from '../../../../runtime/linear/runtime-linear-issue-client'
 import { toast } from 'sonner'
@@ -26,7 +27,7 @@ export function LinearStateCell({
   sourceContext?: TaskSourceContext | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
   const states = useTeamStates(issue.team.id, providerSettings, issue.workspaceId)
   const [open, setOpen] = useState(false)

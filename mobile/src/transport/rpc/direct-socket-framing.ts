@@ -4,20 +4,24 @@ import {
   type PairedE2EEFraming
 } from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import { MOBILE_PAIRED_E2EE_PRIMITIVES } from '../encryption/mobile-paired-e2ee-primitives'
-import { MobileE2EEV2ClientSession } from '../encryption/mobile-e2ee-v2-client-session'
 import {
-  MobileE2EEAuthenticationError,
-  MobileE2EEV2PhysicalChannel
-} from '../encryption/mobile-e2ee-v2-physical-channel'
+  PairedE2EEAuthenticationError,
+  PairedE2EEV2PhysicalChannel,
+  type PairedE2EEClientCredential
+} from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
+import { inflateMobileCompressedFrame } from '../encryption/compressed-frame-inflate'
 import type { ConnectionLogEmitter } from '../../diagnostics/connection/connection-log-types'
-import { websocketPayloadToUint8 } from '../encryption/websocket-payload-bytes'
+import {
+  websocketPayloadToUint8,
+  websocketPayloadToUint8SyncOrAsync
+} from '../encryption/websocket-payload-bytes'
 
 export type DirectSocketFramingEvents = {
   onReadyAccepted: () => void
   onAuthenticated: () => void
   onText: (plaintext: string) => void
   onBinary: (plaintext: Uint8Array) => void
-  onAuthRejected: () => void
+  onAuthRejected: (error?: PairedE2EEAuthenticationError) => void
   onProtocolError: (error: Error) => void
 }
 
@@ -27,6 +31,8 @@ export type DirectSocketFraming = {
   handleInbound: (raw: unknown) => void
   // false = not ready yet; throws when the socket write fails.
   sendText: (plaintext: string) => boolean
+  getTranscriptHashB64?: () => string | null
+  getAuthKind?: () => 'token' | 'device-key'
   dispose: () => void
 }
 
@@ -36,6 +42,7 @@ export function createDirectSocketFraming(args: {
   socket: WebSocket
   serverPublicKeyB64: string
   deviceToken: string
+  authCredential?: PairedE2EEClientCredential
   emitLog: ConnectionLogEmitter
   events: DirectSocketFramingEvents
 }): DirectSocketFraming {
@@ -45,27 +52,43 @@ export function createDirectSocketFraming(args: {
 function createV2Framing(args: Parameters<typeof createDirectSocketFraming>[0]) {
   const { events } = args
   let readyAccepted = false
-  const channel = new MobileE2EEV2PhysicalChannel({
-    session: MobileE2EEV2ClientSession.create({
-      desktopPublicKeyB64: args.serverPublicKeyB64,
+  const authCredential: PairedE2EEClientCredential = args.authCredential ?? {
+    kind: 'token',
+    deviceToken: args.deviceToken
+  }
+  const channel = new PairedE2EEV2PhysicalChannel({
+    handshake: createPairedE2EEClientHandshake({
+      primitives: MOBILE_PAIRED_E2EE_PRIMITIVES,
+      hostPublicKeyB64: args.serverPublicKeyB64,
+      framing: 'v2',
       transport: 'direct'
     }),
     socket: args.socket,
-    deviceToken: args.deviceToken,
-    decodeBinary: websocketPayloadToUint8,
+    credential: authCredential,
+    decodeBinary: websocketPayloadToUint8SyncOrAsync,
+    inflateFrame: inflateMobileCompressedFrame,
     onReadyAccepted: () => {
       readyAccepted = true
-      args.emitLog('success', 'Received e2ee_ready (v2)', 'Sending device token')
+      args.emitLog(
+        'success',
+        'Received e2ee_ready (v2)',
+        authCredential.kind === 'device-key' ? 'Sending device key proof' : 'Sending device token'
+      )
       events.onReadyAccepted()
     },
     onAuthenticated: events.onAuthenticated,
     onText: events.onText,
     onBinary: events.onBinary,
     // Pre-ready errors (re-keyed host, legacy ready) count against auth retries; post-ready decrypt/framing errors reconnect.
-    onError: (error) =>
-      error instanceof MobileE2EEAuthenticationError || !readyAccepted
-        ? events.onAuthRejected()
-        : events.onProtocolError(error)
+    onError: (error) => {
+      if (error instanceof PairedE2EEAuthenticationError) {
+        events.onAuthRejected(error)
+      } else if (!readyAccepted) {
+        events.onAuthRejected()
+      } else {
+        events.onProtocolError(error)
+      }
+    }
   })
   return {
     start: () => {
@@ -74,6 +97,8 @@ function createV2Framing(args: Parameters<typeof createDirectSocketFraming>[0]) 
     },
     handleInbound: (raw: unknown) => void channel.handleMessage(raw),
     sendText: (plaintext: string) => channel.sendText(plaintext),
+    getTranscriptHashB64: () => channel.getTranscriptHashB64(),
+    getAuthKind: () => channel.getAuthKind(),
     dispose: () => channel.dispose()
   }
 }

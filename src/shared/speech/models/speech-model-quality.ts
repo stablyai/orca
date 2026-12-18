@@ -1,4 +1,6 @@
 import { DICTATION_LANGUAGE_AUTO } from './dictation-language'
+import type { UiLanguage } from '../../i18n/ui-language'
+import { SUPPORTED_UI_LOCALES } from '../../i18n/ui-locale'
 import type { SpeechModelErrorRate, SpeechModelManifest } from '../speech-types'
 
 /** 5 = Excellent, 4 = Very good, 3 = Good, 2 = Fair, 1 = Poor. */
@@ -24,16 +26,28 @@ function tierFor(percent: number): SpeechModelQualityTier {
 // System locales that name a language differently from the speech engines' codes.
 const LOCALE_LANGUAGE_ALIASES: Readonly<Record<string, string>> = { nb: 'no', nn: 'no', fil: 'tl' }
 
-/** The language ratings follow: the dictation language, or the system's when that is Auto-detect. */
+function localeLanguage(locale: string | undefined): string | undefined {
+  const language = locale?.split(/[-_]/)[0]?.toLowerCase()
+  return (language && LOCALE_LANGUAGE_ALIASES[language]) || language || undefined
+}
+
+/**
+ * The language ratings follow: the dictation language, or the system's when that is Auto-detect.
+ * English is many systems' default, so there a built-in app language the user picked decides.
+ */
 export function speechModelRatingLanguage(
   dictationLanguage: string | undefined,
-  systemLocale: string | undefined
+  systemLocale: string | undefined,
+  uiLanguage?: UiLanguage
 ): string | undefined {
   if (dictationLanguage && dictationLanguage !== DICTATION_LANGUAGE_AUTO) {
     return dictationLanguage
   }
-  const language = systemLocale?.split(/[-_]/)[0]?.toLowerCase()
-  return (language && LOCALE_LANGUAGE_ALIASES[language]) || language || undefined
+  const system = localeLanguage(systemLocale)
+  if (system && system !== 'en') {
+    return system
+  }
+  return localeLanguage(SUPPORTED_UI_LOCALES.find((locale) => locale === uiLanguage)) ?? system
 }
 
 export function speechModelQuality(

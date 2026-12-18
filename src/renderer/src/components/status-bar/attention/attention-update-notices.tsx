@@ -8,7 +8,7 @@ import { updatedSkillsLabel } from '../../skills/freshness/skill-plan-op-copy'
 import type { AgentCliUpdateHostRow } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 import type { AttentionUpdateFact } from './attention-summary'
 
-export type AttentionUpdateId = 'app' | 'servers' | 'skills'
+export type AttentionUpdateId = 'app' | 'servers' | 'wsl-runtime' | 'skills'
 
 /** One pending update as a popover row; the pill counts these and opens them with their own actions. */
 export type AttentionUpdateNotice = Readonly<{
@@ -30,6 +30,10 @@ export function appUpdateNotice(
   t: Translate
 ): AttentionUpdateNotice | null {
   if (status.state !== 'downloading' && status.state !== 'downloaded' && status.state !== 'error') {
+    return null
+  }
+  // A pending release means no update exists yet, the same as 'not-available'.
+  if (status.state === 'error' && status.messageCode === 'releaseNotReady') {
     return null
   }
   const name = t('statusBar.attention.orca', 'Orca')
@@ -184,6 +188,31 @@ export function serverUpdatesNotice(
     ),
     attention: false,
     count: 1
+  }
+}
+
+/** WSL hosts holding back a runtime update (usually behind live terminals); one row for all. */
+export function wslRuntimeUpdatesNotice(
+  pendingHostIds: readonly string[],
+  t: Translate
+): AttentionUpdateNotice | null {
+  if (pendingHostIds.length === 0) {
+    return null
+  }
+  return {
+    id: 'wsl-runtime',
+    name: t('statusBar.attention.wslHosts', 'WSL hosts'),
+    icon: <Clock3 className={`${ICON} text-muted-foreground`} />,
+    status: t('statusBar.attention.wslUpdatesDeferred', '{{count}} updates deferred', {
+      count: pendingHostIds.length,
+      defaultValue_one: '{{count}} update deferred'
+    }),
+    tooltip: t(
+      'statusBar.attention.wslUpdatesDeferredTooltip',
+      'Open WSL hosts to see why and update'
+    ),
+    attention: false,
+    count: pendingHostIds.length
   }
 }
 

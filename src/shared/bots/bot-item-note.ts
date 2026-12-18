@@ -17,7 +17,12 @@ export type BotItemNoteChange =
   | { event: 'made' }
   | { event: 'status'; from: BotItemStatus; to: BotItemStatus; note?: string }
   | { event: 'edited'; fields: string[]; doneMeans?: string | null }
-  | { event: 'commented'; text: string; images?: BotItemCommentImage[] }
+  | {
+      event: 'commented'
+      text: string
+      images?: BotItemCommentImage[]
+      question?: { id: string; text: string }
+    }
   /** `names`: each new link's short name, read against the item's links when the note was made. */
   | { event: 'linked'; refs: string[]; names?: Record<string, string> }
 
@@ -48,6 +53,31 @@ export type BotItemNoteView = Omit<AgentJournalBotItemNoteItem, 'kind'> & {
   run?: Omit<AgentJournalBotItemNoteItem, 'kind'>[]
   at?: number
   position?: AgentJournalPosition
+}
+
+/** True only for the agent's own item creation or status change (never owner/teammate writes). */
+export function isAgentOwnItemStatusNote(note: BotItemNoteView): boolean {
+  return (
+    note.by === 'bot' &&
+    note.entries.some((entry) => entry.event === 'made' || entry.event === 'status')
+  )
+}
+
+/** Each item whose status or creation a note recorded, as of its last entry in the note. */
+export function botItemNoteStatusItems(note: BotItemNoteView): BotItemNoteItem[] {
+  const statusUids = new Set<string>()
+  const latest = new Map<string, BotItemNoteItem>()
+  for (const entry of note.entries) {
+    if (entry.event === 'made' || entry.event === 'status') {
+      statusUids.add(entry.uid)
+    }
+    const { uid, number, title, status } = entry
+    latest.set(uid, { uid, number, title, status })
+  }
+  return [...statusUids].flatMap((uid) => {
+    const item = latest.get(uid)
+    return item ? [item] : []
+  })
 }
 
 function statusOf(value: unknown, fallback: BotItemStatus): BotItemStatus {

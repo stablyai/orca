@@ -45,7 +45,7 @@ import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-ide
 import { useMobileBotCardHost } from './transcript/bot-cards/mobile-bot-card-host'
 import { MobileNativeChatNoticePill } from './transcript/notices/MobileNativeChatNoticePill'
 import { MobileNativeChatNoticeContext } from './transcript/notices/mobile-native-chat-notice-context'
-import { MobileNativeChatUsageLimitStatus } from './transcript/notices/MobileNativeChatUsageLimitStatus'
+import { MobileNativeChatUsageLimitCard } from './transcript/notices/MobileNativeChatUsageLimitStatus'
 import { agentSessionSignInCommand } from '../../../../src/shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 
 /** A new bot's Home Chat while Orca's kickoff turn runs, or after it failed without a word; null
@@ -203,7 +203,8 @@ export function MobileBotFirstScreen({
         {providerDetail ? (
           <ListRow
             title={t('common.details', 'Details')}
-            leading={
+            leading={steps.length > 0 ? null : undefined}
+            accessory={
               <DisclosureChevron expanded={detailsOpen} collapsedDeg={0} expandedDeg={90}>
                 <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />
               </DisclosureChevron>
@@ -226,7 +227,7 @@ export function MobileBotFirstScreen({
             {...(retryError ? { subtitle: retryError } : {})}
             detail={
               failureBlock?.type === 'text' ? (
-                <MobileNativeChatUsageLimitStatus notice={failureBlock} fontScale={1} />
+                <MobileNativeChatUsageLimitCard notice={failureBlock} fontScale={1} />
               ) : undefined
             }
             accessory={

@@ -12,7 +12,9 @@ import { prepareHermesImport } from './journal-hermes-import'
 import { prepareAntigravityImport } from './journal-antigravity-import'
 import { prepareDroidImport } from './journal-droid-import'
 import { prepareKimiImport } from './journal-kimi-import'
-import { replacementItems } from './journal-replacement-items'
+import { prepareDshImport } from './journal-dsh-import'
+import { createNewestItemWindow } from './journal-newest-item-window'
+import { replacementItem } from './journal-replacement-items'
 import { decodeJsonlReplacementItems } from './journal-jsonl-import'
 import {
   LEGACY_IMPORT_BLOCK_LIMITS,
@@ -106,6 +108,9 @@ export async function prepareLegacyTranscriptImport(input: {
   if (input.agent === 'droid') {
     return prepareDroidImport(input.sessionId, options, limits, MAX_LEGACY_IMPORT_RETAINED_BYTES)
   }
+  if (input.agent === 'dsh') {
+    return prepareDshImport(input.sessionId, options, limits, MAX_LEGACY_IMPORT_RETAINED_BYTES)
+  }
   const transcriptAgent =
     input.agent === 'pi' ? 'omp' : resolveNativeChatTranscriptAgent(input.agent)
   if (!transcriptAgent) {
@@ -166,16 +171,24 @@ async function prepareOpenCodeImport(input: {
   if ('error' in read) {
     return { ok: false, error: read.error }
   }
-  const identities = read.messages.map((message): ids.AgentJournalItemIdentity => ({
-    provider: 'legacy',
-    agent: input.agent,
-    sessionId: input.sessionId,
-    recordId: message.id
-  }))
-  const items = replacementItems(read.messages, identities, input.limits)
+  const retained = createNewestItemWindow(MAX_LEGACY_IMPORT_RETAINED_BYTES)
+  for (const message of read.messages) {
+    retained.push(
+      replacementItem(
+        message,
+        {
+          provider: 'legacy',
+          agent: input.agent,
+          sessionId: input.sessionId,
+          recordId: message.id
+        },
+        input.limits
+      )
+    )
+  }
   return {
     ok: true,
-    items,
+    items: retained.items(),
     sourceEmpty: read.sourceEmpty === true,
     forkTipItemIds: read.forkTipItemIds?.map((recordId) =>
       agentJournalItemKey({

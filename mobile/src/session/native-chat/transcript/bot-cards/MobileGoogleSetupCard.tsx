@@ -71,7 +71,7 @@ export function MobileGoogleSetupCard({
   const newest = isNewestGoogleSetupCard(run, card)
   switch (card.card) {
     case 'path':
-      return <MobileGoogleSetupPathCard scope={scope} />
+      return <MobileGoogleSetupPathCard scope={scope} newest={newest} />
     case 'account':
       return <MobileGoogleSetupAccountCard scope={scope} />
     case 'services':

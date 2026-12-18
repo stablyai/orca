@@ -29,7 +29,7 @@ export function MobileEmulatorAgentControlRow(): React.JSX.Element {
         'Let coding agents control the active mobile emulator with Orca CLI commands.'
       )}
     >
-      <div className="divide-y divide-border">
+      <div className="@container divide-y divide-border">
         <div className="py-3">
           <AgentSkillSetupPanel
             variant="inline"
@@ -71,7 +71,7 @@ export function MobileEmulatorAgentControlRow(): React.JSX.Element {
               'Commands target the active emulator for the current worktree. Coordinates are normalized from 0..1.'
             )}
           </p>
-          <div className="mt-3 grid gap-1.5 [@media(min-width:520px)]:grid-cols-2">
+          <div className="mt-3 grid gap-1.5 @min-[520px]:grid-cols-2">
             {EMULATOR_CLI_COMMANDS.map((command) => (
               <code
                 key={command}

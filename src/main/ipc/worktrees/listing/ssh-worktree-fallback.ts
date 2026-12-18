@@ -10,7 +10,11 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GitWorktreeInfo, DetectedWorktree, Worktree } from '../../../../shared/worktree/types'
 import type { Store } from '../../../persistence/loading-store/store'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { readWorktreeMetaForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import { adoptUnicodeVariantWorktreeMeta } from '../../../workspaces/catalog/unicode-variant-worktree-meta'
+import {
+  readAllWorktreeMetaForRepo,
+  readWorktreeMetaForRepo
+} from '../../../persistence/host-qualified-worktree-meta'
 import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import { getRepoOwnedWorktreeMeta } from '../../../workspaces/catalog/worktree-metadata-ownership'
 import {
@@ -175,7 +179,12 @@ export function buildDetectedGitWorktrees(
   const settings = store.getSettings()
   const knownOrcaLayouts = buildKnownOrcaWorkspaceLayouts(settings, repo)
   const isLegacyRepoForVisibility = isLegacyRepoForExternalWorktreeVisibility(repo)
-  const allMeta = allMetaOverride ?? store.getAllWorktreeMeta?.()
+  const adopted = adoptUnicodeVariantWorktreeMeta(store, repo, gitWorktrees)
+  // A caller's snapshot predates the re-key.
+  const allMeta =
+    adopted && allMetaOverride
+      ? readAllWorktreeMetaForRepo(store, repo)
+      : (allMetaOverride ?? store.getAllWorktreeMeta?.())
   const repoOwnerCount = countRepoOwners(store.getRepos(), repo.id)
   const readOwnedMeta = (worktreeId: string): WorktreeMeta | undefined => {
     const direct = readWorktreeMetaForRepo(store, worktreeId, repo)

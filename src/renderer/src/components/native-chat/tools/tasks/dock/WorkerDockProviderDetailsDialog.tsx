@@ -5,6 +5,7 @@ import {
 } from './worker-dock-focus-return'
 import { useEffect, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import {
   Dialog,
   DialogContent,
@@ -101,10 +102,11 @@ export function WorkerDockProviderDetailsDialog({
     >
       <DialogContent
         scrollable
-        onCloseAutoFocus={(event) => {
-          event.preventDefault()
-          returnWorkerDockFocus(currentWorkerDockOpener(opener, pane, held.id), pane)
-        }}
+        onCloseAutoFocus={(event) =>
+          restoreFocusOnClose(event, () =>
+            returnWorkerDockFocus(currentWorkerDockOpener(opener, pane, held.id), pane)
+          )
+        }
       >
         <DialogHeader>
           <DialogTitle>{row.name}</DialogTitle>
@@ -118,16 +120,21 @@ export function WorkerDockProviderDetailsDialog({
           />
         ) : null}
         {block ? (
-          <NativeChatBackgroundTaskRun block={block} />
+          <NativeChatBackgroundTaskRun block={block} showsCommand={!isCommand} />
         ) : (
           <p className="text-sm text-muted-foreground">
             {row.reason ??
-              (row.kind !== 'agent' && row.kind !== 'worker'
-                ? t('components.native-chat.workerDock.commandOutputPending', 'No output yet.')
-                : t(
-                    'components.native-chat.workerDock.resultUnavailable',
-                    'Worker result unavailable'
-                  ))}
+              (row.kind === 'agent'
+                ? t(
+                    'components.native-chat.workerDock.subagentResultUnavailable',
+                    'Subagent result unavailable'
+                  )
+                : row.kind !== 'worker'
+                  ? t('components.native-chat.workerDock.commandOutputPending', 'No output yet.')
+                  : t(
+                      'components.native-chat.workerDock.resultUnavailable',
+                      'Worker result unavailable'
+                    ))}
           </p>
         )}
       </DialogContent>

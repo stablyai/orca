@@ -1,13 +1,15 @@
 import { z } from 'zod'
+import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { AcpDialectNotification, AcpTurnEnding } from './acp-dialect'
 
-// Reads only these fields, so the many tool updates of a turn are rejected at the literal.
+// Reads only these fields of a reply chunk.
 const replyTextSchema = lazyZodSchema(() =>
   z.object({
     update: z.object({
       sessionUpdate: z.literal('agent_message_chunk'),
-      content: z.object({ type: z.literal('text'), text: z.string() })
+      content: z.object({ type: z.literal('text'), text: z.string() }),
+      messageId: z.string().nullish()
     })
   })
 )
@@ -23,16 +25,44 @@ export function acpReplyNoticeFailure(
   readable?: (
     notice: string
   ) =>
-    | Partial<Pick<AcpTurnEnding, 'failureDetail' | 'failureFrame' | 'stopReason' | 'usageLimit'>>
-    | undefined
+    | Partial<
+        Pick<
+          AcpTurnEnding,
+          | 'failureDetail'
+          | 'failureFrame'
+          | 'stopReason'
+          | 'usageLimit'
+          | 'predictionPermissionDenied'
+        >
+      >
+    | undefined,
+  options?: {
+    provisional?: boolean
+    commitOnlyOnFailure?: boolean
+    keyedNotice?: Pick<RegExp, 'test'>
+  }
 ): AcpDialectNotification | undefined {
-  const text =
-    method === 'session/update'
-      ? replyTextSchema.safeParse(params).data?.update.content.text
+  // A failed zod parse builds an error, so the many tool updates of a turn skip it.
+  const update =
+    method === 'session/update' &&
+    isRecord(params) &&
+    isRecord(params.update) &&
+    params.update.sessionUpdate === 'agent_message_chunk'
+      ? replyTextSchema.safeParse(params).data?.update
       : undefined
-  if (!text || !notice.test(text)) {
+  if (!update) {
+    return undefined
+  }
+  const matcher = update.messageId ? (options?.keyedNotice ?? notice) : notice
+  const { text } = update.content
+  if (!text || !matcher.test(text)) {
     return undefined
   }
   const words = readable?.(text.trim()) ?? { failureDetail: text.trim() }
-  return { disposition: 'map', failure: { stopReason: 'error', ...cause, ...words } }
+  return {
+    disposition: 'map',
+    failure: { stopReason: 'error', ...cause, ...words },
+    ...(options?.provisional ? { provisionalFailure: true as const } : {}),
+    ...(options?.commitOnlyOnFailure ? { commitOnlyOnFailure: true as const } : {})
+  }
 }

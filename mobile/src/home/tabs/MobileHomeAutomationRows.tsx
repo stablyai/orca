@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react-native'
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import type {
   MobileAutomationRow,
@@ -26,12 +26,12 @@ import { homeListStylesSheet as listSheet } from '../home-list-styles'
 
 /** A scheduled automation, as the Automations page draws it: its name, one line of schedule and
  *  project, and the switch that pauses or resumes it. Tap opens the page. */
-export function MobileHomeAutomationRow(props: {
+export const MobileHomeAutomationRow = memo(function MobileHomeAutomationRow(props: {
   row: MobileAutomationRow
   project: string | undefined
   enabled: boolean
   disabled: boolean
-  onToggle: (enabled: boolean) => void
+  onToggle: (row: MobileAutomationRow, enabled: boolean) => void
   onOpen: () => void
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -69,7 +69,7 @@ export function MobileHomeAutomationRow(props: {
       <View style={list.trailing}>
         <MobileSwitch
           value={props.enabled}
-          onValueChange={props.onToggle}
+          onValueChange={(value) => props.onToggle(props.row, value)}
           disabled={props.disabled}
           accessibilityLabel={t('automations.mobile.runOnSchedule', 'Run {{name}} on schedule', {
             name: automation.name
@@ -78,15 +78,14 @@ export function MobileHomeAutomationRow(props: {
       </View>
     </View>
   )
-}
+})
 
 /** A recent run with its outcome and age; tap opens the page. */
-export function MobileHomeAutomationRunRow(props: {
+export const MobileHomeAutomationRunRow = memo(function MobileHomeAutomationRunRow(props: {
   run: MobileAutomationRun
   now: number
   onOpen: () => void
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const list = useThemedStyles(listSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -117,14 +116,14 @@ export function MobileHomeAutomationRunRow(props: {
         </Text>
       </View>
       <View style={list.trailing}>
-        <Text style={styles.age}>
+        <Text style={list.meta} numberOfLines={1}>
           {formatTimeAgo(run.startedAt ?? run.scheduledFor, props.now, t)}
         </Text>
-        <ChevronRight size={16} color={colors.textMuted} />
+        <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />
       </View>
     </Pressable>
   )
-}
+})
 
 function runSpinnerStatus(run: MobileAutomationRun) {
   if (runMatchesOutcome(run, 'active')) {
@@ -136,8 +135,7 @@ function runSpinnerStatus(run: MobileAutomationRun) {
   return run.status === 'dispatch_failed' ? 'failed' : 'inactive'
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  subtitleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: 1 },
-  subtitle: { flexShrink: 1, marginTop: 0 },
-  age: { fontSize: 15, color: colors.textMuted }
+const stylesSheet = themedStyleSheet(() => ({
+  subtitleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  subtitle: { flexShrink: 1 }
 }))

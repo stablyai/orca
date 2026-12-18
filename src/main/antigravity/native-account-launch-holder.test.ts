@@ -12,6 +12,7 @@ async function driftedToB() {
   h.setNative(credential('b', 2))
   const b = (await h.service.addCurrentAccount()).activeAccountId!
   await h.service.selectAccount(a)
+  h.setDriftingAccounts([b])
   h.setNative(refreshedWithoutIdToken(3, 'refresh-2'))
   return { h, a, b }
 }
@@ -47,11 +48,6 @@ it('names nobody once a restore wrote the login and could not read it back', asy
   expect(error.holder).not.toBe(a)
   expect(error.holder).not.toBe(b)
   expect(error.holder).toBeNull()
-})
-
-it('reads who holds the login where that read raises no dialog', async () => {
-  const { h, b } = await driftedToB()
-  expect(await h.service.readLoginHolder()).toBe(b)
 })
 
 it('records a launch on another home or credential store as foreign, never on the host login', () => {

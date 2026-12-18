@@ -100,11 +100,6 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     zh: '集成',
     ja: '連携'
   },
-  'auto.components.settings.Settings.9abb9be3bc': {
-    ko: '설정 시작',
-    zh: '初始设置',
-    ja: 'セットアップ'
-  },
   'auto.components.settings.SettingsSidebar.dbceaa8840': {
     ko: '설정 검색',
     zh: '搜索设置',
@@ -182,14 +177,24 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     ja: '新機能'
   },
   // The worktree cards notice badge marks a new feature too.
-  'sidebar.worktreeCardsUpdateNotice.newLabel': { zh: '新功能' },
   // Automation status: "Active" means enabled, not the generic "current" (当前).
   'auto.components.automations.listGroups.active': { zh: '已启用' },
   'auto.components.automations.AutomationDetail.active': { zh: '已启用' },
   'auto.components.automations.ExternalAutomationManagers.b3feba84c7': { zh: '已启用' },
   'bots.settingsPage.active': { zh: '已启用' },
   'settings.bots.active': { zh: '已启用' },
-  'settings.bots.tools.sourcePlaceholder': { zh: 'https://… 或 npx …' },
+  // Only the word joining the URL and command examples is translated.
+  'settings.bots.tools.sourcePlaceholder': {
+    de: 'https://… oder npx …',
+    es: 'https://… o npx …',
+    fr: 'https://… ou npx …',
+    ja: 'https://… または npx …',
+    pt: 'https://… ou npx …',
+    ru: 'https://… или npx …',
+    tr: 'https://… veya npx …',
+    'zh-Hant': 'https://… 或 npx …',
+    zh: 'https://… 或 npx …'
+  },
   // Bots: "Next" labels the next run time; "New" badges an unseen chat or a just-added install.
   'bots.automations.next': { zh: '下次运行', ja: '次回', ko: '다음 실행' },
   'bots.chats.newTag': { zh: '新' },
@@ -197,7 +202,6 @@ const BASE_LOCALE_KEY_OVERRIDES = {
   // Bots: "Review" opens items, an access request, a finished setup or a tidy-up, not a code review (评审).
   'bots.hover.review': { zh: '查看' },
   'bots.accessRequest.review': { zh: '审核' },
-  'bots.github.pill.review': { zh: '查看' },
   'settings.bots.tidyUp.review': { zh: '查看' },
   'auto.components.sidebar.SidebarSettingsHelpMenu.eb9884e55b': {
     ko: 'Discord',
@@ -289,11 +293,6 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     zh: 'Nautilus',
     ja: 'Nautilus'
   },
-  'auto.components.settings.Settings.8bd117d669': {
-    ko: '인터페이스',
-    zh: '界面',
-    ja: 'インターフェース'
-  },
   'auto.components.settings.SettingsThemePicker.9119fb2268': {
     ko: '현재',
     zh: '当前',
@@ -325,9 +324,9 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     ja: '今すぐ再起動'
   },
   'settings.appearance.statusBar.kimiToggleDescription': {
-    ko: '활성 워크스페이스의 Kimi 구독 사용량을 표시합니다.',
-    zh: '显示当前工作区的 Kimi 订阅使用情况',
-    ja: 'アクティブなワークスペースの Kimi サブスクリプション使用状況を表示します。'
+    ko: '활성 워크스페이스의 구독 사용량입니다.',
+    zh: '当前工作区的订阅用量。',
+    ja: 'アクティブなワークスペースのサブスクリプション使用量。'
   },
   'auto.components.mobile.MobileHero.cd4e5e816f': {
     ko: '주머니 속의 워크스페이스.',
@@ -395,9 +394,9 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     ja: 'GitHub イシュー'
   },
   'auto.components.settings.CommitMessageAiPane.4f722a5f53': {
-    ko: '사용자 지정 명령을 선택하는 커밋 메시지, PR 및 브랜치 이름 레시피에서 사용됩니다. 명령 입력을 인수로 넘기려면 명령에',
-    zh: '由选择自定义命令的提交消息、拉取请求和分支名称配方使用。使用',
-    ja: 'カスタムコマンドを選択するコミットメッセージ、PR、ブランチ名のレシピで使用されます。使用'
+    ko: '사용자 지정 커밋, PR 및 브랜치 이름 생성 명령에서는',
+    zh: '自定义提交消息、拉取请求和分支命名命令使用',
+    ja: 'コミット、PR、ブランチ名のカスタムコマンドでは、'
   },
   'auto.components.settings.AgentsPane.9bccf48906': {
     ko: '에이전트 위치',

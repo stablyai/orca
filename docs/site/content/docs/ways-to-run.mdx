@@ -1,6 +1,6 @@
 ---
 title: Ways to run Orca
-description: Local desktop, SSH hosts, self-hosted Orca servers, and on-demand per-workspace VMs — pick the right compute for each task.
+description: Compare Orca's four run modes — local desktop, SSH hosts, self-hosted Remote Orca Servers, and on-demand per-workspace Cloud VMs — to pick the right compute.
 ---
 
 import { Callout, ImagePlaceholder } from '@/components/docs/prose'
@@ -24,11 +24,21 @@ Orca does **not** sell managed VPS hosting. Remote modes always use machines and
 
 Install Orca, open a project, create worktrees. Agents, terminals, and the browser run on the same machine as the UI.
 
+<ImagePlaceholder
+  src="/docs/ways-to-run-local-sidebar.png"
+  caption="Sidebar worktrees on Local Mac — each card is a worktree with its own agents and branch."
+/>
+
 This is the default path for most people. See [Your first 3-agent session](/docs/first-session) and [Worktrees](/docs/model/worktrees).
 
 ## 2. SSH targets
 
 Point Orca at any SSH host — a beefier Mac mini, a Linux VPS, a GPU box, a cloud sandbox with SSH. When you create a worktree, pick that host under **Run on**. Agents and `git worktree` run on the remote; the editor, diff, and UI stay on your laptop.
+
+<ImagePlaceholder
+  src="/docs/ways-to-run-run-on.png"
+  caption="Create worktree → Run on — choose Local or a configured remote host (here: openclaw over SSH)."
+/>
 
 **Good fit when:** the remote already has your repo, tools, and credentials, and you want one laptop Orca to drive many boxes.
 
@@ -38,7 +48,7 @@ Point Orca at any SSH host — a beefier Mac mini, a Linux VPS, a GPU box, a clo
 1. Test the connection (git must be available on the host for repo worktrees).
 1. Create a worktree and select the SSH target under **Run on**. The type-ahead lists ready hosts and, for hosts that are connected but not yet set up for this project, non-selectable **setup-needed** rows.
 
-SSH worktrees can open in VS Code Remote-SSH, download remote folders when SFTP allows it, and stay usable for files/git even when the remote cannot compile terminal natives (install build tools for shells). Details: [SSH worktrees](/docs/ssh) and the recipe [Work on a remote machine over SSH](/docs/recipes/remote-worktrees).
+SSH worktrees can open in VS Code, Cursor, or Zed over Remote SSH, download remote folders when SFTP allows it, and stay usable for files/git even when the remote cannot compile terminal natives. Orca sets up its own managed server on the host on first connect, so a wrong Node version or missing build tools no longer blocks the connection. Details: [SSH worktrees](/docs/ssh) and the recipe [Work on a remote machine over SSH](/docs/recipes/remote-worktrees).
 
 ## 3. Remote Orca Servers
 
@@ -73,7 +83,7 @@ Full detail: [Remote Orca Servers](/docs/remote-servers).
 
 ## 4. Cloud VMs (per-workspace environments)
 
-Each worktree can boot its own on-demand environment — a cloud sandbox, VM, or local Docker container — from a **recipe** checked into the repo (`orca.yaml` + lifecycle scripts). Create spins it up; suspend/resume/destroy tear it down. Orca is a thin wrapper: your provider account, images, and billing stay yours.
+Each worktree can boot its own on-demand environment — a cloud sandbox, VM, or local Docker container — from a **recipe** checked into the repo (`orca.yaml` + lifecycle scripts). Create spins it up; the recipe also defines suspend, resume, and destroy lifecycle actions. Orca is a thin wrapper: your provider account, images, and billing stay yours.
 
 In the product UI this surface is labeled **Cloud VM** under [Settings → Experimental](/docs/settings). Recipes still create per-workspace environments.
 
@@ -82,11 +92,6 @@ Providers people wire today include Vercel Sandbox, Fly, Modal, plain SSH hosts,
 <ImagePlaceholder
   src="/docs/ways-to-run-per-workspace-env.png"
   caption="Settings → Experimental → Cloud VM — enable the skill, then have an agent set up a recipe for the repo."
-/>
-
-<ImagePlaceholder
-  src="/docs/ways-to-run-local-sidebar.png"
-  caption="Choose a local or remote run target from the workspace sidebar."
 />
 
 **Good fit when:** you want clean isolation per task, disposable compute, or a standard environment every agent boots into.
@@ -103,6 +108,8 @@ Providers people wire today include Vercel Sandbox, Fly, Modal, plain SSH hosts,
 
 1. The skill walks prerequisites → base snapshot → agent auth → `orca.yaml` recipe → doctor validation.
 1. When a recipe appears under **Recipes**, create a worktree and choose it under **Run on**.
+
+The sidebar shows recipe-backed VM lifecycle states, including setup and resume failures. Right-click the workspace to **Suspend VM** or **Resume VM**; suspending first sleeps its open panels.
 
 Recipes only show up for workspace create once the `environmentRecipes` entry is on the project's **primary** checkout of `orca.yaml` (not only a feature branch). Doctor and live provision can still run from any branch while you iterate on scripts.
 

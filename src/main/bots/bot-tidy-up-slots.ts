@@ -86,25 +86,33 @@ export class TidyUpReads {
   private readonly aborted = new AbortController()
   private finish = (): void => {}
 
-  constructor(power: Pick<BackgroundRunPower, 'awakeNow'>, ms: number) {
+  constructor(
+    power: Pick<BackgroundRunPower, 'awakeNow'>,
+    ms: number,
+    reason = 'tidy-up reads ran past their limit'
+  ) {
     const ended = new Promise<void>((resolve) => (this.finish = resolve))
     void awakeClock(power)
       .limit(ended, ms)
       .then((result) => {
         if (result === 'timed_out') {
-          this.aborted.abort()
+          this.aborted.abort(new Error(reason))
         }
       })
   }
 
+  get signal(): AbortSignal {
+    return this.aborted.signal
+  }
+
   /** `promise`, or a rejection once the limit passes; the read itself is left to settle alone. */
   read<T>(promise: Promise<T>): Promise<T> {
-    const { signal } = this.aborted
+    const { signal } = this
     if (signal.aborted) {
-      return Promise.reject(new Error(TIDY_UP_READS_TIMED_OUT))
+      return Promise.reject(signal.reason)
     }
     return new Promise<T>((resolve, reject) => {
-      const cutOff = (): void => reject(new Error(TIDY_UP_READS_TIMED_OUT))
+      const cutOff = (): void => reject(signal.reason)
       signal.addEventListener('abort', cutOff, { once: true })
       promise.then(
         (value) => (signal.removeEventListener('abort', cutOff), resolve(value)),
@@ -122,5 +130,3 @@ export class TidyUpReads {
     this.finish()
   }
 }
-
-const TIDY_UP_READS_TIMED_OUT = 'tidy-up reads ran past their limit'

@@ -26,11 +26,10 @@ const UNKNOWN_MAIL: JournalMailObservation = {
 class ChangedMailReservation extends Error {}
 
 function reservationSet(rows: readonly StructuredMailSendRow[]): string {
-  return JSON.stringify(
-    rows
-      .map((row) => [row.mailbox_handle, row.message_id, row.session_id, row.operation_id])
-      .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
+  const keys = rows.map((row) =>
+    JSON.stringify([row.mailbox_handle, row.message_id, row.session_id, row.operation_id])
   )
+  return keys.sort().join('\n')
 }
 
 /** One consuming invocation, including its later wake, owns one reconciliation allowance. */
@@ -256,7 +255,7 @@ export class CheckMailReconciliation {
     wake?: MessageWake
   }): Promise<MailboxDeliveryBatch | undefined> {
     this.assertCurrent(args.revalidate)
-    const key = `${args.mailbox.mailboxHandle}:${args.mailbox.consumerGeneration}`
+    const key = `${args.mailbox.mailboxHandle}:${args.mailbox.consumerGeneration}${args.mailbox.audienceScope ? `:${args.mailbox.audienceScope}` : ''}`
     const select = () => this.db.getOrCreateMailboxDelivery(args.mailbox)
     const claim = args.wake ? args.wake.claim(key, select) : select()
     if (!claim) {

@@ -56,6 +56,8 @@ export type LiveBuildSnapshot = {
 
 export type ActivityEventsBuildOutput = {
   events: ActivityEvent[]
+  /** Read pane heads the budget left out of `events`; see `CappedActivityEvents`. */
+  readOverflow: ActivityEvent[]
   liveAgentByPaneKey: Record<string, ActivityLiveAgentSnapshot>
   paneEntryByPaneKey: Record<string, AgentStatusEntry>
 }
@@ -221,13 +223,11 @@ export function canReuseLivePaneSlot(
       return true
     }
   }
-  if (
-    !(
-      slot.fromTabContext &&
-      (diff.sameTabs ||
-        (diff.knownChangedTabIds !== null && !diff.knownChangedTabIds.has(slot.parsedTabId)))
-    )
-  ) {
+  if (!(
+    slot.fromTabContext &&
+    (diff.sameTabs ||
+      (diff.knownChangedTabIds !== null && !diff.knownChangedTabIds.has(slot.parsedTabId)))
+  )) {
     const contextFromTab = diff.tabContext.get(slot.parsedTabId)
     if (contextFromTab) {
       if (
