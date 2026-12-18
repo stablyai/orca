@@ -10,6 +10,7 @@ import {
   getOptionalPositiveIntegerFlag,
   getOptionalRepoKind,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { resolveRepoPathArgument } from './repo-path-arguments'
@@ -88,11 +89,15 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     const repo = getRequiredStringFlag(flags, 'repo')
     const visibility = getOptionalStringFlag(flags, 'external-worktree-visibility')
     const browserProfile = getOptionalStringFlag(flags, 'browser-profile')
-    if (visibility === undefined && browserProfile === undefined) {
+    const displayName = getOptionalStringFlagAllowingEmpty(flags, 'display-name')?.trim()
+    if (visibility === undefined && browserProfile === undefined && displayName === undefined) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Pass --external-worktree-visibility or --browser-profile.'
+        'Pass --display-name, --external-worktree-visibility or --browser-profile.'
       )
+    }
+    if (displayName === '') {
+      throw new RuntimeClientError('invalid_argument', '--display-name must not be empty.')
     }
     if (
       visibility !== undefined &&
@@ -112,12 +117,20 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call<{ repo: Record<string, unknown> }>('repo.update', {
       repo,
       updates: {
+        ...(displayName === undefined ? {} : { displayName }),
         ...(visibility === undefined
           ? {}
           : { externalWorktreeVisibility: visibility === 'inherit' ? null : visibility }),
         ...(browserProfileId === undefined ? {} : { browserProfileId })
       }
     })
+    // A host from before display names drops the field and still answers with its row.
+    if (displayName !== undefined && result.result.repo.displayName !== displayName) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'This Orca host does not support renaming projects, so the name was not changed. Update Orca on that host.'
+      )
+    }
     // A host from before per-repo browser profiles drops the field and still answers with its row.
     if (
       browserProfileId !== undefined &&
