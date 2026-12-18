@@ -3181,7 +3181,7 @@
       "copyCommand": "{{command}} kopieren",
       "printedNothing": "Der Befehl hat nichts ausgegeben.",
       "cliManualHelp": "Diese Angaben beziehen sich auf das fehlgeschlagene Update. Folge für die aktuelle Installation den Anweisungen unter „Updates“.",
-      "cliFailedHelp": "Den Befehl selbst auf dem Computer ausführen oder das ausgegebene Problem beheben und es erneut versuchen.",
+      "cliFailedHelp": "Diese Angaben beziehen sich auf das fehlgeschlagene Update. Wähle „Erneut versuchen“, um die aktuelle Installation zu aktualisieren.",
       "tryAgain": "Erneut versuchen",
       "updatedTo": "Auf {{version}} aktualisiert",
       "updated": "Aktualisiert",

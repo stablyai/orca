@@ -3181,7 +3181,7 @@
       "copyCommand": "{{command}} komutunu kopyala",
       "printedNothing": "Komut çıktı vermedi.",
       "cliManualHelp": "Bu ayrıntılar başarısız olan güncellemeye aittir. Mevcut kurulum için Güncellemeler bölümündeki talimatları izleyin.",
-      "cliFailedHelp": "Komutu bilgisayarda kendiniz çalıştırın veya çıktıda belirtilen sorunu giderip yeniden deneyin.",
+      "cliFailedHelp": "Bu ayrıntılar başarısız olan güncellemeye aittir. Mevcut kurulumu güncellemek için “Yeniden dene” seçeneğini seçin.",
       "tryAgain": "Yeniden dene",
       "updatedTo": "{{version}} sürümüne güncellendi",
       "updated": "Güncellendi",

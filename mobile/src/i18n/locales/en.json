@@ -333,7 +333,7 @@
       "copyCommand": "Copy {{command}}",
       "printedNothing": "The command printed nothing.",
       "cliManualHelp": "These details are from the failed update. For the current installation, follow the instructions in Updates.",
-      "cliFailedHelp": "Run it yourself on the computer, or fix what it printed and try again.",
+      "cliFailedHelp": "These details are from the failed update. Select “Try again” to update the current installation.",
       "tryAgain": "Try again",
       "updatedTo": "Updated to {{version}}",
       "updated": "Updated",

@@ -3260,7 +3260,7 @@
       "copyCommand": "Copier {{command}}",
       "printedNothing": "La commande n'a rien affiché.",
       "cliManualHelp": "Ces détails concernent la mise à jour qui a échoué. Pour l’installation actuelle, suivez les instructions dans Mises à jour.",
-      "cliFailedHelp": "Exécutez-la vous-même sur l'ordinateur, ou corrigez le problème affiché et réessayez.",
+      "cliFailedHelp": "Ces détails concernent la mise à jour qui a échoué. Sélectionnez « Réessayer » pour mettre à jour l’installation actuelle.",
       "tryAgain": "Réessayer",
       "updatedTo": "Mis à jour vers {{version}}",
       "updated": "Mis à jour",

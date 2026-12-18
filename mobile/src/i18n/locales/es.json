@@ -3260,7 +3260,7 @@
       "copyCommand": "Copiar {{command}}",
       "printedNothing": "El comando no imprimió nada.",
       "cliManualHelp": "Estos datos corresponden a la actualización fallida. Para la instalación actual, sigue las instrucciones de Actualizaciones.",
-      "cliFailedHelp": "Ejecútalo tú en el equipo, o corrige lo que indicó y vuelve a intentarlo.",
+      "cliFailedHelp": "Estos datos corresponden a la actualización fallida. Selecciona «Reintentar» para actualizar la instalación actual.",
       "tryAgain": "Reintentar",
       "updatedTo": "Actualizado a {{version}}",
       "updated": "Actualizado",

@@ -72,7 +72,7 @@ export function HostAgentCliUpdateFailureSheet(props: {
               : failure.recovery === 'retry'
                 ? t(
                     'host.updates.cliFailedHelp',
-                    'Run it yourself on the computer, or fix what it printed and try again.'
+                    'These details are from the failed update. Select “Try again” to update the current installation.'
                   )
                 : t('host.updates.failedGone', 'The computer no longer offers this update.')}
           </Text>
