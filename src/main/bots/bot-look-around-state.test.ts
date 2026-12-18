@@ -433,4 +433,85 @@ describe('look-around suggestion deduplication', () => {
       ).outcome
     ).toEqual({ ok: false, refusal: SUGGEST_REFUSALS.dismissed })
   })
+
+  it('keeps in-window started suggestions when expired() trims past the 200-entry cap', () => {
+    const link = 'https://github.com/acme-test/widget/pull/250'
+    const startedAt = BASE_TIME + 1_000
+    const checkAt = startedAt + 5 * 24 * 60 * 60 * 1000
+    const filler = Array.from({ length: 210 }, (_, index) => ({
+      id: `replaced-${index}`,
+      title: `Old suggestion ${index}`,
+      why: 'Earlier run.',
+      ask: 'Do earlier task.',
+      createdAt: BASE_TIME + 2_000 + index,
+      runSessionId: `old-run-${index}`,
+      status: 'replaced' as const,
+      resolvedAt: BASE_TIME + 3_000 + index
+    }))
+    const state: BotLookState = {
+      ...EMPTY_BOT_LOOK,
+      runs: [{ sessionId: 'run-initial', startedAt: BASE_TIME, endedAt: BASE_TIME + 50 }],
+      suggestions: [
+        {
+          id: 'started-keep',
+          title: 'Review PR 250 billing retry',
+          why: 'Waiting on review.',
+          ask: 'Review PR 250.',
+          link,
+          createdAt: BASE_TIME,
+          runSessionId: 'run-initial',
+          status: 'started',
+          resolvedAt: startedAt
+        },
+        ...filler
+      ]
+    }
+
+    const trimmed = endRun(beginRun(state, 'run-trim', checkAt), 'run-trim', checkAt + 10)
+    expect(trimmed.suggestions.length).toBe(200)
+    expect(trimmed.suggestions.some((entry) => entry.id === 'started-keep')).toBe(true)
+    expect(lookHistory(trimmed, checkAt + 20).started).toEqual([
+      { title: 'Review PR 250 billing retry', link }
+    ])
+
+    const nextRun = beginRun(trimmed, 'run-after-trim', checkAt + 30)
+    expect(
+      suggest(
+        nextRun,
+        'run-after-trim',
+        {
+          title: 'Review PR 250 billing retry',
+          why: 'Still open.',
+          ask: 'Review PR 250.',
+          link
+        },
+        checkAt + 31
+      ).outcome
+    ).toEqual({ ok: false, refusal: SUGGEST_REFUSALS.started })
+  })
+
+  it('recovers links for keyless legacy dismissals in lookHistory via normalized title', () => {
+    const link = 'https://github.com/acme-test/widget/pull/317'
+    const state: BotLookState = {
+      ...EMPTY_BOT_LOOK,
+      suggestions: [
+        {
+          id: 'dismissed-legacy',
+          title: 'Close stale PR 317',
+          why: 'No longer needed.',
+          ask: 'Close PR 317.',
+          link,
+          createdAt: BASE_TIME,
+          runSessionId: 'old-run',
+          status: 'dismissed',
+          resolvedAt: BASE_TIME + 10
+        }
+      ],
+      dismissals: [{ title: '  CLOSE  stale PR 317 ', at: BASE_TIME + 10 }]
+    }
+
+    expect(lookHistory(state, BASE_TIME + 100).dismissed).toEqual([
+      { title: '  CLOSE  stale PR 317 ', link }
+    ])
+  })
 })

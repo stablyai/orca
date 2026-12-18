@@ -77,11 +77,7 @@ function matchesSuggestion(
   )
 }
 
-export const EMPTY_BOT_LOOK: BotLookState = {
-  runs: [],
-  suggestions: [],
-  dismissals: []
-}
+export const EMPTY_BOT_LOOK: BotLookState = { runs: [], suggestions: [], dismissals: [] }
 
 export type SuggestInput = { title: string; why: string; ask: string; link?: string }
 
@@ -98,10 +94,6 @@ export const SUGGEST_REFUSALS = {
   secret: 'The request looks like it contains a credential. Leave secrets out of suggestions.'
 } as const
 
-function inRun(state: BotLookState, sessionId: string): LookAroundRun | undefined {
-  return state.runs.find((run) => run.sessionId === sessionId)
-}
-
 /** The newest saved look stopped by its usage limit: continuing its session finishes that look,
  *  so it may still suggest. Ephemeral looks have no saved provider thread to resume. */
 export function continuable(state: BotLookState, run?: LookAroundRun): run is LookAroundRun {
@@ -114,9 +106,18 @@ export function continuable(state: BotLookState, run?: LookAroundRun): run is Lo
   )
 }
 
+function keepOnTrim(entry: StoredSuggestion, now: number): boolean {
+  const age = now - (entry.resolvedAt ?? entry.createdAt)
+  return (
+    entry.status === 'open' ||
+    (entry.status === 'started' && age <= STARTED_RECALL_MS) ||
+    (entry.status === 'dismissed' && age <= DISMISSED_FOR_MS)
+  )
+}
+
 /** Open suggestions past their age become replaced; resolved ones past the dismiss window go. */
 export function expired(state: BotLookState, now: number): BotLookState {
-  const suggestions = state.suggestions
+  const retained = state.suggestions
     .map((entry) =>
       entry.status === 'open' && now - entry.createdAt > OPEN_FOR_MS
         ? { ...entry, status: 'replaced' as const, resolvedAt: now }
@@ -126,7 +127,17 @@ export function expired(state: BotLookState, now: number): BotLookState {
       (entry) =>
         entry.status === 'open' || now - (entry.resolvedAt ?? entry.createdAt) <= DISMISSED_FOR_MS
     )
-    .slice(-MAX_SUGGESTIONS)
+  let excess = retained.length - MAX_SUGGESTIONS
+  const suggestions =
+    excess <= 0
+      ? retained
+      : retained.filter((entry) => {
+          if (keepOnTrim(entry, now) || excess <= 0) {
+            return true
+          }
+          excess -= 1
+          return false
+        })
   const dismissals = state.dismissals.filter((entry) => now - entry.at <= DISMISSED_FOR_MS)
   return { ...state, suggestions, dismissals }
 }
@@ -175,7 +186,7 @@ export function suggest(
   now: number
 ): { state: BotLookState; outcome: SuggestOutcome } {
   const refuse = (refusal: string) => ({ state, outcome: { ok: false as const, refusal } })
-  const run = inRun(state, sessionId)
+  const run = state.runs.find((candidate) => candidate.sessionId === sessionId)
   if (!run || (run.endedAt !== undefined && !continuable(state, run))) {
     return refuse(SUGGEST_REFUSALS.notALook)
   }
@@ -286,26 +297,23 @@ export function resolve(
 export type LookHistoryEntry = { title: string; link?: string }
 
 /** What the next look is told: what is still listed, what the owner started, what they dismissed. */
-export function lookHistory(
-  state: BotLookState,
-  now: number
-): {
-  open: LookHistoryEntry[]
-  started: LookHistoryEntry[]
-  dismissed: LookHistoryEntry[]
-} {
-  const entries = (status: SuggestionStatus, within: number): LookHistoryEntry[] =>
+export function lookHistory(state: BotLookState, now: number) {
+  const toEntry = (title: string, link?: string): LookHistoryEntry =>
+    link ? { title, link } : { title }
+  const entries = (status: SuggestionStatus, within: number) =>
     state.suggestions
       .filter(
         (entry) => entry.status === status && now - (entry.resolvedAt ?? entry.createdAt) <= within
       )
-      .map((entry) =>
-        entry.link ? { title: entry.title, link: entry.link } : { title: entry.title }
-      )
+      .map((entry) => toEntry(entry.title, entry.link))
   const dismissedLinks = new Map<string, string>()
   for (const entry of state.suggestions) {
     if (entry.status === 'dismissed' && entry.link) {
       dismissedLinks.set(suggestionKey(entry), entry.link)
+      const titleKey = suggestionTitleKey(entry.title)
+      if (titleKey) {
+        dismissedLinks.set(`title:${titleKey}`, entry.link)
+      }
     }
   }
   return {
@@ -313,9 +321,13 @@ export function lookHistory(
     started: entries('started', STARTED_RECALL_MS),
     dismissed: state.dismissals
       .filter((entry) => now - entry.at <= DISMISSED_FOR_MS)
-      .map((entry) => {
-        const link = entry.link ?? dismissedLinks.get(dismissalKey(entry))
-        return link ? { title: entry.title, link } : { title: entry.title }
-      })
+      .map((entry) =>
+        toEntry(
+          entry.title,
+          entry.link ??
+            dismissedLinks.get(dismissalKey(entry)) ??
+            dismissedLinks.get(`title:${suggestionTitleKey(entry.title)}`)
+        )
+      )
   }
 }
