@@ -259,28 +259,27 @@ export function MobileNativeChatQueuedMessages({
     reveal: (row: LayoutRectangle) => void,
     show: (row: LayoutRectangle) => void,
     handle?: ReactNode
-  ) => {
-    return (
-      <MobileQueuedMessageCardRow
-        key={card.messageId}
-        card={card}
-        dragHandle={handle}
-        editor={editor?.messageId === card.messageId ? editor : undefined}
-        busyControl={busyIds.get(card.messageId)}
-        headLight={card.messageId === headId ? headLight : undefined}
-        steerHeld={steerHeld}
-        agentWorking={agentWorking}
-        steerInterrupts={steerInterrupts}
-        divided
-        expanded={expandedIds.has(card.messageId)}
-        onToggleExpanded={() => toggleExpanded(card.messageId)}
-        onSend={() => void run(card.messageId, onSend)}
-        onMore={() => setMenuFor(card.messageId)}
-        onEditorLayout={reveal}
-        onRowHeight={(height) => measureRow({ messageIds, showAll }, card.messageId, height, show)}
-      />
-    )
-  }
+  ) => (
+    <MobileQueuedMessageCardRow
+      key={card.messageId}
+      card={card}
+      dragHandle={handle}
+      reserveGripSpace={onMove !== undefined && editor === undefined}
+      editor={editor?.messageId === card.messageId ? editor : undefined}
+      busyControl={busyIds.get(card.messageId)}
+      headLight={card.messageId === headId ? headLight : undefined}
+      steerHeld={steerHeld}
+      agentWorking={agentWorking}
+      steerInterrupts={steerInterrupts}
+      divided
+      expanded={expandedIds.has(card.messageId)}
+      onToggleExpanded={() => toggleExpanded(card.messageId)}
+      onSend={() => void run(card.messageId, onSend)}
+      onMore={() => setMenuFor(card.messageId)}
+      onEditorLayout={reveal}
+      onRowHeight={(height) => measureRow({ messageIds, showAll }, card.messageId, height, show)}
+    />
+  )
   const menuEditable =
     menuCard !== undefined &&
     !menuCard.notEditable &&
@@ -321,12 +320,13 @@ export function MobileNativeChatQueuedMessages({
             newestIsPersons={!cards.at(-1)?.from}
             inlineEditorActive={editor !== undefined}
           >
-            {(reveal, drag, show) => {
-              // Order matters only with two or more cards in view, so the grip shows only then.
-              return onMove && !editor && cards.length > 1 ? (
+            {(reveal, drag, show) =>
+              // Order matters only with two or more cards and at least one movable card.
+              onMove && !editor && cards.length > 1 && cards.some((card) => !card.automationRun) ? (
                 <DragReorderList
                   items={cards}
                   itemKey={(card) => card.messageId}
+                  canMove={(card) => !card.automationRun}
                   isMoveDisabled={(card) => busyIds.has(MOVE_KEY) || busyIds.has(card.messageId)}
                   rowPresentation="plain"
                   liftFromRow
@@ -337,7 +337,7 @@ export function MobileNativeChatQueuedMessages({
               ) : (
                 cards.map((card) => renderRow(card, reveal, show))
               )
-            }}
+            }
           </MobileQueuedMessageScrollList>
         ) : null}
       </MobileNativeChatQueueFrame>

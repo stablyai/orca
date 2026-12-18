@@ -24,6 +24,7 @@ import {
 import { triggerSelection } from '../../platform/haptics/haptics'
 import { attachDragReorderTouchScrollLock } from './drag-reorder-scroll-lock'
 import {
+  clampDragReorderIndex,
   dragReorderTarget,
   dragReorderLayout,
   dragReorderMove,
@@ -42,6 +43,7 @@ const AUTO_SCROLL_MAX_SPEED = 560
 export type DragReorderListProps<ItemT> = {
   items: ItemT[]
   itemKey: (item: ItemT) => string
+  /** Source eligibility: false omits the row's grip, drag gesture, and move actions, while other rows may still move past it. */
   canMove?: (item: ItemT) => boolean
   isMoveDisabled?: (item: ItemT) => boolean
   rowHeight?: number
@@ -261,12 +263,21 @@ export function DragReorderList<ItemT>({
       if (currentCatalog.current !== catalog) {
         return
       }
-      const movableKeys = new Set(items.filter((item) => !canMove || canMove(item)).map(itemKey))
-      const nextMovable = orderedKeys.filter((key) => movableKeys.has(key))
-      let at = 0
-      const next = keys.map((key) => (movableKeys.has(key) ? nextMovable[at++]! : key))
-      const changed = next.join(KEY_SEPARATOR) !== keySignature
-      const move = changed ? dragReorderMove(nextMovable, movedId) : null
+      const source = items.find((item) => itemKey(item) === movedId)
+      if (!source || (canMove && !canMove(source))) {
+        if (dragged) {
+          runOnUI(() => {
+            'worklet'
+            positions.value = initialPositions.value
+          })()
+        }
+        return
+      }
+      const changed = orderedKeys.join(KEY_SEPARATOR) !== keySignature
+      if (!changed) {
+        return
+      }
+      const move = dragReorderMove(orderedKeys, movedId)
       if (move && onMove?.(move) === false) {
         if (dragged) {
           runOnUI(() => {
@@ -276,48 +287,48 @@ export function DragReorderList<ItemT>({
         }
         return
       }
-      // Protected rows retain their slots even when the drop needs no host move.
       runOnUI((nextPositions: DragReorderPositions) => {
         'worklet'
         positions.value = nextPositions
-      })(dragReorderPositionsFromKeys(next))
-      if (changed) {
-        onReorder?.(next)
-      }
+      })(dragReorderPositionsFromKeys(orderedKeys))
+      onReorder?.(orderedKeys)
     },
-    [
-      onReorder,
-      onMove,
-      keySignature,
-      catalog,
-      canMove,
-      items,
-      itemKey,
-      keys,
-      positions,
-      initialPositions
-    ]
+    [onReorder, onMove, keySignature, catalog, canMove, items, itemKey, positions, initialPositions]
+  )
+
+  const commitReorderRef = useRef(commitReorder)
+  useLayoutEffect(() => {
+    commitReorderRef.current = commitReorder
+  }, [commitReorder])
+  const handleCommit = useCallback(
+    (orderedKeys: string[], movedId: string, dragged = false) => {
+      if (currentCatalog.current !== catalog) {
+        return
+      }
+      commitReorderRef.current(orderedKeys, movedId, dragged)
+    },
+    [catalog]
   )
 
   // Why: screen-reader users can't long-press-drag; the handle exposes
   // move up/down accessibility actions that commit the same reorder.
   const moveRowByAccessibilityAction = useCallback(
     (key: string, delta: number) => {
-      const movableKeys = items.filter((item) => !canMove || canMove(item)).map(itemKey)
-      const fromIndex = movableKeys.indexOf(key)
+      const source = items.find((item) => itemKey(item) === key)
+      if (!source || (canMove && !canMove(source))) {
+        return
+      }
+      const fromIndex = keys.indexOf(key)
       if (fromIndex === -1) {
         return
       }
-      const toIndex = Math.min(Math.max(fromIndex + delta, 0), movableKeys.length - 1)
+      const toIndex = clampDragReorderIndex(fromIndex + delta, keys.length)
       if (toIndex === fromIndex) {
         return
       }
-      const nextMovable = [...movableKeys]
-      nextMovable.splice(fromIndex, 1)
-      nextMovable.splice(toIndex, 0, key)
-      let at = 0
-      const movable = new Set(movableKeys)
-      const next = keys.map((entry) => (movable.has(entry) ? nextMovable[at++]! : entry))
+      const next = [...keys]
+      next.splice(fromIndex, 1)
+      next.splice(toIndex, 0, key)
       commitReorder(next, key)
     },
     [keys, commitReorder, canMove, items, itemKey]
@@ -372,7 +383,7 @@ export function DragReorderList<ItemT>({
           scrollOffsetY={scrollOffsetY}
           updateDragPosition={updateDragPosition}
           onDragActiveChange={handleDragActiveChange}
-          onCommit={commitReorder}
+          onCommit={handleCommit}
           onAccessibilityMove={moveRowByAccessibilityAction}
           renderContent={(handle) => renderRow(item, handle)}
         />

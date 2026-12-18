@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { Platform, StyleSheet, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { GripVertical } from 'lucide-react-native'
 import Animated, {
@@ -36,6 +36,17 @@ const LIFT_MS = 150
 function liftTo(value: 0 | 1) {
   'worklet'
   return withTiming(value, { duration: LIFT_MS, easing: Easing.out(Easing.cubic) })
+}
+
+// Match the lifted surface's RGB at alpha 0 so fading in/out never flashes through grey.
+function transparentRgbOf(hex: string): string {
+  if (/^#[0-9a-fA-F]{6}$/.test(hex)) {
+    const r = Number.parseInt(hex.slice(1, 3), 16)
+    const g = Number.parseInt(hex.slice(3, 5), 16)
+    const b = Number.parseInt(hex.slice(5, 7), 16)
+    return `rgba(${r}, ${g}, ${b}, 0)`
+  }
+  return 'rgba(0, 0, 0, 0)'
 }
 
 export type DragSharedState = {
@@ -106,6 +117,9 @@ export function DragReorderRow({
   const activeBackground = colors.bgRaised
   // Settings rows rest on their ListGroup's surface.
   const restingBackground = colors.sheetGroup
+  const plainActiveBackground = colors.answerCardSurface
+  const plainRestingBackground = transparentRgbOf(plainActiveBackground)
+  const isWeb = Platform.OS === 'web'
   // Reduce Motion: no lift scale, and neighbours step into place instead of sliding.
   const reduceMotion = useReduceMotion()
 
@@ -144,7 +158,6 @@ export function DragReorderRow({
             return
           }
           activeKey.value = null
-          lift.value = liftTo(0)
           if (success) {
             const orderedKeys = orderedKeysFromDragReorderPositions(positions.value)
             runOnJS(triggerEdgeBump)()
@@ -183,6 +196,10 @@ export function DragReorderRow({
       top: activeKey.value === rowKey ? activeTop.value : (layout.value.tops[rowKey] ?? 0)
     }),
     (current, previous) => {
+      // Ease off lift whenever active clears, including catalog cleanup before finalize.
+      if (!current.active && (previous?.active || (!previous && lift.value > 0))) {
+        lift.value = liftTo(0)
+      }
       const placement =
         !current.placed || !previous?.placed || current.measurementKey !== previous.measurementKey
       if (placement || current.active || reduceMotion) {
@@ -191,13 +208,15 @@ export function DragReorderRow({
         rowTop.value = withSpring(current.top, ROW_SPRING)
       }
     },
-    [ready, layout, measurementKey, activeKey, rowKey, activeTop, rowTop, reduceMotion]
+    [ready, layout, measurementKey, activeKey, rowKey, activeTop, rowTop, lift, reduceMotion]
   )
   // Rows sit at the top and move by transform, so a drag never lays the list out per frame.
   const rowStyle = useAnimatedStyle(() => {
     const placed = ready && layout.value.ready && layout.value.measurementKey === measurementKey
     const active = activeKey.value === rowKey
-    const raised = presentation === 'settings' ? lift.value : 0
+    const raised = lift.value
+    const scaled = presentation === 'settings' ? lift.value : 0
+    const shadowAlpha = (presentation === 'settings' ? 0.3 : 0.18) * raised
     const y = !placed ? 0 : active ? activeTop.value : rowTop.value
     return {
       position: placed ? ('absolute' as const) : ('relative' as const),
@@ -205,12 +224,20 @@ export function DragReorderRow({
       // Stay above neighbours while the lift eases off.
       zIndex: active || lift.value > 0 ? 2 : 0,
       elevation: 4 * raised,
-      shadowOpacity: 0.3 * raised,
+      shadowOpacity: shadowAlpha,
+      ...(isWeb
+        ? {
+            boxShadow:
+              shadowAlpha > 0 ? `0px 2px 8px rgba(0, 0, 0, ${shadowAlpha.toFixed(3)})` : 'none'
+          }
+        : {}),
       backgroundColor:
         presentation === 'settings'
           ? interpolateColor(lift.value, [0, 1], [restingBackground, activeBackground])
-          : undefined,
-      transform: [{ translateY: y }, { scale: reduceMotion ? 1 : 1 + 0.02 * raised }]
+          : lift.value > 0
+            ? interpolateColor(lift.value, [0, 1], [plainRestingBackground, plainActiveBackground])
+            : undefined,
+      transform: [{ translateY: y }, { scale: reduceMotion ? 1 : 1 + 0.02 * scaled }]
     }
   }, [
     reduceMotion,
@@ -224,7 +251,10 @@ export function DragReorderRow({
     rowTop,
     lift,
     activeBackground,
-    restingBackground
+    restingBackground,
+    plainActiveBackground,
+    plainRestingBackground,
+    isWeb
   ])
   // The last slot's row draws no hairline: the group's edge ends it. The layout's ordered keys
   // name it in one read, so a drag costs each row O(1).

@@ -46,6 +46,8 @@ const subscribeNever = () => () => undefined
 
 type QueuedMessageCardRowProps = {
   dragHandle?: ReactNode
+  /** Keep the grip column on held automation cards whenever the list supports reordering. */
+  reserveGripSpace?: boolean
   card: MobileQueuedMessageCard
   editor?: MobileQueuedMessageInlineEditor
   /** The control whose action for this card is on its way, if any. */
@@ -107,7 +109,8 @@ function QueuedMessageCardContents({
   onSend,
   onMore,
   onRowHeight,
-  dragHandle
+  dragHandle,
+  reserveGripSpace = false
 }: Omit<QueuedMessageCardRowProps, 'editor' | 'onEditorLayout'>): React.JSX.Element {
   const styles = useThemedStyles(queuedMessageStylesSheet)
   const colors = useMobileColors()
@@ -127,14 +130,19 @@ function QueuedMessageCardContents({
     headLight?.subscribe ?? subscribeNever,
     () => headLight?.get() === true
   )
+  const leadingSlot =
+    dragHandle ??
+    (reserveGripSpace && card.automationRun ? (
+      <View style={styles.gripSpacer} importantForAccessibility="no-hide-descendants" aria-hidden />
+    ) : null)
   return (
     <View
       testID="queued-card-row"
       style={[styles.card, divided && styles.divided, lit && styles.lit]}
       onLayout={onRowHeight && ((event) => onRowHeight(event.nativeEvent.layout.height))}
     >
-      <View style={[styles.row, dragHandle ? styles.rowWithHandle : null]}>
-        {dragHandle}
+      <View style={[styles.row, leadingSlot ? styles.rowWithHandle : null]}>
+        {leadingSlot}
         <View style={styles.textColumn}>
           <View style={styles.metaLine}>
             {card.needsAttention ? (
