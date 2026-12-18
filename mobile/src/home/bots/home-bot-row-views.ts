@@ -27,12 +27,11 @@ import { agentRowTimeAt, formatTimeAgo } from '../../worktree/agent-lineage/agen
 import type { HomeAgentEntry, HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import type { BotWorkspaceLiveCounts } from '../../../../src/shared/bots/bot-sidebar-workspaces'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
-import { hostBotWorkerCounts, lazyHostBotLineage } from '../../bots/host-bot-worker-lines'
-import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
-import { resolveWorktreeHostId } from '../../worktree/row-presentation/worktree-host-context-labels'
 import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
 import type { HomeSharedAgentRow } from './use-home-shared-agent-rows'
 import { homeBotActivityAt, homeBotDot } from './home-bot-row-sorting'
+
+export { workersByHome } from './home-bot-row-sorting'
 
 export type HomeRowBase = {
   /** Unique across computers, and the same whichever computer relays a server's bot. */
@@ -110,28 +109,6 @@ export function ownAgentsByPane(
     }
   }
   return byPane
-}
-
-const NO_REPO_HOSTS: ReadonlyMap<string, ExecutionHostId> = new Map()
-
-/** One paired computer's bots' own workers' counts by home worktree id, from Home's worktree read.
- *  Passes lineage stores so stamped and cross-machine workers match the phone's Bots list. */
-export function workersByHome(info: HostWorktreeInfo | undefined, ownInstallationId?: string) {
-  const rows = info?.rows ?? []
-  const hostOf = (row: Worktree) => resolveWorktreeHostId(row, NO_REPO_HOSTS)
-  const homes = new Map(
-    rows.flatMap((row) => (hostOf(row) === LOCAL_EXECUTION_HOST_ID ? [[row.worktreeId, row]] : []))
-  )
-  const lineageOf = lazyHostBotLineage(
-    rows,
-    ownInstallationId ? { ownInstallationId, servers: [] } : undefined,
-    hostOf,
-    new Map([[LOCAL_EXECUTION_HOST_ID, info?.workspaceLineage ?? {}]])
-  )
-  return (homeWorktreeId: string, bot: PhoneBot, others?: BotOthersWork) => {
-    const home = homes.get(homeWorktreeId)
-    return home && hostBotWorkerCounts(home, bot.folderWorkspaceId, lineageOf(), bot.id, others)
-  }
 }
 
 /** Where a row runs, kept apart from which paired computer reached it. */

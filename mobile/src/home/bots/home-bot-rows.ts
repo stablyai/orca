@@ -237,9 +237,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
       rows.push(...keptRows(place, answer, entry.mode, groups, lastActivity, input.now, input.t))
     } else {
       const homes = homesOf(pairedHostId)
-      const workersOf = own
-        ? workersByHome(input.worktreeInfo[pairedHostId], entry.installationId)
-        : null
+      const workersOf = workersByHome(input.worktreeInfo[pairedHostId], entry)
       const access = input.botsByHost[pairedHostId]?.accessRequests[entry.key] ?? []
       // Only the paired computer's own agents answered its own-work read.
       const ownWork = own ? input.ownWorkByHost?.[pairedHostId] : undefined

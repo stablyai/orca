@@ -189,6 +189,96 @@ describe('Mobile Home multi-machine bots sorting & deduplication', () => {
     expect(result.rows[0]?.pairedHostId).toBe('orca-ha')
     expect(result.rows[0]?.executionHost).toBe(LOCAL_EXECUTION_HOST_ID)
   })
+
+  it('surfaces N working counts and working sort priority for relayed orca-ha bots on Home', () => {
+    const haHostId = toRuntimeExecutionHostId('orca-ha')
+    const haCoord = makeListedBot('ha-coord', 'Orca Coordinator', 100)
+    const macIdle = makeListedBot('mac-idle', 'Mac Idle Bot', 900)
+
+    const haHomeRow = makeHomeRow('ha-coord', 'Orca Coordinator', haHostId, 100)
+    const haWorker1: Worktree = {
+      ...makeHomeRow('w1', 'Worker 1', haHostId, 200),
+      worktreeId: 'wt-1',
+      workspaceKind: 'git-worktree',
+      botHome: false,
+      sidebarStatus: 'working',
+      botOwner: { botId: 'ha-coord', installationId: 'inst-ha' }
+    }
+    const haWorker2: Worktree = {
+      ...makeHomeRow('w2', 'Worker 2', haHostId, 200),
+      worktreeId: 'wt-2',
+      workspaceKind: 'git-worktree',
+      botHome: false,
+      sidebarStatus: 'working',
+      botOwner: { botId: 'ha-coord', installationId: 'inst-ha' }
+    }
+
+    const result = homeBotRows({
+      hosts: [{ id: 'mac-studio', name: "Chris's Mac Studio" }],
+      hostStates: { 'mac-studio': 'connected' },
+      unreachableHosts: new Set(),
+      botsByHost: {
+        'mac-studio': {
+          answers: [
+            {
+              key: hostBotsKey('mac-studio'),
+              pairedHostId: 'mac-studio',
+              executionHost: LOCAL_EXECUTION_HOST_ID,
+              installationId: 'inst-mac',
+              answer: {
+                kind: 'bots',
+                enabled: true,
+                takesCreate: true,
+                bots: [macIdle],
+                waits: {},
+                needsYou: {}
+              }
+            },
+            {
+              key: hostBotsKey('mac-studio', haHostId),
+              pairedHostId: 'mac-studio',
+              executionHost: haHostId,
+              installationId: 'inst-ha',
+              serverLabel: 'orca-ha',
+              answer: {
+                kind: 'bots',
+                enabled: true,
+                takesCreate: true,
+                bots: [haCoord],
+                waits: {},
+                needsYou: {}
+              }
+            }
+          ],
+          groupsByKey: {},
+          accessRequests: {},
+          epoch: 'e1',
+          readAt: 1000
+        }
+      },
+      freshHosts: new Set(['mac-studio']),
+      kept: {},
+      hydrated: new Set(['mac-studio']),
+      worktreeInfo: {
+        'mac-studio': {
+          hostId: 'mac-studio',
+          totalWorktrees: 3,
+          activeCount: 2,
+          rows: [makeHomeRow('mac-idle', 'Mac Idle Bot', LOCAL_EXECUTION_HOST_ID, 900)],
+          wslWorkspaces: [{ hostId: haHostId, rows: [haHomeRow, haWorker1, haWorker2] }]
+        }
+      },
+      now: 1000,
+      t: ((_key: string, fallback?: string, params?: Record<string, unknown>) =>
+        (fallback ?? _key).replace(/\{\{(\w+)\}\}/g, (_, k) =>
+          String(params?.[k] ?? '')
+        )) as Translate
+    })
+
+    // Relayed orca-ha bot with 2 working workers sorts above idle Mac bot with newer createdAt/activityAt
+    expect(result.rows.map((row) => row.title)).toEqual(['Orca Coordinator', 'Mac Idle Bot'])
+    expect(result.rows[0]?.preview).toContain('2 working')
+  })
 })
 
 describe('Mobile Host Screen multi-machine bots aggregation & sorting', () => {

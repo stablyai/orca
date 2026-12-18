@@ -1,10 +1,69 @@
+import type { BotOthersWork } from '../../../../src/shared/bots/bot-others-work'
 import { foldBotStatus, type BotRowStatus } from '../../../../src/shared/bots/bot-row-status'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { agentStatusGroup } from '../../agents/agent-list-rows'
+import type { PhoneBot } from '../../bots/host-bots-operations'
+import { hostBotWorkerCounts, lazyHostBotLineage } from '../../bots/host-bot-worker-lines'
 import { agentDotState } from '../../worktree/agent-lineage/agent-row-display'
-import type { HomeAgentEntry } from '../../worktree/catalog/home-worktree-info'
+import type { HomeAgentEntry, HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
+import { resolveWorktreeHostId } from '../../worktree/row-presentation/worktree-host-context-labels'
+import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { HomeBotRow } from './home-bot-row-views'
+
+const NO_REPO_HOSTS: ReadonlyMap<string, ExecutionHostId> = new Map()
+
+/** One computer's bots' own workers' counts by home worktree id (local or relayed), from Home's worktree read. */
+export function workersByHome(
+  info: HostWorktreeInfo | undefined,
+  computer?: { installationId?: string; executionHost?: ExecutionHostId } | string
+) {
+  const ownInstallationId = typeof computer === 'string' ? computer : computer?.installationId
+  const executionHost =
+    typeof computer === 'string'
+      ? LOCAL_EXECUTION_HOST_ID
+      : (computer?.executionHost ?? LOCAL_EXECUTION_HOST_ID)
+  const hostOf = (row: Worktree) => resolveWorktreeHostId(row, NO_REPO_HOSTS)
+  const relayedRows =
+    executionHost === LOCAL_EXECUTION_HOST_ID
+      ? undefined
+      : info?.wslWorkspaces?.find((entry) => entry.hostId === executionHost)?.rows
+  const rows =
+    relayedRows && relayedRows.length > 0
+      ? relayedRows
+      : (info?.rows ?? []).filter((row) => hostOf(row) === executionHost)
+  const homes = new Map(
+    rows.flatMap((row) => (hostOf(row) === executionHost ? [[row.worktreeId, row]] : []))
+  )
+  const stores =
+    ownInstallationId && executionHost === LOCAL_EXECUTION_HOST_ID
+      ? { ownInstallationId, servers: [] }
+      : ownInstallationId && executionHost.startsWith('runtime:')
+        ? {
+            ownInstallationId: '',
+            servers: [
+              { hostId: executionHost as `runtime:${string}`, installationId: ownInstallationId }
+            ]
+          }
+        : undefined
+  const lineageOf = lazyHostBotLineage(
+    rows,
+    stores,
+    hostOf,
+    new Map(
+      executionHost === LOCAL_EXECUTION_HOST_ID
+        ? [[LOCAL_EXECUTION_HOST_ID, info?.workspaceLineage ?? {}]]
+        : []
+    )
+  )
+  return (homeWorktreeId: string, bot: PhoneBot, others?: BotOthersWork) => {
+    const home = homes.get(homeWorktreeId)
+    return home && hostBotWorkerCounts(home, bot.folderWorkspaceId, lineageOf(), bot.id, others)
+  }
+}
 
 /** The bot's own turn, folded as on its computer's Bots list: needs you, working, else available or paused. */
 export function homeBotDot(
@@ -29,13 +88,17 @@ function homeBotRowSignalPriority(row: HomeBotRow): number {
   if (row.offline) {
     return 3
   }
-  if (row.needsYou > 0 || row.dot === 'permission') {
+  if (
+    row.needsYou > 0 ||
+    row.dot === 'permission' ||
+    (row.kind === 'bot' && row.line?.kind === 'needYouElsewhere')
+  ) {
     return 0
   }
   if (row.unread) {
     return 1
   }
-  if (row.dot === 'working') {
+  if (row.dot === 'working' || (row.kind === 'bot' && row.line?.kind === 'workingElsewhere')) {
     return 2
   }
   return 3
