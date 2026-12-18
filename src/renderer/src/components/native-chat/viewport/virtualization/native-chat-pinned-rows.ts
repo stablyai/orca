@@ -1,3 +1,5 @@
+import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
+
 export type NativeChatWindowRange = {
   startIndex: number
   endIndex: number
@@ -48,4 +50,39 @@ export function nativeChatTranscriptRange(
     }
   }
   return Array.from(indexes).sort((left, right) => left - right)
+}
+
+export function nativeChatRowsToMount(
+  virtualizer: Virtualizer<HTMLDivElement, Element>,
+  pinned: ReadonlySet<number>,
+  firstAtEnd?: number
+): VirtualItem[] {
+  const items = virtualizer.getVirtualItems()
+  const lastItem = items.at(-1)
+  const { range, scrollRect, measurementsCache, elementsCache } = virtualizer
+  if (!range || !scrollRect?.height || !lastItem) {
+    return items
+  }
+
+  // Six long replies can span dozens of screens. Preload up to two viewports on either side.
+  const first = measurementsCache[firstAtEnd ?? range.startIndex]
+  const last =
+    firstAtEnd === undefined ? measurementsCache[range.endIndex] : measurementsCache.at(-1)
+  if (!first || !last) {
+    return items
+  }
+  const buffer = scrollRect.height * 2
+  const top = first.start - buffer
+  const bottom = last.end + buffer
+  if (items[0].end >= top && lastItem.start <= bottom) {
+    return items
+  }
+
+  // Let mounted rows keep their usual lifetime so scrolling preserves focus and selection.
+  return items.filter(
+    (item) =>
+      (item.end >= top && item.start <= bottom) ||
+      pinned.has(item.index) ||
+      elementsCache.has(item.key)
+  )
 }
