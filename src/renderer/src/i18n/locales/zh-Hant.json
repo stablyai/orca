@@ -1095,6 +1095,17 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "java": {
+      "title": "語言 · Java (JDT LS)",
+      "trust": "為一個受信任的本機專案啟用自動完成、診斷和快速修正。匯入 Maven 或 Gradle 專案時可能會執行程式碼。需要 jdtls。",
+      "choose": "選擇受信任的資料夾",
+      "off": "停用",
+      "keyword": "自動完成",
+      "pickerTitle": "信任 Java 專案",
+      "pickerWarning": "請僅選擇受信任的專案。匯入 Maven 或 Gradle 專案時可能會執行專案程式碼。",
+      "directoryError": "請選擇專案目錄",
+      "busy": "Java 輔助功能已在其他編輯器中啟用。請關閉該編輯器以在此使用。"
+    },
     "pages": {
       "groups": {
         "agents": "代理程式",

@@ -1095,6 +1095,17 @@
     "refreshingDetails": "Kontrol ayrıntıları yenileniyor…"
   },
   "settings": {
+    "java": {
+      "title": "Diller · Java (JDT LS)",
+      "trust": "Güvenilen bir yerel proje için otomatik tamamlama, tanılama ve hızlı düzeltmeleri etkinleştirin. Maven veya Gradle içe aktarımı kod çalıştırabilir. jdtls gerekir.",
+      "choose": "Güvenilen klasör seç",
+      "off": "Devre dışı bırak",
+      "keyword": "otomatik tamamlama",
+      "pickerTitle": "Java projesine güven",
+      "pickerWarning": "Yalnızca güvendiğiniz bir proje seçin. Maven veya Gradle içe aktarımı proje kodunu çalıştırabilir.",
+      "directoryError": "Bir proje klasörü seçin",
+      "busy": "Java desteği başka bir düzenleyicide etkin. Burada kullanmak için o düzenleyiciyi kapatın."
+    },
     "pages": {
       "groups": {
         "agents": "Ajanlar",

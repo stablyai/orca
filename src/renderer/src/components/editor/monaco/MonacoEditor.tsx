@@ -1,3 +1,4 @@
+import { useJava } from './use-java'
 import React, { useCallback, useRef, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import Editor from '@monaco-editor/react'
 import type { editor, IRange } from 'monaco-editor'
@@ -147,6 +148,7 @@ export default function MonacoEditor({
     [filePath, modelOwnerKey]
   )
   useMonacoNavigationModelContext({ mountedEditor, modelUri, worktreeId, filePath, relativePath })
+  useJava(mountedEditor, fileId, filePath, language, Boolean(readOnly || passiveMirror))
   useEditorModelRekeyCarry(fileId, modelUri)
   useUnownedEditorModelDisposal(modelUri, modelOwnerKey === unownedModelOwnerKey)
   useNewModelLineEnding(mountedEditor, modelUri, fileId, language)

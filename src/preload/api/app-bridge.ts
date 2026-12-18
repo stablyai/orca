@@ -23,7 +23,11 @@ import {
 } from '../renderer/renderer-runtime'
 import type { PreloadApi } from '../api-types'
 
+import type { JavaEvent, JavaRequest, JavaResult } from '../../shared/java-lsp'
 export const appApi = {
+  java: (request: JavaRequest): Promise<JavaResult> => ipcRenderer.invoke('app:java', request),
+  onJava: (listener: (e: JavaEvent) => void) =>
+    subscribeToIpc('app:java-event', (_, event: JavaEvent) => listener(event)),
   getSystemLanguageDetection: (browserPreferences?: readonly string[]) =>
     ipcRenderer.invoke('app:getSystemLanguageDetection', browserPreferences),
   isProfileStateSaveDelayed: (): Promise<boolean> =>

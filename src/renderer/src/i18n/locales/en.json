@@ -3424,6 +3424,17 @@
       "keyboardShortcuts": "Keyboard shortcuts",
       "privacySecurity": "Privacy & security",
       "usageAccounts": "Usage & accounts"
+    },
+    "java": {
+      "title": "Languages · Java (JDT LS)",
+      "trust": "Enable completion, diagnostics and quick fixes for one trusted local project. Gradle and Maven imports can execute project code. Requires jdtls.",
+      "choose": "Choose trusted folder",
+      "off": "Disable",
+      "keyword": "autocomplete",
+      "pickerTitle": "Trust Java project",
+      "pickerWarning": "Only choose a trusted Java project. Importing Maven or Gradle can run project code.",
+      "directoryError": "Choose a project directory",
+      "busy": "Java assistance is active in another editor. Close that editor to use it here."
     }
   },
   "menu": {
