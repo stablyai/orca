@@ -18,7 +18,7 @@ export const BROWSER_RECORD_HANDLERS: Record<string, CommandHandler> = {
     const command = buildRecordStartCommand(flags, cwd, client.isRemote)
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<RecordStartResult>('browser.exec', { command, ...target })
-    const stop = buildRecordStopHint(target.page, client.environmentSelector)
+    const stop = buildRecordStopHint(target, client.environmentSelector)
     printResult(
       result,
       json,
@@ -77,13 +77,20 @@ export function buildRecordStartCommand(
 }
 
 // The take lives in the page's session, so stop must reach the same page even if the routed tab moves.
+// Without a page, repeat the worktree: remote stop refuses to run without one of the two.
 export function buildRecordStopHint(
-  page: string | undefined,
+  target: { page?: string; worktree?: string },
   environment: string | null | undefined
 ): string {
+  const scope =
+    target.page !== undefined
+      ? `--page ${quoteCliCommandArgument(target.page)}`
+      : target.worktree !== undefined
+        ? `--worktree ${quoteCliCommandArgument(target.worktree)}`
+        : undefined
   return [
     'orca record stop',
-    ...(page === undefined ? [] : [`--page ${quoteCliCommandArgument(page)}`]),
+    ...(scope === undefined ? [] : [scope]),
     ...(!environment ? [] : [`--environment ${quoteCliCommandArgument(environment)}`])
   ].join(' ')
 }

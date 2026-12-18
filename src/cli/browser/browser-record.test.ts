@@ -41,12 +41,18 @@ describe('buildRecordStartCommand', () => {
 
 describe('buildRecordStopHint', () => {
   it('names the page and host that started the take', () => {
-    expect(buildRecordStopHint('page-1', 'dev box')).toMatch(
+    expect(buildRecordStopHint({ page: 'page-1', worktree: 'id:wt-1' }, 'dev box')).toMatch(
       /^orca record stop --page page-1 --environment ["']dev box["']$/
     )
   })
 
+  it('names the worktree when start had no page', () => {
+    expect(buildRecordStopHint({ worktree: 'id:wt-1' }, 'dev')).toBe(
+      'orca record stop --worktree id:wt-1 --environment dev'
+    )
+  })
+
   it('stays bare when start named neither', () => {
-    expect(buildRecordStopHint(undefined, undefined)).toBe('orca record stop')
+    expect(buildRecordStopHint({}, null)).toBe('orca record stop')
   })
 })
