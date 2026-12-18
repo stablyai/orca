@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { COPILOT_TRANSCRIPT_IMPORT } from './copilot-transcript-import'
 import { decodeCopilotTranscriptLine } from '../native-chat/transcript-decoding/transcript-line-decoders-copilot'
 import { prepareLegacyTranscriptImport } from '../native-chat/agent-session-journal/history-import/journal-legacy-import'
@@ -16,6 +16,7 @@ async function makeTempDir(prefix: string): Promise<string> {
 }
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
@@ -209,5 +210,43 @@ describe('COPILOT_TRANSCRIPT_IMPORT', () => {
       }
     })
     expect(wrongFolder.ok).toBe(false)
+  })
+
+  it('falls back to the COPILOT_HOME home Session History lists from', () => {
+    const overrideHome = join(tmpdir(), 'custom-copilot-home')
+    const accountHome = join(tmpdir(), 'managed-copilot-account')
+    vi.stubEnv('COPILOT_HOME', overrideHome)
+    const variable = 'COPILOT_HOME'
+    expect(
+      COPILOT_TRANSCRIPT_IMPORT.accountHomeCandidates({
+        settings: {},
+        selectedAccountHome: { variable, path: accountHome }
+      })
+    ).toEqual([
+      { variable, path: accountHome },
+      { variable, path: overrideHome }
+    ])
+  })
+
+  it('falls back to ~/.copilot when COPILOT_HOME is unset and deduplicates matching homes', () => {
+    const defaultHome = join(homedir(), '.copilot')
+    const accountHome = join(tmpdir(), 'managed-copilot-account')
+    vi.stubEnv('COPILOT_HOME', '')
+    const variable = 'COPILOT_HOME'
+    expect(
+      COPILOT_TRANSCRIPT_IMPORT.accountHomeCandidates({
+        settings: {},
+        selectedAccountHome: { variable, path: accountHome }
+      })
+    ).toEqual([
+      { variable, path: accountHome },
+      { variable, path: defaultHome }
+    ])
+    expect(
+      COPILOT_TRANSCRIPT_IMPORT.accountHomeCandidates({
+        settings: {},
+        selectedAccountHome: { variable, path: defaultHome }
+      })
+    ).toEqual([{ variable, path: defaultHome }])
   })
 })

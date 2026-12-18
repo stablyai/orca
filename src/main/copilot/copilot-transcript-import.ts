@@ -1,4 +1,6 @@
+import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
 import { directoryTranscriptImport } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { isTranscriptFile } from '../native-chat/transcript-discovery/transcript-file-presence'
 
@@ -7,7 +9,13 @@ export const COPILOT_SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
 /** Copilot saves `<session-id>/events.jsonl` under `<COPILOT_HOME>/session-state`; chats and terminals share it. */
 export const COPILOT_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   conversationStore: ({ accountHomePath }) => join(accountHomePath, 'session-state'),
-  accountHomeCandidates: ({ selectedAccountHomePath }) => [selectedAccountHomePath],
+  // The chat's own home, then the one Session History lists Copilot's conversations from.
+  accountHomeCandidates: ({ selectedAccountHomePath }) => [
+    ...new Set([
+      selectedAccountHomePath,
+      resolveAbsoluteDirOverride(process.env.COPILOT_HOME, join(homedir(), '.copilot'))
+    ])
+  ],
   findTranscript: ({ providerSessionId, store }) =>
     findCopilotSessionTranscript(store, providerSessionId)
 })
