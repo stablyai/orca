@@ -46,7 +46,7 @@ import {
   isRepoHidden,
   withoutHiddenFilterRepoIds
 } from '../../../../src/shared/project/catalog/hidden-projects'
-import { filterWorktrees, phoneHiddenRowChecks } from './workspace-row-filtering'
+import * as rowFiltering from './workspace-row-filtering'
 import { buildSectionRepoMap } from './section-repo-map'
 import { withoutUnlistedHostPlaceholders } from '../project-sections/projects-listed-elsewhere'
 import { translateWorkspaceStatusLabel } from './workspace-status-label'
@@ -137,7 +137,7 @@ export function buildMobileWorkspacePlan(
     lineageStores,
     listedFilterIds
   )
-  const filtered = filterWorktrees(
+  const { rows: filtered, filterHiddenIdentities } = rowFiltering.filterWorktreesForSearch(
     worktrees,
     filters,
     search,
@@ -146,7 +146,7 @@ export function buildMobileWorkspacePlan(
     childrenByParentIdentity,
     groupSearch.matchesRow
   )
-  const hiddenRows = phoneHiddenRowChecks(repoHostIdByRepoId, hiddenProjects)
+  const hiddenRows = rowFiltering.phoneHiddenRowChecks(repoHostIdByRepoId, hiddenProjects)
   const sorted = keepHiddenRowsBelowFolders({
     rows: sortWorktrees(filtered, sortMode, Date.now(), hostSortsByStamps(worktrees)),
     folderRows: filtered.filter((w) => w.workspaceKind === 'folder-workspace'),
@@ -295,7 +295,8 @@ export function buildMobileWorkspacePlan(
       // Search expands collapsed project groups and lineage trees so matching items remain visible.
       const eff = query ? EMPTY_COLLAPSED_GROUPS : collapsed
       return occurrencePlan.sections.flatMap(({ items: _i, placement: _p, ...section }) => {
-        const data = getMobileOccurrenceRows(occurrencePlan, section.key, eff, hostContextOf)
+        const rows = getMobileOccurrenceRows(occurrencePlan, section.key, eff, hostContextOf)
+        const data = rowFiltering.withFilterHiddenTags(rows, filterHiddenIdentities)
         const listed = placeInProjectGroupTree(
           { ...section, data },
           groupTreePlacements.get(section.key),

@@ -36,7 +36,7 @@ import type { SidebarFeedWindowExtras } from '../sidebar-feed-extras'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
 import { planSidebarRows } from '../sidebar-row-plan'
 import {
-  selectVisibleSidebarWorktrees,
+  selectVisibleSidebarWorktreesMarkingHidden as selectVisibleMarkingHidden,
   withoutBotListedWorktrees
 } from '../selection/visible-worktrees'
 import { isIdleWorkspaceActivity } from '../feed-facts/workspace-activity-facts'
@@ -87,6 +87,7 @@ export type SidebarFeedRows = {
 
 export type SidebarFeedPlan = {
   visibleWorktrees: Worktree[]
+  filterHiddenIdentities: ReadonlySet<string>
   plan: ReturnType<typeof planSidebarRows>
   worktreeMap: Map<string, Worktree>
   lineageById: Record<string, WorktreeLineage>
@@ -162,7 +163,7 @@ export function planSidebarFeedRows(
   const resolveWorktreeHostId = (worktree: Worktree): ExecutionHostId =>
     feedWorktreeHostId(index, worktree, defaultHostId) ?? defaultHostId
 
-  const visibleWorktrees = selectVisibleSidebarWorktrees({
+  const { worktrees: visibleWorktrees, filterHiddenIdentities } = selectVisibleMarkingHidden({
     rows: ownershipFilter.filterWorktrees(
       isTabScope
         ? scopedWorktrees
@@ -203,7 +204,8 @@ export function planSidebarFeedRows(
     isFolderProjectAnchor: hiddenProjects.isFolderProjectAnchor,
     filterRepoIds: effectiveFilters.filterRepoIds,
     preserveLineageParentOrder: view.sortBy === 'manual',
-    forcedVisibleWorktreeIds
+    forcedVisibleWorktreeIds,
+    forcedVisibleWorktreeIdentities: extras.forcedVisibleWorktreeIdentities
   })
 
   const visibleHostIdSet = getVisibleSidebarHostIdSet(
@@ -287,6 +289,7 @@ export function planSidebarFeedRows(
   })
   return {
     visibleWorktrees,
+    filterHiddenIdentities,
     plan,
     worktreeMap,
     lineageById,

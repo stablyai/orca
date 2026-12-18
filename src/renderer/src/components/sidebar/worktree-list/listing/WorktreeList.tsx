@@ -41,11 +41,9 @@ import { useProjectGroupDialogs } from '../rows/use-project-group-dialogs'
 import { useSidebarRevealRequests } from '../navigation/use-reveal-requests'
 import { useSidebarWorktreeFilters } from './use-filters'
 import { useSidebarWorktreeSelection } from '../navigation/use-selection'
-import { useWindowSidebarListModel } from './use-window-list-model'
-import { useMainSidebarListModel } from './use-main-list-model'
+import { useSidebarListModel } from './use-sidebar-list-model'
+import { SidebarFilterHiddenRowsContext } from './filter-hidden-rows-context'
 import { useCurrentWindowProjectScope } from '@/lib/workspace/ownership/window-ownership-client'
-import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { useWorktreeStatusMutations } from '../drag/use-status-mutations'
 import { shouldFiltersHideAllRows } from './sidebar-empty-state-gate'
 import { useWorkspaceBoardStatuses } from '../../workspace-status/presentation/use-workspace-board-statuses'
@@ -94,12 +92,6 @@ const handleCreateFolderWorkspace = (projectGroup: ProjectGroup): void => {
     })
   }
 }
-
-// Desktop windows consume main’s sidebar inputs; paired web clients derive their own view.
-const useSidebarListModel =
-  ORCA_SIDEBAR_INPUTS_IS_MAIN && !isPairedWebClientWindow()
-    ? useMainSidebarListModel
-    : useWindowSidebarListModel
 
 const WorktreeList = React.memo(function WorktreeList({
   visible,
@@ -163,7 +155,7 @@ const WorktreeList = React.memo(function WorktreeList({
   const projectWindowScope = useCurrentWindowProjectScope()
   const { filterState, hasFilters, clearFilters, revealWorkspaceFilters } =
     useSidebarWorktreeFilters()
-  const { visibleWorktrees, visibleScope, externalWorktreeCards, rowModel } = useSidebarListModel({
+  const listModel = useSidebarListModel({
     filterState,
     sortBy,
     groupBy,
@@ -186,6 +178,7 @@ const WorktreeList = React.memo(function WorktreeList({
     agentSendTargetWorktreeId,
     projectWindowScope
   })
+  const { visibleWorktrees, visibleScope, externalWorktreeCards, rowModel } = listModel
   const visibleProjectRepoIdsBySection = useMemo(
     () => new Map(rowModel.occurrencePlan.sections.map(({ key, group }) => [key, group.repoIds])),
     [rowModel.occurrencePlan]
@@ -276,7 +269,7 @@ const WorktreeList = React.memo(function WorktreeList({
   }
 
   return (
-    <>
+    <SidebarFilterHiddenRowsContext.Provider value={listModel.filterHiddenIdentities}>
       {projectsCollapseTarget && projectCollapseKeys.length > 0
         ? createPortal(
             <ProjectsCollapseAllButton
@@ -392,7 +385,7 @@ const WorktreeList = React.memo(function WorktreeList({
         scrollOffsetRef={scrollOffsetRef}
         scrollAnchorRef={scrollAnchorRef}
       />
-    </>
+    </SidebarFilterHiddenRowsContext.Provider>
   )
 })
 

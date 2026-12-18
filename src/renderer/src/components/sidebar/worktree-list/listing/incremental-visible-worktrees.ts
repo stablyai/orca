@@ -1,4 +1,5 @@
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { areStringArraysEqual } from '@/store/slices/editor/file-ids/hydrated-editor-file-ids'
 import { withoutHiddenVmWorktrees } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import type { PendingVmCheckoutIndex } from '../../../../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
@@ -6,7 +7,10 @@ import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-
 import type { WorktreeWithInlineLineage } from '../../../../../../shared/worktree/lineage/workspace-lineage-graph'
 import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { computeVisibleWorktrees, type VisibleWorktreeOptions } from './compute-visible-worktrees'
+import {
+  computeVisibleWorktreesMarkingHidden,
+  type VisibleWorktreeOptions
+} from './compute-visible-worktrees'
 import { countRepoStats } from './incremental-stamp-sort-delta'
 
 export type IncrementalVisibleWorktreesState = {
@@ -15,21 +19,12 @@ export type IncrementalVisibleWorktreesState = {
   readonly options: VisibleWorktreeOptions
   readonly hiddenVmCheckouts: PendingVmCheckoutIndex
   readonly visibleWorktrees: Worktree[]
+  readonly filterHiddenIdentities: ReadonlySet<string>
   readonly repoKeyCount: number
   readonly hasSameHostDuplicates: boolean
 }
 
 type WorktreeReplacement = { prev: Worktree; next: Worktree }
-
-function sameOptionalStringList(
-  a: readonly string[] | undefined,
-  b: readonly string[] | undefined
-): boolean {
-  return (
-    a === b ||
-    (a !== undefined && b !== undefined && a.length === b.length && a.every((v, i) => v === b[i]))
-  )
-}
 
 function haveSameVisibleOptions(a: VisibleWorktreeOptions, b: VisibleWorktreeOptions): boolean {
   return (
@@ -63,7 +58,8 @@ function haveSameVisibleOptions(a: VisibleWorktreeOptions, b: VisibleWorktreeOpt
     a.injectLineageAncestors === b.injectLineageAncestors &&
     a.preserveLineageParentOrder === b.preserveLineageParentOrder &&
     a.sortedByHostIdentity === b.sortedByHostIdentity &&
-    sameOptionalStringList(a.forcedVisibleWorktreeIds, b.forcedVisibleWorktreeIds)
+    areStringArraysEqual(a.forcedVisibleWorktreeIds, b.forcedVisibleWorktreeIds) &&
+    areStringArraysEqual(a.forcedVisibleWorktreeIdentities, b.forcedVisibleWorktreeIdentities)
   )
 }
 
@@ -217,16 +213,14 @@ function fullComputeVisibleWorktrees(
 ): IncrementalVisibleWorktreesState {
   const indexedAll = getIndexedAllWorktrees(worktreesByRepo)
   const { rawCount, repoKeyCount } = countRepoStats(worktreesByRepo)
-  const visibleWorktrees = withoutHiddenVmWorktrees(
-    computeVisibleWorktrees(worktreesByRepo, sortedIds, options),
-    hiddenVmCheckouts
-  )
+  const visible = computeVisibleWorktreesMarkingHidden(worktreesByRepo, sortedIds, options)
   return {
     rowsByRepo: worktreesByRepo,
     sortedIds,
     options,
     hiddenVmCheckouts,
-    visibleWorktrees,
+    visibleWorktrees: withoutHiddenVmWorktrees(visible.worktrees, hiddenVmCheckouts),
+    filterHiddenIdentities: visible.filterHiddenIdentities,
     repoKeyCount,
     hasSameHostDuplicates: rawCount !== indexedAll.length
   }
