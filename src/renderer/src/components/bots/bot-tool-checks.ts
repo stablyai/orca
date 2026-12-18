@@ -2,18 +2,20 @@
 // themselves cheaply, and a check that starts the servers only for readers that show it.
 import { translate } from '@/i18n/i18n'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { readHostBots, useBots } from '@/lib/bot-catalog'
-import { botRefKey, callBotRpc, isSameBot, type BotRef } from '@/lib/bot-hosts'
+import { readBots } from '@/lib/bot-catalog-snapshot'
+import { useBots } from '@/lib/bot-catalog'
+import { isSameBot, type BotRef } from '@/lib/bot-hosts'
 import { isBotAppTool } from '../../../../shared/bots/bot-connector-entries'
 import type { BotOwnTool, BotToolProblem, BotTools } from '../../../../shared/bot-tools'
-import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { subscribe, toolsRevision } from './bot-tools-revision'
 import {
-  botChangeConcerns,
-  type BotChangeKind,
-  type BotChangeScope
-} from '../../../../shared/bots/bot-change-scope'
-import { notifyToolReaders, subscribe, toolsRevision } from './bot-tools-revision'
+  finishedToolList,
+  holdCheck,
+  onToolList,
+  readsFor,
+  type ToolList,
+  type CheckScope
+} from './bot-tool-reads'
 
 type Problems = Record<string, BotToolProblem>
 
@@ -31,208 +33,6 @@ const finishedProblems = (problems: Problems): Problems =>
         : problem
     ])
   )
-
-/** all: every server, as Tools shows them; remote: the URL servers only, so no command starts. */
-type CheckScope = 'all' | 'remote'
-const CHECK_SCOPES: readonly CheckScope[] = ['all', 'remote']
-
-/** One check of the bot's servers, kept while some reader shows it; the last to go stops it. */
-type Check = {
-  problems: Promise<Problems>
-  settled: Problems | null
-  users: number
-  done: boolean
-  request: AbortController
-}
-
-type BotToolReads = {
-  bot: BotRef
-  revision: number
-  /** The agent the host checked with: sign-ins live in each agent's own CLI. */
-  agent: string | null
-  tools: Promise<BotTools>
-  checks: Partial<Record<CheckScope, Check>>
-  /** The host changed while no view showed it: the next view reads the tools again. */
-  stale?: boolean
-}
-// Shared by every row and card of a bot until the next change: a check starts its servers. Keyed by botRefKey.
-const reads = new Map<string, BotToolReads>()
-const MAX_CLOSED_READS = 64
-
-// Readers of a bot's tools, told when another window or the host changed them (a sign-in's state).
-const listReaders = new Map<string, Set<(tools: Promise<BotTools>) => void>>()
-let listeningForHost = false
-const TOOL_KINDS: readonly BotChangeKind[] = ['settings', 'bot']
-
-function pruneClosedReads(): void {
-  const limit = listReaders.size + MAX_CLOSED_READS
-  if (reads.size <= limit) {
-    return
-  }
-  for (const [key, read] of reads) {
-    if (reads.size <= limit) {
-      break
-    }
-    if (!listReaders.has(key) && Object.values(read.checks).every((entry) => entry.users === 0)) {
-      reads.delete(key)
-    }
-  }
-}
-
-/**
- * The host says its bots changed (in any window, or on its own: a sign-in ended, couldn't start):
- * every shown bot's tools are read again, and the checks under way keep running. A bot no view
- * shows waits for its next view instead, and is forgotten unless it holds a finished check and
- * the host still lists it.
- */
-function rereadToolLists(hostId: ExecutionHostId, scope: BotChangeScope | undefined): void {
-  let listed: Set<string> | undefined
-  for (const [key, read] of reads) {
-    if (
-      read.bot.hostId !== hostId ||
-      !botChangeConcerns(scope, { botId: read.bot.id, kinds: TOOL_KINDS })
-    ) {
-      continue
-    }
-    if (!listReaders.has(key)) {
-      listed ??= new Set(readHostBots(hostId).map((bot) => bot.id))
-      if (finishedCheck(read) && listed.has(read.bot.id)) {
-        read.stale = true
-      } else {
-        reads.delete(key)
-      }
-      continue
-    }
-    const tools = callBotRpc<BotTools>(read.bot, 'bots.tools.list', { botId: read.bot.id })
-    read.tools = tools
-    for (const reader of listReaders.get(key) ?? []) {
-      reader(tools)
-    }
-  }
-}
-
-function listenForHostChanges(): void {
-  if (!listeningForHost && typeof window !== 'undefined') {
-    listeningForHost = true
-    onBotsChanged(rereadToolLists, undefined, { kinds: TOOL_KINDS })
-  }
-}
-
-function onToolList(bot: BotRef, reader: (tools: Promise<BotTools>) => void): () => void {
-  const key = botRefKey(bot)
-  const readers = listReaders.get(key) ?? new Set()
-  listReaders.set(key, readers)
-  readers.add(reader)
-  return () => {
-    readers.delete(reader)
-    if (readers.size === 0) {
-      listReaders.delete(key)
-      pruneClosedReads()
-    }
-  }
-}
-
-// Bumped when a check starts or ends, so readers that only show a finished check read it.
-let checked = 0
-function checksChanged(): void {
-  checked += 1
-  notifyToolReaders()
-}
-
-function readsFor(bot: BotRef, agent: string | null): BotToolReads {
-  const key = botRefKey(bot)
-  const cached = reads.get(key)
-  if (cached?.revision === toolsRevision() && cached.agent === agent) {
-    if (cached.stale) {
-      cached.stale = false
-      cached.tools = callBotRpc<BotTools>(cached.bot, 'bots.tools.list', { botId: bot.id })
-    }
-    reads.delete(key)
-    reads.set(key, cached)
-    return cached
-  }
-  if (cached) {
-    stopUnfinishedChecks(cached)
-  }
-  listenForHostChanges()
-  const ref = { hostId: bot.hostId, id: bot.id }
-  const fresh: BotToolReads = {
-    bot: ref,
-    revision: toolsRevision(),
-    agent,
-    tools: callBotRpc<BotTools>(ref, 'bots.tools.list', { botId: bot.id }),
-    checks: {}
-  }
-  reads.delete(key)
-  reads.set(key, fresh)
-  pruneClosedReads()
-  return fresh
-}
-
-/** Asks the host to stop the bot's checks still under way, and forgets them. */
-function stopUnfinishedChecks(read: BotToolReads): void {
-  const unfinished = CHECK_SCOPES.filter((scope) => read.checks[scope]?.done === false)
-  if (unfinished.length === 0) {
-    return
-  }
-  for (const scope of unfinished) {
-    read.checks[scope]?.request.abort()
-    delete read.checks[scope]
-  }
-  checksChanged()
-}
-
-/** Joins the scope's check, starting it if none runs; the release stops it once nobody shows it. */
-function holdCheck(read: BotToolReads, scope: CheckScope): [Check, () => void] {
-  let check = read.checks[scope]
-  if (!check) {
-    const request = new AbortController()
-    const started: Check = {
-      problems: callBotRpc<{ problems: Problems }>(
-        read.bot,
-        'bots.tools.problems',
-        { botId: read.bot.id, scope },
-        // A paired host's reply keeps the bound a one-shot call has; the subscription has none.
-        { signal: request.signal, abortableLocal: true, responseTimeoutMs: 15_000 }
-      ).then((answer) => answer.problems),
-      settled: null,
-      users: 0,
-      done: false,
-      request
-    }
-    void started.problems
-      .then(
-        (problems) => {
-          started.settled = problems
-        },
-        () => {}
-      )
-      .finally(() => {
-        started.done = true
-        checksChanged()
-      })
-    read.checks[scope] = started
-    check = started
-    checksChanged()
-  }
-  const held = check
-  held.users += 1
-  return [
-    held,
-    () => {
-      held.users -= 1
-      const all = Object.values(read.checks)
-      if (all.every((entry) => entry.users === 0)) {
-        stopUnfinishedChecks(read)
-      }
-    }
-  ]
-}
-
-/** A finished check of the bot's servers, without starting one: the widest that has finished. */
-function finishedCheck(read: BotToolReads): Problems | null {
-  return read.checks.all?.settled ?? read.checks.remote?.settled ?? null
-}
 
 export type BotToolsView =
   | { status: 'loading' }
@@ -260,6 +60,8 @@ const unconfirmed = (tools: readonly BotOwnTool[], detail?: string): Problems =>
       .map((tool) => [tool.name, { kind: 'unconfirmed' as const, ...(detail ? { detail } : {}) }])
   )
 
+const noSubscription = () => () => {}
+
 /**
  * The bot's tools, then what is wrong with them (a check starts the servers, so it comes later),
  * read again when the bot changes agent; null reads nothing.
@@ -269,7 +71,6 @@ export function useBotTools(
   check: BotToolsCheck = 'check'
 ): { view: BotToolsView } {
   const current = useSyncExternalStore(subscribe, toolsRevision)
-  const finished = useSyncExternalStore(subscribe, () => (check === 'finished' ? checked : 0))
   const agent = useBots(bot !== null).find((entry) => bot && isSameBot(entry, bot))?.agent ?? null
   const botId = bot?.id ?? null
   const hostId = bot?.hostId ?? null
@@ -277,10 +78,22 @@ export function useBotTools(
     () => ({ botId, hostId, agent, check, current }),
     [botId, hostId, agent, check, current]
   )
+  const passive = useMemo(
+    () =>
+      check === 'finished' && botId && hostId
+        ? finishedToolList({ id: botId, hostId }, agent, current)
+        : null,
+    [check, botId, hostId, agent, current]
+  )
+  const list = useSyncExternalStore(
+    passive?.subscribe ?? noSubscription,
+    passive?.snapshot ?? (() => undefined)
+  )
+  const problems = useSyncExternalStore(subscribe, passive?.problems ?? (() => null))
   const [result, setResult] = useState<{ request: typeof request; view: BotToolsView }>()
   useEffect(() => {
     const { botId, hostId, agent, check } = request
-    if (!botId || !hostId) {
+    if (!botId || !hostId || check === 'finished') {
       return
     }
     let live = true
@@ -292,10 +105,10 @@ export function useBotTools(
       view = next
       setResult({ request, view })
     }
-    const watch = (pending: Promise<BotTools>): void => {
-      void pending.then(
+    const watch = (list: ToolList): void => {
+      void list.pending.then(
         (tools) => {
-          if (!live || read.tools !== pending) {
+          if (!live || read.tools !== list) {
             return
           }
           // Host refreshes replace the list but keep the ongoing check.
@@ -314,7 +127,7 @@ export function useBotTools(
             setView({
               status: 'ready',
               tools,
-              problems: check === 'finished' ? finishedProblems(finishedCheck(read) ?? {}) : {}
+              problems: {}
             })
             return
           }
@@ -335,7 +148,7 @@ export function useBotTools(
         (error: unknown) =>
           live &&
           view.status !== 'ready' &&
-          pending === read.tools &&
+          list === read.tools &&
           setView({
             status: 'error',
             message: error instanceof Error ? error.message : String(error)
@@ -349,6 +162,27 @@ export function useBotTools(
       stopListening()
       release?.()
     }
-  }, [request, finished])
+  }, [request])
+  const passiveView = useMemo((): BotToolsView => {
+    if (!list) {
+      return LOADING
+    }
+    if (list instanceof Error) {
+      return { status: 'error', message: list.message }
+    }
+    return { status: 'ready', tools: list, problems: finishedProblems(problems ?? {}) }
+  }, [list, problems])
+  if (passive) {
+    return { view: passiveView }
+  }
   return { view: result?.request === request ? result.view : LOADING }
+}
+
+export function readFinishedTools(bot: BotRef): BotToolsView {
+  const agent = readBots().find((entry) => isSameBot(entry, bot))?.agent ?? null
+  const read = finishedToolList(bot, agent, toolsRevision())
+  const tools = read.snapshot()
+  return tools && !(tools instanceof Error)
+    ? { status: 'ready', tools, problems: finishedProblems(read.problems() ?? {}) }
+    : LOADING
 }
