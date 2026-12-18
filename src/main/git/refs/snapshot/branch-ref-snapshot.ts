@@ -4,6 +4,7 @@ import type { BaseRefSearchResult } from '../../../../shared/repository/repo-typ
 import type { LocalGitExecOptions } from '../resolution/repo-default-base-ref'
 import {
   resolveBranchSnapshotIdentity,
+  verifyMemberCheckout,
   type BranchSnapshotGitOptions,
   type BranchSnapshotIdentity
 } from './branch-ref-snapshot-identity'
@@ -56,6 +57,9 @@ async function readWithIdentity<T>(
         throw new Error('The project is not a Git repository')
       }
       try {
+        if (git.requireCheckoutRoot) {
+          await verifyMemberCheckout(identity, unlessStopped)
+        }
         unlessStopped()
         return await read(identity, unlessStopped)
       } catch (error) {

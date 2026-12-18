@@ -1,9 +1,14 @@
 import { realpath, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { resolveGitCommonDirectory } from '../../../../shared/git/metadata/git-common-directory'
-import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import {
+  resolveGitPathValue,
+  resolveWorktreeHostPath
+} from '../../../../shared/git/metadata/git-metadata-path'
 import { gitRepositoryPathKey } from '../../../../shared/git/metadata/git-repository-path-key'
 import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
+import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { gitReadOptionsForWorktree } from '../../command-runner/git-runtime-options'
 import { routeLocalGitOptions } from '../../command-runner/host-routing/local-git-runtime-route'
 import { prepareWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 import {
@@ -78,5 +83,45 @@ export async function resolveBranchSnapshotIdentity(
     checkoutKey: `${gitRepositoryPathKey(physicalGitDir)}\0${checkoutStat.dev}:${checkoutStat.ino}:${checkoutStat.birthtimeNs}`,
     cwd,
     git: routed
+  }
+}
+
+// Explicit --git-dir pins the later reads to this member but bypasses Git's ownership check.
+// Discover without it on every member request, including hits on a warm shared snapshot.
+export async function verifyMemberCheckout(
+  { cwd, git, gitDir, commonDir }: BranchSnapshotIdentity,
+  unlessStopped: () => void
+): Promise<void> {
+  if (process.env.GIT_DIR || process.env.GIT_WORK_TREE || process.env.GIT_COMMON_DIR) {
+    throw new Error('Cannot verify the project checkout with Git directory overrides')
+  }
+  unlessStopped()
+  const { stdout } = await gitExecFileAsync(
+    [
+      '-c',
+      'core.fsmonitor=false',
+      'rev-parse',
+      '--show-prefix',
+      '--git-dir',
+      '--git-common-dir',
+      '--is-inside-work-tree'
+    ],
+    { ...gitReadOptionsForWorktree(cwd, git), timeout: 5000, maxBuffer: 64 * 1024 }
+  )
+  const lines = stdout.replace(/\r?\n$/, '').split(/\r?\n/)
+  const [prefix, discoveredGit, discoveredCommon, inside] = lines
+  if (lines.length !== 4 || prefix !== '' || inside !== 'true') {
+    throw new Error('The project member must be a checkout root')
+  }
+  const root = resolveWorktreeHostPath(cwd, git) ?? cwd
+  for (const [reported, expected] of [
+    [discoveredGit, gitDir],
+    [discoveredCommon, commonDir]
+  ]) {
+    const path = resolveGitPathValue(root, reported, git)
+    unlessStopped()
+    if (!path || gitRepositoryPathKey(await realpath(path)) !== gitRepositoryPathKey(expected)) {
+      throw new Error('Git discovered a different project checkout')
+    }
   }
 }

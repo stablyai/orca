@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { searchBranchRefSnapshot } from './branch-ref-snapshot'
 
 function init(path: string, branch: string): void {
@@ -44,5 +44,26 @@ it('never returns enclosing branches after a nested member loses its own checkou
     await expect(search()).rejects.toThrow()
   } finally {
     await rm(parent, { recursive: true, force: true })
+  }
+})
+
+it('checks Git ownership even for cached branches of a linked member checkout', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-member-owner-'))
+  const member = join(root, 'linked member')
+  const search = () => searchBranchRefSnapshot(member, '', 10, { requireCheckoutRoot: true })
+  try {
+    init(root, 'main')
+    execFileSync('git', ['-C', root, 'worktree', 'add', '-b', 'feature', member], {
+      stdio: 'ignore'
+    })
+    expect((await search()).map((ref) => ref.refName)).toContain('refs/heads/feature')
+
+    vi.stubEnv('GIT_CONFIG_NOSYSTEM', '1')
+    vi.stubEnv('GIT_CONFIG_GLOBAL', join(root, 'empty-config'))
+    vi.stubEnv('GIT_TEST_ASSUME_DIFFERENT_OWNER', '1')
+    await expect(search()).rejects.toThrow()
+  } finally {
+    vi.unstubAllEnvs()
+    await rm(root, { recursive: true, force: true })
   }
 })
