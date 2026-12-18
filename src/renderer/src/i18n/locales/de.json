@@ -2703,7 +2703,7 @@
     "artifacts": {
       "teamDisabled": "Das Teilen von Artefakten ist vom Team ausgeschaltet.",
       "hostReadFailed": "Die Einstellungen zur Veröffentlichung von Artefakten konnten von {{host}} nicht geladen werden.",
-      "hostUnsupported": "{{host}} braucht eine neuere Orca-Version, um Artefakte zu veröffentlichen. Aktualisiere Orca auf {{host}}."
+      "hostUnsupported": "Auf {{host}} ist das Veröffentlichen von Artefakten nicht verfügbar."
     },
     "navigation": {
       "browse": "Einstellungen durchsuchen",
@@ -3047,7 +3047,7 @@
     },
     "shareSkills": {
       "hostReadFailed": "Einstellungen zum Veröffentlichen von Skills konnten nicht von {{host}} geladen werden.",
-      "hostUnsupported": "{{host}} braucht eine neuere Orca-Version, um Skills zu teilen. Aktualisiere Orca auf {{host}}."
+      "hostUnsupported": "Das Veröffentlichen von Skills ist auf {{host}} nicht verfügbar."
     },
     "linkedAccounts": {
       "unlink": "Verknüpfung aufheben",

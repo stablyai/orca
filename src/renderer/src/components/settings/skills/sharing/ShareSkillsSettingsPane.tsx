@@ -67,7 +67,7 @@ export function ShareSkillsSettingsPane({
     if (agentSharing.state === 'unsupported') {
       return t(
         'settings.shareSkills.hostUnsupported',
-        '{{host}} needs a newer Orca to share skills. Update Orca on {{host}}.',
+        'Skill publishing is unavailable on {{host}}.',
         {
           host: hostLabel
         }

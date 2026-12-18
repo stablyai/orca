@@ -89,7 +89,7 @@ export function ArtifactsSettingsPane({
     if (setting.state === 'unsupported') {
       return t(
         'settings.artifacts.hostUnsupported',
-        '{{host}} needs a newer Orca to publish artifacts. Update Orca on {{host}}.',
+        'Artifact publishing is unavailable on {{host}}.',
         { host: hostLabel }
       )
     }
