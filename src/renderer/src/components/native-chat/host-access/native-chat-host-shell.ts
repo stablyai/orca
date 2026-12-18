@@ -4,6 +4,7 @@ import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platfo
 import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
 import { resolveWorktreeExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
+import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { resolveHostAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
@@ -22,13 +23,14 @@ export function useNativeChatHostShell(
         : null
     let platform = target.kind === 'local' ? getRendererAppPlatform() : status?.hostPlatform
     if (target.kind === 'local' && platform === 'win32' && worktreeId) {
-      const fact = resolveWorktreeExecutionHostPlatform(
-        s,
-        statuses,
-        worktreeId,
-        findWorktreeById(s, worktreeId)?.path
-      )
-      platform = fact.kind === 'known' && fact.hostKind === 'local' ? fact.platform : platform
+      const path = findWorktreeById(s, worktreeId)?.path
+      const fact = resolveWorktreeExecutionHostPlatform(s, statuses, worktreeId, path)
+      // A \\wsl$ cwd opens wsl.exe even under a Windows-host project runtime.
+      if (path && isWslUncPath(path)) {
+        platform = 'linux'
+      } else if (fact.kind === 'known' && fact.hostKind === 'local') {
+        platform = fact.platform
+      }
     }
     if (!platform) {
       return null

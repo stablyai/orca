@@ -6,6 +6,7 @@ import { CODE_BLOCK_RUN_HARD_TIMEOUT_MS } from '../../../../../shared/code-block
 import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveLocalWindowsAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
 import { agentLaunchPlatformForScope } from '../../../terminal/launch/agent-launch-scope-runtime'
+import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 
 // A minute past the client's own cap, so a connected client reports the timeout itself first.
 const CODE_BLOCK_RUN_HOST_CAP_MS = CODE_BLOCK_RUN_HARD_TIMEOUT_MS + 60_000
@@ -26,7 +27,11 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
           wslUserAct: true
         }
       )
-      const platform = agentLaunchPlatformForScope(store, workspace)
+      // A \\wsl$ cwd opens wsl.exe whatever the project runtime or Terminal shell says.
+      const platform =
+        !workspace.connectionId && isWslUncPath(workspace.path)
+          ? 'linux'
+          : agentLaunchPlatformForScope(store, workspace)
       const shell = resolveStartupShell(
         platform,
         resolveLocalWindowsAgentStartupShell({
