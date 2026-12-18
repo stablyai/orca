@@ -4,6 +4,7 @@ import {
   isPinnableClaudeAccountId
 } from '../../shared/claude/project-claude-account-preference'
 import { getRepoIdFromWorktreeId } from '../../shared/worktree/id'
+import { getRepoRoutingConnectionId } from '../../shared/execution-host/execution-host'
 import { resolveProjectClaudeAccount } from './project-claude-account-resolution'
 
 export function isClaudeChatBlockedByProjectPin(input: {
@@ -17,7 +18,7 @@ export function isClaudeChatBlockedByProjectPin(input: {
   if (
     !repo ||
     claudeAccountPinningUnsupportedReason({
-      connectionId: repo.connectionId,
+      connectionId: getRepoRoutingConnectionId(repo),
       wsl: input.wslDistro !== null
     })
   ) {
