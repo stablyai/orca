@@ -15910,7 +15910,7 @@
             "1d8e182c32": "파일 보기",
             "clipboardStagingUnavailable": "Orca의 임시 저장소를 사용할 수 없기 때문에 파일을 복사할 수 없습니다.",
             "revealInFinder": "Finder에서 보기",
-            "openContainingFolder": "포함된 폴더 열기",
+            "openContainingFolder": "상위 폴더 열기",
             "revealInFileExplorer": "파일 탐색기에 표시"
           },
           "FileExplorerToolbar": {
@@ -15975,9 +15975,9 @@
             "fe2730d050": "{{value0}} 복사",
             "b22b128b2a": "브라우저에서 열기",
             "75aeea592f": "브라우저에서 {{value0}} 열기",
-            "de349d4560": "{{value0}} 열기",
+            "de349d4560": "브라우저 접속 주소: {{value0}}",
             "907eb53ed2": "포트 전달",
-            "04efd3dad4": "로컬 시스템의 원격 서비스에 액세스하려면 포트를 전달하세요.",
+            "04efd3dad4": "로컬 컴퓨터에서 원격 서비스에 액세스하려면 포트를 전달하세요.",
             "1f0d2a24f9": "전달된 포트 없음",
             "36b1b2984a": "감지됨",
             "ddbe58d74e": "전달됨",
@@ -15986,7 +15986,7 @@
             "d4c3cd679c": "다시 연결하는 중...",
             "a2f1a47f42": "SSH 연결이 끊겼습니다.",
             "409afcc145": "브라우저에 대해 선택된 워크스페이스가 없습니다.",
-            "153145e675": "증거",
+            "153145e675": "감지 근거",
             "c7b4702b7b": "워크스페이스",
             "57d930fa45": "PID",
             "5dd86dcf2f": "프로세스",
@@ -16017,7 +16017,7 @@
             "d32820d3e2": "외부",
             "4db4b5e435": "기타 워크스페이스",
             "38b16cfbef": "포트가 감지되지 않았습니다.",
-            "0d63d94db3": "스캐닝...",
+            "0d63d94db3": "스캔 중...",
             "935dda7718": "활성 워크스페이스",
             "740aca88ab": "워크스페이스 포트 스캔에 실패했습니다.",
             "5be4f7f727": "포트 {{value0}} 메뉴",
@@ -16048,7 +16048,7 @@
             "clearLabel": "검색 지우기"
           },
           "SearchResultItems": {
-            "cc06595a3b": "라인 경로 복사",
+            "cc06595a3b": "줄 경로 복사",
             "3596b9668d": "경로 복사"
           },
           "SourceControlEntryContextMenu": {
@@ -16142,7 +16142,7 @@
             "9b367363b6": "폴더의 추적되지 않은 파일 삭제",
             "540ca8f78c": "병합 중단",
             "425f138269": "리베이스 중단",
-            "d7a5942e41": "{{value0}}: {{value1}} 해결되지 않음",
+            "d7a5942e41": "{{value0}}: {{value1}}개 미해결",
             "c56ba7fa06": "차이점",
             "94c42b252e": "MD",
             "b6922abb13": "브랜치 비교를 로드할 수 없습니다.",
@@ -16218,7 +16218,7 @@
             "c8e4a1f902": "필터: {{value0}}",
             "b3c8f1a902": "파일 이름으로 필터링",
             "d4f8c2a901": "필터 지우고 닫기",
-            "createPrIntentCommitBlockedSummary": "커밋이 차단됨: {{value0}} 이슈를 수정한 후 PR 만들기를 다시 시도하세요.",
+            "createPrIntentCommitBlockedSummary": "커밋이 차단됨: {{value0}} 문제를 수정한 후 PR 만들기를 다시 시도하세요.",
             "pushRecovery": {
               "4b37ae99b0": "기본 AI 에이전트를 시작하여 이 푸시 실패 수정",
               "30b8d4f181": "AI로 푸시 실패 수정",
@@ -16242,7 +16242,7 @@
             "entryUnstageFailed": "'{{value0}}'을(를) 스테이징 해제하지 못했습니다.",
             "entryDiscardFailed": "'{{value0}}'의 변경 사항을 버리지 못했습니다.",
             "entryDeleteFailed": "'{{value0}}'을(를) 삭제하지 못했습니다.",
-            "entryFailedInWorkspace": "{{value1}}의 {{value0}}",
+            "entryFailedInWorkspace": "{{value1}}에서 {{value0}}",
             "diffCommentNotesCopyFailed": "메모를 복사하지 못했습니다.",
             "conflictCount_one": "충돌 {{count}}개",
             "conflictCount_other": "충돌 {{count}}개",
@@ -16415,8 +16415,8 @@
                 "0dca6bfab5": "체크 세부 정보 열기",
                 "991f50c7e4": "아직 보고된 체크가 없습니다.",
                 "e15a8b77ef": "이 체크에는 인라인 세부 정보가 없습니다.",
-                "679bf2093c": "로그 테일 복사",
-                "d713f500b2": "로그 테일(마지막 200줄)",
+                "679bf2093c": "로그 발췌 복사",
+                "d713f500b2": "로그 발췌",
                 "49731703ea": "작업",
                 "f2fe8a4e8f": "주석",
                 "2dd5ddabc4": "워크플로 #",
@@ -16628,7 +16628,7 @@
                   "body": "{{reviewLabel}}을 만들기 전에 변경 사항을 커밋하거나 스태시하세요."
                 },
                 "default_branch": {
-                  "title": "기본 브랜치 위에 있음",
+                  "title": "기본 브랜치에 있음",
                   "body": "{{reviewLabel}}을 만들기 전에 기능 브랜치로 전환하세요."
                 },
                 "fork": {
@@ -16742,7 +16742,7 @@
                     "commit": {
                       "empty": "커밋 실패 프롬프트가 비어 있습니다. 소스 제어 AI 설정을 업데이트하세요."
                     },
-                    "d481ab22f9": "저장된 AI 에이전트를 사용할 수 없습니다. 사용자 지정 시작에서 다른 에이전트를 선택하세요.",
+                    "d481ab22f9": "저장된 AI 에이전트를 사용할 수 없습니다. ‘실행 사용자 지정...’에서 다른 에이전트를 선택하세요.",
                     "9bbd9077a2": "활성화된 AI 에이전트가 없습니다. 설정에서 에이전트를 구성하세요.",
                     "216f762bd7": "워크스페이스 연결을 확인할 수 없습니다.",
                     "success": "{{value0}} 실패에 대한 AI 에이전트가 시작되었습니다."
@@ -16850,9 +16850,9 @@
                   "statusBaseNotOnRemote": "기준이 원격에 없음",
                   "statusDefaultBranch": "기본 브랜치",
                   "statusForkUnsupported": "포크 지원 안 됨",
-                  "statusPushFirst": "먼저 푸시하세요",
+                  "statusPushFirst": "먼저 푸시",
                   "statusForcePushFirst": "먼저 강제 푸시",
-                  "statusSyncFirst": "먼저 동기화하세요",
+                  "statusSyncFirst": "먼저 동기화",
                   "statusUnsupported": "지원되지 않음",
                   "checkingBranchStatus": "브랜치 상태 확인 중…",
                   "titleCheckingPrStatus": "PR 상태 확인 중…",
@@ -16882,7 +16882,7 @@
                   "continueRebase": "리베이스 계속",
                   "titleContinueRebase": "일시 중지된 리베이스 계속",
                   "rebaseFromNamedBase": "{{baseRef}}에서 리베이스",
-                  "rebaseDirtyHint": "리베이스를 시도합니다. git에서 먼저 로컬 변경 사항을 커밋하거나 stash해야 할 수 있습니다",
+                  "rebaseDirtyHint": "리베이스를 시도합니다. git에서 먼저 로컬 변경 사항을 커밋하거나 스태시해야 할 수 있습니다",
                   "statusPullFirst": "먼저 풀"
                 }
               },
@@ -16942,7 +16942,7 @@
                       "9e4a3c5081": "비테스트",
                       "3d7e9b1042": "자동 생성 제외",
                       "a1b2c3d4e5": "코드 분석",
-                      "b2c3d4e5f6": "코드 라인",
+                      "b2c3d4e5f6": "코드 줄 수",
                       "7f3e1a9c24": "{{value0}} — 자동 생성: {{value1}}줄 추가, {{value2}}줄 삭제",
                       "c8d5b21e07": "소스 코드",
                       "7a04c6f8b3": "자동 생성"
@@ -16971,7 +16971,7 @@
                   "978eba351e": "검색 텍스트가 너무 큽니다.",
                   "0bce43409f": "더 짧은 파일 필터를 사용하세요.",
                   "1b6caf533d": "일치하는 파일이 없습니다.",
-                  "00c07771b7": "변경된 파일이 \"{{value0}}\"과(와) 일치하지 않습니다."
+                  "00c07771b7": "\"{{value0}}\"에 일치하는 변경된 파일이 없습니다"
                 }
               },
               "diff": {
