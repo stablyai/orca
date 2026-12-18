@@ -20,8 +20,9 @@ export type MetricEvent =
   // A phone splice ended: label '<role>:<code>', reason = the splice phase it ended in
   // ('auth' | 'pending' | 'spliced'), so a phone that gives up while still authorizing shows apart.
   | 'phone_close'
-  // A header-auth phone's authorizePhone settled: value = ms the RPC took, label 'ok' |
-  // 'refused:<code>' | 'error' (RPC threw, answered 4503) | 'closed' (the phone left during it).
+  // A header-auth phone's authorizePhone: value = ms, label 'ok' | 'refused:<code>' | 'error' (RPC
+  // threw, answered 4503) | 'closed' (the host closed the splice during the RPC) | 'abandoned' (the
+  // phone hung up while the RPC was still in flight; value = ms since the upgrade).
   | 'phone_auth'
   | 'alarm_lag_ms'
   | 'pong_rtt_ms'
