@@ -64,14 +64,6 @@ export async function resolveAuthorizedDocPreviewPath(
       (canonicalMirroredBoundary === null ||
         !isSameCanonicalPath(linked.canonicalSource, canonicalMirroredBoundary))
   )
-  const canonicalExtraBoundaries = [
-    ...new Set(canonicalLinkedBoundaries.map((linked) => linked.canonicalSource))
-  ]
-  const canonicalBoundaries = [
-    canonicalBoundary,
-    ...(canonicalMirroredBoundary ? [canonicalMirroredBoundary] : []),
-    ...canonicalExtraBoundaries
-  ]
   const implicitRootExclusions = [
     canonicalBoundary,
     ...(canonicalMirroredBoundary ? [canonicalMirroredBoundary] : [])
@@ -107,7 +99,7 @@ export async function resolveAuthorizedDocPreviewPath(
   const validMirroredAuthorizedRoots = mirroredAuthorizedRoots.filter(
     (root): root is string => root !== null
   )
-  // Grants are stored as paths, so a root that leaves the TaskFolder must stay under the TaskFolder link it entered through.
+  // Grants are stored as paths, so a path that leaves the TaskFolder must stay under the TaskFolder link it entered through.
   const isLayoutBound = async (
     requestPath: string | null,
     canonicalPath: string | null
@@ -124,14 +116,19 @@ export async function resolveAuthorizedDocPreviewPath(
         canonicalPath,
         excludedBoundaryRoots
       )))
-  const [entryLayoutBound, implicitRootLayoutBound, ...authorizedRootsLayoutBound] =
-    await Promise.all([
-      isLayoutBound(request.entryPath, canonicalEntry),
-      isLayoutBound(request.implicitRootPath, canonicalImplicitRoot),
-      ...canonicalAuthorizedRoots.map((root, index) =>
-        isLayoutBound(request.authorizedRootPaths[index], root)
-      )
-    ])
+  const [
+    targetLayoutBound,
+    entryLayoutBound,
+    implicitRootLayoutBound,
+    ...authorizedRootsLayoutBound
+  ] = await Promise.all([
+    isLayoutBound(request.targetPath, canonicalTarget),
+    isLayoutBound(request.entryPath, canonicalEntry),
+    isLayoutBound(request.implicitRootPath, canonicalImplicitRoot),
+    ...canonicalAuthorizedRoots.map((root, index) =>
+      isLayoutBound(request.authorizedRootPaths[index], root)
+    )
+  ])
   const mirroredTargetMatchesRelative = isMirroredRelativeTargetMatch(
     request.boundaryPath,
     request.targetPath,
@@ -160,7 +157,7 @@ export async function resolveAuthorizedDocPreviewPath(
     validMirroredAuthorizedRoots.some((root) => isCanonicalPathInsideOrEqual(root, canonicalTarget))
 
   if (
-    !canonicalBoundaries.some((root) => isCanonicalPathInsideOrEqual(root, canonicalTarget)) ||
+    !targetLayoutBound ||
     (!entryAuthorized &&
       !directImplicitRootAuthorized &&
       !mirroredImplicitRootAuthorized &&

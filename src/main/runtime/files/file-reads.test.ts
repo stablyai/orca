@@ -527,7 +527,20 @@ it('previews TaskFolder linked anchor entries and folder companions while keepin
     ).rejects.toThrow(DOC_PREVIEW_PATH_AUTHORIZATION_ERROR)
   }
 
-  // 7. Links inside a backing root stay usable once entered through the TaskFolder link that owns it.
+  // 7. A target reached through an unregistered link into a companion source is refused even when a granted root covers its bytes.
+  await mkdir(join(taskRoot, 'assets'), { recursive: true })
+  await symlink(companionRoot, join(taskRoot, 'assets', 'linked'), 'junction')
+  await expect(
+    reads.readDocPreviewFile(
+      'id:repo-anchor::task',
+      'assets/linked/guide.css',
+      'shared/guide.html',
+      'shared',
+      ['assets']
+    )
+  ).rejects.toThrow(DOC_PREVIEW_PATH_AUTHORIZATION_ERROR)
+
+  // 8. Links inside a backing root stay usable once entered through the TaskFolder link that owns it.
   await symlink(
     join(anchorRoot, 'reports', 'run-1'),
     join(anchorRoot, 'reports', 'latest'),
@@ -543,7 +556,7 @@ it('previews TaskFolder linked anchor entries and folder companions while keepin
     )
   ).toEqual({ content: 'export const x = 1', isBinary: false })
 
-  // 8. On byte-exact Linux filesystems, canonically equivalent NFC/NFD directories stay distinct.
+  // 9. On byte-exact Linux filesystems, canonically equivalent NFC/NFD directories stay distinct.
   if (process.platform === 'linux') {
     const nfcDir = join(anchorRoot, 'caf\u00e9')
     const nfdDir = join(anchorRoot, 'cafe\u0301')
