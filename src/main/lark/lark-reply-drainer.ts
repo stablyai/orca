@@ -7,7 +7,9 @@ import {
 } from '../external-conversations/local-connector-replies'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { resolveLarkDeliveryTarget, type ActiveLarkTurnUi } from './lark-bridge-delivery'
+import { isLarkQuotaExceededError } from './lark-http-transport'
 import { larkReplyAccount } from './lark-message-text'
+import { LarkQuotaPause } from './lark-quota-pause'
 import { runLarkOutboxSend, type LarkSendOutcome } from './lark-send-permission'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
@@ -50,6 +52,7 @@ export type LarkReplyDrainerDeps = {
   clearAckReactions?: (appId: string, messageIds: readonly string[]) => Promise<void>
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
   retryBaseMs?: number
+  now?: () => number
 }
 
 export class LarkReplyDrainer {
@@ -60,19 +63,32 @@ export class LarkReplyDrainer {
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly retryAttempts = new Map<string, number>()
   private readonly drainTokens = new Map<string, object>()
+  private readonly quotaPause: LarkQuotaPause
 
   constructor(deps: LarkReplyDrainerDeps) {
     this.deps = deps
     this.retryBaseMs = deps.retryBaseMs ?? OUTBOX_RETRY_BASE_MS
+    this.quotaPause = new LarkQuotaPause(deps.now)
+  }
+
+  isQuotaPaused = (appId: string): boolean => this.quotaPause.isPaused(appId)
+  noteSendSucceeded = (appId: string): void => this.quotaPause.noteSendSucceeded(appId)
+
+  pauseForQuota(appId: string): void {
+    clearTimeout(this.retryTimers.get(appId))
+    this.retryTimers.delete(appId)
+    this.quotaPause.pause(appId, () => void this.drain(appId))
   }
 
   stop(): void {
     this.retryTimers.forEach((timer) => clearTimeout(timer))
+    this.quotaPause.stop()
     ;[this.drainTokens, this.again, this.retryTimers, this.retryAttempts].forEach((m) => m.clear())
   }
 
   clearApp(appId: string): void {
     clearTimeout(this.retryTimers.get(appId))
+    this.quotaPause.clearApp(appId)
     ;[this.drainTokens, this.again, this.retryTimers, this.retryAttempts].forEach((m) =>
       m.delete(appId)
     )
@@ -97,7 +113,7 @@ export class LarkReplyDrainer {
       do {
         this.again.delete(appId)
         await this.drainApp(journal, appId)
-      } while (this.again.has(appId))
+      } while (this.again.has(appId) && !this.isQuotaPaused(appId))
     })().finally(() => {
       this.running.delete(appId)
     })
@@ -107,7 +123,7 @@ export class LarkReplyDrainer {
 
   private async drainApp(journal: ConnectorReplyJournal, appId: string): Promise<void> {
     const client = this.deps.getClient(appId)
-    if (!client) {
+    if (!client || this.isQuotaPaused(appId)) {
       return
     }
     const account = larkReplyAccount(appId)
@@ -134,11 +150,17 @@ export class LarkReplyDrainer {
         'lark',
         page,
         async (first, ids) =>
+          !this.isQuotaPaused(appId) &&
           this.drainTokens.get(appId) === token &&
           runLarkOutboxSend({
             appId,
             send: () => this.sendGroup(client, appId, first, ids),
-            onSendOutcome: this.deps.onSendOutcome,
+            onSendOutcome: (id, outcome) => {
+              if (outcome === 'sent') {
+                this.noteSendSucceeded(id)
+              }
+              this.deps.onSendOutcome?.(id, outcome)
+            },
             cleanup: async () => {
               await this.deps
                 .recallStatusCard(client, first.conversation.externalId, ids)
@@ -146,6 +168,12 @@ export class LarkReplyDrainer {
             }
           }),
         (error) => {
+          if (isLarkQuotaExceededError(error)) {
+            if (this.drainTokens.get(appId) === token) {
+              this.pauseForQuota(appId)
+            }
+            return
+          }
           hadFailure = true
           console.warn('[lark-bridge] reply delivery failed; will retry', { appId, error })
         },
@@ -153,7 +181,7 @@ export class LarkReplyDrainer {
           void this.deps.clearAckReactions?.(appId, ids)?.catch(() => undefined)
         }
       )
-      if (this.drainTokens.get(appId) !== token) {
+      if (this.isQuotaPaused(appId) || this.drainTokens.get(appId) !== token) {
         return
       }
       if (page.length < OUTBOX_PAGE_SIZE) {
@@ -164,9 +192,18 @@ export class LarkReplyDrainer {
       try {
         await this.deps.sweepOrphanStatusCards(journal, client, appId)
       } catch (error) {
+        if (isLarkQuotaExceededError(error)) {
+          if (this.drainTokens.get(appId) === token) {
+            this.pauseForQuota(appId)
+          }
+          return
+        }
         hadFailure = true
         console.warn('[lark-bridge] orphan status card sweep failed; will retry', { appId, error })
       }
+    }
+    if (this.drainTokens.get(appId) !== token || this.isQuotaPaused(appId)) {
+      return
     }
     if (hadFailure) {
       this.scheduleRetry(appId)
@@ -223,7 +260,7 @@ export class LarkReplyDrainer {
     const { stateStore, getBotNameForApp, replyInThreadDisabled } = this.deps
     const client = this.deps.getClient(appId)
     const journal = this.deps.replyJournal?.()
-    if (!client) {
+    if (!client || this.isQuotaPaused(appId)) {
       return
     }
     if (event.stateOnly) {
@@ -255,13 +292,15 @@ export class LarkReplyDrainer {
       ended,
       nowMs,
       onSendOutcome: this.deps.onSendOutcome,
+      onQuotaExceeded: () => this.pauseForQuota(appId),
+      onSendSucceeded: () => this.noteSendSucceeded(appId),
       clearAckReactions: this.deps.clearAckReactions,
       drainOutbox: journal ? () => this.drain(appId) : undefined
     })
   }
 
   private scheduleRetry(appId: string): void {
-    if (this.retryTimers.has(appId)) {
+    if (this.retryTimers.has(appId) || this.isQuotaPaused(appId)) {
       return
     }
     const attempt = this.retryAttempts.get(appId) ?? 0

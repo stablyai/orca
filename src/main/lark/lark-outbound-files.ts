@@ -11,6 +11,7 @@ import { deliverLarkMessage, resolveLarkDeliveryTarget } from './lark-bridge-del
 import {
   isLarkAuthError,
   isLarkPermissionPendingError,
+  isLarkQuotaExceededError,
   isLarkTransientError,
   LarkApiError
 } from './lark-http-transport'
@@ -34,6 +35,9 @@ function classify(err: unknown, phase: 'upload' | 'send'): OutboundFileRefusalRe
   if (isLarkPermissionPendingError(err) || isLarkAuthError(err)) {
     return 'permission'
   }
+  if (isLarkQuotaExceededError(err)) {
+    return 'unreachable'
+  }
   if (err instanceof LarkApiError && !isLarkTransientError(err)) {
     return 'rejected'
   }
@@ -55,6 +59,8 @@ export async function sendLarkFiles(input: {
   getBotNameForApp: (id: string) => string
   replyInThreadDisabled: Set<string>
   drainReplies: (appId: string) => Promise<void>
+  onQuotaExceeded?: (appId: string) => void
+  onSendSucceeded?: (appId: string) => void
   externalId: string
   replyId: string
   files: readonly OutboundFileItem[]
@@ -88,8 +94,12 @@ export async function sendLarkFiles(input: {
           replyInThreadDisabled,
           uuid: `${prefix}:${tag}${index}`
         })
+        input.onSendSucceeded?.(parsed.appId)
         return null
       } catch (err: unknown) {
+        if (isLarkQuotaExceededError(err)) {
+          input.onQuotaExceeded?.(parsed.appId)
+        }
         return classify(err, phase)
       }
     }

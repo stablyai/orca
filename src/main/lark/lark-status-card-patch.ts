@@ -1,6 +1,6 @@
 // In-place Card JSON 2.0 patching, activity-patch serialization, and recall fallback for status cards.
 import type { LarkCard2 } from './lark-cards'
-import { isLarkTransientError } from './lark-http-transport'
+import { isLarkQuotaExceededError, isLarkTransientError } from './lark-http-transport'
 import type { LarkRestClient } from './lark-rest-client'
 import { pairKey, type LarkPendingStatusCard } from './lark-state-codec'
 import type { LarkStateStore } from './lark-state-store'
@@ -72,7 +72,8 @@ export async function patchLiveStatusCard(
   stateStore: LarkStateStore,
   appId: string,
   messageId: string,
-  card: LarkCard2
+  card: LarkCard2,
+  onQuotaExceeded?: () => void
 ): Promise<void> {
   let active = activityPatchesInFlight.get(stateStore)
   if (!active) {
@@ -88,7 +89,11 @@ export async function patchLiveStatusCard(
     ) {
       return
     }
-    await client.patchCardMessage(messageId, card).catch(() => undefined)
+    await client.patchCardMessage(messageId, card).catch((error) => {
+      if (isLarkQuotaExceededError(error)) {
+        onQuotaExceeded?.()
+      }
+    })
   })
   active.set(key, run)
   try {
@@ -203,6 +208,9 @@ export async function updateOrRecallStatusCard(
     if (stateStore && answerDeliveryId) {
       writeCardPatchStateInMemory(stateStore, appId, messageId, {})
       await stateStore.flush()
+    }
+    if (isLarkQuotaExceededError(error)) {
+      throw error
     }
     console.warn('[lark-bridge] status card update failed; falling back to recall and new card', {
       appId,

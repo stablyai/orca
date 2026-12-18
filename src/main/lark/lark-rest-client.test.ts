@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
+import { isLarkQuotaExceededError, isLarkTransientError } from './lark-http-transport'
 import { LarkApiError, LarkRestClient } from './lark-rest-client'
 
 type RouteHandler = (req: IncomingMessage, body: string, res: ServerResponse) => void
@@ -380,5 +381,78 @@ describe('LarkRestClient', () => {
       '/open-apis/auth/v3/tenant_access_token/internal',
       '/open-apis/bot/v3/info'
     ])
+  })
+
+  it('does not retry monthly quota 99991403 in-request while keeping other 429 retries unchanged', async () => {
+    const sleeps: number[] = []
+    let sendCalls = 0
+    let mode: 'quota_429' | 'quota_200' | 'rate_429' = 'quota_429'
+
+    const client = new LarkRestClient({
+      appId: 'cli_quota_test_0001',
+      appSecret: 'sec_quota_test_1',
+      region: 'feishu',
+      fetchImpl: async (input) => {
+        const url = new URL(String(input))
+        if (url.pathname.includes('/tenant_access_token/')) {
+          return new Response(
+            JSON.stringify({ code: 0, tenant_access_token: 'tok_q1', expire: 7200 }),
+            { status: 200, headers: { 'content-type': 'application/json' } }
+          )
+        }
+        sendCalls += 1
+        if (mode === 'quota_429') {
+          return new Response(JSON.stringify({ code: 99991403, msg: 'monthly quota exceeded' }), {
+            status: 429,
+            headers: { 'content-type': 'application/json' }
+          })
+        }
+        if (mode === 'quota_200') {
+          return new Response(JSON.stringify({ code: 99991403, msg: 'monthly quota exceeded' }), {
+            status: 200,
+            headers: { 'content-type': 'application/json' }
+          })
+        }
+        return new Response(JSON.stringify({ code: 99991400, msg: 'rate limited' }), {
+          status: 429,
+          headers: { 'content-type': 'application/json' }
+        })
+      },
+      sleep: async (ms) => {
+        sleeps.push(ms)
+      }
+    })
+
+    const send = () =>
+      client.sendMessage({
+        receiveIdType: 'chat_id',
+        receiveId: 'oc_quota_1',
+        msgType: 'text',
+        content: JSON.stringify({ text: 'hello' })
+      })
+
+    // HTTP 429 + code 99991403: zero in-request retries, stays transient for callers.
+    const err429 = await send().catch((e: unknown) => e)
+    expect(err429).toBeInstanceOf(LarkApiError)
+    expect(isLarkQuotaExceededError(err429)).toBe(true)
+    expect(isLarkTransientError(err429)).toBe(true)
+    expect(sendCalls).toBe(1)
+    expect(sleeps).toEqual([])
+
+    // HTTP 200 + code 99991403: also zero in-request retries and transient.
+    mode = 'quota_200'
+    sendCalls = 0
+    const err200 = await send().catch((e: unknown) => e)
+    expect(isLarkQuotaExceededError(err200)).toBe(true)
+    expect(isLarkTransientError(err200)).toBe(true)
+    expect(sendCalls).toBe(1)
+    expect(sleeps).toEqual([])
+
+    // Other 429 (99991400): keeps existing 3 in-request retries (1s, 2s, 4s).
+    mode = 'rate_429'
+    sendCalls = 0
+    await expect(send()).rejects.toBeInstanceOf(LarkApiError)
+    expect(sendCalls).toBe(4)
+    expect(sleeps).toEqual([1_000, 2_000, 4_000])
   })
 })
