@@ -124,6 +124,10 @@ export function useMobileStructuredOptionState(args: {
       : {})
   })
   const { optionState, support } = useSyncExternalStore(reader.subscribe, reader.getSnapshot)
+  // The phone forgets its created-session marker after the first accepted options read.
+  // The host's never-started flag keeps this chat a new launch, as desktop's
+  // launch.kind === 'new' does, so the listed default model stays shown until it starts.
+  const launchIsNew = newLaunch || optionState.sessionNeverStarted === true
   const {
     optionStateRef,
     activeOptionRecordRef,
@@ -141,7 +145,7 @@ export function useMobileStructuredOptionState(args: {
     sessionId,
     onRevalidate: reread
   })
-  const contextKey = JSON.stringify([agent, sessionId, newLaunch, worktree, fence, connected])
+  const contextKey = JSON.stringify([agent, sessionId, launchIsNew, worktree, fence, connected])
   const contextRef = useRef({ key: contextKey, client })
   useEffect(() => {
     contextRef.current = { key: contextKey, client }
@@ -196,7 +200,7 @@ export function useMobileStructuredOptionState(args: {
     !!sessionId &&
     enabled &&
     !!optionCatalog &&
-    (!providerStarting || !newLaunch || !!sendSelection)
+    (!providerStarting || !launchIsNew || !!sendSelection)
   const attachmentKey = `${clientGeneration}:${agent ?? ''}:${contextKey}`
   // Retire any pending in-flight read when leaving a chat or changing any reader attachment boundary.
   useEffect(() => {
@@ -216,7 +220,7 @@ export function useMobileStructuredOptionState(args: {
         controller,
         eligible,
         optionCatalog,
-        newLaunch,
+        newLaunch: launchIsNew,
         coherentCatalog,
         authority: () => client?.getGeneration?.(),
         isCurrent: isCurrentContext,
@@ -246,6 +250,7 @@ export function useMobileStructuredOptionState(args: {
       optionCatalog,
       fence,
       newLaunch,
+      launchIsNew,
       coherentCatalog,
       eligible,
       isCurrentContext
