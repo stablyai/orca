@@ -25,17 +25,8 @@ export function ArtifactDetailDrawer({
   onDelete: (item: ArtifactListItem) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  // Each artifact opens at actual size.
-  const [zoom, setZoom] = useState({ slug: '', value: 1 })
-  const slug = item?.artifact.slug ?? ''
-  const zoomValue = zoom.slug === slug ? zoom.value : 1
-  const close = (): void => {
-    // Reopening the same artifact starts at actual size again.
-    setZoom({ slug: '', value: 1 })
-    onClose()
-  }
   return (
-    <Sheet open={item !== null} onOpenChange={(open) => !open && close()}>
+    <Sheet open={item !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent
         side="right"
         showCloseButton={false}
@@ -57,28 +48,50 @@ export function ArtifactDetailDrawer({
                 )}
               </SheetDescription>
             </VisuallyHidden.Root>
-            <ArtifactDetailHeader
+            {/* Keyed and mounted only while open, so every artifact selection starts at actual size. */}
+            <ArtifactDetailBody
+              key={item.artifact.slug}
+              item={item}
               deleting={deleting}
               deleteDisabled={deleteDisabled}
-              item={item}
-              title={
-                <SheetTitle className="truncate text-base font-semibold">
-                  {artifactName(item)}
-                </SheetTitle>
-              }
-              zoomControls={
-                <ArtifactZoomControls
-                  zoom={zoomValue}
-                  onZoomChange={(value) => setZoom({ slug, value })}
-                />
-              }
-              onClose={close}
+              onClose={onClose}
               onDelete={onDelete}
             />
-            <ArtifactPreview shareUrl={item.shareUrl} zoom={zoomValue} />
           </div>
         ) : null}
       </SheetContent>
     </Sheet>
+  )
+}
+
+function ArtifactDetailBody({
+  item,
+  deleting,
+  deleteDisabled,
+  onClose,
+  onDelete
+}: {
+  item: ArtifactListItem
+  deleting: boolean
+  deleteDisabled: boolean
+  onClose: () => void
+  onDelete: (item: ArtifactListItem) => void
+}): React.JSX.Element {
+  const [zoom, setZoom] = useState(1)
+  return (
+    <>
+      <ArtifactDetailHeader
+        deleting={deleting}
+        deleteDisabled={deleteDisabled}
+        item={item}
+        title={
+          <SheetTitle className="truncate text-base font-semibold">{artifactName(item)}</SheetTitle>
+        }
+        zoomControls={<ArtifactZoomControls zoom={zoom} onZoomChange={setZoom} />}
+        onClose={onClose}
+        onDelete={onDelete}
+      />
+      <ArtifactPreview shareUrl={item.shareUrl} zoom={zoom} />
+    </>
   )
 }
