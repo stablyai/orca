@@ -3337,19 +3337,17 @@
       "bunAotRuntime": {
         "title": "Bun AOT 執行環境",
         "description": "下載原生執行環境，加快啟動並減少記憶體用量。",
-        "copy": "在原生 Bun AOT 執行環境中執行背景輔助程式，以加快啟動並減少記憶體用量。關閉可切回 Electron；重新啟動後此實驗性開關將會隱藏。",
+        "copy": "下載 Bun AOT（約 88 MB），加快背景輔助程式啟動並減少記憶體用量。重新啟動後生效。關閉可切回 Electron。",
         "active": "已在目前工作階段啟用。",
         "toggleLabel": "切換 Bun AOT 執行環境",
         "restartBanner": "重新啟動 Orca 以套用執行環境變更。",
-        "restartDisableBanner": "重新啟動 Orca 以切回 Electron。重新啟動後此實驗性開關將會隱藏。",
-        "hiddenOnCloseBanner": "此實驗已暫停新使用者開啟，關閉設定後該開關將會隱藏。",
         "restarting": "正在重新啟動…",
         "restartNow": "立即重新啟動",
         "dialog": {
           "disableTitle": "重新啟動以還原標準執行環境",
           "readyTitle": "Bun AOT 執行環境已就緒",
           "downloadTitle": "正在下載 Bun AOT 執行環境",
-          "disableDesc": "Orca 會在重新啟動時切回標準 Electron 輔助執行環境。此實驗已暫停新使用者開啟，重新啟動後此開關將會隱藏。",
+          "disableDesc": "Orca 會在重新啟動時切回標準 Electron 輔助執行環境。",
           "readyDesc": "重新啟動 Orca，以使用預先編譯的 Bun AOT 執行環境啟動背景輔助程式。",
           "downloadDesc": "正在為你的電腦擷取原生 Bun AOT 輔助二進位檔。你隨時可以取消以繼續使用標準執行環境。"
         },
