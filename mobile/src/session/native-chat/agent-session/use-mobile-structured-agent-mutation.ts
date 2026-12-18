@@ -108,13 +108,14 @@ export function useMobileQueuedBatch(
   const { queuedMessages, sessionKey, mutate, onSendError } = args
   const t = useMobileTranslation()
   const turn = args.batchTurn
+  const sendsOut = turn?.sendsOut
   const live = queueBatchLive(
     args.batchLiveCapable === true,
     turn?.turnId,
     turn?.queueSendsNext === true
   )
   const joinsTurn = live !== undefined
-  const sending = turn?.sendsOut.sending() === true
+  const sending = sendsOut?.sending() === true
   const batchBlock = queueBatchClientBlock({
     stopping: args.batchStopping,
     prompt: args.batchPromptOpen,
@@ -131,7 +132,7 @@ export function useMobileQueuedBatch(
   const attemptRef = useRef<{ sessionKey: string; attempt: QueueBatchAttempt } | null>(null)
   const sendAll = useCallback(async (): Promise<boolean> => {
     // Built here, never in render: a disabled control must not allocate its payload.
-    const batch = sending ? undefined : batchOffer?.buildBatch?.()
+    const batch = sendsOut?.sending() === true ? undefined : batchOffer?.buildBatch?.()
     if (!batch) {
       return false
     }
@@ -155,6 +156,6 @@ export function useMobileQueuedBatch(
       }
     }
     return resolved(result.status === 'accepted')
-  }, [batchOffer, mutate, onSendError, resolved, sending, sessionKey, t])
+  }, [batchOffer, mutate, onSendError, resolved, sendsOut, sessionKey, t])
   return batchOffer ? { block: batchOffer.block, send: sendAll } : undefined
 }

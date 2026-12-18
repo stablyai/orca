@@ -253,6 +253,21 @@ it('joins the running turn on capable hosts and waits on unconfirmed sends or ol
   expect(sent.at(-1)).toEqual({ revision: 'rev', messageIds: ids(2) })
 })
 
+it('refuses a live batch without building or sending when a composer send starts after render', async () => {
+  const sent: unknown[] = []
+  let sending = false
+  const live = (
+    await show({
+      ...liveArgs(sent),
+      batchTurn: turn({ sendsOut: { sending: () => sending } })
+    })
+  ).sendAll!
+  expect(live.block).toBeUndefined()
+  sending = true
+  expect(await live.send()).toBe(false)
+  expect([counts.builds, sent]).toEqual([0, []])
+})
+
 it.each([51, 510])(
   'builds no payload while disabled or streaming with %i cards, and lets a drained queue go',
   async (count) => {
