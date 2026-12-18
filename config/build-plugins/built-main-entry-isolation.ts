@@ -1,12 +1,11 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
+import { parseSync } from 'vite'
 
 // Subpaths (electron/main) and node:electron are as unloadable as the bare module under plain Node.
 export const ELECTRON_REQUIRE_RE =
   /\b(?:require|import)\(\s*["'`](?:node:)?electron(?:\/[^"'`]+)?["'`]\s*\)/
 export const MAIN_ONLY_CHUNK_RE = /^chunks\/main-(?:startup|lazy-)/
-const SHARED_DAEMON_CHUNK_RE =
-  /^chunks\/node-daemon-(?:startup|desktop|scanner-shared|zodfree-shared|zod-isolated)-/
 export const SHARED_DAEMON_CHUNK_NAMES: ReadonlySet<string> = new Set([
   'node-daemon-startup',
   'node-daemon-desktop',
@@ -18,9 +17,12 @@ export const SHARED_DAEMON_CHUNK_NAMES: ReadonlySet<string> = new Set([
 // Pure daemon-only chunks (`node-daemon-<hash>.js`, `node-daemon-emulation-<hash>.js`) must stay
 // unreachable from CLI entries so daemon-only modules cannot execute inside the CLI (#71704).
 export function isDaemonOnlyChunkFile(relFileName: string): boolean {
-  return (
-    /^chunks\/node-daemon-[^/]+\.js$/.test(relFileName) && !SHARED_DAEMON_CHUNK_RE.test(relFileName)
-  )
+  if (!/^chunks\/node-daemon-[^/]+\.js$/.test(relFileName)) {
+    return false
+  }
+  // Rolldown's eight-character base64url hash can itself contain a hyphen.
+  const name = /^chunks\/(.+)-[\w-]{8}\.js$/.exec(relFileName)?.[1]
+  return !name || !SHARED_DAEMON_CHUNK_NAMES.has(name)
 }
 
 const RELATIVE_LOAD_RE = /\b(?:require|import)\(\s*([`'"])(\.[^`'"]+)\1\s*\)/g
@@ -35,89 +37,91 @@ function resolveRelativeJsTarget(fromFile: string, specifier: string): string | 
   return null
 }
 
-/** Walks every guarded entry's transitive relative require/import graph inside a built `out/main`. */
-export function auditBuiltOutMainEntries(
+function readChunk(file: string, root: string) {
+  const source = readFileSync(file, 'utf8')
+  const { staticImports, staticExports } = parseSync(file, source).module
+  const requests = new Set(staticImports.map((item) => item.moduleRequest.value))
+  for (const declaration of staticExports) {
+    for (const { moduleRequest } of declaration.entries) {
+      if (moduleRequest) {
+        requests.add(moduleRequest.value)
+      }
+    }
+  }
+  for (const [, , specifier] of source.matchAll(RELATIVE_LOAD_RE)) {
+    if (specifier) {
+      requests.add(specifier)
+    }
+  }
+  const targets: string[] = []
+  let electron = ELECTRON_REQUIRE_RE.test(source)
+  for (const request of requests) {
+    if (!request.startsWith('.')) {
+      electron ||= /^(?:node:)?electron(?:\/|$)/.test(request)
+      continue
+    }
+    const target = resolveRelativeJsTarget(file, request)
+    if (target?.endsWith('.js') && target.startsWith(root + sep)) {
+      targets.push(target)
+    }
+  }
+  return { targets, electron }
+}
+
+function auditEntries(
   outMainDir: string,
-  entryNames: readonly string[]
+  entryNames: readonly string[],
+  scope: 'plain-node' | 'cli'
 ): string[] {
-  const rootDir = resolve(outMainDir)
+  const root = resolve(outMainDir)
   const violations: string[] = []
-  for (const entryName of entryNames) {
-    const entryPath = resolve(rootDir, `${entryName}.js`)
-    if (!existsSync(entryPath) || !statSync(entryPath).isFile()) {
-      violations.push(`${entryName}: missing built entry ${relative(rootDir, entryPath)}`)
+  const chunks = new Map<string, ReturnType<typeof readChunk>>()
+  for (const name of entryNames) {
+    const entry = resolve(root, `${name}.js`)
+    if (!existsSync(entry) || !statSync(entry).isFile()) {
+      const kind = scope === 'cli' ? 'CLI entry' : 'entry'
+      violations.push(`${name}: missing built ${kind} ${relative(root, entry)}`)
       continue
     }
     const visited = new Set<string>()
-    const stack = [entryPath]
+    const stack = [entry]
     while (stack.length > 0) {
-      const file = stack.pop()!
-      if (visited.has(file)) {
+      const file = stack.pop()
+      if (!file || visited.has(file)) {
         continue
       }
       visited.add(file)
-      const rel = relative(rootDir, file).replaceAll('\\', '/')
-      if (MAIN_ONLY_CHUNK_RE.test(rel)) {
-        violations.push(`${entryName}: reaches Electron-main chunk ${rel}`)
-      }
-      const source = readFileSync(file, 'utf8')
-      if (ELECTRON_REQUIRE_RE.test(source)) {
-        violations.push(`${entryName}: reaches electron require/import in ${rel}`)
-      }
-      for (const match of source.matchAll(RELATIVE_LOAD_RE)) {
-        const target = resolveRelativeJsTarget(file, match[2]!)
-        if (
-          target &&
-          target.endsWith('.js') &&
-          (target === rootDir || target.startsWith(`${rootDir}${sep}`)) &&
-          !visited.has(target)
-        ) {
-          stack.push(target)
+      const rel = relative(root, file).replaceAll('\\', '/')
+      const chunk = chunks.get(file) ?? readChunk(file, root)
+      chunks.set(file, chunk)
+      stack.push(...chunk.targets)
+      if (scope === 'cli') {
+        if (isDaemonOnlyChunkFile(rel)) {
+          violations.push(`${name}: reaches daemon-only chunk ${rel}`)
         }
+        continue
+      }
+      if (MAIN_ONLY_CHUNK_RE.test(rel)) {
+        violations.push(`${name}: reaches Electron-main chunk ${rel}`)
+      }
+      if (chunk.electron) {
+        violations.push(`${name}: reaches electron require/import in ${rel}`)
       }
     }
   }
   return violations
 }
 
-/** Walks every built CLI entry's transitive graph inside `out/main` and forbids pure daemon-only chunks. */
+export function auditBuiltOutMainEntries(
+  outMainDir: string,
+  entryNames: readonly string[]
+): string[] {
+  return auditEntries(outMainDir, entryNames, 'plain-node')
+}
+
 export function auditBuiltCliOutMainEntries(
   outMainDir: string,
   cliEntryNames: readonly string[]
 ): string[] {
-  const rootDir = resolve(outMainDir)
-  const violations: string[] = []
-  for (const entryName of cliEntryNames) {
-    const entryPath = resolve(rootDir, `${entryName}.js`)
-    if (!existsSync(entryPath) || !statSync(entryPath).isFile()) {
-      violations.push(`${entryName}: missing built CLI entry ${relative(rootDir, entryPath)}`)
-      continue
-    }
-    const visited = new Set<string>()
-    const stack = [entryPath]
-    while (stack.length > 0) {
-      const file = stack.pop()!
-      if (visited.has(file)) {
-        continue
-      }
-      visited.add(file)
-      const rel = relative(rootDir, file).replaceAll('\\', '/')
-      if (isDaemonOnlyChunkFile(rel)) {
-        violations.push(`${entryName}: reaches daemon-only chunk ${rel}`)
-      }
-      const source = readFileSync(file, 'utf8')
-      for (const match of source.matchAll(RELATIVE_LOAD_RE)) {
-        const target = resolveRelativeJsTarget(file, match[2]!)
-        if (
-          target &&
-          target.endsWith('.js') &&
-          (target === rootDir || target.startsWith(`${rootDir}${sep}`)) &&
-          !visited.has(target)
-        ) {
-          stack.push(target)
-        }
-      }
-    }
-  }
-  return violations
+  return auditEntries(outMainDir, cliEntryNames, 'cli')
 }

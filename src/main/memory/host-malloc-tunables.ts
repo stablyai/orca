@@ -4,7 +4,10 @@
  * at idle, flood throughput unchanged). glibc reads GLIBC_TUNABLES only at exec, so the launch sets it
  * and each host process removes it at once: shells, agents and git must keep the user's malloc.
  */
-import type { HostProcessBootstrap } from '../ipc/pty/host-env/host-process-bootstrap'
+import {
+  assertLiveHostProcessBootstrap,
+  type HostProcessBootstrap
+} from '../ipc/pty/host-env/host-process-bootstrap'
 import type { OrcadLaunchEnvEntry } from '../managed-server/install/orcad-host-transport'
 
 export const HOST_MALLOC_TUNABLES = 'glibc.malloc.mmap_threshold=16384'
@@ -24,6 +27,7 @@ export function hostMallocTunablesLaunchEnv(): OrcadLaunchEnvEntry[] {
 
 /** Run by each host process entry before it starts any child; gated by `HostProcessBootstrap`. */
 export function claimHostMallocTunables(host: HostProcessBootstrap): void {
+  assertLiveHostProcessBootstrap(host)
   const value = host.env[HOST_MALLOC_TUNABLES_ENV]
   if (value === undefined) {
     return

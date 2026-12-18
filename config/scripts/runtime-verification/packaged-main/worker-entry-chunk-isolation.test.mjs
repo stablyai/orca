@@ -90,9 +90,12 @@ describe('main-build worker and plain-Node entry isolation', () => {
     const outMain = makeTempOutMain()
     writeFileSync(
       join(outMain, 'clean-cli.js'),
-      'module.exports = require("./chunks/node-daemon-startup-1234.js");'
+      'module.exports = require("./chunks/node-daemon-startup-Dd-FBSJt.js");'
     )
-    writeFileSync(join(outMain, 'chunks', 'node-daemon-startup-1234.js'), 'module.exports = {};')
+    writeFileSync(
+      join(outMain, 'chunks', 'node-daemon-startup-Dd-FBSJt.js'),
+      'module.exports = {};'
+    )
 
     writeFileSync(
       join(outMain, 'leaking-cli.js'),
@@ -112,6 +115,26 @@ describe('main-build worker and plain-Node entry isolation', () => {
     expect(auditBuiltCliOutMainEntries(outMain, ['leaking-cli'])).toEqual([
       'leaking-cli: reaches daemon-only chunk chunks/node-daemon-efgh.js',
       'leaking-cli: reaches daemon-only chunk chunks/node-daemon-emulation-ijkl.js'
+    ])
+  })
+
+  it('follows static ESM imports and re-exports to exact daemon chunk names', () => {
+    const dir = makeTempOutMain()
+    writeFileSync(join(dir, 'cli.js'), 'import { value } from "./bridge.js"')
+    writeFileSync(
+      join(dir, 'bridge.js'),
+      'export { value } from "./chunks/node-daemon-abcdefgh.js"'
+    )
+    writeFileSync(join(dir, 'chunks', 'node-daemon-abcdefgh.js'), 'export const value = 1')
+    writeFileSync(
+      join(dir, 'other.js'),
+      'import "./chunks/node-daemon-startup-private-12345678.js"'
+    )
+    writeFileSync(join(dir, 'chunks', 'node-daemon-startup-private-12345678.js'), '')
+
+    expect(auditBuiltCliOutMainEntries(dir, ['cli', 'other'])).toEqual([
+      'cli: reaches daemon-only chunk chunks/node-daemon-abcdefgh.js',
+      'other: reaches daemon-only chunk chunks/node-daemon-startup-private-12345678.js'
     ])
   })
 
@@ -137,6 +160,46 @@ describe('main-build worker and plain-Node entry isolation', () => {
     await expect(
       smokeLoadCliEntriesPreserveEnv(outMain, ['scrubbing-malloc-cli'], timings)
     ).rejects.toThrow(/CLI_ENV_MUTATED scrubbing-malloc-cli GLIBC_TUNABLES/)
+  })
+
+  it.each([
+    ['process.exit(0)', /failed to complete.*exit 0/],
+    ['process.exitCode = 7', /exit 7/],
+    ['queueMicrotask(() => delete process.env.ORCA_PANE_KEY)', /CLI_ENV_MUTATED cli ORCA_PANE_KEY/],
+    [
+      'process.nextTick(() => delete process.env.ORCA_PANE_KEY)',
+      /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
+    ],
+    ['process.env.ORCA_PANE_KEY ??= "oops"', /CLI_ENV_MUTATED cli ORCA_PANE_KEY/],
+    [
+      'if (!process.env.ORCA_HOST_MALLOC_TUNABLES) delete process.env.GLIBC_TUNABLES',
+      /CLI_ENV_MUTATED cli GLIBC_TUNABLES/
+    ],
+    [
+      'require("node:child_process").spawn(process.execPath, ["-e", ""], { stdio: "inherit" })',
+      /ERR_ACCESS_DENIED/
+    ]
+  ])('rejects an unsafe CLI import of %s', async (source, error) => {
+    const dir = makeTempOutMain()
+    writeFileSync(join(dir, 'cli.js'), source)
+    await expect(
+      smokeLoadCliEntriesPreserveEnv(dir, ['cli'], { timeoutMs: 10_000, killGraceMs: 1_000 })
+    ).rejects.toThrow(error)
+  })
+
+  it('checks each CLI entry with a fresh module cache', async () => {
+    const dir = makeTempOutMain()
+    writeFileSync(join(dir, 'first.js'), 'globalThis.initialized = true')
+    writeFileSync(
+      join(dir, 'second.js'),
+      'if (!globalThis.initialized) delete process.env.ORCA_PANE_KEY'
+    )
+    await expect(
+      smokeLoadCliEntriesPreserveEnv(dir, ['first', 'second'], {
+        timeoutMs: 10_000,
+        killGraceMs: 1_000
+      })
+    ).rejects.toThrow(/CLI_ENV_MUTATED second ORCA_PANE_KEY/)
   })
 
   it('verifies every guarded entry in built out/main when present on disk', () => {

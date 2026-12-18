@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process'
-import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { join, resolve } from 'node:path'
+import type { Readable } from 'node:stream'
 import {
   INHERITED_ORCA_IDENTITY_ENV_KEYS,
   INHERITED_ORCA_TEAM_ENV_KEYS
@@ -22,13 +24,21 @@ export type SmokeTimings = {
 
 export const DEFAULT_SMOKE_TIMINGS: SmokeTimings = { timeoutMs: 15_000, killGraceMs: 2_000 }
 
-// Bound the wait for stderr to flush after exit; a grandchild inheriting stdio
-// can hold the pipes open long after the child is gone.
-const SMOKE_STDERR_DRAIN_MS = 250
+const SMOKE_DRAIN_MS = 250
+const OUTPUT_LIMIT_BYTES = 16 * 1024
+
+function captureTail(stream: Readable): () => string {
+  let tail: Buffer = Buffer.alloc(0)
+  stream.on('data', (chunk: Buffer) => {
+    tail = Buffer.concat([tail, chunk]).subarray(-OUTPUT_LIMIT_BYTES)
+  })
+  return () => tail.toString('utf8')
+}
 
 type SmokeResult = {
   status: number | null
   signal: NodeJS.Signals | null
+  stdout: string
   stderr: string
   error?: Error
   timedOut: boolean
@@ -42,19 +52,16 @@ function runNodeSmokeProcess(
 ): Promise<SmokeResult> {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [...args], {
-      ...(env ? { env } : {}),
-      stdio: ['ignore', 'ignore', 'pipe']
+      env,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe']
     })
-    let stderr = ''
+    const stdout = captureTail(child.stdout)
+    const stderr = captureTail(child.stderr)
     let timedOut = false
     let settled = false
     let forceKillTimer: NodeJS.Timeout | undefined
     let drainTimer: NodeJS.Timeout | undefined
-
-    child.stderr.setEncoding('utf8')
-    child.stderr.on('data', (chunk: string) => {
-      stderr += chunk
-    })
 
     const deadlineTimer = setTimeout(() => {
       timedOut = true
@@ -70,15 +77,18 @@ function runNodeSmokeProcess(
       clearTimeout(deadlineTimer)
       clearTimeout(forceKillTimer)
       clearTimeout(drainTimer)
-      resolve({ status, signal, stderr, error, timedOut })
+      // A descendant may still own either write end after the child exits.
+      child.stdout.destroy()
+      child.stderr.destroy()
+      resolve({ status, signal, stdout: stdout(), stderr: stderr(), error, timedOut })
     }
 
     child.on('error', (error: Error) => finish(null, null, error))
-    // 'close' gives the full stderr; 'exit' is the fallback so a held-open pipe
-    // cannot outlast the process itself.
     child.on('close', (status, signal) => finish(status, signal))
     child.on('exit', (status, signal) => {
-      drainTimer = setTimeout(() => finish(status, signal), SMOKE_STDERR_DRAIN_MS)
+      clearTimeout(deadlineTimer)
+      clearTimeout(forceKillTimer)
+      drainTimer = setTimeout(() => finish(status, signal), SMOKE_DRAIN_MS)
     })
   })
 }
@@ -134,72 +144,72 @@ export function createCliPreservedEnvSentinels(): Record<string, string> {
   return sentinels
 }
 
-const CLI_ENV_SMOKE_SCRIPT = `
-const path = require('node:path');
-const payload = JSON.parse(process.argv[1]);
-const { outputDir, entryNames, sentinels } = payload;
-const sentinelEntries = Object.entries(sentinels);
-for (const entryName of entryNames) {
-  const entryPath = path.resolve(outputDir, entryName + '.js');
-  try {
-    require(entryPath);
-  } catch (error) {
-    process.stderr.write(
-      'CLI_LOAD_ERROR ' + entryName + ': ' + (error && error.stack ? error.stack : String(error)) + '\\n'
-    );
-    process.exit(2);
-  }
-  for (const [key, expected] of sentinelEntries) {
-    if (process.env[key] !== expected) {
-      process.stderr.write(
-        'CLI_ENV_MUTATED ' + entryName + ' ' + key + ' expected=' + JSON.stringify(expected) +
-          ' actual=' + JSON.stringify(process.env[key]) + '\\n'
-      );
-      process.exit(3);
+const CLI_ENV_SMOKE_SCRIPT = String.raw`
+const { writeSync } = require('node:fs')
+const { file, name, keys, expected, completion } = JSON.parse(process.argv[1])
+function verifyEnv() {
+  for (const key of keys) {
+    if (process.env[key] !== expected[key]) {
+      throw new Error('CLI_ENV_MUTATED ' + name + ' ' + key)
     }
   }
 }
-process.exit(0);
+require(file)
+verifyEnv()
+setImmediate(() => {
+  verifyEnv()
+  // A forced exit skips beforeExit, even if the entry scheduled it for a later turn.
+  process.once('beforeExit', () => {
+    process.once('exit', () => {
+      verifyEnv()
+      writeSync(1, '\n' + completion + '\n')
+    })
+  })
+})
 `
 
-/** Loads every built CLI main entry in plain Node and asserts no import-time env scrubbing occurs (#71704). */
+/** A fresh module cache per entry prevents earlier imports from masking a later mutation. */
 export async function smokeLoadCliEntriesPreserveEnv(
   outputDir: string,
   entryNames: readonly string[],
   timings: SmokeTimings
 ): Promise<void> {
-  if (entryNames.length === 0) {
-    return
-  }
   const sentinels = createCliPreservedEnvSentinels()
-  const payload = JSON.stringify({ outputDir, entryNames, sentinels })
-  const result = await runNodeSmokeProcess(['-e', CLI_ENV_SMOKE_SCRIPT, payload], timings, {
-    ...process.env,
-    ...sentinels
-  })
-  if (result.error) {
-    throw new Error(
-      `[plain-node-entry-guard] could not smoke-load built CLI entries under plain Node: ` +
-        `${result.error.message}`
-    )
+  const keys = Object.keys(sentinels)
+  const baseEnv = { ...process.env }
+  for (const key of Object.keys(baseEnv)) {
+    if (Object.hasOwn(sentinels, key.toUpperCase())) {
+      delete baseEnv[key]
+    }
   }
-  if (result.timedOut) {
-    throw new Error(
-      `[plain-node-entry-guard] built CLI env-preservation smoke did not exit within ` +
-        `${timings.timeoutMs}ms under plain Node.`
-    )
+  const fixtures = {
+    inherited: sentinels,
+    absent: {},
+    user: { [GLIBC_TUNABLES_ENV]: 'glibc.malloc.trim_threshold=32768' }
   }
-  if (result.signal) {
-    throw new Error(
-      `[plain-node-entry-guard] built CLI env-preservation smoke was killed by ${result.signal}.`
-    )
-  }
-  if (result.status !== 0) {
-    throw new Error(
-      `[plain-node-entry-guard] built CLI entry load/env-preservation check failed ` +
-        `(exit ${result.status}). A shared chunk imported by the CLI must not fail to load or ` +
-        `delete/mutate inherited Orca identity or malloc tunable env vars at import time (#71704):\n` +
-        `${result.stderr}`
-    )
+  for (const name of entryNames) {
+    const file = resolve(outputDir, `${name}.js`)
+    for (const [fixture, expected] of Object.entries(fixtures)) {
+      const completion = `CLI_ENV_OK ${randomUUID()}`
+      const payload = JSON.stringify({ file, name, keys, expected, completion })
+      // Import-only probes must not launch children that outlive the guard.
+      const args = ['--permission', '--allow-fs-read=*', '-e', CLI_ENV_SMOKE_SCRIPT, payload]
+      const result = await runNodeSmokeProcess(args, timings, { ...baseEnv, ...expected })
+      const label = `[plain-node-entry-guard] ${name}.js (${fixture}) under plain Node`
+      if (result.error) {
+        throw new Error(`${label} could not start: ${result.error.message}`)
+      }
+      if (result.timedOut) {
+        throw new Error(`${label} did not exit within ${timings.timeoutMs}ms.`)
+      }
+      if (result.signal) {
+        throw new Error(`${label} was killed by ${result.signal}.`)
+      }
+      if (result.status !== 0 || !result.stdout.includes(`\n${completion}\n`)) {
+        throw new Error(
+          `${label} failed to complete the environment check (exit ${result.status}).\n${result.stderr}`
+        )
+      }
+    }
   }
 }

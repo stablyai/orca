@@ -19,14 +19,14 @@ import {
   ORCHESTRATION_COMPATIBILITY_HOST_KIND_ENV
 } from '../../../../shared/orchestration/orchestration-compatibility-evidence'
 import { AGENT_PANE_HOOK_ENV_KEYS, ORCA_AGENT_SESSION_CALLER_ENV_KEYS } from './spawn-env-keys'
-import type { HostProcessBootstrap } from './host-process-bootstrap'
+import { assertLiveHostProcessBootstrap, type HostProcessBootstrap } from './host-process-bootstrap'
 
 export { REMOTE_RUNTIME_SELECTOR_ENV_KEYS }
 
 /** Set on an agent-teams leader pane (claude-agent-teams-service.ts). */
 export const AGENT_TEAMS_TEAM_ID_ENV = 'ORCA_AGENT_TEAMS_TEAM_ID'
 
-export const INHERITED_ORCA_IDENTITY_ENV_KEYS = [
+export const INHERITED_ORCA_IDENTITY_ENV_KEYS: readonly string[] = [
   'ORCA_TERMINAL_HANDLE',
   ...AGENT_PANE_HOOK_ENV_KEYS,
   ...ORCA_AGENT_SESSION_CALLER_ENV_KEYS,
@@ -53,25 +53,55 @@ export const INHERITED_ORCA_IDENTITY_ENV_KEYS = [
   ORCHESTRATION_COMPATIBILITY_HOST_ID_ENV,
   ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION_ENV,
   ORCHESTRATION_COMPATIBILITY_ATTACHMENT_ENV
-] as const
+]
 
 /** Also a user's own override (claude-agent-teams-shim-env.ts), so dropped only beside a team's id. */
-export const INHERITED_ORCA_TEAM_ENV_KEYS = ['ORCA_AGENT_TEAMS_SHIM_BIN'] as const
+export const INHERITED_ORCA_TEAM_ENV_KEYS: readonly string[] = ['ORCA_AGENT_TEAMS_SHIM_BIN']
 
-/** Strips inherited Orca child identity from an explicit child-spawn env map (never `process.env` by default). */
-export function stripInheritedOrcaIdentityEnv(env: NodeJS.ProcessEnv): void {
-  if (env[AGENT_TEAMS_TEAM_ID_ENV]) {
-    for (const key of INHERITED_ORCA_TEAM_ENV_KEYS) {
-      delete env[key]
-    }
+function inheritedIdentityKeys(
+  env: Readonly<NodeJS.ProcessEnv>,
+  platform: NodeJS.Platform
+): readonly string[] {
+  if (platform !== 'win32') {
+    return env[AGENT_TEAMS_TEAM_ID_ENV]
+      ? [...INHERITED_ORCA_IDENTITY_ENV_KEYS, ...INHERITED_ORCA_TEAM_ENV_KEYS]
+      : INHERITED_ORCA_IDENTITY_ENV_KEYS
   }
-  for (const key of INHERITED_ORCA_IDENTITY_ENV_KEYS) {
-    delete env[key]
-  }
+
+  // A spread of Windows process.env loses case-insensitive lookup.
+  const keys = Object.keys(env)
+  const inTeam = keys.some((key) => key.toUpperCase() === AGENT_TEAMS_TEAM_ID_ENV && env[key])
+  return keys.filter((key) => {
+    const name = key.toUpperCase()
+    return (
+      INHERITED_ORCA_IDENTITY_ENV_KEYS.includes(name) ||
+      (inTeam && INHERITED_ORCA_TEAM_ENV_KEYS.includes(name))
+    )
+  })
 }
 
-/** Run by each host process entry before it starts any child, gated by `HostProcessBootstrap` so shared
- *  chunks loaded into the CLI cannot call it at import time. Electron main runs the same drop in its banner. */
+export function stripInheritedOrcaIdentityEnv(
+  env: Readonly<Record<string, string>>,
+  platform?: NodeJS.Platform
+): Record<string, string>
+export function stripInheritedOrcaIdentityEnv(
+  env: Readonly<NodeJS.ProcessEnv>,
+  platform?: NodeJS.Platform
+): NodeJS.ProcessEnv
+export function stripInheritedOrcaIdentityEnv(
+  env: Readonly<NodeJS.ProcessEnv>,
+  platform: NodeJS.Platform = process.platform
+): NodeJS.ProcessEnv {
+  const childEnv = { ...env }
+  for (const key of inheritedIdentityKeys(childEnv, platform)) {
+    delete childEnv[key]
+  }
+  return childEnv
+}
+
 export function dropInheritedOrcaIdentityEnv(host: HostProcessBootstrap): void {
-  stripInheritedOrcaIdentityEnv(host.env)
+  assertLiveHostProcessBootstrap(host)
+  for (const key of inheritedIdentityKeys(host.env, process.platform)) {
+    delete host.env[key]
+  }
 }
