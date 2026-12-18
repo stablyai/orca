@@ -88,6 +88,13 @@ export const ORCAD_LAUNCH_BLOCK_RETRY_LIMIT = 3
  * pass (BAD_META), so a reconnect ladder gives a self-clearing check about as long as before.
  */
 export const ORCAD_LAUNCH_BLOCK_RETRY_FLOOR_MS = 35_000
+/**
+ * A quiet gap longer than this since a host's last refusal starts a new streak (say, after the
+ * advised wsl --shutdown, or a sleep the monotonic clock ran on through). The WSL reconnect
+ * ladder's longest pause is 30 s plus up to 20% jitter (36 s), and the next deploy runs before
+ * its launch refuses, so twice the floor keeps one ladder in one streak.
+ */
+export const ORCAD_LAUNCH_BLOCK_STREAK_LAPSE_MS = 2 * ORCAD_LAUNCH_BLOCK_RETRY_FLOOR_MS
 
 const RESTART_WSL =
   'for WSL, run wsl --shutdown, which also stops every other distro and Docker Desktop'
@@ -128,11 +135,9 @@ export function retryOrcadLaunchBlock(hostKey: string, reason: string, os?: stri
     return false
   }
   const now = streakClock()
-  // A quiet gap longer than the floor (say, after the advised wsl --shutdown) starts a new streak;
-  // a reconnect ladder's longest pause stays well inside it.
   const prior = (() => {
     const last = streaks.get(hostKey)
-    return last && now - last.lastAt <= ORCAD_LAUNCH_BLOCK_RETRY_FLOOR_MS ? last : undefined
+    return last && now - last.lastAt <= ORCAD_LAUNCH_BLOCK_STREAK_LAPSE_MS ? last : undefined
   })()
   const streak = { count: (prior?.count ?? 0) + 1, firstAt: prior?.firstAt ?? now, lastAt: now }
   streaks.set(hostKey, streak)

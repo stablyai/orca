@@ -130,24 +130,27 @@ describe('a launch the slot guard refuses, outside any activation recovery', () 
   })
 
   // After a tripped streak the user follows the advice (wsl --shutdown); the next connect's
-  // parallel pane meets M1 once. A quiet gap longer than the floor starts a new streak.
-  it('starts a new streak after a quiet gap longer than 35 s', async () => {
+  // parallel pane meets M1 once. A quiet gap longer than 70 s starts a new streak.
+  it('starts a new streak after a quiet gap longer than 70 s', async () => {
     expect((await refusal('M1')).retry).toBe(true)
     expect((await refusal('M1', 20)).retry).toBe(true)
     expect((await refusal('M1', 20)).retry).toBe(false)
-    const fresh = await refusal('M1', 35.001)
+    const fresh = await refusal('M1', 70.001)
     expect(fresh.retry).toBe(true)
     expect(fresh.message).toContain('This usually clears by itself')
-    expect((await refusal('M1', 35)).retry).toBe(true)
+    expect((await refusal('M1', 70)).retry).toBe(true)
     // Within the gap the streak goes on, and the time still counts from its first strike.
     expect((await refusal('M1', 1)).retry).toBe(false)
   })
 
-  // The WSL ladder's longest pause is 30 s: its refusals stay one streak and surface.
-  it('keeps one streak across the reconnect ladder’s longest pause', async () => {
+  // The ladder's longest pause is 30 s plus up to 20% jitter, then the next deploy runs before
+  // its launch refuses: those refusals stay one streak, so the ladder ends on the readable text.
+  it('keeps one streak across the reconnect ladder’s longest jittered pause and deploy', async () => {
     expect((await refusal('M1')).retry).toBe(true)
-    expect((await refusal('M1', 30)).retry).toBe(true)
-    expect((await refusal('M1', 30)).retry).toBe(false)
+    expect((await refusal('M1', 36 + 4)).retry).toBe(true)
+    const last = await refusal('M1', 36 + 4)
+    expect(last.retry).toBe(false)
+    expect(last.message).toContain('kept refusing for over 35 seconds')
   })
 
   // The monotonic clock can run on across a Windows sleep; a refusal after waking starts afresh.
