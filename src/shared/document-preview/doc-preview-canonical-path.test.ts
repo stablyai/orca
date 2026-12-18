@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  canonicalRelativeChildPath,
   isCanonicalPathInsideOrEqual,
   isSameCanonicalPath
-} from './doc-preview-boundary-containment'
+} from './doc-preview-canonical-path'
 
-describe('doc-preview-boundary-containment', () => {
+describe('doc-preview-canonical-path', () => {
   it('enforces exact case on WSL UNC Linux tails while folding WSL server and distro names', () => {
     const root = '\\\\wsl.localhost\\Ubuntu\\home\\proj\\docs'
 
@@ -34,6 +35,20 @@ describe('doc-preview-boundary-containment', () => {
       )
     ).toBe(false)
     expect(isCanonicalPathInsideOrEqual(root, 'C:\\home\\proj\\docs\\style.css')).toBe(false)
+  })
+
+  it('derives child paths across WSL UNC server aliases so member exclusions are not dropped', () => {
+    const child = canonicalRelativeChildPath(
+      '\\\\wsl.localhost\\Ubuntu\\home\\task',
+      '\\\\wsl$\\ubuntu\\home\\task\\member\\docs'
+    )
+    expect(child?.split(/[\\/]/)).toEqual(['member', 'docs'])
+    expect(
+      canonicalRelativeChildPath('\\\\wsl$\\Ubuntu\\home\\task', '\\\\wsl$\\Ubuntu\\home\\Task\\a')
+    ).toBeNull()
+    expect(
+      canonicalRelativeChildPath('\\\\wsl$\\Ubuntu\\home\\task', '\\\\wsl$\\Ubuntu\\home\\task')
+    ).toBeNull()
   })
 
   it('keeps canonically equivalent NFC and NFD POSIX paths distinct', () => {

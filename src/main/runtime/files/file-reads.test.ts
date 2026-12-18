@@ -512,7 +512,38 @@ it('previews TaskFolder linked anchor entries and folder companions while keepin
     )
   ).rejects.toThrow(DOC_PREVIEW_PATH_AUTHORIZATION_ERROR)
 
-  // 6. On byte-exact Linux filesystems, canonically equivalent NFC/NFD directories stay distinct.
+  // 6. A previously approved directory swapped for a link into a backing root does not inherit the grant.
+  await symlink(companionRoot, join(taskRoot, 'swapped-companion'), 'junction')
+  await symlink(join(anchorRoot, 'anchor-secrets'), join(taskRoot, 'swapped-anchor'), 'junction')
+  for (const [target, root] of [
+    ['swapped-companion/guide.css', 'swapped-companion'],
+    ['swapped-anchor/token.txt', 'swapped-anchor']
+  ]) {
+    await expect(
+      reads.readDocPreviewFile('id:repo-anchor::task', target, 'shared/guide.html', null, [root])
+    ).rejects.toThrow(DOC_PREVIEW_PATH_AUTHORIZATION_ERROR)
+    await expect(
+      reads.readDocPreviewFile('id:repo-anchor::task', target, target, root, [])
+    ).rejects.toThrow(DOC_PREVIEW_PATH_AUTHORIZATION_ERROR)
+  }
+
+  // 7. Links inside a backing root stay usable once entered through the TaskFolder link that owns it.
+  await symlink(
+    join(anchorRoot, 'reports', 'run-1'),
+    join(anchorRoot, 'reports', 'latest'),
+    'junction'
+  )
+  expect(
+    await reads.readDocPreviewFile(
+      'id:repo-anchor::task',
+      'reports/latest/chart.js',
+      'reports/latest/index.html',
+      'reports/latest',
+      []
+    )
+  ).toEqual({ content: 'export const x = 1', isBinary: false })
+
+  // 8. On byte-exact Linux filesystems, canonically equivalent NFC/NFD directories stay distinct.
   if (process.platform === 'linux') {
     const nfcDir = join(anchorRoot, 'caf\u00e9')
     const nfdDir = join(anchorRoot, 'cafe\u0301')
