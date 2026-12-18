@@ -1,12 +1,22 @@
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
-import type { ManagedDataAccountsState } from '../../shared/agent-accounts/managed-account-types'
+import type {
+  ClaudeRateLimitAccountsState,
+  CodexRateLimitAccountsState,
+  ManagedDataAccountsState
+} from '../../shared/agent-accounts/managed-account-types'
 import {
   getClaudeOrganizationLabel,
   getManagedAccountInlineLabel,
+  getManagedAccountLookupNames,
   getOptionalEmailAccountInlineLabel
 } from '../../shared/agent-accounts/managed-account-display-names'
+import { isSafeDisplayText } from '../../shared/text/display-text-safety'
 
 type AccountsBlock = {
+  systemDefault?: CodexRateLimitAccountsState['systemDefault']
+  systemDefaultEmail?: string
+  systemDefaultMayBeCopied?: boolean
+  systemDefaultNeedsSignIn?: ClaudeRateLimitAccountsState['systemDefaultNeedsSignIn']
   accounts: readonly {
     id: string
     email: string
@@ -35,9 +45,33 @@ export function formatDataAccounts(label: string, state: ManagedDataAccountsStat
     .join('\n')}`
 }
 
+function savedSystemProfile(label: string, block: AccountsBlock): string {
+  const codex = block.systemDefault
+  const email =
+    label === 'Claude'
+      ? !block.systemDefaultNeedsSignIn &&
+        !block.systemDefaultMayBeCopied &&
+        block.systemDefaultEmail
+      : label === 'Codex' && codex?.hasAuth && codex.authKind === 'oauth' && codex.email
+  if (
+    typeof email !== 'string' ||
+    email.length > 320 ||
+    !isSafeDisplayText(email) ||
+    !/^[^\s@]+@[^\s@]+$/.test(email)
+  ) {
+    return ''
+  }
+  // A copied email can also be a managed account selector for select or rm.
+  const key = email.toLowerCase()
+  const collides = getManagedAccountLookupNames(block.accounts).some(
+    ({ id, names }) => id.toLowerCase() === key || names.some((name) => name?.toLowerCase() === key)
+  )
+  return collides ? '' : `  Saved profile (display only) ${email}`
+}
+
 export function formatAccountsBlock(label: string, block: AccountsBlock): string {
   const hostAccountId = block.activeAccountIdsByRuntime?.host ?? block.activeAccountId
-  const system = `  system  System default${hostAccountId === null ? ' (active)' : ''}`
+  const system = `  system  System default${hostAccountId === null ? ' (active)' : ''}${savedSystemProfile(label, block)}`
   if (block.accounts.length === 0) {
     return `No managed ${label} accounts.\n${system}`
   }

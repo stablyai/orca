@@ -33,7 +33,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca account list [--agent claude|codex|opencode|devin|antigravity] [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent'],
     notes: [
-      "Lists the accounts on this machine with the ids `orca account select` and `orca account rm` accept. `system` is the provider's own sign-in outside Orca.",
+      "Lists the accounts on this machine with the ids `orca account select` and `orca account rm` accept. `system` is the provider's own sign-in outside Orca. A saved profile email on the system row is for display only.",
       '`--environment` / `--pairing-code` are rejected rather than ignored; run it on the host whose accounts you want to see.'
     ],
     examples: ['orca account list', 'orca account list --agent claude']
@@ -45,7 +45,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
       'orca account select --agent claude|codex|opencode|devin|antigravity --account <id|email|label|system> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account'],
     notes: [
-      "--account takes an id, email or label from `orca account list`, or `system` for the provider's own sign-in. An email shared by several accounts is refused; pass the id.",
+      "--account takes a managed account id, email or label from `orca account list`. Use `system` to select the provider's own sign-in. If multiple managed accounts share an email, pass the id.",
       'The selection applies to agents launched on this host after it, like the status-bar account switcher. Antigravity has no `system` default.'
     ],
     examples: [
@@ -63,7 +63,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
       'orca account rm --agent claude|codex|opencode|devin|antigravity --account <id|email|label> [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account'],
     notes: [
-      'Deletes the credentials Orca saved for that account (and, for OpenCode and Devin, the conversation data in its profile). Stop its running agents first. System credentials are never removed.',
+      'Deletes the credentials Orca saved for that account (and, for OpenCode and Devin, the conversation data in its profile). Stop its running agents first. System credentials are never removed. Use the managed account id from `orca account list` to target a specific profile.',
       'The Antigravity account agy is signed in to cannot be removed. Removing the selected account clears the selection, so agy launches with its own login.'
     ]
   }
