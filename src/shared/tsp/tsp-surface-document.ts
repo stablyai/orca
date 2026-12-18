@@ -88,7 +88,9 @@ export class TspSurfaceDocument implements TspDocumentView {
     const buffered = this.#bufferedCommands
     this.#bufferedCommands = []
     for (const command of buffered) {
-      listener(command)
+      if (this.#nodes.has(command.id)) {
+        listener(command)
+      }
     }
     return () => this.#commandListeners.delete(listener)
   }
@@ -170,6 +172,12 @@ export class TspSurfaceDocument implements TspDocumentView {
     }
     for (const listener of notify) {
       listener()
+    }
+    // A buffered command whose target this frame removed would fall back to scrolling main.
+    if (this.#bufferedCommands.length > 0) {
+      this.#bufferedCommands = this.#bufferedCommands.filter((command) =>
+        this.#nodes.has(command.id)
+      )
     }
     for (const command of tx.commands) {
       if (this.#commandListeners.size === 0) {

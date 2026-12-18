@@ -24,8 +24,9 @@ const SURFACE_ID = 's:1'
 const noSubscription = (): (() => void) => () => {}
 
 /** Fixtures have no pane, so their links open in the active workspace. */
-export const openTspFixtureLink: TspOpenLink = (url, event) =>
-  openAppHttpLink(url, { event }) !== 'none'
+export const openTspFixtureLink: TspOpenLink = (url, event) => {
+  openAppHttpLink(url, { event })
+}
 
 function flatten(
   node: TspFixtureNode,

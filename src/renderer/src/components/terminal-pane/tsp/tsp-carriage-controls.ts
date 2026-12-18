@@ -47,29 +47,38 @@ export function settleCarriageSegments(segments: readonly AnsiSegment[]): readon
   const out: AnsiSegment[] = []
   let cells: Cell[] = []
   let column = 0
-  for (const run of segments) {
-    for (const { segment: grapheme } of graphemes.segment(run.text)) {
-      if (grapheme === '\n' || grapheme === '\r\n') {
-        flushLine(cells, out)
-        out.push({ text: '\n' })
-        cells = []
-        column = 0
-      } else if (grapheme === '\r') {
-        column = 0
-      } else if (grapheme === '\b') {
-        column = Math.max(0, column - 1)
-      } else {
-        const width = WIDE_RE.test(grapheme) ? 2 : 1
-        breakWide(cells, column)
-        if (width === 2) {
-          breakWide(cells, column + 1)
-        }
-        cells[column] = { text: grapheme, run }
-        if (width === 2) {
-          cells[column + 1] = null
-        }
-        column += width
+  // Graphemes are split over the whole text, so a combining mark after a style change stays on its base;
+  // a cell takes the style of the run its first character came from.
+  let runIndex = 0
+  let runEnd = segments[0].text.length
+  for (const { segment: grapheme, index } of graphemes.segment(
+    segments.map((segment) => segment.text).join('')
+  )) {
+    while (index >= runEnd) {
+      runIndex++
+      runEnd += segments[runIndex].text.length
+    }
+    const run = segments[runIndex]
+    if (grapheme === '\n' || grapheme === '\r\n') {
+      flushLine(cells, out)
+      out.push({ text: '\n' })
+      cells = []
+      column = 0
+    } else if (grapheme === '\r') {
+      column = 0
+    } else if (grapheme === '\b') {
+      column = Math.max(0, column - 1)
+    } else {
+      const width = WIDE_RE.test(grapheme) ? 2 : 1
+      breakWide(cells, column)
+      if (width === 2) {
+        breakWide(cells, column + 1)
       }
+      cells[column] = { text: grapheme, run }
+      if (width === 2) {
+        cells[column + 1] = null
+      }
+      column += width
     }
   }
   flushLine(cells, out)

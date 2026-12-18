@@ -243,6 +243,69 @@ describe('TspHostSession surfaces', () => {
     expect(take()).toEqual([])
   })
 
+  it('evicts the oldest closed surfaces past the retention budget, and adopting one answers gone', () => {
+    const { send, take, session } = opened()
+    for (let i = 2; i <= 10; i++) {
+      send('o', { id: `s${i}`, mode: 'inline' })
+    }
+    // s1 … s9 are closed; nine is one over the budget of eight.
+    expect(take()).toEqual([{ e: { ev: 'gone', sf: 's1', ids: ['s1'] } }])
+    expect(session.getDocument('s1')).toBeUndefined()
+    expect(session.getSurfaces().map((s) => s.id)).toEqual([
+      's2',
+      's3',
+      's4',
+      's5',
+      's6',
+      's7',
+      's8',
+      's9',
+      's10'
+    ])
+    send('o', { id: 's1', mode: 'inline', adopt: true })
+    expect(take()).toEqual([{ e: { ev: 'gone', ids: ['s1'] } }])
+    send('o', { id: 's2', mode: 'inline', adopt: true })
+    expect(take()).toEqual([])
+    expect(session.getSurfaces().at(-1)).toMatchObject({ id: 's2', closed: false })
+  })
+
+  it('evicts closed surfaces over the node budget but keeps the newest closed one', () => {
+    const { send, take, session } = opened()
+    const big = {
+      id: 'b',
+      k: 'col',
+      c: Array.from({ length: 120_000 }, (_, i) => ({ id: `n${i}`, k: 'text' }))
+    }
+    // Frames this size go out in chunks under the APC limit.
+    const sendChunked = (frame: unknown, id: string): void => {
+      const body = JSON.stringify(frame)
+      for (let at = 0; at < body.length; at += 200_000) {
+        const last = at + 200_000 >= body.length
+        send('f', body.slice(at, at + 200_000), last ? `c=${id};` : `c=${id};m=1;`)
+      }
+    }
+    sendChunked({ sf: 's1', s: 2, ops: [['add', 'b', 'main', null, big]] }, 'a')
+    send('o', { id: 's2', mode: 'inline' })
+    sendChunked(
+      { sf: 's2', s: 1, ops: [['add', 'main', 's2', null, { id: 'main', k: 'col', c: [big] }]] },
+      'b'
+    )
+    expect(session.getDocument('s2')?.getNode('n0')).toBeDefined()
+    take()
+    send('o', { id: 's3', mode: 'inline' })
+    expect(take()).toEqual([{ e: { ev: 'gone', sf: 's1', ids: ['s1'] } }])
+    send('o', { id: 's4', mode: 'inline' })
+    expect(take()).toEqual([])
+    expect(session.getSurfaces().map((s) => s.id)).toEqual(['s2', 's3', 's4'])
+  })
+
+  it('discards an already closed surface closed again without keep', () => {
+    const { send, session } = opened()
+    send('x', { id: 's1', keep: true })
+    send('x', { id: 's1', keep: false })
+    expect(session.getSurfaces()).toEqual([])
+  })
+
   it('rejects an unknown mode, whatever its type, with an error event', () => {
     const { send, take } = setup()
     send('o', { id: 's1', mode: { toString: null } })

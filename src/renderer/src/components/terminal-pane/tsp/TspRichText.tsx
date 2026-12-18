@@ -40,11 +40,12 @@ export function TspRichText({
               onClick={(event) => {
                 // The link is the click's target, not the clickable node around it.
                 event.stopPropagation()
-                // Web links follow Orca's link setting; other schemes keep the default handling.
-                if (openLink(href, event)) {
-                  event.preventDefault()
-                }
+                // Never navigate natively: that would skip the pane's link routing. Only web links open.
+                event.preventDefault()
+                openLink(href, event)
               }}
+              // A middle click would open the anchor natively, outside the pane's routing.
+              onAuxClick={(event) => event.preventDefault()}
             >
               {text}
             </a>
