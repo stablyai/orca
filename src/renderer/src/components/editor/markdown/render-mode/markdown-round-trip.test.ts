@@ -83,6 +83,16 @@ function markdownAfterTypingBesideImage(content: string, typed: string): string 
 }
 
 describe('rich markdown round trip', () => {
+  it('keeps typed backticks inside code next to a linked code span', () => {
+    const saved = markdownAfterTextReplace(
+      'Use [`key`](https://example.org)`value`.',
+      'value',
+      '`value`'
+    )
+    expect(saved).toBe('Use [`key`](https://example.org)`` `value` ``.')
+    expect(roundTripMarkdown(saved)).toBe(saved)
+  })
+
   it('preserves an image in a details summary across an edit', () => {
     expect(
       markdownAfterTextReplace(
@@ -115,6 +125,13 @@ describe('rich markdown round trip', () => {
       'Edited body'
     )
     expect(markdown).toContain('Edited body')
+  })
+
+  it('keeps inline formatting and HTML after a fenced block in a tight list', () => {
+    const source = '- Run\n  ```js\n  call()\n  ```\n  Check **bold** and List<T>.'
+    expect(roundTripMarkdown(source)).toBe(
+      '- Run\n  ```js\n  call()\n  ```\n\n  Check **bold** and List<T>.'
+    )
   })
 
   it('keeps a cleared first list item as an empty item after reopening', () => {
@@ -230,6 +247,53 @@ describe('rich markdown round trip', () => {
     const markdown = `${'word '.repeat(11_000)}\n\nUse \`\` \`<div>\` \`\` to show a tag.\n`
     expect(markdown.length).toBeGreaterThan(50_000)
     expect(getMarkdownRichModeUnsupportedReason(markdown)).toBeNull()
+  })
+
+  it('keeps an HTML comment with inline code in it from disabling rich mode', () => {
+    const markdown = '## Summary\n\n<!-- write `N/A` here -->\n\nBody.\n'
+    expect(roundTripMarkdown(markdown)).toBe(markdown.trimEnd())
+    expect(getMarkdownRichModeUnsupportedReason(markdown)).toBeNull()
+
+    const large = `${'word '.repeat(11_000)}\n\n${markdown}`
+    expect(getMarkdownRichModeUnsupportedReason(large)).toBeNull()
+  })
+
+  it('keeps a CRLF multi-line HTML comment beside inline code from disabling rich mode', () => {
+    const markdown = '## Summary\r\n\r\n<!--\r\nWrite N/A here.\r\n-->\r\n\r\nRun `pnpm test`.\r\n'
+    expect(getMarkdownRichModeUnsupportedReason(markdown)).toBeNull()
+  })
+
+  it.each([
+    [
+      'a CRLF multi-line JSX fence',
+      '<div>x</div>\r\n\r\n```tsx\r\n<Button\r\n  onClick={go}\r\n/>\r\n```\r\n\r\nAfter.\r\n'
+    ],
+    ['a shell fence', '<div>x</div>\n\n```sh\npsql db <dump.sql\n```\n\n* step -> done\n']
+  ])('does not compare HTML-looking text in %s against the round trip', (_name, markdown) => {
+    expect(getMarkdownRichModeUnsupportedReason(markdown)).toBeNull()
+  })
+
+  it('does not read a tag opener in inline code as embedded HTML', () => {
+    const markdown = '<br>\n\nUse `<T extends` keyword\n\n* item > x\n'
+    expect(getMarkdownRichModeUnsupportedReason(markdown)).toBeNull()
+
+    const large = `${'word '.repeat(11_000)}\n\n${markdown}`
+    expect(getMarkdownRichModeUnsupportedReason(large)).toBeNull()
+  })
+
+  it('ignores an unpaired comment opener in inline code before a later -->', () => {
+    const markdown = 'Type `<!--` to start a comment.\n\nThen close it with -->.\n'
+    expect(getMarkdownRichModeUnsupportedReason(markdown)).toBeNull()
+  })
+
+  it('treats footnote definitions indented up to three spaces as footnotes', () => {
+    expect(getMarkdownRichModeUnsupportedReason('Text[^1].\n\n   [^1]: note\n')).toBe('footnotes')
+  })
+
+  it('treats reference definitions indented up to three spaces as reference links', () => {
+    expect(
+      getMarkdownRichModeUnsupportedReason('See [docs].\n\n   [docs]: https://example.com\n')
+    ).toBe('reference-links')
   })
 
   it('ends an inline code span search at a fence line', () => {
@@ -456,6 +520,11 @@ describe('rich markdown table cell pipes', () => {
       `<sup><a href="${href}">${label}</a></sup>`
     const savedRow = (markdown: string): string | undefined =>
       markdownAfterTextReplace(markdown, 'x', 'y').split('\n').at(-1)
+
+    it('preserves whitespace in inline code across cells', () => {
+      const saved = markdownAfterTextReplace(table('`a  b\tc`'), 'x', 'y')
+      expect(cellTexts(saved).at(-1)).toEqual(['y', 'a  b\tc'])
+    })
 
     it('keeps a superscript link label after a code span holding its source', () => {
       const cell = `\`${superscriptLink('https://x/a\\|b', 'l\\|m')}\` ${superscriptLink('https://x/a|b', 'l|m')}`

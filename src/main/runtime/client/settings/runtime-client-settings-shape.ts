@@ -1,11 +1,17 @@
 // What a paired client reads and may write of this host's settings.
 
+import { isBotsEnabled } from '../../../../shared/bots-switch'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type {
   HostOwnedSettings,
   ReportedHostOwnedSettings
 } from '../../../../shared/settings/host-owned-settings'
 import type { VoiceSettings } from '../../../../shared/speech/speech-types'
+import {
+  normalizeGlobalWindowsRuntimeDefault,
+  type GlobalWindowsRuntimeDefault
+} from '../../../../shared/execution-host/project-runtime-preference'
+import { hostNativeChatDefaults } from '../../../../shared/native-chat/settings/native-chat-providers'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   mergeWorkspaceCleanupRulesInput,
@@ -23,6 +29,7 @@ import type { NativeChatDefaultSettings } from '../../../../shared/agent-launch/
 
 export type RuntimeClientSettings = Pick<
   GlobalSettings,
+  | 'botsEnabled'
   | 'defaultTuiAgent'
   | 'defaultWorktreeHostId'
   | 'newWorkspaceSetupOnly'
@@ -56,6 +63,7 @@ export type RuntimeClientSettings = Pick<
   | 'worktreeVisibilityDefaults'
   | 'machineName'
   | 'nativeChatPermissionMode'
+  | 'botFollowUps'
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'
   | 'sourceControlGroupOrder'
@@ -73,6 +81,8 @@ export type RuntimeClientSettings = Pick<
   sourceControlAi: RuntimeClientSourceControlAi
   /** This host's Chat or CLI choice for new agents; null on a headless host nobody set one on. Absent on older hosts. */
   nativeChatDefaults: NativeChatDefaultSettings | null
+  /** Windows host default for local projects without a saved runtime preference. Absent on older hosts. */
+  localWindowsRuntimeDefault: GlobalWindowsRuntimeDefault
   /** Models directory and microphone stay host-private. */
   voice: Pick<VoiceSettings, 'enabled' | 'sttModel'>
   /** Not `notifications`: older paired browsers merge that key over their own switches. */
@@ -81,6 +91,23 @@ export type RuntimeClientSettings = Pick<
    *  when setup starts so a later change cannot move the key. Absent on older hosts. */
   trackerAccountHost: ExecutionHostId
 } & ReportedHostOwnedSettings
+
+export function projectRuntimeClientSettingsDefaults(
+  settings: Parameters<typeof hostNativeChatDefaults>[0] &
+    Partial<Pick<GlobalSettings, 'localWindowsRuntimeDefault' | 'botsEnabled'>>,
+  isHeadless: boolean
+): Pick<
+  RuntimeClientSettings,
+  'nativeChatDefaults' | 'localWindowsRuntimeDefault' | 'botsEnabled'
+> {
+  return {
+    botsEnabled: isBotsEnabled(settings),
+    nativeChatDefaults: hostNativeChatDefaults(settings, isHeadless),
+    localWindowsRuntimeDefault: normalizeGlobalWindowsRuntimeDefault(
+      settings.localWindowsRuntimeDefault
+    )
+  }
+}
 
 export type HostTerminalThemeSettingKey =
   | 'terminalThemeDark'
@@ -93,13 +120,17 @@ const HOST_TERMINAL_THEME_SETTING_KEYS: readonly HostTerminalThemeSettingKey[] =
   'terminalUseSeparateLightTheme'
 ]
 
-/** Generic settings.update replies omit host terminal themes unless updated, so v1.4.284 paired web tabs keep browser-local themes.
+/** Paired web tabs merge generic settings.update replies into local settings. Only echo bots and themes when edited.
  *  Scroll to Bottom on Input and pinned placement are read-only for paired clients, so update replies never carry them and web tabs keep their own. */
 export type RuntimeClientSettingsUpdateReply = Omit<
   RuntimeClientSettings,
-  HostTerminalThemeSettingKey | 'terminalScrollOnUserInput' | 'showPinnedWorktreesInGroups'
+  | HostTerminalThemeSettingKey
+  | 'botsEnabled'
+  | 'terminalScrollOnUserInput'
+  | 'showPinnedWorktreesInGroups'
+  | 'localWindowsRuntimeDefault'
 > &
-  Partial<Pick<RuntimeClientSettings, HostTerminalThemeSettingKey>>
+  Partial<Pick<RuntimeClientSettings, HostTerminalThemeSettingKey | 'botsEnabled'>>
 
 export function projectRuntimeClientSettingsUpdateReply(
   reply: RuntimeClientSettings,
@@ -108,18 +139,20 @@ export function projectRuntimeClientSettingsUpdateReply(
   const {
     terminalScrollOnUserInput: _terminalScrollOnUserInput,
     showPinnedWorktreesInGroups: _showPinnedWorktreesInGroups,
-    ...replyWithoutBrowserLocal
+    localWindowsRuntimeDefault: _localWindowsRuntimeDefault,
+    botsEnabled,
+    terminalThemeDark,
+    terminalThemeLight,
+    terminalUseSeparateLightTheme,
+    ...rest
   } = reply
-  if (HOST_TERMINAL_THEME_SETTING_KEYS.some((key) => updates[key] !== undefined)) {
-    return replyWithoutBrowserLocal
+  return {
+    ...rest,
+    ...(updates.botsEnabled !== undefined ? { botsEnabled } : {}),
+    ...(HOST_TERMINAL_THEME_SETTING_KEYS.some((key) => updates[key] !== undefined)
+      ? { terminalThemeDark, terminalThemeLight, terminalUseSeparateLightTheme }
+      : {})
   }
-  const {
-    terminalThemeDark: _terminalThemeDark,
-    terminalThemeLight: _terminalThemeLight,
-    terminalUseSeparateLightTheme: _terminalUseSeparateLightTheme,
-    ...replyWithoutTerminalThemes
-  } = replyWithoutBrowserLocal
-  return replyWithoutTerminalThemes
 }
 
 /** The Source Control AI switch and saved per-action launch recipes (agent, prompt template, agent args), already migrated. */
@@ -162,6 +195,7 @@ export type RuntimeClientSettingsUpdate = Pick<
   | 'machineName'
   | 'nativeChatPermissionMode'
   | 'nativeChatResumeWorkOnRestart'
+  | 'botFollowUps'
   | 'nativeChatQueueFollowUps'
   | 'nativeChatCiResultLines'
   | 'antigravityChatNaming'
@@ -178,6 +212,16 @@ export function projectHostNotificationSettings(
 ): RuntimeClientSettings['hostNotifications'] {
   const { enabled, agentTaskComplete, agentNeedsInput, terminalBell } = settings
   return { enabled, agentTaskComplete, agentNeedsInput, terminalBell }
+}
+
+export function runtimeClientSettingsUpdateMovesWorktreeRoots(
+  updates: RuntimeClientSettingsUpdate
+): boolean {
+  return (
+    updates.worktreeVisibilityDefaults !== undefined ||
+    updates.nestWorkspaces !== undefined ||
+    updates.workspaceDir !== undefined
+  )
 }
 
 export function buildRuntimeClientSettingsPatch(

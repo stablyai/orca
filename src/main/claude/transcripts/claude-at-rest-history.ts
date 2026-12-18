@@ -224,7 +224,10 @@ export function createClaudeAtRestHistoryReconciler(options?: {
           allowFullRecovery: false,
           skipEmptyCommit: true,
           skipIfRunningTurn: true,
-          validateTail: isCompleteClaudeAtRestTail,
+          validateTail: (tail) =>
+            tail.rows.every(
+              (row) => row.sessionId === undefined || row.sessionId === providerSessionId
+            ) && isCompleteClaudeAtRestTail(tail),
           onDeterministicDecline: () => {
             deterministicDecline = true
           }

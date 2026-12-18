@@ -1,8 +1,6 @@
-import type { BrowserWindow, OpenDialogOptions } from 'electron'
+import type { BrowserWindow, IpcMainInvokeEvent, OpenDialogOptions } from 'electron'
 import { ipcMain } from 'electron'
-import { stat } from 'node:fs/promises'
-import { dirname, isAbsolute } from 'node:path'
-import type { Store } from '../../persistence/loading-store/store'
+import { dirname } from 'node:path'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
@@ -13,9 +11,9 @@ import { resolveSenderWindow } from '../../window/app-window-routing'
 import { showSingleFlightOpenDialog } from '../dialogs/single-flight-open-dialog'
 
 // Why: the OS's last-used folder is shared with attachment and save dialogs, so start beside the newest local project.
-function newestLocalProjectParent(store: Pick<Store, 'getRepos'>): string | undefined {
+export function newestLocalProjectParent(repos: Repo[]): string | undefined {
   let newest: Repo | undefined
-  for (const repo of withoutWslMovedRepos(store.getRepos())) {
+  for (const repo of withoutWslMovedRepos(repos)) {
     if (
       getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
       (!newest || repo.addedAt > newest.addedAt)
@@ -26,75 +24,51 @@ function newestLocalProjectParent(store: Pick<Store, 'getRepos'>): string | unde
   return newest ? dirname(newest.path) : undefined
 }
 
-async function resolvePickerDefaultPath(
-  requested: unknown,
-  fallback: string | undefined
-): Promise<string | undefined> {
-  const candidate =
-    typeof requested === 'object' &&
-    requested !== null &&
-    'defaultPath' in requested &&
-    typeof (requested as { defaultPath?: unknown }).defaultPath === 'string'
-      ? (requested as { defaultPath: string }).defaultPath.trim()
-      : ''
-  if (!candidate || !isAbsolute(candidate)) {
-    return fallback
-  }
-  for (const dir of [candidate, dirname(candidate)]) {
-    const info = await stat(dir).catch(() => null)
-    if (info?.isDirectory()) {
-      return dir
-    }
-  }
-  return fallback
-}
-
 export function registerRepoFolderPickerHandlers(
-  mainWindow: BrowserWindow,
-  store: Pick<Store, 'getRepos'>,
+  getMainWindow: () => BrowserWindow | null,
+  getDefaultPath: (event: IpcMainInvokeEvent) => Promise<string | undefined> | string | undefined,
   ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
 ): void {
-  const projectPickerOptions = (
-    properties: OpenDialogOptions['properties'],
-    defaultPath = newestLocalProjectParent(store)
-  ): OpenDialogOptions => ({ defaultPath, properties })
-
-  ipc.handle('repos:pickFolder', async (event, rawArgs?: unknown) => {
-    const parentWindow = resolveSenderWindow(event.sender) ?? mainWindow
-    const defaultPath = await resolvePickerDefaultPath(rawArgs, newestLocalProjectParent(store))
-    const result = await showSingleFlightOpenDialog(
-      projectPickerOptions(['openDirectory'], defaultPath),
-      parentWindow
-    )
-    if (result.canceled || result.filePaths.length === 0) {
-      return null
-    }
-    return result.filePaths[0]
-  })
-
-  ipc.handle('repos:pickFolders', async (event) => {
-    const parentWindow = resolveSenderWindow(event.sender) ?? mainWindow
-    const result = await showSingleFlightOpenDialog(
-      projectPickerOptions(['openDirectory', 'multiSelections']),
-      parentWindow
-    )
-    if (result.canceled || result.filePaths.length === 0) {
+  let pickerInFlight = false
+  const pick = async (event: IpcMainInvokeEvent, multi: boolean) => {
+    if (pickerInFlight) {
       return []
     }
-    return result.filePaths
-  })
-
-  // Clone destinations need a generic picker because they may not contain a Git repo.
-  ipc.handle('repos:pickDirectory', async (event) => {
-    const parentWindow = resolveSenderWindow(event.sender) ?? mainWindow
-    const result = await showSingleFlightOpenDialog(
-      // macOS creates typed partial paths when directory creation is enabled; defer creation to submit.
-      projectPickerOptions(['openDirectory']),
-      parentWindow
-    )
-    if (result.canceled || result.filePaths.length === 0) {
-      return null
+    pickerInFlight = true
+    try {
+      const defaultPath = await getDefaultPath(event)
+      if (event.sender.isDestroyed() || event.senderFrame !== event.sender.mainFrame) {
+        return []
+      }
+      const properties: OpenDialogOptions['properties'] = ['openDirectory']
+      if (multi) {
+        properties.push('multiSelections')
+      }
+      // macOS creates typed partial paths with createDirectory enabled. Defer creation to submit.
+      const result = await showSingleFlightOpenDialog(
+        { defaultPath, properties },
+        resolveSenderWindow(event.sender) ?? getMainWindow()
+      )
+      return result.canceled ? [] : result.filePaths
+    } finally {
+      pickerInFlight = false
     }
-    return result.filePaths[0]
+  }
+  ipc.handle('repos:pickFolder', async (event) => (await pick(event, false))[0] ?? null)
+  ipc.handle('repos:pickFolders', (event) => pick(event, true))
+  ipc.handle('repos:pickDirectory', async (event) => (await pick(event, false))[0] ?? null)
+}
+
+export function registerBackendRepoPickers(
+  getMainWindow: () => BrowserWindow | null,
+  core: { listRepos(event: IpcMainInvokeEvent): Promise<unknown> }
+): void {
+  registerRepoFolderPickerHandlers(getMainWindow, async (event) => {
+    try {
+      const repos = await core.listRepos(event)
+      return Array.isArray(repos) ? newestLocalProjectParent(repos) : undefined
+    } catch {
+      return undefined
+    }
   })
 }

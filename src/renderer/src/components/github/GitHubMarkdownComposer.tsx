@@ -41,24 +41,31 @@ import {
 } from '@/components/editor/rich-markdown/instance/rich-markdown-spellcheck'
 import { createGitHubComposerLinkEventHandlers } from './github-markdown-composer-link-events'
 import { useGitHubImagePaste } from './use-github-image-paste'
-import type { GitHubImageUploadAddress } from './github-image-upload'
+import { getMarkdownRichModeUnsupportedReason } from '@/components/editor/markdown/render-mode/markdown-rich-mode'
+import {
+  GITHUB_MARKDOWN_COMPOSER_FRAME_CLASS_NAME,
+  GitHubMarkdownSourceComposer,
+  type GitHubMarkdownSourceComposerProps
+} from './github-markdown-source-composer'
 
-type GitHubMarkdownComposerProps = {
-  imageUploadAddress?: GitHubImageUploadAddress | (() => GitHubImageUploadAddress)
-  onImageUploadPendingChange?: (pending: boolean) => void
-  value: string
-  onChange: (value: string) => void
-  placeholder: string
-  minHeightClassName?: string
-  className?: string
-  disabled?: boolean
-  autoFocus?: boolean
-  onSubmitShortcut?: () => void
+type GitHubMarkdownComposerProps = GitHubMarkdownSourceComposerProps & {
   layout?: 'stacked' | 'tabbed'
   previewGithubRepo?: GitHubOwnerRepo | null
 }
 
-export function GitHubMarkdownComposer({
+export function GitHubMarkdownComposer(props: GitHubMarkdownComposerProps): React.JSX.Element {
+  // Why: as Markdown files open in code mode, text the rich editor would rewrite (footnotes, HTML it can't keep) stays source.
+  const [sourceOnly] = useState(
+    () => getMarkdownRichModeUnsupportedReason(props.value, { frontMatter: false }) !== null
+  )
+  return sourceOnly ? (
+    <GitHubMarkdownSourceComposer {...props} />
+  ) : (
+    <GitHubRichMarkdownComposer {...props} />
+  )
+}
+
+function GitHubRichMarkdownComposer({
   imageUploadAddress,
   onImageUploadPendingChange,
   value,
@@ -363,7 +370,7 @@ export function GitHubMarkdownComposer({
     <div
       ref={images.attachDrop}
       className={cn(
-        'github-markdown-composer relative overflow-hidden rounded-md border border-input bg-background shadow-xs',
+        GITHUB_MARKDOWN_COMPOSER_FRAME_CLASS_NAME,
         isTabbed && 'github-markdown-composer-tabbed',
         disabled && 'opacity-60',
         className

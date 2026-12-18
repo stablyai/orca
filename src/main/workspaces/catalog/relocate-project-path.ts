@@ -11,19 +11,14 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { isConfirmedStaleFolderPathStatus } from '../../../shared/folder-workspaces/folder-workspace-path-status'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { deriveGitRemoteIdentity } from '../../../shared/git/remotes/git-remote-identity'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import {
-  getGitRepoRootAsync,
-  inspectGitRepoAccessAsync
-} from '../../git/repositories/discovery/repo-detection'
 import { assertWslMoveRepoWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { getResolvedFolderWorkspacePathStatus } from '../../project-groups/folder-workspace-path-status'
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { resolveLocalWorkspaceRuntime } from '../execution-host/local-project-runtime-resolution'
 import { getWorktreeRouteInputsRevision } from './local-worktree-scan-generation'
 import { findProjectAtSameRealPath } from './project-realpath-identity'
-import { runGitProbeOnHost } from './repo-git-remote-identity'
+import { assertGitDestinationMatchesRepo } from './validate-relocated-project-git-root'
 
 import {
   finishProjectChatRelocation,
@@ -33,43 +28,6 @@ import {
 } from './relocated-project-chat-recovery'
 
 export type { RelocateProjectPathStore }
-
-async function assertGitDestinationMatchesRepo(
-  repo: Repo,
-  rawPath: string,
-  destinationPath: string
-): Promise<void> {
-  const { isRepo, ownershipError } = await inspectGitRepoAccessAsync(destinationPath)
-  if (!isRepo) {
-    throw new Error(ownershipError ?? `${rawPath} is not a Git repository.`)
-  }
-  const gitRoot = await getGitRepoRootAsync(destinationPath)
-  const realGitRoot = await realpath(gitRoot).catch(() => gitRoot)
-  if (
-    normalizeRuntimePathForComparison(realGitRoot) !==
-    normalizeRuntimePathForComparison(destinationPath)
-  ) {
-    throw new Error(`${rawPath} is a subdirectory, not the top-level Git repository folder.`)
-  }
-  const expectedRemote = repo.gitRemoteIdentity?.canonicalKey
-  if (!expectedRemote) {
-    return
-  }
-  const probe = await runGitProbeOnHost(
-    ['remote', '-v'],
-    destinationPath,
-    LOCAL_EXECUTION_HOST_ID
-  ).catch(() => null)
-  const destinationRemote = probe && deriveGitRemoteIdentity(probe.stdout)?.canonicalKey
-  if (!destinationRemote) {
-    throw new Error('The chosen folder could not be verified against the registered Git remote.')
-  }
-  if (destinationRemote !== expectedRemote) {
-    throw new Error(
-      `The chosen folder belongs to a different Git repository (${destinationRemote}) than ${repo.displayName} (${expectedRemote}).`
-    )
-  }
-}
 
 export function relocateProjectPath(
   store: RelocateProjectPathStore,
@@ -147,6 +105,9 @@ async function relocateUnlocked(
       normalizeRuntimePathForComparison(destinationPath)
     ) {
       throw new Error('Finish native chat migration to the previous destination first.')
+    }
+    if (!isFolderRepo(repo)) {
+      await assertGitDestinationMatchesRepo(repo, trimmedPath, destinationPath)
     }
     await prepareChats?.()
     await finish(repo.pendingChatRelocation)

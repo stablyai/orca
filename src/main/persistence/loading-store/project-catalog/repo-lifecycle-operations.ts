@@ -1,3 +1,4 @@
+import { invalidateWorktreeMetaStructureIndex } from '../worktree-metadata/worktree-meta-structure-index'
 import { notifyOwnershipItemGone } from '../../window-ownership-item-gone'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { PendingProjectChatRelocation, Repo } from '../../../../shared/repository/repo-types'
@@ -153,9 +154,12 @@ export class RepoLifecycleOperations {
     const prevByHost = state.workspaceSessionsByHostId
       ? { ...state.workspaceSessionsByHostId }
       : undefined
-    const repoRemoved = state.repos.some(
+    const repoRemoved = state.repos.find(
       (repo) => repo.id === id && getRepoExecutionHostId(repo) === hostId
     )
+    if (repoRemoved?.pendingChatRelocation) {
+      throw new Error('Finish native chat migration before removing this project.')
+    }
     state.repos = state.repos.filter((r) => !(r.id === id && getRepoExecutionHostId(r) === hostId))
     if (repoRemoved) {
       bumpLocalWorktreeScanGeneration(id)
@@ -263,12 +267,11 @@ export function pruneWorktreeStateForRepo(
   id: string,
   hostId: ExecutionHostId | null
 ): void {
-  pruneWorktreeStateForRepoOperation(
-    owner[repoLifecycleOperationsContext].runtime.state,
-    id,
-    hostId,
-    (matchesWorktreeId) => pruneMobileClientTabSelections(owner, matchesWorktreeId)
+  const { state } = owner[repoLifecycleOperationsContext].runtime
+  pruneWorktreeStateForRepoOperation(state, id, hostId, (matchesWorktreeId) =>
+    pruneMobileClientTabSelections(owner, matchesWorktreeId)
   )
+  invalidateWorktreeMetaStructureIndex(state.worktreeMeta)
   retireLocalWorktreeMetadataPruneStateForRepo(id, hostId)
 }
 

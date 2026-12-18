@@ -1,9 +1,13 @@
+import { realpath } from 'node:fs/promises'
 import {
   getRepoExecutionHostId,
   isRepoOnCatalogHost,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
-import { rebasePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
+import {
+  normalizeRuntimePathForComparison,
+  rebasePathInsideRoot
+} from '../../../shared/file-access/cross-platform-path'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { PendingProjectChatRelocation, Repo } from '../../../shared/repository/repo-types'
 import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
@@ -17,6 +21,7 @@ import {
   peekActiveAgentSessionRecordStore
 } from '../../runtime/session-tabs/chat/migrated-folder-workspace-rekey'
 import { getLocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
+import { assertGitDestinationMatchesRepo } from './validate-relocated-project-git-root'
 
 export type RelocateProjectPathStore = Pick<RuntimeStore, 'getRepos'> &
   Partial<
@@ -179,6 +184,16 @@ export async function reconcilePendingProjectChatRelocations(
         )
         if (!destination.exists) {
           return
+        }
+        const resolvedPath = await realpath(pending.toRoot)
+        if (
+          normalizeRuntimePathForComparison(resolvedPath) !==
+          normalizeRuntimePathForComparison(pending.toRoot)
+        ) {
+          return
+        }
+        if (!isFolderRepo(repo)) {
+          await assertGitDestinationMatchesRepo(repo, pending.toRoot, resolvedPath)
         }
         await prepareChats()
         await finishProjectChatRelocation(store, repo, pending)

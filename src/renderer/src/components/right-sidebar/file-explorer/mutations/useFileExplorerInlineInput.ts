@@ -5,6 +5,7 @@ import { useAppStore } from '@/store/index'
 import { initialContentForNewFile } from '../../../../../../shared/editor/notebooks/new-ipynb-content'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { getUtf8ByteLength } from '../../../../../../shared/text/utf8-byte-limits'
+import { renamedFileName } from '../../../../../../shared/file-names/renamed-file-name'
 import { basename, dirname, joinPath } from '@/lib/path'
 import { extractIpcErrorMessage, renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import type { InlineInput } from './file-explorer-inline-input-row'
@@ -47,6 +48,8 @@ type UseFileExplorerInlineInputResult = {
   startNew: (type: 'file' | 'folder', parentPath: string, depth: number) => void
   startRename: (node: TreeNode) => void
   dismissInlineInput: () => void
+  /** Closes the input without moving focus to the tree, for when the user went elsewhere. */
+  clearInlineInput: () => void
   handleInlineSubmit: (value: string) => void
 }
 
@@ -178,6 +181,8 @@ export function useFileExplorerInlineInput({
     []
   )
 
+  const clearInlineInput = useCallback(() => setInlineInput(null), [])
+
   const dismissInlineInput = useCallback(() => {
     setInlineInput(null)
     scheduleScrollFocus()
@@ -185,12 +190,11 @@ export function useFileExplorerInlineInput({
 
   const handleInlineSubmit = useCallback(
     (value: string) => {
-      if (!inlineInput || !value.trim() || !activeWorktreeId || !worktreePath) {
-        setInlineInput(null)
-        return
-      }
-      const name = value.trim()
-      if (inlineInput.type === 'rename' && name === inlineInput.existingName) {
+      const name =
+        inlineInput?.type === 'rename'
+          ? renamedFileName(value, inlineInput.existingName ?? '')
+          : value.trim()
+      if (!inlineInput || !name || !activeWorktreeId || !worktreePath) {
         setInlineInput(null)
         return
       }
@@ -289,6 +293,7 @@ export function useFileExplorerInlineInput({
     startNew,
     startRename,
     dismissInlineInput,
+    clearInlineInput,
     handleInlineSubmit
   }
 }

@@ -30,7 +30,8 @@ export function buildInterfaceSettingsSections(
     showPluginIconTheme,
     worktreeCardStyleInSettings,
     floatingWorkspaceShortcutsActive,
-    workspaceBoardAvailable = true
+    workspaceBoardAvailable = true,
+    showLocalNotifications = !isWebClient
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -97,7 +98,9 @@ export function buildInterfaceSettingsSections(
               'Native desktop notifications for agent and terminal events.'
             ),
             icon: Bell,
-            searchEntries: getNotificationsPaneSearchEntries(),
+            searchEntries: getNotificationsPaneSearchEntries({
+              includeLocalNotifications: showLocalNotifications
+            }),
             group: 'interface'
           }
         ]

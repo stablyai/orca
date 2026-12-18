@@ -45,6 +45,9 @@ const badgeVariants = cva(
         /** The account card's runtime tag, a step quieter than Active. */
         accountRuntimeTag:
           'h-4 rounded border-border px-1.5 text-3xs leading-none text-foreground/70',
+        /** Icon-only twin of accountRuntimeTag, such as an account paused from switching. */
+        accountIconTag:
+          'h-4 rounded border-border px-[3px] leading-none text-foreground/70 outline-none [&>svg]:size-2.5',
         /** An account card's sign-in to fix, such as Needs re-auth. */
         accountAttentionTag:
           'h-4 rounded bg-destructive px-1.5 text-3xs leading-none text-white dark:bg-destructive/60',

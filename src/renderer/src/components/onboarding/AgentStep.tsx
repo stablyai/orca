@@ -20,8 +20,7 @@ import {
   ChatModeTerminalTip,
   NoChatAgentsNotice,
   TerminalFitNotice,
-  TerminalModeChatTip,
-  chatAvailableDetail
+  TerminalModeChatTip
 } from './AgentStepSurfaceSections'
 import { shownRowCount, visibleWithOverflow } from '../../../../shared/list-overflow'
 
@@ -201,11 +200,7 @@ export function AgentStep({
       agent={agent}
       selected={selectedAgent === agent.id}
       detail={
-        agentSurface === 'terminal'
-          ? chatAvailableDetail(opensAsChat(agent.id), t)
-          : !noChatAgents && chatMode && !opensAsChat(agent.id)
-            ? opensInTerminalDetail(t)
-            : undefined
+        !noChatAgents && chatMode && !opensAsChat(agent.id) ? opensInTerminalDetail(t) : undefined
       }
       onClick={() => onSelect(agent.id, fromCollapsedSection)}
     />

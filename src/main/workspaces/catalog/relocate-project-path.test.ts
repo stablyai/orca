@@ -18,6 +18,7 @@ import {
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
 import { rebaseFolderWorkspaceSessionLaunchDirectories } from '../../runtime/session-tabs/chat/migrated-folder-workspace-rekey'
 import { updateProjectHostSetupWithProvenKind } from './folder-repo-git-conversion'
+import { reconcilePendingProjectChatRelocations } from './relocated-project-chat-recovery'
 
 const execFileAsync = promisify(execFile)
 
@@ -386,6 +387,23 @@ describe('relocateProjectPath', () => {
     expect(store.getRepo(repo.id)?.path).toBe(oldDir)
     expect(chatStore.getRecord('git-repo-chat')?.location.workspaceId).toBe(oldRootId)
 
+    const failedWrite = vi
+      .spyOn(chatStore, 'rekeyWorkspaceLocations')
+      .mockRejectedValueOnce(new Error('journal write failed'))
+    await expect(relocate(newDir)).rejects.toThrow(/chat migration is incomplete/)
+    failedWrite.mockRestore()
+
+    const originalCheckout = join(sandbox, 'original-checkout')
+    await rename(newDir, originalCheckout)
+    await rename(otherGitDir, newDir)
+    await reconcilePendingProjectChatRelocations(store, async () => undefined)
+    expect(store.getRepo(repo.id)?.pendingChatRelocation?.fromRoot).toBe(oldDir)
+    expect(chatStore.getRecord('git-repo-chat')?.location.workspaceId).toBe(oldRootId)
+    await expect(relocate(newDir)).rejects.toThrow(/different Git repository/)
+
+    await rename(newDir, otherGitDir)
+    await rename(originalCheckout, newDir)
+
     const result = await relocate(newDir)
     expect(result?.repo?.path).toBe(newDir)
     expect(chatStore.getRecord('git-repo-chat')?.location.workspaceId).toBe(newRootId)
@@ -450,6 +468,7 @@ describe('relocateProjectPath', () => {
     await closeTestAgentSessionRecordStores()
     store = createSqliteTestStore(Store, { dataFile })
     expect(store.getRepo(repo.id)?.pendingChatRelocation?.fromRoot).toBe(oldDir)
+    expect(() => store.removeProjectForHost(repo)).toThrow(/Finish native chat migration/)
     const reopenedChats = await openTestAgentSessionRecordStore(chatsPath, { hostId: 'local' })
     activeChats = reopenedChats
 

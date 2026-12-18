@@ -16,7 +16,8 @@ describe('mobile inline math beside currency', () => {
       [String.raw`4.3 \times 10^{-8}`, String.raw`1.5 \times 10^{-14}`]
     ],
     ['$5 and $10', []],
-    ['$5 for x_1 and ($y$)', ['y']]
+    ['$5 for x_1 and ($y$)', ['y']],
+    ['Pay $5,000 now, was 6,000$', []]
   ])('%s', (source, expected) => {
     expect(inlineMath(source)).toEqual(expected)
   })

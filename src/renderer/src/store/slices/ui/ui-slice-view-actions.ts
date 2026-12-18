@@ -92,6 +92,7 @@ export function createUiViewActions(set: UISliceSet, get: UISliceGet): Partial<U
         previousViewBeforeSpace:
           state.activeView === 'space' ? state.previousViewBeforeSpace : state.activeView
       }))
+      void get().hydrateWorkspaceSpaceFromCache?.()
     },
     closeSpacePage: () =>
       set((state) => ({

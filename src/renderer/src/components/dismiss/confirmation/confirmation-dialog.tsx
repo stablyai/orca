@@ -57,7 +57,8 @@ export function ConfirmationDialogProvider({
         },
         { once: true }
       )
-      setQueue((currentQueue) => [...currentQueue, request])
+      const opener = document.activeElement
+      setQueue((q) => [...q, { ...request, opener: q.length > 0 ? q[0].opener : opener }])
     })
   }, [])
 

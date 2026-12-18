@@ -98,7 +98,9 @@ export async function settleUnansweredSpawn(
   }
   // Once a listing answered, the window alone decides; until then a retry looks for a leftover.
   if (!entry.listed) {
-    await settle(await channel(), chatKey)
+    const existing = await channel()
+    const owner = entry.owner?.daemonInstance
+    await settle(owner && owner !== existing?.daemonInstance ? null : existing, chatKey)
   }
   throw new KeptProviderRelayUnreachableError(chatKey, 'unreachable', entry.owner ?? {})
 }

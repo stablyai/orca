@@ -38,6 +38,7 @@ export type StructuredSessionTurn = {
   expectedRuntimeFence: number
   /** Refuses fresh admission if the conversation's public epoch changed before this write ran. */
   expectedEpoch?: string
+  steerIntoTurnItemId?: string
   delivery: AgentTurnDelivery
   targetSelection?: StructuredAgentSessionTargetSelection
   /** Host-local admission for an automated send. */
@@ -166,6 +167,7 @@ async function sendStructuredSessionTurn(
     { callerKey: send.callerKey },
     {
       ...message,
+      ...(turn.steerIntoTurnItemId ? { steerIntoTurnItemId: turn.steerIntoTurnItemId } : {}),
       ...(turn.beforeRun ? { beforeRun: turn.beforeRun } : {}),
       ...(turn.admitting ? { admitting: turn.admitting } : {}),
       ...(turn.admitted ? { admitted: turn.admitted } : {}),

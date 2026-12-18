@@ -61,6 +61,7 @@ export function endAdoptedTurn(
       ...end.ended,
       ...end.turnFor(turn),
       origin: 'local',
+      adopted: true,
       ...(failed ? { failure: connectorFailure(turn.failure, end.agent, end.news.sessionId) } : {})
     })
   })

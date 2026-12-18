@@ -49,7 +49,7 @@ export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
       })
       return withRuntimeRepoOwner(owned.result.repo, owned.hostId)
     },
-    pickFolder: (_options?: { defaultPath?: string }) => Promise.resolve(null),
+    pickFolder: () => Promise.resolve(null),
     pickFolders: () => Promise.resolve([]),
     pickDirectory: () => Promise.resolve(null),
     clone: async ({ url, destination, folderName }) => {

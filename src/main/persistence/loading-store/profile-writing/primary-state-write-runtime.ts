@@ -1,3 +1,4 @@
+import type { AsyncProfileStateAuthority } from './profile-state-authority'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import {
   freezeAndDrainGithubCacheWrites,
@@ -202,4 +203,29 @@ export async function stopAfterFailedPrimaryStateMutation(
   suspendGithubCachePersistence(runtime)
   await freezeAndDrainGithubCacheWrites(runtime)
   await runtime.profileStateAuthority?.close?.()
+}
+
+/** Retires a worker authority whose bundle vanished on disk into an in-process SQLite authority. */
+export async function retireWorkerAuthorityForMissingBundle(
+  runtime: Pick<StoreRuntimeState, 'profileStateAuthority' | 'fatalMutationError' | 'writesFrozen'>,
+  authority: AsyncProfileStateAuthority
+): Promise<boolean> {
+  if (!authority.retireToSyncAuthority) {
+    return false
+  }
+  const syncAuthority = await authority.retireToSyncAuthority()
+  if (runtime.profileStateAuthority !== authority) {
+    syncAuthority.close?.()
+    return false
+  }
+  if (runtime.fatalMutationError) {
+    syncAuthority.close?.()
+    throw runtime.fatalMutationError
+  }
+  if (runtime.writesFrozen) {
+    syncAuthority.close?.()
+    return false
+  }
+  runtime.profileStateAuthority = syncAuthority
+  return true
 }

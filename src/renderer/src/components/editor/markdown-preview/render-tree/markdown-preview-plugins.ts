@@ -12,14 +12,17 @@ import { MARKDOWN_FRONT_MATTER_FORMATS } from '../../markdown/source-scanning/ma
 import { GITHUB_CALLOUT_SANITIZE_ATTRIBUTE } from '../../../../../../shared/github/markdown/github-callouts'
 import { remarkGitHubCallouts } from '../../../../../../shared/markdown/remark-github-callouts'
 import { remarkLineBreaks } from '../../../../../../shared/markdown/remark-line-breaks'
+import { remarkSkipImpossibleGfm } from '../../../../../../shared/markdown/remark-gfm-probes'
+import { remarkGfmTagFilter } from '../../../../../../shared/markdown/remark-gfm-tag-filter'
 import { remarkAutolinkLiteralProseBoundary } from '@/lib/markdown/remark-autolink-literal-prose-boundary'
 import { rehypePierreHighlight } from '@/lib/markdown/markdown-code-highlight'
 import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
+import { remarkSingleDollarMath } from '../../../../../../shared/markdown/chat-markdown-math'
 import {
   escapeLiteralPercent,
   filesystemPathToFileUri
 } from '../../../../../../shared/file-links/file-uri-path'
-import { isBareFileLinkLocation } from '../../../../../../shared/file-links/file-link-location'
+import { toSameFolderFileLinkHref } from '../../../../../../shared/file-links/file-link-location'
 
 const WINDOWS_DRIVE_PATH_PATTERN = /^[A-Za-z]:[\\/]/
 
@@ -75,8 +78,8 @@ function remarkLocalFileLinks() {
           } catch {
             node.url = ''
           }
-        } else if (node.type !== 'image' && isBareFileLinkLocation(url.replace(/[?#].*/s, ''))) {
-          node.url = `./${url}`
+        } else if (node.type !== 'image') {
+          node.url = toSameFolderFileLinkHref(url)
         }
       }
       if (Array.isArray(node.children)) {
@@ -140,12 +143,16 @@ const markdownPreviewSanitizeSchema = {
 type MarkdownPluginList = NonNullable<ReactMarkdownOptions['remarkPlugins']>
 export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
   remarkGfm,
+  remarkSkipImpossibleGfm,
   remarkAutolinkLiteralProseBoundary,
   remarkCjkFriendly,
   remarkGitHubCallouts,
   remarkLineBreaks,
+  remarkGfmTagFilter,
   [remarkFrontmatter, MARKDOWN_FRONT_MATTER_FORMATS],
-  remarkMath,
+  // Single dollars follow chat's rule so prices stay prose; remark-math keeps `$$`.
+  [remarkMath, { singleDollarTextMath: false }],
+  remarkSingleDollarMath,
   remarkLocalFileLinks,
   remarkMarkdownDocLinks
 ]

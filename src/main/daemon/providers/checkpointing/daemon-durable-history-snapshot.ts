@@ -1,12 +1,13 @@
+import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { ColdRestoreReplayWriter } from '../../history/restoration/cold-restore-replay-writer'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT as DAEMON_RESTORE_SCROLLBACK_ROWS } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import {
   DAEMON_HISTORY_RESIZE_MODEL,
   historyReplayWindowsPty
 } from '../../protocol/daemon-history-replay-pty'
-import {
+import type {
   DurableHistoryReplayEmulator,
-  type NormalBufferHead
+  NormalBufferHead
 } from '../../history/restoration/durable-history-replay-emulator'
 import { isValidTerminalHistorySize } from '../../history/restoration/terminal-history-dimensions'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
@@ -121,15 +122,17 @@ export async function buildDurableCheckpointSnapshot(opts: {
     return diskCheckpointWithLiveIdentity(restoreInfo, liveSnapshot)
   }
 
-  // Replay from the dimensions used to seed the live session.
-  const emulator = new DurableHistoryReplayEmulator({
-    cols: restoreInfo?.cols ?? liveSnapshot.cols,
-    rows: restoreInfo?.rows ?? liveSnapshot.rows,
-    scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,
-    windowsPty: historyReplayWindowsPty(opts.resizeModel)
-  })
-  const replay = new ColdRestoreReplayWriter(emulator)
+  let emulator: DurableHistoryReplayEmulator | undefined
+  let replay: ColdRestoreReplayWriter | undefined
   try {
+    const { DurableHistoryReplayEmulator } = await loadHeadlessEmulator()
+    emulator = new DurableHistoryReplayEmulator({
+      cols: restoreInfo?.cols ?? liveSnapshot.cols,
+      rows: restoreInfo?.rows ?? liveSnapshot.rows,
+      scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,
+      windowsPty: historyReplayWindowsPty(opts.resizeModel)
+    })
+    replay = new ColdRestoreReplayWriter(emulator)
     if (restoreInfo) {
       // Match the live seed even when the original checkpoint held a dead TUI's alternate screen.
       const segments = opts.isFirstTake
@@ -152,8 +155,8 @@ export async function buildDurableCheckpointSnapshot(opts: {
     console.warn('[history] durable snapshot rebuild failed:', error)
     return liveSnapshot
   } finally {
-    replay.reportIfSlow(opts.sessionId)
-    emulator.dispose()
+    replay?.reportIfSlow(opts.sessionId)
+    emulator?.dispose()
   }
 }
 

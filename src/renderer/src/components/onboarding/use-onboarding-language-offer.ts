@@ -3,7 +3,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
 import { getRendererLanguageDetection } from '../../../../shared/i18n/ui-locale'
 import { usePluginLanguagePackStore } from '@/store/plugins/localization/plugin-language-packs'
-import { isUsablePluginLanguagePack } from '../../../../shared/plugins/languages/plugin-language-pack-coverage'
+import { isUsablePluginLanguagePack } from '../../../../shared/plugins/languages/plugin-language-pack-usability'
 import { loadLanguagePackCatalog } from '../languages/use-language-pack-catalog'
 import { deviceLanguageOffer } from '../languages/device-language-offer'
 

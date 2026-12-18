@@ -1,3 +1,7 @@
+import {
+  getIndexedWorktreeRepoIdsByComparableLocalPath,
+  getIndexedWorktreeMetaIdsForRepoPrefix
+} from '../../../persistence/loading-store/worktree-metadata/worktree-meta-structure-index'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
@@ -27,7 +31,14 @@ function hasRegisteredWorktreeMetaForRepo(
   repoId: string,
   candidatePaths: Set<string>
 ): boolean {
-  for (const worktreeId of Object.keys(store.getAllWorktreeMeta())) {
+  const meta = store.getAllWorktreeMeta()
+  const matches = Array.from(candidatePaths, (path) =>
+    getIndexedWorktreeRepoIdsByComparableLocalPath(meta, path)
+  )
+  if (matches.every((ids) => ids !== null)) {
+    return matches.some((ids) => ids.has(repoId))
+  }
+  for (const worktreeId of Object.keys(meta)) {
     const parsed = splitWorktreeId(worktreeId)
     if (parsed?.repoId === repoId && candidatePaths.has(comparableLocalPath(parsed.worktreePath))) {
       return true
@@ -46,7 +57,9 @@ function hasRegisteredRemoteWorktreeMetaForRepo(
   worktreePath: string
 ): boolean {
   const comparableWorktreePath = comparableRemotePath(worktreePath)
-  for (const worktreeId of Object.keys(store.getAllWorktreeMeta())) {
+  const meta = store.getAllWorktreeMeta()
+  const ids = repoId ? getIndexedWorktreeMetaIdsForRepoPrefix(meta, repoId) : null
+  for (const worktreeId of ids ?? Object.keys(meta)) {
     const parsed = splitWorktreeId(worktreeId)
     if (
       parsed?.repoId === repoId &&

@@ -98,7 +98,7 @@ export type RepositoryApi = {
       browserProfileId?: string | null
     }
   }) => Promise<Repo>
-  pickFolder: (options?: { defaultPath?: string }) => Promise<string | null>
+  pickFolder: () => Promise<string | null>
   pickFolders: () => Promise<string[]>
   pickDirectory: () => Promise<string | null>
   clone: (args: CloneTargetArgs) => Promise<Repo>

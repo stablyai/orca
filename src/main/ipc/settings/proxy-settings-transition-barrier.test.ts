@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent, Session } from 'electron'
+import { PROXY_ENV_KEYS } from '../../../shared/network/network-proxy'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { Store } from '../../persistence/loading-store/store'
 
@@ -170,14 +171,14 @@ describe('settings:set proxy transition barrier', () => {
 
   beforeEach(() => {
     vi.resetModules()
+    for (const key of PROXY_ENV_KEYS) {
+      vi.stubEnv(key, undefined)
+    }
     ipcHandlers.clear()
     defaultSession = createFakeProxySession()
     browserSession = createFakeProxySession()
     updaterSession = createFakeProxySession()
-    partitions = new Map([
-      ['persist:browser-profile-1', browserSession],
-      ['electron-updater', updaterSession]
-    ])
+    partitions = new Map([['persist:browser-profile-1', browserSession]])
 
     vi.doMock('electron', () => ({
       app: { isPackaged: false },
@@ -199,7 +200,8 @@ describe('settings:set proxy transition barrier', () => {
           if (existing) {
             return existing
           }
-          const created = createFakeProxySession()
+          const created =
+            partition === 'electron-updater' ? updaterSession : createFakeProxySession()
           partitions.set(partition, created)
           return created
         }
@@ -215,11 +217,6 @@ describe('settings:set proxy transition barrier', () => {
     vi.doMock('../../claude/agent-view/agent-view-service', () => ({
       getClaudeAgentViewService: () => ({ reconcile: vi.fn(async () => {}) })
     }))
-    vi.doMock('../../browser/sessions/profiles/browser-session-registry', () => ({
-      browserSessionRegistry: {
-        listProfiles: () => [{ id: 'profile-1', partition: 'persist:browser-profile-1' }]
-      }
-    }))
     vi.doMock('../../telemetry/client', () => ({ track: vi.fn() }))
     vi.doMock('../../i18n/main-i18n', () => ({ setMainUiLanguage: vi.fn(async () => {}) }))
     vi.doMock('../../menu/register-app-menu', () => ({ rebuildAppMenu: vi.fn() }))
@@ -234,22 +231,43 @@ describe('settings:set proxy transition barrier', () => {
 
   afterEach(() => {
     vi.doUnmock('./settings-set-handler')
+    vi.unstubAllEnvs()
     vi.restoreAllMocks()
   })
 
-  async function setupRuntime(storeHarness: FakeStoreHarness) {
+  async function setupRuntime(storeHarness: FakeStoreHarness, { activeUpdater = true } = {}) {
     const { setDefaultProxySessionResolver } =
       await import('../../network/electron-default-proxy-session')
-    const { isProxySessionApplicationReady } = await import('../../network/proxy-settings')
+    const { awaitProxySessionApplication, isProxySessionApplicationReady } =
+      await import('../../network/proxy-settings')
+    const { applyProxyToElectronUpdaterSession, prepareElectronUpdaterProxySession } =
+      await import('../../updater/lifecycle/electron-updater-proxy-session')
     const { installElectronProxyRequestGuard } =
       await import('../../network/electron-proxy-request-guard')
     const { installBrowserSessionRequestGate } =
       await import('../../browser/sessions/requests/browser-session-request-gate')
+    const { setLoadedBrowserSessionRegistry } =
+      await import('../../browser/loaded-browser-singletons')
     const { registerSettingsHandlers } = await import('./settings')
 
     setDefaultProxySessionResolver(() => defaultSession)
     installElectronProxyRequestGuard(defaultSession)
+    const profile = {
+      id: 'profile-1',
+      partition: 'persist:browser-profile-1',
+      label: 'Default',
+      scope: 'default' as const,
+      source: null
+    }
+    setLoadedBrowserSessionRegistry({
+      getProfile: (id) => (id === profile.id ? profile : null),
+      listMaterializedProfiles: () => [profile]
+    })
     installBrowserSessionRequestGate(browserSession)
+    await applyProxyToElectronUpdaterSession(storeHarness.store.getSettings())
+    if (activeUpdater) {
+      expect(await awaitProxySessionApplication(prepareElectronUpdaterProxySession())).toBe(true)
+    }
     registerSettingsHandlers(storeHarness.store)
 
     const setSettings = ipcHandlers.get('settings:set')
@@ -257,10 +275,41 @@ describe('settings:set proxy transition barrier', () => {
 
     return {
       isProxySessionApplicationReady,
+      prepareElectronUpdaterProxySession,
       invokeSettingsSet: (args: Partial<GlobalSettings>) =>
         Promise.resolve(setSettings!(fakeEvent, args))
     }
   }
+
+  it('keeps an unused updater lazy and guards its first request with the edited policy', async () => {
+    const storeHarness = createFakeStore()
+    const { invokeSettingsSet, prepareElectronUpdaterProxySession } = await setupRuntime(
+      storeHarness,
+      { activeUpdater: false }
+    )
+    const committed = createDeferred()
+    storeHarness.onUpdateSettings = () => committed.resolve()
+    const proxyUrl = 'http://proxy-edited.example:8080'
+    const change = invokeSettingsSet({ httpProxyUrl: proxyUrl })
+    // The cold settings handler import can outlast waitFor on a busy host.
+    await committed.promise
+    await vi.waitFor(() => {
+      expect(defaultSession.pendingSetProxy).toHaveLength(1)
+      expect(browserSession.pendingSetProxy).toHaveLength(1)
+    })
+    defaultSession.pendingSetProxy.shift()!.resolve()
+    browserSession.pendingSetProxy.shift()!.resolve()
+    await change
+    expect(partitions.has('electron-updater')).toBe(false)
+
+    prepareElectronUpdaterProxySession()
+    const probe = updaterSession.probeRequest()
+    expect(probe.settled).toBe(false)
+    await vi.waitFor(() => expect(updaterSession.pendingSetProxy).toHaveLength(1))
+    expect(updaterSession.appliedConfigs[0]?.proxyRules).toBe(proxyUrl)
+    updaterSession.pendingSetProxy.shift()!.resolve()
+    await vi.waitFor(() => expect(probe.response).toEqual({}))
+  })
 
   it('activates all session request barriers before yielding on both cold and cached imports', async () => {
     const storeHarness = createFakeStore()

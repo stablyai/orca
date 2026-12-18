@@ -29,9 +29,7 @@ export async function relocateLocalRepoWithPicker(repo: Repo): Promise<boolean> 
   if (!isRelocatableLocalRepo(repo)) {
     return false
   }
-  const pickedPath =
-    repo.pendingChatRelocation?.toRoot ??
-    (await window.api.repos.pickFolder({ defaultPath: repo.path }))
+  const pickedPath = repo.pendingChatRelocation?.toRoot ?? (await window.api.repos.pickFolder())
   if (!pickedPath) {
     return false
   }
@@ -56,7 +54,7 @@ export async function relocateLocalFolderWorkspaceWithPicker(
   if (workspace.connectionId || isWslUncPath(workspace.folderPath)) {
     return false
   }
-  const pickedPath = await window.api.repos.pickFolder({ defaultPath: workspace.folderPath })
+  const pickedPath = await window.api.repos.pickFolder()
   if (!pickedPath) {
     return false
   }

@@ -20,14 +20,14 @@ import type { DaemonEvent } from '../../protocol/daemon-stream-events'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { DeveloperPermissionStatus } from '../../../../shared/app-lifecycle/permissions/developer-permissions-types'
-import {
-  AUTOMATIC_WORK_RESUME_UNSUPPORTED,
-  type AutomaticWorkResumeOutcome,
-  type AutomaticWorkResumeResult,
-  type AutomaticWorkStatus
+import type {
+  AutomaticWorkResumeOutcome,
+  AutomaticWorkResumeResult,
+  AutomaticWorkStatus,
+  AutomaticWorkStatusOutcome
 } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { isUnknownRequestTypeError } from '../../endpoint/identity/daemon-endpoint-errors'
-import type { AutomaticWorkRequestType } from '../../admission/daemon-automatic-work-protocol'
+import { requestAutomaticWork } from '../../admission/daemon-automatic-work-protocol'
 import type {
   DaemonAsyncIoHealth,
   DaemonAsyncIoStatus
@@ -39,7 +39,7 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
   constructor(opts: DaemonPtyAdapterOptions) {
     super(opts)
     // Registered after the base listener, which marks the sessions awaiting recovery first.
-    this.client.onDisconnected(() => this.recoverAfterEndpointLoss())
+    this.removeRecoveryListener = this.client.onDisconnected(() => this.recoverAfterEndpointLoss())
   }
 
   supportsFencedTermination(_id: string, requireIdle?: true): boolean {
@@ -134,8 +134,15 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
     return this.client.getDaemonIdentity()
   }
 
+  async assertRestartHealth(launchNonce: string): Promise<void> {
+    const health = await this.client.request<{ healthy: true }>('ptySpawnHealth', undefined, 3_000)
+    if (health?.healthy !== true || this.getDaemonIdentity()?.launchNonce !== launchNonce) {
+      throw new Error('Could not verify the restarted terminal daemon')
+    }
+  }
+
   protected setupEventRouting(): void {
-    if (this.removeEventListener) {
+    if (this.removeEventListener || !this.removeRecoveryListener) {
       return
     }
 
@@ -298,28 +305,18 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
     })
   }
 
-  async getAutomaticWorkStatus(): Promise<AutomaticWorkStatus | null> {
-    const status = await this.requestAutomaticWork<AutomaticWorkStatus>('automaticWorkStatus')
-    return status === AUTOMATIC_WORK_RESUME_UNSUPPORTED ? null : status
-  }
-
-  resumeAutomaticWork(): Promise<AutomaticWorkResumeOutcome> {
-    return this.requestAutomaticWork<AutomaticWorkResumeResult>('resumeAutomaticWork')
-  }
-
-  private async requestAutomaticWork<T>(
-    type: AutomaticWorkRequestType
-  ): Promise<T | typeof AUTOMATIC_WORK_RESUME_UNSUPPORTED> {
+  async getAutomaticWorkStatus(): Promise<AutomaticWorkStatusOutcome> {
     await this.ensureConnected()
-    try {
-      return await this.client.request<T>(type, undefined)
-    } catch (error) {
-      // Unsupported requests cannot prove a recorded pause is absent.
-      if (isUnknownRequestTypeError(error)) {
-        return AUTOMATIC_WORK_RESUME_UNSUPPORTED
-      }
-      throw error
-    }
+    return requestAutomaticWork<AutomaticWorkStatus>(this.client, 'automaticWorkStatus')
+  }
+
+  async resumeAutomaticWork(daemonNonce: string): Promise<AutomaticWorkResumeOutcome> {
+    await this.ensureConnected()
+    return requestAutomaticWork<AutomaticWorkResumeResult>(
+      this.client,
+      'resumeAutomaticWork',
+      daemonNonce
+    )
   }
 
   async closeStartupQueryAuthority(id: string): Promise<number> {

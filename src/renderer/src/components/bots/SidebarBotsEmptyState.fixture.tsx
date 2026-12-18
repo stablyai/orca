@@ -12,16 +12,16 @@ function Card({ width, zoom = 1 }: { width: number; zoom?: number }) {
   )
 }
 
-const settledStore = { persistedUIReady: true, onboardingSettled: true }
+const firstRunStore = { persistedUIReady: true, onboardingSettled: false }
 
-export const empty = defineFixture({ store: settledStore, render: () => <Card width={260} /> })
-export const narrow = defineFixture({ store: settledStore, render: () => <Card width={220} /> })
-export const wide = defineFixture({ store: settledStore, render: () => <Card width={460} /> })
+export const empty = defineFixture({ store: firstRunStore, render: () => <Card width={260} /> })
+export const narrow = defineFixture({ store: firstRunStore, render: () => <Card width={220} /> })
+export const wide = defineFixture({ store: firstRunStore, render: () => <Card width={460} /> })
 export const narrowLargeText = defineFixture({
-  store: settledStore,
+  store: firstRunStore,
   render: () => <Card width={220} zoom={1.4} />
 })
 export const wideLargeText = defineFixture({
-  store: settledStore,
+  store: firstRunStore,
   render: () => <Card width={460} zoom={1.4} />
 })

@@ -7,12 +7,23 @@ import {
   SLACK_MIRROR_POST_STATES,
   type ExternalConversationLink
 } from '../../shared/connectors/external-conversation-link'
+import { parseSlackPlace, SLACK_ID, SLACK_TS } from '../../shared/connectors/slack-mirror-state'
 
 // A terminal pane's link from an older Orca has no session and is skipped.
 const ExternalConversationLinkSchema = lazyZodSchema(() =>
   z.object({
     source: z.enum(CONNECTOR_SOURCES),
     externalId: z.string(),
+    slackPlace: z
+      .object({
+        teamId: z.string().regex(SLACK_ID),
+        channelId: z.string().regex(SLACK_ID),
+        threadTs: z.string().regex(SLACK_TS).nullable()
+      })
+      .refine((place) => place.channelId.startsWith('D') || place.threadTs !== null)
+      .optional()
+      .catch(undefined),
+    slackPlaceChecked: z.literal(true).optional().catch(undefined),
     sessionId: z.string().min(1),
     agent: z.enum(NATIVE_CHAT_AGENTS),
     agentSwitchFence: z.number().int().nonnegative().optional().catch(undefined),
@@ -60,6 +71,7 @@ const ExternalConversationLinkSchema = lazyZodSchema(() =>
       .catch(undefined),
     muted: z.literal(true).optional().catch(undefined),
     leaveLine: z.number().optional().catch(undefined),
+    slackThread: z.string().optional().catch(undefined),
     createdAt: z.number()
   })
 )
@@ -78,8 +90,22 @@ export function parseExternalConversationLink(entry: unknown): ExternalConversat
   if (!parsed.success) {
     return null
   }
-  parsedLinkObjects.set(parsed.data, parsed.data)
-  return parsed.data
+  const link = parsed.data
+  if (
+    link.source === 'slack' &&
+    !link.slackPlace &&
+    link.slackThread &&
+    !parseSlackPlace(link.externalId)
+  ) {
+    const place = parseSlackPlace(link.slackThread)
+    if (place?.threadTs && !place.channelId.startsWith('D')) {
+      link.slackPlace = place
+      delete link.slackPlaceChecked
+    }
+  }
+  delete link.slackThread
+  parsedLinkObjects.set(link, link)
+  return link
 }
 
 export function linksOf(value: unknown): ExternalConversationLink[] {

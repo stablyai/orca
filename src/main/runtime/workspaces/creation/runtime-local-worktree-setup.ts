@@ -7,7 +7,7 @@ import type { WorkspaceHookOwner } from '../../../../shared/workspace-setup/hook
 import { loadHooksAsync, runHook } from '../../../workspace-hooks/hooks'
 import {
   createSetupRunnerScript,
-  resolveSetupRunnerShell
+  resolveSetupRunnerShellAsync
 } from '../../../workspace-hooks/worktree-runner-script'
 import {
   getDefaultTabsLaunch,
@@ -110,7 +110,7 @@ export async function prepareRuntimeLocalWorktreeSetup(args: {
           worktreePath,
           hooks.scripts.setup,
           args.runtimeTarget,
-          resolveSetupRunnerShell(settings),
+          await resolveSetupRunnerShellAsync(settings),
           yamlHooks?.setupAgentStartupPolicy,
           args.identity
         )
