@@ -15,7 +15,7 @@ import { ORCA_MCP_SOURCE } from '../../shared/agent-session/view/agent-session-m
 import { mcpServerWorkspaceKeyOf } from '../../shared/mcp-servers/mcp-servers'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import { botOwnTools } from '../bots/bot-tools-file'
-import { readOmpMcpServers } from '../omp/omp-mcp-servers'
+import { ompDefaultAgentDir, readOmpMcpServers } from '../omp/omp-mcp-servers'
 import { agentAccountHomeEnv } from './agent-account-home-env'
 import { agentOwnMcpConfig } from './agent-own-mcp-server-names'
 import type { AgentMcpConfigName } from './agent-configs/agent-mcp-config-read'
@@ -80,7 +80,7 @@ async function readOmpOwnMcpNames(env: NodeJS.ProcessEnv, cwd: string | null): P
     }
   }
   if (!defined.PI_CODING_AGENT_DIR) {
-    defined.PI_CODING_AGENT_DIR = join(homedir(), '.omp', 'agent')
+    defined.PI_CODING_AGENT_DIR = ompDefaultAgentDir(homedir(), defined)
   }
   // A non-existent folder avoids reading relative `.omp/mcp.json` when the chat's cwd is unknown.
   const projectDir = cwd ?? join(defined.PI_CODING_AGENT_DIR, '__orca_no_project__')
