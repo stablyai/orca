@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+  <body>
+    <style>
+      body {
+        display: grid;
+        gap: 12px;
+        margin: 16px;
+        color-scheme: light dark;
+        font: 14px var(--orca-font-sans, sans-serif);
+        background: var(--orca-background, Canvas);
+        color: var(--orca-foreground, CanvasText);
+      }
+      textarea,
+      button {
+        padding: 8px;
+        background: var(--orca-input, Canvas);
+        color: inherit;
+        border: 1px solid var(--orca-border, GrayText);
+        border-radius: var(--orca-radius, 6px);
+        font: inherit;
+      }
+      button {
+        cursor: pointer;
+        background: var(--orca-primary, Highlight);
+        color: var(--orca-primary-foreground, HighlightText);
+      }
+      #load {
+        background: var(--orca-secondary, ButtonFace);
+        color: var(--orca-secondary-foreground, ButtonText);
+      }
+      #discard {
+        background: transparent;
+        border-color: transparent;
+        color: inherit;
+      }
+      img {
+        max-width: 100%;
+        max-height: 160px;
+      }
+      output {
+        color: var(--orca-muted-foreground, GrayText);
+      }
+    </style>
+    <strong>Selection draft</strong>
+    <img hidden alt="Selected area" />
+    <textarea
+      rows="6"
+      maxlength="4096"
+      aria-label="Report"
+      placeholder="Describe what went wrong"
+    ></textarea>
+    <button id="send">Send to demo worker</button>
+    <button id="discard">Discard draft</button>
+    <button hidden id="load">Load selection</button>
+    <output>Local demo. Nothing leaves this Mac.</output>
+    <script>
+      const report = document.querySelector('textarea')
+      const preview = document.querySelector('img')
+      const statusLine = document.querySelector('output')
+      const load = document.querySelector('#load')
+      const send = document.querySelector('#send')
+      const discard = document.querySelector('#discard')
+      let offer
+      let checking = 0
+      let hasDraft = false
+
+      function clearDraft() {
+        report.value = ''
+        preview.removeAttribute('src')
+        preview.hidden = true
+        hasDraft = false
+      }
+
+      async function checkOffers(autoLoad = true) {
+        if (hasDraft || send.disabled) return
+        const request = ++checking
+        try {
+          const next = await orca.plugin.request('draft.offer')
+          if (request !== checking || hasDraft || send.disabled) return
+          offer = next
+          load.hidden = !offer
+          if (autoLoad && offer?.targeted && !report.value) await read()
+        } catch {
+          if (request !== checking) return
+          offer = null
+          statusLine.textContent = 'Could not check for a selection. Try again.'
+          load.hidden = false
+        }
+      }
+
+      async function read() {
+        if (!offer) return checkOffers()
+        if (hasDraft || report.value) {
+          statusLine.textContent = 'Send or discard your draft before loading a selection.'
+          return
+        }
+        const { id } = offer
+        checking++
+        report.disabled = send.disabled = load.disabled = discard.disabled = true
+        try {
+          const draft = await orca.plugin.request('draft.read', { id })
+          if (!draft) {
+            statusLine.textContent = 'Selection expired or opened elsewhere.'
+            offer = null
+            load.hidden = true
+            return
+          }
+          if (draft.kind === 'image') {
+            preview.src = 'data:image/png;base64,' + draft.png
+            preview.hidden = false
+          } else {
+            report.value = draft.text
+          }
+          hasDraft = true
+          statusLine.textContent = 'Selection loaded. Only the report text will be sent.'
+          load.hidden = true
+          offer = null
+          await orca.plugin.request('draft.ack', { id })
+        } catch {
+          statusLine.textContent = hasDraft
+            ? 'Preview loaded. Its temporary copy expires automatically.'
+            : 'Could not load the selection. Try Load selection again.'
+        } finally {
+          report.disabled = send.disabled = load.disabled = discard.disabled = false
+          if (!hasDraft && !offer) void checkOffers(false)
+        }
+      }
+
+      load.onclick = read
+      discard.onclick = () => {
+        clearDraft()
+        statusLine.textContent = 'Draft discarded.'
+        void checkOffers(false)
+      }
+      orca.plugin.on('draft.available', () => checkOffers())
+      void checkOffers()
+      send.onclick = async () => {
+        const question = report.value
+        if (!question.trim() || question.length > 4096) {
+          statusLine.textContent = 'Enter a report of up to 4096 characters.'
+          return
+        }
+        checking++
+        send.disabled = load.disabled = discard.disabled = true
+        try {
+          const result = await orca.plugin.request('draft.send', { question })
+          if (!result.received) throw new Error()
+          if (report.value === question) clearDraft()
+          statusLine.textContent = 'Report text received locally.'
+        } catch {
+          statusLine.textContent = 'Send failed. Your report is still here.'
+        } finally {
+          send.disabled = load.disabled = discard.disabled = false
+          if (!hasDraft) void checkOffers(false)
+        }
+      }
+    </script>
+  </body>
+</html>

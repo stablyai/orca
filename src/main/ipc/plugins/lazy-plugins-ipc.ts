@@ -39,6 +39,7 @@ const CORE_PLUGIN_IPC_CHANNELS = [
   'plugins:remove',
   'plugins:panelAction',
   'plugins:panelState',
+  'plugins:desktopCommandMenu',
   'plugins:invokeCommand',
   'plugins:getLogs',
   'plugins:refresh'

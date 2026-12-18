@@ -10,7 +10,7 @@ export type PluginAuditEntry = {
   method: string
   /** Bounded summary only; full parameters may contain user content. */
   summary: string
-  outcome: 'attempt' | 'ok' | 'error'
+  outcome: 'attempt' | 'authorized' | 'cancelled' | 'ok' | 'error'
 }
 
 export class PluginAuditLog {
@@ -46,7 +46,10 @@ export class PluginAuditLog {
         })
         this.fileBytes = 0
       }
-      await appendFile(this.filePath, line, 'utf8')
+      await appendFile(this.filePath, line, {
+        encoding: 'utf8',
+        flush: entry.outcome === 'authorized'
+      })
       this.fileBytes += lineBytes
     })
     // Report this failure to the caller without poisoning later appends.

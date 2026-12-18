@@ -1,3 +1,4 @@
+import { access } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -5,12 +6,8 @@ import {
   resolveDevCheckoutRoot
 } from '../../worker-threads/worker-thread-entry-path'
 
-export function resolveMacOSComputerUseAppPath(): string | null {
+function helperCandidates(): string[] {
   const override = process.env.ORCA_COMPUTER_MACOS_HELPER_APP_PATH
-  if (override && existsSync(override)) {
-    return override
-  }
-
   const layout = currentWorkerEntryLayout(__dirname)
   const packaged = layout.resourcesPath ? [join(layout.resourcesPath, 'Orca Computer Use.app')] : []
   // Resolve dev builds from the bundle dir (never process.cwd()), and omit them in packaged builds.
@@ -18,9 +15,28 @@ export function resolveMacOSComputerUseAppPath(): string | null {
   const dev = checkoutRoot
     ? [join(checkoutRoot, 'native/computer-use-macos/.build/release/Orca Computer Use.app')]
     : []
-  const candidates = [...packaged, ...dev]
+  return [...(override ? [override] : []), ...packaged, ...dev]
+}
 
-  return candidates.find((candidate) => candidate && existsSync(candidate)) ?? null
+export async function hasMacOSComputerUseExecutable(): Promise<boolean> {
+  for (const candidate of helperCandidates()) {
+    if (
+      await access(candidate).then(
+        () => true,
+        () => false
+      )
+    ) {
+      return access(join(candidate, 'Contents', 'MacOS', 'orca-computer-use-macos')).then(
+        () => true,
+        () => false
+      )
+    }
+  }
+  return false
+}
+
+export function resolveMacOSComputerUseAppPath(): string | null {
+  return helperCandidates().find((candidate) => existsSync(candidate)) ?? null
 }
 
 export function resolveMacOSComputerUseExecutablePath(): string | null {

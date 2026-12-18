@@ -32,7 +32,7 @@ export type ComputerSidecarMethod =
 
 type ComputerSidecarRequest = {
   id: number
-  method: ComputerSidecarMethod
+  method: ComputerSidecarMethod | 'desktopPick' | 'desktopPickPermitted'
   params: unknown
 }
 
@@ -94,8 +94,26 @@ export class ComputerSidecarProcess {
     return result
   }
 
-  private async send(method: ComputerSidecarMethod, params: unknown): Promise<unknown> {
+  pick(requester: string, signal: AbortSignal): Promise<unknown> {
+    return this.send('desktopPick', { requester }, signal)
+  }
+
+  async pickPermitted(signal: AbortSignal): Promise<boolean> {
+    const child = this.child
+    if (!child || child.killed || signal.aborted) {
+      return false
+    }
+    const permitted = await this.send('desktopPickPermitted', {}, signal)
+    return permitted === true && this.child === child
+  }
+
+  private async send(
+    method: ComputerSidecarRequest['method'],
+    params: unknown,
+    signal?: AbortSignal
+  ): Promise<unknown> {
     const child = await this.ensureStarted()
+    signal?.throwIfAborted()
     if (!child.send) {
       const error = new RuntimeClientError(
         'accessibility_error',
@@ -132,16 +150,8 @@ export class ComputerSidecarProcess {
   }
 
   shutdown(): void {
-    this.clearIdleTimer()
     const child = this.child
-    this.child = null
-    this.queueGeneration++
-    this.cleanupActiveChildListeners()
-    for (const [id, pending] of this.pending) {
-      clearTimeout(pending.timer)
-      pending.reject(new RuntimeClientError('accessibility_error', 'computer sidecar shut down'))
-      this.pending.delete(id)
-    }
+    this.detach(new RuntimeClientError('accessibility_error', 'computer sidecar shut down'))
     child?.kill('SIGTERM')
   }
 
@@ -252,19 +262,10 @@ export class ComputerSidecarProcess {
     if (this.child !== child) {
       return
     }
-    this.cleanupActiveChildListeners()
-    this.child = null
-    this.queueGeneration++
     const detail = signal ? `signal ${signal}` : `code ${code ?? 'unknown'}`
-    const error = new RuntimeClientError(
-      'accessibility_error',
-      `computer sidecar exited with ${detail}`
+    this.detach(
+      new RuntimeClientError('accessibility_error', `computer sidecar exited with ${detail}`)
     )
-    for (const [id, pending] of this.pending) {
-      clearTimeout(pending.timer)
-      pending.reject(error)
-      this.pending.delete(id)
-    }
   }
 
   private handleError(child: ChildProcess, error: Error): void {
@@ -272,16 +273,19 @@ export class ComputerSidecarProcess {
     if (this.child !== child) {
       return
     }
-    this.cleanupActiveChildListeners()
     // Restart on the next request after an active transport failure.
     this.failActiveChild(child, new RuntimeClientError('accessibility_error', error.message))
   }
 
   private failActiveChild(child: ChildProcess, error: RuntimeClientError): void {
+    this.detach(error)
+    child.kill('SIGTERM')
+  }
+
+  private detach(error: RuntimeClientError): void {
     this.cleanupActiveChildListeners()
     this.child = null
     this.queueGeneration++
-    child.kill('SIGTERM')
     for (const [id, pending] of this.pending) {
       clearTimeout(pending.timer)
       pending.reject(error)

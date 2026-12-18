@@ -1706,7 +1706,7 @@ final class Provider {
     }
 }
 
-private let blockedBundleIds: Set<String> = [
+let blockedBundleIds: Set<String> = [
     "com.1password.1password",
     "com.1password.safari",
     "com.bitwarden.desktop",
@@ -2682,7 +2682,7 @@ private func focusedElement(appElement: AXUIElement) -> AXUIElement? {
     copyElement(appElement, kAXFocusedUIElementAttribute as String)
 }
 
-private func copyElement(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
+func copyElement(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
     var value: CFTypeRef?
     guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success, let value else {
         return nil
@@ -2770,7 +2770,7 @@ private func windowNumber(_ element: AXUIElement) -> CGWindowID? {
     try? AccessibilityWindowIdentity.windowID(of: element)
 }
 
-private func absoluteFrame(_ element: AXUIElement) -> CGRect? {
+func absoluteFrame(_ element: AXUIElement) -> CGRect? {
     var positionValue: CFTypeRef?
     var sizeValue: CFTypeRef?
     guard AXUIElementCopyAttributeValue(element, kAXPositionAttribute as CFString, &positionValue) == .success,
@@ -3338,7 +3338,7 @@ extension TreeRenderer {
     }
 }
 
-private final class AXSnapshotReader {
+final class AXSnapshotReader {
     private enum CachedAttribute {
         case missing
         case found(CFTypeRef)
@@ -5880,7 +5880,22 @@ private func handleRequest(
         if request.method != "handshake" && request.method != "listApps" && SessionLockProbe.isLocked() {
             throw ProviderError.screenLocked
         }
-        let result = try provider.handle(method: request.method, params: request.params ?? [:])
+        let result: Any
+        if request.method == "desktopPick" || request.method == "desktopPickPermitted" {
+            guard expectedToken != nil, authorizedPeer, !Thread.isMainThread,
+                  ProcessInfo.processInfo.environment["ORCA_BACKGROUND_LAUNCH"] != "1",
+                  #available(macOS 14.0, *) else {
+                throw ProviderError.coded("permission_denied", "Requires a local desktop command.")
+            }
+            if request.method == "desktopPickPermitted" {
+                result = DesktopTargets.permitted()
+            } else {
+                let requester = try requiredString(request.params ?? [:], "requester")
+                result = try DesktopPicker.request(requester)
+            }
+        } else {
+            result = try provider.handle(method: request.method, params: request.params ?? [:])
+        }
         return RequestHandlingResult(
             response: ["id": request.id, "ok": true, "result": result],
             closeSession: false

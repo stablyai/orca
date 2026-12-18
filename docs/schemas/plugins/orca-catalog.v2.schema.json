@@ -349,7 +349,7 @@
               "notifications:show"
             ]
           ],
-          "maxItems": 15,
+          "maxItems": 18,
           "type": "array",
           "items": {
             "type": "string",
@@ -368,6 +368,9 @@
               "workspace:create",
               "automation:read",
               "automation:write",
+              "desktop:shortcut",
+              "desktop:pick",
+              "desktop:panel",
               "history:read"
             ]
           }

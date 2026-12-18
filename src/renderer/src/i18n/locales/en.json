@@ -34894,6 +34894,21 @@
     }
   },
   "plugins": {
+    "desktop": {
+      "area": "Desktop",
+      "shortcut": "Run a command from other apps with a system shortcut you assign in Orca. Off by default",
+      "pick": "Receive text or an image you choose in the visible desktop picker, including text recognized locally from your selection",
+      "panel": "Show a declared plugin panel in a floating window when you run a desktop command",
+      "menu": "Desktop…",
+      "run": "Run once on this Mac",
+      "off": "Off",
+      "assign": "System shortcut",
+      "conflict": "Could not save this system shortcut. Check for conflicts or choose another key.",
+      "unavailable": "Saved shortcut unavailable",
+      "local": "Desktop commands require a local Mac workspace",
+      "timeout": "Desktop command timed out. Run it again.",
+      "failed": "Desktop command failed. Check the plugin and Orca Computer Use permissions."
+    },
     "blockedByTeam": "Blocked by your team.",
     "requiredFailures": {
       "toast": "A required plugin could not be installed",

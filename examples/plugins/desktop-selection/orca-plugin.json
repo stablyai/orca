@@ -1,0 +1,25 @@
+{
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "desktop-selection",
+  "name": "Selection draft",
+  "version": "1.0.0",
+  "description": "Pick a snippet and edit a local bug report before sending it to a demo worker.",
+  "engines": { "orca": ">=1.4.313" },
+  "pluginApi": 1,
+  "main": "main.mjs",
+  "contributes": {
+    "panels": [
+      { "id": "draft", "title": "Selection draft", "icon": "plug", "entry": "panel.html" }
+    ],
+    "commands": [
+      { "id": "draft", "title": "Draft a bug report" },
+      { "id": "recover", "title": "Recover newest failed preview" }
+    ]
+  },
+  "capabilities": [
+    { "kind": "desktop:shortcut" },
+    { "kind": "desktop:pick" },
+    { "kind": "desktop:panel" }
+  ]
+}

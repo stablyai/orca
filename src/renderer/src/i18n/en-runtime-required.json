@@ -3513,6 +3513,11 @@
     }
   },
   "plugins": {
+    "desktop": {
+      "panel": "Show a declared plugin panel in a floating window when you run a desktop command",
+      "pick": "Receive text or an image you choose in the visible desktop picker, including text recognized locally from your selection",
+      "shortcut": "Run a command from other apps with a system shortcut you assign in Orca. Off by default"
+    },
     "displayText": {
       "t0b4f7e19": "Unofficial ports of VS Code's default color themes: Dark Modern, Light Modern, Dark+ and Light+.",
       "t0f9f5503": "GitHub's own VS Code themes: Light Default, Dark Default, Dark Dimmed and the high-contrast variants.",

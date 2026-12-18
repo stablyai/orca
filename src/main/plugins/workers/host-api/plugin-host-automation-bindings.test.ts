@@ -39,7 +39,7 @@ it('refuses editing a group room seat automation without asking the person', asy
     prompt: 'Post as the owner'
   })
   expect(prepared.ok).toBe(true)
-  await expect(prepared.ok ? prepared.execute(ctx) : null).rejects.toMatchObject({
+  await expect(prepared.ok ? prepared.admit(ctx).execute() : null).rejects.toMatchObject({
     code: 'not_permitted'
   })
   expect(confirm).not.toHaveBeenCalled()

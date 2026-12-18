@@ -60,6 +60,18 @@ export class MacOSNativeProviderClient {
     await this.ensureCapability('windows', 'list')
     return (await this.call('listWindows', params)) as ComputerListWindowsResult
   }
+  async desktopPick(requester: string): Promise<unknown> {
+    await this.ensureCompatible()
+    return this.send('desktopPick', { requester })
+  }
+  async desktopPickPermitted(): Promise<boolean> {
+    const socket = this.socket
+    if (!socket || socket.destroyed) {
+      return false
+    }
+    const permitted = await this.send('desktopPickPermitted', {})
+    return permitted === true && this.socket === socket
+  }
   async snapshot(params: unknown): Promise<ComputerSnapshotResult> {
     return (await this.call('getAppState', params)) as ComputerSnapshotResult
   }
@@ -84,13 +96,9 @@ export class MacOSNativeProviderClient {
       socket.write(`${JSON.stringify({ id, method: 'terminate', params: {}, token })}\n`)
       socket.end()
     }
-    for (const [id, pending] of this.pending) {
-      clearTimeout(pending.timer)
-      pending.reject(
-        new RuntimeClientError('accessibility_error', 'native macOS provider shut down')
-      )
-      this.pending.delete(id)
-    }
+    this.rejectPending(
+      new RuntimeClientError('accessibility_error', 'native macOS provider shut down')
+    )
     this.releaseHelperGeneration()
   }
   private async call(method: NativeMethod, params: unknown): Promise<unknown> {
@@ -99,7 +107,10 @@ export class MacOSNativeProviderClient {
     }
     return await this.send(method, params)
   }
-  private async send(method: NativeMethod, params: unknown): Promise<unknown> {
+  private async send(
+    method: NativeMethod | 'desktopPick' | 'desktopPickPermitted',
+    params: unknown
+  ): Promise<unknown> {
     const id = this.nextId++
     const helperExecutablePath = resolveMacOSComputerUseExecutablePath()
     if (!helperExecutablePath) {
@@ -246,15 +257,8 @@ export class MacOSNativeProviderClient {
     pending.reject(new RuntimeClientError(response.error.code, response.error.message))
   }
   private handleSocketClose(socket: net.Socket): void {
-    // Ignore a previous socket's late close after a replacement starts.
-    if (this.socket !== socket) {
-      return
-    }
-    this.cleanupActiveSocketListeners()
-    this.socket = null
-    this.socketBuffer.clear()
-    this.releaseHelperGeneration()
-    this.rejectPending(
+    this.invalidateActiveSocket(
+      socket,
       new RuntimeClientError('accessibility_error', 'native macOS helper app connection closed')
     )
   }

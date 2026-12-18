@@ -226,7 +226,7 @@ async function openEditor(
 }
 
 export async function handlePluginViewRequest(
-  request: PluginViewRequest
+  request: Exclude<PluginViewRequest, { kind: 'desktop-context' }>
 ): Promise<PluginViewReply> {
   try {
     switch (request.kind) {

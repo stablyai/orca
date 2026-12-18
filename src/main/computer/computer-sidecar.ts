@@ -53,6 +53,22 @@ async function dispatch(method: string, params: Record<string, unknown>): Promis
   }
 
   switch (method) {
+    case 'desktopPickPermitted':
+      return (
+        process.platform === 'darwin' &&
+        'desktopPickPermitted' in provider &&
+        provider.desktopPickPermitted()
+      )
+    case 'desktopPick': {
+      if (
+        process.platform !== 'darwin' ||
+        !('desktopPick' in provider) ||
+        typeof params.requester !== 'string'
+      ) {
+        throw new RuntimeClientError('unsupported_capability', 'Desktop picker unavailable')
+      }
+      return provider.desktopPick(params.requester)
+    }
     case 'capabilities': {
       return withTreeDiffCapability(await provider.capabilities())
     }

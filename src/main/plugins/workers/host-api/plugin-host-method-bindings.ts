@@ -1,3 +1,4 @@
+import { PLUGIN_DESKTOP_HANDLERS, type PluginDesktopCommands } from './plugin-host-desktop-bindings'
 import { z } from 'zod'
 import {
   isPluginHostMethodName,
@@ -54,6 +55,7 @@ export type PluginWorktreeContext = {
 
 /** Desktop-only sinks for frame methods and host confirmations; absent in headless serve. */
 export type PluginDesktopFrameServices = {
+  commands?: PluginDesktopCommands
   /** Asks the person in the calling frame's window, else Orca's focused or first window. */
   confirm(
     pluginId: string,
@@ -277,6 +279,7 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
   ...PLUGIN_PROJECT_VISIBILITY_HANDLERS,
   ...PLUGIN_TERMINAL_ACTION_HANDLERS,
   ...PLUGIN_WORKSPACE_CREATE_HANDLERS,
+  ...PLUGIN_DESKTOP_HANDLERS,
   ...PLUGIN_AUTOMATION_HANDLERS,
   ...PLUGIN_AGENT_HISTORY_HANDLERS
 }

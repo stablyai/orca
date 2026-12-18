@@ -53,6 +53,8 @@ export const pluginsApi = {
   }): Promise<PluginFrameEntry | null> => ipcRenderer.invoke('plugins:readCustomEditorEntry', args),
   readNewFileTemplate: (args: { pluginKey: string; newFileId: string }): Promise<string | null> =>
     ipcRenderer.invoke('plugins:readNewFileTemplate', args),
+  desktopCommandMenu: (args: { pluginKey: string; commandId: string }): Promise<void> =>
+    ipcRenderer.invoke('plugins:desktopCommandMenu', args),
   invokeCommand: (args: {
     pluginKey: string
     commandId: string

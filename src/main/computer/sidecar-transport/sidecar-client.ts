@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+import { currentWorkerEntryLayout } from '../../worker-threads/worker-thread-entry-path'
 import type {
   ComputerActionResult,
   ComputerLaunchAppResult,
@@ -24,6 +26,28 @@ export const COMPUTER_SIDECAR_ENTRY_FILENAME = 'computer-sidecar.js'
 export { computerSidecarMissingMessage }
 
 let sidecar: ComputerSidecarProcess | null = null
+
+// Each pick has a private sidecar so cancellation leaves existing agent sessions alone.
+export function createDesktopPicker(signal: AbortSignal) {
+  assertTeamAllowsComputerUse()
+  signal.throwIfAborted()
+  const layout = currentWorkerEntryLayout(__dirname)
+  const dir =
+    layout.isPackaged && layout.resourcesPath
+      ? join(layout.resourcesPath, 'app.asar.unpacked', 'out', 'main')
+      : layout.moduleDir
+  const picker = new ComputerSidecarProcess(join(dir, COMPUTER_SIDECAR_ENTRY_FILENAME))
+  const close = (): void => {
+    signal.removeEventListener('abort', close)
+    picker.shutdown()
+  }
+  signal.addEventListener('abort', close, { once: true })
+  return {
+    pick: (requester: string) => picker.pick(requester, signal),
+    permitted: () => picker.pickPermitted(signal),
+    close
+  }
+}
 
 export async function callComputerSidecarListApps(): Promise<ComputerListAppsResult> {
   return (await getComputerSidecar().call('listApps', {})) as ComputerListAppsResult

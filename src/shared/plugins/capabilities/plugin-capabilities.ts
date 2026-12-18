@@ -1,3 +1,4 @@
+import { PLUGIN_HOST_API_1_11_SINCE } from '../workers/plugin-host-api-1-11'
 import { z } from 'zod'
 import { PLUGIN_ENUM_SINCE_KEY } from '../manifest/plugin-engine-floor-keys'
 import { PLUGIN_APPEARANCE_SINCE } from '../workers/plugin-host-api-appearance'
@@ -28,6 +29,9 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'workspace:create',
   'automation:read',
   'automation:write',
+  'desktop:shortcut',
+  'desktop:pick',
+  'desktop:panel',
   'history:read'
 ] as const
 
@@ -49,6 +53,9 @@ export const PLUGIN_CAPABILITY_SINCE: Record<PluginCapabilityKind, string> = {
   'workspace:create': PLUGIN_HOST_API_1_8_SINCE,
   'automation:read': PLUGIN_HOST_API_1_8_SINCE,
   'automation:write': PLUGIN_HOST_API_1_8_SINCE,
+  'desktop:shortcut': PLUGIN_HOST_API_1_11_SINCE,
+  'desktop:pick': PLUGIN_HOST_API_1_11_SINCE,
+  'desktop:panel': PLUGIN_HOST_API_1_11_SINCE,
   'history:read': PLUGIN_HOST_API_1_9_SINCE
 }
 
@@ -96,6 +103,12 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
     'Read your automations: their names, prompts, agents, projects, workspaces and schedules',
   'automation:write':
     'Create automations that start agents in your projects on a schedule, even when the plugin is not running, and change or delete them (Orca asks you first for ones the plugin did not create, and before it changes what one with extra agent settings runs)',
+  'desktop:shortcut':
+    'Run a command from other apps with a system shortcut you assign in Orca. Off by default',
+  'desktop:pick':
+    'Receive text or an image you choose in the visible desktop picker, including text recognized locally from your selection',
+  'desktop:panel':
+    'Show a declared plugin panel in a floating window when you run a desktop command',
   'history:read':
     "Read the list of your past agent sessions on this computer, from the history files of the coding agents Orca supports, including running WSL distributions on Windows (not SSH or other machines, Antigravity IDE conversations or subagent transcripts): each session's title, which is often the start of its first message, agent, workspace, branch, times, and message and token counts; never the conversation itself"
 }

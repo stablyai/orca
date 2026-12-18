@@ -120,9 +120,11 @@ type AddsCommand = {
 }
 
 function CommandRow({
+  desktop,
   command,
   onOpenShortcuts
 }: {
+  desktop: boolean
   command: AddsCommand
   onOpenShortcuts: () => void
 }): React.JSX.Element {
@@ -193,6 +195,7 @@ function CommandRow({
             {binding ? <ShortcutKeyCombo keys={formatKeybinding(binding.key, platform)} /> : null}
             {runnable && command.live ? (
               <PluginContributionActionCommand
+                desktop={desktop && platform === 'darwin'}
                 command={command.live}
                 unavailableReason={unavailableReason}
               />
@@ -375,7 +378,11 @@ export function PluginAddsSection({
       ))}
       {commands.map((command) => (
         <Fragment key={command.id}>
-          <CommandRow command={command} onOpenShortcuts={onOpenShortcuts} />
+          <CommandRow
+            desktop={plugin?.capabilities.some((c) => c.kind.startsWith('desktop:')) === true}
+            command={command}
+            onOpenShortcuts={onOpenShortcuts}
+          />
           {command.replaces ? (
             <PluginCommandReplacementRow command={{ ...command, replaces: command.replaces }} />
           ) : null}

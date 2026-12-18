@@ -1712,6 +1712,9 @@
             "workspace:create",
             "automation:read",
             "automation:write",
+            "desktop:shortcut",
+            "desktop:pick",
+            "desktop:panel",
             "history:read"
           ],
           "description": "Capability granted on user consent.",
@@ -1731,6 +1734,9 @@
             "workspace:create": "1.4.259",
             "automation:read": "1.4.259",
             "automation:write": "1.4.259",
+            "desktop:shortcut": "1.4.313",
+            "desktop:pick": "1.4.313",
+            "desktop:panel": "1.4.313",
             "history:read": "1.4.259"
           }
         }

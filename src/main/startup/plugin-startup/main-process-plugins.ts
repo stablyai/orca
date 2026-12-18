@@ -1,3 +1,4 @@
+import { watchDesktopCommands } from './plugin-desktop-startup'
 import { join } from 'node:path'
 import { PluginImageCache } from '../../plugins/media/plugin-image-cache'
 import { getPluginDesktopFrameServices } from '../../plugins/panels/desktop-actions/plugin-frame-desktop-services'
@@ -154,13 +155,20 @@ export async function initializeMainProcessPlugins(
       getWorkspaceBoardAvailable: () => isWorkspaceBoardAvailable(store.getSettings()),
       getPluginKillListEntry: getPluginBlock,
       hostEntryPath: resolvePluginHostEntryPath(app.getAppPath(), app.isPackaged),
-      getDesktopFrameServices: getPluginDesktopFrameServices,
+      getDesktopFrameServices: () => {
+        const desktop = getPluginDesktopFrameServices()
+        const commands = core.pluginService?.desktopCommands
+        return desktop && commands ? { ...desktop, commands } : desktop
+      },
       statusBar: new PluginStatusBarState(),
       appearance,
       editorTypography: createPluginEditorTypographySource(store),
       bundledPluginRoot
     })
     const pluginService = core.pluginService
+    rollbacks.push(
+      watchDesktopCommands(pluginService, store, () => core.pluginService === pluginService)
+    )
     const pluginAutoUpdater = new LazyPluginAutoUpdater({
       core,
       store,

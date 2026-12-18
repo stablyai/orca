@@ -46,7 +46,10 @@ export function requestPluginViewFromRenderer(
     )
     timer.unref?.()
     const onReply = (event: IpcMainEvent, raw: unknown): void => {
-      if (event.sender !== webContents) {
+      if (
+        event.sender !== webContents ||
+        (body.kind === 'desktop-context' && event.senderFrame !== webContents.mainFrame)
+      ) {
         return
       }
       const parsed = pluginViewReplySchema.safeParse(raw)
