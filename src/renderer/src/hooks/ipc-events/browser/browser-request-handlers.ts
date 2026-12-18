@@ -15,6 +15,7 @@ import {
   resolveRemoteCliBrowserWorkspace
 } from './browser-request-workspace-owner'
 import { createClientHostedTabBesideBrowserPage } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
+import { isLiveLinkOpenGroup } from '@/lib/links/placement/link-open-intent'
 
 function pairedServerWorkspaceError(): string {
   return translate(
@@ -145,6 +146,9 @@ export function createRequestedBrowserTab(
       : undefined
 
     const naming = browserCreatePageNaming(data.browserPageId)
+    if (data.targetGroupId && !isLiveLinkOpenGroup(store, worktreeId, data.targetGroupId)) {
+      throw new Error('group_not_found')
+    }
     // Foreground explicit user opens; agent/automation/paired-device background opens stay in the browser group without moving this host’s view.
     const workspace = store.createBrowserTab(worktreeId, data.url, {
       title: data.url,
@@ -154,7 +158,9 @@ export function createRequestedBrowserTab(
         ? { split: browserTabSplitTarget(store, worktreeId, data.split, data.splitFromTabId) }
         : {
             targetGroupId:
-              browserPaneGroupId ?? (data.activate ? undefined : activeBrowserUnifiedTab?.groupId)
+              data.targetGroupId ??
+              browserPaneGroupId ??
+              (data.activate ? undefined : activeBrowserUnifiedTab?.groupId)
           }),
       // A split open asked to see the page beside the caller: show it there, keeping focus.
       ...(browserPaneGroupId ? { showInGroup: true } : {}),

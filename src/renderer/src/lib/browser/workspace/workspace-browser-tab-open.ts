@@ -259,11 +259,6 @@ export async function openWorkspaceBrowserTab(
       worktreeId: request.workspaceId,
       environmentId,
       url: request.url,
-      ...resolveWebRuntimeBrowserClientTargetGroup(
-        state,
-        { ...request, targetGroupId, ...(destination ? { split: placement.split } : {}) },
-        environmentId
-      ),
       ...(destination ? { profileId: destination.sessionProfileId } : {}),
       ...(request.linkContext ? { isCurrentRequest: request.linkContext.isCurrentRequest } : {}),
       initialNavigationSignal: request.linkContext?.initialNavigationSignal,
@@ -280,6 +275,12 @@ export async function openWorkspaceBrowserTab(
       // Tab-bar opens must surface their workspace or background creates appear to do nothing.
       ...(request.focusOnCreate !== undefined ? { focusOnCreate: request.focusOnCreate } : {}),
       selectWorktree: request.selectWorktree !== false,
+      // Last: a workspace switch during the layout owner wait turns off selection and focus.
+      ...(await resolveWebRuntimeBrowserClientTargetGroup(
+        state,
+        { ...request, targetGroupId, ...(destination ? { split: placement.split } : {}) },
+        environmentId
+      )),
       stagedTitle: presentation.title,
       stagedFocusAddressBar: false,
       failureLogMode: 'operation-only',

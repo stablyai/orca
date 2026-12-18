@@ -43,6 +43,7 @@ import {
   navigateCreatedWebRuntimeBrowserTab
 } from './web-runtime-browser-created-tab-goto'
 import * as pendingInitialOpen from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
+import { discardOwnerBrowserTargetGroup } from './web-runtime-browser-client-target-group'
 
 export async function createWebRuntimeSessionBrowserTab(
   args: CreateWebRuntimeSessionBrowserTabArgs
@@ -60,6 +61,10 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
   environmentId: string
 ): Promise<boolean> {
   if (!isWebRuntimeSessionActive(environmentId)) {
+    if (args.clientTargetGroupCreated && args.clientTargetGroupId) {
+      useAppStore.getState().closeEmptyGroup(args.worktreeId, args.clientTargetGroupId)
+    }
+    discardOwnerBrowserTargetGroup(args, environmentId)
     return false
   }
   const context = createWebRuntimeBrowserCreationContext(args, environmentId)

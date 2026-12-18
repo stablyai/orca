@@ -138,7 +138,7 @@ export function resolveBrowserTargetOwnerWindowKey(
   target: BrowserOwnerWindowTarget,
   store?: BrowserTargetWindowOwnerStore | null
 ): string | null {
-  const { browserPageId: pageId, tabId, worktreeId, hostId } = target
+  const { browserPageId: pageId, tabId, worktreeId, hostId, groupId } = target
   if (!pageId && !tabId && !worktreeId) {
     return null
   }
@@ -182,6 +182,15 @@ export function resolveBrowserTargetOwnerWindowKey(
     )
     if (ws) {
       return groups.ownerOfBrowserPage(ws, pageId)
+    }
+  }
+  if (groupId) {
+    const ws = resolveScoped(
+      (l) => l.groups.some((g) => g.id === groupId),
+      () => null
+    )
+    if (ws) {
+      return groups.ownerOfGroup(ws, groupId)
     }
   }
   if (tabId) {

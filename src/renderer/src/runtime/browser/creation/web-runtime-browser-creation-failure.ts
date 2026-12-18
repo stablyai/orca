@@ -19,6 +19,7 @@ import type {
   WebRuntimeBrowserCreationContext,
   WebRuntimeBrowserCreationFailureInfo
 } from './web-runtime-browser-creation-context'
+import { discardOwnerBrowserTargetGroup } from './web-runtime-browser-client-target-group'
 
 function isDefinitiveBrowserCreateFailure(error: unknown): boolean {
   return DEFINITIVE_BROWSER_CREATE_FAILURE_CODES.some((code) => hasRuntimeRpcErrorCode(error, code))
@@ -72,7 +73,9 @@ export function finishWebRuntimeBrowserCreationFailure(
   failure: WebRuntimeBrowserCreationFailure,
   error: unknown
 ): false {
-  const { args, intentOwner, guardedPageId } = context
+  const { args, intentOwner, guardedPageId, environmentId } = context
+  // Local cleanup can't reach the owner's group once its drawing or route is gone; the owner keeps it if a page landed.
+  discardOwnerBrowserTargetGroup(args, environmentId)
   if (context.shouldFocusOnCreate) {
     clearWebSessionFocusIntentIfMatches(intentOwner, args.worktreeId, guardedPageId)
   }
