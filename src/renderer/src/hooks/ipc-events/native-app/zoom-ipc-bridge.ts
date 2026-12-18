@@ -93,31 +93,66 @@ export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
     })
   )
 
-  // Secondary full windows resolve zoom chords locally so normal typing runs with zero before-input-event listeners.
-  if (!isMainWindow()) {
-    let sandboxedFrameFocused = false
-    const syncSandboxedFrameFocus = (focused: boolean): void => {
-      if (sandboxedFrameFocused === focused) {
-        return
-      }
-      sandboxedFrameFocused = focused
-      window.api?.ui?.setSandboxedFrameFocused?.(focused)
+  const mainWindow = isMainWindow()
+  let sandboxedFrameFocused = false
+  const syncSandboxedFrameFocus = (focused: boolean): void => {
+    if (sandboxedFrameFocused === focused) {
+      return
     }
-    const isSandboxedFrame = (el: Element | null): boolean =>
-      el instanceof HTMLIFrameElement && el.hasAttribute('sandbox')
-    const onWindowBlur = (): void => {
-      if (isSandboxedFrame(document.activeElement)) {
-        syncSandboxedFrameFocus(true)
-      }
+    sandboxedFrameFocused = focused
+    window.api?.ui?.setSandboxedFrameFocused?.(focused)
+  }
+  const isSandboxedFrame = (el: Element | null): boolean =>
+    typeof HTMLIFrameElement !== 'undefined' &&
+    el instanceof HTMLIFrameElement &&
+    el.hasAttribute('sandbox')
+  const onWindowBlur = (): void => {
+    if (isSandboxedFrame(document.activeElement)) {
+      syncSandboxedFrameFocus(true)
     }
-    const onWindowFocus = (): void => {
+  }
+  const onWindowFocus = (): void => {
+    syncSandboxedFrameFocus(false)
+  }
+  const onDocumentFocusIn = (event: FocusEvent): void => {
+    if (
+      typeof Element === 'undefined' ||
+      !(event.target instanceof Element) ||
+      !isSandboxedFrame(event.target)
+    ) {
       syncSandboxedFrameFocus(false)
     }
-    const onDocumentFocusIn = (event: FocusEvent): void => {
-      if (!(event.target instanceof Element) || !isSandboxedFrame(event.target)) {
-        syncSandboxedFrameFocus(false)
-      }
+  }
+  if (
+    typeof window.addEventListener === 'function' &&
+    typeof document.addEventListener === 'function'
+  ) {
+    const onWindowKeyDown = mainWindow
+      ? (): void => {
+          if (sandboxedFrameFocused) {
+            syncSandboxedFrameFocus(false)
+          }
+        }
+      : null
+    window.addEventListener('blur', onWindowBlur)
+    window.addEventListener('focus', onWindowFocus)
+    document.addEventListener('focusin', onDocumentFocusIn, true)
+    if (onWindowKeyDown) {
+      window.addEventListener('keydown', onWindowKeyDown, true)
     }
+    unsubs.push(() => {
+      window.removeEventListener('blur', onWindowBlur)
+      window.removeEventListener('focus', onWindowFocus)
+      document.removeEventListener('focusin', onDocumentFocusIn, true)
+      if (onWindowKeyDown) {
+        window.removeEventListener('keydown', onWindowKeyDown, true)
+      }
+      syncSandboxedFrameFocus(false)
+    })
+  }
+
+  // Secondary full windows resolve zoom chords locally so normal typing runs with zero before-input-event listeners.
+  if (!mainWindow) {
     const onSecondaryZoomKeyDown = (event: KeyboardEvent): void => {
       if (sandboxedFrameFocused) {
         syncSandboxedFrameFocus(false)
@@ -171,14 +206,8 @@ export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
       }
       dispatchTerminalZoom(direction)
     }
-    window.addEventListener('blur', onWindowBlur)
-    window.addEventListener('focus', onWindowFocus)
-    document.addEventListener('focusin', onDocumentFocusIn, true)
     addAppKeyListener('keydown', onSecondaryZoomKeyDown, { first: true })
     unsubs.push(() => {
-      window.removeEventListener('blur', onWindowBlur)
-      window.removeEventListener('focus', onWindowFocus)
-      document.removeEventListener('focusin', onDocumentFocusIn, true)
       removeAppKeyListener('keydown', onSecondaryZoomKeyDown)
       syncSandboxedFrameFocus(false)
     })
