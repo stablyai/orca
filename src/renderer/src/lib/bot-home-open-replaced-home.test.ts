@@ -3,7 +3,8 @@ import type { Bot } from '../../../shared/bot-types'
 
 const mocks = vi.hoisted(() => ({
   activations: [] as string[],
-  catalog: [] as unknown[]
+  catalog: [] as unknown[],
+  rpcFails: false
 }))
 
 vi.mock('./agent-session/open/bot-thread-open-lifecycle', () => ({
@@ -41,7 +42,12 @@ vi.mock('./bot-host-refresh', () => ({ refreshBotHost: async () => undefined }))
 vi.mock('./bot-hosts', () => ({
   botHostTarget: () => ({}),
   // The host answers with the Home as it is now.
-  callBotRpc: async () => ({ sessionId: 'chat-B' })
+  callBotRpc: async () => {
+    if (mocks.rpcFails) {
+      throw new Error('host unreachable')
+    }
+    return { sessionId: 'chat-B' }
+  }
 }))
 vi.mock('./shared-bot-pending-open', () => ({
   readSharedBotPendingOpen: () => null,
@@ -84,12 +90,20 @@ const bot = (chatSessionId: string | null): Bot =>
 describe('openBotHomeTab after the Home Chat is replaced', () => {
   beforeEach(() => {
     mocks.activations.length = 0
+    mocks.rpcFails = false
   })
 
   it("switches to the catalog's Home, never to the caller's older copy of it", async () => {
     // The dialog holds the agent as it was when Home was chat-A; the catalog has moved on to chat-B.
     mocks.catalog = [bot('chat-B')]
     await openBotHomeTab(bot('chat-A'))
+    expect(mocks.activations).toEqual(['chat-B'])
+  })
+
+  it("still switches to the catalog's Home, not the caller's older copy, when the host does not answer", async () => {
+    mocks.catalog = [bot('chat-B')]
+    mocks.rpcFails = true
+    await openBotHomeTab(bot('chat-A')).catch(() => undefined)
     expect(mocks.activations).toEqual(['chat-B'])
   })
 

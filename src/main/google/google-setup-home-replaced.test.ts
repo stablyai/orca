@@ -2,7 +2,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { carryGoogleSetupToNewHome } from '../bots/bot-chat-replacement'
+import {
+  carryGoogleSetupToNewHome,
+  handOverReplacedBotChatRuns
+} from '../bots/bot-chat-replacement'
+import { isNewestGoogleSetupCard } from '../../shared/google/google-setup-card'
 import { GoogleSetupRuns } from './google-setup-runs'
 
 const state = vi.hoisted(() => ({
@@ -46,8 +50,13 @@ describe('replacing a Home Chat while a Google setup waits on its owner', () => 
   })
   afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
+  // The run as it is while its path card sits in the Home that is about to be replaced.
   const started = (botId: string, home: 'owner' | { accountId: string }): void => {
     runs.apply(botId, 'bot', { action: 'start', mode: 'guide-browser', home })
+    const run = runs.get(botId)
+    if (run) {
+      runs.stampCards(botId, [{ botId, runId: run.id, card: 'path' }])
+    }
   }
 
   it('writes the waiting card into the new Home once, as a new copy, and not twice', async () => {
@@ -55,9 +64,16 @@ describe('replacing a Home Chat while a Google setup waits on its owner', () => 
     carryGoogleSetupToNewHome('bot-owner', 'owner', 'chat-B')
     carryGoogleSetupToNewHome('bot-owner', 'owner', 'chat-B')
     await settle()
-    expect(state.writes).toEqual([{ chat: 'chat-B', copy: undefined }])
-    // The old Home's card goes quiet: the run now names a newer copy than it.
-    expect(runs.get('bot-owner')?.cardCopies?.path).toBe(0)
+    expect(state.writes).toEqual([{ chat: 'chat-B', copy: 1 }])
+    // The old Home's card (the first copy) goes quiet: the run now names a newer copy than it.
+    const run = runs.get('bot-owner')!
+    expect(run.cardCopies?.path).toBe(1)
+    expect(isNewestGoogleSetupCard(run, { botId: 'bot-owner', runId: run.id, card: 'path' })).toBe(
+      false
+    )
+    expect(
+      isNewestGoogleSetupCard(run, { botId: 'bot-owner', runId: run.id, card: 'path', copy: 1 })
+    ).toBe(true)
   })
 
   it('writes the card again on the next ask when the journal answered false to the first write', async () => {
@@ -73,6 +89,19 @@ describe('replacing a Home Chat while a Google setup waits on its owner', () => 
     carryGoogleSetupToNewHome('bot-owner', 'owner', 'chat-B')
     await settle()
     expect(state.writes).toHaveLength(2)
+  })
+
+  it('carries the card when the Home replacement itself runs, whatever chat it replaced', async () => {
+    started('bot-owner', 'owner')
+    await handOverReplacedBotChatRuns(
+      {} as never,
+      { id: 'bot-owner' } as never,
+      null,
+      'chat-B',
+      'owner'
+    )
+    await settle()
+    expect(state.writes).toEqual([{ chat: 'chat-B', copy: 1 }])
   })
 
   it("does not write for a teammate's run, or a run that has finished", async () => {
