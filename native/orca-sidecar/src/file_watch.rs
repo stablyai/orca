@@ -463,24 +463,28 @@ mod os {
             ))
         }
 
-        /// Keeps the descriptor and only stops the kqueue from returning its events.
-        pub fn pause(&mut self) {
-            if let Some(fd) = &self.file {
-                let flags = libc::EV_ADD | libc::EV_CLEAR | libc::EV_DISABLE;
-                let _ = kevent(
+        /// Keeps the descriptor; `state` turns its kqueue event off (EV_DISABLE) or back on.
+        fn set_events(&self, state: u16) -> bool {
+            let flags = libc::EV_ADD | libc::EV_CLEAR | state;
+            self.file.as_ref().is_some_and(|fd| {
+                kevent(
                     self.kq.0,
                     fd.0 as usize,
                     libc::EVFILT_VNODE,
                     flags,
                     FILE_NOTES,
-                );
-            }
+                )
+                .is_ok()
+            })
+        }
+
+        pub fn pause(&mut self) {
+            self.set_events(libc::EV_DISABLE);
         }
 
         /// `true` when the watch no longer follows the path.
         pub fn resume(&mut self) -> bool {
-            let on = |fd: &OwnedFd| register_vnode(self.kq.0, fd.0, FILE_NOTES).is_ok();
-            !self.file.as_ref().is_some_and(on)
+            !self.set_events(libc::EV_ENABLE)
         }
 
         /// A vnode watch on the file's own descriptor: no parent folder, no timer.
