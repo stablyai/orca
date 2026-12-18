@@ -21,6 +21,7 @@
     "test": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "zod": "~4.6.7"
   },
   "devDependencies": {
