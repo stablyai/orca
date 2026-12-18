@@ -45,15 +45,17 @@ export function recordHostInstallation(
   if (known?.installationId === installationId && known.runtimeId === runtimeId) {
     return
   }
-  // In-place reconnect with a new process id: the previous id on any relayed copy is stale.
-  // Explicit re-pair to another live clone must not mark the prior runtime stale.
-  if (
-    !options?.endpointReplacement &&
+  if (options?.endpointReplacement) {
+    // Drop restart history for this store: a prior in-place restart must not hide another
+    // live clone after the phone points this host entry at a different endpoint (#63444).
+    staleRuntimeIdsByInstallation.delete(installationId)
+  } else if (
     known?.installationId === installationId &&
     known.runtimeId !== undefined &&
     runtimeId !== undefined &&
     known.runtimeId !== runtimeId
   ) {
+    // In-place reconnect with a new process id: the previous id on any relayed copy is stale.
     const stale = staleRuntimeIdsByInstallation.get(installationId) ?? new Set()
     stale.add(known.runtimeId)
     stale.delete(runtimeId)
