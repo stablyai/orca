@@ -44,7 +44,7 @@ function readChunk(file: string, root: string) {
   const source = readFileSync(file, 'utf8')
   const targets = new Set<string>()
   let electron = false
-  function addRequest(request: string | undefined, kind: 'esm' | 'require') {
+  function addRequest(request: string, kind: 'esm' | 'require', directory = dirname(file)) {
     if (!request) {
       return
     }
@@ -57,14 +57,14 @@ function readChunk(file: string, root: string) {
     const base =
       fileUrl || (kind === 'esm' && !/^[a-z]:/i.test(request))
         ? fileURLToPath(new URL(request, pathToFileURL(file)))
-        : resolve(dirname(file), request)
+        : resolve(directory, request)
     const target = resolveLocalJsTarget(base, root)
     if (target) {
       targets.add(target)
     }
   }
 
-  visitBuiltModuleRequests(parseSync(file, source).program, addRequest)
+  visitBuiltModuleRequests(parseSync(file, source).program, file, addRequest)
   return { targets, electron }
 }
 

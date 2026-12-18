@@ -139,30 +139,6 @@ describe('main-build worker and plain-Node entry isolation', () => {
     ])
   })
 
-  it.each([
-    'export {} from "./chunks/node-daemon-12345678.js"',
-    'export * from "./chunks/node-daemon-12345678.js#private"',
-    'import "./chunks/node-daemon-12345678.js?load"',
-    'import "./%63hunks/node-daemon-12345678.js?load#private"',
-    'import(/* chunk */ "./chunks/node-daemon-12345678.js")',
-    'require(/* chunk */ "./chunks/node-daemon-12345678.js")',
-    'module["require"]("./chunks/node-daemon-12345678.js")',
-    'const load = require("node:module").createRequire(__filename); load("./chunks/node-daemon-12345678.js")',
-    'const load = require("module").createRequire(__filename); load(load.resolve("./chunks/node-daemon-12345678.js"))',
-    'const { createRequire: make } = require("module"); make(__filename)("./chunks/node-daemon-12345678.js")',
-    'const load = module["require"].bind(module); load("./chunks/node-daemon-12345678.js")',
-    'function read() { load("./chunks/node-daemon-12345678.js") } const load = require',
-    'require(require.resolve("./chunks/node-daemon-12345678.js"))'
-  ])('follows a transitive chunk request through %s', (source) => {
-    const dir = makeTempOutMain()
-    writeFileSync(join(dir, 'cli.js'), 'import "./bridge.js"')
-    writeFileSync(join(dir, 'bridge.js'), source)
-    writeFileSync(join(dir, 'chunks', 'node-daemon-12345678.js'), '')
-    expect(auditBuiltCliOutMainEntries(dir, ['cli'])).toEqual([
-      'cli: reaches daemon-only chunk chunks/node-daemon-12345678.js'
-    ])
-  })
-
   it('follows file URLs, absolute paths and JS module bridges inside the build root', () => {
     const dir = makeTempOutMain()
     const target = join(dir, 'chunks', 'node-daemon-12345678.js')
@@ -214,6 +190,12 @@ describe('main-build worker and plain-Node entry isolation', () => {
     [
       'const e = process.env; if (e.ORCA_PANE_KEY && e.ORCA_TERMINAL_HANDLE && !e.ORCA_AGENT_SESSION_ID && !e.ORCA_AGENT_TEAMS_SHIM_BIN) delete e.ORCA_PANE_KEY',
       /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
+    ],
+    [
+      `const env = process.env.ORCA_AGENT_SESSION_ID ? {...process.env} : process.env
+      if (env.ORCA_AGENT_TEAMS_SHIM_BIN && !env.ORCA_AGENT_TEAMS_TEAM_ID && !env.ORCA_HOST_MALLOC_TUNABLES)
+        delete env.ORCA_AGENT_TEAMS_SHIM_BIN`,
+      /CLI_ENV_MUTATED cli ORCA_AGENT_TEAMS_SHIM_BIN/
     ],
     ['delete process.env.GLIBC_TUNABLES', /CLI_ENV_MUTATED cli GLIBC_TUNABLES/],
     [

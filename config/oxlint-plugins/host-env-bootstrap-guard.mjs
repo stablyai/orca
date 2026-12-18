@@ -1,4 +1,5 @@
-import { createBindings, hostCalls, unwrap } from './host-env-bindings.mjs'
+import { unwrap } from '../build-plugins/node-invocation.mts'
+import { createBindings, hostCalls } from './host-env-bindings.mjs'
 
 const hostEntries = new Set([
   'src/main/daemon/daemon-entry.ts',
@@ -35,14 +36,14 @@ function entryOnly(context) {
   if (
     tests.test(file) ||
     hostEntries.has(file) ||
-    !/host-process-(?:bootstrap|token)|withHostProcessBootstrap|withLiveHostProcessToken|\\/.test(
+    !/host|withHostProcessBootstrap|withLiveHostProcessToken|\\|\+|\${/.test(
       context.sourceCode.text
     )
   ) {
     return {}
   }
 
-  const { literal, invocation } = createBindings(context.sourceCode)
+  const { strings, invocations } = createBindings(context)
   function report(node) {
     context.report({
       node,
@@ -51,7 +52,9 @@ function entryOnly(context) {
     })
   }
   function check(node, source) {
-    const match = bootstrap.exec(literal(source))
+    const match = strings(source)
+      .map((path) => bootstrap.exec(path))
+      .find(Boolean)
     if (!match) {
       return
     }
@@ -84,12 +87,13 @@ function entryOnly(context) {
     },
     ImportExpression: (node) => check(node, node.source),
     CallExpression(node) {
-      const { target, args } = invocation(node)
-      if (target === 'require') {
-        check(node, args[0])
-      }
-      if (target === 'withHostProcessBootstrap') {
-        report(node)
+      for (const { target, args, bound } of invocations(node)) {
+        if (!bound && target?.method === 'require') {
+          check(node, args[0])
+        }
+        if (!bound && target === 'withHostProcessBootstrap') {
+          report(node)
+        }
       }
     }
   }
@@ -110,14 +114,14 @@ function noTopLevelMutation(context) {
     tests.test(file) ||
     launchEnvOwners.has(file) ||
     /\/(?:test-harness|[^/]*test-(?:support|fixture))/.test(file) ||
-    !/process|withHostProcessBootstrap|withLiveHostProcessToken|dropInheritedOrcaIdentityEnv|claimHostMallocTunables|\\/.test(
+    !/process|withHostProcessBootstrap|withLiveHostProcessToken|dropInheritedOrcaIdentityEnv|claimHostMallocTunables|\\|\+|\${/.test(
       context.sourceCode.text
     )
   ) {
     return {}
   }
 
-  const { eager, invocation, key, literal, value } = createBindings(context.sourceCode)
+  const { eager, invocations, key, strings, values } = createBindings(context)
   function report(node) {
     context.report({
       node,
@@ -128,22 +132,23 @@ function noTopLevelMutation(context) {
 
   function writesEnv(input) {
     const node = unwrap(input)
-    switch (node?.type) {
-      case 'MemberExpression': {
-        const receiver = value(node.object)
-        return receiver === 'env' || (receiver === 'process' && key(node) === 'env')
-      }
-      case 'ObjectPattern':
-        return node.properties.some((p) => writesEnv(p.value ?? p.argument))
-      case 'ArrayPattern':
-        return node.elements.some(writesEnv)
-      case 'AssignmentPattern':
-        return writesEnv(node.left)
-      case 'RestElement':
-        return writesEnv(node.argument)
-      default:
-        return false
+    if (node?.type === 'MemberExpression') {
+      const receivers = values(node.object)
+      return receivers.includes('env') || (receivers.includes('process') && key(node) === 'env')
     }
+    if (node?.type === 'ObjectPattern') {
+      return node.properties.some((p) => writesEnv(p.value ?? p.argument))
+    }
+    if (node?.type === 'ArrayPattern') {
+      return node.elements.some(writesEnv)
+    }
+    if (node?.type === 'AssignmentPattern') {
+      return writesEnv(node.left)
+    }
+    if (node?.type === 'RestElement') {
+      return writesEnv(node.argument)
+    }
+    return false
   }
 
   function checkWrite(node) {
@@ -152,15 +157,32 @@ function noTopLevelMutation(context) {
     }
   }
 
-  function replacesEnv(target, args) {
-    if (target !== 'Object.assign' && target !== 'Object.defineProperties') {
-      return literal(args[1]) === 'env'
+  function hasEnv(source, seen = new Set()) {
+    if (seen.has(source)) {
+      return false
     }
-    return args
-      .slice(1)
-      .some((source) =>
-        value(source)?.properties?.some((p) => p.type === 'Property' && key(p) === 'env')
+    seen.add(source)
+    return values(source).some((obj) =>
+      obj?.properties?.some((prop) =>
+        prop.type === 'SpreadElement' ? hasEnv(prop.argument, seen) : key(prop) === 'env'
       )
+    )
+  }
+
+  function mutates({ target, args, bound }) {
+    if (bound || !mutators.has(target)) {
+      return !bound && hostCalls.has(target)
+    }
+    const receivers = values(args[0])
+    if (receivers.includes('env')) {
+      return true
+    }
+    if (!receivers.includes('process')) {
+      return false
+    }
+    return target === 'Object.assign' || target === 'Object.defineProperties'
+      ? args.slice(1).some((source) => hasEnv(source))
+      : strings(args[1]).includes('env')
   }
 
   return {
@@ -174,21 +196,7 @@ function noTopLevelMutation(context) {
       }
     },
     CallExpression(node) {
-      if (!eager(node)) {
-        return
-      }
-      const { target, args, bound } = invocation(node)
-      if (bound) {
-        return
-      }
-      if (hostCalls.has(target)) {
-        report(node)
-      }
-      if (!mutators.has(target)) {
-        return
-      }
-      const receiver = value(args[0])
-      if (receiver === 'env' || (receiver === 'process' && replacesEnv(target, args))) {
+      if (eager(node) && invocations(node).some(mutates)) {
         report(node)
       }
     }

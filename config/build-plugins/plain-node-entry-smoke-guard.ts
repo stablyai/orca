@@ -157,7 +157,7 @@ export async function smokeLoadCliEntriesPreserveEnv(
   const fixtures = {
     inherited: sentinels,
     absent: {},
-    user,
+    user: { ...user, ORCA_AGENT_TEAMS_SHIM_BIN: sentinels.ORCA_AGENT_TEAMS_SHIM_BIN },
     terminal,
     pane: {
       ...terminal,

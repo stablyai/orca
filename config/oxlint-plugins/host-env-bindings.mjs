@@ -1,72 +1,270 @@
-const wrappers = new Set([
-  'ChainExpression',
-  'ParenthesizedExpression',
-  'TSAsExpression',
-  'TSInstantiationExpression',
-  'TSNonNullExpression',
-  'TSSatisfiesExpression',
-  'TSTypeAssertion'
+import { createNodeExpressions } from '../build-plugins/node-expression-values.mts'
+import { unwrap } from '../build-plugins/node-invocation.mts'
+
+export const hostCalls = new Map([
+  ['withHostProcessBootstrap', 'host-process-bootstrap'],
+  ['withLiveHostProcessToken', 'host-process-token'],
+  ['dropInheritedOrcaIdentityEnv', 'inherited-orca-identity-env'],
+  ['claimHostMallocTunables', 'host-malloc-tunables']
 ])
 
-export const hostCalls = new Set([
-  'withHostProcessBootstrap',
-  'withLiveHostProcessToken',
-  'dropInheritedOrcaIdentityEnv',
-  'claimHostMallocTunables'
-])
-const globals = new Set([
-  'globalThis',
-  'global',
-  'Object',
-  'Reflect',
-  'process',
-  'require',
-  'module',
-  'createRequire',
-  ...hostCalls
+const functions = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'])
+const branches = new Set([
+  'LogicalExpression',
+  'SwitchCase',
+  'CatchClause',
+  'ForStatement',
+  'ForOfStatement',
+  'ForInStatement',
+  'WhileStatement'
 ])
 
-export function unwrap(node) {
-  while (wrappers.has(node?.type)) {
-    node = node.expression
+function contains(parent, node) {
+  return parent.start <= node.start && node.end <= parent.end
+}
+
+// Each arm starts from the same set of aliases. A missing arm preserves the incoming values.
+function afterWrites(initial, writes) {
+  let result = initial
+  for (const change of writes.values()) {
+    if (change.consequent) {
+      result = [
+        ...new Set([
+          ...afterWrites(result, change.consequent),
+          ...afterWrites(result, change.alternate)
+        ])
+      ]
+    } else {
+      result = change.optional ? [...result, ...change.next] : change.next
+    }
   }
-  return node
+  return result
 }
 
 function outer(node) {
-  while (wrappers.has(node.parent?.type)) {
+  while (unwrap(node.parent) === node) {
     node = node.parent
   }
   return node
 }
 
-const nodeMembers = new Map([
-  ['process.env', 'env'],
-  ['process.default', 'process'],
-  ['module.createRequire', 'createRequire'],
-  ['module.require', 'require'],
-  ['module.default', 'module'],
-  ['module.Module', 'module'],
-  ['require.resolve', 'resolve']
-])
-
-function moduleBinding(path) {
-  if (typeof path !== 'string') {
-    return undefined
-  }
-  const name = path.replace(/^node:/, '')
-  return name === 'process' || name === 'module' ? name : 'exports'
-}
-
-// Known bindings are strings. Keep literals and containers as AST nodes so copies stay distinct.
-export function createBindings(sourceCode) {
-  const cache = new WeakMap()
+export function createBindings(context) {
+  const { values, strings, key, member, invocations, moduleBinding } = createNodeExpressions(
+    context.filename,
+    binding,
+    hostCalls
+  )
+  const definitions = new WeakMap()
+  const calls = new WeakMap()
   let references
 
+  function iife(fn) {
+    if (calls.has(fn)) {
+      return calls.get(fn)
+    }
+    calls.set(fn, undefined)
+    let expr = outer(fn)
+    while (expr.parent) {
+      if (expr.parent.type === 'MemberExpression' && expr.parent.object === expr) {
+        expr = outer(expr.parent)
+      }
+      const call = expr.parent
+      if (call.type !== 'CallExpression') {
+        break
+      }
+      const invocation = invocations(call).find((item) => item.target === fn)
+      if (!invocation) {
+        break
+      }
+      if (!invocation.bound) {
+        calls.set(fn, invocation)
+        return invocation
+      }
+      expr = outer(call)
+    }
+    return undefined
+  }
+
+  function frame(node) {
+    for (let child = node; child.parent; child = child.parent) {
+      const parent = child.parent
+      if (
+        functions.has(parent.type) &&
+        (!iife(parent) || (parent.generator && child === parent.body))
+      ) {
+        return parent
+      }
+      if (
+        (parent.type === 'PropertyDefinition' || parent.type === 'AccessorProperty') &&
+        !parent.static &&
+        child === parent.value
+      ) {
+        return parent
+      }
+    }
+    return undefined
+  }
+
+  function eager(node) {
+    if (frame(node)) {
+      return false
+    }
+    for (let child = node; child.parent; child = child.parent) {
+      const parent = child.parent
+      if (
+        parent.type === 'AssignmentPattern' &&
+        parent.right === child &&
+        !parameter(parent).includes(undefined)
+      ) {
+        return false
+      }
+    }
+    return true
+  }
+
+  function project(id, pattern, source) {
+    if (id === pattern) {
+      return source
+    }
+    const parent = id.parent
+    if (parent.type === 'AssignmentPattern') {
+      return project(parent, pattern, source).flatMap((v) =>
+        v === undefined ? values(parent.right) : [v]
+      )
+    }
+    if (parent.type === 'Property') {
+      return project(parent.parent, pattern, source).flatMap((v) => member(v, key(parent)))
+    }
+    if (parent.type === 'ArrayPattern') {
+      return project(parent, pattern, source).flatMap((v) =>
+        member(v, String(parent.elements.indexOf(id)))
+      )
+    }
+    return [undefined]
+  }
+
+  function parameter(id) {
+    let pattern = id
+    while (pattern.parent && !functions.has(pattern.parent.type)) {
+      pattern = pattern.parent
+    }
+    const fn = pattern.parent
+    const args = fn && iife(fn)?.args
+    if (!args || pattern === fn.body) {
+      return [undefined]
+    }
+    const index = fn.params.filter((p) => p.name !== 'this').indexOf(pattern)
+    return pattern.type === 'RestElement'
+      ? [{ type: 'List', elements: args.slice(index) }]
+      : project(id, pattern, values(args[index]))
+  }
+
+  function loopItems(node) {
+    return values(node).flatMap((iterable) => {
+      if (iterable?.type === 'List') {
+        return iterable.elements.flatMap(values)
+      }
+      if (iterable?.type !== 'CallExpression') {
+        return []
+      }
+      return invocations(iterable).flatMap(({ target, args }) => {
+        if (target !== 'Object.entries' && target !== 'Object.values') {
+          return []
+        }
+        return values(args[0]).flatMap((obj) =>
+          (obj?.properties ?? [])
+            .filter((p) => p.type === 'Property')
+            .flatMap((p) =>
+              target === 'Object.entries'
+                ? [{ type: 'List', elements: [null, p.value] }]
+                : values(p.value)
+            )
+        )
+      })
+    })
+  }
+
+  function definition({ type, name, node, parent }) {
+    if (type === 'ImportBinding') {
+      const path = parent?.source?.value ?? node.moduleReference?.expression?.value
+      const mod = path && moduleBinding(path)
+      return node.type === 'ImportSpecifier'
+        ? member(mod, node.imported.name ?? node.imported.value)
+        : [mod]
+    }
+    if (type === 'Variable') {
+      const loop = parent.parent
+      const source =
+        loop.type === 'ForOfStatement' && loop.left === parent
+          ? loopItems(loop.right)
+          : values(node.init)
+      return project(name, node.id, source)
+    }
+    return type === 'Parameter' ? parameter(name) : [undefined]
+  }
+
+  function writeAt(id) {
+    let pattern = id
+    while (
+      ['Property', 'ObjectPattern', 'ArrayPattern', 'AssignmentPattern', 'RestElement'].includes(
+        pattern.parent.type
+      )
+    ) {
+      pattern = pattern.parent
+    }
+    const write = pattern.parent
+    return write.left === pattern ? write : undefined
+  }
+
+  function record(writes, write, target, id) {
+    const owner = frame(write)
+    const later = write.right.end > id.start
+    if ((owner && !contains(owner, id)) || (later && owner === frame(id))) {
+      return
+    }
+    const arms = []
+    const loop = write.type === 'ForOfStatement'
+    let optional = later || (loop ? !contains(write.body, id) : write.operator !== '=')
+    for (let child = write; child.parent && child.parent !== owner; child = child.parent) {
+      const parent = child.parent
+      if (contains(child, id) || child === parent.test || child === parent.init) {
+        continue
+      }
+      if (parent.type === 'AssignmentPattern' && child === parent.right) {
+        if (!parameter(parent).includes(undefined)) {
+          return
+        }
+      } else if (parent.type === 'IfStatement' || parent.type === 'ConditionalExpression') {
+        if (contains(parent, id)) {
+          return
+        }
+        arms.push([parent, child === parent.consequent ? 'consequent' : 'alternate'])
+      } else if (branches.has(parent.type) && child !== parent.left) {
+        optional = true
+      }
+    }
+    for (const [branch, arm] of arms.toReversed()) {
+      if (!writes.has(branch)) {
+        writes.set(branch, { consequent: new Map(), alternate: new Map() })
+      }
+      writes = writes.get(branch)[arm]
+    }
+    const source = loop ? loopItems(write.right) : values(write.right)
+    writes.set(write, { optional, next: project(target, write.left, source) })
+  }
+
   function binding(id) {
+    if (id.type === 'ThisExpression') {
+      for (let parent = id.parent; parent; parent = parent.parent) {
+        if (parent.type === 'FunctionExpression' || parent.type === 'FunctionDeclaration') {
+          return values(iife(parent)?.receiver)
+        }
+      }
+      return [undefined]
+    }
     if (!references) {
       references = new WeakMap()
-      for (const scope of sourceCode.scopeManager.scopes) {
+      for (const scope of context.sourceCode.scopeManager.scopes) {
         for (const ref of scope.references) {
           references.set(ref.identifier, ref.resolved)
         }
@@ -75,242 +273,27 @@ export function createBindings(sourceCode) {
     const variable = references.get(id)
     const def = variable?.defs[0]
     if (!def) {
-      return globals.has(id.name) ? id.name : undefined
-    }
-    if (def.type === 'Variable' && def.parent.kind !== 'const') {
-      const write = variable.references.findLast(
-        (ref) =>
-          ref.isWrite() &&
-          !ref.init &&
-          ref.writeExpr?.range[1] <= id.range[0] &&
-          ref.identifier.parent.operator === '=' &&
-          ref.identifier.parent.type === 'AssignmentExpression' &&
-          eager(ref.identifier)
-      )
-      if (write) {
-        return value(write.writeExpr)
-      }
-    }
-    if (!cache.has(def)) {
-      cache.set(def, undefined)
-      cache.set(def, definition(def))
-    }
-    return cache.get(def)
-  }
-
-  function literal(node) {
-    const result = value(node)
-    if (result?.type === 'Literal') {
-      return result.value
-    }
-    if (result?.type === 'TemplateLiteral' && !result.expressions.length) {
-      return result.quasis[0].value.cooked
-    }
-    return undefined
-  }
-
-  function key(node) {
-    const property = node.property ?? node.key
-    return !node.computed && property.type === 'Identifier' ? property.name : literal(property)
-  }
-
-  function member(object, name) {
-    if (name === undefined) {
       return undefined
     }
-    if (object === 'globalThis' || object === 'global') {
-      return globals.has(name) ? name : undefined
+    if (!definitions.has(def)) {
+      definitions.set(def, [undefined])
+      definitions.set(def, definition(def))
     }
-    if (object === 'exports' && hostCalls.has(name)) {
-      return name
+    const initial = definitions.get(def)
+    if (def.parent?.kind === 'const' || def.type === 'ImportBinding') {
+      return initial
     }
-    if (typeof object === 'string') {
-      const path = `${object}.${name}`
-      return object === 'Object' || object === 'Reflect' ? path : nodeMembers.get(path)
-    }
-    if (object?.type === 'ArrayExpression') {
-      return value(object.elements[name])
-    }
-    if (object?.type === 'ObjectExpression') {
-      const prop = object.properties.findLast((p) => p.type === 'Property' && key(p) === name)
-      return value(prop?.value)
-    }
-    return undefined
-  }
-
-  function invocation(call) {
-    const callee = unwrap(call.callee)
-    const args = call.arguments
-    if (callee.type === 'MemberExpression') {
-      const method = key(callee)
-      if (method === 'call' || method === 'apply' || method === 'bind') {
-        return {
-          target: value(callee.object),
-          args: method === 'apply' ? (value(args[1])?.elements ?? []) : args.slice(1),
-          bound: method === 'bind'
+    const writes = new Map()
+    for (const ref of variable.references) {
+      if (ref.isWrite() && !ref.init) {
+        const write = writeAt(ref.identifier)
+        if (write?.type === 'AssignmentExpression' || write?.type === 'ForOfStatement') {
+          record(writes, write, ref.identifier, id)
         }
       }
     }
-    return { target: value(callee), args }
+    return afterWrites(initial, writes)
   }
 
-  function iife(fn) {
-    const expression = outer(fn)
-    let callee = expression
-    if (expression.parent.type === 'MemberExpression' && expression.parent.object === expression) {
-      if (!['call', 'apply'].includes(key(expression.parent))) {
-        return undefined
-      }
-      callee = outer(expression.parent)
-    }
-    const call = callee.parent
-    if (call.type !== 'CallExpression' || call.callee !== callee) {
-      return undefined
-    }
-    return invocation(call).args
-  }
-
-  function eager(node) {
-    for (let child = node; child.parent; child = child.parent) {
-      const parent = child.parent
-      if (parent.type === 'FunctionDeclaration') {
-        return false
-      }
-      if (parent.type === 'ArrowFunctionExpression' || parent.type === 'FunctionExpression') {
-        if ((parent.generator && child === parent.body) || !iife(parent)) {
-          return false
-        }
-      }
-      if (
-        (parent.type === 'PropertyDefinition' || parent.type === 'AccessorProperty') &&
-        !parent.static &&
-        child === parent.value
-      ) {
-        return false
-      }
-    }
-    return true
-  }
-
-  // Follow the actual binding identifier back through nested defaults and destructuring.
-  function project(id, pattern, source) {
-    if (id === pattern) {
-      return source
-    }
-    const parent = id.parent
-    if (parent.type === 'AssignmentPattern') {
-      const supplied = project(parent, pattern, source)
-      return supplied === undefined ? value(parent.right) : supplied
-    }
-    if (parent.type === 'Property') {
-      return member(project(parent.parent, pattern, source), key(parent))
-    }
-    if (parent.type === 'ArrayPattern') {
-      return member(project(parent, pattern, source), parent.elements.indexOf(id))
-    }
-    return undefined
-  }
-
-  function loopItems(node) {
-    const iterable = value(node)
-    if (iterable?.type === 'ArrayExpression') {
-      return iterable.elements
-    }
-    if (iterable?.type === 'CallExpression') {
-      const { target, args } = invocation(iterable)
-      if (target === 'Object.entries' || target === 'Object.values') {
-        const props = value(args[0])?.properties ?? []
-        return props
-          .filter((p) => p.type === 'Property')
-          .map((p) =>
-            target === 'Object.entries'
-              ? { type: 'ArrayExpression', elements: [null, p.value] }
-              : p.value
-          )
-      }
-    }
-    return []
-  }
-
-  function definition({ type, name, node, parent }) {
-    if (type === 'ImportBinding') {
-      const mod = moduleBinding(parent?.source?.value ?? node.moduleReference?.expression?.value)
-      if (node.type !== 'ImportSpecifier') {
-        return mod
-      }
-      const imported = node.imported.name ?? node.imported.value
-      return member(mod, imported)
-    }
-    if (type === 'Variable') {
-      const loop = parent.parent
-      if (loop.type === 'ForOfStatement' && loop.left === parent) {
-        for (const item of loopItems(loop.right)) {
-          const result = project(name, node.id, value(item))
-          if (typeof result === 'string') {
-            return result
-          }
-        }
-        return undefined
-      }
-      return project(name, node.id, value(node.init))
-    }
-    if (type === 'Parameter') {
-      const args = iife(node)
-      if (!args) {
-        return undefined
-      }
-      let pattern = name
-      while (pattern.parent !== node) {
-        pattern = pattern.parent
-      }
-      const index = node.params.indexOf(pattern)
-      if (pattern.type === 'RestElement') {
-        return { type: 'ArrayExpression', elements: args.slice(index) }
-      }
-      return project(name, pattern, value(args[index]))
-    }
-    if (type === 'FunctionName' && hostCalls.has(name.name)) {
-      return name.name
-    }
-    return undefined
-  }
-
-  function value(input) {
-    const node = unwrap(input)
-    switch (node?.type) {
-      case 'Identifier':
-        return binding(node)
-      case 'MemberExpression':
-        return member(value(node.object), key(node))
-      case 'SequenceExpression':
-        return value(node.expressions.at(-1))
-      case 'AwaitExpression':
-        return value(node.argument)
-      case 'ImportExpression':
-        return moduleBinding(literal(node.source))
-      case 'CallExpression': {
-        const { target, args, bound } = invocation(node)
-        if (bound) {
-          return target
-        }
-        if (target === 'createRequire') {
-          return 'require'
-        }
-        if (target === 'resolve') {
-          return value(args[0])
-        }
-        if (target === 'require') {
-          return moduleBinding(literal(args[0]))
-        }
-        if (target === 'Object.assign') {
-          return value(args[0])
-        }
-        return node
-      }
-      default:
-        return node ?? undefined
-    }
-  }
-
-  return { eager, invocation, key, literal, value }
+  return { eager, invocations, key, strings, values }
 }
