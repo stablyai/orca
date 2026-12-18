@@ -165,7 +165,7 @@ export function botAutoCompactSupported(agent: string): boolean {
 
 /** The threshold a bot's session launches with, or null to keep the agent's own. */
 export function botSessionAutoCompactPercent(
-  bot: { agent: string; autoCompactPercent?: number | null } | undefined
+  bot: { agent: string; autoCompactPercent?: number | null } | null | undefined
 ): number | null {
   return bot && botAutoCompactSupported(bot.agent) ? (bot.autoCompactPercent ?? null) : null
 }
