@@ -344,6 +344,46 @@ describe('Home WSL host agents', () => {
     expect(viaB).toEqual(['B:pane-b', 'B:runtime:a:pane-1'])
   })
 
+  it('keeps a live clone’s relay after an explicit re-pair to another copy of the store', () => {
+    const live = (hostId: string, agents: RuntimeWorktreeAgentRow[]): HostWorktreeInfo => {
+      const workspace = { worktreeId: 'example-workspace', repo: 'r', branch: 'b', agents }
+      const entries = homeAgentEntries([{ ...workspace, displayName: 'example-workspace' }])
+      const data = { totalWorktrees: 1, activeCount: 1, agents: entries }
+      const info = homeWorktreeInfo(hostId, { data, dataUpdatedAt: 1, failed: false }, () => true)
+      if (!info) {
+        throw new Error('no worktree info')
+      }
+      return info
+    }
+    // Pairing reuse of host A: X (run-old) → Y (run-a) must not mark X stale.
+    recordHostInstallation('A', 'install-a', 'run-old')
+    recordHostInstallation('A', 'install-a', 'run-a', { endpointReplacement: true })
+    const relayedX: MobileRelayHost = {
+      ...paired,
+      hostId: 'runtime:a',
+      label: 'a',
+      installationId: 'install-a',
+      runtimeId: 'run-old'
+    }
+    const picks = pickHomeWslHosts(['A', 'B'], { A: [], B: [relayedX] })
+    const rows = [[row('runtime:a', 'example-workspace')]]
+    const pairings = new Map([['A', { installationId: 'install-a', runtimeId: 'run-a' }]])
+    const hostStates = { A: 'connected' as const, B: 'connected' as const }
+    const worktreeInfo = withWslHostAgents(
+      { A: live('A', [agent]), B: live('B', [{ ...agent, paneKey: 'pane-b' }]) },
+      picks,
+      rows,
+      { pairings, hostStates }
+    )
+    const keys = selectActiveAgents(
+      { hosts: [{ id: 'A' }, { id: 'B' }], hostStates, worktreeInfo, now: 0 },
+      () => true
+    )
+      .map((r) => r.key)
+      .sort()
+    expect(keys).toEqual(['A:pane-1', 'B:pane-b', 'B:runtime:a:pane-1'])
+  })
+
   it('names a server too large for one reply on its desktop’s card, with no agents or counts', () => {
     const info = withWslHostAgents(
       { desk: desktop([]) },

@@ -23,10 +23,17 @@ function changed(): void {
   }
 }
 
+/**
+ * @param endpointReplacement When true, this host entry is pointing at a different live
+ *   endpoint (explicit re-pair / clone). Do not mark the previous runtimeId stale — that
+ *   process may still be alive and relayed (#63444). In-place restarts omit this and mark
+ *   the previous id stale so Home can hide the outdated relay (#71906).
+ */
 export function recordHostInstallation(
   hostId: string,
   installationId: string | null,
-  runtimeId?: string
+  runtimeId?: string,
+  options?: { endpointReplacement?: boolean }
 ): void {
   if (!installationId) {
     if (pairingByHost.delete(hostId)) {
@@ -38,8 +45,10 @@ export function recordHostInstallation(
   if (known?.installationId === installationId && known.runtimeId === runtimeId) {
     return
   }
-  // Direct reconnect with a new process id: the previous id on any relayed copy is stale.
+  // In-place reconnect with a new process id: the previous id on any relayed copy is stale.
+  // Explicit re-pair to another live clone must not mark the prior runtime stale.
   if (
+    !options?.endpointReplacement &&
     known?.installationId === installationId &&
     known.runtimeId !== undefined &&
     runtimeId !== undefined &&
