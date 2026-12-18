@@ -21,6 +21,7 @@ import { createEmptyRateLimitState } from '../../../../shared/agent-usage/rate-l
 import { checkClaudeConfigFolder } from '../claude-config-folder'
 import { describeClaudeProfile } from '../claude-profile-paths'
 import { provisionClaudeAccountProfile } from '../setup/claude-profile-setup'
+import { writeClaudeProfileSource } from '../setup/claude-profile-source'
 import { ClaudeProfileRouter } from './claude-profile-router'
 import { installClaudeProfileRouter } from './claude-profile-installed-router'
 
@@ -348,6 +349,22 @@ describe('Managed account config folder', () => {
       return assertUsable(accountId)
     })
     await expect(router.prepareLaunch()).rejects.toThrow(`Folder not found: ${missing}`)
+  })
+
+  it('treats a pending switch as changed before the shell environment resolves', async () => {
+    const { router, work } = managedRouter(undefined, { claudeConfigDirs: { accounts: {} } })
+    const home = router.accountHome('acct')
+    mkdirSync(home, { recursive: true })
+    await writeClaudeProfileSource(
+      home,
+      work,
+      process.platform,
+      {},
+      { source: join(root!, 'gone') }
+    )
+    expect(await router.configDirs.sourceChanged('acct', home, false)).toBe(true)
+    await writeClaudeProfileSource(home, work)
+    expect(await router.configDirs.sourceChanged('acct', home, false)).toBe(false)
   })
 
   it('gives up a launch when the selection keeps moving during its checks', async () => {

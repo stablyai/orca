@@ -16,7 +16,10 @@ import {
   readUserClaudeConfigDirAsSet,
   resolveClaudeDefaultHome
 } from '../claude-profile-paths'
-import { claudeProfileSourceChanged } from '../setup/claude-profile-source'
+import {
+  claudeProfileSourceChanged,
+  readClaudeProfileSourceRecord
+} from '../setup/claude-profile-source'
 import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
 
 async function realpathExisting(resolved: string): Promise<string> {
@@ -148,9 +151,14 @@ export class ClaudeConfigDirRoutes {
     }
   }
 
-  sourceChanged(accountId: string, profileHome: string, envResolved = true): Promise<boolean> {
+  async sourceChanged(
+    accountId: string,
+    profileHome: string,
+    envResolved = true
+  ): Promise<boolean> {
+    // Before the shell env resolves the inherited folder is unknown, but a pending switch is not.
     if (!envResolved && this.chosen(accountId) === undefined) {
-      return Promise.resolve(false)
+      return (await readClaudeProfileSourceRecord(profileHome))?.pendingSource !== undefined
     }
     return claudeProfileSourceChanged(profileHome, this.account(accountId), this.inherited())
   }
