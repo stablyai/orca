@@ -15,6 +15,7 @@ import { rereadAllComposioBots, rereadComposioBot } from './composio-bot-reads'
 
 export {
   type ComposioBotView,
+  readComposioBot,
   useComposioBot,
   rereadComposioBot,
   resetComposioClientForTest

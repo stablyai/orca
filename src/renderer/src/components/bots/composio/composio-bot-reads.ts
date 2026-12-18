@@ -108,6 +108,8 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
+export const readComposioBot = (bot: BotRef) => entries.get(botRefKey(bot))?.view ?? EMPTY
+
 /** Null reads nothing, for a surface that shows a bot only sometimes. */
 export function useComposioBot(bot: BotRef | null): ComposioBotView {
   const hostId = bot?.hostId ?? null

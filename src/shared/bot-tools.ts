@@ -203,7 +203,7 @@ export type BotInheritedTool = { name: string; plugin?: true }
 export type BotTools = {
   agent: BotAgent
   own: BotOwnTool[]
-  /** Read from Claude Code's or Codex's config; another agent's own config isn't read, so none. */
+  /** The enabled user servers in the owner's own agent config (and Claude Code's plugins). */
   inherited: BotInheritedTool[]
   /** Whether its sessions also take the host's MCP server list; absent from an older host. */
   hostMcpServers?: boolean
