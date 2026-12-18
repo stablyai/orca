@@ -158,7 +158,12 @@ export class BranchSnapshotOwners {
 
   async validate(identity: BranchSnapshotIdentity, owner?: Owner): Promise<void> {
     const current = await resolveBranchSnapshotIdentity(identity.cwd, identity.git)
-    if (!current || current.key !== identity.key || current.checkoutKey !== identity.checkoutKey) {
+    if (
+      !current ||
+      current.key !== identity.key ||
+      current.checkoutKey !== identity.checkoutKey ||
+      current.checkoutStamp !== identity.checkoutStamp
+    ) {
       if (owner) {
         this.retire(owner)
       }

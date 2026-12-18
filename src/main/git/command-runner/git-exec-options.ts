@@ -28,8 +28,8 @@ export type GitExecOptions = {
   wslDistro?: string
   /** Runs the host's Git even in a WSL-runtime project (local-git-runtime-route.ts); say why. */
   hostGit?: true
-  /** Apply a checkout-local Git discovery ceiling inside the guest's filesystem. */
-  wslCheckoutRootOnly?: true
+  /** Restrict discovery to the checkout using the active Git runtime's path syntax. */
+  checkoutRootOnly?: true
   preferWslDirectGit?: boolean
   useConfiguredSshCommandForNetwork?: boolean
   terminationBarrier?: boolean | 'wait-for-posix-group'
@@ -71,7 +71,7 @@ export type GitStreamOptions = {
   env?: NodeJS.ProcessEnv
   /** Set GIT_OPTIONAL_LOCKS=0 without copying process.env on main when `env` is omitted (defaults true for reads). */
   optionalLocksDisabled?: boolean
-  wslCheckoutRootOnly?: true
+  checkoutRootOnly?: true
   wslDistro?: string
   /** Runs the host's Git even in a WSL-runtime project (local-git-runtime-route.ts); say why. */
   hostGit?: true

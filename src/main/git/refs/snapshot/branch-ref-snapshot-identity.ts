@@ -1,5 +1,5 @@
-import { realpath, stat } from 'node:fs/promises'
-import { delimiter, dirname } from 'node:path'
+import { lstat, realpath, stat } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { resolveGitCommonDirectory } from '../../../../shared/git/metadata/git-common-directory'
 import {
   resolveGitPathValue,
@@ -18,16 +18,14 @@ import {
 import type { LocalGitExecOptions } from '../resolution/repo-default-base-ref'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
 
-export type BranchSnapshotGitOptions = LocalGitExecOptions & {
-  requireCheckoutRoot?: boolean
-  checkoutParent?: string
-}
+export type BranchSnapshotGitOptions = LocalGitExecOptions & { requireCheckoutRoot?: boolean }
 
 export type BranchSnapshotIdentity = {
   key: string
   commonDir: string
   gitDir: string
   checkoutKey: string
+  checkoutStamp?: string
   cwd: string
   git: BranchSnapshotGitOptions
 }
@@ -36,7 +34,7 @@ export async function resolveBranchSnapshotIdentity(
   cwd: string,
   git: BranchSnapshotGitOptions
 ): Promise<BranchSnapshotIdentity | null> {
-  const routed = routeLocalGitOptions({ cwd, ...git })
+  const routed = routeLocalGitOptions({ ...git, cwd })
   if (await blockedWslDistroForPath(cwd, routed.wslDistro)) {
     throw new Error('The project Git runtime is not running')
   }
@@ -47,13 +45,25 @@ export async function resolveBranchSnapshotIdentity(
     unlessStopped()
     return read()
   }
-  const distro = (await touch(() => prepareWslLinkedWorktreeGitRouting(cwd, routed.wslDistro)))
-    ? null
-    : wslDistroForCommand(cwd, routed.wslDistro)
-  const runtime = distro ? `wsl:${distro.toLowerCase()}` : 'host'
   let hostRoot = await touch(() => realpath(resolveWorktreeHostPath(cwd, routed) ?? cwd))
+  // Use one physical path for discovery, capture, remote names, and validation even if a link moves.
+  const readCwd = git.requireCheckoutRoot ? hostRoot : cwd
+  const readRoute = readCwd === cwd ? routed : routeLocalGitOptions({ ...routed, cwd: readCwd })
+  const guest = wslDistroForCommand(readCwd, readRoute.wslDistro)
+  if (
+    readCwd !== cwd &&
+    guest?.toLowerCase() !== wslDistroForCommand(cwd, routed.wslDistro)?.toLowerCase()
+  ) {
+    throw new Error('The project member resolves to another Git runtime')
+  }
+  const distro = (await touch(() =>
+    prepareWslLinkedWorktreeGitRouting(readCwd, readRoute.wslDistro)
+  ))
+    ? null
+    : guest
+  const runtime = distro ? `wsl:${distro.toLowerCase()}` : 'host'
   // Up to three touches each: the tripwire runs before every one.
-  const adminRead = { ...routed, beforeTouch: unlessStopped }
+  const adminRead = { ...readRoute, beforeTouch: unlessStopped }
   let commonDir = await touch(() => resolveGitCommonDirectory(hostRoot, adminRead))
   if (git.requireCheckoutRoot && (!commonDir || commonDir === hostRoot)) {
     return null
@@ -70,22 +80,30 @@ export async function resolveBranchSnapshotIdentity(
   const foundRoot = hostRoot
   const physicalCommonDir = await touch(() => realpath(foundCommonDir))
   const commonStat = await touch(() => stat(physicalCommonDir, { bigint: true }))
-  const checkoutGitDir = await touch(() => resolveGitDir(foundRoot, routed))
+  const checkoutGitDir = await touch(() => resolveGitDir(foundRoot, readRoute))
   const gitDir = await touch(() => stat(checkoutGitDir)).then(
     (entry) => (entry.isDirectory() ? checkoutGitDir : foundCommonDir),
     () => foundCommonDir
   )
   const physicalGitDir = await touch(() => realpath(gitDir))
   const checkoutStat = await touch(() => stat(physicalGitDir, { bigint: true }))
-  // A member must not reuse an in-flight read that allows Git to discover a parent.
-  const scope = git.requireCheckoutRoot ? 'checkout:' : ''
+  let scope = ''
+  let checkoutStamp: string | undefined
+  if (git.requireCheckoutRoot) {
+    const root = await touch(() => stat(foundRoot, { bigint: true }))
+    const marker = await touch(() => lstat(join(foundRoot, '.git'), { bigint: true }))
+    scope = `checkout:${gitRepositoryPathKey(foundRoot)}\0${root.dev}:${root.ino}:${root.birthtimeNs}\0`
+    // A swap and restore can leave the same Git directories at both ends of a capture.
+    checkoutStamp = `${checkoutStat.ctimeNs}:${root.ctimeNs}:${root.mtimeNs}:${marker.dev}:${marker.ino}:${marker.ctimeNs}:${marker.mtimeNs}`
+  }
   return {
     key: `${scope}${runtime}\0${gitRepositoryPathKey(physicalCommonDir)}\0${commonStat.dev}:${commonStat.ino}:${commonStat.birthtimeNs}`,
     commonDir: physicalCommonDir,
     gitDir: physicalGitDir,
     checkoutKey: `${gitRepositoryPathKey(physicalGitDir)}\0${checkoutStat.dev}:${checkoutStat.ino}:${checkoutStat.birthtimeNs}`,
-    cwd,
-    git: git.requireCheckoutRoot ? { ...routed, checkoutParent: dirname(foundRoot) } : routed
+    checkoutStamp,
+    cwd: readCwd,
+    git: readRoute
   }
 }
 
@@ -96,18 +114,14 @@ export function snapshotCommandOptions(cwd: string, git: BranchSnapshotGitOption
   if (!git.requireCheckoutRoot) {
     return options
   }
-  const parent = git.checkoutParent
-  if (!parent || parent.includes(delimiter)) {
-    throw new Error('Cannot limit Git discovery to the project checkout')
-  }
   const env = { ...process.env }
   for (const key of Object.keys(env)) {
     if (/^GIT_(DIR|COMMON_DIR|WORK_TREE|CEILING_DIRECTORIES)$/i.test(key)) {
       delete env[key]
     }
   }
-  env.GIT_CEILING_DIRECTORIES = parent
-  return { ...options, env, wslCheckoutRootOnly: true as const }
+  env.GIT_CEILING_DIRECTORIES = dirname(cwd)
+  return { ...options, env, checkoutRootOnly: true as const }
 }
 
 // Check the checkout even for hits on a warm shared snapshot.

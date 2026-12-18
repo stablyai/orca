@@ -78,12 +78,12 @@ export async function readBranchRemoteNames(
     ...(git?.wslDistro ? { wslDistro: git.wslDistro } : {}),
     ...(git?.admissionTier ? { admissionTier: git.admissionTier } : {})
   }
-  const { remotes: cached, configSignature } = await readSignedCachedRemoteNames(
-    path,
-    listingOptions
-  )
-  if (cached !== null) {
-    return cached
+  // Member results are cached by the snapshot owner only after it validates the checkout.
+  const listing = git.requireCheckoutRoot
+    ? null
+    : await readSignedCachedRemoteNames(path, listingOptions)
+  if (listing?.remotes) {
+    return listing.remotes
   }
   const { stdout } = await gitExecFileAsync(['remote'], {
     ...snapshotCommandOptions(path, git),
@@ -93,7 +93,9 @@ export async function readBranchRemoteNames(
     .split(/\r?\n/)
     .map((name) => name.trim())
     .filter(Boolean)
-  await rememberSignedRemoteNames(path, remotes, configSignature, listingOptions)
+  if (listing) {
+    await rememberSignedRemoteNames(path, remotes, listing.configSignature, listingOptions)
+  }
   return remotes
 }
 

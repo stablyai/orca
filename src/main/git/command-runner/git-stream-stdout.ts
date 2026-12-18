@@ -73,7 +73,7 @@ function streamInSpan(
       cwd: options.cwd,
       ...(initialEnv ? { env: initialEnv } : {}),
       ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
-      ...(options.wslCheckoutRootOnly ? { wslCheckoutRootOnly: true } : {}),
+      ...(options.checkoutRootOnly ? { checkoutRootOnly: true } : {}),
       ...(options.preferWslDirectGit ? { preferWslDirectGit: true } : {}),
       ...(options.signal ? { signal: options.signal } : {}),
       ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})
@@ -125,7 +125,7 @@ function streamInSpan(
         const spawnOptions = {
           ...(gitOptions.admissionTier ? { admissionTier: gitOptions.admissionTier } : {}),
           cwd: options.cwd,
-          ...(gitOptions.wslCheckoutRootOnly ? { wslCheckoutRootOnly: true as const } : {}),
+          ...(gitOptions.checkoutRootOnly ? { checkoutRootOnly: true as const } : {}),
           ...(env !== undefined ? { env } : {}),
           ...(gitEnvRecipe ? { gitEnvRecipe } : {}),
           stdio,

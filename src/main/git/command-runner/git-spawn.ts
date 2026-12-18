@@ -22,7 +22,7 @@ import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-sc
 
 export type GitSpawnOptions = SpawnOptions & {
   cwd: string
-  wslCheckoutRootOnly?: true
+  checkoutRootOnly?: true
   wslDistro?: string
   /** Runs the host's Git even in a WSL-runtime project (local-git-runtime-route.ts); say why. */
   hostGit?: true
@@ -164,7 +164,7 @@ export function gitSpawn(args: string[], callerOptions: GitSpawnOptions): ChildP
   const options = routeLocalGitOptions(callerOptions)
   const {
     wslDistro,
-    wslCheckoutRootOnly,
+    checkoutRootOnly,
     admissionTier: _admissionTier,
     hostGit: _hostGit,
     ...spawnOptions
@@ -172,7 +172,7 @@ export function gitSpawn(args: string[], callerOptions: GitSpawnOptions): ChildP
   const resolved = resolveGitCommand(args, {
     cwd: options.cwd,
     ...(wslDistro ? { wslDistro } : {}),
-    ...(wslCheckoutRootOnly ? { wslCheckoutRootOnly } : {}),
+    ...(checkoutRootOnly ? { checkoutRootOnly } : {}),
     ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
     ...(spawnOptions.env ? { env: spawnOptions.env } : {})
   })

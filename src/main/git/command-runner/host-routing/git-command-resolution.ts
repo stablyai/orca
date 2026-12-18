@@ -1,3 +1,4 @@
+import { delimiter } from 'node:path'
 import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
 import { withWindowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { wslDistroForCommand } from '../../../../shared/file-access/wsl-paths'
@@ -50,7 +51,19 @@ export function resolveGitCommand(
 ): ResolvedCommand {
   // Windows Git in a bridge worktree reads it over 9P without reaching resolveCommand (slice 10).
   assertWslBridgePathOnline(options.cwd)
-  if (usesHostGitForWslLinkedWorktree(options.cwd, options.wslDistro)) {
+  const hostLinked = usesHostGitForWslLinkedWorktree(options.cwd, options.wslDistro)
+  if (
+    options.checkoutRootOnly &&
+    (hostLinked || !wslDistroForCommand(options.cwd, options.wslDistro))
+  ) {
+    const parent = options.env?.GIT_CEILING_DIRECTORIES
+    if (!parent || parent.includes(delimiter)) {
+      throw new Error(
+        'Cannot limit Git discovery: checkout parent is missing or contains a path-list separator'
+      )
+    }
+  }
+  if (hostLinked) {
     // Why: WSL Git resolves a Windows-authored linked-worktree pointer relative to cwd.
     return {
       binary: resolveWindowsPathExecutable('git', options.env),
@@ -66,7 +79,7 @@ export function resolveGitCommand(
     if (environment) {
       return resolveCommand('git', wslGitArgs(args, options), options.cwd, distro, {
         wslGitReadEnvironment: environment,
-        wslCheckoutRootOnly: options.wslCheckoutRootOnly,
+        checkoutRootOnly: options.checkoutRootOnly,
         env: options.env,
         terminationBarrier: Boolean(options.terminationBarrier)
       })
@@ -97,7 +110,7 @@ function shouldAttemptWslDirectGit(args: string[], options: GitExecOptions): boo
     !Object.entries(options.env ?? {}).some(
       ([key, value]) =>
         key.startsWith('GIT_') &&
-        !(options.wslCheckoutRootOnly && key === 'GIT_CEILING_DIRECTORIES') &&
+        !(options.checkoutRootOnly && key === 'GIT_CEILING_DIRECTORIES') &&
         !WSL_DIRECT_GIT_FORWARDED_ENV.includes(key) &&
         value !== process.env[key]
     )
@@ -129,7 +142,7 @@ export function resolveGitCommandWithoutProbe(
 ): ResolvedCommand {
   return resolveCommand('git', wslGitArgs(args, options), options.cwd, options.wslDistro, {
     useWslLoginShell: Boolean(options.wslDistro),
-    wslCheckoutRootOnly: options.wslCheckoutRootOnly,
+    checkoutRootOnly: options.checkoutRootOnly,
     captureLoginShellOutput,
     env: options.env,
     terminationBarrier: Boolean(options.terminationBarrier)

@@ -151,7 +151,7 @@ export function resolveCommand(
     useWslLoginShell?: boolean
     captureLoginShellOutput?: boolean
     wslGitReadEnvironment?: WslGitReadEnvironment
-    wslCheckoutRootOnly?: true
+    checkoutRootOnly?: true
     env?: NodeJS.ProcessEnv
     terminationBarrier?: boolean
     /** Pre-quoted shell expression that names the program inside WSL, replacing `command`. */
@@ -218,7 +218,7 @@ export function resolveCommand(
       : ''
   const escapedCommand = options.wslShellCommand ?? quotePosixShell(command)
   const invocation = `${localePrefix}${editorPrefix}${escapedCommand} ${escapedArgs.join(' ')}`
-  const checkout = command === 'git' && options.wslCheckoutRootOnly
+  const checkout = command === 'git' && options.checkoutRootOnly
   const enterCwd = wslCommandCwd(cwdWord, options.cwdFailureExitCode, checkout)
   const shellCmd = `${guest.prelude}${enterCwd}${invocation}`
 

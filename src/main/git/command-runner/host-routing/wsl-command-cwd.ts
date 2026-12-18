@@ -13,7 +13,7 @@ export function wslCommandCwd(
       `cd -P ${cwdWord} || exit 128; ` +
       'unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_CEILING_DIRECTORIES || exit 128; ' +
       'GIT_CEILING_DIRECTORIES="${PWD%/*}"; ' +
-      'case "$GIT_CEILING_DIRECTORIES" in *:*) exit 128 ;; esac; ' +
+      'case "$GIT_CEILING_DIRECTORIES" in *:*) echo "Git checkout parent contains a path-list separator" >&2; exit 128 ;; esac; ' +
       'export GIT_CEILING_DIRECTORIES="${GIT_CEILING_DIRECTORIES:-/}"; '
     )
   }

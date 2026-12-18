@@ -134,7 +134,7 @@ describe('WSL Git pathspec and lock env forwarding', () => {
   it.skipIf(originalPlatform === 'win32')(
     'bounds guest Git discovery to the member on direct and shell reads regardless of inherited paths',
     () => {
-      const parent = realpathSync(mkdtempSync(path.join(tmpdir(), 'orca-wsl-member-')))
+      const parent = realpathSync(mkdtempSync(path.join(tmpdir(), 'orca-wsl;member-')))
       const child = path.join(parent, "member's checkout")
       try {
         for (const dir of [parent, child]) {
@@ -147,9 +147,9 @@ describe('WSL Git pathspec and lock env forwarding', () => {
             ['rev-parse', '--show-toplevel'],
             {
               cwd,
-              env: { ...process.env, GIT_CEILING_DIRECTORIES: 'C:\\host' },
+              env: { ...process.env, GIT_CEILING_DIRECTORIES: 'C:\\host;folder' },
               preferWslDirectGit: true,
-              wslCheckoutRootOnly: true
+              checkoutRootOnly: true
             },
             forceShell
           )
