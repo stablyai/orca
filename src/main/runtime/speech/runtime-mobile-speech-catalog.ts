@@ -5,7 +5,10 @@ import type {
   RuntimeSpeechSetupState
 } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { getDefaultVoiceSettings } from '../../../shared/orca-profiles/constants'
-import { WHISPER_FILE_MODEL_ID } from '../../../shared/speech/models/whisper-model-file'
+import {
+  WHISPER_FILE_MODEL_ID,
+  WHISPER_MODEL_FILE_MISSING_START_ERROR
+} from '../../../shared/speech/models/whisper-model-file'
 import { dictationShortcutModeSettings } from '../../../shared/speech/dictation/dictation-shortcut-mode'
 import {
   getCatalogModel,
@@ -154,6 +157,13 @@ export class RuntimeMobileSpeechCatalog {
       const manifest = getCatalogModel(params.modelId)
       if (!manifest || !isOfferedSpeechModel(manifest)) {
         throw new Error('voice_model_unknown')
+      }
+    }
+    if (params.modelId === WHISPER_FILE_MODEL_ID) {
+      // The file can be forgotten or moved after the phone listed it; keep the earlier model then.
+      const states = await getSpeechModelManager(store).getModelStates()
+      if (states.find((state) => state.id === WHISPER_FILE_MODEL_ID)?.status !== 'ready') {
+        throw new Error(WHISPER_MODEL_FILE_MISSING_START_ERROR)
       }
     }
     const nextVoice: VoiceSettings = {

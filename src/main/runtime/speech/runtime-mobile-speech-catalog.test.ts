@@ -75,4 +75,26 @@ describe('RuntimeMobileSpeechCatalog Whisper file', () => {
   it('refuses to download it, since there is nothing to fetch', async () => {
     await expect(catalog().download('whisper-file')).rejects.toThrow('voice_model_not_downloadable')
   })
+
+  it('keeps the earlier model when the phone picks a file that is gone', async () => {
+    let voice: VoiceSettings = {
+      ...getDefaultVoiceSettings(),
+      speechGpu: 'off',
+      sttModel: 'parakeet-tdt-0.6b-v3-int8'
+    }
+    const updateSettings = vi.fn((updates: { voice?: VoiceSettings }) => {
+      voice = updates.voice ?? voice
+    })
+    const store = partialRuntimeStore({ getSettings: () => ({ voice }), updateSettings })
+    const configure = (): ReturnType<RuntimeMobileSpeechCatalog['configure']> =>
+      new RuntimeMobileSpeechCatalog(() => store).configure({ modelId: 'whisper-file' })
+    modelStates = [{ id: 'whisper-file', status: 'error', error: 'whisper_model_file_missing' }]
+    await expect(configure()).rejects.toThrow('voice_model_not_ready:file-missing')
+    modelStates = []
+    await expect(configure()).rejects.toThrow('voice_model_not_ready:file-missing')
+    expect(updateSettings).not.toHaveBeenCalled()
+    expect(voice.sttModel).toBe('parakeet-tdt-0.6b-v3-int8')
+    modelStates = [{ id: 'whisper-file', status: 'ready' }]
+    expect((await configure()).selectedModelId).toBe('whisper-file')
+  })
 })
