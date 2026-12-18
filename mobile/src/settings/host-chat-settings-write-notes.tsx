@@ -1,10 +1,8 @@
 import { ListRow } from '../components/list/ListGroup'
 import type { Translate } from '../i18n/mobile-i18n'
-import type { HostChatSettingKey, HostChatSettings } from './host-chat-settings-model'
 import { SettingsNote, SettingsSection } from './settings-screen-frame'
 
 export type WriteNotice = 'failed' | 'unconfirmed' | 'unconfirmedReported'
-export type RetryWrite = { key: HostChatSettingKey; value: HostChatSettings[HostChatSettingKey] }
 
 function WriteFailedNote({ t }: { t: Translate }) {
   return (
@@ -59,7 +57,6 @@ export function WriteNoticeSection({
   rereadPending,
   readFailed,
   saving,
-  retries,
   onRetry
 }: {
   t: Translate
@@ -67,8 +64,8 @@ export function WriteNoticeSection({
   rereadPending: boolean
   readFailed: boolean
   saving: boolean
-  retries: readonly RetryWrite[]
-  onRetry: (retries: readonly RetryWrite[]) => void
+  /** Asks the host to finish saving what it holds now; it resends no values. */
+  onRetry?: () => void
 }) {
   if (notice === null) {
     return null
@@ -84,7 +81,7 @@ export function WriteNoticeSection({
         pending={rereadPending}
       />
     )
-  if (retries.length === 0) {
+  if (!onRetry) {
     return note
   }
   return (
@@ -93,7 +90,7 @@ export function WriteNoticeSection({
         title={t('common.retry', 'Retry')}
         accent
         disabled={saving}
-        onPress={() => onRetry(retries)}
+        onPress={onRetry}
         testID="host-chat-settings-write-retry"
       />
     </SettingsSection>

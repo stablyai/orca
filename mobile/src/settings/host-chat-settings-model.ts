@@ -42,7 +42,7 @@ const HOST_WORKSPACE_SETTING_KEYS: readonly HostWorkspaceSettingKey[] = [
 ]
 
 export type HostChatSettings = Partial<Pick<HostOwnedSettings, HostChatSettingKey>> & {
-  /** The host applied a history cleanup change it could not save. */
+  /** The host applied a history cleanup change it has not saved yet. */
   historyCleanupUnsaved?: true
 }
 

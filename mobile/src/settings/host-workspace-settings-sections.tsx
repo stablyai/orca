@@ -26,11 +26,12 @@ export function isCleanupOptOut(key: HostChatSettingKey, value: unknown): boolea
   return value === false && DELETION_KEYS.some((deletionKey) => deletionKey === key)
 }
 
-/** Cleanup switches shown Off that the host reports it couldn’t save; Retry resends Off. */
-export function unsavedCleanupOptOuts(settings: HostChatSettings | null): DeletionKey[] {
-  return settings?.historyCleanupUnsaved
-    ? deletionKeys(settings).filter((key) => settings[key] === false)
-    : []
+/** A cleanup switch shows Off while the host reports a cleanup change it hasn’t saved yet. */
+export function cleanupOffUnsaved(settings: HostChatSettings | null): boolean {
+  return (
+    settings?.historyCleanupUnsaved === true &&
+    deletionKeys(settings).some((key) => settings[key] === false)
+  )
 }
 
 type Write = <K extends HostChatSettingKey>(key: K, value: HostChatSettings[K]) => void

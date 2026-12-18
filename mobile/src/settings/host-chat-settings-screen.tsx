@@ -26,8 +26,8 @@ import { hostChatSettingsRead, hostChatSettingWrite } from './host-chat-settings
 import { useHostChatQueueFollowUps } from './host-chat-queue-follow-ups'
 import { WriteNoticeSection, type WriteNotice } from './host-chat-settings-write-notes'
 import {
+  cleanupOffUnsaved,
   isCleanupOptOut,
-  unsavedCleanupOptOuts,
   useHostWorkspaceSettingsSections
 } from './host-workspace-settings-sections'
 
@@ -165,8 +165,8 @@ export default function HostChatSettingsScreen({
     }
   }, [client, readAttempt])
 
-  // The host, not this screen, knows whether an Off is saved, so reopening keeps the Retry.
-  const cleanupRetries = unsavedCleanupOptOuts(settings)
+  // Only a snapshot the host sent clears this, so a later change elsewhere can't hide it.
+  const cleanupRetry = cleanupOffUnsaved(settings)
 
   // One change at a time, so a rollback snapshot never holds another pending change.
   function mutate(run: () => Promise<void>): Promise<void> {
@@ -180,10 +180,16 @@ export default function HostChatSettingsScreen({
   }
   const saving = pendingWrites > 0
 
-  function write<K extends HostChatSettingKey>(key: K, value: HostChatSettings[K]): Promise<void> {
+  // An empty change names no value: the host only finishes saving its current cleanup choice.
+  function write<K extends HostChatSettingKey>(
+    key?: K,
+    value?: HostChatSettings[K]
+  ): Promise<void> {
     if (!client || !settings) {
       return Promise.resolve()
     }
+    const change: Partial<HostChatSettings> = key === undefined ? {} : { [key]: value }
+    const optOut = key !== undefined && isCleanupOptOut(key, value) ? key : null
     return mutate(async () => {
       const previous = settingsRef.current
       if (!previous) {
@@ -191,15 +197,19 @@ export default function HostChatSettingsScreen({
       }
       // Only writes that reply with full settings make an earlier read stale.
       writesStarted.current += 1
-      showSettings({ ...previous, [key]: value })
-      const reply = await hostChatSettingWrite.request(client, { [key]: value }).catch(() => null)
+      showSettings({ ...previous, ...change })
+      const reply = await hostChatSettingWrite.request(client, change).catch(() => null)
       const verdict = reply ? hostChatSettingWrite.interpret(reply) : null
       const kept = verdict?.accepted ? verdict.value : undefined
       // A queued write can replace an opt-out before it is saved; the reply then shows it still on.
-      if (kept && !(isCleanupOptOut(key, value) && kept[key] !== false)) {
+      if (kept && !(optOut !== null && kept[optOut] !== false)) {
         showSettings(kept)
         setRereadPending(false)
         return
+      }
+      if (optOut !== null && settingsRef.current) {
+        // Kept until the host's own snapshot replaces it, in case the reread fails too.
+        showSettings({ ...settingsRef.current, historyCleanupUnsaved: true })
       }
       // A lost reply or an error the host sent after applying it: show what it kept, not a guess.
       setWriteNotice('unconfirmed')
@@ -352,12 +362,11 @@ export default function HostChatSettingsScreen({
           {workspace.sections}
           <WriteNoticeSection
             t={t}
-            notice={writeNotice ?? (cleanupRetries.length > 0 ? 'unconfirmed' : null)}
+            notice={writeNotice ?? (cleanupRetry ? 'unconfirmed' : null)}
             rereadPending={rereadPending}
             readFailed={readFailed}
             saving={saving}
-            retries={cleanupRetries.map((key) => ({ key, value: false }))}
-            onRetry={(retries) => retries.forEach(({ key, value }) => void write(key, value))}
+            onRetry={cleanupRetry ? () => void write() : undefined}
           />
         </>
       )}

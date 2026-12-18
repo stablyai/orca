@@ -190,8 +190,7 @@ export class RuntimeClientSettingsController {
     const beforeSettings = this.store.getSettings()
     // Legacy clients can select an agent or a shell, but cannot select None.
     const patch = buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform)
-    // Applied at once so a sweep never runs past an Off; flushed below so a restart can't revive it.
-    this.store.updateSettings(patch, { notifyListeners: true })
+    this.historyCleanup.apply(this.store, updates, patch)
     const settings = this.store.getSettings()
     trackAutomaticAccountSwitchingSettingUpdate(beforeSettings, settings, updates)
     await getClaudeAgentViewService().reconcile(settings)

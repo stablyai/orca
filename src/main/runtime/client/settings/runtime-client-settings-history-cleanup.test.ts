@@ -83,19 +83,28 @@ it('stops cleanup at once when Off arrives behind an earlier durable write', asy
   expect(readPersistedState().settings.deleteOrcaChatsWithWorkspace).toBe(true)
 })
 
-it('reports an applied Off as unsaved until a later save lands, so a reopened phone can retry', async () => {
+it('reports an applied Off as unsaved until a save lands; an empty update retries the save', async () => {
   const store = createStore()
   await store.flushPendingOrThrowAsync()
   const controller = new RuntimeClientSettingsController(store)
-  vi.spyOn(store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(new Error('disk full'))
+  let failSave: (error: Error) => void = () => {}
+  const flush = vi
+    .spyOn(store, 'flushPendingOrThrowAsync')
+    .mockImplementationOnce(() => new Promise((_resolve, reject) => (failSave = reject)))
 
-  await expect(controller.update({ deleteOrcaChatsWithWorkspace: false })).rejects.toThrow()
+  const off = controller.update({ deleteOrcaChatsWithWorkspace: false })
+  // A phone reopened while the save is pending must not read a settled Off.
+  expect(controller.get().historyCleanupUnsaved).toBe(true)
+  await vi.waitFor(() => expect(flush).toHaveBeenCalled())
+  failSave(new Error('disk full'))
+  await expect(off).rejects.toThrow()
   expect(controller.get()).toMatchObject({
     deleteOrcaChatsWithWorkspace: false,
     historyCleanupUnsaved: true
   })
 
-  await controller.update({ deleteOrcaChatsWithWorkspace: false })
+  // Retry names no value, so it cannot overwrite a later choice made elsewhere.
+  await controller.update({})
   expect(controller.get().historyCleanupUnsaved).toBeUndefined()
   expect(readPersistedState().settings.deleteOrcaChatsWithWorkspace).toBe(false)
 })
