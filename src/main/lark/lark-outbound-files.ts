@@ -59,8 +59,6 @@ export async function sendLarkFiles(input: {
   getBotNameForApp: (id: string) => string
   replyInThreadDisabled: Set<string>
   drainReplies: (appId: string) => Promise<void>
-  onQuotaExceeded?: (appId: string) => void
-  onSendSucceeded?: (appId: string) => void
   externalId: string
   replyId: string
   files: readonly OutboundFileItem[]
@@ -94,12 +92,8 @@ export async function sendLarkFiles(input: {
           replyInThreadDisabled,
           uuid: `${prefix}:${tag}${index}`
         })
-        input.onSendSucceeded?.(parsed.appId)
         return null
       } catch (err: unknown) {
-        if (isLarkQuotaExceededError(err)) {
-          input.onQuotaExceeded?.(parsed.appId)
-        }
         return classify(err, phase)
       }
     }

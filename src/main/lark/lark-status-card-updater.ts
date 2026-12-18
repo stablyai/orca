@@ -11,7 +11,6 @@ import {
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
 import { buildNoteCard, buildSettledStatusCard, type LarkCard2 } from './lark-cards'
-import { isLarkQuotaExceededError } from './lark-http-transport'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
@@ -131,8 +130,6 @@ export async function deliverDirectLarkTurnEnd(params: {
   ended: ActiveLarkTurnUi | undefined
   nowMs: number
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
-  onQuotaExceeded?: () => void
-  onSendSucceeded?: () => void
   clearAckReactions?: (appId: string, messageIds: readonly string[]) => Promise<void>
   drainOutbox?: () => Promise<void>
 }): Promise<void> {
@@ -185,15 +182,10 @@ export async function deliverDirectLarkTurnEnd(params: {
       claimed,
       persistPatch: false
     })
-    params.onSendSucceeded?.()
     if (!ended) {
       params.onSendOutcome?.(appId, 'sent')
     }
   } catch (err: unknown) {
-    if (isLarkQuotaExceededError(err)) {
-      params.onQuotaExceeded?.()
-      return
-    }
     if (!ended && isLarkSendPermissionError(err)) {
       params.onSendOutcome?.(appId, 'missing_permission')
     }

@@ -5,7 +5,6 @@ import type { ExternalConversationHost } from '../external-conversations/externa
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { PromptCardRetirement } from '../external-conversations/connector-prompt-cards'
 import { buildNoteCard, buildPromptCard, buildResolvedPromptCard } from './lark-cards'
-import { isLarkQuotaExceededError } from './lark-http-transport'
 import {
   deliverLarkMessage,
   resolveLarkDeliveryTarget,
@@ -20,8 +19,7 @@ export async function postLarkPromptCard(
   target: LarkDeliveryTarget,
   externalId: string,
   prompt: ConnectorPrompt,
-  replyInThreadDisabled: Set<string>,
-  onQuotaExceeded?: () => void
+  replyInThreadDisabled: Set<string>
 ): Promise<LarkPendingPrompt | null> {
   if (prompt.kind === 'unsupported') {
     return null
@@ -60,10 +58,6 @@ export async function postLarkPromptCard(
       replyInThreadDisabled
     })
   } catch (error: unknown) {
-    if (isLarkQuotaExceededError(error)) {
-      onQuotaExceeded?.()
-      return null
-    }
     console.warn('[lark-bridge] failed to post prompt card; falling back to text prompt', {
       appId: target.appId,
       promptId: prompt.promptId,
@@ -160,9 +154,8 @@ export function handleLarkPromptSeamEvent(input: {
   appId: string
   activeTarget: LarkDeliveryTarget | undefined
   event: ConversationEvent
-  onQuotaExceeded?: () => void
 }): Promise<boolean> {
-  const { client, appId, event, onQuotaExceeded } = input
+  const { client, appId, event } = input
   const { externalId } = event.conversation
   return input.router.promptCards.handle(event, {
     post: async (prompt) => {
@@ -172,14 +165,7 @@ export function handleLarkPromptSeamEvent(input: {
       if (!target) {
         throw new Error('no Lark conversation to post the prompt to')
       }
-      return postLarkPromptCard(
-        client,
-        target,
-        externalId,
-        prompt,
-        input.replyInThreadDisabled,
-        onQuotaExceeded
-      )
+      return postLarkPromptCard(client, target, externalId, prompt, input.replyInThreadDisabled)
     },
     retire: (cards, why) => retireLarkPrompts(client, cards, why)
   })

@@ -12,7 +12,6 @@ import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { clearTrailingPatchTimer, dispatchLarkActivityPatch } from './lark-activity-patch'
 import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
 import { notifyLarkDispatchFailed } from './lark-bridge-delivery'
-import { isLarkQuotaExceededError } from './lark-http-transport'
 import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { sendLarkFiles } from './lark-outbound-files'
@@ -58,6 +57,7 @@ export type LarkBridgeDeps = {
 }
 
 export class LarkBridge {
+  private readonly deps: LarkBridgeDeps
   private readonly now: () => number
   private readonly patchThrottleMs: number
   private readonly turnUi: LarkTurnUi
@@ -66,18 +66,19 @@ export class LarkBridge {
   private readonly drainer: LarkReplyDrainer
   private unwatch: (() => void) | null = null
 
-  constructor(private readonly deps: LarkBridgeDeps) {
+  constructor(deps: LarkBridgeDeps) {
+    this.deps = deps
     this.now = deps.now ?? Date.now
     this.patchThrottleMs = deps.patchThrottleMs ?? DEFAULT_PATCH_THROTTLE_MS
     this.turnUi = createLarkTurnUi({
       stateStore: deps.stateStore,
-      getClient: this.sendClient,
+      getClient: deps.getClient,
       replyInThreadDisabled: this.replyInThreadDisabled,
       now: this.now,
       patchThrottleMs: this.patchThrottleMs
     })
     this.ackReactions = new ConnectorAckReactions<string>(async (appId, messageId, reactionId) => {
-      await this.sendClient(appId)?.deleteReaction(messageId, reactionId)
+      await deps.getClient(appId)?.deleteReaction(messageId, reactionId)
     }, '[lark-bridge]')
     this.drainer = new LarkReplyDrainer({
       ...deps,
@@ -121,19 +122,13 @@ export class LarkBridge {
     this.drainer.clearApp(appId)
   }
 
-  private sendClient = (appId: string): LarkRestClient | null =>
-    this.drainer.isQuotaPaused(appId) ? null : this.deps.getClient(appId)
-
   drainReplies = (onlyAppId?: string): Promise<void> => this.drainer.drain(onlyAppId)
 
   sendFiles = (externalId: string, replyId: string, files: readonly OutboundFileItem[]) =>
     sendLarkFiles({
       ...this.deps,
-      getClient: this.sendClient,
       replyInThreadDisabled: this.replyInThreadDisabled,
       drainReplies: (id) => this.drainReplies(id),
-      onQuotaExceeded: (id) => this.drainer.pauseForQuota(id),
-      onSendSucceeded: (id) => this.drainer.noteSendSucceeded(id),
       externalId,
       replyId,
       files
@@ -143,12 +138,10 @@ export class LarkBridge {
   dispatchInbound(routed: LarkRoutedMessage): Promise<void> {
     return this.dispatch(routed).catch(async (error: unknown) => {
       const { appId } = routed.app
-      if (isLarkQuotaExceededError(error)) {
-        this.drainer.pauseForQuota(appId)
-      } else if (isLarkSendPermissionError(error)) {
+      if (isLarkSendPermissionError(error)) {
         this.deps.onSendOutcome?.(appId, 'missing_permission')
       } else {
-        await notifyLarkDispatchFailed(this.sendClient(appId), routed.event.messageId)
+        await notifyLarkDispatchFailed(this.deps.getClient(appId), routed.event.messageId)
       }
       await this.ackReactions.clear(appId, [routed.event.messageId])
       throw error
@@ -157,8 +150,7 @@ export class LarkBridge {
 
   private async dispatch(routed: LarkRoutedMessage): Promise<void> {
     const seam = this.deps.seam()
-    const { appId } = routed.app
-    const client = this.deps.getClient(appId)
+    const client = this.deps.getClient(routed.app.appId)
     if (!seam || !client) {
       return
     }
@@ -177,13 +169,12 @@ export class LarkBridge {
       }
       ;({ text, images } = prepared)
     }
+    const { appId } = routed.app
     const { messageId } = routed.event
     this.startWatching()
-    const ack = this.sendClient(appId)?.addReaction(messageId, ACK_REACTION_EMOJI)
-    if (ack) {
-      const id = ack.then((r) => r.reactionId || null)
-      this.ackReactions.track(appId, messageId, id)
-    }
+    const ack = client.addReaction(messageId, ACK_REACTION_EMOJI).then((r) => r.reactionId || null)
+    this.ackReactions.track(appId, messageId, ack)
+
     const { containerId, statusMessageId, replyToMessageId, existingThread } =
       await openOrReuseLarkContainer({
         client,
@@ -230,11 +221,11 @@ export class LarkBridge {
       if (existing && (await this.turnUi.joinSlot(existing, messageId))) {
         return
       }
-      await (!turn
-        ? openTurn()
-        : delivery.inTurn
-          ? releaseLarkTurn(this.turnUi, externalId, turn, true)
-          : undefined)
+      if (!turn) {
+        await openTurn()
+      } else if (delivery.inTurn) {
+        await releaseLarkTurn(this.turnUi, externalId, turn, true)
+      }
       return
     }
     if (turn) {
@@ -271,7 +262,7 @@ export class LarkBridge {
     if (event.kind === 'turn-started') {
       this.turnUi.bindTurnId(externalId, event.at, event.deliveryId)
     }
-    const client = this.sendClient(parsed.appId)
+    const client = this.deps.getClient(parsed.appId)
     if (
       client &&
       (await handleLarkPromptSeamEvent({
@@ -281,8 +272,7 @@ export class LarkBridge {
         replyInThreadDisabled: this.replyInThreadDisabled,
         appId: parsed.appId,
         activeTarget: this.turnUi.turns.get(externalId)?.[0]?.meta,
-        event,
-        onQuotaExceeded: () => this.drainer.pauseForQuota(parsed.appId)
+        event
       }))
     ) {
       return
@@ -290,21 +280,23 @@ export class LarkBridge {
     if (event.kind === 'unlinked') {
       this.turnUi.turns.get(externalId)?.forEach((s) => clearTrailingPatchTimer(s.meta))
       await this.ackReactions.clearConversation(parsed.appId, externalId)
-    } else if (event.kind === 'activity') {
+      return
+    }
+    if (event.kind === 'activity') {
       const { stateStore } = this.deps
       await dispatchLarkActivityPatch({
         ...this.deps,
-        getClient: this.sendClient,
         turns: this.turnUi.turns,
         externalId,
         event,
         now: this.now,
         patchThrottleMs: this.patchThrottleMs,
         isWatching: () => this.unwatch !== null,
-        patchCard: (c, id, msgId, card) =>
-          patchLiveStatusCard(c, stateStore, id, msgId, card, () => this.drainer.pauseForQuota(id))
+        patchCard: (c, id, msgId, card) => patchLiveStatusCard(c, stateStore, id, msgId, card)
       })
-    } else if (event.kind === 'turn-ended') {
+      return
+    }
+    if (event.kind === 'turn-ended') {
       await settleLarkTurnEnd(
         this.turnUi,
         this.ackReactions,

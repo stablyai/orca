@@ -1,9 +1,9 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
 import { isLarkQuotaExceededError, isLarkTransientError } from './lark-http-transport'
-import { LarkApiError, LarkRestClient } from './lark-rest-client'
+import { LarkApiError, LarkQuotaPausedError, LarkRestClient } from './lark-rest-client'
 
 type RouteHandler = (req: IncomingMessage, body: string, res: ServerResponse) => void
 
@@ -383,76 +383,200 @@ describe('LarkRestClient', () => {
     ])
   })
 
-  it('does not retry monthly quota 99991403 in-request while keeping other 429 retries unchanged', async () => {
-    const sleeps: number[] = []
-    let sendCalls = 0
-    let mode: 'quota_429' | 'quota_200' | 'rate_429' = 'quota_429'
+  it('does not retry monthly quota 99991403 in-request, gates all request kinds while paused, handles the in-flight success race, and keeps other 429 retries unchanged', async () => {
+    const HOUR_MS = 60 * 60 * 1_000
+    let nowMs = Date.UTC(2026, 11, 18, 0, 0, 0)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    warnSpy.mockClear()
 
-    const client = new LarkRestClient({
-      appId: 'cli_quota_test_0001',
-      appSecret: 'sec_quota_test_1',
-      region: 'feishu',
-      fetchImpl: async (input) => {
-        const url = new URL(String(input))
-        if (url.pathname.includes('/tenant_access_token/')) {
-          return new Response(
-            JSON.stringify({ code: 0, tenant_access_token: 'tok_q1', expire: 7200 }),
-            { status: 200, headers: { 'content-type': 'application/json' } }
-          )
-        }
-        sendCalls += 1
-        if (mode === 'quota_429') {
+    try {
+      const makeClient = (
+        appId: string,
+        handler: (url: URL, method: string) => Promise<Response> | Response,
+        sleeps: number[] = []
+      ) =>
+        new LarkRestClient({
+          appId,
+          appSecret: 'sec_quota_test_1',
+          region: 'feishu',
+          now: () => nowMs,
+          fetchImpl: async (input, init) => {
+            const url = new URL(String(input))
+            if (url.pathname.includes('/tenant_access_token/')) {
+              return new Response(
+                JSON.stringify({ code: 0, tenant_access_token: 'tok_q1', expire: 7200 }),
+                { status: 200, headers: { 'content-type': 'application/json' } }
+              )
+            }
+            return handler(url, init?.method ?? 'GET')
+          },
+          sleep: async (ms) => {
+            sleeps.push(ms)
+          }
+        })
+
+      // 1. HTTP 429 + 99991403: 0 in-request retries, pauses all request kinds without hitting Feishu.
+      const sleeps1: number[] = []
+      let hits1 = 0
+      const client1 = makeClient(
+        'cli_quota_test_0001',
+        () => {
+          hits1 += 1
           return new Response(JSON.stringify({ code: 99991403, msg: 'monthly quota exceeded' }), {
             status: 429,
             headers: { 'content-type': 'application/json' }
           })
-        }
-        if (mode === 'quota_200') {
-          return new Response(JSON.stringify({ code: 99991403, msg: 'monthly quota exceeded' }), {
-            status: 200,
-            headers: { 'content-type': 'application/json' }
-          })
-        }
-        return new Response(JSON.stringify({ code: 99991400, msg: 'rate limited' }), {
-          status: 429,
+        },
+        sleeps1
+      )
+      const err429 = await client1
+        .sendMessage({
+          receiveIdType: 'chat_id',
+          receiveId: 'oc_quota_1',
+          msgType: 'text',
+          content: JSON.stringify({ text: 'hello' })
+        })
+        .catch((e: unknown) => e)
+      expect(err429).toBeInstanceOf(LarkApiError)
+      expect(isLarkQuotaExceededError(err429)).toBe(true)
+      expect(isLarkTransientError(err429)).toBe(true)
+      expect(hits1).toBe(1)
+      expect(sleeps1).toEqual([])
+      expect(client1.quotaPause()).toEqual({ resumeAt: nowMs + HOUR_MS, delayMs: HOUR_MS })
+
+      // Every request kind (JSON, multipart upload, binary download) fails fast with LarkQuotaPausedError.
+      const gatedCalls: Promise<unknown>[] = [
+        client1.sendMessage({
+          receiveIdType: 'chat_id',
+          receiveId: 'oc_quota_1',
+          msgType: 'text',
+          content: '{}'
+        }),
+        client1.replyMessage({ messageId: 'om_1', msgType: 'text', content: '{}' }),
+        client1.patchCardMessage('om_1', { schema: '2.0' }),
+        client1.deleteMessage('om_1'),
+        client1.addReaction('om_1', 'OnIt'),
+        client1.deleteReaction('om_1', 'rx_1'),
+        client1.uploadImage({ fileName: 'a.png', bytes: Buffer.from([1]) }),
+        client1.uploadFile({ fileName: 'a.txt', fileType: 'stream', bytes: Buffer.from('x') }),
+        client1.listMessages({ containerId: 'oc_quota_1' }),
+        client1.downloadMessageResource({
+          messageId: 'om_1',
+          fileKey: 'fk_1',
+          type: 'file',
+          maxBytes: 1024
+        })
+      ]
+      for (const pending of gatedCalls) {
+        const err = await pending.catch((e: unknown) => e)
+        expect(err).toBeInstanceOf(LarkQuotaPausedError)
+        expect(isLarkQuotaExceededError(err)).toBe(true)
+        expect(isLarkTransientError(err)).toBe(true)
+      }
+      expect(hits1).toBe(1)
+
+      // 2. HTTP 200 + 99991403: also 0 in-request retries and starts pause.
+      let hits200 = 0
+      const client200 = makeClient('cli_quota_test_0002', () => {
+        hits200 += 1
+        return new Response(JSON.stringify({ code: 99991403, msg: 'monthly quota exceeded' }), {
+          status: 200,
           headers: { 'content-type': 'application/json' }
         })
-      },
-      sleep: async (ms) => {
-        sleeps.push(ms)
-      }
-    })
+      })
+      const err200 = await client200.patchCardMessage('om_2', {}).catch((e: unknown) => e)
+      expect(isLarkQuotaExceededError(err200)).toBe(true)
+      expect(isLarkTransientError(err200)).toBe(true)
+      expect(hits200).toBe(1)
+      expect(client200.quotaPause()).not.toBeNull()
 
-    const send = () =>
-      client.sendMessage({
-        receiveIdType: 'chat_id',
-        receiveId: 'oc_quota_1',
-        msgType: 'text',
-        content: JSON.stringify({ text: 'hello' })
+      // 3. In-flight success race: a request started before a 99991403 refusal cannot end the pause
+      // or reset the backoff ladder when it succeeds afterwards.
+      const slowGate = Promise.withResolvers<Response>()
+      let raceCalls = 0
+      let raceMode: 'quota' | 'ok' = 'quota'
+      const raceClient = makeClient('cli_quota_race_0001', () => {
+        raceCalls += 1
+        if (raceCalls === 1) {
+          return slowGate.promise
+        }
+        return raceMode === 'quota'
+          ? new Response(JSON.stringify({ code: 99991403, msg: 'monthly quota exceeded' }), {
+              status: 429,
+              headers: { 'content-type': 'application/json' }
+            })
+          : new Response(JSON.stringify({ code: 0, data: { message_id: 'om_ok' } }), {
+              status: 200,
+              headers: { 'content-type': 'application/json' }
+            })
+      })
+      const inFlightSuccess = raceClient.patchCardMessage('om_slow', {})
+      await Promise.resolve()
+      await expect(raceClient.patchCardMessage('om_refused', {})).rejects.toBeInstanceOf(
+        LarkApiError
+      )
+      expect(raceClient.quotaPause()).toEqual({ resumeAt: nowMs + HOUR_MS, delayMs: HOUR_MS })
+
+      // Slow request now completes successfully — pause must remain active and ladder must not reset.
+      slowGate.resolve(
+        new Response(JSON.stringify({ code: 0, data: {} }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+      )
+      await inFlightSuccess
+      expect(raceClient.quotaPause()).toEqual({ resumeAt: nowMs + HOUR_MS, delayMs: HOUR_MS })
+      await expect(raceClient.deleteMessage('om_blocked')).rejects.toBeInstanceOf(
+        LarkQuotaPausedError
+      )
+
+      // After 1h expires, another refusal must advance to 2h (proving the racing success did not reset).
+      nowMs += HOUR_MS
+      await expect(raceClient.patchCardMessage('om_refused_2', {})).rejects.toBeInstanceOf(
+        LarkApiError
+      )
+      expect(raceClient.quotaPause()).toEqual({
+        resumeAt: nowMs + 2 * HOUR_MS,
+        delayMs: 2 * HOUR_MS
       })
 
-    // HTTP 429 + code 99991403: zero in-request retries, stays transient for callers.
-    const err429 = await send().catch((e: unknown) => e)
-    expect(err429).toBeInstanceOf(LarkApiError)
-    expect(isLarkQuotaExceededError(err429)).toBe(true)
-    expect(isLarkTransientError(err429)).toBe(true)
-    expect(sendCalls).toBe(1)
-    expect(sleeps).toEqual([])
+      // After 2h expires, a fresh request that starts and succeeds resets the backoff back to 1h.
+      nowMs += 2 * HOUR_MS
+      raceMode = 'ok'
+      await raceClient.patchCardMessage('om_recovered', {})
+      raceMode = 'quota'
+      await expect(raceClient.patchCardMessage('om_refused_3', {})).rejects.toBeInstanceOf(
+        LarkApiError
+      )
+      expect(raceClient.quotaPause()).toEqual({ resumeAt: nowMs + HOUR_MS, delayMs: HOUR_MS })
 
-    // HTTP 200 + code 99991403: also zero in-request retries and transient.
-    mode = 'quota_200'
-    sendCalls = 0
-    const err200 = await send().catch((e: unknown) => e)
-    expect(isLarkQuotaExceededError(err200)).toBe(true)
-    expect(isLarkTransientError(err200)).toBe(true)
-    expect(sendCalls).toBe(1)
-    expect(sleeps).toEqual([])
-
-    // Other 429 (99991400): keeps existing 3 in-request retries (1s, 2s, 4s).
-    mode = 'rate_429'
-    sendCalls = 0
-    await expect(send()).rejects.toBeInstanceOf(LarkApiError)
-    expect(sendCalls).toBe(4)
-    expect(sleeps).toEqual([1_000, 2_000, 4_000])
+      // 4. Other 429 (99991400): keeps existing 3 in-request retries (1s, 2s, 4s) and no pause.
+      const sleepsRl: number[] = []
+      let rlHits = 0
+      const rlClient = makeClient(
+        'cli_rl_test_0001',
+        () => {
+          rlHits += 1
+          return new Response(JSON.stringify({ code: 99991400, msg: 'rate limited' }), {
+            status: 429,
+            headers: { 'content-type': 'application/json' }
+          })
+        },
+        sleepsRl
+      )
+      await expect(
+        rlClient.sendMessage({
+          receiveIdType: 'chat_id',
+          receiveId: 'oc_rl_1',
+          msgType: 'text',
+          content: '{}'
+        })
+      ).rejects.toBeInstanceOf(LarkApiError)
+      expect(rlHits).toBe(4)
+      expect(sleepsRl).toEqual([1_000, 2_000, 4_000])
+      expect(rlClient.quotaPause()).toBeNull()
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 })

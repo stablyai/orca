@@ -8,7 +8,6 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import type { ConversationWatchListener } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { LarkBridge } from './lark-bridge'
-import { LarkApiError } from './lark-http-transport'
 import { larkReplyAccount } from './lark-message-text'
 import { sendLarkFiles } from './lark-outbound-files'
 import { LarkReplyDrainer } from './lark-reply-drainer'
@@ -27,16 +26,18 @@ function jsonResp(body: unknown, status = 200): Response {
 }
 
 describe('Feishu/Lark monthly API quota pause (99991403)', () => {
-  it('pauses on 99991403 with 1h/2h/4h/6h backoff, blocks wakes and sends, logs once per pause, delivers saved replies after resume, and resets after success', async () => {
+  it('pauses on 99991403 with 1h/2h/4h/6h backoff, blocks wakes and sends, logs once per pause, delivers saved replies after resume, keeps another app unaffected, and resets after success', async () => {
     vi.useFakeTimers()
     const startMs = Date.UTC(2026, 11, 18, 0, 0, 0)
     vi.setSystemTime(startMs)
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     warnSpy.mockClear()
     const quotaApp = 'cli_quota_app_0001'
+    const otherApp = 'cli_quota_app_0002'
     const secret = 'sec_never_log_me'
     let serverMode: 'quota' | 'ok' = 'quota'
     const calls: string[] = []
+    const otherCalls: string[] = []
     const sleeps: number[] = []
 
     const client = new LarkRestClient({
@@ -59,11 +60,29 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
         sleeps.push(ms)
       }
     })
+    const otherClient = new LarkRestClient({
+      appId: otherApp,
+      appSecret: 'sec_other',
+      region: 'feishu',
+      fetchImpl: async (input, init) => {
+        const url = new URL(String(input))
+        if (url.pathname.includes('/tenant_access_token/')) {
+          return jsonResp({ code: 0, tenant_access_token: 'tok_other', expire: 7200 })
+        }
+        otherCalls.push(`${init?.method ?? 'GET'} ${url.pathname}`)
+        return jsonResp({ code: 0, data: { message_id: `om_other_${otherCalls.length}` } })
+      }
+    })
 
-    const makeRow = (id: string, chatId: string, prose: string): JournalConnectorReplyRow => ({
-      account: larkReplyAccount(quotaApp),
+    const makeRow = (
+      id: string,
+      chatId: string,
+      prose: string,
+      appId = quotaApp
+    ): JournalConnectorReplyRow => ({
+      account: larkReplyAccount(appId),
       deliveryId: id,
-      conversation: { source: 'lark', externalId: `${quotaApp}:${chatId}` },
+      conversation: { source: 'lark', externalId: `${appId}:${chatId}` },
       sessionId: `s_${id}`,
       epoch: 'e1',
       messageId: id,
@@ -73,7 +92,8 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
 
     const owed = [
       makeRow('d_q1', 'oc_qchat_1', 'First saved reply'),
-      makeRow('d_q2', 'oc_qchat_2', 'Second saved reply')
+      makeRow('d_q2', 'oc_qchat_2', 'Second saved reply'),
+      makeRow('d_other', 'oc_other_1', 'Other app reply', otherApp)
     ]
     const sent = new Set<string>()
     const journal: ConnectorReplyJournal = {
@@ -101,8 +121,8 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
     const sweepSpy = vi.fn(async () => {})
     const drainer = new LarkReplyDrainer({
       stateStore: store,
-      getClient: () => client,
-      listConnectedAppIds: () => [quotaApp],
+      getClient: (id) => (id === quotaApp ? client : id === otherApp ? otherClient : null),
+      listConnectedAppIds: () => [quotaApp, otherApp],
       getBotNameForApp: () => 'Scout',
       replyJournal: () => journal,
       replyInThreadDisabled: new Set(),
@@ -125,6 +145,9 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
       sweepOrphanStatusCards: sweepSpy
     })
 
+    const quotaLogs = () =>
+      warnSpy.mock.calls.filter((call) => String(call[0]).includes('monthly API quota'))
+
     try {
       // 1. First 99991403 on status-card PATCH: 0 retries, no delete/send fallback, drain stops.
       await drainer.drain(quotaApp)
@@ -133,18 +156,21 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
       expect(sent.size).toBe(0)
       expect(sweepSpy).not.toHaveBeenCalled()
       expect(store.hasPendingStatusCard(quotaApp, statusCardId)).toBe(true)
-      expect(warnSpy).toHaveBeenCalledTimes(1)
-      expect(warnSpy.mock.calls[0]?.[1]).toEqual({
+      expect(quotaLogs()).toHaveLength(1)
+      expect(quotaLogs()[0]?.[1]).toEqual({
         appId: quotaApp,
         code: 99991403,
         resumeAt: new Date(startMs + 1 * HOUR_MS).toISOString()
       })
       expect(JSON.stringify(warnSpy.mock.calls)).not.toContain(secret)
 
-      // 2. Wakes, new saved replies, and direct turn-end calls are blocked until the 1h pause ends.
+      // 2. Wakes, new saved replies, and direct turn-end calls hit Feishu 0 times while paused;
+      // another app keeps sending normally.
       owed.push(makeRow('d_q3', 'oc_qchat_3', 'Queued during pause'))
       await drainer.drain(quotaApp)
       await drainer.drain()
+      expect(sent.has('d_other')).toBe(true)
+      expect(otherCalls).toHaveLength(1)
       await drainer.handleTurnEnded(
         quotaApp,
         {
@@ -163,7 +189,7 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
       )
       await vi.advanceTimersByTimeAsync(1 * HOUR_MS - 1)
       expect(calls).toHaveLength(1)
-      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(quotaLogs()).toHaveLength(1)
 
       // 3. Backoff ladder grows 1h -> 2h -> 4h -> 6h -> 6h (one probe & one log per pause).
       const expectedNextWaitsHours = [2, 4, 6, 6]
@@ -173,36 +199,38 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
         await vi.advanceTimersByTimeAsync(1)
         elapsedMs += 1
         expect(calls).toHaveLength(expectedCallsBefore + 1)
-        expect(warnSpy).toHaveBeenCalledTimes(expectedCallsBefore + 1)
-        expect(warnSpy.mock.calls.at(-1)?.[1]).toEqual({
+        expect(quotaLogs()).toHaveLength(expectedCallsBefore + 1)
+        expect(quotaLogs().at(-1)?.[1]).toEqual({
           appId: quotaApp,
           code: 99991403,
           resumeAt: new Date(startMs + elapsedMs + nextHours * HOUR_MS).toISOString()
         })
 
-        // Stay silent through the entire new pause window even when woken.
         await drainer.drain(quotaApp)
         await vi.advanceTimersByTimeAsync(nextHours * HOUR_MS - 1)
         elapsedMs += nextHours * HOUR_MS - 1
         expect(calls).toHaveLength(expectedCallsBefore + 1)
       }
 
-      // 4. Quota recovers: crossing the 6h boundary delivers all saved replies (including queued).
+      // 4. Quota recovers: crossing the 6h boundary folds the saved status card and posts all saved replies.
       serverMode = 'ok'
       await vi.advanceTimersByTimeAsync(1)
-      expect(sent).toEqual(new Set(['d_q1', 'd_q2', 'd_q3']))
-      expect(sweepSpy).toHaveBeenCalledTimes(1)
+      expect(sent).toEqual(new Set(['d_other', 'd_q1', 'd_q2', 'd_q3']))
+      expect(
+        calls.filter((c) => c.startsWith(`PATCH /open-apis/im/v1/messages/${statusCardId}`))
+      ).toHaveLength(6)
+      expect(calls.filter((c) => c.startsWith('POST /open-apis/im/v1/messages'))).toHaveLength(3)
 
       // 5. Successful send reset the backoff: next 99991403 pauses for 1h (not 6h).
       serverMode = 'quota'
       const resetStartMs = Date.now()
       const callsBeforeReset = calls.length
-      const warnsBeforeReset = warnSpy.mock.calls.length
+      const logsBeforeReset = quotaLogs().length
       owed.push(makeRow('d_q4', 'oc_qchat_4', 'After reset'))
       await drainer.drain(quotaApp)
       expect(calls).toHaveLength(callsBeforeReset + 1)
-      expect(warnSpy).toHaveBeenCalledTimes(warnsBeforeReset + 1)
-      expect(warnSpy.mock.calls.at(-1)?.[1]).toEqual({
+      expect(quotaLogs()).toHaveLength(logsBeforeReset + 1)
+      expect(quotaLogs().at(-1)?.[1]).toEqual({
         appId: quotaApp,
         code: 99991403,
         resumeAt: new Date(resetStartMs + 1 * HOUR_MS).toISOString()
@@ -237,7 +265,6 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
           return jsonResp({ code: 0, tenant_access_token: 'tok_rl', expire: 7200 })
         }
         attempts += 1
-        // Fail all 4 attempts in first drain (1 + 3 retries), then succeed on short drainer retry.
         if (attempts <= 4) {
           return jsonResp({ code: 99991400, msg: 'too many requests' }, 429)
         }
@@ -295,7 +322,7 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
       await drainer.drain(appId)
       expect(attempts).toBe(4)
       expect(sleeps).toEqual([1_000, 2_000, 4_000])
-      expect(drainer.isQuotaPaused(appId)).toBe(false)
+      expect(client.quotaPause()).toBeNull()
       expect(sent.size).toBe(0)
 
       await vi.advanceTimersByTimeAsync(500)
@@ -309,7 +336,7 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
     }
   })
 
-  it('blocks status-card PATCHes and file uploads during a quota pause without doubling image uploads or forgetting Thinking cards', async () => {
+  it('blocks status-card PATCHes, deletes, and file uploads through the client without doubling image uploads or forgetting Thinking cards', async () => {
     vi.useFakeTimers()
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     warnSpy.mockClear()
@@ -321,22 +348,38 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
 
     const appId = 'cli_quota_bridge_01'
     const externalId = `${appId}:oc_dm_quota`
-    const quotaError = () =>
-      new LarkApiError({
-        httpStatus: 429,
-        code: 99991403,
-        apiMessage: 'monthly quota exceeded',
-        path: '/open-apis/im/v1/messages'
+    const httpCalls: string[] = []
+    let allowFirstTurnOpen = false
+
+    const makeClient = (id: string, log: string[]) =>
+      new LarkRestClient({
+        appId: id,
+        appSecret: 'sec_test',
+        region: 'feishu',
+        fetchImpl: async (input, init) => {
+          const url = new URL(String(input))
+          const method = init?.method ?? 'GET'
+          if (url.pathname.includes('/tenant_access_token/')) {
+            return jsonResp({ code: 0, tenant_access_token: 'tok_bridge', expire: 7200 })
+          }
+          log.push(`${method} ${url.pathname}`)
+          if (
+            allowFirstTurnOpen &&
+            method === 'POST' &&
+            (url.pathname.endsWith('/reactions') || url.pathname === '/open-apis/im/v1/messages')
+          ) {
+            return jsonResp({
+              code: 0,
+              data: url.pathname.endsWith('/reactions')
+                ? { reaction_id: 'rx_1' }
+                : { message_id: 'om_live_card' }
+            })
+          }
+          return jsonResp({ code: 99991403, msg: 'monthly quota exceeded' }, 429)
+        }
       })
 
     const store = new LarkStateStore(':memory:')
-    const client = new LarkRestClient({ appId, appSecret: 'sec_test', region: 'feishu' })
-    const patchSpy = vi.spyOn(client, 'patchCardMessage').mockRejectedValue(quotaError())
-    const deleteSpy = vi.spyOn(client, 'deleteMessage').mockRejectedValue(quotaError())
-    const uploadImgSpy = vi.spyOn(client, 'uploadImage').mockRejectedValue(quotaError())
-    const uploadFileSpy = vi.spyOn(client, 'uploadFile').mockRejectedValue(quotaError())
-    const sendMsgSpy = vi.spyOn(client, 'sendMessage').mockRejectedValue(quotaError())
-
     const router = new LarkRouter({
       stateStore: store,
       getApp: () => null,
@@ -362,18 +405,25 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
     } as unknown as ExternalConversationSeam
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this test never reads the host
     const emptyHost = () => ({}) as never
+
+    const deleteCalls: string[] = []
+    const deleteClient = makeClient(appId, deleteCalls)
+    const fileCalls: string[] = []
+    const fileClient = makeClient(appId, fileCalls)
+    const liveClient = makeClient(appId, httpCalls)
     const bridge = new LarkBridge({
-      seam: () => null,
+      seam: () => seam,
       host: emptyHost,
       stateStore: store,
-      getClient: (id) => (id === appId ? client : null),
+      getClient: (id) => (id === appId ? liveClient : null),
       listConnectedAppIds: () => [appId],
       getBotNameForApp: () => 'Scout',
-      getRouter: () => router
+      getRouter: () => router,
+      patchThrottleMs: 100
     })
 
     try {
-      // 1. deletePendingStatusCard keeps the Thinking card on 99991403 (transient).
+      // 1. Refused DELETE pauses the client and preserves the Thinking card in stateStore.
       store.upsertPendingStatusCard({
         appId,
         externalId,
@@ -381,14 +431,23 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
         deliveryIds: ['d_t1'],
         createdAt: Date.now()
       })
-      await deletePendingStatusCard(client, store, appId, 'om_thinking_1')
-      expect(deleteSpy).toHaveBeenCalledTimes(1)
+      store.upsertPendingStatusCard({
+        appId,
+        externalId,
+        messageId: 'om_thinking_2',
+        deliveryIds: ['d_t2'],
+        createdAt: Date.now() + 1
+      })
+      await deletePendingStatusCard(deleteClient, store, appId, 'om_thinking_1')
+      await deletePendingStatusCard(deleteClient, store, appId, 'om_thinking_2')
+      expect(deleteCalls).toEqual(['DELETE /open-apis/im/v1/messages/om_thinking_1'])
       expect(store.hasPendingStatusCard(appId, 'om_thinking_1')).toBe(true)
+      expect(store.hasPendingStatusCard(appId, 'om_thinking_2')).toBe(true)
 
       // 2. Direct sendLarkFiles hitting 99991403 on an image returns unreachable with 1 upload (no file fallback).
       const directRes = await sendLarkFiles({
         stateStore: store,
-        getClient: () => client,
+        getClient: () => fileClient,
         getBotNameForApp: () => 'Scout',
         replyInThreadDisabled: new Set(),
         drainReplies: async () => {},
@@ -400,38 +459,27 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
         ]
       })
       expect(directRes).toEqual({ sent: 0, failed: 'unreachable' })
-      expect(uploadImgSpy).toHaveBeenCalledTimes(1)
-      expect(uploadFileSpy).not.toHaveBeenCalled()
-      expect(sendMsgSpy).not.toHaveBeenCalled()
+      expect(fileCalls).toEqual(['POST /open-apis/im/v1/images'])
 
-      // 3. Bridge sendFiles hits 99991403 -> pauses app; second sendFiles makes zero HTTP calls.
-      const firstBridgeFiles = await bridge.sendFiles(externalId, 'r_img_2', [
-        { path: imgPath, name: 'shot.png', isImage: true, imageMimeType: 'image/png' }
-      ])
-      expect(firstBridgeFiles).toEqual({ sent: 0, failed: 'unreachable' })
-      expect(uploadImgSpy).toHaveBeenCalledTimes(2)
-
-      const pausedBridgeFiles = await bridge.sendFiles(externalId, 'r_img_3', [
-        { path: imgPath, name: 'shot.png', isImage: true, imageMimeType: 'image/png' }
-      ])
-      expect(pausedBridgeFiles).toEqual({ sent: 0, failed: 'unreachable' })
-      expect(uploadImgSpy).toHaveBeenCalledTimes(2)
-
-      // 4. Live status-card PATCH hitting 99991403 through LarkBridge pauses the app so
-      // subsequent activity PATCHes and file uploads make zero HTTP calls during the pause.
-      const bridgeWithSeam = new LarkBridge({
-        seam: () => seam,
-        host: emptyHost,
+      // Second sendLarkFiles while paused hits Feishu 0 times.
+      const secondRes = await sendLarkFiles({
         stateStore: store,
-        getClient: (id) => (id === appId ? client : null),
-        listConnectedAppIds: () => [appId],
+        getClient: () => fileClient,
         getBotNameForApp: () => 'Scout',
-        getRouter: () => router,
-        patchThrottleMs: 100
+        replyInThreadDisabled: new Set(),
+        drainReplies: async () => {},
+        externalId,
+        replyId: 'r_img_2',
+        files: [{ path: imgPath, name: 'shot.png', isImage: true, imageMimeType: 'image/png' }]
       })
-      sendMsgSpy.mockResolvedValueOnce({ messageId: 'om_live_card' })
-      vi.spyOn(client, 'addReaction').mockResolvedValueOnce({ reactionId: 'rx_1' })
-      await bridgeWithSeam.dispatchInbound({
+      expect(secondRes).toEqual({ sent: 0, failed: 'unreachable' })
+      expect(fileCalls).toEqual(['POST /open-apis/im/v1/images'])
+
+      // 3. Live status-card PATCH hitting 99991403 through LarkBridge pauses the client so
+      // subsequent activity PATCHes and file uploads hit Feishu 0 times during the pause.
+      const liveExternalId = `${appId}:oc_dm_live`
+      allowFirstTurnOpen = true
+      await bridge.dispatchInbound({
         app: {
           appId,
           appSecret: 'sec_test',
@@ -445,7 +493,7 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
         event: {
           appId,
           messageId: 'om_in_1',
-          chatId: 'oc_dm_quota',
+          chatId: 'oc_dm_live',
           chatType: 'p2p',
           msgType: 'text',
           content: JSON.stringify({ text: 'hi' }),
@@ -459,25 +507,25 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
         mentionedBot: false,
         teammateContext: []
       })
+      allowFirstTurnOpen = false
       await vi.advanceTimersByTimeAsync(200)
-      const patchesBefore = patchSpy.mock.calls.length
-      const uploadsBefore = uploadImgSpy.mock.calls.length
-      // First activity PATCH hits 99991403 -> pauses the app.
+      const callsBeforePatch = httpCalls.length
+
       seamHandler?.({
         kind: 'activity',
-        conversation: { source: 'lark', externalId },
+        conversation: { source: 'lark', externalId: liveExternalId },
         worktreeId: 'ws-1',
         paneKey: 'pane:1',
         text: 'Step 1',
         turnId: 1
       })
-      await vi.waitFor(() => expect(patchSpy).toHaveBeenCalledTimes(patchesBefore + 1))
+      await vi.waitFor(() => expect(httpCalls).toHaveLength(callsBeforePatch + 1))
+      expect(httpCalls.at(-1)).toBe('PATCH /open-apis/im/v1/messages/om_live_card')
 
-      // Subsequent activity PATCHes and file uploads during the pause make zero HTTP calls.
       await vi.advanceTimersByTimeAsync(200)
       seamHandler?.({
         kind: 'activity',
-        conversation: { source: 'lark', externalId },
+        conversation: { source: 'lark', externalId: liveExternalId },
         worktreeId: 'ws-1',
         paneKey: 'pane:1',
         text: 'Step 2',
@@ -486,21 +534,21 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
       await vi.advanceTimersByTimeAsync(500)
       seamHandler?.({
         kind: 'activity',
-        conversation: { source: 'lark', externalId },
+        conversation: { source: 'lark', externalId: liveExternalId },
         worktreeId: 'ws-1',
         paneKey: 'pane:1',
         text: 'Step 3',
         turnId: 1
       })
       await vi.advanceTimersByTimeAsync(500)
-      expect(patchSpy).toHaveBeenCalledTimes(patchesBefore + 1)
+      expect(httpCalls).toHaveLength(callsBeforePatch + 1)
+
       expect(
-        await bridgeWithSeam.sendFiles(externalId, 'r_after_patch_pause', [
+        await bridge.sendFiles(liveExternalId, 'r_after_patch_pause', [
           { path: imgPath, name: 'shot.png', isImage: true, imageMimeType: 'image/png' }
         ])
       ).toEqual({ sent: 0, failed: 'unreachable' })
-      expect(uploadImgSpy).toHaveBeenCalledTimes(uploadsBefore)
-      bridgeWithSeam.stopWatching()
+      expect(httpCalls).toHaveLength(callsBeforePatch + 1)
     } finally {
       warnSpy.mockRestore()
       bridge.stopWatching()
