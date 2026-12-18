@@ -144,7 +144,7 @@ Fenced code blocks and shell commands in chat are syntax-highlighted, and each f
 
 ### Rewinding files safely
 
-Sending a prompt can wait for a file rewind on the same host. If Orca cannot tell whether the folders overlap, even a chat in a different workspace may need to wait. Retry the prompt once the rewind finishes.
+Sending a prompt can wait for a file rewind on the same host. An active chat in another workspace on that host can also block a file rewind if Orca cannot tell whether the folders overlap. Retry once the other chat is idle or Orca can verify that the folders are separate.
 
 Pause other chats, editor saves, builds and sync tools that can change the checkout. Keep them paused until the rewind and any rollback finish. Orca checks paths before writing, but another process can still redirect a folder between a check and a write. If you cannot stop other writers, clear **Also rewind files in this chat’s starting folder**.
 
@@ -154,9 +154,9 @@ On Linux, a missing creation time or a blocked `statx` call can prevent new file
 
 ### Recover edits after an incomplete rollback
 
-Orca prepares each regular file on the destination volume before restoring it. If there is too little space or the volume does not support hard links, you may need to recover the file from the backup.
+Before overwriting a tracked file, Orca checks that the destination volume supports the hard links it needs for rollback. On macOS and Linux, it also requires an exclusive move for directories. On Windows, it uses a same-volume move for untracked items and directories to preserve file streams and attributes. If a required operation is unavailable, Orca leaves that item in place.
 
-On macOS and Linux, Orca restores a moved directory only if it can do so without replacing anything. If the destination is occupied, even by an empty folder, or the host lacks this operation, the directory stays in the backup.
+If the host runs out of space during rollback or another process creates an item at the destination, even an empty folder, you may need to recover the original from the backup.
 
 If the chat rewound but file rollback stopped, the warning shows the backup directory on the execution host. If you missed it, look for `backupDir` in that host's `rewind-checkpoint-rollback` log entry. A repeat of the same request returns the saved outcome. It never applies file changes again.
 

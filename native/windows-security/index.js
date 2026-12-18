@@ -14,6 +14,7 @@ module.exports = {
   getDaclAces: (path) => getAddon().getDaclAces(path),
   setDaclSddl: (path, sddl) => getAddon().setDaclSddl(path, sddl),
   setDaclSddlAsync: (path, sddl) => getAddon().setDaclSddlAsync(path, sddl),
+  moveFileExclusive: (from, to) => getAddon().moveFileExclusive(from, to),
   createFileWithDacl: (path, sddl, data, strict) =>
     getAddon().createFileWithDacl(path, sddl, data, strict),
   readFileWithDacl: (path, maxBytes) => getAddon().readFileWithDacl(path, maxBytes),

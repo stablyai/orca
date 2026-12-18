@@ -27,6 +27,8 @@ export type AgentSessionMcpPanelState = {
 export type AgentSessionMcpFailure = {
   server: string
   message: string | null
+  /** The toggle succeeded but the server list still needs a refresh. */
+  settingSaved?: true
   /** A reconnect that left the server failed: the row says so even when the reason is unchanged. */
   stillFailing?: true
 }
@@ -108,6 +110,25 @@ export function createAgentSessionMcpPanelHook({
           // A status read lands beside an action still in flight; only the action's reply ends it.
           const pending = operation.action === 'status' ? current.pending : null
           if (reply.status !== 'ok') {
+            if (operation.action === 'toggle' && reply.status === 'failed' && reply.settingSaved) {
+              return {
+                ...current,
+                pending,
+                failure: { server: operation.server, message: reply.message, settingSaved: true },
+                servers: current.servers.map<AgentSessionMcpServer>((row) =>
+                  row.name === operation.server && row.canToggle
+                    ? {
+                        ...row,
+                        status: operation.enabled ? 'unreported' : 'disabled',
+                        toolCount: null,
+                        error: null,
+                        canSignIn: false,
+                        canReconnect: false
+                      }
+                    : row
+                )
+              }
+            }
             const server = 'server' in operation ? operation.server : null
             // A failed sign-in poll keeps the list and the sign-in it watches.
             if (!server && reply.status === 'failed' && current.signIn !== null) {
@@ -150,7 +171,9 @@ export function createAgentSessionMcpPanelHook({
             pending,
             signIn,
             failure:
-              operation.action === 'status' ? current.failure : stillFailing(operation, reply)
+              operation.action === 'status' && !current.failure?.settingSaved
+                ? current.failure
+                : stillFailing(operation, reply)
           }
         })
       },

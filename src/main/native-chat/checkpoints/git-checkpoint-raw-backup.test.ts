@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import {
+  chmod,
   lstat,
   mkdir,
   mkdtemp,
@@ -172,6 +173,31 @@ it.skipIf(process.platform === 'win32')(
     expect((await backup.rollback()).failed).toBe(0)
     expect(await readlink(moved, { encoding: 'buffer' })).toEqual(target)
     expect(await readlink(tracked, { encoding: 'buffer' })).toEqual(target)
+  }
+)
+
+it.runIf(process.platform === 'win32')(
+  'keeps a read-only file and its NTFS streams on rollback',
+  async () => {
+    const root = await mkdtemp(path.join(tmpdir(), 'orca-raw-backup-'))
+    roots.push(root)
+    const file = path.join(root, 'file')
+    await writeFile(file, 'original')
+    await writeFile(`${file}:note`, 'alternate')
+    await chmod(file, 0o444)
+    const original = await lstat(file, { bigint: true })
+    const backup = await RawWorkspaceBackup.create(root, 'op')
+    try {
+      expect(await backup.moveOutPath(root, 'file')).toBe('moved')
+      expect((await backup.rollback()).failed).toBe(0)
+      expect(await readFile(`${file}:note`, 'utf8')).toBe('alternate')
+      expect(await lstat(file, { bigint: true })).toMatchObject({
+        ino: original.ino,
+        mode: original.mode
+      })
+    } finally {
+      await chmod(file, 0o600).catch(() => {})
+    }
   }
 )
 

@@ -32,6 +32,9 @@ export declare function getDaclAces(path: string): WindowsDacl | null
 export declare function setDaclSddl(path: string, sddl: string): void
 export declare function setDaclSddlAsync(path: string, sddl: string): Promise<void>
 
+/** Same-volume move. Refuses any existing destination and preserves all streams. */
+export declare function moveFileExclusive(from: string, to: string): Promise<void>
+
 /** Creates a NEW file already carrying the DACL in `sddl`, then writes `data` into it. */
 export declare function createFileWithDacl(
   path: string,

@@ -12,7 +12,11 @@ export type WindowsSecurityAddon = typeof WindowsSecurityModule
 /** Raw staged `.node` binaries omit `index.js`'s `hasNativeExport` wrapper, and stale builds may lack newer exports. */
 export type RawWindowsSecurityBinding = Omit<
   WindowsSecurityAddon,
-  'hasNativeExport' | 'compareAndWriteGenericCredential' | 'dpapiUnprotectData' | 'dpapiProtectData'
+  | 'hasNativeExport'
+  | 'compareAndWriteGenericCredential'
+  | 'dpapiUnprotectData'
+  | 'dpapiProtectData'
+  | 'moveFileExclusive'
 > &
   Partial<
     Pick<
@@ -21,6 +25,7 @@ export type RawWindowsSecurityBinding = Omit<
       | 'compareAndWriteGenericCredential'
       | 'dpapiUnprotectData'
       | 'dpapiProtectData'
+      | 'moveFileExclusive'
     >
   >
 
@@ -187,6 +192,15 @@ function prepare(raw: RawWindowsSecurityBinding): WindowsSecurity {
   return {
     userSid: raw.currentUserSid(),
     addon: {
+      moveFileExclusive: (from, to) => {
+        if (
+          typeof raw.moveFileExclusive !== 'function' ||
+          raw.hasNativeExport?.('moveFileExclusive') === false
+        ) {
+          throw new Error('moveFileExclusive is unavailable in windows-security')
+        }
+        return raw.moveFileExclusive(toNamespacedPath(from), toNamespacedPath(to))
+      },
       getDaclAces: (path) => raw.getDaclAces(toNamespacedPath(path)),
       setDaclSddl: (path, sddl) => raw.setDaclSddl(toNamespacedPath(path), sddl),
       setDaclSddlAsync: (path, sddl) =>

@@ -182,7 +182,7 @@ describe('RewindCheckpointService', () => {
     expect(result).toEqual({ ok: false, reason: 'checkpoint-unavailable' })
   })
 
-  it('restores a nested checkout after index-only changes and skips an empty submodule', async () => {
+  it('restores nested checkouts without .gitmodules after index-only changes and skips empty modules', async () => {
     const cwd = await realpath(await createRepo())
     if (!(await hasStableFolderIdentity(await stat(cwd, { bigint: true })))) {
       return
@@ -197,6 +197,7 @@ describe('RewindCheckpointService', () => {
     await git(cwd, ['commit', '-m', 'submodules'])
     await git(cwd, ['submodule', 'deinit', '-f', 'empty'])
     await git(cwd, [...modules, 'update', '--init', '--recursive', 'lib'])
+    await rm(path.join(cwd, '.gitmodules'))
     const service = new RewindCheckpointService(createSqliteStorage().storage, silentLogger)
     const input = { sessionId: 'scoped', itemId: 'turn', isWorkspaceBusy: notBusy }
     await service.captureTurnBaseline({ ...input, cwd, bindDirectory: true, wslDistro: null })

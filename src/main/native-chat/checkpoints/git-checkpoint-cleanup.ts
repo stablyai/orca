@@ -13,6 +13,7 @@ import {
   resolveLocalGitTopLevel
 } from './git-checkpoint-repo-probe'
 import { listPopulatedSubmodules } from './git-checkpoint-restore-inspect'
+import { CHECKPOINT_DIRECTORY_SUFFIX } from './rewind-checkpoint-schema'
 import {
   captureIndexFingerprint,
   locateCaptureIndex,
@@ -81,25 +82,20 @@ export async function copyGitCheckpointRefIfUnchanged(
   if (!unchanged) {
     return false
   }
-  if (includeSubmodules) {
-    let hasGitmodules = false
-    try {
-      await stat(path.join(topLevel, '.gitmodules'))
-      hasGitmodules = true
-    } catch {
-      hasGitmodules = false
-    }
-    if (hasGitmodules) {
-      for (const subCwd of await listPopulatedSubmodules(target)) {
-        const subCopied = await copyGitCheckpointRefIfUnchanged(
-          { ...target, cwd: subCwd },
-          fromCheckpointRef,
-          toCheckpointRef,
-          false
-        )
-        if (!subCopied) {
-          return false
-        }
+  if (
+    includeSubmodules &&
+    (CHECKPOINT_DIRECTORY_SUFFIX.test(toCheckpointRef) ||
+      (await pathExists(path.join(topLevel, '.gitmodules'))))
+  ) {
+    for (const subCwd of await listPopulatedSubmodules(target)) {
+      const subCopied = await copyGitCheckpointRefIfUnchanged(
+        { ...target, cwd: subCwd },
+        fromCheckpointRef,
+        toCheckpointRef,
+        false
+      )
+      if (!subCopied) {
+        return false
       }
     }
   }
@@ -254,7 +250,7 @@ export async function deleteGitCheckpointRefs(
   if (options.includeSubmodules === false || gitDirArgs.length > 0) {
     return
   }
-  if (!wslDistro) {
+  if (!wslDistro && ![...refs].some((ref) => CHECKPOINT_DIRECTORY_SUFFIX.test(ref))) {
     const modulesRoot = (await resolveLocalGitTopLevel(cleanupTarget.cwd)) ?? cleanupTarget.cwd
     if (!(await pathExists(path.join(modulesRoot, '.gitmodules')))) {
       return

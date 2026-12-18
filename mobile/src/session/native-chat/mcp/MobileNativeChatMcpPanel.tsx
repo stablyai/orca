@@ -112,12 +112,19 @@ function McpTrayBody(props: MobileNativeChatMcpPanelProps & { t: Translate }) {
   }
   if (result.status === 'failed') {
     return (
-      <Notice
-        text={result.message ?? t('chat.mcp.readFailed', "Couldn't load MCP servers.")}
-        action={
-          <McpButton label={t('chat.mcp.retry', 'Retry')} tone="secondary" onPress={props.retry} />
-        }
-      />
+      <>
+        <Notice
+          text={result.message ?? t('chat.mcp.readFailed', "Couldn't load MCP servers.")}
+          action={
+            <McpButton
+              label={t('chat.mcp.retry', 'Retry')}
+              tone="secondary"
+              onPress={props.retry}
+            />
+          }
+        />
+        {props.failure?.settingSaved && servers.length > 0 ? <McpServerList {...props} /> : null}
+      </>
     )
   }
   if (result.status === 'ok' && servers.length === 0) {

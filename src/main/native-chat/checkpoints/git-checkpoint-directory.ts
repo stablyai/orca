@@ -7,7 +7,6 @@ import {
   mkdtemp,
   readlink,
   realpath,
-  rename,
   rm,
   symlink,
   writeFile
@@ -15,7 +14,7 @@ import {
 import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { loadWindowsSecurityAsync } from '../../../shared/secure-storage/windows-security-addon'
 import { findEnclosingGitDir } from '../../git/source-control/resolve-git-dir'
 import { resolveWorktreeCowHelperPath } from '../../git/worktrees/creation/worktree-cow-clone-helper'
 import { statIfPresent } from './git-checkpoint-attributes-guard'
@@ -80,7 +79,6 @@ export async function createBackupDirectory(parent: string, operationId: string)
       mode: 0o600,
       flush: true
     })
-    return file
   }
   const cleanup = async () => {
     await verify()
@@ -93,44 +91,64 @@ function logCleanupFailure(error: unknown) {
   console.warn('Failed to remove temporary rewind files', error)
 }
 
+export function createRollbackLinkCheck() {
+  const checked = new Set<bigint>()
+  return async (hostPath: string, device: bigint) => {
+    if (device !== 0n && checked.has(device)) {
+      return
+    }
+    // The Git backup and the restored files may be on different volumes.
+    const probe = await createBackupDirectory(dirname(hostPath), 'probe')
+    try {
+      const file = join(probe.dir, 'file')
+      await writeFile(file, '', { flag: 'wx', mode: 0o600 })
+      await link(file, join(probe.dir, 'check'))
+      checked.add(device)
+    } finally {
+      await probe.cleanup()
+    }
+  }
+}
+
+export async function exclusiveCheckpointMove() {
+  if (process.platform === 'win32') {
+    const loaded = await loadWindowsSecurityAsync()
+    if ('error' in loaded) {
+      throw new Error(loaded.error)
+    }
+    return loaded.addon.moveFileExclusive
+  }
+  const helper = await resolveWorktreeCowHelperPath()
+  if (!helper) {
+    throw new Error('Exclusive directory move is unavailable on this host.')
+  }
+  return async (from: string, to: string) => {
+    const result = await runProcess({
+      program: helper,
+      args: ['rename-exclusive', from, to],
+      timeoutMs: 5_000
+    })
+    if (result.code !== 0) {
+      throw new Error(`Cannot move directory without replacing the destination: ${to}`)
+    }
+  }
+}
+
 export async function restoreMovedPath(
   entry: RollbackCandidateEntry & { backupPath: string },
   verifyTarget: () => Promise<void>
 ) {
   const { backupPath, hostPath } = entry
   const info = await lstat(backupPath)
-  // Removing a read-only backup link on Windows can also clear the original's read-only flag.
-  if (process.platform === 'win32' && info.isFile() && !(info.mode & 0o200)) {
-    return restoreBackupFile({ ...entry, mode: info.mode & 0o7777 }, verifyTarget)
-  }
-  if (info.isDirectory() || (process.platform === 'win32' && info.isSymbolicLink())) {
-    if (process.platform === 'win32') {
-      if (await statIfPresent(hostPath)) {
-        throw new Error(`Rollback destination already exists: ${hostPath}`)
-      }
-      // Moving the original Windows reparse point keeps junctions and permissions intact.
-      return rename(backupPath, hostPath)
-    }
-    // Only the filesystem can rule out replacing a late empty directory.
-    const helper = await resolveWorktreeCowHelperPath()
-    if (!helper) {
-      throw new Error('Exclusive directory rollback is unavailable on this host.')
-    }
+  if (process.platform === 'win32' || info.isDirectory()) {
+    const move = await exclusiveCheckpointMove()
     await verifyTarget()
-    const result = await runProcess({
-      program: helper,
-      args: ['rename-exclusive', backupPath, hostPath],
-      timeoutMs: 5_000
-    })
-    if (result.code !== 0) {
-      throw new Error(`Cannot restore directory without replacing the destination: ${hostPath}`)
-    }
-  } else {
-    await (info.isSymbolicLink()
-      ? symlink(await readlink(backupPath, { encoding: 'buffer' }), hostPath)
-      : link(backupPath, hostPath))
-    await rm(backupPath).catch(logCleanupFailure)
+    return move(backupPath, hostPath)
   }
+  await (info.isSymbolicLink()
+    ? symlink(await readlink(backupPath, { encoding: 'buffer' }), hostPath)
+    : link(backupPath, hostPath))
+  await rm(backupPath).catch(logCleanupFailure)
 }
 
 /** Stage on the destination volume. A hard link publishes all bytes or refuses a late arrival. */
@@ -146,16 +164,13 @@ export async function restoreBackupFile(
     await copyFileNoFollow(entry.backupPath, file, async (handle) => {
       await handle.chmod(entry.mode)
       await handle.sync()
-      if (entry.kind !== 'moved') {
-        // Refuse filesystems without hard links before removing the current file.
-        await link(file, join(stage.dir, 'check'))
-        await verifyTarget()
-        if ((await canSafelyOverwriteForRollback(entry)) !== 'overwrite') {
-          throw new Error(`Rollback target changed while preparing the file: ${entry.hostPath}`)
-        }
-        await verifyTarget()
-        await rm(entry.hostPath, { recursive: !!entry.blockingAncestor, force: true })
+      await link(file, join(stage.dir, 'check'))
+      await verifyTarget()
+      if ((await canSafelyOverwriteForRollback(entry)) !== 'overwrite') {
+        throw new Error(`Rollback target changed while preparing the file: ${entry.hostPath}`)
       }
+      await verifyTarget()
+      await rm(entry.hostPath, { recursive: !!entry.blockingAncestor, force: true })
       await stage.verify()
       await verifyTarget()
       await link(file, entry.hostPath)
@@ -216,18 +231,9 @@ async function checkpointBinding(target: CheckpointGitTarget, modules?: readonly
   const root = await checkoutIdentity(target.cwd)
   const { worktreeRoot } = root
   const folders = new Map([[target.cwd, root]])
-  if (!modules && worktreeRoot) {
-    try {
-      await lstat(join(worktreeRoot, '.gitmodules'))
-    } catch (error) {
-      if (!isDefinitiveAbsence(error)) {
-        throw error
-      }
-      modules = []
-    }
-    modules ??= await listPopulatedSubmodules(target)
-  }
-  for (const cwd of modules?.toSorted() ?? []) {
+  // Git can still find populated submodules after .gitmodules is removed.
+  modules ??= await listPopulatedSubmodules(target)
+  for (const cwd of modules.toSorted()) {
     target.signal?.throwIfAborted()
     const child = await checkoutIdentity(cwd)
     if (child.worktreeRoot !== cwd) {

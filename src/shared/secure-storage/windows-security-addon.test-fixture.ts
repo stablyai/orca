@@ -139,6 +139,9 @@ export function createFakeWindowsSecurity(): FakeWindowsSecurity {
       }
     },
     clearStdHandleInheritance: () => [],
+    moveFileExclusive: () => {
+      throw new Error('moveFileExclusive is not faked')
+    },
     spawnDetachedIsolated: () => {
       throw new Error('spawnDetachedIsolated is not faked')
     },

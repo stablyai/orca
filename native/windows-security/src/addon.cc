@@ -536,10 +536,10 @@ Napi::Value GrantAccessJs(const Napi::CallbackInfo& info) {
   return env.Undefined();
 }
 
-// Why a worker: a directory DACL change walks every descendant (seconds on a large userData).
-class DaclWorker : public Napi::AsyncWorker {
+// File operations can block, particularly on network volumes.
+class FileOperationWorker : public Napi::AsyncWorker {
  public:
-  DaclWorker(Napi::Env env, std::function<Win32Result()> work)
+  FileOperationWorker(Napi::Env env, std::function<Win32Result()> work)
       : Napi::AsyncWorker(env), deferred_(Napi::Promise::Deferred::New(env)),
         work_(std::move(work)) {}
 
@@ -560,6 +560,28 @@ class DaclWorker : public Napi::AsyncWorker {
   Win32Result result_;
 };
 
+Napi::Value MoveFileExclusive(const Napi::CallbackInfo& info) {
+  auto env = info.Env();
+  if (info.Length() != 2 || !info[0].IsString() || !info[1].IsString()) {
+    return ThrowTypeError(env, "moveFileExclusive(from: string, to: string)");
+  }
+  auto from = info[0].As<Napi::String>().Utf16Value();
+  auto to = info[1].As<Napi::String>().Utf16Value();
+  if (from.find(u'\0') != std::u16string::npos || to.find(u'\0') != std::u16string::npos) {
+    return ThrowTypeError(env, "File paths cannot contain NUL");
+  }
+  auto* worker = new FileOperationWorker(env, [from, to]() -> Win32Result {
+    if (!MoveFileExW(reinterpret_cast<LPCWSTR>(from.c_str()),
+                     reinterpret_cast<LPCWSTR>(to.c_str()), 0)) {
+      return Fail("MoveFileExW", GetLastError());
+    }
+    return {};
+  });
+  auto promise = worker->Promise();
+  worker->Queue();
+  return promise;
+}
+
 Napi::Value SetDaclSddlAsync(const Napi::CallbackInfo& info) {
   auto env = info.Env();
   if (info.Length() < 2 || !info[0].IsString() || !info[1].IsString()) {
@@ -567,7 +589,7 @@ Napi::Value SetDaclSddlAsync(const Napi::CallbackInfo& info) {
   }
   auto path = info[0].As<Napi::String>().Utf16Value();
   auto sddl = info[1].As<Napi::String>().Utf16Value();
-  auto* worker = new DaclWorker(env, [path, sddl]() { return ApplyDacl(path, sddl); });
+  auto* worker = new FileOperationWorker(env, [path, sddl]() { return ApplyDacl(path, sddl); });
   auto promise = worker->Promise();
   worker->Queue();
   return promise;
@@ -581,7 +603,7 @@ Napi::Value GrantAccessAsync(const Napi::CallbackInfo& info) {
   if (!ReadGrantArguments(info, &path, &sid, &mask, &inheritable, &replace)) {
     return ThrowTypeError(env, kGrantSignature);
   }
-  auto* worker = new DaclWorker(env, [=]() {
+  auto* worker = new FileOperationWorker(env, [=]() {
     return GrantAccess(path, sid, mask, inheritable, replace);
   });
   auto promise = worker->Promise();
@@ -669,6 +691,7 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
               Napi::Function::New(env, CompareAndWriteGenericCredential));
   exports.Set("setDaclSddl", Napi::Function::New(env, SetDaclSddl));
   exports.Set("setDaclSddlAsync", Napi::Function::New(env, SetDaclSddlAsync));
+  exports.Set("moveFileExclusive", Napi::Function::New(env, MoveFileExclusive));
   exports.Set("createFileWithDacl", Napi::Function::New(env, CreateFileWithDaclJs));
   exports.Set("grantAccess", Napi::Function::New(env, GrantAccessJs));
   exports.Set("grantAccessAsync", Napi::Function::New(env, GrantAccessAsync));

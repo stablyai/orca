@@ -1,9 +1,11 @@
 import { isUtf8 } from 'node:buffer'
-import { link, lstat, mkdir, readlink, rename, rm, symlink, unlink } from 'node:fs/promises'
+import { mkdir, readlink, rename, rm, symlink } from 'node:fs/promises'
 import path from 'node:path'
 import { statIfPresent } from './git-checkpoint-attributes-guard'
 import {
   createBackupDirectory,
+  createRollbackLinkCheck,
+  exclusiveCheckpointMove,
   restoreBackupFile,
   restoreMovedPath,
   type BackupDirectoryCheck
@@ -47,7 +49,7 @@ export class RawWorkspaceBackup {
   private readonly entries = new Map<string, BackupEntry>()
   private readonly verified = new Set<string>()
   private counter = 0
-  private checkedLinks = false
+  private readonly verifyLinks = createRollbackLinkCheck()
 
   private constructor(
     private readonly directory: Awaited<ReturnType<typeof createBackupDirectory>>,
@@ -93,7 +95,7 @@ export class RawWorkspaceBackup {
     if (this.entries.has(resolved.hostPath)) {
       return
     }
-    const { hostBaseDir, hostPath } = resolved
+    const { hostPath } = resolved
     const loc = {
       ...resolved,
       baseDir,
@@ -139,8 +141,8 @@ export class RawWorkspaceBackup {
       return
     }
     if (info.isFile()) {
-      await assertParentContainedInRoot(hostBaseDir, hostPath)
-      await this.directory.verify()
+      await this.verifyTarget(resolved, 'move')
+      await this.verifyLinks(hostPath, info.dev)
       const backupPath = path.join(this.backupDir, `blob-${++this.counter}`)
       await copyFileNoFollow(hostPath, backupPath)
       const mode = Number(info.mode & 0o7777n)
@@ -163,14 +165,13 @@ export class RawWorkspaceBackup {
       if (!ancestor) {
         throw new Error(`Unsafe or out-of-workspace ancestor path during restore: ${current}`)
       }
-      try {
-        const info = await lstat(ancestor.hostPath)
-        if (!info.isDirectory()) {
-          await this.capturePath(baseDir, current, wslDistro, undefined, undefined, true)
-          return true
-        }
-      } catch {
+      const info = await statIfPresent(ancestor.hostPath)
+      if (!info) {
         return false
+      }
+      if (!info.isDirectory()) {
+        await this.capturePath(baseDir, current, wslDistro, undefined, undefined, true)
+        return true
       }
     }
     return false
@@ -195,16 +196,8 @@ export class RawWorkspaceBackup {
       return 'missing'
     }
     const backupPath = path.join(this.backupDir, `clean-${++this.counter}`)
-    const moved: BackupEntry = {
-      ...resolved,
-      baseDir,
-      relPath,
-      wslDistro,
-      kind: 'moved',
-      backupPath,
-      commitOid,
-      expectedBlobOid
-    }
+    const loc = { ...resolved, baseDir, relPath, wslDistro, commitOid, expectedBlobOid }
+    const moved: BackupEntry = { ...loc, kind: 'moved', backupPath }
     if (
       approvedDir &&
       (!info.isDirectory() || `${info.dev}:${info.ino}` !== approvedDir.rootIdentity)
@@ -215,13 +208,12 @@ export class RawWorkspaceBackup {
     if (!expectedBlobOid && info.isFile() && info.mtimeNs > this.directory.startedAt) {
       throw new Error(`Untracked file was modified after rewind started: ${relPath}`)
     }
-    const plan = await this.directory.record([moved], 'plan')
-    // A same-volume rename can succeed where exclusive rollback via link would fail.
-    if (info.isFile() && !this.checkedLinks && plan) {
-      await this.directory.verify()
-      await link(plan, `${plan}.check`)
-      await unlink(`${plan}.check`)
-      this.checkedLinks = true
+    const move =
+      info.isDirectory() || process.platform === 'win32' ? await exclusiveCheckpointMove() : rename
+    await this.directory.record([moved], 'plan')
+    if (info.isFile() && process.platform !== 'win32') {
+      await this.verifyTarget(resolved, 'move')
+      await this.verifyLinks(hostPath, info.dev)
     }
     await this.verifyTarget(resolved, 'move')
     const current = await statIfPresent(hostPath)
@@ -231,7 +223,15 @@ export class RawWorkspaceBackup {
     if (statFingerprint(current) !== statFingerprint(info)) {
       throw new Error(`Untracked path changed before rewind: ${relPath}`)
     }
-    await rename(hostPath, backupPath)
+    try {
+      await move(hostPath, backupPath)
+    } catch (error) {
+      // A helper can exit after the move but before reporting success.
+      const saved = await statIfPresent(backupPath)
+      if (!info.isDirectory() || saved?.dev !== info.dev || saved.ino !== info.ino) {
+        throw error
+      }
+    }
     if (!this.entries.has(hostPath)) {
       this.entries.set(hostPath, moved)
     }

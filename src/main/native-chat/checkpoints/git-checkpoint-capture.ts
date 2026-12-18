@@ -19,6 +19,7 @@ import {
   resolveLocalGitTopLevel
 } from './git-checkpoint-repo-probe'
 import { listPopulatedSubmodules } from './git-checkpoint-restore-inspect'
+import { CHECKPOINT_DIRECTORY_SUFFIX } from './rewind-checkpoint-schema'
 import {
   isGitAutocrlfActive,
   listUnbornNestedRepoExclusions
@@ -63,7 +64,7 @@ async function capturePopulatedSubmodules(
     return
   }
   const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
-  if (!wslDistro) {
+  if (!wslDistro && !CHECKPOINT_DIRECTORY_SUFFIX.test(checkpointRef)) {
     const modulesRoot = topLevel ?? (await resolveLocalGitTopLevel(target.cwd)) ?? target.cwd
     try {
       await stat(path.join(modulesRoot, '.gitmodules'))
