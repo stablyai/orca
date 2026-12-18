@@ -123,6 +123,11 @@ export function readListedHostBots(key: string): readonly PhoneBot[] {
   return entries.get(key)?.bots ?? []
 }
 
+/** Every host's bots as last read, by listing key; a host not yet read this launch is missing. */
+export function readAllListedHostBots(): ReadonlyMap<string, readonly PhoneBot[]> {
+  return new Map([...entries].map(([key, entry]) => [key, entry.bots]))
+}
+
 /** The listing key this exact bot object was published under; copies have none. */
 export function hostKeyOfBot(bot: object): string | undefined {
   return botHostKeys.get(bot)

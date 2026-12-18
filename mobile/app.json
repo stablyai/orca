@@ -121,6 +121,7 @@
       "./plugins/android-retired-app-name.js",
       "./plugins/ios-pod-deployment-target-floor.js",
       "./plugins/ios-scene-lifecycle.js",
+      "./plugins/ios-app-intents.js",
       "./plugins/ios-bundle-phase-quoted-script-path.js",
       [
         "expo-splash-screen",
