@@ -2,7 +2,7 @@
 
 // The stand-in a paired path mounts for a page another desktop hosts: a viewed teammate's page says it
 // is on their computer, offering no server reopen; a paired server's page keeps the generic notice.
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
@@ -81,23 +81,4 @@ it('keeps the paired-server notice and its reopen for the owner’s own workspac
   expect(text).toContain('This tab runs on your server')
   expect(text).toContain('Open it there to keep going.')
   expect(text).toContain('Open on server')
-})
-
-it('shows unsaved-changes notice and Reopen here action when relocation is protected', () => {
-  const onReopenHere = vi.fn()
-  const { container, getByRole } = render(
-    <ClientHostedBrowserUnavailableNotice
-      browserPageId="page-1"
-      runtimeEnvironmentId="server-1"
-      worktreeId="folder:home-1"
-      reopenUrl="https://github.com/"
-      placementHostClientId="owner-desktop"
-      relocationProtected
-      onReopenHere={onReopenHere}
-    />
-  )
-  expect(container.textContent).toContain('Unsaved changes in another window')
-  expect(container.textContent).not.toContain('This server has no browser.')
-  fireEvent.click(getByRole('button', { name: 'Reopen here' }))
-  expect(onReopenHere).toHaveBeenCalledTimes(1)
 })

@@ -138,8 +138,8 @@ export function MobileHomeActivityTab(props: {
         entry.bot,
         entry.bot.bot,
         entry.kind === 'item'
-          ? { paneKey: botItemPaneKey(entry.item.uid) }
-          : { accessRequestId: entry.request.requestId }
+          ? { paneKey: botItemPaneKey(entry.item.uid), itemOnly: true }
+          : { accessRequestId: entry.request.requestId, itemOnly: true }
       ),
     [openBotHome]
   )
