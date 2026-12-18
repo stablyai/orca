@@ -10,7 +10,6 @@ import {
 import type {
   RuntimeTerminalClose,
   RuntimeTerminalFocus,
-  RuntimeTerminalListResult,
   RuntimeTerminalVisualLayout,
   RuntimeTerminalVisualLayoutNode,
   RuntimeTerminalVisualPaneNode,
@@ -22,12 +21,14 @@ import type {
   RuntimeTerminalSplit,
   RuntimeTerminalWait
 } from '../../shared/terminal/runtime/runtime-terminal-contracts'
+import type {
+  RuntimeTerminalListing,
+  RuntimeTerminalWake
+} from '../../shared/terminal/runtime/runtime-terminal-wake-contracts'
 import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { RuntimeTerminalSend } from '../../shared/terminal/runtime/runtime-terminal-send-contract'
 
-export function formatTerminalList(
-  result: WithAnnotatedHostScope<RuntimeTerminalListResult>
-): string {
+export function formatTerminalList(result: WithAnnotatedHostScope<RuntimeTerminalListing>): string {
   const scope = formatListingHostScope(result.hostScope)
   if (result.terminals.length === 0) {
     return `No terminals listed.\n${scope}`
@@ -35,7 +36,7 @@ export function formatTerminalList(
   const body = result.terminals
     .map(
       (terminal) =>
-        `${terminal.handle}  ${terminal.paneTitle ?? terminal.title ?? '(untitled)'}  ${terminal.connected ? 'connected' : 'disconnected'}${terminal.orphaned ? '  orphaned' : ''}  host=${terminal.executionHostId ?? 'unverifiable'}  ${terminal.worktreePath}\n${terminal.preview ? `preview: ${terminal.preview}` : 'preview: <empty>'}`
+        `${terminal.handle}  ${terminal.paneTitle ?? terminal.title ?? '(untitled)'}  ${terminal.state ?? (terminal.connected ? 'connected' : 'disconnected')}${terminal.orphaned ? '  orphaned' : ''}${terminal.resumeSession ? `  resumes=${terminal.resumeSession.agent}:${terminal.resumeSession.id}` : ''}  host=${terminal.executionHostId ?? 'unverifiable'}  ${terminal.worktreePath}\n${terminal.preview ? `preview: ${terminal.preview}` : 'preview: <empty>'}`
     )
     .join('\n\n')
   const visualLayout = formatTerminalVisualLayouts(result.visualLayouts)
@@ -290,4 +291,17 @@ export function formatTerminalWait(result: { wait: RuntimeTerminalWait }): strin
     lines.push(`blockedReason: ${describeTerminalWaitBlockedReason(result.wait.blockedReason)}`)
   }
   return lines.join('\n')
+}
+
+export function formatTerminalWake(result: { wake: RuntimeTerminalWake }): string {
+  if (result.wake.results.length === 0) {
+    return 'No sleeping or not-started panes to wake.'
+  }
+  return result.wake.results
+    .map((row) =>
+      row.outcome === 'failed'
+        ? `${row.handle}  failed: ${row.error}`
+        : `${row.handle}  ${row.outcome}${row.terminal === row.handle ? '' : `  now ${row.terminal}`}`
+    )
+    .join('\n')
 }
