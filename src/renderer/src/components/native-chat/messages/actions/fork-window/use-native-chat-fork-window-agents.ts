@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStore } from '@/store'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { detectAgentSessionContinuationAgents } from '@/lib/agent-session/launch/continuation/launch-agent-session-continuation'
@@ -24,7 +25,7 @@ export function useNativeChatForkAgents(
   worktreeId: string | null,
   sourceAgent: TuiAgent
 ): NativeChatForkAgents {
-  const disabled = useAppStore((state) => state.settings?.disabledTuiAgents)
+  const disabled = useAppStoreKey('settings', (settings) => settings?.disabledTuiAgents)
   const [found, setFound] = useState<Found | null>(null)
   useEffect(() => {
     if (!worktreeId) {
