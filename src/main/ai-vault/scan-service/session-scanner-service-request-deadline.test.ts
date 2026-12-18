@@ -177,4 +177,84 @@ describe('AiVaultScannerServiceClient request deadlines', () => {
       }
     }
   )
+
+  it('isolates conversationRead on its own lane and caps its queue without starving interactive reads', async () => {
+    vi.useFakeTimers()
+    const children: FakeChild[] = []
+    const client = startClient(children)
+    const CONVERSATION_READ: AiVaultServiceRequestBody = {
+      type: 'request',
+      operation: 'conversationRead',
+      request: {
+        id: '12345678-1234-4234-8234-123456789abc',
+        source: {
+          kind: 'transcript',
+          agent: 'cursor',
+          sessionId: 'session',
+          filePath: '/sessions/session.jsonl'
+        },
+        request: {
+          reference: 'orca-conversation://reference/12345678-1234-4234-8234-123456789abc?host=local'
+        }
+      }
+    }
+    try {
+      const slowRead = await sendSlowRequest(client, children, CONVERSATION_READ)
+      // An interactive request is dispatched immediately while conversationRead is still in flight.
+      const promptPromise = client.request<{ prompt: string | null }>(FIRST_PROMPT)
+      await vi.advanceTimersByTimeAsync(0)
+      const promptSent = children[0]!.sent.find(
+        (message): message is { type: 'request'; id: number; operation: string } =>
+          typeof message === 'object' &&
+          message !== null &&
+          'type' in message &&
+          message.type === 'request' &&
+          'operation' in message &&
+          message.operation === 'firstPrompt'
+      )
+      expect(promptSent).toBeDefined()
+      children[0]!.emit('message', {
+        type: 'result',
+        id: promptSent!.id,
+        operation: 'firstPrompt',
+        value: { prompt: 'hello' }
+      })
+      await expect(promptPromise).resolves.toEqual({ prompt: 'hello' })
+
+      // Filling the conversationRead reservation (4 total) rejects a 5th conversationRead
+      // while leaving shared admission open for unrelated operations.
+      const queuedReads = [
+        client.request(CONVERSATION_READ).catch(() => 'settled'),
+        client.request(CONVERSATION_READ).catch(() => 'settled'),
+        client.request(CONVERSATION_READ).catch(() => 'settled')
+      ]
+      await expect(client.request(CONVERSATION_READ)).rejects.toThrow(
+        'Too many conversation reference reads'
+      )
+      const secondPrompt = client.request<{ prompt: string | null }>(FIRST_PROMPT)
+      await vi.advanceTimersByTimeAsync(0)
+      const secondPromptSent = children[0]!.sent.findLast(
+        (message): message is { type: 'request'; id: number; operation: string } =>
+          typeof message === 'object' &&
+          message !== null &&
+          'type' in message &&
+          message.type === 'request' &&
+          'operation' in message &&
+          message.operation === 'firstPrompt'
+      )
+      children[0]!.emit('message', {
+        type: 'result',
+        id: secondPromptSent!.id,
+        operation: 'firstPrompt',
+        value: { prompt: 'still-admitted' }
+      })
+      await expect(secondPrompt).resolves.toEqual({ prompt: 'still-admitted' })
+
+      client.dispose()
+      await slowRead.outcome
+      await Promise.all(queuedReads)
+    } finally {
+      client.dispose()
+    }
+  })
 })

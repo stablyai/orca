@@ -2,7 +2,11 @@ import type {
   AiVaultListResult,
   AiVaultSession
 } from '../../shared/ai-vault/contracts/ai-vault-types'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionJournalReads } from '../native-chat/agent-session-journal/journal-reads'
 import type {
   ConversationReferenceCreate,
   ConversationReferenceRead,
@@ -68,18 +72,64 @@ export async function createLocalConversationReference(
   )
 }
 
-function feedJournal(
-  item: AgentJournalRenderItem,
-  push: ReturnType<typeof collectConversationReferencePage>['push']
+const SUBMISSION_LOOKUP_BATCH = 128
+
+async function loadJournalSubmissions(
+  reads: Pick<AgentSessionJournalReads, 'input'>,
+  items: readonly AgentJournalRenderItem[],
+  signal?: AbortSignal
+): Promise<AgentJournalSubmission[]> {
+  if (typeof reads.input !== 'function') {
+    return []
+  }
+  const userItemIds = items
+    .filter((item) => item.body.kind === 'message' && item.body.role === 'user')
+    .map((item) => item.itemId)
+  if (userItemIds.length === 0) {
+    return []
+  }
+  const submissions: AgentJournalSubmission[] = []
+  const seen = new Set<string>()
+  for (let offset = 0; offset < userItemIds.length; offset += SUBMISSION_LOOKUP_BATCH) {
+    signal?.throwIfAborted()
+    const batch = userItemIds.slice(offset, offset + SUBMISSION_LOOKUP_BATCH)
+    const answer = await reads.input({
+      kind: 'batch',
+      reads: batch.map((itemId) => ({ kind: 'input-for-item', itemId }))
+    })
+    for (const entry of answer.results) {
+      if (
+        entry.kind === 'input-for-item' &&
+        entry.submission &&
+        !seen.has(entry.submission.clientMessageId)
+      ) {
+        seen.add(entry.submission.clientMessageId)
+        submissions.push(entry.submission)
+      }
+    }
+  }
+  return submissions
+}
+
+function feedJournalItems(
+  items: readonly AgentJournalRenderItem[],
+  submissions: readonly AgentJournalSubmission[],
+  page: ReturnType<typeof collectConversationReferencePage>
 ): void {
-  const { body } = item
-  const truncated =
-    body.kind === 'tool-call'
-      ? body.output?.truncated
-      : body.kind === 'diff' && body.patch.truncated
-  for (const message of projectStructuredAgentSessionMessages([item], [], [])) {
+  const truncatedIds = new Set<string>()
+  for (const item of items) {
+    const { body } = item
+    if (
+      (body.kind === 'tool-call' && body.output?.truncated) ||
+      (body.kind === 'diff' && body.patch.truncated)
+    ) {
+      truncatedIds.add(item.itemId)
+    }
+  }
+  for (const message of projectStructuredAgentSessionMessages(items, [], submissions)) {
     if (
       message.unsent ||
+      message.queued ||
       (message.role !== 'user' && message.role !== 'assistant' && message.role !== 'tool')
     ) {
       continue
@@ -102,12 +152,15 @@ function feedJournal(
       })
       .join('\n')
     if (text) {
-      push({
+      page.push({
         role: message.role,
         text,
         timestamp: message.timestamp === null ? null : new Date(message.timestamp).toISOString(),
-        ...(truncated ? { textTruncated: true } : {})
+        ...(truncatedIds.has(message.id) ? { textTruncated: true } : {})
       })
+      if (page.done()) {
+        break
+      }
     }
   }
 }
@@ -137,10 +190,15 @@ export async function readLocalConversationReference(
     const cursor = await reads.cursor()
     const version = `${cursor.epoch}:${cursor.sequence}`
     const page = collectConversationReferencePage(identity.id, version, request)
+    const items: AgentJournalRenderItem[] = []
     await reads.visitItems(
       { kinds: ['message', 'tool-call', 'diff'], signal },
-      (_id, _sequence, _body, _attribution, item) => feedJournal(item, page.push)
+      (_id, _sequence, _body, _attribution, item) => {
+        items.push(item)
+      }
     )
+    const submissions = await loadJournalSubmissions(reads, items, signal)
+    feedJournalItems(items, submissions, page)
     const after = await reads.cursor()
     if (cursor.epoch !== after.epoch || cursor.sequence !== after.sequence) {
       throw new Error('The conversation changed while reading it. Retry without --cursor.')

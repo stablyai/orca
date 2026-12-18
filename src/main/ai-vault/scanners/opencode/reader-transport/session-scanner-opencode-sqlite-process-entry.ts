@@ -112,7 +112,8 @@ function validRequest(value: unknown): value is OpenCodeSqliteWorkerRequest {
       'cygwin',
       'netbsd'
     ].includes(value.platform) &&
-    (!('fullFirstUserPrompt' in value) || typeof value.fullFirstUserPrompt === 'boolean')
+    (!('fullFirstUserPrompt' in value) || typeof value.fullFirstUserPrompt === 'boolean') &&
+    (!('fullTranscriptText' in value) || typeof value.fullTranscriptText === 'boolean')
   )
 }
 

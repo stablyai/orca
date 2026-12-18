@@ -13,7 +13,11 @@ import {
 } from './structured-sessions/protocol/structured-agent-session-rpc.test-fixture'
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type * as ScannerService from '../../../ai-vault/scan-service/session-scanner-service-spawn'
 import type { readConversationTranscript } from '../../../ai-vault/conversation-transcript-reader'
 import { parseAgentSessionFile } from '../../../ai-vault/parsing/session-scanner-agent-parser'
@@ -72,9 +76,186 @@ describe('conversation reference RPC', () => {
         })
       ).toMatchObject({ ok: false })
       expect(forward).toHaveBeenCalledTimes(1)
+
+      // Direct runtime-paired clients are restricted to this desktop's own WSL hosts.
+      expect(
+        await dispatcher.dispatch(request, {
+          callerScope: { kind: 'runtime-paired', grants: [], browser: true }
+        })
+      ).toMatchObject({ ok: true })
+      expect(forward).toHaveBeenLastCalledWith('conversation.read', request.params, {
+        ownWslHostsOnly: true
+      })
+
+      // Delegated paired clients and mobile clients cannot pivot via desktop's pairing credentials.
+      expect(
+        await dispatcher.dispatch(request, {
+          callerScope: { kind: 'runtime-paired', grants: [] },
+          pairedDeviceParentId: 'parent-desktop'
+        })
+      ).toMatchObject({ ok: false })
+      expect(
+        await dispatcher.dispatch(request, {
+          callerScope: { kind: 'mobile' }
+        })
+      ).toMatchObject({ ok: false })
+      expect(forward).toHaveBeenCalledTimes(2)
     } finally {
       setRuntimeDesktopSurface(original)
     }
+  })
+
+  it('omits rejected and queued sends from native conversation reads while keeping delivered messages', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-native-submissions-'))
+    roots.push(root)
+    installFakeAppEnvironment({ getPath: () => root })
+    const host = hostStub()
+    const record = agentSessionRecordFixture()
+    const deliveredId = 'client-delivered'
+    const rejectedId = 'client-rejected'
+    const queuedId = 'client-queued'
+    const items: AgentJournalRenderItem[] = [
+      {
+        itemId: agentJournalSubmissionKey(deliveredId),
+        sequence: 1,
+        revision: 1,
+        observedAt: 1000,
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'delivered ask' }] }
+      },
+      {
+        itemId: 'assistant-1',
+        sequence: 2,
+        revision: 1,
+        observedAt: 1001,
+        body: {
+          kind: 'message',
+          role: 'assistant',
+          blocks: [{ type: 'text', text: 'delivered reply' }]
+        }
+      },
+      {
+        itemId: agentJournalSubmissionKey(rejectedId),
+        sequence: 3,
+        revision: 1,
+        observedAt: 1002,
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'rejected send' }] }
+      },
+      {
+        itemId: agentJournalSubmissionKey(queuedId),
+        sequence: 4,
+        revision: 1,
+        observedAt: 1003,
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'queued send' }] }
+      }
+    ]
+    const submissionsByItemId = new Map<string, AgentJournalSubmission>([
+      [
+        agentJournalSubmissionKey(deliveredId),
+        {
+          clientMessageId: deliveredId,
+          fence: 1,
+          payloadFingerprint: 'fp-delivered',
+          dispatchState: 'accepted',
+          providerItemId: null,
+          reason: null,
+          submittedAt: 1000,
+          resolvedAt: 1000,
+          acceptedSequence: 1
+        }
+      ],
+      [
+        agentJournalSubmissionKey(rejectedId),
+        {
+          clientMessageId: rejectedId,
+          fence: 1,
+          payloadFingerprint: 'fp-rejected',
+          dispatchState: 'rejected',
+          providerItemId: null,
+          reason: 'failed',
+          submittedAt: 1002,
+          resolvedAt: 1002
+        }
+      ],
+      [
+        agentJournalSubmissionKey(queuedId),
+        {
+          clientMessageId: queuedId,
+          fence: 1,
+          payloadFingerprint: 'fp-queued',
+          dispatchState: 'pending',
+          providerItemId: null,
+          reason: null,
+          submittedAt: 1003,
+          resolvedAt: null,
+          handoverRecorded: true
+        }
+      ]
+    ])
+    vi.spyOn(host.deps.store, 'getRecord').mockReturnValue(record)
+    const reads = {
+      cursor: async () => ({ epoch: 'native-epoch', sequence: 4 }),
+      visitItems: async (
+        _filter: unknown,
+        visit: (
+          id: string,
+          seq: number,
+          body: AgentJournalRenderItem['body'],
+          attr: unknown,
+          item: AgentJournalRenderItem
+        ) => void
+      ) => {
+        for (const item of items) {
+          visit(item.itemId, item.sequence, item.body, {}, item)
+        }
+      },
+      input: async (op: { kind: string; reads?: readonly { kind: string; itemId?: string }[] }) => {
+        if (op.kind === 'batch' && op.reads) {
+          return {
+            kind: 'batch',
+            results: op.reads.map((entry) => ({
+              kind: 'input-for-item',
+              submission: entry.itemId ? submissionsByItemId.get(entry.itemId) : undefined
+            }))
+          }
+        }
+        return { kind: 'input-for-item', submission: undefined }
+      }
+    }
+    Object.assign(host, { journalReads: async () => reads })
+    setStructuredAgentSessionHost(host)
+    const dispatcher = structuredDispatcher(
+      { ensureStructuredAgentSessionHost: async () => {} },
+      CONVERSATION_METHODS
+    )
+    const created = await dispatcher.dispatch({
+      id: 'create-native-sub',
+      authToken: 'test',
+      method: 'conversation.createReference',
+      params: {
+        source: {
+          kind: 'structured',
+          sessionId: record.sessionId,
+          workspaceId: record.location.workspaceId
+        },
+        title: 'Native chat with ledger'
+      }
+    })
+    if (!created.ok) {
+      throw new Error(created.error.message)
+    }
+    const reference = ConversationReferenceSchema.parse(created.result)
+    const read = await dispatcher.dispatch({
+      id: 'read-native-sub',
+      authToken: 'test',
+      method: 'conversation.read',
+      params: { reference: reference.uri }
+    })
+    if (!read.ok) {
+      throw new Error(read.error.message)
+    }
+    expect(
+      ConversationReferencePageSchema.parse(read.result).messages.map((message) => message.text)
+    ).toEqual(['delivered ask', 'delivered reply'])
   })
 
   it('reads a native conversation through its journal without resuming its agent', async () => {
@@ -166,14 +347,15 @@ describe('conversation reference RPC', () => {
       process.platform
     )
     expect(session).not.toBeNull()
+    const listAiVaultSessions = vi.fn(async () => ({
+      sessions: [session],
+      issues: [],
+      scannedAt: new Date(1).toISOString()
+    }))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: These explicit methods only use the runtime envelope, source listing, and host installation members.
     const runtime = {
       getRuntimeId: () => 'fixture-runtime',
-      listAiVaultSessions: async () => ({
-        sessions: [session],
-        issues: [],
-        scannedAt: new Date(1).toISOString()
-      }),
+      listAiVaultSessions,
       ensureStructuredAgentSessionHost: async () => {}
     } as unknown as OrcaRuntimeService
     const dispatcher = new RpcDispatcher({ runtime, methods: CONVERSATION_METHODS })
@@ -186,6 +368,10 @@ describe('conversation reference RPC', () => {
         title: 'Cursor work'
       }
     })
+    expect(listAiVaultSessions).toHaveBeenCalledWith(
+      { unlimited: true, includeAntigravityIdeSessions: true },
+      undefined
+    )
     expect(registered.ok).toBe(true)
     if (!registered.ok) {
       throw new Error(registered.error.message)

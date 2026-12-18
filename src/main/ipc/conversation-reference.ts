@@ -27,7 +27,9 @@ export function registerConversationReferenceHandlers(
     if (request.source.kind === 'structured') {
       await ensureHost?.()
     }
-    return createLocalConversationReference(request, () => listAiVaultSessions({ unlimited: true }))
+    return createLocalConversationReference(request, () =>
+      listAiVaultSessions({ unlimited: true, includeAntigravityIdeSessions: true })
+    )
   })
   ipc.handle('conversation:read', async (_event, input: unknown) => {
     const request = ConversationReferenceReadParams.parse(input)

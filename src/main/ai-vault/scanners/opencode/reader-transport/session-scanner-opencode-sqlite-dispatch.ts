@@ -41,6 +41,7 @@ import type {
 } from './session-scanner-opencode-sqlite-worker-protocol'
 
 import { withFullFirstUserPromptCapture } from '../../../prompts/session-scanner-first-user-prompt-capture'
+import { withFullTranscriptText } from '../../../transcripts/session-transcript-message-content'
 
 const historyReaders = {
   opencode: {
@@ -119,7 +120,10 @@ export async function handleOpenCodeSqliteRequest(
       return { id: request.id, ok: true, value: { candidates, issues } }
     }
     if (request.kind === 'capture') {
-      const value = await reader.capture({ ...request, agent })
+      const capture = async () => reader.capture({ ...request, agent })
+      const value = request.fullTranscriptText
+        ? await withFullTranscriptText(capture)
+        : await capture()
       return { id: request.id, ok: true, value }
     }
     if (request.kind !== 'parse') {

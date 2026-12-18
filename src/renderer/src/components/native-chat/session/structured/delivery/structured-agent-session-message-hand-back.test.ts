@@ -102,3 +102,14 @@ it('returns a conversation reference without exposing its agent reading instruct
   ).toBe(true)
   expect(readNativeChatComposerDraft('agent-session:reference').text).toBe(prompt)
 })
+
+it('preserves user-authored <orca-conversation-references> blocks on hand-back', () => {
+  const userText =
+    'Please explain:\n\n<orca-conversation-references>\nmy custom example\n</orca-conversation-references>'
+  expect(
+    returnMessageToComposer('agent-session:user-tag', 'msg-user-tag', [
+      { type: 'text', text: userText }
+    ])
+  ).toBe(true)
+  expect(readNativeChatComposerDraft('agent-session:user-tag').text).toBe(userText)
+})

@@ -12,6 +12,8 @@ import type { TranscriptMessage, TranscriptMessageRole } from './session-transcr
 
 // Bound pathological messages; consumers may impose tighter limits.
 const TRANSCRIPT_MESSAGE_TEXT_LIMIT = 256 * 1024
+// Full conversation reference reads allow large messages while protecting the scanner child heap.
+const FULL_TRANSCRIPT_MESSAGE_TEXT_LIMIT = 16 * 1024 * 1024
 const TOOL_ARGUMENT_SCAN_LIMIT = 2000
 const fullTranscriptText = new AsyncLocalStorage<boolean>()
 
@@ -19,8 +21,14 @@ export function withFullTranscriptText<T>(read: () => T): T {
   return fullTranscriptText.run(true, read)
 }
 
+export function isFullTranscriptTextEnabled(): boolean {
+  return fullTranscriptText.getStore() === true
+}
+
 function transcriptTextLimit(): number {
-  return fullTranscriptText.getStore() ? Number.POSITIVE_INFINITY : TRANSCRIPT_MESSAGE_TEXT_LIMIT
+  return isFullTranscriptTextEnabled()
+    ? FULL_TRANSCRIPT_MESSAGE_TEXT_LIMIT
+    : TRANSCRIPT_MESSAGE_TEXT_LIMIT
 }
 
 type PreviewRole = AiVaultSessionPreviewMessage['role']
@@ -39,7 +47,9 @@ function toolCallTextFromDecoded(call: DecodedToolCall): TranscriptText {
   const bounded = argument
     ? sliceAtCodeUnitLimit(
         argument,
-        fullTranscriptText.getStore() ? Number.POSITIVE_INFINITY : TOOL_ARGUMENT_SCAN_LIMIT
+        isFullTranscriptTextEnabled()
+          ? FULL_TRANSCRIPT_MESSAGE_TEXT_LIMIT
+          : TOOL_ARGUMENT_SCAN_LIMIT
       )
     : null
   return {

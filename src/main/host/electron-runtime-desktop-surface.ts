@@ -34,10 +34,10 @@ function openOnClick(notification: Notification, route: NotificationClickRoute):
 }
 
 export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
-  forwardConversationReference: async (method, request) => {
+  forwardConversationReference: async (method, request, options) => {
     const { forwardConversationReference } =
       await import('../ai-vault/conversation-reference-routing')
-    return forwardConversationReference(method, request)
+    return forwardConversationReference(method, request, options)
   },
   translateNotification: translateMain,
   isAwayForMobileNotifications: () => readDesktopAwayState(powerMonitor),

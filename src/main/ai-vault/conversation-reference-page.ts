@@ -47,6 +47,7 @@ export function collectConversationReferencePage(
 ): {
   push: (message: TranscriptMessage) => void
   reset: () => void
+  done: () => boolean
   finish: () => {
     messages: ConversationReferenceMessage[]
     nextCursor: string | null
@@ -84,6 +85,7 @@ export function collectConversationReferencePage(
   }
   return {
     reset,
+    done: () => next !== null,
     push(message) {
       const current = index++
       if (message.textTruncated) {

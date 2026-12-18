@@ -26,11 +26,18 @@ export type DesktopNotificationSound = {
   volume: number
 }
 
+export type ConversationReferenceForwardOptions = {
+  /** Paired remote callers may only reach this desktop's own WSL hosts, never unrelated paired servers. */
+  ownWslHostsOnly?: boolean
+  signal?: AbortSignal
+}
+
 export type RuntimeDesktopSurface = {
   /** Desktop-owned connections can read references on their paired source hosts. */
   forwardConversationReference?(
     method: 'conversation.createReference' | 'conversation.read',
-    request: ConversationReferenceCreate | ConversationReferenceRead
+    request: ConversationReferenceCreate | ConversationReferenceRead,
+    options?: ConversationReferenceForwardOptions
   ): Promise<unknown>
   /** Headless hosts retain the formatter's English defaults. */
   translateNotification?(key: string, fallback: string, values?: Record<string, unknown>): string

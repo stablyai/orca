@@ -38,6 +38,7 @@ export type OpenCodeSqliteParseRequest = {
 export type OpenCodeSqliteCaptureRequest = {
   id: number
   kind: 'capture'
+  fullTranscriptText?: boolean
   dbPath: string
   sessionId: string
   platform: NodeJS.Platform

@@ -20,7 +20,10 @@ export const CONVERSATION_METHODS = [
         await runtime.ensureStructuredAgentSessionHost()
       }
       return createLocalConversationReference(params, () =>
-        runtime.listAiVaultSessions({ unlimited: true }, signal)
+        runtime.listAiVaultSessions(
+          { unlimited: true, includeAntigravityIdeSessions: true },
+          signal
+        )
       )
     }
   }),
@@ -29,7 +32,7 @@ export const CONVERSATION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: ConversationReferenceReadParams,
-    handler: async (params, { runtime, signal }) => {
+    handler: async (params, { runtime, signal, callerScope, pairedDeviceParentId }) => {
       const page = await readLocalConversationReference(params, signal, () =>
         runtime.ensureStructuredAgentSessionHost()
       )
@@ -43,7 +46,19 @@ export const CONVERSATION_METHODS = [
       if (!forward) {
         throw new Error('The referenced conversation is not available on this host.')
       }
-      return forward('conversation.read', params)
+      if (callerScope && callerScope.kind !== 'owner') {
+        // Remote paired clients may only reach this desktop's own WSL hosts, never unrelated paired servers.
+        if (callerScope.kind !== 'runtime-paired' || pairedDeviceParentId !== undefined) {
+          throw new Error('The referenced conversation is not available on this host.')
+        }
+        return forward('conversation.read', params, {
+          ownWslHostsOnly: true,
+          ...(signal ? { signal } : {})
+        })
+      }
+      return signal
+        ? forward('conversation.read', params, { signal })
+        : forward('conversation.read', params)
     }
   })
 ]

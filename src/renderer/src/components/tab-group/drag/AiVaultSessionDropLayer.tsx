@@ -6,6 +6,7 @@ import {
   conversationReferenceDropTarget,
   forwardConversationReferenceDrop
 } from '@/lib/conversation-reference-drop-target'
+import { hasConversationReferenceDragData } from '@/lib/conversation-reference-drag'
 import {
   getAiVaultResumeWorkspaceExecutionHostId,
   getAiVaultResumeWorkspaceTargetStatus
@@ -68,8 +69,9 @@ export default function AiVaultSessionDropLayer({
         return null
       }
       const layerRect = layerElement.getBoundingClientRect()
+      const hasReference = hasConversationReferenceDragData(dataTransfer)
       const composer = conversationReferenceDropTarget(point)
-      setOverComposer(composer !== null)
+      setOverComposer(hasReference && composer !== null)
       if (composer) {
         setTarget(null)
         return null
@@ -108,17 +110,18 @@ export default function AiVaultSessionDropLayer({
         return false
       }
 
-      if (conversationReferenceDropTarget(point)) {
+      const overComposerTarget = conversationReferenceDropTarget(point) !== null
+      if (hasConversationReferenceDragData(dataTransfer) && overComposerTarget) {
         return false
       }
 
       const layerRect = layerRef.current?.getBoundingClientRect()
       const wasInsideLayer = layerRect ? containsPoint(layerRect, point.x, point.y) : false
-      const dropTarget = updateTarget(dataTransfer, point) ?? target
+      const dropTarget = overComposerTarget ? null : (updateTarget(dataTransfer, point) ?? target)
       const payload = readAiVaultSessionDragData(dataTransfer)
       clearDragState()
       if (!dropTarget) {
-        if (wasInsideLayer) {
+        if (wasInsideLayer || overComposerTarget) {
           toast.error(
             translate(
               'auto.components.tab.group.AiVaultSessionDropLayer.dropOntoTerminalPane',
@@ -126,7 +129,7 @@ export default function AiVaultSessionDropLayer({
             )
           )
         }
-        return wasInsideLayer
+        return wasInsideLayer || overComposerTarget
       }
       if (!payload) {
         toast.error(
@@ -337,7 +340,9 @@ export default function AiVaultSessionDropLayer({
       })
       // Why: the layer stands over a composer until it re-renders; a drop there is forwarded to it.
       event.dataTransfer.dropEffect =
-        nextTarget || conversationReferenceDropTarget({ x: event.clientX, y: event.clientY })
+        nextTarget ||
+        (hasConversationReferenceDragData(event.dataTransfer) &&
+          conversationReferenceDropTarget({ x: event.clientX, y: event.clientY }))
           ? 'copy'
           : 'none'
     },

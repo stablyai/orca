@@ -8,8 +8,10 @@ import { wslGatedStat } from '../native-chat/transcript-filesystem/wsl-transcrip
 import { parseAgentSessionFile } from './parsing/session-scanner-agent-parser'
 import {
   splitOpenCodeSqliteCandidate,
-  buildOpenCodeSqliteCandidatePath
+  buildOpenCodeSqliteCandidatePath,
+  type SqliteSessionAgent
 } from '../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { isMissingTranscriptPathError } from './discovery/session-path-absence'
 import { collectConversationReferencePage } from './conversation-reference-page'
 import { withOpenCodeSqliteScanScope } from './scanners/opencode/sqlite/session-scanner-opencode-sqlite-scan-scope'
 import { withDevinSessionsDbScan } from './scanners/devin/session-scanner-devin-db'
@@ -25,6 +27,48 @@ export type ConversationTranscriptRead = {
   wslOpenCodeReaders?: readonly OpenCodeWslRuntime[]
 }
 
+function sqliteSessionAgent(
+  agent: Extract<ConversationSource, { kind: 'transcript' }>['agent']
+): SqliteSessionAgent | null {
+  switch (agent) {
+    case 'opencode':
+    case 'opencode2':
+    case 'zcode':
+    case 'hermes':
+    case 'devin':
+      return agent
+    default:
+      return null
+  }
+}
+
+async function statOptionalWal(path: string, signal?: AbortSignal): Promise<string> {
+  try {
+    const info = await wslGatedStat(path, 'exact', signal)
+    // An empty 0-byte WAL holds no uncommitted frames and can appear or vanish on read-only opens.
+    return info.size === 0 ? '' : `${info.size}:${info.mtimeMs}:${info.ino}`
+  } catch (error) {
+    if (isMissingTranscriptPathError(error)) {
+      return ''
+    }
+    throw error
+  }
+}
+
+async function statTranscriptRevision(
+  path: string,
+  includeSqliteWal: boolean,
+  signal?: AbortSignal
+): Promise<{ main: Awaited<ReturnType<typeof wslGatedStat>>; signature: string }> {
+  const main = await wslGatedStat(path, 'exact', signal)
+  const mainSig = `${main.size}:${main.mtimeMs}:${main.ino}`
+  if (!includeSqliteWal) {
+    return { main, signature: mainSig }
+  }
+  const walSig = await statOptionalWal(`${path}-wal`, signal)
+  return { main, signature: `${mainSig}|${walSig}` }
+}
+
 export async function readConversationTranscript(
   input: ConversationTranscriptRead,
   signal?: AbortSignal
@@ -36,25 +80,17 @@ export async function readConversationTranscript(
   if (!source.filePath) {
     throw new Error('The reference has no saved source location. Attach it again.')
   }
-  const sqlite = splitOpenCodeSqliteCandidate(
-    source.filePath,
-    source.agent === 'zcode' ? 'zcode' : 'opencode'
-  )
+  const sqliteAgent = sqliteSessionAgent(source.agent)
+  const sqlite = sqliteAgent ? splitOpenCodeSqliteCandidate(source.filePath, sqliteAgent) : null
   const path = await toHostReadableTranscriptPath(sqlite?.dbPath ?? source.filePath, { signal })
   if (!path) {
     throw new Error('The source conversation file is unavailable.')
   }
-  const before = await wslGatedStat(path, 'exact', signal)
-  const version = createHash('sha256')
-    .update(`${before.size}:${before.mtimeMs}:${before.ino}`)
-    .digest('hex')
+  const isSqlite = Boolean(sqlite || (sqliteAgent !== null && /\.(db|sqlite)$/i.test(path)))
+  const before = await statTranscriptRevision(path, isSqlite, signal)
+  const version = createHash('sha256').update(before.signature).digest('hex')
   const page = collectConversationReferencePage(id, version, request)
-  const candidatePath =
-    sqlite ||
-    ((source.agent === 'opencode' || source.agent === 'opencode2' || source.agent === 'zcode') &&
-      /\.(db|sqlite)$/.test(path))
-      ? buildOpenCodeSqliteCandidatePath(path, source.sessionId)
-      : path
+  const candidatePath = isSqlite ? buildOpenCodeSqliteCandidatePath(path, source.sessionId) : path
   const session = await withFullTranscriptText(() =>
     withDevinSessionsDbScan(() =>
       withOpenCodeSqliteScanScope(() =>
@@ -64,9 +100,9 @@ export async function readConversationTranscript(
             codexHome: source.codexHome ?? null,
             file: {
               path: candidatePath,
-              mtimeMs: before.mtimeMs,
-              modifiedAt: before.mtime.toISOString(),
-              sizeBytes: before.size
+              mtimeMs: before.main.mtimeMs,
+              modifiedAt: before.main.mtime.toISOString(),
+              sizeBytes: before.main.size
             }
           },
           process.platform,
@@ -80,8 +116,8 @@ export async function readConversationTranscript(
   if (!session || session.sessionId !== source.sessionId) {
     throw new Error('The source file no longer matches the referenced conversation.')
   }
-  const after = await wslGatedStat(path, 'exact', signal)
-  if (before.size !== after.size || before.mtimeMs !== after.mtimeMs) {
+  const after = await statTranscriptRevision(path, isSqlite, signal)
+  if (before.signature !== after.signature) {
     throw new Error('The conversation changed while reading it. Retry without --cursor.')
   }
   return page.finish()

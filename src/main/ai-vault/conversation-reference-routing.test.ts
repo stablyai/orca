@@ -1,16 +1,24 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { forwardConversationReference } from './conversation-reference-routing'
 import { conversationReferenceUri } from '../../shared/conversation-reference'
 
-const remote = vi.hoisted(() => ({ call: vi.fn() }))
+const remote = vi.hoisted(() => ({ call: vi.fn(), findRelayable: vi.fn() }))
 vi.mock('../ipc/runtime-environments/requests/runtime-environment-transport-routing', () => ({
   callRuntimeEnvironment: remote.call
+}))
+vi.mock('../ipc/runtime-environments/mobile-relay/relayable-runtime-environments', () => ({
+  findRelayableEnvironment: remote.findRelayable
 }))
 
 const reference = conversationReferenceUri(
   '12345678-1234-4234-8234-123456789abc',
   'runtime:source-host'
 )
+
+beforeEach(() => {
+  remote.call.mockReset()
+  remote.findRelayable.mockReset()
+})
 
 describe('remote conversation references', () => {
   it('reports old hosts instead of silently reading a broader source', async () => {
@@ -47,5 +55,37 @@ describe('remote conversation references', () => {
         reference: conversationReferenceUri('12345678-1234-4234-8234-123456789abc')
       })
     ).rejects.toThrow('not available on this host')
+  })
+
+  it('refuses unrelated paired servers for ownWslHostsOnly callers and allows own WSL hosts', async () => {
+    remote.findRelayable.mockResolvedValue({ environment: { id: 'source-host' }, reach: null })
+    await expect(
+      forwardConversationReference('conversation.read', { reference }, { ownWslHostsOnly: true })
+    ).rejects.toThrow('not available on this host')
+    expect(remote.call).not.toHaveBeenCalled()
+
+    remote.findRelayable.mockResolvedValue({ environment: { id: 'source-host' }, reach: 'ready' })
+    remote.call.mockResolvedValue({
+      ok: true,
+      result: {
+        reference: { uri: reference, title: 'WSL source', agent: 'claude' },
+        messages: [],
+        nextCursor: null,
+        warnings: []
+      }
+    })
+    await expect(
+      forwardConversationReference('conversation.read', { reference }, { ownWslHostsOnly: true })
+    ).resolves.toMatchObject({ reference: { uri: reference }, messages: [] })
+    expect(remote.call).toHaveBeenCalledWith(
+      expect.any(String),
+      'source-host',
+      'conversation.read',
+      { reference, localOnly: true },
+      60_000,
+      undefined,
+      undefined,
+      { preparation: { wslStart: 'never' } }
+    )
   })
 })

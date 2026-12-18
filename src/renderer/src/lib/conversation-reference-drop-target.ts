@@ -1,3 +1,5 @@
+import { hasConversationReferenceDragData } from './conversation-reference-drag'
+
 export function conversationReferenceDropTarget(point: {
   x: number
   y: number
@@ -25,6 +27,9 @@ export function conversationReferenceDropTarget(point: {
 }
 
 export function forwardConversationReferenceDrop(event: DragEvent): boolean {
+  if (!hasConversationReferenceDragData(event.dataTransfer)) {
+    return false
+  }
   const composer = conversationReferenceDropTarget({ x: event.clientX, y: event.clientY })
   if (!composer) {
     return false

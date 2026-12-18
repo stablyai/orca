@@ -16,6 +16,10 @@ import {
   SessionScannerIdleMemoryTrim
 } from './session-scanner-service-result-stream'
 import {
+  aiVaultServiceAdmissionMessage,
+  createAiVaultServiceLanes
+} from './session-scanner-service-admission'
+import {
   AI_VAULT_SERVICE_PROTOCOL_VERSION,
   aiVaultServiceLane,
   cacheServiceTitle,
@@ -60,6 +64,7 @@ setActiveSink({
 const controllers = new Map<number, AbortController>()
 const cancelled = new Set<number>()
 const pending = new Set<number>()
+const pendingConversationReads = new Set<number>()
 const titleIndex = new Map<string, CachedAiVaultSessionTitle>()
 let titleIndexGeneration = 0
 const invalidatedPaths = new Set<string>()
@@ -81,8 +86,7 @@ const sessionSearch = new SessionScannerServiceSearch(
 )
 let initialized = false
 let shuttingDown = false
-let cacheLane = Promise.resolve()
-let interactiveLane = Promise.resolve()
+const lanes = createAiVaultServiceLanes()
 
 function send(message: AiVaultServiceChildMessage): void {
   process.send?.(message)
@@ -196,32 +200,29 @@ async function handleRequest(request: AiVaultServiceRequest): Promise<void> {
     })
   } finally {
     pending.delete(request.id)
+    pendingConversationReads.delete(request.id)
     cancelled.delete(request.id)
   }
 }
 
 function queueRequest(request: AiVaultServiceRequest): void {
-  if (pending.size >= 16) {
-    send({
-      type: 'error',
-      id: request.id,
-      message: 'AI Vault service queue is full.',
-      retryable: true
-    })
+  const lane = aiVaultServiceLane(request.operation)
+  const rejected = aiVaultServiceAdmissionMessage(lane, pending.size, pendingConversationReads.size)
+  if (rejected) {
+    send({ type: 'error', id: request.id, message: rejected, retryable: true })
     return
   }
   idleTrim.clear()
   pending.add(request.id)
+  if (lane === 'conversationRead') {
+    pendingConversationReads.add(request.id)
+  }
   // Why: search deadlines and cancellation start at admission, independent of the interactive lane.
   if (sessionSearch.handles(request)) {
     void handleRequest(request)
     return
   }
-  if (aiVaultServiceLane(request.operation) === 'interactive') {
-    interactiveLane = interactiveLane.then(() => handleRequest(request))
-    return
-  }
-  cacheLane = cacheLane.then(() => handleRequest(request))
+  lanes[lane] = lanes[lane].then(() => handleRequest(request))
 }
 
 async function shutdown(): Promise<void> {
@@ -234,7 +235,7 @@ async function shutdown(): Promise<void> {
     controller.abort()
   }
   await sessionSearch.close()
-  await Promise.allSettled([cacheLane, interactiveLane])
+  await Promise.allSettled(Object.values(lanes))
   await Promise.all([flushSessionParseCachePersist(), closeOpenCodeWslReaders()])
   if (process.connected) {
     process.disconnect?.()

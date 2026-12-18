@@ -162,6 +162,7 @@ export class OpenCodeSqliteWorkerClient {
 
   /** Request metadata and the full transcript together; reject worker failures so indexing can retry. */
   async capture(args: {
+    fullTranscriptText?: boolean
     dbPath: string
     sessionId: string
     platform: NodeJS.Platform
@@ -173,6 +174,7 @@ export class OpenCodeSqliteWorkerClient {
         (id) => ({
           id,
           kind: 'capture',
+          ...(args.fullTranscriptText ? { fullTranscriptText: true } : {}),
           dbPath: args.dbPath,
           sessionId: args.sessionId,
           platform: args.platform,

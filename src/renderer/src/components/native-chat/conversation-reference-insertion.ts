@@ -119,6 +119,8 @@ export function addConversationReferenceToComposer(
   }
   const scope = composer.scope()
   const input = composer.input.current
+  const insertion = input?.captureInsertion?.()
+  const initialSelection = input ? { start: input.selectionStart, end: input.selectionEnd } : null
   trackPending(scope, 1)
   return window.api.aiVault
     .createConversationReference(source)
@@ -135,16 +137,31 @@ export function addConversationReferenceToComposer(
       const focusedRoot = focusedNativeChatRoot()
       const stillFocused = root === null ? focusedRoot === null : focusedRoot === root
       const onScreen = sameEditor && shownOnScreen(composer)
-      if (
-        onScreen &&
-        stillFocused &&
-        editor.insertText &&
-        !composer.disabled() &&
-        !composer.composing()
-      ) {
-        editor.focus()
-        editor.insertText(token)
-        return
+      if (onScreen && stillFocused && !composer.disabled() && !composer.composing()) {
+        if (insertion?.text && insertion.active() && insertion.text(token)) {
+          editor.focus()
+          return
+        }
+        if (editor.insertText) {
+          // Do not replace a selection made while async reference creation was pending.
+          const hasSelection =
+            editor.selectionStart !== null &&
+            editor.selectionEnd !== null &&
+            editor.selectionStart !== editor.selectionEnd
+          if (hasSelection) {
+            const safeOffset =
+              initialSelection !== null &&
+              initialSelection.start !== null &&
+              initialSelection.start === initialSelection.end &&
+              initialSelection.start <= editor.value.length
+                ? initialSelection.start
+                : editor.value.length
+            editor.setSelectionRange(safeOffset, safeOffset)
+          }
+          editor.focus()
+          editor.insertText(token)
+          return
+        }
       }
       const saved = appendNativeChatDraftCache(scope, token)
       const durable = saved && (await nativeChatComposerDraftWriteSettled(scope))
@@ -165,7 +182,10 @@ export function addConversationReferenceToComposer(
       }
     })
     .catch(reportError)
-    .finally(() => trackPending(scope, -1))
+    .finally(() => {
+      insertion?.dispose()
+      trackPending(scope, -1)
+    })
 }
 
 /** A menu's Reference conversation: goes to the chat visible in the focused group, or nowhere. */
