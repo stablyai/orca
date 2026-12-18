@@ -63,7 +63,7 @@ export async function loadGhosttyConfig(
   let includedBytes = 0
   let firstError: string | null = null
 
-  function mergeConfigFile(filePath: string, content: string): void {
+  function mergeConfigFile(filePath: string, canonicalPath: string, content: string): void {
     const { 'config-file': directives, ...parsed } = parseGhosttyConfig(content)
     mergeParsedConfig(settings, parsed)
     readPaths.push(filePath)
@@ -72,7 +72,7 @@ export async function loadGhosttyConfig(
         includes.length = nextInclude
         continue
       }
-      const include = resolveConfigInclude(value, filePath)
+      const include = resolveConfigInclude(value, canonicalPath)
       if (include) {
         if (includes.length === MAX_INCLUDE_FILES) {
           includeWarnings.add('config-file (too many included files)')
@@ -85,23 +85,24 @@ export async function loadGhosttyConfig(
 
   // Ghostty reads all default configs before draining its queue of includes.
   for (const configPath of configPaths) {
-    const read = await readConfigFile(configPath)
+    const canonicalPath = await realpath(configPath).catch(() => path.resolve(configPath))
+    const read = await readConfigFile(canonicalPath)
     if (!read.ok) {
       firstError ??= read.error
       continue
     }
-    loadedPaths.add(await realpath(configPath).catch(() => path.resolve(configPath)))
-    mergeConfigFile(configPath, read.content)
+    loadedPaths.add(canonicalPath)
+    mergeConfigFile(configPath, canonicalPath, read.content)
   }
 
   while (nextInclude < includes.length) {
     const { filePath, optional } = includes[nextInclude++]
-    const canonical = await realpath(filePath).catch(() => filePath)
-    if (loadedPaths.has(canonical)) {
+    const canonicalPath = await realpath(filePath).catch(() => filePath)
+    if (loadedPaths.has(canonicalPath)) {
       includeWarnings.add(`config-file (${path.basename(filePath)} already read)`)
       continue
     }
-    const read = await readConfigFile(filePath)
+    const read = await readConfigFile(canonicalPath)
     if (!read.ok) {
       if (!(optional && read.missing)) {
         includeWarnings.add(`config-file (${path.basename(filePath)} could not be read)`)
@@ -113,8 +114,8 @@ export async function loadGhosttyConfig(
       includeWarnings.add('config-file (included files are too large)')
       break
     }
-    loadedPaths.add(canonical)
-    mergeConfigFile(filePath, read.content)
+    loadedPaths.add(canonicalPath)
+    mergeConfigFile(filePath, canonicalPath, read.content)
   }
   return { config: { settings, includeWarnings: [...includeWarnings] }, readPaths, firstError }
 }
