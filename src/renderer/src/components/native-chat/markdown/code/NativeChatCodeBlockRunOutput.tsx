@@ -84,6 +84,9 @@ export function NativeChatCodeBlockRunOutput({
     // A finished run's Interact must not focus the next run's terminal when it opens itself.
     setOpened(false)
     setFocusRequest(0)
+  } else if (hidden && focusRequest > 0) {
+    // Folding unmounts the terminal; unfolding must not replay an Interact the user already left.
+    setFocusRequest(0)
   }
   const showTerminal = live && opened && !hidden
   const interact = (): void => {
