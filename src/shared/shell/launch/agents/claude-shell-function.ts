@@ -105,7 +105,7 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
     end
     set -l pointer (string replace -r '^~/' "$HOME/" -- "$ORCA_CLAUDE_PROFILE_POINTER")
     set -l profile (cat "$pointer" 2>/dev/null)
-    or string match -q -- 'pinned-*' (string split -r -m1 / -- (string replace -a -- '\\\\' / "$pointer"))[-1]; and set profile unreadable
+    or begin; string match -q -- 'pinned-*' (string split -r -m1 / -- (string replace -a -- '\\\\' / "$pointer"))[-1]; and set profile unreadable; end
     set -l own (string trim -r -c / -- "$ORCA_CLAUDE_USER_CONFIG_DIR")
     set -l current (string trim -r -c / -- "$CLAUDE_CONFIG_DIR")
     if test -n "$CLAUDE_CONFIG_DIR"; and test "$CLAUDE_CONFIG_DIR" != "$ORCA_CLAUDE_INJECTED_CONFIG_DIR"; and begin; test -z "$own"; or test "$current" != "$own"; end
