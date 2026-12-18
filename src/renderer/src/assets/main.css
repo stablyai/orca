@@ -2756,6 +2756,7 @@ html.native-shell .app-layout {
     .titlebar,
     .titlebar-left,
     .right-sidebar-header-drag,
+    [data-shell-top-strip-leading-gutter],
     [data-terminal-focus-release-surface='true']
   ) {
   -webkit-app-region: no-drag;

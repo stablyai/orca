@@ -23,8 +23,12 @@ export default function WorktreeCreationTabStrip({
       className="flex h-[36px] shrink-0 items-stretch border-b border-border bg-card"
     >
       {reserveCollapsedSidebarHeaderSpace ? (
-        // Reserve the real tab strip’s measured width; no app-region, so the floating header's drag area survives.
-        <CollapsedSidebarHeaderSpacer />
+        <>
+          {/* Reserve the real tab strip’s measured width; no app-region, so the floating header's drag area survives. */}
+          <CollapsedSidebarHeaderSpacer />
+          {/* Match the real strip’s leading gutter so the first tab does not jump left after creation. */}
+          <div aria-hidden className="w-tab-strip-inset shrink-0" />
+        </>
       ) : null}
       <div
         data-creation-tab=""

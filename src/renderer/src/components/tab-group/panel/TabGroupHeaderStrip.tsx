@@ -108,7 +108,7 @@ export function TabGroupHeaderStrip({
         // tab; the strip's own inset lives inside the scroller, where a docked active tab covers it.
         <div
           aria-hidden
-          className="w-tab-strip-inset shrink-0"
+          className="w-tab-strip-inset shrink-0 [-webkit-app-region:drag]"
           data-shell-top-strip-leading-gutter=""
         />
       ) : null}
