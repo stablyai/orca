@@ -55,6 +55,33 @@ for (const committed of [false, true]) {
       await rig.host.serialize(SESSION, async () => {})
       expect(rig.host.chatSessionCounts.loaded()).toBe(1)
       expect(await rig.host.chatSessionCounts.active()).toBe(0)
+      const goal = (status: 'active' | 'paused') =>
+        translator!.handle({
+          type: 'notification',
+          sessionId: SESSION,
+          threadId: THREAD,
+          method: 'thread/goal/updated',
+          params: {
+            threadId: THREAD,
+            goal: {
+              objective: 'Finish the task',
+              status,
+              tokenBudget: null,
+              tokensUsed: 0,
+              timeUsedSeconds: 0,
+              createdAt: 1,
+              updatedAt: 2
+            }
+          },
+          observedAt: NOW
+        })
+      expect(goal('active').accepted).toBe(true)
+      expect(await events.written!()).toEqual({ ok: true })
+      expect(await rig.host.chatSessionCounts.active()).toBe(1)
+      expect(goal('paused').accepted).toBe(true)
+      expect(await events.written!()).toEqual({ ok: true })
+      await rig.host.serialize(SESSION, async () => {})
+      expect(await rig.host.chatSessionCounts.active()).toBe(0)
       const child = sessions.get(SESSION)!.child!
       const journal = sessions.get(SESSION)!.journal
       const readWork = journal.readWork.bind(journal)

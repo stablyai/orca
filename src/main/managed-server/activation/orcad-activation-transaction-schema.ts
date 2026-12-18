@@ -55,6 +55,7 @@ export const OrcadActivationTransactionSchema = lazyZodSchema(() => {
         candidateAppVersion: z.string().min(1).nullable().optional(),
         recordAfter: z.unknown().nullable(),
         snapshot: SnapshotVerdictSchema,
+        stopRequest: OrcadManagedStopRequestSchema.optional(),
         candidateProcess: z
           .object({
             pid: z.number().int().positive(),
@@ -117,16 +118,16 @@ export const OrcadActivationTransactionSchema = lazyZodSchema(() => {
         return
       }
       if (
-        transaction.operation === 'rollback' &&
         transaction.stopRequest &&
         (transaction.phase !== 'prepared' ||
           transaction.stopRequest.schemaVersion !== 2 ||
           transaction.stopRequest.transactionId !== transaction.transactionId ||
-          transaction.stopRequest.version !== transaction.incumbentVersion)
+          (transaction.operation === 'rollback' &&
+            transaction.stopRequest.version !== transaction.incumbentVersion))
       ) {
         context.addIssue({
           code: 'custom',
-          message: 'Stop request does not match the prepared rollback'
+          message: 'Stop request does not match the prepared transaction'
         })
       }
       const beforeVerdict =

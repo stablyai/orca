@@ -9,7 +9,8 @@ import type {
   OrcadManagedDeferral,
   OrcadManagedDeployResult,
   OrcadManagedPastLiveTerminals,
-  OrcadManagedRuntimeStatus
+  OrcadManagedRuntimeStatus,
+  OrcadManagedUpdateOffer
 } from '../orcad-lifecycle/orcad-managed-runtime'
 import type { UpdateCheckOptions } from '../../updater/update-status-types'
 
@@ -42,6 +43,7 @@ export type RemoteServerUpdateEntry = {
   error: string | null
   /** This desktop updates it over SSH, not through the host's own updater. */
   managedOverSsh?: boolean
+  managedOffer?: OrcadManagedUpdateOffer
   /** True when the paired host reported Linux with no Electron desktop window (headless orcad). */
   isLinuxOrcad?: boolean
   /** This app's version when it was compared; read through getRemoteServerNewerThanClientVersion. */
@@ -87,7 +89,8 @@ export type RemoteServerUpdateTransport = {
   getManagedStatus?: (environmentId: string) => Promise<OrcadManagedRuntimeStatus>
   updateManaged?: (
     environmentId: string,
-    pastLiveTerminals?: OrcadManagedPastLiveTerminals
+    pastLiveTerminals?: OrcadManagedPastLiveTerminals,
+    offer?: RemoteServerUpdateEntry['managedOffer']
   ) => Promise<OrcadManagedDeployResult>
   /** Words a managed update that did not go through; `held` when Update anyway can pass it. */
   describeManagedOutcome?: (result: OrcadManagedDeferral, held: boolean) => string

@@ -1,3 +1,5 @@
+import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
+import { ORCAD_LAUNCHER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,7 +19,7 @@ vi.mock('../../ssh/remote-exec/remote-exec-command', async (importOriginal) => (
 }))
 
 import { activateInstalledOrcad } from './orcad-installed-activation'
-import { FakeOrcadHost } from './orcad-activation-host-test-harness'
+import { FakeOrcadHost, isReadinessRead, readyLine } from './orcad-activation-host-test-harness'
 import { emptyOrcadActivationRecord, withActivatedVersion } from './orcad-activation-record'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { computeRemoteInstallDir } from '../install/remote-versioned-install'
@@ -119,4 +121,74 @@ describe('activating a bundle whose build identity is unreadable', () => {
       host.commands.filter((c) => c.includes('-managed-stop') || c.includes('kill -TERM'))
     ).toEqual([])
   })
+})
+
+it('uses the counted instance for a delayed stop and leaves it serving when the fence expires', async () => {
+  const host = servingHost()
+  host.managedStop = 'stays'
+  scriptHost(host)
+  const original = remote.exec!
+  remote.exec = (command) => {
+    if (isReadinessRead(command) && command.includes(INCUMBENT)) {
+      const readiness = JSON.parse(readyLine(INCUMBENT))
+      readiness.health.fencedManagedStop = true
+      return JSON.stringify(readiness)
+    }
+    return original(command)
+  }
+  const localOrcadDir = launcherlessBundleDir()
+  writeFileSync(join(localOrcadDir, ORCAD_LAUNCHER_FILENAME), 'fixture launcher')
+  const census = {
+    liveSessions: 1,
+    startedSinceActivation: 1,
+    daemonProtocolVersion: PROTOCOL_VERSION,
+    inProcessSessions: 0,
+    chatSessions: 1,
+    activeChatSessions: 0
+  }
+  const deadline = Date.parse('2026-02-02T00:01:00.000Z')
+  const recount = vi.fn(async (_fenceId?: string) => ({
+    ...census,
+    admissionClosedUntil: deadline
+  }))
+  const release = vi.fn(async (_fenceId?: string) => {})
+  const result = await activateInstalledOrcad(
+    {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the scripted host answers the exec calls.
+      conn: {} as OrcadHostTransport,
+      host: getRemoteHostPlatform('linux-x64'),
+      remoteHome: '/srv/example',
+      localOrcadDir,
+      nodePath: '/usr/bin/node',
+      userDataDir: '/srv/example/.orca',
+      bindHost: 'localhost',
+      port: 7777,
+      census,
+      force: 'live-terminals',
+      recountCensus: recount,
+      releaseIncumbentAdmission: release,
+      now: () => new Date('2026-02-02T00:00:00.000Z')
+    },
+    CANDIDATE,
+    computeRemoteInstallDir(ORCAD_INSTALL_MODEL, '/srv/example', CANDIDATE),
+    { retainOnError: () => {}, retain: () => {}, recovered: () => {} }
+  )
+  expect(result).toMatchObject({
+    outcome: 'installed-not-activated',
+    code: 'orcad_outgoing_stop_incomplete'
+  })
+  expect(host.alive.has(INCUMBENT)).toBe(true)
+  expect(host.snapshots.size).toBe(0)
+  const command = host.commands.find((call) => call.includes('--complete-managed-stop '))!
+  const request = JSON.parse(command.slice(command.lastIndexOf(" '{") + 2, -1))
+  expect(request).toMatchObject({
+    schemaVersion: 2,
+    transactionId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    admissionDeadline: deadline,
+    runtimeId: 'r1',
+    version: INCUMBENT
+  })
+  expect(request).not.toHaveProperty('retireIdleDaemon')
+  expect(recount).toHaveBeenCalledExactlyOnceWith(request.transactionId)
+  expect(release).toHaveBeenCalledExactlyOnceWith(request.transactionId)
 })

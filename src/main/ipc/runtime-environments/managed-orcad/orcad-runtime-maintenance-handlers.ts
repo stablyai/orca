@@ -1,13 +1,27 @@
 import { ipcMain } from 'electron'
+import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { registerManagedServerActions } from '../../../runtime/hosts/management/managed-server-actions-registry'
 import {
   createManagedOrcadActions,
   reclaimManagedOrcadStaleLock,
   restartManagedOrcad,
+  applyManagedOrcadUpdate,
   type ManagedOrcadActionOptions
 } from './managed-orcad-actions'
 import { requiredString } from './orcad-runtime-lifecycle-handlers'
+
+const updateOfferSchema = lazyZodSchema(() =>
+  z.object({
+    sshTargetId: z.string().min(1),
+    sshTargetGeneration: z.number().int().nonnegative(),
+    disconnectRevision: z.string().min(1),
+    pairingRevision: z.number().int().nonnegative(),
+    bundledVersion: z.string().min(1),
+    incumbentVersion: z.string().nullable()
+  })
+)
 
 export function registerOrcadRuntimeMaintenanceHandlers(
   options: ManagedOrcadActionOptions,
@@ -23,6 +37,7 @@ export function registerOrcadRuntimeMaintenanceHandlers(
       args: {
         selector: string
         force?: boolean
+        offer?: unknown
         pastLiveTerminals?: { incumbentVersion?: unknown; uncounted?: unknown }
       }
     ) => {
@@ -35,6 +50,13 @@ export function registerOrcadRuntimeMaintenanceHandlers(
               ...(args.pastLiveTerminals.uncounted === true ? { uncounted: true as const } : {})
             }
           : undefined
+      if (args?.offer !== undefined) {
+        return applyManagedOrcadUpdate(options, {
+          selector: requiredString(args.selector, 'Server'),
+          offer: updateOfferSchema.parse(args.offer),
+          pastLiveTerminals
+        })
+      }
       return actions.update(
         requiredString(args?.selector, 'Server'),
         args?.force === true,

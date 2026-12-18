@@ -72,6 +72,7 @@ export type OrcadActivateTransaction = {
   snapshot: OrcadSnapshotVerdict
   /** A foreground candidate has no slot PID file; journaled before it may take the profile. */
   candidateProcess?: OrcadCandidateProcess
+  stopRequest?: OrcadManagedStopRequest
 }
 
 export type OrcadRollbackTransaction = {
@@ -158,6 +159,9 @@ export function parseOrcadActivationTransaction(
     return defect ? unreadable(defect) : { state: 'ok', transaction }
   }
   if (parsed.data.operation === 'activate') {
+    if (parsed.data.stopRequest && parsed.data.stopRequest.version !== recordBefore.record.active) {
+      return unreadable('stop request does not match the active version')
+    }
     const recordAfter =
       parsed.data.recordAfter === null
         ? null

@@ -1,8 +1,10 @@
+import { assertManagedOrcadConnected } from './orcad-managed-update-disconnect'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { redactRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type {
   OrcadManagedDeployResult,
-  OrcadManagedPastLiveTerminals
+  OrcadManagedPastLiveTerminals,
+  OrcadManagedUpdateOffer
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 
 import { materializeOrcadArtifact } from '../../orcad/artifact-slots/orcad-artifact-materializer'
@@ -48,27 +50,64 @@ export async function updateManagedOrcadEnvironment(
   userDataPath: string,
   args: LifecycleArgs & {
     force?: boolean
+    offer?: OrcadManagedUpdateOffer
+    onTransportChanged?: (id: string) => void
     pastLiveTerminals?: OrcadManagedPastLiveTerminals
     endInProcessTerminals?: boolean
   }
 ): Promise<OrcadManagedDeployResult> {
-  const { pastLiveTerminals } = args
+  const { pastLiveTerminals, offer } = args
   // Update anyway keeps Update's version admission even if a caller also passed force.
   const intent = args.force && !pastLiveTerminals ? 'force' : 'update'
   return await withManagedOrcadLifecycle(userDataPath, args.selector, async (managed) => {
-    const admitIntent = admitOrcadRecordForIntent(intent, getAppEnvironment().getVersion())
+    const checkConnection = offer
+      ? () =>
+          assertManagedOrcadConnected(
+            managed.environment.id,
+            managed.deployment.sshTargetId,
+            offer.disconnectRevision
+          )
+      : undefined
+    if (
+      offer &&
+      (offer.sshTargetId !== managed.deployment.sshTargetId ||
+        offer.sshTargetGeneration !== managed.deployment.sshTargetGeneration ||
+        offer.pairingRevision !==
+          (managed.environment.pairingRevision ?? managed.environment.createdAt))
+    ) {
+      throw new Error('The server changed. Check for updates again.')
+    }
+    const admitIntent = admitOrcadRecordForIntent(
+      offer ? 'connect' : intent,
+      getAppEnvironment().getVersion()
+    )
     // Checked under the host fence: another desktop may have activated a build since the confirm.
-    const admitRecord: NonNullable<OrcadDeployOptions['admitRecord']> = pastLiveTerminals
+    const admitConfirmed = pastLiveTerminals
       ? admitConfirmedIncumbent(admitIntent, pastLiveTerminals.incumbentVersion)
       : admitIntent
+    const admitRecord: NonNullable<OrcadDeployOptions['admitRecord']> = (record, candidate) => {
+      checkConnection?.()
+      return offer && candidate !== offer.bundledVersion
+        ? 'The bundled build changed. Check for updates again.'
+        : admitConfirmed(record, candidate)
+    }
     // A confirmed uncounted census needs full force, which still requires proof no daemon is running.
     const force = managedOrcadUpdateForce(args)
-    const result = await runManagedOrcadUpdate(
-      userDataPath,
-      managed,
-      await resolveLinkedOrcadContext(managed.environment, managed.deployment, args.signal),
-      { signal: args.signal, force, admitRecord }
+    checkConnection?.()
+    const context = await resolveLinkedOrcadContext(
+      managed.environment,
+      managed.deployment,
+      args.signal
     )
+    checkConnection?.()
+    const result = await runManagedOrcadUpdate(userDataPath, managed, context, {
+      signal: args.signal,
+      force,
+      admitRecord,
+      offer,
+      checkConnection,
+      onTransportChanged: args.onTransportChanged
+    })
     // A completed manual update clears automatic failure suppression; deferred attempts do not.
     if (result.outcome !== 'deferred') {
       clearOrcadUpdateFailedThisLaunch({ kind: 'ssh', id: managed.deployment.sshTargetId })
@@ -86,6 +125,9 @@ export async function runManagedOrcadUpdate(
     signal?: AbortSignal
     localOrcadDir?: string
     admitRecord?: OrcadDeployOptions['admitRecord']
+    offer?: OrcadManagedUpdateOffer
+    checkConnection?: () => void
+    onTransportChanged?: (id: string) => void
   }
 ): Promise<OrcadManagedDeployResult> {
   const { signal } = args
@@ -93,18 +135,23 @@ export async function runManagedOrcadUpdate(
   const hold = await holdWslForSshUpgrade(context, signal)
   try {
     signal?.throwIfAborted()
-    const { countFirst, ...recount } = updateTerminalCounts((options) =>
-      collectManagedTerminalCensus(
+    const { countFirst, ...recount } = updateTerminalCounts((options) => {
+      if (options.closeAdmissionForMs !== 0) {
+        args.checkConnection?.()
+      }
+      return collectManagedTerminalCensus(
         userDataPath,
         environment,
         context.activationRecord,
         undefined,
         options
       )
-    )
+    })
+    args.checkConnection?.()
     const census = await countFirst()
     const localOrcadDir =
       args.localOrcadDir ?? (await materializeOrcadArtifact(context.serverTarget, { signal }))
+    args.checkConnection?.()
     const slot = managedOrcadSlot(context, deployment.remotePort, signal)
     const result = await deployOrcad({
       ...slot,
@@ -115,7 +162,9 @@ export async function runManagedOrcadUpdate(
       censusRecord: context.activationRecord,
       force: args.force,
       appVersion: getAppEnvironment().getVersion(),
-      ...(args.admitRecord ? { admitRecord: args.admitRecord } : {})
+      admitRecord: args.admitRecord,
+      beforeIncumbentStop: args.checkConnection,
+      expectedCandidateVersion: args.offer?.bundledVersion
     })
     if (result.outcome === 'installed-not-activated') {
       const deferral = {
@@ -138,7 +187,17 @@ export async function runManagedOrcadUpdate(
     clearManagedOrcadUpdateDeferral(environment.id)
     const alreadyActive = result.outcome === 'already-active'
     const managed = { environmentId: environment.id, hostLabel: context.target.label }
-    const started = alreadyActive && (await wakeAlreadyActiveOrcad(slot, managed))
+    if (!alreadyActive) {
+      args.onTransportChanged?.(environment.id)
+    }
+    if (args.offer && args.offer.bundledVersion !== result.fullVersion) {
+      throw new Error('The bundled build changed. Check for updates again.')
+    }
+    args.checkConnection?.()
+    const started = alreadyActive && !args.offer && (await wakeAlreadyActiveOrcad(slot, managed))
+    if (started) {
+      args.onTransportChanged?.(environment.id)
+    }
     const readiness = await probeManagedOrcadReadiness(
       context,
       localOrcadDir,
@@ -152,6 +211,9 @@ export async function runManagedOrcadUpdate(
       readiness
     })
     const updated = await refreshMaintainedOrcadPairing(userDataPath, environment.id, readiness)
+    if (updated.pairingRevision !== environment.pairingRevision) {
+      args.onTransportChanged?.(environment.id)
+    }
     if (started || result.outcome !== 'already-active') {
       await followLaunchedServerPort(userDataPath, environment.id)
     }

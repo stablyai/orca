@@ -47,9 +47,14 @@ export class OrcadManagedStopDispatchExpiredError extends Error {
 export function createOrcadManagedStopRequest(
   context: OrcadManagedStopContext,
   transactionId: string,
-  admissionDeadline?: number
+  admissionDeadline?: number,
+  retireIdleDaemon = true
 ): OrcadManagedStopRequest {
-  const request = { ...context, transactionId, retireIdleDaemon: true as const }
+  const request = {
+    ...context,
+    transactionId,
+    ...(retireIdleDaemon ? { retireIdleDaemon: true as const } : {})
+  }
   return admissionDeadline === undefined
     ? { ...request, schemaVersion: 1 }
     : { ...request, schemaVersion: 2, admissionDeadline }

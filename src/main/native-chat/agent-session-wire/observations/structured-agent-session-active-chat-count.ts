@@ -68,7 +68,7 @@ async function sampleChatActivity(host: ChatActivity, id: string) {
   const work = await readHostStructuredAgentSessionWork({ store: deps.store, sessions }, id, {
     kind: 'child-work'
   })
-  return work.activeTurn || work.actionablePrompt || pending()
+  return work.activeTurn || work.actionablePrompt || work.goalContinues || pending()
     ? { id, active: true as const }
     : { id, active: false as const, stillIdle }
 }

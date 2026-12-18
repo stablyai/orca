@@ -455,12 +455,21 @@ it('updates an SSH-managed server over SSH, holds it for terminals, and sends Up
       }
     }
   })
+  const offer = {
+    sshTargetId: 'ssh-1',
+    sshTargetGeneration: 1,
+    pairingRevision: publicRuntimeEnvironment({ id: HOST }).createdAt,
+    disconnectRevision: '[0,0]',
+    bundledVersion: 'build-b',
+    incumbentVersion: 'build-a'
+  }
   const managedStatus = vi.fn(async () => ({
     activeVersion: 'build-a',
     recovery: null,
     migration: null,
     deferredUpdate: null,
-    availableUpdate: 'build-b'
+    availableUpdate: 'build-b',
+    updateOffer: offer
   }))
   const update = vi.fn().mockResolvedValueOnce({
     outcome: 'deferred',
@@ -481,7 +490,7 @@ it('updates an SSH-managed server over SSH, holds it for terminals, and sends Up
   })
 
   await state().startRemoteServerUpdates([HOST], check)
-  expect(update).toHaveBeenCalledExactlyOnceWith({ selector: HOST })
+  expect(update).toHaveBeenCalledExactlyOnceWith({ selector: HOST, offer })
   expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
     phase: 'available',
     updateAnyway: { incumbentVersion: 'build-a' },
@@ -499,14 +508,15 @@ it('updates an SSH-managed server over SSH, holds it for terminals, and sends Up
     recovery: null,
     migration: null,
     deferredUpdate: { ...deferral, deferredAt: '2026-01-01T00:00:00.000Z' },
-    availableUpdate: 'build-b'
+    availableUpdate: 'build-b',
+    updateOffer: offer
   })
   let reopened = (await state().refreshRemoteServerUpdates())!
   expect(state().remoteServerUpdates.get(HOST)).toMatchObject({ phase: 'available', error: null })
   expect(state().remoteServerUpdates.get(HOST)?.updateAnyway).toBeUndefined()
   update.mockResolvedValueOnce(deferral)
   await state().startRemoteServerUpdates([HOST], reopened, { updateAnyway: true })
-  expect(update).toHaveBeenLastCalledWith({ selector: HOST })
+  expect(update).toHaveBeenLastCalledWith({ selector: HOST, offer })
   expect(state().remoteServerUpdates.get(HOST)?.updateAnyway).toEqual({
     incumbentVersion: 'build-a'
   })
@@ -519,6 +529,7 @@ it('updates an SSH-managed server over SSH, holds it for terminals, and sends Up
   await state().startRemoteServerUpdates([HOST], reopened, { updateAnyway: true })
   expect(update).toHaveBeenLastCalledWith({
     selector: HOST,
+    offer,
     pastLiveTerminals: { incumbentVersion: 'build-a' }
   })
   expect(state().remoteServerUpdates.get(HOST)).toMatchObject({ phase: 'updated', error: null })

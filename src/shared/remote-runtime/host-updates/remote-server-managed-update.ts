@@ -59,7 +59,12 @@ export async function inspectManagedRemoteServerUpdate(
     const status = await transport.getManagedStatus(entry.environmentId)
     // A stored hold can be hours old; Update anyway comes only from this desktop's fresh attempt.
     return orcadManagedStatusOffersUpdate(status)
-      ? { ...entry, phase: 'available', targetVersion: entry.clientVersion ?? null }
+      ? {
+          ...entry,
+          phase: 'available',
+          targetVersion: entry.clientVersion ?? null,
+          managedOffer: status.updateOffer
+        }
       : null
   } catch (error) {
     return {
@@ -92,10 +97,12 @@ export async function runManagedRemoteServerUpdate(
   const pastLiveTerminals = options.pastLiveTerminals
   try {
     // The build the user saw running; Update anyway is refused if the host moved past it.
-    const incumbentVersion = pastLiveTerminals
-      ? null
-      : (await transport.getManagedStatus(id)).activeVersion
-    const result = await transport.updateManaged(id, pastLiveTerminals)
+    const offer = entry.managedOffer ?? (await transport.getManagedStatus(id)).updateOffer
+    if (!offer) {
+      throw new Error('Check for updates again before updating this server.')
+    }
+    const incumbentVersion = offer.incumbentVersion
+    const result = await transport.updateManaged(id, pastLiveTerminals, offer)
     if (result.outcome !== 'deferred') {
       // Already current can mean another desktop updated the host since this row was checked.
       const status = await transport.getRuntimeStatus(id, 10_000, { force: true }).catch(() => null)

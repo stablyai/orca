@@ -68,7 +68,10 @@ describe('Update now (terminals keep running) on a WSL host', () => {
       action: 'defer',
       code: 'orcad_update_chats_uncounted'
     })
-    expect(plan(withNoTerminals, true)).toMatchObject({ action: 'proceed' })
+    expect(plan(withNoTerminals, true)).toMatchObject({
+      action: 'defer',
+      code: 'orcad_update_chats_running'
+    })
     expect(plan({ ...withNoTerminals, activeChatSessions: 0 }, undefined)).toMatchObject({
       action: 'proceed'
     })

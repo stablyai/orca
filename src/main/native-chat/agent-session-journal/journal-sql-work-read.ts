@@ -1,3 +1,4 @@
+import { journalSqlGoalContinues } from './journal-sql-goal-continues'
 import {
   structuredAgentSessionPromptStanding,
   releasedThroughFence
@@ -146,6 +147,7 @@ function readWork(
         actionablePrompt: [...context.select({ kind: 'pending-prompts' })].some(
           ({ item }) => work.isCurrentItem(item.itemId) && context.displayed(item.itemId) !== null
         ),
+        goalContinues: journalSqlGoalContinues(context, work.liveFence),
         newestTurnCompletedAt: newest.turn?.completedAt
       }
     }
