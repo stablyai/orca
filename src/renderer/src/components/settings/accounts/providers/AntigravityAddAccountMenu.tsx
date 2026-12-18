@@ -6,13 +6,14 @@ import {
   antigravityChatAuthMethodHint
 } from '../../../provider-accounts/AntigravityChatAuthMethodItems'
 import type { AntigravityChatAuthMethod } from '../../../provider-accounts/use-antigravity-chat-auth'
-import { SignInMenuRow } from '../sign-in/sign-in-menu-row'
+import { SignInMenuRow, useSignInMenuCopy } from '../sign-in/sign-in-menu-row'
 import { AddAccountDropdown } from '../add-account-dropdown'
 
 /** The header `+`: Google sign-in, then other chat methods; open while any method is offered. */
 export function AntigravityAddAccountMenu({
   provider,
   googleBlocked,
+  pending = false,
   gateway,
   otherMethods,
   onGoogle,
@@ -22,20 +23,24 @@ export function AntigravityAddAccountMenu({
   googleBlocked: string | undefined
   gateway: boolean
   otherMethods: readonly AntigravityChatAuthMethod[]
-  onGoogle: (copyLink: boolean) => void
+  pending?: boolean
+  onGoogle: (receive?: (url: string) => void) => void
   onPick: (method: Exclude<AntigravityChatAuthMethod, 'oauth-personal'>) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const menu = useSignInMenuCopy(pending, onGoogle)
+  const blockedReason = menu.copying ? undefined : googleBlocked
   const googleLabel = gateway
     ? t('accounts.antigravity.gateway', 'Configured gateway')
     : t('accounts.antigravity.signInGoogle', 'Sign in with Google')
   return (
     <AddAccountDropdown
       provider={provider}
-      disabledReason={otherMethods.length > 0 ? undefined : googleBlocked}
+      onOpenChange={menu.onOpenChange}
+      disabledReason={otherMethods.length > 0 ? undefined : blockedReason}
     >
       <MenuItemBlockedReason
-        reason={googleBlocked ?? null}
+        reason={blockedReason ?? null}
         label={googleLabel}
         side="left"
         render={(blocked) =>
@@ -44,14 +49,15 @@ export function AntigravityAddAccountMenu({
               {...blocked}
               label={googleLabel}
               hint={antigravityChatAuthMethodHint('oauth-personal', t, gateway)}
-              onSelect={() => onGoogle(false)}
+              onSelect={() => onGoogle()}
             />
           ) : (
             <SignInMenuRow
               {...blocked}
               label={googleLabel}
-              onSignIn={() => onGoogle(false)}
-              onCopy={() => onGoogle(true)}
+              onSignIn={() => onGoogle()}
+              pending={pending}
+              onCopy={menu.onCopy}
             />
           )
         }

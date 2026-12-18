@@ -28797,7 +28797,6 @@
       "signIn": "Entrar",
       "moreSignInOptions": "Mais opções de login",
       "copySignInLink": "Copiar link de login",
-      "signInLinkCopied": "Link de login copiado. Abra-o em uma janela privativa para entrar com outra conta.",
       "signInLinkCopyFailed": "Não foi possível copiar o link.",
       "switchSessions": {
         "title": "Conta alterada para {{account}}",

@@ -7,8 +7,7 @@ import {
   signInClaudeAccountOnHost,
   signInCodexAccountOnHost
 } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
-import { SignInMenuRow } from './sign-in/sign-in-menu-row'
-import { copySignInLink } from './sign-in/copy-sign-in-link'
+import { SignInMenuRow, useSignInMenuCopy } from './sign-in/sign-in-menu-row'
 import { AddAccountDropdown } from './add-account-dropdown'
 import { canOfferClaudeSignInLink, withCopiedClaudeLink } from './claude/claude-sign-in-link-menu'
 import {
@@ -18,22 +17,24 @@ import {
 } from './sign-in/account-add-cancel-target'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 
+type ReceiveLink = (url: string) => void
+
 async function addLocalCodex(
   target: Parameters<typeof window.api.codexAccounts.add>[0],
-  copyLink: boolean
+  receive?: ReceiveLink
 ) {
   const api = window.api.codexAccounts
-  if (!copyLink) {
+  if (!receive) {
     return api.add(target)
   }
   const unsubscribe = api.onPendingLoginUrlChanged((url) => {
     if (url) {
       unsubscribe()
-      void copySignInLink(url)
+      receive(url)
     }
   })
   try {
-    return await api.add({ ...target, copyLink })
+    return await api.add({ ...target, copyLink: true })
   } finally {
     unsubscribe()
   }
@@ -54,27 +55,34 @@ export function AddAccountMenu({
   const action = provider === 'codex' ? model.codexAction : model.claudeAction
   const pending = action === 'adding'
   const unavailable = model.wslCapabilitiesLoading || model.accountRuntimeUnavailable
-  const addClaude = (copyLink: boolean) => {
+  const addClaude = (receive?: ReceiveLink) => {
+    const copyLink = Boolean(receive)
     reveal('accounts-claude')
     void runClaudeAccountAction('adding', () =>
       trackAccountAddition('claude', accountOwner, () =>
         accountOwner.kind === 'environment'
           ? signInClaudeAccountOnHost(accountOwner)
-          : withCopiedClaudeLink(copyLink, window.api.claudeAccounts.add({ ...target, copyLink }))
+          : withCopiedClaudeLink(
+              copyLink,
+              window.api.claudeAccounts.add({ ...target, copyLink }),
+              receive
+            )
       )
     )
   }
-  const addCodex = (copyLink: boolean) => {
+  const addCodex = (receive?: ReceiveLink) => {
     reveal('accounts-codex')
     void runCodexAccountAction('adding', () =>
       trackAccountAddition('codex', accountOwner, () =>
         accountOwner.kind === 'environment'
           ? signInCodexAccountOnHost(accountOwner)
-          : addLocalCodex(target, copyLink)
+          : addLocalCodex(target, receive)
       )
     )
   }
-  if (pending && !accountAdditionShownInPrompt(provider, accountOwner)) {
+  const add = provider === 'claude' ? addClaude : addCodex
+  const menu = useSignInMenuCopy(pending, add)
+  if (pending && !menu.copying && !accountAdditionShownInPrompt(provider, accountOwner)) {
     return (
       <AccountRowActionButton
         className="size-8"
@@ -90,7 +98,6 @@ export function AddAccountMenu({
       />
     )
   }
-  const add = provider === 'claude' ? addClaude : addCodex
   const copy =
     accountOwner.kind === 'local' &&
     (provider === 'claude'
@@ -108,8 +115,9 @@ export function AddAccountMenu({
   return (
     <AddAccountDropdown
       provider={getAgentLabel(provider)}
-      disabledReason={disabledReason}
-      pending={pending}
+      onOpenChange={menu.onOpenChange}
+      disabledReason={menu.copying ? undefined : disabledReason}
+      pending={pending && !menu.copying}
     >
       {accountOwner.kind === 'environment' && (
         <p className="w-64 max-w-full px-2 py-1.5 text-xs text-muted-foreground">
@@ -126,8 +134,9 @@ export function AddAccountMenu({
             ? t('accounts.directory.signInCodex', 'Sign in with Codex')
             : t('accounts.directory.signInClaude', 'Sign in with Claude')
         }
-        onSignIn={() => add(false)}
-        onCopy={copy ? () => add(true) : undefined}
+        pending={pending}
+        onSignIn={() => add()}
+        onCopy={copy ? menu.onCopy : undefined}
       />
     </AddAccountDropdown>
   )
