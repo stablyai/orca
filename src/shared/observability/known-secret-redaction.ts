@@ -139,15 +139,40 @@ export function findKnownSecretSpans(
 const LABELED_MASK = /^\[redacted(?::[^\]\s[]*)?\]$/
 
 // A labeled mask may hold a value whole (repeat passes skip it); a value crossing any mask's edge
-// would be rebuilt from the text beside it.
-function rebuildsKnownValue(out: string, start: number, end: number, mask: string): boolean {
-  return known.some(({ value, table }) => {
-    const from = Math.max(0, start - value.length + 1)
-    const window = out.slice(from, Math.min(out.length, end + value.length - 1))
-    return occurrences(window, value, table).some(
-      (at) => !(LABELED_MASK.test(mask) && from + at >= start && from + at + value.length <= end)
-    )
-  })
+// would be rebuilt from the text beside it. Each value is scanned once over the whole output.
+function groupsRebuildingKnownValues(
+  out: string,
+  at: readonly number[],
+  groups: readonly RedactionSpan[]
+): Set<RedactionSpan> {
+  const unsafe = new Set<RedactionSpan>()
+  for (const { value, table } of known) {
+    for (const start of occurrences(out, value, table)) {
+      const end = start + value.length
+      // Masks are placed in order without overlap, so walk back from the last one starting before `end`.
+      let low = 0
+      let high = at.length
+      while (low < high) {
+        const mid = (low + high) >> 1
+        if (at[mid]! < end) {
+          low = mid + 1
+        } else {
+          high = mid
+        }
+      }
+      for (let i = low - 1; i >= 0; i -= 1) {
+        const group = groups[i]!
+        const maskEnd = at[i]! + group.mask.length
+        if (maskEnd <= start) {
+          break
+        }
+        if (!(LABELED_MASK.test(group.mask) && start >= at[i]! && end <= maskEnd)) {
+          unsafe.add(group)
+        }
+      }
+    }
+  }
+  return unsafe
 }
 
 function placeMasks(text: string, groups: readonly RedactionSpan[]): { out: string; at: number[] } {
@@ -197,11 +222,7 @@ export function replaceMergedSpans(text: string, spans: readonly RedactionSpan[]
   }
   const placed = placeMasks(text, groups)
   // Swapping a mask for a run only removes matches, so one check of the first layout suffices.
-  const unsafe = new Set(
-    groups.filter((group, i) =>
-      rebuildsKnownValue(placed.out, placed.at[i]!, placed.at[i]! + group.mask.length, group.mask)
-    )
-  )
+  const unsafe = groupsRebuildingKnownValues(placed.out, placed.at, groups)
   if (unsafe.size === 0) {
     return placed.out
   }
