@@ -3,12 +3,12 @@ import type { LayoutChangeEvent, ScrollViewInstance } from 'react-native'
 import type { MobileTextInputHandle } from '../../../../platform/text-input/text-input-handle'
 
 // Dictation can start with the keyboard closed and expand the inline mic into a status row.
-export function useMobileNativeChatReplyScroll(micLive: boolean) {
+export function useMobileNativeChatReplyScroll(dictatingHere: boolean) {
   const scrollRef = useRef<ScrollViewInstance>(null)
   const inputRef = useRef<MobileTextInputHandle>(null)
   const viewportHeight = useRef(0)
   const revealReply = (): void => {
-    if (micLive || inputRef.current?.isFocused()) {
+    if (dictatingHere || inputRef.current?.isFocused()) {
       scrollRef.current?.scrollToEnd({ animated: false })
     }
   }
@@ -26,10 +26,11 @@ export function useMobileNativeChatReplyScroll(micLive: boolean) {
     inputRef,
     revealReply,
     scrollProps: {
+      ref: scrollRef,
       onLayout: onViewportLayout,
       // React Native Web observes the content only if it has a layout handler at mount.
       onContentSizeChange: () => {
-        if (micLive) {
+        if (dictatingHere) {
           revealReply()
         }
       }

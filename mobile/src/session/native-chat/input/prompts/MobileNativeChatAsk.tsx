@@ -103,8 +103,11 @@ export function MobileNativeChatAsk({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const micLive = isAskMicLive(askDictation)
-  const { scrollRef, inputRef, revealReply, scrollProps } = useMobileNativeChatReplyScroll(micLive)
   const [index, setIndex] = useState(0)
+  const questionKey = questionKeys?.[index] ?? String(index)
+  const { scrollRef, inputRef, revealReply, scrollProps } = useMobileNativeChatReplyScroll(
+    askDictation?.activeQuestionKey === questionKey
+  )
   const [viewedOption, setViewedOption] = useState<number | null>(null)
   // Which footer control started the in-flight operation, so its busy state lands there.
   const [busyControl, setBusyControl] = useState<'confirm' | 'cancel'>('confirm')
@@ -319,12 +322,7 @@ export function MobileNativeChatAsk({
         </ScrollView>
       ) : null}
 
-      <ScrollView
-        ref={scrollRef}
-        {...scrollProps}
-        style={styles.scroll}
-        keyboardShouldPersistTaps="always"
-      >
+      <ScrollView {...scrollProps} style={styles.scroll} keyboardShouldPersistTaps="always">
         <MobileNativeChatPromptCardTitle
           icon={
             <MessageCircleQuestion
@@ -376,7 +374,7 @@ export function MobileNativeChatAsk({
             style={styles.other}
             value={otherText[index] ?? ''}
             index={index}
-            questionKey={questionKeys?.[index] ?? String(index)}
+            questionKey={questionKey}
             freeTextInput={freeTextInputs?.[index]}
             answerLines={answerLines}
             autoFocus={autoFocus}
