@@ -155,11 +155,6 @@ export function AntigravityChatSwitcherMenu({
     return control?.button ?? null
   }
   const current = selectedAccountId ?? activeAccountId
-  const drifted =
-    state !== null &&
-    state.currentAccount?.unread !== true &&
-    selectedAccountId !== null &&
-    activeAccountId !== selectedAccountId
   return (
     <DropdownMenu
       open={open}
@@ -188,7 +183,6 @@ export function AntigravityChatSwitcherMenu({
         <div className="max-h-[min(300px,40vh)] overflow-y-auto pb-1 scrollbar-sleek">
           {accounts.map((account) => {
             const active = account.id === current
-            const alreadyActive = active && !drifted
             const label = getOptionalEmailAccountPrimaryLabel(
               account,
               t('accounts.antigravity.saved', 'Saved Google account')
@@ -201,12 +195,10 @@ export function AntigravityChatSwitcherMenu({
                 detail={detail}
                 active={active}
                 paused={HOST.runtime === 'host' && account.id !== null && paused?.has(account.id)}
-                disabled={switching || alreadyActive}
+                disabled={switching}
                 onSelect={(event) => {
                   event.preventDefault()
-                  if (!alreadyActive) {
-                    void select(account.id)
-                  }
+                  void select(account.id)
                 }}
               />
             )

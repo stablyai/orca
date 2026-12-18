@@ -30,6 +30,7 @@ export function createPendingOffAccountRetirements(input: {
   logger: StructuredAgentSessionHostDeps['logger']
 }) {
   const pending = new Map<string, PendingOffAccountEntry>()
+  let lastPrunedCommitted: (() => boolean) | null = null
 
   const pruneStale = (): void => {
     for (const [id, entry] of pending) {
@@ -79,7 +80,10 @@ export function createPendingOffAccountRetirements(input: {
   }
 
   const attempt = (sessionId: string, committed: () => boolean): Promise<void> => {
-    pruneStale()
+    if (committed !== lastPrunedCommitted) {
+      lastPrunedCommitted = committed
+      pruneStale()
+    }
     if (input.isDisposed()) {
       pending.delete(sessionId)
       return Promise.resolve()
@@ -138,6 +142,9 @@ export function createPendingOffAccountRetirements(input: {
     retryIfPending,
     noteCommitWhileRetrying,
     clear: (sessionId: string) => void pending.delete(sessionId),
-    dispose: () => pending.clear()
+    dispose: () => {
+      pending.clear()
+      lastPrunedCommitted = null
+    }
   }
 }

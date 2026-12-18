@@ -167,7 +167,11 @@ export async function retireOutgrownStructuredAgentSessionChild(
       return accountSwitch.committed() ? 'deferred' : 'current'
     }
     if (child.close) {
-      return 'retired'
+      if (child.close.cause === 'evict' && accountSwitch.committed()) {
+        // Omit `onlyIf`: stopStructuredAgentSessionAgentUnderSerialize skips when `onlyIf && child.close`.
+        await stopOutgrown(sessionId, deps)
+      }
+      return session.child === child && accountSwitch.committed() ? 'deferred' : 'retired'
     }
     // The account first: its lookup can wait on files while the provider opens work.
     if (
@@ -196,9 +200,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
       deps,
       () => unchanged() && !owes(work) && accountSwitch.committed()
     )
-    return session.child === child && !child.close && accountSwitch.committed()
-      ? 'deferred'
-      : 'retired'
+    return session.child === child && accountSwitch.committed() ? 'deferred' : 'retired'
   }
   const facts = await session.journal.reads.outgrownChild({
     fence: child.fence,
@@ -267,7 +269,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
   // A wake-up or provider write after the work read is new work the stop must not cut.
   await stopOutgrown(sessionId, deps, () => unchanged() && !owes())
-  return session.child === child && !child.close ? 'deferred' : 'retired'
+  return session.child === child ? 'deferred' : 'retired'
 }
 
 function stopOutgrown(
