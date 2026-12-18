@@ -9,6 +9,8 @@ import {
   updateIpynbCellRuns,
   withIpynbCellIds
 } from '../document/ipynb-cell-mutations'
+import { parseJsonWithoutByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
+import { patchStoredDisplays } from './ipynb-display-updates'
 import { toStoredOutputs } from './ipynb-kernel-outputs'
 import { forgetFinishedRuns, markRunCommitted } from './ipynb-kernel-runs'
 import { runCells, trustNotebook } from './ipynb-kernel-session'
@@ -18,7 +20,7 @@ import {
   useUncommittedRunKeys,
   type QueuedCell
 } from './ipynb-kernel-store'
-import { parseIpynb } from '../document/ipynb-parse'
+import { isRecord, parseIpynb } from '../document/ipynb-parse'
 import '../document/useIpynbDocumentEditing'
 import { getIpynbCellKey } from '../document/ipynb-source-drafts'
 
@@ -72,6 +74,7 @@ export function useIpynbCellExecution({
     let nextContent = latestContent
     try {
       const cells = parseIpynb(latestContent).cells
+      let stored: unknown[] | undefined
       const updates: {
         index: number
         outputs: Record<string, unknown>[]
@@ -82,11 +85,22 @@ export function useIpynbCellExecution({
         const index = cells.findIndex((cell, cellIndex) => getIpynbCellKey(cell, cellIndex) === key)
         // Why: a cell converted to markdown/raw mid-run keeps its id but must not take code-only fields.
         if (run && cells[index]?.kind === 'code') {
-          updates.push({
-            index,
-            outputs: toStoredOutputs(run.outputs),
-            executionCount: run.executionCount
-          })
+          if (run.displays) {
+            if (!stored) {
+              const root = parseJsonWithoutByteOrderMark(latestContent)
+              stored = isRecord(root) && Array.isArray(root.cells) ? root.cells : []
+            }
+            const outputs = patchStoredDisplays(stored[index], run, key)
+            if (outputs) {
+              updates.push({ index, outputs, executionCount: run.executionCount })
+            }
+          } else {
+            updates.push({
+              index,
+              outputs: toStoredOutputs(run.outputs),
+              executionCount: run.executionCount
+            })
+          }
         }
       }
       nextContent = updateIpynbCellRuns(latestContent, updates)

@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { act, renderHook } from '@testing-library/react'
+import { useIpynbCellExecution } from './useIpynbCellExecution'
 import { afterEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import type {
@@ -116,4 +118,71 @@ it('shows the venv creation reason without Electron’s IPC wrapper', async () =
   await createVirtualEnvironment(filePath, null)
 
   expect(getSession(filePath).setup?.error).toBe('Path is not authorized')
+})
+
+it('updates a committed display from another cell without retaining its payload or saving transient IDs', async () => {
+  const filePath = '/project/displays.ipynb'
+  let content = JSON.stringify({
+    cells: ['a', 'b'].map((id) => ({
+      id,
+      cell_type: 'code',
+      source: [],
+      outputs: [],
+      execution_count: null
+    }))
+  })
+  startKernel.mockResolvedValue({ status: 'ready' })
+  trustNotebook(filePath)
+  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
+  const send = (frame: KernelFrameEvent['frame']) =>
+    act(() => {
+      for (const handler of frameHandlers) {
+        handler({ filePath, frame })
+      }
+    })
+  const display = (text: string) => ({
+    data: { 'text/plain': text },
+    metadata: {},
+    transient: { display_id: 'job' }
+  })
+  const view = renderHook(() =>
+    useIpynbCellExecution({
+      filePath,
+      worktreeId: 'worktree',
+      rootPath: null,
+      flushSourceDrafts: () => content,
+      applyContent: (next) => {
+        content = next
+      }
+    })
+  )
+  await runCells(
+    filePath,
+    [
+      { key: 'a', code: 'show()' },
+      { key: 'b', code: 'update()' }
+    ],
+    null
+  )
+  send({ type: 'stream', content: { name: 'stdout', text: 'keep\n' } })
+  send({ type: 'display_data', content: display('pending') })
+  send({ type: 'done', status: 'ok', execution_count: 1 })
+  expect(getSession(filePath).runs.a.outputs).toEqual([])
+  send({ type: 'update_display_data', content: display('in progress') })
+  expect(JSON.parse(content).cells[0].outputs[1].data['text/plain']).toBe('in progress')
+  send({ type: 'update_display_data', content: display('complete') })
+  const edited = content.replace('complete', 'manually edited')
+  const result = content
+  content = edited
+  send({ type: 'update_display_data', content: display('stale') })
+  expect(content).toBe(edited)
+  send({ type: 'done', status: 'ok', execution_count: 2 })
+  view.unmount()
+  const [first, second] = JSON.parse(result).cells
+  expect(first.outputs).toEqual([
+    { output_type: 'stream', name: 'stdout', text: ['keep\n'] },
+    { output_type: 'display_data', data: { 'text/plain': 'complete' }, metadata: {} }
+  ])
+  expect(first.execution_count).toBe(1)
+  expect(second.outputs).toEqual([])
 })

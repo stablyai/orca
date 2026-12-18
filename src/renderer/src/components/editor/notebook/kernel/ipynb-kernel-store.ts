@@ -2,6 +2,7 @@ import { useStore } from 'zustand'
 import { useShallow } from '@/store/shallow'
 import { createStore } from 'zustand/vanilla'
 import type { PythonEnvironment } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
+import type { DisplaySlot } from './ipynb-display-updates'
 import type { LiveOutputs } from './ipynb-kernel-outputs'
 import { isRecord } from '../document/ipynb-parse'
 
@@ -14,6 +15,7 @@ export type CellRun = LiveOutputs & {
   /** Null while the cell is executing. */
   finishedAt: number | null
   committed: boolean
+  displays?: DisplaySlot[]
 }
 
 type KernelStatus = 'off' | 'starting' | 'ready' | 'dead'
