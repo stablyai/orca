@@ -90,7 +90,7 @@ export class ClaudeRuntimeAuthService {
     if (await isClaudeAccountFolderMismatchedAsync(this.router, accountId)) {
       throw claudePinnedLaunchError(
         'needs-sign-in',
-        'That Claude account is now signed in to a different login. Sign in to it again, then retry.'
+        'That Claude account is now signed in to a different login. Sign in to it again in Orca Settings → Accounts, then retry.'
       )
     }
     if (getSelectedClaudeAccountIdForTarget(settings, { runtime: 'host' }) === accountId) {
