@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs'
 import type { Worker } from 'node:worker_threads'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { directoryNameKey } from './command-path-directory'
 import { requestSidecarWorker } from '../../sidecar-worker/client'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
@@ -37,6 +36,7 @@ export class DetectionDirectoryWorkerClient {
     number,
     { resolve: (names: Map<string, string> | null) => void; timer: NodeJS.Timeout }
   >()
+  private readonly expired = new Set<number>()
   private nextId = 1
 
   constructor(workerFactory: WorkerThreadFactory = createWorker) {
@@ -48,14 +48,13 @@ export class DetectionDirectoryWorkerClient {
       onMessage: (response) => {
         const call = this.pending.get(response.id)
         if (!call) {
+          this.expired.delete(response.id)
           return
         }
         clearTimeout(call.timer)
         this.pending.delete(response.id)
         call.resolve(response.names)
-        if (this.pending.size === 0) {
-          this.host.scheduleIdleTeardown()
-        }
+        this.retireIfIdle()
       },
       onError: () => this.dispose(),
       onExit: () => this.dispose(),
@@ -63,19 +62,35 @@ export class DetectionDirectoryWorkerClient {
     })
   }
 
-  read(dir: string): Promise<Map<string, string> | null> {
-    if (this.pending.size >= MAX_PENDING_LISTINGS) {
+  read(
+    dir: string,
+    deadline = performance.now() + REQUEST_TIMEOUT_MS
+  ): Promise<Map<string, string> | null> {
+    if (
+      this.pending.size + this.expired.size >= MAX_PENDING_LISTINGS ||
+      performance.now() >= deadline
+    ) {
       return Promise.resolve(null)
     }
     const worker = this.host.ensure()
     if (!worker) {
       return Promise.resolve(null)
     }
+    const remaining = deadline - performance.now()
+    if (remaining <= 0) {
+      this.retireIfIdle()
+      return Promise.resolve(null)
+    }
     this.host.clearIdleTimer()
     const id = this.nextId++
     return new Promise((resolve) => {
       // Keep plain-Node CLI invocations alive until their listings settle.
-      const timer = setTimeout(() => this.dispose(), REQUEST_TIMEOUT_MS)
+      const timer = setTimeout(() => {
+        this.pending.delete(id)
+        this.expired.add(id)
+        resolve(null)
+        this.retireIfIdle()
+      }, remaining)
       this.pending.set(id, { resolve, timer })
       const request: DetectionDirectoryRequest = { id, dir }
       try {
@@ -86,8 +101,21 @@ export class DetectionDirectoryWorkerClient {
     })
   }
 
+  private retireIfIdle(): void {
+    if (this.pending.size > 0) {
+      return
+    }
+    // A late fallback must not interrupt other reads with time left.
+    if (this.expired.size > 0) {
+      this.dispose()
+    } else {
+      this.host.scheduleIdleTeardown()
+    }
+  }
+
   dispose(): void {
     this.host.destroy()
+    this.expired.clear()
     for (const { resolve, timer } of this.pending.values()) {
       clearTimeout(timer)
       // Failure falls back to async candidate probes, never an inline listing.
@@ -126,7 +154,7 @@ export async function readDetectionDirectoryViaWorker(
   }
   listings++
   try {
-    const started = performance.now()
+    const deadline = performance.now() + REQUEST_TIMEOUT_MS
     const names = await requestSidecarWorker(
       'directory',
       dir,
@@ -139,12 +167,8 @@ export async function readDetectionDirectoryViaWorker(
     if (names) {
       return new Map(names.map((name) => [directoryNameKey(name), name]))
     }
-    const remaining = REQUEST_TIMEOUT_MS - (performance.now() - started)
-    if (remaining <= 0) {
-      return null
-    }
     client ??= new DetectionDirectoryWorkerClient()
-    return await withTimeout(client.read(dir), remaining, null)
+    return await client.read(dir, deadline)
   } finally {
     listings--
   }
