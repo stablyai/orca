@@ -254,6 +254,47 @@ export function withoutNativeChatVisualDirectiveLines(text: string): string {
     .replace(/\r$/, '')
 }
 
+/** Whether `text` contains at least one visual directive outside fenced code blocks. */
+export function hasNativeChatVisualDirective(text: string): boolean {
+  if (!text.includes(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER)) {
+    return false
+  }
+  let fence: string | null = null
+  for (const line of text.split('\n')) {
+    const step = fenceStep(fence, line.replace(/\r$/, ''))
+    fence = step.fence
+    if (!step.code && parseNativeChatVisualDirectiveLine(line) !== null) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Replace visual directive lines with their display title (`title ?? file`), leaving fenced code untouched. */
+export function withNativeChatVisualDirectiveTitles(text: string): string {
+  if (!text.includes(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER)) {
+    return text
+  }
+  let fence: string | null = null
+  return text
+    .split('\n')
+    .map((line) => {
+      const bare = line.replace(/\r$/, '')
+      const step = fenceStep(fence, bare)
+      fence = step.fence
+      if (step.code) {
+        return line
+      }
+      const parsed = parseNativeChatVisualDirectiveLine(bare)
+      if (!parsed) {
+        return line
+      }
+      const trailingCr = line.endsWith('\r') ? '\r' : ''
+      return `${parsed.title ?? parsed.file}${trailingCr}`
+    })
+    .join('\n')
+}
+
 /** Collect visual filenames referenced outside fenced code blocks in message text. */
 export function collectNativeChatVisualFiles(text: string, out: Set<string>): void {
   if (!text.includes(NATIVE_CHAT_VISUAL_DIRECTIVE_MARKER)) {

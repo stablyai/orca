@@ -1,0 +1,278 @@
+// Inline HTML visuals for Mobile Bot Item descriptions and bot/agent comments: prefers committed
+// chat-attachment store files matching `directive.file` via `agentSessionAttachment.readTextChunk`,
+// and falls back to `item.chat.id` (`!item.chat.gone`) via `agentSession.readVisual`.
+
+import { memo, useCallback, useEffect, useMemo, useState } from 'react'
+import { Pressable, StyleSheet, Text } from 'react-native'
+import { BarChart3 } from 'lucide-react-native'
+import type { NativeChatVisualDirective } from '../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
+import {
+  readNativeChatVisualAttachment,
+  resolveNativeChatVisualAttachmentPath,
+  type NativeChatVisualAttachmentDocument
+} from '../../../../src/shared/native-chat/visuals/native-chat-visual-attachment'
+import { botItemCommentFiles } from '../../../../src/shared/bots/bot-item-comment-files'
+import type { BotItem } from '../../../../src/shared/bots/bot-items'
+import { createMobileChatAttachmentReader } from '../../files/attachments/mobile-chat-attachment-read'
+import {
+  MobileNativeChatVisual,
+  MobileNativeChatVisualView
+} from '../../session/native-chat/visual/MobileNativeChatVisual'
+import type { MobileNativeChatVisualState } from '../../session/native-chat/visual/use-mobile-native-chat-visual'
+import type { MobileNativeChatVisualRender } from '../../session/native-chat/visual/mobile-native-chat-visual-context'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+
+export type MobileBotItemVisualSource = {
+  client: RpcClient
+  /** Fallback chat session id when `!item.chat.gone`, else null. */
+  sessionId: string | null
+  /** Committed chat-attachment store paths attached to this comment or description. */
+  files: readonly string[]
+}
+
+const MAX_CACHE_ENTRIES = 16
+const MAX_CACHE_CHARS = 4 * 1024 * 1024
+const AUTO_RETRY_DELAYS_MS = [1_500, 5_000] as const
+
+const attachmentCache = new Map<string, NativeChatVisualAttachmentDocument>()
+const clientKeys = new WeakMap<RpcClient, number>()
+let nextClientKey = 0
+
+function attachmentCacheKey(client: RpcClient, path: string): string {
+  let clientKey = clientKeys.get(client)
+  if (clientKey === undefined) {
+    nextClientKey += 1
+    clientKey = nextClientKey
+    clientKeys.set(client, clientKey)
+  }
+  return JSON.stringify([clientKey, path])
+}
+
+function rememberAttachment(key: string, doc: NativeChatVisualAttachmentDocument): void {
+  attachmentCache.delete(key)
+  attachmentCache.set(key, doc)
+  let chars = 0
+  for (const entry of attachmentCache.values()) {
+    chars += entry.html.length
+  }
+  for (const [oldKey, entry] of attachmentCache) {
+    if (attachmentCache.size <= MAX_CACHE_ENTRIES && chars <= MAX_CACHE_CHARS) {
+      break
+    }
+    if (oldKey === key) {
+      continue
+    }
+    attachmentCache.delete(oldKey)
+    chars -= entry.html.length
+  }
+}
+
+function useMobileBotItemAttachmentVisual(
+  client: RpcClient,
+  path: string
+): { state: MobileNativeChatVisualState; retry: () => void } {
+  const [state, setState] = useState<MobileNativeChatVisualState>(() => {
+    const cached = attachmentCache.get(attachmentCacheKey(client, path))
+    return cached
+      ? {
+          kind: 'ready',
+          html: cached.html,
+          revision: cached.revision,
+          hasLocalImages: cached.hasLocalImages
+        }
+      : { kind: 'loading' }
+  })
+  const [request, setRequest] = useState({ round: 0, retriesUsed: 0 })
+  const [retryInMs, setRetryInMs] = useState<number | null>(null)
+
+  useEffect(() => {
+    let disposed = false
+    const key = attachmentCacheKey(client, path)
+    const cached = attachmentCache.get(key)
+    if (cached && request.round === 0 && request.retriesUsed === 0) {
+      setState({
+        kind: 'ready',
+        html: cached.html,
+        revision: cached.revision,
+        hasLocalImages: cached.hasLocalImages
+      })
+      return
+    }
+    const abort = new AbortController()
+    const reader = createMobileChatAttachmentReader(client)
+    void readNativeChatVisualAttachment({ read: reader, path, signal: abort.signal }).then(
+      (outcome) => {
+        if (disposed) {
+          return
+        }
+        if (outcome.ok) {
+          rememberAttachment(key, outcome.document)
+          setState((current) =>
+            current.kind === 'ready' &&
+            current.revision === outcome.document.revision &&
+            current.hasLocalImages === outcome.document.hasLocalImages
+              ? current
+              : {
+                  kind: 'ready',
+                  html: outcome.document.html,
+                  revision: outcome.document.revision,
+                  hasLocalImages: outcome.document.hasLocalImages
+                }
+          )
+          setRetryInMs(null)
+          return
+        }
+        const delay =
+          outcome.reason === 'unavailable' ? AUTO_RETRY_DELAYS_MS[request.retriesUsed] : undefined
+        if (delay !== undefined) {
+          setRetryInMs(delay)
+          return
+        }
+        setState({ kind: 'unavailable' })
+      }
+    )
+    return () => {
+      disposed = true
+      abort.abort()
+    }
+  }, [client, path, request])
+
+  useEffect(() => {
+    if (retryInMs === null) {
+      return
+    }
+    const timer = setTimeout(() => {
+      setRetryInMs(null)
+      setRequest((current) => ({ ...current, retriesUsed: current.retriesUsed + 1 }))
+    }, retryInMs)
+    return () => clearTimeout(timer)
+  }, [retryInMs])
+
+  const retry = useCallback(() => {
+    setState((current) => (current.kind === 'unavailable' ? { kind: 'loading' } : current))
+    setRetryInMs(null)
+    setRequest((current) => ({ round: current.round + 1, retriesUsed: 0 }))
+  }, [])
+
+  return { state, retry }
+}
+
+const MobileBotItemAttachmentVisual = memo(function MobileBotItemAttachmentVisual({
+  client,
+  path,
+  title
+}: {
+  client: RpcClient
+  path: string
+  title: string
+}) {
+  const { state, retry } = useMobileBotItemAttachmentVisual(client, path)
+  return <MobileNativeChatVisualView state={state} title={title} onRetry={retry} />
+})
+
+const NOOP = () => {}
+
+export const MobileBotItemVisual = memo(function MobileBotItemVisual({
+  directive,
+  source
+}: {
+  directive: NativeChatVisualDirective
+  source: MobileBotItemVisualSource
+}) {
+  const t = useMobileTranslation()
+  const attachmentPath = resolveNativeChatVisualAttachmentPath(source.files, directive.file)
+  const title = directive.title ?? t('chat.nativeChatVisual.defaultTitle', 'Visualization')
+  if (attachmentPath !== null) {
+    return (
+      <MobileBotItemAttachmentVisual client={source.client} path={attachmentPath} title={title} />
+    )
+  }
+  if (source.sessionId !== null) {
+    return (
+      <MobileNativeChatVisual
+        directive={directive}
+        source={{ client: source.client, sessionId: source.sessionId }}
+      />
+    )
+  }
+  return <MobileNativeChatVisualView state={{ kind: 'unavailable' }} title={title} onRetry={NOOP} />
+})
+
+export function MobileBotItemCollapsedVisualPlaceholder({
+  label,
+  onExpand
+}: {
+  label: string
+  onExpand: () => void
+}) {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  return (
+    <Pressable
+      onPress={onExpand}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.placeholder, pressed && pressedStyle]}
+    >
+      <BarChart3 size={14} color={colors.textMuted} strokeWidth={2} />
+      <Text style={styles.placeholderLabel} numberOfLines={1}>
+        {label}
+      </Text>
+    </Pressable>
+  )
+}
+
+export function useMobileBotItemDescriptionVisualSource(
+  client: RpcClient | null,
+  item: Pick<BotItem, 'chat' | 'description'> | null | undefined
+): MobileBotItemVisualSource | null {
+  return useMemo<MobileBotItemVisualSource | null>(
+    () =>
+      client && item?.description
+        ? {
+            client,
+            sessionId: item.chat.gone ? null : item.chat.id,
+            files: botItemCommentFiles(item.description).files
+          }
+        : null,
+    [client, item?.chat.gone, item?.chat.id, item?.description]
+  )
+}
+
+export function useMobileBotItemVisualRenderer(
+  source: MobileBotItemVisualSource | null
+): MobileNativeChatVisualRender | undefined {
+  return useMemo(
+    () =>
+      source
+        ? (directive) => <MobileBotItemVisual directive={directive} source={source} />
+        : undefined,
+    [source]
+  )
+}
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  placeholder: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.control,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.bgRaised,
+    maxWidth: '100%'
+  },
+  placeholderLabel: {
+    ...type.footnote,
+    fontWeight: '500',
+    color: colors.textPrimary,
+    flexShrink: 1
+  }
+}))

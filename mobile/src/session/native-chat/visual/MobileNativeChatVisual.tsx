@@ -9,7 +9,10 @@ import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
 import { MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT } from './mobile-native-chat-visual-host-document'
 import { MobileNativeChatVisualFrame } from './MobileNativeChatVisualFrame'
-import { useMobileNativeChatVisual } from './use-mobile-native-chat-visual'
+import {
+  useMobileNativeChatVisual,
+  type MobileNativeChatVisualState
+} from './use-mobile-native-chat-visual'
 import type { MobileNativeChatVisualRender } from './mobile-native-chat-visual-context'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 
@@ -35,28 +38,28 @@ export function useMobileNativeChatVisualRenderer(
   )
 }
 
-export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
-  directive,
-  source
+export function MobileNativeChatVisualView({
+  state,
+  title,
+  onRetry
 }: {
-  directive: NativeChatVisualDirective
-  source: MobileNativeChatVisualSource
+  state: MobileNativeChatVisualState
+  title: string
+  onRetry: () => void
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { state, retry } = useMobileNativeChatVisual(source, directive.file)
   const [frameFailed, setFrameFailed] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
-  const title = directive.title ?? t('chat.nativeChatVisual.defaultTitle', 'Visualization')
   const onFrameFailed = useCallback(() => {
     setFrameFailed(true)
     setFullscreen(false)
   }, [])
-  const onRetry = useCallback(() => {
+  const handleRetry = useCallback(() => {
     setFrameFailed(false)
-    retry()
-  }, [retry])
+    onRetry()
+  }, [onRetry])
   const closeFullscreen = useCallback(() => setFullscreen(false), [])
 
   if (state.kind === 'loading') {
@@ -65,7 +68,7 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
   if (state.kind === 'unavailable' || frameFailed) {
     return (
       <Pressable
-        onPress={onRetry}
+        onPress={handleRetry}
         accessibilityRole="button"
         accessibilityLabel={t('chat.nativeChatVisual.unavailable', 'Visualization unavailable')}
         accessibilityHint={t('chat.nativeChatVisual.retryHint', 'Tries to load it again')}
@@ -112,6 +115,19 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
       ) : null}
     </View>
   )
+}
+
+export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
+  directive,
+  source
+}: {
+  directive: NativeChatVisualDirective
+  source: MobileNativeChatVisualSource
+}) {
+  const t = useMobileTranslation()
+  const { state, retry } = useMobileNativeChatVisual(source, directive.file)
+  const title = directive.title ?? t('chat.nativeChatVisual.defaultTitle', 'Visualization')
+  return <MobileNativeChatVisualView state={state} title={title} onRetry={retry} />
 })
 
 function MobileNativeChatVisualFullscreen({

@@ -1,15 +1,24 @@
 // Markdown cut at a height with Show more: the item's description and plain comments.
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { hasNativeChatVisualDirective } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
+import { botItemCommentFiles } from '../../../../../shared/bots/bot-item-comment-files'
 import { BotItemMarkdown } from './BotItemMarkdown'
+import {
+  useBotItemVisualHost,
+  type BotItemVisualRenderMode,
+  type BotItemVisualSource
+} from './BotItemInlineVisual'
 
 export function BotItemClampedText({
   text,
   clampClassName,
   onToggle,
-  variant = 'default'
+  variant = 'default',
+  visualSource: visualSourceProp,
+  enableVisuals = false
 }: {
   text: string
   /** The cut's max height. */
@@ -18,6 +27,10 @@ export function BotItemClampedText({
   onToggle?: () => void
   /** Visual style of the toggle: 'default' for the item description, 'underlined' for plain comments. */
   variant?: 'default' | 'underlined'
+  /** Visual source for `::orca-visual` directives; only expanded state mounts iframes. */
+  visualSource?: BotItemVisualSource | null
+  /** Derive visual source from `BotItemVisualHostContext` and `text` attachments when `visualSource` is omitted. */
+  enableVisuals?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -40,6 +53,28 @@ export function BotItemClampedText({
     }
     return () => observer.disconnect()
   }, [text, open])
+  const visualHost = useBotItemVisualHost()
+  const derivedVisualSource = useMemo<BotItemVisualSource | null>(
+    () =>
+      enableVisuals && visualSourceProp === undefined && visualHost
+        ? { ...visualHost, files: botItemCommentFiles(text).files }
+        : null,
+    [enableVisuals, text, visualHost, visualSourceProp]
+  )
+  const visualSource = visualSourceProp === undefined ? derivedVisualSource : visualSourceProp
+  const hasVisual = Boolean(visualSource) && hasNativeChatVisualDirective(text)
+  const expand = useCallback((): void => {
+    onToggle?.()
+    setOpen(true)
+  }, [onToggle])
+  const visuals = useMemo<BotItemVisualRenderMode | undefined>(() => {
+    if (!visualSource || !hasVisual) {
+      return undefined
+    }
+    return open
+      ? { mode: 'expanded', source: visualSource }
+      : { mode: 'collapsed', onExpand: expand }
+  }, [expand, hasVisual, open, visualSource])
   const label = open
     ? t('bots.items.view.showLess', 'Show less')
     : t('bots.items.view.showMore', 'Show more')
@@ -72,9 +107,9 @@ export function BotItemClampedText({
         }
         className={open ? undefined : cn('overflow-hidden', clampClassName)}
       >
-        <BotItemMarkdown text={text} />
+        <BotItemMarkdown text={text} visuals={visuals} />
       </div>
-      {clamped || open ? (
+      {clamped || open || hasVisual ? (
         variant === 'underlined' ? (
           <button
             type="button"

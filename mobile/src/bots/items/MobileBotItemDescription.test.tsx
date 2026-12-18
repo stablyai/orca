@@ -13,6 +13,11 @@ vi.mock('react-native', () => ({
 vi.mock('../../session/native-chat/transcript/message-content/MobileNativeChatMarkdown', () => ({
   MobileNativeChatMarkdown: 'Markdown'
 }))
+vi.mock('./MobileBotItemVisual', () => ({
+  MobileBotItemCollapsedVisualPlaceholder: 'CollapsedVisual',
+  MobileBotItemVisual: 'ExpandedVisual',
+  useMobileBotItemDescriptionVisualSource: () => null
+}))
 
 let tree: ReactTestRenderer | null = null
 
@@ -69,4 +74,39 @@ it('says whether the description is expanded', () => {
 it('shows no Show more when the description fits in three lines', () => {
   const root = renderDescription('Short.', 60)
   expect(root.findAll((node) => isHost(node, 'Pressable'))).toHaveLength(0)
+})
+
+it('defers mounting visual frames until expanded even for a single-line directive', () => {
+  const source = {
+    client: {} as never,
+    sessionId: 'chat-1',
+    files: []
+  }
+  act(() => {
+    tree = create(
+      createElement(MobileBotItemDescription, {
+        text: '::orca-visual{file="chart.html" title="Latency"}',
+        visualSource: source
+      })
+    )
+  })
+  const measured = tree!.root.find((node) => isHost(node, 'View') && node.props.onLayout)
+  act(() => measured.props.onLayout({ nativeEvent: { layout: { height: 20 } } }))
+
+  const markdown = () => tree!.root.find((node) => isHost(node, 'Markdown'))
+  expect(typeof markdown().props.renderVisual).toBe('function')
+  const collapsedElement = markdown().props.renderVisual(
+    { file: 'chart.html', title: 'Latency' },
+    0
+  )
+  expect(collapsedElement.type).toBe('CollapsedVisual')
+  expect(collapsedElement.props.label).toBe('Latency')
+
+  const showMore = tree!.root.find((node) => isHost(node, 'Pressable'))
+  expect(showMore.props.accessibilityState).toEqual({ expanded: false })
+
+  act(() => collapsedElement.props.onExpand())
+  const expandedElement = markdown().props.renderVisual({ file: 'chart.html', title: 'Latency' }, 0)
+  expect(expandedElement.type).toBe('ExpandedVisual')
+  expect(showMore.props.accessibilityState).toEqual({ expanded: true })
 })
