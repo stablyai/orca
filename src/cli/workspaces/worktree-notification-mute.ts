@@ -11,7 +11,6 @@ const MUTE_METHOD = 'ui.setWorkspaceNotificationMuted'
 const NOT_METADATA_FLAGS = new Set([
   ...CLI_GLOBAL_FLAGS,
   'worktree',
-  'parent-environment',
   'mute-notifications',
   'unmute-notifications'
 ])
@@ -75,15 +74,25 @@ export async function muteOnlySet(
   return true
 }
 
-/** `worktree set` with metadata and a mute flag: mutes after the metadata write, so a refused write mutes nothing. */
+/** `worktree set` with metadata and a mute flag: mutes after the write, so a refused write mutes
+ *  nothing. A failed mute warns and exits 1 but lets the saved result print. */
 export async function muteAfterSet(
   client: RuntimeClient,
   flags: Map<string, string | boolean>,
   worktreeId: string
 ): Promise<void> {
   const muted = getNotificationMuteFlag(flags)
-  if (muted !== undefined) {
+  if (muted === undefined) {
+    return
+  }
+  try {
     await setWorkspaceNotificationMuted(client, worktreeId, muted)
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    console.error(
+      `error: the other changes were saved, but notifications were not changed (${reason})`
+    )
+    process.exitCode = 1
   }
 }
 
