@@ -27642,7 +27642,11 @@
     "launchFailedGenericDetail": "시스템이 시작을 거부했습니다. 메모리를 확보하거나 다른 앱을 종료한 다음 다시 시도를 클릭하세요. 계속 발생하면 Orca를 다시 설치하세요.",
     "lowCommitMessage": "Windows의 메모리가 부족합니다.",
     "lowCommitDetail": "Windows에는 앱용 메모리가 {{availableMB}} MB밖에 남아 있지 않으므로 다시 로드한 후 다시 메모리가 부족합니다.",
-    "lowCommitAdvice": "사용하지 않는 앱이나 ORCA 워크스페이스를 닫거나 Windows 페이지 파일 크기를 늘려 메모리를 확보한 다음 다시 로드 를 클릭합니다."
+    "lowCommitAdvice": "사용하지 않는 앱이나 ORCA 워크스페이스를 닫거나 Windows 페이지 파일 크기를 늘려 메모리를 확보한 다음 다시 로드 를 클릭합니다.",
+    "incompleteInstallMessage": "Orca 설치가 완료되지 않았습니다.",
+    "incompleteInstallDetail": "진행 중인 업데이트가 완료될 때까지 기다린 후 Orca를 다시 여세요. 그래도 열리지 않으면 Orca를 다시 설치하세요.",
+    "windowOpenFailedMessage": "Orca가 창을 열지 못했습니다.",
+    "windowOpenFailedDetail": "Orca를 다시 여세요. 문제가 계속되면 Orca를 다시 설치하세요."
   },
   "sessionSearch": {
     "panel": {

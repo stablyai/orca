@@ -104,6 +104,6 @@ export async function readAsarPackageVersion(asarPath: string): Promise<string |
   } catch {
     return null
   } finally {
-    await file.close()
+    await file.close().catch(() => undefined)
   }
 }

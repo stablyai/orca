@@ -27625,7 +27625,11 @@
     "launchFailedGenericDetail": "系统拒绝启动它，请释放内存或关闭其他应用，然后点击“重试”，如果问题持续出现，请重新安装 Orca",
     "lowCommitMessage": "Windows 内存不足",
     "lowCommitDetail": "Windows 只剩下 {{availableMB}} MB 内存供应用程序使用，因此窗口在重新加载后再次耗尽内存",
-    "lowCommitAdvice": "通过关闭未使用的应用程序或 Orca 工作区来释放内存，或增加 Windows 页面文件大小，然后单击“重新加载”"
+    "lowCommitAdvice": "通过关闭未使用的应用程序或 Orca 工作区来释放内存，或增加 Windows 页面文件大小，然后单击“重新加载”",
+    "incompleteInstallMessage": "Orca 安装不完整",
+    "incompleteInstallDetail": "请等待所有更新完成，然后重新打开 Orca。如果仍然无法打开，请重新安装 Orca",
+    "windowOpenFailedMessage": "Orca 无法打开窗口",
+    "windowOpenFailedDetail": "请重新打开 Orca。如果仍然失败，请重新安装 Orca"
   },
   "sessionSearch": {
     "panel": {

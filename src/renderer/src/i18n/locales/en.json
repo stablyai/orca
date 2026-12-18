@@ -27706,7 +27706,11 @@
     "launchFailedMessage": "Orca couldn't start the process that draws its window.",
     "launchFailedDetail": "Orca retried {{recoveryCount}} times without success.",
     "processLimitDetail": "The system refused to create a new process because your user account reached its process limit. This is often caused by runaway terminals, dev servers, or agents. Close some of them, then click Try Again.",
-    "launchFailedGenericDetail": "The system refused to start it. Free up memory or close other apps, then click Try Again. If this keeps happening, reinstall Orca."
+    "launchFailedGenericDetail": "The system refused to start it. Free up memory or close other apps, then click Try Again. If this keeps happening, reinstall Orca.",
+    "incompleteInstallMessage": "Orca’s installation is incomplete.",
+    "incompleteInstallDetail": "Wait for any update to finish, then open Orca again. If it still won’t open, reinstall Orca.",
+    "windowOpenFailedMessage": "Orca couldn’t open its window.",
+    "windowOpenFailedDetail": "Open Orca again. If it keeps failing, reinstall Orca."
   },
   "notifications": {
     "agentStatus": {

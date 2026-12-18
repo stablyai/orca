@@ -28129,7 +28129,11 @@
     "launchFailedGenericDetail": "Le système a refusé de le démarrer. Libérez de la mémoire ou fermez d'autres applications, puis cliquez sur Réessayer. Si le problème persiste, réinstallez Orca.",
     "lowCommitMessage": "Windows manque de mémoire.",
     "lowCommitDetail": "Windows ne dispose que de {{availableMB}} Mo de mémoire pour les applications, donc la fenêtre a de nouveau manqué de mémoire après le rechargement.",
-    "lowCommitAdvice": "Libérez de la mémoire en fermant les applications inutilisées ou les espaces de travail Orca, ou augmentez la taille du fichier d'échange Windows, puis cliquez sur Recharger."
+    "lowCommitAdvice": "Libérez de la mémoire en fermant les applications inutilisées ou les espaces de travail Orca, ou augmentez la taille du fichier d'échange Windows, puis cliquez sur Recharger.",
+    "incompleteInstallMessage": "L’installation d’Orca est incomplète.",
+    "incompleteInstallDetail": "Attendez la fin de toute mise à jour en cours, puis ouvrez à nouveau Orca. S’il ne s’ouvre toujours pas, réinstallez Orca.",
+    "windowOpenFailedMessage": "Orca n’a pas pu ouvrir sa fenêtre.",
+    "windowOpenFailedDetail": "Ouvrez à nouveau Orca. Si le problème persiste, réinstallez Orca."
   },
   "sessionSearch": {
     "panel": {

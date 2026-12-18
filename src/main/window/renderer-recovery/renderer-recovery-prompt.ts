@@ -1,24 +1,125 @@
 import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
 import type { InstallDirAclPoisonDiagnosis } from '../../startup/windows-install-permissions/windows-install-dir-acl-recovery'
-import type { RecoveryExhaustionCause } from './renderer-recovery-reload-watchdog'
+import type { RecoveryExhaustionCause } from '../main-window/main-window-contracts'
 import type { RendererLaunchProbeResult } from './renderer-launch-failure-probe'
+import type { RendererLivenessAtDeath } from './renderer-liveness-at-death'
+
+const WINDOWS_STATUS_BREAKPOINT = 0x80000003
+
+/** Tracks single-window packaged Windows pre-document 0x80000003 + ERR_FAILED streaks. */
+export function createWindowsPreDocumentCrashSignatureTracker(options: {
+  isPackaged: boolean
+  platform: NodeJS.Platform
+}) {
+  const enabled = options.isPackaged && options.platform === 'win32'
+  let consecutivePreDocBreakpoints = 0
+  let sawErrFailed = false
+  const reset = (): void => {
+    consecutivePreDocBreakpoints = 0
+    sawErrFailed = false
+  }
+  return {
+    recordLoadError: (errorCode: string): void => {
+      if (enabled && errorCode === 'ERR_FAILED') {
+        sawErrFailed = true
+      }
+    },
+    recordLoadSucceeded: reset,
+    recordRendererDeath: (
+      details: Pick<Electron.RenderProcessGoneDetails, 'reason' | 'exitCode'>,
+      liveness: Pick<RendererLivenessAtDeath, 'rendererDocumentLoaded'>
+    ): void => {
+      if (!enabled) {
+        return
+      }
+      if (
+        details.reason === 'crashed' &&
+        typeof details.exitCode === 'number' &&
+        details.exitCode >>> 0 === WINDOWS_STATUS_BREAKPOINT &&
+        liveness.rendererDocumentLoaded === false
+      ) {
+        consecutivePreDocBreakpoints += 1
+        return
+      }
+      reset()
+    },
+    matchesExhaustedSignature: (cause: RecoveryExhaustionCause | undefined): boolean =>
+      enabled &&
+      (cause === undefined || cause === 'crash-loop' || cause === 'reload-stalled') &&
+      consecutivePreDocBreakpoints >= 2 &&
+      sawErrFailed
+  }
+}
 
 export type RendererRecoveryPromptFailure = RecoveryExhaustionCause
+export type InstalledBundleTerminalPromptKind = 'incomplete' | 'stale'
+
+export type InstalledBundleTerminalPromptDeps = {
+  kind: InstalledBundleTerminalPromptKind
+  isQuitting: () => boolean
+  showMessageBox: (options: MessageBoxOptions) => Promise<MessageBoxReturnValue>
+  quit: () => void
+}
 
 export type RendererRecoveryPromptDeps = {
   recentRecoveryCount: number
   failure?: RendererRecoveryPromptFailure
   /** Shown with failure 'low-commit'. */
   availableCommitMB?: number
+  /** Packaged Windows exhausted recovery after consecutive pre-document 0x80000003 crashes + ERR_FAILED. */
+  windowsPreDocumentCrashSignature?: boolean
   isQuitting: () => boolean
   diagnose: () => InstallDirAclPoisonDiagnosis | null
+  isInstallDirAclSuspect?: () => boolean
+  waitForInstallDirAclVerdict?: () => Promise<void>
   /** Re-checks spawn headroom so a launch-failed prompt can name the process limit. */
   probeLaunchCapacity?: () => Promise<RendererLaunchProbeResult>
   showMessageBox: (options: MessageBoxOptions) => Promise<MessageBoxReturnValue>
   copyToClipboard: (text: string) => void | Promise<void>
   reload: () => void
   quit: () => void
+}
+
+export async function presentInstalledBundleTerminalPrompt(
+  deps: InstalledBundleTerminalPromptDeps
+): Promise<void> {
+  if (deps.isQuitting()) {
+    return
+  }
+  const content =
+    deps.kind === 'incomplete'
+      ? {
+          message: translateMain(
+            'rendererRecovery.incompleteInstallMessage',
+            'Orca’s installation is incomplete.'
+          ),
+          detail: translateMain(
+            'rendererRecovery.incompleteInstallDetail',
+            'Wait for any update to finish, then open Orca again. If it still won’t open, reinstall Orca.'
+          )
+        }
+      : {
+          message: translateMain(
+            'rendererRecovery.windowOpenFailedMessage',
+            'Orca couldn’t open its window.'
+          ),
+          detail: translateMain(
+            'rendererRecovery.windowOpenFailedDetail',
+            'Open Orca again. If it keeps failing, reinstall Orca.'
+          )
+        }
+  const { response } = await deps.showMessageBox({
+    type: 'error',
+    buttons: [translateMain('rendererRecovery.quit', 'Quit')],
+    defaultId: 0,
+    cancelId: 0,
+    title: translateMain('rendererRecovery.title', 'Orca keeps failing to load'),
+    ...content
+  })
+  if (response === 0 && !deps.isQuitting()) {
+    deps.quit()
+  }
 }
 
 export async function presentRendererRecoveryPrompt(
@@ -29,6 +130,24 @@ export async function presentRendererRecoveryPrompt(
   const lowCommit = deps.failure === 'low-commit'
   if (deps.isQuitting()) {
     return
+  }
+  if (deps.windowsPreDocumentCrashSignature && !launchFailed && !lowCommit) {
+    if (deps.isInstallDirAclSuspect?.()) {
+      await deps.waitForInstallDirAclVerdict?.()
+    }
+    if (deps.isQuitting()) {
+      return
+    }
+    // Keep ACL Copy Commands and post-repair Reload whenever install-dir ACL is poisoned or suspect.
+    if (deps.diagnose() === null && !deps.isInstallDirAclSuspect?.()) {
+      await presentInstalledBundleTerminalPrompt({
+        kind: 'stale',
+        isQuitting: deps.isQuitting,
+        showMessageBox: deps.showMessageBox,
+        quit: deps.quit
+      })
+      return
+    }
   }
   // Probe once before the dialog loop; Copy Commands must not spawn again. Recheck quitting afterward.
   const launchProbe = launchFailed ? await deps.probeLaunchCapacity?.() : undefined

@@ -27625,7 +27625,11 @@
     "launchFailedGenericDetail": "システムが起動を拒否しました。メモリを空けるか他のアプリを終了してから「再試行」をクリックしてください。繰り返し発生する場合は Orca を再インストールしてください。",
     "lowCommitMessage": "Windows のメモリが不足しています。",
     "lowCommitDetail": "Windows にはアプリ用に {{availableMB}} MB のメモリしか残っていないため、再ロード後にウィンドウが再びメモリ不足になりました。",
-    "lowCommitAdvice": "未使用のアプリまたは Orca ワークスペースを閉じてメモリを解放するか、Windows ページファイルサイズを増やして、[再読み込み] をクリックします。"
+    "lowCommitAdvice": "未使用のアプリまたは Orca ワークスペースを閉じてメモリを解放するか、Windows ページファイルサイズを増やして、[再読み込み] をクリックします。",
+    "incompleteInstallMessage": "Orca のインストールが不完全です。",
+    "incompleteInstallDetail": "進行中のアップデートが完了するまで待ってから、もう一度 Orca を開いてください。それでも開かない場合は、Orca を再インストールしてください。",
+    "windowOpenFailedMessage": "Orca のウィンドウを開けませんでした。",
+    "windowOpenFailedDetail": "もう一度 Orca を開いてください。問題が続く場合は、Orca を再インストールしてください。"
   },
   "sessionSearch": {
     "panel": {

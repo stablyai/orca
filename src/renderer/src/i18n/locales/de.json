@@ -27662,7 +27662,11 @@
     "launchFailedMessage": "Orca konnte den Prozess zur Darstellung seines Fensters nicht starten.",
     "launchFailedDetail": "Orca hat es {{recoveryCount}} Mal erfolglos erneut versucht.",
     "processLimitDetail": "Das System hat die Erstellung eines neuen Prozesses verweigert, weil das Prozesslimit des Benutzerkontos erreicht wurde. Dies wird häufig durch außer Kontrolle geratene Terminals, Entwicklungsserver oder Agenten verursacht. Einige davon schließen und dann auf „Erneut versuchen“ klicken.",
-    "launchFailedGenericDetail": "Das System hat den Start verweigert. Arbeitsspeicher freigeben oder andere Apps schließen und dann auf „Erneut versuchen“ klicken. Falls das Problem weiterhin auftritt, Orca neu installieren."
+    "launchFailedGenericDetail": "Das System hat den Start verweigert. Arbeitsspeicher freigeben oder andere Apps schließen und dann auf „Erneut versuchen“ klicken. Falls das Problem weiterhin auftritt, Orca neu installieren.",
+    "incompleteInstallMessage": "Die Orca-Installation ist unvollständig.",
+    "incompleteInstallDetail": "Warten, bis laufende Updates abgeschlossen sind, und Orca dann erneut öffnen. Falls es sich weiterhin nicht öffnen lässt, Orca neu installieren.",
+    "windowOpenFailedMessage": "Orca konnte sein Fenster nicht öffnen.",
+    "windowOpenFailedDetail": "Orca erneut öffnen. Falls das Problem weiterhin auftritt, Orca neu installieren."
   },
   "notifications": {
     "agentStatus": {

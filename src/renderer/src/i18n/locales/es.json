@@ -28201,7 +28201,11 @@
     "launchFailedMessage": "Orca no pudo iniciar el proceso que dibuja su ventana.",
     "launchFailedDetail": "Orca reintentó {{recoveryCount}} veces sin éxito.",
     "processLimitDetail": "El sistema se negó a crear un nuevo proceso porque tu cuenta de usuario alcanzó su límite de procesos. A menudo lo causan terminales, servidores de desarrollo o agentes descontrolados. Cierra algunos y haz clic en Reintentar.",
-    "launchFailedGenericDetail": "El sistema se negó a iniciarlo. Libera memoria o cierra otras apps, luego haz clic en Reintentar. Si sigue ocurriendo, reinstala Orca."
+    "launchFailedGenericDetail": "El sistema se negó a iniciarlo. Libera memoria o cierra otras apps, luego haz clic en Reintentar. Si sigue ocurriendo, reinstala Orca.",
+    "incompleteInstallMessage": "La instalación de Orca está incompleta.",
+    "incompleteInstallDetail": "Espera a que termine cualquier actualización y vuelve a abrir Orca. Si sigue sin abrirse, vuelve a instalar Orca.",
+    "windowOpenFailedMessage": "Orca no pudo abrir su ventana.",
+    "windowOpenFailedDetail": "Vuelve a abrir Orca. Si el problema continúa, vuelve a instalar Orca."
   },
   "sessionSearch": {
     "panel": {

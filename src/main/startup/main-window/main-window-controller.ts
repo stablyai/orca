@@ -5,7 +5,6 @@ import {
   recordCoalescedCrashBreadcrumb
 } from '../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import { shouldRecoverRendererAfterProcessGone } from '../../crash-reporting/process-exits/process-gone-classification'
 import { resolveConsent } from '../../telemetry/consent'
 import { trackAppOpenedOnce } from '../../telemetry/client'
 import { ensureWindowsUserDataAclGrant } from '../windows-startup/windows-user-data-acl'
@@ -23,7 +22,7 @@ import {
 } from '../../window/visibility/main-window-visibility'
 import { setTrayAttention } from '../../tray/system-tray'
 import { createSystemTrayDeferred } from './main-window-actions'
-import { showRendererRecoveryPrompt } from './main-window-renderer-recovery-prompt'
+import { createMainWindowRecoveryBridge } from './main-window-renderer-recovery-prompt'
 import { installMainWindowAgentStatusListeners } from './main-window-agent-status'
 import { mainProcessState as state } from '../main-process-state'
 import {
@@ -114,6 +113,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   if (state.isServeMode) {
     applyServeDesktopWindowActivationPolicy({ warn: console.warn, background: revealInBackground })
   }
+  const recovery = createMainWindowRecoveryBridge()
   const window = createMainWindow(state.nativeSettings, {
     getIsQuitting: () => state.isQuitting,
     onQuitAborted: abortMainProcessQuit,
@@ -138,40 +138,13 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
         isCrashReportReason(details.reason) &&
         getExpectedTeardownScope(webContentsId, false) === 'none'
       ) {
-        void installedBundleRestart.onRendererExit()
+        recovery.onUnplannedRendererDeath(details, webContentsId, liveness)
       }
     },
-    shouldRecoverRenderer: (details, webContentsId) =>
-      !installedBundleRestart.isReloadSuppressed() &&
-      shouldRecoverRendererAfterProcessGone({
-        reason: details.reason,
-        expectedTeardown: getExpectedTeardownScope(webContentsId, false)
-      }),
+    shouldRecoverRenderer: recovery.shouldRecoverRenderer,
+    ...(recovery.canRecoverRenderer ? { canRecoverRenderer: recovery.canRecoverRenderer } : {}),
     subscribeRendererRecoveryResume: installedBundleRestart.onReloadHoldReleased,
-    onRendererRecoveryExhausted: ({ details, recentRecoveryCount, cause, lowCommit, retry }) => {
-      // Name non-breaker failures separately so diagnostics do not misreport an opened breaker.
-      recordDurableCrashBreadcrumb(
-        cause === 'reload-stalled'
-          ? 'renderer_recovery_reload_exhausted'
-          : cause === 'launch-failed'
-            ? 'renderer_recovery_launch_backoff_exhausted'
-            : cause === 'low-commit'
-              ? 'renderer_recovery_low_commit_prompt'
-              : 'renderer_recovery_circuit_breaker_open',
-        {
-          reason: details.reason,
-          exitCode: details.exitCode ?? null,
-          recentRecoveryCount,
-          ...lowCommit
-        }
-      )
-      void showRendererRecoveryPrompt(
-        recentRecoveryCount,
-        cause,
-        retry,
-        lowCommit?.availableCommitMB
-      )
-    },
+    onRendererRecoveryExhausted: recovery.onRendererRecoveryExhausted,
     deferLoad: true,
     ...(options.revealOnDidFinishLoad === true ? { revealOnDidFinishLoad: true } : {}),
     revealInBackground,
@@ -193,9 +166,8 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       }
     },
     // Pair the intent breadcrumb with its path-free outcome.
-    onRecoveryReloadOutcome: ({ status, ...outcome }) => {
-      recordDurableCrashBreadcrumb(`renderer_recovery_reload_${status}`, outcome)
-    }
+    onRecoveryReloadOutcome: (outcome) =>
+      recovery.onRecoveryReloadOutcome(rendererWebContentsId, outcome)
   })
   recordCrashBreadcrumb('main_window_created')
   logStartupMilestone('window-created')
@@ -294,7 +266,10 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       })
   })
   logStartupMilestone('load-start')
-  loadMainWindow(window, options.loadObserver)
+  loadMainWindow(
+    window,
+    recovery.wrapInitialLoadObserver(rendererWebContentsId, options.loadObserver)
+  )
   hostInitialization.resolve()
   return window
 }

@@ -4,76 +4,46 @@ import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expec
 import type { LowCommitOomVerdict } from '../../crash-reporting/recovery/low-commit-oom-recovery-gate'
 import type {
   CreateMainWindowOptions,
-  MainWindowLoadObserver
+  MainWindowLoadObserver,
+  RecoveryExhaustionCause,
+  RecoveryPromptSubject,
+  RecoveryReloadMilestone,
+  RecoveryReloadTrigger,
+  RendererRecoveryReloadWatchdog
 } from '../main-window/main-window-contracts'
 import { mainWindowLoadErrorCode } from './main-window-load-error-code'
 
+export type { RendererRecoveryReloadWatchdog } from '../main-window/main-window-contracts'
 // Field recoveries took up to 30.4s; allow 45s before retrying a load with no document.
 export const RENDERER_RECOVERY_LOAD_TIMEOUT_MS = 45_000
 // Vite cold starts need a longer budget than packaged files.
 export const RENDERER_RECOVERY_DEV_LOAD_TIMEOUT_MS = 180_000
-// Retry once before handing recovery back to the user.
 const RENDERER_RECOVERY_LOAD_ATTEMPTS = 2
-// Milestones may extend the budget, but cannot postpone the prompt indefinitely.
 const RENDERER_RECOVERY_LOAD_CAP_FACTOR = 2
-
-/** Automatic recovery vs the prompt's manual Reload; they must not share one breadcrumb name. */
-export type RecoveryReloadTrigger = 'automatic' | 'manual-retry'
-
-/** How far a load got. Ranked, so an attempt's milestone only ever moves forward. */
-export type RecoveryReloadMilestone = 'none' | 'committed' | 'dom-ready'
 const MILESTONE_RANK: Record<RecoveryReloadMilestone, number> = {
   none: 0,
   committed: 1,
   'dom-ready': 2
 }
 
-export type RecoveryExhaustionCause =
-  | 'crash-loop'
-  | 'reload-stalled'
-  | 'launch-failed'
-  | 'low-commit'
-
-export type RendererRecoveryReloadWatchdog = {
-  /** Issues a recovery reload and arms the stall watchdog. */
-  issue: (
-    details: Electron.RenderProcessGoneDetails,
-    recentRecoveryCount: number,
-    trigger?: RecoveryReloadTrigger
-  ) => void
-  /** Raises the recovery prompt at most once: a native message box cannot be dismissed, so a second one stacks. */
-  escalate: (
-    subject: RecoveryPromptSubject,
-    cause: RecoveryExhaustionCause,
-    lowCommit?: LowCommitOomVerdict
-  ) => void
-  /** Only superseded loads use global finish events; normal attempts settle through their own promises so stale events/error pages cannot fake success. */
-  notifyDocumentLoaded: () => void
-  /** Restarts the stall budget after a suspend froze the timer mid-load. */
-  notifySystemResume: () => void
-  clear: () => void
-}
-
-type RecoveryReload = {
-  attempt: number
-  details: Electron.RenderProcessGoneDetails
-  recentRecoveryCount: number
-  /** Never rewritten: the elapsedMs a crash bundle reads has to stay time-since-issue. */
+type RecoveryReloadSeed = RecoveryPromptSubject & { attempt: number }
+type RecoveryReload = RecoveryReloadSeed & {
   issuedAt: number
-  /** Absolute deadline. A suspend pushes it out; a milestone cannot. */
   capAt: number
   milestone: RecoveryReloadMilestone
   progressedSinceArm: boolean
-  /** Chromium aborted this load for a later navigation, which now owns the outcome. */
   superseded: boolean
 }
 
-type RecoveryReloadSeed = Pick<RecoveryReload, 'attempt' | 'details' | 'recentRecoveryCount'>
-/** Breaker escalation has no load attempt, only the crash that exhausted recovery. */
-export type RecoveryPromptSubject = Pick<RecoveryReload, 'details' | 'recentRecoveryCount'>
-
 /** Bounds stalled recovery reloads while still observing success after escalation. */
-export function createRendererRecoveryReloadWatchdog(args: {
+export function createRendererRecoveryReloadWatchdog({
+  isRecoveryPending,
+  isWindowClosing,
+  mainWindow,
+  opts,
+  reloadMainWindow,
+  rendererWebContentsId
+}: {
   /** True when a renderer death has already queued its own recovery, which then owns the next load. */
   isRecoveryPending: () => boolean
   isWindowClosing: () => boolean
@@ -82,14 +52,6 @@ export function createRendererRecoveryReloadWatchdog(args: {
   reloadMainWindow: (observer: MainWindowLoadObserver) => void
   rendererWebContentsId: number
 }): RendererRecoveryReloadWatchdog {
-  const {
-    isRecoveryPending,
-    isWindowClosing,
-    mainWindow,
-    opts,
-    reloadMainWindow,
-    rendererWebContentsId
-  } = args
   // Cache before teardown: accessing a destroyed window's webContents throws.
   const rendererWebContents = mainWindow.webContents
   let inFlight: RecoveryReload | null = null
@@ -98,7 +60,16 @@ export function createRendererRecoveryReloadWatchdog(args: {
   // Keep one prompt until answered; native message boxes cannot be dismissed programmatically.
   let prompt: RecoveryPromptSubject | null = null
   let documentLanded = false
+  let cleared = false
+  let retryChecking = false
   let timer: ReturnType<typeof setTimeout> | null = null
+
+  const isShutdownOrDestroyed = (): boolean =>
+    cleared ||
+    isWindowClosing() ||
+    opts?.getIsQuitting?.() === true ||
+    mainWindow.isDestroyed() ||
+    isSystemSessionEnding()
 
   const clearTimer = (): void => {
     if (timer) {
@@ -126,12 +97,11 @@ export function createRendererRecoveryReloadWatchdog(args: {
     if (inFlight !== reload) {
       return
     }
-    // Give a progressing load the remaining budget instead of restarting it cold.
     if (reload.progressedSinceArm && Date.now() < reload.capAt) {
       armTimer(reload)
-      return
+    } else {
+      fail(reload)
     }
-    fail(reload)
   }
 
   const start = (seed: RecoveryReloadSeed, trigger: RecoveryReloadTrigger): void => {
@@ -194,16 +164,63 @@ export function createRendererRecoveryReloadWatchdog(args: {
     }
   }
 
-  const retryFrom = (subject: RecoveryPromptSubject): void => {
-    prompt = null
-    // A late recovery makes the prompt's Reload unnecessary.
-    if (documentLanded) {
+  const canContinueAfterCheck = (
+    details: Electron.RenderProcessGoneDetails,
+    expectedLatest: RecoveryReload | null
+  ): boolean =>
+    !isShutdownOrDestroyed() &&
+    !documentLanded &&
+    latest === expectedLatest &&
+    inFlight === null &&
+    !isRecoveryPending() &&
+    opts?.shouldRecoverRenderer?.(details, rendererWebContentsId) !== false
+
+  const runWhenRecoveryAllowed = (
+    onDone: (allowed: boolean) => void,
+    holdRetryCheck = false
+  ): void => {
+    const check = opts?.canRecoverRenderer
+    if (!check) {
+      onDone(true)
       return
     }
-    start(
-      { attempt: 1, details: subject.details, recentRecoveryCount: subject.recentRecoveryCount },
-      'manual-retry'
-    )
+    if (holdRetryCheck) {
+      retryChecking = true
+    }
+    const settle = (allowed: boolean): void => {
+      if (holdRetryCheck) {
+        retryChecking = false
+      }
+      if (!cleared) {
+        onDone(allowed)
+      }
+    }
+    void check().then(settle, () => settle(true))
+  }
+
+  const retryFrom = (subject: RecoveryPromptSubject): void => {
+    if (retryChecking || isShutdownOrDestroyed()) {
+      return
+    }
+    if (documentLanded) {
+      prompt = null
+      return
+    }
+    const expectedLatest = latest
+    // Hold prompt and retryChecking across the await so concurrent failures cannot stack a prompt.
+    runWhenRecoveryAllowed((allowed) => {
+      prompt = null
+      if (allowed && canContinueAfterCheck(subject.details, expectedLatest)) {
+        start(
+          {
+            attempt: 1,
+            details: subject.details,
+            recentRecoveryCount: subject.recentRecoveryCount
+          },
+          'manual-retry'
+        )
+      }
+    }, true)
   }
 
   const escalate = (
@@ -211,9 +228,8 @@ export function createRendererRecoveryReloadWatchdog(args: {
     cause: RecoveryExhaustionCause,
     lowCommit?: LowCommitOomVerdict
   ): void => {
-    // A new crash invalidates any document that landed while the prompt was open.
     documentLanded = false
-    if (prompt) {
+    if (prompt || retryChecking) {
       return
     }
     prompt = subject
@@ -223,23 +239,12 @@ export function createRendererRecoveryReloadWatchdog(args: {
       recentRecoveryCount: subject.recentRecoveryCount,
       cause,
       ...(lowCommit ? { lowCommit } : {}),
-      // Watch manual retries too, so another stall can offer recovery again.
       retry: () => retryFrom(subject)
     })
   }
 
   const fail = (reload: RecoveryReload, errorCode?: string): void => {
-    // Only the live attempt owns a failure verdict.
-    if (inFlight !== reload) {
-      return
-    }
-    // Suppress shutdown verdicts; resume may re-arm the retained attempt.
-    if (
-      isWindowClosing() ||
-      opts?.getIsQuitting?.() ||
-      mainWindow.isDestroyed() ||
-      isSystemSessionEnding()
-    ) {
+    if (inFlight !== reload || isShutdownOrDestroyed()) {
       return
     }
     inFlight = null
@@ -247,21 +252,28 @@ export function createRendererRecoveryReloadWatchdog(args: {
     opts?.onRecoveryReloadOutcome?.({
       status: errorCode === undefined ? 'timeout' : 'failed',
       attempt: reload.attempt,
-      // Wall-clock changes must not produce negative diagnostic durations.
       elapsedMs: Math.max(0, Date.now() - reload.issuedAt),
       progress: reload.milestone,
       ...(errorCode === undefined ? {} : { errorCode })
     })
-    // A pending prompt or crash recovery owns the next reload.
-    if (prompt || isRecoveryPending()) {
+    if (prompt || retryChecking || isRecoveryPending()) {
       return
     }
-    // Restart only loads with no document; preserve progress until the user chooses Reload.
-    if (reload.attempt < RENDERER_RECOVERY_LOAD_ATTEMPTS && reload.milestone === 'none') {
-      start({ ...reload, attempt: reload.attempt + 1 }, 'automatic')
-      return
-    }
-    escalate(reload, 'reload-stalled')
+    runWhenRecoveryAllowed((allowed) => {
+      if (
+        !allowed ||
+        prompt !== null ||
+        retryChecking ||
+        !canContinueAfterCheck(reload.details, reload)
+      ) {
+        return
+      }
+      if (reload.attempt < RENDERER_RECOVERY_LOAD_ATTEMPTS && reload.milestone === 'none') {
+        start({ ...reload, attempt: reload.attempt + 1 }, 'automatic')
+        return
+      }
+      escalate(reload, 'reload-stalled')
+    })
   }
 
   // Commit and DOM-ready distinguish a blank load from a document still loading.
@@ -312,9 +324,9 @@ export function createRendererRecoveryReloadWatchdog(args: {
       armTimer(inFlight)
     },
     clear: () => {
-      inFlight = null
-      latest = null
-      prompt = null
+      cleared = true
+      retryChecking = false
+      inFlight = latest = prompt = null
       clearTimer()
       rendererWebContents.off?.('did-navigate', onDidNavigate)
       rendererWebContents.off?.('dom-ready', onDomReady)

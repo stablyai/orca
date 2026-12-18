@@ -27648,7 +27648,11 @@
     "launchFailedMessage": "Orca penceresini çizen süreci başlatamadı.",
     "launchFailedDetail": "Orca {{recoveryCount}} kez denedi ancak başarılı olamadı.",
     "processLimitDetail": "Kullanıcı hesabınız süreç sınırına ulaştığı için sistem yeni bir süreç oluşturmayı reddetti. Buna genellikle denetimsiz çoğalan terminaller, geliştirme sunucuları veya ajanlar neden olur. Bazılarını kapatın, ardından Tekrar Dene'ye tıklayın.",
-    "launchFailedGenericDetail": "Sistem süreci başlatmayı reddetti. Bellek boşaltın veya diğer uygulamaları kapatın, ardından Tekrar Dene'ye tıklayın. Bu durum sürerse Orca'yı yeniden yükleyin."
+    "launchFailedGenericDetail": "Sistem süreci başlatmayı reddetti. Bellek boşaltın veya diğer uygulamaları kapatın, ardından Tekrar Dene'ye tıklayın. Bu durum sürerse Orca'yı yeniden yükleyin.",
+    "incompleteInstallMessage": "Orca kurulumu eksik.",
+    "incompleteInstallDetail": "Devam eden bir güncelleme varsa tamamlanmasını bekleyin, ardından Orca’yı tekrar açın. Hâlâ açılmazsa Orca’yı yeniden yükleyin.",
+    "windowOpenFailedMessage": "Orca penceresini açamadı.",
+    "windowOpenFailedDetail": "Orca’yı tekrar açın. Sorun devam ederse Orca’yı yeniden yükleyin."
   },
   "notifications": {
     "agentStatus": {

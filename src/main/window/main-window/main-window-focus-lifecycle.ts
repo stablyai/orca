@@ -57,6 +57,7 @@ export function installMainWindowFocusLifecycle(args: {
     resetAllFocus()
   })
   let rendererRecoveryTimer: ReturnType<typeof setTimeout> | null = null
+  let rendererRecoveryDispatching = false
   // Bound deterministic renderer crash loops with a rolling recovery breaker.
   const rendererRecoveryCircuitBreaker = new RecoveryCircuitBreaker.RendererRecoveryCircuitBreaker({
     windowMs: RecoveryCircuitBreaker.DEFAULT_RENDERER_RECOVERY_WINDOW_MS,
@@ -64,15 +65,18 @@ export function installMainWindowFocusLifecycle(args: {
   })
   const launchFailureBackoff = createRendererLaunchFailureBackoff()
   const lowCommitOomGate = createLowCommitOomRecoveryGate()
+  const isRecoveryPending = (): boolean =>
+    rendererRecoveryTimer !== null || rendererRecoveryDispatching
   const clearRendererRecoveryTimer = (): void => {
     if (rendererRecoveryTimer) {
       clearTimeout(rendererRecoveryTimer)
       rendererRecoveryTimer = null
     }
+    rendererRecoveryDispatching = false
   }
   // A live blank load emits no failure and no renderer death; only the watchdog detects this stall.
   const recoveryReloadWatchdog = createLazyRendererRecoveryReloadWatchdog({
-    isRecoveryPending: () => rendererRecoveryTimer !== null,
+    isRecoveryPending,
     isWindowClosing,
     mainWindow,
     opts,
@@ -83,7 +87,7 @@ export function installMainWindowFocusLifecycle(args: {
   let disposed = false
   const scheduleRendererRecovery = (details: Electron.RenderProcessGoneDetails): void => {
     if (
-      rendererRecoveryTimer ||
+      isRecoveryPending() ||
       !details ||
       !isCrashReportReason(details.reason) ||
       isWindowClosing() ||
@@ -94,8 +98,6 @@ export function installMainWindowFocusLifecycle(args: {
       return
     }
     const epoch = ++recoveryEpoch
-    // Preload during the recovery delay so the watchdog is ready before the timer fires.
-    const watchdogReady = recoveryReloadWatchdog.load()
     const launchFailed = details.reason === 'launch-failed'
     const launchRetryDelayMs = launchFailed ? launchFailureBackoff.nextDelayMs() : null
     const goneAt = Date.now()
@@ -103,18 +105,32 @@ export function installMainWindowFocusLifecycle(args: {
     const lowCommit = lowCommitOomGate.assess(details, goneAt)
     rendererRecoveryTimer = setTimeout(() => {
       rendererRecoveryTimer = null
-      void watchdogReady
-        .then((watchdog) => {
-          if (
-            disposed ||
-            recoveryEpoch !== epoch ||
-            isWindowClosing() ||
-            opts?.getIsQuitting?.() ||
-            opts?.shouldRecoverRenderer?.(details, rendererWebContentsId) === false ||
-            mainWindow.isDestroyed()
-          ) {
+      rendererRecoveryDispatching = true
+      void (async () => {
+        try {
+          const canStillRecover = (): boolean =>
+            !disposed &&
+            recoveryEpoch === epoch &&
+            !isWindowClosing() &&
+            !opts?.getIsQuitting?.() &&
+            opts?.shouldRecoverRenderer?.(details, rendererWebContentsId) !== false &&
+            !mainWindow.isDestroyed()
+
+          if (!canStillRecover()) {
             return
           }
+          // Defer the lazy watchdog import until recovery is approved so missing app.asar never imports it.
+          if (opts?.canRecoverRenderer && !(await opts.canRecoverRenderer())) {
+            return
+          }
+          if (!canStillRecover()) {
+            return
+          }
+          const watchdog = await recoveryReloadWatchdog.load()
+          if (!canStillRecover()) {
+            return
+          }
+          rendererRecoveryDispatching = false
           lowCommitOomGate.recordRecoveredDeath(details, goneAt)
           if (lowCommit) {
             // Reload would OOM again on the starved host; the user must free commit.
@@ -149,10 +165,14 @@ export function installMainWindowFocusLifecycle(args: {
           }
           // Transient renderer/Network Service loss can blank Chromium; reload the document to recover.
           watchdog.issue(details, recovery.recentRecoveryCount)
-        })
-        .catch((error: unknown) =>
+        } catch (error: unknown) {
           console.error('[window] Failed to load renderer recovery watchdog:', error)
-        )
+        } finally {
+          if (recoveryEpoch === epoch) {
+            rendererRecoveryDispatching = false
+          }
+        }
+      })()
     }, launchRetryDelayMs ?? 250)
   }
   let lastGoneDetails: Electron.RenderProcessGoneDetails | null = null

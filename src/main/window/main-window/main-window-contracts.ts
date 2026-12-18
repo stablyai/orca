@@ -1,11 +1,44 @@
 import type { KeybindingOverrides } from '../../../shared/keybindings/types'
 import type { LowCommitOomVerdict } from '../../crash-reporting/recovery/low-commit-oom-recovery-gate'
-import type {
-  RecoveryExhaustionCause,
-  RecoveryReloadMilestone,
-  RecoveryReloadTrigger
-} from '../renderer-recovery/renderer-recovery-reload-watchdog'
 import type { RendererLivenessAtDeath } from '../renderer-recovery/renderer-liveness-at-death'
+
+/** Automatic recovery vs the prompt's manual Reload; they must not share one breadcrumb name. */
+export type RecoveryReloadTrigger = 'automatic' | 'manual-retry'
+
+/** How far a load got. Ranked, so an attempt's milestone only ever moves forward. */
+export type RecoveryReloadMilestone = 'none' | 'committed' | 'dom-ready'
+
+export type RecoveryExhaustionCause =
+  | 'crash-loop'
+  | 'reload-stalled'
+  | 'launch-failed'
+  | 'low-commit'
+
+/** Breaker escalation has no load attempt, only the crash that exhausted recovery. */
+export type RecoveryPromptSubject = {
+  details: Electron.RenderProcessGoneDetails
+  recentRecoveryCount: number
+}
+
+export type RendererRecoveryReloadWatchdog = {
+  /** Issues a recovery reload and arms the stall watchdog. */
+  issue: (
+    details: Electron.RenderProcessGoneDetails,
+    recentRecoveryCount: number,
+    trigger?: RecoveryReloadTrigger
+  ) => void
+  /** Raises the recovery prompt at most once: a native message box cannot be dismissed, so a second one stacks. */
+  escalate: (
+    subject: RecoveryPromptSubject,
+    cause: RecoveryExhaustionCause,
+    lowCommit?: LowCommitOomVerdict
+  ) => void
+  /** Only superseded loads use global finish events; normal attempts settle through their own promises so stale events/error pages cannot fake success. */
+  notifyDocumentLoaded: () => void
+  /** Restarts the stall budget after a suspend froze the timer mid-load. */
+  notifySystemResume: () => void
+  clear: () => void
+}
 
 /** Per-load outcome from Electron's load promise, which is scoped to that one load unlike `did-finish-load`. */
 export type MainWindowLoadObserver = {
@@ -35,6 +68,8 @@ export type CreateMainWindowOptions = {
     details: Electron.RenderProcessGoneDetails,
     webContentsId: number
   ) => boolean
+  /** Async gate before issuing a recovery reload or escalation (e.g. installed bundle check). */
+  canRecoverRenderer?: () => Promise<boolean>
   /** Lets an owner that vetoed recovery via shouldRecoverRenderer hand it back later. */
   subscribeRendererRecoveryResume?: (resume: () => void) => () => void
   /** Surface breaker exhaustion or a recovery load that produced no document. */
@@ -46,7 +81,7 @@ export type CreateMainWindowOptions = {
     /** Set with cause 'low-commit': the Windows commit reading that stopped the auto-reload. */
     lowCommit?: LowCommitOomVerdict
     /** Watch manual retries too so a second stall can raise the prompt again. */
-    retry?: () => void
+    retry: () => void
   }) => void
   /** Defer renderer load until IPC handlers are registered, or eager renderer calls race into missing channels. */
   deferLoad?: boolean

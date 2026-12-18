@@ -2,6 +2,7 @@ import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../shared/backend/desktop
 import { BrowserHubClosedError } from '../browser/hub/browser-hub-loader'
 import { mainProcessState as state } from './main-process-state'
 import { markHostShuttingDown } from './quit/host-shutdown-state'
+import { recordLaunchBundleIdentity } from './quit/installed-bundle-replacement'
 import { quitTeardownStartGate } from './quit/quit-teardown-start-gate'
 import { releaseDesktopActivationAfter } from './serve-launch/serve-desktop-activation'
 import type { MainProcessRuntimeLaunchOptions } from './runtime-startup/main-process-runtime-launch'
@@ -9,6 +10,8 @@ import type { MainProcessRuntimeLaunchOptions } from './runtime-startup/main-pro
 export async function initializeMainProcessReady(
   launchOptions: MainProcessRuntimeLaunchOptions
 ): Promise<void> {
+  // Sample before the ownership fork so backend-owned launches keep a same-version swap baseline.
+  recordLaunchBundleIdentity()
   const options: MainProcessRuntimeLaunchOptions = {
     ...launchOptions,
     openMainWindow: releaseDesktopActivationAfter(
