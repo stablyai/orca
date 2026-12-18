@@ -156,6 +156,7 @@ function App(): React.JSX.Element {
     <div
       ref={setAppRootNode}
       className="app-layout"
+      data-landing={layout.showLanding || undefined}
       data-linux-tiling-window-mode={tilingWindowMode || undefined}
       style={layoutStyle}
     >

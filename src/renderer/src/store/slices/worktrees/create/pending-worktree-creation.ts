@@ -11,6 +11,7 @@ import {
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { deleteNativeChatComposerDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-removal'
 import { clearNativeChatPendingAttachments } from '@/components/native-chat/attachments/chips/native-chat-pending-attachment-cache'
+import { moveDictationDraft } from '@/components/dictation/dictation-composer-registry'
 import { releaseNativeChatStagedFiles } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
 
 export function createBeginPendingWorktreeCreation(
@@ -117,6 +118,7 @@ export function createRemovePendingWorktreeCreation(
       const scope = pendingCreationChatDraftScopeKey(creationId)
       releaseNativeChatStagedFiles(scope)
       deleteNativeChatComposerDraft(scope)
+      moveDictationDraft(scope, null)
       clearNativeChatPendingAttachments(scope)
     }
     if (!removedEntry || options?.cleanupVm === false || typeof window === 'undefined') {

@@ -344,3 +344,26 @@ it('persists the idle-item note across a simulated Orca restart without repeatin
     await chat.sendAndComplete(workerReportMsg('After restart report'), { internal: true })
   ).not.toContain('Item 1 is In progress')
 })
+
+it('preserves the unanswered-question person-turn count across an Orca restart and fires on the 5th person turn', async () => {
+  const chat = await setupWiredChat()
+  for (let i = 1; i <= 4; i += 1) {
+    expect(await chat.sendAndComplete(personMsg(`Person ${i}`))).not.toContain(
+      BOT_UNANSWERED_QUESTION_NOTE
+    )
+  }
+
+  await chat.restartOrca()
+
+  // Mail after restart must not count toward the 5-turn cadence.
+  expect(
+    await chat.sendAndComplete(workerReportMsg('Mail after restart'), { internal: true })
+  ).not.toContain(BOT_UNANSWERED_QUESTION_NOTE)
+
+  expect(await chat.sendAndComplete(personMsg('Person 5'))).toContain(BOT_UNANSWERED_QUESTION_NOTE)
+  for (let i = 6; i <= 8; i += 1) {
+    expect(await chat.sendAndComplete(personMsg(`Person ${i}`))).not.toContain(
+      BOT_UNANSWERED_QUESTION_NOTE
+    )
+  }
+})
