@@ -8,6 +8,7 @@ import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtim
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
 import { startWindowOwnershipClientSync } from '@/lib/workspace/ownership/window-ownership-client'
 import { installWindowOwnershipSelectionSync } from '@/runtime/window-ownership/window-ownership-selection-sync'
 import { registerWindowOwnershipMovedToast } from '@/runtime/window-ownership/window-ownership-moved-toast'
@@ -220,8 +221,14 @@ export function installAppLifetimeIpcEvents(): () => void {
   installWindowOwnershipAgentLaunchListener(unsubs)
   unsubs.push(
     window.api.ui.onActivateWorktree((request) => {
-      const { repoId, worktreeId, executionHostId, tabId, setup, startup, defaultTabs } = request
-      const { providesInitialSurface } = request
+      if (request.portUrl) {
+        void import('@/lib/workspace-ports/workspace-port-actions')
+          .then(({ openRoutedWorkspacePort }) => openRoutedWorkspacePort(request))
+          .catch(() => false)
+          .then((opened) => opened || showBrowserOpenFailure(null))
+        return
+      }
+      const { repoId, worktreeId, executionHostId, tabId, providesInitialSurface } = request
       if (tabId && useAppStore.getState().activeWorktreeId === worktreeId) {
         useAppStore.getState().setActiveView('terminal')
         if (selectRevealedTabInWorktree(worktreeId, tabId)) {
@@ -242,15 +249,7 @@ export function installAppLifetimeIpcEvents(): () => void {
       const allowRuntimeEnvironment = Boolean(executionHostId?.startsWith('runtime:'))
       void worktreeRuntime
         .activateNotifiedWorktree(
-          {
-            type: 'activateWorktree',
-            repoId,
-            worktreeId,
-            ...(setup ? { setup } : {}),
-            ...(startup ? { startup } : {}),
-            ...(defaultTabs ? { defaultTabs } : {}),
-            ...(providesInitialSurface ? { providesInitialSurface } : {})
-          },
+          { ...request, type: 'activateWorktree', repoId },
           {
             allowRuntimeEnvironment,
             ...(executionHostId ? { executionHostId } : {}),

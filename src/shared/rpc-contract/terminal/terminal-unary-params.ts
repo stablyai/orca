@@ -4,6 +4,7 @@ import { OptionalString, requiredString } from '../rpc-param-primitives'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { SpawnIntentParam, TerminalColorQueryReplyColorsParam } from './agent-session-params'
 import { windowTabStartInputParams } from './window-tab-start-params'
+import { forkParentSessionIdSchema } from '../../workspace-session/workspace-session-sleeping-agents'
 import {
   canonicalizeWindowsShellOverride,
   isSupportedWindowsShellOverride,
@@ -61,7 +62,8 @@ export const TerminalCreateParams = lazyZodSchema(() =>
           .min(1)
           .max(32 * 1024)
           .optional(),
-        launchModelArgs: z.string().min(1).max(4096).optional()
+        launchModelArgs: z.string().min(1).max(4096).optional(),
+        forkParentSessionId: forkParentSessionIdSchema.optional()
       })
       .optional(),
     resumeProviderSession: ResumeProviderSessionParam.optional(),

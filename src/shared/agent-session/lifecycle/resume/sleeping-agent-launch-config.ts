@@ -5,6 +5,8 @@ export type SleepingAgentLaunchConfig = {
   ompResumeFilePath?: string
   /** The launch's chosen model flags, which a plain resume leaves out; a pane's own restart puts them back. */
   launchModelArgs?: string
+  /** Claude only: the session its fork opened from; a fork nothing was sent in writes no transcript to resume (#72389). */
+  forkParentSessionId?: string
 }
 
 export function buildSleepingAgentLaunchConfig(args: {
@@ -13,6 +15,7 @@ export function buildSleepingAgentLaunchConfig(args: {
   agentEnv?: Record<string, string> | null
   ompResumeFilePath?: string | null
   launchModelArgs?: string | null
+  forkParentSessionId?: string | null
 }): SleepingAgentLaunchConfig {
   return {
     ...(args.agentCommand?.trim() ? { agentCommand: args.agentCommand } : {}),
@@ -20,7 +23,10 @@ export function buildSleepingAgentLaunchConfig(args: {
     // Startup env may contain prompt/pane transport; persist only Orca-managed launch inputs.
     agentEnv: args.agentEnv ? { ...args.agentEnv } : {},
     ...(args.ompResumeFilePath?.trim() ? { ompResumeFilePath: args.ompResumeFilePath.trim() } : {}),
-    ...(args.launchModelArgs?.trim() ? { launchModelArgs: args.launchModelArgs.trim() } : {})
+    ...(args.launchModelArgs?.trim() ? { launchModelArgs: args.launchModelArgs.trim() } : {}),
+    ...(args.forkParentSessionId?.trim()
+      ? { forkParentSessionId: args.forkParentSessionId.trim() }
+      : {})
   }
 }
 

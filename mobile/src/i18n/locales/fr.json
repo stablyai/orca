@@ -475,6 +475,7 @@
     "hostStatus": {
       "continuedOutside": "Poursuivi en dehors de ce chat.",
       "continuedOutsideRewound": "Poursuivi en dehors de ce chat. Les réponses précédentes ne font plus partie de l'historique de cette conversation.",
+      "continuedInNewHome": "Poursuivi dans un nouveau chat principal.",
       "antigravityOutdated": "Votre Antigravity CLI est antérieure à la version 1.5.15. Un sous-agent en arrière-plan peut être arrêté lorsque cette discussion devient inactive, et une commande en arrière-plan terminée peut ne s’afficher qu’après votre prochain message. Exécutez \"agy update\", puis démarrez une nouvelle discussion.",
       "antigravityUpdated": "Antigravity CLI mise à jour. Démarrez une nouvelle discussion pour utiliser la nouvelle version.",
       "historyItemTooLarge": "Cette partie du chat était trop volumineuse pour être affichée.",
@@ -515,6 +516,10 @@
     "nativeChatProse": {
       "attachedImage": "Image jointe",
       "openImageHint": "Ouvre l'image à sa taille réelle",
+      "imageUnavailable": "Impossible de charger l’image",
+      "imageRetry": "Impossible de charger l’image · Touchez pour réessayer",
+      "imageLoading": "Chargement de l’image…",
+      "retryImageHint": "Tente à nouveau de charger l’image",
       "pastedImage": "Image collée",
       "imageCount": "{{count}} images"
     },
@@ -550,7 +555,8 @@
       "task": "Tâche",
       "scheduling": "Planification",
       "scheduled": "Planifié",
-      "opensDetails": "Ouvre les détails"
+      "opensDetails": "Ouvre les détails",
+      "loadedSkill": "Skill {{value0}} chargée"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Réessayer le message complet",
@@ -581,6 +587,10 @@
       "accountSwitch": "Ce tour se termine sur {{from}}. Votre prochain message utilisera {{to}}.",
       "antigravityNativeAccountChanged": "Le compte natif d’Antigravity a changé. Sélectionnez à nouveau le compte dans « Comptes » avant de lancer agy.",
       "accountNotMoved": "Impossible de passer ce chat sur {{to}} : {{reason}}",
+      "accountSwitchFromUnknown": "Ce tour se termine sur le compte précédent. Votre prochain message utilisera {{to}}.",
+      "accountSwitchToUnknown": "Ce tour se termine sur {{from}}. Votre prochain message utilisera le compte sélectionné.",
+      "accountSwitchBothUnknown": "Ce tour se termine sur le compte précédent. Votre prochain message utilisera le compte sélectionné.",
+      "accountNotMovedToUnknown": "Impossible de déplacer ce chat vers le compte sélectionné : {{reason}}",
       "modelFallback": "Claude a changé de modèle : {{from}} → {{to}}.",
       "signIn": "Se connecter",
       "signInHint": "Ouvre un terminal sur l’ordinateur qui exécute ce chat",
@@ -685,6 +695,8 @@
       "editInChatBox": "Votre modification se trouve dans la zone de chat.",
       "queueChangedMove": "Cette file d'attente a changé. Essayez de déplacer le message à nouveau.",
       "reconnectToEdit": "Reconnectez-vous pour modifier.",
+      "couldNotSend": "Échec de l’envoi",
+      "couldNotSendRetryAfterTurn": "Échec de l’envoi · Réessayez après ce tour",
       "sendFailedWaitForAgent": "Envoi impossible — appuyez sur Envoyer pour réessayer une fois que l'agent aura terminé",
       "stoppedBeforeSent": "Arrêté avant l'envoi"
     },
@@ -974,7 +986,22 @@
       "windowWeeklyModel": "hebdomadaire du modèle",
       "switchAccount": "Changer de compte",
       "accounts": "Comptes",
-      "accountUnavailable": "Ce chat ne peut pas passer à un autre compte. Transférez-le plutôt à un autre agent."
+      "accountUnavailable": "Ce chat ne peut pas passer à un autre compte. Transférez-le plutôt à un autre agent.",
+      "title": "Limite d’utilisation",
+      "titleSession": "Limite de la session",
+      "titleWeekly": "Limite hebdomadaire",
+      "titleWeeklyModel": "Limite hebdomadaire du modèle",
+      "titleCredits": "Limite d’utilisation supplémentaire",
+      "metaReset": "Limite réinitialisée",
+      "metaResets": "Réinitialisation : {{time}}",
+      "metaLimitedAccount": "{{account}} · {{time}}",
+      "autoContinue": "Continuer automatiquement",
+      "autoContinueAt": "Reprise automatique : {{time}}",
+      "autoContinueFailed": "Impossible de modifier la reprise automatique. Réessayez.",
+      "providerAccounts": "Compte {{agent}}",
+      "providerAccountsNote": "Change le compte utilisé pour tous les chats avec {{agent}} sur cet ordinateur.",
+      "accountOutUntil": "Quota épuisé jusqu’à {{time}}",
+      "accountPercentUsed": "{{value}} % utilisés"
     },
     "useImageUpload": {
       "attachFailed": "Échec de l'ajout",
@@ -1563,7 +1590,10 @@
         "message": "Message",
         "handedOff": "Transféré",
         "task": "Tâche"
-      }
+      },
+      "agentWorker": "Worker {{agent}}",
+      "openChat": "Ouvrir le chat",
+      "openWorker": "Ouvrir le worker"
     },
     "agentPresence": {
       "exited": "{{agent}} ne s'exécute plus dans ce terminal. L'envoi est en pause pour que rien ne soit tapé dans le shell.",
@@ -1700,7 +1730,9 @@
       "planUpdated": "plan mis à jour",
       "tool": "1 outil",
       "tools": "{{value0}} outils",
-      "failed": "{{value0}} en échec"
+      "failed": "{{value0}} en échec",
+      "worker": "1 worker",
+      "workers": "{{value0}} workers"
     },
     "toolSheet": {
       "failed": "Échec",
@@ -1716,7 +1748,41 @@
       "copyAnswer": "Copier la réponse",
       "headOnly": "Affichage du début uniquement. Rouvrez pour charger la suite.",
       "asked": "Demandé",
-      "answer": "Réponse"
+      "answer": "Réponse",
+      "taskResult": "Tâche en arrière-plan"
+    },
+    "liveRail": {
+      "title": "En cours",
+      "failedSection": "Échecs",
+      "planSection": "Plan",
+      "planProgress": "Progression : {{value0}} sur {{value1}}",
+      "tasksSection": "En arrière-plan",
+      "workersSection": "Workers",
+      "stopAll": "Tout arrêter",
+      "asks": "Votre réponse est requise : {{value0}}",
+      "working": "Travail en cours",
+      "failed": "Échec",
+      "failedCount": "Échecs : {{count}}",
+      "needsYou": "Action requise",
+      "needYouCount": "Actions requises : {{count}}",
+      "running": "En cours",
+      "commandCount_one": "{{count}} commande",
+      "commandCount_other": "{{count}} commandes",
+      "commandCount_many": "{{count}} commandes",
+      "taskCount_one": "{{count}} tâche",
+      "taskCount_other": "{{count}} tâches",
+      "taskCount_many": "{{count}} tâches",
+      "workerCount_one": "{{count}} worker",
+      "workerCount_other": "{{count}} workers",
+      "workerCount_many": "{{count}} workers"
+    },
+    "liveLine": {
+      "waitingOnCommands_one": "En attente de la fin de {{count}} commande",
+      "waitingOnCommands_other": "En attente de la fin de {{count}} commandes",
+      "waitingOnCommands_many": "En attente de la fin de {{count}} commandes",
+      "waitingOnTasks_one": "En attente de la fin de {{count}} tâche en arrière-plan",
+      "waitingOnTasks_other": "En attente de la fin de {{count}} tâches en arrière-plan",
+      "waitingOnTasks_many": "En attente de la fin de {{count}} tâches en arrière-plan"
     }
   },
   "common": {
@@ -2050,7 +2116,9 @@
       "noProjectsYet": "Aucun projet pour l’instant"
     },
     "newWorktreeModal": {
-      "remoteRepository": "Dépôt distant"
+      "remoteRepository": "Dépôt distant",
+      "agentDetectionFailed": "Impossible de vérifier les agents installés",
+      "agentDetectionPending": "Vérification des agents installés…"
     },
     "newWorktreeModalDrawers": {
       "agent": "Agent",
@@ -2943,6 +3011,10 @@
       "emptyFile": "Fichier vide",
       "imageLabel": "Image {{title}}"
     },
+    "filePreviewShare": {
+      "preparing": "Préparation du fichier pour le partage…",
+      "retry": "Réessayer le partage"
+    },
     "filePreviewEditableSource": {
       "editorLabel": "Éditeur de {{title}}"
     },
@@ -3096,7 +3168,9 @@
       "usage": "Utilisation",
       "agents": "Agents",
       "bots": "Bots",
-      "chooseComputer": "{{desktop}}, choisir un autre ordinateur"
+      "chooseComputer": "{{desktop}}, choisir un autre ordinateur",
+      "more": "Plus",
+      "activity": "Activité"
     },
     "usage": {
       "active": "Actif",
@@ -3170,6 +3244,10 @@
       "title": "Démarrer",
       "sideChatWith": "Chat annexe avec",
       "allBots": "Tous les bots"
+    },
+    "more": {
+      "tasksNeedsComputer": "Connectez un ordinateur pour voir ses tâches",
+      "settings": "Paramètres"
     }
   },
   "hooks": {
@@ -3260,6 +3338,8 @@
       "terminals_other": "{{count}} terminaux",
       "upToDate": "À jour",
       "alreadyCurrent": "Orca est à jour",
+      "olderThanClient": "Plus ancien que cette app",
+      "olderThanHost": "Plus ancien que {{host}}",
       "serverUpdateAnyway": "Mettre à jour {{server}} quand même ?",
       "updateAnyway": "Mettre à jour quand même",
       "notNow": "Pas maintenant",
@@ -8317,6 +8397,7 @@
         "copyLink": "Copier le lien",
         "copyPath": "Copier le chemin",
         "fileOutside": "{{path}} n’est pas dans le dossier de ce bot",
+        "fileInOtherWorkspace": "{{path}} ne se trouve pas dans le dossier de ce bot. Ouvrez le fichier depuis la section Fichiers de l’espace de travail auquel il appartient.",
         "automation": "Automatisation",
         "automationOn": "Réveillera l’agent pour cet élément",
         "watchingPr": "Surveille la PR #{{number}}"
@@ -10343,5 +10424,31 @@
     "claudeUnrenderableContent": "Claude a envoyé du contenu qu’Orca ne peut pas encore afficher",
     "commandNotStarted": "La commande n’a pas encore démarré.",
     "piDialogTooLarge": "Pi a demandé une boîte de dialogue trop grande ou dépassant la limite de boîtes de dialogue ouvertes ; Orca l’a donc annulée."
+  },
+  "activity": {
+    "access": {
+      "title": "{{person}} souhaite solliciter {{bot}}",
+      "state": "Demande d’accès"
+    },
+    "options": {
+      "clearRead": "Effacer les éléments lus"
+    },
+    "sections": {
+      "updates": "Mises à jour"
+    },
+    "empty": {
+      "itemsFailed": "Impossible de charger certains éléments des bots",
+      "retry": "Réessayer",
+      "caughtUp": "Vous êtes à jour",
+      "pairComputer": "Appairez un ordinateur pour voir son activité ici.",
+      "loading": "Chargement de l’activité…",
+      "noComputerBody": "L’activité s’affichera ici dès qu’un ordinateur se connectera.",
+      "noUnread": "Aucune activité non lue",
+      "body": "Vous trouverez ici les agents qui ont besoin de vous, les tours terminés et les demandes des bots."
+    },
+    "filter": {
+      "unread": "Non lus",
+      "all": "Tout"
+    }
   }
 }
