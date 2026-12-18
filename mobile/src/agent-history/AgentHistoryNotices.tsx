@@ -26,9 +26,11 @@ const dismissedScanNoticeKeys = new Set<string>()
 
 /** Splits scan issues like desktop History: host/scope/notice rows keep their own text; only kind-less ones count as skipped. */
 export function AgentHistoryScanNotices({
+  hostId,
   sessions,
   issues
 }: {
+  hostId: string
   sessions: readonly unknown[]
   issues: readonly AiVaultScanIssue[]
 }) {
@@ -36,8 +38,9 @@ export function AgentHistoryScanNotices({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const [, setDismissVersion] = useState(0)
+  const scopeKey = (key: string): string => `${hostId}:${key}`
   const dismiss = (key: string): void => {
-    dismissedScanNoticeKeys.add(key)
+    dismissedScanNoticeKeys.add(scopeKey(key))
     setDismissVersion((v) => v + 1)
   }
 
@@ -45,11 +48,16 @@ export function AgentHistoryScanNotices({
   const blocking = blockingAiVaultScanIssue(scan)
   const blockingKey = blocking ? aiVaultScanNoticeKey(blocking) : null
   const visibleBlocking =
-    blocking && blockingKey && !dismissedScanNoticeKeys.has(blockingKey) ? blocking : null
+    blocking && blockingKey && !dismissedScanNoticeKeys.has(scopeKey(blockingKey)) ? blocking : null
   const notices = aiVaultScanNoticeIssues(scan).filter(
-    (issue) => !dismissedScanNoticeKeys.has(aiVaultScanNoticeKey(issue))
+    (issue) => !dismissedScanNoticeKeys.has(scopeKey(aiVaultScanNoticeKey(issue)))
   )
   const skipped = skippedAiVaultTranscriptIssues(scan)
+  const skippedKey =
+    skipped.length > 0
+      ? `skipped:${skipped.length}:${skipped.map((issue) => aiVaultScanIssueKey(issue)).join('|')}`
+      : null
+  const showSkipped = Boolean(skippedKey && !dismissedScanNoticeKeys.has(scopeKey(skippedKey)))
   const closeLabel = t('common.close', 'Close')
   // One notice at a time, the one that matters most, so the sessions stay in view.
   return (
@@ -105,15 +113,21 @@ export function AgentHistoryScanNotices({
             </ScrollView>
           </AutoHeight>
         </View>
-      ) : skipped.length > 0 ? (
-        <AgentHistorySkippedNotice issues={skipped} />
+      ) : showSkipped && skippedKey ? (
+        <AgentHistorySkippedNotice issues={skipped} onDismiss={() => dismiss(skippedKey)} />
       ) : null}
     </>
   )
 }
 
 /** Says how many transcripts the scan skipped, with the paths and reasons one tap away. */
-function AgentHistorySkippedNotice({ issues }: { issues: readonly AiVaultScanIssue[] }) {
+function AgentHistorySkippedNotice({
+  issues,
+  onDismiss
+}: {
+  issues: readonly AiVaultScanIssue[]
+  onDismiss: () => void
+}) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -140,6 +154,15 @@ function AgentHistorySkippedNotice({ issues }: { issues: readonly AiVaultScanIss
               ? t('agentHistory.panel.hideDetails', 'Hide details')
               : t('agentHistory.panel.showDetails', 'Show details')}
           </Text>
+        </Pressable>
+        <Pressable
+          style={({ pressed }) => pressed && pressedStyle}
+          onPress={onDismiss}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel={t('common.close', 'Close')}
+        >
+          <X size={16} color={colors.textSecondary} strokeWidth={2} />
         </Pressable>
       </View>
       <AutoHeight maxHeight={ISSUE_LIST_MAX_HEIGHT}>
