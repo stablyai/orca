@@ -1,5 +1,5 @@
 import { access, constants, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, join, win32 } from 'node:path'
+import { isAbsolute, join, resolve, win32 } from 'node:path'
 import type { AgentLaunchTarget } from '../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -132,7 +132,7 @@ export async function canonicalWorkspaceDirectory(
     return null
   }
   if (
-    directory !== folder &&
+    (mode === 'legacy' ? resolve(directory) : directory) !== folder &&
     (mode === 'pinned' || (mode === 'legacy' && isCanonicalPathContained(directory, base)))
   ) {
     return null

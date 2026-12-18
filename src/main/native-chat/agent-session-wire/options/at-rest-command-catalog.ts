@@ -56,28 +56,28 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
 
   constructor(private readonly source: AtRestCommandSource) {}
 
+  private discard(entry: Entry): void {
+    this.entries.delete(entry.key)
+    entry.attempt?.abort()
+    entry.settled.forEach((done) => done())
+  }
+
   retireContext = (workspaceId?: string): void => {
     // One folder's retirement keeps the launch context other folders' probes share.
     if (workspaceId === undefined) {
       this.generation += 1
     }
-    for (const [key, entry] of this.entries) {
-      if (workspaceId !== undefined && entry.workspaceId !== workspaceId) {
-        continue
+    const matches = (id: string) => workspaceId === undefined || id === workspaceId
+    for (const entry of this.entries.values()) {
+      if (matches(entry.workspaceId)) {
+        this.discard(entry)
       }
-      this.entries.delete(key)
-      entry.attempt?.abort()
-      entry.settled.forEach((done) => done())
     }
     queueMicrotask(() => {
       if (!this.disposed) {
-        this.listeners.forEach((listener) =>
-          listener({
-            retired: (record) =>
-              this.source.accepts(record) &&
-              (workspaceId === undefined || record.location.workspaceId === workspaceId)
-          })
-        )
+        const retired = (record: AgentSessionRecord) =>
+          this.source.accepts(record) && matches(record.location.workspaceId)
+        this.listeners.forEach((listener) => listener({ retired }))
       }
     })
   }
@@ -94,24 +94,27 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
 
   snapshot = (record: AgentSessionRecord) => {
     const entry = this.source.accepts(record) ? this.entries.get(this.key(record)) : undefined
+    const failed = entry && !entry.scanning && !entry.commands && entry.failures > 0
     return {
       commands: entry?.commands,
       commandsPending: entry?.scanning ?? false,
-      retryableFailure:
-        entry !== undefined &&
-        !entry.scanning &&
-        entry.commands === undefined &&
-        entry.failures > 0 &&
-        this.canRetry(entry)
+      retryableFailure: !!failed && this.canRetry(entry)
     }
   }
 
   settled = async (record: AgentSessionRecord, budgetMs: number, independent = false) => {
     const deadline = Date.now() + budgetMs
-    // Menu opens only; dispose empties entries, so a disposed catalog finds none.
-    const opened =
-      independent && this.source.accepts(record) ? this.entries.get(this.key(record)) : undefined
-    if (opened && this.source.stamp) {
+    const opened = this.source.accepts(record) ? this.entries.get(this.key(record)) : undefined
+    if (opened?.commands && record.launchDirectory) {
+      const check = existingAgentSessionDirectory(this.source, record)
+      const signal = AbortSignal.timeout(budgetMs)
+      const cwd = await waitForPromiseWithSignal(check, signal).catch(() => null)
+      if (!cwd && this.entries.get(opened.key) === opened) {
+        this.discard(opened)
+        return undefined
+      }
+    }
+    if (independent && opened && this.source.stamp) {
       const owned = (): boolean => this.entries.get(opened.key) === opened
       await rescanIfStampChanged(opened, this.source.stamp, owned, () =>
         this.scanInto(opened, record, true)
@@ -244,6 +247,9 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
       const chat = { ...record, accountHome }
       attempt.signal.throwIfAborted()
       if (cwd === null) {
+        if (record.launchDirectory && entry.commands && owns()) {
+          this.discard(entry)
+        }
         if (this.source.missingWorkspaceIsFailure) {
           throw new Error('Command discovery workspace unavailable')
         }

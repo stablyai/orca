@@ -1,13 +1,19 @@
 import { createHash } from 'node:crypto'
 import type { BigIntStats } from 'node:fs'
-import { lstat, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { link, lstat, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { findEnclosingGitDir } from '../../git/source-control/resolve-git-dir'
 import type { CheckpointGitTarget } from './git-checkpoint-env'
-import type { RollbackCandidateEntry } from './git-checkpoint-file-identity'
+import {
+  canSafelyOverwriteForRollback,
+  copyFileNoFollow,
+  type RollbackCandidateEntry
+} from './git-checkpoint-file-identity'
 import { resolveCheckpointCommit } from './git-checkpoint-repo-probe'
 import { listPopulatedSubmodules } from './git-checkpoint-restore-inspect'
+import { preflightSubmoduleCheckpoints } from './git-checkpoint-restore-preflight'
 import { CHECKPOINT_DIRECTORY_SUFFIX } from './rewind-checkpoint-schema'
 
 export type BackupDirectoryCheck = (phase: 'move' | 'rollback', baseDir: string) => Promise<void>
@@ -64,6 +70,31 @@ export async function createBackupDirectory(parent: string, operationId: string,
     await rm(dir, { recursive: true, force: true })
   }
   return { dir, startedAt: original.mtimeNs, verify, record, cleanup }
+}
+
+/** Stage on the destination volume. A hard link publishes all bytes or refuses a late arrival. */
+export async function restoreBackupFile(
+  entry: RollbackCandidateEntry & { backupPath: string; mode: number },
+  verifyTarget: () => Promise<void>
+) {
+  const stage = await createBackupDirectory(dirname(entry.hostPath), 'stage', false)
+  try {
+    const file = join(stage.dir, 'file')
+    await copyFileNoFollow(entry.backupPath, file, entry.mode)
+    // Refuse filesystems without hard links before removing the current file.
+    await link(file, join(stage.dir, 'check'))
+    await verifyTarget()
+    if ((await canSafelyOverwriteForRollback(entry)) !== 'overwrite') {
+      throw new Error(`Rollback target changed while preparing the file: ${entry.hostPath}`)
+    }
+    await verifyTarget()
+    await rm(entry.hostPath, { recursive: true, force: true })
+    await stage.verify()
+    await verifyTarget()
+    await link(file, entry.hostPath)
+  } finally {
+    await stage.cleanup()
+  }
 }
 
 async function stableDirectory(dir: string) {
@@ -167,13 +198,28 @@ export async function verifyCheckpointDirectory(
 }
 
 export async function verifiedCheckpoint(target: CheckpointGitTarget, ref: string) {
-  const verifyDirectory = await verifyCheckpointDirectory(target, ref)
-  return (await resolveCheckpointCommit(target, ref)) === null ? null : { verifyDirectory }
+  const commit = await resolveCheckpointCommit(target, ref)
+  if (!commit) {
+    return null
+  }
+  // The live index can omit a gitlink that still belongs to the saved tree.
+  const modules = CHECKPOINT_DIRECTORY_SUFFIX.test(ref)
+    ? await preflightSubmoduleCheckpoints(target, commit, ref)
+    : []
+  const verifyDirectory = await verifyCheckpointDirectory(
+    target,
+    ref,
+    modules.map((sub) => sub.cwd)
+  )
+  return { verifyDirectory }
 }
 
 export async function hasGitCheckpointRef(
   target: CheckpointGitTarget,
   checkpointRef: string
 ): Promise<boolean> {
-  return (await verifiedCheckpoint(target, checkpointRef)) !== null
+  return (
+    (await waitForPromiseWithSignal(verifiedCheckpoint(target, checkpointRef), target.signal)) !==
+    null
+  )
 }

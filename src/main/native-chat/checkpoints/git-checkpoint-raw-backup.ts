@@ -1,7 +1,11 @@
 import { lstat, mkdir, readlink, rename, rm, symlink } from 'node:fs/promises'
 import path from 'node:path'
 import { isAbsentFsError } from './git-checkpoint-attributes-guard'
-import { createBackupDirectory, type BackupDirectoryCheck } from './git-checkpoint-directory'
+import {
+  createBackupDirectory,
+  restoreBackupFile,
+  type BackupDirectoryCheck
+} from './git-checkpoint-directory'
 import {
   assertParentContainedInRoot,
   canSafelyOverwriteForRollback,
@@ -286,20 +290,17 @@ export class RawWorkspaceBackup {
           await rm(entry.hostPath, { recursive: true, force: true })
           continue
         }
+        if (entry.kind === 'file') {
+          await restoreBackupFile(entry, () => this.verifyTarget(entry))
+          continue
+        }
         await mkdir(path.dirname(entry.hostPath), { recursive: true })
         await this.verifyTarget(entry)
         await rm(entry.hostPath, { recursive: true, force: true })
         await this.verifyTarget(entry)
-        if (entry.kind === 'moved') {
-          await rename(entry.backupPath, entry.hostPath)
-        } else if (entry.kind === 'symlink') {
-          await symlink(entry.target, entry.hostPath)
-        } else {
-          await copyFileNoFollow(entry.backupPath, entry.hostPath, {
-            mode: entry.mode,
-            verifyTarget: () => this.verifyTarget(entry)
-          })
-        }
+        await (entry.kind === 'moved'
+          ? rename(entry.backupPath, entry.hostPath)
+          : symlink(entry.target, entry.hostPath))
       } catch (error) {
         pending.push(entry)
         errors.push(error)

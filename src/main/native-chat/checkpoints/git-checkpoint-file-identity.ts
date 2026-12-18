@@ -65,11 +65,11 @@ export async function assertParentContainedInRoot(
   throw new Error(`Parent directory depth exceeded for ${targetPath}`)
 }
 
-/** Never truncate a late arrival. Recheck the destination once open and use that handle throughout. */
+/** Copy into a private, exclusively created file and apply its mode through the same handle. */
 export async function copyFileNoFollow(
   sourcePath: string,
   destPath: string,
-  rollback?: { mode: number; verifyTarget: () => Promise<void> }
+  restoreMode?: number
 ): Promise<void> {
   const flags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0)
   const src = await open(sourcePath, flags)
@@ -80,7 +80,6 @@ export async function copyFileNoFollow(
     }
     const dst = await open(destPath, 'wx', 0o600)
     try {
-      await rollback?.verifyTarget()
       const buf = Buffer.allocUnsafe(CHUNK_BYTES)
       for (;;) {
         const { bytesRead } = await src.read(buf, 0, CHUNK_BYTES, null)
@@ -89,8 +88,9 @@ export async function copyFileNoFollow(
         }
         await dst.writeFile(buf.subarray(0, bytesRead))
       }
-      if (rollback) {
-        await dst.chmod(rollback.mode)
+      if (restoreMode !== undefined) {
+        await dst.chmod(restoreMode)
+        await dst.sync()
       }
     } finally {
       await dst.close()

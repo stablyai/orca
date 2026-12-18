@@ -142,6 +142,8 @@ Fenced code blocks and shell commands in chat are syntax-highlighted, and each f
 
 ### Rewinding files safely
 
+Sending a prompt can wait for a file rewind on the same host. If Orca cannot tell whether the folders overlap, even a chat in a different workspace may need to wait. Retry the prompt once the rewind finishes.
+
 Pause other chats, editor saves, builds and sync tools that can change the checkout. Keep them paused until the rewind and any rollback finish. Orca checks paths before writing, but another process can still redirect a folder between a check and a write. If you cannot stop other writers, clear **Also rewind files in this chat’s starting folder**.
 
 For chats started with `--cwd` and older local chats pinned to a workspace subfolder, Orca checks the starting folder, its worktree root and its Git metadata directories. These directories also need stable identities in populated submodules inside the starting folder. Replacing a directory at the same path or redirecting it through a link can make a checkpoint unavailable.
@@ -149,6 +151,8 @@ For chats started with `--cwd` and older local chats pinned to a workspace subfo
 On Linux, a missing creation time or a blocked `statx` call can prevent new file checkpoints even when the chat opens normally. Restoring workspace registration alone cannot recover a missing checkpoint. You can still rewind the conversation.
 
 ### Recover edits after an incomplete rollback
+
+Orca prepares each regular file on the destination volume before restoring it. If there is too little space or the volume does not support hard links, you may need to recover the file from the backup.
 
 If the chat rewound but file rollback stopped, the warning shows the backup directory on the execution host. If you missed it, look for `backupDir` in that host's `rewind-checkpoint-rollback` log entry. A repeat of the same request returns the saved outcome. It never applies file changes again.
 

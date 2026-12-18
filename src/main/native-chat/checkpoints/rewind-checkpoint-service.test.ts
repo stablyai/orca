@@ -196,8 +196,9 @@ describe('RewindCheckpointService', () => {
       expect(await service.checkRewindCheckpoint(input)).toMatchObject({ reason: 'capture-failed' })
       return
     }
+    // A staged removal leaves the saved gitlink and its checkout intact.
+    await git(cwd, ['rm', '--cached', 'sub'])
     expect(await service.preflightRestoreForRewind(input)).toBeNull()
-
     const other = path.join(source, 'other')
     await git(sub, ['worktree', 'add', '--detach', other])
     await rename(sub, path.join(source, 'original'))

@@ -98,7 +98,22 @@ it('leaves the untracked file in place when its recovery map cannot be saved', a
   expect(await readFile(replacement, 'utf8')).toBe('unrelated')
 })
 
-it('keeps an edit that lands between removing a checkpoint file and copying back the original', async () => {
+it('keeps the live file when the original cannot be staged for rollback', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'orca-raw-backup-'))
+  roots.push(root)
+  const file = path.join(root, 'file')
+  await writeFile(file, 'local edits')
+  const backup = await RawWorkspaceBackup.create(root, 'op', async () => {})
+  await backup.capturePath(root, 'file', null, checkpointBlob)
+  await backup.verifyPreRestoreUnchanged()
+  const [entry] = JSON.parse(await readFile(path.join(backup.backupDir, 'recovery-1.json'), 'utf8'))
+  await rename(entry.backupPath, path.join(root, 'offline'))
+  await writeFile(file, 'checkpoint')
+  expect((await backup.rollback()).failed).toBe(1)
+  expect(await readFile(file, 'utf8')).toBe('checkpoint')
+})
+
+it('keeps an edit that lands between removing a checkpoint file and publishing the original', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'orca-raw-backup-'))
   roots.push(root)
   const file = path.join(root, 'file')
