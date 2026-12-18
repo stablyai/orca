@@ -2,13 +2,6 @@
 // did not start, or its chat waits on its owner. Never an outcome; the request still ends as it would have.
 import type { OrchestrationDb } from '../orchestration-db'
 
-export const BOT_REQUEST_PENDING_NOTICE_SCHEMA_SQL = `
-CREATE TABLE IF NOT EXISTS bot_request_pending_notices (
-  message_id  TEXT PRIMARY KEY,
-  noticed_at  TEXT NOT NULL DEFAULT (datetime('now'))
-);
-`
-
 /** Claims the notice only while the unread request is untaken and this attempt still holds it. */
 export function claimBotRequestPendingNotice(
   db: Pick<OrchestrationDb, 'db'>,

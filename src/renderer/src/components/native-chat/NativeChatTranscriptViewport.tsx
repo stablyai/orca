@@ -29,6 +29,7 @@ export function NativeChatTranscriptViewport({
   overlays,
   label,
   memoryKey,
+  deferToolRunMount = false,
   children
 }: {
   scrollRef: Ref<HTMLDivElement>
@@ -44,10 +45,12 @@ export function NativeChatTranscriptViewport({
   label?: string
   /** This transcript within its chat tab, for disclosures that outlive a released view. */
   memoryKey?: string
+  /** A single room turn can keep thousands of collapsed tool runs on screen. */
+  deferToolRunMount?: boolean
   children: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const disclosures = useNativeChatDisclosures(memoryKey)
+  const disclosures = useNativeChatDisclosures(memoryKey, deferToolRunMount)
   return (
     <NativeChatDisclosureContext.Provider value={disclosures}>
       <NativeChatForwardedGestureContext.Provider value={forwardedGesture}>

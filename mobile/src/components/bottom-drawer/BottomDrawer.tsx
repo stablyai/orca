@@ -36,6 +36,8 @@ type Props = {
   interactive?: boolean
   zIndex?: number
   scrollResetKey?: string | null
+  /** Docked edge to edge under the content, at the sheet's bottom; it pads the safe area itself. */
+  footer?: ReactNode
   spanReleasedSide?: boolean
 }
 

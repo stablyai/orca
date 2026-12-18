@@ -263,7 +263,7 @@ export function useMobileNativeChatComposerMenu(input: {
     const leadingSkill =
       row.kind === 'skill' && next.insertedToken && next.caret === row.token.length + 1
     setDraft(leadingSkill ? `${row.token} ${next.draft.slice(next.caret).trimStart()}` : next.draft)
-    if (row.kind === 'skill') {
+    if (row.kind === 'skill' && next.insertedToken) {
       const at = isNativeChatCommandPosition(next.draft, next.caret - next.insertedToken.length - 1)
       input.onPickSkill?.(row, at)
     }

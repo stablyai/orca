@@ -1,10 +1,7 @@
 import type { AgentModelCatalogRunningAccountDeps } from '../../../native-chat/agent-model-catalog/agent-model-catalog-running-account'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { agentSessionPinnedLaunchDirectory } from '../records/agent-session-record-launch-directory'
 import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import type { AgentModelCatalogProbe } from '../../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
-import { createAgentModelCatalogFilePersistence } from '../../../native-chat/agent-model-catalog/agent-model-catalog-persistence'
-import { createAgentModelCatalogService } from '../../../native-chat/agent-model-catalog/agent-model-catalog-service'
 import type {
   AgentModelCatalogService,
   AgentModelCatalogServiceDeps
@@ -19,7 +16,6 @@ import type {
   StructuredAgentRuntimeRegistration
 } from '../installation/structured-agent-runtime-registration-types'
 import type { StructuredAgentRegistry } from '../../../native-chat/agent-session-wire/providers/structured-agent-registry'
-import { agentDrivesSession } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
 import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
 import {
   STRUCTURED_AGENT_RUNTIME_METADATA,
@@ -32,9 +28,14 @@ let persistenceAttached: Promise<void> | null = null
 export async function attachAgentModelCatalogPersistenceOnce(
   stateDirectory: string
 ): Promise<void> {
-  persistenceAttached ??= agentModelCatalogStore
-    .attachPersistence(createAgentModelCatalogFilePersistence(stateDirectory))
-    .catch(() => {})
+  persistenceAttached ??=
+    import('../../../native-chat/agent-model-catalog/agent-model-catalog-persistence')
+      .then(({ createAgentModelCatalogFilePersistence }) =>
+        agentModelCatalogStore.attachPersistence(
+          createAgentModelCatalogFilePersistence(stateDirectory)
+        )
+      )
+      .catch(() => {})
   await persistenceAttached
 }
 
@@ -87,6 +88,15 @@ export async function modelCatalogHostDeps(input: {
   if (!deps.resolveAgentAccountHome) {
     return {}
   }
+  const [
+    { createAgentModelCatalogService },
+    { agentDrivesSession },
+    { agentSessionPinnedLaunchDirectory }
+  ] = await Promise.all([
+    import('../../../native-chat/agent-model-catalog/agent-model-catalog-service'),
+    import('../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'),
+    import('../records/agent-session-record-launch-directory')
+  ])
   return {
     modelCatalog: createAgentModelCatalogService({
       store: agentModelCatalogStore,

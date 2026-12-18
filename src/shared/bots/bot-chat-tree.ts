@@ -1,8 +1,17 @@
 // A bot's chats with the workers each one started nested under it: the Activity panel's and sidebar's one list.
+import {
+  CONNECTOR_SOURCE_NAMES,
+  type ConnectorSource
+} from '../connectors/external-conversation-link'
 import { isBotGroupMemberSession } from './bot-group'
 
 /** What a chat row's icon shows: Home Chat, an outside thread's mark, an automation or a side chat. */
-export type BotChatOrigin = 'home' | 'slack' | 'linear' | 'github' | 'automation' | 'side'
+export type BotChatOrigin = 'home' | ConnectorSource | 'automation' | 'side'
+
+/** Whether the chat's origin is a connector source (its icon and name come from CONNECTOR_SOURCE_*). */
+export function isConnectorChatOrigin(origin: string): origin is ConnectorSource {
+  return Object.hasOwn(CONNECTOR_SOURCE_NAMES, origin)
+}
 
 export type BotChatTreeWorker = {
   key: string

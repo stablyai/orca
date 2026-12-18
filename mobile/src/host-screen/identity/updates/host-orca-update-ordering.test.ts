@@ -8,7 +8,8 @@ import {
   recheckHostOrcaUpdate,
   refreshHostOrcaRestartImpact,
   restartHostOrcaUpdate,
-  settleHostOrcaUpdate
+  settleHostOrcaUpdate,
+  subscribeHostOrcaUpdate
 } from './host-orca-update'
 import { hostOrcaUpdateKey } from './host-orca-update-transport'
 
@@ -20,8 +21,10 @@ type FakeHost = {
     version?: string
     failurePhase?: 'download' | 'install'
     message?: string
+    delayedUpdate?: { version: string; releasedAt: string; availableAt: string; delayDays: number }
   }
   ssh: string[]
+  support: { installMode: string; automatic: boolean; reason: string; manualOnly?: boolean }
   lastInstallParams?: unknown
   /** Keeps one method's reply back until released; `reached` once it was asked. */
   hold: { method: string; release: Promise<void>; reached: boolean } | null
@@ -34,6 +37,7 @@ function computer(hostId: string) {
     runtimeId: 'r1',
     status: { state: 'available', version: '2.0.0' },
     ssh: [],
+    support: { installMode: 'interactive', automatic: true, reason: 'available' },
     hold: null
   }
   const answer = (method: string): unknown => {
@@ -47,8 +51,7 @@ function computer(hostId: string) {
       const plainSshTerminals = host.ssh.map((targetId) => ({ targetId, label: targetId }))
       return { chats: [], terminalPtyIds: [], plainSshTerminals }
     }
-    const { appVersion, runtimeId, status } = host
-    const support = { installMode: 'interactive', automatic: true, reason: 'available' }
+    const { appVersion, runtimeId, support, status } = host
     return { appVersion, runtimeId, support, status }
   }
   const client = {
@@ -237,5 +240,33 @@ describe('Orca update store: the newest answer wins', () => {
       needsRecheck: true,
       targetVersion: '2.0.0'
     })
+  })
+
+  it('publishes not-available transitions when delayedUpdate appears or clears', async () => {
+    const { host, rpc } = computer('h-delayed')
+    const delayedUpdate = {
+      version: '2.0.0',
+      releasedAt: '2026-12-10T00:00:00Z',
+      availableAt: '2026-12-17T00:00:00Z',
+      delayDays: 7
+    }
+    const plain = { state: 'not-available' }
+    const published: unknown[] = []
+    const stop = subscribeHostOrcaUpdate('h-delayed', () =>
+      published.push(readHostOrcaUpdateState('h-delayed').snapshot?.status)
+    )
+    for (const status of [plain, { ...plain, delayedUpdate }, plain]) {
+      host.status = status
+      await readHostOrcaUpdate(rpc, 'h-delayed')
+    }
+    stop()
+    expect(published).toEqual([plain, { ...plain, delayedUpdate }, plain])
+  })
+
+  it('keeps manualOnly so a server that can never update remotely is not called merely old', async () => {
+    const { host, rpc } = computer('h-manual-only')
+    host.support = { ...host.support, automatic: false, manualOnly: true }
+    await readHostOrcaUpdate(rpc, 'h-manual-only')
+    expect(readHostOrcaUpdateState('h-manual-only').snapshot?.support).toEqual(host.support)
   })
 })
