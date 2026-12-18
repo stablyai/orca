@@ -31,14 +31,16 @@ export function gitProxyBypassConfigArgs(settings = readNetworkProxySettings()):
     settings?.httpProxyBypassRules
   )) {
     const authority = port ? `${host}:${port}` : host
+    const ruleArgs: string[] = []
     for (const urlScheme of scheme ? [scheme] : ['http', 'https']) {
-      const arg = `http.${urlScheme}://${authority}.proxy=`
-      if (used + arg.length + 4 > MAX_BYPASS_ARGS_CHARS) {
-        return args
-      }
-      args.push('-c', arg)
-      used += arg.length + 4
+      ruleArgs.push('-c', `http.${urlScheme}://${authority}.proxy=`)
     }
+    const needed = ruleArgs.reduce((total, arg) => total + arg.length + 1, 0)
+    if (used + needed > MAX_BYPASS_ARGS_CHARS) {
+      return args
+    }
+    args.push(...ruleArgs)
+    used += needed
   }
   return args
 }

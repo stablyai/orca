@@ -43,6 +43,10 @@ it('keeps the argument fragment within the Windows command-line budget', () => {
   expect(args.join(' ').length).toBeLessThanOrEqual(24_000)
   expect(args.length).toBeGreaterThan(0)
   expect(args.length).toBeLessThan(600 * 4)
+  expect(args.length % 2).toBe(0)
+  for (let index = 0; index < args.length; index += 2) {
+    expect(args[index]).toBe('-c')
+  }
 })
 
 it('compresses alternate IPv6 spellings in per-URL keys', () => {
