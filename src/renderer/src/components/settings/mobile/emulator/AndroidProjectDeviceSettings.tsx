@@ -14,7 +14,6 @@ import type { GlobalSettings } from '../../../../../../shared/settings/global-se
 type Device = {
   name: string
   udid: string
-  source?: string
   backend?: 'ios' | 'android'
   available?: boolean
 }
@@ -177,10 +176,10 @@ export function AndroidProjectDeviceSettings({ devices, settings, updateSettings
                   </SelectItem>
                 </SelectContent>
               </Select>
-              {d.source && d.available !== false && (
+              {d.backend && d.available !== false && (
                 <AndroidDeviceShare
-                  key={d.source}
-                  device={d.source}
+                  key={d.udid}
+                  device={d.udid}
                   name={d.name}
                   backend={d.backend}
                 />

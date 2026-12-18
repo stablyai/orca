@@ -84,7 +84,6 @@ export function RemoteEmulatorSharing({ settings }: { settings: GlobalSettings }
         updateSettings={update}
         devices={devices.map((d) => ({
           name: d.name,
-          source: d.id,
           backend: d.backend,
           available: d.isAvailable,
           udid:
