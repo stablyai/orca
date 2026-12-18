@@ -8,6 +8,7 @@ import { ORCHESTRATION_MUTATION_REQUEST_METHODS } from './runs/mutation-request-
 import { ORCHESTRATION_SEND_METHODS } from './messaging/send-methods'
 import { ORCHESTRATION_CHECK_METHODS } from './messaging/check-methods'
 import { ORCHESTRATION_MESSAGE_METHODS } from './messaging/message-methods'
+import { DISPATCH_REBIND_METHOD } from './runs/dispatch-rebind-method'
 import { ORCHESTRATION_DISPATCH_METHODS } from './runs/dispatch-methods'
 import { ORCHESTRATION_ASK_METHODS } from './messaging/ask-methods'
 import { ORCHESTRATION_GATE_METHODS } from './gates/gates'
@@ -26,6 +27,7 @@ export const ORCHESTRATION_METHODS = requiringOrcadFeature('orchestration', [
   ...ORCHESTRATION_SEND_METHODS,
   ...ORCHESTRATION_CHECK_METHODS,
   ...ORCHESTRATION_MESSAGE_METHODS,
+  DISPATCH_REBIND_METHOD,
   ...ORCHESTRATION_DISPATCH_METHODS,
   ...ORCHESTRATION_ASK_METHODS,
   ...ORCHESTRATION_GATE_METHODS,
