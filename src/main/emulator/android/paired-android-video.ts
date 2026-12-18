@@ -8,9 +8,10 @@ export async function listenForPairedAndroidVideo(
   registry: ScrcpyVideoRegistry,
   device: string,
   relayInput?: (input: string) => void,
-  sharedScreenOn?: () => boolean | null
+  sharedScreenOn?: () => boolean | null,
+  backend: 'android' | 'ios' = 'android'
 ) {
-  const path = `/${randomUUID()}/stream.scrcpy`
+  const path = `/${randomUUID()}/${backend === 'ios' ? 'stream.avcc' : 'stream.scrcpy'}`
   const viewers = new Set<ServerResponse>()
   const server = createServer((req, res) => {
     if (req.method !== 'GET' || req.url !== path || req.headers.origin) {
@@ -62,7 +63,7 @@ export async function listenForPairedAndroidVideo(
   }
   const closeControl = servePairedAndroidControl(
     server,
-    path.replace('/stream.scrcpy', '/control.scrcpy'),
+    path.replace('/stream.scrcpy', '/control.scrcpy').replace('/stream.avcc', '/control.simulator'),
     control,
     relayInput,
     sharedScreenOn ?? control?.readScreenOn?.bind(control)

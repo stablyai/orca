@@ -15,12 +15,11 @@ type EmulatorPaneToolbarProps = {
   devices: SimulatorDeviceRow[]
   selectedUdid: string | null
   serverLabel: string | null
-  worktreeId?: string
   onOpenPicker?: () => Promise<void> | void
   onSelectDevice: (udid: string) => void
   onAttach: () => void
   onShutdown: () => void
-  onHome: () => void
+  onHome?: () => void
   onRotate?: () => void
 }
 
@@ -32,7 +31,6 @@ export function EmulatorPaneToolbar({
   devices,
   selectedUdid,
   serverLabel,
-  worktreeId,
   onOpenPicker,
   onSelectDevice,
   onAttach,
@@ -73,7 +71,6 @@ export function EmulatorPaneToolbar({
         devices={devices}
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
-        worktreeId={worktreeId}
         onOpenPicker={onOpenPicker}
         onSelectDevice={onSelectDevice}
       />
@@ -109,7 +106,7 @@ export function EmulatorPaneToolbar({
             size="icon-xs"
             className="size-7"
             onClick={onHome}
-            disabled={!isLive || loading}
+            disabled={!isLive || loading || !onHome}
             aria-label={t('auto.components.emulator.pane.emulator.pane.toolbar.e7a0d1897e', 'Home')}
           >
             <Home className="size-3.5" />

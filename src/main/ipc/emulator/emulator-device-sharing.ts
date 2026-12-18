@@ -14,7 +14,14 @@ import { scrcpyVideoRegistry } from '../../emulator/scrcpy-video-registry'
 
 type DeviceShare = { environment: string | null; stop: AbortController; finished: Promise<void> }
 
-export function registerDeviceSharing(ipc: IpcHandleRegistrar) {
+export type ResolveEmulatorShareSource = (
+  device: string,
+  backend: 'ios' | 'android'
+) => Promise<{ url: string; wsUrl?: string; device: string }>
+export function registerDeviceSharing(
+  ipc: IpcHandleRegistrar,
+  resolveSource: ResolveEmulatorShareSource
+) {
   const shares = new Map<string, DeviceShare>()
   ipc.handle('emulator:deviceShare', async (event, args) => {
     const owner = BrowserWindow.fromWebContents(event.sender)
@@ -73,10 +80,16 @@ export function registerDeviceSharing(ipc: IpcHandleRegistrar) {
         message: translateMain('emulator.share.confirm', 'Share this device through {{hub}}?', {
           hub: hub.name
         }),
-        detail: translateMain(
-          'emulator.share.audience',
-          'Other desktops paired with this server can view the screen, control the device and install APKs until you stop sharing.'
-        ),
+        detail:
+          args.backend === 'ios'
+            ? translateMain(
+                'emulator.share.simulatorAudience',
+                'Desktops paired with this server can view and control this simulator until you stop sharing.'
+              )
+            : translateMain(
+                'emulator.share.audience',
+                'Other desktops paired with this server can view the screen, control the device and install APKs until you stop sharing.'
+              ),
         buttons: [
           translateMain('emulator.share.cancel', 'Cancel'),
           translateMain('emulator.share.start', 'Share device')
@@ -89,13 +102,16 @@ export function registerDeviceSharing(ipc: IpcHandleRegistrar) {
         return null
       }
       stop.signal.throwIfAborted()
-      const source = await scrcpyVideoRegistry.pairedUrl(device)
+      const source =
+        args.backend === 'ios' || !scrcpyVideoRegistry.has(device)
+          ? await resolveSource(device, args.backend === 'ios' ? 'ios' : 'android')
+          : { url: await scrcpyVideoRegistry.pairedUrl(device), device, wsUrl: undefined }
       stop.signal.throwIfAborted()
       const shareId = randomUUID()
       await new Promise<void>((resolve, reject) => {
         void shareAndroidVideoSource(
           pairedRuntimeConnectionFromOffer(offer),
-          source,
+          source.url,
           name.trim(),
           stop.signal,
           () => {
@@ -104,7 +120,8 @@ export function registerDeviceSharing(ipc: IpcHandleRegistrar) {
               resolve()
             }
           },
-          (id, part) => receiveAndroidApk(device, shareId, id, part)
+          (id, part) => receiveAndroidApk(source.device, shareId, id, part),
+          source.wsUrl
         )
           .then(() => reject(new Error('The device share ended.')), reject)
           .finally(cleanup)

@@ -1,5 +1,4 @@
 import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/window-visibility-timeout-poller'
-import { AndroidDeviceAccessRequests } from './AndroidDeviceAccessRequests'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { Check, ChevronDown, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -22,7 +21,6 @@ type Props = {
   disabled?: boolean
   /** The paired server that runs these devices; null for this computer. */
   serverLabel?: string | null
-  worktreeId?: string
   onOpenPicker?: () => Promise<void> | void
   onSelectDevice: (id: string) => void
 }
@@ -32,7 +30,6 @@ export function EmulatorDevicePicker({
   selectedUdid,
   disabled,
   serverLabel,
-  worktreeId,
   onOpenPicker,
   onSelectDevice
 }: Props) {
@@ -198,13 +195,6 @@ export function EmulatorDevicePicker({
                 )}
                 {(sharedOpen || search) && shared.map(renderDevice)}
               </CommandGroup>
-            )}
-            {worktreeId && !serverLabel && (
-              <AndroidDeviceAccessRequests
-                key={worktreeId}
-                worktreeId={worktreeId}
-                query={search}
-              />
             )}
             {groups.unavailable.length > 0 && (
               <CommandGroup>

@@ -6,7 +6,6 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { emulatorOpeningMessage } from './session/emulator-opening-message'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { AndroidDeviceShare } from './devices/AndroidDeviceShare'
 import { EmulatorPaneToolbar } from './devices/emulator-pane-toolbar'
 import { EmulatorDeviceFrame } from './frame/emulator-device-frame'
 import { MobileEmulatorAgentSetupGuideLayer } from './agent-setup/MobileEmulatorAgentSetupGuideLayer'
@@ -57,6 +56,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
   })
   const paired = usePairedAndroidDevices(worktreeId)
   const deviceRoute = pairedAndroidRoute(deviceId)
+  const sharedIos = (deviceRoute?.device ?? deviceId)?.startsWith('shared-ios:')
   const shared = (deviceRoute?.device ?? deviceId)?.startsWith('shared-android:')
   const { inputError, checkOnInteraction } = useEmulatorInputCheck(
     worktreeId,
@@ -87,13 +87,12 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     >
       <EmulatorPaneToolbar
         displayName={paired.rows.find((row) => row.udid === deviceId)?.name ?? displayName}
-        disconnect={previewUrl?.endsWith('/stream.scrcpy')}
+        disconnect={!!deviceRoute || !!sharedIos || previewUrl?.endsWith('/stream.scrcpy')}
         isLive={isLive}
         loading={loading}
         devices={[...devices, ...paired.rows]}
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
-        worktreeId={worktreeId}
         onOpenPicker={async () => {
           await Promise.all([refreshDevices(), paired.refresh()])
         }}
@@ -102,28 +101,29 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         }}
         onAttach={() => void attach(selectedUdid ?? undefined)}
         onShutdown={() => void shutdown(selectedUdid ?? undefined)}
-        onHome={() => {
-          if (shared) {
-            void callRuntimeRpc(
-              deviceRoute?.target ?? emulatorRuntimeTarget(worktreeId),
-              'emulator.sharedAndroidButton',
-              {
-                device: deviceRoute?.device ?? deviceId,
-                key: 'home'
+        onHome={
+          sharedIos
+            ? undefined
+            : () => {
+                if (shared) {
+                  void callRuntimeRpc(
+                    deviceRoute?.target ?? emulatorRuntimeTarget(worktreeId),
+                    'emulator.sharedAndroidButton',
+                    {
+                      device: deviceRoute?.device ?? deviceId,
+                      key: 'home'
+                    }
+                  ).catch((error: unknown) =>
+                    toast.error(error instanceof Error ? error.message : String(error))
+                  )
+                } else {
+                  void sendButton('home')
+                }
               }
-            ).catch((error: unknown) =>
-              toast.error(error instanceof Error ? error.message : String(error))
-            )
-          } else {
-            void sendButton('home')
-          }
-        }}
-        onRotate={shared ? undefined : () => void sendRotate()}
+        }
+        onRotate={shared || sharedIos ? undefined : () => void sendRotate()}
       />
 
-      {isLive && deviceId && scrcpyDeviceIdFromStreamUrl(previewUrl) && (
-        <AndroidDeviceShare key={deviceId} device={deviceId} name={displayName} />
-      )}
       {selectionRequired && (
         <p role="status" className="border-b border-border px-3 py-2 text-xs text-muted-foreground">
           {emulatorOpeningMessage(selectionRequired, t, serverLabel)}

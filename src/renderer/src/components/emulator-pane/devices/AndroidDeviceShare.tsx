@@ -2,7 +2,15 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useEffect, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
-export function AndroidDeviceShare({ device, name }: { device: string; name: string }) {
+export function AndroidDeviceShare({
+  device,
+  name,
+  backend
+}: {
+  device: string
+  name: string
+  backend?: 'ios' | 'android'
+}) {
   const t = useTranslate()
   const environments = useAppStoreKey('runtimeEnvironments')
   const [selected, setSelected] = useState('')
@@ -45,6 +53,7 @@ export function AndroidDeviceShare({ device, name }: { device: string; name: str
         await window.api.emulator.deviceShare({
           device,
           action: shared ? 'stop' : 'start',
+          backend,
           environment: hub,
           name
         })

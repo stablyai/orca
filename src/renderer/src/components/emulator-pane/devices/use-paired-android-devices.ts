@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
@@ -14,13 +15,19 @@ export function usePairedAndroidDevices(worktreeId: string) {
     workspace: worktreeId,
     rows: []
   })
+  const discovery = useAppStoreKey('settings')?.discoverPairedEmulators !== false
   const request = useRef(0)
   const refresh = useCallback(async () => {
     const generation = ++request.current
-    if (emulatorRuntimeTarget(worktreeId).kind !== 'local') {
+    const workspaceHost = emulatorRuntimeTarget(worktreeId)
+    if (!discovery) {
       return
     }
-    const hosts = useAppStore.getState().runtimeEnvironments
+    const hosts = useAppStore
+      .getState()
+      .runtimeEnvironments.filter(
+        (host) => workspaceHost.kind !== 'environment' || host.id !== workspaceHost.environmentId
+      )
     setResult((current) => {
       const rows =
         current.workspace === worktreeId
@@ -53,6 +60,6 @@ export function usePairedAndroidDevices(worktreeId: string) {
         ).then(update, () => update([]))
       })
     )
-  }, [worktreeId])
-  return { rows: result.workspace === worktreeId ? result.rows : [], refresh }
+  }, [worktreeId, discovery])
+  return { rows: discovery && result.workspace === worktreeId ? result.rows : [], refresh }
 }

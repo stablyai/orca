@@ -203,6 +203,7 @@ export const SharedAndroidDeviceParams = lazyZodSchema(() => z.object({ device: 
 export const PublishAndroidDeviceParams = lazyZodSchema(() =>
   z.object({
     name: z.string().trim().min(1).max(96),
+    backend: z.enum(['android', 'ios']).optional(),
     apkInstall: z.boolean().optional(),
     ownerHost: z.string().trim().min(1).max(253).optional()
   })

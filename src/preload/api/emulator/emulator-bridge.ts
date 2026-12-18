@@ -5,6 +5,7 @@ import type { PreloadApi } from '../../api-types'
 export const emulatorApi = {
   deviceShare: (args: {
     device: string
+    backend?: 'android' | 'ios'
     action: 'start' | 'status' | 'stop'
     environment?: string
     name?: string

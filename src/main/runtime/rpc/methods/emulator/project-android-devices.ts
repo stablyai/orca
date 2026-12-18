@@ -31,7 +31,7 @@ async function inventory(context: RpcContext, project: AndroidProjectContext) {
   return [...devices, ...sharedAndroidDevices.list()].filter((device) => {
     const key = device.detail === 'avd' || device.detail === 'emulator' ? device.name : device.id
     return (
-      device.backend === 'android' &&
+      (settings.autoShareProjectEmulators !== false || !!settings.androidProjectDevices?.[key]) &&
       offersAndroidDevice(settings.androidProjectDevices?.[key], project, peer, projects)
     )
   })
@@ -74,8 +74,8 @@ export const PROJECT_ANDROID_METHODS = [
         context.runtime.dispatchOwnerNotice(
           {
             id: `android-device-access-${peer}`,
-            title: 'Android device access requested',
-            body: 'A paired workspace requested access. Review the request in Settings → Mobile Emulator.',
+            title: 'Emulator access requested',
+            body: 'A paired workspace requested access. Review the request in Settings → Remote Orca servers.',
             phone: false
           },
           context.runtime.requireStore().getSettings().notifications
@@ -103,7 +103,7 @@ export const PROJECT_ANDROID_METHODS = [
       }
       if (!row) {
         throw new Error(
-          'The device host does not offer this device to this workspace. Check Mobile Emulator settings on its host.'
+          'The device host does not offer this device to this workspace. Check Remote Orca servers settings on its host.'
         )
       }
       if (row.detail === 'shared') {
@@ -113,14 +113,22 @@ export const PROJECT_ANDROID_METHODS = [
           info: {
             deviceUdid: device,
             displayName: row.name,
-            backend: 'android',
+            backend: row.backend,
             streamUrl,
-            wsUrl: streamUrl.replace(/^http:/, 'ws:').replace('/stream.scrcpy', '/control.scrcpy')
+            wsUrl: streamUrl
+              .replace(/^http:/, 'ws:')
+              .replace('/stream.scrcpy', '/control.scrcpy')
+              .replace('/stream.avcc', '/control.simulator')
           }
         }
       }
       const result = await context.runtime.emulatorAttach(
-        { device, backend: 'android', pairedAndroidVideo: true, focus: false },
+        {
+          device,
+          backend: row.backend,
+          pairedAndroidVideo: row.backend === 'android',
+          focus: false
+        },
         emulatorViewerOf(context)
       )
       return result.info ? { ...result, info: { ...result.info, displayName: row.name } } : result

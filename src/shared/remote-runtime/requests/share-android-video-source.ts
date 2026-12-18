@@ -1,3 +1,4 @@
+import { pairedSimulatorInput } from '../../emulator/paired-simulator-input'
 import { MAX_CLIENT_CHANNEL_PAYLOAD_BYTES } from '../protocol/runtime-binary-channel'
 import { AndroidApkUploadParams } from '../../rpc-contract/emulator/emulator-params'
 import type { AndroidApkPart } from '../../emulator/android-apk-transfer'
@@ -13,22 +14,33 @@ export async function shareAndroidVideoSource(
   name: string,
   signal: AbortSignal,
   ready: () => void,
-  upload: (id: string, part: AndroidApkPart) => Promise<unknown>
+  upload: (id: string, part: AndroidApkPart) => Promise<unknown>,
+  simulatorControlUrl?: string
 ) {
   const url = new URL(streamUrl)
   if (
     url.hostname !== '127.0.0.1' ||
     url.protocol !== 'http:' ||
-    !url.pathname.endsWith('/stream.scrcpy')
+    !url.pathname.endsWith(simulatorControlUrl ? '/stream.avcc' : '/stream.scrcpy')
   ) {
     throw new Error('Invalid local video source.')
+  }
+  if (simulatorControlUrl) {
+    const controlUrl = new URL(simulatorControlUrl)
+    if (
+      !['127.0.0.1', 'localhost'].includes(controlUrl.hostname) ||
+      controlUrl.protocol !== 'ws:'
+    ) {
+      throw new Error('Invalid simulator control source.')
+    }
   }
   const stop = new AbortController()
   const cancel = () => stop.abort()
   signal.throwIfAborted()
   signal.addEventListener('abort', cancel, { once: true })
   const control = new WebSocket(
-    streamUrl.replace(/^http:/, 'ws:').replace('/stream.scrcpy', '/control.scrcpy')
+    simulatorControlUrl ??
+      streamUrl.replace(/^http:/, 'ws:').replace('/stream.scrcpy', '/control.scrcpy')
   )
   control.on('error', cancel)
   control.on('close', cancel)
@@ -69,6 +81,16 @@ export async function shareAndroidVideoSource(
   async function receive(bytes: Uint8Array) {
     const message = Buffer.from(bytes).toString()
     const parsed = JSON.parse(message)
+    if (simulatorControlUrl) {
+      if (typeof parsed.simulatorInput !== 'string' || parsed.simulatorInput.length > 2048) {
+        throw new Error('Unexpected simulator control message.')
+      }
+      const input = pairedSimulatorInput(Buffer.from(parsed.simulatorInput, 'base64'))
+      if (control.readyState === WebSocket.OPEN) {
+        control.send(input)
+      }
+      return
+    }
     if (!parsed.apk) {
       if (control.readyState === WebSocket.OPEN) {
         control.send(message)
@@ -109,14 +131,28 @@ export async function shareAndroidVideoSource(
     const accepted = Promise.withResolvers<void>()
     const wake = () => accepted.resolve()
     stop.signal.addEventListener('abort', wake, { once: true })
-    subscription = await subscribeRemoteRuntimeTransport<{ id?: string; screenState?: boolean }>(
+    subscription = await subscribeRemoteRuntimeTransport<{
+      id?: string
+      screenState?: boolean
+      backend?: string
+    }>(
       connection,
       'emulator.shareAndroid',
-      { name, apkInstall: true, ownerHost: hostname().slice(0, 253) },
+      {
+        name,
+        backend: simulatorControlUrl ? 'ios' : 'android',
+        apkInstall: !simulatorControlUrl,
+        ownerHost: hostname().slice(0, 253)
+      },
       15000,
       {
         onResponse: (response) => {
           if (response.ok) {
+            if (simulatorControlUrl && response.result?.backend !== 'ios') {
+              failure = new Error('Update Orca on the paired server to share iOS simulators.')
+              cancel()
+              return
+            }
             if (response.result?.screenState) {
               screenDevice = response.result.id
             }

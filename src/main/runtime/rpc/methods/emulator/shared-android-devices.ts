@@ -70,7 +70,7 @@ export const SHARED_ANDROID_METHODS = [
     permission: 'host-admin',
     share: 'not-shared',
     params: PublishAndroidDeviceParams,
-    handler: async ({ name, ownerHost, apkInstall }, context, emit) => {
+    handler: async ({ name, ownerHost, apkInstall, backend }, context, emit) => {
       const { pairedDeviceId, connectionId, sendBinary, registerBinaryMessageHandler, signal } =
         context
       if (
@@ -95,7 +95,8 @@ export const SHARED_ANDROID_METHODS = [
           }
         },
         ownerHost,
-        apkInstall
+        apkInstall,
+        backend
       )
       const unregister = registerBinaryMessageHandler((bytes) => {
         try {
@@ -107,7 +108,12 @@ export const SHARED_ANDROID_METHODS = [
       try {
         context.runtime.registerSubscriptionCleanup(device.id, finish, connectionId)
         signal?.addEventListener('abort', finish, { once: true })
-        emit({ type: 'ready', id: device.id, screenState: true })
+        emit({
+          type: 'ready',
+          id: device.id,
+          backend: backend ?? 'android',
+          screenState: backend !== 'ios'
+        })
         if (!signal?.aborted) {
           await ended
         }
@@ -147,9 +153,12 @@ export const SHARED_ANDROID_METHODS = [
         attached: true,
         info: {
           deviceUdid: device,
-          backend: 'android',
+          backend: sharedAndroidDevices.get(device).backend,
           streamUrl,
-          wsUrl: streamUrl.replace(/^http:/, 'ws:').replace('/stream.scrcpy', '/control.scrcpy')
+          wsUrl: streamUrl
+            .replace(/^http:/, 'ws:')
+            .replace('/stream.scrcpy', '/control.scrcpy')
+            .replace('/stream.avcc', '/control.simulator')
         }
       }
     }

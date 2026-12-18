@@ -2,19 +2,15 @@ import { boundHostList } from '@/components/host-picker/bounded-host-list'
 import { HostListOverflowNote } from '@/components/host-picker/HostListOverflowNote'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { CommandGroup, CommandItem } from '@/components/ui/command'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { androidProjectContext } from '@/lib/simulator/runtime/paired-android-project'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
-export function AndroidDeviceAccessRequests({
-  worktreeId,
-  query
-}: {
-  worktreeId: string
-  query: string
-}) {
+export function AndroidDeviceAccessRequests({ worktreeId }: { worktreeId: string }) {
+  const [query, setQuery] = useState('')
   const hosts = useAppStoreKey('runtimeEnvironments')
   const t = useTranslate()
   const pending = useRef(new Set<string>())
@@ -23,7 +19,7 @@ export function AndroidDeviceAccessRequests({
     hosts.map((h) => ({ id: h.id, label: h.name })),
     { query }
   )
-  if (!shown.length) {
+  if (!hosts.length) {
     return null
   }
   async function request(id: string) {
@@ -41,7 +37,7 @@ export function AndroidDeviceAccessRequests({
       toast.success(
         t(
           'emulator.project.requestSent',
-          'Request sent. The device owner can approve this workspace in Mobile Emulator settings.'
+          'Request sent. The device owner can approve this workspace in Remote Orca servers settings.'
         )
       )
     } catch (error) {
@@ -50,24 +46,34 @@ export function AndroidDeviceAccessRequests({
     }
   }
   return (
-    <CommandGroup heading={t('emulator.project.requestHeading', 'Workspace access')}>
+    <div className="space-y-2">
+      <h4 className="text-sm font-medium">
+        {t('emulator.project.requestHeading', 'Workspace access')}
+      </h4>
+      {hosts.length > 1 && (
+        <Input
+          aria-label={t('emulator.project.hostFilter', 'Filter paired hosts')}
+          placeholder={t('emulator.project.hostFilter', 'Filter paired hosts')}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      )}
       {shown.map((h) => (
-        <CommandItem
+        <Button
           key={h.id}
-          value={`request-device-access-${h.id}`}
-          keywords={[h.label]}
-          selection="palette"
+          variant="outline"
+          size="sm"
           disabled={requested.includes(h.id)}
-          onSelect={() => void request(h.id)}
+          onClick={() => void request(h.id)}
         >
           {requested.includes(h.id)
             ? t('emulator.project.requested', 'Requested from {{host}}', { host: h.label })
             : t('emulator.project.request', 'Request device access from {{host}}', {
                 host: h.label
               })}
-        </CommandItem>
+        </Button>
       ))}
       <HostListOverflowNote hiddenCount={hiddenCount} />
-    </CommandGroup>
+    </div>
   )
 }

@@ -1,3 +1,4 @@
+import { pairedSimulatorInput } from '../../../shared/emulator/paired-simulator-input'
 import { startRemoteRuntimeSocketLiveness } from '../../../shared/remote-runtime/remote-runtime-socket-liveness'
 import { WebSocketServer } from 'ws'
 import type { Server } from 'node:http'
@@ -92,7 +93,12 @@ export function servePairedAndroidControl(
       })
       ws.on('message', (data, binary) => {
         try {
-          if (binary) {
+          if (binary && relayInput && path.endsWith('/control.simulator')) {
+            const bytes = pairedSimulatorInput(Buffer.from(data as Buffer))
+            relayInput(JSON.stringify({ simulatorInput: Buffer.from(bytes).toString('base64') }))
+            return
+          }
+          if (binary || path.endsWith('/control.simulator')) {
             ws.close(1003)
             return
           }

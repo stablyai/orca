@@ -186,6 +186,25 @@ export async function registerCoreHandlers(
     registerSessionHandlers(store, runtime)
     registerUIHandlers(store)
     registerLazyEmulatorHandlers(
+      async (device, backend) => {
+        const result = await runtime.emulatorAttach({ device, backend, focus: false })
+        const info = result.info
+        if (!info || info.backend !== backend) {
+          throw new Error('The selected device could not be opened.')
+        }
+        if (backend === 'ios') {
+          const url = runtime.getEmulatorBridge()?.getIosVideoStreamUrl(info.deviceUdid)
+          if (!url || !info.wsUrl) {
+            throw new Error('The simulator did not provide a video and control connection.')
+          }
+          return { device: info.deviceUdid, url, wsUrl: info.wsUrl }
+        }
+        const { scrcpyVideoRegistry } = await import('../../emulator/scrcpy-video-registry')
+        return {
+          device: info.deviceUdid,
+          url: await scrcpyVideoRegistry.pairedUrl(info.deviceUdid)
+        }
+      },
       (id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id),
       () => store.getSettings().mobileEmulatorAndroidClipboardSync !== false
     )

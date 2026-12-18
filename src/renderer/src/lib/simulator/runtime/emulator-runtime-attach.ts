@@ -83,7 +83,8 @@ async function forwardServerStreamInfo(
   environmentId: string,
   worktreeId: string,
   info: EmulatorStreamInfo,
-  generation: number
+  generation: number,
+  projectViewer = false
 ): Promise<EmulatorStreamInfo> {
   const api = window.api.runtimeEnvironments.portForwards!
   watchStreamForwards()
@@ -124,7 +125,10 @@ async function forwardServerStreamInfo(
       environmentId,
       forwards,
       deviceUdid: info.deviceUdid,
-      androidViewer: streamUrl?.endsWith('/stream.scrcpy') === true
+      androidViewer:
+        streamUrl?.endsWith('/stream.scrcpy') === true ||
+        streamUrl?.endsWith('/stream.avcc') === true ||
+        projectViewer
     }
     if (previous) {
       endStreamSession(previous.session)
@@ -224,7 +228,13 @@ export async function attachEmulatorOnRuntime<TResult extends { info?: EmulatorS
     if (!result.info) {
       return result
     }
-    const info = await forwardServerStreamInfo(environmentId, worktreeId, result.info, generation)
+    const info = await forwardServerStreamInfo(
+      environmentId,
+      worktreeId,
+      result.info,
+      generation,
+      true
+    )
     return {
       ...result,
       info: {
@@ -233,7 +243,7 @@ export async function attachEmulatorOnRuntime<TResult extends { info?: EmulatorS
       }
     }
   }
-  const shared = typeof params.device === 'string' && params.device.startsWith('shared-android:')
+  const shared = typeof params.device === 'string' && /^shared-(android|ios):/.test(params.device)
   if (shared) {
     const stream = workspaceStream(worktreeId)
     const generation = ++stream.generation

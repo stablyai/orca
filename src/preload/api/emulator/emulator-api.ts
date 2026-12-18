@@ -1,6 +1,7 @@
 export type EmulatorApi = {
   deviceShare: (args: {
     device: string
+    backend?: 'android' | 'ios'
     action: 'start' | 'status' | 'stop'
     environment?: string
     name?: string

@@ -1,3 +1,4 @@
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
@@ -5,10 +6,11 @@ import { emulatorRuntimeTarget } from './emulator-runtime-target'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 export function androidProjectContext(workspace: string) {
+  const target = emulatorRuntimeTarget(workspace)
   const repo = findIndexedRepoOwnerForHost(
     useAppStore.getState().repos,
     getRepoIdFromWorktreeId(workspace),
-    'local'
+    target.kind === 'environment' ? toRuntimeExecutionHostId(target.environmentId) : 'local'
   )
   return { workspace, project: repo?.gitRemoteIdentity?.canonicalKey }
 }

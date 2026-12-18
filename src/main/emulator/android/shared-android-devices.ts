@@ -8,6 +8,7 @@ type SharedDevice = {
   id: string
   name: string
   ownerHost?: string
+  backend: 'android' | 'ios'
   owner: string
   screenOn: boolean | null
   url?: string
@@ -21,10 +22,10 @@ export class SharedAndroidDevices {
   private readonly devices = new Map<string, SharedDevice>()
 
   list() {
-    return [...this.devices.values()].map(({ id, name, ownerHost }) => ({
+    return [...this.devices.values()].map(({ id, name, ownerHost, backend }) => ({
       id,
       name,
-      backend: 'android' as const,
+      backend,
       state: 'booted' as const,
       detail: 'shared',
       ownerHost,
@@ -49,12 +50,13 @@ export class SharedAndroidDevices {
     name: string,
     send: (input: string) => void,
     ownerHost?: string,
-    apkInstall = false
+    apkInstall = false,
+    backend: 'ios' | 'android' = 'android'
   ) {
     if ([...this.devices.values()].filter((d) => d.owner === owner).length >= 8) {
       throw new Error('Close an existing device share first.')
     }
-    const id = `shared-android:${randomUUID()}`
+    const id = `shared-${backend}:${randomUUID()}`
     const frames = new ScrcpyVideoRegistry()
     frames.register(id, () => {})
     let endpoint: ReturnType<typeof listenForPairedAndroidVideo> | undefined
@@ -65,6 +67,7 @@ export class SharedAndroidDevices {
       id,
       owner,
       ownerHost,
+      backend,
       screenOn: null,
       name,
       send,
@@ -113,12 +116,16 @@ export class SharedAndroidDevices {
         }
       },
       open: async () => {
-        endpoint ??= listenForPairedAndroidVideo(frames, id, send, () => entry.screenOn).catch(
-          (error) => {
-            endpoint = undefined
-            throw error
-          }
-        )
+        endpoint ??= listenForPairedAndroidVideo(
+          frames,
+          id,
+          send,
+          backend === 'ios' ? undefined : () => entry.screenOn,
+          backend
+        ).catch((error) => {
+          endpoint = undefined
+          throw error
+        })
         const { url } = await endpoint
         if (!this.devices.has(id)) {
           throw new Error('Device share closed.')
