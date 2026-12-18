@@ -136,8 +136,9 @@ export class HostRelay extends HostRelayDirector {
 
   // The director's census read (inspect.ts): read-only, like verify. An object nobody pushed
   // (pushed() reads sqlite_master, so no schema is created) answers none before the jti is
-  // recorded and writes nothing; otherwise the jti is its only write. Never refused under
-  // DIRECTOR_TAKE_BACK: it changes no placement.
+  // recorded and writes nothing. Otherwise it records the jti, and the first store access in a
+  // fresh isolate may stamp the schema version (openSchema, idempotent, as for verify); neither
+  // changes the host's state. Never refused under DIRECTOR_TAKE_BACK: it changes no placement.
   async adminInspect(body: InspectBody, replay?: AdminReplayGuard | null): Promise<InspectResult | ReplayRefusal> {
     if (!this.pushed()) { return { outcome: 'none' } }
     const refused = await this.claimAdminJti(replay)
