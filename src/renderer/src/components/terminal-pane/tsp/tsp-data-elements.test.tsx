@@ -5,7 +5,9 @@ import { renderTspFixture } from './tsp-static-document.test-fixture'
 import { TSP_DATA_ELEMENTS } from './tsp-data-elements'
 import { formatTspElapsed } from './tsp-status-elements'
 import { tspKeyCaps, tspKeyLabel } from './tsp-key-labels'
-import { tspStripGlyphs } from './tsp-named-icon'
+import { tspLucideIcon, tspStripGlyphs } from './tsp-named-icon'
+import { tspCompactJson } from './TspJsonElement'
+import { tspWithContentKeys } from './tsp-content-keys'
 
 describe('TSP data elements', () => {
   it('lays out kv pairs and table cells by column id', () => {
@@ -66,6 +68,24 @@ describe('TSP data elements', () => {
     expect(json.events).toEqual([])
   })
 
+  it('draws empty JSON roots and folds values too deep to serialize', () => {
+    const empty = renderTspFixture({ id: 'j', k: 'json', p: { value: [] } }, TSP_DATA_ELEMENTS)
+    expect(empty.container.textContent).toBe('[]')
+    let deep: unknown = 1
+    for (let level = 0; level < 100_000; level++) {
+      deep = [deep]
+    }
+    expect(tspCompactJson(deep, 60)).toBeUndefined()
+    expect(tspCompactJson({ a: [1, 'x'], b: null }, 60)).toBe('{"a":[1,"x"],"b":null}')
+  })
+
+  it('gives repeated and delimiter-like entries distinct content keys', () => {
+    const keys = tspWithContentKeys(['x', 'x', 'x\u00001', '0:x'], (item) => item).map(
+      (entry) => entry.key
+    )
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+
   it('formats elapsed time and freezes it at stopped', () => {
     expect(formatTspElapsed(8_400, 'short')).toBe('8s')
     expect(formatTspElapsed(65_000, 'short')).toBe('1m 05s')
@@ -84,6 +104,9 @@ describe('TSP data elements', () => {
     expect(tspKeyLabel('alt', true)).toBe('⌥')
     expect(tspKeyLabel('alt', false)).toBe('Alt')
     expect(tspKeyLabel('f5', false)).toBe('F5')
+    expect(tspKeyLabel('__proto__', false)).toBe('__proto__')
+    expect(tspLucideIcon('__proto__')).toBeUndefined()
+    expect(tspLucideIcon('icon.constructor')).toBeUndefined()
   })
 
   it('draws meters from value and thresholds, and named or provider icons', () => {

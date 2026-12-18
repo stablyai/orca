@@ -8,11 +8,20 @@ import { tspHasPrivateUseGlyph } from './tsp-named-icon'
 const hostsByTerminal = new Map<object, TerminalTspPaneHost>()
 const tabIdByHost = new Map<TerminalTspPaneHost, string>()
 const listeners = new Set<() => void>()
+/** Display titles also change when a hello arrives, a reset forgets it, or surfaces open and close. */
+const titleListeners = new Set<() => void>()
+
+function notifyTitles(): void {
+  for (const listener of titleListeners) {
+    listener()
+  }
+}
 
 function notify(): void {
   for (const listener of listeners) {
     listener()
   }
+  notifyTitles()
 }
 
 export function registerTspPaneHost(
@@ -22,12 +31,21 @@ export function registerTspPaneHost(
 ): () => void {
   hostsByTerminal.set(terminal, host)
   tabIdByHost.set(host, tabId)
+  const stopTitleActivity = [
+    host.session.subscribeProgram(notifyTitles),
+    host.session.subscribeSurfaces(notifyTitles)
+  ]
   notify()
   return () => {
+    for (const stop of stopTitleActivity) {
+      stop()
+    }
     tabIdByHost.delete(host)
     if (hostsByTerminal.get(terminal) === host) {
       hostsByTerminal.delete(terminal)
       notify()
+    } else {
+      notifyTitles()
     }
   }
 }
@@ -51,10 +69,17 @@ export function tspTabDisplayTitle(tabId: string, title: string): string {
 /** Display-only: stored tab titles stay raw for the agent detection that reads them. */
 export function useTspTabDisplayTitle(tabId: string | null, title: string): string {
   return useSyncExternalStore(
-    subscribeTspPaneHosts,
+    subscribeTspTitleActivity,
     () => (tabId ? tspTabDisplayTitle(tabId, title) : title),
     () => title
   )
+}
+
+function subscribeTspTitleActivity(listener: () => void): () => void {
+  titleListeners.add(listener)
+  return () => {
+    titleListeners.delete(listener)
+  }
 }
 
 export function getTspPaneHost(terminal: object): TerminalTspPaneHost | undefined {

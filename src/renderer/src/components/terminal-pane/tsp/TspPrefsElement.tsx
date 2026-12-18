@@ -181,6 +181,7 @@ export function TspPrefsElement({ node }: { node: TspDocNode }): React.JSX.Eleme
                             <button
                               type="button"
                               aria-label={`Reset ${row.label}`}
+                              disabled={row.disabled !== undefined}
                               title={
                                 row.defaultLabel
                                   ? `Changed · default ${row.defaultLabel} · click to reset`

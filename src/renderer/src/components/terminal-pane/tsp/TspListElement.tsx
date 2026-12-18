@@ -28,7 +28,8 @@ type ListState = {
   id: string
   selected: string | null
   lastClicked: { current: string | null }
-  lastActivateAt: { current: number }
+  /** The row a click last activated, and when: its own double-click is the same gesture. */
+  lastActivated: { current: { item: string; at: number } | null }
   /** Some item has an icon: every item keeps the icon column so labels line up. */
   iconColumn: boolean
 }
@@ -46,13 +47,13 @@ function readMaxRows(value: unknown): number | undefined {
 export function TspListElement({ node }: { node: TspDocNode }): React.JSX.Element {
   const selected = readString(node.props, 'selected') ?? null
   const lastClicked = useRef<string | null>(null)
-  const lastActivateAt = useRef(0)
+  const lastActivated = useRef<{ item: string; at: number } | null>(null)
   const { document } = useTspRenderContext()
   const iconColumn = node.children.some(
     (id) => typeof document.getNode(id)?.props.icon === 'string'
   )
   const state = useMemo<ListState>(
-    () => ({ id: node.id, selected, lastClicked, lastActivateAt, iconColumn }),
+    () => ({ id: node.id, selected, lastClicked, lastActivated, iconColumn }),
     [node.id, selected, iconColumn]
   )
   const maxRows = readMaxRows(node.props.max)
@@ -104,7 +105,7 @@ export function TspItemElement({ node }: { node: TspDocNode }): React.JSX.Elemen
     if (!list) {
       return
     }
-    list.lastActivateAt.current = Date.now()
+    list.lastActivated.current = { item: node.id, at: Date.now() }
     dispatch({ ev: 'activate', id: list.id, item: node.id })
   }
   const onClick = (event: React.MouseEvent): void => {
@@ -121,7 +122,11 @@ export function TspItemElement({ node }: { node: TspDocNode }): React.JSX.Elemen
     }
   }
   const onDoubleClick = (): void => {
-    if (list && !disabled && Date.now() - list.lastActivateAt.current > DOUBLE_ACTIVATE_MS) {
+    if (!list || disabled) {
+      return
+    }
+    const last = list.lastActivated.current
+    if (!last || last.item !== node.id || Date.now() - last.at > DOUBLE_ACTIVATE_MS) {
       activate()
     }
   }

@@ -1,4 +1,5 @@
 // Applies one untrusted frame op to a transaction; returns the rejection message, or undefined when applied or ignored.
+import { stampTspAgeOrigins } from './tsp-age-origins'
 import type { TspDocumentTransaction, TspDraftNode } from './tsp-document-transaction'
 import { isTspRecord } from './tsp-prop-readers'
 import { applyTspAdd, applyTspDel, applyTspMove } from './tsp-tree-ops'
@@ -82,6 +83,7 @@ function applySet(
     }
   }
   node.receivedAt = now
+  node.ageOrigins = stampTspAgeOrigins(node.ageOrigins, props, now)
   return undefined
 }
 

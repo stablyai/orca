@@ -20,8 +20,6 @@ export function installPaneTitleObservation(session: ConnectPanePtySession): voi
       rawTitle,
       displayOwnerAgentType: session.getAuthoritativePaneAgent()
     })
-    const paneTitle =
-      session.tspPaneHost?.displayTitle(decision.displayTitle) ?? decision.displayTitle
     const rendererPolicy = resolvePaneRendererPolicy({
       rawTitle,
       isGeminiTerminalTitle: session.deps.isGeminiTerminalTitle,
@@ -30,7 +28,8 @@ export function installPaneTitleObservation(session: ConnectPanePtySession): voi
     })
     session.manager.setPaneGpuRendering(session.pane.id, rendererPolicy.gpuEnabled)
     // Only active split titles drive the tab to avoid flicker; focus changes copy the newly active pane’s stored title.
-    session.deps.setRuntimePaneTitle(session.deps.tabId, session.pane.id, paneTitle, {
+    // Stored raw: TSP glyph text is display-only (useTspTabDisplayTitle), so agent detection reads what the program wrote.
+    session.deps.setRuntimePaneTitle(session.deps.tabId, session.pane.id, decision.displayTitle, {
       alsoTabTitle: session.manager.getActivePane()?.id === session.pane.id,
       rawTitle: decision.rawTitle
     })

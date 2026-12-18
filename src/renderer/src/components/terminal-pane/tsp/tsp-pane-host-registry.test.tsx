@@ -72,11 +72,17 @@ describe('useTspTabDisplayTitle', () => {
     const other = renderHook(() => useTspTabDisplayTitle('tab-plain', raw))
     expect(tsp.result.current).toBe(raw)
 
+    // The hello alone re-renders the label: no new title arrives with it.
     await act(() => write(terminal, `\x1b_tsp;q;${HELLO}\x1b\\`))
-    tsp.rerender({ title: `${raw} ` })
     expect(tsp.result.current).toBe('π - LS: Run ls')
     expect(other.result.current).toBe(raw)
 
+    act(() => host.handlePtyExit())
+    expect(tsp.result.current).toBe(raw)
+
+    await act(() => write(terminal, `\x1b_tsp;q;${HELLO}\x1b\\`))
+    tsp.rerender({ title: `${raw} ` })
+    expect(tsp.result.current).toBe('π - LS: Run ls')
     act(() => unregister())
     expect(tsp.result.current).toBe(`${raw} `)
     host.dispose()

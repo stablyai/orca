@@ -64,8 +64,9 @@ export class TspHostSession implements TspHostSessionView {
   readonly #blobs = new TspBlobStore()
   readonly #surfaces = new TspSurfaceStack()
   readonly #blobListeners = new Set<() => void>()
+  readonly #programListeners = new Set<() => void>()
   #program: TspProgramInfo | null = null
-  /** Writes are suppressed after a reset until the next `q` or `o`. */
+  /** Writes are suppressed after a reset or a `listen:false` `o` until the next `q` or listening `o`. */
   #active = false
   #disposed = false
 
@@ -108,6 +109,12 @@ export class TspHostSession implements TspHostSessionView {
     return this.#program
   }
 
+  /** Fires when a `hello` sets the program or a reset forgets it. */
+  subscribeProgram(listener: () => void): () => void {
+    this.#programListeners.add(listener)
+    return () => this.#programListeners.delete(listener)
+  }
+
   reportResize(cols: number, cell?: TspCell, visible?: boolean): void {
     this.#report({
       ev: 'resize',
@@ -138,9 +145,11 @@ export class TspHostSession implements TspHostSessionView {
   /** RIS, the next shell prompt or program exit: forget the hello and every surface. */
   reset(): void {
     this.#active = false
-    this.#program = null
     this.#chunks.clear()
     this.#surfaces.clear()
+    if (this.#program) {
+      this.#setProgram(null)
+    }
   }
 
   dispose(): void {
@@ -148,6 +157,7 @@ export class TspHostSession implements TspHostSessionView {
     this.#disposed = true
     this.#surfaces.dispose()
     this.#blobListeners.clear()
+    this.#programListeners.clear()
   }
 
   getSurfaces(): readonly TspSurfaceSnapshot[] {
@@ -188,11 +198,12 @@ export class TspHostSession implements TspHostSessionView {
         this.#query(message.body)
         return
       case 'o': {
-        this.#active = true
         const open = decodeTspOpen(message.body)
         if (open.ok) {
+          this.#active = open.value.listen
           this.#open(open.value)
         } else {
+          this.#active = true
           this.#event({ ev: 'error', msg: open.error })
         }
         return
@@ -220,7 +231,7 @@ export class TspHostSession implements TspHostSessionView {
       if (!query.v.includes(TSP_VERSION)) {
         return
       }
-      this.#program = { app: query.app, version: query.ver, features: query.features }
+      this.#setProgram({ app: query.app, version: query.ver, features: query.features })
       const { term, kinds, features } = this.#options
       const context = this.#options.getHelloContext()
       this.#reply({
@@ -246,7 +257,7 @@ export class TspHostSession implements TspHostSessionView {
   #open(open: TspOpen): void {
     if (!open.adopt) {
       this.#surfaces.open(open, this.#now())
-    } else if (!this.#surfaces.adopt(open.id)) {
+    } else if (!this.#surfaces.adopt(open)) {
       this.#event({ ev: 'gone', ids: [open.id] })
     }
   }
@@ -264,10 +275,14 @@ export class TspHostSession implements TspHostSessionView {
       return
     }
     const result = entry.document.applyFrame(ops, this.#now())
+    this.#surfaces.syncSuspended(entry)
+    // A `listen:false` surface hears nothing back, even while another surface listens.
+    if (!entry.listen) {
+      return
+    }
     if (!result.ok) {
       this.#event({ ev: 'error', sf, s, op: result.op, msg: result.error })
     }
-    this.#surfaces.syncSuspended(entry)
     this.#event({ ev: 'ack', sf, s })
     if (!result.ok) {
       // The rolled-back frame left the program's model ahead of ours: have it describe the surface again.
@@ -304,6 +319,13 @@ export class TspHostSession implements TspHostSessionView {
   #report(event: TspEvent): void {
     if (this.isListening()) {
       this.#event(event)
+    }
+  }
+
+  #setProgram(program: TspProgramInfo | null): void {
+    this.#program = program
+    for (const listener of this.#programListeners) {
+      listener()
     }
   }
 

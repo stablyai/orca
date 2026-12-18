@@ -95,6 +95,11 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
           agent.runtimePaneId
         )
   )
+  // A split's own pane title wins over the tab's, so it needs the same display conversion; null keeps its fallback meaning.
+  const paneDisplayTitle = useTspTabDisplayTitle(
+    cannotOwnTabName ? null : agent.tab.id,
+    paneLiveTitle ?? ''
+  )
   // Why: synthetic and same-tab child rows do not own the parent tab's name.
   if (cannotOwnTabName) {
     return { name: null, forked: false }
@@ -117,7 +122,7 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
     effectiveTab,
     agent.agentType,
     generatedTitlesEnabled,
-    paneLiveTitle,
+    typeof paneLiveTitle === 'string' ? paneDisplayTitle : paneLiveTitle,
     agent.entry.providerSession?.id
   )
   return { name, forked: false }

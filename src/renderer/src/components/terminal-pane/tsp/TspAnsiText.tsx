@@ -34,7 +34,10 @@ const ANSI_PALETTES = {
   light: ANSI_PALETTE_KEYS.map((key) => getTheme(DEFAULT_TERMINAL_THEME_LIGHT)?.[key])
 }
 
-/** What a terminal would leave on screen: `\r` rewinds to the line start, `\b` erases one cell. */
+// oxlint-disable-next-line no-control-regex -- matches the ESC byte that introduces SGR sequences.
+const SGR_RE = /\u001b\[[0-9;:]*m/g
+
+/** What a terminal would leave on screen: `\r` rewinds to the line start (colours set before it stay set), `\b` erases one cell. */
 export function settleCarriageControls(text: string): string {
   if (!text.includes('\r') && !text.includes('\b')) {
     return text
@@ -43,12 +46,14 @@ export function settleCarriageControls(text: string): string {
     .split('\n')
     .map((line) => {
       const trimmed = line.endsWith('\r') ? line.slice(0, -1) : line
-      const rewound = trimmed.slice(trimmed.lastIndexOf('\r') + 1)
+      const cut = trimmed.lastIndexOf('\r') + 1
+      const rewound = trimmed.slice(cut)
+      const carried = trimmed.slice(0, cut).match(SGR_RE)?.join('') ?? ''
       let out = ''
       for (const char of rewound) {
         out = char === '\b' ? out.slice(0, -1) : out + char
       }
-      return out
+      return carried + out
     })
     .join('\n')
 }

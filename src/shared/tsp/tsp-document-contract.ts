@@ -12,8 +12,10 @@ export type TspDocNode = {
   readonly children: readonly string[]
   readonly parent: string | null
   readonly settled: boolean
-  /** Host clock (ms) when the node was added or last `set`; `age` props count back from it. */
+  /** Host clock (ms) when the node was added or last `set`. */
   readonly receivedAt: number
+  /** Host clock (ms) when each age-carrying prop (`age`, or `stats`/`tool`/`retry` holding one) was last written; its age counts back from it. */
+  readonly ageOrigins: Readonly<Record<string, number>>
 }
 
 export type TspSurfaceMode = 'inline' | 'screen' | 'flow'

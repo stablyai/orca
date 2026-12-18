@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { ShieldAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -6,6 +5,7 @@ import { TspRichText } from './TspRichText'
 import { keepTerminalFocus } from './tsp-click-action'
 import { useTspDispatch } from './tsp-render-context'
 import type { TspToolAsk, TspToolView } from './tsp-tool-props'
+import { useTspLocalOverride } from './use-tsp-local-override'
 
 /** The permission ask on a call: Deny / Always / Allow, each sending its action with the chosen scope. */
 export function TspToolApproval({
@@ -18,7 +18,10 @@ export function TspToolApproval({
   confirm: TspToolView['confirm']
 }): React.JSX.Element {
   const dispatch = useTspDispatch()
-  const [scope, setScope] = useState(ask.scope ?? ask.scopes[0]?.id)
+  const programScope = ask.scope ?? ask.scopes[0]?.id
+  const [picked, setScope] = useTspLocalOverride(programScope)
+  // A pick the program has since dropped from `scopes` falls back to its default.
+  const scope = ask.scopes.some((entry) => entry.id === picked) ? picked : programScope
   const strip = confirm === 'strip'
   const send = (act: 'allow' | 'deny' | 'always'): void =>
     dispatch(

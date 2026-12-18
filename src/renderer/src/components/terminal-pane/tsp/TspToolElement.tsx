@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { TspDocNode } from '../../../../../shared/tsp/tsp-document-contract'
-import { spansToPlainText } from '../../../../../shared/tsp/tsp-prop-readers'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import type { TspDocNode, TspDocumentView } from '../../../../../shared/tsp/tsp-document-contract'
+import { readBoolean, spansToPlainText } from '../../../../../shared/tsp/tsp-prop-readers'
 import { cn } from '@/lib/class-names'
 import { TspChildren } from './TspNodeView'
+import { tspShellHasRows } from './TspShellElement'
 import { TspToolApproval } from './TspToolApproval'
 import { TspToolHead } from './TspToolHead'
 import { useTspRenderContext } from './tsp-render-context'
@@ -128,17 +129,55 @@ function useFoldedBodyFits(folded: boolean, body: HTMLElement | null): boolean {
   return folded && fits
 }
 
-/** Whether a child (or grandchild, under omp's `run` column) is a `shell` that draws the command. */
+/** `id`, its children and grandchildren (omp's `run` column): the nodes a command-drawing shell depends on. */
+function shellWatchIds(document: TspDocumentView, id: string): string[] {
+  const children = document.getNode(id)?.children ?? []
+  return [id, ...children, ...children.flatMap((child) => document.getNode(child)?.children ?? [])]
+}
+
+function drawnNode(document: TspDocumentView, id: string): TspDocNode | undefined {
+  const node = document.getNode(id)
+  return node && readBoolean(node.props, 'hidden') !== true ? node : undefined
+}
+
+/** Whether a drawn child (or grandchild under a drawn child) is a `shell` that draws the command. */
 function useHasShellChild(node: TspDocNode): boolean {
   const { document } = useTspRenderContext()
-  return node.children.some((id) => {
-    const child = document.getNode(id)
-    return (
-      child?.kind === 'shell' ||
-      (child?.children.some((grandchild) => document.getNode(grandchild)?.kind === 'shell') ??
-        false)
-    )
-  })
+  // Descendant changes don't re-render the tool; listen to each candidate, re-wiring as the tree changes.
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      let unsubscribe: (() => void)[] = []
+      const wire = (): void => {
+        for (const off of unsubscribe) {
+          off()
+        }
+        unsubscribe = shellWatchIds(document, node.id).map((id) =>
+          document.subscribeNode(id, onChange)
+        )
+      }
+      const onChange = (): void => {
+        wire()
+        listener()
+      }
+      wire()
+      return () => {
+        for (const off of unsubscribe) {
+          off()
+        }
+      }
+    },
+    [document, node.id]
+  )
+  const drawsCommand = (id: string): boolean => {
+    const shell = drawnNode(document, id)
+    return shell?.kind === 'shell' && tspShellHasRows(shell.props)
+  }
+  return useSyncExternalStore(subscribe, () =>
+    (document.getNode(node.id)?.children ?? []).some((id) => {
+      const child = drawnNode(document, id)
+      return child !== undefined && (drawsCommand(id) || child.children.some(drawsCommand))
+    })
+  )
 }
 
 /** One tool call: a head line, its body (folded to a preview when collapsed) and any permission ask. */

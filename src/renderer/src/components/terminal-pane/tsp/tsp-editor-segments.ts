@@ -76,9 +76,32 @@ export function buildTspEditorSegments(input: {
     cuts.add(entry.to)
   }
   const points = [...cuts].sort((a, b) => a - b)
+  // Every decoration edge is a cut, so a decoration covers a run iff it is open at the run's start.
+  const byStart = decor.map((_, index) => index).sort((a, b) => decor[a].from - decor[b].from)
+  const byEnd = decor.map((_, index) => index).sort((a, b) => decor[a].to - decor[b].to)
+  const open = new Set<number>()
+  let nextStart = 0
+  let nextEnd = 0
+  let covering: { tokens: string; fx?: TspSpan['fx'] } = { tokens: '' }
   const segments: TspEditorSegment[] = []
   for (let index = 0; index < points.length; index++) {
     const from = points[index]
+    let changed = false
+    for (; nextEnd < byEnd.length && decor[byEnd[nextEnd]].to <= from; nextEnd++) {
+      changed = open.delete(byEnd[nextEnd]) || changed
+    }
+    for (; nextStart < byStart.length && decor[byStart[nextStart]].from <= from; nextStart++) {
+      open.add(byStart[nextStart])
+      changed = true
+    }
+    if (changed) {
+      // Overlapping styles apply in the order the program listed them.
+      const ordered = [...open].sort((a, b) => a - b).map((at) => decor[at])
+      covering = {
+        tokens: ordered.map((entry) => entry.s).join(' '),
+        fx: ordered.find((entry) => entry.fx)?.fx
+      }
+    }
     if (input.showCaret && from === cursor) {
       segments.push({ type: 'caret' })
     }
@@ -86,12 +109,11 @@ export function buildTspEditorSegments(input: {
     if (to === undefined || to === from) {
       continue
     }
-    const covering = decor.filter((entry) => entry.from <= from && entry.to >= to)
     segments.push({
       type: 'text',
       text: text.slice(from, to),
-      tokens: covering.map((entry) => entry.s).join(' '),
-      fx: covering.find((entry) => entry.fx)?.fx,
+      tokens: covering.tokens,
+      fx: covering.fx,
       selected: from >= selFrom && to <= selTo && selTo > selFrom
     })
   }

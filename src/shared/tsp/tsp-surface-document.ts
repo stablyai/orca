@@ -33,7 +33,8 @@ export class TspSurfaceDocument implements TspDocumentView {
       children: [],
       parent: null,
       settled: false,
-      receivedAt: now
+      receivedAt: now,
+      ageOrigins: {}
     })
   }
 

@@ -37,6 +37,18 @@ describe('picker', () => {
     ])
   })
 
+  it('treats a slow second press on an unselected row as a select, not a double click', () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000)
+    const view = renderTspFixture(picker({ selected: 'anthropic/opus' }), TSP_PICKER_ELEMENTS)
+    fireEvent.click(view.getByText('GPT'))
+    now.mockReturnValue(5_000)
+    fireEvent.click(view.getByText('GPT'))
+    expect(view.events).toEqual([
+      { ev: 'select', id: 'pk', item: 'openai/gpt' },
+      { ev: 'select', id: 'pk', item: 'openai/gpt' }
+    ])
+  })
+
   it('follows `order` with group heads', () => {
     const view = renderTspFixture(
       picker({ order: [{ group: 'recent', label: 'Recent', count: 1 }, 'openai/gpt'] }),
@@ -83,6 +95,12 @@ describe('picker', () => {
       { ev: 'action', id: 'pk', act: 'close' },
       { ev: 'select', id: 'pk', item: 'openai/gpt' }
     ])
+  })
+
+  it('lets a press on text in a modal sheet start a selection', () => {
+    const view = renderTspFixture(inLayer(picker({})), TSP_PICKER_ELEMENTS)
+    expect(fireEvent.mouseDown(view.getByText('Models'))).toBe(true)
+    expect(fireEvent.mouseDown(view.container.querySelector('[data-tsp-id="pk"]')!)).toBe(false)
   })
 
   it('asks for the rows a windowed list scrolls to', () => {
@@ -203,5 +221,30 @@ describe('prefs', () => {
       { ev: 'select', id: 'pf', item: 'ui.density' },
       { ev: 'activate', id: 'pf', item: 'ui.compact' }
     ])
+  })
+
+  it('masks a secret while editing and keeps reset off on a disabled row', () => {
+    const row = {
+      id: 'api.key',
+      label: 'API key',
+      changed: true,
+      disabled: 'Managed by policy',
+      control: { k: 'text', value: 'sk-123', secret: true }
+    }
+    const view = renderTspFixture(
+      {
+        id: 'pf',
+        k: 'prefs',
+        p: {
+          sections: [{ id: 'keys', title: 'Keys', rows: [row] }],
+          editing: { row: 'api.key', draft: 'sk-1234', cursor: 3 }
+        }
+      },
+      TSP_PICKER_ELEMENTS
+    )
+    expect(view.container.textContent).not.toContain('sk-1')
+    expect(view.container.textContent).toContain('•••••••')
+    fireEvent.click(view.getByRole('button', { name: 'Reset API key' }))
+    expect(view.events).toEqual([])
   })
 })

@@ -1,6 +1,7 @@
 // Fold state the program owns: a click flips it at once, and the program's next value wins.
-import { createContext, useCallback, useContext, useState } from 'react'
+import { createContext, useCallback, useContext } from 'react'
 import { useTspDispatch } from './tsp-render-context'
+import { useTspLocalOverride } from './use-tsp-local-override'
 
 /** Collapsed state of `id` (or its `key` part), echoing the program's value until the user toggles. */
 export function useTspDisclosure(
@@ -9,18 +10,16 @@ export function useTspDisclosure(
   key?: string
 ): [collapsed: boolean, toggle: () => void] {
   const dispatch = useTspDispatch()
-  const [local, setLocal] = useState<{ from: boolean; value: boolean } | null>(null)
-  // A local flip holds only until the program sends a different value.
-  const collapsed = local && local.from === programCollapsed ? local.value : programCollapsed
+  const [collapsed, setCollapsed] = useTspLocalOverride(programCollapsed)
   const toggle = useCallback(() => {
     const next = !collapsed
-    setLocal({ from: programCollapsed, value: next })
+    setCollapsed(next)
     dispatch(
       key === undefined
         ? { ev: 'toggle', id, collapsed: next }
         : { ev: 'toggle', id, collapsed: next, key }
     )
-  }, [collapsed, dispatch, id, key, programCollapsed])
+  }, [collapsed, dispatch, id, key, setCollapsed])
   return [collapsed, toggle]
 }
 

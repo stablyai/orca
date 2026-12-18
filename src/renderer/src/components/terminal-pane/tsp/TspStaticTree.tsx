@@ -6,6 +6,7 @@ import type {
   TspHostSessionView,
   TspInteractionEvent
 } from '../../../../../shared/tsp/tsp-document-contract'
+import { stampTspAgeOrigins } from '../../../../../shared/tsp/tsp-age-origins'
 import type { TspElementMap } from './tsp-element-types'
 import { TspNodeView } from './TspNodeView'
 import { TspRenderContext, type TspRenderContextValue } from './tsp-render-context'
@@ -26,14 +27,16 @@ function flatten(
   receivedAt: number,
   out: Map<string, TspDocNode>
 ): void {
+  const props = node.p ?? {}
   out.set(node.id, {
     id: node.id,
     kind: node.k,
-    props: node.p ?? {},
+    props,
     children: (node.c ?? []).map((child) => child.id),
     parent,
     settled: false,
-    receivedAt
+    receivedAt,
+    ageOrigins: stampTspAgeOrigins({}, props, receivedAt)
   })
   for (const child of node.c ?? []) {
     flatten(child, node.id, receivedAt, out)

@@ -1,5 +1,6 @@
 // `card` and `section`: framed or titled groups whose fold state the program owns (a head click sends `toggle`).
 import { Ban, Check, ChevronDown, ChevronRight, Circle, CircleX } from 'lucide-react'
+import { useCallback, useSyncExternalStore } from 'react'
 import type { TspDocNode } from '../../../../../shared/tsp/tsp-document-contract'
 import {
   readBoolean,
@@ -136,16 +137,32 @@ function headSpans(node: TspDocNode): readonly TspSpan[] {
   return readText(node.props, 'head')
 }
 
+/** One `1`/`0` per child: whether its role is a tools row; re-read whenever any child changes. */
+function useToolsRoleFlags(children: readonly string[]): string {
+  const { document } = useTspRenderContext()
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      const unsubscribes = children.map((id) => document.subscribeNode(id, listener))
+      return () => unsubscribes.forEach((unsubscribe) => unsubscribe())
+    },
+    [document, children]
+  )
+  return useSyncExternalStore(subscribe, () =>
+    children
+      .map((id) => {
+        const role = document.getNode(id)?.props.role
+        return typeof role === 'string' && role.endsWith('.tools') ? '1' : '0'
+      })
+      .join('')
+  )
+}
+
 /** The user's prompt: a bubble on the right, its tools row revealed under it on hover. */
 function TspPromptCard({ node }: { node: TspDocNode }): React.JSX.Element {
   const box = useTspBoxProps(node)
-  const { document } = useTspRenderContext()
-  const toolsRole = (id: string): boolean => {
-    const role = document.getNode(id)?.props.role
-    return typeof role === 'string' && role.endsWith('.tools')
-  }
-  const tools = node.children.filter(toolsRole)
-  const body = node.children.filter((id) => !toolsRole(id))
+  const toolsFlags = useToolsRoleFlags(node.children)
+  const tools = node.children.filter((_, index) => toolsFlags[index] === '1')
+  const body = node.children.filter((_, index) => toolsFlags[index] !== '1')
   const synthetic = readTone(node.props) === 'muted'
   const head = headSpans(node)
   return (
@@ -200,7 +217,9 @@ function TspFramedCard({
   const status = readEnum(node.props, 'status', CARD_STATUSES)
   const tone = readTone(node.props)
   const bare = readString(node.props, 'variant') === 'bare'
-  const hasHead = head.length > 0 || meta.length > 0 || icon !== undefined || status !== undefined
+  // A foldable card keeps its head even when empty: it is the only way to unfold it.
+  const hasHead =
+    foldable || head.length > 0 || meta.length > 0 || icon !== undefined || status !== undefined
   return (
     <section
       {...tspBoxDomProps(box)}

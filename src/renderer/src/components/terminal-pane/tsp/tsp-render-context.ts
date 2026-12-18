@@ -12,6 +12,7 @@ import type {
   TspHostSessionView,
   TspInteractionEvent
 } from '../../../../../shared/tsp/tsp-document-contract'
+import { readRecord } from '../../../../../shared/tsp/tsp-prop-readers'
 import type { TspElementMap } from './tsp-element-types'
 
 export type TspRenderContextValue = {
@@ -86,10 +87,13 @@ export function useTspBlobUrl(blobId: string | undefined): string | undefined {
   return url
 }
 
-/** Milliseconds since the node's `age` origin, ticking once a second while mounted. */
+/** Milliseconds since the age origin of `ageKey` (`age`, or a record prop like `stats` holding one), ticking once a second while mounted. */
 export function useTspElapsedMs(node: TspDocNode, ageKey = 'age', frozen = false): number {
-  const age = node.props[ageKey]
-  const origin = node.receivedAt - (typeof age === 'number' && Number.isFinite(age) ? age : 0)
+  const holder = ageKey === 'age' ? node.props : readRecord(node.props, ageKey)
+  const age = holder?.age
+  const origin =
+    (node.ageOrigins[ageKey] ?? node.receivedAt) -
+    (typeof age === 'number' && Number.isFinite(age) ? age : 0)
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     if (frozen) {

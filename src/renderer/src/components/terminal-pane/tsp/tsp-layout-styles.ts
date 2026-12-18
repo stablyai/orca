@@ -42,7 +42,7 @@ const EXTENT_RE = /^(\d+(?:\.\d+)?)(ch|lines)$/
 
 /** A `TspExtent` (`"40ch"`, `"10lines"`, a 0–1 fraction) as a CSS length. */
 export function tspExtentCss(value: unknown): string | undefined {
-  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
     return `${Math.min(value, 1) * 100}%`
   }
   if (typeof value !== 'string') {

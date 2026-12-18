@@ -218,7 +218,8 @@ function HeadActions({
     return null
   }
   return (
-    <span className="hidden shrink-0 items-center gap-0.5 group-hover/tsp-tool-head:flex group-focus-within/tsp-tool-head:flex">
+    // Visually hidden, not `display: none`: the actions stay reachable by focus and assistive tech.
+    <span className="sr-only flex shrink-0 items-center gap-0.5 group-hover/tsp-tool-head:not-sr-only group-focus-within/tsp-tool-head:not-sr-only">
       {command ? (
         <Button
           type="button"

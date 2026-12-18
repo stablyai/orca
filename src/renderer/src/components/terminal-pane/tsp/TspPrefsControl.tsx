@@ -186,7 +186,8 @@ export function TspPrefsControl({
         </div>
       )
     }
-    case 'text':
+    case 'text': {
+      const draft = editing?.draft ?? control.value
       return (
         <button
           type="button"
@@ -201,7 +202,11 @@ export function TspPrefsControl({
           onClick={edit}
         >
           {open ? (
-            <DraftText draft={editing?.draft ?? control.value} cursor={editing?.cursor} />
+            // One bullet per UTF-16 unit keeps the caret offset valid.
+            <DraftText
+              draft={control.secret ? '•'.repeat(draft.length) : draft}
+              cursor={editing?.cursor}
+            />
           ) : control.value ? (
             <span className="truncate">
               {control.secret ? '•'.repeat(Math.min(12, control.value.length)) : control.value}
@@ -211,6 +216,7 @@ export function TspPrefsControl({
           )}
         </button>
       )
+    }
     case 'keys':
       return (
         <span className="flex flex-wrap justify-end gap-1.5">

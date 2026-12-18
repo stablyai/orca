@@ -2,6 +2,7 @@
 import { useEffect, type RefObject } from 'react'
 import type { Terminal } from '@xterm/xterm'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { firesNativePasteEvent } from '../clipboard/terminal-clipboard-event-paste'
 
 type FocusTerminal = Pick<Terminal, 'focus' | 'input' | 'textarea'>
 
@@ -48,8 +49,8 @@ function selectionInside(root: Element): Selection | null {
   return root.contains(selection.anchorNode) ? selection : null
 }
 
-/** Replays a key that landed outside xterm (focus fell to the page after a text selection) into it. */
-function forwardKeyToTerminal(event: KeyboardEvent, terminal: FocusTerminal): void {
+/** Replays a key that landed outside xterm (focus fell to the page after a text selection) into it; false when nothing there consumed it. */
+function forwardKeyToTerminal(event: KeyboardEvent, terminal: FocusTerminal): boolean {
   terminal.focus()
   const plainChar =
     event.key.length === 1 &&
@@ -59,11 +60,11 @@ function forwardKeyToTerminal(event: KeyboardEvent, terminal: FocusTerminal): vo
     !event.isComposing
   if (plainChar) {
     terminal.input(event.key, true)
-    return
+    return true
   }
   const textarea = terminal.textarea
   if (!textarea) {
-    return
+    return false
   }
   const forwarded = new KeyboardEvent('keydown', {
     key: event.key,
@@ -80,7 +81,7 @@ function forwardKeyToTerminal(event: KeyboardEvent, terminal: FocusTerminal): vo
   // xterm's key tables still read the legacy keyCode, which KeyboardEventInit cannot set.
   Object.defineProperty(forwarded, 'keyCode', { value: event.keyCode })
   Object.defineProperty(forwarded, 'which', { value: event.which })
-  textarea.dispatchEvent(forwarded)
+  return !textarea.dispatchEvent(forwarded)
 }
 
 /**
@@ -128,10 +129,13 @@ export function useTspCoverFocusPolicy(
       if (isCopyChord(event, isMac) && selectionInside(cover)) {
         return
       }
-      event.preventDefault()
       event.stopPropagation()
       ownerDocument.getSelection()?.removeAllRanges()
-      forwardKeyToTerminal(event, terminal)
+      const consumed = forwardKeyToTerminal(event, terminal)
+      // A synthetic key cannot paste: an unhandled paste chord keeps its native paste, which now lands in xterm.
+      if (consumed || !firesNativePasteEvent(event, isMac)) {
+        event.preventDefault()
+      }
     }
     cover.addEventListener('mousedown', onMouseDown)
     ownerDocument.addEventListener('keydown', onKeyDown, { capture: true })

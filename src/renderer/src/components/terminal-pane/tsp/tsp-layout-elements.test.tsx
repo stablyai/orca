@@ -36,6 +36,7 @@ describe('TSP layout elements', () => {
     expect(tspExtentCss('4lines')).toBe('4lh')
     expect(tspExtentCss(0.4)).toBe('40%')
     expect(tspExtentCss('20px')).toBeUndefined()
+    expect(tspExtentCss(0)).toBe('0%')
     expect(tspExtentCss(-1)).toBeUndefined()
   })
 
@@ -72,7 +73,7 @@ describe('TSP layout elements', () => {
   })
 
   it('hides a folded card body without a preview and folds an open section', () => {
-    const { events } = renderTspFixture(
+    const { container, events } = renderTspFixture(
       {
         id: 'root',
         k: 'col',
@@ -82,6 +83,12 @@ describe('TSP layout elements', () => {
             k: 'card',
             p: { head: 'Checks', collapsible: true, collapsed: true },
             c: [{ id: 'c.t', k: 'text', p: { text: 'hidden body' } }]
+          },
+          {
+            id: 'bare',
+            k: 'card',
+            p: { collapsible: true, collapsed: true },
+            c: [{ id: 'b.t', k: 'text', p: { text: 'headless body' } }]
           },
           {
             id: 'sec',
@@ -95,6 +102,7 @@ describe('TSP layout elements', () => {
     )
     expect(screen.queryByText('hidden body')).toBeNull()
     expect(screen.getByText('reasoning')).toBeTruthy()
+    expect(container.querySelector('[data-tsp-id="bare"] button')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Thought' }))
     expect(events).toEqual([{ ev: 'toggle', id: 'sec', collapsed: true }])
   })

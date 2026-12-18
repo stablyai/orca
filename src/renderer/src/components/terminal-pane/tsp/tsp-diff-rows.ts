@@ -5,7 +5,7 @@ export type TspDiffRow =
   | { kind: 'add' | 'del' | 'context'; text: string; line?: number }
   | { kind: 'gap' }
 
-const HUNK_HEADER = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/
+const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/
 const FILE_HEADER =
   /^(?:diff --git |index |--- |\+\+\+ |new file mode|deleted file mode|similarity index|rename (?:from|to) )/
 
@@ -36,6 +36,8 @@ function pushLine(rows: TspDiffRow[], line: string, cursor: { old?: number; new?
 export function tspDiffRowsFromText(text: string): TspDiffRow[] {
   const rows: TspDiffRow[] = []
   const cursor: { old?: number; new?: number } = {}
+  // Lines the current hunk header still promises per side; inside them `--- x` is a deleted line.
+  let left = { old: 0, new: 0 }
   for (const line of text.replace(/\n$/, '').split('\n')) {
     const header = HUNK_HEADER.exec(line)
     if (header) {
@@ -43,7 +45,18 @@ export function tspDiffRowsFromText(text: string): TspDiffRow[] {
         rows.push({ kind: 'gap' })
       }
       cursor.old = Number(header[1])
-      cursor.new = Number(header[2])
+      cursor.new = Number(header[3])
+      left = { old: Number(header[2] ?? 1), new: Number(header[4] ?? 1) }
+      continue
+    }
+    if ((left.old > 0 || left.new > 0) && /^(?:[-+ ]|$)/.test(line)) {
+      if (line[0] !== '+') {
+        left.old--
+      }
+      if (line[0] !== '-') {
+        left.new--
+      }
+      pushLine(rows, line, cursor)
       continue
     }
     if (FILE_HEADER.test(line) || line.startsWith('\\')) {

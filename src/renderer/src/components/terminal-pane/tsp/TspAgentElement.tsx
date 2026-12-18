@@ -34,9 +34,15 @@ const AGENT_RUN_STATE: Readonly<Record<TspAgentStatus, TspRunState>> = {
   parked: 'parked'
 }
 
-/** A nested `age` (ms elapsed when sent) counting on from the node's arrival; ticks only this leaf. */
-function LiveAge({ node, age }: { node: TspDocNode; age: number }): React.JSX.Element {
-  const elapsed = useTspElapsedMs({ ...node, props: { age } })
+/** The `age` nested in `field` (ms elapsed when sent) counting on from when it was written; ticks only this leaf. */
+function LiveAge({
+  node,
+  field
+}: {
+  node: TspDocNode
+  field: 'stats' | 'tool'
+}): React.JSX.Element {
+  const elapsed = useTspElapsedMs(node, field)
   return <>{formatTspElapsed(elapsed)}</>
 }
 
@@ -78,7 +84,7 @@ function AgentTiming({
   if (running && age !== undefined) {
     return (
       <span className="shrink-0 text-xs tabular-nums text-chat-foreground-faint">
-        <LiveAge node={node} age={age} />
+        <LiveAge node={node} field="stats" />
       </span>
     )
   }
@@ -112,7 +118,7 @@ function CurrentTool({ node }: { node: TspDocNode }): React.JSX.Element | null {
       ) : null}
       {age !== undefined ? (
         <span className="shrink-0 tabular-nums">
-          · <LiveAge node={node} age={age} />
+          · <LiveAge node={node} field="tool" />
         </span>
       ) : null}
     </div>

@@ -1,4 +1,5 @@
 // Structural frame ops (add, move, del) and the document limits they enforce.
+import { stampTspAgeOrigins } from './tsp-age-origins'
 import type { TspDocumentTransaction, TspDraftNode } from './tsp-document-transaction'
 import { isTspRecord } from './tsp-prop-readers'
 import { isTspId } from './tsp-wire-decoding'
@@ -60,7 +61,8 @@ function mount(
     children: [],
     parent,
     settled: false,
-    receivedAt: now
+    receivedAt: now,
+    ageOrigins: stampTspAgeOrigins({}, props, now)
   }
   tx.insert(node)
   for (const child of c ?? []) {

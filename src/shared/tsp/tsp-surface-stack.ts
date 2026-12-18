@@ -6,7 +6,8 @@ import type { TspOpen } from './tsp-wire-messages'
 export type TspSurfaceEntry = {
   snapshot: TspSurfaceSnapshot
   readonly document: TspSurfaceDocument
-  readonly listen: boolean
+  /** An adopting `o` sets it again. */
+  listen: boolean
 }
 
 export class TspSurfaceStack {
@@ -67,13 +68,40 @@ export class TspSurfaceStack {
     this.#publish()
   }
 
-  /** Reopens the closed inline surface `id`; false when there is none. */
-  adopt(id: string): boolean {
-    const entry = this.find(id)
-    if (!entry?.snapshot.closed || entry.snapshot.mode !== 'inline') {
+  /**
+   * Reopens the inline surface `open.id` with its document, replacing like a new inline `o`;
+   * false when the pane has no such surface. Adopting the live one does nothing.
+   */
+  adopt(open: TspOpen): boolean {
+    const target = this.find(open.id)
+    if (!target || target.snapshot.mode !== 'inline') {
       return false
     }
-    entry.snapshot = { ...entry.snapshot, closed: false }
+    if (!target.snapshot.closed) {
+      return true
+    }
+    const kept = this.#entries.filter((entry) => {
+      const { mode, closed } = entry.snapshot
+      if (entry === target) {
+        return false
+      }
+      if (closed) {
+        return true
+      }
+      if (mode === 'inline') {
+        this.#keepClosed(entry)
+      }
+      return mode !== 'screen'
+    })
+    // Like a new `o`, the adopted surface becomes the newest one.
+    this.#entries = [...kept, target]
+    target.snapshot = {
+      ...target.snapshot,
+      ...(open.title === undefined ? {} : { title: open.title }),
+      ...(open.role === undefined ? {} : { role: open.role }),
+      closed: false
+    }
+    target.listen = open.listen
     this.#publish()
     return true
   }

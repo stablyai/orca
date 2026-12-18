@@ -220,6 +220,39 @@ describe('TspHostSession surfaces', () => {
     expect(take()).toEqual([{ e: { ev: 'gone', ids: ['zz'] } }])
   })
 
+  it('adopts like a new inline open: the live inline closes, a screen goes, listen and title apply', () => {
+    const { send, take, session } = setup()
+    send('q', HELLO)
+    send('o', { id: 'a', mode: 'inline', listen: false })
+    send('x', { id: 'a', keep: true })
+    send('o', { id: 'b', title: 'second' })
+    send('o', { id: 'p', mode: 'screen' })
+    send('o', { id: 'a', adopt: true, title: 'back' })
+    expect(session.getSurfaces().map((s) => [s.id, s.mode, s.closed, s.title])).toEqual([
+      ['b', 'inline', true, 'second'],
+      ['a', 'inline', false, 'back']
+    ])
+    take()
+    session.dispatch('a', { ev: 'focus', id: 'a' })
+    session.reportVisible(true)
+    expect(take()).toEqual([
+      { e: { ev: 'focus', id: 'a', sf: 'a' } },
+      { e: { ev: 'visible', sf: 'a', visible: true } }
+    ])
+    send('o', { id: 'a', adopt: true })
+    expect(take()).toEqual([])
+  })
+
+  it('rejects an unknown mode, whatever its type, with an error event', () => {
+    const { send, take } = setup()
+    send('o', { id: 's1', mode: { toString: null } })
+    send('o', { id: 's1', mode: 'sideways' })
+    expect(take()).toEqual([
+      { e: { ev: 'error', msg: 'malformed o body: unknown mode' } },
+      { e: { ev: 'error', msg: 'malformed o body: unknown mode' } }
+    ])
+  })
+
   it('publishes suspend in the snapshot', () => {
     const { send, session } = opened()
     send('f', { sf: 's1', s: 2, ops: [['suspend']] })
@@ -268,6 +301,18 @@ describe('TspHostSession events', () => {
     session.dispatch('f1', { ev: 'focus', id: 'f1' })
     expect(session.isListening()).toBe(false)
     expect(take()).toEqual([])
+  })
+
+  it('sends no acks, errors or answers for a listen:false surface, even after a listening open', () => {
+    const { send, take } = opened()
+    send('o', { id: 'f1', mode: 'flow', listen: false })
+    send('f', { sf: 's1', s: 2, ops: [] })
+    send('o', { id: 'gone', adopt: true, listen: false })
+    expect(take()).toEqual([])
+    send('o', { id: 's2', mode: 'inline' })
+    send('f', { sf: 'f1', s: 1, ops: [['del', 'nope']] })
+    send('f', { sf: 's2', s: 1, ops: [] })
+    expect(take()).toEqual([{ e: { ev: 'ack', sf: 's2', s: 1 } }])
   })
 
   it('suppresses everything after reset until the next query or open', () => {

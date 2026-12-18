@@ -89,16 +89,26 @@ type PendingChunks = {
   bytes: number
 }
 
+/** Parts kept before joining them, so a stream of tiny chunks cannot grow the list without bound. */
+const MAX_PENDING_PARTS = 4096
+
+/** A sequence is one `c` id carried by one verb: another verb with the same id interrupts it. */
+type ChunkSequence = { readonly id: string; readonly verb: string }
+
+function isSameSequence(sequence: ChunkSequence | null, id: string | undefined, verb: string) {
+  return sequence !== null && sequence.id === id && sequence.verb === verb
+}
+
 /** Joins chunked messages (`c=<id>`, `m=1` on all but the last); anything else mid-chunk interrupts. */
 export class TspChunkAssembler {
-  #pending: { id: string; entry: PendingChunks } | null = null
-  /** Id of an oversized message whose remaining chunks are swallowed. */
-  #discarding: string | null = null
+  #pending: (ChunkSequence & { entry: PendingChunks }) | null = null
+  /** An oversized message whose remaining chunks are swallowed. */
+  #discarding: ChunkSequence | null = null
 
   feed(message: TspRawMessage): TspChunkResult {
     const id = message.params.c
     const errors: string[] = []
-    if (id !== undefined && id === this.#discarding) {
+    if (isSameSequence(this.#discarding, id, message.verb)) {
       if (message.params.m !== '1') {
         this.#discarding = null
       }
@@ -106,7 +116,7 @@ export class TspChunkAssembler {
     }
     this.#discarding = null
     const pending = this.#pending
-    if (pending && pending.id !== id) {
+    if (pending && !isSameSequence(pending, id, message.verb)) {
       errors.push(`chunked ${pending.entry.verb} message c=${pending.id} dropped: interrupted`)
       this.#pending = null
     }
@@ -117,16 +127,21 @@ export class TspChunkAssembler {
     if (!entry) {
       const { c: _c, m: _m, ...params } = message.params
       entry = { verb: message.verb, params, parts: [], bytes: 0 }
-      this.#pending = { id, entry }
+      this.#pending = { id, verb: message.verb, entry }
     }
-    entry.parts.push(message.body)
-    entry.bytes += utf8ByteLength(message.body)
+    if (message.body.length > 0) {
+      if (entry.parts.length >= MAX_PENDING_PARTS) {
+        entry.parts = [entry.parts.join('')]
+      }
+      entry.parts.push(message.body)
+      entry.bytes += utf8ByteLength(message.body)
+    }
     const limit = entry.verb === 'f' ? TSP_MAX_FRAME_BYTES : TSP_MAX_MESSAGE_BYTES
     if (entry.bytes > limit) {
       errors.push(`chunked ${entry.verb} message c=${id} dropped: over ${limit} bytes`)
       this.#pending = null
       if (message.params.m === '1') {
-        this.#discarding = id
+        this.#discarding = { id, verb: entry.verb }
       }
       return { message: null, errors }
     }
