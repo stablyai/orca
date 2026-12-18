@@ -67,15 +67,15 @@ export function workspaceBrowserLinkDestination(
   const session = resolveBrowserLinkSession(state, request.workspaceId, sessionHostId)
   // Desktop-hosted links on orcad (lacks BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY) land in Default.
   const statuses = runtimeId ? readRuntimeStatuses() : undefined
-  const capabilities = runtimeId
+  const caps = runtimeId
     ? runtimeHostStatusEntry(statuses!, runtimeId)?.status?.capabilities
     : undefined
   const defaultOnly =
-    runtimeId !== null &&
-    Boolean(capabilities) &&
-    !capabilities!.includes(BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY) &&
+    Boolean(
+      runtimeId && caps && !caps.includes(BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY)
+    ) &&
     getRepoBrowserProfileId(state, request.workspaceId, sessionHostId) === undefined &&
-    runtimeHostsPagesOnThisDesktop(state, runtimeId, statuses, request.placementPreference)
+    runtimeHostsPagesOnThisDesktop(state, runtimeId!, statuses, request.placementPreference)
   return {
     worktreeId: request.workspaceId,
     executionHostId,

@@ -70,9 +70,8 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
     }
   },
   'tab profile set-default': async ({ flags, client, json }) => {
-    const profileId = getRequiredStringFlag(flags, 'profile')
     const result = await client.call<BrowserProfileSetDefaultResult>('browser.profileSetDefault', {
-      profileId
+      profileId: getRequiredStringFlag(flags, 'profile')
     })
     printResult(
       result,
@@ -107,21 +106,19 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
         (await client.call<BrowserProfileListResult>('browser.profileList')).result
           .defaultProfileId ?? 'default'
     } catch (error) {
-      // Engine-less orcad, external Chromium, teammates, and older hosts without profileList fall back to built-in 'default'.
-      const fallback = [
-        'browser_unavailable',
-        'browser_profile_unavailable',
-        'forbidden',
-        'method_not_found'
-      ]
-      if (!(error instanceof RuntimeClientError && fallback.includes(error.code ?? ''))) {
+      const code = error instanceof RuntimeClientError ? error.code : undefined
+      if (
+        code !== 'browser_unavailable' &&
+        code !== 'browser_profile_unavailable' &&
+        code !== 'forbidden' &&
+        code !== 'method_not_found'
+      ) {
         throw error
       }
     }
     const setTab = (id: string) =>
       client.call<BrowserTabSetProfileResult>('browser.tabSetProfile', { ...target, profileId: id })
     const result = await setTab(profileId).catch((error) => {
-      // Desktop-hosted pages on orcad only support Default, even when the sidecar has another default.
       if (
         profileId !== 'default' &&
         error instanceof RuntimeClientError &&

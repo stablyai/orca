@@ -76,13 +76,10 @@ export function createBrowserProfileListActions(
         ? hostDefaultProfileId
         : null
     const saved = getDefaultBrowserProfileForHost(get(), profileHostId)
-    const syncSaved = async (next: string | null): Promise<void> => {
-      if (saved !== next) {
-        await updateDefaultBrowserProfileForHost(get, profileHostId, (cur) =>
-          cur === saved ? next : cur
-        )
-      }
-    }
+    const syncSaved = (next: string | null) =>
+      saved === next
+        ? Promise.resolve()
+        : updateDefaultBrowserProfileForHost(get, profileHostId, (c) => (c === saved ? next : c))
     if (
       hostDefault === null &&
       !hasSyncedDefaultBrowserProfile(profileHostId) &&
@@ -95,10 +92,8 @@ export function createBrowserProfileListActions(
       migratingDefaultProfileHosts.add(profileHostId)
       try {
         const outcome = await persistDefaultBrowserProfileOnHost(profileHostId, saved)
-        if (
-          (outcome === 'persisted' || outcome === 'invalid_profile') &&
-          !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)
-        ) {
+        const removed = isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)
+        if ((outcome === 'persisted' || outcome === 'invalid_profile') && !removed) {
           setDefaultBrowserProfileSynced(profileHostId, true)
           if (
             outcome === 'invalid_profile' &&
@@ -107,7 +102,6 @@ export function createBrowserProfileListActions(
             await syncSaved(null)
           }
         }
-        // Transient failures keep the pick and leave the host unsynced so the next listing retries.
       } finally {
         migratingDefaultProfileHosts.delete(profileHostId)
       }

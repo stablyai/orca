@@ -37,14 +37,7 @@ On Windows, Orca uses Windows Hello for platform passkeys, security keys, and ph
 
 Pick the profile from the browser toolbar. All tabs in that pane use it until you switch. Agent-driven browser commands inherit the active profile.
 
-To make a profile the default for new tabs across desktop, headless `orca serve`, and agent commands, select it in **Settings → Browser → Session & Cookies** or run:
-
-```bash
-orca tab profile create --label "Agent" --scope isolated
-orca tab profile set-default --profile <profile-id>
-```
-
-Use `orca tab profile list` to see the active default (marked with `*`), `orca tab profile use-default --page <id>` to switch an existing tab to the configured default, and `orca tab profile set-default --profile default` to switch back to the built-in Default profile. Deleting the active default profile resets the default to `default`.
+To make a profile the default for new tabs across desktop, headless `orca serve`, and agent commands, select it in **Settings → Browser → Session & Cookies** or run `orca tab profile create --label "Agent" --scope isolated` followed by `orca tab profile set-default --profile <profile-id>`. Use `orca tab profile list` to see the active default (marked with `*`), `orca tab profile use-default --page <id>` to switch an existing tab to the configured default, and `orca tab profile set-default --profile default` to reset back to `Default`. Deleting the active default profile resets the default to `default`.
 
 In project settings, choose **Browser profile** to use a profile for that project's new tabs. The project choice overrides the app-wide profile scope and host default; an explicit `orca tab create --profile` overrides all of them. Choose **Browser setting** to inherit the app-wide scope again. Phone-created and headless `orca serve` tabs do not apply this project choice.
 

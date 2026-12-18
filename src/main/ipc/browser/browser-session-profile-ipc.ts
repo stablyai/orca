@@ -108,10 +108,10 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
   ipc.handle(
     'browser:session:setDefaultProfile',
     (event, args: { profileId: string | null }): { defaultProfileId: string | null } | null => {
-      if (!isTrustedBrowserRenderer(event.sender)) {
-        return null
-      }
-      if (args?.profileId !== null && typeof args?.profileId !== 'string') {
+      if (
+        !isTrustedBrowserRenderer(event.sender) ||
+        (args?.profileId !== null && typeof args?.profileId !== 'string')
+      ) {
         return null
       }
       const profile = browserSessionRegistry.setDefaultProfile(args.profileId)

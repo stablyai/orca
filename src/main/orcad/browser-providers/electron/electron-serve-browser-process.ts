@@ -31,7 +31,6 @@ import {
   createSidecarSessionTabsReader,
   invokeElectronSidecarScreencast,
   projectSidecarSessionTabs,
-  publishSidecarSwitchedTab,
   retireSidecarPages,
   syncSidecarTabMetadata
 } from './electron-sidecar-session-tabs'
@@ -243,26 +242,16 @@ export class ElectronServeBrowserProcess {
       initialTargetPage: targetPage
     }))
 
-    let createdProfileId = typeof original.profileId === 'string' ? original.profileId : undefined
-    if (method === 'browserTabCreate' && !createdProfileId) {
-      createdProfileId = (await this.getEngineDefaultProfileId()) ?? undefined
-      params.profileId = createdProfileId ?? 'default'
-    }
-    const profileEpoch = this.defaultProfileCache.captureEpoch(method)
+    const timeoutMs =
+      method === 'browserWait'
+        ? browserWaitRequestTimeoutMs(params.timeout)
+        : cookieApproval.timeoutMs
     const send = async (): Promise<unknown> => {
       try {
-        const res = await this.request(
-          metadata,
-          rpcMethod,
-          params,
-          method === 'browserWait'
-            ? browserWaitRequestTimeoutMs(params.timeout)
-            : cookieApproval.timeoutMs
+        return await this.defaultProfileCache.trackRpc(method, () =>
+          this.request(metadata, rpcMethod, params, timeoutMs)
         )
-        this.defaultProfileCache.recordRpcResult(method, res, profileEpoch)
-        return res
       } catch (error) {
-        this.defaultProfileCache.recordRpcError(method, profileEpoch)
         if (
           targetPage &&
           error instanceof BrowserError &&
@@ -275,18 +264,20 @@ export class ElectronServeBrowserProcess {
       }
     }
     if (method === 'browserTabCreate') {
-      const createOriginal = createdProfileId ? { ...original, profileId: createdProfileId } : original
       return createElectronSidecarTab({
         host,
         tabs: this.tabs,
         worktreeId,
         requestedPageId,
-        original: createOriginal,
+        original: await this.defaultProfileCache.prepareCreate(
+          original,
+          params,
+          this.getEngineDefaultProfileId
+        ),
         rawCaller: args[1],
         canStream: this.canStream(),
         send,
-        closeOnSidecar: (sidecarPageId) =>
-          this.request(metadata, 'browser.tabClose', { page: sidecarPageId })
+        closeOnSidecar: (id) => this.request(metadata, 'browser.tabClose', { page: id })
       })
     }
     const result = await send()

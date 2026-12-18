@@ -21,8 +21,7 @@ export function resolveDuplicatedRemoteBrowserProfileId(
 ): string {
   const pageId = source.activePageId ?? source.pageIds?.[0]
   const handle = pageId ? state.remoteBrowserPageHandlesByPageId[pageId] : undefined
-  if (handle && !handle.staged && !handle.restoredFromSession) {
-    return handle.browserProfileId ?? 'default'
-  }
-  return handle?.browserProfileId ?? source.sessionProfileId ?? 'default'
+  return handle && !handle.staged && !handle.restoredFromSession
+    ? (handle.browserProfileId ?? 'default')
+    : (handle?.browserProfileId ?? source.sessionProfileId ?? 'default')
 }

@@ -78,8 +78,8 @@ export function setDefaultBrowserSessionProfile(
     return target
   }
   try {
-    ctx.persistMeta((current) => {
-      if (normalized !== null && !current.profiles.some((entry) => entry?.id === normalized)) {
+    ctx.persistMeta((cur) => {
+      if (normalized !== null && !cur.profiles.some((e) => e?.id === normalized)) {
         throw new Error('browser_profile_deleted')
       }
       return { defaultProfileId: normalized }
@@ -221,11 +221,11 @@ export async function clearBrowserProfileCookies(
   }
 }
 
-export const clearProfilePendingCookieImport = async (
+export async function clearProfilePendingCookieImport(
   metadataPath: string,
   defaultPartition: string,
   partition: string
-): Promise<void> => {
+): Promise<void> {
   const s = await import('../../cookies/staging/browser-session-cookie-staging')
   await s.clearPendingBrowserCookieImport({ metadataPath, defaultPartition, partition })
 }

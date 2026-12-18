@@ -189,44 +189,43 @@ export function getDefaultBrowserProfileForHost(
   return typeof profileId === 'string' ? profileId : null
 }
 
-const SYNCED_DEFAULT_PROFILE_HOSTS_KEY = 'orca.browserDefaultProfileSyncedHosts'
+const SYNCED_HOSTS_KEY = 'orca.browserDefaultProfileSyncedHosts'
 let defaultProfileWrites: Promise<void> = Promise.resolve()
 let syncedDefaultProfileHosts: Set<ExecutionHostId> | null = null
 const defaultProfileEpochByHost = new Map<ExecutionHostId, number>()
 const saveSyncedHosts = (hosts: Set<ExecutionHostId>): void => {
   try {
-    window.localStorage?.setItem(SYNCED_DEFAULT_PROFILE_HOSTS_KEY, JSON.stringify([...hosts]))
+    window.localStorage?.setItem(SYNCED_HOSTS_KEY, JSON.stringify([...hosts]))
   } catch {}
 }
 function syncedHosts(): Set<ExecutionHostId> {
-  if (syncedDefaultProfileHosts) {
-    return syncedDefaultProfileHosts
+  if (!syncedDefaultProfileHosts) {
+    let raw: unknown
+    try {
+      raw = JSON.parse(window.localStorage?.getItem(SYNCED_HOSTS_KEY) ?? '[]')
+    } catch {}
+    syncedDefaultProfileHosts = new Set(
+      (Array.isArray(raw) ? raw : []).flatMap((e) => {
+        const id = typeof e === 'string' ? parseExecutionHostId(e)?.id : undefined
+        return id ? [id] : []
+      })
+    )
   }
-  syncedDefaultProfileHosts = new Set()
-  try {
-    const raw = JSON.parse(window.localStorage?.getItem(SYNCED_DEFAULT_PROFILE_HOSTS_KEY) ?? '[]')
-    for (const entry of Array.isArray(raw) ? raw : []) {
-      const id = typeof entry === 'string' ? parseExecutionHostId(entry)?.id : undefined
-      if (id) {
-        syncedDefaultProfileHosts.add(id)
-      }
-    }
-  } catch {}
   return syncedDefaultProfileHosts
 }
-export const hasSyncedDefaultBrowserProfile = (hostId: ExecutionHostId): boolean =>
-  syncedHosts().has(hostId)
-export const setDefaultBrowserProfileSynced = (hostId: ExecutionHostId, synced: boolean): void => {
+export const hasSyncedDefaultBrowserProfile = (id: ExecutionHostId): boolean =>
+  syncedHosts().has(id)
+export const setDefaultBrowserProfileSynced = (id: ExecutionHostId, synced: boolean): void => {
   const hosts = syncedHosts()
-  if (synced ? !hosts.has(hostId) && Boolean(hosts.add(hostId)) : hosts.delete(hostId)) {
+  if (synced ? !hosts.has(id) && Boolean(hosts.add(id)) : hosts.delete(id)) {
     saveSyncedHosts(hosts)
   }
 }
-export const getDefaultBrowserProfileEpoch = (hostId: ExecutionHostId): number =>
-  defaultProfileEpochByHost.get(hostId) ?? 0
-export const bumpDefaultBrowserProfileEpoch = (hostId: ExecutionHostId): number => {
-  const next = getDefaultBrowserProfileEpoch(hostId) + 1
-  defaultProfileEpochByHost.set(hostId, next)
+export const getDefaultBrowserProfileEpoch = (id: ExecutionHostId): number =>
+  defaultProfileEpochByHost.get(id) ?? 0
+export const bumpDefaultBrowserProfileEpoch = (id: ExecutionHostId): number => {
+  const next = getDefaultBrowserProfileEpoch(id) + 1
+  defaultProfileEpochByHost.set(id, next)
   return next
 }
 export const forgetRemovedDefaultBrowserProfileHosts = (removed: ReadonlySet<string>): void => {
@@ -234,22 +233,16 @@ export const forgetRemovedDefaultBrowserProfileHosts = (removed: ReadonlySet<str
     return
   }
   const hosts = syncedHosts()
-  const drop = (map: {
-    keys(): Iterable<ExecutionHostId>
-    delete(k: ExecutionHostId): boolean
-  }) => {
-    let changed = false
-    for (const hostId of map.keys()) {
-      if (isRemovedRuntimeHostId(hostId, removed)) {
-        changed = map.delete(hostId) || changed
-      }
-    }
-    return changed
-  }
-  if (drop(hosts)) {
+  const stale = [...hosts].filter((id) => isRemovedRuntimeHostId(id, removed))
+  stale.forEach((id) => hosts.delete(id))
+  if (stale.length > 0) {
     saveSyncedHosts(hosts)
   }
-  drop(defaultProfileEpochByHost)
+  defaultProfileEpochByHost.forEach((_, id) => {
+    if (isRemovedRuntimeHostId(id, removed)) {
+      defaultProfileEpochByHost.delete(id)
+    }
+  })
 }
 
 /** Rewrites one host's default pick (null = Default) from the latest saved map. */

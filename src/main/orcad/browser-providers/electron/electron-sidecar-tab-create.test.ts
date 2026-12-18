@@ -101,6 +101,6 @@ describe('orcad Electron sidecar browser tab create', () => {
 
     expect(closed).toEqual({ closed: true })
     expect(orcad.savedPageIds()).toEqual([])
-    expect(orcad.sidecarMethods).toEqual(['browser.tabCreate'])
+    expect(orcad.sidecarMethods).toEqual(['browser.profileList', 'browser.tabCreate'])
   })
 })

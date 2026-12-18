@@ -241,11 +241,7 @@ export type BrowserProfileListResult = {
 }
 export type BrowserProfileCreateResult = { profile: BrowserSessionProfile | null }
 export type BrowserProfileDeleteResult = { deleted: boolean; profileId: string }
-export type BrowserProfileSetDefaultResult = {
-  defaultProfileId: string | null
-  profileId: string
-  profileLabel: string
-}
+export type { BrowserProfileSetDefaultResult } from '../workspaces/browser-workspace-types'
 export type BrowserDetectedProfileInfo = { name: string; directory: string; account?: string }
 
 export type BrowserDetectedInfo = {
