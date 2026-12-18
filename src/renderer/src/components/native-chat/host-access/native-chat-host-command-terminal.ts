@@ -18,6 +18,7 @@ import {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 const COMMAND_RUNNING_PROBE_TIMEOUT_MS = 1_500
+const STARTUP_DELIVERY_GRACE_MS = 1_500
 const UNBOUND_TAB_GRACE_MS = 3_000
 
 // Tracks open setup/login terminals per host, workspace, command, and account env so repeat presses
@@ -28,14 +29,37 @@ const openCommandTabs = new BoundedMap<string, { tabId: string; createdAt: numbe
 })
 const inFlightCommandKeys = new Set<string>()
 
+const SHELL_WORD_RE = /(?:"[^"]*"|'(?:[^']|'')*'|[^\s"'])+/g
+const SHELL_SEGMENT_RE = /"([^"]*)"|'((?:[^']|'')*)'|([^\s"']+)/g
+
+function unquoteShellWord(word: string): string {
+  let result = ''
+  for (const match of word.matchAll(SHELL_SEGMENT_RE)) {
+    if (match[1] !== undefined) {
+      result += match[1]
+    } else if (match[2] !== undefined) {
+      result += match[2].replace(/''/g, "'")
+    } else if (match[3] !== undefined) {
+      result += match[3]
+    }
+  }
+  return result
+}
+
 function normalizeProgramName(raw: string): string {
-  const unquoted = raw.trim().replace(/^["']|["']$/g, '')
-  const base = unquoted.split(/[\\/]/).pop() ?? unquoted
+  const trimmed = raw.trim()
+  const base = trimmed.split(/[\\/]/).pop() ?? trimmed
   return base.replace(/\.(?:exe|cmd|bat)$/i, '').toLowerCase()
 }
 
 function commandProgramName(command: string): string | null {
-  const tokens = command.match(/"[^"]*"|'[^']*'|\S+/g) ?? []
+  const psLookup = command.match(
+    /^\s*&\s*\(\$\(if\s*\(\$c\s*=\s*Get-Command\s+("[^"]*"|'(?:[^']|'')*'|\S+)/i
+  )
+  if (psLookup?.[1]) {
+    return normalizeProgramName(unquoteShellWord(psLookup[1])) || null
+  }
+  const tokens = command.match(SHELL_WORD_RE) ?? []
   for (const token of tokens) {
     const trimmed = token.trim()
     // Skip PowerShell call operator (`&`), POSIX `command`/`env`/`--` wrappers, and inline `KEY=VALUE` assignments.
@@ -48,7 +72,7 @@ function commandProgramName(command: string): string | null {
     ) {
       continue
     }
-    const name = normalizeProgramName(trimmed)
+    const name = normalizeProgramName(unquoteShellWord(trimmed))
     return name || null
   }
   return null
@@ -105,7 +129,10 @@ async function isCommandTabStillRunning(
   if (!tab) {
     return false
   }
-  if (store.pendingStartupByTabId[tab.id] !== undefined) {
+  if (
+    store.pendingStartupByTabId[tab.id] !== undefined ||
+    Date.now() - entry.createdAt < STARTUP_DELIVERY_GRACE_MS
+  ) {
     return true
   }
   const ptyId = tab.ptyId ?? store.ptyIdsByTabId[tab.id]?.[0] ?? null
