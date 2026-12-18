@@ -104,7 +104,13 @@ export function googleSetupWaitingCard(run: GoogleSetupRun): GoogleSetupCardRef 
   if (clientDone) {
     return { ...ref, card: 'connect' }
   }
-  return googleSetupAwaitsPath(run) ? { ...ref, card: 'path' } : null
+  if (googleSetupAwaitsPath(run)) {
+    return { ...ref, card: 'path' }
+  }
+  // The path is answered and the services question is the owner's: its answer wakes the bot.
+  return run.answers.path && !run.answers.services && run.answers.path.values[0] !== 'import'
+    ? { ...ref, card: 'services' }
+    : null
 }
 
 // The run revision each run's waiting card was last written again at, so a bot that keeps asking
@@ -186,7 +192,12 @@ export function ensureGoogleSetupWaitingCard(
   if (there?.runId === run.id && there.chat === chatSessionId) {
     return
   }
-  rewriteGoogleSetupWaitingCard(chatSessionId, run)
+  // Saving the run can fail; that must not undo the change or skip what follows it.
+  try {
+    rewriteGoogleSetupWaitingCard(chatSessionId, run)
+  } catch (error) {
+    console.warn('[google] could not write the setup card into this chat', error)
+  }
 }
 
 /** Writes the cards a change calls for into the bot's chat and returns them; a failed write is

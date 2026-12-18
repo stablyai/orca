@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   runs: null as GoogleSetupRuns | null,
   appends: [] as string[],
   failAppend: true,
+  appendResult: true,
   hold: null as null | { release: (ok: boolean) => void }
 }))
 vi.mock('./google-setup-runs', async (importOriginal) => ({
@@ -35,7 +36,11 @@ vi.mock('../native-chat/agent-session-wire/host/structured-agent-session-registr
       if (state.failAppend) {
         throw new Error('journal unavailable')
       }
+      if (!state.appendResult) {
+        return false
+      }
       state.appends.push(destination.sessionId)
+      return true
     }
   })
 }))
@@ -51,6 +56,7 @@ describe('a Google setup card whose journal append fails afterwards', () => {
     state.runs = runs
     state.appends = []
     state.failAppend = true
+    state.appendResult = true
     state.hold = null
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   })
@@ -100,5 +106,36 @@ describe('a Google setup card whose journal append fails afterwards', () => {
     ensureGoogleSetupWaitingCard('chat-B', runs.get('bot-late-failure'))
     await settle()
     expect(state.appends).toEqual(['chat-B'])
+  })
+
+  it('is written again when the host reports it appended nothing', async () => {
+    const run = runs.apply('bot-append-false', 'bot', {
+      action: 'start',
+      mode: 'guide-browser',
+      home: 'owner'
+    })
+    state.failAppend = false
+    state.appendResult = false
+    ensureGoogleSetupWaitingCard('chat-B', run)
+    await settle()
+    expect(state.appends).toEqual([])
+
+    state.appendResult = true
+    ensureGoogleSetupWaitingCard('chat-B', runs.get('bot-append-false'))
+    await settle()
+    expect(state.appends).toEqual(['chat-B'])
+  })
+
+  it('does not throw when saving the run fails, so the change around it still goes on', () => {
+    const run = runs.apply('bot-save-fails', 'bot', {
+      action: 'start',
+      mode: 'guide-browser',
+      home: 'owner'
+    })
+    vi.spyOn(runs, 'stampCards').mockImplementation(() => {
+      throw new Error('disk full')
+    })
+    expect(() => ensureGoogleSetupWaitingCard('chat-B', run)).not.toThrow()
+    expect(state.appends).toEqual([])
   })
 })

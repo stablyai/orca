@@ -314,6 +314,8 @@ export const GOOGLE_SETUP_METHODS = [
         googleSetupStartLine(from, newApp)
       )
       writeGoogleSetupCards(sessionId, prev, run)
+      // A new-app mark on a running setup changes no card; its Home still gets the waiting one.
+      ensureGoogleSetupWaitingCard(sessionId, run)
       return { run }
     }
   })

@@ -56,6 +56,20 @@ describe('googleSetupWaitingCard', () => {
     expect(googleSetupWaitingCard(run({ steps }))).toEqual({ ...ref, card: 'step', step: 'client' })
   })
 
+  it('picks the services card once the path is answered and services are not', () => {
+    const answers: GoogleSetupRun['answers'] = { path: { values: ['guide-browser'], at: 2 } }
+    expect(googleSetupWaitingCard(run({ answers }))).toEqual({ ...ref, card: 'services' })
+    // Answered, or an imported file (which makes no services card), it is not waiting there.
+    expect(
+      googleSetupWaitingCard(
+        run({ answers: { ...answers, services: { values: ['gmail'], at: 3 } } })
+      )
+    ).toBeNull()
+    expect(
+      googleSetupWaitingCard(run({ answers: { path: { values: ['import'], at: 2 } } }))
+    ).toBeNull()
+  })
+
   it('picks the connect card once the key step is done or skipped, whatever the missed key says', () => {
     for (const status of ['done', 'skipped'] as const) {
       const steps: GoogleSetupRun['steps'] = { client: { status, at: 4 } }
@@ -78,9 +92,13 @@ describe('googleSetupWaitingCard', () => {
       step: 'account'
     })
     expect(googleSetupWaitingCard(run({ mode: 'do-it-for-me' }))).toBeNull()
-    // A typed path counts as picked; an imported app goes on to its sign-in.
+    // A typed path counts as picked, so the services question is the next wait; an imported app
+    // goes on to its sign-in.
     const typed = { path: { values: ['guide-here'], at: 2, typed: true as const } }
-    expect(googleSetupWaitingCard(run({ mode: 'guide-here', answers: typed }))).toBeNull()
+    expect(googleSetupWaitingCard(run({ mode: 'guide-here', answers: typed }))).toEqual({
+      ...ref,
+      card: 'services'
+    })
     const imported = { path: { values: ['import'], at: 2 } }
     const steps: GoogleSetupRun['steps'] = { client: { status: 'skipped', at: 2 } }
     expect(googleSetupWaitingCard(run({ mode: 'unchosen', answers: imported, steps }))).toEqual({
