@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
 import {
   AGENT_PROFILE_OPTION_ID,
-  supportsAgentProfileChat,
   supportsAgentProfiles
 } from '../../../../../shared/agent-launch/profiles/agent-profiles'
+import { codexProfileChatOffered } from '@/lib/agent-session/launch/codex-profile-chat-support'
 import type { AgentDedicatedChoices } from '../../../../../shared/agent-launch/choices/agent-launch-choices'
 import type { AgentPickerEdit } from '../../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -46,11 +46,10 @@ export function useAgentLaunchProfile({
     ? (state.argumentsView.choices.options?.[AGENT_PROFILE_OPTION_ID] ??
       state.effectiveChoices.options?.[AGENT_PROFILE_OPTION_ID])
     : undefined
+  const chatTakesProfile =
+    profileAgent !== 'codex' || codexProfileChatOffered(entry.draftTarget?.executionHostId)
   const launchEntry: AgentPickerEntry =
-    profileAgent &&
-    selectedProfile &&
-    !supportsAgentProfileChat(profileAgent) &&
-    entry.surfaces.includes('terminal')
+    profileAgent && selectedProfile && !chatTakesProfile && entry.surfaces.includes('terminal')
       ? { ...entry, surfaces: ['terminal'], defaultSurface: 'terminal' }
       : entry
   const profileRow =

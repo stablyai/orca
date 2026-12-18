@@ -122,7 +122,7 @@ describe('agent profile launch choices', () => {
     expect(toAgentLaunchPreferences({ profile: 'work' }, 'omp')).toEqual({ profile: 'work' })
     expect(toAgentLaunchPreferences({ profile: 'work' }, 'claude')).toBeUndefined()
   })
-  it('hands a Codex profile choice to the #69700 command-head launch contract', () => {
+  it('carries a Codex profile into terminal and chat launches', () => {
     const entry = {
       agent: 'codex',
       label: 'Codex',
@@ -139,9 +139,9 @@ describe('agent profile launch choices', () => {
       { agent: 'codex', surface: 'chat', choices: {} },
       { kind: 'choice', patch: { options: { profile: 'work' } } }
     )
-    expect(picked.surface).toBe('terminal')
+    expect(picked.surface).toBe('chat')
     expect(
-      agentPickerFreshLaunchInputs(picked, { surface: 'terminal', executionHostId: 'local' }, entry)
+      agentPickerFreshLaunchInputs(picked, { surface: 'chat', executionHostId: 'local' }, entry)
         .sessionOptions
     ).toEqual({ profile: 'work' })
   })

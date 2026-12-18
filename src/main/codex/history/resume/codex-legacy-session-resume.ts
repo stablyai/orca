@@ -6,6 +6,8 @@ import { dirname, join, resolve } from 'node:path'
 import {
   type AiVaultPrepareSessionResumeArgs,
   type AiVaultPrepareSessionResumeResult,
+  type AiVaultSessionResumePreparation,
+  VALIDATE_CODEX_CHAT_FORK_DESTINATION,
   isPerAccountManagedCodexHome
 } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
@@ -56,7 +58,7 @@ export async function settleLegacySessionCopyBeforeResume(
 }
 
 export async function prepareLegacySharedCodexSessionResume(
-  args: AiVaultPrepareSessionResumeArgs,
+  args: Parameters<AiVaultSessionResumePreparation>[0],
   options: {
     isHostSystemDefaultRealHomeSelected: () => boolean
     getSelectedHostAccountCodexHomePath?: () => string | null
@@ -84,11 +86,16 @@ export async function prepareLegacySharedCodexSessionResume(
   const sourcePath = resolve(args.filePath)
   // Codex canonicalizes CODEX_HOME, so Windows transcripts can carry a \\?\ prefix (#27200).
   const relativePath = codexDatedRolloutRelativePath(managedSessionsRoot, sourcePath)
+  const useRealCodexHome = options.isHostSystemDefaultRealHomeSelected()
+  const validateDestination = args[VALIDATE_CODEX_CHAT_FORK_DESTINATION]
+  if (relativePath && useRealCodexHome && validateDestination) {
+    await validateDestination(dirname(paths.systemSessionsRoot))
+  }
   if (relativePath && !options.leaveSwapToAccountRestart) {
     // Before Codex starts, so this resume can't be writing the copy as it's swapped.
     await swapLegacySessionCopyBeforeCodex({ managedHome: legacyCodexHomePath, relativePath })
   }
-  if (!options.isHostSystemDefaultRealHomeSelected()) {
+  if (!useRealCodexHome) {
     return { useRealCodexHome: false }
   }
   if (!relativePath) {

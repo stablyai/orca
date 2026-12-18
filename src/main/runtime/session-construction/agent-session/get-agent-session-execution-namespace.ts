@@ -16,6 +16,10 @@ import {
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import {
+  CODEX_PROFILE_HOME_BINDING_OPTION_ID,
+  CODEX_PROFILE_SESSION_OPTION_ID
+} from '../../../../shared/agent-launch/startup/codex-profile'
+import {
   agentLaunchQuotingShell,
   localAgentHostPlatform
 } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
@@ -90,7 +94,10 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
       ...(preferences.model ? { model: preferences.model } : {}),
       ...(preferences.effort ? { effort: preferences.effort } : {}),
       ...(preferences.mode ? { mode: preferences.mode } : {}),
-      ...(preferences.profile ? { profile: preferences.profile } : {})
+      ...(preferences.profile ? { [CODEX_PROFILE_SESSION_OPTION_ID]: preferences.profile } : {}),
+      ...(preferences.profileHomeBinding
+        ? { [CODEX_PROFILE_HOME_BINDING_OPTION_ID]: preferences.profileHomeBinding }
+        : {})
     }
     return Object.keys(options).length > 0 ? options : undefined
   }

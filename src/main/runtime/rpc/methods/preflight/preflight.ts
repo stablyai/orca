@@ -64,6 +64,14 @@ export const PREFLIGHT_METHODS = [
     handler: (params, ctx) => readWorkspaceAgentProfiles(params, ctx)
   }),
   defineMethod({
+    name: 'preflight.codexProfiles',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: PreflightAgentDetection,
+    handler: async (params, ctx) =>
+      (await import('./workspace-codex-profiles')).readWorkspaceCodexProfiles(params, ctx)
+  }),
+  defineMethod({
     name: 'preflight.check',
     permission: 'workspace',
     share: 'not-shared',

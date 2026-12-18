@@ -1,4 +1,7 @@
-import { AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY } from '../../ai-vault/contracts/ai-vault-runtime-capabilities'
+import {
+  AI_VAULT_CHAT_FORK_PROFILE_CLIENT_CAPABILITY,
+  AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY
+} from '../../ai-vault/contracts/ai-vault-runtime-capabilities'
 import { ACCOUNT_USAGE_UPDATES_CLIENT_CAPABILITY } from '../../agent-usage/rate-limits/rate-limit-usage-updates'
 import { GIT_REVERT_CONFLICT_CLIENT_CAPABILITY } from '../../git/commands/git-commit-action'
 import { GIT_GRAPH_TAB_CAPABILITY } from '../../source-control/runtime/git-graph-capabilities'
@@ -48,6 +51,7 @@ export const WEB_RUNTIME_CLIENT_CAPABILITIES = [
   // Same renderer as the desktop: a restored, unconfirmed agent row shows as identity only.
   AGENT_STATUS_RESTORED_UNCONFIRMED_RUNTIME_CAPABILITY,
   GOOGLE_TRIGGERS_RUNTIME_CAPABILITY,
+  AI_VAULT_CHAT_FORK_PROFILE_CLIENT_CAPABILITY,
   // History's Show more counts the rows a host hid, so a chat may list once.
   AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY,
   // Browser window driven by the user: worker approvals and dock owner actions count as a person.

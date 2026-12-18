@@ -1,6 +1,8 @@
 import {
   agentPickerLaunchInputs,
   agentPickerFreshLaunchInputs,
+  agentPickerLaunchSurface,
+  withAgentPickerCodexProfile,
   type AgentPickerDraft,
   type AgentPickerEntry
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
@@ -14,6 +16,7 @@ import {
   WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY
 } from '../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import { codexProfileChatOffered } from '@/lib/agent-session/launch/codex-profile-chat-support'
 
 export type ComposerFolderTarget = 'project-group' | 'folder-repo' | null
 
@@ -86,9 +89,20 @@ export function quickWorkspacePickerInputs(
   return {
     launchInputs: agentPickerFreshLaunchInputs(
       draft,
-      { surface: draft.surface, executionHostId },
+      {
+        surface: agentPickerLaunchSurface(
+          draft,
+          draft.surface,
+          codexProfileChatOffered(executionHostId)
+        ),
+        executionHostId
+      },
       entry
     ),
-    legacyLaunchInputs: agentPickerLaunchInputs(legacyDraft, entry)
+    // Local creation builds its startup command from these, so they carry the profile too.
+    legacyLaunchInputs: withAgentPickerCodexProfile(
+      legacyDraft,
+      agentPickerLaunchInputs(legacyDraft, entry)
+    )
   }
 }

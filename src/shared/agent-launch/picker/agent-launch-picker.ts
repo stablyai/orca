@@ -4,7 +4,11 @@ import { agentPickerLaunchChoices } from './agent-launch-picker-effective-choice
 import { codexChatPickDefaults } from './agent-launch-picker-codex-defaults'
 import { agentPickerPanelArguments } from './agent-launch-picker-arguments'
 import { agentPickerArgumentsKnown } from './agent-launch-picker-authority'
-import { withoutAgentProfileInputs } from './agent-launch-picker-profile-inputs'
+import {
+  withAgentPickerCodexProfile,
+  withoutAgentProfileInputs
+} from './agent-launch-picker-profile-inputs'
+export { withAgentPickerCodexProfile } from './agent-launch-picker-profile-inputs'
 
 import { agentPickerOptions } from './agent-launch-picker-catalog'
 import { projectAgentLaunchInputViews } from '../choices/agent-launch-profile'
@@ -103,6 +107,12 @@ export type AgentPickerDraft = {
   }
   /** The first prompt typed in the panel, set only on the launch: never part of a kept setup. */
   prompt?: string
+  /** Codex only: the `--profile` this one launch starts with; a host without profile chats opens a terminal. */
+  codexProfile?: string
+  /** Account that owned the profile when picked; null names the system default. */
+  codexProfileAccountId?: string | null
+  /** Token issued for the profile catalog home; the executing host rechecks it before launch. */
+  codexProfileHomeBinding?: string
 }
 
 export function agentPickerDraft(
@@ -151,15 +161,6 @@ export function editAgentPickerArguments(draft: AgentPickerDraft, text: string):
   return { ...draft, arguments: text || null }
 }
 
-function withoutAgentProfileOptions(choices: AgentDedicatedChoices): AgentDedicatedChoices {
-  if (choices.options?.[AGENT_PROFILE_OPTION_ID] === undefined) {
-    return choices
-  }
-  const { [AGENT_PROFILE_OPTION_ID]: _profile, ...options } = choices.options
-  const { options: _options, ...rest } = choices
-  return { ...rest, ...(Object.keys(options).length > 0 ? { options } : {}) }
-}
-
 /** The named profile a launch draft holds, when the agent and value allow it. */
 export function agentPickerSelectedProfile(draft: AgentPickerDraft): string | undefined {
   const profile = draft.choices.options?.[AGENT_PROFILE_OPTION_ID]
@@ -168,15 +169,16 @@ export function agentPickerSelectedProfile(draft: AgentPickerDraft): string | un
     : undefined
 }
 
-/** Agents without chat profiles keep a profile selection on the terminal surface. */
+/** A host without chat profiles launches a selected profile on the terminal instead. */
 export function agentPickerLaunchSurface<Surface extends AgentPickerSurface | undefined>(
   draft: AgentPickerDraft | undefined,
-  requested: Surface
+  requested: Surface,
+  chatTakesProfile = true
 ): Surface | 'terminal' {
   return requested === 'chat' &&
     draft &&
     agentPickerSelectedProfile(draft) &&
-    !supportsAgentProfileChat(draft.agent)
+    (!supportsAgentProfileChat(draft.agent) || (draft.agent === 'codex' && !chatTakesProfile))
     ? 'terminal'
     : requested
 }
@@ -228,9 +230,11 @@ export function agentPickerFreshLaunchInputs(
   entry?: AgentPickerEntry
 ) {
   const inputs = agentPickerFreshLaunchSurfaceInputs(draft, destination, entry)
-  return destination.surface === 'chat' && !supportsAgentProfileChat(draft.agent)
-    ? withoutAgentProfileInputs(inputs)
-    : inputs
+  const profileInputs =
+    destination.surface === 'chat' && !supportsAgentProfileChat(draft.agent)
+      ? withoutAgentProfileInputs(inputs)
+      : inputs
+  return withAgentPickerCodexProfile(draft, profileInputs)
 }
 
 function agentPickerFreshLaunchSurfaceInputs(
@@ -249,10 +253,10 @@ function agentPickerFreshLaunchSurfaceInputs(
   if (destination.surface === 'chat' && entry && draft.agent === 'codex' && draft.choices.model) {
     const defaults = codexChatPickDefaults(entry, { ...draft, surface: 'chat' })
     if (Object.keys(defaults).length) {
-      const choices = withoutAgentProfileOptions({
+      const choices = {
         ...draft.choices,
         options: { ...defaults, ...draft.choices.options }
-      })
+      }
       return agentPickerLaunchInputs({ ...draft, surface: 'chat', choices }, entry)
     }
   }

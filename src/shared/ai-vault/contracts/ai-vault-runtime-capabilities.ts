@@ -16,6 +16,9 @@ export const AI_VAULT_SESSION_HANDOFF_RUNTIME_CAPABILITY = 'aiVault.session-hand
 /** Sent by a client that counts `hiddenRowCount` toward History depth, so the host may list each chat once. */
 export const AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY = 'aiVault.chat-rows.v1' as const
 
+// Older clients silently discard the profile when building a terminal fork.
+export const AI_VAULT_CHAT_FORK_PROFILE_CLIENT_CAPABILITY = 'aiVault.chat-fork-profile.v1' as const
+
 export const AI_VAULT_RUNTIME_CAPABILITIES = [
   AI_VAULT_RUNTIME_CAPABILITY,
   AI_VAULT_SESSION_TITLES_RUNTIME_CAPABILITY,

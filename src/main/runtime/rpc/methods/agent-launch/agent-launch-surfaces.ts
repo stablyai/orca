@@ -45,6 +45,7 @@ import {
   AGENT_PROFILE_OPTION_ID,
   supportsAgentProfileChat
 } from '../../../../../shared/agent-launch/profiles/agent-profiles'
+import { CODEX_PROFILE_HOME_BINDING_OPTION_ID } from '../../../../../shared/agent-launch/startup/codex-profile'
 
 /** Replay-safe launches keep the nested attach in the same stable caller namespace as the launch. */
 export function agentLaunchSurfaceFactory(
@@ -77,33 +78,38 @@ export function agentLaunchSurfaceFactory(
         options?.[AGENT_PROFILE_OPTION_ID] ?? chatOptions?.[AGENT_PROFILE_OPTION_ID]
       const profile =
         typeof rawProfile === 'string' && supportsAgentProfileChat(agent) ? rawProfile : undefined
+      const binding =
+        agent === 'codex'
+          ? (options?.[CODEX_PROFILE_HOME_BINDING_OPTION_ID] ??
+            chatOptions?.[CODEX_PROFILE_HOME_BINDING_OPTION_ID])
+          : undefined
       const supported = supportedStructuredSeedOptions(
         agent,
         narrowStructuredLaunchSeedOptions(options)
       )
+      // A profile launch takes only its explicit choices: Settings defaults would overlay the profile's.
       const seeded =
         chatOptions ??
-        (profile !== undefined
-          ? Object.keys(supported).length > 0
-            ? supported
-            : undefined
-          : supported.model
-            ? supportedStructuredSeedOptions(
+        (supported.model && !profile
+          ? supportedStructuredSeedOptions(
+              agent,
+              structuredLaunchModelSeedOptions(
+                context.runtime.requireStore().getSettings(),
                 agent,
-                structuredLaunchModelSeedOptions(
-                  context.runtime.requireStore().getSettings(),
-                  agent,
-                  { ...supported, model: supported.model }
-                )
+                { ...supported, model: supported.model }
               )
-            : Object.keys(supported).length > 0
-              ? supported
-              : undefined)
+            )
+          : Object.keys(supported).length > 0
+            ? supported
+            : undefined)
       const createOptions =
         seeded || profile !== undefined
           ? {
               ...seeded,
-              ...(profile !== undefined ? { [AGENT_PROFILE_OPTION_ID]: profile } : {})
+              ...(profile !== undefined ? { [AGENT_PROFILE_OPTION_ID]: profile } : {}),
+              ...(typeof binding === 'string'
+                ? { [CODEX_PROFILE_HOME_BINDING_OPTION_ID]: binding }
+                : {})
             }
           : undefined
       // A client that creates chats without starting them starts this one on its first message.
@@ -139,6 +145,7 @@ export function agentLaunchSurfaceFactory(
         person: callerTabPerson(context.callerScope),
         stampsActsFor: true,
         author: chatAuthorOf(context.callerScope),
+        // A profile names its own provider and model, so the remembered model must not overlay it.
         ...(seeded?.model || profile !== undefined
           ? { optionsMode: 'replace-model-selection' as const }
           : {}),

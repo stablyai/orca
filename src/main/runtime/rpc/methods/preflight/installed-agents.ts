@@ -33,6 +33,7 @@ type AgentHostRead =
   | { method: 'preflight.installedAgents' }
   | { method: 'preflight.agentModels'; agent: string }
   | { method: 'preflight.agentProfiles'; agent: string }
+  | { method: 'preflight.codexProfiles' }
 
 export async function readOnWorkspaceAgentHost(
   runtime: InstalledAgentsRuntime,
@@ -102,7 +103,9 @@ export async function readOnWorkspaceAgentHost(
               ? 'Update Orca on the workspace host to list its agent models.'
               : read.method === 'preflight.agentProfiles'
                 ? 'Update Orca on the workspace host to list its agent profiles.'
-                : 'Update Orca on the workspace host to list its installed agents.'
+                : read.method === 'preflight.codexProfiles'
+                  ? 'Update Orca on the workspace host to list its Codex profiles.'
+                  : 'Update Orca on the workspace host to list its installed agents.'
           )
         }
         if (

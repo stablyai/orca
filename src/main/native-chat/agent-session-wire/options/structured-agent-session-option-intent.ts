@@ -27,6 +27,10 @@ import {
   structuredAgentSessionPickReply
 } from './structured-agent-session-pick-reply'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
+import {
+  CODEX_PROFILE_HOME_BINDING_OPTION_ID,
+  codexProfileInvalidMessage
+} from '../../../../shared/agent-launch/startup/codex-profile'
 import { queuedPickApprovalRefusal } from '../operations/structured-agent-session-provider-handoff'
 
 function acceptsOptionPick(
@@ -69,7 +73,11 @@ export function structuredAgentSessionCreateOptionsRefusal(
   provider: string,
   options: Readonly<Record<string, string>>
 ) {
-  const { [AGENT_PROFILE_OPTION_ID]: profile, ...turnOptions } = options
+  const {
+    [AGENT_PROFILE_OPTION_ID]: profile,
+    [CODEX_PROFILE_HOME_BINDING_OPTION_ID]: binding,
+    ...turnOptions
+  } = options
   if (profile === undefined || !supportsAgentProfileChat(provider)) {
     return structuredAgentSessionOptionOverridesRefusal(agents, provider, options)
   }
@@ -77,7 +85,16 @@ export function structuredAgentSessionCreateOptionsRefusal(
     return refuse(
       'agent_session_operation_invalid',
       { reason: 'optionRejected' },
-      `${provider} profile "${profile}" is not a valid profile name`
+      provider === 'codex'
+        ? codexProfileInvalidMessage(profile)
+        : `${provider} profile "${profile}" is not a valid profile name`
+    )
+  }
+  if (binding !== undefined && !/^[a-f0-9]{64}$/.test(binding)) {
+    return refuse(
+      'agent_session_operation_invalid',
+      { reason: 'optionRejected' },
+      `${provider} has no session option named ${CODEX_PROFILE_HOME_BINDING_OPTION_ID}`
     )
   }
   return structuredAgentSessionOptionOverridesRefusal(agents, provider, turnOptions)

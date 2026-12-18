@@ -6,6 +6,7 @@ import {
   agentPermissionHasTerminalChoice
 } from '../permissions/tui-agent-permission-choice'
 import { isTuiAgent } from '../catalog/tui-agent-config'
+import { CODEX_PROFILE_HOME_BINDING_OPTION_ID } from '../startup/codex-profile'
 import {
   composeAgentLaunchModel,
   hasIndependentAgentLaunchOptions
@@ -33,11 +34,19 @@ export function toAgentLaunchPreferences(
     typeof rawProfile === 'string' && rawProfile && supportsAgentProfiles(agent)
       ? rawProfile
       : undefined
+  const profileHomeBinding = sessionOptions[CODEX_PROFILE_HOME_BINDING_OPTION_ID]
   const preferences: AgentLaunchPreferences = {
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
     ...(mode && isTuiAgent(agent) && agentPermissionHasTerminalChoice(agent, mode) ? { mode } : {}),
-    ...(profile ? { profile } : {})
+    ...(profile
+      ? {
+          profile,
+          ...(agent === 'codex' && typeof profileHomeBinding === 'string'
+            ? { profileHomeBinding }
+            : {})
+        }
+      : {})
   }
   return Object.keys(preferences).length > 0 ? preferences : undefined
 }

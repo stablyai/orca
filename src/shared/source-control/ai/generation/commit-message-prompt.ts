@@ -108,9 +108,22 @@ export type CommandTokenSpan = {
   shellExpands: boolean
   /** A SHELL_SYNTAX character outside quotes and escapes; only tokenizeCustomCommandTemplate records it. */
   unquotedShellSyntax?: boolean
+  commandSeparator?: boolean
 }
 
 export const SHELL_SYNTAX = /[|&;<>(){}[\]*?!]/
+
+export function appendCommandSeparator(
+  value: string,
+  start: number,
+  tokens: string[],
+  spans: CommandTokenSpan[]
+): number {
+  const end = /[&|]/.test(value[start]) && value[start + 1] === value[start] ? start + 2 : start + 1
+  tokens.push(value.slice(start, end))
+  spans.push({ start, end, divergesFromShell: true, shellExpands: false, commandSeparator: true })
+  return end
+}
 
 export type TokenizeCustomCommandResult =
   | { ok: true; tokens: string[]; spans: CommandTokenSpan[] }
@@ -122,7 +135,8 @@ export type CommandTemplateBackslash = 'escape' | 'literal'
 
 export function tokenizeCustomCommandTemplate(
   template: string,
-  backslash: CommandTemplateBackslash = 'escape'
+  backslash: CommandTemplateBackslash = 'escape',
+  shellCommandLine = false
 ): TokenizeCustomCommandResult {
   const backslashEscapes = backslash === 'escape'
   const tokens: string[] = []
@@ -135,9 +149,32 @@ export function tokenizeCustomCommandTemplate(
   let shellExpands = false
   let quote: '"' | "'" | null = null
   let i = 0
+  const flush = (): void => {
+    if (!inToken) {
+      return
+    }
+    tokens.push(current)
+    spans.push({
+      start: tokenStart,
+      end: i,
+      divergesFromShell,
+      shellExpands,
+      unquotedShellSyntax
+    })
+    current = ''
+    inToken = false
+    divergesFromShell = false
+    unquotedShellSyntax = false
+    shellExpands = false
+  }
 
   while (i < template.length) {
     const ch = template[i]
+    if (shellCommandLine && !inToken && ch === '#') {
+      const newline = template.indexOf('\n', i)
+      i = newline === -1 ? template.length : newline
+      continue
+    }
     if (quote) {
       if (backslashEscapes && ch === '\\' && quote === '"' && i + 1 < template.length) {
         // Shell double quotes consume escapes only before these characters; other escapes diverge from this tokenizer.
@@ -184,22 +221,14 @@ export function tokenizeCustomCommandTemplate(
       continue
     }
 
+    if (shellCommandLine && ';&|'.includes(ch)) {
+      flush()
+      i = appendCommandSeparator(template, i, tokens, spans)
+      continue
+    }
+
     if (/\s/.test(ch)) {
-      if (inToken) {
-        tokens.push(current)
-        spans.push({
-          start: tokenStart,
-          end: i,
-          divergesFromShell,
-          shellExpands,
-          unquotedShellSyntax
-        })
-        current = ''
-        inToken = false
-        divergesFromShell = false
-        unquotedShellSyntax = false
-        shellExpands = false
-      }
+      flush()
       i++
       continue
     }
@@ -223,16 +252,7 @@ export function tokenizeCustomCommandTemplate(
   if (quote) {
     return { ok: false, error: 'Unclosed quote in command template.' }
   }
-  if (inToken) {
-    tokens.push(current)
-    spans.push({
-      start: tokenStart,
-      end: template.length,
-      divergesFromShell,
-      shellExpands,
-      unquotedShellSyntax
-    })
-  }
+  flush()
   return { ok: true, tokens, spans }
 }
 

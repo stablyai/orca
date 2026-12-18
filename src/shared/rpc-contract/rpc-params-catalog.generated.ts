@@ -2376,6 +2376,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'preflight.agentModels': PreflightAgentModels,
   'preflight.agentProfiles': PreflightAgentProfiles,
   'preflight.check': PreflightCheck,
+  'preflight.codexProfiles': PreflightAgentDetection,
   'preflight.detectAgents': PreflightProjectAgentDetection,
   'preflight.detectRemoteAgents': PreflightDetectRemoteAgents,
   'preflight.detectRemoteWindowsTerminalCapabilities':

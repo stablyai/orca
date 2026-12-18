@@ -17,7 +17,7 @@ import {
   type AgentPickerEntry,
   type AgentPickerSurface
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import { supportsAgentProfileChat } from '../../../../shared/agent-launch/profiles/agent-profiles'
+import { codexProfileChatOffered } from '@/lib/agent-session/launch/codex-profile-chat-support'
 import type { AgentLaunchPickerDropdownProps } from './AgentLaunchPickerDropdown'
 
 type Agent = AgentPickerEntry['agent']
@@ -71,8 +71,10 @@ export function AgentLaunchPickerPane(
     }
   }
   const profileSelected = Boolean(agentPickerSelectedProfile(setup.draft))
+  const chatTakesProfile =
+    entry.agent !== 'codex' || codexProfileChatOffered(entry.draftTarget?.executionHostId)
   const openEntry: AgentPickerEntry =
-    profileSelected && !supportsAgentProfileChat(entry.agent) && entry.surfaces.includes('terminal')
+    profileSelected && !chatTakesProfile && entry.surfaces.includes('terminal')
       ? { ...entry, surfaces: ['terminal'], defaultSurface: 'terminal' }
       : entry
   // The surface Enter and a model pick open with: the one switched on under Open in, if offered here.

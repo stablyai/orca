@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
 import { codexDatedRolloutRelativePath } from '../../codex/history/resume/codex-session-resume-home'
+import { codexProfileLaunchFingerprint } from '../../codex/structured/launch/codex-profile-thread-config'
 import {
   agentForksConversations,
   agentForksThroughChat
@@ -9,10 +10,11 @@ import {
 import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { pendingAgentSessionRewindFork } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import type {
-  AiVaultPrepareChatForkArgs,
-  AiVaultPrepareSessionResumeResult,
-  AiVaultSessionResumePreparation
+import {
+  VALIDATE_CODEX_CHAT_FORK_DESTINATION,
+  type AiVaultPrepareChatForkArgs,
+  type AiVaultPrepareSessionResumeResult,
+  type AiVaultSessionResumePreparation
 } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
@@ -23,6 +25,7 @@ import { readPiSessionHeader } from '../../pi/rpc/launch/rpc-launch-resolution'
 import { copyStructuredChatRecordConversation } from './structured-chat-conversation-copy'
 import { isAiVaultAgent } from '../listing/session-list-result-validation'
 import type { JournalSavedContent } from '../../native-chat/agent-session-journal/journal-domain-fork-reads'
+import { CODEX_PROFILE_SESSION_OPTION_ID } from '../../../shared/agent-launch/startup/codex-profile'
 
 function assertNativeConversationContent(content: JournalSavedContent): void {
   if (content !== 'content') {
@@ -50,7 +53,8 @@ export function isStructuredChatCliForkSourceCurrent(
 
 export async function prepareStructuredChatCliFork(
   args: AiVaultPrepareChatForkArgs,
-  prepare: AiVaultSessionResumePreparation
+  prepare: AiVaultSessionResumePreparation,
+  supportsProfile = true
 ): Promise<AiVaultPrepareSessionResumeResult> {
   const host = getStructuredAgentSessionHost()
   const record =
@@ -94,6 +98,10 @@ export async function prepareStructuredChatCliFork(
     }
   }
   const agent = record.provider
+  const profile = agent === 'codex' ? record.options?.[CODEX_PROFILE_SESSION_OPTION_ID] : undefined
+  if (profile && !supportsProfile) {
+    throw new Error('Update the paired client to open this Codex profile in a terminal.')
+  }
   // The terminal resumes where the chat runs, as its launch does: the pinned folder first.
   const cwd =
     agentSessionPinnedLaunchDirectory(record) ??
@@ -159,6 +167,18 @@ export async function prepareStructuredChatCliFork(
     agent === 'codex' && isLegacyAgentSessionAccountHome(record.accountHome)
       ? record.accountHome.path
       : null
+  const validateProfileHome = async (targetHome: string): Promise<string> => {
+    if (!profile || !codexHome) {
+      throw new Error('The original Codex account home is unavailable.')
+    }
+    const fingerprint = await codexProfileLaunchFingerprint(
+      targetHome,
+      profile,
+      targetHome === codexHome ? undefined : codexHome
+    )
+    requireCurrent()
+    return fingerprint
+  }
   requireCurrent()
   const result = await prepare({
     agent,
@@ -166,7 +186,18 @@ export async function prepareStructuredChatCliFork(
     filePath,
     codexHome,
     executionHostId: LOCAL_EXECUTION_HOST_ID,
-    fork: true
+    fork: true,
+    ...(profile
+      ? {
+          [VALIDATE_CODEX_CHAT_FORK_DESTINATION]: async (destinationHome: string) => {
+            const launchHome = getSystemCodexHomePath()
+            await validateProfileHome(launchHome)
+            if (destinationHome !== launchHome) {
+              await validateProfileHome(destinationHome)
+            }
+          }
+        }
+      : {})
   })
   const preparedHome = result.useRealCodexHome ? null : (result.substituteCodexHome ?? codexHome)
   if (codexHome && (result.useRealCodexHome || result.substituteCodexHome)) {
@@ -175,12 +206,16 @@ export async function prepareStructuredChatCliFork(
     if (!relativePath) {
       throw new Error('The prepared conversation is unavailable in the selected account.')
     }
-    filePath = join(preparedHome ?? getSystemCodexHomePath(), 'sessions', relativePath)
+    const targetHome = preparedHome ?? getSystemCodexHomePath()
+    filePath = join(targetHome, 'sessions', relativePath)
     const preparedFile = await stat(filePath)
     if (!preparedFile.isFile() || preparedFile.size === 0) {
       throw new Error('The prepared conversation is unavailable in the selected account.')
     }
   }
+  const profileFingerprint = profile
+    ? await validateProfileHome(preparedHome ?? getSystemCodexHomePath())
+    : undefined
   return {
     ...result,
     cliForkSource: {
@@ -190,6 +225,7 @@ export async function prepareStructuredChatCliFork(
       filePath,
       cwd,
       codexHome: preparedHome,
+      ...(profile && profileFingerprint ? { profile, profileFingerprint } : {}),
       executionHostPlatform: process.platform
     }
   }

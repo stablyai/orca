@@ -11,7 +11,11 @@ import {
   DiffCommentSchema
 } from '../../file-review/diff-comment-schema'
 import { sleepingAgentLaunchConfigSchema } from '../../workspace-session/workspace-session-sleeping-agents'
-import { AgentArgs, LaunchPreferences } from '../terminal/agent-session-params'
+import {
+  AgentArgs,
+  assertLaunchProfileInSessionOptions,
+  LaunchPreferences
+} from '../terminal/agent-session-params'
 import { LaunchSourceParam } from '../agent-launch/launch-source-param'
 
 export const FolderWorkspaceHookCreateShape = {
@@ -34,12 +38,23 @@ export const FolderWorkspaceHookCreateShape = {
 }
 
 export function assertFolderWorkspaceStartup(
-  value: { startupAgent?: string; startupPrompt?: string },
+  value: {
+    startupAgent?: string
+    startupPrompt?: string
+    startupSessionOptions?: Record<string, string>
+    startupLaunchPreferences?: { profile?: string }
+  },
   ctx: z.RefinementCtx
 ): void {
   if (value.startupPrompt !== undefined && value.startupAgent === undefined) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'startupPrompt requires startupAgent' })
   }
+  assertLaunchProfileInSessionOptions(
+    value.startupSessionOptions,
+    value.startupLaunchPreferences,
+    ctx,
+    'startupSessionOptions'
+  )
 }
 
 export const FolderWorkspaceLinkedTask = lazyZodSchema(() => WorkspaceLinkedItemSchema.nullable())

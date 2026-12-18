@@ -19,6 +19,7 @@ import { claimRuntimePaneCreate, makePaneSpawnReservationKey } from '../pane/spa
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { requestRepaintFromRuntimeController } from './pty-repaint-request'
 import { spawnPtyFromRuntimeController } from './spawn'
+import { verifyCodexRestartProfile } from './verify-codex-restart-profile'
 import {
   killPtyFromRuntimeController,
   retireRejectedPtyFromRuntimeController,
@@ -77,6 +78,7 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       const ownerKey = makePaneSpawnReservationKey(args.worktreeId, args.connectionId, paneKey)
       return ownerKey ? claimRuntimePaneCreate(ownerKey) : () => {}
     },
+    verifyCodexRestartProfile: (args) => verifyCodexRestartProfile(deps, args),
     prepareCodexAccountRestart: async (args) => {
       const isSharing = () => deps.getSettings?.()?.codexShareHistoryAcrossAccounts !== false
       const prepared = await prepareWindowsCodexAccountRestart({

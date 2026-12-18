@@ -8,6 +8,7 @@ import type { PtySpawnOutcome } from '../../../ipc/pty/spawn/spawn-outcome'
 import type { RuntimePaneCreateClaim } from '../../../ipc/pty/pane/spawn-reservation'
 import type { PaneSpawnOperation } from '../../../ipc/pty/pane/pane-spawn-operation'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
+import type { MobileTerminalCommand } from '../launch/mobile-terminal-startup'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import type {
   AutomaticWorkResumeOutcome,
@@ -53,6 +54,13 @@ export type RuntimePtyController = {
     tabId: string
     leafId: string
   }): RuntimePaneCreateClaim
+  verifyCodexRestartProfile?(args: {
+    workspace: TerminalWorkspaceLaunchScope
+    pty: { ptyId: string; worktreeId: string }
+    tabId: string
+    launch: Pick<MobileTerminalCommand, 'command' | 'env' | 'envToDelete' | 'launchRuntime'>
+    session: { providerSession: AgentProviderSessionMetadata | null; useSelectedAccount?: true }
+  }): Promise<void>
   prepareCodexAccountRestart?(args: {
     paneKey: string
     replacesPtyId: string

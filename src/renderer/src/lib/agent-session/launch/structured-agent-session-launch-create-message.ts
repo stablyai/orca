@@ -7,6 +7,7 @@ import {
   AGENT_PROFILE_OPTION_ID,
   supportsAgentProfileChat
 } from '../../../../../shared/agent-launch/profiles/agent-profiles'
+import { CODEX_PROFILE_HOME_BINDING_OPTION_ID } from '../../../../../shared/agent-launch/startup/codex-profile'
 import {
   structuredLaunchCompatibleOptions,
   structuredLaunchRequestedOptions
@@ -62,17 +63,17 @@ export function prepareStructuredLaunchCreateMessage(
   ) {
     abandonStructuredAgentSessionLaunchIntent(intent)
     throw new StructuredAgentSessionCreateRefusalError(
-      'Update Orca on the execution host to open a chat with a profile.'
+      'Profile chats are unsupported on this execution host. Update Orca on the host to open a chat with a profile.'
     )
   }
   if (!hostTakesExplicitOptions) {
     omitStructuredLaunchPermissionMode(state)
   }
-  // Options without a model overlay the host's remembered model selection.
+  // Options without a model overlay the host's remembered model selection; a profile names its own.
   const optionsMode: StructuredAgentSessionCreateParams['optionsMode'] =
     !intent.params.forkFrom &&
-    ((hostTakesExplicitOptions && state.selection.explicit?.model !== undefined) ||
-      profile !== undefined)
+    hostTakesExplicitOptions &&
+    (state.selection.explicit?.model !== undefined || profile !== undefined)
       ? 'replace-model-selection'
       : undefined
   if (intent.createMessageSupport !== true) {
@@ -100,8 +101,15 @@ export function prepareStructuredLaunchCreateMessage(
     requested && state.selection.explicit && !optionsMode
       ? structuredLaunchCompatibleOptions(intent.agent, requested)
       : requested
+  const binding = intent.explicitLaunchOptions?.[CODEX_PROFILE_HOME_BINDING_OPTION_ID]
   const options =
-    profile !== undefined ? { ...compatible, [AGENT_PROFILE_OPTION_ID]: profile } : compatible
+    profile !== undefined
+      ? {
+          ...compatible,
+          [AGENT_PROFILE_OPTION_ID]: profile,
+          ...(binding !== undefined ? { [CODEX_PROFILE_HOME_BINDING_OPTION_ID]: binding } : {})
+        }
+      : compatible
   const params = {
     ...intent.params,
     ...(firstMessage
@@ -152,10 +160,12 @@ function structuredLaunchCreateOptions(
   }
   const overlay = structuredLaunchOptionOverlay(state)
   const requested = structuredLaunchRequestedOptions({ ...state.selection, held: overlay })
+  // A profile launch's seed holds no Settings model or effort (profileLaunchSeed).
+  const seedOptions = intent.seedOptions
   const firstFrame = firstFrameOptionState(intent.agent, intent.target, {
     newLaunch: !intent.params.resumeFrom,
     worktree: intent.params.worktree,
-    seedsModel: intent.seedOptions?.model !== undefined
+    seedsModel: seedOptions?.model !== undefined
   })
   if (intent.params.resumeFrom) {
     holdStructuredLaunchCreatePicks(state)
@@ -177,7 +187,7 @@ function structuredLaunchCreateOptions(
   // Create has always carried options, so any host takes what the chat shows.
   const view = structuredAgentSessionOptionView(
     firstFrame,
-    intent.seedOptions,
+    seedOptions,
     { ...requested, ...overlay },
     state.selection.explicit
   )

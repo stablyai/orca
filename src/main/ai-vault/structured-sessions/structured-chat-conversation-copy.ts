@@ -8,11 +8,26 @@ import type {
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { isAiVaultAgent } from '../listing/session-list-result-validation'
 import { findResumeOwnership } from './structured-session-ownership'
+import { CODEX_PROFILE_SESSION_OPTION_ID } from '../../../shared/agent-launch/startup/codex-profile'
 
 /** On the chat’s execution host, create an unowned copy for agents whose adapters handle forks. */
 export async function copyStructuredChatConversation(
   args: AiVaultPrepareSessionResumeArgs
 ): Promise<AiVaultPrepareSessionResumeResult | null> {
+  if (args.fork && args.agent === 'codex') {
+    // A history row knows no profile, and Codex refuses the thread without it; the chat's own fork carries it.
+    const owner = findResumeOwnership(args)
+    const profile = owner
+      ? getStructuredAgentSessionHost()?.deps.store.getRecord(owner.sessionId)?.options?.[
+          CODEX_PROFILE_SESSION_OPTION_ID
+        ]
+      : undefined
+    if (profile) {
+      throw new Error(
+        `This chat runs Codex with the profile "${profile}". Use Continue in terminal in the chat, so the terminal starts with that profile.`
+      )
+    }
+  }
   if (!args.fork || !agentForksThroughChat(args.agent)) {
     return null
   }

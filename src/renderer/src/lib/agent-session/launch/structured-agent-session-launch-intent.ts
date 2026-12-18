@@ -57,33 +57,23 @@ export type StructuredAgentSessionLaunchIntent = {
 }
 
 type LaunchSeed = Readonly<Record<string, string>> | undefined
+type ProfileSeedOwner = Pick<
+  StructuredAgentSessionLaunchIntent,
+  'agent' | 'explicitLaunchOptions'
+> & {
+  params: Pick<StructuredAgentSessionLaunchIntent['params'], 'resumeFrom' | 'forkFrom'>
+}
 
-/** Seed local saved selection for local chats; paired hosts report their own admitted seed, absent on older servers. */
-function launchSeedOptions(
-  state: ReturnType<typeof useAppStore.getState>,
-  owner: Pick<StructuredAgentSessionLaunchIntent, 'target'>,
-  agent: TuiAgent,
-  hostSeedOptions: LaunchSeed,
-  resumeFrom?: StructuredAgentSessionResumeSource,
-  explicitLaunchOptions?: Readonly<Record<string, string>>,
-  forkFrom?: StructuredAgentSessionForkSource
-): { seedOptions?: Readonly<Record<string, string>> } {
-  const seedOptions =
-    owner.target.kind === 'local'
-      ? structuredLaunchSeedOptions(
-          resumeFrom ? { ...state.settings, agentLaunchChoices: undefined } : state.settings,
-          agent
-        )
-      : resumeFrom
-        ? undefined
-        : hostSeedOptions
+/** A Codex profile names its own model and effort, so the Settings ones never seed its chat; a model
+ *  or effort picked for the launch is explicit input and stays. */
+export function profileLaunchSeed(intent: ProfileSeedOwner, seed: LaunchSeed): LaunchSeed {
   if (
-    !seedOptions ||
-    forkFrom ||
-    explicitLaunchOptions?.[AGENT_PROFILE_OPTION_ID] === undefined ||
-    !supportsAgentProfileChat(agent)
+    !seed ||
+    !supportsAgentProfileChat(intent.agent) ||
+    intent.params.forkFrom ||
+    intent.explicitLaunchOptions?.[AGENT_PROFILE_OPTION_ID] === undefined
   ) {
-    return seedOptions ? { seedOptions } : {}
+    return seed
   }
   const {
     model: _model,
@@ -91,8 +81,30 @@ function launchSeedOptions(
     fastMode: _fastMode,
     serviceTier: _serviceTier,
     ...rest
-  } = seedOptions
-  return Object.keys(rest).length > 0 ? { seedOptions: rest } : {}
+  } = seed
+  return Object.keys(rest).length > 0 ? rest : undefined
+}
+
+/** Seed local saved selection for local chats; paired hosts report their own admitted seed, absent on older servers. */
+function launchSeedOptions(
+  state: ReturnType<typeof useAppStore.getState>,
+  owner: Pick<StructuredAgentSessionLaunchIntent, 'target'>,
+  intent: ProfileSeedOwner,
+  hostSeedOptions: LaunchSeed
+): { seedOptions?: Readonly<Record<string, string>> } {
+  const { resumeFrom } = intent.params
+  const seedOptions = profileLaunchSeed(
+    intent,
+    owner.target.kind === 'local'
+      ? structuredLaunchSeedOptions(
+          resumeFrom ? { ...state.settings, agentLaunchChoices: undefined } : state.settings,
+          intent.agent
+        )
+      : resumeFrom
+        ? undefined
+        : hostSeedOptions
+  )
+  return seedOptions ? { seedOptions } : {}
 }
 
 function structuredAgentSessionOwnerTarget(
@@ -154,15 +166,17 @@ function buildStructuredAgentSessionLaunchIntent(
   hostSeedOptions: LaunchSeed,
   forkFrom: StructuredAgentSessionForkSource | undefined,
   tabId: string | undefined,
-  explicitLaunchOptions?: Readonly<Record<string, string>>
+  explicitLaunchOptions: Readonly<Record<string, string>> | undefined
 ): StructuredAgentSessionLaunchIntent {
   const state = useAppStore.getState()
-  return {
+  const intent = {
     sessionId,
     worktreeId,
     executionHostId: owner.executionHostId,
     target: owner.target,
     agent,
+    // A fork inherits its source's options.
+    ...(explicitLaunchOptions && !forkFrom ? { explicitLaunchOptions } : {}),
     params: structuredAgentSessionCreateParams({
       sessionId,
       worktree: toRuntimeWorktreeSelector(worktreeId),
@@ -171,20 +185,11 @@ function buildStructuredAgentSessionLaunchIntent(
       ...(forkFrom ? { forkFrom } : {}),
       ...(tabId ? { tabId } : {}),
       randomUuid: createNonSecureContextUuid
-    }),
-    ...(forkFrom
-      ? {}
-      : launchSeedOptions(
-          state,
-          owner,
-          agent,
-          hostSeedOptions,
-          resumeFrom,
-          explicitLaunchOptions,
-          forkFrom
-        )),
-    ...(explicitLaunchOptions ? { explicitLaunchOptions } : {})
+    })
   }
+  return forkFrom
+    ? intent
+    : { ...intent, ...launchSeedOptions(state, owner, intent, hostSeedOptions) }
 }
 
 /** A definitive refusal consumed its operation id, but the provisional tab still owns its session. */
@@ -219,8 +224,7 @@ export function retryStructuredAgentSessionLaunchIntent(
       intent.params.tabId,
       intent.explicitLaunchOptions
     ),
-    forkRequiresInheritedOriginal: intent.forkRequiresInheritedOriginal,
-    explicitLaunchOptions: intent.explicitLaunchOptions
+    forkRequiresInheritedOriginal: intent.forkRequiresInheritedOriginal
   }
 }
 
@@ -283,11 +287,12 @@ export function restoreStructuredAgentSessionLaunchIntent(args: {
         : launchSeedOptions(
             state,
             { target },
-            args.agent,
-            args.seedOptions,
-            args.resumeFrom,
-            args.explicitLaunchOptions,
-            args.forkFrom
+            {
+              agent: args.agent,
+              explicitLaunchOptions: args.explicitLaunchOptions,
+              params: args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}
+            },
+            args.seedOptions
           ))
   }
 }

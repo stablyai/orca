@@ -1,5 +1,10 @@
 import type { AgentLaunchInputViews } from '../choices/agent-launch-choices'
 import { AGENT_PROFILE_OPTION_ID } from '../profiles/agent-profiles'
+import {
+  CODEX_PROFILE_HOME_BINDING_OPTION_ID,
+  CODEX_PROFILE_SESSION_OPTION_ID
+} from '../startup/codex-profile'
+import type { AgentPickerDraft } from './agent-launch-picker'
 
 /** Strips a launch profile from option maps when the surface cannot take one. */
 export function withoutAgentProfileInputs(inputs: AgentLaunchInputViews): AgentLaunchInputViews {
@@ -17,5 +22,29 @@ export function withoutAgentProfileInputs(inputs: AgentLaunchInputViews): AgentL
     ...rest,
     ...(sessionOptions ? { sessionOptions } : {}),
     ...(chatSessionOptions ? { chatSessionOptions } : {})
+  }
+}
+
+/** A launch's inputs with the draft's Codex profile, which the choice projections do not carry. */
+export function withAgentPickerCodexProfile(
+  draft: AgentPickerDraft,
+  inputs: AgentLaunchInputViews
+): AgentLaunchInputViews {
+  if (!draft.codexProfile || draft.agent !== 'codex') {
+    return inputs
+  }
+  const profileOptions = {
+    [CODEX_PROFILE_SESSION_OPTION_ID]: draft.codexProfile,
+    ...(draft.codexProfileHomeBinding
+      ? { [CODEX_PROFILE_HOME_BINDING_OPTION_ID]: draft.codexProfileHomeBinding }
+      : {})
+  }
+  return {
+    ...inputs,
+    sessionOptions: { ...inputs.sessionOptions, ...profileOptions },
+    // A chat launch reads these in place of sessionOptions when they are present.
+    ...(inputs.chatSessionOptions
+      ? { chatSessionOptions: { ...inputs.chatSessionOptions, ...profileOptions } }
+      : {})
   }
 }

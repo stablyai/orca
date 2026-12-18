@@ -13,7 +13,10 @@ import {
   sessionSearchServiceStatus
 } from '../../../../ai-vault-search/session-search-service-registry'
 import { defineMethod } from '../../core'
-import { AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY } from '../../../../../shared/ai-vault/contracts/ai-vault-runtime-capabilities'
+import {
+  AI_VAULT_CHAT_FORK_PROFILE_CLIENT_CAPABILITY,
+  AI_VAULT_CHAT_ROWS_CLIENT_CAPABILITY
+} from '../../../../../shared/ai-vault/contracts/ai-vault-runtime-capabilities'
 import { conditionalAiVaultListResult } from '../../../../ai-vault/listing/session-list-fingerprint'
 import { restampAiVaultListResult } from '../../../../ai-vault/listing/session-list-results'
 import { copyStructuredChatConversation } from '../../../../ai-vault/structured-sessions/structured-chat-conversation-copy'
@@ -162,11 +165,13 @@ export const AI_VAULT_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AiVaultPrepareSessionResumeParams,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, clientCapabilities }) => {
       if ('sourceChat' in params) {
         await runtime.ensureStructuredAgentSessionHost()
-        return prepareStructuredChatCliFork(params, (args) =>
-          runtime.prepareAiVaultSessionResume(args)
+        return prepareStructuredChatCliFork(
+          params,
+          (args) => runtime.prepareAiVaultSessionResume(args),
+          clientCapabilities?.includes(AI_VAULT_CHAT_FORK_PROFILE_CLIENT_CAPABILITY) === true
         )
       }
       const args: AiVaultPrepareSessionResumeArgs = {
