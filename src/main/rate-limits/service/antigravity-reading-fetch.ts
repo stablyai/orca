@@ -64,6 +64,7 @@ export type AntigravityAccountRead = {
   target: RateLimitRuntimeTarget
   signal: AbortSignal
   isStillValid: () => boolean
+  accounts?: AntigravityAccountUsage[]
   login: AntigravityRecorderSnapshot['login']
   readDirect?: AntigravityRecorderSnapshot['readDirect']
   recorder: AntigravityAccountUsageRecorder
@@ -71,30 +72,52 @@ export type AntigravityAccountRead = {
   snapshotGen: number
 }
 
-export function beforeHostUsage(read: AntigravityAccountRead | null) {
+export function beforeUsage(
+  read: Pick<AntigravityAccountRead, 'readDirect' | 'isStillValid' | 'login' | 'recorder'> | null
+) {
   if (!read?.readDirect) {
     return undefined
   }
   const { readDirect, isStillValid } = read
-  return async () => {
+  return async (target: LocalAccountRuntimeTarget) => {
     if (!isStillValid()) {
       return false
     }
     let direct
     try {
-      direct = await readDirect()
+      direct = await readDirect(target)
     } catch {
       return isStillValid()
     }
-    if (!isStillValid()) {
+    if (!isStillValid() || !direct) {
       return false
     }
-    if (direct) {
-      read.login = direct.login
-      read.recorder = direct.recorder
-    }
+    read.login = direct.login
+    read.recorder = direct.recorder
     return true
   }
+}
+
+export async function finishAccountRead(
+  read: Pick<AntigravityAccountRead, 'accounts' | 'readDirect' | 'login' | 'recorder'>,
+  target: RateLimitRuntimeTarget,
+  limits: ProviderRateLimits,
+  signal: AbortSignal
+) {
+  const { accounts, login, readDirect, recorder } = read
+  const mustVerify =
+    target.runtime === 'wsl' &&
+    readDirect !== undefined &&
+    (login !== null || limits.status === 'ok')
+  let finish: Awaited<ReturnType<AntigravityAccountUsageRecorder['finish']>> = null
+  try {
+    finish = login ? await recorder.finish(target, login, limits, signal) : null
+  } catch (error) {
+    if (!mustVerify) {
+      throw error
+    }
+  }
+  return finish ?? (mustVerify ? { switched: true, account: null, accounts: accounts ?? [] } : null)
 }
 
 /** Best-effort outgoing cache seed followed by a quiet snapshot read during an account switch. */
@@ -181,7 +204,7 @@ export function stampAttributedAntigravityReading(
 }
 
 export function fetchAntigravityReadingForTarget(options: {
-  beforeHostUsage?: () => Promise<boolean | void>
+  beforeUsage?: (target: LocalAccountRuntimeTarget) => Promise<boolean | void>
   signal: AbortSignal
   target: LocalAccountRuntimeTarget
   targetKey: string
@@ -198,7 +221,7 @@ export function fetchAntigravityReadingForTarget(options: {
       options.isStillValid()
         ? fetchAntigravityRateLimits({
             signal: options.signal,
-            beforeHostUsage: options.beforeHostUsage,
+            beforeUsage: options.beforeUsage,
             target: options.target,
             networkProxySettings: options.networkProxySettings,
             ...(reducedDarwinHost

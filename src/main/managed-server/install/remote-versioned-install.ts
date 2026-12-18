@@ -8,7 +8,10 @@ import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { RELAY_REMOTE_DIR } from './remote-install-root'
 import { remoteInstallDirName, type RemoteInstallModel } from './remote-install-model'
-import { probeRemoteInstallCompleteCommands } from './remote-install-completeness-command'
+import {
+  completeProbeSucceeded,
+  probeRemoteInstallCompleteCommands
+} from './remote-install-completeness-command'
 import { removeOwnedInstallLockCommand } from './remote-install-lock-owner-commands'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
 import {
@@ -28,6 +31,7 @@ const INSTALL_COMPLETE_NAME = '.install-complete'
 const DEFAULT_REMOTE_HOST = getRemoteHostPlatform('linux-x64')
 
 type RemoteInstallProbeOptions = {
+  onStages?: () => void
   rethrowSessionLimitErrors?: boolean
   signal?: AbortSignal
 }
@@ -76,13 +80,15 @@ export async function isRemoteInstallComplete(
   options?: RemoteInstallProbeOptions
 ): Promise<boolean> {
   try {
-    const commands = probeRemoteInstallCompleteCommands(host, remoteInstallDir, [
-      ...model.requiredArtifacts(host),
-      model.installCompleteFilename
-    ])
+    const commands = probeRemoteInstallCompleteCommands(
+      host,
+      remoteInstallDir,
+      [...model.requiredArtifacts(host), model.installCompleteFilename],
+      Boolean(options?.onStages)
+    )
     for (const command of commands) {
       const probe = await execHostCommand(conn, host, command, { signal: options?.signal })
-      if (probe.trim() !== 'OK') {
+      if (!completeProbeSucceeded(probe, options?.onStages)) {
         return false
       }
     }

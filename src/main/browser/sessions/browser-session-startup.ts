@@ -21,6 +21,7 @@ import { browserManager } from '../guest-lifecycle/manager/browser-manager'
 import { listenForBrowserSystemDialogs } from '../guest-lifecycle/prompts/browser-system-dialogs'
 import { listenForBrowserGuestPageVisibility } from '../guest-lifecycle/visibility/browser-guest-page-visibility'
 import { ensureLocalBrowserWebRtcGuard } from '../network/egress/local-browser-webrtc-policy'
+import { setLoadedBrowserSessionRegistry } from '../loaded-browser-singletons'
 
 let initialized = false
 let profilesRead = false
@@ -76,6 +77,7 @@ export async function initializeBrowserSessionsForApp(
       browserRouteSessionRegistry.getPartitionForSession(candidate) !== null ||
       localSshBrowserPartitionForSession(candidate) !== null
   )
+  setLoadedBrowserSessionRegistry(browserSessionRegistry)
   initialized = true
 }
 

@@ -261,7 +261,7 @@ function prepareQuickOpenFile(path: string, inputIndex: number): QuickOpenIndexe
   if (/[A-Z]/.test(searchPath)) {
     const boundaries = ascii
       ? asciiIdentifierBoundaries(searchPath)
-      : unicodeIdentifierBoundaries(searchPath)
+      : unicodeIdentifierBoundaries(searchPath, lowerQuickOpenText)
     if (boundaries) {
       identifierBoundaries.set(file, boundaries)
     }

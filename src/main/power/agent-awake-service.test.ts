@@ -8,7 +8,11 @@ import {
   type AgentAwakeStatus
 } from './agent-awake-status-lease'
 
-function createService(start: () => number, isStarted: () => boolean = () => true) {
+function createService(
+  start: (type: 'prevent-app-suspension' | 'prevent-display-sleep') => number,
+  isStarted: () => boolean = () => true,
+  platform: NodeJS.Platform = 'win32'
+) {
   const assertion = { start: vi.fn(() => false), stop: vi.fn(), dispose: vi.fn() }
   const stop = vi.fn()
   const published = vi.fn()
@@ -17,7 +21,8 @@ function createService(start: () => number, isStarted: () => boolean = () => tru
     linuxAssertion: assertion,
     logger: { debug: vi.fn(), warn: vi.fn() },
     macosAssertion: assertion,
-    platform: 'win32',
+    windowsAssertion: assertion,
+    platform,
     powerMonitor: null
   })
   service.subscribe(published)
@@ -70,7 +75,6 @@ describe('AgentAwakeService', () => {
       service.observeStatusFreshness(working)
     }
     expect(start).toHaveBeenCalledTimes(1)
-    expect(start).toHaveBeenCalledWith('prevent-app-suspension')
     service.dispose()
   })
 
@@ -214,5 +218,19 @@ describe('AgentAwakeService', () => {
     expect(service.getMaintenanceActiveWorktreeIds()).toEqual([])
     expect(service.getStatus()).toEqual({ mode: 'auto', active: true })
     service.dispose()
+  })
+
+  it('uses prevent-app-suspension fallback on Windows when native power requests are unavailable while keeping prevent-display-sleep on macOS and Linux', () => {
+    for (const [platform, expected] of [
+      ['win32', 'prevent-app-suspension'],
+      ['darwin', 'prevent-display-sleep'],
+      ['linux', 'prevent-display-sleep']
+    ] as const) {
+      const start = vi.fn(() => 7)
+      const { service } = createService(start, () => true, platform)
+      service.setMode('on')
+      expect(start).toHaveBeenCalledWith(expected)
+      service.dispose()
+    }
   })
 })

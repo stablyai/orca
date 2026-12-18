@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { localizeAntigravitySlashCommandDescription } from '../../../../../../shared/native-chat/input/commands/antigravity-slash-command-descriptions'
 import { CODEX_SLASH_COMMAND_DESCRIPTIONS } from './native-chat-codex-slash-command-descriptions'
 import { OMP_SLASH_COMMAND_DESCRIPTIONS } from './native-chat-omp-slash-command-descriptions'
 import { OPENCODE_SLASH_COMMAND_DESCRIPTIONS } from './native-chat-opencode-slash-command-descriptions'
@@ -86,7 +87,7 @@ const SLASH_COMMAND_DESCRIPTION_TABLES = [
   OPENCODE_SLASH_COMMAND_DESCRIPTIONS
 ]
 
-/** Localize curated descriptions by command name; agent-reported or older-host text passes through. */
+/** Localize curated descriptions and known built-in Antigravity descriptions; other agent-reported or older-host text passes through. */
 export function localizeSlashCommandDescription(
   name: string,
   description: string | undefined
@@ -100,5 +101,5 @@ export function localizeSlashCommandDescription(
       return byDescription[description]()
     }
   }
-  return description
+  return localizeAntigravitySlashCommandDescription(name, description, translate) ?? description
 }

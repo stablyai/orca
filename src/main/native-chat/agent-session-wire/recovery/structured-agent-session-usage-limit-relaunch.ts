@@ -1,4 +1,4 @@
-import { rateLimitShowsRoom } from '../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import {
@@ -139,13 +139,15 @@ export class UsageLimitRelaunchedCuts {
     cut,
     provider,
     scope,
-    now
+    now,
+    demand
   }: {
     id: string
     cut: NativeChatUsageLimitCut & SwitchReset
     provider: string | undefined
     scope: UsageLimitAccountScope | undefined
     now: number
+    demand?: demandEval.AccountQuotaDemand
   }): void {
     if (
       cut.resetFromSwitch !== true ||
@@ -157,7 +159,7 @@ export class UsageLimitRelaunchedCuts {
     }
     const reading = scope.account?.read()
     if (reading) {
-      this.roomAt(id, switchFreeIdentity(cut), scope.account?.key, reading, now)
+      this.roomAt(id, switchFreeIdentity(cut), scope.account?.key, reading, now, demand)
     }
   }
 
@@ -169,7 +171,8 @@ export class UsageLimitRelaunchedCuts {
     cut: string,
     account: string | undefined,
     reading: ProviderRateLimits | null | undefined,
-    now: number
+    now: number,
+    demand?: demandEval.AccountQuotaDemand
   ): number | undefined {
     const relaunch = this.relaunches.get(id)
     if (
@@ -182,10 +185,12 @@ export class UsageLimitRelaunchedCuts {
       return undefined
     }
     relaunch.seenAt = reading.updatedAt
-    if (!rateLimitShowsRoom(reading)) {
+    if (!demandEval.demandReadingShowsRoom(reading, demand)) {
       relaunch.room = undefined
       return undefined
     }
+    const d = demand
+    account = d ? `${account}|${d.provider}:${d.scope}:${d.integration ?? ''}` : account
     if (
       relaunch.room?.account !== account ||
       reading.updatedAt - relaunch.room.at > NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS

@@ -194,6 +194,7 @@ function openServerFrames(
       handleWaitTimer.schedule()
       return translated
     },
+    onFlushed: (keys) => translator.markHydrated(keys),
     onStatus: (status) => {
       // Pure-client servers never handBack() on transient disconnects; only refusal or downgrade/removal exits.
       if (status.state === 'refused') {

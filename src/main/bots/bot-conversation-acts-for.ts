@@ -18,6 +18,8 @@ import { chatWorkPerson } from './team-share/chat-work-person'
 
 export type BotConversationActsForSources = {
   getOrchestrationDb: () => OrchestrationDb
+  /** Readers use this: no database yet reads as one with no records, and never creates one. */
+  getExistingOrchestrationDb: () => OrchestrationDb | null
   listAutomationRuns: () => readonly AutomationRun[]
   /** Throws when the automation is gone. */
   showAutomation: (id: string) => Automation
@@ -38,7 +40,9 @@ export function readBotConversationActsForMany(
   sources: BotConversationActsForSources,
   roots: readonly string[]
 ): Map<string, BotConversationActsFor> {
-  const recorded = sources.getOrchestrationDb().listBotConversationActsFor(roots)
+  const recorded =
+    sources.getExistingOrchestrationDb()?.listBotConversationActsFor(roots) ??
+    new Map<string, BotConversationActsFor>()
   for (const [root, record] of recorded) {
     recorded.set(root, withoutLegacyRunUnknown(sources, root, record))
   }

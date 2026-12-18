@@ -20,6 +20,7 @@ type Props = {
   compact?: boolean
   reportAsCrash?: boolean
   resetKey?: string | number | boolean | null
+  onReset?: () => void
   title?: string
   description?: string
   fallback?: (args: BoundaryFallbackArgs) => React.ReactNode
@@ -62,6 +63,7 @@ export class RecoverableRenderErrorBoundary extends React.Component<Props, State
   }
 
   handleReset = (): void => {
+    this.props.onReset?.()
     this.setState({ error: null })
   }
 

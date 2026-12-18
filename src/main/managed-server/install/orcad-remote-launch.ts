@@ -42,6 +42,7 @@ import {
   recordsOrcadLaunchSshSession,
   writeOrcadLaunchSshSessionCommand
 } from './orcad-launch-ssh-session'
+import { orcadLaunchSshAuthSockParts, type PreparedLaunchSshAuthSock } from './orcad-ssh-auth-sock'
 import {
   ORCAD_E2E_IDLE_TIMEOUT_ENV,
   readOrcadE2EIdleTimeoutMs
@@ -85,9 +86,11 @@ export function orcadLaunchCommand(
   host: RemoteHostPlatform,
   spec: OrcadLaunchSpec,
   detach: OrcadLaunchDetach = 'nohup',
-  hostEnv: readonly OrcadLaunchEnvEntry[] = []
+  hostEnv: readonly OrcadLaunchEnvEntry[] = [],
+  options: { preparedSshAuthSock?: PreparedLaunchSshAuthSock | null } = {}
 ): string {
   assertPosixHost(host)
+  const authSock = orcadLaunchSshAuthSockParts(options.preparedSshAuthSock)
   // Relative artifact paths + single shell variables ($orcad_sd/$orcad_ud) keep long paths O(1) inside WSL command budgets.
   const dir = '"$orcad_sd"'
   const readiness = quotePosixShell(ORCAD_READINESS_FILENAME)
@@ -128,6 +131,7 @@ export function orcadLaunchCommand(
     // Record the launching machine right before spawning; absent boot_id on macOS leaves it empty.
     `{ ${ORCAD_LAUNCH_MACHINE_COMMAND};}>"$orcad_pid${ORCAD_PID_MACHINE_FILENAME.slice(ORCAD_PID_FILENAME.length)}" 2>/dev/null;`,
     ...(recordSession ? [captureOrcadLaunchSshSessionCommand()] : []),
+    ...authSock.sync,
     // A failed write must not leave the previous run's PID to be judged instead (#51014). Not in the
     // && chain: nohup backgrounds that whole chain, where this would race the PID write below.
     `rm -f ${pidFile};`,
@@ -136,6 +140,7 @@ export function orcadLaunchCommand(
       : [
           // Open redirects under 077 before restoring daemon login umask; child clears pre:flock while holding FD 9, then closes FD 9 before exec.
           `{ trap - EXIT INT TERM && orcad_fin_boot && exec 9>&- && umask "$orcad_login_umask" && ${PRESERVE_STRIPPED_BUN_CA_POLICY_SH} && unset BUN_BE_BUN BUN_OPTIONS &&`,
+          ...authSock.exportEnv,
           ...launchEnv,
           // exec keeps $! equal to runtime PID; in-place launcher loading also preserves older clients’ argv checks.
           'exec nohup "$orcad_runtime" $orcad_runtime_flags $orcad_launch_v8_flags ${orcad_launch_entry:+"$orcad_launch_entry"}',
@@ -179,7 +184,7 @@ function setsidLaunchTail(
       `${PRESERVE_STRIPPED_BUN_CA_POLICY_SH} && unset BUN_BE_BUN BUN_OPTIONS && exec "$@"' orcad-launch "$orcad_spid"`,
     '"$orcad_login_umask" "$orcad_ticket" "$orcad_lboot" "$orcad_lmid" "$orcad_flk" "$orcad_pid-boot" "$orcad_runtime" $orcad_runtime_flags $orcad_launch_v8_flags ${orcad_launch_entry:+"$orcad_launch_entry"}',
     `--json --bind ${quotePosixShell(spec.bindHost)} --port ${String(spec.port)} > ${readiness} 2>> ${log} < /dev/null && { printf "%s\\n" ${ORCAD_LAUNCH_SPAWNED_MARKER};`,
-    'orcad_send=$(($(date +%s) + 5)); while [ ! -s "$orcad_spid" ] && [ "$(date +%s)" -lt "$orcad_send" ]; do sleep "${orcad_wstep:-0.05}"; done; ' +
+    'orcad_send=$(($(date +%s) + 5)); while [ ! -s "$orcad_spid" ] && [ "$(date +%s)" -lt "$orcad_send" ]; do orcad_wstep; done; ' +
       'if [ ! -s "$orcad_spid" ]; then rm -f "$orcad_ticket" 2>/dev/null; sleep 0.05 2>/dev/null || :; ' +
       'orcad_bg=$(cat "$orcad_spid" 2>/dev/null); rm -f "$orcad_spid" 2>/dev/null; ' +
       `case "$orcad_bg" in "" | *[!0-9]* ) ;; * ) printf "%s\\n%s\\n" ${ORCAD_LAUNCH_SPAWNED_MARKER} "$orcad_bg"; orcad_wait_exec "$orcad_bg" ;; esac; false; ` +

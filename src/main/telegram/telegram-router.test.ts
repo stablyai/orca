@@ -328,4 +328,63 @@ describe('TelegramRouter', () => {
     })
     expect(nonForumReply.kind).toBe('message')
   })
+
+  it('routes private-chat topics to separate conversations while keeping General as the flat DM', async () => {
+    const scout = makeBot('bot-scout', 'Scout')
+    const { router, nowRef } = createRouter([scout])
+    const nowSec = Math.floor(nowRef.value / 1000)
+
+    const topicA = await router.routeUpdate(SCOUT_CRED, {
+      update_id: 30,
+      message: {
+        message_id: 401,
+        message_thread_id: 400,
+        is_topic_message: true,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        date: nowSec,
+        text: 'draft release notes'
+      }
+    })
+    const topicB = await router.routeUpdate(SCOUT_CRED, {
+      update_id: 31,
+      message: {
+        message_id: 402,
+        message_thread_id: 405,
+        is_topic_message: true,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        date: nowSec + 1,
+        text: 'check billing metrics'
+      }
+    })
+    const general = await router.routeUpdate(SCOUT_CRED, {
+      update_id: 32,
+      message: {
+        message_id: 403,
+        message_thread_id: 1,
+        is_topic_message: true,
+        chat: { id: 500001, type: 'private' },
+        from: { id: 500001, is_bot: false, first_name: 'Maya' },
+        date: nowSec + 2,
+        text: 'quick question in general'
+      }
+    })
+
+    expect(topicA).toMatchObject({
+      kind: 'message',
+      externalId: 'telegram:100001001:500001:topic:400',
+      target: { kind: 'topic', threadId: 400 }
+    })
+    expect(topicB).toMatchObject({
+      kind: 'message',
+      externalId: 'telegram:100001001:500001:topic:405',
+      target: { kind: 'topic', threadId: 405 }
+    })
+    expect(general).toMatchObject({
+      kind: 'message',
+      externalId: 'telegram:100001001:500001:dm',
+      target: { kind: 'dm' }
+    })
+  })
 })

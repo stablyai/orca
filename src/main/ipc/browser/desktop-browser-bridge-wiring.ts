@@ -31,7 +31,6 @@ import {
   createDesktopBrowserBridgeRpcDispatcher,
   dispatchDesktopBrowserBridgeRpc
 } from '../../browser/desktop-browser-bridge/desktop-browser-bridge-rpc-dispatcher'
-import { ensureOrcadManagedTunnel } from '../../managed-server/lifecycle/orcad-managed-tunnel'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
 import { getRuntimeEnvironmentStatus } from '../runtime-environments/status/runtime-environment-status-probe'
@@ -155,6 +154,8 @@ export function installDesktopBrowserBridge(options: {
       return (status.result.capabilities ?? []).includes(DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY)
     },
     subscribe: (environmentId) => async (callbacks) => {
+      const { ensureOrcadManagedTunnel } =
+        await import('../../managed-server/lifecycle/orcad-managed-tunnel')
       await ensureOrcadManagedTunnel(userDataPath, environmentId)
       const connection = getPreferredPairedRuntimeConnection(
         await resolveEnvironment(userDataPath, environmentId)

@@ -22,6 +22,14 @@ export type BackendSyntheticSenderRegistry = {
   dispose(): void
 }
 
+const senderWindows = new WeakMap<
+  SyntheticSender,
+  BackendRuntimeCoreIpcInvokeParams['senderWindow']
+>()
+export function resolveBackendSenderWindow(sender: SyntheticSender) {
+  return sender.isDestroyed() ? null : (senderWindows.get(sender) ?? null)
+}
+
 const noop = (): undefined => undefined
 
 export function createBackendSyntheticSenderRegistry(options?: {
@@ -203,30 +211,39 @@ export function createBackendCoreIpcHost(options?: {
         throw new Error(`Backend core IPC handler is not registered: ${params.channel}`)
       }
       const first = params.args[0]
-      const token =
+      const cancelCall =
         params.channel === 'aiVault:listSessions' &&
         typeof first === 'object' &&
         first !== null &&
         'requestToken' in first &&
         typeof first.requestToken === 'string'
-          ? first.requestToken
-          : null
-      const onAbort =
-        token !== null
-          ? () => {
-              const cancel = handlers.get('aiVault:cancelListSessions')
-              if (cancel) {
-                const ev = createEvent(senders.getExistingOrEphemeral(params.senderId))
-                void Promise.resolve(cancel(ev, { requestToken: token })).catch(() => {})
-              }
+          ? (['aiVault:cancelListSessions', { requestToken: first.requestToken }] as const)
+          : params.channel === 'workspaceCleanup:scan' &&
+              typeof first === 'object' &&
+              first !== null &&
+              'scanId' in first &&
+              typeof first.scanId === 'string'
+            ? (['workspaceCleanup:cancelScan', first.scanId] as const)
+            : null
+      const onAbort = cancelCall
+        ? () => {
+            const cancel = handlers.get(cancelCall[0])
+            if (cancel) {
+              const ev = createEvent(senders.getExistingOrEphemeral(params.senderId))
+              void Promise.resolve(cancel(ev, cancelCall[1])).catch(() => {})
             }
-          : undefined
+          }
+        : undefined
       if (onAbort) {
         activeCancellations.add(onAbort)
         signal.addEventListener('abort', onAbort, { once: true })
       }
       try {
-        return await handler(createEvent(senders.get(params.senderId)), ...params.args)
+        const sender = senders.get(params.senderId)
+        if (params.senderWindow) {
+          senderWindows.set(sender, params.senderWindow)
+        }
+        return await handler(createEvent(sender), ...params.args)
       } finally {
         if (onAbort) {
           signal.removeEventListener('abort', onAbort)

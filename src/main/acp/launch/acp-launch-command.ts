@@ -12,6 +12,7 @@ import {
   type StructuredAgentCommand,
   type StructuredAgentCommandSettings
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
+import { isAgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   copyBesidePinnedMembers,
   resolveInstalledRuntimeRelease
@@ -237,13 +238,40 @@ export async function acpHostBackendInput(
   Object.assign(env, backend.spec.env)
   const homePath = env.HOME ?? env.USERPROFILE ?? homedir()
   const { command } = backend.spec
-  const found = await findHostProgram(
-    command,
-    env,
-    backend.spec.installDirectories({ env, homePath })
-  )
+  let resolvedCommand = command
+  let prefixArgs: string[] = []
+  let commandResolutionError: Error | undefined
+  const explicitCommand =
+    !backend.spec.ignoreAgentCommandSetting &&
+    hasExplicitTuiLaunchCommand(settings, backend.spec.agent)
+  if (explicitCommand) {
+    try {
+      const resolved = await resolveAcpLaunchCommandAsync(backend.spec, env, {
+        commandSettings: settings,
+        homePath,
+        dataDirectory: null
+      })
+      resolvedCommand = resolved.command
+      prefixArgs = resolved.prefixArgs
+    } catch (error) {
+      if (!isAgentSessionPreSpawnError(error)) {
+        throw error
+      }
+      commandResolutionError = error
+    }
+  } else {
+    const found = await findHostProgram(
+      command,
+      env,
+      backend.spec.installDirectories({ env, homePath })
+    )
+    resolvedCommand = found ?? command
+  }
   return {
-    command: found ?? command,
+    command: resolvedCommand,
+    ...(prefixArgs.length > 0 ? { prefixArgs } : {}),
+    ...(explicitCommand ? { explicitCommand: true } : {}),
+    ...(commandResolutionError ? { commandResolutionError } : {}),
     env,
     envToDelete,
     homePath,

@@ -245,11 +245,11 @@ export async function readWorktreeCatalog(
         const verification = hygiene
           ? await recertify(success, requirement.verifier, plan, now, stillCurrent)
           : await verify(success, requirement.verifier, now)
-        if (verification.reuse && stillCurrent()) {
-          success.confirmedAt = Math.max(success.confirmedAt, Date.now())
+        if (verification.renew && stillCurrent()) {
+          success[verification.renew] = Math.max(success[verification.renew] ?? 0, Date.now())
           return { observation: success, superseded: false }
         }
-        pendingProbe = verification.reuse ? null : verification.probe
+        pendingProbe = verification.renew ? null : verification.probe
       }
     }
     // The route can be replaced across any await; obsolete readers never start Git.
@@ -276,13 +276,17 @@ export async function readWorktreeCatalog(
 export function peekWorktreeCatalog(
   repo: Repo,
   runtimeKey: string
-): { observation: WorktreeCatalogObservation; current: boolean } | null {
+): { observation: WorktreeCatalogObservation; current: boolean; latestScanFailed: boolean } | null {
   const entry = entries.get(entryKey(repo.id, getRepoExecutionHostId(repo), runtimeKey))
   const observation = entry?.success
   if (!entry || !observation || !areWorktreePathsEqual(entry.repoPath, repo.path)) {
     return null
   }
-  return { observation, current: isCurrent(entry, observation) }
+  return {
+    observation,
+    current: isCurrent(entry, observation),
+    latestScanFailed: entry.failure !== null
+  }
 }
 
 /** Destructive consumers recheck this after their own awaits, with the owner's own authority rules. */

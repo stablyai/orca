@@ -1,8 +1,6 @@
 import { join } from 'node:path'
-import {
-  accountsAfterInOrder,
-  subscriptionSpentUntil
-} from '../../../shared/agent-accounts/next-account-in-order'
+import * as order from '../../../shared/agent-accounts/next-account-in-order'
+import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
 import {
   normalizeProviderAccountOrder,
   type OrderedAccountProvider
@@ -13,7 +11,6 @@ import type {
   ClaudeManagedAccount,
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
-import { rateLimitShowsRoom } from '../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
@@ -21,6 +18,7 @@ import { memoizeStringResult } from '../../../shared/collections/string-result-c
 import { switchDestinationBlock } from '../../../shared/agent-accounts/switch-destination'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
+import { effectiveProviderCooldowns } from '../../../shared/settings/account-fallback-cooldowns'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   canonicalPath,
@@ -44,6 +42,7 @@ export type AccountCandidateSettings = Partial<
     | 'providerAccountOrder'
     | 'pausedAccounts'
     | 'managedAccountDisplayNames'
+    | 'accountFallbackCooldowns'
   >
 >
 
@@ -62,7 +61,7 @@ export function hostCooldownAccountKey(
     : accountId
 }
 
-function latestAccountReading(
+export function latestAccountReading(
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined,
   accountId: string | null
 ) {
@@ -73,35 +72,40 @@ function latestAccountReading(
   )
 }
 
-const recoveryModelWindow = (chats: readonly RecoveryHistorySubject[]) =>
-  chats.some((entry) =>
-    /^(?:claude-)?fable(?:-|$)/i.test(
-      entry.record?.options?.model ?? ('model' in entry ? (entry.model ?? '') : '')
-    )
+type AccountReading = ReturnType<typeof latestAccountReading>
+type AccountAuthentication = { lastAuthenticatedAt: number }
+
+export const isFableModel = order.isFableModel
+
+const recoveryDemand = (p: OrderedAccountProvider, chats: readonly RecoveryHistorySubject[]) => {
+  const m = (e: RecoveryHistorySubject) =>
+    e.record?.options?.model ?? ('model' in e ? e.model : undefined)
+  return order.combineAccountQuotaDemands(
+    p,
+    chats.map((e) => order.deriveAccountQuotaDemand({ provider: p, model: m(e) }))
   )
-    ? 'fableWeekly'
-    : undefined
+}
+type AR = AccountReading
+type AA = AccountAuthentication
+type MW = 'fableWeekly' | undefined
+const evalClaude = (r: AR, auth: AA, w: MW, now: number, staleMs: number) => {
+  const d = { provider: 'claude' as const, scope: w ? ('fable' as const) : ('ordinary' as const) }
+  return order.evaluatePayerDemand(d, r, now, { auth, staleMs })
+}
 
 /** Usage only falls at a reset, so an older reading still vetoes while any spent window's known
  *  reset is ahead, even beside a spent window with no reset, unless the account signed in again. */
-function spentUntilKnownReset(
-  latest: ReturnType<typeof latestAccountReading>,
-  account: { lastAuthenticatedAt: number },
-  modelWindow: 'fableWeekly' | undefined,
-  now: number
-): boolean {
-  if (!latest || latest.status !== 'ok' || latest.updatedAt < account.lastAuthenticatedAt) {
-    return false
-  }
-  return [latest.session, latest.weekly, latest.monthly, modelWindow && latest[modelWindow]].some(
-    (window) =>
-      window != null &&
-      window.usedPercent >= 100 &&
-      typeof window.resetsAt === 'number' &&
-      Number.isFinite(window.resetsAt) &&
-      window.resetsAt > now
-  )
+export const spentUntilKnownReset = (r: AR, a: AA, w: MW, n: number) =>
+  evalClaude(r, a, w, n, 0).knownResetAt
+
+// A confirmed sign-out holds until the account signs in again; a renewable access token does not.
+export function usageRejectsLogin(latest: AccountReading, account: AccountAuthentication): boolean {
+  const signedOutAt = latest ? usageSignedOutAt(latest) : undefined
+  return signedOutAt !== undefined && account.lastAuthenticatedAt <= signedOutAt
 }
+
+export const classifyAccountUsage = (r: AR, a: AA, w: MW, n: number) =>
+  evalClaude(r, a, w, n, STALE_THRESHOLD_MS).status
 
 export type NextHostAccountResolution =
   | { candidate: AccountCandidate }
@@ -131,7 +135,7 @@ export async function resolveNextHostAccount(input: {
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
   const ordered = normalizeProviderAccountOrder(roster, settings.providerAccountOrder?.[provider])
-  const candidates = accountsAfterInOrder(ordered, activeAccount.id)
+  const candidates = order.accountsAfterInOrder(ordered, activeAccount.id)
   if (!candidates.length) {
     return { reason: 'no-other-account' }
   }
@@ -146,7 +150,13 @@ export async function resolveNextHostAccount(input: {
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const readClaudeLogin = router && claudeRecoveryLogin(router, launchEnv)
   const resolveHome = memoizeStringResult(canonicalPath, 2 * roster.length)
-  const modelWindow = recoveryModelWindow(input.affectedChats)
+  const demand = recoveryDemand(provider, input.affectedChats)
+  const cs = cooldowns && {
+    accountCooldowns: { [provider]: cooldowns },
+    accountFallbackCooldowns: settings.accountFallbackCooldowns
+  }
+  const effCd = cs && effectiveProviderCooldowns(cs, provider, observations, now)
+  const cooldownIndex = codec.indexProviderCooldowns(provider, effCd)
   const names = settings.managedAccountDisplayNames
   const flags = {
     historyBlocked: false,
@@ -165,17 +175,14 @@ export async function resolveNextHostAccount(input: {
   const unknown: {
     account: (typeof candidates)[number]
     login: Login
-    latest: ReturnType<typeof latestAccountReading>
+    latest: AccountReading
   }[] = []
   const admit = async (
     account: (typeof candidates)[number],
     login: Login,
-    latest: ReturnType<typeof latestAccountReading>
+    latest: AccountReading
   ): Promise<NextHostAccountResolution | undefined> => {
-    // A confirmed sign-out holds until the account signs in again; a renewable access token does not.
-    const signedOutAt = latest ? usageSignedOutAt(latest) : undefined
-    const authRejected = signedOutAt !== undefined && account.lastAuthenticatedAt <= signedOutAt
-    if (authRejected || (await login.checkLogin?.()) !== true) {
+    if (usageRejectsLogin(latest, account) || (await login.checkLogin?.()) !== true) {
       skip(account, 'notSignedIn')
       return undefined
     }
@@ -240,23 +247,16 @@ export async function resolveNextHostAccount(input: {
     ) {
       continue
     }
-    if ((cooldowns?.[candidateKey] ?? 0) > now) {
-      skip(account, 'coolingDown')
-      continue
-    }
     const latest = latestAccountReading(observations, login.covered ? null : account.id)
-    const fresh = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
-    if (
-      fresh
-        ? subscriptionSpentUntil(fresh, modelWindow, now) !== undefined
-        : spentUntilKnownReset(latest, account, modelWindow, now)
-    ) {
+    const idP = codec.hostCooldownPayer(provider, account.id)
+    const payers = login.covered ? [codec.hostCooldownPayer(provider, null, true), idP] : [idP]
+    const opts = { payers, cd: cooldownIndex, auth: account, staleMs: STALE_THRESHOLD_MS }
+    const { status: usage } = order.evaluatePayerDemand(demand, latest, now, opts)
+    if (usage === 'spent') {
       skip(account, 'coolingDown')
       continue
     }
-    // A model chat's own window with room counts too; a spent one was vetoed above.
-    const modelRoom = modelWindow !== undefined && (fresh?.[modelWindow]?.usedPercent ?? 100) < 100
-    if (!fresh || fresh.status !== 'ok' || !(rateLimitShowsRoom(fresh) || modelRoom)) {
+    if (usage === 'unknown') {
       unknown.push({ account, login, latest })
       continue
     }

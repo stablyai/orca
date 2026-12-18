@@ -6,6 +6,7 @@ import {
 } from '../../shared/app-lifecycle/computer-awake-mode'
 import { LinuxLidSleepAssertion } from './linux-lid-sleep-assertion'
 import { MacosSystemSleepAssertion } from './macos-system-sleep-assertion'
+import { WindowsPowerRequestAssertion, windowsFallbackBlockerType } from './windows-power-request'
 import { AgentAwakeStatusLease, type AgentAwakeStatus } from './agent-awake-status-lease'
 
 /** A pane working on a WSL host, stamped with this machine's receipt time, never the host's clock. */
@@ -38,6 +39,7 @@ type AgentAwakeServiceOptions = {
   now?: () => number
   platform?: NodeJS.Platform
   powerMonitor?: PowerMonitorEventSource | null
+  windowsAssertion?: PlatformAwakeAssertion
 }
 
 export class AgentAwakeService {
@@ -52,6 +54,7 @@ export class AgentAwakeService {
   private readonly linuxAssertion: PlatformAwakeAssertion
   private readonly logger: Logger
   private readonly macosAssertion: PlatformAwakeAssertion
+  private readonly windowsAssertion: PlatformAwakeAssertion
   private readonly platform: NodeJS.Platform
   private readonly now: () => number
   private readonly statusLease: AgentAwakeStatusLease
@@ -68,21 +71,25 @@ export class AgentAwakeService {
     this.wslHostStatusLease = new AgentAwakeStatusLease(this.now, () =>
       this.refresh('stale-expiry')
     )
+    const onUnexpectedFailure = (reason: string): void => this.refresh(reason)
     // Preventing Windows lid sleep requires changing the user’s global power plan.
     this.linuxAssertion =
       options.linuxAssertion ??
       new LinuxLidSleepAssertion({
         logger: this.logger,
         now: this.now,
-        onUnexpectedFailure: (reason) => this.refresh(reason)
+        onUnexpectedFailure
       })
     this.macosAssertion =
       options.macosAssertion ??
       new MacosSystemSleepAssertion({
         logger: this.logger,
         now: this.now,
-        onUnexpectedFailure: (reason) => this.refresh(reason)
+        onUnexpectedFailure
       })
+    this.windowsAssertion =
+      options.windowsAssertion ??
+      new WindowsPowerRequestAssertion({ logger: this.logger, onUnexpectedFailure })
     this.platform = options.platform ?? process.platform
     const resumeSource = options.powerMonitor === undefined ? powerMonitor : options.powerMonitor
     if (resumeSource) {
@@ -199,6 +206,7 @@ export class AgentAwakeService {
     this.wslHostStatusLease.dispose()
     this.unsubscribeResume?.()
     this.stopBlocker('dispose')
+    this.windowsAssertion.dispose()
     this.macosAssertion.dispose()
     this.linuxAssertion.dispose()
   }
@@ -220,20 +228,17 @@ export class AgentAwakeService {
     if (shouldBlock) {
       // First: a failing Linux assertion re-enters refresh, and this call's result must publish last.
       this.runAssertion(this.linuxAssertion, 'start', 'Linux lid', reason)
-      const macosAssertionActive = this.runAssertion(
-        this.macosAssertion,
-        'start',
-        'macOS system',
-        reason
-      )
-      if (this.platform !== 'darwin' || !macosAssertionActive) {
-        held = this.startBlocker(reason, runningStatusCount)
-      } else {
-        this.stopBlocker('macos-assertion-active', runningStatusCount)
+      const macosHeld = this.runAssertion(this.macosAssertion, 'start', 'macOS system', reason)
+      const windowsHeld = this.runAssertion(this.windowsAssertion, 'start', 'Windows power', reason)
+      if ((this.platform === 'darwin' && macosHeld) || (this.platform === 'win32' && windowsHeld)) {
+        this.stopBlocker('native-assertion-active', runningStatusCount)
         held = true
+      } else {
+        held = this.startBlocker(reason, runningStatusCount)
       }
     } else {
       this.stopBlocker(reason, runningStatusCount)
+      this.runAssertion(this.windowsAssertion, 'stop', 'Windows power', reason)
       this.runAssertion(this.macosAssertion, 'stop', 'macOS system', reason)
       this.runAssertion(this.linuxAssertion, 'stop', 'Linux lid', reason)
     }
@@ -259,17 +264,14 @@ export class AgentAwakeService {
   }
 
   private startBlocker(reason: string, runningStatusCount: number): boolean {
-    if (this.blockerId !== null) {
-      if (this.reconcileBlocker('start-reconcile')) {
-        return true
-      }
+    if (this.blockerId !== null && this.reconcileBlocker('start-reconcile')) {
+      return true
     }
     try {
-      // Windows ignores display-only power requests when RDP is disconnected; prevent-app-suspension holds PowerRequestSystemRequired (#63214).
+      // Fallback when no native hold took; Windows chooses per sleep model, macOS/Linux keep display sleep (#63214, #68750).
       const blockerType =
-        this.platform === 'win32' ? 'prevent-app-suspension' : 'prevent-display-sleep'
-      const id = this.blocker.start(blockerType)
-      this.blockerId = id
+        this.platform === 'win32' ? windowsFallbackBlockerType() : 'prevent-display-sleep'
+      this.blockerId = this.blocker.start(blockerType)
       return this.reconcileBlocker('post-start')
     } catch (err) {
       this.logger.warn('[agent-awake] failed to start blocker', {

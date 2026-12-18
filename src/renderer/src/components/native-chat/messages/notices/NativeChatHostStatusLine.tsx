@@ -71,6 +71,8 @@ function NativeChatWarningHostStatusCard({
     presentation === 'antigravity-outdated' && hostCanUpdate && !updated
       ? (setup?.update ?? null)
       : null
+  // A row Orca can only explain has no update to start.
+  const explained = update?.update?.message
   const running = update?.run?.phase === 'running' || update?.run?.phase === 'queued'
   const failed = update?.run?.phase === 'failed'
   const text = updated
@@ -97,7 +99,9 @@ function NativeChatWarningHostStatusCard({
           {text}
         </p>
       </div>
-      {update ? (
+      {explained ? (
+        <p className="select-text text-chat-foreground-faint">{explained}</p>
+      ) : update ? (
         <div className="flex flex-wrap items-center gap-2">
           {failed ? <AgentCliUpdateFailedChip onOpen={() => update.openFailure()} /> : null}
           <NativeChatActionButton disabled={running} onClick={() => void update.start()}>

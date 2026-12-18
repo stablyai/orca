@@ -10,6 +10,7 @@ import { SidebarProjectsListSlot } from '../SidebarBotsSplit'
 
 /** Scoped sidebar body for popped-out project, workspace, and tab windows. */
 export function ScopedWindowSidebarList({
+  visible,
   projectRepoId,
   worktreeScrollOffsetRef,
   worktreeScrollAnchorRef,
@@ -22,6 +23,7 @@ export function ScopedWindowSidebarList({
   projectsCollapseTarget,
   onProjectsCollapseTargetChange
 }: {
+  visible: boolean
   projectRepoId?: string
   worktreeScrollOffsetRef: React.RefObject<number>
   worktreeScrollAnchorRef: React.RefObject<VirtualizedScrollAnchor>
@@ -60,6 +62,7 @@ export function ScopedWindowSidebarList({
       ) : null}
       <SidebarProjectsListSlot botsShown={false} collapsed={projectsCollapsed}>
         <WorktreeList
+          visible={visible && !projectsCollapsed}
           scrollOffsetRef={worktreeScrollOffsetRef}
           scrollAnchorRef={worktreeScrollAnchorRef}
           workspaceBoardOpen={workspaceBoardOpen}

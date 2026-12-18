@@ -105,7 +105,8 @@ export async function runReleaseWindowClaims(params: {
   readonly quiesceTimeoutMs: number
   readonly targetReadyTimeoutMs: number
   readonly groups?: WindowGroupOwnership
-}): Promise<void> {
+  readonly discardUnsavedBrowserPages?: boolean
+}): Promise<boolean> {
   const { state, ports, windowKey, item, quiesceTimeoutMs, targetReadyTimeoutMs } = params
   if (params.groups?.isTabWindow(windowKey)) {
     const tabClaims = state.claimsByWindow.get(windowKey) ?? []
@@ -124,18 +125,18 @@ export async function runReleaseWindowClaims(params: {
           reason: 'target_not_ready'
         })
       }
-      return
+      return false
     }
-    await params.groups.releaseNow(windowKey, item, 'release', false)
-    return
+    const { discardUnsavedBrowserPages: discard } = params
+    return await params.groups.releaseNow(windowKey, item, 'release', false, undefined, discard)
   }
   const claims = state.claimsByWindow.get(windowKey)
   if (!claims || claims.length === 0) {
-    return
+    return true
   }
   const preview = releaseWindowClaims(state.currentWindowClaims(), windowKey, item)
   if (preview.affectedWindowKeys.length === 0) {
-    return
+    return true
   }
   const closesWindow = preview.windowsToClose.includes(windowKey)
   const targetItemId = item ? claimItemIdentity(item) : null
@@ -159,14 +160,16 @@ export async function runReleaseWindowClaims(params: {
         reason: 'target_not_ready'
       })
     }
-    return
+    return false
   }
-  await executeClaimMutationReconcile({
+  return await executeClaimMutationReconcile({
     state,
     ports,
     mutate: (current) => releaseWindowClaims(current, windowKey, item),
     reason: 'release',
-    quiesceTimeoutMs
+    quiesceTimeoutMs,
+    discardUnsavedBrowserPages: params.discardUnsavedBrowserPages,
+    retry: { kind: 'release', windowKey, ...(item ? { item } : {}) }
   })
 }
 
@@ -177,14 +180,15 @@ export async function runReleaseWindowClaimItems(params: {
   readonly items: readonly WindowClaim[]
   readonly quiesceTimeoutMs: number
   readonly targetReadyTimeoutMs: number
-}): Promise<void> {
+  readonly discardUnsavedBrowserPages?: boolean
+}): Promise<boolean> {
   const { state, ports, items, quiesceTimeoutMs, targetReadyTimeoutMs } = params
   if (items.length === 0) {
-    return
+    return true
   }
   const preview = releaseWindowClaimItems(state.currentWindowClaims(), items)
   if (preview.affectedWindowKeys.length === 0) {
-    return
+    return true
   }
   const itemIds = new Set(items.map((claim) => claimItemIdentity(claim)))
   const closingSet = new Set(preview.windowsToClose)
@@ -218,14 +222,16 @@ export async function runReleaseWindowClaimItems(params: {
         })
       }
     }
-    return
+    return false
   }
-  await executeClaimMutationReconcile({
+  return await executeClaimMutationReconcile({
     state,
     ports,
     mutate: (current) => releaseWindowClaimItems(current, items),
     reason: 'release',
-    quiesceTimeoutMs
+    quiesceTimeoutMs,
+    discardUnsavedBrowserPages: params.discardUnsavedBrowserPages,
+    retry: { kind: 'releaseItems', items }
   })
 }
 
@@ -239,7 +245,7 @@ export async function runWindowClosedTransfer(params: {
   readonly beforeCommit?: () => boolean
   readonly groups?: WindowGroupOwnership
 }): Promise<boolean> {
-  const { state, ports, windowKey, quiesceTimeoutMs, skipQuiesce, beforeCommit } = params
+  const { state, ports, windowKey, quiesceTimeoutMs, skipQuiesce, beforeCommit, groups } = params
   const claims = state.claimsByWindow.get(windowKey)
   if (state.frozenForQuit || !claims || claims.length === 0) {
     return true
@@ -247,24 +253,19 @@ export async function runWindowClosedTransfer(params: {
   if (beforeCommit && !beforeCommit()) {
     return false
   }
-  // §6.2: a tab window's tabs go back to the workspace's owner.
-  if (params.groups?.isTabWindow(windowKey)) {
-    return await params.groups.releaseNow(
-      windowKey,
-      undefined,
-      'window-closed',
-      skipQuiesce,
-      beforeCommit
-    )
+  if (groups?.isTabWindow(windowKey)) {
+    return groups.releaseNow(windowKey, undefined, 'window-closed', skipQuiesce, beforeCommit)
   }
   return await executeClaimMutationReconcile({
     state,
     ports,
     mutate: (current) => releaseWindowClaims(current, windowKey),
     reason: 'window-closed',
+    beforeCommit,
     quiesceTimeoutMs,
     ...(skipQuiesce ? { skipQuiesceForWindows: new Set([windowKey]) } : {}),
-    skipCloseWindows: true
+    skipCloseWindows: true,
+    retry: { kind: 'release', windowKey }
   })
 }
 
@@ -277,7 +278,7 @@ export async function runGuardedWindowClosing(params: {
   readonly enqueueMutation: (task: () => Promise<void>) => Promise<void>
   readonly groups?: WindowGroupOwnership
 }): Promise<boolean> {
-  const { state, ports, windowKey, bounds, quiesceTimeoutMs, enqueueMutation, groups } = params
+  const { state, windowKey, enqueueMutation } = params
   if (windowKey === MAIN_WINDOW_KEY || state.frozenForQuit) {
     return true
   }
@@ -289,13 +290,8 @@ export async function runGuardedWindowClosing(params: {
   try {
     await enqueueMutation(async () => {
       transferred = await runWindowClosedTransfer({
-        state,
-        ports,
-        windowKey,
-        bounds,
-        quiesceTimeoutMs,
-        skipQuiesce: false,
-        groups
+        ...params,
+        skipQuiesce: false
       })
     })
     return transferred

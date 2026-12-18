@@ -3,6 +3,7 @@
 # raced Windows node-gyp and removed @vscode/windows-process-tree’s binding.gyp mid-rebuild.
 packages:
   - native/windows-notifications
+  - native/windows-power
   - native/windows-registry
   - native/windows-security
   - src/packages/*
@@ -21,6 +22,15 @@ minimumReleaseAgeExclude:
   - '@xterm/addon-unicode11@0.10.0-beta.334'
   - '@xterm/addon-web-links@0.13.0-beta.334'
   - '@xterm/addon-webgl@0.20.0-beta.333'
+  - 'tsrs@7.1.0-rc.4'
+  - '@tsrs/darwin-arm64@7.1.0-rc.4'
+  - '@tsrs/darwin-x64@7.1.0-rc.4'
+  - '@tsrs/linux-arm64-gnu@7.1.0-rc.4'
+  - '@tsrs/linux-arm64-musl@7.1.0-rc.4'
+  - '@tsrs/linux-x64-gnu@7.1.0-rc.4'
+  - '@tsrs/linux-x64-musl@7.1.0-rc.4'
+  - '@tsrs/win32-arm64@7.1.0-rc.4'
+  - '@tsrs/win32-x64@7.1.0-rc.4'
 shamefullyHoist: true
 
 # Enables pnpm's global virtual store outside CI; under config/ because the repo root only admits
@@ -64,6 +74,7 @@ allowBuilds:
   node-pty: true
   ssh2: false
   '@orca/windows-notifications': false
+  '@orca/windows-power': false
   '@orca/windows-registry': false
   '@orca/windows-security': false
 

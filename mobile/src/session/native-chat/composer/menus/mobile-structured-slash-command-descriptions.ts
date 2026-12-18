@@ -3,6 +3,7 @@ import {
   type AgentSessionConversationCommand
 } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
 import { STRUCTURED_AGENT_SESSION_SLASH_COMMANDS } from '../../../../../../src/shared/agent-session/view/structured-agent-session-slash-menu'
+import { localizeAntigravitySlashCommandDescription } from '../../../../../../src/shared/native-chat/input/commands/antigravity-slash-command-descriptions'
 import type { SlashCommandSuggestion } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
@@ -47,24 +48,18 @@ const STRUCTURED_SLASH_COMMAND_DESCRIPTIONS: DescriptionCopy = {
   }
 }
 
-/** Localize host-owned rows by name and exact English; agent-reported text passes through. */
+/** Localize host-owned rows and known Antigravity built-in descriptions by name and exact English; other agent-reported text passes through. */
 export function localizeMobileStructuredSlashCommands(
   commands: readonly SlashCommandSuggestion[],
   t: Translate,
-  conversationCommands: readonly AgentSessionConversationCommand[]
+  conversationCommands: readonly AgentSessionConversationCommand[],
+  agent: string
 ): readonly SlashCommandSuggestion[] {
   // Rows keep their identity unless translated; an untouched list is returned as is.
   let localized: SlashCommandSuggestion[] | null = null
   for (const [index, command] of commands.entries()) {
     const description = command.description
-    const byDescription = Object.hasOwn(STRUCTURED_SLASH_COMMAND_DESCRIPTIONS, command.name)
-      ? STRUCTURED_SLASH_COMMAND_DESCRIPTIONS[command.name]
-      : undefined
-    const copy =
-      description && byDescription && Object.hasOwn(byDescription, description)
-        ? byDescription[description]
-        : undefined
-    if (!copy) {
+    if (!description) {
       continue
     }
     const hostOwned =
@@ -72,11 +67,22 @@ export function localizeMobileStructuredSlashCommands(
       STRUCTURED_AGENT_SESSION_SLASH_COMMANDS.some(({ name }) => name === command.name) ||
       (isAgentSessionConversationCommand(command.name) &&
         conversationCommands.includes(command.name))
-    if (!hostOwned) {
+    let nextDescription: string | undefined
+    if (hostOwned) {
+      const byDescription = Object.hasOwn(STRUCTURED_SLASH_COMMAND_DESCRIPTIONS, command.name)
+        ? STRUCTURED_SLASH_COMMAND_DESCRIPTIONS[command.name]
+        : undefined
+      if (byDescription && Object.hasOwn(byDescription, description)) {
+        nextDescription = byDescription[description](t)
+      }
+    } else if (agent === 'antigravity' && !command.kindUnspecified) {
+      nextDescription = localizeAntigravitySlashCommandDescription(command.name, description, t)
+    }
+    if (nextDescription === undefined) {
       continue
     }
     localized ??= [...commands]
-    localized[index] = { ...command, description: copy(t) }
+    localized[index] = { ...command, description: nextDescription }
   }
   return localized ?? commands
 }

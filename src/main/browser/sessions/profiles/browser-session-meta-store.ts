@@ -22,6 +22,10 @@ export type BrowserSessionMeta = {
   pinnedExtensionIdsByProfileId: Record<string, string[]>
 }
 
+export type BrowserSessionMetaUpdate =
+  | Partial<BrowserSessionMeta>
+  | ((current: BrowserSessionMeta) => Partial<BrowserSessionMeta>)
+
 export const BROWSER_SESSION_META_FILE_NAME = 'browser-session-meta.json'
 
 function parseEnabledExtensionIds(value: unknown): Record<string, string[]> {
@@ -48,16 +52,45 @@ function copyIdLists(byProfileId: Record<string, string[]>): Record<string, stri
   return Object.fromEntries(Object.entries(byProfileId).map(([id, ids]) => [id, [...ids]]))
 }
 
-// Resolve the path inside the load error boundary.
+function emptyBrowserSessionMeta(): BrowserSessionMeta {
+  return {
+    defaultSource: null,
+    pendingCookieDbPath: null,
+    pendingCookieImports: {},
+    profiles: [],
+    enabledExtensionIdsByProfileId: {},
+    pinnedExtensionIdsByProfileId: {}
+  }
+}
+
+function isMissingMetaError(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
+}
+
+// Resolve the path inside the load error boundary. With `strict: true`, non-ENOENT I/O errors throw instead of looking empty.
 export function loadBrowserSessionMeta(
   resolveMetadataPath: () => string,
-  defaultPartition: string
+  defaultPartition: string,
+  options?: { strict?: boolean }
 ): BrowserSessionMeta {
   let path: string | null = null
   try {
     path = resolveMetadataPath()
     const raw = readFileSync(path, 'utf-8')
     const data = JSON.parse(raw)
+    if (
+      options?.strict &&
+      (!data ||
+        typeof data !== 'object' ||
+        Array.isArray(data) ||
+        (data.profiles !== undefined && !Array.isArray(data.profiles)) ||
+        (data.pendingCookieImports !== undefined &&
+          (!data.pendingCookieImports ||
+            typeof data.pendingCookieImports !== 'object' ||
+            Array.isArray(data.pendingCookieImports))))
+    ) {
+      throw new Error('browser_session_meta_invalid')
+    }
     const legacyPendingCookieDbPath =
       typeof data?.pendingCookieDbPath === 'string' ? data.pendingCookieDbPath : null
     const pendingCookieImports: Record<string, PendingBrowserCookieImport> = {}
@@ -71,6 +104,8 @@ export function loadBrowserSessionMeta(
             typeof (entry as { path?: unknown }).path === 'string')
         ) {
           pendingCookieImports[partition] = entry as PendingBrowserCookieImport
+        } else if (options?.strict) {
+          throw new Error('browser_session_pending_import_invalid')
         }
       }
     }
@@ -98,18 +133,14 @@ export function loadBrowserSessionMeta(
         (data.profiles === undefined || Array.isArray(data.profiles))
     )
     return meta
-  } catch {
+  } catch (error) {
     if (path !== null) {
       lastReadSucceededByPath.set(path, false)
     }
-    return {
-      defaultSource: null,
-      pendingCookieDbPath: null,
-      pendingCookieImports: {},
-      profiles: [],
-      enabledExtensionIdsByProfileId: {},
-      pinnedExtensionIdsByProfileId: {}
+    if (options?.strict && (path === null || !isMissingMetaError(error))) {
+      throw error
     }
+    return emptyBrowserSessionMeta()
   }
 }
 
@@ -131,22 +162,43 @@ export function getCachedBrowserExtensionEnabledIds(
 }
 
 // Write to a temporary file so an interrupted write leaves the existing metadata intact.
+// Never merge updates onto defaults when reading the existing file fails with a transient I/O error.
 export function persistBrowserSessionMeta(
   resolveMetadataPath: () => string,
   defaultPartition: string,
-  updates: Partial<BrowserSessionMeta>
+  updates: BrowserSessionMetaUpdate,
+  options?: { strict?: boolean }
 ): void {
   try {
     const path = resolveMetadataPath()
-    const existing = loadBrowserSessionMeta(resolveMetadataPath, defaultPartition)
-    const nextMeta: BrowserSessionMeta = { ...existing, ...updates }
+    const existing = loadBrowserSessionMeta(() => path, defaultPartition, { strict: true })
+    const patch = typeof updates === 'function' ? updates(existing) : updates
+    const nextMeta: BrowserSessionMeta = { ...existing, ...patch }
     const tmpPath = `${path}.tmp`
     mkdirSync(dirname(path), { recursive: true })
     writeFileSync(tmpPath, JSON.stringify(nextMeta))
     renameSync(tmpPath, path)
     // Keep the in-memory cache warm after the atomic rename so batch updates avoid re-reading disk.
     enabledExtensionIdsByPath.set(path, copyIdLists(nextMeta.enabledExtensionIdsByProfileId))
-  } catch {}
+  } catch (error) {
+    if (options?.strict) {
+      throw error
+    }
+  }
+}
+
+export function forgetPendingBrowserCookieImport(
+  meta: BrowserSessionMeta,
+  partition: string,
+  defaultPartition: string
+): Partial<BrowserSessionMeta> {
+  const pendingCookieImports = { ...meta.pendingCookieImports }
+  delete pendingCookieImports[partition]
+  const defaultPendingImport = pendingCookieImports[defaultPartition]
+  return {
+    pendingCookieImports,
+    pendingCookieDbPath: typeof defaultPendingImport === 'string' ? defaultPendingImport : null
+  }
 }
 
 /** Meta updates that forget a deleted profile: its staged cookie import and its enabled extensions. */
@@ -155,16 +207,13 @@ export function forgetBrowserSessionProfileMeta(
   profile: Pick<BrowserSessionProfile, 'id' | 'partition'>,
   defaultPartition: string
 ): Partial<BrowserSessionMeta> {
-  const pendingCookieImports = { ...meta.pendingCookieImports }
-  delete pendingCookieImports[profile.partition]
-  const defaultPendingImport = pendingCookieImports[defaultPartition]
   const enabledExtensionIdsByProfileId = { ...meta.enabledExtensionIdsByProfileId }
   delete enabledExtensionIdsByProfileId[profile.id]
   const pinnedExtensionIdsByProfileId = { ...meta.pinnedExtensionIdsByProfileId }
   delete pinnedExtensionIdsByProfileId[profile.id]
   return {
-    pendingCookieImports,
-    pendingCookieDbPath: typeof defaultPendingImport === 'string' ? defaultPendingImport : null,
+    profiles: meta.profiles.filter((entry) => entry?.id !== profile.id),
+    ...forgetPendingBrowserCookieImport(meta, profile.partition, defaultPartition),
     enabledExtensionIdsByProfileId,
     pinnedExtensionIdsByProfileId
   }

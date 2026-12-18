@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import { access } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -98,6 +99,7 @@ export type BufferedPtyEvent =
 export type RustPtySpawnOptions = {
   cols?: number
   rows?: number
+  cell?: PtyCellSize
   cwd?: string
   env?: Record<string, string | undefined>
   name?: string
@@ -108,9 +110,7 @@ export type RustPtySpawnOptions = {
   spawnTimeoutMs?: number
 }
 
-export function encodeEnvPairs(
-  env: Record<string, string | undefined> | undefined
-): [string, string][] | undefined {
+export function encodeEnvPairs(env: RustPtySpawnOptions['env']) {
   if (!env) {
     return undefined
   }

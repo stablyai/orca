@@ -43,6 +43,10 @@ export type TerminalFileLinkActionDeps = {
   wslDistro?: string | null
   /** The paired-server terminal that printed the link; lets its host grant a file outside workspaces. */
   terminalHandle?: string | null
+  /** Original relative link text so paired servers resolve against live terminal cwd first. */
+  relativeLinkPath?: string | null
+  /** Pane cwd fallback sent to the host when live terminal cwd is unavailable. */
+  relativeLinkCwd?: string | null
   /** Chat files belong to their host even when this computer has the same path. */
   hostFileOnly?: boolean
   onOpenFailure?: (failure: FileOpenFailure) => void

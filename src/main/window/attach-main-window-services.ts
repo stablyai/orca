@@ -12,7 +12,7 @@ import {
 import { registerRepoHandlers } from '../ipc/repos'
 import { setRepoRemoteClientNotifier } from '../ipc/repos/repos-changed-notification'
 import { setWorktreeCatalogRemoteClientNotifier } from '../ipc/worktrees/listing/watched-worktree-catalog-notification'
-import { registerWorktreeHandlers } from '../ipc/worktrees'
+import { registerWorktreeHandlers } from '../ipc/desktop-worktrees'
 import { registerWorkspaceCleanupHandlers } from '../ipc/workspace-cleanup/workspace-cleanup'
 import {
   attachMainPtyWindow,
@@ -106,7 +106,12 @@ export async function attachMainWindowServices(
   scheduleWorktreeBaseDirectoryWatcherSync(store, mainWindow)
   // Folder projects have no watcher target; poll for external git init so they upgrade without restart (#11477).
   startLazyFolderRepoGitUpgradeWatch(store, mainWindow)
-  registerWorkspaceCleanupHandlers(store, () => runtime.getExistingOrchestrationDb(), runtime)
+  registerWorkspaceCleanupHandlers(
+    store,
+    () => runtime.getExistingOrchestrationDb(),
+    runtime,
+    ipcMain
+  )
   installPtyIpc({
     runtime,
     getSelectedCodexHomePath,

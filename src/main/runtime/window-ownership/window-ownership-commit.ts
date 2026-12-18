@@ -124,6 +124,8 @@ export function commitOwnershipTransferSync(params: {
   readonly insideLayoutWrite?: boolean
   /** Re-resolve holders of these workspaces even when no claim changed (a layout command moved tabs across owners). */
   readonly forceHolderSync?: readonly WorkspaceIdentity[]
+  /** Optional synchronous veto on the exact windows about to close before state mutation. */
+  readonly canCloseWindows?: (windowsToClose: readonly string[]) => boolean
 }): CommitOwnershipTransferResult {
   const { state, ports } = params
   const deliveredHeldPtys = params.deliveredHeldPtys ?? new Set<string>()
@@ -166,6 +168,10 @@ export function commitOwnershipTransferSync(params: {
     batches: applicableBatches
   }
   const windowsToClose = params.skipCloseWindows ? [] : mutation.windowsToClose
+  if (params.canCloseWindows && !params.canCloseWindows(mutation.windowsToClose)) {
+    deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
+    return { ok: false, code: 'commit_failed' }
+  }
   if (
     mutation.affectedWindowKeys.length === 0 &&
     applicableChanges.length === 0 &&

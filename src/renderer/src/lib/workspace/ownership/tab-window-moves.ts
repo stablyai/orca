@@ -116,12 +116,14 @@ export function groupClaimOf(workspace: TabWindowWorkspace, groupId: string): Gr
 export async function moveTabToNewWindow(
   workspace: TabWindowWorkspace,
   tabId: string,
-  dropPoint?: WindowDropPoint
+  dropPoint?: WindowDropPoint,
+  options?: { readonly discardUnsavedBrowserPages?: boolean }
 ): Promise<ClaimResult> {
   const item: TabWindowItem = { kind: 'tab', ...workspace, tabId }
   return await callRuntimeRpc<ClaimResult>(LOCAL_TARGET, 'window.claim', {
     item,
     ...(dropPoint ? { dropPoint } : {}),
+    ...(options?.discardUnsavedBrowserPages ? { discardUnsavedBrowserPages: true } : {}),
     target: 'new-window',
     cause: 'user',
     select: true
@@ -131,9 +133,15 @@ export async function moveTabToNewWindow(
 export async function moveTabsToWindow(
   workspace: TabWindowWorkspace,
   tabIds: readonly string[],
-  windowKey: string
+  windowKey: string,
+  options?: { readonly discardUnsavedBrowserPages?: boolean }
 ): Promise<ClaimResult> {
-  const request: WindowMoveTabsRequest = { ...workspace, tabIds, target: { windowKey } }
+  const request: WindowMoveTabsRequest = {
+    ...workspace,
+    tabIds,
+    target: { windowKey },
+    ...(options?.discardUnsavedBrowserPages ? { discardUnsavedBrowserPages: true } : {})
+  }
   return await callRuntimeRpc<ClaimResult>(LOCAL_TARGET, 'window.moveTabs', request)
 }
 

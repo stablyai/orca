@@ -34,7 +34,7 @@ import {
 import { claudePromptCancelRoute } from './journal/claude-structured-prompt-replies'
 import { claudeForkForRewind } from '../transcripts/claude-rewind-fork'
 import { copyClaudeConversation } from '../transcripts/claude-conversation-copy'
-import { catchUpClaudeGoneRun } from '../transcripts/claude-gone-run-catch-up'
+import * as claudeGoneRun from '../transcripts/claude-gone-run-catch-up'
 import { createClaudeAtRestHistoryReconciler } from '../transcripts/claude-at-rest-history'
 import { ClaudeConversationNaming } from '../conversation-naming/claude-conversation-naming'
 import { syncClaudePromptSuggestionPause } from './claude-prompt-suggestion-pause'
@@ -168,7 +168,8 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
 
   forkForRewind = claudeForkForRewind
   copyConversation = copyClaudeConversation
-  catchUpGoneRun = catchUpClaudeGoneRun
+  catchUpGoneRun = claudeGoneRun.catchUpClaudeGoneRun
+  proveGoneRunUsageLimit = claudeGoneRun.proveClaudeGoneRunUsageLimit
   reconcileAtRestHistory = this.atRestHistory.reconcile
   forgetAtRestHistory = this.atRestHistory.forget
   stopProviderNaming = (): void => this.naming?.stop()
@@ -292,14 +293,10 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
       ...this.deps
     })
 
-  closeSession: NonNullable<StructuredAgentSessionAdapter['closeSession']> = (
-    sessionId,
-    _,
-    options
-  ) =>
-    this.releaseAcquisition({ sessionId, closeOptions: options }).finally(() => {
-      if (!isKillDeliveredExitReceipt(this.settledExitErrors.get(sessionId))) {
-        this.settledExitErrors.delete(sessionId)
+  closeSession: NonNullable<StructuredAgentSessionAdapter['closeSession']> = (id, _, options) =>
+    this.releaseAcquisition({ sessionId: id, closeOptions: options }).finally(() => {
+      if (!isKillDeliveredExitReceipt(this.settledExitErrors.get(id))) {
+        this.settledExitErrors.delete(id)
       }
     })
 

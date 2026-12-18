@@ -54,6 +54,18 @@ export function moveFailedMessage(notice: OwnershipMoveFailedNotice): string {
       'Archived workspaces cannot be opened in a new window'
     )
   }
+  if (notice.reason === 'unsaved_browser_page') {
+    return translate(
+      'window.ownership.moveFailedUnsavedBrowserPage',
+      'This window has unsaved browser changes'
+    )
+  }
+  if (notice.reason === 'other_window_unsaved_browser_page') {
+    return translate(
+      'window.ownership.moveFailedOtherWindowUnsavedBrowserPage',
+      'Another window has unsaved browser changes'
+    )
+  }
   return translate('window.ownership.moveFailedTitle', 'Could not move workspace to window')
 }
 

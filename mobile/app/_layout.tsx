@@ -46,6 +46,7 @@ import { SideRailProvider } from '../src/layout/side-rail'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
 import { startMobileUiLanguage, UI_LANGUAGE_STORAGE_KEY } from '../src/i18n/ui-language-preference'
 import { multiGetAsyncStorage } from '../src/storage/async-storage-batch'
+import { FEED_PREVIEW_LAYOUT_KEY, seedFeedPreviewLayout } from '../src/home/feed-preview-layout'
 import { subscribeMobileUiLanguage } from '../src/i18n/mobile-i18n'
 import { startDeviceStore } from '../src/device-store/device-store'
 import { startJsStallWatch } from '../src/diagnostics/js-stall-watch'
@@ -64,14 +65,17 @@ SplashScreen.preventAutoHideAsync()
 // Batch splash-blocking appearance and UI language reads into one AsyncStorage.multiGet query.
 const bootPreferences = multiGetAsyncStorage([
   APPEARANCE_STORAGE_KEY,
-  UI_LANGUAGE_STORAGE_KEY
-]).catch((): readonly (string | null)[] => [null, null])
+  UI_LANGUAGE_STORAGE_KEY,
+  FEED_PREVIEW_LAYOUT_KEY
+]).catch((): readonly (string | null)[] => [null, null, null])
 // Apply the phone's scheme before the first render; the saved choice lands under the splash.
 const appearanceReady = startMobileAppearance(
   bootPreferences.then(([appearance = null]) => appearance)
 )
 // Likewise the UI language: the saved choice and its catalog load under the splash.
 const languageReady = startMobileUiLanguage(bootPreferences.then(([, language = null]) => language))
+// Feed's last shape rides the same read, so its first frame keeps each section's room.
+seedFeedPreviewLayout(bootPreferences.then(([, , layout = null]) => layout))
 
 // Create orca-desktop channel at boot: background FCM can arrive before socket subscription, and Android drops unknown-channel pushes.
 void ensureDesktopNotificationChannel().catch(() => {})
