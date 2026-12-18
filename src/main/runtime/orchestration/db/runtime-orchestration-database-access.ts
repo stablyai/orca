@@ -1,3 +1,5 @@
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/release/worker-terminal-auto-release-scheduler'
 import type { OrchestrationDb } from './orchestration-db'
@@ -32,6 +34,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   protected readonly chatWorkerModelWait = new ChatWorkerModelWait({
     ...this.workerTurnStopReportDeps,
     getDb: () => this.getExistingOrchestrationDb(),
+    readChildWork: (id) => agentHookServer.getStructuredChildWorkForPane(chatPaneKey(id)),
     isWaitingForQuestion: (dispatchId) => this.messageWaiters.hasQuestionAnswerWait(dispatchId)
   })
   private orchestrationDbMaintenance: OrchestrationDbMaintenance | undefined
