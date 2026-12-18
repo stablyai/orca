@@ -67,3 +67,22 @@ it('lets a bare Max profile replace a stale plan but keep a Max tier the credent
   expect(readClaudeProfilePlanType('token-f', undefined, undefined)).toBe('max')
   expect(readClaudeProfilePlanType('token-f', undefined, 'max_20x')).toBe('max_20x')
 })
+
+it('does not send when the refresh that started the lookup is already cancelled', async () => {
+  const controller = new AbortController()
+  request.mockImplementation(async (_url, _token, options) => {
+    controller.abort()
+    if (options.shouldAbortBeforeSend()) {
+      throw new DOMException('Request aborted before send', 'AbortError')
+    }
+    return profile('claude_pro', 'default_claude_ai')
+  })
+  readClaudeProfilePlanType('token-g', undefined, undefined, controller.signal)
+  await claudeProfilePlanLookupsForTest()
+  expect(readClaudeProfilePlanType('token-g')).toBeUndefined()
+  // A cancelled refresh is not a failure, so the next poll retries without the pause.
+  request.mockImplementation(async () => profile('claude_pro', 'default_claude_ai'))
+  readClaudeProfilePlanType('token-g')
+  await claudeProfilePlanLookupsForTest()
+  expect(readClaudeProfilePlanType('token-g')).toBe('pro')
+})

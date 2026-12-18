@@ -34,16 +34,24 @@ function planFromProfile(data: unknown): string | undefined {
 
 async function lookupProfilePlan(
   token: string,
-  account: ClaudeUsageAccount | undefined
+  account: ClaudeUsageAccount | undefined,
+  callerSignal: AbortSignal | undefined
 ): Promise<string | typeof SKIPPED | undefined> {
   const deadline = new AbortController()
   const timer = setTimeout(() => deadline.abort(), PROFILE_TIMEOUT_MS)
+  // The refresh that started the lookup is cancelled: stop before sending the captured token.
+  const stop = callerSignal ? AbortSignal.any([deadline.signal, callerSignal]) : deadline.signal
   try {
     const request = requestClaudeOAuthEndpoint(
       OAUTH_PROFILE_URL,
       token,
-      { timeoutMs: PROFILE_TIMEOUT_MS, skipProxyBackoff: true, requireSettledProxy: true },
-      deadline.signal,
+      {
+        timeoutMs: PROFILE_TIMEOUT_MS,
+        skipProxyBackoff: true,
+        requireSettledProxy: true,
+        shouldAbortBeforeSend: () => stop.aborted
+      },
+      stop,
       account
     ).then(async (response) => {
       if (!response.ok) {
@@ -54,10 +62,14 @@ async function lookupProfilePlan(
     })
     // Proxy preparation ignores the signal, so the race is what frees the lookup at the deadline.
     const expired = new Promise<undefined>((resolve) =>
-      deadline.signal.addEventListener('abort', () => resolve(undefined))
+      stop.addEventListener('abort', () => resolve(undefined))
     )
-    return await Promise.race([request, expired])
+    const plan = await Promise.race([request, expired])
+    return callerSignal?.aborted ? SKIPPED : plan
   } catch (error) {
+    if (callerSignal?.aborted) {
+      return SKIPPED
+    }
     // Not an error: the proxy policy was not settled, so this poll skips the lookup and a later one retries.
     return error instanceof Error && error.name === 'ProxyNotSettledError' ? SKIPPED : undefined
   } finally {
@@ -97,7 +109,8 @@ function rememberPlan(
 export function readClaudeProfilePlanType(
   token: string,
   account?: ClaudeUsageAccount,
-  credentialPlan?: string
+  credentialPlan?: string,
+  signal?: AbortSignal
 ): string | undefined {
   const digest = createHash('sha256').update(token).digest('hex')
   const now = Date.now()
@@ -113,7 +126,7 @@ export function readClaudeProfilePlanType(
   if (lookupsInFlight.has(digest) || (retryAfterByTokenDigest.get(digest) ?? 0) > now) {
     return undefined
   }
-  const lookup = lookupProfilePlan(token, account)
+  const lookup = lookupProfilePlan(token, account, signal)
     .then((planType) => rememberPlan(digest, planType, Date.now()))
     .finally(() => lookupsInFlight.delete(digest))
   lookupsInFlight.set(digest, lookup)
