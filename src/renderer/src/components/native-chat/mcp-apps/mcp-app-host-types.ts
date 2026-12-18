@@ -23,6 +23,7 @@ export type McpAppHostContext = {
 
 export type McpAppHostOptions = {
   appVersion: string
+  readOnly?: boolean
   csp: McpAppCsp | undefined
   post: (message: unknown) => void
   hostContext: () => McpAppHostContext

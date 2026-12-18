@@ -73,12 +73,8 @@ async function rowAccess(row: McpAppRow, operation: 'document' | 'app' | 'inspec
   }
   const inspection = operation === 'inspect'
   const base = rowParams(row)
-  if (operation === 'app' || (!inspection && !row.legacyRow)) {
-    return {
-      params: { ...base, ...(row.legacyRow && { legacyRow: row.legacyRow }) },
-      options,
-      supported: false
-    }
+  if (!inspection && !row.legacyRow) {
+    throw new McpAppHostUpgradeRequired()
   }
   const id = row.target.kind === 'environment' ? row.target.environmentId.trim() : undefined
   const capability = inspection ? MCP_APP_CONTEXT_INSPECTION_CAPABILITY : MCP_APP_ROW_CAPABILITY
@@ -87,6 +83,9 @@ async function rowAccess(row: McpAppRow, operation: 'document' | 'app' | 'inspec
     const supported = proof
       ? proof.supported
       : (await ensureLocalRuntimeCapabilities())?.includes(capability)
+    if (operation === 'app' && !supported) {
+      throw new McpAppHostUpgradeRequired()
+    }
     if (inspection && supported === undefined) {
       throw new Error('App context capabilities unavailable.')
     }
@@ -98,7 +97,10 @@ async function rowAccess(row: McpAppRow, operation: 'document' | 'app' | 'inspec
       supported
     }
   } catch (error) {
-    if (inspection || (id !== undefined && (revision === undefined || pairingChanged(row)))) {
+    if (
+      operation !== 'document' ||
+      (id !== undefined && (revision === undefined || pairingChanged(row)))
+    ) {
       throw error
     }
     return {
@@ -179,10 +181,14 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
       if (legacy !== (await verifyLegacyRow(row, options())) || pairingChanged(row)) {
         throw new Error('The app row has changed.')
       }
-      forget()
-      return answer.snapshot
+    } else if (answer.legacyRow !== row.legacyRow) {
+      return null
     }
-    return answer.legacyRow === row.legacyRow ? answer.snapshot : null
+    if (!supported || !answer.legacyRow) {
+      forget()
+      return { ...answer.snapshot, requiresHostUpgrade: true }
+    }
+    return answer.snapshot
   })
   keptDocuments.set(key, read)
   const forget = () => keptDocuments.get(key) === read && keptDocuments.delete(key)

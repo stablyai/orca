@@ -47,7 +47,9 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   let sentContext: McpAppHostContext | null = null
   let nextHostRequest = 0
   let appDisplayModes: string[] | undefined
-  const extras = options.extras ?? {}
+  const extras = options.readOnly
+    ? { requestDisplayMode: options.extras?.requestDisplayMode }
+    : (options.extras ?? {})
   const hostRequests = new Map<string, () => void>()
 
   const post = (message: unknown): void => {
@@ -98,6 +100,10 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
     params: Params,
     trackOpen?: (opening: Promise<void>) => void
   ): void => {
+    if (options.readOnly && (method === 'tools/call' || method === 'resources/read')) {
+      fail(id, -32601, 'Update the Orca host to enable app actions.')
+      return
+    }
     switch (method) {
       case 'ui/initialize': {
         const declared = isRecord(params.appCapabilities)
@@ -112,8 +118,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
           hostInfo: { name: 'orca', version: options.appVersion },
           hostCapabilities: {
             openLinks: {},
-            serverTools: {},
-            serverResources: {},
+            ...(!options.readOnly && { serverTools: {}, serverResources: {} }),
             logging: {},
             ...mcpAppExtraCapabilities(extras),
             sandbox: options.csp ? { csp: options.csp } : {}

@@ -13,6 +13,7 @@ import type { McpAppDisplayMode } from './mcp-app-host-extras'
 
 export function McpAppPresentation({
   app,
+  notice,
   children,
   boxRef,
   themeScope,
@@ -23,6 +24,7 @@ export function McpAppPresentation({
   onCollapse
 }: {
   app: NativeChatMcpAppRef
+  notice?: string
   children: ReactNode
   boxRef: RefObject<HTMLDivElement | null>
   themeScope: RefObject<Element | null>
@@ -99,6 +101,7 @@ export function McpAppPresentation({
           </Button>
         ) : null}
       </div>
+      {!lifted && notice ? <p className="text-xs text-muted-foreground">{notice}</p> : null}
       <div
         // Holds the inline height while the app is full screen, so the transcript doesn't jump.
         // Content-box keeps the frame at the height the app reported.
@@ -156,6 +159,9 @@ export function McpAppPresentation({
                 <div className="window-controls-titlebar-spacer" aria-hidden />
               ) : null}
             </div>
+          ) : null}
+          {lifted && notice ? (
+            <p className="shrink-0 px-3 py-1 text-xs text-muted-foreground">{notice}</p>
           ) : null}
           {children}
         </div>

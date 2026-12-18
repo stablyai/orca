@@ -38,6 +38,8 @@ export type McpAppToolResult = {
 
 /** Everything an app needs after its agent is gone; stored once on the chat's host. */
 export type McpAppSnapshot = {
+  /** The reader verified a legacy document but the host cannot bind actions to its row. */
+  requiresHostUpgrade?: boolean
   html: string
   csp?: McpAppCsp
   permissions?: McpAppPermission[]
