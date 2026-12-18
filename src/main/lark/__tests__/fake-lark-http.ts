@@ -142,6 +142,19 @@ export function handleFakeLarkHttp(
     if (data.reply_in_thread === true && app.replyInThreadUnsupported) {
       return sendJson(res, 400, { code: 230072, msg: 'reply_in_thread not supported in this chat' })
     }
+    const uuid = str(data.uuid)
+    const duplicate = uuid ? state.ops.find((op) => op.kind === 'reply' && op.uuid === uuid) : null
+    if (duplicate) {
+      const threadId = duplicate.replyInThread ? `omt_${replyMatch[1]}` : undefined
+      return sendJson(res, 200, {
+        code: 0,
+        data: {
+          message_id: duplicate.messageId,
+          root_id: replyMatch[1],
+          ...(threadId ? { thread_id: threadId } : {})
+        }
+      })
+    }
     const messageId = state.nextMessageId('om_reply')
     const threadId = data.reply_in_thread === true ? `omt_${replyMatch[1]}` : undefined
     state.ops.push({
@@ -151,7 +164,7 @@ export function handleFakeLarkHttp(
       msgType: str(data.msg_type),
       content: str(data.content),
       replyInThread: data.reply_in_thread === true,
-      uuid: str(data.uuid)
+      uuid
     })
     return sendJson(res, 200, {
       code: 0,
@@ -209,6 +222,16 @@ export function handleFakeLarkHttp(
     return void res.end(resource.bytes)
   }
   const msgMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)$/.exec(path)
+  if (msgMatch && req.method === 'GET') {
+    const messageId = decodeURIComponent(msgMatch[1]!)
+    state.getMessageRequests.push({ appId: app.appId, messageId })
+    if (app.getMessageError) {
+      const { httpStatus, code, msg } = app.getMessageError
+      return sendJson(res, httpStatus, { code, msg })
+    }
+    const items = app.messagesById?.[messageId] ?? []
+    return sendJson(res, 200, { code: 0, data: { items } })
+  }
   if (msgMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
     if (req.method === 'PATCH' && app.patchError) {
       const { httpStatus, code, msg } = app.patchError

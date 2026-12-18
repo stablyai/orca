@@ -54,14 +54,9 @@ export type AgentListRow = Readonly<{
   stale: boolean
   /** Its desktop isn't connected, so the row can't open. */
   offline: boolean
-  /** The desktop's read verdict; undefined when it gave none, so the phone claims nothing. */
+  /** Its host's read verdict (a relayed host's is its own); undefined when it gave none, so the phone claims nothing. */
   unread?: boolean
-  /**
-   * A relayed host's own read verdict (#68363). The desktop neither reads nor clears it, so it only
-   * keeps the row under Unread only; `unread` stays unset and the row offers no read actions.
-   */
-  hostUnread?: boolean
-  /** A finished turn the desktop can clear from its Agents list. */
+  /** A finished turn its host can clear from its Agents list. */
   clearable: boolean
   depth: number
   /** Nested workers in tree order; empty when workers are hidden. */
@@ -75,14 +70,18 @@ export type AgentListInput = Readonly<{
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
   now: number
   /** Writes sent but not yet read back, by row key. */
-  pendingActivity?: Readonly<Record<string, AgentActivityChange>>
+  pendingActivity?: Readonly<Record<string, { change: AgentActivityChange; through: number }>>
 }>
 
 /** A read or clear the phone asked its desktop for. */
 export type AgentActivityChange = Readonly<{ unread: boolean } | { cleared: true }>
 
-export function agentListRowKey(hostId: string, paneKey: string): string {
-  return `${hostId}:${paneKey}`
+function keyPart(value: string): string {
+  return value.replaceAll('%', '%25').replaceAll(':', '%3A')
+}
+
+export function agentListRowKey(hostId: string, paneKey: string, server?: string): string {
+  return `${keyPart(hostId)}:${server ? `${server}:` : ''}${keyPart(paneKey)}`
 }
 
 export type HostAgents = {
@@ -109,11 +108,22 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
   const live = liveAgents !== undefined
   // A WSL host's pane keys are its own, so they never meet the desktop's.
   const rowKey = (server: string | undefined, paneKey: string) =>
-    agentListRowKey(hostId, server ? `${server}:${paneKey}` : paneKey)
-  const pending = (key: string) => input.pendingActivity?.[key]
+    agentListRowKey(hostId, paneKey, server)
+  const pending = (key: string, entry: HomeAgentEntry) => {
+    const write = input.pendingActivity?.[key]
+    const verdict = listedAgentVerdict(entry.agent)
+    if (
+      !write ||
+      !verdict ||
+      Math.max(verdict.sortAt, entry.agent.stateStartedAt) > write.through
+    ) {
+      return undefined
+    }
+    return 'cleared' in write.change && !verdict.clearable ? undefined : write.change
+  }
   // Only what the desktop lists, less what the phone just cleared; a cleared agent's workers stay, as roots.
   const entries = (liveAgents ?? info?.lastSeenAgents ?? info?.agents ?? []).filter((entry) => {
-    const change = pending(rowKey(entry.executionHost?.id, entry.agent.paneKey))
+    const change = pending(rowKey(entry.executionHost?.id, entry.agent.paneKey), entry)
     return entry.agent.activity?.listed !== false && !(change && 'cleared' in change)
   })
   const entryByKey = new Map(
@@ -131,9 +141,8 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
     }
     const { agent } = entry
     const verdict = listedAgentVerdict(agent)
-    // The desktop reads and clears only its own agents, so a WSL host's rows offer neither.
-    const liveVerdict = live && !server ? verdict : undefined
-    const change = pending(key)
+    const liveVerdict = live ? verdict : undefined
+    const change = pending(key, entry)
     const title = verdict?.title.trim() || agentListTitle(agent)
     return {
       key,
@@ -145,14 +154,13 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
       timeAt: verdict?.sortAt ?? agentRowTimeAt(agent),
       stale: !live,
       offline: !connected,
-      // Read state is the desktop's call; a host that sends none gets no bell and no actions.
+      // Read state is the host's call; a host that sends none gets no bell and no actions.
       unread: liveVerdict
         ? change && 'unread' in change
           ? change.unread
           : liveVerdict.unread
         : undefined,
-      ...(live && server && verdict ? { hostUnread: verdict.unread } : {}),
-      clearable: liveVerdict?.clearable === true,
+      clearable: liveVerdict?.clearable === true && !agentListStatusNeedsYou(liveVerdict.status),
       depth,
       workers: node.children.flatMap((child) => descendants(child, depth + 1, server))
     }
