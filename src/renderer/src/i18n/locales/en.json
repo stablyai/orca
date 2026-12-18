@@ -23440,6 +23440,8 @@
         "planMode": "Plan",
         "moreControls": "More chat controls",
         "exitPlanMode": "Exit plan mode",
+        "agentMode": "Mode",
+        "agentModeValue": "Mode: {{mode}}",
         "alternateSteerHint": "{{shortcut}} to steer",
         "alternateInterruptHint": "{{shortcut}} to interrupt & send",
         "previewQueue": "Queue",

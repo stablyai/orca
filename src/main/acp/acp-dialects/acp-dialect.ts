@@ -440,6 +440,8 @@ export type AcpDialect = AcpHiddenCommands & {
   thinkingConfigId?: string
   /** This agent's mode values, mapped to Orca's Build/Plan interaction mode. */
   interactionModes?: Readonly<Record<AgentSessionInteractionMode, string>>
+  /** Offer every mode this agent's mode select lists, beside Build and Plan, by its own id. */
+  listsAgentModes?: true
   /** Translate ACP `plan`, `plan_update` and `plan_removed` into structured task lists. */
   structuredPlanTasks?: true
 }

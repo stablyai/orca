@@ -271,13 +271,14 @@ export class AcpStructuredOptions {
   write = (key: string, value: string): menu.AcpOptionWrite | null =>
     menu.resolveAcpOptionWrite(this.dialect, this.configOptions, this.models, key, value)
 
-  /** Unrunnable Plan is refused, unrunnable Build skipped; only Orca's confirmed write proves the mode. */
+  /** An unrunnable mode other than Build is refused, unrunnable Build skipped; only Orca's confirmed
+   *  write proves the mode. */
   needsInteractionMode(value: string): boolean {
     const write = this.write('interactionMode', value)
     return write?.method === 'config'
       ? this.appliedInput.get('interactionMode') !== value ||
           this.select('mode')?.currentValue !== write.value
-      : value === 'plan'
+      : value !== 'default'
   }
 
   /** Native choices never establish an unobserved model's capability or configured default. */

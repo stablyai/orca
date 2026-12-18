@@ -9,6 +9,7 @@ import type {
 } from '../../agent-session-wire'
 import type { AgentSessionModelOption } from '../model-catalog/agent-session-model-option'
 import type { AgentSessionCapabilities } from '../../capabilities/agent-session-capabilities'
+import type { AgentSessionInteractionModeChoice } from '../permissions/agent-session-interaction-mode'
 
 export type AgentSessionAcceptedInputSources = Partial<
   Record<
@@ -47,6 +48,9 @@ export type AgentSessionOptionsResult = {
   /** Under `queue`, a mid-turn send cancels the running turn first. Absent = unknown (an older host). */
   steering?: AgentSessionCapabilities['steering']
   models: AgentSessionModelOption[]
+  /** The modes the running agent lists itself, in its order, Build and Plan as `default` and `plan`.
+   *  Absent from older hosts and agents that list none, which offer Build and Plan only. */
+  interactionModes?: AgentSessionInteractionModeChoice[]
   /** False means inventory is unknown; retain existing rows. Absent keeps older hosts' authoritative-list behavior. */
   modelsKnown?: false
   /** The `models` ids the agent's own finished listing names, excluding host-added rows and
@@ -69,8 +73,9 @@ export type AgentSessionOptionsResult = {
     fastMode?: boolean
     /** Next-turn service tier id where the model lists `serviceTiers`; `default` is standard. */
     serviceTier?: string
-    /** Present only on hosts offering native Build/Plan; display alone is not accepted intent. */
-    interactionMode?: 'default' | 'plan'
+    /** Present only on hosts offering native modes; display alone is not accepted intent. `default`
+     *  and `plan` are Build and Plan; any other value is one of the agent's own `interactionModes`. */
+    interactionMode?: string
     /** The permission mode a start runs now; absent from a host or agent with no picker. */
     permissionMode?: string
     /** Current startup report or accepted fresh-turn policy: null means reported but not a named Orca mode. */

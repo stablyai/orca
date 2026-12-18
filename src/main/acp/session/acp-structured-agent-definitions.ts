@@ -55,6 +55,8 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
         isAcpStructuredOptionKey(key) ||
         (spec.dialect.fastConfigId !== undefined && key === 'fastMode') ||
         (spec.dialect.interactionModes !== undefined && key === 'interactionMode'),
+      ...(spec.dialect.interactionModes !== undefined &&
+        spec.dialect.listsAgentModes && { agentInteractionModes: true }),
       // Populate catalogs from live agents.
       fallbackModels: () => null,
       effortDefaultsToModel: false,

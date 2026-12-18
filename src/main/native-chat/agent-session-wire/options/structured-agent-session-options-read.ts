@@ -31,6 +31,7 @@ import { structuredAgentSessionImmediatePermission } from './structured-agent-se
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { readStructuredSessionRecovery } from '../recovery/structured-agent-session-recovery-read'
 import { fillUnknownModelEfforts } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
+import { structuredAgentSessionShownInteractionMode } from './structured-agent-session-option-intent'
 
 /** A live child's own answer, or the answer at rest; the goal, usage and rewind either way. */
 export async function readStructuredAgentSessionOptions(
@@ -185,12 +186,12 @@ export async function readStructuredAgentSessionOptions(
       selected.current.fastMode ??
       (model === options.current.model ? options.current.fastMode : undefined),
     // The saved tier as the shared speed rule runs it under the saved model.
-    ...(context.deps.agents.definition(agent)?.restingOptions.acceptsKey('interactionMode')
-      ? {
-          interactionMode:
-            saved.interactionMode === 'plan' ? ('plan' as const) : ('default' as const)
-        }
-      : {}),
+    ...structuredAgentSessionShownInteractionMode(
+      agents,
+      agent,
+      saved.interactionMode,
+      options.current.interactionMode
+    ),
     serviceTier:
       saved.serviceTier !== undefined
         ? selected.current.serviceTier
