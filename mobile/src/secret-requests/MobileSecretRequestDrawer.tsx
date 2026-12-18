@@ -89,12 +89,12 @@ function MobileSecretRequestDrawer({
           : card.scope === 'bot'
             ? t(
                 'secretRequests.keptForBot',
-                "Kept sealed on the host as a secret of {{keptIn}}'s project, replacing any {{name}} there. {{keptIn}} and bots already granted {{name}} there get it on turns you start; the project's terminals and agents get it too.",
+                "Kept sealed on the host as a secret of {{keptIn}}'s project, replacing any {{name}} there. The project's terminals and agents get it; bot turns don't.",
                 { keptIn: card.keptIn ?? '', name: card.name }
               )
             : t(
                 'secretRequests.keptForProject',
-                "Kept sealed on the host as a secret of {{keptIn}}, replacing any {{name}} there. The project's terminals and agents get it, and so do bots already granted {{name}} in it, on turns you start.",
+                "Kept sealed on the host as a secret of {{keptIn}}, replacing any {{name}} there. The project's terminals and agents get it; bot turns don't.",
                 { keptIn: card.keptIn ?? '', name: card.name }
               )
 

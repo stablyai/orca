@@ -60,7 +60,15 @@ async function keep(
     { projectId: project.id, name, kind: 'host-vault', literalValue: value },
     project.config?.secretConnectors ?? {}
   )
-  declareProjectSecret(keepers, project.id, name)
+  try {
+    declareProjectSecret(keepers, project.id, name)
+  } catch (error) {
+    // An undeclared binding reaches nothing, and the card says nothing was kept.
+    await getHostProjectSecretBindingStore()
+      .deleteBinding(project.id, name)
+      .catch(() => undefined)
+    throw error
+  }
   if (target.scope === 'bot') {
     await keepers.grantBotSecret(target.botId, project.id, name)
   }
@@ -111,10 +119,14 @@ export function createSecretRequestDelivery(
     try {
       await keep(keepers, target, card.name, value)
     } catch (error) {
-      await rm(file, { force: true })
+      await rm(file, { force: true }).catch(() => undefined)
       throw error
     }
-    const forget = setTimeout(() => void rm(file, { force: true }), SECRET_REQUEST_FILE_TTL_MS)
+    // A failed removal is retried by the sweep the next request or start runs.
+    const forget = setTimeout(
+      () => void rm(file, { force: true }).catch(() => undefined),
+      SECRET_REQUEST_FILE_TTL_MS
+    )
     forget.unref?.()
     return file
   }

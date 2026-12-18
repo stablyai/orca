@@ -68,10 +68,13 @@ function registryFor(runtime: RpcContext['runtime']): SecretRequestRegistry {
     }),
     {
       matches: async (name, answer) => {
-        rememberKnownSecret(name, answer)
         const matched = await verifyStore.matches(name, answer)
         if (matched === null) {
           throw notSet(name)
+        }
+        // Only a match is the host's sealed value; a wrong answer is never kept, even for redaction.
+        if (matched) {
+          rememberKnownSecret(name, answer)
         }
         return matched
       },
