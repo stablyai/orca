@@ -1,6 +1,7 @@
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { useAppStore } from '@/store/index'
+import type { PendingExplorerReveal } from '@/store/slices/editor/explorer/explorer-dir-state'
 import type { UiActivateWorktreePayload } from '../../../../preload/api/window-ui/ui-activate-worktree-payload'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import {
@@ -10,10 +11,15 @@ import {
 import * as ownership from '@/lib/workspace/ownership/window-ownership-client'
 
 let activationId = 0
+let queuedFolderReveal: PendingExplorerReveal | null = null
 
 export function prepareFolderReveal(request: UiActivateWorktreePayload) {
   const { worktreeId, executionHostId, revealFolderPath: path } = request
   const id = ++activationId
+  if (queuedFolderReveal) {
+    useAppStore.getState().clearPendingExplorerReveal(queuedFolderReveal)
+    queuedFolderReveal = null
+  }
   if (!path || !executionHostId) {
     return { isCurrent: () => id === activationId }
   }
@@ -32,6 +38,11 @@ export function prepareFolderReveal(request: UiActivateWorktreePayload) {
       const row = state.getKnownWorktreeById(worktreeId, executionHostId)
       if (row && getRelativePathInsideRoot(path, row.path)) {
         state.revealInExplorer(worktreeId, path)
+        const next = useAppStore.getState()
+        // A synchronous subscriber may have replaced the request before the action returned.
+        if (next.rightSidebarRouteRequestId === state.rightSidebarRouteRequestId + 1) {
+          queuedFolderReveal = next.pendingExplorerReveal
+        }
       }
     }
   }
