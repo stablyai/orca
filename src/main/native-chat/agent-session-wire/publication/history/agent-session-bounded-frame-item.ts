@@ -223,7 +223,7 @@ function oversizedFrameItem(item: AgentJournalRenderItem): AgentJournalRenderIte
     parentAgentId,
     turnScope,
     ...marker
-  } = oversizedHistoryItem(item)
+  } = oversizedHistoryItem(item, undefined, { omitProviderParentRef: true })
   return {
     ...marker,
     ...(agentId === undefined ? {} : { agentId: boundJournalKeyComponent(agentId) }),
