@@ -10,7 +10,7 @@ import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reade
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { HostScreenState } from '../use-host-screen-state'
 import type { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { forgetRemovedServerProject } from '../catalog/host-list-queries'
+import { forgetRemovedServerProject } from '../catalog/forget-removed-server-project'
 import type { FetchWorktreesOptions } from '../catalog/held-action-error'
 
 // The host stops the project's terminals within 10 s before it answers; desktop's own budget for repo.rm.

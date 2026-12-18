@@ -10,7 +10,11 @@ let sequence = 0
 const removalKey = (hostId: string, repoId: string): string => `${hostId}\n${repoId}`
 const removalOf = (row: Worktree) =>
   row.hostId === undefined ? undefined : removals.get(removalKey(row.hostId, row.repoId))
-const isHeldRemoved = (row: Worktree): boolean => removalOf(row)?.settled === false
+// Rows captured before a removal stay stale even after a newer read settles it.
+const isHeldRemoved = (row: Worktree, readMark: number): boolean => {
+  const removal = removalOf(row)
+  return removal !== undefined && (!removal.settled || removal.removedAt > readMark)
+}
 
 export function recordServerProjectRemoval(hostId: string, repoId: string): void {
   removals.set(removalKey(hostId, repoId), { removedAt: ++sequence, settled: false })
@@ -46,9 +50,14 @@ export function settleServerProjectRemovals(
   }
 }
 
-export function withoutRemovedServerProjects(workspaces: ServerWorkspaces): ServerWorkspaces {
-  if (removals.size === 0 || !workspaces.worktrees.some(isHeldRemoved)) {
+/** `readMark` is the mark of the read that captured these rows; omitted, they are current. */
+export function withoutRemovedServerProjects(
+  workspaces: ServerWorkspaces,
+  readMark = sequence
+): ServerWorkspaces {
+  const held = (row: Worktree): boolean => isHeldRemoved(row, readMark)
+  if (removals.size === 0 || !workspaces.worktrees.some(held)) {
     return workspaces
   }
-  return { ...workspaces, worktrees: workspaces.worktrees.filter((row) => !isHeldRemoved(row)) }
+  return { ...workspaces, worktrees: workspaces.worktrees.filter((row) => !held(row)) }
 }

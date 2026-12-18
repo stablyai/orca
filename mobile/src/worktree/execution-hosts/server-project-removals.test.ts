@@ -3,7 +3,8 @@ import type { Worktree } from '../workspace-list/workspace-list-types'
 import {
   recordServerProjectRemoval,
   serverReadMark,
-  settleServerProjectRemovals
+  settleServerProjectRemovals,
+  withoutRemovedServerProjects
 } from './server-project-removals'
 
 it('filters an older read’s late answer even after a newer read settled the removal', () => {
@@ -19,4 +20,8 @@ it('filters an older read’s late answer even after a newer read settled the re
   expect(settleServerProjectRemovals({ ...answer, rows: [[]] }, newerRead).rows).toEqual([[]])
   expect(settleServerProjectRemovals(answer, olderRead).rows).toEqual([[]])
   expect(settleServerProjectRemovals(answer, newerRead).rows).toEqual([[row]])
+  // An older read that fails returns the rows it captured; the settled removal must still hold.
+  const captured = { hosts: [host], worktrees: [row] }
+  expect(withoutRemovedServerProjects(captured, olderRead).worktrees).toEqual([])
+  expect(withoutRemovedServerProjects(captured, newerRead).worktrees).toEqual([row])
 })
