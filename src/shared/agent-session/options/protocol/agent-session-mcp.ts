@@ -57,7 +57,8 @@ export type AgentSessionMcpResult =
    *  that start would get, as the host reads them; older hosts send none. */
   | { status: 'not-running'; servers?: AgentSessionMcpServer[] }
   | { status: 'unsupported' }
-  | { status: 'failed'; message: string | null }
+  /** A saved toggle needs only a status refresh when the project becomes available. */
+  | { status: 'failed'; message: string | null; settingSaved?: true }
 
 /** A sign-in page the client may open: providers pass on URLs from server-controlled metadata. */
 export function agentSessionMcpWebUrl(url: unknown): string | null {

@@ -181,7 +181,7 @@ describe('RewindCheckpointService', () => {
       launchDirectory: pin
     })
     const target = agentSessionRecordFixture({ sessionId: 'target' })
-    let online = false
+    let online = true
     const rig = await createRestTestRig({
       agents: claudeAndCodexDeclared(),
       resolveWorkspacePath: async (id) => {
@@ -206,6 +206,7 @@ describe('RewindCheckpointService', () => {
     const item = agentJournalSubmissionKey('turn')
     await checkpoints.captureTurnBaseline('target', 'turn')
     await checkpoints.captureTurnBaseline('writer', 'turn')
+    online = false
     const file = path.join(repo, 'tracked.txt')
     await writeFile(file, 'in progress')
     expect(await checkpoints.preflightRestoreForRewind('writer', item)).toBe(scopedPreflight)
@@ -220,12 +221,16 @@ describe('RewindCheckpointService', () => {
     const sibling = await realpath(await createRepo(workspace))
     writer.launchDirectory = sibling
     expect(await checkpoints.preflightRestoreForRewind('target', item)).toBe('workspace-busy')
+    online = true
+    await checkpoints.captureTurnBaseline('writer', 'outside')
+    expect(
+      await checkpoints.checkRewindCheckpoint('writer', agentJournalSubmissionKey('outside'))
+    ).toMatchObject({ reason: 'no-checkpoint' })
 
     const separate = await realpath(await createRepo())
     const alias = path.join(separate, 'legacy')
     await symlink(pin, alias, 'junction')
     writer.launchDirectory = alias
-    online = true
     await checkpoints.captureTurnBaseline('writer', 'unremembered')
     expect(
       await checkpoints.preflightRestoreForRewind(

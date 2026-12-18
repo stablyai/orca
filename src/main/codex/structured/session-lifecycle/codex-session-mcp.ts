@@ -86,6 +86,7 @@ export function manageCodexSessionMcp(
     writeHome?: string
   ): Promise<T> => {
     const codexHome = writeHome ?? requireLegacyAgentSessionAccountHome(record.accountHome).path
+    const allowAccountOnly = writeHome !== undefined && record.launchDirectory !== undefined
     return withCodexHomeProcessLock(resolveCodexHomeProcessLockKey(codexHome), () =>
       runCodexProviderAppServer(
         record,
@@ -94,9 +95,14 @@ export function manageCodexSessionMcp(
           timeoutMs: COLD_MCP_TIMEOUT_MS,
           experimentalApi: true,
           codexHome,
-          workspaceOptional: writeHome !== undefined
+          workspaceOptional: allowAccountOnly
         },
-        (rpc, { workspaceCwd }) => body(rpc.request, workspaceCwd)
+        (rpc, { workspaceCwd }) => {
+          if (!workspaceCwd && !allowAccountOnly) {
+            throw new Error("The chat's folder is unavailable. Try again when it is accessible.")
+          }
+          return body(rpc.request, workspaceCwd)
+        }
       )
     )
   }
@@ -111,7 +117,7 @@ export function manageCodexSessionMcp(
     live: CodexSession | null,
     server: string,
     enabled: boolean
-  ): Promise<AgentSessionMcpServer[]> => {
+  ): Promise<AgentSessionMcpResult> => {
     const codexHome =
       live?.codexHome ?? requireLegacyAgentSessionAccountHome(record.accountHome).path
     const source = codexMirrorSourceDeclaring(codexHome, server)
@@ -120,13 +126,21 @@ export function manageCodexSessionMcp(
     }
     if (live) {
       await writeCodexMcpEnabled(liveRequest(live), server, enabled)
-      return listLive(live)
+      return ok(await listLive(live))
     }
-    return cold(
+    return cold<AgentSessionMcpResult>(
       record,
       async (request, cwd) => {
         await writeCodexMcpEnabled(request, server, enabled)
-        return listCold(request, cwd, true)
+        if (!cwd) {
+          return {
+            status: 'failed',
+            settingSaved: true,
+            message:
+              "The setting was saved. Refresh the server list when the chat's folder is accessible."
+          }
+        }
+        return ok(await listCold(request, cwd))
       },
       codexHome
     )
@@ -212,7 +226,7 @@ export function manageCodexSessionMcp(
         if (!CODEX_MCP_TOML_KEY.test(operation.server)) {
           throw new Error(`Orca can't turn ${operation.server} on or off.`)
         }
-        return ok(await toggle(record, live, operation.server, operation.enabled))
+        return toggle(record, live, operation.server, operation.enabled)
     }
   }
   return Object.assign(manage, { forget: clearSignIn })
@@ -236,20 +250,8 @@ const listLive = (live: CodexSession): Promise<AgentSessionMcpServer[]> =>
     cwd: live.permissions?.cwd ?? null
   })
 
-function listCold(
-  request: CodexMcpRequest,
-  cwd: string | null,
-  saved = false
-): Promise<AgentSessionMcpServer[]> {
-  if (!cwd) {
-    throw new Error(
-      saved
-        ? "The setting was saved. Refresh the server list when the chat's folder is accessible."
-        : "The chat's folder is unavailable. Try again when it is accessible."
-    )
-  }
-  return listCodexMcpServers(request, { threadId: null, cwd })
-}
+const listCold = (request: CodexMcpRequest, cwd: string | null) =>
+  listCodexMcpServers(request, { threadId: null, cwd })
 
 async function requestLogin(
   request: CodexMcpRequest,

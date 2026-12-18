@@ -17,6 +17,7 @@ import {
   type AgentLaunchParams
 } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { codexProviderProbeCwd } from '../../../../codex/structured/session-lifecycle/codex-provider-session-rename'
+import { manageCodexSessionMcp } from '../../../../codex/structured/session-lifecycle/codex-session-mcp'
 import { resolveHiddenProbeCwd } from '../../../../lib/hidden-probe-cwd'
 import {
   agentSessionOperationDirectory,
@@ -283,14 +284,18 @@ describe('workspace-relative chat launches', () => {
     })
   })
 
-  it('can access the Codex account during a workspace outage without trusting its pin', async () => {
+  it('permits account-only Codex MCP writes during lookup failures only for pinned chats', async () => {
     const { api } = await workspace()
-    const record = { ...agentSessionRecordFixture(), launchDirectory: api }
+    const unpinned = agentSessionRecordFixture()
+    unpinned.provider = 'codex'
+    unpinned.accountHome = { variable: 'CODEX_HOME', path: join(api, '.codex') }
+    const record = { ...unpinned, launchDirectory: api }
     const offline = new Error('folder_workspace_path_unavailable:/remote/feature')
     const deps = {
       resolveWorkspacePath: async () => {
         throw offline
       },
+      resolveCommand: () => ({ command: join(api, 'codex'), prefixArgs: [] }),
       resolveLaunchArgs: () => []
     }
     await expect(codexProviderProbeCwd(record, deps)).rejects.toBe(offline)
@@ -300,6 +305,11 @@ describe('workspace-relative chat launches', () => {
         workspaceCwd: null
       }
     )
+
+    const manage = manageCodexSessionMcp(new Map(), () => deps)
+    await expect(
+      manage(unpinned, { action: 'toggle', server: 'docs', enabled: false })
+    ).rejects.toBe(offline)
   })
 
   it('keeps different folders distinct when retrying a launch in the same workspace', () => {
