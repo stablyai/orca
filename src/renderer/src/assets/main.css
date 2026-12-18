@@ -1431,6 +1431,25 @@ body[data-modal-overlay-open]
   background-color: color-mix(in srgb, var(--foreground, #171717) 36%, transparent);
 }
 
+/* Follow macOS overlay scrollers: keep the 8px lane reserved so cards never shift width, and paint
+   the thumb only while scrolling or directly hovering/dragging it. */
+:root[data-macos-overlay-scrollbars]
+  .worktree-sidebar-scrollbar:not([data-sidebar-scrolling='true'])::-webkit-scrollbar-thumb,
+:root[data-macos-overlay-scrollbars]
+  .bot-sidebar-scrollbar:not([data-sidebar-scrolling='true'])::-webkit-scrollbar-thumb {
+  background-color: transparent;
+}
+
+:root[data-macos-overlay-scrollbars] .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb:hover,
+:root[data-macos-overlay-scrollbars] .bot-sidebar-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--muted-foreground, #737373) 48%, transparent);
+}
+
+:root[data-macos-overlay-scrollbars] .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb:active,
+:root[data-macos-overlay-scrollbars] .bot-sidebar-scrollbar::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in srgb, var(--foreground, #171717) 36%, transparent);
+}
+
 /* Why: a drag shouldn't flash the thumb; the lane keeps its width so nothing reflows. */
 .worktree-sidebar-scrollbar[data-sidebar-drag-active]::-webkit-scrollbar-thumb,
 [data-sidebar-drag-active] .worktree-sidebar-scrollbar::-webkit-scrollbar-thumb,
