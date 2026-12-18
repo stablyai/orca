@@ -106,13 +106,6 @@ export function useNativeChatAsyncQuestions({
     const held = heldSteerQueuedCards(structure)
     return held.length > 0 ? held : NO_HELD_STEERS
   }, [structure])
-  const answerTexts = useMemo(
-    () =>
-      heldSteers.length > 0
-        ? [...(queuedTexts ?? []), ...heldSteers.map((card) => card.text)]
-        : queuedTexts,
-    [queuedTexts, heldSteers]
-  )
   const skippedThrough = skip?.skippedThrough
   const awaiting = skip?.awaiting
   const contributors = useMemo(
@@ -127,10 +120,17 @@ export function useNativeChatAsyncQuestions({
       ),
     [scan, awaiting, settled, structure, skippedThrough]
   )
-  const prompt = useMemo(
-    () => aggregateAsyncQuestions(contributors, sourceScope, hidden, answerTexts),
-    [contributors, sourceScope, hidden, answerTexts]
+  const promptForQueue = useCallback(
+    (texts?: readonly string[]) =>
+      aggregateAsyncQuestions(
+        contributors,
+        sourceScope,
+        hidden,
+        heldSteers.length ? [...(texts ?? []), ...heldSteers.map((card) => card.text)] : texts
+      ),
+    [contributors, sourceScope, hidden, heldSteers]
   )
+  const prompt = useMemo(() => promptForQueue(queuedTexts), [promptForQueue, queuedTexts])
   const save = skip?.save
   const dismiss = useCallback(() => {
     if (active.current !== owner) {
@@ -146,6 +146,7 @@ export function useNativeChatAsyncQuestions({
   }, [owner, scopeKey, prompt, contributors, sourceScope, save])
   return {
     prompt,
+    promptForQueue,
     answerPending: scan?.answerPending === true,
     heldSteers,
     blocking: scan?.blocking ?? null,
