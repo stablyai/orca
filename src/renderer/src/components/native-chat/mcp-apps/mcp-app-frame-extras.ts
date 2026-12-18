@@ -12,7 +12,8 @@ import type { Translate } from '@/i18n/use-translate'
 import type { McpAppDisplayMode, McpAppDownload, McpAppHostExtras } from './mcp-app-host-extras'
 import type { NativeChatMcpAppChat } from './native-chat-mcp-app-chat'
 import { pairingChanged } from './mcp-app-pairing'
-import { readMcpAppResource, setMcpAppModelContext, type McpAppRow } from './mcp-app-requests'
+import { throwIfSignalAborted } from '../../../../../shared/concurrency/abort-signal-reason'
+import { setMcpAppModelContext, type McpAppRow } from './mcp-app-requests'
 
 export const MCP_APP_FULLSCREEN_SUPPORTED =
   typeof HTMLElement !== 'undefined' && 'popover' in HTMLElement.prototype
@@ -42,13 +43,13 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 // Content goes to the save dialog as the app sent it: no decode and re-encode on the UI thread.
 async function fileContent(
-  row: McpAppRow,
+  readResource: (uri: string) => Promise<unknown>,
   file: McpAppDownload
 ): Promise<{ content: string; encoding: 'utf8' | 'base64' }> {
   if (file.kind === 'embedded') {
     return file
   }
-  const reply = await readMcpAppResource(row, file.uri)
+  const reply = await readResource(file.uri)
   const contents = isRecord(reply) && Array.isArray(reply.contents) ? reply.contents : []
   const content: unknown = contents[0]
   if (isRecord(content) && typeof content.text === 'string') {
@@ -184,7 +185,7 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
     // The paired web client has no save dialog, so apps there aren't offered downloads.
     downloadFile: isWebClientLocation()
       ? undefined
-      : async (files) => {
+      : async (files, readResource, signal) => {
           const save = window.api?.fs?.saveDownloadedFile
           if (!save) {
             throw new Error("Saving files isn't available here.")
@@ -194,7 +195,10 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
           }
           // Each file asks where to save it; cancelling one stops the rest.
           for (const file of files) {
-            const { content, encoding } = await fileContent(deps.row, file)
+            throwIfSignalAborted(signal)
+            requireCurrent()
+            const { content, encoding } = await fileContent(readResource, file)
+            throwIfSignalAborted(signal)
             if (!fitsDownload({ content, encoding })) {
               throw new Error(`${file.name} is too large to save.`)
             }

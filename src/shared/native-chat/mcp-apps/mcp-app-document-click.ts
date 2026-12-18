@@ -1,7 +1,8 @@
 /** Runs in the isolated document bootstrap, sharing its host and timer bindings. */
 export function mcpAppDocumentClickScript(proof: string): string {
   return `// Bracket synchronous handlers and their zero-delay timers separately on the app's postMessage FIFO.
-var sendToHost=host.postMessage.bind(host), click=0, gesture=0;
+var sendToHost=host.postMessage.bind(host), click=0, gesture=0, gestureAt=0;
+var timeOrigin=performance.timeOrigin;
 function expireGesture(event){
   if(!event.isTrusted||!gesture||(event.type==='blur'&&event.target!==window))return;
   gesture=0;
@@ -128,6 +129,7 @@ listen.call(window,'click',function(event){
   var id=++click, link, path, steps, image, coordinates, url=null;
   function mark(phase){if(live)sendToHost({anchor:id,phase:phase,url:url,proof:${JSON.stringify(proof)}},"*");}
   gesture=id;
+  gestureAt=event.timeStamp;
   mark('start');
   var scope=new AbortController(), observer, blocked=false;
   function sample(){

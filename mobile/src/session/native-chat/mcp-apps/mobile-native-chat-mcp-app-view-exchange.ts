@@ -55,6 +55,24 @@ export function startMobileNativeChatMcpAppViewExchange(options: {
   const proof = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, '0')
   ).join('')
+  let opening: number | undefined
+  async function open(url: string): Promise<void> {
+    const id = link.openingGesture()
+    if (id === undefined || id === opening || !options.pressed()) {
+      throw new Error('Tap a link to open it.')
+    }
+    opening = id
+    try {
+      if (!(await handlers.openLink(url))) {
+        throw new Error('The link could not be opened.')
+      }
+    } catch (error) {
+      if (opening === id) {
+        opening = undefined
+      }
+      throw error
+    }
+  }
   const link = attachMcpAppDocumentLink(
     frame,
     proof,
@@ -84,7 +102,7 @@ export function startMobileNativeChatMcpAppViewExchange(options: {
           /^https?:\/\//i.test(data.reader) &&
           options.pressed()
         ) {
-          void handlers.openLink(data.reader).catch(() => {})
+          void open(data.reader).catch(() => {})
         }
         return
       }
@@ -124,14 +142,7 @@ export function startMobileNativeChatMcpAppViewExchange(options: {
     onRequestTeardown: options.onClose,
     callTool: handlers.callTool,
     readResource: handlers.readResource,
-    openLink: async (url) => {
-      if (!options.pressed()) {
-        throw new Error('Tap a link to open it.')
-      }
-      if (!(await handlers.openLink(url))) {
-        throw new Error('The link could not be opened.')
-      }
-    },
+    openLink: open,
     extras: {
       sendMessage: async (text) => {
         if (!options.pressed() || !handlers.message(text)) {

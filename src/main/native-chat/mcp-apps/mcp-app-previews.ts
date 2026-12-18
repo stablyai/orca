@@ -31,11 +31,30 @@ export function cancelledMcpApp(app: AgentJournalMcpApp): AgentJournalMcpApp {
 const running = new Set<string>()
 const completions = new BoundedMap<string, Capture>({ maxEntries: 256 })
 
+// A journal revision can be queued after capture. If the sink closes, no outcome may arrive.
+const publishing = new Map<string, symbol>()
+export function trackMcpAppPublication(revision: string) {
+  const token = Symbol()
+  publishing.set(revision, token)
+  const finish = () => {
+    clearTimeout(timeout)
+    if (publishing.get(revision) === token) {
+      publishing.delete(revision)
+    }
+  }
+  const timeout = setTimeout(finish, 30_000)
+  timeout.unref()
+  return finish
+}
+
 export async function resolveMcpAppCompletion(
   app: AgentJournalMcpApp
 ): Promise<AgentJournalMcpApp> {
-  if (!app.previewState || !app.revision || running.has(app.revision)) {
+  if (!app.previewState || !app.revision) {
     return app
+  }
+  if (running.has(app.revision) || publishing.has(app.revision)) {
+    return { ...app, previewState: 'running' }
   }
   const result = await completions.get(app.revision)
   // A successful result authorizes actions only once the journal publishes its own revision.
@@ -145,7 +164,23 @@ export class McpAppPreviews {
       // Unmapped old revisions are immediately unavailable, even if recapture stalls.
       return fallback()
     }
+    // Keep both readers alive until the same document has a definitive outcome.
+    const revisions = [app.revision, preview.terminal?.revision]
+    if (result && !result.isError && !cancelled) {
+      for (const revision of revisions) {
+        if (revision) {
+          running.add(revision)
+        }
+      }
+    }
     const completion = finishMcpAppSnapshot(app, result, cancelled)
+      .finally(() => {
+        for (const revision of revisions) {
+          if (revision) {
+            running.delete(revision)
+          }
+        }
+      })
       .catch(() => null)
       .then(async (finished) => {
         if (finished) {
@@ -172,7 +207,7 @@ export class McpAppPreviews {
       return completion
     }
     const alias = completion.catch(() => null)
-    for (const revision of [app.revision, preview.terminal?.revision]) {
+    for (const revision of revisions) {
       if (revision) {
         completions.set(revision, alias)
       }

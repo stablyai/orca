@@ -1,3 +1,4 @@
+import { trackMcpAppPublication } from './mcp-app-previews'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
@@ -17,11 +18,20 @@ export function writeMcpAppRow(
 ): void {
   if (sink.tryReviseResolvedItemAndPublish) {
     const bytes = estimateStructuredAgentSessionItemBytes(identity, body)
-    sink.tryReviseResolvedItemAndPublish(
+    const app = body.kind === 'tool-call' ? body.mcpAppView : undefined
+    const finish =
+      previous && app && !app.cancelled && !app.previewState
+        ? trackMcpAppPublication(previous)
+        : undefined
+    const admission = sink.tryReviseResolvedItemAndPublish(
       bytes,
       { kind: 'literal-if-present', identity, body, expectedAppRevision: previous },
-      options
+      options,
+      finish
     )
+    if (!admission.accepted) {
+      finish?.()
+    }
     return
   }
   sink.appendItem(identity, body, options)

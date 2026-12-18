@@ -193,7 +193,7 @@ export function NativeChatMcpAppFrame({
       const openLink = createMcpAppLinkOpener(
         frame,
         () => hostRef.current === host,
-        () => link.currentGesture()
+        () => link
       )
       const link: ReturnType<typeof attachMcpAppDocumentLink> = attachMcpAppDocumentLink(
         frame,

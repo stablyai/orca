@@ -2,7 +2,8 @@ import { MCP_APP_DOCUMENT_HANDSHAKE } from './native-chat-mcp-app-document'
 
 import type { McpAppDelivery } from './mcp-app-host-types'
 
-const DELIVERY_TIMEOUT_MS = 5_000
+import { createMcpAppDeliveries } from './mcp-app-document-deliveries'
+
 const HANDSHAKE_TIMEOUT_MS = 5_000
 const MAX_UNCONFIRMED_MESSAGES = 256
 
@@ -10,8 +11,8 @@ type AnchorClick = { id: number; pending: number; opened: boolean; fallback?: st
 
 export type McpAppDocumentLink = {
   post: (message: unknown, notify?: McpAppDelivery) => void
-  /** The document has handed over its port. */
-  currentGesture: () => number | undefined
+  openingGesture: () => number | undefined
+  confirmGesture: (id: number) => Promise<boolean>
   connected: () => boolean
   dispose: () => void
 }
@@ -32,22 +33,41 @@ export function attachMcpAppDocumentLink(
   let loaded = false
   let handshakeTimer: ReturnType<typeof setTimeout> | undefined
   let nextProbe = 0
-  let nextDelivery = 0
-  const deliveries = new Map<
-    number,
-    { finish: McpAppDelivery; dispatched: boolean; probing: boolean }
-  >()
+  const deliveries = createMcpAppDeliveries(MAX_UNCONFIRMED_MESSAGES)
   const anchors = new Map<number, AnchorClick>()
   let latestGesture: number | undefined
   let activeClick: number | undefined
   let cancellationProbes = 0
+  let admitted: number | undefined
+  let confirmation: { probe: number; finish: (gesture?: unknown) => void } | undefined
   const unconfirmed = new Map<
     number,
-    { data: unknown; click?: AnchorClick; cancellation: boolean }
+    { data: unknown; click?: AnchorClick; cancellation: boolean; gesture?: number }
   >()
+
+  // Recheck on the private port after URL resolution, independently of window message ordering.
+  function confirmGesture(id: number): Promise<boolean> {
+    const current = port
+    if (!current || id !== latestGesture) {
+      return Promise.resolve(false)
+    }
+    confirmation?.finish()
+    const probe = nextProbe++
+    return new Promise((resolve) => {
+      const finish = (gesture?: unknown) => {
+        clearTimeout(timeout)
+        confirmation = undefined
+        resolve(!disposed && latestGesture === id && gesture === id)
+      }
+      const timeout = setTimeout(finish, 1000)
+      confirmation = { probe, finish }
+      current.postMessage({ alive: probe })
+    })
+  }
 
   const dispose = (): void => {
     disposed = true
+    confirmation?.finish()
     clearTimeout(handshakeTimer)
     window.removeEventListener('message', receive)
     frame.removeEventListener('load', onLoad)
@@ -56,9 +76,7 @@ export function attachMcpAppDocumentLink(
       port.close()
       port = undefined
     }
-    for (const { finish } of deliveries.values()) {
-      finish(false)
-    }
+    deliveries.dispose()
     anchors.clear()
     unconfirmed.clear()
   }
@@ -68,10 +86,10 @@ export function attachMcpAppDocumentLink(
   }
   function tryFallback(click: AnchorClick): void {
     if (!disposed && !click.pending && !click.opened && click.fallback) {
-      probeDocument({ reader: click.fallback, proof, gesture: click.id })
+      probeDocument({ reader: click.fallback, proof, gesture: click.id }, undefined, click.id)
     }
   }
-  function probeDocument(data: unknown, click?: AnchorClick): void {
+  function probeDocument(data: unknown, click?: AnchorClick, gesture?: number): void {
     if (!port) {
       return
     }
@@ -93,7 +111,7 @@ export function attachMcpAppDocumentLink(
     if (click) {
       click.pending++
     }
-    unconfirmed.set(nextProbe, { data, click, cancellation })
+    unconfirmed.set(nextProbe, { data, click, cancellation, gesture })
     port.postMessage({ alive: nextProbe++ })
   }
   function receive(event: MessageEvent): void {
@@ -129,10 +147,7 @@ export function attachMcpAppDocumentLink(
           return
         }
         if ('delivered' in answer && typeof answer.delivered === 'number') {
-          const delivery = deliveries.get(answer.delivered)
-          if (delivery) {
-            delivery.dispatched = true
-          }
+          deliveries.dispatched(answer.delivered)
           return
         }
         if ('reader' in answer) {
@@ -144,10 +159,16 @@ export function attachMcpAppDocumentLink(
           return
         }
         if (probe < 0) {
-          const delivery = deliveries.get(-probe - 1)
-          if (delivery?.probing) {
-            delivery.finish(delivery.dispatched)
-          }
+          deliveries.confirm(probe)
+          return
+        }
+        const age =
+          'at' in answer && typeof answer.at === 'number'
+            ? performance.timeOrigin + performance.now() - answer.at
+            : Number.NaN
+        const reported = 'gesture' in answer && age >= 0 && age < 1000 ? answer.gesture : undefined
+        if (confirmation?.probe === probe) {
+          confirmation.finish(reported)
           return
         }
         const message = unconfirmed.get(probe)
@@ -158,7 +179,16 @@ export function attachMcpAppDocumentLink(
         if (message.cancellation) {
           cancellationProbes--
         }
-        const { click } = message
+        const { click, gesture } = message
+        // Only the initiating gesture can authorize this synchronous delivery.
+        const dispatch = (track?: (opening: Promise<void>) => void) => {
+          admitted = gesture === latestGesture && gesture === reported ? gesture : undefined
+          try {
+            deliver(message.data, track)
+          } finally {
+            admitted = undefined
+          }
+        }
         if (!click) {
           const data = message.data
           if (
@@ -166,18 +196,16 @@ export function attachMcpAppDocumentLink(
             data &&
             'reader' in data &&
             'gesture' in data &&
-            (data.gesture !== latestGesture ||
-              !('gesture' in answer) ||
-              answer.gesture !== data.gesture)
+            (data.gesture !== latestGesture || reported !== data.gesture)
           ) {
             return
           }
-          deliver(data)
+          dispatch()
           return
         }
         // Admission is synchronous. A refused request never starts an open.
         let opening: Promise<void> | undefined
-        deliver(message.data, (attempt) => {
+        dispatch((attempt) => {
           opening = attempt
         })
         const settle = (opened: boolean): void => {
@@ -208,17 +236,15 @@ export function attachMcpAppDocumentLink(
         'delivery' in data &&
         typeof data.delivery === 'number'
       ) {
-        // The window marker follows earlier cancellations. Its port probe follows dispatch.
-        const delivery = deliveries.get(data.delivery)
-        if (delivery && !delivery.probing) {
-          // Each admitted reply owns one probe outside the ordinary message budget.
-          delivery.probing = true
-          port.postMessage({ alive: -data.delivery - 1 })
-        }
+        deliveries.probe(port, data.delivery)
         return
       }
       if ('method' in data && data.method === 'ui/open-link') {
-        probeDocument(data, activeClick === undefined ? undefined : anchors.get(activeClick))
+        probeDocument(
+          data,
+          activeClick === undefined ? undefined : anchors.get(activeClick),
+          activeClick ?? latestGesture
+        )
         return
       } else if (
         'proof' in data &&
@@ -276,32 +302,9 @@ export function attachMcpAppDocumentLink(
   frame.addEventListener('load', onLoad)
   return {
     dispose,
-    currentGesture: () => latestGesture,
+    openingGesture: () => admitted,
+    confirmGesture,
     connected: () => port !== undefined,
-    post: (message, notify) => {
-      const origin = window.location.origin
-      if (!notify) {
-        port?.postMessage({ message, origin })
-        return
-      }
-      if (!port || deliveries.size >= MAX_UNCONFIRMED_MESSAGES) {
-        notify(false)
-        return
-      }
-      const delivery = nextDelivery++
-      const finish = (received: boolean) => {
-        if (deliveries.delete(delivery)) {
-          clearTimeout(timeout)
-          notify(received)
-        }
-      }
-      const timeout = setTimeout(() => finish(false), DELIVERY_TIMEOUT_MS)
-      deliveries.set(delivery, { finish, dispatched: false, probing: false })
-      try {
-        port.postMessage({ message, origin, delivery })
-      } catch {
-        finish(false)
-      }
-    }
+    post: (message, notify) => deliveries.post(port, message, notify)
   }
 }

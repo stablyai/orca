@@ -170,7 +170,11 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
           params,
           extras,
           { current: () => options.hostContext().displayMode, appModes: () => appDisplayModes },
-          { answer: (run) => answer(id, run), fail: (code, message) => fail(id, code, message) }
+          {
+            readResource: resources.read,
+            answer: (run) => answer(id, run),
+            fail: (code, message) => fail(id, code, message)
+          }
         )
         if (!handled) {
           fail(id, -32601, `Method not found: ${method}`)

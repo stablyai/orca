@@ -46,6 +46,7 @@ export type McpAppHost = {
     input: unknown
     result: McpAppToolResult | null
     cancelled?: string
+    verifiedResources?: boolean
   }) => void
   updateHostContext: () => void
   /** Asks the app to wrap up (`ui/resource-teardown`), then disposes; bounded by a timeout. */
