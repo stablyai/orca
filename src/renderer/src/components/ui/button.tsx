@@ -140,6 +140,9 @@ const buttonVariants = cva(
         'strip-icon':
           '[-webkit-app-region:no-drag] text-tab-inactive-foreground hover:bg-pill-hover-bg hover:text-tab-active-foreground focus-visible:ring-1 focus-visible:ring-ring dark:hover:bg-pill-hover-bg'
       },
+      focusRing: {
+        solid: 'focus-visible:ring-2 focus-visible:ring-ring'
+      },
       size: {
         default: 'h-9 px-4 py-2 has-[>svg]:px-3',
         xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
@@ -215,7 +218,7 @@ const Button = React.forwardRef<
       asChild?: boolean
     }
 >(function Button(
-  { className, variant = 'default', size = 'default', asChild = false, ...props },
+  { className, variant = 'default', size = 'default', focusRing, asChild = false, ...props },
   ref
 ) {
   const Comp = asChild ? Slot.Root : 'button'
@@ -226,7 +229,7 @@ const Button = React.forwardRef<
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(buttonVariants({ variant, size, focusRing, className }))}
       {...props}
     />
   )

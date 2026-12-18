@@ -34,6 +34,7 @@ export function NativeChatDictationButton({
           type="button"
           variant={isDictating ? 'secondary' : compact ? 'ghost-muted' : 'ghost'}
           size={compact ? 'icon-xs' : 'icon-sm'}
+          focusRing="solid"
           aria-label={label}
           disabled={disabled}
           onClick={isHoldMode ? undefined : onToggle}
@@ -59,12 +60,7 @@ export function NativeChatDictationButton({
               onHoldEnd()
             }
           }}
-          // Button's default ring-ring/50 fails 3:1 on the composer; keep the chat focus ring opaque.
-          className={
-            compact
-              ? 'pointer-coarse:size-8 focus-visible:ring-2 focus-visible:ring-ring'
-              : 'pointer-coarse:size-11 focus-visible:ring-2 focus-visible:ring-ring'
-          }
+          className={compact ? 'pointer-coarse:size-8' : 'pointer-coarse:size-11'}
         >
           {isDictating ? (
             <Square className={compact ? 'size-3 fill-current' : 'size-3.5 fill-current'} />

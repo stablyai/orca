@@ -109,8 +109,9 @@ export function terminalChatFocusRingMix(
   if (!foreground || !background || foreground[3] < 1 || background[3] < 1) {
     return TERMINAL_CHAT_FOCUS_RING_BASE_MIX
   }
-  // Why: dark Match Terminal app theme keeps the 5% canvas lift; searching against raw bg undershoots.
-  const canvas = painted(mix(foreground, background, canvasMixPercent))
+  // Match the CSS canvas snap, which rounds ties down.
+  const [r, g, b, a] = mix(foreground, background, canvasMixPercent)
+  const canvas = painted([r - 0.01, g - 0.01, b - 0.01, a])
   const composer = painted(mix(foreground, canvas, COMPOSER_MIX[chatBase]))
   for (let percent = TERMINAL_CHAT_FOCUS_RING_BASE_MIX; percent <= 100; percent++) {
     if (contrastRatio(painted(mix(foreground, canvas, percent)), composer) >= FOCUS_RING_CONTRAST) {

@@ -1244,7 +1244,11 @@ body[data-modal-overlay-open]
     transparent
   );
   /* Mixed toward the foreground so each clears text contrast on the canvas in either scheme. */
-  --chat-focus-ring: color-mix(in srgb, var(--chat-source-foreground) 50%, var(--chat-canvas));
+  --chat-focus-ring: color-mix(
+    in srgb,
+    var(--chat-source-foreground) var(--chat-focus-ring-mix, 50%),
+    var(--chat-canvas)
+  );
   --chat-warning: color-mix(in srgb, var(--status-warning) 70%, var(--chat-source-foreground));
   /* What the reader has not seen yet: the transcript's "New" marker, in the note hue. */
   --chat-unread: color-mix(in srgb, var(--callout-note) 70%, var(--chat-source-foreground));

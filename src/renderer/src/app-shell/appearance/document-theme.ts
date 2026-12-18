@@ -3,6 +3,7 @@ import {
   PLUGIN_APP_THEME_TOKENS,
   type PluginThemeRegistration
 } from '../../../../shared/plugins/artifacts/plugin-theme-artifact'
+import { MATCH_TERMINAL_APP_THEME } from '../../../../shared/plugins/appearance/plugin-theme-settings'
 import {
   browserColorProbe,
   HOST_PILL_OUTLINE_MIX_TOKEN,
@@ -12,7 +13,12 @@ import {
 } from './plugin-theme-tokens'
 import { CHAT_SELECTION_MIX_TOKEN, chatSelectionMix } from './chat-selection-mix'
 import { chromeSeamBorderTokens } from './chrome-seam-borders'
-import { CHAT_HINT_MIX_TOKEN, chatHintMix } from './chat-hint-mix'
+import {
+  CHAT_CANVAS_MIX,
+  CHAT_HINT_MIX_TOKEN,
+  chatHintMix,
+  terminalChatFocusRingMix
+} from './chat-hint-mix'
 import { noticeSurfaceTokens } from './notice-surface-tokens'
 import { tabContrastTokens } from './tab-contrast-mix'
 import { themeAccentButtonTokens } from './theme-accent-button-tokens'
@@ -221,6 +227,15 @@ function paintPluginTokens(
   if (import.meta.env.DEV) {
     warnUnpaintableTokens(id, tokens)
   }
+  const foreground = safe['--foreground'] ?? builtIns['--foreground']
+  const background = safe['--background'] ?? builtIns['--background']
+  const chatRings: Record<string, string> =
+    id === MATCH_TERMINAL_APP_THEME && foreground && background
+      ? {
+          '--chat-focus-ring-mix': `${terminalChatFocusRingMix({ foreground, background }, base, probe, CHAT_CANVAS_MIX[base])}%`,
+          '--chat-focus-ring-flat-mix': `${terminalChatFocusRingMix({ foreground, background }, base, probe)}%`
+        }
+      : {}
   setPluginTokens(root, {
     // Why: plugin themes keep the strip canvas on --card, the surface the tab contrast check judges.
     '--app-canvas': 'var(--tab-bar, var(--card))',
@@ -230,6 +245,7 @@ function paintPluginTokens(
     [HOST_PILL_OUTLINE_MIX_TOKEN]: `${hostPillOutlineMix(safe, base, builtIns, probe)}%`,
     [CHAT_SELECTION_MIX_TOKEN]: `${chatSelectionMix(safe, base, builtIns, probe)}%`,
     [CHAT_HINT_MIX_TOKEN]: `${chatHintMix(safe, base, builtIns, probe)}%`,
+    ...chatRings,
     ...tabContrastTokens(safe, base, builtIns, probe),
     ...noticeSurfaceTokens(safe, base, builtIns, probe),
     ...themeAccentButtonTokens(safe, builtIns, probe),

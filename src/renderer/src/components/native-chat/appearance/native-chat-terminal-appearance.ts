@@ -7,22 +7,8 @@ import {
   terminalChatFocusRingMix,
   terminalChatHintMix
 } from '@/app-shell/appearance/chat-hint-mix'
-import { browserColorProbe } from '@/app-shell/appearance/plugin-theme-tokens'
 
 type TerminalChatStyle = CSSProperties & Record<`--${string}`, string | number>
-
-/** Raise `--chat-focus-ring` until an opaque ring clears 3:1 on the composer. */
-export function applyTerminalChatFocusRing(
-  style: TerminalChatStyle,
-  surface: { foreground: string; background: string },
-  mode: 'light' | 'dark',
-  canvasMixPercent = 0
-): void {
-  const mix = terminalChatFocusRingMix(surface, mode, browserColorProbe, canvasMixPercent)
-  style['--chat-focus-ring'] =
-    `color-mix(in srgb, var(--chat-source-foreground) ${mix}%, var(--chat-canvas))`
-  style['--ring'] = 'var(--chat-focus-ring)'
-}
 
 /** Chat surfaces in the terminal's colors; the app theme already paints them under Match Terminal. */
 export function applyTerminalChatColors(
@@ -95,6 +81,8 @@ export function applyTerminalChatColors(
     '--question-card-border-mix': light ? '14%' : '16%',
     '--question-option-border-mix': light ? '16%' : '12%'
   })
-  // Fixed 44%/50% fails on Solarized; raise until an opaque ring clears 3:1.
-  applyTerminalChatFocusRing(style, surface, mode)
+  const ringMix = `${terminalChatFocusRingMix(surface, mode)}%`
+  style['--chat-focus-ring-mix'] = appMatchesTerminal
+    ? `var(--chat-focus-ring-flat-mix, ${ringMix})`
+    : ringMix
 }
