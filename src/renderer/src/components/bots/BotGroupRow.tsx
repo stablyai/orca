@@ -20,7 +20,7 @@ import { botRowLineAge, BotHoverLatestLine, BotRowLineView } from './BotRowActiv
 import { selectBotGroupRowLine, type BotRowLine } from './bot-row-activity-line'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
-import { BotRowWindowMenuItems } from './BotRowContextMenu'
+import { BotGroupWindowMenuItems } from './BotRowContextMenu'
 import { botErrorMessage, botErrorText } from './bot-presentation'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
@@ -135,17 +135,7 @@ export function BotGroupRow({
           latest={<BotHoverLatestLine line={line} now={now} />}
         />
       )}
-      menuHeader={
-        windowMarkerKey ? (
-          <BotRowWindowMenuItems
-            bot={group}
-            home={home}
-            windowKey={windowMarkerKey}
-            offline={false}
-            allowPopOut={false}
-          />
-        ) : null
-      }
+      menuHeader={<BotGroupWindowMenuItems group={group} home={home} windowKey={windowMarkerKey} />}
       menuItems={
         <ContextMenuItem onSelect={onManageMembers}>
           <Users className="size-3.5" />

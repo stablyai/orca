@@ -60,14 +60,12 @@ export function BotRowWindowMenuItems({
   bot,
   home,
   windowKey,
-  offline,
-  allowPopOut = true
+  offline
 }: {
   bot: Pick<Bot, 'id' | 'hostId'>
   home: FolderWorkspace
   windowKey: string | null
   offline: boolean
-  allowPopOut?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const supportsWindows =
@@ -109,7 +107,7 @@ export function BotRowWindowMenuItems({
     )
   }
 
-  if (!allowPopOut || !isMainWindow()) {
+  if (!isMainWindow()) {
     return null
   }
 
@@ -145,6 +143,20 @@ export function BotRowWindowMenuItems({
       <ContextMenuSeparator />
     </>
   )
+}
+
+/** Groups pop out through the same bot claim as single bots; mounted only while the menu is open. */
+export function BotGroupWindowMenuItems({
+  group,
+  home,
+  windowKey
+}: {
+  group: Pick<BotGroup, 'id' | 'hostId'>
+  home: FolderWorkspace
+  windowKey: string | null
+}): React.JSX.Element | null {
+  const offline = useBotHostOffline(group.hostId)
+  return <BotRowWindowMenuItems bot={group} home={home} windowKey={windowKey} offline={offline} />
 }
 
 function BotSidebarRowMenuItems({
@@ -329,17 +341,7 @@ export function BotGroupContextMenuBody({
       hostId={LOCAL_EXECUTION_HOST_ID}
       isUnread={home.isUnread}
       onRename={onRename}
-      menuHeader={
-        windowKey ? (
-          <BotRowWindowMenuItems
-            bot={group}
-            home={home}
-            windowKey={windowKey}
-            offline={false}
-            allowPopOut={false}
-          />
-        ) : null
-      }
+      menuHeader={<BotGroupWindowMenuItems group={group} home={home} windowKey={windowKey} />}
       menuItems={
         <ContextMenuItem onSelect={onManageMembers}>
           <Users className="size-3.5" />
