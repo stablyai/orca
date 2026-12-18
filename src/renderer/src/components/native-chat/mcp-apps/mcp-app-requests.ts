@@ -1,7 +1,13 @@
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { supportsStructuredAgentSessionItemDetail } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import { pairingChanged, pairingRevision, type captureMcpAppPairing } from './mcp-app-pairing'
+import {
+  pairingChanged,
+  pairingRevision,
+  pairingOptions,
+  requirePairing,
+  type captureMcpAppPairing
+} from './mcp-app-pairing'
 import { ensureLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import {
@@ -36,17 +42,9 @@ function rowParams(row: McpAppRow) {
 
 // Only the document read can negotiate by checking the generation in the reply.
 async function rowAccess(row: McpAppRow, operation: 'document' | 'app' | 'inspect' = 'app') {
-  if (pairingChanged(row)) {
-    throw new Error('The app host has changed.')
-  }
+  requirePairing(row)
   const revision = pairingRevision(row)
-  // Recheck for every dispatch, including after confirmation and between pages.
-  const options = () => {
-    if (pairingChanged(row)) {
-      throw new Error('The app host has changed.')
-    }
-    return { expectedEnvironmentPairingRevision: pairingRevision(row) }
-  }
+  const options = () => pairingOptions(row)
   const inspection = operation === 'inspect'
   const base = rowParams(row)
   if (!inspection && !row.legacyRow) {
@@ -202,6 +200,7 @@ async function request<T>(
     { ...access.params, ...params },
     access.options()
   )
+  requirePairing(row)
   if (!answer.ok) {
     throw new Error(answer.message)
   }
@@ -229,12 +228,14 @@ export async function callMcpAppTool(
       access.options()
     )
   let answer = await call()
+  requirePairing(row)
   if (!answer.ok && 'confirm' in answer) {
     if (!(await confirm(answer.confirm.tool))) {
       throw new Error('Declined by the user.')
     }
     answer = await call(true)
   }
+  requirePairing(row)
   if (!answer.ok) {
     throw new Error(answer.message)
   }
@@ -264,6 +265,7 @@ async function contextRequest(
     { ...access.params, ...params },
     access.options()
   )
+  requirePairing(row)
   if (!answer.ok) {
     throw new Error(answer.message)
   }

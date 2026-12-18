@@ -3,11 +3,12 @@ import { MCP_APP_DOCUMENT_HANDSHAKE } from '../../../../../shared/native-chat/mc
 const HANDSHAKE_TIMEOUT_MS = 5_000
 const MAX_UNCONFIRMED_MESSAGES = 256
 
-type AnchorClick = { pending: number; opened: boolean; fallback?: string }
+type AnchorClick = { id: number; pending: number; opened: boolean; fallback?: string }
 
 export type McpAppDocumentLink = {
   post: (message: unknown) => void
   /** The document has handed over its port. */
+  currentGesture: () => number | undefined
   connected: () => boolean
   dispose: () => void
 }
@@ -29,6 +30,7 @@ export function attachMcpAppDocumentLink(
   let handshakeTimer: ReturnType<typeof setTimeout> | undefined
   let nextProbe = 0
   const anchors = new Map<number, AnchorClick>()
+  let latestGesture: number | undefined
   let activeClick: number | undefined
   const unconfirmed = new Map<number, { data: unknown; click?: AnchorClick }>()
 
@@ -51,7 +53,7 @@ export function attachMcpAppDocumentLink(
   }
   function tryFallback(click: AnchorClick): void {
     if (!disposed && !click.pending && !click.opened && click.fallback) {
-      probeDocument({ reader: click.fallback, proof })
+      probeDocument({ reader: click.fallback, proof, gesture: click.id })
     }
   }
   function probeDocument(data: unknown, click?: AnchorClick): void {
@@ -111,7 +113,19 @@ export function attachMcpAppDocumentLink(
         unconfirmed.delete(probe)
         const { click } = message
         if (!click) {
-          deliver(message.data)
+          const data = message.data
+          if (
+            typeof data === 'object' &&
+            data &&
+            'reader' in data &&
+            'gesture' in data &&
+            (data.gesture !== latestGesture ||
+              !('gesture' in answer) ||
+              answer.gesture !== data.gesture)
+          ) {
+            return
+          }
+          deliver(data)
           return
         }
         // Admission is synchronous. A refused request never starts an open.
@@ -153,8 +167,14 @@ export function attachMcpAppDocumentLink(
       ) {
         const id = data.anchor
         switch (data.phase) {
+          case 'expire':
+            if (latestGesture === id) {
+              latestGesture = undefined
+            }
+            break
           case 'start':
-            anchors.set(id, { pending: 0, opened: false })
+            latestGesture = id
+            anchors.set(id, { id, pending: 0, opened: false })
             activeClick = id
             break
           case 'resume':
@@ -194,6 +214,7 @@ export function attachMcpAppDocumentLink(
   frame.addEventListener('load', onLoad)
   return {
     dispose,
+    currentGesture: () => latestGesture,
     connected: () => port !== undefined,
     post: (message) => port?.postMessage({ message, origin: window.location.origin })
   }

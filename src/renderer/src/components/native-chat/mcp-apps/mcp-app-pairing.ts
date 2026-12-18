@@ -35,6 +35,22 @@ export function pairingRevision({ pairing }: PairedRow) {
   return resolveContinuedRuntimeEnvironmentRevision(pairing.id, original)
 }
 
+export function requirePairing(row: PairedRow): void {
+  if (pairingChanged(row)) {
+    throw new Error('The app host has changed.')
+  }
+}
+
+export function pairingOptions(row: PairedRow, signal?: AbortSignal) {
+  requirePairing(row)
+  const lifetime = row.pairing?.lifetime.signal
+  return {
+    expectedEnvironmentPairingRevision: pairingRevision(row),
+    signal: lifetime && signal ? AbortSignal.any([lifetime, signal]) : (lifetime ?? signal),
+    beforeSend: () => requirePairing(row)
+  }
+}
+
 export function pairingChanged(row: PairedRow) {
   const { pairing } = row
   return (
