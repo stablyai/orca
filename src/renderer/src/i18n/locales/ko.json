@@ -2640,19 +2640,19 @@
             "9d6e531da6": "워크스페이스가 더 이상 존재하지 않습니다.",
             "changedSinceConfirmation": "확인 후 워크스페이스가 변경되었습니다. 제거하기 전에 새로고침해 검토하세요.",
             "gitStatusUnavailable": "Orca가 이 워크스페이스의 Git 상태를 확인할 수 없습니다. 다시 시도하거나 호스트별 사이드바 또는 프로젝트 목록에서 삭제하세요.",
-            "gitStatusUnavailableOlderPeer": "Orca가 이 Git 상태 확인 실패를 호스트와 연결할 수 없습니다. 이전 연결 피어를 업데이트하거나 호스트별 사이드바 또는 프로젝트 목록에서 워크스페이스를 삭제하세요.",
+            "gitStatusUnavailableOlderPeer": "Orca가 이 Git 상태 확인 실패를 호스트와 연결할 수 없습니다. 연결된 구버전 피어를 업데이트하거나 호스트별 사이드바 또는 프로젝트 목록에서 워크스페이스를 삭제하세요.",
             "forceNeedsApproval": "강제로 삭제하기 전에 이 워크스페이스를 검토하고 확인하세요.",
-            "agentStartedSinceConfirmation": "이 워크스페이스에서 에이전트가 실행 중입니다. 에이전트 중지를 검토하려면 다시 삭제하세요.",
+            "agentStartedSinceConfirmation": "이 워크스페이스에서 에이전트가 실행 중입니다. 에이전트 중지 여부를 확인하려면 다시 삭제하세요.",
             "hostCollision": "오류: 이 워크스페이스는 동일한 경로의 여러 호스트에 존재합니다.",
             "hostUnresolved": "Orca는 어느 호스트가 이 워크스페이스를 소유하고 있는지 알 수 없습니다. 프로젝트를 새로고침하고 다시 검토하세요."
           }
         },
         "worktrees": {
           "e50495aae6": "브랜치 강제 삭제",
-          "localBaseRefRefreshFailedDetailDirtyNamed": "{{value0}} 워크트리(로컬 {{value1}}이(가) 체크아웃된 위치)에 커밋되지 않은 변경이 있습니다. 커밋, stash 또는 삭제한 다음 로컬 {{value1}}을(를) 수동으로 업데이트하세요.",
-          "localBaseRefRefreshFailedDetailDirty": "로컬 {{value0}}이(가) 체크아웃된 워크트리에 커밋되지 않은 변경이 있습니다. 커밋, stash 또는 삭제한 다음 로컬 {{value0}}을(를) 수동으로 업데이트하세요.",
+          "localBaseRefRefreshFailedDetailDirtyNamed": "{{value0}} 워크트리(로컬 {{value1}}이(가) 체크아웃된 위치)에 커밋되지 않은 변경 사항이 있습니다. 변경 사항을 커밋, 스태시 또는 폐기한 다음 로컬 {{value1}}을(를) 수동으로 업데이트하세요.",
+          "localBaseRefRefreshFailedDetailDirty": "로컬 {{value0}}이(가) 체크아웃된 워크트리에 커밋되지 않은 변경 사항이 있습니다. 변경 사항을 커밋, 스태시 또는 폐기한 다음 로컬 {{value0}}을(를) 수동으로 업데이트하세요.",
           "localBaseRefRefreshFailedDetailNotFastForward": "로컬 {{value0}}이(가) 없거나 원격 기준 브랜치에서 깨끗하게 fast-forward할 수 없습니다. 수동으로 업데이트하기 전에 로컬 전용 커밋이 있는지 확인하세요.",
-          "localBaseRefRefreshFailedDetailError": "로컬 {{value0}}을(를) 업데이트하는 중 Git이 오류를 반환했습니다. 잠긴 refs나 비정상적인 워크트리 상태가 있는지 확인한 다음 로컬 {{value0}}을(를) 수동으로 업데이트하세요.",
+          "localBaseRefRefreshFailedDetailError": "로컬 {{value0}}을(를) 업데이트하는 중 Git이 오류를 반환했습니다. 저장소에 잠긴 참조(ref)나 비정상적인 워크트리 상태가 있는지 확인한 다음 로컬 {{value0}}을(를) 수동으로 업데이트하세요.",
           "localBaseRefNotUpdated": "{{value0}}이(가) 업데이트되지 않음",
           "localBaseRefNotUpdatedDirty": "{{value0}}에 커밋되지 않은 변경 사항이 있습니다.",
           "localBaseRefNotUpdatedNotFastForward": "{{value0}}에 로컬 전용 커밋이 있습니다.",
@@ -2662,11 +2662,11 @@
           "runtimeScopeForbiddenTitle": "이 연결은 제한된(모바일) 액세스입니다",
           "runtimeScopeForbiddenDescription": "모바일 범위 페어링에서는 워크스페이스를 사용할 수 없습니다. 설정 → 원격 Orca 서버 → 이 Orca 서버 공유에서 브라우저 액세스 링크로 다시 연결하세요.",
           "createdWithoutParentNesting": "\"{{value0}}\" 아래에 중첩하지 않고 생성했습니다",
-          "createdWithoutParentNestingUnnamed": "선택한 상위 워크트리 아래에 중첩하지 않고 생성했습니다",
+          "createdWithoutParentNestingUnnamed": "선택한 상위 워크스페이스 아래에 중첩하지 않고 생성했습니다",
           "createdWithoutParentNestingDetail": "상위 워크스페이스를 더 이상 사용할 수 없습니다. 워크스페이스 메뉴에서 설정할 수 있습니다.",
           "c6cf133786": "이 워크스페이스는 더 이상 사용할 수 없습니다.",
           "a17f4d2e93": "이 워크스페이스를 업데이트할 수 없습니다.",
-          "preservedBranchCleanupHostAmbiguous": "\"{{value0}}\"에 대해 여러 개의 보존된 브랜치 정리가 보류 중입니다. 호스트를 지정합니다.",
+          "preservedBranchCleanupHostAmbiguous": "\"{{value0}}\"에 대해 보존된 브랜치 정리가 여러 건 대기 중입니다. 호스트를 지정하세요.",
           "metadata": {
             "worktree": {
               "meta": {
@@ -2676,7 +2676,7 @@
                   "dismissRenameError": "자동 이름 오류를 닫으려면 원격 런타임을 업데이트하세요",
                   "github": {
                     "pr": {
-                      "suppression": "GitHub PR 연결을 해제하도록 원격 런타임을 업데이트하세요."
+                      "suppression": "GitHub PR 연결을 해제하려면 원격 런타임을 업데이트하세요."
                     }
                   }
                 }
@@ -2753,8 +2753,8 @@
           "wslMappedDriveBoundaryNoHost": "Git을 자체 경로에서 실행하려면 대신 \\\\wsl.localhost\\{{distro}}에서 추가하세요.",
           "moveProjectFailed": "프로젝트를 이동할 수 없습니다",
           "moveToGroupOtherHost": "프로젝트를 그룹으로 이동할 수 없습니다",
-          "moveToGroupOtherHostDesc": "이 프로젝트가 실행되는 컴퓨터에 이 그룹이 없습니다. 프로젝트는 같은 컴퓨터에 저장된 그룹에만 참여할 수 있습니다.",
-          "pendingRemovalRefused": "서버가 오프라인일 때 제거한 프로젝트를 서버가 유지했습니다",
+          "moveToGroupOtherHostDesc": "이 프로젝트가 실행되는 컴퓨터에 이 그룹이 없습니다. 프로젝트는 같은 컴퓨터에 저장된 그룹에만 추가할 수 있습니다.",
+          "pendingRemovalRefused": "서버가 오프라인일 때 제거한 프로젝트를 서버에서 유지했습니다",
           "removeProjectHostUnreachable": "서버에 연결할 수 없습니다. 지금 이 데스크톱에서 제거하면 다시 연결될 때 Orca가 서버에서도 제거합니다.",
           "removeProjectLocallyNow": "지금 이 데스크톱에서 제거",
           "removeProjectHostDisconnected": "서버 연결이 끊어졌습니다. 지금 이 데스크톱에서 제거하면 다시 연결할 때 Orca가 서버에서도 제거합니다."
@@ -21136,14 +21136,14 @@
           "empty": "공유 아티팩트 없음",
           "emptyCopy": "HTML 또는 Markdown 파일을 열고 아티팩트로 공유를 선택하거나 에이전트에게 공유를 요청하세요.",
           "deleteArtifact": "아티팩트 삭제",
-          "moreAvailable": "더 많은 아티팩트를 사용할 수 있습니다",
-          "moreAvailableCopy": "계속하려면 다음 페이지를 로드하세요.",
-          "loadMoreFailed": "더 많은 아티팩트를 로드할 수 없습니다.",
-          "publishingOff": "게시가 사용 중지되었습니다.",
-          "publishingOffCopy": "이 기기에서는 아직 공개 아티팩트 링크를 생성할 수 있는 항목이 없습니다. 설정 → 아티팩트에서 게시를 허용한 다음 열려 있는 HTML 또는 Markdown 파일에서 공유하거나 에이전트에게 문의하세요.",
+          "moreAvailable": "불러올 수 있는 아티팩트가 더 있습니다",
+          "moreAvailableCopy": "계속하려면 다음 페이지를 불러오세요.",
+          "loadMoreFailed": "아티팩트를 더 불러올 수 없습니다.",
+          "publishingOff": "게시가 꺼져 있습니다",
+          "publishingOffCopy": "이 기기에서는 아직 공개 아티팩트 링크를 만들 수 없습니다. 설정 → 아티팩트에서 게시를 허용한 다음 열려 있는 HTML 또는 Markdown 파일에서 공유하거나 에이전트에게 공유를 요청하세요.",
           "openArtifactsSettings": "아티팩트 설정",
           "retry": "다시 시도",
-          "reconnectHeading": "Orca에 다시 로그인하세요.",
+          "reconnectHeading": "Orca에 다시 로그인하세요",
           "reconnectCopy": "계정을 통해 공유된 아티팩트를 보고 관리하려면 다시 로그인하세요.",
           "signInAgainAction": "다시 로그인",
           "unconfiguredCopy": "Orca 계정 로그인이 이 컴퓨터에 아직 구성되지 않았습니다.",
@@ -21184,7 +21184,7 @@
           "fbb5018602": "이 파일은 비어 있습니다.",
           "6112db5a1c": "이 아티팩트가 너무 커서 공유할 수 없습니다.",
           "e2ed5acd8c": "Orca가 이 파일을 읽을 수 없습니다. 워크스페이스에서 열고 다시 시도하세요.",
-          "visualUnreadable": "공유하기 위해 이 시각화를 읽을 수 없습니다.",
+          "visualUnreadable": "공유할 이 시각 자료를 읽지 못했습니다.",
           "6d475e9b25": "로컬 HTML 및 Markdown 파일만 아티팩트로 공유할 수 있습니다.",
           "29a406be09": "아티팩트에는 텍스트가 포함되어야 합니다."
         },
@@ -21206,7 +21206,7 @@
           "more": "더 많은 아티팩트 작업"
         },
         "ArtifactCollection": {
-          "loadMore": "더 로드하기",
+          "loadMore": "더 불러오기",
           "noMatchingArtifacts": "일치하는 아티팩트 없음"
         },
         "ArtifactDetailHeader": {
@@ -29131,9 +29131,9 @@
       "sessionId": "Orca 세션 ID",
       "incarnation": "인스턴스",
       "workspace": "워크스페이스",
-      "cwd": "마지막으로 보고된 cwd",
+      "cwd": "마지막으로 보고된 작업 디렉터리",
       "binding": "탭",
-      "agentOwnership": "에이전트 소유 증거",
+      "agentOwnership": "에이전트 소유 근거",
       "observationTime": "관찰 시각",
       "pid": "PID",
       "idCopied": "Orca 세션 ID를 복사했습니다",
@@ -29157,7 +29157,7 @@
       "attached": "이제 클라이언트가 이 터미널에 연결되었습니다. 다시 시도하기 전에 새로고침하세요.",
       "unverifiableEnd": "확인할 수 없음: 호스트가 결과를 확인하지 못했습니다. 터미널이 아직 실행 중일 수 있습니다.",
       "agentRunning": "에이전트 실행 중",
-      "workStarted": "작업이 시작되었습니다. 검토하려면 ‘모두 종료’를 다시 사용하세요.",
+      "workStarted": "작업이 시작되었습니다. 확인하려면 ‘모두 종료’를 다시 누르세요.",
       "project": "프로젝트",
       "process": "마지막으로 확인된 프로세스",
       "notInTab": "탭에 없음",
@@ -29184,9 +29184,9 @@
     "resources": "리소스",
     "ptys": "PTY",
     "memory": "메모리",
-    "trackedMemoryOfCapacity": "물리 RAM {{capacity}} 중 {{tracked}}가 집계됨",
+    "trackedMemoryOfCapacity": "물리 RAM {{capacity}} 중 {{tracked}} 집계됨",
     "countUnavailable": "터미널 수를 사용할 수 없음",
-    "openToObserve": "리소스를 열어 터미널 세션을 관찰하세요.",
+    "openToObserve": "리소스를 열어 터미널 세션을 확인하세요.",
     "refresh": "새로고침",
     "killFailed": "터미널을 종료할 수 없습니다. 마지막으로 관찰된 세션이 유지됩니다.",
     "owner": {
