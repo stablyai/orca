@@ -9,7 +9,7 @@ import {
 } from './NativeChatQueuedMessageCard'
 import { NativeChatQueueHeader } from './NativeChatQueueHeader'
 import type { StructuredAgentSessionQueuedMessagesController } from './use-structured-agent-session-queued-messages'
-import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import type { VisibleAgentSessionFailure } from '../../../../../shared/agent-session/failures/agent-session-visible-failures'
 import { refocusAfterQueueAction } from './native-chat-queue-refocus'
 import {
   headSendableQueuedMessageCard,
@@ -35,7 +35,7 @@ export function NativeChatQueuedMessageList({
   /** Where a card's sender is opened from; null shows it unlinked. */
   chatWorktreeId: string | null
   agentName?: string
-  statedFailures?: readonly AgentSessionFailureFact[]
+  statedFailures?: readonly VisibleAgentSessionFailure[]
   /** The chat reads Stopping: no card steers into the turn a Stop is ending. */
   steerHeld?: boolean
   /** Hide the "Switches to <agent>" badge before any turn has started. */

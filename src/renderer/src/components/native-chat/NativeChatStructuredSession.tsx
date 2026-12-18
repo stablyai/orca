@@ -49,6 +49,7 @@ import { useNativeChatPaneFork } from '@/components/native-chat/messages/actions
 import { NativeChatRewindDialogHost } from '@/components/native-chat/messages/actions/NativeChatRewindDialog'
 import { NativeChatDockTranscript } from './pane/dock/NativeChatDock'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { agentHostName } from '../../../../shared/agent-launch/catalog/agent-host-name'
 import { useNativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/use-native-chat-structured-composer-transport'
 import { BotChatSwitchScopeContext, useBotChatHarnessSwitch } from '../bots/bot-chat-switch'
 import { NativeChatStructuredComposerTrayStack } from '@/components/native-chat/pane/actions/NativeChatStructuredComposerTabStrips'
@@ -101,6 +102,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     hostOutage === null
   )
   const agentLabel = structuredAgentLabel(activeAgent)
+  const hostAgentName = agentHostName(activeAgent)
   const hostSendGate = useNativeChatHostSendGate(props.target, activeAgent, hostOutage)
   const hostHeld = hostSendGate.sendBlockedReason !== null
   const submits = useSubmitReveal(controller, provisionalLaunch.retry, hostHeld, focusComposer)
@@ -111,15 +113,16 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
       (submission) => submission.dispatchState === 'rejected' && !dispatchWasWithdrawn(submission)
     )
   const pairedAsks = { bot: chatBot, sessionId: props.sessionId, session: controller }
-  const startFailures = useStructuredAgentSessionStartFailureFacts(
+  const failureRows = useStructuredAgentSessionStartFailureFacts(
     controller.journalItems,
     needsFailureFacts || activeAgent === 'claude' || activeAgent === 'antigravity',
     controller.submissions
   )
   const deliveryNotices = useStructuredAgentSessionDeliveryNotices({
     ...controller,
-    startFailures,
-    agentName: agentLabel
+    startFailures: failureRows,
+    agentName: agentLabel,
+    hostAgentName
   })
   // A lost contact is the host notice's to say; the read adds only a refusal the host sent.
   const readFailure =
@@ -224,7 +227,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     ownerWorktreeId,
     provisionalLaunch,
     submits,
-    startFailures,
+    failureRows,
     controller,
     continuation,
     deliveryNotices,
@@ -370,7 +373,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   controller: submits.queuedMessages,
                   chatWorktreeId: ownerWorktreeId ?? null,
                   agentName: agentLabel,
-                  statedFailures: startFailures,
+                  statedFailures: failureRows,
                   steerHeld: bot.stopControls.stopping || hostHeld,
                   hideSwitchBadge: hidePreWorkSwitchUi,
                   focusComposer,

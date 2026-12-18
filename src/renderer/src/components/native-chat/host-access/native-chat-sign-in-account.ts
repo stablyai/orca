@@ -12,22 +12,27 @@ import type {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import {
-  readAgentSessionFailureFact,
-  type AgentSessionFailureFact
-} from '../../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionLatestFailureLine } from '../../../../../shared/agent-session/failures/agent-session-visible-failures'
+import {
+  agentSessionLatestFailureLine,
+  agentSessionRejectionForAgent,
+  failureMatchesAgent
+} from '../../../../../shared/agent-session/failures/agent-session-visible-failures'
 
-type Submission = Pick<AgentJournalSubmission, 'dispatchState' | 'rejection' | 'submittedSequence'>
+type Submission = Pick<
+  AgentJournalSubmission,
+  'dispatchState' | 'reason' | 'rejection' | 'submittedSequence'
+>
 
 /** The chat's current failure: the newer of its latest unresolved failure line and its latest
  *  send, when that send was refused. A send that went through after the line, or a successful turn
  *  after either, leaves none. */
 function currentFailure(
+  agentName: string,
   items: readonly AgentJournalRenderItem[],
   submissions: readonly Submission[]
 ): AgentSessionFailureFact | undefined {
@@ -37,7 +42,7 @@ function currentFailure(
   const lastItemSequence = items.at(-1)?.sequence ?? Number.NEGATIVE_INFINITY
   if (latest && sentAt !== null && sentAt > lastItemSequence) {
     return latest.dispatchState === 'rejected'
-      ? readAgentSessionFailureFact(latest.rejection)
+      ? agentSessionRejectionForAgent(latest, agentName)
       : undefined
   }
   const { line, resolvedAt } = agentSessionLatestFailureLine(items)
@@ -48,15 +53,16 @@ function currentFailure(
     sentAt > (line?.sequence ?? Number.NEGATIVE_INFINITY)
   ) {
     return latest.dispatchState === 'rejected'
-      ? readAgentSessionFailureFact(latest.rejection)
+      ? agentSessionRejectionForAgent(latest, agentName)
       : undefined
   }
-  return line?.fact
+  return line && failureMatchesAgent(line, agentName) ? line.fact : undefined
 }
 
 /** Which account a chat's sign-in is for: the host's verdict or the failed launch, else the chat's
  *  current failure, else the bot kickoff's refusal. A failure that no longer stands names none. */
 export function nativeChatSignInAccount(input: {
+  agentName: string
   unavailable: AgentSessionUnavailable | null | undefined
   launchDetails: unknown
   items: readonly AgentJournalRenderItem[]
@@ -74,7 +80,7 @@ export function nativeChatSignInAccount(input: {
   if (launchAccount !== undefined) {
     return launchAccount
   }
-  const current = currentFailure(input.items, input.submissions ?? [])
+  const current = currentFailure(input.agentName, input.items, input.submissions ?? [])
   return (current?.kind === 'notSignedIn' ? current.account : undefined) ?? input.kickoff?.account
 }
 

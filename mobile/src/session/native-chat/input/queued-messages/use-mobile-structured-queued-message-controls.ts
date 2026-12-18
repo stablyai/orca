@@ -11,7 +11,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionVisibleFailureFacts } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
+import { agentSessionVisibleFailureRows } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { mapSettledWithConcurrency } from '../../../../../../src/shared/concurrency/map-with-concurrency'
 import type {
   AgentSessionQueuedMessage,
@@ -124,7 +124,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
       nextWhileMonitoring: args.nextWhileMonitoring,
       queuePaused,
       agentName: args.agentName,
-      statedFailures: failureItems ? agentSessionVisibleFailureFacts(failureItems) : [],
+      statedFailures: failureItems ? agentSessionVisibleFailureRows(failureItems) : [],
       hostUpdate
     })
     // Preview changes display order; published membership and current handoff visibility stay intact.

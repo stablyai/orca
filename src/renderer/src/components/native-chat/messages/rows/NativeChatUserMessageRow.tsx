@@ -291,6 +291,7 @@ export function NativeChatUserMessageRow({
       {deliveryNotice?.text !== undefined && deliveryNotice.signIn ? (
         <NativeChatTranscriptSignInNotice
           agentName={deliveryNotice.signIn.agentName}
+          historical={deliveryNotice.signIn.historical}
           account={deliveryNotice.signIn.account}
           rowId={message.id}
           sent
