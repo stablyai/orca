@@ -88,11 +88,11 @@ describe('bot preamble size, placement and safety budget', () => {
   })
 
   it('stays within budget and refreshes cached rules when Slack question cards are enabled', () => {
-    const offBlocks = new Map(BOT_AGENTS.map((agent) => [agent, botRulesBlock(agent)]))
+    const offBlocks = new Map(BOT_AGENTS.map((agent) => [agent, botRulesBlock(agent, true)]))
     installBotItemSlackQuestionCardsReader(() => true)
     try {
       for (const agent of BOT_AGENTS) {
-        const block = botRulesBlock(agent)
+        const block = botRulesBlock(agent, true)
         expect(
           block.length,
           `${agent} static block with Slack question cards on (${block.length} chars / ~${Math.round(block.length / 4)} tok)`
