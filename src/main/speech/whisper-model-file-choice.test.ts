@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { getDefaultVoiceSettings } from '../../shared/orca-profiles/constants'
 import type { VoiceSettings } from '../../shared/speech/speech-types'
+import { deleteLocalSpeechModel } from './speech-model-deletion'
 import { chooseWhisperModelFile } from './whisper-model-file-choice'
 
 function store(voice: Partial<VoiceSettings>) {
@@ -96,5 +97,25 @@ describe('chooseWhisperModelFile', () => {
       whisperModelFile: '/Models/ggml-turbo.bin',
       whisperModelFileLanguages: ['en', 'ko']
     })
+  })
+
+  it('keeps a file forgotten while a later pick was loading forgotten', async () => {
+    const settings = store({ sttModel: 'whisper-file', whisperModelFile: '/Models/ggml-turbo.bin' })
+    let finishLoad: (result: { languages: string[] }) => void = () => {}
+    const pick = chooseWhisperModelFile(
+      settings,
+      { probeWhisperModelFile: () => new Promise((resolve) => (finishLoad = resolve)) },
+      '/Models/ggml-turbo.bin'
+    )
+    await deleteLocalSpeechModel({
+      store: settings,
+      modelManager: { deleteModel: vi.fn() },
+      sttService: { prepareModelForDeletion: async () => {} },
+      modelId: 'whisper-file'
+    })
+    finishLoad({ languages: ['en', 'ko'] })
+    await expect(pick).resolves.toEqual({ status: 'canceled' })
+    expect(settings.state.voice).toMatchObject({ sttModel: '' })
+    expect(settings.state.voice.whisperModelFile).toBeUndefined()
   })
 })

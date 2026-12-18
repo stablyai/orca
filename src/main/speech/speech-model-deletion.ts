@@ -4,6 +4,7 @@ import { WHISPER_FILE_MODEL_ID } from '../../shared/speech/models/whisper-model-
 import { getCatalogModel, isLocalSpeechModel } from './model-catalog'
 import type { ModelManager } from './model-manager'
 import type { SttService } from './stt-service'
+import { revokePendingWhisperModelFileChoices } from './whisper-model-file-choice'
 
 export type SpeechModelDeletionErrorCode =
   | 'voice_model_unknown'
@@ -66,6 +67,8 @@ export async function deleteLocalSpeechModel({
   // The user's own Whisper file is never Orca's to delete; forgetting it is a settings change.
   if (modelId !== WHISPER_FILE_MODEL_ID) {
     await modelManager.deleteModel(modelId)
+  } else {
+    revokePendingWhisperModelFileChoices()
   }
 
   const currentVoice = store.getSettings().voice ?? getDefaultVoiceSettings()

@@ -14,6 +14,14 @@ type WhisperModelFileStore = {
   ) => unknown
 }
 
+// Each pick and each Forget takes a new number; a pick saves only if nothing came after it.
+let latestFileIntent = 0
+
+/** Forget calls this so a pick still loading can't bring the forgotten file back. */
+export function revokePendingWhisperModelFileChoices(): void {
+  latestFileIntent += 1
+}
+
 /**
  * Saves a picked Whisper file and selects it, but only once the engine loaded it; a file that fails
  * leaves the model in use and its file untouched. A model the user picked during the load stays
@@ -24,10 +32,14 @@ export async function chooseWhisperModelFile(
   sttService: Pick<SttService, 'probeWhisperModelFile'>,
   path: string
 ): Promise<WhisperModelFileChoice> {
+  const intent = ++latestFileIntent
   const voice = store.getSettings().voice ?? getDefaultVoiceSettings()
   const probe = await sttService.probeWhisperModelFile(path)
   if ('reason' in probe) {
     return { status: 'error', ...probe }
+  }
+  if (intent !== latestFileIntent) {
+    return { status: 'canceled' }
   }
   // Re-read: settings may have changed during the seconds the load took.
   const latest = store.getSettings().voice ?? getDefaultVoiceSettings()
