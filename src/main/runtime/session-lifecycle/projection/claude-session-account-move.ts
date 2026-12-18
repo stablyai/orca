@@ -3,7 +3,10 @@ import { resolveHostClaudePaneFolder } from './claude-host-account-switch'
 import { isBusyAgentStatusRow } from './mcp-stale-terminal-pane-state'
 import { canReadClaudeTranscript } from './claude-transcript-access'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { readClaudeSystemDefaultSignInIssue } from '../../../claude-accounts/selection/claude-system-default-sign-in'
+import {
+  claudeSystemDefaultHasOtherLogin,
+  readClaudeSystemDefaultSignInIssue
+} from '../../../claude-accounts/selection/claude-system-default-sign-in'
 import {
   claudeLaunchAccountId,
   claudeMoveCrossesOrganization,
@@ -28,6 +31,8 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 
 type PinnedAccount = { pin: ClaudeAccountPin; accountId: string | null }
 type PinChoice = PinnedAccount | { refusal: ClaudeSessionMoveRefusal }
+/** What System default's last awaited sign-in check found. */
+type SystemDefaultCheck = { email: string | undefined; otherLogin: boolean }
 
 const RESTART_REFUSALS: Record<AgentPaneRestartRefusal, ClaudeSessionMoveRefusal> = {
   not_local: 'not_found',
@@ -68,15 +73,20 @@ async function claudeSystemDefaultNeedsSignIn(
 }
 
 /** A pin that lost its login meanwhile. A folder whose account signed out would launch signed out
- *  and read as System default's organization; System default lost `checkedEmail`, the login its
- *  last awaited read relied on. */
+ *  and read as System default's organization; System default lost the account its last awaited
+ *  check found, unless another login stands in for it. */
 function claudePinLostSignIn(
   { pin, accountId }: PinnedAccount,
   host: ClaudeHostFolders,
-  checkedEmail: string | undefined
+  checked: SystemDefaultCheck | undefined
 ): boolean {
   if (pin.kind === 'system-default') {
-    return checkedEmail !== undefined && host.systemDefaultEmail === undefined
+    return (
+      !!checked &&
+      !checked.otherLogin &&
+      checked.email !== undefined &&
+      host.systemDefaultEmail === undefined
+    )
   }
   return (
     accountId !== null &&
@@ -147,13 +157,18 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     // Read again in the last check and at the stop: a sign-out during the awaits refuses rather
     // than stops.
     const envLogin = carriesClaudeEnvLogin(pty.launchConfig?.agentEnv)
-    let checkedEmail: string | undefined
+    let checked: SystemDefaultCheck | undefined
     const systemDefaultSignedOut = async (): Promise<boolean> => {
       if (choice.pin.kind !== 'system-default' || envLogin) {
         return false
       }
-      checkedEmail = this.freshClaudeHostFolders().systemDefaultEmail
-      return claudeSystemDefaultNeedsSignIn(targetDir, checkedEmail, undefined)
+      const email = this.freshClaudeHostFolders().systemDefaultEmail
+      const [otherLogin, signedOut] = await Promise.all([
+        claudeSystemDefaultHasOtherLogin(targetDir).catch(() => false),
+        claudeSystemDefaultNeedsSignIn(targetDir, email, undefined)
+      ])
+      checked = { email, otherLogin }
+      return signedOut
     }
     if (await systemDefaultSignedOut()) {
       return refused('needs_sign_in')
@@ -201,7 +216,7 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
             return false
           }
           const host = this.freshClaudeHostFolders()
-          if (claudePinLostSignIn(choice, host, checkedEmail)) {
+          if (claudePinLostSignIn(choice, host, checked)) {
             refusal = 'needs_sign_in'
           } else if (claudeMoveCrossesOrganization(folder, choice.accountId, host)) {
             refusal = 'other_organization'
