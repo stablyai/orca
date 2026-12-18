@@ -292,6 +292,9 @@ export function hasAnyRecordedLegacyWslCodexPane(): boolean {
   )
 }
 
+export const getCachedAuthoritativeCodexPaneRegistry = (): CodexPaneAccountRegistryFile | null =>
+  cachedRegistry && cachedRegistryIsAuthoritative ? cachedRegistry : null
+
 export function hasRecordedManagedHostCodexPane(): boolean {
   return Object.values(readRegistry().panes).some(
     (record) =>

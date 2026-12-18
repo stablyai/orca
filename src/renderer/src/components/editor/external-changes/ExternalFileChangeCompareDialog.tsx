@@ -173,6 +173,7 @@ export function ExternalFileChangeCompareDialog({
                   filePath={file.filePath}
                   relativePath={file.relativePath}
                   sideBySide
+                  disposeModelsOnUnmount
                 />
               </div>
             </Suspense>

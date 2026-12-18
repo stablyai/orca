@@ -37,7 +37,7 @@ export function TerminalContrastSetting({ settings, updateSettings }: Props): Re
   const title = t('auto.components.settings.contrast.aa914efccf', 'Color contrast')
   const description = t(
     'auto.components.settings.contrast.description',
-    'Improve text readability or preserve the colors chosen by terminal programs.'
+    'Improve readability or keep the app’s original colors.'
   )
   const ratioLabel = t('auto.components.settings.contrast.ratio', 'Contrast target')
   const selectMode = (next: ContrastMode): void => {

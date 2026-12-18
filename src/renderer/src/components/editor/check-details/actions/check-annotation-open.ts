@@ -3,6 +3,7 @@ import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-a
 import { useAppStore } from '@/store/index'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import { resolveAnnotationPathInsideWorktree } from './check-annotation-path'
+import { lineRevealNeedsSourceView } from '../../view-mode/markdown-preview-controls'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export function openAnnotationLocation(params: {
@@ -32,7 +33,7 @@ export function openAnnotationLocation(params: {
     { forceContentReload: true, requireSelectionForResult: true }
   )
   const reveal = (id: string) => {
-    if (language === 'markdown') {
+    if (lineRevealNeedsSourceView(absolutePath, language)) {
       store.setMarkdownViewMode(id, 'source')
     }
     scheduleEditorLineReveal(useAppStore.getState, absolutePath, line, 1, id)

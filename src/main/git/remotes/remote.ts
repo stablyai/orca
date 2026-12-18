@@ -216,6 +216,13 @@ async function gitPullWithArgs(
       }
     }
     const pullTarget = target ?? (upstream && !upstream.isConfiguredUpstream ? upstream : null)
+    // git pull strips --end-of-options before invoking child git fetch; reject option-like names.
+    if (
+      pullTarget &&
+      (pullTarget.remoteName.startsWith('-') || pullTarget.branchName.startsWith('-'))
+    ) {
+      throw new Error('Cannot pull from a remote or branch name starting with "-".')
+    }
     const ref = pullTarget ? ['--end-of-options', pullTarget.remoteName, pullTarget.branchName] : []
     const pullStderr = await runPullWithDivergenceFallback(effectivePullArgs, async (args) => {
       const { stderr } = await gitExecFileAsync(['pull', ...args, ...ref], execOptions)

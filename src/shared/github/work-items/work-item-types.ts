@@ -1,5 +1,9 @@
 import type { ClassifiedError } from '../../errors/classified-error'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
+import {
+  GITHUB_ISSUE_CLOSE_REASONS,
+  type GitHubIssueCloseReason
+} from '../../work-items/issue-mutation-types'
 import type { PRCheckDetail } from '../checks/check-types'
 import type { GitHubIssueTimelineItem, PRComment } from '../comments/comment-types'
 import type {
@@ -17,7 +21,17 @@ import type {
   GitHubRepositoryIdentity
 } from '../repositories/repository-identity'
 
-export type GitHubIssueStateReason = 'completed' | 'not_planned' | 'duplicate' | 'reopened'
+export const GITHUB_ISSUE_STATE_REASONS = [...GITHUB_ISSUE_CLOSE_REASONS, 'reopened'] as const
+export type GitHubIssueStateReason = (typeof GITHUB_ISSUE_STATE_REASONS)[number]
+
+export function getClosedIssueReason(
+  item: Pick<GitHubWorkItem, 'type' | 'state' | 'stateReason'>
+): GitHubIssueCloseReason | undefined {
+  if (item.type !== 'issue' || item.state !== 'closed') {
+    return undefined
+  }
+  return GITHUB_ISSUE_CLOSE_REASONS.find((reason) => reason === item.stateReason)
+}
 
 export type GitHubWorkItem = {
   id: string

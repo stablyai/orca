@@ -29,9 +29,7 @@ import { hostSystemDefaultUsageId } from '../../../../../shared/agent-accounts/h
 import { getCodexStatusRuntimeKey } from './status-bar-runtime-targets'
 import { scopeCodexAuthFailure } from './status-bar-codex-accounts'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
-import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { getAccountOwnerKey } from './owner-account-rows'
-import { isAccountPaused, useHostPausedAccounts } from './use-host-paused-accounts'
 
 type CodexSwitcherProps = {
   codex: ProviderRateLimits
@@ -101,10 +99,6 @@ function CodexSwitcherForOwner({
     skipFutureResetConfirm,
     switchGroups
   } = useCodexSwitcherController(codex, ownerUsage, owner, asSubmenu)
-  const pausedAccounts = useHostPausedAccounts(
-    runtimeTargetEnvironmentId(owner.target),
-    open && owner.wslHostDistro === null
-  )
 
   const isBusy = isSwitching || reauthenticatingAccountId !== null
   const signInRequired = codex.status === 'error' && isCodexUsageSignInRequired(codex)
@@ -152,8 +146,10 @@ function CodexSwitcherForOwner({
       detail={target.detail}
       active={target.active}
       paused={
+        owner.wslHostDistro === null &&
         target.runtimeTarget.runtime === 'host' &&
-        isAccountPaused(pausedAccounts, 'codex', target.id)
+        target.id !== null &&
+        ownerUsage.pausedAccounts?.codex?.has(target.id)
       }
       key={`${selectedGroup?.key}:${target.id ?? 'system'}`}
       onSelect={(event) => {

@@ -1,3 +1,4 @@
+import { forgetBrowserAgentPage } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
 import { annotateBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import {
   isEntityOpenPending,
@@ -240,6 +241,7 @@ export function buildLayoutFrameStorePatch(
       (state.browserPagesByWorkspace[id] ?? []).map((page) => page.id)
     )
   )
+  closedPageIds.forEach(forgetBrowserAgentPage)
   const addedPages = Object.entries(built.browserPagesByWorkspace).filter(
     ([id]) => !(id in state.browserPagesByWorkspace) || closedBrowserTabIdSet?.has(id) === true
   )

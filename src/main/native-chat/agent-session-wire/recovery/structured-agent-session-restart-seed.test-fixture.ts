@@ -118,6 +118,7 @@ export async function seedRestartSessions(input: {
         mintedAtFence: fence,
         observedAt: now()
       },
+      launchAccount: { kind: 'untracked' },
       now: now()
     })
 

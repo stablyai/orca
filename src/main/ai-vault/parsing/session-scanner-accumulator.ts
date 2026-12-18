@@ -219,6 +219,26 @@ export function sessionSortTime(session: AiVaultSession): number {
   return Date.parse(session.updatedAt ?? session.modifiedAt)
 }
 
+// Concurrent parses finish in different orders. Break activity ties before applying a session limit.
+export function sortSessionsByRecency(sessions: Iterable<AiVaultSession>): AiVaultSession[] {
+  return Array.from(sessions, (session) => ({
+    session,
+    activity: sessionSortTime(session),
+    modified: Date.parse(session.modifiedAt)
+  }))
+    .sort((left, right) => {
+      const activity = right.activity - left.activity
+      if (activity !== 0) {
+        return activity
+      }
+      return (
+        right.modified - left.modified ||
+        (left.session.id < right.session.id ? -1 : left.session.id > right.session.id ? 1 : 0)
+      )
+    })
+    .map(({ session }) => session)
+}
+
 export function sessionIdFromFileName(filePath: string): string {
   const fileName = basename(filePath, extname(filePath))
   const match = fileName.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)

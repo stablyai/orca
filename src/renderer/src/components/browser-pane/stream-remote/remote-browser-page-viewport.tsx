@@ -139,7 +139,7 @@ export function RemoteBrowserPageViewport({
     BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY
   )
   const getAgentCursorHost = useCallback(() => remoteViewportRef.current, [remoteViewportRef])
-  useBrowserAgentCursor(browserTab.id, imageRef, getAgentCursorHost)
+  useBrowserAgentCursor(browserTab.id, imageRef, getAgentCursorHost, isActive)
   const fileDrop = useWorkspaceDocPageFileDrop(browserTab.id, worktreeId, remoteViewportRef)
 
   // Transfer viewport focus to the first frame's keyboard proxy, which owns remote key input.

@@ -5,12 +5,10 @@ import {
   getClaudeAccountRosterSyncKey,
   getClaudeAccountSyncKey
 } from './provider-account-sync-key'
-import { useHostPausedAccounts } from './use-host-paused-accounts'
 
 export function useClaudeSwitcherState(
   chatAction: ChatAccountAction | undefined,
-  activeRuntimeEnvironmentId: string | null,
-  readPaused = false
+  activeRuntimeEnvironmentId: string | null
 ) {
   const hasActiveRuntimeEnvironment = activeRuntimeEnvironmentId !== null
   const settings = useAppStoreKey('settings', (settings) => (chatAction ? null : settings))
@@ -29,12 +27,10 @@ export function useClaudeSwitcherState(
         : getClaudeAccountRosterSyncKey(settings)
       : getClaudeAccountSyncKey(settings)
   )
-  const pausedAccounts = useHostPausedAccounts(activeRuntimeEnvironmentId, readPaused)
   return {
     settings,
     ownHostName,
     accountSettings,
-    claudeAccountSyncKey,
-    pausedAccounts
+    claudeAccountSyncKey
   }
 }
