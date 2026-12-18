@@ -6,6 +6,7 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import { makeBrowserTab } from '@/store/slices/browser/browser-tab.test-fixture'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
+import { editorBufferOf } from '@/store/slices/editor/buffers/editor-buffer-record'
 import { setFrameDrawnServerWorkspaces } from '../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { applyMovedInSessionRehydration } from './window-ownership-move-in-apply'
 
@@ -50,29 +51,41 @@ describe('applyMovedInSessionRehydration', () => {
     expect(store.getState().browserTabsByWorktree[WS_KEY]?.map((t) => t.id)).toEqual(['bw-client'])
   })
 
-  it('carries an unsaved draft onto the editor file frames drew after a live move', () => {
-    const file = makeOpenFile({
-      id: 'editor-readme',
-      worktreeId: WS_KEY,
-      filePath: '/remote/ws/README.md'
-    })
+  it('restores a session-only unsaved draft with its disk baseline after a live move', () => {
     const store = createTestStore()
-    store.setState({ openFiles: [file] })
+    // A diff view of the same file must not take the draft.
+    store.setState({
+      openFiles: [
+        makeOpenFile({
+          id: 'diff-readme',
+          worktreeId: WS_KEY,
+          filePath: '/remote/ws/README.md',
+          mode: 'diff'
+        })
+      ]
+    })
 
     rehydrateFrameDrawnWorkspace(store, {
       openFilesByWorktree: {
         [WS_KEY]: [
           {
-            filePath: file.filePath,
+            filePath: '/remote/ws/README.md',
             relativePath: 'README.md',
             worktreeId: WS_KEY,
+            runtimeEnvironmentId: ENV_ID,
             language: 'markdown',
-            dirtyDraftContent: 'unsaved text'
+            dirtyDraftContent: 'unsaved text',
+            lastKnownDiskSignature: 'disk-sig'
           }
         ]
       }
     })
 
-    expect(store.getState().editorDrafts['editor-readme']).toBe('unsaved text')
+    const state = store.getState()
+    const edit = state.openFiles.find(
+      (f) => f.mode === 'edit' && f.filePath === '/remote/ws/README.md'
+    )
+    expect(edit && state.editorDrafts[edit.id]).toBe('unsaved text')
+    expect(edit && editorBufferOf(state, edit).lastKnownDiskSignature).toBe('disk-sig')
   })
 })

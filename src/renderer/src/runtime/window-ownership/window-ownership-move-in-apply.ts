@@ -16,24 +16,34 @@ type RehydrationStore = {
   setState?: (patch: Partial<AppState>) => void
 }
 
+function validWorkspaceKeysOf(workspaceKeys: readonly string[]): WorkspaceKey[] {
+  return workspaceKeys.map((key) => (isWorkspaceKey(key) ? key : worktreeWorkspaceKey(key)))
+}
+
+function hydrateScopedEditors(
+  state: AppState,
+  workspaceKeys: readonly string[],
+  session: WorkspaceSessionState
+): void {
+  state.hydrateEditorSession(session, {
+    replaceWorkspaceKeys: workspaceKeys,
+    additionalValidWorkspaceKeys: validWorkspaceKeysOf(workspaceKeys),
+    preserveActiveSelection: true
+  })
+}
+
 function hydrateScopedWorkspaces(
   state: AppState,
   workspaceKeys: readonly string[],
   session: WorkspaceSessionState
 ): void {
-  const validKeys: WorkspaceKey[] = workspaceKeys.map((key) =>
-    isWorkspaceKey(key) ? key : worktreeWorkspaceKey(key)
-  )
+  const validKeys = validWorkspaceKeysOf(workspaceKeys)
   state.hydrateWorkspaceSession(session, {
     replaceWorkspaceKeys: workspaceKeys,
     additionalValidWorkspaceKeys: validKeys,
     preserveActiveSelection: true
   })
-  state.hydrateEditorSession(session, {
-    replaceWorkspaceKeys: workspaceKeys,
-    additionalValidWorkspaceKeys: validKeys,
-    preserveActiveSelection: true
-  })
+  hydrateScopedEditors(state, workspaceKeys, session)
   state.hydrateTabsSession(session, {
     replaceWorkspaceKeys: workspaceKeys,
     additionalValidWorkspaceKeys: validKeys
@@ -103,19 +113,6 @@ function mergeNonClobberingFrameDrawnState(
           ...(nextBuffers ? { buffersByLeafId: nextBuffers } : {}),
           ...(nextRefs ? { scrollbackRefsByLeafId: nextRefs } : {})
         })
-      }
-    }
-  }
-  // Frames draw an editor's file but never a desktop-only unsaved draft; the session read carries it.
-  for (const ws of workspaceKeys) {
-    for (const saved of session.openFilesByWorktree?.[ws] ?? []) {
-      if (saved.dirtyDraftContent === undefined || saved.readOnly === true) {
-        continue
-      }
-      const file = fresh.openFiles.find((f) => f.worktreeId === ws && f.filePath === saved.filePath)
-      if (file && fresh.editorDrafts[file.id] === undefined) {
-        fresh.setEditorDraft(file.id, saved.dirtyDraftContent)
-        fresh.markFileDirty(file.id, true)
       }
     }
   }
@@ -278,6 +275,9 @@ export function applyMovedInSessionRehydration(params: {
       hydrateScopedWorkspaces(state, mirrored, session)
     }
     if (frameDrawn.length > 0) {
+      // Frames carry no desktop-only unsaved drafts: editors (files, drafts, disk baselines) still
+      // hydrate from the session, while tabs, layouts and browser tabs stay the frames'.
+      hydrateScopedEditors(state, frameDrawn, session)
       mergeNonClobberingFrameDrawnState(store, frameDrawn, stillOwned, session)
     }
     return
