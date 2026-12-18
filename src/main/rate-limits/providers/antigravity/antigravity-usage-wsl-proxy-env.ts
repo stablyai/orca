@@ -40,6 +40,14 @@ export const hasGoHttpsProxy = (env?: Readonly<Record<string, string | undefined
 export const sameEnvRecord = (a?: EnvRecord, b?: EnvRecord) =>
   Object.keys(a ?? {}).length === Object.keys(b ?? {}).length &&
   Object.entries(a ?? {}).every(([k, v]) => b?.[k] === v)
+export const isRetryableProxyFailure = (r: WslUsageProbeResult): boolean =>
+  !r.timedOut &&
+  r.code !== 0 &&
+  r.environmentResolved !== false &&
+  !stdoutShowsModelTurn(r.stdout) &&
+  parseAntigravityUsageStdout(r.stdout) === null &&
+  !stderrShowsInteractiveSignIn(r.stderr) &&
+  shouldRetrySystemProxyConnectionFailure(`${r.stdout}\n${r.stderr}`)
 
 export function buildCasePreservingWslProxyScript(
   env: EnvRecord
@@ -79,50 +87,51 @@ export function buildHostProxySeedEnv(
   guestProxyEnv?: EnvRecord
 ): NodeJS.ProcessEnv {
   const seed: NodeJS.ProcessEnv = {}
-  if (platform === 'win32') {
-    const v =
-      hostEnv.HTTPS_PROXY?.trim() ||
-      Object.entries(hostEnv).find(
-        ([k, val]) => k.toUpperCase() === 'HTTPS_PROXY' && Boolean(val?.trim())
-      )?.[1]
-    if (v?.trim()) {
-      seed.HTTPS_PROXY = seed.https_proxy = v.trim()
-    }
-  } else {
+  const winHttps =
+    platform === 'win32'
+      ? hostEnv.HTTPS_PROXY?.trim() ||
+        Object.entries(hostEnv).find(
+          ([k, v]) => k.toUpperCase() === 'HTTPS_PROXY' && v?.trim()
+        )?.[1]
+      : undefined
+  if (winHttps?.trim()) {
+    seed.HTTPS_PROXY = seed.https_proxy = winHttps.trim()
+  } else if (platform !== 'win32') {
     for (const k of ['HTTPS_PROXY', 'https_proxy'] as const) {
       if (hostEnv[k]?.trim()) {
         seed[k] = hostEnv[k]!.trim()
       }
     }
   }
-  const guestBypass = [guestProxyEnv?.NO_PROXY, guestProxyEnv?.no_proxy].flatMap((v) =>
-    normalizeNoProxyRules(v).split(';').filter(Boolean)
-  )
-  const bypass = [...new Set([...guestBypass, ...readInheritedBypassRules(hostEnv, platform)])]
-  if (bypass.length > 0) {
+  const bypass = [
+    ...new Set([
+      ...[guestProxyEnv?.NO_PROXY, guestProxyEnv?.no_proxy].flatMap((v) =>
+        normalizeNoProxyRules(v).split(';').filter(Boolean)
+      ),
+      ...readInheritedBypassRules(hostEnv, platform)
+    ])
+  ]
+  if (bypass.length) {
     seed.NO_PROXY = seed.no_proxy = bypass.join(',')
   }
   return seed
 }
 
-export const toWslAttemptEnv = (
-  attemptEnv: NodeJS.ProcessEnv,
-  guestProxyEnv?: EnvRecord
-): EnvRecord => ({
+export const toWslAttemptEnv = (attemptEnv: NodeJS.ProcessEnv, guest?: EnvRecord): EnvRecord => ({
   ...(hasGoHttpsProxy(attemptEnv)
     ? Object.fromEntries(
         Object.entries(attemptEnv).filter((e): e is [string, string] => e[1] !== undefined)
       )
     : {
-        ...(guestProxyEnv?.NO_PROXY ? { NO_PROXY: guestProxyEnv.NO_PROXY } : {}),
-        ...(guestProxyEnv?.no_proxy ? { no_proxy: guestProxyEnv.no_proxy } : {})
+        ...(guest?.NO_PROXY ? { NO_PROXY: guest.NO_PROXY } : {}),
+        ...(guest?.no_proxy ? { no_proxy: guest.no_proxy } : {})
       }),
   ...ANTIGRAVITY_PROBE_ENV
 })
 
 export async function resolveWslHostProxyAttempts(
   baseEnv: NodeJS.ProcessEnv,
-  options: {
+  opts: {
     settings?: NetworkProxySettings
     platform: NodeJS.Platform
     signal?: AbortSignal
@@ -131,17 +140,17 @@ export async function resolveWslHostProxyAttempts(
 ): Promise<
   { ok: true; attempts: NodeJS.ProcessEnv[] } | { ok: false; result: WslUsageProbeResult }
 > {
-  if (options.remainingMs <= 0) {
+  if (opts.remainingMs <= 0) {
     return { ok: false, result: emptyWslProbeResult({ timedOut: true }) }
   }
   const resolved = await resolveConfiguredOrSystemProxyEnv(baseEnv, {
-    settings: options.settings,
+    settings: opts.settings,
     targetUrls: ANTIGRAVITY_USAGE_PROXY_PROBE_URLS,
-    platform: options.platform,
-    signal: options.signal,
-    resolveTimeoutMs: Math.min(DEFAULT_SYSTEM_PROXY_RESOLVE_TIMEOUT_MS, options.remainingMs)
+    platform: opts.platform,
+    signal: opts.signal,
+    resolveTimeoutMs: Math.min(DEFAULT_SYSTEM_PROXY_RESOLVE_TIMEOUT_MS, opts.remainingMs)
   })
-  if (options.signal?.aborted) {
+  if (opts.signal?.aborted) {
     return { ok: false, result: emptyWslProbeResult() }
   }
   const fatal =
@@ -174,10 +183,12 @@ export async function runWslUsageAttempts(options: {
     }
     const isLast = i + 1 === attempts.length
     const attempt = attempts[i]!
-    // Split budget only for unhinted NAT rewrites (firewall SYN drop) or a hinted direct route ahead of proxies.
+    // Split budget for unhinted NAT/loopback attempts (firewall/handshake stall) or hinted direct ahead of proxies.
     const hintedDirect = Boolean(attempt.hinted && attempt.kind === 'direct')
     const splitTimeout =
-      !isLast && ((attempt.kind === 'rewritten' && !attempt.hinted) || hintedDirect)
+      !isLast &&
+      ((!attempt.hinted && (attempt.kind === 'rewritten' || attempt.kind === 'loopback')) ||
+        hintedDirect)
     const reserve = MIN_PROXY_FAILOVER_REMAINING_MS * (attempts.length - i - 1)
     const cap = Math.max(MIN_PROXY_FAILOVER_REMAINING_MS, Math.min(15_000, remainingMs - reserve))
     result = await runAttempt(attempt.env, splitTimeout ? Math.min(remainingMs, cap) : remainingMs)

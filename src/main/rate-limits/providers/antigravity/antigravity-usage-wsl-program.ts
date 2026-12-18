@@ -2,14 +2,14 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import { buildWslCapturedLoginShellCommand } from '../../../../shared/shell/wsl/wsl-login-shell-command'
-import { shouldRetrySystemProxyConnectionFailure } from '../../../network/system-proxy-pac-rules'
 import { hostShellEnvironment } from '../../../runtime/agent-session/environment/structured-agent-shell-environment'
 import {
   hasCompleteStdoutFence,
   parseWslGuestProxyFields,
   peekWslGuestEnvironment,
   updateWslGuestProxyEnv,
-  WSL_GUEST_PROXY_PROBE_SCRIPT
+  WSL_GUEST_PROXY_PROBE_SCRIPT,
+  type WslGuestEnvironment
 } from '../../../wsl/execution/wsl-guest-environment'
 import {
   envHasLoopbackHttpsProxyUrl,
@@ -21,14 +21,13 @@ import {
   ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES
 } from './antigravity-usage-command'
 import type { WslAntigravityRunner } from './antigravity-usage-credential-gate'
-import { stderrShowsInteractiveSignIn } from './antigravity-usage-error'
 import { resolveAntigravityHostHome } from './antigravity-usage-host-program'
-import { parseAntigravityUsageStdout, stdoutShowsModelTurn } from './antigravity-usage-response'
 import {
   buildCasePreservingWslProxyScript,
   buildHostProxySeedEnv,
   emptyWslProbeResult,
   hasGoHttpsProxy,
+  isRetryableProxyFailure,
   MIN_PROXY_FAILOVER_REMAINING_MS,
   resolveWslHostProxyAttempts,
   runWslUsageAttempts,
@@ -39,25 +38,25 @@ import {
   type WslUsageProbeResult
 } from './antigravity-usage-wsl-proxy-env'
 
-const GUEST_PROXY_RECENT_MS = 5_000
-const GUEST_PROXY_PROBE_TIMEOUT_MS = 3_000
-const GUEST_PROBE_FAILURE_COOLDOWN_MS = 60_000
-const PASSIVE_GUEST_REPROBE_COOLDOWN_MS = 10 * 60_000
+const GUEST_RECENT_MS = 5_000
+const GUEST_PROBE_TIMEOUT_MS = 3_000
+const GUEST_FAIL_COOLDOWN_MS = 60_000
+const GUEST_PASSIVE_COOLDOWN_MS = 10 * 60_000
 const ROUTE_HINT_TTL_MS = 30 * 60_000
-const MAX_CACHED_ROUTE_HINTS = 16
-const DEFAULT_HINT_KEY = {}
+const MAX_HINTS = 16
+const DEFAULT_KEY = {}
 type RouteHint = { fingerprint: string; kind: WslAttemptKind; expiresAt: number }
 const routeHintsByRunner = new WeakMap<object, Map<string, RouteHint>>()
 const guestProbeCooldownByRunner = new WeakMap<object, Map<string, number>>()
 
-function getRunnerMap<V>(store: WeakMap<object, Map<string, V>>, key: object): Map<string, V> {
+const getRunnerMap = <V>(store: WeakMap<object, Map<string, V>>, key: object) => {
   const map = store.get(key) ?? new Map<string, V>()
   store.set(key, map)
   return map
 }
 
-function setBounded<V>(map: Map<string, V>, key: string, value: V): void {
-  if (!map.has(key) && map.size >= MAX_CACHED_ROUTE_HINTS) {
+const setBounded = <V>(map: Map<string, V>, key: string, value: V) => {
+  if (!map.has(key) && map.size >= MAX_HINTS) {
     map.delete(map.keys().next().value!)
   }
   map.set(key, value)
@@ -78,7 +77,7 @@ export function prepareWslAntigravityRunner(options: {
   const { command, distro, runWsl, signal } = options
   const platform = options.platform ?? process.platform
   const now = options.now ?? Date.now
-  const runnerKey = options.cacheKeyRunner ?? DEFAULT_HINT_KEY
+  const runnerKey = options.cacheKeyRunner ?? DEFAULT_KEY
   const distroKey = distro.trim().toLowerCase()
 
   const runWithEnv = (
@@ -105,7 +104,7 @@ export function prepareWslAntigravityRunner(options: {
       : runWsl({ ...base, program: command, args, env })
   }
 
-  const probeGuestProxy = async (remainingMs: number) => {
+  const probeGuestProxy = async (expected: WslGuestEnvironment, remainingMs: number) => {
     const cooldowns = getRunnerMap(guestProbeCooldownByRunner, runnerKey)
     if (!options.refreshProxy && (cooldowns.get(distroKey) ?? 0) > now()) {
       return null
@@ -116,7 +115,7 @@ export function prepareWslAntigravityRunner(options: {
       loginPath: 'none',
       shell: 'sh',
       script: captured.command,
-      timeoutMs: Math.min(GUEST_PROXY_PROBE_TIMEOUT_MS, Math.max(1, remainingMs)),
+      timeoutMs: Math.min(GUEST_PROBE_TIMEOUT_MS, Math.max(1, remainingMs)),
       maxOutputBytes: 64 * 1024,
       signal
     })
@@ -130,17 +129,17 @@ export function prepareWslAntigravityRunner(options: {
         : null
     if (parsed === null) {
       if (!signal?.aborted) {
-        setBounded(cooldowns, distroKey, now() + GUEST_PROBE_FAILURE_COOLDOWN_MS)
+        setBounded(cooldowns, distroKey, now() + GUEST_FAIL_COOLDOWN_MS)
       }
       return null
     }
     if (options.refreshProxy) {
       cooldowns.delete(distroKey)
     } else {
-      setBounded(cooldowns, distroKey, now() + PASSIVE_GUEST_REPROBE_COOLDOWN_MS)
+      setBounded(cooldowns, distroKey, now() + GUEST_PASSIVE_COOLDOWN_MS)
     }
     const proxyEnv = Object.keys(parsed).length > 0 ? parsed : undefined
-    updateWslGuestProxyEnv(distro, proxyEnv, now())
+    updateWslGuestProxyEnv(distro, expected, proxyEnv, now())
     return { proxyEnv }
   }
 
@@ -152,11 +151,11 @@ export function prepareWslAntigravityRunner(options: {
     const cachedGuest = peekWslGuestEnvironment(distro)
     let guestProxyEnv = cachedGuest?.proxyEnv
     const age = cachedGuest?.proxyProbedAt !== undefined ? now() - cachedGuest.proxyProbedAt : -1
-    let guestRefreshed = age >= 0 && age < GUEST_PROXY_RECENT_MS
+    let guestRefreshed = age >= 0 && age < GUEST_RECENT_MS
 
     // Only explicit refresh probes the interactive login shell proactively; passive polls stay zero-overhead (#14288).
     if (options.refreshProxy && cachedGuest && !guestRefreshed) {
-      const fresh = await probeGuestProxy(deadline - now())
+      const fresh = await probeGuestProxy(cachedGuest, deadline - now())
       if (signal?.aborted) {
         return emptyWslProbeResult()
       }
@@ -179,18 +178,12 @@ export function prepareWslAntigravityRunner(options: {
         guestRefreshed ||
         !cachedGuest ||
         signal?.aborted ||
-        first.timedOut ||
-        first.code === 0 ||
-        first.environmentResolved === false ||
-        stdoutShowsModelTurn(first.stdout) ||
-        parseAntigravityUsageStdout(first.stdout) !== null ||
-        stderrShowsInteractiveSignIn(first.stderr) ||
-        !shouldRetrySystemProxyConnectionFailure(`${first.stdout}\n${first.stderr}`) ||
+        !isRetryableProxyFailure(first) ||
         deadline - now() < MIN_PROXY_FAILOVER_REMAINING_MS
       ) {
         return first
       }
-      const fresh = await probeGuestProxy(deadline - now())
+      const fresh = await probeGuestProxy(cachedGuest, deadline - now())
       if (signal?.aborted) {
         return emptyWslProbeResult()
       }
@@ -243,28 +236,26 @@ export function prepareWslAntigravityRunner(options: {
       const normalized = toWslAttemptEnv(attempt, guestProxyEnv)
       if (!hasGoHttpsProxy(attempt)) {
         direct.push({ kind: 'direct', env: normalized })
-        continue
-      }
-      const isLoopback = envHasLoopbackHttpsProxyUrl(attempt)
-      const rewritten =
-        isLoopback && natGateway ? rewriteEnvLoopbackProxyUrls(normalized, natGateway) : null
-      if (rewritten) {
-        primary.push({ kind: 'rewritten', env: rewritten })
-        loopback.push({ kind: 'loopback', env: normalized })
       } else {
-        primary.push({ kind: isLoopback ? 'loopback' : 'proxy', env: normalized })
+        const isLoopback = envHasLoopbackHttpsProxyUrl(attempt)
+        const rewritten =
+          isLoopback && natGateway ? rewriteEnvLoopbackProxyUrls(normalized, natGateway) : null
+        if (rewritten) {
+          primary.push({ kind: 'rewritten', env: rewritten })
+          loopback.push({ kind: 'loopback', env: normalized })
+        } else {
+          primary.push({ kind: isLoopback ? 'loopback' : 'proxy', env: normalized })
+        }
       }
     }
     // Preserve pre-fix direct reachability only when every proxied route is a Windows loopback proxy across NAT.
-    if (direct.length === 0 && allProxiedAreLoopback && gw?.mode !== 'mirrored') {
+    if (!direct.length && allProxiedAreLoopback && gw?.mode !== 'mirrored') {
       direct.push({ kind: 'direct', env: toWslAttemptEnv({}, guestProxyEnv) })
     }
 
     const ordered = [...primary, ...loopback, ...direct]
     const useRouteHint = allProxiedAreLoopback && ordered.length > 1
-    const raw = `${gw?.mode ?? 'none'}:${natGateway?.host ?? ''}|${resolved.attempts
-      .map((a) => `${a.HTTPS_PROXY ?? ''}|${a.https_proxy ?? ''}`)
-      .join(';')}`
+    const raw = `${gw?.mode ?? 'none'}:${natGateway?.host ?? ''}|${resolved.attempts.map((a) => `${a.HTTPS_PROXY ?? ''}|${a.https_proxy ?? ''}`).join(';')}`
     const fp = createHash('sha256').update(raw).digest('hex')
     const hints = getRunnerMap(routeHintsByRunner, runnerKey)
     const preferred = useRouteHint && !options.refreshProxy ? hints.get(distroKey) : undefined
@@ -286,12 +277,10 @@ export function prepareWslAntigravityRunner(options: {
       signal,
       onHintFailed: useRouteHint ? () => hints.delete(distroKey) : undefined,
       onSuccess: useRouteHint
-        ? (kind) =>
-            setBounded(hints, distroKey, {
-              fingerprint: fp,
-              kind,
-              expiresAt: hintedKind === kind ? preferred!.expiresAt : now() + ROUTE_HINT_TTL_MS
-            })
+        ? (kind) => {
+            const expiresAt = hintedKind === kind ? preferred!.expiresAt : now() + ROUTE_HINT_TTL_MS
+            setBounded(hints, distroKey, { fingerprint: fp, kind, expiresAt })
+          }
         : undefined,
       runAttempt: (attemptEnv, remainingMs) => runWithEnv(args, remainingMs, attemptEnv)
     })

@@ -1,4 +1,7 @@
+import { readFile } from 'node:fs/promises'
 import { isIP } from 'node:net'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
   normalizeProxyUrl,
@@ -14,8 +17,6 @@ const GATEWAY_PROBE_TIMEOUT_MS = 3_000
 const GATEWAY_CACHE_TTL_MS = 30 * 60_000
 const GATEWAY_FAILURE_COOLDOWN_MS = 60_000
 const MAX_CACHED_DISTROS = 16
-// WSL 2.2+ dnsTunneling binds a port-53 DNS stub here; it never forwards host TCP proxy ports.
-const WSL_DNS_TUNNEL_STUB_IP = '10.255.255.254'
 
 export type WslHostProxyGateway = { host: string; verifiedByRoute: boolean }
 
@@ -37,14 +38,13 @@ export const WSL_HOST_GATEWAY_PROBE_SCRIPT = [
 function parseProcNetRouteGateway(entry: string): { ip: string; dev: string } | null {
   const [routePart = '', dev = ''] = entry.split('@')
   const [gw = '', flags = ''] = routePart.split(':')
-  if (
-    !/^[0-9a-fA-F]{8}$/.test(gw) ||
-    !/^[0-9a-fA-F]+$/.test(flags) ||
-    (Number.parseInt(flags, 16) & 3) !== 3
-  ) {
-    return null
-  }
-  return { ip: [6, 4, 2, 0].map((o) => Number.parseInt(gw.slice(o, o + 2), 16)).join('.'), dev }
+  const ok =
+    /^[0-9a-fA-F]{8}$/.test(gw) &&
+    /^[0-9a-fA-F]+$/.test(flags) &&
+    (Number.parseInt(flags, 16) & 3) === 3
+  return ok
+    ? { ip: [6, 4, 2, 0].map((o) => Number.parseInt(gw.slice(o, o + 2), 16)).join('.'), dev }
+    : null
 }
 
 function isLoopbackProxyHostname(hostname: string): boolean {
@@ -58,10 +58,10 @@ function isLoopbackProxyHostname(hostname: string): boolean {
   )
 }
 
-/** Accept private/CGNAT IPv4 or IPv6 ULA host gateway IPs (reject public IPs, DNS stub, and zone-dependent fe80::). */
+// Reject public IPs, WSL 2.2+ dnsTunneling stub (10.255.255.254), and zone-dependent fe80::.
 export function isUsableWslHostGatewayIp(rawIp: string): boolean {
   const ip = rawIp.trim()
-  const family = ip && ip !== WSL_DNS_TUNNEL_STUB_IP ? isIP(ip) : 0
+  const family = ip && ip !== '10.255.255.254' ? isIP(ip) : 0
   if (family === 4) {
     const [a = -1, b = -1] = ip.split('.').map(Number)
     return (
@@ -96,11 +96,8 @@ export function parseWslHostGatewayOutput(stdout: string): WslHostProxyGateway |
   const route =
     routes.find((r) => r.dev === 'eth0' && isUsableWslHostGatewayIp(r.ip)) ??
     routes.find((r) => isUsableWslHostGatewayIp(r.ip))
-  if (route) {
-    return { host: route.ip, verifiedByRoute: route.dev === 'eth0' }
-  }
-  const resolvHost = resolv.find(isUsableWslHostGatewayIp)
-  return resolvHost ? { host: resolvHost, verifiedByRoute: false } : null
+  const host = route ? route.ip : resolv.find(isUsableWslHostGatewayIp)
+  return host ? { host, verifiedByRoute: Boolean(route && route.dev === 'eth0') } : null
 }
 
 function parseProxyUrl(raw: string | undefined): URL | null {
@@ -123,22 +120,23 @@ export function rewriteEnvLoopbackProxyUrls(
   if (!isUsableWslHostGatewayIp(gateway.host)) {
     return null
   }
-  const entries = PROXY_ENV_KEYS.map((key) => ({ key, parsed: parseProxyUrl(env[key]) }))
-  // Never send proxy credentials to a non-eth0 route or unverified /etc/resolv.conf nameserver.
-  const hasCredLoopback = entries.some(
-    ({ parsed }) =>
-      parsed && isLoopbackProxyHostname(parsed.hostname) && (parsed.username || parsed.password)
+  const loopbackEntries = PROXY_ENV_KEYS.map((key) => ({
+    key,
+    parsed: parseProxyUrl(env[key])
+  })).filter((e): e is { key: (typeof PROXY_ENV_KEYS)[number]; parsed: URL } =>
+    Boolean(e.parsed && isLoopbackProxyHostname(e.parsed.hostname))
   )
-  if (!gateway.verifiedByRoute && hasCredLoopback) {
+  // Never send proxy credentials to a non-eth0 route or unverified /etc/resolv.conf nameserver.
+  if (
+    !gateway.verifiedByRoute &&
+    loopbackEntries.some(({ parsed }) => parsed.username || parsed.password)
+  ) {
     return null
   }
   const next: Record<string, string> = { ...env }
   const host = gateway.host.includes(':') ? `[${gateway.host}]` : gateway.host
   let changed = false
-  for (const { key, parsed } of entries) {
-    if (!parsed || !isLoopbackProxyHostname(parsed.hostname)) {
-      continue
-    }
+  for (const { key, parsed } of loopbackEntries) {
     parsed.hostname = host
     const normalized = normalizeProxyUrl(parsed.toString())
     if (normalized.ok && normalized.value && normalized.value !== next[key]) {
@@ -165,14 +163,28 @@ const getRunnerMap = <V>(store: WeakMap<object, Map<string, V>>, key: object) =>
   return map
 }
 
-const waitCaller = (p: Promise<GatewayRes>, timeoutMs?: number, signal?: AbortSignal) =>
-  waitForPromiseWithSignal(
-    p,
-    abortSignalWithTimeout(
-      signal,
-      Math.min(GATEWAY_PROBE_TIMEOUT_MS, timeoutMs ?? GATEWAY_PROBE_TIMEOUT_MS)
-    )
-  ).catch((): GatewayRes => ({ mode: 'unverified' }))
+const waitCaller = (p: Promise<GatewayRes>, timeoutMs?: number, signal?: AbortSignal) => {
+  const ms = Math.min(GATEWAY_PROBE_TIMEOUT_MS, timeoutMs ?? GATEWAY_PROBE_TIMEOUT_MS)
+  return waitForPromiseWithSignal(p, abortSignalWithTimeout(signal, ms)).catch((): GatewayRes => ({
+    mode: 'unverified'
+  }))
+}
+
+export function wslConfigSelectsNonNatNetworking(text: string): boolean {
+  const modes: Record<string, string> = {}
+  let section = ''
+  for (const line of text.split(/\r?\n/).map((l) => l.trim())) {
+    const hdr = /^\[([^\]]+)\]$/.exec(line)
+    const m = hdr ? null : /^networkingmode\s*=\s*"?([A-Za-z]+)"?$/i.exec(line)
+    if (hdr) {
+      section = hdr[1].trim().toLowerCase()
+    } else if (m && (section === 'wsl2' || section === 'experimental')) {
+      modes[section] = m[1].toLowerCase()
+    }
+  }
+  const mode = modes.wsl2 ?? modes.experimental
+  return Boolean(mode && mode !== 'nat' && mode !== 'mirrored')
+}
 
 export async function resolveWslHostProxyGateway(options: {
   distro: string
@@ -190,7 +202,9 @@ export async function resolveWslHostProxyGateway(options: {
   if (await readWslMirroredNetworking(options.wslConfigPath)) {
     return { mode: 'mirrored' }
   }
-  if (options.signal?.aborted) {
+  const cfgPath = options.wslConfigPath ?? join(process.env.USERPROFILE || homedir(), '.wslconfig')
+  const nonNat = await readFile(cfgPath, 'utf8').then(wslConfigSelectsNonNatNetworking, () => false)
+  if (nonNat || options.signal?.aborted) {
     return { mode: 'unverified' }
   }
   const now = options.now ?? Date.now
@@ -206,40 +220,34 @@ export async function resolveWslHostProxyGateway(options: {
   if (existing) {
     return waitCaller(existing, options.timeoutMs, options.signal)
   }
-  const record = (gateway: WslHostProxyGateway | null, verified: boolean) => {
-    if (!cache.has(distroKey) && cache.size >= MAX_CACHED_DISTROS) {
-      cache.delete(cache.keys().next().value!)
+  // Decouple shared probe from caller signal/starved budget and guard cache writes by probe ownership.
+  const probePromise: Promise<GatewayRes> = Promise.resolve().then(async () => {
+    let gateway: WslHostProxyGateway | null = null
+    let ok = false
+    try {
+      const probe = await options.runWsl({
+        distro: options.distro,
+        loginPath: 'none',
+        shell: 'sh',
+        script: WSL_HOST_GATEWAY_PROBE_SCRIPT,
+        timeoutMs: GATEWAY_PROBE_TIMEOUT_MS,
+        maxOutputBytes: 4096
+      })
+      ok = !probe.timedOut && !probe.outputTruncated && probe.code === 0
+      gateway = ok ? parseWslHostGatewayOutput(probe.stdout) : null
+    } catch {
+      ok = false
     }
-    cache.set(distroKey, {
-      gateway,
-      verified,
-      expiresAt: now() + (verified ? GATEWAY_CACHE_TTL_MS : GATEWAY_FAILURE_COOLDOWN_MS)
-    })
-  }
-  // Decouple shared probe from caller signal/starved budget so one waiter cannot poison other callers' cache.
-  const probePromise = (async (): Promise<GatewayRes> => {
-    const probe = await options.runWsl({
-      distro: options.distro,
-      loginPath: 'none',
-      shell: 'sh',
-      script: WSL_HOST_GATEWAY_PROBE_SCRIPT,
-      timeoutMs: GATEWAY_PROBE_TIMEOUT_MS,
-      maxOutputBytes: 4096
-    })
-    const verified = !probe.timedOut && !probe.outputTruncated && probe.code === 0
-    const gateway = verified ? parseWslHostGatewayOutput(probe.stdout) : null
-    record(gateway, verified)
-    return verified ? { mode: 'nat', gateway } : { mode: 'unverified' }
-  })()
-    .catch((): GatewayRes => {
-      record(null, false)
-      return { mode: 'unverified' }
-    })
-    .finally(() => {
-      if (inFlight.get(distroKey) === probePromise) {
-        inFlight.delete(distroKey)
+    if (inFlight.get(distroKey) === probePromise) {
+      inFlight.delete(distroKey)
+      if (!cache.has(distroKey) && cache.size >= MAX_CACHED_DISTROS) {
+        cache.delete(cache.keys().next().value!)
       }
-    })
+      const ttl = ok ? GATEWAY_CACHE_TTL_MS : GATEWAY_FAILURE_COOLDOWN_MS
+      cache.set(distroKey, { gateway, verified: ok, expiresAt: now() + ttl })
+    }
+    return ok ? { mode: 'nat', gateway } : { mode: 'unverified' }
+  })
   inFlight.set(distroKey, probePromise)
   return waitCaller(probePromise, options.timeoutMs, options.signal)
 }

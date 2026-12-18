@@ -237,15 +237,15 @@ export function peekWslGuestEnvironment(
 
 export function updateWslGuestProxyEnv(
   distro: string | undefined,
+  expected: WslGuestEnvironment,
   proxyEnv: Readonly<Record<string, string>> | undefined,
   probedAt: number
 ): void {
   const key = cacheKey(distro)
-  const existing = resolved.get(key)
-  if (!existing) {
+  if (resolved.get(key) !== expected) {
     return
   }
-  const { path, home, envBinary } = existing
+  const { path, home, envBinary } = expected
   resolved.set(key, {
     path,
     home,
