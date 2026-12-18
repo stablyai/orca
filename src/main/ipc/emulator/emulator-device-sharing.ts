@@ -12,7 +12,7 @@ import {
 import { shareAndroidVideoSource } from '../../../shared/remote-runtime/requests/share-android-video-source'
 import { scrcpyVideoRegistry } from '../../emulator/scrcpy-video-registry'
 
-type DeviceShare = { environment: string | null; stop: AbortController }
+type DeviceShare = { environment: string | null; stop: AbortController; finished: Promise<void> }
 
 export function registerDeviceSharing(ipc: IpcHandleRegistrar) {
   const shares = new Map<string, DeviceShare>()
@@ -30,6 +30,7 @@ export function registerDeviceSharing(ipc: IpcHandleRegistrar) {
       if (active) {
         active.environment = null
         active.stop.abort()
+        await active.finished
       }
       return null
     }
@@ -42,11 +43,12 @@ export function registerDeviceSharing(ipc: IpcHandleRegistrar) {
     ) {
       throw new Error('Choose a paired server and a device label.')
     }
-    if (active && !active.stop.signal.aborted) {
+    if (active) {
       throw new Error('A share is already starting or running for this device.')
     }
     const stop = new AbortController()
-    const share: DeviceShare = { environment: null, stop }
+    const finished = Promise.withResolvers<void>()
+    const share: DeviceShare = { environment: null, stop, finished: finished.promise }
     shares.set(device, share)
     const cancel = () => stop.abort()
     const lifetime = abortWhenRendererGone(event.sender)
@@ -58,12 +60,15 @@ export function registerDeviceSharing(ipc: IpcHandleRegistrar) {
       }
       app.off('before-quit', cancel)
       lifetime.dispose()
+      finished.resolve()
     }
     try {
       const profile = app.getPath('userData')
       const hub = await resolveEnvironment(profile, environment)
       const offer = await resolveEnvironmentPairingOffer(profile, hub.id)
+      stop.signal.throwIfAborted()
       const consent = await dialog.showMessageBox(owner, {
+        signal: stop.signal,
         type: 'question',
         message: translateMain('emulator.share.confirm', 'Share this device through {{hub}}?', {
           hub: hub.name
