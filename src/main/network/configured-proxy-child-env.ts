@@ -69,15 +69,33 @@ export function readInheritedBypassRules(
 ): string[] {
   const entries: string[] = []
   for (const [key, value] of Object.entries(env)) {
-    const matches =
-      platform === 'win32'
-        ? key.toLowerCase() === NO_PROXY_KEY_LOWER
-        : key === 'NO_PROXY' || key === NO_PROXY_KEY_LOWER
-    if (matches && value?.trim()) {
+    if (isInheritedNoProxyKey(key, platform) && value?.trim()) {
       entries.push(...inheritedNoProxyEntries(value))
     }
   }
   return [...new Set(entries)]
+}
+
+/** A value that is exactly `*` means "never proxy" in curl; a `*` inside a longer list does not. */
+export function hasStandaloneInheritedWildcard(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  for (const [key, value] of Object.entries(env)) {
+    if (isInheritedNoProxyKey(key, platform) && value?.trim()) {
+      const entries = inheritedNoProxyEntries(value)
+      if (entries.length === 1 && entries[0] === '*') {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+function isInheritedNoProxyKey(key: string, platform: NodeJS.Platform): boolean {
+  return platform === 'win32'
+    ? key.toLowerCase() === NO_PROXY_KEY_LOWER
+    : key === 'NO_PROXY' || key === NO_PROXY_KEY_LOWER
 }
 
 export function applyProxyEnvToChild(
@@ -154,11 +172,10 @@ export function withSettingsProxyEnv(
   const baseEnv = { ...(env ?? process.env) }
   const inheritedEntries = readInheritedBypassRules(baseEnv, platform)
   const settingsEntries = chromiumBypassRulesToNoProxyEntries(settings?.httpProxyBypassRules)
-  // curl treats `*` as "never proxy" only on its own; inside a longer list it is just one entry.
   const globalBypass =
-    settingsEntries.includes('*') || (inheritedEntries.length === 1 && inheritedEntries[0] === '*')
+    settingsEntries.includes('*') || hasStandaloneInheritedWildcard(baseEnv, platform)
   const bypassEntries = [
-    ...inheritedEntries.filter((entry) => entry !== '*'),
+    ...inheritedEntries,
     ...settingsEntries.filter((entry) => entry !== '*'),
     ...LOOPBACK_NO_PROXY_ENTRIES
   ]

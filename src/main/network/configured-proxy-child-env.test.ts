@@ -238,7 +238,7 @@ describe('withSettingsProxyEnv', () => {
     expect(env?.NO_PROXY).toContain('corp.internal')
   })
 
-  it('does not global-bypass for a wildcard inside a longer inherited list', () => {
+  it('keeps a wildcard inside a longer inherited list as one entry', () => {
     setNetworkProxySettingsSource(() => ({
       httpProxyUrl: SETTINGS_PROXY,
       httpProxyBypassRules: ''
@@ -247,7 +247,18 @@ describe('withSettingsProxyEnv', () => {
     const env = withSettingsProxyEnv({ NO_PROXY: '*,corp.internal' })
 
     expect(env?.NO_PROXY).toBe(
-      'corp.internal,localhost,127.0.0.1,127.0.0.0/8,::1,::ffff:127.0.0.0/104'
+      '*,corp.internal,localhost,127.0.0.1,127.0.0.0/8,::1,::ffff:127.0.0.0/104'
     )
+  })
+
+  it('keeps a standalone wildcard in either inherited spelling', () => {
+    setNetworkProxySettingsSource(() => ({
+      httpProxyUrl: SETTINGS_PROXY,
+      httpProxyBypassRules: ''
+    }))
+
+    const env = withSettingsProxyEnv({ NO_PROXY: 'corp.internal', no_proxy: '*' })
+
+    expect(env?.NO_PROXY).toBe('*')
   })
 })
