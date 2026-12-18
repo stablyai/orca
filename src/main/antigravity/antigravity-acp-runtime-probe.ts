@@ -38,7 +38,7 @@ type InitializeCheck = (
   connection: AcpAgentConnection,
   initialized: InitializeResponse,
   folder: string,
-  launchContext?: { args: readonly string[]; launchedAtMs: number }
+  launchContext?: { args: readonly string[]; launchedAtMs: number; signal?: AbortSignal }
 ) => Promise<void>
 
 async function initializeFromDisposableFolder(
@@ -58,6 +58,7 @@ async function initializeFromDisposableFolder(
         env: resolveProviderChildEnv(launch, process.env)
       }))
     ]
+    const probeAbort = new AbortController()
     const launchedAtMs = Date.now()
     outcome.initialized = await runAgentModelCatalogSession(
       () => {
@@ -67,9 +68,16 @@ async function initializeFromDisposableFolder(
         )
         return connection
       },
-      async (started) => {
+      async (started, ready) => {
+        ready(async () => {
+          probeAbort.abort()
+        })
         const response = await started.initialize()
-        await check(started, response, folder.path, { args, launchedAtMs })
+        await check(started, response, folder.path, {
+          args,
+          launchedAtMs,
+          signal: probeAbort.signal
+        })
         return response
       },
       { label: 'Antigravity', timeoutMs }

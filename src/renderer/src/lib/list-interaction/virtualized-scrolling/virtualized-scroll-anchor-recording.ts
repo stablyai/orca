@@ -1,5 +1,9 @@
 import type { VirtualizedScrollAnchor } from './useVirtualizedScrollAnchor'
 
+export type ScrollAnchorItemRect = Pick<DOMRectReadOnly, 'top' | 'bottom' | 'height'> & {
+  isSticky?: boolean
+}
+
 type VirtualScrollItem = {
   end: number
   index: number
@@ -8,31 +12,39 @@ type VirtualScrollItem = {
 
 export function findVirtualizedDomScrollAnchor<TItemElement extends Element>({
   getItemElementKey,
+  getItemElementRect,
   itemElementSelector,
   rowIndexByKey,
   scrollElement
 }: {
   getItemElementKey: (element: TItemElement) => string | null
+  getItemElementRect?: (element: TItemElement) => ScrollAnchorItemRect
   itemElementSelector: string
   rowIndexByKey: ReadonlyMap<string, number>
   scrollElement: Element
 }): NonNullable<VirtualizedScrollAnchor> | null {
   const scrollRect = scrollElement.getBoundingClientRect()
-  type DomAnchorItem = { key: string; rect: DOMRect }
-  const visibleItems = Array.from(scrollElement.querySelectorAll<TItemElement>(itemElementSelector))
-    .map((element) => {
-      const key = getItemElementKey(element)
-      if (!key || !rowIndexByKey.has(key) || !element.isConnected) {
-        return null
-      }
-      const rect = element.getBoundingClientRect()
-      if (rect.height <= 0 || rect.bottom <= scrollRect.top || rect.top >= scrollRect.bottom) {
-        return null
-      }
-      return { key, rect }
-    })
-    .filter((item): item is DomAnchorItem => item != null)
-    .sort((a, b) => a.rect.top - b.rect.top)
+  type DomAnchorItem = { key: string; rect: ScrollAnchorItemRect }
+  const visibleItems: DomAnchorItem[] = []
+  const stickyFallbacks: DomAnchorItem[] = []
+  const intersectsViewport = (rect: ScrollAnchorItemRect): boolean =>
+    rect.height > 0 && rect.bottom > scrollRect.top && rect.top < scrollRect.bottom
+  for (const element of scrollElement.querySelectorAll<TItemElement>(itemElementSelector)) {
+    const key = getItemElementKey(element)
+    if (!key || !rowIndexByKey.has(key) || !element.isConnected) {
+      continue
+    }
+    const rect: ScrollAnchorItemRect =
+      getItemElementRect?.(element) ?? element.getBoundingClientRect()
+    if (intersectsViewport(rect)) {
+      visibleItems.push({ key, rect })
+    } else if (rect.isSticky && intersectsViewport(element.getBoundingClientRect())) {
+      stickyFallbacks.push({ key, rect })
+    }
+  }
+  visibleItems.sort((a, b) => a.rect.top - b.rect.top)
+  // The nearest pinned heading can survive a collapse that removes every visible workspace.
+  stickyFallbacks.sort((a, b) => b.rect.top - a.rect.top)
 
   const [firstVisible] = visibleItems
   if (!firstVisible) {
@@ -40,7 +52,7 @@ export function findVirtualizedDomScrollAnchor<TItemElement extends Element>({
   }
 
   return {
-    fallbackKeys: visibleItems.slice(1).map((item) => item.key),
+    fallbackKeys: [...visibleItems.slice(1), ...stickyFallbacks].map((item) => item.key),
     key: firstVisible.key,
     offset:
       Math.min(firstVisible.rect.height, Math.max(0, scrollRect.top - firstVisible.rect.top)) /

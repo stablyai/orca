@@ -122,10 +122,11 @@ function pasteChunk(transport: Parameters<typeof writeTerminalPastePtyInput>[0],
 
 async function connectPane(
   capabilities: Record<string, 1>,
-  callbacks: { onWriteUnavailable?: () => void } = {}
+  callbacks: { onWriteUnavailable?: () => void } = {},
+  environmentId = 'env-1'
 ) {
   const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
-  const transport = createRemoteRuntimePtyTransport('env-1', {
+  const transport = createRemoteRuntimePtyTransport(environmentId, {
     worktreeId: 'wt-1',
     tabId: 'tab-1',
     leafId: 'pane:1'
@@ -151,6 +152,29 @@ async function reconnect(
 describe('remote pane input across a silent outage', () => {
   beforeEach(() => {
     resetRemoteRuntimeTransport()
+  })
+
+  it('replays WSL input only after its parent proves host continuity', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const { replaceRuntimeEnvironmentRevisions: publish } =
+      await import('@/runtime/rpc/environment-revisions/runtime-environment-revision')
+    const { retryAllRemoteRuntimePtyRecoveriesNow } =
+      await import('./recovery/remote-runtime-pty-recovery-state')
+    const host = { id: 'server', createdAt: 1, pairingRevision: 7 }
+    publish([host])
+    const { transport } = await connectPane({ inputAck: 1 }, {}, 'relayed-wsl:server:wsl%3AUbuntu')
+    transport.sendInput('private', 'driving')
+    const next = [{ ...host, pairingRevision: 8 }]
+    publish(next, { retired: [], sameHost: [], pending: [{ id: 'server', fromRevision: 7 }] })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(subscribeFrameCount()).toBe(1)
+    publish(next, { retired: [], sameHost: [{ id: 'server', fromRevision: 7, toRevision: 8 }] })
+    retryAllRemoteRuntimePtyRecoveriesNow()
+    await reconnect({ inputAck: 1 }, 2)
+    await vi.waitFor(() => expect(sentInputs(2).map((input) => input.text)).toEqual(['private']))
   })
 
   it('drops unacknowledged input instead of replaying it into a restarted host runtime', async () => {

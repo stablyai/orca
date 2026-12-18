@@ -8,13 +8,38 @@ import { JOURNAL_READER_REPLY_BYTE_LIMIT } from './journal-sql-reader-reply-limi
 import { shortenedJsonSql } from './journal-stored-json-bounds'
 import { JournalWindowNotIndexed, type Send } from './journal-operation-window-sends'
 import { JOURNAL_STORED_JSON_BYTES_SQL } from './journal-stored-output'
+import {
+  APPLY_PATCH_SUCCESS_LINE,
+  LANDED_PATCH_OUTPUT_TOOLS
+} from '../../../shared/native-chat/tools/native-chat-edit-normalize'
+
+const HEAD = `json_extract(payload_json,'$.body.output.head')`
+const SUCCESS = `'${APPLY_PATCH_SUCCESS_LINE}'`
+const AFTER_OUTPUT = `char(10)||'Output:'||char(10)||${SUCCESS}`
+const LANDED_PATCH_TOOLS_SQL = [...LANDED_PATCH_OUTPUT_TOOLS].map((name) => `'${name}'`).join(',')
+// A command's patch landed only if apply_patch's success line opens its output or follows Codex's
+// `Output:` header, as editFilesFromToolPair reads it (or its stored marker recorded that proof);
+// that line alone is kept as the proof. Gate on row columns and raw bytes before extracting head.
+const LANDED_PATCH_HEAD = `CASE WHEN lifecycle_state IS NOT 'running' AND lifecycle_state IS NOT 'failed'
+  AND json_extract(payload_json,'$.body.name') IN (${LANDED_PATCH_TOOLS_SQL})
+  AND (
+    (octet_length(output_blob) IS NOT NULL
+      AND instr(CAST(payload_json AS BLOB),CAST('landedPatch' AS BLOB))>0
+      AND json_extract(payload_json,'$.body.output.stored.landedPatch')=1)
+    OR (octet_length(output_blob) IS NULL
+      AND instr(CAST(payload_json AS BLOB),CAST(${SUCCESS} AS BLOB))>0
+      AND (${HEAD}=${SUCCESS} OR substr(${HEAD},1,${APPLY_PATCH_SUCCESS_LINE.length + 1})=${SUCCESS}||char(10)
+        OR instr(${HEAD},${AFTER_OUTPUT}||char(10))>0
+        OR substr(${HEAD},-${APPLY_PATCH_SUCCESS_LINE.length + 9})=${AFTER_OUTPUT}))
+  )
+  THEN ${SUCCESS} ELSE '' END`
 
 // A Diff call's patch, and so the files it edited, is its output: that one is kept. The stored
 // marker goes too, or decoding would read the saved output back in.
 const WITHOUT_TOOL_OUTPUT = `CASE WHEN kind='tool-call' AND json_valid(payload_json)
   AND json_extract(payload_json,'$.body.name') IS NOT 'Diff'
-  THEN json_remove(json_replace(payload_json,'$.body.output.head','','$.body.output.truncated',json('true')),
-    '$.body.output.stored')
+  THEN json_remove(json_replace(payload_json,'$.body.output.head',${LANDED_PATCH_HEAD},
+    '$.body.output.truncated',json('true')),'$.body.output.stored')
   ELSE payload_json END`
 
 // A cut stored row comes back as its preview: without the marker, decoding leaves it as is.
@@ -22,6 +47,9 @@ const unstored = (json: string) =>
   `json_remove(${json},'$.body.output.stored','$.body.patch.stored')`
 
 const TURN_SHAPE = `AND (kind IN ('message','turn','status') OR turn_scope_kind='unknown')`
+
+// IS NOT keeps rows with no role, such as turn rows.
+const WITHOUT_REASONING = `AND (message_role IS NOT 'reasoning' OR turn_scope_kind='unknown')`
 
 // Attribution only inspects root turns and the positions and scopes of the held sends' own rows.
 const SEND_TURN_EVIDENCE_ROWS = `FROM (
@@ -55,7 +83,10 @@ export const INDEXED_ONLY_ROW_CAP = 4096
 export function readOperationWindowItems(
   scope: JournalSqlScope,
   start: number,
-  anchors: Pick<JournalOperationWindowAnchors, 'withoutToolOutput' | 'turnShape' | 'indexedOnly'>,
+  anchors: Pick<
+    JournalOperationWindowAnchors,
+    'withoutToolOutput' | 'turnShape' | 'withoutReasoning' | 'indexedOnly'
+  >,
   /** Rows before this sequence only; null runs to the head. */
   end: number | null = null,
   submissionItemIds?: readonly string[]
@@ -65,7 +96,8 @@ export function readOperationWindowItems(
   const candidateRows = submissionItemIds
     ? SEND_TURN_EVIDENCE_ROWS
     : `FROM journal_items INDEXED BY journal_items_visible_position
-      WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>=? AND sequence<? ${anchors.turnShape ? TURN_SHAPE : ''}`
+      WHERE session_id=? AND epoch=? AND hidden=0 AND sequence>=? AND sequence<? ${anchors.turnShape ? TURN_SHAPE : ''}
+        ${anchors.withoutReasoning ? WITHOUT_REASONING : ''}`
   const candidateParams = submissionItemIds
     ? [...range, JSON.stringify(submissionItemIds), ...range]
     : range
