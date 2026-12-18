@@ -76,11 +76,12 @@ const applyPatchSkill = (relativePath: string): AgentJournalItemBody => ({
 
 function harness(
   memory: string | null = '- 2026-11-01 ships on Fridays\n',
-  turnEndWaitMs?: number
+  turnEndWaitMs?: number,
+  folder = FOLDER
 ) {
-  const files = new Map<string, string>([[join(FOLDER, 'SOUL.md'), 'Be brief.']])
+  const files = new Map<string, string>([[join(folder, 'SOUL.md'), 'Be brief.']])
   if (memory !== null) {
-    files.set(join(FOLDER, 'MEMORY.md'), memory)
+    files.set(join(folder, 'MEMORY.md'), memory)
   }
   const fs = {
     readText: async (path: string) => files.get(path) ?? null,
@@ -124,10 +125,10 @@ function harness(
     context.launched(
       sessionId,
       'b1',
-      FOLDER,
+      folder,
       {
-        soul: files.get(join(FOLDER, 'SOUL.md')) ?? null,
-        memory: files.get(join(FOLDER, 'MEMORY.md')) ?? null
+        soul: files.get(join(folder, 'SOUL.md')) ?? null,
+        memory: files.get(join(folder, 'MEMORY.md')) ?? null
       },
       !resumed,
       HELD_BOT_RULES,
@@ -137,7 +138,7 @@ function harness(
   }
 
   return {
-    write: (name: string, text: string) => files.set(join(FOLDER, name), text),
+    write: (name: string, text: string) => files.set(join(folder, name), text),
     start: () => launch(false),
     startPeer: async (sessionId = 's-peer') => {
       activePeers.add(sessionId)
@@ -649,7 +650,9 @@ it('resolves shell apply_patch paths against explicit cwd/workdir and preceding 
     `bash -lc "cd /other/project && ${topicPatch('memory/deploy.md')}"`,
     `cd "$OTHER_DIR" && ${topicPatch('memory/deploy.md')}`,
     `cd .. && ${topicPatch('memory/deploy.md')}`,
-    `env -C /other/project ${topicPatch('memory/deploy.md')}`
+    `env -C /other/project ${topicPatch('memory/deploy.md')}`,
+    `cd /other/project && env -C '${FOLDER}' true; ${topicPatch('memory/deploy.md')}`,
+    `printf '*** Begin Patch\n*** Update File: memory/deploy.md\n@@\n-old\n+new\n*** End Patch\n' | env -C /other/project apply_patch`
   ]) {
     const cdAway = harness()
     await cdAway.start()
@@ -658,13 +661,21 @@ it('resolves shell apply_patch paths against explicit cwd/workdir and preceding 
     expect((await cdAway.plan())?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
   }
 
-  // Patch run inside the bot folder (directly, after a subshell cd, via `cd memory`, or `cd` back) DOES suppress.
+  // Patch run inside the bot folder (directly, after a subshell cd, via `cd memory`, `cd` back,
+  // scoped earlier `env -C`, commented-out `cd`, or followed by a second patch in another dir) DOES suppress.
   for (const [cmd, extra] of [
     [topicPatch('memory/deploy.md'), { cwd: FOLDER }],
     [`(cd /other/project && ls) && ${topicPatch('memory/deploy.md')}`, {}],
     [`cd memory && ${topicPatch('deploy.md')}`, {}],
     [`cd '${FOLDER}' && ${topicPatch('memory/deploy.md')}`, { cwd: '/other/project' }],
-    [`cd /other/project && ${topicPatch(`${FOLDER}/memory/deploy.md`)}`, {}]
+    [`cd /other/project && ${topicPatch(`${FOLDER}/memory/deploy.md`)}`, {}],
+    [`env -C /other/project true; ${topicPatch('memory/deploy.md')}`, {}],
+    [`# note; cd /other/project\n${topicPatch('memory/deploy.md')}`, {}],
+    [`${topicPatch('memory/deploy.md')}\ncd /other/project && ${topicPatch('README.md')}`, {}],
+    [
+      `printf '*** Begin Patch\n*** Update File: memory/deploy.md\n@@\n-old\n+new\n*** End Patch\n' | apply_patch\ncd /other/project && ${topicPatch('README.md')}`,
+      {}
+    ]
   ] as const) {
     const inBotHome = harness()
     await inBotHome.start()
@@ -672,4 +683,37 @@ it('resolves shell apply_patch paths against explicit cwd/workdir and preceding 
     await inBotHome.endTurn([OWNER_MESSAGE, failedTool(), shellPatch(cmd, extra)])
     expect(await inBotHome.plan()).toBeNull()
   }
+
+  // PowerShell `Set-Location` preserves Windows backslashes instead of stripping them as POSIX escapes.
+  const winFolder = 'C:\\home\\bot'
+  const winSkillPatch = `apply_patch <<'EOF'\n*** Begin Patch\n*** Add File: skills/deploy/SKILL.md\n+# Deploy\n*** End Patch\nEOF`
+  for (const cmd of [
+    `Set-Location C:\\home\\bot; ${winSkillPatch}`,
+    `Set-Location -Path C:\\home\\bot\\; ${winSkillPatch}`,
+    `sl "C:\\home\\bot"; ${winSkillPatch}`
+  ]) {
+    const psChat = harness(undefined, undefined, winFolder)
+    await psChat.start()
+    await psChat.plan()
+    await psChat.endTurn([
+      OWNER_MESSAGE,
+      failedTool(),
+      shellPatch(cmd, { cwd: 'C:\\other\\project' })
+    ])
+    expect(await psChat.plan()).toBeNull()
+  }
+
+  // POSIX backslash escapes remain intact for bash/POSIX commands.
+  const spaceFolder = '/home/me/my bot'
+  const posixEscaped = harness(undefined, undefined, spaceFolder)
+  await posixEscaped.start()
+  await posixEscaped.plan()
+  await posixEscaped.endTurn([
+    OWNER_MESSAGE,
+    failedTool(),
+    shellPatch(`cd /home/me/my\\ bot && ${topicPatch('memory/deploy.md')}`, {
+      cwd: '/other/project'
+    })
+  ])
+  expect(await posixEscaped.plan()).toBeNull()
 })
