@@ -90,6 +90,10 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     return this.host.spec?.launchAccount
   }
 
+  get sharedServerCwd() {
+    return this.host.spec?.launch?.cwd || undefined
+  }
+
   /** What the chat sees of the daemon running its server; absent when its run ends with this app. */
   get relay(): CodexAppServerConnection['relay'] {
     return codexSharedLeaseRelayView(this)

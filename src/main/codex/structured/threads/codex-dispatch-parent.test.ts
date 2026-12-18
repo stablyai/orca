@@ -7,7 +7,11 @@ import {
   deactivateManagedHookLockOwner,
   tryCreateManagedHookLock
 } from '../../../agent-hooks/installation/locking/managed-hook-lock-records'
-import { readManagedHookHostIdentity } from '../../../agent-hooks/installation/locking/managed-hook-owner-identity'
+import {
+  readManagedHookHostIdentity,
+  readManagedHookProcessIdentity
+} from '../../../agent-hooks/installation/locking/managed-hook-owner-identity'
+import { codexSharedServerSpec } from '../../app-server/shared-servers/codex-shared-server-key'
 import { processStartIdentity } from '../../../node-runtime/managed-runtime-release-users'
 import { withOrcaChatOriginator } from '../launch/codex-dispatch-launch'
 import { openCodexThread } from './codex-structured-thread-open'
@@ -112,15 +116,72 @@ it('uses the server environment for the marker unless an explicit account home w
   expect(first.thread?.attachedToThreadId).not.toBe(second.thread?.attachedToThreadId)
 })
 
+it('uses the Windows child spelling for attached launches and respects deleted homes', () => {
+  const bot = {
+    cwd: '/repo',
+    command: 'codex',
+    args: ['app-server'],
+    codexHome: null,
+    resumeThreadId: null,
+    botChat: true as const,
+    env: { Codex_Home: 'custom' }
+  }
+  expect(withOrcaChatOriginator(bot, 'win32').env).toEqual({ CODEX_HOME: 'custom' })
+  const duplicate = { ...bot, env: { ...bot.env, CODEX_HOME: 'explicit' } }
+  expect(withOrcaChatOriginator(duplicate, 'win32').env).toEqual({ CODEX_HOME: 'explicit' })
+  const removed = withOrcaChatOriginator({ ...bot, envToDelete: ['codex_home'] }, 'win32')
+  expect(removed.env).toEqual({})
+  expect(removed.envToDelete).toContain('CODEX_HOME')
+  expect(withOrcaChatOriginator(bot, 'linux').env).toEqual({ Codex_Home: 'custom' })
+  const manual = { ...bot, botChat: undefined }
+  expect(withOrcaChatOriginator(manual, 'win32')).toBe(manual)
+})
+
+it('anchors relative homes to the actual pooled or dedicated server directory', async () => {
+  const { connection, launch } = await dispatchFixture()
+  vi.stubEnv('HOME', launch.cwd)
+  vi.stubEnv('USERPROFILE', launch.cwd)
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+  const bot = {
+    ...launch,
+    botChat: true,
+    codexHome: null,
+    env: { CODEX_HOME: 'relative' },
+    command: 'codex',
+    cwd: join(launch.cwd, 'repo')
+  }
+  const pooled = async (args: string[]) => {
+    const spec = await codexSharedServerSpec({ ...bot, args: [...args, 'app-server'] }, [])
+    const opened = await openCodexThread(
+      { ...connection, sharedServerCwd: spec.launch.cwd },
+      bot,
+      1000
+    )
+    return opened.thread?.attachedToThreadId
+  }
+  const shared = await pooled([])
+  const configured = await pooled(['-c', 'web_search="disabled"'])
+  const dedicated = await openCodexThread(connection, bot, 1000)
+  const readMarker = (cwd: string) =>
+    readFile(join(cwd, 'relative', '.orca-dispatch', 'parent'), 'utf8')
+  expect(await readMarker(launch.cwd)).toBe(shared)
+  expect(await readMarker(bot.cwd)).toBe(configured)
+  expect(dedicated.thread?.attachedToThreadId).toBe(configured)
+  expect(shared).not.toBe(configured)
+})
+
 it('reclaims a reused PID only after confirming a different process start', async () => {
   const { directory, lock, connection, launch, parents } = await dispatchFixture()
   const parent = join(directory, '.orca')
   await mkdir(parent, { recursive: true })
+  const local = await readManagedHookProcessIdentity(process.pid)
   const owner = await tryCreateManagedHookLock(
     parent,
     lock,
     await readManagedHookHostIdentity(),
-    'previous-process',
+    local?.startsWith('linux:') ? local.replace(/:\d+$/, ':0') : 'previous-process',
     'clock-tick:100'
   )
   if (!owner) {
@@ -129,6 +190,17 @@ it('reclaims a reused PID only after confirming a different process start', asyn
   deactivateManagedHookLockOwner(owner.token)
   const bot = { ...launch, botChat: true }
   const readStart = vi.mocked(processStartIdentity)
+  if (process.platform === 'linux') {
+    for (const pid of [process.pid, 2147483647]) {
+      await writeFile(
+        lock,
+        JSON.stringify({ ...owner, pid, processIdentity: 'linux:pid:[0]:boot:100' })
+      )
+      await expect(openCodexThread(connection, bot, 0)).rejects.toThrow('Timed out waiting')
+      expect(parents.size).toBe(0)
+    }
+    await writeFile(lock, JSON.stringify(owner))
+  }
   for (const observed of [null, 'clock-tick:100']) {
     readStart.mockResolvedValue(observed)
     await expect(openCodexThread(connection, bot, 0)).rejects.toThrow('Timed out waiting')

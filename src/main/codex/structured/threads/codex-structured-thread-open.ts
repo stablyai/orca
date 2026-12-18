@@ -93,7 +93,7 @@ function shellEnvironmentSetConfig(
 export type CodexResumeEvidence = { archived: boolean }
 
 export async function openCodexThread(
-  connection: Pick<CodexAppServerConnection, 'request'>,
+  connection: Pick<CodexAppServerConnection, 'request' | 'sharedServerCwd'>,
   launch: {
     cwd: string
     codexHome?: string | null
@@ -138,7 +138,8 @@ export async function openCodexThread(
       const envHome = launch.envToDelete?.includes('CODEX_HOME')
         ? undefined
         : launch.env?.CODEX_HOME
-      const home = launch.codexHome || (envHome && resolve(launch.cwd, envHome))
+      const home =
+        launch.codexHome || (envHome && resolve(connection.sharedServerCwd ?? launch.cwd, envHome))
       return openAttachedDispatch(connection, home, settings, timeoutMs, signal)
     }
     return connection.request('thread/start', settings, { timeoutMs })

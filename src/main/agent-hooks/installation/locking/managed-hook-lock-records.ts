@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { link, lstat, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { readManagedHookProcessIdentity } from './managed-hook-owner-identity'
+import {
+  managedHookProcessChanged,
+  readManagedHookProcessIdentity
+} from './managed-hook-owner-identity'
 
 const UUID_PATTERN = '[\\da-f]{8}-[\\da-f]{4}-[1-5][\\da-f]{3}-[89ab][\\da-f]{3}-[\\da-f]{12}'
 const OWNER_FILE_PATTERN = new RegExp(
@@ -208,8 +211,8 @@ async function cleanOwnerEntry(path: string, token: string, hostIdentity: string
   }
   const currentIdentity = await readManagedHookProcessIdentity(owner.pid)
   if (
-    currentIdentity === null ||
-    (typeof currentIdentity === 'string' && currentIdentity !== owner.processIdentity)
+    currentIdentity !== undefined &&
+    managedHookProcessChanged(owner.processIdentity, currentIdentity)
   ) {
     await unlink(path)
   }
@@ -252,8 +255,8 @@ async function cleanLockEntry(
   }
   const currentIdentity = await readManagedHookProcessIdentity(claim.pid)
   if (
-    currentIdentity === null ||
-    (typeof currentIdentity === 'string' && currentIdentity !== claim.processIdentity)
+    currentIdentity !== undefined &&
+    managedHookProcessChanged(claim.processIdentity, currentIdentity)
   ) {
     await unlink(path)
   }

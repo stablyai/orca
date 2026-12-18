@@ -14,7 +14,10 @@ import {
   type ManagedHookLockClaim,
   type ManagedHookLockOwner
 } from './managed-hook-lock-records'
-import { readManagedHookProcessIdentity } from './managed-hook-owner-identity'
+import {
+  managedHookProcessChanged,
+  readManagedHookProcessIdentity
+} from './managed-hook-owner-identity'
 
 export type ManagedHookLockRemoval = 'removed' | 'active' | 'foreign' | 'unverifiable'
 
@@ -97,7 +100,10 @@ async function resolveClaimSource(
   if (currentIdentity === undefined) {
     return { kind: 'unverifiable' }
   }
-  if (currentIdentity === priorClaim.processIdentity && !recoverOwnInactiveClaim) {
+  if (
+    !managedHookProcessChanged(priorClaim.processIdentity, currentIdentity) &&
+    !recoverOwnInactiveClaim
+  ) {
     return { kind: 'active' }
   }
   return { kind: 'ready', sourcePath: claimedOwner.path, priorClaimRecordPath }

@@ -55,7 +55,10 @@ export type CodexSharedLeaseHost = {
   /** After the server exited: whether its commands were proven gone, once reaped. */
   workloadVerdict: () => DescendantTreeVerdict
   afterReap: () => Promise<void>
-  readonly spec?: { readonly launchAccount?: CodexLaunchAccountBinding }
+  readonly spec?: {
+    readonly launchAccount?: CodexLaunchAccountBinding
+    readonly launch?: { readonly cwd?: string }
+  }
   /** Present when the daemon runs the server, so it can outlive this app. */
   readonly relay?: CodexSharedLeaseRelay
 }

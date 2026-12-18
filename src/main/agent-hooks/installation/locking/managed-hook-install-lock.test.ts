@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as NodeTimersPromises from 'node:timers/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import './managed-hook-owner-identity'
+import { managedHookProcessChanged, sameLinuxPidNamespace } from './managed-hook-owner-identity'
 import { withManagedHookInstallLock } from './managed-hook-install-lock'
 
 const tempHomes: string[] = []
@@ -60,6 +60,26 @@ afterEach(async () => {
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   await Promise.all(tempHomes.splice(0).map((home) => rm(home, { recursive: true, force: true })))
+})
+
+it('does not mistake different macOS boot visibility for PID reuse', () => {
+  const old = 'darwin:unknown-boot:Fri Dec 18 10:00:00 2026 Orca'
+  const known = 'darwin:boot-a:Fri Dec 18 10:00:00 2026 Orca'
+  expect(managedHookProcessChanged(old, known)).toBe(false)
+  expect(managedHookProcessChanged(known, `${old} helper`)).toBe(false)
+  expect(managedHookProcessChanged(old, known.replace('10:00', '11:00'))).toBe(true)
+  expect(managedHookProcessChanged(known, known.replace('boot-a', 'boot-b'))).toBe(true)
+  expect(managedHookProcessChanged(old, null)).toBe(true)
+})
+
+it('requires a known common Linux PID namespace before interpreting local PID evidence', () => {
+  const local = 'linux:pid:[100]:boot:200'
+  const unknown = 'linux:unknown-namespace:boot:100'
+  expect(sameLinuxPidNamespace('linux:pid:[100]:boot:100', local)).toBe(true)
+  expect(sameLinuxPidNamespace('linux:pid:[101]:boot:100', local)).toBe(false)
+  expect(sameLinuxPidNamespace(unknown, local)).toBe(false)
+  expect(sameLinuxPidNamespace(local, unknown)).toBe(false)
+  expect(sameLinuxPidNamespace(unknown, unknown)).toBe(false)
 })
 
 describe.skipIf(process.platform === 'win32')('withManagedHookInstallLock', () => {
