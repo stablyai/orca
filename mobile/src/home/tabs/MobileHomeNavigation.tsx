@@ -29,14 +29,17 @@ export function MobileHomeNavigation(props: {
   const router = useRouter()
   const order = useHomeTabOrder()
   const [moreOpen, setMoreOpen] = useState(false)
-  const afterMore = useRef<HomeBarItemId | 'settings' | null>(null)
+  const afterMore = useRef<{ id: 'tasks' | 'settings' | 'artifacts'; hostIds: string } | null>(null)
   const openTasks = useOpenMobileTasks()
   const tasksPicker = useConnectedHostPicker(connectedHosts)
   const artifactsInBar = order.indexOf('artifacts') < HOME_BAR_SLOTS
   const artifactRequest = useRef(0)
   const artifacts = useArtifactHosts(connectedHosts, moreOpen)
-  const artifactPicker = useConnectedHostPicker(artifacts.offer.hosts)
-  const [artifactHostId, setArtifactHostId] = useState<string | null>(null)
+  const artifactPicker = useConnectedHostPicker(connectedHosts)
+  const [library, setLibrary] = useState<{
+    id: string
+    isCurrent: ArtifactOffer['isCurrent']
+  } | null>(null)
   const badges = useMemo<HomeTabBadges>(
     () => ({ agents: agentsBadge, bots: botsBadge, activity: activityBadge }),
     [agentsBadge, botsBadge, activityBadge]
@@ -53,7 +56,7 @@ export function MobileHomeNavigation(props: {
     } else {
       artifactPicker.pickHost((id) => {
         if (offer.isCurrent(id)) {
-          setArtifactHostId(id)
+          setLibrary({ id, isCurrent: offer.isCurrent })
         } else {
           unavailable()
         }
@@ -102,13 +105,13 @@ export function MobileHomeNavigation(props: {
     (id: HomeBarItemId | 'settings') => {
       if (id === 'settings' || id === 'tasks' || id === 'artifacts') {
         // A picker, alert or screen follows, and iOS can't present it over the sheet.
-        afterMore.current = id
+        afterMore.current = { id, hostIds }
       } else {
         onSelect(id)
       }
       setMoreOpen(false)
     },
-    [onSelect]
+    [onSelect, hostIds]
   )
   const closeMore = useCallback(() => setMoreOpen(false), [])
 
@@ -138,15 +141,18 @@ export function MobileHomeNavigation(props: {
         onAfterClose={() => {
           const next = afterMore.current
           afterMore.current = null
-          if (next) {
-            open(next)
+          if (next && next.id !== 'settings' && next.hostIds !== hostIds) {
+            Alert.alert(t('home.more.hostsChanged', 'Connected computers changed. Try again.'))
+          } else if (next) {
+            open(next.id)
           }
         }}
       />
-      {artifactHostId ? (
+      {library ? (
         <MobileArtifacts
-          host={connectedHosts.find((host) => host.id === artifactHostId)}
-          onClose={() => setArtifactHostId(null)}
+          host={connectedHosts.find((host) => host.id === library.id)}
+          isCurrent={library.isCurrent}
+          onClose={() => setLibrary(null)}
         />
       ) : null}
       <PickerModal

@@ -26,12 +26,15 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useHostClient } from '../transport/connection/host-client-hooks'
 import { runRpcOperation } from '../transport/rpc/rpc-operation'
 import { artifactList, type MobileArtifact } from './artifact-list'
+import { checkArtifactAvailability, type ArtifactOffer } from './use-artifact-hosts'
 import { ArtifactViewer } from './ArtifactViewer'
 
 export function MobileArtifacts({
   host,
+  isCurrent,
   onClose
 }: {
+  isCurrent: ArtifactOffer['isCurrent']
   host: HostProfile | undefined
   onClose: () => void
 }) {
@@ -70,6 +73,7 @@ export function MobileArtifacts({
               <ArtifactLibrary
                 visible={!selected}
                 host={host}
+                isCurrent={isCurrent}
                 onClose={onClose}
                 onSelect={select}
               />
@@ -98,10 +102,12 @@ export function MobileArtifacts({
 function ArtifactLibrary({
   visible,
   host,
+  isCurrent,
   onClose,
   onSelect
 }: {
   visible: boolean
+  isCurrent: ArtifactOffer['isCurrent']
   host: HostProfile
   onClose: () => void
   onSelect: (item: MobileArtifact) => void
@@ -123,9 +129,21 @@ function ArtifactLibrary({
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,
     initialPageParam: '',
-    queryFn: ({ pageParam, signal }) => {
+    queryFn: async ({ pageParam, signal }) => {
       if (!client) {
         throw new Error('Disconnected')
+      }
+      if (!isCurrent(host.id, client)) {
+        const session = await checkArtifactAvailability(client)
+        if (
+          !session ||
+          signal.aborted ||
+          client.getState() !== 'connected' ||
+          session.connectedAt !== client.getLastConnectedAt() ||
+          session.generation !== client.getGeneration?.()
+        ) {
+          throw new Error('Artifacts unavailable')
+        }
       }
       return runRpcOperation(client, artifactList, pageParam ? { cursor: pageParam } : {}, {
         signal,

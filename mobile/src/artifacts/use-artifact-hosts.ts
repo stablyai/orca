@@ -1,4 +1,5 @@
 import { useQueries } from '@tanstack/react-query'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { HostProfile } from '../host-catalog/host-profile'
 import * as z from 'zod'
 import { defineRpcOperation, runRpcOperation } from '../transport/rpc/rpc-operation'
@@ -13,9 +14,19 @@ const availability = defineRpcOperation({
   read: rpcResultVariant('artifact-availability', z.boolean())
 })
 
+export async function checkArtifactAvailability(client: RpcClient) {
+  const connectedAt = client.getLastConnectedAt()
+  const generation = client.getGeneration?.()
+  const reply = await runRpcOperation(client, availability, undefined, {
+    failWhenDisconnected: true,
+    timeoutMs: 5000
+  })
+  return reply.accepted && reply.value ? { connectedAt, generation } : null
+}
+
 export type ArtifactOffer = {
   hosts: HostProfile[]
-  isCurrent: (id: string) => boolean
+  isCurrent: (id: string, expected?: RpcClient) => boolean
 }
 
 export function useArtifactHosts(
@@ -44,27 +55,21 @@ export function useArtifactHosts(
         if (!client) {
           return null
         }
-        const session = {
-          clientId: context.getClientId(id),
-          connectedAt: client.getLastConnectedAt(),
-          generation: client.getGeneration?.()
-        }
-        const reply = await runRpcOperation(client, availability, undefined, {
-          failWhenDisconnected: true,
-          timeoutMs: 5000
-        })
-        return reply.accepted && reply.value ? session : null
+        const clientId = context.getClientId(id)
+        const session = await checkArtifactAvailability(client)
+        return session && { clientId, ...session }
       }
     }))
   })
   const available = (replies: typeof results): ArtifactOffer => ({
     hosts: hosts.filter((_, index) => replies[index]?.isSuccess && replies[index].data != null),
     // A profile can reconnect while another computer is answering or the picker is open.
-    isCurrent: (id) => {
+    isCurrent: (id, expected) => {
       const session = replies[hosts.findIndex((host) => host.id === id)]?.data
       const client = getClients().get(id)
       return (
         session != null &&
+        (!expected || expected === client) &&
         client?.getState() === 'connected' &&
         session.clientId === context.getClientId(id) &&
         session.connectedAt === client.getLastConnectedAt() &&

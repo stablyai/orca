@@ -1091,6 +1091,7 @@
       "artifactsOn": "Open Artifacts on",
       "alwaysFirst": "Always first",
       "artifactsNeedsComputer": "Connect a computer with Artifacts to see them",
+      "hostsChanged": "Connected computers changed. Try again.",
       "inMore": "In More",
       "reorderExplainer": "Drag to reorder. The top 3 show in your tab bar.",
       "saveFailed": "Could not save tab order. Previous order restored.",
