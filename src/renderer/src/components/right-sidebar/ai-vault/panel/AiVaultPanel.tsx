@@ -31,6 +31,7 @@ import { aiVaultBrowseSortMenu, aiVaultSearchSortMenu } from '../scope/ai-vault-
 import { AiVaultShowMoreSessionsRow } from '../session-list/AiVaultShowMoreSessionsRow'
 import { AiVaultSessionVirtualList } from '../session-list/AiVaultSessionVirtualList'
 import { useAiVaultSessionRefresh } from '../scanning/ai-vault-session-refresh'
+import { useAiVaultHostMenu } from '../scope/ai-vault-host-menu'
 import { useAiVaultPanelHostScope } from '../scope/ai-vault-host-scope'
 import { useAiVaultPanelScope } from '../scope/use-ai-vault-panel-scope'
 import { usePersistedAiVaultViewOptions } from '../scope/use-persisted-ai-vault-view-options'
@@ -110,8 +111,12 @@ export default function AiVaultPanel({
     setAllAgentsEnabled,
     resetViewOptions
   } = usePersistedAiVaultViewOptions(initialAgents)
-  const { executionHostScope, onExecutionHostScopeChange, hostScopeOptions } =
-    useAiVaultPanelHostScope(activeWorktreeId ?? null, resumeTargetState)
+  const {
+    executionHostScope,
+    activeExecutionHostScope,
+    onExecutionHostScopeChange,
+    hostScopeOptions
+  } = useAiVaultPanelHostScope(activeWorktreeId ?? null, resumeTargetState)
   useAiVaultResumeCatalogs(executionHostScope)
   const activeWorktreePath = activeWorktree?.path ?? null
   // Why: AI Vault ownership is cwd-based, so we must consider live worktrees across all repos.
@@ -163,6 +168,12 @@ export default function AiVaultPanel({
     sessions: history,
     loadedSessionLimit
   } = useAiVaultSessionRefresh(scopePaths, executionHostScope, sessionLimit, scope !== 'all')
+  const hostMenu = useAiVaultHostMenu({
+    options: hostScopeOptions,
+    history,
+    selected: executionHostScope,
+    activeHostId: activeExecutionHostScope
+  })
   // Send scope identity: the host owns project worktree enumeration, and hundreds of paths cannot fit a request.
   const searchWithin = useMemo(
     () =>
@@ -287,7 +298,8 @@ export default function AiVaultPanel({
         activeProjectKey={activeProjectKey}
         scope={scope}
         executionHostScope={executionHostScope}
-        hostScopeOptions={hostScopeOptions}
+        hostScopeOptions={hostMenu.primaryOptions}
+        otherHostScopeOptions={hostMenu.otherOptions}
         agents={agents}
         group={group}
         hideEmptySessions={hideEmptySessions}
