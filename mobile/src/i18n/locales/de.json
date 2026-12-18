@@ -3060,7 +3060,8 @@
       "bots": "Bots",
       "chooseComputer": "{{desktop}}, anderen Desktop auswählen",
       "more": "Mehr",
-      "activity": "Aktivität"
+      "activity": "Aktivität",
+      "sessions": "Sitzungen"
     },
     "usage": {
       "active": "Aktiv",
@@ -7214,16 +7215,10 @@
       "actions": "Aktionen für {{title}}",
       "workers_one": "{{count}} Worker",
       "workers_other": "{{count}} Worker",
-      "noMatches": "Keine Agenten zu „{{query}}“ gefunden",
-      "emptyTitle": "Keine laufenden Agenten",
-      "emptyBody": "Ein in einem beliebigen Arbeitsbereich gestarteter Agent erscheint hier.",
       "unread": "Ungelesen",
       "hideWorkers": "{{workers}} ausblenden",
       "showWorkers": "{{workers}} anzeigen",
-      "pairComputer": "Einen Computer koppeln, um seine Agenten hier zu sehen.",
       "noComputerTitle": "Kein Computer verbunden",
-      "noComputerBody": "Agenten erscheinen hier, sobald ein Computer verbunden ist.",
-      "loading": "Agenten werden geladen…",
       "showMore": "{{shown}} weitere anzeigen",
       "remaining": "{{left}} verbleibend",
       "showMoreWorkspaces_one": "{{count}} weiteren Arbeitsbereich anzeigen",
@@ -7260,9 +7255,6 @@
       "markAllRead": "Alle als gelesen markieren",
       "clearFinished": "Erledigte entfernen",
       "more": "Mehr"
-    },
-    "search": {
-      "placeholder": "Agenten suchen"
     },
     "sections": {
       "needsYou": "Benötigt dich",
@@ -10220,5 +10212,29 @@
       "unread": "Ungelesen",
       "all": "Alle"
     }
+  },
+  "homeSessions": {
+    "search": "Sitzungen suchen",
+    "noMatches": "Keine Sitzungen für „{{query}}“",
+    "emptyTitle": "Noch keine Sitzungen",
+    "pairComputer": "Koppeln Sie einen Computer, um seine Sitzungen hier zu sehen.",
+    "loading": "Sitzungen werden geladen…",
+    "noComputerBody": "Sitzungen erscheinen hier, sobald ein Computer verbunden ist.",
+    "emptyBody": "Starten Sie einen Agenten, dann erscheint seine Sitzung hier.",
+    "segments": {
+      "workspaces": "Arbeitsbereiche"
+    }
+  },
+  "homeWorkspaces": {
+    "groupByComputer": "Computer",
+    "noMatches": "Keine Arbeitsbereiche für „{{query}}“",
+    "emptyTitle": "Keine Arbeitsbereiche",
+    "pairComputer": "Koppeln Sie einen Computer, um seine Arbeitsbereiche hier zu sehen.",
+    "loading": "Arbeitsbereiche werden geladen…",
+    "noComputerBody": "Arbeitsbereiche erscheinen hier, sobald ein Computer verbunden ist.",
+    "filteredTitle": "Keine Arbeitsbereiche für diese Filter",
+    "clearFilters": "Filter zurücksetzen",
+    "emptyBody": "Erstellen Sie einen Arbeitsbereich, dann erscheint er hier.",
+    "search": "Arbeitsbereiche suchen"
   }
 }

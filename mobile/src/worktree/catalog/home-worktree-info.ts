@@ -46,6 +46,8 @@ export type HostWorktreeInfo = {
   agents?: readonly HomeAgentEntry[]
   /** This connection's rows and folder records from its latest list read, for its bots' workers. */
   rows?: readonly Worktree[]
+  /** The live rows the workspace list shows: unarchived, without bot homes. */
+  workspaces?: readonly Worktree[]
   workspaceLineage?: Readonly<Record<string, WorkspaceLineage>>
   /** This connection's unread rows, by worktree id. */
   unreadWorktreeIds?: readonly string[]
@@ -92,6 +94,7 @@ export type HomeWorktreeRead = {
         activeCount: number
         agents: readonly HomeAgentEntry[]
         unreadWorktreeIds?: readonly string[]
+        botHomeWorktreeIds?: readonly string[]
         catalog?: WorktreeCatalogSnapshot
         folderRecords?: {
           ids: string | null
@@ -128,13 +131,26 @@ export function homeWorktreeInfo(
     activeCount: data.activeCount,
     ...(live ? { agents: data.agents } : agents ? { lastSeenAgents: agents } : {}),
     ...(live && data.unreadWorktreeIds ? { unreadWorktreeIds: data.unreadWorktreeIds } : {}),
-    ...(live && data.catalog ? { rows: data.catalog.worktrees } : {}),
+    ...(live && data.catalog
+      ? {
+          rows: data.catalog.worktrees,
+          workspaces: listedWorkspaces(data.catalog.worktrees, data.botHomeWorktreeIds)
+        }
+      : {}),
     ...(live && data.folderRecords?.records
       ? { workspaceLineage: data.folderRecords.records }
       : {}),
     ...(failed ? { catalogUnavailable: true, staleCounts: true } : {}),
     countsProvenAt: read.dataUpdatedAt
   }
+}
+
+function listedWorkspaces(
+  rows: readonly Worktree[],
+  botHomeIds: readonly string[] = []
+): readonly Worktree[] {
+  const botHomes = new Set(botHomeIds)
+  return rows.filter((row) => row.isArchived !== true && !botHomes.has(row.worktreeId))
 }
 
 /** The host card's worktree line, or null when nothing is known yet. */

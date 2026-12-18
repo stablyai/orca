@@ -24,7 +24,7 @@ export function MobileHomeTabBar(props: {
   tabs: readonly HomeBarTabId[]
   active: HomeTabId
   bottomInset: number
-  /** Agents that need you; shown on Agents. */
+  /** Agents that need you; shown on Sessions. */
   agentsBadge: number
   /** Bots' Needs you items; shown on Bots. */
   botsBadge: number
@@ -37,7 +37,7 @@ export function MobileHomeTabBar(props: {
   const labels: Record<HomeBarTabId, string> = {
     feed: t('home.tabs.feed', 'Feed'),
     bots: t('home.tabs.bots', 'Bots'),
-    agents: t('home.tabs.agents', 'Agents'),
+    agents: t('home.tabs.sessions', 'Sessions'),
     usage: t('home.tabs.usage', 'Usage')
   }
   const badges: Partial<Record<HomeBarTabId, number>> = {
