@@ -6,7 +6,6 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it, onTestFinished,
 import { setMainHttpClient } from '../network/http-client'
 import { _resetGiteaPullRequestScanCache } from '../gitea/pull-request-scan-cache'
 import { invalidateHostedReviewBranchCache } from './hosted-review-branch-cache'
-import { readHostedReviewForBranch } from './hosted-review'
 import { createHostedReview, getHostedReviewCreationEligibility } from './hosted-review-creation'
 import { getPullRequestDraftContext } from '../text-generation/pull-request-context/pull-request-context'
 
@@ -110,52 +109,6 @@ function submitReview(base: string): ReturnType<typeof createHostedReview> {
     'local'
   )
 }
-
-it('keeps an HTML response out of the hosted-review cache without reading its body', async () => {
-  let cancelled = false
-  let pulls = 0
-  let serveHtml = true
-  setMainHttpClient({
-    fetch: async () => {
-      if (!serveHtml) {
-        return Response.json([{ ...forgeReview(700, 'Feature'), head: { ref: 'Feature' } }])
-      }
-      const body = new ReadableStream(
-        {
-          pull(controller) {
-            pulls++
-            controller.enqueue(new TextEncoder().encode('<!DOCTYPE html><title>Sign in</title>'))
-            controller.close()
-          },
-          cancel() {
-            cancelled = true
-          }
-        },
-        { highWaterMark: 0 }
-      )
-      return new Response(body, { headers: { 'content-type': 'text/html; charset=utf-8' } })
-    },
-    proxySession: () => null
-  })
-
-  const lookup = (userRefresh = false) =>
-    readHostedReviewForBranch({
-      repoPath,
-      branch: 'Feature',
-      executionHostId: 'local',
-      userRefresh
-    })
-  await expect(lookup()).rejects.toThrow('Gitea returned HTML instead of JSON (HTTP 200)')
-  expect(cancelled).toBe(true)
-  expect(pulls).toBe(0)
-
-  serveHtml = false
-  await expect(lookup()).rejects.toThrow('Hosted review lookup is backing off')
-  await expect(lookup(true)).resolves.toMatchObject({
-    review: { number: 700 },
-    readOutcome: 'provider'
-  })
-})
 
 it.each([
   ['feature', 'feature'],

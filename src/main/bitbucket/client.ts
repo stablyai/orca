@@ -20,7 +20,6 @@ import {
 } from '../source-control/hosted-review-git-options'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
 import { mainSessionFetch } from '../network/main-session-fetch'
-import { readProviderJsonResponse } from '../network/read-provider-json-response'
 import { authHeaders, getEnvAuthConfig, hasAuth } from './bitbucket-auth-config'
 import { accountNameFromUser, fetchBitbucketUserResult } from './user-request'
 import {
@@ -105,7 +104,7 @@ async function requestJson<T>(
       }
       return null
     }
-    return await readProviderJsonResponse<T>(response, 'Bitbucket')
+    return (await response.json()) as T
   } catch (error) {
     if (throwOnFailure) {
       throw error

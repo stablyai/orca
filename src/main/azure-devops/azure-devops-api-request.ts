@@ -2,7 +2,6 @@ import { Buffer } from 'node:buffer'
 import type { AzureDevOpsRepoRef } from './repository-ref'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
 import { mainSessionFetch } from '../network/main-session-fetch'
-import { readProviderJsonResponse } from '../network/read-provider-json-response'
 
 const REQUEST_TIMEOUT_MS = 5000
 // Newest first: older on-prem Servers reject newer versions with VssVersionOutOfRangeException.
@@ -177,7 +176,7 @@ export async function requestAzureDevOpsJsonAtBase<T>(
       const response = await doFetch(url)
       if (response.ok) {
         options.onResponse?.(response)
-        return await readProviderJsonResponse<T>(response, 'Azure DevOps')
+        return (await response.json()) as T
       }
       const body = response.status === 400 ? await response.text().catch(() => '') : ''
       await cancelUnreadResponseBody(response)
