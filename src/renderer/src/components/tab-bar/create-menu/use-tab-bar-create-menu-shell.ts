@@ -1,6 +1,9 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { EmptyPanelMenuFocus } from '@/components/floating-terminal/focus/empty-panel-menu-focus'
-import { getOverlayFocusOwners } from '@/lib/overlay-interaction/overlay-focus-ownership'
+import {
+  getOverlayFocusOwners,
+  subscribeOverlayFocusChanges
+} from '@/lib/overlay-interaction/overlay-focus-ownership'
 import {
   reserveMenuTerminalFocus,
   type MenuFocusAction,
@@ -113,8 +116,35 @@ export function useTabBarCreateMenuShell(worktreeId?: string): TabBarCreateMenuS
     const pending = pendingFocusRef.current
     const request = activeRequest.current
     pendingFocusRef.current = null
-    if (pending && request && !request.signal.aborted) {
-      pending.focus({ request, shouldFocus: () => !request.signal.aborted })
+    if (!pending || !request || request.signal.aborted) {
+      return
+    }
+    const { signal } = request
+    const shouldFocus = (): boolean => !signal.aborted && getOverlayFocusOwners().length === 0
+    // Why: the account dialog restores focus a tick after it unmounts; that focusin would cancel the handoff.
+    let scheduled = false
+    const deliverAfterRestore = (): void => {
+      if (scheduled) {
+        return
+      }
+      scheduled = true
+      stopWatching()
+      window.setTimeout(() => {
+        requestAnimationFrame(() => {
+          if (!signal.aborted) {
+            pending.focus({ request, shouldFocus })
+          }
+        })
+      }, 0)
+    }
+    const stopWatching = subscribeOverlayFocusChanges(() => {
+      if (getOverlayFocusOwners().length === 0) {
+        deliverAfterRestore()
+      }
+    })
+    signal.addEventListener('abort', stopWatching, { once: true })
+    if (getOverlayFocusOwners().length === 0) {
+      deliverAfterRestore()
     }
   }, [])
 
