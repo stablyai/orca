@@ -21,12 +21,22 @@ import type {
 } from '../../../../antigravity/native-account-selection-commit'
 import { dismissAutomaticAccountSwitchCuts } from '../../../../../shared/settings/host-owned-settings'
 import { HostCopyError } from '../../../../../shared/host-copy/host-copy-error'
+import { runKeyedSerializedOperation } from '../../../../../shared/concurrency/keyed-serialized-operations'
+import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
+import {
+  antigravityAuthForSelectedAccount,
+  readAntigravityAccountAuthRoute
+} from '../../../../antigravity/antigravity-account-auth-route'
+import { applyAntigravityChatAuthConfig } from '../../../../antigravity/antigravity-chat-auth-settings'
+import { stopStructuredAgentChats } from '../../../agent-session/lifecycle/structured-agent-chat-stop'
+
 type SelectionRuntime = Pick<
   OrcaRuntimeService,
   'getUsageRateLimits' | 'onAntigravityAccountSwitched'
 > &
   AgyLaunchSettingsRuntime
 type AccountSelect = z.infer<typeof AntigravityAccountSelectParams>
+const accountSelectionQueues = new Map<string, Promise<void>>()
 
 /** Selects a saved Antigravity account: agy's login now, chats at their next send, and the host's
  *  agy terminals per the running-sessions setting. */
@@ -43,14 +53,39 @@ export async function selectAntigravityAccount(
   if (target.runtime === 'host' && antigravitySignInHoldsNativeLogin()) {
     throw new HostCopyError('antigravitySigningInSelectLater')
   }
-  const result = await applyAntigravityAccountSelection(runtime, service, params, undefined, () => {
-    const store = runtime.requireStore?.()
-    const settings = store?.getSettings()
-    if (store && settings) {
-      store.updateSettings?.(dismissAutomaticAccountSwitchCuts(settings, ['antigravity']))
+  return runKeyedSerializedOperation(accountSelectionQueues, JSON.stringify(target), async () => {
+    const routeStore = target.runtime === 'host' ? runtime.requireStore?.() : undefined
+    const route = routeStore
+      ? await readAntigravityAccountAuthRoute(getProfileUserDataPath())
+      : null
+    const result = await applyAntigravityAccountSelection(
+      runtime,
+      service,
+      params,
+      undefined,
+      () => {
+        const store = runtime.requireStore?.()
+        const settings = store?.getSettings()
+        if (store && settings) {
+          store.updateSettings?.(dismissAutomaticAccountSwitchCuts(settings, ['antigravity']))
+        }
+      }
+    )
+    if (route && routeStore && result.selectedAccountId === accountId) {
+      const selected = result.accounts.find((account) => account.id === accountId)
+      const auth = antigravityAuthForSelectedAccount(
+        route,
+        selected?.email,
+        routeStore.getSettings().antigravityChatAuth
+      )
+      if (auth) {
+        await applyAntigravityChatAuthConfig(routeStore, auth, () =>
+          stopStructuredAgentChats('antigravity', 'Antigravity')
+        )
+      }
     }
+    return { ...result, ...(await withAntigravityChatBackend(runtime, target, result)) }
   })
-  return { ...result, ...(await withAntigravityChatBackend(runtime, target, result)) }
 }
 export async function applyAntigravityAccountSelection(
   runtime: SelectionRuntime,
