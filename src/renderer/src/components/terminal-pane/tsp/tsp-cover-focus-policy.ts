@@ -10,6 +10,13 @@ const INTERACTIVE_SELECTOR =
   'button, a[href], [role="button"], [role="option"], [role="menuitem"], [role="tab"], [role="switch"], [role="checkbox"], [role="slider"], [data-tsp-interactive]'
 const MODIFIER_KEYS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock', 'Fn'])
 
+/** A text field inside a TSP cover (a `doc` being edited, a comment note): its keys and pastes are its own, not the PTY's. */
+export function isTspCoverTextField(target: EventTarget | null): boolean {
+  return (
+    isEditableTarget(target) && target instanceof Element && !!target.closest('[data-tsp-cover]')
+  )
+}
+
 /** True when a press here may start a text selection the user wants to copy. */
 export function isTspSelectableTextTarget(target: EventTarget | null): boolean {
   if (!(target instanceof Element) || target.closest(INTERACTIVE_SELECTOR)) {
@@ -106,7 +113,7 @@ export function useTspCoverFocusPolicy(
       }
     }
     const onMouseDown = (event: MouseEvent): void => {
-      if (event.button !== 0 || event.defaultPrevented) {
+      if (event.button !== 0 || event.defaultPrevented || isEditableTarget(event.target)) {
         return
       }
       if (isTspSelectableTextTarget(event.target)) {
