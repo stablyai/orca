@@ -93,6 +93,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       // Why: the hidden-delivery gate must follow every pane visibility flip.
       session.syncHiddenRendererPtyDelivery()
       session.predictiveEcho?.onVisibilityChange(session.deps.isVisibleRef.current)
+      session.tspPaneHost?.reportVisible(session.deps.isVisibleRef.current === true)
       if (!session.deps.isVisibleRef.current) {
         session.pendingVisibleRemoteViewportClaim = false
       }
@@ -109,6 +110,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.mainPaneStartOnReveal?.()
 
       session.transport.wakeForUse?.()
+      session.tspPaneHost?.noteVisibilityResume()
 
       session.requestKnownWindowsShiftEnterReconfirmation()
       session.sampleVisiblePaneForegroundAgent()
@@ -266,6 +268,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.onDataDisposable.dispose()
       session.userInputActivityDisposable?.dispose()
       session.terminalCapabilityRepliesDisposable.dispose()
+      session.disposeTspPaneHost?.()
       session.onResizeDisposable.dispose()
       session.pane.container.removeEventListener(
         PANE_PTY_RESIZE_HOLD_FLUSH_EVENT,

@@ -20,5 +20,6 @@ export const DEFAULT_EXPERIMENTAL_SETTINGS = {
   experimentalWslHostsDefaultedOn: true,
   wslDriveLegacyGitRepoIds: [],
   experimentalOrchestrationPanel: false,
+  experimentalTspSurfaces: false,
   experimentalSlackQuestionCards: false
 } satisfies Partial<GlobalSettings>

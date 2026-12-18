@@ -763,6 +763,17 @@
   );
 }
 
+/* A native program surface (TSP) starts below the pane header, like the terminal it covers. */
+:is(
+    .terminal-pane-root[data-pane-headers] .pane,
+    .pane[data-has-title],
+    .pane[data-has-recent-images],
+    .has-multiple-panes .pane:not([data-pane-zoomed])
+  )
+  > .tsp-pane-cover {
+  padding-top: var(--orca-pane-title-height);
+}
+
 /* A pane-top banner takes real height: the terminal starts below it and refits. */
 .pane-top-banner {
   position: absolute;

@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react'
+import { Suspense, useMemo, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { TerminalRestoringPlaceholder } from '../mounting/TerminalRestoringPlaceholder'
 import { terminalPaneMenuAgentIdProps } from '../context-menu/terminal-pane-menu-agent-session-actions'
@@ -6,12 +6,16 @@ import { TerminalPaneFileDropOwners } from '../input/file-drop/TerminalPaneFileD
 import { DaemonActionDialog } from '@/components/shared/useDaemonActions'
 import { hasWorkspaceFileDragType } from '@/lib/files/drop/workspace-file-drag'
 import CloseTerminalDialog from '../layout/close/CloseTerminalDialog'
-import TerminalPaneHeaderOverlay from '../titles/TerminalPaneHeaderOverlay'
+import TerminalPaneHeaderOverlay, {
+  type CoveredPaneHeader
+} from '../titles/TerminalPaneHeaderOverlay'
 import { showsPaneHeaders } from '../titles/split-pane-header-mode'
 import { AgentLaunchPaneNoticePortal } from '../launch-outcome/AgentLaunchPaneNotice'
 import { SessionRestoredBannerPortals } from '../session-restore/SessionRestoredBannerPortals'
 import { handleInternalTerminalFileDrop } from '../input/file-drop/terminal-drop-handler'
 import { TerminalPaneNativeChatPortal } from '../chat/TerminalPaneNativeChatPortal'
+import { TerminalPaneTspPortals } from '../tsp/TspPaneCover'
+import { useTspCoveredPaneIds } from '../tsp/tsp-pane-host-registry'
 import { TerminalPaneSleepingPortals } from '../session-restore/spawn-deferral/TerminalPaneSleepingPortals'
 import { TerminalPaneCodexRestartPortals } from './TerminalPaneCodexRestartPortals'
 import { TerminalPaneMobileDriverPortals } from '../mobile-driver/TerminalPaneMobileDriverPortals'
@@ -126,16 +130,26 @@ export function TerminalPaneSurface({
     (settings) => settings?.nativeChatAppearance?.matchTerminalInterface === true
   )
   const documentDark = useDocumentDarkTheme()
-  const chatPaneHeader =
-    effectiveChatViewMode && chatPane
-      ? {
-          paneId: chatPane.id,
-          surface: (chatMatchesTerminal ? titleUsesLightSurface : !documentDark)
-            ? ('light' as const)
-            : ('dark' as const),
-          titleBg: chatMatchesTerminal ? undefined : 'var(--chat-canvas)'
-        }
-      : null
+  const tspCoveredPaneIds = useTspCoveredPaneIds(managedPanes)
+  // Chat and TSP covers share the chat appearance, so their headers share one surface.
+  const coveredPaneHeaders = useMemo(() => {
+    const header: CoveredPaneHeader = {
+      surface: (chatMatchesTerminal ? titleUsesLightSurface : !documentDark) ? 'light' : 'dark',
+      titleBg: chatMatchesTerminal ? undefined : 'var(--chat-canvas)'
+    }
+    const ids = [...tspCoveredPaneIds]
+    if (effectiveChatViewMode && chatPane) {
+      ids.push(chatPane.id)
+    }
+    return new Map(ids.map((id) => [id, header]))
+  }, [
+    chatMatchesTerminal,
+    titleUsesLightSurface,
+    documentDark,
+    tspCoveredPaneIds,
+    effectiveChatViewMode,
+    chatPane
+  ])
   const [hasOpenedSearch, setHasOpenedSearch] = useState(searchOpen)
   if (searchOpen && !hasOpenedSearch) {
     setHasOpenedSearch(true)
@@ -219,6 +233,7 @@ export function TerminalPaneSurface({
         <SessionRestoredBannerPortals panes={managedPanes} paneIds={sessionRestoredBannerPaneIds} />
       )}
       <TerminalPaneNativeChatPortal controller={controller} />
+      <TerminalPaneTspPortals controller={controller} />
       {Boolean(terminalManager) && (contextMenu.open || (isActive && hasOpenedContextMenu)) ? (
         <Suspense fallback={null}>
           <TerminalContextMenu
@@ -293,7 +308,7 @@ export function TerminalPaneSurface({
           paneCount={paneCount}
           hasPaneHeader={hasPaneHeader}
           activePaneId={activePane?.id}
-          chatPaneHeader={chatPaneHeader}
+          coveredPaneHeaders={coveredPaneHeaders}
           panes={managedPanes}
           paneTitles={paneTitles}
           sessionRestoredBannerPaneIds={sessionRestoredBannerPaneIds}

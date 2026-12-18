@@ -35,6 +35,7 @@ import { publishTerminalViewAttributes } from './terminal-view-attributes-publis
 import { publishTerminalPaneSurface } from './terminal-pane-surface'
 import { normalizeTerminalLineHeight } from '../../../../../shared/terminal/appearance/terminal-line-height-settings'
 import { maybePushMode2031Flip } from '../emulation/terminal-mode-2031-replies'
+import { getTspPaneHost } from '../tsp/tsp-pane-host-registry'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { windowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import { getTerminalFontSizeOverride } from './terminal-font-size-overrides'
@@ -128,6 +129,7 @@ export function applyTerminalAppearance(
     // Why value-gated: writing options.theme rebuilds the palette, discarding TUI OSC 4/10/11/12 mutations; skip on no-op change.
     if (xtermTheme && !composedTerminalThemesEqual(pane.terminal.options.theme, xtermTheme)) {
       pane.terminal.options.theme = xtermTheme
+      getTspPaneHost(pane.terminal)?.reportTheme()
     }
     // Use configured background: preserving live OSC-11 mutations above means a TUI background change does not re-gate contrast.
     const minimumContrastRatio = resolveAppearanceMinimumContrastRatio(

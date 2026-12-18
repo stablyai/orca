@@ -162,6 +162,25 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           )
         ]
       },
+      tspSurfaces: {
+        title: translate('settings.experimental.tspSurfaces.title', 'Native agent surfaces (omp)'),
+        description: translate(
+          'settings.experimental.tspSurfaces.description',
+          'Programs that speak the Tern Surface Protocol, such as omp, draw their interface with Orca controls instead of text.'
+        ),
+        keywords: [
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.0d24759f14',
+            'experimental'
+          ),
+          ...translateSearchKeyword('settings.experimental.tspSurfaces.kw.omp', 'omp'),
+          ...translateSearchKeyword('settings.experimental.tspSurfaces.kw.tern', 'tern'),
+          ...translateSearchKeyword('settings.experimental.tspSurfaces.kw.surface', 'surface'),
+          ...translateSearchKeyword('settings.experimental.tspSurfaces.kw.native', 'native'),
+          ...translateSearchKeyword('settings.experimental.tspSurfaces.kw.terminal', 'terminal'),
+          ...translateSearchKeyword('settings.experimental.tspSurfaces.kw.agent', 'agent')
+        ]
+      },
       appRail: getAppRailSearchEntry(),
       activityCenter: getActivityCenterSearchEntry(),
       ephemeralVms: getEphemeralVmsSearchEntry(),
