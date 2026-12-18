@@ -24,6 +24,7 @@ import { defaultWslOrcadEnvironmentId } from './wsl-orcad-deploy'
 import { requireConfirmedRunning } from './wsl-orcad-connection-errors'
 import { WslOrcadLivenessSupervisor } from './wsl-orcad-liveness-supervisor'
 import { withStopFencedWslLivenessTransport } from './wsl-orcad-liveness-transport'
+import { assertBackgroundStillRunning } from './wsl-orcad-background-stop-fences'
 import { openWslOrcadWatch, unverifiableWslOrcadWatch } from './wsl-orcad-watch'
 import { isWslHostIdleStopped } from '../host-lifecycle/wsl-host-idle-stop'
 
@@ -72,6 +73,7 @@ export function createWslOrcadLivenessSupervisor(options: {
     deferUntilRunning: deferUntilWslDistroRunning,
     requireRunning: async (distro) =>
       requireConfirmedRunning(await readSettledConfirmedRunningWslDistros(distro), distro),
+    assertStillRunning: assertBackgroundStillRunning,
     // Liveness is background work: the holder may re-spawn only into a distro that runs (E9).
     ensureHolder: (distro) =>
       options.holder.ensureHeld(distro, {

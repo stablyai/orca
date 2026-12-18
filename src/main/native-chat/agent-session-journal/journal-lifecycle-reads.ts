@@ -17,3 +17,15 @@ export type JournalOutgrownChild = {
   newestTurnCompletedAt: number | undefined
   nextMessage: AgentJournalMessageItem | null
 }
+
+export type JournalExecutionOutputProbe = {
+  afterSequence: number
+  scopedTurns: readonly { index: number; turnItemId: string }[]
+  unscopedSpans: readonly {
+    index: number
+    startSequence: number
+    startSequenceIndex: number
+    endSequence?: number
+    endSequenceIndex?: number
+  }[]
+}

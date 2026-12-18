@@ -6,12 +6,14 @@ import type { BotAgent } from '../../shared/bot-types'
 import {
   type BotMemoryChange,
   botMemoryChange,
+  botMemoryOmittedNote,
   countBotMemoryLines,
   botMemoryFactKeys,
   botMemoryLineKey,
   isEmptyBotMemoryChange,
   loadedBotMemoryLines,
-  onlyBotMemoryFactsChanged
+  onlyBotMemoryFactsChanged,
+  unknownBotMemoryLineCount
 } from '../../shared/bot-memory-lines'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
 import {
@@ -98,12 +100,14 @@ export function botSoulUpdateText(soul: string | null | undefined, personTurn: b
 }
 
 /** MEMORY.md's change since `had` (what the agent knows, `botMemoryKnown`; null: unknown): facts now
- *  loaded that it lacks, and facts it knows that are gone from the file. The file as a session
- *  loads it instead when that is shorter, the copy is unknown, or any loaded line other than a fact
- *  changed; null when there is nothing it lacks. */
+ *  loaded that it lacks and facts it knows that are gone from the file, then how many lines past the
+ *  loaded ones it still lacks. The file as a session loads it instead when that is shorter, the
+ *  copy is unknown, or any loaded line other than a fact changed; null when it has neither fact
+ *  change, even if lines past the loaded ones changed. */
 export function botMemoryUpdateText(had: string | null, now: string | null): string | null {
   const current = now?.trim() ?? ''
-  const loaded = loadedBotMemory(current)
+  const { lines, omitted } = loadedBotMemoryLines(current)
+  const loaded = lines.join('\n')
   const facts = had !== null && onlyBotMemoryFactsChanged(had, loaded)
   // A fact pushed past the loaded lines is still in the file, so it is not told as removed.
   const told = facts && {
@@ -113,9 +117,14 @@ export function botMemoryUpdateText(had: string | null, now: string | null): str
   if (told && isEmptyBotMemoryChange(told)) {
     return null
   }
-  return told && changedLines(told) <= countBotMemoryLines(loaded)
-    ? `${COPY.memoryChange}\n${changeBlock(told)}`
-    : `${COPY.memory}\n\n${quotedBotMemory(current)}`
+  if (!told || changedLines(told) > countBotMemoryLines(loaded)) {
+    return `${COPY.memory}\n\n${quotedBotMemory(current)}`
+  }
+  const unknown = omitted > 0 ? unknownBotMemoryLineCount(current, botMemoryKnown(had, current)) : 0
+  return [
+    `${COPY.memoryChange}\n${changeBlock(told)}`,
+    ...(unknown > 0 ? [botMemoryOmittedNote(unknown)] : [])
+  ].join('\n\n')
 }
 
 /** One fingerprint for the whole set, to tell whether anything in memory/ changed. */

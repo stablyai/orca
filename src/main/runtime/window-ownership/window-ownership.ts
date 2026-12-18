@@ -123,12 +123,15 @@ export class WindowOwnershipService {
   get ready(): Promise<void> {
     return this.readyPromise
   }
-  setPorts = (ports: Partial<WindowOwnershipPorts>): void =>
-    void (this.ports = mergeWindowOwnershipPorts(this.ports, ports))
-  setBotHomeTabGuard = (isBotHomeTab: WindowOwnershipPorts['catalog']['isBotHomeTab']): void =>
-    void (this.ports = { ...this.ports, catalog: { ...this.ports.catalog, isBotHomeTab } })
-  setOnHasClaimsChanged = (listener: ((hasClaims: boolean) => void) | null): void =>
+  setPorts = (ports: Partial<WindowOwnershipPorts>): void => {
+    this.ports = mergeWindowOwnershipPorts(this.ports, ports)
+  }
+  setBotHomeTabGuard = (guard: WindowOwnershipPorts['catalog']['isBotHomeTab']): void => {
+    this.ports = { ...this.ports, catalog: { ...this.ports.catalog, isBotHomeTab: guard } }
+  }
+  setOnHasClaimsChanged = (listener: ((hasClaims: boolean) => void) | null): void => {
     this.state.setOnHasClaimsChanged(listener)
+  }
 
   hasSecondaryClaims = (): boolean => this.state.hasSecondaryClaims()
   hasNonMainOwners = (): boolean => this.state.hasNonMainOwners()
@@ -157,8 +160,11 @@ export class WindowOwnershipService {
 
   onStateChanged = (listener: () => void): (() => void) => this.state.onStateChanged(listener)
 
-  focusWindow = (windowKey: string): boolean =>
-    this.ports.windows.isLive(windowKey) && this.ports.windows.focusWindow(windowKey, 'focus')
+  focusWindow(windowKey: string): boolean {
+    return (
+      this.ports.windows.isLive(windowKey) && this.ports.windows.focusWindow(windowKey, 'focus')
+    )
+  }
 
   focusWindowOrReopenMain = (windowKey: string): Promise<boolean> =>
     runFocusWindowOrReopenMain(this.ports, windowKey, (deadKey, expectedRendererId) =>
@@ -171,8 +177,9 @@ export class WindowOwnershipService {
   getWindowView = (windowKey: string): WindowOwnershipView =>
     windowViewOf(this.state, this.ports, windowKey)
 
-  updateWindowView = (windowKey: string, patch: Partial<WindowOwnershipView>): void =>
+  updateWindowView = (windowKey: string, patch: Partial<WindowOwnershipView>): void => {
     this.state.updateWindowView(this.ports, windowKey, patch)
+  }
 
   bindPty(ptyId: string, ws: WorkspaceIdentity, tabId?: string): void {
     if (!this.state.applied.has(ws)) {
@@ -181,14 +188,17 @@ export class WindowOwnershipService {
     bindWindowPty(this.state, this.ports, ptyId, ws, tabId)
   }
 
-  unbindPty = (ptyId: string): void => unbindWindowPty(this.state, this.ports, ptyId)
+  unbindPty = (ptyId: string): void => {
+    unbindWindowPty(this.state, this.ports, ptyId)
+  }
 
   hasPtyBinding = (ptyId: string): boolean => this.state.workspaceByPty.has(ptyId)
   workspaceOfPty = (ptyId: string): WorkspaceIdentity | undefined =>
     this.state.workspaceByPty.get(ptyId)
   /** Rebind every bound PTY belonging to `windowKey` once that window opens (F9). */
-  syncWindowPtyHolders = (windowKey: string): void =>
+  syncWindowPtyHolders = (windowKey: string): void => {
     syncWindowPtyHolders(this.state, this.ports, windowKey)
+  }
 
   beginRestore(loadRecordsPromise: PersistedRestoreSource): Promise<PrunedRestoreClaimsResult> {
     let resolveClaimsReady = (): void => {}
@@ -223,26 +233,15 @@ export class WindowOwnershipService {
     opts: ClaimOptions
   ): Promise<ClaimResult> => executeWindowClaimBatch({ ...this.claimCtx(), items, target, opts })
 
-  release = (
-    windowKey: string,
-    item?: WindowClaim,
-    opts?: { readonly discardUnsavedBrowserPages?: boolean }
-  ): Promise<boolean> =>
+  release = (windowKey: string, item?: WindowClaim): Promise<void> =>
     windowKey === MAIN_WINDOW_KEY
-      ? Promise.resolve(true)
-      : this.enqueueMutation(() =>
-          runReleaseWindowClaims({ ...this.claimCtx(), windowKey, item, ...opts })
-        )
+      ? Promise.resolve()
+      : this.enqueueMutation(() => runReleaseWindowClaims({ ...this.claimCtx(), windowKey, item }))
 
-  releaseItems = (
-    items: readonly WindowClaim[],
-    opts?: { readonly discardUnsavedBrowserPages?: boolean }
-  ): Promise<boolean> =>
+  releaseItems = (items: readonly WindowClaim[]): Promise<void> =>
     items.length === 0
-      ? Promise.resolve(true)
-      : this.enqueueMutation(() =>
-          runReleaseWindowClaimItems({ ...this.claimCtx(), items, ...opts })
-        )
+      ? Promise.resolve()
+      : this.enqueueMutation(() => runReleaseWindowClaimItems({ ...this.claimCtx(), items }))
 
   handleWindowClosing = (windowKey: string, bounds: WindowBoundsRect | null): Promise<boolean> =>
     runGuardedWindowClosing({
@@ -309,7 +308,9 @@ export class WindowOwnershipService {
   scheduleMembershipReconcile = (): void => this.reconciler.schedule()
   reconcileMembershipNow = (): Promise<void> => this.reconciler.reconcileNow()
 
-  freezeForQuit = (): void => void (this.state.frozenForQuit = true)
+  freezeForQuit = (): void => {
+    this.state.frozenForQuit = true
+  }
   isFrozenForQuit = (): boolean => this.state.frozenForQuit
 
   resumeAfterQuitAborted(): void {
@@ -331,7 +332,7 @@ export class WindowOwnershipService {
     const { targetReadyTimeoutMs, initialRowsWaitTimeoutMs } = this
     return { ...this.baseCtx(), targetReadyTimeoutMs, initialRowsWaitTimeoutMs }
   }
-  private enqueueMutation<T>(task: () => Promise<T>): Promise<T> {
+  private enqueueMutation(task: () => Promise<void>): Promise<void> {
     const next = this.mutationQueue.then(task, task)
     this.mutationQueue = next.then(
       () => {},
