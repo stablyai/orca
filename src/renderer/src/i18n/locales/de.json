@@ -33406,6 +33406,11 @@
       "startupFailedTag": "Fehlgeschlagen"
     },
     "row": {
+      "slot": "Bot-Tastenkürzel",
+      "noSlot": "Nicht zugewiesen",
+      "unavailableSlot": "Nicht verfügbar",
+      "slotError": "Das Bot-Tastenkürzel konnte nicht gespeichert werden.",
+      "slotHint": "In Bot-Chats wechseln zugewiesene Arbeitsbereichsnummern den Bot. Tabnummern öffnen den Hauptchat (1) und gespeicherte Chats (2–6).",
       "deleteTitle": "{{name}} löschen?",
       "deleteDescription": "Sein Ordner bleibt unter {{path}}, mit Seele und Gedächtnis.",
       "deleteConfirm": "Bot löschen",
