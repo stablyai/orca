@@ -113,8 +113,9 @@ export function forEachWithConcurrency<T>(
   ).then(() => undefined)
 }
 
-/** Each free worker takes the next item of the key with the fewest running, so a key whose items
- * never settle holds at most its share of workers while other keys still have work. */
+/** Each free worker takes the next item of the key with the fewest running (breaking ties
+ * round-robin), so a key whose items never settle holds at most its share of workers while other
+ * keys still have work. */
 export function forEachFairlyWithConcurrency<T>(
   items: readonly T[],
   limit: number,
@@ -128,14 +129,24 @@ export function forEachFairlyWithConcurrency<T>(
     group.queued.push({ value: item })
     groups.set(key, group)
   }
+  const groupList = Array.from(groups.values())
+  let nextGroupIndex = 0
   const nextGroup = () => {
-    let best: { queued: { value: T }[]; running: number } | undefined
-    for (const group of groups.values()) {
-      if (group.queued.length > 0 && (!best || group.running < best.running)) {
-        best = group
+    let bestIndex = -1
+    let bestGroup: { queued: { value: T }[]; running: number } | undefined
+    for (let offset = 0; offset < groupList.length; offset += 1) {
+      const index = (nextGroupIndex + offset) % groupList.length
+      const group = groupList[index]
+      if (group.queued.length > 0 && (!bestGroup || group.running < bestGroup.running)) {
+        bestIndex = index
+        bestGroup = group
       }
     }
-    return best
+    if (!bestGroup) {
+      return undefined
+    }
+    nextGroupIndex = (bestIndex + 1) % groupList.length
+    return bestGroup
   }
   return Promise.all(
     Array.from({ length: concurrencyWorkerCount(limit, items.length) }, async () => {
