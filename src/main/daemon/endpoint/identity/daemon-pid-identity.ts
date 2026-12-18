@@ -5,7 +5,7 @@ import { getPsProcessIdentityAsync, type ProcessIdentity } from './daemon-proces
 import { queryWindowsProcess } from './daemon-process-inspection'
 import {
   START_TIME_TOLERANCE_MS,
-  startTimeMatches,
+  getProcessStartedAtMs,
   startTimesWithinTolerance
 } from './daemon-process-start-time'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
@@ -83,15 +83,27 @@ export function commandLineMatchesDaemon(
   tokenPath: string,
   launchSocketPath?: string | null,
   launchTokenPath?: string | null,
-  requiredLaunchNonce?: string
+  requiredLaunchNonce?: string,
+  expectedLaunchNonce?: string
 ): boolean {
-  if (requiredLaunchNonce !== undefined) {
-    const args = commandLine.split(commandLine.includes('\0') ? '\0' : /\s+/)
+  const args =
+    requiredLaunchNonce !== undefined || expectedLaunchNonce !== undefined
+      ? commandLine.split(commandLine.includes('\0') ? '\0' : /\s+/)
+      : null
+  if (requiredLaunchNonce !== undefined && args) {
     const index = args.indexOf('--launch-nonce')
     if (
       index === -1 ||
       index !== args.lastIndexOf('--launch-nonce') ||
       args[index + 1] !== requiredLaunchNonce
+    ) {
+      return false
+    }
+  } else if (expectedLaunchNonce !== undefined && args) {
+    const index = args.indexOf('--launch-nonce')
+    if (
+      index !== -1 &&
+      (index !== args.lastIndexOf('--launch-nonce') || args[index + 1] !== expectedLaunchNonce)
     ) {
       return false
     }
@@ -147,13 +159,21 @@ export async function inspectDaemonProcessIdentity(
   startedAtMs: number | null,
   launchSocketPath?: string | null,
   launchTokenPath?: string | null,
-  requiredLaunchNonce?: string
+  requiredLaunchNonce?: string,
+  expectedLaunchNonce?: string
 ): Promise<DaemonProcessIdentity> {
-  try {
-    process.kill(pid, 0)
-  } catch (error) {
-    // Only ESRCH proves absence; EPERM must not authorize ownership cleanup.
-    return isNoSuchProcessError(error) ? 'mismatch' : 'unknown'
+  const probeSignalZero = (): 'alive' | 'exited' | 'denied' => {
+    try {
+      process.kill(pid, 0)
+      return 'alive'
+    } catch (error) {
+      return isNoSuchProcessError(error) ? 'exited' : 'denied'
+    }
+  }
+  const initialLiveness = probeSignalZero()
+  if (initialLiveness !== 'alive') {
+    // Only ESRCH proves absence; EPERM must immediately refuse ownership cleanup.
+    return initialLiveness === 'exited' ? 'mismatch' : 'unknown'
   }
 
   const requireStart = requiredLaunchNonce !== undefined
@@ -164,44 +184,46 @@ export async function inspectDaemonProcessIdentity(
       tokenPath,
       launchSocketPath,
       launchTokenPath,
-      requiredLaunchNonce
+      requiredLaunchNonce,
+      expectedLaunchNonce
     )
-  const verdict = (matches: boolean): DaemonProcessIdentity => (matches ? 'match' : 'mismatch')
+  const verdict = (
+    cmdMatches: boolean,
+    actualStartedAtMs: number | null,
+    toleranceMs: number
+  ): DaemonProcessIdentity => {
+    if (!cmdMatches) {
+      return 'mismatch'
+    }
+    if (startTimesWithinTolerance(actualStartedAtMs, startedAtMs, toleranceMs, requireStart)) {
+      return 'match'
+    }
+    // Matching live PID and argv with unavailable or skewed start time cannot authorize a kill or prove exit.
+    return 'unknown'
+  }
 
   if (process.platform === 'win32') {
     const identity = await queryWindowsProcessIdentity(pid)
     if (identity === null) {
-      return 'unknown'
+      return probeSignalZero() === 'exited' ? 'mismatch' : 'unknown'
     }
     // Image names alone cannot distinguish a recycled PID from this protocol endpoint.
     return verdict(
-      matches(identity.commandLine) &&
-        startTimesWithinTolerance(
-          identity.startedAtMs,
-          startedAtMs,
-          WIN32_START_TIME_TOLERANCE_MS,
-          requireStart
-        )
+      matches(identity.commandLine),
+      identity.startedAtMs,
+      WIN32_START_TIME_TOLERANCE_MS
     )
   }
 
   try {
     const cmdline = readFileSync(`/proc/${pid}/cmdline`, 'utf8')
-    return verdict(matches(cmdline) && startTimeMatches(pid, startedAtMs, requireStart))
+    return verdict(matches(cmdline), getProcessStartedAtMs(pid), START_TIME_TOLERANCE_MS)
   } catch {
     const identity = await getPsProcessIdentityAsync(pid)
     if (!identity) {
-      return 'unknown'
+      return probeSignalZero() === 'exited' ? 'mismatch' : 'unknown'
     }
-    return verdict(
-      matches(identity.commandLine) &&
-        startTimesWithinTolerance(
-          identity.startedAtMs,
-          startedAtMs,
-          START_TIME_TOLERANCE_MS,
-          requireStart
-        )
-    )
+    return verdict(matches(identity.commandLine), identity.startedAtMs, START_TIME_TOLERANCE_MS)
   }
 }
 
