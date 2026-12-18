@@ -18,7 +18,6 @@ import * as messageOptions from '../turns/codex-structured-message-options'
 import {
   CodexAcquisitionRegistry,
   requireLiveCodexSession,
-  type CodexAcquisitionAttempt,
   type CodexSession,
   type CodexStructuredSessionAdapterDeps,
   type CodexStructuredSessionEvent
@@ -49,6 +48,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly notificationRetries: ReturnType<typeof createCodexStructuredNotificationRetry>
   private readonly teardown: CodexStructuredSessionTeardown
   private readonly predictions = new CodexComposerPredictions(this.sessions, () => this.deps)
+  private readonly commandsInvalidatedListeners = new Set<(sessionId: string) => void>()
 
   constructor(private readonly deps: CodexStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
@@ -92,6 +92,14 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   readCommands: NonNullable<SessionAdapter['readCommands']> = (sessionId) =>
     this.sessions.get(sessionId)?.skillReport?.read()
+  commandsPending: NonNullable<SessionAdapter['commandsPending']> = (sessionId) =>
+    this.sessions.get(sessionId)?.skillReport?.isPending() ?? false
+  refreshCommands: NonNullable<SessionAdapter['refreshCommands']> = (sessionId) =>
+    this.sessions.get(sessionId)?.skillReport?.ensureFresh() ?? Promise.resolve()
+  onCommandsInvalidated: NonNullable<SessionAdapter['onCommandsInvalidated']> = (listener) => {
+    this.commandsInvalidatedListeners.add(listener)
+    return () => this.commandsInvalidatedListeners.delete(listener)
+  }
 
   readonly atRestCommands: CodexStructuredSessionAdapterDeps['atRestCommands']
 
@@ -115,7 +123,13 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
       acquisitions: this.acquisitions,
       notificationRetries: this.notificationRetries,
       deliver: (acquisition, sessionId, event, retainedBytes) =>
-        this.deliver(acquisition, sessionId, event, retainedBytes),
+        ev.deliverCodexAcquisitionEvent(
+          this.sessions,
+          acquisition,
+          sessionId,
+          event,
+          retainedBytes
+        ),
       handleServerRequest: (id, req) =>
         ev.deliverCodexServerRequest(id, this.sessions.get(id), req, (s, e) => this.emit(s, e)),
       handleUnhandledFrame: (id, kind, payload) =>
@@ -123,7 +137,9 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
           this.emit(s, e)
         ),
       forceCloseUnexpected: (sessionId, fence, acquisitionGeneration, reason) =>
-        this.teardown.forceCloseUnexpected(sessionId, fence, acquisitionGeneration, reason)
+        this.teardown.forceCloseUnexpected(sessionId, fence, acquisitionGeneration, reason),
+      onCommandsInvalidated: (sessionId) =>
+        this.commandsInvalidatedListeners.forEach((listener) => listener(sessionId))
     }).catch((error: unknown) => {
       throw codexAcquireFailure(error)
     })
@@ -131,26 +147,6 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   open: SessionAdapter['open'] = (input) => openCodexStart(this.acquisitions, input)
 
   promptSuggestionInterestChanged = this.predictions.interestChanged
-
-  /** Buffers pre-publication events and drops events from superseded children. */
-  private deliver(
-    acquisition: CodexAcquisitionAttempt['window'],
-    sessionId: string,
-    event: () => unknown,
-    retainedBytes?: number
-  ): void {
-    if (acquisition.buffer(event, retainedBytes)) {
-      return
-    }
-    if (this.sessions.get(sessionId)?.connection === acquisition.connection) {
-      event()
-    } else if (acquisition.isOverflowed) {
-      // Overflow fails acquisition; close the child so callers can retry. A kept run rebuilt from
-      // Codex goes on as it was instead, for the next open: closing it would stop its work.
-      const relay = acquisition.connection?.relay
-      void (relay?.rebuilt === true && relay.keep ? relay.keep() : acquisition.connection?.close())
-    }
-  }
 
   /** Journal first so observers never see an event ahead of its durable row. */
   private emit(
@@ -160,7 +156,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     if (event.type === 'notification') {
       turnEnd.noteCodexTurnOpened(session, event.method, event.params)
       if (event.method === CODEX_SKILLS_CHANGED_METHOD) {
-        session.skillReport?.refresh(true)
+        session.skillReport?.markStale()
       }
       cliFreshness.observeCodexNotificationModelNotFound(session, event.method, event.params)
     }

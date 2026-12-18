@@ -3,7 +3,7 @@ import {
   StructuredAgentSessionInputNotAdmitted,
   type StructuredAgentSessionAdmitFreshInput
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import type { CodexTurnHost } from './codex-structured-turn-contract'
+import type { CodexDispatchSkillRefresh, CodexTurnHost } from './codex-structured-turn-contract'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { turnInputFor } from './codex-structured-message-options'
@@ -27,10 +27,12 @@ export async function steerCodexTurn(
     onReply?: () => void
     admitFreshInput?: StructuredAgentSessionAdmitFreshInput
     mcpAppContext?: string
+    skillRefresh?: CodexDispatchSkillRefresh
   }
 ): Promise<{ turnId: string | null; via: 'steer' } | null> {
   try {
     checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+    let unsteerable = false
     const enqueue = (mode: Parameters<Parameters<StructuredAgentSessionAdmitFreshInput>[0]>[0]) => {
       const state = host.permissions
       if (state && mode !== (state.appliedMode ?? state.acquiredMode)) {
@@ -42,6 +44,18 @@ export async function steerCodexTurn(
         (!host.activeTurnIds?.has(expectedTurnId) || host.abortedTurnIds?.has(expectedTurnId))
       ) {
         refuseLiveInput()
+      }
+      if (
+        input.liveTurnId === undefined &&
+        ((host.activeTurnIds !== undefined && !host.activeTurnIds.has(expectedTurnId)) ||
+          host.abortedTurnIds?.has(expectedTurnId))
+      ) {
+        unsteerable = true
+        return { kind: 'prepare' as const }
+      }
+      // A skills/changed after preparation is refreshed outside the host lock, then rechecked here.
+      if (input.skillRefresh?.needsRefresh(input.body)) {
+        return { kind: 'prepare' as const }
       }
       host.dispatchEchoes.expect(input.clientMessageId, host.threadId, 'steer', expectedTurnId)
       return {
@@ -58,9 +72,22 @@ export async function steerCodexTurn(
         )
       }
     }
-    const admission = input.admitFreshInput
-      ? await input.admitFreshInput(enqueue, input.signal, 'steer')
-      : enqueue(host.permissions?.appliedMode ?? host.permissions?.acquiredMode ?? 'ask')
+    const admit = () =>
+      input.admitFreshInput
+        ? input.admitFreshInput(enqueue, input.signal, 'steer')
+        : enqueue(host.permissions?.appliedMode ?? host.permissions?.acquiredMode ?? 'ask')
+    let admission = await admit()
+    while (admission.kind === 'prepare' && !unsteerable && input.skillRefresh) {
+      await input.skillRefresh.refresh().catch((error: unknown) => {
+        // An abort during discovery proves nothing was written.
+        checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+        throw error
+      })
+      admission = await admit()
+    }
+    if (unsteerable) {
+      return null
+    }
     if (admission.kind !== 'sent') {
       host.dispatchEchoes.disarm(input.clientMessageId)
       throw new StructuredAgentSessionInputNotAdmitted(
@@ -71,10 +98,11 @@ export async function steerCodexTurn(
     const answer = await admission.response
     return { turnId: readCodexTurnId(answer), via: 'steer' }
   } catch (error) {
+    if (error instanceof StructuredAgentSessionInputNotAdmitted) {
+      host.dispatchEchoes.disarm(input.clientMessageId)
+      throw error
+    }
     if (input.liveTurnId !== undefined) {
-      if (error instanceof StructuredAgentSessionInputNotAdmitted) {
-        host.dispatchEchoes.disarm(input.clientMessageId)
-      }
       throw error
     }
     if (isCodexAppServerRequestError(error)) {

@@ -8,6 +8,7 @@ import type {
 import type { CodexSharedServerFrame } from './codex-shared-server-frames'
 import type { CodexSharedServerRouter } from './codex-shared-server-router'
 import type { CodexSharedServerLease } from './codex-shared-server-lease'
+import type { CodexForcedSkillsListOptions } from './codex-shared-server-skills-list'
 import { registerPooledProviderRelayChat } from '../../../provider-relay/app-provider-relays'
 
 /** A release's outcome: whether the chat's turns are proven over (else it stays on the server for
@@ -55,6 +56,12 @@ export type CodexSharedLeaseHost = {
   /** After the server exited: whether its commands were proven gone, once reaped. */
   workloadVerdict: () => DescendantTreeVerdict
   afterReap: () => Promise<void>
+  /** Coalesces single-folder forced skills/list RPCs across leases sharing this server. */
+  requestForcedSkillsList?: (
+    cwd: string,
+    run: (timeoutMs: number | null) => Promise<unknown>,
+    options?: CodexForcedSkillsListOptions
+  ) => Promise<unknown>
   readonly spec?: { readonly launchAccount?: CodexLaunchAccountBinding }
   /** Present when the daemon runs the server, so it can outlive this app. */
   readonly relay?: CodexSharedLeaseRelay

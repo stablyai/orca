@@ -18,6 +18,10 @@ import { CodexSharedServerKeep } from './codex-shared-server-keep'
 import { codexSharedRelayAs } from './codex-shared-server-relay'
 import { startCodexSharedServer, type CodexSharedServerRelayed } from './codex-shared-server-start'
 import { CodexSharedServerTurns } from './codex-shared-server-turns'
+import {
+  CodexSharedServerSkillsList,
+  type CodexForcedSkillsListOptions
+} from './codex-shared-server-skills-list'
 import { RELEASE_REQUEST_TIMEOUT_MS, stopLeaseWork } from './codex-shared-server-release'
 import { CodexSharedServerRouter } from './codex-shared-server-router'
 import {
@@ -41,6 +45,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   private readonly releasingThreads = new Map<string, Promise<void>>()
   private readonly releases = new WeakMap<CodexSharedServerLease, Promise<CodexLeaseRelease>>()
   readonly turns = new CodexSharedServerTurns()
+  readonly skillsList = new CodexSharedServerSkillsList()
   private readonly backlogs = new CodexSharedServerBacklog(
     () => this.physicalConnection,
     this.leases
@@ -135,6 +140,12 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
       lease.readsFailed ? Math.min(30_000 * 2 ** lease.readRetries++, 300_000) : null
     )
   }
+
+  requestForcedSkillsList = (
+    cwd: string,
+    run: (timeoutMs: number | null) => Promise<unknown>,
+    options?: CodexForcedSkillsListOptions
+  ): Promise<unknown> => this.skillsList.requestForced(cwd, run, options)
 
   watchUnanswered = (method: string, threadId: string | null, request: Promise<unknown>): void =>
     this.unanswered.watch(method, threadId, request)
@@ -310,6 +321,7 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     this.draining = true
     this.unanswered.dispose()
     this.turns.endAll()
+    this.skillsList.clear()
     this.threadClosings.dispose()
     this.backlogs.dispose()
     // Root exit says nothing of the commands it ran; reap and judge the tree for every chat.

@@ -12,6 +12,7 @@ import type { CodexSession } from '../session-lifecycle/codex-structured-session
 import { readCodexAutoSandbox } from '../launch/codex-structured-auto-sandbox'
 import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import type { CodexSandboxPolicy } from '../launch/codex-structured-sandbox-policy'
+import type { CodexDispatchSkillRefresh } from './codex-structured-turn-contract'
 
 type PermissionHost = Pick<CodexSession, 'readOnly'> & {
   connection: Pick<CodexSession['connection'], 'request'>
@@ -85,9 +86,11 @@ export async function admitCodexTurnPermission(
     body?: AgentJournalMessageItem,
     mode?: AgentChatPermissionChoice
   ) => Extract<StructuredAgentSessionInputAdmission, { kind: 'sent' }>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  skills?: CodexDispatchSkillRefresh
 ): Promise<unknown> {
   let prepared = false
+  let prepareReason: 'auto' | 'skills' | null = null
   const enqueue: Parameters<StructuredAgentSessionAdmitFreshInput>[0] = (
     chosen,
     _inheritRunning,
@@ -96,6 +99,7 @@ export async function admitCodexTurnPermission(
     // A read-only thread's approvals are answered by Orca's allow-list, which sees them only under Ask.
     const mode = session.readOnly ? 'ask' : chosen
     if (mode === 'auto' && !prepared) {
+      prepareReason = 'auto'
       return { kind: 'prepare' }
     }
     if (
@@ -108,15 +112,24 @@ export async function admitCodexTurnPermission(
     if (codexPermissionRequiresAcquisition(session, mode)) {
       return { kind: 'acquire', reason: 'auto' }
     }
+    if (skills?.needsRefresh(body)) {
+      prepareReason = 'skills'
+      return { kind: 'prepare' }
+    }
     return write(codexTurnPermission(session, mode), body, mode)
   }
   for (;;) {
+    prepareReason = null
     const admission = admit
       ? await admit(enqueue)
       : enqueue(session.permissions?.acquiredMode ?? 'ask', false)
     if (admission.kind === 'prepare') {
-      await prepareCodexTurnPermission(session, 'auto', signal)
-      prepared = true
+      if (prepareReason === 'skills') {
+        await skills?.refresh()
+      } else {
+        await prepareCodexTurnPermission(session, 'auto', signal)
+        prepared = true
+      }
       continue
     }
     if (admission.kind === 'acquire') {

@@ -85,6 +85,13 @@ async function readClaudeInitMeta(session: ClaudeSession) {
 export const claudeSessionCommands = (session: ClaudeSession | undefined) =>
   session?.mcpSkills?.withRows(session.commands.commands) ?? session?.commands.commands
 
+export const refreshClaudeCommandsFrom =
+  (sessions: ReadonlyMap<string, ClaudeSession>) =>
+  (sessionId: string, options?: { commandsOnRequest?: boolean }): Promise<void> => {
+    const pending = refreshClaudeMcpSkills(sessions.get(sessionId))
+    return options?.commandsOnRequest ? Promise.resolve() : pending
+  }
+
 export async function refreshClaudeMcpSkills(
   session: ClaudeSession | undefined,
   options?: {

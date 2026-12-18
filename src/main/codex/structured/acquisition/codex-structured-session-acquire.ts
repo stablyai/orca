@@ -5,15 +5,13 @@ import {
   CODEX_STRUCTURED_HANDLE_NAMESPACE,
   isAgentSessionProviderHandleInNamespace
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import type {
-  AgentSessionAcquisition,
-  StructuredAgentSessionAcquireInput
-} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { AgentSessionAcquisition } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   closeFailedCodexAcquisition,
   codexAcquisitionExitFailure,
   codexAcquisitionOutcomeLost,
-  stopSupersededCodexAcquisition
+  stopSupersededCodexAcquisition,
+  type CodexAcquireSessionInput
 } from './codex-structured-acquisition-lifecycle'
 import { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import { createCodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
@@ -31,38 +29,15 @@ import {
 import { openCodexStructuredSession } from '../session-lifecycle/codex-structured-session-start'
 import {
   assertCodexConnectionOpen,
-  mintCodexAcquisitionGeneration,
-  type CodexAcquisitionRegistry,
-  type CodexAcquisitionAttempt,
-  type CodexSession,
-  type CodexStructuredSessionAdapterDeps
+  mintCodexAcquisitionGeneration
 } from '../session-lifecycle/codex-structured-session-state'
-import type { CodexStructuredSessionTeardown } from '../session-lifecycle/codex-structured-session-teardown'
-import type { CodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
-import type { deliverCodexServerRequest } from '../session-lifecycle/codex-structured-provider-events'
 import { codexAcquisitionNotificationHandler } from './codex-structured-acquisition-notification'
 import { codexStartFailure } from '../../app-server/codex-startup-outcome'
 import { codexEchoedSend } from '../journal/codex-structured-journal-translation-turns'
 
-export async function acquireCodexStructuredSession(input: {
-  input: StructuredAgentSessionAcquireInput
-  deps: CodexStructuredSessionAdapterDeps
-  sessions: Map<string, CodexSession>
-  acquisitions: CodexAcquisitionRegistry
-  notificationRetries: CodexStructuredNotificationRetry
-  deliver: (
-    acquisition: CodexAcquisitionAttempt['window'],
-    sessionId: string,
-    event: () => unknown,
-    retainedBytes?: number
-  ) => void
-  handleServerRequest: (
-    sessionId: string,
-    request: Parameters<typeof deliverCodexServerRequest>[2]
-  ) => void
-  handleUnhandledFrame: (sessionId: string, kind: string, payload: unknown) => void
-  forceCloseUnexpected: CodexStructuredSessionTeardown['forceCloseUnexpected']
-}): Promise<AgentSessionAcquisition> {
+export async function acquireCodexStructuredSession(
+  input: CodexAcquireSessionInput
+): Promise<AgentSessionAcquisition> {
   const { input: acquireInput, deps, sessions, acquisitions, notificationRetries } = input
   const sessionId = acquireInput.identity.sessionId
   const { previousAttempt, attempt } = acquisitions.start(sessionId)
@@ -278,6 +253,7 @@ export async function acquireCodexStructuredSession(input: {
             primaryThreadId = threadId
           },
           forceCloseUnexpected: input.forceCloseUnexpected,
+          onCommandsInvalidated: input.onCommandsInvalidated,
           ...(unbindReadingControl ? { unbindReadingControl } : {})
         },
         openInput

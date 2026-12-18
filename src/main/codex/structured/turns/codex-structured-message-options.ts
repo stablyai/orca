@@ -1,7 +1,7 @@
 import { pickedSkillsInText } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
-import type { CodexTurnHost } from './codex-structured-turn-contract'
+import type { CodexDispatchSkillRefresh, CodexTurnHost } from './codex-structured-turn-contract'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { isBoundProviderChildExitedError } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-acquire-aborts'
@@ -17,6 +17,8 @@ import {
   codexMessageInputOptions,
   type StructuredMessageSteeringInputs
 } from '../../../../shared/agent-session/options/codex-message-compiler'
+
+const DISPATCH_SKILL_REFRESH_BUDGET_MS = 3_000
 
 /** Captured fields are overrides; omitted fields inherit the native thread's state. */
 export async function resolvedCodexMessageOptions(
@@ -105,6 +107,14 @@ export async function prepareCodexMessageDispatch(
   await input.beforeDispatch?.()
   checkAbort()
   input.onInputPreparation?.()
+  const skillRefresh = createCodexDispatchSkillRefresh(session, input.body, input.signal)
+  if (skillRefresh?.needsRefresh()) {
+    await skillRefresh.refresh().catch((error: unknown) => {
+      checkAbort()
+      throw error
+    })
+    checkAbort()
+  }
   const turnOptions = await waitForPromiseWithSignal(
     resolvedCodexMessageOptions(session, input.executionOptions),
     input.signal
@@ -116,12 +126,58 @@ export async function prepareCodexMessageDispatch(
   return {
     ...input,
     turnOptions,
+    ...(skillRefresh ? { skillRefresh } : {}),
     isCurrent: () =>
       registered() &&
       !session.ended &&
       session.fence === input.fence &&
       input.isCurrent?.() !== false
   }
+}
+
+function hasPickedSkills(body: AgentJournalMessageItem): boolean {
+  return pickedSkillsInText(messageTextOf(body), body.skills ?? []).length > 0
+}
+
+/** Refreshes a picked-skill report outside the host lock: one 3 s budget per send, each generation tried once. */
+export function createCodexDispatchSkillRefresh(
+  host: CodexTurnHost,
+  fallbackBody: AgentJournalMessageItem,
+  signal: AbortSignal | undefined,
+  budgetMs = DISPATCH_SKILL_REFRESH_BUDGET_MS
+): CodexDispatchSkillRefresh | undefined {
+  const { isPending, ensureFresh, currentGeneration } = host.skillReport ?? {}
+  if (!isPending || !ensureFresh || !currentGeneration) {
+    return undefined
+  }
+  let remainingMs = budgetMs
+  let tried: number | null = null
+  return {
+    needsRefresh: (body) =>
+      isPending() &&
+      currentGeneration() !== tried &&
+      remainingMs > 0 &&
+      hasPickedSkills(body ?? fallbackBody),
+    refresh: async () => {
+      tried = currentGeneration()
+      const startedAt = Date.now()
+      try {
+        await waitForPromiseWithSignal(ensureFresh({ budgetMs: Math.max(0, remainingMs) }), signal)
+      } finally {
+        remainingMs = Math.max(0, remainingMs - Math.max(0, Date.now() - startedAt))
+      }
+    }
+  }
+}
+
+function messageTextOf(body: AgentJournalMessageItem): string {
+  let text = ''
+  for (const block of body.blocks as NativeChatBlock[]) {
+    if (block.type === 'text' && block.text.length > 0) {
+      text += `${block.text}\n`
+    }
+  }
+  return text
 }
 
 export function turnInputFor(
@@ -133,11 +189,9 @@ export function turnInputFor(
   const input: Record<string, unknown>[] = mcpAppContext
     ? [{ type: 'text', text: mcpAppContext }]
     : []
-  let text = ''
   for (const block of body.blocks as NativeChatBlock[]) {
     if (block.type === 'text' && block.text.length > 0) {
       input.push({ type: 'text', text: block.text })
-      text += `${block.text}\n`
     } else if (block.type === 'image-ref' && block.path) {
       input.push({ type: 'localImage', path: block.path })
     } else if (block.type === 'image-ref' && block.url) {
@@ -145,7 +199,7 @@ export function turnInputFor(
     }
   }
   // Unknown skill paths suppress plain $name resolution, so send only loaded files when known.
-  for (const skill of pickedSkillsInText(text, body.skills ?? [])) {
+  for (const skill of pickedSkillsInText(messageTextOf(body), body.skills ?? [])) {
     if (host.skillReport?.hasSkillPath(skill.path) !== false) {
       input.push({ type: 'skill', name: skill.name, path: skill.path })
     }

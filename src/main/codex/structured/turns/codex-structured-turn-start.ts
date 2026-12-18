@@ -202,7 +202,13 @@ export async function startCodexTurn(
   }
   let answer: unknown
   try {
-    answer = await admitCodexTurnPermission(host, input.admitFreshInput, enqueue, input.signal)
+    answer = await admitCodexTurnPermission(
+      host,
+      input.admitFreshInput,
+      enqueue,
+      input.signal,
+      input.skillRefresh
+    )
   } catch (error) {
     if (!enqueued) {
       host.dispatchEchoes.disarm(input.clientMessageId)

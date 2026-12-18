@@ -51,6 +51,13 @@ export function codexSkillRows(answer: unknown, cwd: string): AgentSessionSlashC
   )
 }
 
+/** Codex lists unreadable SKILL.md files under `errors`; such a reply may hide skills that recover. */
+export function codexSkillListHasErrors(answer: unknown, cwd: string): boolean {
+  const entries = arrayField(answer, 'data')
+  const entry = entries.find((candidate) => stringField(candidate, 'cwd') === cwd) ?? entries[0]
+  return arrayField(entry, 'errors').length > 0
+}
+
 export function codexFolderSkillReport(
   answer: unknown,
   cwd: string
