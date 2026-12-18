@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { removeTempDirs } from '../../testing/remove-temp-dirs.test-support'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  listEphemeralVmRuntimes,
   updateEphemeralVmRuntimeStatus,
   upsertEphemeralVmRuntime
 } from './ephemeral-vm-runtime-store'
@@ -74,5 +75,22 @@ describe('ephemeral VM runtime store rollback projection', () => {
       upsertEphemeralVmRuntime(userDataPath, { ...writeAhead, status: 'provisioning' })
     ).toThrow()
     expect(readFileSync(sidecarPath, 'utf8')).toBe(unreadable)
+  })
+
+  it('keeps what a failed create left for destroy on its result-less record', () => {
+    const userDataPath = makeUserDataPath()
+    const { recipeResult: _recipeResult, ...writeAhead } = runtimeRecord({ id: 'failed-runtime' })
+    upsertEphemeralVmRuntime(userDataPath, { ...writeAhead, status: 'provisioning' })
+
+    updateEphemeralVmRuntimeStatus(userDataPath, 'failed-runtime', {
+      status: 'failed',
+      failedStartUserData: { resourceId: 'orca-abc', gateway: 'remote-gw' }
+    })
+    updateEphemeralVmRuntimeStatus(userDataPath, 'failed-runtime', { status: 'cleanup_failed' })
+
+    expect(listEphemeralVmRuntimes(userDataPath)[0]?.failedStartUserData).toEqual({
+      resourceId: 'orca-abc',
+      gateway: 'remote-gw'
+    })
   })
 })

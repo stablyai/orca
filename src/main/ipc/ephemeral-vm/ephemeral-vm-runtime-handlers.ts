@@ -223,7 +223,7 @@ export function registerEphemeralVmRuntimeHandlers(
         // The built-in has no destroy script; its manual cleanup is the CLI call the driver makes.
         return {
           runtimeId: resolved.runtime.id,
-          command: openShellCleanupCommand(resolved.runtime.id, resolved.runtime.recipeResult),
+          command: openShellCleanupCommand(resolved.runtime),
           payloadJson,
           cleanupDisabled: false
         }

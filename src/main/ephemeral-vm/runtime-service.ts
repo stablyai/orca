@@ -187,6 +187,7 @@ async function cleanupEphemeralVmRuntimeOnce(
     .runDestroy({
       context: contextFromRuntime(args.repoPath, running),
       recipeResult: running.recipeResult,
+      failedStartUserData: running.failedStartUserData,
       signal: args.signal,
       onStdout: args.onStdout,
       onStderr: args.onStderr

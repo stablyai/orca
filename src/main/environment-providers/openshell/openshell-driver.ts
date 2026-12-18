@@ -22,7 +22,7 @@ import {
   type OpenShellSettings
 } from '../../../shared/remote-runtime/openshell/openshell-recipe'
 import type { OrcaVmRecipe } from '../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { EphemeralVmRecipeResult } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+import type { EphemeralVmRuntimeRecord } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import {
   OpenShellStepError,
@@ -50,15 +50,11 @@ export function openShellSandboxName(instanceId: string): string {
 
 /** The command a user runs to delete a runtime's sandbox by hand, on the gateway that created it. */
 export function openShellCleanupCommand(
-  instanceId: string,
-  recipeResult: EphemeralVmRecipeResult | undefined
+  runtime: Pick<EphemeralVmRuntimeRecord, 'id' | 'recipeResult' | 'failedStartUserData'>
 ): string {
-  const userData = recipeResult?.userData ?? {}
-  const name = readString(userData.resourceId) ?? openShellSandboxName(instanceId)
-  return openShellDeleteCommand(readString(userData.gateway), name)
-}
-
-function openShellDeleteCommand(gateway: string | null, name: string): string {
+  const userData = runtime.recipeResult?.userData ?? runtime.failedStartUserData ?? {}
+  const name = readString(userData.resourceId) ?? openShellSandboxName(runtime.id)
+  const gateway = readString(userData.gateway)
   return [
     'openshell',
     ...(gateway ? ['--gateway', quotePosixShell(gateway)] : []),
@@ -140,21 +136,12 @@ export class OpenShellDriver {
     } catch (error) {
       if (created && openshell) {
         log.line(`Create failed; deleting sandbox ${name}`)
-        const deleted = await runProcess({
+        await runProcess({
           program: openshell,
           args: ['sandbox', 'delete', name],
           env,
           timeoutMs: QUICK_COMMAND_TIMEOUT_MS
-        }).then(
-          (result) => result.code === 0,
-          () => false
-        )
-        if (!deleted) {
-          // The failed row keeps no gateway, so name the exact command while it is known.
-          log.line(
-            `Sandbox ${name} may still be running; delete it with: ${openShellDeleteCommand(gatewayUsed, name)}`
-          )
-        }
+        }).catch(() => undefined)
       }
       const failure = toStepFailure(error, args.signal)
       log.line(failure.error)
@@ -165,6 +152,8 @@ export class OpenShellDriver {
         stderr: log.text(),
         exitCode: error instanceof OpenShellStepError ? error.exitCode : null,
         signal: null,
+        // If that delete failed, destroy retries it on the gateway that owns the sandbox.
+        ...(gatewayUsed ? { userData: { resourceId: name, gateway: gatewayUsed } } : {}),
         ...failure
       }
     }
@@ -183,7 +172,7 @@ export class OpenShellDriver {
     args: StepArgs<EphemeralVmRecipeCleanupArgs>
   ): Promise<EphemeralVmRecipeCleanupResult> {
     const log = createStepLog(args.onStderr)
-    const userData = args.recipeResult?.userData ?? {}
+    const userData = args.recipeResult?.userData ?? args.failedStartUserData ?? {}
     const name =
       readString(userData.resourceId) ??
       (args.context.instanceId ? openShellSandboxName(args.context.instanceId) : null)
