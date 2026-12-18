@@ -20,6 +20,7 @@ type ChildToggleProps = {
   /** A hidden descendant the desktop holds unread. */
   unread?: boolean
   onToggle: () => void
+  sleeping?: boolean
 }
 
 export function WorktreeAgentChildToggle({
@@ -27,11 +28,13 @@ export function WorktreeAgentChildToggle({
   expanded,
   signalState,
   unread,
-  onToggle
+  onToggle,
+  sleeping = false
 }: ChildToggleProps) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const chevronColor = sleeping ? colors.textSleepingMuted : colors.textMuted
   const label = expanded
     ? count === 1
       ? t('components.worktreeAgentList.hideChildAgents_one', 'Hide {{count}} child agent', {
@@ -65,13 +68,13 @@ export function WorktreeAgentChildToggle({
         <>
           {signalState ? <AgentStateDot state={signalState} /> : null}
           {unread ? <Bell size={12} color={colors.statusAmber} fill={colors.statusAmber} /> : null}
-          <Text style={styles.count}>+{count}</Text>
+          <Text style={[styles.count, sleeping && styles.sleepingMuted]}>+{count}</Text>
         </>
       )}
       {expanded ? (
-        <ChevronDown size={12} color={colors.textMuted} />
+        <ChevronDown size={12} color={chevronColor} />
       ) : (
-        <ChevronRight size={12} color={colors.textMuted} />
+        <ChevronRight size={12} color={chevronColor} />
       )}
     </Pressable>
   )
@@ -84,6 +87,7 @@ type IdleGroupProps = {
   /** An idle child (or its descendant) the collapsed group hides is unread on the desktop. */
   unread?: boolean
   onToggle: () => void
+  sleeping?: boolean
 }
 
 /** Idle children fold behind one quiet row so held-but-idle sub-agents don't crowd live work. */
@@ -92,11 +96,13 @@ export function WorktreeAgentIdleGroupRow({
   depth,
   expanded,
   unread,
-  onToggle
+  onToggle,
+  sleeping = false
 }: IdleGroupProps) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const chevronColor = sleeping ? colors.textSleepingMuted : colors.textMuted
   return (
     <Pressable
       style={({ pressed }) => [
@@ -133,16 +139,16 @@ export function WorktreeAgentIdleGroupRow({
       <View style={styles.idleDot}>
         <AgentStateDot state="idle" />
       </View>
-      <Text style={styles.idleLabel} numberOfLines={1}>
+      <Text style={[styles.idleLabel, sleeping && styles.sleepingMuted]} numberOfLines={1}>
         {t('components.worktreeAgentList.idleChildCount', '{{count}} idle', { count })}
       </Text>
       {!expanded && unread ? (
         <Bell size={12} color={colors.statusAmber} fill={colors.statusAmber} />
       ) : null}
       {expanded ? (
-        <ChevronDown size={12} color={colors.textMuted} />
+        <ChevronDown size={12} color={chevronColor} />
       ) : (
-        <ChevronRight size={12} color={colors.textMuted} />
+        <ChevronRight size={12} color={chevronColor} />
       )}
     </Pressable>
   )
@@ -175,5 +181,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontSize: 11,
     color: colors.textMuted,
     opacity: 0.8
+  },
+  sleepingMuted: {
+    color: colors.textSleepingMuted
   }
 }))

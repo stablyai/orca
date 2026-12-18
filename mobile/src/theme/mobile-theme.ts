@@ -58,6 +58,9 @@ const darkColors = {
   textSecondary: '#acacac',
   // 4.5:1 on sheetGroup, bgRaised and chatPanel.
   textMuted: '#8f8f8f',
+  // Desktop's sleeping-workspace dim: foreground mixed into bgBase in oklab at 52% and 34%.
+  textSleeping: '#7b7b7b',
+  textSleepingMuted: '#505050',
 
   // --primary: the filled primary-action surface.
   surfaceBright: '#e5e5e5',
@@ -168,6 +171,8 @@ const lightColors: MobilePalette = {
   textPrimary: '#0a0a0a',
   textSecondary: '#525252',
   textMuted: '#696969',
+  textSleeping: '#737373',
+  textSleepingMuted: '#a1a1a1',
 
   surfaceBright: '#171717',
   createActionFill: '#171717',

@@ -17,15 +17,24 @@ type Props = {
   unread: boolean
   now: number
   onToggle: () => void
+  sleeping?: boolean
 }
 
-export function WorktreeAgentSummary({ agents, expanded, unread, now, onToggle }: Props) {
+export function WorktreeAgentSummary({
+  agents,
+  expanded,
+  unread,
+  now,
+  onToggle,
+  sleeping = false
+}: Props) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const visibleAgents = agents.slice(0, MAX_VISIBLE_AGENTS)
   const hiddenCount = agents.length - visibleAgents.length
   const subject = `${agents.length} agents`
+  const chevronColor = sleeping ? colors.textSleepingMuted : colors.textMuted
 
   return (
     <Pressable
@@ -48,7 +57,7 @@ export function WorktreeAgentSummary({ agents, expanded, unread, now, onToggle }
       }}
     >
       {expanded ? (
-        <Text style={styles.expandedLabel}>{subject}</Text>
+        <Text style={[styles.expandedLabel, sleeping && styles.sleepingMuted]}>{subject}</Text>
       ) : (
         <View style={styles.agentIcons}>
           {visibleAgents.map((agent) => (
@@ -57,7 +66,11 @@ export function WorktreeAgentSummary({ agents, expanded, unread, now, onToggle }
               {agent.agentType ? <MobileAgentIcon agentId={agent.agentType} size={13} /> : null}
             </View>
           ))}
-          {hiddenCount > 0 ? <Text style={styles.hiddenCount}>+{hiddenCount}</Text> : null}
+          {hiddenCount > 0 ? (
+            <Text style={[styles.hiddenCount, sleeping && styles.sleepingMuted]}>
+              +{hiddenCount}
+            </Text>
+          ) : null}
         </View>
       )}
       {unread ? (
@@ -69,9 +82,9 @@ export function WorktreeAgentSummary({ agents, expanded, unread, now, onToggle }
         />
       ) : null}
       {expanded ? (
-        <ChevronDown size={12} color={colors.textMuted} />
+        <ChevronDown size={12} color={chevronColor} />
       ) : (
-        <ChevronRight size={12} color={colors.textMuted} />
+        <ChevronRight size={12} color={chevronColor} />
       )}
     </Pressable>
   )
@@ -120,5 +133,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   hiddenCount: {
     fontSize: 10,
     color: colors.textMuted
+  },
+  sleepingMuted: {
+    color: colors.textSleepingMuted
   }
 }))
