@@ -7,8 +7,7 @@ import { readAutomationRunMessage } from '../../automations/automation-run-messa
 import { queuedMessageEditableText } from '../../native-chat/input/queued-messages/queued-message-edit'
 import {
   readWholeAgentSessionFailureFact,
-  type AgentSessionFailureFact,
-  type UnreadAgentSessionFailureFact
+  type AgentSessionFailureFact
 } from '../failures/agent-session-failure'
 import { agentSessionFailureStatedByRow } from '../failures/agent-session-visible-failures'
 import { agentSessionWriteNotDoneParts } from '../failures/agent-session-refusal-notice'
@@ -30,7 +29,7 @@ import {
   readAgentMessageSource,
   type AgentMessageSource
 } from '../journal/agent-session-message-source'
-import { normalizeBotItemOwner, type BotItemOwner } from '../../bots/bot-item-owner'
+import { normalizeBotItemOwner } from '../../bots/bot-item-owner'
 import { handedOffQueuedMessageIds } from './structured-agent-session-draft-hand-off'
 import { queuedMessageIsWaitingAgentMail } from './structured-agent-session-waiting-agent-mail'
 import {
@@ -49,14 +48,14 @@ export type QueuedMessageCardHold =
   /** Still in flight to the host: not editable yet, while Send now and Delete arm for settlement. */
   | 'sending'
 
-export type QueuedMessageCard = {
-  messageId: string
-  position: number
+export type QueuedMessageCard = Pick<
+  AgentSessionQueuedMessage,
+  'messageId' | 'position' | 'state' | 'returnedReason' | 'returnedRejection' | 'itemOwner'
+> & {
   text: string
   displayText?: string
   /** The draft's images, which an edit of its text keeps. */
   images?: readonly NativeChatImageRefBlock[]
-  state: 'waiting' | 'returned'
   hold: QueuedMessageCardHold
   /** Visible unheld waiting work. */
   resumeEligible?: true
@@ -67,12 +66,7 @@ export type QueuedMessageCard = {
   /** No send until the agent is idle: a command, or a pick that cannot interrupt the turn. */
   waitsForAgent?: true
   pausedReason?: string
-  returnedReason?: string | null
-  /** The typed fact the returned card's submission settled with; read like its `rejection`. */
-  returnedRejection?: UnreadAgentSessionFailureFact
   from?: AgentMessageSource
-  /** Owning bot preserved on an edited item-mail card after `from` is removed. */
-  itemOwner?: BotItemOwner
   /** An automation's run, never the viewer's own message. */
   automationRun?: true
   /** Who typed it on a paired computer; drawn only when not the viewer (`typistOtherThanViewer`). */
@@ -114,6 +108,12 @@ type QueuedMessageCardSession = {
   chatAgent?: string
   /** Draw a steer on its way into the running turn as the person's message, not as a card. */
   steersInTranscript?: true
+}
+
+type QueuePauseCard = Pick<AgentSessionQueuedMessage, 'queuePaused' | 'unattended'>
+
+function queuedMessageShowsQueuePause(message: QueuePauseCard, queuePaused = false): boolean {
+  return queuePaused && (message.unattended !== true || message.queuePaused !== false)
 }
 
 /** A person's steer the running turn will take in: never a card where the transcript draws it. */
@@ -173,7 +173,7 @@ export function projectQueuedMessageCards(
         ? 'returned'
         : message.paused
           ? 'paused'
-          : session.queuePaused
+          : queuedMessageShowsQueuePause(message, session.queuePaused)
             ? 'queue-paused'
             : 'turn'
     const taskWait = targetsOtherAgent && session.nextWhileMonitoring === message.messageId
@@ -228,22 +228,18 @@ export function projectQueuedMessageCards(
 }
 
 export function queuedMessageShowsAsCard(
-  message: Pick<AgentSessionQueuedMessage, 'state' | 'paused' | 'body'>,
+  message: QueuePauseCard & Pick<AgentSessionQueuedMessage, 'state' | 'paused' | 'body'>,
   queuePaused: boolean
 ): boolean {
   return (
-    message.state === 'returned' || !!message.paused || queuePaused || !isOrcaSend(message.body)
+    message.state === 'returned' ||
+    !!message.paused ||
+    queuedMessageShowsQueuePause(message, queuePaused) ||
+    !ORCA_SENDS.has(message.body.origin)
   )
 }
 
-function isOrcaSend(body: AgentSessionQueuedMessage['body']): boolean {
-  return (
-    body.origin === 'bot-created' ||
-    body.origin === 'card-answer' ||
-    body.origin === 'took-over' ||
-    body.origin === 'automation-run'
-  )
-}
+const ORCA_SENDS = new Set<unknown>(['bot-created', 'card-answer', 'took-over', 'automation-run'])
 
 /** Later sends queue behind commands even with follow-ups off; individually held cards do not block them. */
 function commandCardWaiting(
