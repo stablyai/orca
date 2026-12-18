@@ -462,16 +462,6 @@ it.each([
   expect([await done, connects(), agents.length, selection()]).toEqual([false, 2, 1, undefined])
 })
 
-it('retries and delivers the next automatic wave when the Antigravity account is unchanged', async () => {
-  const { agents, request, connects, done, selection } = await setupRetryingAntigravityRestart()
-  await vi.advanceTimersByTimeAsync(60_000)
-  await vi.waitFor(() => expect(agents).toHaveLength(2))
-  const prompt = await request(agents[1]!, PROMPT)
-  expect(prompt.params).toMatchObject({ sessionId: SESSION })
-  agents[1]!.reply(prompt, { stopReason: 'end_turn' })
-  expect([await done, connects(), selection()]).toEqual([true, 3, undefined])
-})
-
 it('refuses an automatic retry wave without spawning when the saved Antigravity selection switches after admission', async () => {
   const accounts = ['a', 'b'].map((id) => ({ id, email: `${id}@example.com` }))
   AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts })

@@ -275,12 +275,11 @@ it('only retries automatic starts before handover, delivers after 135s outage, a
         ...(k === 'worker' ? { delayMs: 0 } : {})
       })),
       { sessionId: 'chat-handed', behavior: 'reject', delayMs: 0 },
-      { sessionId: 'chat-unknown', behavior: 'unknown' },
       { sessionId: 'chat-delivered', behavior: 'accept', delayMs: 0 }
     ],
     answerWaitMs: 500
   })
-  expect(attempts).toHaveLength(10)
+  expect(attempts).toHaveLength(9)
   otherAccount.add('chat-account')
   const res = (s: string) => restartResume.startRetryResult(`chat-${s}`)
   const [result, dismissed, stopped] = [res('worker'), res('dismissed'), res('stopped')]

@@ -64,7 +64,7 @@ import type { AgentSessionAttachParams } from '../acquisition/structured-agent-s
 import type { StructuredAgentSessionStatusSink } from '../observations/structured-agent-session-status-ownership'
 
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
-import type { HostSessionRestartState } from './structured-agent-session-host-restart-types'
+import type { HostSessionRestartFields } from './structured-agent-session-host-restart-types'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { StructuredAgentSessionStartupLimits } from '../startup/structured-agent-session-startup-attempt-contract'
@@ -169,7 +169,7 @@ export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChi
   }
 
 /** Conversation state outlives its provider children. */
-export type StructuredAgentSessionHostSession = HostSessionRestartState & {
+export type StructuredAgentSessionHostSession = HostSessionRestartFields & {
   workChanged?: () => void
   activityRead?: Promise<void>
   switchCommand?: { invocationId: string; completion: Promise<AgentSessionSwitchResult> }
@@ -181,6 +181,8 @@ export type StructuredAgentSessionHostSession = HostSessionRestartState & {
   lastEndedChild?: StructuredAgentSessionEndedChild
   /** Invalidates cached current work when generation ends without a row or lease write. */
   operationalRevision?: number
+  /** One live restart action owns progress. */
+  restartResume?: NonNullable<AgentSessionStatusSummary['restartResume']> & { operationId: string }
 }
 
 export type StructuredAgentSessionHostDeps = {

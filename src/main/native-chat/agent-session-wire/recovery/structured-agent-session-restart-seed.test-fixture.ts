@@ -41,7 +41,7 @@ afterEach(async () => {
   }
 })
 
-type Settled = 'accept' | 'reject' | 'unknown' | 'offline'
+type Settled = 'accept' | 'reject' | 'offline'
 type SessionBehavior = Settled | 'attempt-ended-unanswered' | 'hang' | 'slow-handover'
 
 type HarnessSession = {

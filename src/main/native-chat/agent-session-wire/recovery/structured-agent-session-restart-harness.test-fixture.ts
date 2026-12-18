@@ -131,15 +131,7 @@ export async function createRestartHarness(input: Parameters<typeof seedRestartS
         const delayMs = delays.get(sessionId) ?? 10
         const schedule = (fn: () => Promise<void>) =>
           delayMs === 0 ? fn() : void setTimeout(() => void fn(), delayMs)
-        if (behavior === 'unknown') {
-          await item.journal.resolveDispatch({
-            clientMessageId,
-            state: 'unknown',
-            reason: 'no answer',
-            fence: item.fence
-          })
-          settlement.publish(sessionId, settlementJournal(sessionId))
-        } else if (behavior === 'accept') {
+        if (behavior === 'accept') {
           await schedule(() =>
             item.journal
               .resolveDispatch({

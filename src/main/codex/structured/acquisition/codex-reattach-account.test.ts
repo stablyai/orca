@@ -7,12 +7,9 @@ import {
 } from '../session-lifecycle/codex-structured-session-state'
 import { createCodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
 import { AgentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
-import * as adapterErrors from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
-import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 
 const HOME_A = '/profiles/codex-a'
 const HOME_B = '/profiles/codex-b'
-let spawns = 0
 
 function fakeConnection(
   relay?: Partial<NonNullable<CodexAppServerConnection['relay']>>
@@ -45,10 +42,7 @@ function fakeConnection(
   }
 }
 
-async function runCodexAcquire(
-  relay?: Partial<NonNullable<CodexAppServerConnection['relay']>>,
-  fence?: { path: string; codexHome: string | null }
-) {
+async function runCodexAcquire(relay?: Partial<NonNullable<CodexAppServerConnection['relay']>>) {
   const acquisitions = new CodexAcquisitionRegistry()
   const sessions = new Map<string, CodexSession>()
   const notificationRetries = createCodexStructuredNotificationRetry({
@@ -66,8 +60,7 @@ async function runCodexAcquire(
         providerHandle: null
       },
       fence: 3,
-      spawnToken: 'spawn-3',
-      ...(fence ? { accountFence: { variable: 'CODEX_HOME', path: fence.path } } : {})
+      spawnToken: 'spawn-3'
     },
     deps: {
       modelCatalog: new AgentModelCatalogStore(),
@@ -75,11 +68,10 @@ async function runCodexAcquire(
         command: 'codex',
         args: ['app-server'],
         cwd: '/work',
-        codexHome: fence ? fence.codexHome : HOME_B,
+        codexHome: HOME_B,
         resumeThreadId: 'thread-1'
       }),
       openConnection: async (_launch, handlers) => {
-        spawns += 1
         await handlers?.onSpawned?.(4242)
         return connection
       },
@@ -128,15 +120,5 @@ describe('Codex reattach account attribution', () => {
     expect(session?.codexHome).toBe(home)
     expect(session?.account).toBe(home === HOME_A ? 'managed' : home ? 'system' : undefined)
     expect(session?.catalogAccess?.accountHomePath).toBe(home ?? undefined)
-  })
-
-  it.each([
-    ['another home', HOME_A, HOME_B, true],
-    ['the fence default home', getSystemCodexHomePath(), null, false]
-  ] as const)('fences a start launching on %s', async (_, path, codexHome, refused) => {
-    spawns = 0
-    const run = runCodexAcquire(undefined, { path, codexHome })
-    const fenced = await run.then(() => false, adapterErrors.isLaunchAccountFenced)
-    expect([fenced, spawns]).toEqual([refused, refused ? 0 : 1])
   })
 })

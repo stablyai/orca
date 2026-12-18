@@ -1,11 +1,9 @@
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   isAgentSessionPreSpawnError,
-  launchAccountFencedError,
   launchPreparationFailure
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { withLaunchModel } from '../launch/codex-structured-launch-resolution'
-import { codexLaunchOutsideFence } from '../launch/codex-structured-launch-account'
 import type { StructuredLaunchRequest } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import {
   spawnCodexAppServerConnection,
@@ -256,8 +254,5 @@ export async function prepareCodexConnectionLaunch(
     }
     throw launchPreparationFailure(error)
   })
-  if (codexLaunchOutsideFence(resolvedLaunch, acquireInput.accountFence)) {
-    throw launchAccountFencedError()
-  }
   return withLaunchModel(resolvedLaunch, acquireInput.options)
 }

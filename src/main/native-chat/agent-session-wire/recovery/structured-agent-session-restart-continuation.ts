@@ -102,7 +102,7 @@ export function continuationDeps(
       agentSessionSendSubmission(
         (await host.awaitSendDispatched(sessionId, clientMessageId, signal, budgetMs))?.value
       ),
-    settleUnanswered: async (sessionId, clientMessageId) => {
+    settleUnanswered: async (sessionId, clientMessageId, signal) => {
       const settle = async (): Promise<ContinuationSubmission | undefined> => {
         const session = host.sessions.get(sessionId)
         const fence = host.conversationFence(sessionId)
@@ -114,6 +114,9 @@ export function continuationDeps(
           return submission
         }
         if (submission?.dispatchState !== 'pending' || submission.handedOverAt === undefined) {
+          return undefined
+        }
+        if (signal?.aborted) {
           return undefined
         }
         await session.journal.resolveDispatch({
@@ -185,7 +188,9 @@ export type StructuredAgentSessionContinuationDeps = {
   /** Move a still-pending handed-over continuation to unknown; return an already-terminal submission if observed. */
   settleUnanswered: (
     sessionId: string,
-    clientMessageId: string
+    clientMessageId: string,
+    /** Aborted at quit: nothing more is written. */
+    signal?: AbortSignal
   ) => Promise<ContinuationSubmission | undefined>
   /** Attribute host continuation/failure; older clients render tone as plain text. */
   note: (sessionId: string, text: string, tone?: 'error' | 'warning') => Promise<void>
@@ -200,11 +205,12 @@ export type StructuredAgentSessionContinuationDeps = {
 export type StartedStructuredAgentSessionContinuation =
   | { done: StructuredAgentSessionContinuationOutcome }
   | {
-      verdict: (
-        signal?: AbortSignal
-      ) => Promise<StructuredAgentSessionContinuationOutcome | undefined>
-      settleUnanswered: () => Promise<StructuredAgentSessionContinuationOutcome>
+      verdict: (signal?: AbortSignal) => Promise<Outcome | undefined>
+      /** Undefined when `signal` aborted before it wrote the outcome. */
+      settleUnanswered: (signal?: AbortSignal) => Promise<Outcome | undefined>
     }
+
+type Outcome = StructuredAgentSessionContinuationOutcome
 
 type PendingStructuredAgentSessionContinuation =
   | { done: StructuredAgentSessionContinuationOutcome }
@@ -238,18 +244,17 @@ export async function startStructuredAgentSessionContinuation(
   }
   const { clientMessageId, verdict } = started
   let claimed = false
-  const finish = async (
-    outcome: StructuredAgentSessionContinuationOutcome
-  ): Promise<StructuredAgentSessionContinuationOutcome> => {
+  const finish = async (outcome: Outcome, signal?: AbortSignal): Promise<Outcome | undefined> => {
     let resolved = outcome
     if (outcome.outcome === 'unknown' || outcome.outcome === 'pending') {
-      const terminal = await settleUnansweredSafely(deps, sessionId, clientMessageId)
+      const terminal = await settleUnansweredSafely(deps, sessionId, clientMessageId, signal)
       if (terminal) {
         resolved = verdictOf(sessionId, terminal)
       }
     }
-    await noteContinuationOutcome(deps, sessionId, resolved)
-    return resolved
+    return signal?.aborted
+      ? undefined
+      : noteContinuationOutcome(deps, sessionId, resolved).then(() => resolved)
   }
   return {
     verdict: async (signal) => {
@@ -263,12 +268,12 @@ export async function startStructuredAgentSessionContinuation(
       claimed = true
       return finish(outcome)
     },
-    settleUnanswered: async () => {
+    settleUnanswered: async (signal) => {
       if (claimed) {
         return { sessionId, outcome: 'unknown' }
       }
       claimed = true
-      return finish({ sessionId, outcome: 'unknown' })
+      return finish({ sessionId, outcome: 'unknown' }, signal)
     }
   }
 }

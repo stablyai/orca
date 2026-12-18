@@ -248,11 +248,11 @@ export function restartNoteWriter(
 
 export async function settleUnansweredSafely(
   deps: Pick<StructuredAgentSessionContinuationDeps, 'settleUnanswered' | 'logger'>,
-  sessionId: string,
-  clientMessageId: string
+  ...args: Parameters<StructuredAgentSessionContinuationDeps['settleUnanswered']>
 ): Promise<ContinuationSubmission | undefined> {
+  const [sessionId] = args
   try {
-    return await deps.settleUnanswered(sessionId, clientMessageId)
+    return await deps.settleUnanswered(...args)
   } catch {
     deps.logger.warn('settling an unanswered restart continuation failed', {
       scope: 'restart-continuation-settle',

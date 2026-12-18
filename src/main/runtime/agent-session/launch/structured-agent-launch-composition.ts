@@ -116,7 +116,9 @@ export type StructuredLaunchRequest = {
   identity: AgentSessionJournalIdentity
   /** The reservation's token, which the seal hands the child. */
   spawnToken: string
-  start?: { startedFor: string | undefined; passive: boolean; current: () => boolean }
+  start?: { startedFor: string | undefined; passive: boolean; current: () => boolean } & {
+    accountFence?: AgentSessionRecord['accountHome']
+  }
   permissionMode?: AgentChatPermissionChoice
 }
 

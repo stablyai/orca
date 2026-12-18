@@ -16,7 +16,9 @@ export type RestartVerdictTracker = {
       verdict: (
         signal?: AbortSignal
       ) => Promise<StructuredAgentSessionContinuationOutcome | undefined>
-      settleUnanswered: () => Promise<StructuredAgentSessionContinuationOutcome>
+      settleUnanswered: (
+        signal?: AbortSignal
+      ) => Promise<StructuredAgentSessionContinuationOutcome | undefined>
     }
   ) => void
   /** Bound post-handover waits to answerWaitMs, aborting stuck waiters and settling unanswered chats. */
@@ -41,7 +43,10 @@ export function createRestartVerdictTracker(
     }
   }
   const settleGate = new PrioritySemaphore(STRUCTURED_AGENT_SESSION_RESUME_CONCURRENCY)
-  const pending = new Map<string, () => Promise<StructuredAgentSessionContinuationOutcome>>()
+  const pending = new Map<
+    string,
+    (signal?: AbortSignal) => Promise<StructuredAgentSessionContinuationOutcome | undefined>
+  >()
   const verdicts: Promise<void>[] = []
 
   return {
@@ -83,19 +88,17 @@ export function createRestartVerdictTracker(
       } else {
         await Promise.all(verdicts)
       }
-      if (disposeSignal?.aborted) {
-        for (const sessionId of pending.keys()) {
-          onDisposed?.(sessionId)
-        }
-        pending.clear()
-        return
-      }
       if (pending.size > 0) {
         await forEachWithConcurrency(
-          [...pending.values()],
+          [...pending],
           STRUCTURED_AGENT_SESSION_RESUME_CONCURRENCY,
-          async (settleUnanswered) => {
-            onOutcome(await settleUnanswered())
+          async ([sessionId, settleUnanswered]) => {
+            const outcome = await settleUnanswered(disposeSignal)
+            if (outcome) {
+              onOutcome(outcome)
+            } else {
+              onDisposed?.(sessionId)
+            }
           }
         )
         pending.clear()
