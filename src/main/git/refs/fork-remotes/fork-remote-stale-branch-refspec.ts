@@ -1,4 +1,5 @@
 // Literal stale refspecs can fail the entire fetch; wildcard zero-match tolerance does not cover them.
+import { remoteHasOrcaProvenance } from '../../remotes/worktree-push-target-cleanup'
 import { extractExecError } from '../../command-runner/process-capture/exec-error'
 import { removeStaleForkFetchRefspec, type GitExecFn } from './fork-remote-refspec'
 
@@ -27,6 +28,7 @@ export async function fetchForkRemoteWithStaleRefspecRepair(
       const staleBranch = staleRef?.replace(/^refs\/heads\//, '')
       if (
         !staleBranch ||
+        !(await remoteHasOrcaProvenance(execGit, repoPath, remoteName)) ||
         !(await removeStaleForkFetchRefspec(execGit, repoPath, remoteName, staleBranch))
       ) {
         throw error

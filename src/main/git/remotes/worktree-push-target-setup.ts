@@ -6,10 +6,15 @@ import {
 import { resolveConfiguredRemoteBranchName } from '../refs/snapshot/branch-ref-snapshot-data'
 import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
 import { probeExactRefs, probeExactRefsViaForEachRef } from '../refs/resolution/exact-ref-probe'
-import { sameGitHubRemoteUrl, type GitRemoteExec } from './worktree-push-target-cleanup'
+import {
+  remoteHasOrcaProvenance,
+  sameGitHubRemoteUrl,
+  type GitRemoteExec
+} from './worktree-push-target-cleanup'
 import { parseGitHubRemoteIdentity } from '../../github/repositories/github-remote-identity-parsing'
 import {
   buildNarrowForkFetchRefspec,
+  ensureRemoteAlsoTracksBranch,
   ensureRemoteTracksBranchNarrowly
 } from '../refs/fork-remotes/fork-remote-refspec'
 
@@ -136,6 +141,19 @@ export async function findTrackedPushTargetRemoteUrl(
   return presentRefs.length ? targetUrl : null
 }
 
+// Only Orca-owned remotes may drop existing fetch rules or change tag handling.
+export async function trackReusedForkBranch(
+  execGit: GitRemoteExec,
+  repoPath: string,
+  remoteName: string,
+  branchName: string
+): Promise<void> {
+  const track = (await remoteHasOrcaProvenance(execGit, repoPath, remoteName))
+    ? ensureRemoteTracksBranchNarrowly
+    : ensureRemoteAlsoTracksBranch
+  await track(execGit, repoPath, remoteName, branchName)
+}
+
 export async function prepareWorktreePushTargetWithExec(
   execGit: GitRemoteExec,
   repoPath: string,
@@ -158,8 +176,7 @@ export async function prepareWorktreePushTargetWithExec(
       remoteName = existingRemote
       // Reused Orca remotes retain ownership so removing the final worktree can reclaim them.
       remoteCreated = isRemoteCreatedByKnownWorktree(existingRemote)
-      // Reused remotes may still track every fork branch; keep this branch within the bounded refspec.
-      await ensureRemoteTracksBranchNarrowly(execGit, repoPath, remoteName, target.branchName)
+      await trackReusedForkBranch(execGit, repoPath, remoteName, target.branchName)
     } else {
       let checkedAuth = false
       const known = await isKnownPushTargetHost(remotesVerbose, remoteUrl, (host) => {

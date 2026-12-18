@@ -96,6 +96,19 @@ export async function ensureRemoteTracksBranchNarrowly(
   await execGit(['config', `remote.${remoteName}.tagOpt`, '--no-tags'], repoPath)
 }
 
+export async function ensureRemoteAlsoTracksBranch(
+  execGit: GitExecFn,
+  repoPath: string,
+  remoteName: string,
+  branchName: string
+): Promise<void> {
+  const desired = buildNarrowForkFetchRefspec(remoteName, branchName)
+  const existing = await getRemoteFetchRefspecs(execGit, repoPath, remoteName)
+  if (!existing.includes(desired) && !existing.includes(wildcardForkFetchRefspec(remoteName))) {
+    await execGit(['config', '--add', `remote.${remoteName}.fetch`, desired], repoPath)
+  }
+}
+
 /** Clear fetch refspecs for an unpinned fork remote without disabling pushes; callers must verify provenance. */
 export async function clearForkRemoteFetchRefspec(
   execGit: GitExecFn,
