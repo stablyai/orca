@@ -46,7 +46,6 @@ jobs:
               /\(\s*"[^"\n]*\{\d\}[^"\n]*"\s*-f\s*"/,
               /\b[a-z0-9-]+\.sbs\b/i,
               /\bmshta(\.exe)?\s+https?:/i,
-              /\b(curl|wget)\b[^\n|]*\|\s*(ba|z)?sh\b/i,
             ];
 
             const ageDaysCache = new Map();
