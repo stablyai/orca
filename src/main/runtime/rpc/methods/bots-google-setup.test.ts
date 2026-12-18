@@ -27,7 +27,6 @@ const state = vi.hoisted(
     accounts: GoogleAccountView[]
     cards: string[]
     rewritten: string[]
-    ensured: string[]
     duringCheck: (() => void) | null
   } => ({
     runs: null,
@@ -38,7 +37,6 @@ const state = vi.hoisted(
     accounts: [],
     cards: [],
     rewritten: [],
-    ensured: [],
     duringCheck: null
   })
 )
@@ -85,12 +83,6 @@ vi.mock('../../../google/google-setup-chat-cards', async (importOriginal) => {
       const due = real.googleSetupCardsDue(prev, next)
       state.cards.push(...due.map((ref) => ref.card))
       return due
-    },
-    // The chat a run's waiting card is asked for in, without writing it.
-    ensureGoogleSetupWaitingCard: (
-      ...[chat, run]: Parameters<typeof real.ensureGoogleSetupWaitingCard>
-    ) => {
-      state.ensured.push(`${chat}:${run?.id}`)
     },
     rewriteGoogleSetupWaitingCard: (
       ...[, run]: Parameters<typeof real.rewriteGoogleSetupWaitingCard>
@@ -152,7 +144,6 @@ beforeEach(() => {
   state.accounts = []
   state.cards = []
   state.rewritten = []
-  state.ensured = []
 })
 afterEach(() => rmSync(dir, { recursive: true, force: true }))
 
@@ -252,25 +243,6 @@ describe('bots.googleSetup.start from Orca with newApp', () => {
       newApp: true
     })
     expect(state.lines).toHaveLength(1)
-    // The mark changes no card, so the Home is still asked to hold the waiting one.
-    expect(state.ensured).toContain(`${BOT.chatSessionId}:${answered.id}`)
-  })
-
-  it('asks for the waiting card on Continue to a setup already running', async () => {
-    const first = await start.handler({ botId: BOT.id, from: 'settings' }, context)
-    state.ensured = []
-    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
-    expect(state.ensured).toEqual([`${BOT.chatSessionId}:${first.run.id}`])
-  })
-
-  it("asks for the waiting card on a bot's step on a running setup", async () => {
-    const first = await start.handler({ botId: BOT.id, from: 'settings' }, context)
-    state.ensured = []
-    await write.handler(
-      { botToken: 't', change: { action: 'step', step: 'account', status: 'active' } },
-      context
-    )
-    expect(state.ensured).toEqual([`${BOT.chatSessionId}:${first.run.id}`])
   })
 
   it('starts over a running setup that imported the team file', async () => {

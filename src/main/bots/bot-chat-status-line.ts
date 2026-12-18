@@ -26,34 +26,20 @@ export function writeInChat(
   }
 }
 
-/** `writeInChat`, settled once the line is appended: whether it was, for a caller that has to know. */
-export function writeInChatChecked(
-  sessionId: string | undefined,
-  body: AgentJournalPlainStatusItem,
-  idPrefix: string
-): Promise<boolean> {
-  const host = getStructuredAgentSessionHost()
-  return sessionId && host
-    ? writeInChatThrough(host, sessionId, body, `${idPrefix}:`)
-    : Promise.resolve(false)
-}
-
-/** `writeInChat` through `host`, settled once the line is written (true) or the failure logged. */
+/** `writeInChat` through `host`, settled once the line is written or the failure logged. */
 export async function writeInChatThrough(
   host: ChatStatusLineHost,
   sessionId: string,
   body: AgentJournalPlainStatusItem,
   messageIdPrefix: string
-): Promise<boolean> {
+): Promise<void> {
   try {
     const destination = await host.captureAgentStartDestination(sessionId)
     if (destination) {
       const line = { body, messageId: `${messageIdPrefix}${randomUUID()}` }
-      // False when the chat's context changed meanwhile and nothing was written.
-      return (await host.appendAgentStart(destination, line, Date.now())) !== false
+      await host.appendAgentStart(destination, line, Date.now())
     }
   } catch (error) {
     console.warn('[bots] chat status line failed', error)
   }
-  return false
 }

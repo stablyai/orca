@@ -12,7 +12,7 @@ import {
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { retireChatRuns } from '../runtime/orchestration/db/runs/retired-coordinator-runs'
 import { findLinkForSession } from '../external-conversations/external-conversation-links'
-import { ensureGoogleSetupWaitingCard } from '../google/google-setup-chat-cards'
+import { rewriteGoogleSetupWaitingCard } from '../google/google-setup-chat-cards'
 import { googleSetupRuns } from '../google/google-setup-runs'
 import { handOverBotChatToHome } from './bot-side-chat-handover'
 
@@ -66,7 +66,12 @@ export function carryGoogleSetupToNewHome(
 ): void {
   const run = googleSetupRuns().get(botId)
   if (run?.state === 'running' && run.home && sameBotHome(run.home, of)) {
-    ensureGoogleSetupWaitingCard(nextSessionId, run)
+    try {
+      rewriteGoogleSetupWaitingCard(nextSessionId, run)
+    } catch (error) {
+      // Saving the run can fail; the Home handover goes on without the card.
+      console.warn('[bots] could not carry the Google setup card to the new Home', error)
+    }
   }
 }
 

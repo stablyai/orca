@@ -15,10 +15,7 @@ import { hostGoogleBotState } from '../../../bots/bot-google-access'
 import { BOT_TOKEN_ENDED, botOfToken } from '../../../bots/bot-of-caller'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
-import {
-  ensureGoogleSetupWaitingCard,
-  writeGoogleSetupCards
-} from '../../../google/google-setup-chat-cards'
+import { writeGoogleSetupCards } from '../../../google/google-setup-chat-cards'
 import {
   googleSetupRuns,
   type GoogleSetupActor,
@@ -256,10 +253,7 @@ export const GOOGLE_SETUP_METHODS = [
         // Not the bot's own mistakes, such as a value no card has.
         (error) => error instanceof OwnerCardRefusedError
       )
-      const chat = chatOf(context.runtime, botId)
-      writeGoogleSetupCards(chat, prev, run)
-      // A run picked up in a Home that holds none of its cards gets the one it waits on.
-      ensureGoogleSetupWaitingCard(chat, run)
+      writeGoogleSetupCards(chatOf(context.runtime, botId), prev, run)
       return withBlocker(context, botId, run)
     }
   }),
@@ -296,9 +290,7 @@ export const GOOGLE_SETUP_METHODS = [
       joinRunningGoogleSetup(botId, home)
       // Pressing it again goes back to the setup already running, rather than starting over.
       if (current?.state === 'running' && (!newApp || current.newApp)) {
-        const resumed = googleSetupRuns().get(botId) ?? current
-        ensureGoogleSetupWaitingCard(chatOf(context.runtime, botId), resumed)
-        return { run: resumed }
+        return { run: googleSetupRuns().get(botId) ?? current }
       }
       // The person clicks until the owner answers the path card, in the Home of whoever pressed it.
       const { prev, run } = applied(botId, actor, {
@@ -314,8 +306,6 @@ export const GOOGLE_SETUP_METHODS = [
         googleSetupStartLine(from, newApp)
       )
       writeGoogleSetupCards(sessionId, prev, run)
-      // A new-app mark on a running setup changes no card; its Home still gets the waiting one.
-      ensureGoogleSetupWaitingCard(sessionId, run)
       return { run }
     }
   })
