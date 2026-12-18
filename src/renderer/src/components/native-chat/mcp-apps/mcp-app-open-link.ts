@@ -1,34 +1,7 @@
-import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   openSystemHttpLinkReportingOutcome,
   resolveLocalhostHttpLinkDisplayUrl
 } from '@/lib/browser/navigation/http-link-routing'
-
-function openMcpAppWebLink(url: string): boolean {
-  // Direct noopener opens return null even on success. Isolate a blank tab before navigation.
-  let tab: Window | null = null
-  try {
-    const target = new URL(url)
-    if (target.protocol !== 'https:' && target.protocol !== 'http:') {
-      return false
-    }
-    tab = window.open('about:blank', '_blank')
-    if (tab) {
-      tab.opener = null
-      const link = tab.document.createElement('a')
-      link.href = target.href
-      link.rel = 'noreferrer noopener'
-      link.target = '_self'
-      link.click()
-      return true
-    }
-  } catch {
-    tab?.close()
-  }
-  showBrowserOpenFailure(null)
-  return false
-}
 
 export function createMcpAppLinkOpener(
   frame: HTMLIFrameElement,
@@ -48,8 +21,10 @@ export function createMcpAppLinkOpener(
     }
     openingGesture = gesture
     const labeled = await resolveLocalhostHttpLinkDisplayUrl(url, { kind: 'local' })
-    const launch = isWebClientLocation() ? openMcpAppWebLink : openSystemHttpLinkReportingOutcome
-    if (!canOpen() || !(await launch(labeled ?? url))) {
+    if (
+      !canOpen() ||
+      !(await openSystemHttpLinkReportingOutcome(labeled ?? url, { reportBlocked: true }))
+    ) {
       if (openingGesture === gesture) {
         openingGesture = undefined
       }
