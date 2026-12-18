@@ -297,6 +297,9 @@ export type StructuredAgentSessionHostDeps = {
   resolveDefaultTargetSelection?: (
     record: AgentSessionRecord
   ) => StructuredAgentSessionTargetSelection | undefined
+  /** The mode `agent` starts this chat in when nothing sets one: its bot's Permissions, else the
+   *  Settings default. Absent: Ask. */
+  configuredPermissionMode?: (agent: StructuredAgentId, record: AgentSessionRecord) => string | null
   onChildEnded?: (sessionId: string) => Promise<void>
   /** Every committed journal batch, after request-failure observation; must not throw. */
   observeCommittedRows?: (
