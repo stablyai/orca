@@ -147,10 +147,12 @@ function sidebarLabel(text: string, tooltip: unknown): React.ReactNode {
 
 function CardTitlePrSlot({
   card,
-  hasHoverDetails
+  hasHoverDetails,
+  flushEnd
 }: {
   card: Card
   hasHoverDetails: boolean
+  flushEnd: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const reviewStale = useWslHostOffForRepo(card.repo)
@@ -218,7 +220,10 @@ function CardTitlePrSlot({
       <span
         {...staleProps}
         data-worktree-title-pr-slot=""
-        className="inline-flex min-w-4 shrink-0 items-center justify-end"
+        className={cn(
+          'inline-flex min-w-4 shrink-0 items-center justify-end',
+          flushEnd && '-mr-1.5'
+        )}
         onPointerDown={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.stopPropagation()}
         onAuxClick={(event) => event.stopPropagation()}
@@ -244,8 +249,12 @@ export const CARD_IDENTITY_PARTS = {
     <CardTitle props={props} card={card} />
   )),
   TitleStatus: part([], () => <WorktreeCardTitleStatus />),
-  TitlePrSlot: part(['hasHoverDetails'], (props, _children, card) => (
-    <CardTitlePrSlot card={card} hasHoverDetails={props.hasHoverDetails === true} />
+  TitlePrSlot: part(['hasHoverDetails', 'flushEnd'], (props, _children, card) => (
+    <CardTitlePrSlot
+      card={card}
+      hasHoverDetails={props.hasHoverDetails === true}
+      flushEnd={props.flushEnd === true}
+    />
   )),
   WindowMarkerIcon: part([], (_props, _children, card) =>
     card.windowMarkerOwnerKey ? (
