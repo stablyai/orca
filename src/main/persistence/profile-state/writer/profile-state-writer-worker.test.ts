@@ -283,38 +283,51 @@ describe('persistent profile state write worker', () => {
     })
   })
 
-  it.each(['profile-state-writer-exit', 'wal-shm-unsupported'])(
-    'stops admitting edits and reports once on a permanent lazy start failure (%s)',
-    async (code) => {
-      const f = fixture()
-      const failures: Error[] = []
-      const failingWorker =
-        code === 'profile-state-writer-exit'
-          ? script(f.root, 'process.exit(17)')
-          : script(
-              f.root,
-              `require('node:worker_threads').parentPort.postMessage({
-                id: 0, ok: false, error: {
-                  code: 'wal-shm-unsupported', message: 'Open failed', outcome: 'known-failure',
-                  cause: { message: 'disk I/O error', errcode: 5386 }
-                }
-              })`
-            )
-      const authority = new ProfileStateWorkerAuthority(f.initialization, {
-        workerPath: failingWorker,
-        onFailure: (error) => failures.push(error)
-      })
-      try {
-        const write = () => authority.writeSerializedState(Buffer.from('{}'))
-        await expect(write()).rejects.toMatchObject({ code })
-        expect(() => authority.assertWritable()).toThrow(failures[0])
-        await expect(write()).rejects.toBe(failures[0])
-        expect(failures).toHaveLength(1)
-      } finally {
-        await authority.close()
-      }
+  it('stops admitting edits and reports once when the writer thread exits during startup', async () => {
+    const f = fixture()
+    const failures: Error[] = []
+    const authority = new ProfileStateWorkerAuthority(f.initialization, {
+      workerPath: script(f.root, 'process.exit(17)'),
+      onFailure: (error) => failures.push(error)
+    })
+    try {
+      const write = () => authority.writeSerializedState(Buffer.from('{}'))
+      await expect(write()).rejects.toMatchObject({ code: 'profile-state-writer-exit' })
+      expect(() => authority.assertWritable()).toThrow(failures[0])
+      await expect(write()).rejects.toBe(failures[0])
+      expect(failures).toHaveLength(1)
+    } finally {
+      await authority.close()
     }
-  )
+  })
+
+  it('retries a failed WAL startup instead of reporting saving stopped', async () => {
+    const f = fixture()
+    const failures: Error[] = []
+    const failingWorker = script(
+      f.root,
+      `require('node:worker_threads').parentPort.postMessage({
+        id: 0, ok: false, error: {
+          code: 'wal-shm-unsupported', message: 'Open failed', outcome: 'known-failure',
+          cause: { message: 'disk I/O error', errcode: 5386 }
+        }
+      })`
+    )
+    const authority = new ProfileStateWorkerAuthority(f.initialization, {
+      workerPath: failingWorker,
+      onFailure: (error) => failures.push(error)
+    })
+    try {
+      const write = () => authority.writeSerializedState(Buffer.from('{"settings":{"saved":true}}'))
+      await expect(write()).rejects.toMatchObject({ code: 'wal-shm-unsupported' })
+      writeFileSync(failingWorker, `require(${JSON.stringify(workerPath)})`)
+      await write()
+      expect(failures).toEqual([])
+      expect(readState(f.path, f.profileId)).toEqual({ settings: { saved: true } })
+    } finally {
+      await authority.close()
+    }
+  })
 
   it('keeps a contended first open retryable and clears the save delay after recovery', async () => {
     const f = fixture()

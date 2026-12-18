@@ -105,6 +105,7 @@ export class ProfileStateWriterReopenPolicy {
 function isRetryableStartFailure(error: unknown): boolean {
   const cause = error instanceof Error ? error.cause : undefined
   return (
+    hasErrorCode(error, 'wal-shm-unsupported') ||
     storageCapacityErrorCode(error) !== null ||
     isSqliteStorageFailure(error) ||
     isSqliteStorageFailure(cause)
@@ -124,10 +125,15 @@ export function reportTerminalReopenFailure(
 }
 
 function isTerminalOpenFailure(error: unknown): boolean {
+  return hasErrorCode(error, 'profile-state-revision-conflict')
+}
+
+function hasErrorCode(error: unknown, code: string): boolean {
   return (
     typeof error === 'object' &&
     error !== null &&
     'code' in error &&
-    (error.code === 'profile-state-revision-conflict' || error.code === 'wal-shm-unsupported')
+    typeof error.code === 'string' &&
+    error.code === code
   )
 }
