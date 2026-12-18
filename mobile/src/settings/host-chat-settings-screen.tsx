@@ -98,34 +98,37 @@ export default function HostChatSettingsScreen({
     setReadFailed(false)
     void hostChatSettingsRead
       .request(client)
+      .catch(() => null)
       .then((reply) => {
-        const verdict = hostChatSettingsRead.interpret(reply)
+        if (cancelled) {
+          return
+        }
         // A snapshot from before a transport migration may be stale, so read again.
-        if (!cancelled && client.getGeneration?.() !== generation) {
+        if (reply !== null && client.getGeneration?.() !== generation) {
           setReadAttempt((attempt) => attempt + 1)
           return
         }
-        // A write or read that ranks after this one already showed newer settings.
-        if (!cancelled && read.current()) {
-          // A refused reread reports nothing current: keep what's shown, its lock and Retry.
-          // Only a computer without settings.get is too old; any other refusal can be retried.
-          if (
-            !verdict.accepted &&
-            (settingsOwner.current === client || !isMethodNotFoundRefusal(reply))
-          ) {
-            setReadFailed(true)
-            return
+        // A newer answer already showed; one from an earlier acquisition showed nothing, so read again.
+        if (!read.current()) {
+          if (settingsOwner.current !== client) {
+            setReadAttempt((attempt) => attempt + 1)
           }
-          read.land()
-          showSettings(client, verdict.accepted ? (verdict.value ?? {}) : {}, epoch)
-          setUnverified(false)
-          setRecoveryFailed(false)
+          return
         }
-      })
-      .catch(() => {
-        if (!cancelled && read.current()) {
+        const verdict = reply === null ? null : hostChatSettingsRead.interpret(reply)
+        // A refused reread reports nothing current: keep what's shown, its lock and Retry.
+        // Only a computer without settings.get is too old; any other refusal can be retried.
+        if (
+          !verdict?.accepted &&
+          (reply === null || settingsOwner.current === client || !isMethodNotFoundRefusal(reply))
+        ) {
           setReadFailed(true)
+          return
         }
+        read.land()
+        showSettings(client, verdict?.accepted ? (verdict.value ?? {}) : {}, epoch)
+        setUnverified(false)
+        setRecoveryFailed(false)
       })
     return () => {
       cancelled = true

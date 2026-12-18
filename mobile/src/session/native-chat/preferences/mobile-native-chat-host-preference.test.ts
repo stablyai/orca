@@ -90,6 +90,16 @@ it('ranks a reread from when it is sent and a write reply from when it arrives',
   expect(preference.getReportedSnapshot()).toBe(false)
 })
 
+it('verifies a write reply from before a reconnect by a later report from its successor', () => {
+  const { preference } = setup()
+  const write = preference.beginAnswer('write')
+  generation += 1
+  reconnect()
+  stream.emit({ type: 'changed', value: true })
+  expect(write(false)).toBe(true)
+  expect(preference.getReportedSnapshot()).toBe(true)
+})
+
 it('tells report listeners about a report that matches the stored value', async () => {
   const { reads, reports } = setup()
   reads[0](true)

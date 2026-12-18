@@ -126,7 +126,8 @@ class MobileNativeChatHostPreference {
         this.report(order, value)
         return true
       }
-      return this.reportedOnThisConnectionAfter(order)
+      // Any report sent after this answer started shows a value no older than it.
+      return this.reportedOnThisConnectionAfter(sent)
     }
   }
 
