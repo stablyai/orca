@@ -172,7 +172,7 @@ port.onmessage=function(event){
   if(!live||!data)return;
   confirmed=false;checkDocument(check);
   if(!confirmed){stop();return;}
-  if("alive" in data)post({alive:data.alive,gesture:clock()-gestureAt<1000?gesture:0});
+  if("alive" in data)post({alive:data.alive,gesture:gesture,at:timeOrigin+gestureAt});
   else{
     var theme=data.message&&(data.message.params&&data.message.params.theme||data.message.result&&data.message.result.hostContext&&data.message.result.hostContext.theme);
     if(theme==="light"||theme==="dark")document.documentElement.style.colorScheme=theme;
