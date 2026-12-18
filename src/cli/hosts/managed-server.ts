@@ -22,6 +22,7 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { formatManagedServerStatus } from './managed-server-format'
 import { reportAfterClosedConnection } from './managed-server-reconnect'
+import { updatePairedServer } from './paired-server-update'
 
 const UNSUPPORTED_MESSAGE =
   'This Orca runtime cannot manage servers over SSH. Run this on the computer whose Orca desktop app deployed the server, after updating Orca there.'
@@ -126,6 +127,9 @@ export const MANAGED_SERVER_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, context.json, formatManagedServerStatus)
   },
   'environment update': async (context) => {
+    if (await updatePairedServer(context)) {
+      return
+    }
     const force = context.flags.get('force') === true
     // Like the desktop's confirm: force alone never ends terminals orcad runs itself when they cannot be counted.
     const endInProcessTerminals = force && context.flags.get('yes') === true

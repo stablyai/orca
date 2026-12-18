@@ -126,7 +126,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'environment update': {
     force: '--force                Restart over running terminals instead of deferring the update',
-    yes: '--yes                  With --force, accept that uncounted terminals the server runs itself end'
+    yes: '--yes                  With --force, accept ending chats or in-process terminals on the server'
   },
   'environment recover': {
     'accept-changed-state':
