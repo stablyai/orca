@@ -4333,7 +4333,8 @@
       "securing": "Güvenlik sağlanıyor"
     },
     "routeScreen": {
-      "openingWorkspace": "Çalışma alanı açılıyor"
+      "openingWorkspace": "Çalışma alanı açılıyor",
+      "openingItem": "Öğe açılıyor"
     },
     "sheets": {
       "browser": "Tarayıcı",

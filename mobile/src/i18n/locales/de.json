@@ -4339,7 +4339,8 @@
       "securing": "Verbindung wird abgesichert"
     },
     "routeScreen": {
-      "openingWorkspace": "Arbeitsbereich wird geöffnet"
+      "openingWorkspace": "Arbeitsbereich wird geöffnet",
+      "openingItem": "Element wird geöffnet"
     },
     "sheets": {
       "browser": "Browser",

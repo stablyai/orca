@@ -4339,7 +4339,8 @@
       "securing": "正在建立安全连接"
     },
     "routeScreen": {
-      "openingWorkspace": "正在打开工作区"
+      "openingWorkspace": "正在打开工作区",
+      "openingItem": "正在打开项目"
     },
     "sheets": {
       "browser": "浏览器",

@@ -4462,7 +4462,8 @@
       "securing": "Protegendo a conexão"
     },
     "routeScreen": {
-      "openingWorkspace": "Abrindo espaço de trabalho"
+      "openingWorkspace": "Abrindo espaço de trabalho",
+      "openingItem": "Abrindo item"
     },
     "sheets": {
       "browser": "Navegador",
