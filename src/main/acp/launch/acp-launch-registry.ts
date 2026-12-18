@@ -16,6 +16,7 @@ import {
 import { openCodeModelConfigFiles } from '../../opencode/model-launch/opencode-model-config-files'
 
 import { agentSessionSetupFor } from '../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { loadGrokSkillRoots, loadOmpSkillRoots, loadOpenCodeSkillRoots } from './acp-skill-roots'
 import {
   deliverGrokInstructions,
@@ -68,13 +69,16 @@ const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
   loginCommand: agentSessionSetupFor('grok')?.loginCommand ?? [],
   // Prefer the launch environment's API key, then cached sign-in; never prompt interactively.
   authMethod: ({ advertised, env }) =>
-    env.XAI_API_KEY?.trim() && advertised.includes('xai.api_key')
+    readEnvironmentVariable(env, 'XAI_API_KEY')?.trim() && advertised.includes('xai.api_key')
       ? 'xai.api_key'
       : advertised.includes('cached_token')
         ? 'cached_token'
         : undefined,
   account: directoryAccountBinding('GROK_HOME', (homePath) => join(homePath, '.grok')),
-  installDirectories: ({ env }) => (env.GROK_HOME ? [join(env.GROK_HOME, 'bin')] : []),
+  installDirectories: ({ env }) => {
+    const grokHome = readEnvironmentVariable(env, 'GROK_HOME')
+    return grokHome ? [join(grokHome, 'bin')] : []
+  },
   // initialize's currentModelId is the user-level default every new session opens on.
   modelDiscovery: {
     kind: 'initialize',

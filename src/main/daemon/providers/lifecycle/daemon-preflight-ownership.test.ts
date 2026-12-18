@@ -88,7 +88,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
           2_147_483_647,
           socketPath,
           tokenPath,
-          1_000,
+          { startedAtMs: 1_000 },
           undefined,
           undefined,
           'eperm-nonce'
