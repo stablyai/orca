@@ -124,6 +124,7 @@ export async function installOnJournal(
     ...(deps.onRequestFailure ? { onRequestFailure: deps.onRequestFailure } : {}),
     ...(deps.onIdleProviderDeath ? { onIdleProviderDeath: deps.onIdleProviderDeath } : {}),
     ...(deps.onUserClosedProvider ? { onUserClosedProvider: deps.onUserClosedProvider } : {}),
+    ...(deps.onLaunchEnded ? { onLaunchEnded: deps.onLaunchEnded } : {}),
     ...(deps.onProviderSwitched ? { onProviderSwitched: deps.onProviderSwitched } : {}),
     ...(deps.resolveDefaultTargetSelection
       ? { resolveDefaultTargetSelection: deps.resolveDefaultTargetSelection }
