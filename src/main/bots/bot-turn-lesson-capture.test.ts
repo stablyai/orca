@@ -9,6 +9,7 @@ import { agentJournalItemKey } from '../../shared/agent-session/journal/agent-se
 import { acpCompanionDiffKey } from '../../shared/native-chat/tools/native-chat-companion-diff'
 import { createBotTurnContext } from './bot-turn-context'
 import { BOT_FAILED_TURN_LESSON_NOTE } from './bot-turn-lesson-capture'
+import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { HELD_BOT_RULES, TAKEN } from './bot-turn-rules.test-fixture'
 
 const FOLDER = '/home/me/.orca/bots/scout'
@@ -97,10 +98,16 @@ function harness(
       return true
     }
   }
+  const activePeers = new Set<string>()
+  const chats = {
+    ...NO_BOT_CHAT_JOURNAL,
+    turnsRanSince: async (sessionIds: readonly string[]) =>
+      sessionIds.filter((id) => activePeers.has(id))
+  }
   const context = createBotTurnContext(
     fs,
     undefined,
-    undefined,
+    chats,
     undefined,
     undefined,
     undefined,
@@ -113,9 +120,9 @@ function harness(
   let seq = 0
   let turnCounter = 0
 
-  const launch = async (resumed: boolean) => {
+  const launch = async (resumed: boolean, sessionId = 's1') => {
     context.launched(
-      's1',
+      sessionId,
       'b1',
       FOLDER,
       {
@@ -132,6 +139,10 @@ function harness(
   return {
     write: (name: string, text: string) => files.set(join(FOLDER, name), text),
     start: () => launch(false),
+    startPeer: async (sessionId = 's-peer') => {
+      activePeers.add(sessionId)
+      await launch(false, sessionId)
+    },
     resume: () => launch(true),
     compacted: () => context.compacted?.('s1'),
     plan: async (
@@ -544,4 +555,65 @@ it('clears pending state on compaction, rewind, or /clear, and ignores stale in-
   release()
   await new Promise((resolve) => setTimeout(resolve, 10))
   expect(await cleared.plan()).toBeNull()
+})
+
+it('recognizes completed own topic writes during overlapping peer turns without trusting peer-only writes', async () => {
+  // Own completed edit to memory/deploy.md during an overlapping peer turn suppresses the nudge
+  // while keeping topic-snapshot adoption conservative (peer topic changes still surface).
+  const ownTopicDuringOverlap = harness()
+  await ownTopicDuringOverlap.start()
+  await ownTopicDuringOverlap.startPeer()
+  await ownTopicDuringOverlap.plan()
+  ownTopicDuringOverlap.write('memory/deploy.md', '# Deploy\n- Retry lock timeout\n')
+  ownTopicDuringOverlap.write('memory/peer.md', '# Peer\n- Note from peer chat\n')
+  await ownTopicDuringOverlap.endTurn([
+    OWNER_MESSAGE,
+    failedTool(),
+    completedEdit(join(FOLDER, 'memory', 'deploy.md'))
+  ])
+  const afterOwnTopic = await ownTopicDuringOverlap.plan()
+  expect(afterOwnTopic?.text ?? '').not.toContain(BOT_FAILED_TURN_LESSON_NOTE)
+  expect(afterOwnTopic?.text ?? '').toContain('memory/peer.md')
+
+  // Also works on the `!tagged` path when MEMORY.md is missing/unreadable during an overlapping turn.
+  const ownTopicMissingMemory = harness(null)
+  await ownTopicMissingMemory.start()
+  await ownTopicMissingMemory.startPeer()
+  await ownTopicMissingMemory.plan()
+  ownTopicMissingMemory.write('memory/deploy.md', '# Deploy\n- Retry lock timeout\n')
+  await ownTopicMissingMemory.endTurn([
+    OWNER_MESSAGE,
+    failedTool(),
+    completedEdit(join(FOLDER, 'memory', 'deploy.md'))
+  ])
+  expect((await ownTopicMissingMemory.plan())?.text ?? '').not.toContain(
+    BOT_FAILED_TURN_LESSON_NOTE
+  )
+
+  // Peer-only topic writes during an overlapping turn do not suppress this chat's reminder.
+  const peerOnlyTopic = harness()
+  await peerOnlyTopic.start()
+  await peerOnlyTopic.startPeer()
+  await peerOnlyTopic.plan()
+  peerOnlyTopic.write('memory/deploy.md', '# Deploy\n- Written by peer\n')
+  await peerOnlyTopic.endTurn([OWNER_MESSAGE, failedTool(), completedEdit('/tmp/unrelated.txt')])
+  expect((await peerOnlyTopic.plan())?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
+
+  // Deleting a topic or editing memory/archive.md does not count as recording a lesson.
+  const deletedOrArchiveTopic = harness()
+  await deletedOrArchiveTopic.start()
+  await deletedOrArchiveTopic.startPeer()
+  await deletedOrArchiveTopic.plan()
+  await deletedOrArchiveTopic.endTurn([
+    OWNER_MESSAGE,
+    failedTool(),
+    {
+      kind: 'tool-call',
+      name: 'apply_patch',
+      input: '*** Begin Patch\n*** Delete File: memory/deploy.md\n*** End Patch',
+      state: 'completed'
+    },
+    completedEdit(join(FOLDER, 'memory', 'archive.md'))
+  ])
+  expect((await deletedOrArchiveTopic.plan())?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
 })

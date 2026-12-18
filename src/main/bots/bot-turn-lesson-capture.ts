@@ -5,6 +5,7 @@ import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { BOT_MEMORY_ARCHIVE } from '../../shared/bots/bot-memory-archive'
 import { companionDiffCallIdForItemId } from '../../shared/native-chat/tools/native-chat-companion-diff'
 import { editFilesFromToolPair } from '../../shared/native-chat/tools/native-chat-edit-normalize'
 import { editFilesFromPatchText } from '../../shared/native-chat/tools/native-chat-edit-patch-files'
@@ -27,23 +28,45 @@ const stringField = (record: unknown, key: string): string | null => {
   return typeof value === 'string' ? value : null
 }
 
-function isBotOwnSkillPath(folder: string, filePath: string | null): boolean {
+function relativeSubpathParts(
+  folder: string,
+  subdir: 'skills' | 'memory',
+  filePath: string | null
+): string[] | null {
   if (!filePath) {
-    return false
+    return null
   }
   const isWin = process.platform === 'win32' || WINDOWS_PATH.test(folder)
   const resolved = isWin
     ? win32.resolve(folder, filePath).toLowerCase()
     : comparableLocalPath(resolve(folder, filePath))
-  const skillsRoot = isWin
-    ? win32.resolve(folder, 'skills').toLowerCase()
-    : comparableLocalPath(resolve(folder, 'skills'))
-  const rel = isWin ? win32.relative(skillsRoot, resolved) : relative(skillsRoot, resolved)
+  const root = isWin
+    ? win32.resolve(folder, subdir).toLowerCase()
+    : comparableLocalPath(resolve(folder, subdir))
+  const rel = isWin ? win32.relative(root, resolved) : relative(root, resolved)
   if (!rel || rel.startsWith('..') || (isWin ? win32.isAbsolute(rel) : isAbsolute(rel))) {
+    return null
+  }
+  return rel.split(/[\\/]/)
+}
+
+function isBotOwnSkillPath(folder: string, filePath: string | null): boolean {
+  const parts = relativeSubpathParts(folder, 'skills', filePath)
+  return (
+    parts !== null &&
+    parts.length === 2 &&
+    parts[0] !== '' &&
+    parts[1]!.toLowerCase() === 'skill.md'
+  )
+}
+
+function isBotOwnTopicPath(folder: string, filePath: string | null): boolean {
+  const parts = relativeSubpathParts(folder, 'memory', filePath)
+  if (!parts || parts.length !== 1) {
     return false
   }
-  const parts = rel.split(/[\\/]/)
-  return parts.length === 2 && parts[0] !== '' && parts[1]!.toLowerCase() === 'skill.md'
+  const lower = parts[0]!.toLowerCase()
+  return lower.length > 3 && lower.endsWith('.md') && lower !== BOT_MEMORY_ARCHIVE
 }
 
 /** True when a turn had a real tool execution failure, excluding user interrupts and lost processes. */
@@ -53,14 +76,12 @@ export function hasFailedToolCall(rows: readonly AgentJournalRenderItem[]): bool
   )
 }
 
-/** True when the turn wrote or kept a bot-owned skill file strictly under `<folder>/skills/<name>/SKILL.md`. */
-export function touchedBotOwnSkill(
+function touchedBotOwnPath(
   rows: readonly AgentJournalRenderItem[],
-  folder: string,
-  allRows: readonly AgentJournalRenderItem[] = rows
+  allRows: readonly AgentJournalRenderItem[],
+  hits: (path: string | null) => boolean
 ): boolean {
-  const hits = (path: string | null): boolean => isBotOwnSkillPath(folder, path)
-  const landedSkillWrite = (file: { path: string; changeKind: string }): boolean =>
+  const landedWrite = (file: { path: string; changeKind: string }): boolean =>
     file.changeKind !== 'deleted' && hits(file.path)
   // ACP emits companion diff rows before a tool call finishes; require positive completion evidence
   // for the owning call (checked across `allRows` so a completed call opened before `since` counts).
@@ -82,7 +103,7 @@ export function touchedBotOwnSkill(
         ? null
         : editFilesFromPatchText(body.patch.head, body.path, true, body.paths)
       if (parsed && parsed.length > 0) {
-        if (parsed.some(landedSkillWrite)) {
+        if (parsed.some(landedWrite)) {
           return true
         }
         continue
@@ -102,7 +123,7 @@ export function touchedBotOwnSkill(
       ...(body.output ? { result: { output: body.output.head } } : {})
     })
     if (files && files.length > 0) {
-      if (files.some(landedSkillWrite)) {
+      if (files.some(landedWrite)) {
         return true
       }
       continue
@@ -117,6 +138,24 @@ export function touchedBotOwnSkill(
   return false
 }
 
+/** True when the turn wrote or kept a bot-owned skill file strictly under `<folder>/skills/<name>/SKILL.md`. */
+export function touchedBotOwnSkill(
+  rows: readonly AgentJournalRenderItem[],
+  folder: string,
+  allRows: readonly AgentJournalRenderItem[] = rows
+): boolean {
+  return touchedBotOwnPath(rows, allRows, (path) => isBotOwnSkillPath(folder, path))
+}
+
+/** True when the turn wrote or kept a bot-owned topic file strictly under `<folder>/memory/<topic>.md`. */
+export function touchedBotOwnTopic(
+  rows: readonly AgentJournalRenderItem[],
+  folder: string,
+  allRows: readonly AgentJournalRenderItem[] = rows
+): boolean {
+  return touchedBotOwnPath(rows, allRows, (path) => isBotOwnTopicPath(folder, path))
+}
+
 /** State transition for `lessonCapturePending` at turn end; empty when stale or unrelated. */
 export function lessonCaptureUpdate(
   sameConversation: boolean,
@@ -129,7 +168,12 @@ export function lessonCaptureUpdate(
   if (!sameConversation) {
     return {}
   }
-  if (ownMemoryWrite || ownTopicWrite || touchedBotOwnSkill(rows, folder, allRows)) {
+  if (
+    ownMemoryWrite ||
+    ownTopicWrite ||
+    touchedBotOwnTopic(rows, folder, allRows) ||
+    touchedBotOwnSkill(rows, folder, allRows)
+  ) {
     return { lessonCapturePending: false }
   }
   return hasFailedToolCall(rows) ? { lessonCapturePending: true } : {}
