@@ -27,7 +27,10 @@ import { shouldCaptureFullFirstUserPrompt } from '../../prompts/session-scanner-
 import { asRecord } from '../../parsing/session-record-fields'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { timeObjectValue, timestampMs } from '../../parsing/session-record-time'
-import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
+import {
+  extractPreviewContentText,
+  normalizeTitleText
+} from '../../parsing/session-scanner-text-normalization'
 import { tokenTotal } from '../../parsing/session-scanner-token-values'
 import { openCodeToolInput, openCodeToolOutcome } from './session-scanner-opencode-tool-state'
 
@@ -60,13 +63,37 @@ export async function parseOpenCodeSessionFile(
 }
 
 type OpenCodeJsonFile = { name: string; record: Record<string, unknown> }
+type OpenCodeMessageFile = OpenCodeJsonFile & {
+  createdMs: number
+  inline?: { preview: string | null; hasText: boolean }
+}
 
 const OPENCODE_JSON_PREVIEW_MESSAGE_WINDOW = 100
 
-async function readOpenCodeJsonDirectory(
-  directory: string,
+async function readOpenCodeJsonFile(
+  path: string,
   signal?: AbortSignal
-): Promise<OpenCodeJsonFile[]> {
+): Promise<Record<string, unknown> | null> {
+  try {
+    const parsed: unknown = JSON.parse(
+      await waitForAiVaultScan(wslGatedReadFile(path, 'utf-8', 'scan', signal), signal)
+    )
+    return asRecord(parsed)
+  } catch (error) {
+    throwIfAiVaultScanCancelled(signal)
+    // Skip malformed live writes, but keep an unreachable WSL transcript retryable.
+    if (error instanceof WslTranscriptFsError) {
+      throw error
+    }
+    return null
+  }
+}
+
+async function readOpenCodeJsonDirectory<T>(
+  directory: string,
+  project: (file: OpenCodeJsonFile) => T,
+  signal?: AbortSignal
+): Promise<T[]> {
   let entries
   try {
     entries = await waitForAiVaultScan(wslGatedReaddir(directory, 'scan', signal), signal)
@@ -78,47 +105,55 @@ async function readOpenCodeJsonDirectory(
     }
     return []
   }
-  const records: OpenCodeJsonFile[] = []
+  const records: T[] = []
   for (const entry of entries) {
     if (!entry.isFile() || !entry.name.endsWith('.json')) {
       continue
     }
-    let record: Record<string, unknown> | null = null
-    try {
-      const parsed: unknown = JSON.parse(
-        await waitForAiVaultScan(
-          wslGatedReadFile(join(directory, entry.name), 'utf-8', 'scan', signal),
-          signal
-        )
-      )
-      record = asRecord(parsed)
-    } catch (error) {
-      throwIfAiVaultScanCancelled(signal)
-      // Skip malformed live writes, but propagate WSL refusal so incomplete transcripts remain retryable.
-      if (error instanceof WslTranscriptFsError) {
-        throw error
-      }
-      continue
-    }
+    const record = await readOpenCodeJsonFile(join(directory, entry.name), signal)
     if (record) {
-      records.push({ name: entry.name, record })
+      records.push(project({ name: entry.name, record }))
     }
   }
   return records
+}
+
+/** Retain metadata and a bounded inline preview, never every legacy message body at once. */
+function openCodeMessageMetadata({ name, record }: OpenCodeJsonFile): OpenCodeMessageFile {
+  const createdMs = timestampMs(timeObjectValue(record.time, 'created'))
+  const role = extractString(record.role)
+  const inline = record.content !== undefined && record.content !== null
+  const blocks =
+    inline && (role === 'user' || role === 'assistant')
+      ? decodeSessionMessage(role, record.content, null, { includeTools: false }).blocks
+      : []
+  const text = blocks.flatMap((block) => (block.kind === 'text' ? [block.text] : []))
+  return {
+    name,
+    record: {
+      role: record.role,
+      time: record.time,
+      summary: record.summary,
+      model: record.model,
+      modelID: record.modelID,
+      tokens: record.tokens
+    },
+    createdMs: Number.isFinite(createdMs) ? createdMs : Number.POSITIVE_INFINITY,
+    ...(inline && {
+      inline: {
+        preview: extractPreviewContentText(text, role ?? undefined),
+        hasText: text.length > 0
+      }
+    })
+  }
 }
 
 // Rebuild arbitrary directory order by creation time; undated files sort last so they cannot displace the first prompt.
 async function readOpenCodeMessagesInOrder(
   messageDir: string,
   signal?: AbortSignal
-): Promise<OpenCodeJsonFile[]> {
-  const messages = (await readOpenCodeJsonDirectory(messageDir, signal)).map((entry) => {
-    const createdMs = timestampMs(timeObjectValue(entry.record.time, 'created'))
-    return {
-      ...entry,
-      createdMs: Number.isFinite(createdMs) ? createdMs : Number.POSITIVE_INFINITY
-    }
-  })
+): Promise<OpenCodeMessageFile[]> {
+  const messages = await readOpenCodeJsonDirectory(messageDir, openCodeMessageMetadata, signal)
   return messages.sort((a, b) => a.createdMs - b.createdMs || a.name.localeCompare(b.name))
 }
 
@@ -130,6 +165,7 @@ async function readOpenCodeMessageParts(
 ): Promise<Record<string, unknown>[]> {
   const parts = await readOpenCodeJsonDirectory(
     join(storageRoot, 'part', basename(messageFileName, '.json')),
+    (file) => file,
     signal
   )
   parts.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
@@ -149,7 +185,7 @@ async function readOpenCodeMessageParts(
 // one more preview than is kept turns up; the window bounds tool-only tails like the SQLite preview query.
 async function readOpenCodePreviewTail(
   storageRoot: string,
-  messages: readonly OpenCodeJsonFile[],
+  messages: readonly OpenCodeMessageFile[],
   signal?: AbortSignal
 ): Promise<Map<number, unknown>> {
   const tail = new Map<number, unknown>()
@@ -161,12 +197,20 @@ async function readOpenCodePreviewTail(
     tail.size < OPENCODE_JSON_PREVIEW_MESSAGE_WINDOW;
     index--
   ) {
-    const { name, record } = messages[index]
+    const { name, record, inline } = messages[index]
     const role = extractString(record.role)
     if (role !== 'user' && role !== 'assistant') {
       continue
     }
-    const content = record.content ?? (await readOpenCodeMessageParts(storageRoot, name, signal))
+    if (inline) {
+      // It still occupies a slot in the preview window, but its body need not stay in memory.
+      tail.set(index, undefined)
+      if (inline.hasText) {
+        previews++
+      }
+      continue
+    }
+    const content = await readOpenCodeMessageParts(storageRoot, name, signal)
     tail.set(index, content)
     const { blocks } = decodeSessionMessage(role, content, null, { includeTools: false })
     if (blocks.some((block) => block.kind === 'text')) {
@@ -185,10 +229,8 @@ export async function consumeOpenCodeMessages(
   if (!storageRoot) {
     return
   }
-  const messages = await readOpenCodeMessagesInOrder(
-    join(storageRoot, 'message', sessionId),
-    signal
-  )
+  const messageDir = join(storageRoot, 'message', sessionId)
+  const messages = await readOpenCodeMessagesInOrder(messageDir, signal)
   const listing = !accumulator.messages.active
   // The on-demand first-prompt read keeps only firstUserPrompt, so it skips the preview tail.
   const fullFirstUserPrompt = shouldCaptureFullFirstUserPrompt()
@@ -196,7 +238,7 @@ export async function consumeOpenCodeMessages(
     listing && !fullFirstUserPrompt
       ? await readOpenCodePreviewTail(storageRoot, messages, signal)
       : null
-  for (const [index, { name, record: message }] of messages.entries()) {
+  for (const [index, { name, record: message, inline }] of messages.entries()) {
     await waitForAiVaultScan(accumulator.messages.drain?.() ?? Promise.resolve(), signal)
     const role = extractString(message.role)
     if (role === 'user' || role === 'assistant') {
@@ -209,11 +251,22 @@ export async function consumeOpenCodeMessages(
       const timestamp = timeObjectValue(message.time, 'created')
       const readsParts =
         !listing || (fullFirstUserPrompt && role === 'user' && !accumulator.firstUserPrompt)
-      const content =
-        message.content ??
-        previewTail?.get(index) ??
-        (readsParts ? await readOpenCodeMessageParts(storageRoot, name, signal) : undefined)
-      const hasPreview = addSessionContent(accumulator, role, content, timestamp)
+      let hasPreview: boolean
+      if (inline && !readsParts) {
+        // Legacy inline previews include older messages beyond the separately stored parts window.
+        hasPreview = addPreviewMessage(accumulator, { role, text: inline.preview, timestamp })
+      } else {
+        const body = inline ? await readOpenCodeJsonFile(join(messageDir, name), signal) : null
+        if (inline && !body) {
+          // A message changed after metadata was read; consumers must not commit a partial index.
+          accumulator.messages.markIncomplete?.()
+        }
+        const content =
+          body?.content ??
+          previewTail?.get(index) ??
+          (readsParts ? await readOpenCodeMessageParts(storageRoot, name, signal) : undefined)
+        hasPreview = addSessionContent(accumulator, role, content, timestamp)
+      }
       if (!hasPreview) {
         addPreviewMessage(accumulator, {
           role,
