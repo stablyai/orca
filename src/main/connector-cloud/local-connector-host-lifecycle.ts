@@ -68,7 +68,7 @@ export async function writeSealedConnectorCredentials(
   const dir = dirname(filePath)
   await mkdir(dir, { recursive: true, mode: 0o700 })
   await chmod(dir, 0o700).catch(() => undefined)
-  await writeEncryptedCredential(service, filePath, payload)
+  await writeEncryptedCredential(service, filePath, payload, { sealedOnly: true })
   await restrictCredentialFileToOwner(filePath)
 }
 

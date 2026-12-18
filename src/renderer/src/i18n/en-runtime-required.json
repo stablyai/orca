@@ -1717,6 +1717,7 @@
       "reachPermissionUnknown": "New conversations start from Settings → Agents",
       "reachSlack": "Post in Slack as {{name}}",
       "reachTelegram": "Post in Telegram as {{name}}",
+      "reachWechat": "Chat with {{name}} on WeChat",
       "reject": "Reject",
       "separateBot": "A separate bot for the team gets its own permission, Google switch and tools. It still runs on {{computer}} as you.",
       "summaryMany": "You and {{count}} other people can ask {{name}}.",
@@ -2093,6 +2094,11 @@
         "change": "Signing secret: {{sender}} · Change…"
       }
     },
+    "wechat": {
+      "setup": {
+        "qrPinWrong": "That code did not match. Try the newest one."
+      }
+    },
     "whoCanAsk": {
       "removeAllPrompt_one": "Remove all {{count}}?",
       "removeAllPrompt_other": "Remove all {{count}}?"
@@ -2412,6 +2418,7 @@
         "waiting": "Waiting",
         "webhook": "Webhook",
         "webhookCall": "Webhook call",
+        "wechat": "WeChat",
         "what": {
           "calendar": {
             "starting_soon": "Meeting starting soon"
@@ -2453,6 +2460,9 @@
             "mentioned": "Mention",
             "message": "Message",
             "reaction": "Reaction"
+          },
+          "wechat": {
+            "message": "Message"
           }
         },
         "whatAt": "{{what}} · {{where}}",

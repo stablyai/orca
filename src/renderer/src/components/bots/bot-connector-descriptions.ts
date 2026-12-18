@@ -36,6 +36,8 @@ export function connectorDescription(id: BotConnectorId): string {
         'bots.connectors.lark',
         'Chat with the bot from Feishu or Lark groups and direct messages.'
       )
+    case 'wechat':
+      return translate('bots.connectors.wechat', 'Chat with the bot from WeChat direct messages.')
     case 'google':
       return translate(
         'bots.connectors.google',

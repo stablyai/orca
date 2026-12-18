@@ -1,4 +1,8 @@
-import type { AgentJournalRenderItem, AgentJournalSubmission } from './agent-session-journal-types'
+import type {
+  AgentJournalAnsweredTurn,
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from './agent-session-journal-types'
 import type { AgentJournalConnectorDelivery } from './agent-journal-bot-message-fields'
 import { agentJournalSubmissionKey } from './agent-session-journal-item-key'
 import { journalTurnAnsweredMessages } from './journal-turn-answered-messages'
@@ -323,4 +327,17 @@ export function supersededEmptyConversations(
     }
   }
   return superseded
+}
+
+/** The turns its rows' sends were steered into: a send the provider took into a turn it already ran
+ *  in sits past every ended turn, so a window from the oldest send misses that turn. */
+export function steeredTurnIds<Row>(
+  rows: readonly Row[],
+  answeredInTurnOf: (row: Row) => AgentJournalAnsweredTurn | null | undefined
+): Set<string> {
+  return new Set(
+    rows
+      .map(answeredInTurnOf)
+      .flatMap((answered) => (answered?.via === 'steer' ? [answered.turnItemId] : []))
+  )
 }

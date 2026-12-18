@@ -12,6 +12,7 @@ const PLAIN: Record<AutomationRowMark, LucideIcon | null> = {
   github: null,
   slack: null,
   linear: null,
+  wechat: null,
   google: null,
   schedule: Clock,
   webhook: Webhook,
@@ -32,7 +33,7 @@ export function MobileAutomationMark({
     <Icon size={EVENT_GLYPH_SIZE} color={colors.textMuted} strokeWidth={2} />
   ) : mark === 'google' ? (
     <MobileGoogleMark />
-  ) : mark === 'github' || mark === 'slack' || mark === 'linear' ? (
+  ) : mark === 'github' || mark === 'slack' || mark === 'linear' || mark === 'wechat' ? (
     <MobileConnectorSourceIcon source={mark} />
   ) : null
 }

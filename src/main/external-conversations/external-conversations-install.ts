@@ -228,6 +228,7 @@ function connectorReplyOutbox(
     getConnectorCloud?: () => { repliesFilled(): void } | null
     telegramHost?: { repliesFilled(): void } | null
     larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
+    wechatHost?: { repliesFilled(): void } | null
     structuredAgentSessionLaunchContinuation?: { continued: Promise<unknown> }
   },
   signal: AbortSignal

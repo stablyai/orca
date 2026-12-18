@@ -144,7 +144,10 @@ describe('installTelegramHost', () => {
         undefined as never,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal runtime stub for real bots.telegram.state wiring test
         {
-          runtime: { telegramHost: null, telegramHostLifecycle: lifecycle }
+          runtime: {
+            telegramHost: null,
+            telegramHostLifecycle: lifecycle
+          }
         } as unknown as RpcContext
       )
 

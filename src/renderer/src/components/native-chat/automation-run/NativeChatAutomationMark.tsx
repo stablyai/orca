@@ -12,7 +12,8 @@ const PLAIN: Record<AutomationRowMark, LucideIcon | null> = {
   webhook: Webhook,
   deadline: Hourglass,
   manual: Play,
-  event: Zap
+  event: Zap,
+  wechat: null
 }
 
 /** An automation row's icon slot: the connector that starts it, else a plain mark. */

@@ -38,6 +38,7 @@ import { LarkIcon } from '../../icons/LarkIcon'
 import { SlackIcon } from '../../icons/SlackIcon'
 import { LinearIcon } from '../../icons/LinearIcon'
 import { TelegramIcon } from '../../icons/TelegramIcon'
+import { WechatIcon } from '../../icons/WechatIcon'
 import { BARE_LOGO_BOX, BotAppLogo, BotLogoBare } from './BotAppRow'
 import { cn } from '@/lib/class-names'
 import { LOGO_TILES } from './brand-logo-tiles'
@@ -63,6 +64,7 @@ const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   google: { logo: googleLogo, Icon: GoogleIcon },
   linear: { Icon: LinearIcon },
   github: { Icon: GitHubIcon },
+  wechat: { Icon: WechatIcon },
   vercel: { logo: vercelLogo, whiteMark: true },
   sentry: { logo: sentryLogo, whiteMark: true },
   datadog: { logo: datadogLogo, darkLogo: datadogDarkLogo },

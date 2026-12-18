@@ -8,7 +8,8 @@ import {
   type BotLinearLink,
   type BotMember,
   type BotSlackLink,
-  type BotTelegramLink
+  type BotTelegramLink,
+  type BotWechatLink
 } from './bots/bot-record-schemas'
 
 export {
@@ -28,6 +29,8 @@ export {
   BotDiscordServerSchema,
   BotTelegramBotSchema,
   BotLarkAppSchema,
+  BotWechatAppSchema,
+  BotWechatLinkSchema,
   BOT_MAX_CONNECTOR_WORKSPACES,
   BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
@@ -49,7 +52,8 @@ export {
   type BotLinearLink,
   type BotDiscordLink,
   type BotTelegramLink,
-  type BotLarkLink
+  type BotLarkLink,
+  type BotWechatLink
 } from './bots/bot-record-schemas'
 
 export function isBotAgent(agent: string): agent is BotAgent {
@@ -101,6 +105,11 @@ export function botTelegramBots(bot: Pick<Bot, 'telegramBots'>): BotTelegramLink
 /** Connected local Feishu/Lark apps, in saved order. */
 export function botLarkApps(bot: Pick<Bot, 'larkApps'>): BotLarkLink[] {
   return bot.larkApps ?? []
+}
+
+/** Connected local WeChat iLink bots, in saved order. */
+export function botWechatBots(bot: Pick<Bot, 'wechatBots'>): BotWechatLink[] {
+  return bot.wechatBots ?? []
 }
 
 /** Whether any cloud connector is attached: Slack, Linear, GitHub, or Discord. */
@@ -189,6 +198,11 @@ export function discordMembersOf(members: readonly BotMember[], guildId: string)
 /** Feishu/Lark people allowed in one connected app. */
 export function larkMembersOf(members: readonly BotMember[], appId: string): BotMember[] {
   return botMembersFrom(members, 'lark').filter((member) => member.workspaceId === appId)
+}
+
+/** WeChat people allowed in one connected iLink bot. */
+export function wechatMembersOf(members: readonly BotMember[], wechatBotId: string): BotMember[] {
+  return botMembersFrom(members, 'wechat').filter((member) => member.workspaceId === wechatBotId)
 }
 
 /**

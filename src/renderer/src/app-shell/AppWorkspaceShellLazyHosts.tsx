@@ -22,6 +22,7 @@ import { useHandToBotRequest } from '@/components/bots/hand-to-bot/hand-to-bot-o
 import { SlackSetupMount } from '@/components/bots/slack/SlackSetupMount'
 import { DiscordSetupMount } from '@/components/bots/discord/DiscordSetupMount'
 import { TelegramSetupMount } from '@/components/bots/telegram/TelegramSetupMount'
+import { WechatSetupMount } from '@/components/bots/wechat/WechatSetupMount'
 import { SharedBotPendingPage } from '@/components/bots/SharedBotPendingPage'
 import { LazyBotNowProbe } from '@/components/bots/LazyBotNowProbe'
 import {
@@ -300,6 +301,7 @@ export const BotDialogMounts = memo(function BotDialogMounts(): React.JSX.Elemen
       <SlackSetupMount />
       <DiscordSetupMount />
       <TelegramSetupMount />
+      <WechatSetupMount />
       <GitHubInstallMountGate />
     </>
   )

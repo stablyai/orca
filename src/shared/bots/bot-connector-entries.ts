@@ -2,19 +2,15 @@ import type { IMessageCard } from '../connector-imessage-contract'
 // A bot's connectors as one list: each Slack workspace, Linear workspace and GitHub org it is in,
 // Google, Webhooks, the apps it signed in to through Composio, and the apps it has as tools. The
 // desktop and the phone both list these rows, each from what its own reads say of every service.
-import {
-  botDiscordServers,
-  botLarkApps,
-  botLinearWorkspaces,
-  botMembersFrom,
-  botSlackApps,
-  botTelegramBots,
-  type Bot,
-  type BotDiscordServer,
-  type BotLarkApp,
-  type BotLinear,
-  type BotTelegramLink
+import type {
+  Bot,
+  BotDiscordServer,
+  BotLarkApp,
+  BotLinear,
+  BotTelegramLink,
+  BotWechatLink
 } from '../bot-types'
+import { addChatEntries } from './bot-connector-chat-entries'
 import type { BotOwnTool, BotToolProblem } from '../bot-tools'
 import { COMPOSIO_SESSION_MCP_URL, type ComposioConnection } from '../composio/composio-apps'
 import { composioAppName } from '../composio/composio-curated-apps'
@@ -61,6 +57,7 @@ type UntitledEntry<Connection, Tool extends AppTool> = { key: string; needsOwner
   | { kind: 'imessage'; imessage: IMessageCard }
   | { kind: 'telegram'; telegram: BotTelegramLink }
   | { kind: 'lark'; lark: BotLarkApp }
+  | { kind: 'wechat'; wechat: BotWechatLink }
   | {
       kind: 'github'
       /** None: GitHub as a whole, until it is linked and installed. */ installation?: ConnectorGitHubInstallation
@@ -91,6 +88,7 @@ export type BotConnectorFacts<Connection extends ComposioSignIn, Tool extends Ap
   discordNeedsOwner?: (server: BotDiscordServer) => boolean
   telegramNeedsOwner?: (tg: BotTelegramLink) => boolean
   larkNeedsOwner?: (app: BotLarkApp) => boolean
+  wechatNeedsOwner?: (wx: BotWechatLink) => boolean
   github: {
     /** The orgs Orca is installed in where the host is linked; none until read. */
     installations: readonly ConnectorGitHubInstallation[]
@@ -122,6 +120,7 @@ type ConnectorBot = Pick<
   | 'discordServers'
   | 'telegramBots'
   | 'larkApps'
+  | 'wechatBots'
   | 'members'
   | 'github'
   | 'google'
@@ -178,72 +177,19 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
     entries.push(entry)
     parts.push({ key: entry.key, ...title })
   }
-  const slackApps = botSlackApps(bot)
-  for (const app of slackApps) {
-    const face = facts.slack(app.teamId)
-    add(
-      {
-        kind: 'slack',
-        key: `slack:${app.teamId}`,
-        teamId: app.teamId,
-        needsOwner: face.needsOwner,
-        ...(face.updateNeeded ? { updateNeeded: true as const } : {})
-      },
-      { service: 'Slack', place: face.workspace }
-    )
-  }
-  // People added in Slack stay listed even after the app is removed, so they can be removed too.
-  if (slackApps.length === 0 && botMembersFrom(bot.members, 'slack').length > 0) {
-    add({ kind: 'slack', key: 'slack', needsOwner: false }, { service: 'Slack' })
-  }
-  for (const workspace of botLinearWorkspaces(bot)) {
-    add(
-      {
-        kind: 'linear',
-        key: `linear:${workspace.workspaceId}`,
-        linear: workspace,
-        needsOwner: facts.linearNeedsOwner(workspace)
-      },
-      { service: 'Linear', place: workspace.workspaceName }
-    )
-  }
-  for (const server of botDiscordServers(bot)) {
-    add(
-      {
-        kind: 'discord',
-        key: `discord:${server.guildId}`,
-        discord: server,
-        needsOwner: facts.discordNeedsOwner?.(server) ?? false
-      },
-      { service: 'Discord', place: server.guildName }
-    )
-  }
-  for (const tg of botTelegramBots(bot)) {
-    add(
-      {
-        kind: 'telegram',
-        key: `telegram:${tg.telegramBotId}`,
-        telegram: tg,
-        needsOwner: facts.telegramNeedsOwner?.(tg) ?? false
-      },
-      { service: 'Telegram', place: `@${tg.botUsername.replace(/^@+/, '')}` }
-    )
-  }
-  for (const app of botLarkApps(bot)) {
-    add(
-      {
-        kind: 'lark',
-        key: `lark:${app.appId}`,
-        lark: app,
-        needsOwner: facts.larkNeedsOwner?.(app) ?? false
-      },
-      {
-        service: app.region === 'feishu' ? 'Feishu' : 'Lark',
-        place: app.tenantName ?? null,
-        hints: [app.botName, app.appId]
-      }
-    )
-  }
+  addChatEntries(bot, facts, add)
+  addLinkedEntries(bot, facts, add)
+  addToolEntries(facts, add, words)
+  const titles = botConnectorTitles(parts, words.titleSeparator)
+  return entries.map((entry) => ({ ...entry, title: titles.get(entry.key)! }))
+}
+
+/** GitHub, Google and webhooks: what the bot is linked to beyond its chats. */
+function addLinkedEntries<Connection extends ComposioSignIn, Tool extends AppTool>(
+  bot: ConnectorBot,
+  facts: BotConnectorFacts<Connection, Tool>,
+  add: (entry: UntitledEntry<Connection, Tool>, title: Omit<BotConnectorTitleParts, 'key'>) => void
+): void {
   if (bot.github) {
     const removed = bot.github.removedInstallationIds ?? []
     const orgs = facts.github.installations.filter(
@@ -276,7 +222,15 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
     )
   }
   // Shown once the bot has a hook; its row hides itself until then.
-  add({ kind: 'webhooks', key: 'webhooks', needsOwner: false }, { service: words.webhooks })
+  add({ kind: 'webhooks', key: 'webhooks', needsOwner: false }, { service: facts.words.webhooks })
+}
+
+/** Composio sign-ins and the bot's tools, with the row that says what's wrong when nothing lists. */
+function addToolEntries<Connection extends ComposioSignIn, Tool extends AppTool>(
+  facts: BotConnectorFacts<Connection, Tool>,
+  add: (entry: UntitledEntry<Connection, Tool>, title: Omit<BotConnectorTitleParts, 'key'>) => void,
+  words: { webhooks: string; viaComposio: string; composioApps: string; titleSeparator: string }
+): void {
   const { composio } = facts
   const problem: ComposioProblem =
     composio.key === 'rejected' || composio.key === 'unreadable'
@@ -320,6 +274,4 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
       }
     )
   }
-  const titles = botConnectorTitles(parts, words.titleSeparator)
-  return entries.map((entry) => ({ ...entry, title: titles.get(entry.key)! }))
 }

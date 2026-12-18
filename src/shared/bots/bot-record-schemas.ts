@@ -21,6 +21,7 @@ import { DISCORD_SNOWFLAKE_PATTERN } from '../connector-bot-discord-contract'
 import { BOT_AGENTS } from './bot-agents'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../connector-bot-telegram-contract'
 import { LarkRegionSchema } from '../connector-bot-lark-contract'
+import { WECHAT_BOT_ID_PATTERN } from '../connector-bot-wechat-contract'
 
 export { BOT_AGENTS, BOT_HELD_BACK_AGENTS } from './bot-agents'
 
@@ -127,8 +128,23 @@ export const BotLarkAppSchema = lazyZodSchema(() =>
   })
 )
 
+/** A local WeChat iLink bot bound 1:1 to this bot; its token lives in the credential store, never here. */
+export const BotWechatAppSchema = lazyZodSchema(() =>
+  z.object({
+    wechatBotId: z.string().regex(WECHAT_BOT_ID_PATTERN),
+    ownerUserId: z.string().min(1),
+    ownerName: z.string().optional(),
+    botName: z.string().optional()
+  })
+)
+
 /** The account a link was made under; absent on links made before owners were recorded. */
 const createBotLinkOwner = () => ({ ownerUserId: z.string().min(1).optional() })
+
+/** One WeChat iLink bot's saved link: its id, the owner it answers, and no token. */
+export type BotWechatLink = Omit<z.infer<typeof BotWechatAppSchema>, 'ownerUserId'> & {
+  ownerUserId?: string
+}
 
 /** Workspaces one connector can hold for a bot. */
 export const BOT_MAX_CONNECTOR_WORKSPACES = 8
@@ -142,6 +158,9 @@ const BotDiscordLinkSchema = lazyZodSchema(() =>
 )
 const BotTelegramLinkSchema = lazyZodSchema(() => BotTelegramBotSchema.extend(createBotLinkOwner()))
 const BotLarkLinkSchema = lazyZodSchema(() => BotLarkAppSchema.extend(createBotLinkOwner()))
+export const BotWechatLinkSchema = lazyZodSchema(() =>
+  BotWechatAppSchema.extend(createBotLinkOwner())
+)
 
 /** Its choices in order, as Settings offers them. */
 export const BOT_ITEMS_STALE_CHOICES = [3, 5, 7, 14, 'never'] as const
@@ -213,6 +232,12 @@ export const BotSchema = lazyZodSchema(() =>
     /** Connected local Feishu/Lark apps; absent on older records, dropped cleanly if malformed. */
     larkApps: z
       .array(BotLarkLinkSchema)
+      .max(BOT_MAX_CONNECTOR_WORKSPACES)
+      .optional()
+      .catch(undefined),
+    /** Connected local WeChat iLink bots; absent on older records, dropped cleanly if malformed. */
+    wechatBots: z
+      .array(BotWechatLinkSchema)
       .max(BOT_MAX_CONNECTOR_WORKSPACES)
       .optional()
       .catch(undefined),

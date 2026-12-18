@@ -94,6 +94,48 @@ export const BotLarkAppId = lazyZodSchema(() => z.object({ appId: Id }))
 export const BotLarkPeople = lazyZodSchema(() => z.object({ appId: Id, query: Query }))
 export const BotLarkDisconnect = lazyZodSchema(() => z.object({ botId: Id, appId: Id }))
 
+export const BotWechatConnect = lazyZodSchema(() =>
+  z.object({
+    botId: Id,
+    token: z.string().trim().min(1).max(512),
+    /** The owner's WeChat user id the bot answers; required, since iLink has no pairing flow. */
+    ownerUserId: z.string().trim().min(1).max(256),
+    ownerName: z.string().trim().max(200).optional(),
+    /** Replace an existing connection's token; must match its wechatBotId. */
+    replaceWechatBotId: z.string().trim().min(1).max(256).optional()
+  })
+)
+export const BotWechatStartQr = lazyZodSchema(() =>
+  z.object({ botId: Id, replaceWechatBotId: Id.optional() })
+)
+export const BotWechatQrSession = lazyZodSchema(() => z.object({ sessionId: Id }))
+/** The phone WeChat's numeric PIN, when the server asks for it mid-scan. */
+export const BotWechatQrPoll = lazyZodSchema(() =>
+  z.object({ sessionId: Id, verifyCode: z.string().trim().max(16).optional() })
+)
+export const BotWechatBotId = lazyZodSchema(() => z.object({ wechatBotId: Id }))
+export const BotWechatDisconnect = lazyZodSchema(() => z.object({ botId: Id, wechatBotId: Id }))
+/** Send through a connected WeChat bot: text, image, voice or file. */
+export const BotWechatSend = lazyZodSchema(() =>
+  z.object({
+    wechatBotId: Id,
+    kind: z.enum(['text', 'image', 'voice', 'file']),
+    /** Text body (text) or caption before a media item. */
+    text: z.string().trim().max(8000).optional(),
+    /** Local media path (image/voice/file); image also accepts `file`. */
+    // No trim: a path with leading or trailing spaces is a different file on disk.
+    filePath: z.string().min(1).max(4096).optional(),
+    /** Display name for a file item. */
+    fileName: z.string().trim().max(512).optional(),
+    contextToken: z.string().trim().max(1024).optional(),
+    /** Voice audio encoding: 1=pcm 4=speex 5=amr 6=silk 7=mp3; default 7. */
+    encodeType: z.number().int().min(1).max(8).optional(),
+    sampleRate: z.number().int().min(1).optional(),
+    bitsPerSample: z.number().int().min(1).optional(),
+    playtimeMs: z.number().int().min(0).max(3_600_000).optional()
+  })
+)
+
 const Source = lazyZodSchema(() => z.enum(CONNECTOR_CONNECT_SOURCES))
 const ClientLoopback = lazyZodSchema(() =>
   z.object({

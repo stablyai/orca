@@ -89,6 +89,11 @@ export function conversationPlaceLabel(
       }
       return formatDiscordChannelLabel(id)
     }
+    case 'wechat': {
+      // iLink v1 answers owner DMs only; the raw contact id is not a human name.
+      const name = cleanPlaceLabel(asker?.name)
+      return name && name !== 'Someone' ? name : null
+    }
   }
 }
 

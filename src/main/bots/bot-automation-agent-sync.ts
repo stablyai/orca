@@ -6,6 +6,8 @@ import { BotAgentSetupSchema, botAutomationSetup } from '../../shared/bots/bot-a
 
 type BotAutomationAgent = Pick<Automation, 'id' | 'agentId' | 'bot'>
 
+export type { BotAutomationAgent }
+
 function runAgent(automation: BotAutomationAgent, bots: readonly Bot[]): Bot['agent'] | null {
   // A row a damaged store left empty has no bot to follow.
   const target = automation?.bot

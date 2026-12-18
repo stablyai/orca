@@ -23884,7 +23884,10 @@
           "calendar": {
             "starting_soon": "会议即将开始"
           },
-          "other": "事件"
+          "other": "事件",
+          "wechat": {
+            "message": "消息"
+          }
         },
         "afterThirtyDays": "已过 30 天",
         "cancel": "取消",
@@ -23906,7 +23909,8 @@
         "until": "截至 {{time}}",
         "updatedAutomation": "已更新自动化",
         "waiting": "等待中",
-        "waitsFor": "等待条件"
+        "waitsFor": "等待条件",
+        "wechat": "微信"
       },
       "slackMirror": {
         "ownDm": "同时发布到你与 {{bot}} 的私信",
@@ -33571,7 +33575,8 @@
       "actsAsYou": "他们会以你的身份在 {{computer}} 上操作",
       "reachDiscord": "以 {{name}} 的身份在 Discord 中发送消息",
       "reachTelegram": "以 {{name}} 的身份在 Telegram 中发送消息",
-      "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息"
+      "reachLark": "以 {{name}} 的身份在飞书 / Lark 中发送消息",
+      "reachWechat": "在微信上与 {{name}} 聊天"
     },
     "import": {
       "nudgeOne": "在 {{app}} 中发现了一个 bot",
@@ -34826,6 +34831,54 @@
     "chatAgentSwitch": {
       "thisChatOnly": "仅限此聊天",
       "defaultStays": "{{name}} 的默认智能体仍为 {{agent}}。如需更改，请在主聊天中切换。"
+    },
+    "wechat": {
+      "status": {
+        "authError": "Token 已过期",
+        "failed": "未连接",
+        "connecting": "连接中…",
+        "lastError": "上次错误：{{error}}",
+        "disconnected": "未连接"
+      },
+      "descriptionDefault": "通过 iLink bot 的微信私聊",
+      "ownerDescription": "和 {{owner}} 的微信私聊",
+      "setup": {
+        "needFields": "粘贴 bot token 和要回复的微信用户 id。",
+        "tokenRejected": "微信拒绝了该 token。",
+        "hint": "粘贴 iLink bot token，再填要回复的微信用户 id。两者都只留在这台电脑上。",
+        "token": "Bot token",
+        "tokenPlaceholder": "<botUserId>@im.bot:<secret>",
+        "ownerId": "属主的微信用户 id",
+        "ownerIdPlaceholder": "<ownerUserId>@im.wechat",
+        "ownerName": "属主名字（可选）",
+        "cancel": "取消",
+        "connecting": "连接中…",
+        "connect": "连接",
+        "qrLabel": "用微信扫描二维码",
+        "qrLead": "用想让机器人回复的微信扫码。凭证只留在这台电脑上。",
+        "qrWaiting": "等待扫码…",
+        "qrWaitingCountdown": "等待扫码 · {{time}} 后过期",
+        "qrWaitingPin": "等待配对码…",
+        "qrExpired": "二维码已过期。",
+        "qrGetNew": "换一个二维码",
+        "qrManual": "手动填 token",
+        "qrBack": "改回扫码",
+        "qrOpen": "在浏览器打开",
+        "qrCopy": "复制链接",
+        "qrGeneric": "连不上微信。",
+        "qrVerifyBlocked": "配对码错太多次，换个二维码试试。",
+        "qrBoundRedirect": "这个 bot 已经绑定过了，先移除再试。",
+        "qrLoading": "正在准备二维码…",
+        "qrPinPlaceholder": "配对码",
+        "qrPinSubmit": "继续",
+        "qrPinWrong": "配对码不对，试试最新的。"
+      },
+      "card": {
+        "setUpAgain": "重新设置",
+        "retry": "重试",
+        "credentialsUnreadableDetail": "读不到 {{host}} 上保存的微信凭证，可能是另一份 Orca 存的。重新设置会替换本机所有 agent 已保存的微信 bot。",
+        "hostStartFailedDetail": "无法在 {{host}} 上启动微信，检查文件权限或重启 Orca。"
+      }
     }
   },
   "speechModelUpdate": {

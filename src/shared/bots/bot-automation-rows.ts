@@ -80,6 +80,9 @@ function triggerFacts(trigger: AutomationEventTrigger): BotAutomationTrigger {
       return { id: trigger.id, source: trigger.source, event: trigger.event }
     case 'calendar':
       return { id: trigger.id, source: trigger.source, event: trigger.event }
+    case 'wechat':
+      // Sender ids stay on the host: the row contract keeps people out of the client payload.
+      return { id: trigger.id, source: trigger.source, event: trigger.event }
   }
 }
 

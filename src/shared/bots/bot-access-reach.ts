@@ -74,7 +74,14 @@ export function botPermissionNotes(
   return notes
 }
 
-export type BotAccessConnector = 'linear' | 'slack' | 'github' | 'discord' | 'telegram' | 'lark'
+export type BotAccessConnector =
+  | 'linear'
+  | 'slack'
+  | 'github'
+  | 'discord'
+  | 'telegram'
+  | 'lark'
+  | 'wechat'
 
 export type BotReachLine =
   | { kind: 'computer' }
@@ -197,7 +204,8 @@ export const CONNECTOR_REACH_COPY: Record<BotAccessConnector, BotAccessCopyId> =
   github: 'reachGitHub',
   discord: 'reachDiscord',
   telegram: 'reachTelegram',
-  lark: 'reachLark'
+  lark: 'reachLark',
+  wechat: 'reachWechat'
 }
 
 /** One line of the desktop's access confirm: shorter than a reach line, with no detail under it. */

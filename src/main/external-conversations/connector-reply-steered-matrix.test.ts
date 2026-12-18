@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import { fillJournalConnectorReplies } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { endedTurn } from './external-conversation-ended-turn'
@@ -9,8 +11,10 @@ import {
   admit,
   asked,
   installReplyMatrix,
+  NOW,
   SLACK,
-  start
+  start,
+  submissionOf
 } from './connector-reply-matrix.test-fixture'
 
 // A request whose turn an ACP agent's steer-cancel cut short to take the next message: real journal
@@ -139,5 +143,57 @@ describe('a request whose turn was cut short to take the next message', () => {
     p.show([p.message('m1'), ...interrupted(p, 'item:t1', 'm1', 'superseded')])
     await endLive(p, 'item:t1', 'superseded')
     expect(p.outcomes()).toEqual({ d1: { outcome: 'interrupted', head: 'd1' } })
+  })
+
+  it('fills a steered send from a turn that began before the send', async () => {
+    // The provider took d2's send into the turn d1's send already opened: that turn's row sits
+    // before d2's own message, past every window a restart's recovery reads from the oldest send.
+    const p = start({ bot: true })
+    admit(p.db, 'm1', asked('d1'))
+    admit(p.db, 'm2', asked('d2'))
+    // The live end settled d1; d2 stays owed, answered only by t1's own words.
+    expect(
+      fillJournalConnectorReplies(
+        p.db,
+        [{ account: 'account-a', deliveryId: 'd1', outcome: 'answered', answerDeliveryId: 'd1' }],
+        NOW
+      )
+    ).toBe(1)
+    const m1 = p.message('m1')
+    const said: AgentJournalRenderItem = {
+      itemId: 'said-t1',
+      revision: 1,
+      sequence: m1.sequence,
+      observedAt: m1.sequence,
+      body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Shipped.' }] },
+      turnScope: { kind: 'turn', turnItemId: 'item:t1' }
+    }
+    const t1: AgentJournalRenderItem = {
+      itemId: 'item:t1',
+      revision: 1,
+      sequence: m1.sequence,
+      observedAt: m1.sequence,
+      body: {
+        kind: 'turn',
+        turnId: 'provider-t1',
+        state: 'completed',
+        outcome: 'success',
+        startedAt: NOW,
+        userItemId: agentJournalSubmissionKey('m1')
+      }
+    }
+    p.show(
+      [p.message('m1'), said, t1, p.message('m2')],
+      [
+        submissionOf('m1', { answeredInTurn: { turnItemId: 'item:t1', via: 'start' } }),
+        submissionOf('m2', { answeredInTurn: { turnItemId: 'item:t1', via: 'steer' } })
+      ]
+    )
+    await p.recovery.boot()
+    expect(p.outcomes()).toEqual({
+      d1: { outcome: 'answered', head: 'd1' },
+      // The turn's whole answer joins each delivery it took; the head stays the turn's opener's.
+      d2: { outcome: 'answered', prose: 'Shipped.', head: 'd1' }
+    })
   })
 })

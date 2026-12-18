@@ -2419,7 +2419,8 @@
       "askAgentSwitch": "Ask before switching a bot’s agent",
       "askAgentSwitchDescription": "Switching agents in Home Chat also changes the bot’s default agent.",
       "queueFollowUps": "Queue follow-ups while a bot works",
-      "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected."
+      "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.",
+      "noWechatBots": "No bots on WeChat yet"
     },
     "windowMaterial": {
       "description": "What shows behind translucent terminals. Requires restart.",
@@ -25046,7 +25047,10 @@
           "calendar": {
             "starting_soon": "Meeting starting soon"
           },
-          "other": "Event"
+          "other": "Event",
+          "wechat": {
+            "message": "Message"
+          }
         },
         "afterThirtyDays": "After 30 days",
         "cancel": "Cancel",
@@ -25068,7 +25072,8 @@
         "until": "Until {{time}}",
         "updatedAutomation": "Updated automation",
         "waiting": "Waiting",
-        "waitsFor": "Waits for"
+        "waitsFor": "Waits for",
+        "wechat": "WeChat"
       },
       "slackMirror": {
         "ownDm": "Also posts to your DM with {{bot}}",
@@ -31370,6 +31375,7 @@
       "addAnotherServer": "Add another server",
       "telegram": "Chat with the bot from Telegram groups, forum topics, and direct messages.",
       "lark": "Chat with the bot from Feishu or Lark groups and direct messages.",
+      "wechat": "Chat with the bot from WeChat direct messages.",
       "title": "Connectors"
     },
     "files": {
@@ -31682,7 +31688,8 @@
         "linearIssueMoved": "When a Linear issue moves",
         "webhookCall": "When its webhook is called",
         "gmailNewEmail": "On a new email",
-        "calendarStartingSoon": "Before a meeting starts"
+        "calendarStartingSoon": "Before a meeting starts",
+        "wechatMessage": "When the owner writes on WeChat"
       },
       "google": {
         "minutesBefore": "{{count}} min before",
@@ -31796,7 +31803,8 @@
       "thisServer": "this server",
       "there": "there",
       "executionComputer": "the computer this agent runs on",
-      "yourComputer": "your computer"
+      "yourComputer": "your computer",
+      "reachWechat": "Chat with {{name}} on WeChat"
     },
     "accessRequest": {
       "toast": "{{person}} asked for access to {{name}}",
@@ -33387,7 +33395,8 @@
         "intercom": "Search conversations, contacts and articles",
         "discord": "Channels, threads, and direct messages",
         "telegram": "Groups, topics, and direct messages",
-        "lark": "Groups, threads, and direct messages"
+        "lark": "Groups, threads, and direct messages",
+        "wechat": "Direct messages on WeChat"
       },
       "mcp": {
         "adding": "Adding {{app}}…",
@@ -34885,6 +34894,71 @@
       "footnote": "Slack messages aren’t affected. You can change this anytime in Settings › Bots.",
       "usePrevious": "Use previous",
       "keepNew": "Keep new default"
+    },
+    "wechat": {
+      "serviceName": "WeChat",
+      "status": {
+        "authError": "Token expired",
+        "failed": "Not connected",
+        "connecting": "Connecting…",
+        "lastError": "Last error: {{error}}",
+        "disconnected": "Not connected"
+      },
+      "whoCanAsk": {
+        "loadFailed": "WeChat has no people search here.",
+        "search": "Search WeChat people",
+        "heading": "WeChat people",
+        "noMatch": "No match",
+        "noMatchDetail": "Nobody to add here yet.",
+        "idle": "Owner only",
+        "idleDetail": "WeChat answers its owner; add members in the bot record when needed.",
+        "outsiders": "Strangers get no answer.",
+        "notYet": "Not connected yet."
+      },
+      "disconnectTitle": "Remove this WeChat bot?",
+      "disconnectBody": "It stops answering WeChat right away. You can add it again with its token.",
+      "disconnect": "Remove",
+      "howToAsk": "DM the bot on WeChat.",
+      "listensLocal": "Listens while {{host}} is awake.",
+      "setup": {
+        "needFields": "Paste the token and the owner's WeChat id.",
+        "tokenRejected": "WeChat rejected that token.",
+        "hint": "Paste the iLink bot token, then the WeChat user id it should answer. Both stay on this computer.",
+        "token": "Bot token",
+        "tokenPlaceholder": "<botUserId>@im.bot:<secret>",
+        "ownerId": "Owner WeChat user id",
+        "ownerIdPlaceholder": "<ownerUserId>@im.wechat",
+        "ownerName": "Owner name (optional)",
+        "cancel": "Cancel",
+        "connecting": "Connecting…",
+        "connect": "Connect",
+        "qrLabel": "Scan the QR code in WeChat",
+        "qrLead": "Scan with the WeChat app you want the bot to answer. It stays on this computer.",
+        "qrWaiting": "Waiting for scan…",
+        "qrWaitingCountdown": "Waiting for scan · expires in {{time}}",
+        "qrWaitingPin": "Waiting for the PIN…",
+        "qrExpired": "The code expired.",
+        "qrGetNew": "Get a new code",
+        "qrManual": "Enter the token manually",
+        "qrBack": "Scan instead",
+        "qrOpen": "Open in browser",
+        "qrCopy": "Copy link",
+        "qrGeneric": "Could not connect to WeChat.",
+        "qrVerifyBlocked": "Too many wrong codes. Start a new one.",
+        "qrBoundRedirect": "This bot is already bound. Remove it first.",
+        "qrLoading": "Preparing the QR code…",
+        "qrPinPlaceholder": "PIN",
+        "qrPinSubmit": "Continue",
+        "qrPinWrong": "That code did not match. Try the newest one."
+      },
+      "descriptionDefault": "WeChat DM through the iLink bot.",
+      "ownerDescription": "WeChat DM with {{owner}}.",
+      "card": {
+        "setUpAgain": "Set up again",
+        "retry": "Retry",
+        "credentialsUnreadableDetail": "Couldn't read the saved WeChat credentials on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces saved WeChat bots for all agents here.",
+        "hostStartFailedDetail": "Couldn't start WeChat on {{host}}. Check file permissions or restart Orca."
+      }
     }
   },
   "plugins": {

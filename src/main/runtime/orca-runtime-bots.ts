@@ -7,9 +7,11 @@ import type { ConnectorGitHubInstallations } from '../connector-cloud/connector-
 import type { InstalledTelegramHost, TelegramHostService } from '../telegram/telegram-host-install'
 import type { IMessageHost } from '../imessage/imessage-host'
 import type { InstalledLarkHost, LarkHostService } from '../lark/lark-host-install'
+import type { InstalledWechatHost, WechatHostService } from '../wechat/wechat-host-install'
 import { BotChangeNotices } from '../bots/bot-change-notices'
 import { deleteAutomationsOfBot } from '../bots/bot-automations-removal'
 import { syncBotAutomationAgents, type BotAutomationSync } from '../bots/bot-automation-agent-sync'
+import { forgetLocalConnectorHosts } from './local-connector-host-forget'
 import { BotController } from '../bots/bot-controller'
 import {
   BotLookAroundStore,
@@ -69,6 +71,9 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   /** Local Feishu/Lark host lifecycle manager; lazily initialized once a bot has a Lark app or setup starts. */
   larkHost: LarkHostService | null = null
   larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null = null
+  /** Local WeChat iLink host lifecycle manager; lazily initialized once a bot has a WeChat bot or setup starts. */
+  wechatHost: WechatHostService | null = null
+  wechatHostLifecycle: Omit<InstalledWechatHost, 'stop'> | null = null
   imessageHost: IMessageHost | null = null
 
   private readonly botWriteListeners = new Set<() => void>()
@@ -139,12 +144,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
       const salvage = hostSalvageStore()
       void salvage.forget(botId).catch(() => undefined)
       await this.forgetSharedBot(botId)
-      void (
-        this.telegramHost
-          ? this.telegramHost.forgetBot(botId)
-          : this.telegramHostLifecycle?.startIfConfigured().then((h) => h?.forgetBot(botId))
-      )?.catch(() => undefined)
-      void this.larkHost?.forgetBot(botId).catch(() => undefined)
+      forgetLocalConnectorHosts(this, botId)
       void this.bots.slackIcons.forget(botId).catch(() => undefined)
     }
   })
