@@ -275,7 +275,7 @@ describe('a pinned terminal in Git Bash or MSYS zsh', () => {
   for (const { name, fn, path } of posixShells.filter(
     (shell) => shell.fn && shell.name !== 'fish'
   )) {
-    it.skipIf(!path)(`${name} execs claude without env unless the login token is readonly`, () => {
+    it.skipIf(!path)(`${name} execs claude without env unless a login is readonly`, () => {
       // Windows reads env names in any case, so a lowercase token a startup file exports goes too.
       const root = makeRoot()
       const bin = join(root, 'bin')
@@ -287,7 +287,7 @@ describe('a pinned terminal in Git Bash or MSYS zsh', () => {
       )
       writeFileSync(
         join(bin, 'claude'),
-        '#!/bin/sh\nprintf "%s|%s|%s\\n" "${CLAUDE_CONFIG_DIR-<unset>}" "${CLAUDE_CODE_OAUTH_TOKEN-<none>}" "${claude_code_oauth_token-<none>}"\n'
+        '#!/bin/sh\nprintf "%s|%s|%s|%s\\n" "${CLAUDE_CONFIG_DIR-<unset>}" "${CLAUDE_CODE_OAUTH_TOKEN-<none>}" "${claude_code_oauth_token-<none>}" "${ANTHROPIC_CUSTOM_HEADERS-<none>}"\n'
       )
       chmodSync(join(bin, 'env'), 0o755)
       chmodSync(join(bin, 'claude'), 0o755)
@@ -308,13 +308,18 @@ describe('a pinned terminal in Git Bash or MSYS zsh', () => {
         expect(result.stderr).toBe('')
         return [...outputLines(result.stdout), ...outputLines(readFileSync(envCalls, 'utf8'))]
       }
-      const exportToken =
-        'export CLAUDE_CODE_OAUTH_TOKEN=startup-token claude_code_oauth_token=startup-lower'
-      expect(run(exportToken)).toEqual([`${homeA}|<none>|<none>`])
-      expect(run(`${exportToken}; readonly CLAUDE_CODE_OAUTH_TOKEN`)).toEqual([
-        `${homeA}|<none>|<none>`,
-        'env'
-      ])
+      const exportLogins =
+        "export CLAUDE_CODE_OAUTH_TOKEN=startup-token claude_code_oauth_token=startup-lower ANTHROPIC_CUSTOM_HEADERS='Authorization: Bearer startup'"
+      expect(run(exportLogins)).toEqual([`${homeA}|<none>|<none>|<none>`])
+      for (const readonly of [
+        'CLAUDE_CODE_OAUTH_TOKEN',
+        'claude_code_oauth_token ANTHROPIC_CUSTOM_HEADERS'
+      ]) {
+        expect(run(`${exportLogins}; readonly ${readonly}`)).toEqual([
+          `${homeA}|<none>|<none>|<none>`,
+          'env'
+        ])
+      }
     })
   }
 })
