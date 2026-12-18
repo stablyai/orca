@@ -31,6 +31,10 @@ import { askWithPromptSignal } from './mcp-app-prompt-signal'
 import { createMcpAppHost, type McpAppHost, type McpAppHostContext } from './mcp-app-host'
 import { mcpAppStyleVariables } from './mcp-app-style-variables'
 import { callMcpAppTool, readMcpAppResource, type McpAppRow } from './mcp-app-requests'
+import {
+  createMcpAppToolConfirmationGate,
+  type McpAppToolConfirmationOutcome
+} from './mcp-app-tool-confirmation'
 import { createMcpAppFrameExtras, MCP_APP_FULLSCREEN_SUPPORTED } from './mcp-app-frame-extras'
 import type { McpAppDisplayMode } from './mcp-app-host-extras'
 import { NativeChatMcpAppChatContext } from './native-chat-mcp-app-chat'
@@ -222,9 +226,12 @@ export function NativeChatMcpAppFrame({
         tool: string,
         args: Record<string, unknown>,
         requestSignal?: AbortSignal
-      ): Promise<boolean> => {
+      ): Promise<McpAppToolConfirmationOutcome> => {
+        if (prompts.signal.aborted || requestSignal?.aborted || !live.current.confirmDialog) {
+          return 'aborted'
+        }
         const { t } = live.current
-        return confirm(
+        const approved = await confirm(
           {
             title: t(
               'components.native-chat.mcpApp.confirmTitle',
@@ -244,14 +251,28 @@ export function NativeChatMcpAppFrame({
           },
           requestSignal
         )
+        if (approved) {
+          return 'approved'
+        }
+        return prompts.signal.aborted || requestSignal?.aborted ? 'aborted' : 'declined'
       }
+      const toolConfirmation = createMcpAppToolConfirmationGate({
+        frameSignal: prompts.signal,
+        ask: confirmTool
+      })
       const host = createMcpAppHost({
         appVersion,
         csp: snapshot.csp,
         post: link.post,
         hostContext,
         callTool: (name, args, signal) =>
-          callMcpAppTool(row, name, args, (tool) => confirmTool(tool, args, signal)),
+          callMcpAppTool(
+            row,
+            name,
+            args,
+            (tool) => toolConfirmation.confirm(name, tool, args, signal),
+            () => toolConfirmation.beforeCall(name, signal)
+          ),
         readResource: (uri) => readMcpAppResource(row, uri),
         openLink: async (url) => {
           // A click in the app, not a page that opens links as it loads.

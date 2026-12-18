@@ -9,6 +9,7 @@ import type {
   McpAppSnapshot,
   McpAppToolResult
 } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import { MCP_APP_TOOL_DECLINED_ERROR } from './mcp-app-tool-confirmation'
 
 export type McpAppRow = { target: RuntimeClientTarget; sessionId: string; itemId: string }
 
@@ -68,8 +69,10 @@ export async function callMcpAppTool(
   row: McpAppRow,
   name: string,
   args: Record<string, unknown>,
-  confirm: (tool: string) => Promise<boolean>
+  confirm: (tool: string) => Promise<boolean>,
+  beforeCall?: () => Promise<void>
 ): Promise<McpAppToolResult> {
+  await beforeCall?.()
   const call = (confirmed?: true) =>
     callStructuredAgentSession<AgentSessionMcpAppCallToolResult>(
       row.target,
@@ -85,7 +88,7 @@ export async function callMcpAppTool(
   let answer = await call()
   if (!answer.ok && 'confirm' in answer) {
     if (!(await confirm(answer.confirm.tool))) {
-      throw new Error('Declined by the user.')
+      throw new Error(MCP_APP_TOOL_DECLINED_ERROR)
     }
     answer = await call(true)
   }
