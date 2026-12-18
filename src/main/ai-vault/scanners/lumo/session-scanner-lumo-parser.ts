@@ -1,8 +1,6 @@
-import { LUMO_SESSION_ID } from '../../../../shared/agent-launch/startup/agent-resume-argv'
-import { stripAntigravityOrcaContextPrefix } from '../../../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { orcaDispatchTaskBodyOffset } from '../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
 import { extractString } from '../../../../shared/text/trimmed-string'
+import { lumoMessageText, lumoSessionHeader } from '../../../lumo/lumo-session-transcript'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { asRecord } from '../../parsing/session-record-fields'
 import {
@@ -37,22 +35,13 @@ function consumeLumoLine(accumulator: SessionAccumulator, line: string): void {
   }
   const { kind, ts } = record
   if (!accumulator.sessionId) {
-    const id = extractString(body.session_id)
-    const cwd = extractString(body.cwd)
-    if (
-      kind !== 'session' ||
-      record.seq !== 0 ||
-      body.format !== 1 ||
-      body.subagent ||
-      !cwd ||
-      !id ||
-      !LUMO_SESSION_ID.test(id)
-    ) {
+    const header = lumoSessionHeader(record)
+    if (!header) {
       return
     }
-    accumulator.sessionId = id
-    accumulator.cwd = cwd
-    accumulator.model = extractString(body.model)
+    accumulator.sessionId = header.sessionId
+    accumulator.cwd = header.cwd
+    accumulator.model = header.model
     updateTimeline(accumulator, ts)
     return
   }
@@ -73,16 +62,11 @@ function consumeLumoLine(accumulator: SessionAccumulator, line: string): void {
     accumulator.totalTokens +=
       numberValue(usage?.prompt_tokens) + numberValue(usage?.completion_tokens)
   }
-  let text = extractString(body.text)
+  const text = lumoMessageText(kind, body.text)
   if (!text) {
     return
   }
   if (kind === 'user') {
-    text = stripAntigravityOrcaContextPrefix(text)
-    text = text.slice(orcaDispatchTaskBodyOffset(text) ?? 0).trim()
-    if (!text) {
-      return
-    }
     accumulator.fallbackTitle ??= normalizeTitleText(text)
   }
   accumulator.messageCount++

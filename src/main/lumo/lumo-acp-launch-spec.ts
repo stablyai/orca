@@ -11,6 +11,7 @@ import {
   titleSearchResumeAsTargetless,
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import { LUMO_TRANSCRIPT_IMPORT } from './lumo-transcript-import'
 
 const modelListing = lazyZodSchema(() =>
   z.array(
@@ -88,7 +89,7 @@ export const LUMO_LAUNCH_SPEC: AcpLaunchSpec = {
     listingNamesConfiguredModel: false
   },
   instructions: deliverAppendSystemPromptFileInstructions,
-  transcriptImport: null,
+  transcriptImport: LUMO_TRANSCRIPT_IMPORT,
   sessionHistory: LUMO_SESSION_HISTORY,
   keepsEverySession: true
 }
