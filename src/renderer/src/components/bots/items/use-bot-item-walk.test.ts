@@ -538,3 +538,40 @@ it('retries a transient failure on remount without reporting twice', () => {
   expect(result.current.coldPhase).toBe('settled')
   expect(telemetryTrack).toHaveBeenCalledTimes(1)
 })
+
+let bots = 0
+it.each([true, false])(
+  'takes the concurrent board page before reading further (ended: %s)',
+  async (ended) => {
+    const key = `bot-${bots++}`
+    const first = closed(5)
+    const opposite = makeTestBotItem(4, { status: 'canceled' })
+    const list: BotItemWalkList = {
+      groups: { ...groups, closed: [first, opposite] },
+      closedTotal: 4,
+      closedEnded: false,
+      read: { nextClosedCursor: '0:4' },
+      loadMoreClosed: async () => ({ items: [closed(2)], more: false })
+    }
+    const { result, rerender } = renderHook(
+      (shown: BotItemWalkList) => useBotItemWalk(shown, key, { done: 3, canceled: 1 }),
+      { initialProps: list }
+    )
+    act(() => result.current.open('uid-5'))
+    const rows = [closed(6), first, opposite, closed(3)]
+    rerender({
+      ...list,
+      groups: { ...groups, closed: rows },
+      read: { nextClosedCursor: ended ? undefined : '0:3' },
+      closedEnded: ended,
+      loadMoreClosed: ended ? null : list.loadMoreClosed
+    })
+    await act(async () => result.current.step(1))
+    expect(result.current.uid).toBe('uid-3')
+    expect(result.current.place).toEqual({ index: 2, total: ended ? 2 : 3 })
+    if (!ended) {
+      await act(async () => result.current.step(1))
+      expect(result.current.uid).toBe('uid-2')
+    }
+  }
+)

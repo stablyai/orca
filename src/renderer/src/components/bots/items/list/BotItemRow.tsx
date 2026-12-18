@@ -118,7 +118,10 @@ function sameItem(a: BotItem, b: BotItem, now: number): boolean {
 }
 
 /** The item compares by value, as a fresh host read decodes it anew; every other prop by identity. */
-function sameRowProps(prev: BotItemRowProps, next: BotItemRowProps): boolean {
+export function sameRowProps<T extends Pick<BotItemRowProps, 'item' | 'now' | 'searchMatch'>>(
+  prev: T,
+  next: T
+): boolean {
   // The minute clock changes every row's age at once: that render needs no comparison.
   if (prev.now !== next.now) {
     return false

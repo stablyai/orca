@@ -48,12 +48,13 @@ type MemberBounds = {
 export type GroupClosedWalk = {
   members: ReadonlyMap<string, MemberBounds | undefined>
   groupEnd: number
+  status?: 'done' | 'canceled'
 }
 
 export type GroupClosedPaging = {
   loadMoreClosed: BotItemsShownList['loadMoreClosed']
   closedWalk: {
-    capture: () => GroupClosedWalk
+    capture: (status?: GroupClosedWalk['status']) => GroupClosedWalk
     load: (walk: GroupClosedWalk, known: readonly string[]) => Promise<BotItemsClosedPage>
   }
 }
@@ -75,10 +76,8 @@ function captureWalk<T extends GroupClosedMemberRead>(
     if (boundary) {
       groupEnd = Math.max(groupEnd ?? -Infinity, boundary.at)
     }
-    members.set(key, {
-      boundary,
-      uids: new Set(memberClosed(shown).closed.map((item) => item.uid))
-    })
+    const uids = new Set(memberClosed(shown).closed.map((item) => item.uid))
+    members.set(key, { boundary, uids })
   }
   return { members, groupEnd: groupEnd ?? Infinity }
 }
@@ -128,7 +127,10 @@ export function useGroupClosedPageLoad<T extends GroupClosedMemberRead>(
     const more = (saved && !saved.walk) || shownReads.some((read) => read.list.loadMoreClosed)
     return {
       loadMoreClosed: more ? () => load() : null,
-      closedWalk: { capture: () => captureWalk(current(), memberClosed), load }
+      closedWalk: {
+        capture: (status) => ({ ...captureWalk(current(), memberClosed), status }),
+        load
+      }
     }
   }, [shownReads, memberClosed, generation, retry, visible, activeLoadsRef, pagedOwners])
 }
@@ -173,7 +175,13 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(
       }
     }
     const failRefresh = (): void => {
-      args.keepRetry(() => runGroupClosedPageLoad({ ...args, walk: bounds }, slots))
+      // A board step can reuse the loader across pages. Only its first read resumes these slots.
+      let saved: typeof slots | undefined = slots
+      args.keepRetry(() => {
+        const resume = saved
+        saved = undefined
+        return runGroupClosedPageLoad({ ...args, walk: bounds }, resume)
+      })
       fail(new Error('group_closed_page_refresh_failed'))
     }
     const start = (key: string, read: T): PageSlot => {
@@ -182,25 +190,19 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(
         if (!bound) {
           return item.lastActivityAt <= bounds.groupEnd
         }
-        return (
-          bound.uids.has(item.uid) ||
-          Boolean(bound.boundary && !botItemReaches(item, bound.boundary))
-        )
+        // Only List can have opening rows still waiting behind another member's cursor.
+        return bound.uids.has(item.uid)
+          ? !bounds.status
+          : Boolean(bound.boundary && !botItemReaches(item, bound.boundary))
       }
       const fresh = memberClosed(read)
       const closed = fresh.closed.filter(inWalk)
       const fetched = closed.filter((item) => !bound?.uids.has(item.uid) && !known.has(item.uid))
-      const slot: PageSlot = {
-        ...fresh,
-        closed,
-        scopeKey: read.scopeKey,
-        bot: read.bot,
-        loading: false,
-        fetched
-      }
+      const { scopeKey, bot } = read
+      const slot: PageSlot = { ...fresh, closed, scopeKey, bot, loading: false, fetched }
       // A refresh that only repeated the kept page hasn't supplied the next row yet.
       const load = read.list.loadMoreClosed
-      if (!load || fetched.length) {
+      if (!load || fetched.some((item) => !bounds.status || item.status === bounds.status)) {
         return slot
       }
       slot.loading = true
@@ -296,7 +298,10 @@ export function runGroupClosedPageLoad<T extends GroupClosedMemberRead>(
           refreshTimeout ??= setTimeout(failRefresh, 30_000)
           return
         }
-        const items = botItemsClosedInTimeOrder(pages)
+        // The board shows every loaded row, including those older than a peer's cursor.
+        const items = botItemsClosedInTimeOrder(
+          bounds.status ? pages.map(({ closed }) => ({ closed, more: false })) : pages
+        )
         const more = pages.some((page) => page.more)
         for (const page of pages) {
           page.fetched.forEach((item) => pagedOwners.set(item.uid, page.bot))
