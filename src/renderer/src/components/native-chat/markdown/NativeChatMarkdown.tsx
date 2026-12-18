@@ -9,6 +9,7 @@ import {
   type ComponentProps,
   type ReactNode
 } from 'react'
+import type { Element } from 'hast'
 import CommentMarkdown, {
   type CommentMarkdownExtension
 } from '@/components/comment-markdown/CommentMarkdown'
@@ -159,8 +160,21 @@ function containsImage(children: ReactNode): boolean {
 // the start of what follows: blocks with wider margins (tables, code, quotes, headings) take the
 // block gap after a heading. Paragraphs and lists keep theirs, so item cards' denser heading
 // overrides space as before. Blocks are named because a `+ *` rule costs Blink style invalidation.
-const HEADING_SPACING =
-  'mt-5 mb-2.5 font-semibold first:mt-0 [&+:is(div,pre,blockquote,hr,h1,h2,h3,h4,h5,h6)]:mt-2.5'
+const BLOCK_AFTER_HEADING_GAP = '[&+:is(div,pre,blockquote,hr,h1,h2,h3,h4,h5,h6)]:mt-2.5'
+const HEADING_SPACING = `mt-5 mb-2.5 font-semibold first:mt-0 ${BLOCK_AFTER_HEADING_GAP}`
+
+// Agents often title a section with a bold-only line. It spaces like a heading once a block follows
+// it (so a streaming "**Note:**" doesn't jump), and stays tight under a real heading. `:where` keeps
+// it at a plain utility's weight so cards' own paragraph margins still win.
+const PARAGRAPH_SPACING = 'my-2.5 first:mt-0 last:mb-0'
+const BOLD_LINE_HEADING_SPACING = `${PARAGRAPH_SPACING} [&:where(:not(:first-child,:last-child,:is(h1,h2,h3,h4,h5,h6)+*))]:mt-5 ${BLOCK_AFTER_HEADING_GAP}`
+
+function isBoldOnlyParagraph(node: Element | undefined): boolean {
+  const content = node?.children.filter(
+    (child) => child.type !== 'text' || child.value.trim() !== ''
+  )
+  return content?.length === 1 && content[0].type === 'element' && content[0].tagName === 'strong'
+}
 
 function nativeChatHeading(
   Tag: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6',
@@ -183,7 +197,10 @@ const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] 
   h5: nativeChatHeading('h5'),
   h6: nativeChatHeading('h6'),
   p: ({ node, children }) => (
-    <p dir={markdownNodeDirection(node)} className="my-2.5 first:mt-0 last:mb-0">
+    <p
+      dir={markdownNodeDirection(node)}
+      className={isBoldOnlyParagraph(node) ? BOLD_LINE_HEADING_SPACING : PARAGRAPH_SPACING}
+    >
       {children}
     </p>
   ),
