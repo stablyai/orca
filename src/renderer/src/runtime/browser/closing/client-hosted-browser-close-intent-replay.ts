@@ -6,6 +6,7 @@ import {
   type ClientHostedBrowserCloseIntentsByEnvironment
 } from './client-hosted-browser-close-intents'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
+import { CLIENT_HOSTED_BROWSER_CLOSE_INTENT_MAX_AGE_MS } from '../../../../../shared/workspace-session/client-hosted-browser-close-intent'
 
 const REPLAY_TIMEOUT_MS = 15_000
 
@@ -64,8 +65,17 @@ export async function replayClientHostedBrowserCloseIntents(
   }
   replayingEnvironmentIds.add(trimmed)
   try {
+    const now = Date.now()
     const settled: string[] = []
-    for (const intent of intents) {
+    // Past the give-up bound the intent is dropped, not sent; the clear below also sweeps it.
+    const fresh = intents.filter((intent) => {
+      if (now - intent.closedAt > CLIENT_HOSTED_BROWSER_CLOSE_INTENT_MAX_AGE_MS) {
+        settled.push(intent.browserPageId)
+        return false
+      }
+      return true
+    })
+    for (const intent of fresh) {
       try {
         await callRuntimeRpc(
           { kind: 'environment', environmentId: trimmed },

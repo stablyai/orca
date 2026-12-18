@@ -104,16 +104,6 @@ export class StagedWebRuntimeBrowserTabCancelledError extends Error {
   }
 }
 
-/** Workspace presence distinguishes adoption from staged X; both clear the staged flag, but only close removes the row. */
-export function isStagedWebRuntimeBrowserTabLive(
-  staged: StagedWebRuntimeBrowserTab,
-  worktreeId: string
-): boolean {
-  return (useAppStore.getState().browserTabsByWorktree[worktreeId] ?? []).some(
-    (workspace) => workspace.id === staged.workspaceId
-  )
-}
-
 /** Follow staged tabs to their current group after a user move or materialization waits time out in the abandoned group. */
 export function resolveStagedWebRuntimeBrowserTabGroupId(
   staged: StagedWebRuntimeBrowserTab,
