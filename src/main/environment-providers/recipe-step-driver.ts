@@ -10,7 +10,10 @@ import { ShellRecipeDriver } from './shell-recipe-driver'
 export type RecipeStepDriver = Pick<
   ShellRecipeDriver,
   'runCreate' | 'runSuspend' | 'runResume' | 'runDestroy'
->
+> & {
+  /** Data destroy needs that is known before create allocates anything; never throws. */
+  prepareCreate?: (signal?: AbortSignal) => Promise<Record<string, string> | undefined>
+}
 
 /** Built-in recipes run in their own driver; everything else runs the recipe's shell steps.
  *  Only create reads `openShellSettings`; later steps use what create persisted. */

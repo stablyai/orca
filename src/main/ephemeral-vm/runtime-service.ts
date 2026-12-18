@@ -101,13 +101,12 @@ export type ResumeEphemeralVmRuntimeResult = SuspendEphemeralVmRuntimeResult
 export async function provisionEphemeralVmRuntime(
   args: ProvisionEphemeralVmRuntimeArgs
 ): Promise<ProvisionEphemeralVmRuntimeResult> {
-  const writeAhead = beginEphemeralVmProvisioning(args)
+  const driver = resolveRecipeStepDriver(args.recipe, args.repoPath, args.openShellSettings)
+  // Lands in the provisioning row's first write, so even a create that crashes can be destroyed.
+  const provisionUserData = await driver.prepareCreate?.(args.signal)
+  const writeAhead = beginEphemeralVmProvisioning(args, provisionUserData)
   try {
-    const start = await resolveRecipeStepDriver(
-      args.recipe,
-      args.repoPath,
-      args.openShellSettings
-    ).runCreate({
+    const start = await driver.runCreate({
       context: {
         projectId: args.projectId,
         workspaceId: args.workspaceId,
@@ -187,7 +186,7 @@ async function cleanupEphemeralVmRuntimeOnce(
     .runDestroy({
       context: contextFromRuntime(args.repoPath, running),
       recipeResult: running.recipeResult,
-      failedStartUserData: running.failedStartUserData,
+      provisionUserData: running.provisionUserData,
       signal: args.signal,
       onStdout: args.onStdout,
       onStderr: args.onStderr
