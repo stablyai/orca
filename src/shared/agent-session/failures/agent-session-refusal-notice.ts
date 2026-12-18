@@ -216,7 +216,7 @@ export function agentSessionStartRefusalParts(
     ? cause
     : [
         {
-          failure: { kind: 'startFailed' },
+          failure: { kind: 'startFailed', refusal: failure },
           surface: 'rejection',
           context: { ...context, retryControl: true }
         }

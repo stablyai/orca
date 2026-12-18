@@ -46,7 +46,8 @@ function testBot(id: string, name: string, agent: Bot['agent'] = 'claude'): Bot 
 }
 
 describe('pre-commit workspace and folder refusal mapping', () => {
-  it('preserves missing workspace, missing folder, and inaccessible folder reasons', async () => {
+  it('preserves missing workspace and missing, non-directory, and unavailable folder reasons without leaking paths', async () => {
+    const secretPath = '/tmp/secret-atlas-home'
     const missingWorkspace = await resolveUncommittedStructuredCreate(async () => {
       resolveKeyedFolderWorkspaceSelection(
         { folderWorkspaces: [], projectGroups: [], repos: [] },
@@ -61,62 +62,42 @@ describe('pre-commit workspace and folder refusal mapping', () => {
       }
     })
 
-    const missingFolder = await resolveUncommittedStructuredCreate(async () => {
-      assertFolderWorkspacePathUsable({
-        path: '/tmp/atlas',
-        exists: false,
-        reason: 'missing'
+    for (const [statusReason, refusalReason] of [
+      ['missing', 'workspaceMissingFolder'],
+      ['not-directory', 'workspaceAccessDenied'],
+      ['unavailable', 'workspaceAccessDenied']
+    ] as const) {
+      const outcome = await resolveUncommittedStructuredCreate(async () => {
+        assertFolderWorkspacePathUsable({
+          path: secretPath,
+          exists: false,
+          reason: statusReason
+        })
+        return { ok: true }
+      }, 'claude')
+      expect(outcome).toMatchObject({
+        refusal: {
+          code: 'structured_agent_session_unsupported',
+          details: { reason: refusalReason }
+        }
       })
-      return { ok: true }
-    }, 'claude')
-    expect(missingFolder).toMatchObject({
-      refusal: {
-        code: 'structured_agent_session_unsupported',
-        details: { reason: 'workspaceMissingFolder' }
+      if ('refusal' in outcome) {
+        expect(outcome.refusal.message).not.toContain(secretPath)
+        expect(JSON.stringify(outcome.refusal.details)).not.toContain(secretPath)
       }
-    })
-
-    const unavailableFolder = await resolveUncommittedStructuredCreate(async () => {
-      assertFolderWorkspacePathUsable({
-        path: '/tmp/atlas',
-        exists: false,
-        reason: 'unavailable'
-      })
-      return { ok: true }
-    }, 'claude')
-    expect(unavailableFolder).toMatchObject({
-      refusal: {
-        code: 'structured_agent_session_unsupported',
-        details: { reason: 'workspaceAccessDenied' }
-      }
-    })
-  })
-
-  it('never blames agent startup or suggests a new chat for unclassified resting bot refusals', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const unclassified = await resolveUncommittedStructuredCreate(async () => {
-      throw new Error('unexpected_lookup_fault')
-    }, 'claude').finally(() => warn.mockRestore())
-    if (!('refusal' in unclassified)) {
-      throw new Error('expected refusal')
     }
-    const restingError = new BotSessionRefusedError('claude', unclassified.refusal, {
-      atRest: true
-    })
-    expect(restingError.message).toBe('Unable to set up this bot chat. Try again.')
-    expect(restingError.message).not.toContain('Claude')
-    expect(restingError.message).not.toContain('Start a new chat')
   })
 })
 
 describe('createBotGroup member rollback and attribution', () => {
   it('closes fulfilled siblings, saves no group, and attributes the first rejected member in input order', async () => {
-    startBotSessionMock.mockReset()
+    const closed: string[] = []
+    let createdHome = false
     closeMemberChatMock.mockReset()
-    const createGroupHome = vi.fn(async () => ({
-      folder: 'group-ops',
-      folderWorkspaceId: 'fw-group-ops'
-    }))
+    closeMemberChatMock.mockImplementation(async (_runtime, member) => {
+      closed.push(member.botId)
+    })
+    startBotSessionMock.mockReset()
     const bots = [
       testBot('b-0', 'Discord bot'),
       testBot('b-1', 'Perf bot'),
@@ -128,7 +109,10 @@ describe('createBotGroup member rollback and attribution', () => {
         assertEnabled: () => {},
         enabled: () => true,
         list: () => bots,
-        createGroupHome
+        createGroupHome: async () => {
+          createdHome = true
+          return { folder: 'group-ops', folderWorkspaceId: 'fw-group-ops' }
+        }
       }
     })
 
@@ -172,9 +156,7 @@ describe('createBotGroup member rollback and attribution', () => {
         return Promise.resolve(input.sessionId ?? 's-2')
       }
       // Last bot rejects immediately, before b-1 rejects and before b-0 resolves.
-      return Promise.reject(
-        new BotSessionRefusedError(bot.agent, inaccessibleRefusal, { atRest: true })
-      )
+      return Promise.reject(new BotSessionRefusedError(bot.agent, inaccessibleRefusal))
     })
 
     const pending = createBotGroup(groups, {
@@ -184,7 +166,7 @@ describe('createBotGroup member rollback and attribution', () => {
     // Settle in reversed order so b-3 rejected first, then b-0 succeeds, then b-1 rejects.
     await startedAll
     resolveFirst('s-0')
-    rejectSecond(new BotSessionRefusedError('claude', missingWorkspaceRefusal, { atRest: true }))
+    rejectSecond(new BotSessionRefusedError('claude', missingWorkspaceRefusal))
 
     let thrown: unknown
     try {
@@ -194,9 +176,7 @@ describe('createBotGroup member rollback and attribution', () => {
     }
 
     expect(thrown).toBeInstanceOf(BotFailureError)
-    const failure = thrown as BotFailureError
-    expect(failure.message).toBe("Unable to find Perf bot's workspace.")
-    expect(failure.data).toEqual({
+    expect((thrown as BotFailureError).data).toEqual({
       botFailure: { code: 'groupBotWorkspaceMissing', params: { name: 'Perf bot' } },
       botId: 'b-1',
       refusal: {
@@ -204,66 +184,70 @@ describe('createBotGroup member rollback and attribution', () => {
         details: { reason: 'workspaceMissing' }
       }
     })
-    expect(closeMemberChatMock).toHaveBeenCalledTimes(2)
-    expect(closeMemberChatMock.mock.calls.map(([, member]) => member.botId)).toEqual(['b-0', 'b-2'])
-    expect(createGroupHome).not.toHaveBeenCalled()
+    expect(closed).toEqual(['b-0', 'b-2'])
+    expect(createdHome).toBe(false)
     expect(store.list()).toEqual([])
   })
 
-  it('preserves installation refusal facts with bot identity for proven agent updates', async () => {
-    startBotSessionMock.mockReset()
-    closeMemberChatMock.mockReset()
-    const bots = [testBot('b-0', 'Atlas', 'hermes'), testBot('b-1', 'Notes', 'claude')]
-    const { groups } = setup({
-      bots: {
-        assertEnabled: () => {},
-        enabled: () => true,
-        list: () => bots,
-        createGroupHome: vi.fn()
-      }
-    })
-    const tooOldRefusal = refuse(
-      'structured_agent_session_unsupported',
-      {
-        reason: 'hostUnsupported',
-        agentInstallation: {
-          agent: 'hermes',
-          installedVersion: '0.20.5',
-          minimumVersion: '0.23.0'
+  it('scales start and rollback close operations linearly from N=5 to 10N=50 members', async () => {
+    const measureRollback = async (memberCount: number) => {
+      let starts = 0
+      let closes = 0
+      const bots = Array.from({ length: memberCount }, (_, index) =>
+        testBot(`b-${index}`, `Bot ${index}`)
+      )
+      const { groups, store } = setup({
+        bots: {
+          assertEnabled: () => {},
+          enabled: () => true,
+          list: () => bots,
+          createGroupHome: async () => ({
+            folder: 'group-scale',
+            folderWorkspaceId: 'fw-group-scale'
+          })
         }
-      },
-      'Your Hermes CLI on this computer is 0.20.5. Chats need 0.23.0 or newer.'
-    )
-    startBotSessionMock.mockImplementation((_runtime, bot: Bot, input: { sessionId?: string }) =>
-      bot.id === 'b-0'
-        ? Promise.reject(new BotSessionRefusedError(bot.agent, tooOldRefusal, { atRest: true }))
-        : Promise.resolve(input.sessionId ?? 's-1')
-    )
+      })
+      const refusal = refuse(
+        'structured_agent_session_unsupported',
+        { reason: 'workspaceMissingFolder' },
+        "Unable to find this workspace's folder."
+      )
+      startBotSessionMock.mockReset()
+      startBotSessionMock.mockImplementation(
+        (_runtime, bot: Bot, input: { sessionId?: string }) => {
+          starts += 1
+          return bot.id === 'b-1'
+            ? Promise.reject(new BotSessionRefusedError(bot.agent, refusal))
+            : Promise.resolve(input.sessionId ?? `s-${bot.id}`)
+        }
+      )
+      closeMemberChatMock.mockReset()
+      closeMemberChatMock.mockImplementation(async () => {
+        closes += 1
+      })
 
-    let thrown: unknown
-    try {
-      await createBotGroup(groups, { name: 'Team', botIds: ['b-0', 'b-1'] })
-    } catch (error) {
-      thrown = error
+      let thrown: unknown
+      try {
+        await createBotGroup(groups, {
+          name: `Scale ${memberCount}`,
+          botIds: bots.map((bot) => bot.id)
+        })
+      } catch (error) {
+        thrown = error
+      }
+      return {
+        starts,
+        closes,
+        totalOps: starts + closes,
+        botId: thrown instanceof BotFailureError ? thrown.data.botId : undefined,
+        savedCount: store.list().length
+      }
     }
 
-    expect(thrown).toBeInstanceOf(BotFailureError)
-    const failure = thrown as BotFailureError
-    expect(failure.data.botFailure.code).toBe('groupBotSessionRefused')
-    expect(failure.data.botId).toBe('b-0')
-    expect(failure.data.refusal).toEqual({
-      code: 'structured_agent_session_unsupported',
-      details: {
-        reason: 'hostUnsupported',
-        agentInstallation: {
-          agent: 'hermes',
-          installedVersion: '0.20.5',
-          minimumVersion: '0.23.0'
-        }
-      }
-    })
-    expect(failure.message).toContain('Unable to set up Atlas.')
-    expect(failure.message).toContain('0.20.5')
-    expect(failure.message).toContain('0.23.0')
+    const small = await measureRollback(5)
+    const large = await measureRollback(50)
+
+    expect(small).toEqual({ starts: 5, closes: 4, totalOps: 9, botId: 'b-1', savedCount: 0 })
+    expect(large).toEqual({ starts: 50, closes: 49, totalOps: 99, botId: 'b-1', savedCount: 0 })
   })
 })

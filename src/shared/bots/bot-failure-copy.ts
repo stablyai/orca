@@ -2,6 +2,7 @@
 // clients and sends the code with it, and each client translates by code.
 import type { BotChatTranslate } from './bot-chat-tree'
 import type { AgentSessionRefusalReference } from '../agent-session/failures/agent-session-wire-refusals'
+import { agentSessionRefusalNamesTooOldCli } from '../agent-session/failures/agent-session-write-failure'
 
 export const BOT_FAILURE_COPY = {
   lookUnfinished: "The last look didn't finish.",
@@ -221,6 +222,18 @@ export function readBotFailure(value: unknown): BotFailure | null {
 /** A failure in the reader's language; English is the catalog's fallback. */
 export function botFailureText(failure: BotFailure, t: BotChatTranslate): string {
   return t(`bots.failures.${failure.code}`, BOT_FAILURE_COPY[failure.code], failure.params)
+}
+
+/** Refusal reasons whose single-chat wording ("Orca can't run this agent in a chat here.")
+ *  does not fit group member setup unless an installation problem names the concrete cause. */
+export function isGenericGroupUnsupportedRefusal(refusal: AgentSessionRefusalReference): boolean {
+  return (
+    refusal.code === 'structured_agent_session_unsupported' &&
+    !agentSessionRefusalNamesTooOldCli(refusal) &&
+    (refusal.details?.reason === 'hostUnsupported' ||
+      refusal.details?.reason === 'hostDisabled' ||
+      refusal.details?.reason === 'clientCapabilityMissing')
+  )
 }
 
 /** A status line main sent as English with an optional code: translated when the code is known. */

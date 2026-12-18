@@ -1,6 +1,7 @@
 import {
   botFailure,
   botFailureText,
+  isGenericGroupUnsupportedRefusal,
   readBotFailure,
   type BotFailure,
   type BotFailureCode
@@ -74,6 +75,9 @@ const GROUP_MEMBER_FAILURE_CODES: ReadonlySet<BotFailureCode> = new Set([
 ])
 
 function refusalCauseText(error: unknown, refusal: AgentSessionRefusalReference): string | null {
+  if (isGenericGroupUnsupportedRefusal(refusal)) {
+    return null
+  }
   const host = error instanceof RuntimeRpcCallError ? error.target : undefined
   const hostName = host
     ? structuredAgentSessionTargetPlace(useAppStore.getState(), host, translate)
@@ -93,6 +97,16 @@ export function botFailureMessage(error: unknown): string | null {
   }
   if (failure.code === 'groupBotSessionRefused') {
     const refusal = readAgentSessionErrorRefusal(error)
+    if (
+      refusal &&
+      isGenericGroupUnsupportedRefusal(refusal) &&
+      typeof failure.params?.name === 'string'
+    ) {
+      return botFailureText(
+        { code: 'groupBotSetupFailed', params: { name: failure.params.name } },
+        translate
+      )
+    }
     const reason = refusal ? refusalCauseText(error, refusal) : null
     if (reason) {
       return botFailureText(
@@ -118,7 +132,7 @@ export type BotGroupSaveError =
  *  operation heading and picker-local next step; unrelated errors keep their existing path. */
 export function botGroupSaveError(
   error: unknown,
-  options: { editing: boolean; soleSelection: boolean }
+  options: { editing: boolean; needsReplacement: boolean }
 ): BotGroupSaveError {
   const heading = options.editing
     ? translate('bots.groups.saveFailedHeading', "Couldn't save group")
@@ -127,9 +141,14 @@ export function botGroupSaveError(
   if (failure && GROUP_MEMBER_FAILURE_CODES.has(failure.code)) {
     const explanation = botFailureMessage(error) ?? botFailureText(failure, translate)
     const botName = typeof failure.params?.name === 'string' ? failure.params.name : null
-    const nextStep =
-      options.soleSelection || !botName
-        ? translate('bots.groups.chooseAnotherBot', 'Choose another bot.')
+    const nextStep = !botName
+      ? translate('bots.groups.chooseAnotherBot', 'Choose another bot.')
+      : options.needsReplacement
+        ? translate(
+            'bots.groups.replaceBotToContinue',
+            'Replace {{name}} with another bot to continue.',
+            { name: botName }
+          )
         : translate('bots.groups.deselectBotToContinue', 'Deselect {{name}} to continue.', {
             name: botName
           })
@@ -138,13 +157,14 @@ export function botGroupSaveError(
   if (!failure) {
     const refusal = readAgentSessionErrorRefusal(error)
     if (refusal) {
-      const body =
+      const explanation =
         refusalCauseText(error, refusal) ??
         translate(
           'bots.groups.memberSetupFailed',
           'Unable to set up a selected bot for this group.'
         )
-      return { kind: 'member', heading, body }
+      const nextStep = translate('bots.groups.chooseAnotherBot', 'Choose another bot.')
+      return { kind: 'member', heading, body: joinSentences([explanation, nextStep]) }
     }
   }
   return { kind: 'plain', message: botErrorText(error) }

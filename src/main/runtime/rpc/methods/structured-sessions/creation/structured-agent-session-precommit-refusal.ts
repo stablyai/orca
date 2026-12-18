@@ -70,7 +70,7 @@ function precommitRefusal(error: unknown, agent?: string): AgentSessionWireRefus
         AGENT_SESSION_WRITE_NOTICE_COPY.workspaceMissingFolder
       )
     }
-    if (error.reason === 'unavailable') {
+    if (error.reason === 'unavailable' || error.reason === 'not-directory') {
       return refuse(
         UNCODED_PRECOMMIT_REFUSAL_CODE,
         { reason: 'workspaceAccessDenied' },

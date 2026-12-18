@@ -32185,7 +32185,8 @@
       "createFailedHeading": "Couldn't create group",
       "chooseAnotherBot": "Choose another bot.",
       "deselectBotToContinue": "Deselect {{name}} to continue.",
-      "memberSetupFailed": "Unable to set up a selected bot for this group."
+      "memberSetupFailed": "Unable to set up a selected bot for this group.",
+      "replaceBotToContinue": "Replace {{name}} with another bot to continue."
     },
     "google": {
       "turnOn": {

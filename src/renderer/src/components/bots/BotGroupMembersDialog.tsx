@@ -174,11 +174,11 @@ export function BotGroupMembersDialog({
     }
     setSaving(true)
     setError(null)
+    // A group whose bots share a computer lives there; one spanning computers lives here.
+    const spans = pickHosts.size > 1 || (group?.remoteMembers?.length ?? 0) > 0
+    const host = group ?? (spans ? { hostId: LOCAL_EXECUTION_HOST_ID } : picked[0])
+    const local = picked.filter((bot) => bot.hostId === host.hostId)
     try {
-      // A group whose bots share a computer lives there; one spanning computers lives here.
-      const spans = pickHosts.size > 1 || (group?.remoteMembers?.length ?? 0) > 0
-      const host = group ?? (spans ? { hostId: LOCAL_EXECUTION_HOST_ID } : picked[0])
-      const local = picked.filter((bot) => bot.hostId === host.hostId)
       const remoteBots =
         canMix && host.hostId === LOCAL_EXECUTION_HOST_ID
           ? remoteRoster(order, allBots, group)
@@ -203,7 +203,8 @@ export function BotGroupMembersDialog({
       setError(
         botGroupSaveError(error, {
           editing: group !== undefined,
-          soleSelection: picked.length <= 1
+          needsReplacement:
+            picked.length <= (group ? 1 : 2) || (canMix && hostedHere && local.length <= 1)
         })
       )
       setSaving(false)
