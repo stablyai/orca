@@ -9,6 +9,7 @@ import {
   ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,
   type EditorPathMutationTarget
 } from '@/components/editor/autosave/editor-autosave'
+import { externalChangeRecordViewIds } from '@/components/editor/model-lifetime/buffer-text/editor-buffer-adapter'
 import {
   countIo,
   expectIoAtScale
@@ -22,7 +23,7 @@ import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/t
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import { buildEditorExternalWatchEventHandler } from './editor-external-watch-event-reconciliation'
 import { selectVisibleFileWatchTargets } from './editor-visible-file-watch-targets'
-import { VisibleFileWatches } from './editor-visible-file-watches'
+import { VISIBLE_FILE_WATCH_DELAY_MS, VisibleFileWatches } from './editor-visible-file-watches'
 
 const WORKSPACE = 'R1::/repo'
 const initial = useAppStore.getState()
@@ -36,6 +37,8 @@ let listener: ((payload: FileChangedPayload) => void) | undefined
 let reloads: string[][] = []
 let watches: VisibleFileWatches
 let dispose: () => void
+let deferWatchAnswers = false
+let pendingWatchAnswers: (() => void)[] = []
 
 const bound = (stamp: string, identity = 'ino-1'): FileWatchSnapshot => ({
   state: 'bound',
@@ -44,10 +47,17 @@ const bound = (stamp: string, identity = 'ino-1'): FileWatchSnapshot => ({
 })
 
 const fsApi: FileWatchApi = {
-  watchFile: io.wrap('rpc', async ({ filePath }) => ({
-    status: 'watching' as const,
-    snapshot: disk.get(filePath) ?? bound('initial')
-  })),
+  watchFile: io.wrap('rpc', async ({ filePath }) => {
+    if (deferWatchAnswers) {
+      await new Promise<void>((resolve) => {
+        pendingWatchAnswers.push(resolve)
+      })
+    }
+    return {
+      status: 'watching' as const,
+      snapshot: disk.get(filePath) ?? bound('initial')
+    }
+  }),
   unwatchFile: io.wrap('rpc', async () => undefined),
   onFileChanged: (callback) => {
     listener = callback
@@ -136,9 +146,15 @@ beforeEach(() => {
   watches = new VisibleFileWatches(handler.reconcileFileWatch)
   reloads = []
   disk.clear()
+  deferWatchAnswers = false
+  pendingWatchAnswers = []
+  readFile.mockReset()
+  readFile.mockResolvedValue({ content: 'text', isBinary: false })
 })
 
 afterEach(() => {
+  deferWatchAnswers = false
+  pendingWatchAnswers.splice(0).forEach((resolve) => resolve())
   watches.dispose()
   dispose()
   window.removeEventListener(ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT, onReload)
@@ -155,8 +171,53 @@ describe('visible file watches', () => {
         openFiles(paths, [paths[0]])
         await settle()
       },
-      { n: 200, ceiling: { fs: 0, rpc: 1, sql: 0 }, io, cleanup: () => watches.sync(new Map(), []) }
+      {
+        n: 200,
+        ceiling: { fs: 0, rpc: 1, sql: 0 },
+        io,
+        cleanup: async () => {
+          watches.sync(new Map(), [])
+          await settle()
+        }
+      }
     )
+  })
+
+  it('coalesces rapid shows inside the delay and watches only the settled file at scale', async () => {
+    await expectIoAtScale(
+      (size) => Array.from({ length: size + 1 }, (_, index) => `/outside/rapid-${index}.md`),
+      async (paths, size) => {
+        const beforeSwitch = io.read()
+        openFiles(paths, [paths[0]])
+        for (let index = 1; index <= size; index += 1) {
+          await vi.advanceTimersByTimeAsync(100)
+          show([paths[index]])
+        }
+        expect(io.delta(beforeSwitch).rpc, `during ${size} rapid switches`).toBe(0)
+        await vi.advanceTimersByTimeAsync(VISIBLE_FILE_WATCH_DELAY_MS)
+      },
+      {
+        n: 100,
+        ceiling: { fs: 0, rpc: 1, sql: 0 },
+        io,
+        cleanup: async () => {
+          watches.sync(new Map(), [])
+          await settle()
+        }
+      }
+    )
+  })
+
+  it('keeps an active watch armed when hidden and re-shown inside the delay', async () => {
+    const paths = ['/outside/a.md', '/outside/b.md']
+    openFiles(paths, [paths[0]])
+    await settle()
+    const before = io.read()
+    show([paths[1]])
+    await vi.advanceTimersByTimeAsync(VISIBLE_FILE_WATCH_DELAY_MS - 50)
+    show([paths[0]])
+    await settle()
+    expect(io.delta(before).rpc).toBe(0)
   })
 
   it('re-selects on a tab switch without walking open files or other workspaces', () => {
@@ -211,13 +272,48 @@ describe('visible file watches', () => {
     }
   })
 
-  it('catches up a re-shown file by checking only that file, whatever the number of open files', async () => {
+  it('skips reloads and disk reads for unbaselined clean tabs released before answer and re-shown', async () => {
+    for (const size of [10, 1000]) {
+      useAppStore.setState(initial, true)
+      const paths = Array.from({ length: size + 1 }, (_, index) => `/outside/unloaded-${index}.md`)
+      deferWatchAnswers = true
+      openFiles(paths, [paths[0]])
+      await vi.advanceTimersByTimeAsync(VISIBLE_FILE_WATCH_DELAY_MS)
+      expect(pendingWatchAnswers).toHaveLength(1)
+      // Hide and release before the first watchFile answer arrives.
+      show([paths[1]])
+      await vi.advanceTimersByTimeAsync(VISIBLE_FILE_WATCH_DELAY_MS)
+      const staleAnswer = pendingWatchAnswers.shift()
+      deferWatchAnswers = false
+      staleAnswer?.()
+      pendingWatchAnswers.splice(0).forEach((resolve) => resolve())
+      await settle()
+      reloads = []
+      readFile.mockClear()
+      // Re-show without any lastKnownDiskSignature: never loaded, so 0 disk reads and 0 reloads.
+      show([paths[0]])
+      await settle()
+      expect(
+        { reloads: reloads.length, diskReads: readFile.mock.calls.length },
+        `at size ${size}`
+      ).toEqual({ reloads: 0, diskReads: 0 })
+      watches.sync(new Map(), [])
+      await settle()
+    }
+  })
+
+  it('catches up a baselined re-shown file by checking only that file, whatever the number of open files', async () => {
     for (const size of [1, 1000]) {
       useAppStore.setState(initial, true)
       const paths = Array.from({ length: size + 1 }, (_, index) => `/outside/f${index}.md`)
+      deferWatchAnswers = true
       openFiles(paths, [paths[0]])
-      // Hidden before its first watch answered, so the next show has no snapshot to compare.
+      await vi.advanceTimersByTimeAsync(VISIBLE_FILE_WATCH_DELAY_MS)
+      // Hidden and released before its first watch answered, so the next show has no snapshot to compare.
       show([paths[1]])
+      await vi.advanceTimersByTimeAsync(VISIBLE_FILE_WATCH_DELAY_MS)
+      deferWatchAnswers = false
+      pendingWatchAnswers.splice(0).forEach((resolve) => resolve())
       await settle()
       useAppStore.getState().setLastKnownDiskSignature(paths[0], getDiskBaselineSignature('text'))
       let fileReads = 0
@@ -239,7 +335,19 @@ describe('visible file watches', () => {
         `at size ${size}`
       ).toEqual({ fileReads: 0, reloads: 0, diskReads: 1 })
       watches.sync(new Map(), [])
+      await settle()
     }
+  })
+
+  it('does not reload when catchUp verification read fails', async () => {
+    const paths = ['/outside/a.md', '/outside/b.md']
+    openFiles(paths, [paths[0]])
+    useAppStore.getState().setLastKnownDiskSignature(paths[0], getDiskBaselineSignature('before'))
+    readFile.mockRejectedValueOnce(new Error('EACCES'))
+    reloads = []
+    await settle()
+    expect(readFile).toHaveBeenCalledTimes(1)
+    expect(reloads).toEqual([])
   })
 
   it('leaves a file alone on first show, then reloads it only when it changed', async () => {
@@ -274,10 +382,11 @@ describe('visible file watches', () => {
     expect(reloads).toEqual([[paths[1]]])
   })
 
-  it('reloads a file that changed while hidden when its first watch never answered', async () => {
+  it('reloads a baselined file that changed while hidden when its first watch never answered', async () => {
     // Linux keeps the NFC and NFD spellings as two files; unsaved edits in the other must not hold this reload back.
     const paths = ['/outside/\u00e9.md', '/outside/b.md', '/outside/e\u0301.md']
     openFiles(paths, [paths[0]])
+    useAppStore.getState().setLastKnownDiskSignature(paths[0], getDiskBaselineSignature('before'))
     useAppStore.getState().markFileDirty(paths[2], true)
     // Hidden before the first reply: no snapshot was recorded for it.
     show([paths[1]])
@@ -311,8 +420,12 @@ describe('visible file watches', () => {
     show([paths[1]])
     await settle()
     disk.set(paths[0], bound('write'))
+    deferWatchAnswers = true
     show([paths[0]])
+    await vi.advanceTimersByTimeAsync(VISIBLE_FILE_WATCH_DELAY_MS)
     listener?.({ filePath: paths[0], kind: 'update', snapshot: bound('write') })
+    deferWatchAnswers = false
+    pendingWatchAnswers.splice(0).forEach((resolve) => resolve())
     await settle()
     expect(useAppStore.getState().openFiles[0].externalMutation).toBe('changed')
   })
@@ -376,26 +489,136 @@ describe('visible file watches', () => {
     expect(reloads).toEqual([[path]])
   })
 
-  it('clears a deleted mark when a re-shown file is back with the same text', async () => {
-    const paths = ['/outside/a.md', '/outside/b.md']
-    openFiles(paths, [paths[0]])
-    show([paths[1]])
-    await settle()
-    useAppStore.getState().setLastKnownDiskSignature(paths[0], getDiskBaselineSignature('text'))
-    useAppStore.getState().setExternalMutation(paths[0], 'deleted')
-    show([paths[0]])
-    await settle()
-    expect(useAppStore.getState().openFiles[0].externalMutation).toBeFalsy()
+  it('clears a deleted mark when a re-shown clean or dirty file is back with the same text', async () => {
+    for (const dirty of [false, true]) {
+      useAppStore.setState(initial, true)
+      const paths = ['/outside/a.md', '/outside/b.md']
+      openFiles(paths, [paths[0]])
+      show([paths[1]])
+      await settle()
+      if (dirty) {
+        useAppStore.getState().markFileDirty(paths[0], true)
+      }
+      useAppStore.getState().setLastKnownDiskSignature(paths[0], getDiskBaselineSignature('text'))
+      useAppStore.getState().setExternalMutation(paths[0], 'deleted')
+      show([paths[0]])
+      await settle()
+      expect(useAppStore.getState().openFiles[0].externalMutation, `dirty=${dirty}`).toBeFalsy()
+      watches.sync(new Map(), [])
+      await settle()
+    }
   })
 
-  it('releases every watch when the workspace no longer shows the file', async () => {
+  it('cancels pending timers on dispose and verifies baselines cleanly on remount', async () => {
+    const path = '/outside/remount.md'
+    const before = io.read()
+    openFiles([path], [path])
+    watches.dispose()
+    await settle()
+    expect(io.delta(before).rpc).toBe(0)
+
+    const handler = buildEditorExternalWatchEventHandler(() => [])
+    watches = new VisibleFileWatches(handler.reconcileFileWatch)
+    try {
+      useAppStore.getState().setLastKnownDiskSignature(path, getDiskBaselineSignature('text'))
+      reloads = []
+      readFile.mockClear()
+      syncWatches()
+      await settle()
+      expect(readFile).toHaveBeenCalledTimes(1)
+      expect(reloads).toEqual([])
+    } finally {
+      handler.dispose()
+    }
+  })
+
+  it('releases every watch after the delay when the workspace no longer shows the file', async () => {
     const path = '/outside/a.md'
     openFiles([path], [path])
     await settle()
     const before = io.read()
     useAppStore.setState({ activeWorktreeId: null })
     syncWatches()
+    expect(io.delta(before).rpc).toBe(0)
+    await vi.advanceTimersByTimeAsync(VISIBLE_FILE_WATCH_DELAY_MS)
     expect(io.delta(before).rpc).toBe(1)
     expect(selectVisibleFileWatchTargets(useAppStore.getState(), () => false, 0).size).toBe(0)
+  })
+
+  it('reuses the notification lookup across 4 panel callers at scale instead of rebuilding per panel', async () => {
+    for (const size of [100, 1000]) {
+      useAppStore.setState(initial, true)
+      const paths = Array.from({ length: size }, (_, index) => `/outside/panel-${index}.md`)
+      openFiles(paths, [paths[0]])
+      await settle()
+
+      let storeWorktreeReads = 0
+      const countedStoreFiles = useAppStore.getState().openFiles.map((file) => {
+        const worktreeId = file.worktreeId
+        return Object.defineProperty({ ...file }, 'worktreeId', {
+          get: () => {
+            storeWorktreeReads += 1
+            return worktreeId
+          },
+          enumerable: true
+        })
+      })
+      let panelWorktreeReads = 0
+      const countedPanelFiles = countedStoreFiles.map((file) => {
+        const worktreeId = file.worktreeId
+        return Object.defineProperty({ ...file }, 'worktreeId', {
+          get: () => {
+            panelWorktreeReads += 1
+            return worktreeId
+          },
+          enumerable: true
+        })
+      })
+      useAppStore.setState({ openFiles: countedStoreFiles })
+
+      let capturedDetail: EditorPathMutationTarget | undefined
+      const capture = (event: Event): void => {
+        capturedDetail = (event as CustomEvent<EditorPathMutationTarget>).detail
+      }
+      window.addEventListener(ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT, capture)
+      try {
+        listener?.({ filePath: paths[0], kind: 'update', snapshot: bound('fan-out') })
+        await settle()
+      } finally {
+        window.removeEventListener(ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT, capture)
+      }
+      expect(capturedDetail?.indexedOpenFiles, `at size ${size}`).toBeDefined()
+
+      const state = useAppStore.getState()
+      storeWorktreeReads = 0
+      panelWorktreeReads = 0
+
+      // 4 panels sharing storeFiles: reuses reconcile's WeakMap entry (0 new lookup builds).
+      for (let panel = 0; panel < 4; panel += 1) {
+        expect(
+          [...externalChangeRecordViewIds(state, state.openFiles, capturedDetail!)],
+          `same array panel ${panel} at size ${size}`
+        ).toEqual([paths[0]])
+      }
+      expect(storeWorktreeReads / size, `same-array lookup builds at size ${size}`).toBe(0)
+
+      // 4 panels holding a distinct committed panelFiles array: 1 lookup build total across all 4 panels.
+      for (let panel = 0; panel < 4; panel += 1) {
+        expect(
+          [...externalChangeRecordViewIds(state, countedPanelFiles, capturedDetail!)],
+          `distinct array panel ${panel} at size ${size}`
+        ).toEqual([paths[0]])
+      }
+      expect(
+        {
+          storeBuilds: storeWorktreeReads / size,
+          panelBuilds: panelWorktreeReads / size
+        },
+        `distinct-array lookup builds at size ${size}`
+      ).toEqual({ storeBuilds: 0, panelBuilds: 1 })
+
+      watches.sync(new Map(), [])
+      await settle()
+    }
   })
 })

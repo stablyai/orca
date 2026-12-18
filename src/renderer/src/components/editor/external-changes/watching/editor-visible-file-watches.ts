@@ -20,6 +20,8 @@ import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
 import { readFileForEchoVerification } from './editor-external-watch-disk-verification'
 import type { VisibleFileWatchTarget } from './editor-visible-file-watch-targets'
 
+export const VISIBLE_FILE_WATCH_DELAY_MS = 250
+
 type HeldFileWatch = {
   id: string
   target: VisibleFileWatchTarget
@@ -28,11 +30,11 @@ type HeldFileWatch = {
 
 let nextWatchOwner = 0
 
-function sameSnapshot(a: FileWatchSnapshot | undefined, b: FileWatchSnapshot): boolean {
-  if (a?.state === 'bound' && b.state === 'bound') {
+function sameSnapshot(a: FileWatchSnapshot, b: FileWatchSnapshot): boolean {
+  if (a.state === 'bound' && b.state === 'bound') {
     return a.identity === b.identity && a.stamp === b.stamp
   }
-  return a?.state === b.state
+  return a.state === b.state
 }
 
 const documentKey = (worktreeId: string, filePath: string): string =>
@@ -44,11 +46,10 @@ const documentKey = (worktreeId: string, filePath: string): string =>
  */
 export class VisibleFileWatches {
   private readonly held = new Map<string, HeldFileWatch>()
-  /** Per document shown so far: the last snapshot seen, or none while its first watch has not answered. */
-  private readonly reconciled = new Map<
-    string,
-    { snapshot: FileWatchSnapshot | undefined; document: string }
-  >()
+  /** Per document whose watch has answered: the last snapshot seen. */
+  private readonly reconciled = new Map<string, { snapshot: FileWatchSnapshot; document: string }>()
+  private desired: ReadonlyMap<string, VisibleFileWatchTarget> = new Map()
+  private flushTimer: ReturnType<typeof setTimeout> | null = null
   private prunedFor: AppState['openFiles'] | null = null
   private readonly owner = `visible-file-${++nextWatchOwner}`
   private nextId = 0
@@ -67,6 +68,54 @@ export class VisibleFileWatches {
     targets: ReadonlyMap<string, VisibleFileWatchTarget>,
     openFiles: AppState['openFiles']
   ): void {
+    this.desired = targets
+    if (this.flushTimer !== null) {
+      clearTimeout(this.flushTimer)
+      this.flushTimer = null
+    }
+    if (targets.size > 0 || this.held.size > 0) {
+      this.flushTimer = setTimeout(() => {
+        this.flushTimer = null
+        this.flush()
+      }, VISIBLE_FILE_WATCH_DELAY_MS)
+    }
+    // Why: a closed tab's next open reads fresh, so its last snapshot would only hide a change.
+    // Why per open-files change: a tab switch must not walk every open file.
+    if (this.prunedFor !== openFiles && this.reconciled.size > 0) {
+      this.prunedFor = openFiles
+      let hasUnwanted = false
+      for (const key of this.reconciled.keys()) {
+        if (!targets.has(key)) {
+          hasUnwanted = true
+          break
+        }
+      }
+      if (hasUnwanted) {
+        const open = new Set(openFiles.map((file) => documentKey(file.worktreeId, file.filePath)))
+        for (const [key, { document }] of this.reconciled) {
+          if (!targets.has(key) && !open.has(document)) {
+            this.reconciled.delete(key)
+          }
+        }
+      }
+    }
+  }
+
+  dispose(): void {
+    if (this.flushTimer !== null) {
+      clearTimeout(this.flushTimer)
+      this.flushTimer = null
+    }
+    this.desired = new Map()
+    this.unsubscribe()
+    for (const [key, held] of this.held) {
+      this.release(key, held)
+    }
+    this.reconciled.clear()
+  }
+
+  private flush(): void {
+    const targets = this.desired
     // Why acquire first: a path moving between two targets keeps main's shared watch armed.
     for (const [key, target] of targets) {
       if (!this.held.has(key)) {
@@ -78,36 +127,11 @@ export class VisibleFileWatches {
         this.release(key, held)
       }
     }
-    // Why: a closed tab's next open reads fresh, so its last snapshot would only hide a change.
-    // Why per open-files change: a tab switch must not walk every open file.
-    if (this.prunedFor !== openFiles && this.reconciled.size > this.held.size) {
-      this.prunedFor = openFiles
-      const open = new Set(openFiles.map((file) => documentKey(file.worktreeId, file.filePath)))
-      for (const [key, { document }] of this.reconciled) {
-        if (!this.held.has(key) && !open.has(document)) {
-          this.reconciled.delete(key)
-        }
-      }
-    }
-  }
-
-  dispose(): void {
-    this.unsubscribe()
-    for (const [key, held] of this.held) {
-      this.release(key, held)
-    }
-    this.reconciled.clear()
   }
 
   private acquire(key: string, target: VisibleFileWatchTarget): void {
     const held: HeldFileWatch = { id: `${this.owner}:${++this.nextId}`, target, unavailable: false }
     this.held.set(key, held)
-    // Why only then: the tab has just read the file. A later show with no snapshot yet may have missed a change.
-    const firstShow = !this.reconciled.has(key)
-    if (firstShow) {
-      const document = documentKey(target.worktreeId, target.documentPath)
-      this.reconciled.set(key, { snapshot: undefined, document })
-    }
     void window.api.fs
       .watchFile({ id: held.id, filePath: target.documentPath, access: target.access })
       .then(
@@ -119,7 +143,7 @@ export class VisibleFileWatches {
             this.markUnavailable(held)
           }
           if (result.snapshot) {
-            this.settle(key, held, result.snapshot, firstShow ? 'first-show' : 'shown-again')
+            this.settle(key, held, result.snapshot, 'answer')
           }
         },
         () => {
@@ -156,45 +180,51 @@ export class VisibleFileWatches {
     key: string,
     held: HeldFileWatch,
     snapshot: FileWatchSnapshot,
-    source: 'first-show' | 'shown-again' | 'event'
+    source: 'answer' | 'event'
   ): void {
     const previous = this.reconciled.get(key)?.snapshot
     const { worktreeId, documentPath } = held.target
     this.reconciled.set(key, { snapshot, document: documentKey(worktreeId, documentPath) })
-    // Why not a first look: the tab just read the file, and a change nobody saw would flag unsaved edits as a conflict.
-    const firstLook =
-      source === 'first-show' && previous === undefined && snapshot.state === 'bound'
-    if (firstLook || sameSnapshot(previous, snapshot)) {
+    if (previous !== undefined) {
+      if (!sameSnapshot(previous, snapshot)) {
+        this.reconcileAs(held.target, snapshot.state === 'missing' ? 'delete' : 'update')
+      }
       return
     }
-    // A live event is a real change, so only the watch's own answer may need proof.
-    const unproven =
-      source === 'shown-again' && previous === undefined && snapshot.state === 'bound'
-    if (unproven) {
-      void this.catchUp(held.target)
-    } else {
-      this.reconcileAs(held.target, snapshot.state === 'missing' ? 'delete' : 'update')
+    if (snapshot.state === 'missing') {
+      this.reconcileAs(held.target, 'delete')
+      return
     }
+    if (source === 'answer') {
+      void this.catchUp(held.target)
+      return
+    }
+    this.reconcileAs(held.target, 'update')
   }
 
-  /** No snapshot was seen before this show, so compare this one tab's disk text with its baseline. */
+  /** No snapshot was seen before this answer, so compare this one tab's disk text with its baseline. */
   private async catchUp(target: VisibleFileWatchTarget): Promise<void> {
     const file = openFileIndex(useAppStore.getState().openFiles).get(target.fileId)
-    const baseline = file?.lastKnownDiskSignature
-    // Why: unsaved edits with no disk baseline have nothing to verify against.
-    if (!file || (baseline === undefined && file.isDirty)) {
+    if (!file) {
       return
     }
     // Why: a deleted or renamed mark is cleared only by the reconcile, even when the text is unchanged.
-    const tombstoned = file.externalMutation === 'deleted' || file.externalMutation === 'renamed'
-    if (baseline !== undefined && !tombstoned) {
-      const runtimeEnvironmentId = file.runtimeEnvironmentId?.trim() || target.runtimeEnvironmentId
-      const disk = await readFileForEchoVerification(target, file, runtimeEnvironmentId).catch(
-        () => null
-      )
-      if (disk && !disk.isBinary && getDiskBaselineSignature(disk.content) === baseline) {
-        return
-      }
+    if (file.externalMutation === 'deleted' || file.externalMutation === 'renamed') {
+      this.reconcileAs(target, 'update')
+      return
+    }
+    const baseline = file.lastKnownDiskSignature
+    // Why: nothing was loaded to be stale; the panel reads fresh when it shows the tab.
+    if (baseline === undefined) {
+      return
+    }
+    const runtimeEnvironmentId = file.runtimeEnvironmentId?.trim() || target.runtimeEnvironmentId
+    const disk = await readFileForEchoVerification(target, file, runtimeEnvironmentId).catch(
+      () => null
+    )
+    // Why: a failed read proves no change; the next answer or live event retries.
+    if (!disk || (!disk.isBinary && getDiskBaselineSignature(disk.content) === baseline)) {
+      return
     }
     this.reconcileAs(target, 'update')
   }
