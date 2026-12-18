@@ -123,7 +123,10 @@ export function PanZoomImageDialog({
 }: PanZoomImageDialogProps): React.JSX.Element {
   const openerRef = useRef<Element | null>(null)
   const close = () => onOpenChange(false)
-  const ref = useComposedRefs(useImagePreviewCloseShortcut(close, open, busy), forwardedRef)
+  const ref = useComposedRefs(
+    useImagePreviewCloseShortcut(close, open, busy, { closeOnEscape: true }),
+    forwardedRef
+  )
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent

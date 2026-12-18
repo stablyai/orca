@@ -71,6 +71,30 @@ async function pressTabClose(): Promise<KeyboardEvent> {
   return event
 }
 
+it('Escape closes the image preview and stops before page listeners behind it', async () => {
+  const onOpenChange = vi.fn()
+  const pageListener = vi.fn()
+  render(<PanZoomImageDialog open onOpenChange={onOpenChange} src={SRC} title="a.png" />)
+  addAppKeyListener('keydown', pageListener)
+  await vi.waitFor(() =>
+    expect(document.querySelectorAll('[role="dialog"][data-state="open"]').length).toBeGreaterThan(
+      0
+    )
+  )
+  const event = new KeyboardEvent('keydown', {
+    key: 'Escape',
+    bubbles: true,
+    cancelable: true
+  })
+  act(() => {
+    ;(document.activeElement ?? document.body).dispatchEvent(event)
+  })
+  removeAppKeyListener('keydown', pageListener)
+  expect(onOpenChange).toHaveBeenCalledWith(false)
+  expect(event.defaultPrevented).toBe(true)
+  expect(pageListener).not.toHaveBeenCalled()
+})
+
 it('the tab close chord closes the image viewer, not the workspace tab behind it', async () => {
   const onOpenChange = vi.fn()
   render(<Viewer onOpenChange={onOpenChange} />)
