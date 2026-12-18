@@ -155,6 +155,8 @@ export type PluginMarketplaceHostInstallPreview = {
   accessGrowth?: PluginUpdateAccessGrowth
   /** For an update: the catalog now points at a different repository than the install. */
   repositoryMoved?: true
+  /** The release's repository claim, as an install records it: catalog metadata, not authorship. */
+  authorRepository?: string
 }
 
 export type PluginsApi = {
