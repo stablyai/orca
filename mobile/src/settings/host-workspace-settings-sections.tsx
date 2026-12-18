@@ -39,7 +39,7 @@ export function replyKeeps(
   )
 }
 
-type Write = <K extends HostChatSettingKey>(key: K, value: HostChatSettings[K]) => void
+type Write = (change: Partial<HostChatSettings>) => void
 
 const BRANCH_PREFIXES: readonly BranchPrefix[] = ['git-username', 'custom', 'none']
 
@@ -222,7 +222,7 @@ export function useHostWorkspaceSettingsSections({
           )}
           value={nest}
           disabled={saving}
-          onChange={(next) => write('nestWorkspaces', next)}
+          onChange={(next) => write({ nestWorkspaces: next })}
           testID="host-workspace-nestWorkspaces"
         />
       ) : null}
@@ -240,7 +240,7 @@ export function useHostWorkspaceSettingsSections({
           )}
           value={refreshBase}
           disabled={saving}
-          onChange={(next) => write('refreshLocalBaseRefOnWorktreeCreate', next)}
+          onChange={(next) => write({ refreshLocalBaseRefOnWorktreeCreate: next })}
           testID="host-workspace-refreshLocalBaseRefOnWorktreeCreate"
         />
       ) : null}
@@ -306,7 +306,7 @@ export function useHostWorkspaceSettingsSections({
             value={settings?.[key] === true}
             disabled={saving}
             // Turning it on deletes history from workspaces deleted before now, so it asks first.
-            onChange={(next) => (next ? setConfirming(key) : write(key, false))}
+            onChange={(next) => (next ? setConfirming(key) : write({ [key]: false }))}
             testID={`host-workspace-${key}`}
           />
         )
@@ -331,7 +331,7 @@ export function useHostWorkspaceSettingsSections({
             setCustomPrefixOpen('choose')
             return
           }
-          write('branchPrefix', value)
+          write({ branchPrefix: value })
         }}
         onClose={() => setPrefixPickerOpen(false)}
       />
@@ -353,10 +353,12 @@ export function useHostWorkspaceSettingsSections({
           if (invalid || (customPrefixOpen === 'choose' && !normalizeBranchPrefix(value))) {
             return
           }
-          write('branchPrefixCustom', value)
-          if (customPrefixOpen === 'choose') {
-            write('branchPrefix', 'custom')
-          }
+          // One update, so the host never keeps Custom without the prefix.
+          write(
+            customPrefixOpen === 'choose'
+              ? { branchPrefixCustom: value, branchPrefix: 'custom' }
+              : { branchPrefixCustom: value }
+          )
         }}
         onCancel={() => setCustomPrefixOpen(false)}
       />
@@ -368,7 +370,7 @@ export function useHostWorkspaceSettingsSections({
         destructive
         onConfirm={() => {
           if (confirming) {
-            write(confirming, true)
+            write({ [confirming]: true })
           }
           setConfirming(null)
         }}

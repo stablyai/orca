@@ -41,6 +41,12 @@ const HOST_WORKSPACE_SETTING_KEYS: readonly HostWorkspaceSettingKey[] = [
   'deleteChatHistoryWithWorkspace'
 ]
 
+export const HOST_CHAT_SETTING_KEYS: readonly HostChatSettingKey[] = [
+  ...HOST_CHAT_SWITCH_KEYS,
+  'nativeChatIdleStopMinutes',
+  ...HOST_WORKSPACE_SETTING_KEYS
+]
+
 export type HostChatSettings = Partial<Pick<HostOwnedSettings, HostChatSettingKey>> & {
   /** The host applied a history cleanup change it has not saved yet. */
   historyCleanupUnsaved?: true
@@ -54,11 +60,7 @@ export function hostChatSettings(settings: unknown): HostChatSettings {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a non-null object; every field is parsed by its schema below.
   const record = settings as Readonly<Record<string, unknown>>
   const result: HostChatSettings = {}
-  for (const key of [
-    ...HOST_CHAT_SWITCH_KEYS,
-    'nativeChatIdleStopMinutes' as const,
-    ...HOST_WORKSPACE_SETTING_KEYS
-  ]) {
+  for (const key of HOST_CHAT_SETTING_KEYS) {
     copyAcceptedSetting(record, key, result)
   }
   if (record.historyCleanupUnsaved === true) {

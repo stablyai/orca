@@ -17,8 +17,8 @@ import {
 import { useFocusedSettingsHostClients } from './settings-host-client-connections'
 import { SettingsEmptyRow, SettingsScreen, SettingsSection } from './settings-screen-frame'
 import {
+  HOST_CHAT_SETTING_KEYS,
   HOST_CHAT_SWITCH_KEYS,
-  type HostChatSettingKey,
   type HostChatSettings,
   type HostChatSwitchKey
 } from './host-chat-settings-model'
@@ -182,15 +182,12 @@ export default function HostChatSettingsScreen({
   const saving = pendingWrites > 0
 
   // An empty change names no value: the host only finishes saving its current cleanup choice.
-  function write<K extends HostChatSettingKey>(
-    key?: K,
-    value?: HostChatSettings[K]
-  ): Promise<void> {
+  function write(change: Partial<HostChatSettings> = {}): Promise<void> {
     if (!client || !settings) {
       return Promise.resolve()
     }
-    const change: Partial<HostChatSettings> = key === undefined ? {} : { [key]: value }
-    const optOut = key !== undefined && isCleanupOptOut(key, value) ? key : null
+    const keys = HOST_CHAT_SETTING_KEYS.filter((key) => change[key] !== undefined)
+    const optOut = keys.some((key) => isCleanupOptOut(key, change[key]))
     return mutate(async () => {
       const previous = settingsRef.current
       if (!previous) {
@@ -209,16 +206,13 @@ export default function HostChatSettingsScreen({
         // The reply is the host's current settings, so an earlier failed reread no longer applies.
         setReadFailed(false)
         // Cleanup choices still unsaved must hold too, or an unrelated reply would flip them back unnoticed.
-        const chosen = [
-          ...(key === undefined ? [] : [key]),
-          ...(previous.historyCleanupUnsaved ? deletionKeys(previous) : [])
-        ]
+        const chosen = [...keys, ...(previous.historyCleanupUnsaved ? deletionKeys(previous) : [])]
         if (chosen.some((name) => !replyKeeps(kept, name, guess[name]))) {
           setWriteNotice('unconfirmed')
         }
         return
       }
-      if (optOut !== null && settingsRef.current) {
+      if (optOut && settingsRef.current) {
         // Kept until the host's own snapshot replaces it, in case the reread fails too.
         showSettings({ ...settingsRef.current, historyCleanupUnsaved: true })
       }
@@ -234,7 +228,7 @@ export default function HostChatSettingsScreen({
   })
   const workspace = useHostWorkspaceSettingsSections({
     settings,
-    write: (key, value) => void write(key, value),
+    write: (change) => void write(change),
     connected: client !== null,
     saving,
     hostName: host?.name,
@@ -263,7 +257,7 @@ export default function HostChatSettingsScreen({
             subtitle={host?.name}
             options={idleStopOptions(idleStop, t)}
             selected={idleStop === undefined ? '' : String(idleStop)}
-            onSelect={(value) => void write('nativeChatIdleStopMinutes', Number(value))}
+            onSelect={(value) => void write({ nativeChatIdleStopMinutes: Number(value) })}
             onClose={() => setIdlePickerOpen(false)}
           />
         </BottomDrawerModalHost>
@@ -314,7 +308,7 @@ export default function HostChatSettingsScreen({
                       accessibilityLabel={copy.title}
                       value={settings[key] === true}
                       disabled={saving}
-                      onValueChange={(next) => void write(key, next)}
+                      onValueChange={(next) => void write({ [key]: next })}
                       testID={`host-chat-${key}`}
                     />
                   }
