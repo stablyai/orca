@@ -12,7 +12,7 @@ export function getTerminalShellHistorySearchEntry(t: Translate = translate): Se
     ),
     description: t(
       'auto.components.settings.terminal.history.scopeDescription',
-      'Turn off to use your shell’s usual history. Changes apply to new Bash, zsh, and fish sessions on macOS, Linux, and WSL.'
+      'Applies to new Bash, zsh and fish sessions on macOS, Linux and WSL. Turn off for normal shell history.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.history.search.shell', 'shell'),

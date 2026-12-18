@@ -5,11 +5,11 @@ import {
   extractTerminalFileLinks
 } from '../../../../../../shared/terminal/links/terminal-links'
 import {
-  repoRootFileLinkHost,
   resolveFileLinkPath,
   resolveFileLinkTarget,
   type FileLinkHost
 } from './terminal-file-link-target'
+import { repoRootFileLinkHost } from './terminal-file-link-repo-root'
 
 const at = (absolutePath: string, line: number | null = null, column: number | null = null) => ({
   absolutePath,

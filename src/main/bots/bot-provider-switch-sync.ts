@@ -10,15 +10,22 @@ import type { BotController } from './bot-controller'
 import { botHomeFolder } from './bot-home'
 import { linkBotOwnSkills } from './bot-own-skills'
 import { botEffectiveLaunchOptions } from './bot-start-options'
+import {
+  newChatPermissionMode,
+  newChatPermissionModeForSettings,
+  type NewChatPermissionSettings
+} from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 
 export type BotProviderSwitchSyncOptions = {
   rootOfSession?: (sessionId: string) => string
+  platform?: NodeJS.Platform
 }
 
 export function createBotProviderSwitchSync(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
     bots: Pick<BotController, 'setHome'>
+    onSessionObserved?: (record: AgentSessionRecord) => void
   }
 ) {
   return async (
@@ -27,6 +34,7 @@ export function createBotProviderSwitchSync(
     typedBy?: AgentJournalMessageItem['typedBy'],
     source?: ProviderSwitchSource
   ): Promise<void> => {
+    deps.onSessionObserved?.(record)
     const bot = deps.botOfRecord(record)
     if (!bot || !isBotAgent(record.provider)) {
       return
@@ -62,11 +70,12 @@ export function createBotProviderSwitchSync(
       { sessionId: record.sessionId, agent: record.provider },
       { agent: record.provider, launch }
     )
-    await linkBotOwnSkills(botHomeFolder(updated), { agent: record.provider }).catch(
-      (error: unknown) => {
-        console.warn("[bots] the bot's own skills could not be linked", updated.id, error)
-      }
-    )
+    await linkBotOwnSkills(botHomeFolder(updated), {
+      agent: record.provider,
+      ...(deps.platform ? { platform: deps.platform } : {})
+    }).catch((error: unknown) => {
+      console.warn("[bots] the bot's own skills could not be linked", updated.id, error)
+    })
   }
 }
 
@@ -98,15 +107,30 @@ export function createBotDefaultTargetResolver(
   }
 }
 
+/** As a new chat of this bot or app starts: the bot's pinned Permissions, else the Settings default. */
+export function createConfiguredPermissionMode(deps: {
+  botOfRecord: (record: AgentSessionRecord) => Bot | null
+  getSettings: () => NewChatPermissionSettings
+}) {
+  return (agent: string, record: AgentSessionRecord): string | null => {
+    const pinned = deps.botOfRecord(record)?.permissionMode
+    return pinned
+      ? newChatPermissionMode(agent, pinned)
+      : newChatPermissionModeForSettings(agent, deps.getSettings())
+  }
+}
+
 export function createBotProviderSwitchWiring(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
     bots: Pick<BotController, 'setHome'>
-    getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0]
+    getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0] & NewChatPermissionSettings
+    onSessionObserved?: (record: AgentSessionRecord) => void
   }
 ) {
   return {
     onProviderSwitched: createBotProviderSwitchSync(deps),
-    resolveDefaultTargetSelection: createBotDefaultTargetResolver(deps)
+    resolveDefaultTargetSelection: createBotDefaultTargetResolver(deps),
+    configuredPermissionMode: createConfiguredPermissionMode(deps)
   }
 }

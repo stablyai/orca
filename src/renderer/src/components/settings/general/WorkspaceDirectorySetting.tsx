@@ -26,16 +26,42 @@ import {
   type HostSettingScope
 } from '../workspaces/directory/host-scoped-setting-scope'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  type SettingsHostScope
+} from '../host-scope/settings-host-scope'
+import { RemoteWorkspaceDirectorySetting } from './RemoteWorkspaceDirectorySetting'
 
 type WorkspaceDirectorySettingProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
+  hostScope?: SettingsHostScope
 }
 
 export function WorkspaceDirectorySetting({
   settings,
-  updateSettings
+  updateSettings,
+  hostScope = LOCAL_SETTINGS_HOST_SCOPE
 }: WorkspaceDirectorySettingProps): React.JSX.Element {
+  if (hostScope.target.kind === 'environment') {
+    return (
+      <RemoteWorkspaceDirectorySetting
+        hostScope={hostScope}
+        settings={settings}
+        updateSettings={updateSettings}
+      />
+    )
+  }
+  return <LocalWorkspaceDirectorySetting settings={settings} updateSettings={updateSettings} />
+}
+
+function LocalWorkspaceDirectorySetting({
+  settings,
+  updateSettings
+}: {
+  settings: GlobalSettings
+  updateSettings: (updates: Partial<GlobalSettings>) => void
+}): React.JSX.Element {
   const t = useTranslate()
   const { hostOptions } = useSidebarHostScopeOptions()
   const [scope, setScope] = useState<HostSettingScope>(CLIENT_DEFAULT_SCOPE)
@@ -155,7 +181,7 @@ export function WorkspaceDirectorySetting({
       )}
       description={t(
         'auto.components.settings.GeneralWorkspaceSettingsSection.a246f5ce6f',
-        'Root directory where workspace folders are created.'
+        'Where Orca creates workspace folders.'
       )}
       keywords={getGeneralWorkspaceSettingKeywords(GENERAL_SETTING_ANCHORS.folder)}
       className="space-y-2 py-3"
@@ -260,7 +286,7 @@ export function WorkspaceDirectorySetting({
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.WorkspaceDirectorySetting.6f7a8b9cad',
-            'Use a relative path (e.g. .orca/worktrees) for a per-project location, or an absolute path for one shared folder.'
+            'Use a relative path like .orca/worktrees per project or an absolute path for a shared folder.'
           )}
         </p>
       )}

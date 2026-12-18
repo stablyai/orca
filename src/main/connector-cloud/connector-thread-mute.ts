@@ -5,11 +5,17 @@ import type {
   ConnectorConversation,
   ConnectorDeliveryResult
 } from '../../shared/connectors/connector-cloud-contract'
+import {
+  isSlackChannelThread,
+  parseSlackPlace,
+  slackPlaceOfRef,
+  type SlackConversationLike,
+  type SlackPlace
+} from '../../shared/connectors/slack-mirror-state'
 import type { RequestDelivery } from './connector-deliveries'
 import { ThreadMuteUnconfirmedError } from './connector-thread-mute-saves'
 import { refused, type Delivery } from '../external-conversations/external-conversation-types'
-import { parseBotItemAskChoice } from '../bots/bot-item-question-origin-card'
-import { slackThreadOfLink } from '../external-conversations/external-conversation-leave-eligibility'
+import { isBotItemAskChoicePostId } from '../bots/bot-item-question-origin-card'
 
 /** What a request to a bot's thread does: a muted thread silences a known-unmentioned request; a
  *  current explicit mention unmutes and goes on. */
@@ -29,7 +35,7 @@ export function byPerson(delivery: Pick<MuteFacts, 'asker'>): boolean {
 
 export function threadMuteStep(muted: boolean, delivery: MuteFacts): ThreadMuteStep {
   // Resume or item-ask choice press goes on without changing the thread's mute state.
-  if (('resume' in delivery && delivery.resume) || parseBotItemAskChoice(delivery.choice)) {
+  if (('resume' in delivery && delivery.resume) || isBotItemAskChoicePostId(delivery.choice)) {
     return 'send'
   }
   if (!muted) {
@@ -43,6 +49,31 @@ export function threadMuteStep(muted: boolean, delivery: MuteFacts): ThreadMuteS
   return explicitMention && (startWithoutAsker || byPerson(delivery))
     ? 'unmute_and_send'
     : 'silence'
+}
+
+function hasSlackBotUserSuffix(externalId: string): boolean {
+  const parts = externalId.split(':')
+  return parts.length === 4 && Boolean(parts[3])
+}
+
+/** Whether a conversation is a bot's Slack channel thread (never a DM, a non-bot 3-segment link,
+ *  or an opaque id without validated coordinates). */
+export function isBotSlackChannelThread(
+  conversation: SlackConversationLike,
+  botOwned: boolean
+): boolean {
+  if (conversation.source !== 'slack') {
+    return false
+  }
+  const parsed = parseSlackPlace(conversation.externalId)
+  if (parsed !== null) {
+    return (
+      !parsed.channelId.startsWith('D') &&
+      parsed.threadTs !== null &&
+      hasSlackBotUserSuffix(conversation.externalId)
+    )
+  }
+  return botOwned && isSlackChannelThread(conversation)
 }
 
 /** A request the thread's mute handled starts no turn, and so none of its automations: the cloud is told
@@ -59,9 +90,9 @@ const NOT_SAVED = refused('thread_mute_not_saved')
 
 export type ThreadMuteDeps = {
   /** The thread's bot and whether it is muted; `not_bot` for another chat's link, null for none. */
-  read: (key: ConnectorConversation) => { botId: string; muted: boolean } | 'not_bot' | null
-  /** The Slack thread its link answers, when its id names none. */
-  thread?: (key: ConnectorConversation) => string | null
+  read: (
+    key: ConnectorConversation
+  ) => { botId: string; muted: boolean; slackPlace?: SlackPlace } | 'not_bot' | null
   /** Settles once the mute is on disk, and rejects with the previous value kept when it can't be,
    *  so a mute is never confirmed and then lost to a crash. */
   write: (key: ConnectorConversation, muted: boolean) => Promise<void>
@@ -100,9 +131,25 @@ export function handleThreadMute(
   carriedBefore?: Promise<boolean>
 ): ThreadMuteOutcome | null {
   const key = delivery.conversation
-  // A run's `trigger:` conversation names no thread in its id: its link records the one it answers.
-  if (key.source !== 'slack' || (!slackThreadOfLink(key) && !deps.thread?.(key))) {
+  if (key.source !== 'slack') {
     return null
+  }
+  const parsed = parseSlackPlace(key.externalId)
+  let readThread: ReturnType<ThreadMuteDeps['read']> | undefined
+  if (parsed !== null) {
+    if (!isBotSlackChannelThread(key, false)) {
+      return null
+    }
+  } else {
+    readThread = deps.read(key)
+    if (!readThread || readThread === 'not_bot') {
+      return null
+    }
+    const slackPlace =
+      readThread.slackPlace ?? slackPlaceOfRef(delivery.asker?.messageRef) ?? undefined
+    if (!isBotSlackChannelThread({ ...key, ...(slackPlace ? { slackPlace } : {}) }, true)) {
+      return null
+    }
   }
   const id = JSON.stringify([key.source, key.externalId])
   // Its place is taken now, behind the send before it, so nothing later in the poll overtakes it.
@@ -120,7 +167,7 @@ export function handleThreadMute(
     })
     return { decided: hold(deps, id, decided) }
   }
-  const thread = deps.read(key)
+  const thread = readThread !== undefined ? readThread : deps.read(key)
   if (thread === 'not_bot') {
     return null
   }

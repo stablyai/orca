@@ -10,7 +10,6 @@ import { botMessageBody } from './bot-run-message-body'
 import { automationRunMemoryLabel } from './bot-turn-source'
 
 const THREAD = { source: 'slack', externalId: 'T1:C1:1800000000.000100:U0BOT' }
-const SLACK_THREAD = 'T1:C1:1800000000.000100'
 const REF = 'slack:T1:C1:1800000000.000100:1800000000.000200'
 
 let sequence = 0
@@ -201,22 +200,20 @@ const cases: [string, ReturnType<typeof running>, ReturnType<typeof leaveThreadR
 
 describe('who may make a bot leave its Slack thread', () => {
   it.each(cases)('%s', (_name, { items, submissions }, refusal) => {
-    expect(leaveThreadRefusal(items, submissions, THREAD, SLACK_THREAD)).toBe(refusal)
+    expect(leaveThreadRefusal(items, submissions, THREAD)).toBe(refusal)
   })
 
   it('never from a turn that is over, or one that took no message', () => {
     sequence = 0
     const asked = row('u0', fromThread(person()))
     const done = row('t0', { kind: 'turn', turnId: 'p0', state: 'completed', userItemId: 'u0' })
-    expect(leaveThreadRefusal([asked, done], [], THREAD, SLACK_THREAD)).toBe('leave_refused_stale')
+    expect(leaveThreadRefusal([asked, done], [], THREAD)).toBe('leave_refused_stale')
     // A running turn no message opened: the person's earlier request is never borrowed.
     const bare = row('t1', { kind: 'turn', turnId: 'p1', state: 'running' } satisfies Partial<
       Extract<AgentJournalItemBody, { kind: 'turn' }>
     >)
-    expect(leaveThreadRefusal([asked, done, bare], [], THREAD, SLACK_THREAD)).toBe(
-      'leave_refused_stale'
-    )
-    expect(leaveThreadRefusal([], [], THREAD, SLACK_THREAD)).toBe('leave_refused_stale')
+    expect(leaveThreadRefusal([asked, done, bare], [], THREAD)).toBe('leave_refused_stale')
+    expect(leaveThreadRefusal([], [], THREAD)).toBe('leave_refused_stale')
   })
 })
 
@@ -238,12 +235,19 @@ describe('the mark a delivered batch carries', () => {
     ).toEqual({})
   })
 
-  it('reads an automation run’s conversation by the thread recorded with it', () => {
-    const run = { source: 'slack', externalId: 'trigger:abc', bot: { kind: 'bot' } }
-    expect(leaveEligibleBatch({ ...run, slackThread: SLACK_THREAD }, person())).toEqual({
+  it('matches both the Slack thread and the opaque conversation', () => {
+    const key = { source: 'slack', externalId: 'trigger:abc123deadbeef' }
+    const slackPlace = { teamId: 'T1', channelId: 'C1', threadTs: '1800000000.000100' }
+    const thread = { ...key, slackPlace }
+    const message = fromThread(person(), { connectorConversation: key })
+    const { items, submissions } = running(message)
+    expect(leaveEligibleBatch({ ...thread, bot: { kind: 'bot' } }, person())).toEqual({
       leaveEligible: true
     })
-    // A link written before the thread was recorded names none: never eligible, never a throw.
-    expect(leaveEligibleBatch(run, person())).toEqual({})
+    expect(leaveThreadRefusal(items, submissions, thread)).toBeNull()
+    expect(leaveThreadRefusal(items, submissions, key)).toBe('leave_refused_mixed')
+    expect(leaveThreadRefusal(items, submissions, { ...thread, externalId: 'trigger:other' })).toBe(
+      'leave_refused_mixed'
+    )
   })
 })

@@ -177,7 +177,7 @@ export function pruneEmptyHostHeaders(rows: HostSectionRow[]): HostSectionRow[] 
   const result: HostSectionRow[] = []
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i]
-    if (row.type === 'host-header') {
+    if (row.type === 'host-header' && !row.collapsed) {
       const next = rows[i + 1]
       if (!next || next.type === 'host-header') {
         dropped = true

@@ -41,11 +41,6 @@ import {
   SkillsGetInstallProgressParams
 } from '../../../../../shared/rpc-contract/skills/skills-params'
 import { unavailableWhileWslDistroStopped } from '../../../../skills/discovery/skill-discovery-stopped-wsl-roots'
-import { resolveReplySnapshot } from '../../workspace-client-views/content-snapshot-id'
-import {
-  boundSkillDiscoveryDescriptions,
-  compactSkillDiscoveryReply
-} from './skills-mobile-projection'
 
 // A caller naming only the workspace gets its folder from the host, which refuses SSH workspaces like desktop.
 async function withWorkspaceCwd(
@@ -103,12 +98,20 @@ export const SKILL_METHODS = [
         })
       }, params.sourceKinds)
       if (params.compact === true) {
+        const [{ resolveReplySnapshot }, { compactSkillDiscoveryReply }] = await Promise.all([
+          import('../../workspace-client-views/content-snapshot-id'),
+          import('./skills-mobile-projection')
+        ])
         return resolveReplySnapshot(
           compactSkillDiscoveryReply(result, params.agent),
           params.afterSnapshotId
         )
       }
-      return clientKind === 'mobile' ? boundSkillDiscoveryDescriptions(result) : result
+      if (clientKind === 'mobile') {
+        const { boundSkillDiscoveryDescriptions } = await import('./skills-mobile-projection')
+        return boundSkillDiscoveryDescriptions(result)
+      }
+      return result
     }
   }),
   defineMethod({

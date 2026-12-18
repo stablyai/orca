@@ -85,6 +85,8 @@ export async function connectCandidateRustPtyHost(params: {
       endpoint,
       binaryPath: params.binaryPath,
       claimController: false,
+      // Match HOST_READY_TIMEOUT_MS on cold start so Gatekeeper/Defender scans don't downgrade to a private host.
+      timeoutMs: 8_000,
       onClosed: handleClosed
     })
   }
@@ -132,6 +134,7 @@ export function shouldRetryClaimHelloError(error: unknown): boolean {
 export async function adoptDetachedRustPtyHost(params: {
   endpoint: RustPtyHostEndpoint
   binaryPath?: string
+  handoverId?: string
   claimController: boolean
   startBuffered: boolean
   onClosed: (client: RustPtyHostClient) => void
@@ -143,6 +146,7 @@ export async function adoptDetachedRustPtyHost(params: {
       endpoint: params.endpoint,
       binaryPath: params.binaryPath,
       claimController: params.claimController,
+      handoverId: params.handoverId,
       startBuffered: params.startBuffered,
       onClosed: () => {
         if (client) {

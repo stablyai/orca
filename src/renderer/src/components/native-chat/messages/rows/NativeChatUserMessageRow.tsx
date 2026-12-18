@@ -5,7 +5,6 @@ import { NativeChatUserBubble } from './NativeChatUserBubble'
 import { Clock, Goal, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import { AUTOMATION_RESULT_NOTE_COPY } from '../../../../../../shared/bots/bot-automation-result-note'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { isNativeChatTemporaryUserMessage } from '../../../../../../shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
@@ -263,20 +262,6 @@ export function NativeChatUserMessageRow({
           <span>{t('components.native-chat.goal.sentAsGoal', 'Sent as goal')}</span>
         </div>
       ) : null}
-      {message.automationResultsCarried ? (
-        <p className="text-2xs text-chat-foreground-faint">
-          {message.automationResultsCarried === 1
-            ? t(
-                'components.native-chat.automationResult.sentWithOne',
-                AUTOMATION_RESULT_NOTE_COPY.sentWithOne
-              )
-            : t(
-                'components.native-chat.automationResult.sentWithMany',
-                AUTOMATION_RESULT_NOTE_COPY.sentWithMany,
-                { count: message.automationResultsCarried }
-              )}
-        </p>
-      ) : null}
       {!from && message.unreadSteer ? (
         <NativeChatDeliveryLine
           notice={{
@@ -339,13 +324,14 @@ function NativeChatDeliveryLine({
   const t = useTranslate()
   return (
     <div
+      role={notice.waiting ? undefined : 'alert'}
       className={cn(
         'flex max-w-[85%] flex-wrap items-center gap-2 text-2xs',
         notice.waiting ? 'gap-1.5 text-chat-foreground-faint' : 'text-destructive/80'
       )}
     >
       {notice.waiting ? <Clock className="size-3 shrink-0" aria-hidden /> : null}
-      <span className="min-w-0 [overflow-wrap:anywhere]">{notice.text}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere]">{notice.content ?? notice.text}</span>
       <NativeChatSetupButton failureKind={notice.failureKind} rowId={rowId} />
       {notice.onRetry ? (
         <Button type="button" variant="ghost" size="xs" onClick={notice.onRetry}>

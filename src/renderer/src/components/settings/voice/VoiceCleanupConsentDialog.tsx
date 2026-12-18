@@ -87,7 +87,7 @@ export function VoiceCleanupConsentDialog({
           <DialogDescription>
             {t(
               'components.settings.voice.cleanup.consent.description',
-              'After each dictation, Orca sends the text to {{agent}} to tidy it before it lands.',
+              'Send dictated text to {{agent}} for cleanup before inserting it.',
               { agent: agentLabel }
             )}
           </DialogDescription>

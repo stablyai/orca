@@ -10,6 +10,7 @@ import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { hostBotsKey } from '../bots/host-bots-read'
+import { PressWash } from '../components/list/PressWash'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from '../home/home-list-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -49,7 +50,7 @@ export const WORKER_INDENT = 22
 const TOGGLE_HIT_SLOP = { top: 10, bottom: 10, left: 12, right: 12 } as const
 
 const workersKey = (row: AgentListRow) => agentWorkersDisclosureKey(row.key)
-type ShownRow = { row: AgentListRow; key: string; workersOpen?: boolean }
+type ShownRow = { row: AgentListRow; key: string; workersOpen?: boolean; top?: boolean }
 
 export type AgentListRowHandlers = Readonly<{
   onOpen: (row: AgentListRow) => void
@@ -67,7 +68,10 @@ export function MobileAgentListRows(props: {
   hosts: readonly HostProfile[]
   /** Stored rows draw no state, so their dots fade in when the live read lands (Feed's Active). */
   staleStateEmpty?: boolean
+  /** Each top-level row's drawn height, by row key; workers shown under it are not included. */
+  onRowLayout?: (key: string, height: number) => void
 }) {
+  const { onRowLayout } = props
   const homeListStyles = useThemedStyles(homeListStylesSheet)
   // Disclosures live in a module cache so they survive remounts; this only redraws after a toggle.
   const [, setRevision] = useState(0)
@@ -83,7 +87,7 @@ export function MobileAgentListRows(props: {
       const workers = workersOpen
         ? row.workers.map((worker) => ({ row: worker, key: `${key}>${worker.key}` }))
         : []
-      return [{ row, key, workersOpen }, ...workers]
+      return [{ row, key, workersOpen, top: true }, ...workers]
     })
   const renderRows = (items: readonly ShownRow[], separateFirst: boolean) =>
     items.map((item, index) => (
@@ -96,16 +100,24 @@ export function MobileAgentListRows(props: {
             ]}
           />
         ) : null}
-        <MobileAgentListRow
-          row={item.row}
-          host={hostById.get(item.row.hostId) ?? null}
-          footer={props.footer}
-          nameDesktop={props.nameDesktop}
-          workersOpen={item.workersOpen}
-          onToggleWorkers={toggle}
-          handlers={props.handlers}
-          staleStateEmpty={props.staleStateEmpty}
-        />
+        <View
+          onLayout={
+            onRowLayout && item.top
+              ? (event) => onRowLayout(item.row.key, event.nativeEvent.layout.height)
+              : undefined
+          }
+        >
+          <MobileAgentListRow
+            row={item.row}
+            host={hostById.get(item.row.hostId) ?? null}
+            footer={props.footer}
+            nameDesktop={props.nameDesktop}
+            workersOpen={item.workersOpen}
+            onToggleWorkers={toggle}
+            handlers={props.handlers}
+            staleStateEmpty={props.staleStateEmpty}
+          />
+        </View>
       </Fragment>
     ))
   return <View style={homeListStyles.group}>{renderRows(withWorkers(props.rows, ''), false)}</View>
@@ -211,130 +223,141 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
           : undefined
       }
     >
-      {(guardPress) => (
-        <AgentAgedPressable
-          accessibilityRole="button"
-          at={row.timeAt}
-          spokenLabel={(age) =>
-            [
-              row.forked ? mobileForkAccessibleName(title, t) : title,
-              unread ? t('agents.list.unread', 'Unread') : null,
-              spokenState || null,
-              preview || null,
-              place,
-              age,
-              workersAction ? workersLabel : null
-            ]
-              .filter(Boolean)
-              .join(', ')
-          }
-          accessibilityState={
-            props.workersOpen === undefined ? undefined : { expanded: props.workersOpen }
-          }
-          accessibilityActions={[
-            { name: 'longpress', label: actionsLabel },
-            ...(workersAction ? [workersAction] : [])
-          ]}
-          onAccessibilityAction={(event) => {
-            if (event.nativeEvent.actionName === 'longpress') {
-              longPress()
-            } else if (event.nativeEvent.actionName === 'toggleWorkers') {
-              props.onToggleWorkers(workersKey(row))
-            }
-          }}
-          style={({ pressed }) => [
-            homeListStyles.row,
-            styles.row,
-            row.depth > 0 && { paddingLeft: spacing.lg + row.depth * WORKER_INDENT },
-            pressed && homeListStyles.rowPressed
-          ]}
-          onPress={guardPress(open)}
-          onLongPress={longPress}
-          delayLongPress={400}
-        >
-          <View
-            style={[homeListStyles.status, row.stale && homeListStyles.rowDisabled]}
-            accessible={false}
-            aria-hidden
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          >
-            <AgentSpinner
-              status={row.stale && props.staleStateEmpty ? null : GLYPH_STATUS[row.dotState]}
-              visibilityKey={props.visibilityKey}
-            />
-          </View>
-          <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>
-            <View style={styles.titleLine}>
-              <Text style={[styles.title, unread && styles.titleUnread]} numberOfLines={1}>
-                {row.forked ? <MobileForkMarkedName name={title} /> : title}
-              </Text>
-              {row.timeAt > 0 ? <AgentRelativeTime at={row.timeAt} style={styles.time} /> : null}
+      {(guardPress) => {
+        const rowContent = (
+          <>
+            <View
+              style={[homeListStyles.status, row.stale && homeListStyles.rowDisabled]}
+              accessible={false}
+              aria-hidden
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+            >
+              <AgentSpinner
+                status={row.stale && props.staleStateEmpty ? null : GLYPH_STATUS[row.dotState]}
+                visibilityKey={props.visibilityKey}
+              />
             </View>
-            {stateWord || preview ? (
-              <Text style={styles.preview} numberOfLines={1}>
-                {stateWord ? (
-                  <Text
-                    style={
-                      row.dotState === 'failed'
-                        ? styles.stateFailed
-                        : needsYou
-                          ? styles.stateNeedsYou
-                          : undefined
-                    }
-                  >
-                    {stateWord}
-                  </Text>
-                ) : null}
-                {stateWord && preview ? ' · ' : ''}
-                {preview}
-              </Text>
-            ) : null}
-            <View style={styles.footer}>
-              {row.entry.bot && props.footer === 'workspace' ? (
-                <MobileBotAvatar
-                  avatar={mobileBotAvatarSource(
-                    row.entry.bot,
-                    hostBotsKey(row.hostId, row.entry.executionHost?.id)
-                  )}
-                  size={13}
-                />
-              ) : agent.agentType ? (
-                <MobileAgentIcon agentId={agent.agentType} size={13} />
-              ) : null}
-              <Text style={styles.place} numberOfLines={1}>
-                {place}
-              </Text>
-              <View style={styles.trailing}>
-                {unread ? (
-                  <Bell size={12} color={colors.statusAmber} fill={colors.statusAmber} />
-                ) : null}
-                {props.workersOpen !== undefined ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: props.workersOpen }}
-                    hitSlop={TOGGLE_HIT_SLOP}
-                    style={styles.workers}
-                    onPress={(event) => {
-                      event.stopPropagation()
-                      guardPress(() => props.onToggleWorkers(workersKey(row)))()
-                    }}
-                  >
-                    <Text style={styles.workersLabel} numberOfLines={1}>
-                      {workersLabel}
+            <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>
+              <View style={styles.titleLine}>
+                <Text style={[styles.title, unread && styles.titleUnread]} numberOfLines={1}>
+                  {row.forked ? <MobileForkMarkedName name={title} /> : title}
+                </Text>
+                {row.timeAt > 0 ? <AgentRelativeTime at={row.timeAt} style={styles.time} /> : null}
+              </View>
+              {stateWord || preview ? (
+                <Text style={styles.preview} numberOfLines={1}>
+                  {stateWord ? (
+                    <Text
+                      style={
+                        row.dotState === 'failed'
+                          ? styles.stateFailed
+                          : needsYou
+                            ? styles.stateNeedsYou
+                            : undefined
+                      }
+                    >
+                      {stateWord}
                     </Text>
-                    {props.workersOpen ? (
-                      <ChevronDown size={13} color={colors.textSecondary} />
-                    ) : (
-                      <ChevronRight size={13} color={colors.textSecondary} />
+                  ) : null}
+                  {stateWord && preview ? ' · ' : ''}
+                  {preview}
+                </Text>
+              ) : null}
+              <View style={styles.footer}>
+                {row.entry.bot && props.footer === 'workspace' ? (
+                  <MobileBotAvatar
+                    avatar={mobileBotAvatarSource(
+                      row.entry.bot,
+                      hostBotsKey(row.hostId, row.entry.executionHost?.id)
                     )}
-                  </Pressable>
+                    size={13}
+                  />
+                ) : agent.agentType ? (
+                  <MobileAgentIcon agentId={agent.agentType} size={13} />
                 ) : null}
+                <Text style={styles.place} numberOfLines={1}>
+                  {place}
+                </Text>
+                <View style={styles.trailing}>
+                  {unread ? (
+                    <Bell size={12} color={colors.statusAmber} fill={colors.statusAmber} />
+                  ) : null}
+                  {props.workersOpen !== undefined ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: props.workersOpen }}
+                      hitSlop={TOGGLE_HIT_SLOP}
+                      style={styles.workers}
+                      onPress={(event) => {
+                        event.stopPropagation()
+                        guardPress(() => props.onToggleWorkers(workersKey(row)))()
+                      }}
+                    >
+                      <Text style={styles.workersLabel} numberOfLines={1}>
+                        {workersLabel}
+                      </Text>
+                      {props.workersOpen ? (
+                        <ChevronDown size={13} color={colors.textSecondary} />
+                      ) : (
+                        <ChevronRight size={13} color={colors.textSecondary} />
+                      )}
+                    </Pressable>
+                  ) : null}
+                </View>
               </View>
             </View>
-          </View>
-        </AgentAgedPressable>
-      )}
+          </>
+        )
+        return (
+          <AgentAgedPressable
+            accessibilityRole="button"
+            at={row.timeAt}
+            spokenLabel={(age) =>
+              [
+                row.forked ? mobileForkAccessibleName(title, t) : title,
+                unread ? t('agents.list.unread', 'Unread') : null,
+                spokenState || null,
+                preview || null,
+                place,
+                age,
+                workersAction ? workersLabel : null
+              ]
+                .filter(Boolean)
+                .join(', ')
+            }
+            accessibilityState={
+              props.workersOpen === undefined ? undefined : { expanded: props.workersOpen }
+            }
+            accessibilityActions={[
+              { name: 'longpress', label: actionsLabel },
+              ...(workersAction ? [workersAction] : [])
+            ]}
+            onAccessibilityAction={(event) => {
+              if (event.nativeEvent.actionName === 'longpress') {
+                longPress()
+              } else if (event.nativeEvent.actionName === 'toggleWorkers') {
+                props.onToggleWorkers(workersKey(row))
+              }
+            }}
+            style={[
+              homeListStyles.row,
+              styles.row,
+              row.depth > 0 && { paddingLeft: spacing.lg + row.depth * WORKER_INDENT }
+            ]}
+            onPress={guardPress(open)}
+            onLongPress={longPress}
+            delayLongPress={400}
+          >
+            {({ pressed }) => (
+              <>
+                {pressed ? <PressWash /> : null}
+                {rowContent}
+              </>
+            )}
+          </AgentAgedPressable>
+        )
+      }}
     </SwipeRowActions>
   )
 }, areStructurallyEqual)
@@ -342,7 +365,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
 const stylesSheet = themedStyleSheet((colors) => ({
   text: { flex: 1, minWidth: 0, paddingTop: 9, paddingBottom: 10, paddingRight: 14, gap: 3 },
   titleLine: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
-  // Opaque so a swipe's actions stay hidden until the row slides off them.
+  // Opaque so swipe actions stay hidden behind the row; the press wash layers over it.
   row: { backgroundColor: colors.sheetGroup },
   title: { ...type.rowTitle, flex: 1, minWidth: 0, fontWeight: '500', color: colors.textPrimary },
   titleUnread: { fontWeight: '600' },

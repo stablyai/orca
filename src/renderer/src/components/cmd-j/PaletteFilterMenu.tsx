@@ -1,5 +1,7 @@
+import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
 import React, { useCallback, useImperativeHandle, useMemo, useState } from 'react'
 import { ChevronRight, ListFilter, X } from 'lucide-react'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
@@ -169,15 +171,6 @@ export default function PaletteFilterMenu({
     [activeGroup, goBackToRoot, groups.length]
   )
 
-  const handleCloseAutoFocus = useCallback(
-    (event: Event) => {
-      // Why: Radix would return focus to the trigger button, leaving typing dead.
-      event.preventDefault()
-      onRequestInputFocus()
-    },
-    [onRequestInputFocus]
-  )
-
   if (!hasPaletteFilterChoices(model)) {
     return null
   }
@@ -206,6 +199,7 @@ export default function PaletteFilterMenu({
               variant={active ? 'secondary' : 'outline'}
               size="xs"
               aria-label={t('worktreeJumpPalette.filter.trigger', 'Filter results')}
+              onKeyDown={handlePaletteButtonKeyDown}
               aria-disabled="true"
               aria-description={pausedReason}
               data-active={active ? 'true' : undefined}
@@ -232,6 +226,7 @@ export default function PaletteFilterMenu({
           size="xs"
           aria-label={t('worktreeJumpPalette.filter.trigger', 'Filter results')}
           data-active={active ? 'true' : undefined}
+          onKeyDown={handlePaletteButtonKeyDown}
           className="ml-2"
         >
           {triggerContent}
@@ -243,7 +238,8 @@ export default function PaletteFilterMenu({
         portalContainer={portalContainer}
         collisionBoundary={portalContainer ?? undefined}
         onKeyDown={handleKeyDown}
-        onCloseAutoFocus={handleCloseAutoFocus}
+        // Keep typing in the palette after the filter closes.
+        onCloseAutoFocus={(event) => restoreFocusOnClose(event, onRequestInputFocus)}
         className="popover-wheel-scroll w-[290px] p-0"
       >
         <Command shouldFilter={false} className="bg-transparent">

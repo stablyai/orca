@@ -5,7 +5,6 @@ import { resolveFolderSetupSupported } from '@/lib/workspace/creation/setup/fold
 import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { deriveWorkspaceSetupState } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import { getSetupConfig } from '../../../../../shared/workspace-setup/hooks/orca-hook-setup-config'
-import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
 import { useAppStore } from '@/store/index'
 import type { QuickSubmitOptions } from './quick-creation-request'
 import type { ComposerModel } from '../composer-model'
@@ -42,13 +41,25 @@ import { useCallback } from 'react'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
 import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { submitFolderWorkspaceCreate } from '@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
 import {
   formatWorkspaceCreateError,
   getWorkspaceCreateErrorToastMessage
 } from '@/lib/workspace/creation/workspace-create-error-format'
 import { toast } from 'sonner'
+
+// Setup trust and the folder create pipeline load on submit; a failed load reports like any create error.
+const loadWorkspaceSetupTrust = () =>
+  loadChunkWithRetry(() => import('@/lib/workspace/creation/setup/workspace-setup-trust'), {
+    reloadKey: 'workspace-setup-trust',
+    canRecover: () => false
+  })
+const loadFolderWorkspaceComposerSubmit = () =>
+  loadChunkWithRetry(
+    () => import('@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit'),
+    { reloadKey: 'folder-workspace-composer-submit', canRecover: () => false }
+  )
 
 export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInput) {
   const {
@@ -142,6 +153,7 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
             revealSetupChoice()
             return
           }
+          const { confirmWorkspaceSetupDecision } = await loadWorkspaceSetupTrust()
           const confirmed = await confirmWorkspaceSetupDecision(
             useAppStore.getState,
             owner.id,
@@ -154,6 +166,7 @@ export function useFolderSubmitOrchestration(input: FolderSubmitOrchestrationInp
           }
           setupApproval = confirmed
         }
+        const { submitFolderWorkspaceCreate } = await loadFolderWorkspaceComposerSubmit()
         if (isSubmissionCancelled()) {
           return
         }

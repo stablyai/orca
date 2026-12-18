@@ -1,46 +1,12 @@
 import { expect, it } from 'vitest'
-import { setupLayoutOwnerRuntime, WORKTREE_ID } from './orca-runtime-layout-owner-start-fixture'
+import { shownTerminalHandle } from '../../session-lifecycle/projection/mobile-terminal-ready-pty'
+import {
+  setupLayoutOwnerRuntime,
+  setupTerminals,
+  WORKTREE_ID
+} from './orca-runtime-layout-owner-start-fixture'
 
 const worktree = `id:${WORKTREE_ID}`
-
-// A worktree with `count` terminal tabs, as `orca terminal` sees it from that worktree's directory.
-async function setupTerminals(count: number) {
-  const { runtime, store } = setupLayoutOwnerRuntime()
-  const resolved = { id: WORKTREE_ID, repoId: 'repo-1', path: '/workspace', connectionId: null }
-  Object.assign(store, {
-    getWorkspaceSessionHostIds: () => ['local'],
-    getAllWorktreeMeta: () => ({}),
-    getWorktreeMeta: () => undefined
-  })
-  Object.assign(runtime, {
-    resolveWorkspaceSelector: async () => resolved,
-    getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, resolved]])
-  })
-  const terminals: Awaited<ReturnType<typeof runtime.createTerminal>>[] = []
-  for (let index = 0; index < count; index += 1) {
-    terminals.push(await runtime.createTerminal(worktree, {}))
-  }
-  const group = store.getWorkspaceSession().tabGroups?.[WORKTREE_ID]?.[0]
-  if (!group) {
-    throw new Error('the worktree has no tab group')
-  }
-  // The desktop window shows `tabId` in this worktree (the user clicked it).
-  const showInWindow = async (tabId: string) => {
-    runtime.attachWindow(1)
-    await runtime.syncWindowGraph(1, {
-      tabs: [],
-      leaves: [],
-      viewByWorkspace: {
-        [WORKTREE_ID]: {
-          activeGroupId: group.id,
-          activeTabByGroup: { [group.id]: tabId },
-          recentTabsByGroup: { [group.id]: terminals.map((terminal) => terminal.tabId!) }
-        }
-      }
-    })
-  }
-  return { runtime, terminals, showInWindow }
-}
 
 it('resolves the terminal tab the desktop shows when --terminal is omitted, not the first tab', async () => {
   const { runtime, terminals, showInWindow } = await setupTerminals(2)
@@ -60,4 +26,36 @@ it('still refuses to guess an identity among several terminals', async () => {
   await expect(
     runtime.resolveActiveTerminal(worktree, { requireUnambiguous: true })
   ).rejects.toThrow('no_active_terminal')
+})
+
+it('keeps the shown split when its focused pane duplicates an earlier live PTY', async () => {
+  const { runtime } = setupLayoutOwnerRuntime()
+  const first = await runtime.createTerminal(worktree)
+  const shown = await runtime.createTerminal(worktree)
+  const host = runtime.projectionHost()
+  const group = { id: 'group', activeTabId: shown.tabId!, tabOrder: [first.tabId!, shown.tabId!] }
+  const handle = shownTerminalHandle(
+    {
+      worktree: WORKTREE_ID,
+      publicationEpoch: 'desktop:1',
+      snapshotVersion: 1,
+      activeGroupId: group.id,
+      tabGroups: [group],
+      activeTabId: 'focused',
+      activeTabType: 'terminal',
+      tabs: ['other', 'first', 'focused'].map((id) => ({
+        type: 'terminal',
+        title: 'Split',
+        parentTabId: id === 'other' ? first.tabId! : shown.tabId!,
+        id,
+        leafId: id,
+        isActive: id === 'focused'
+      }))
+    },
+    {
+      ...host,
+      findPty: (_, tab) => host.ptysById.get(tab.id === 'first' ? 'pty-2' : 'pty-1') ?? null
+    }
+  )
+  expect(handle).toBe(shown.handle)
 })
