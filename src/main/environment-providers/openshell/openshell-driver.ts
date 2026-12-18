@@ -55,7 +55,10 @@ export function openShellCleanupCommand(
 ): string {
   const userData = recipeResult?.userData ?? {}
   const name = readString(userData.resourceId) ?? openShellSandboxName(instanceId)
-  const gateway = readString(userData.gateway)
+  return openShellDeleteCommand(readString(userData.gateway), name)
+}
+
+function openShellDeleteCommand(gateway: string | null, name: string): string {
   return [
     'openshell',
     ...(gateway ? ['--gateway', quotePosixShell(gateway)] : []),
@@ -87,15 +90,20 @@ export class OpenShellDriver {
     const log = createStepLog(args.onStderr)
     const name = openShellSandboxName(instanceId)
     const gateway = this.settings.gateway.trim()
-    const env = openShellEnv(gateway)
-    const run = createCommandRunner(env, log, args.signal)
+    let env = openShellEnv(gateway)
+    let run = createCommandRunner(env, log, args.signal)
     let openshell: string | null = null
+    let gatewayUsed = gateway
     let created = false
     try {
       const cli = await resolveOpenShell(env, this.repoPath)
       openshell = cli
-      // Record the gateway actually used, so cleanup still finds the sandbox if the active one changes.
-      const gatewayUsed = gateway || (await readConnectedGateway(run, cli))
+      if (!gatewayUsed) {
+        // Record and pin the active gateway, so a later switch cannot split create from cleanup.
+        gatewayUsed = await readConnectedGateway(run, cli)
+        env = openShellEnv(gatewayUsed)
+        run = createCommandRunner(env, log, args.signal)
+      }
       const image = this.settings.image.trim() || DEFAULT_OPENSHELL_IMAGE
       // Idempotent per instance: a retried create reuses the sandbox it already made.
       if ((await run(cli, ['sandbox', 'get', name], { quiet: true })).code !== 0) {
@@ -132,12 +140,21 @@ export class OpenShellDriver {
     } catch (error) {
       if (created && openshell) {
         log.line(`Create failed; deleting sandbox ${name}`)
-        await runProcess({
+        const deleted = await runProcess({
           program: openshell,
           args: ['sandbox', 'delete', name],
           env,
           timeoutMs: QUICK_COMMAND_TIMEOUT_MS
-        }).catch(() => undefined)
+        }).then(
+          (result) => result.code === 0,
+          () => false
+        )
+        if (!deleted) {
+          // The failed row keeps no gateway, so name the exact command while it is known.
+          log.line(
+            `Sandbox ${name} may still be running; delete it with: ${openShellDeleteCommand(gatewayUsed, name)}`
+          )
+        }
       }
       const failure = toStepFailure(error, args.signal)
       log.line(failure.error)
