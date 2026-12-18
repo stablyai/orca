@@ -16,13 +16,12 @@ import {
   type PtyRetirementEvidence
 } from '../../../pty/process-retirement/pty-exit-proof'
 import {
-  closeLegacyRelayPane,
   isLegacyRelayBridgedPty,
-  stopLegacyRelayPaneAndWait
-} from '../../../ssh/legacy-relay/bridge/legacy-relay-bridge-registry'
+  loadLegacyRelayBridge
+} from '../../../ssh/legacy-relay/bridge/legacy-relay-bridge-loaded'
 
 // Bounds the wait for an observed exit to reach the runtime record when the caller set no deadline.
-const OBSERVED_EXIT_RECORD_WAIT_MS = 10_000
+export const OBSERVED_EXIT_RECORD_WAIT_MS = 10_000
 
 /** Unproved synthetic exit stays unverifiable; rejected incarnation proof publishes nothing for a same-ID respawn. */
 export function publishSyntheticExit(
@@ -68,7 +67,7 @@ export function stopLegacyRelayBridgedPty(
   }
   return reversible
     ? Promise.reject(new Error('legacy_relay_bridged_pty_cannot_sleep'))
-    : closeLegacyRelayPane(ptyId)
+    : loadLegacyRelayBridge().then((bridge) => bridge.closeLegacyRelayPane(ptyId))
 }
 
 export function killPtyFromRuntimeController(
@@ -226,6 +225,7 @@ async function stopAndWaitPty(
     }
     const stoppingIncarnationId = ptyIncarnationById.get(ptyId)
     const deadline = opts?.deadlineMs ?? Date.now() + OBSERVED_EXIT_RECORD_WAIT_MS
+    const { stopLegacyRelayPaneAndWait } = await loadLegacyRelayBridge()
     const stopped = await Promise.race([
       stopLegacyRelayPaneAndWait(ptyId, deadline),
       delay(Math.max(1, deadline - Date.now())).then(() => null)

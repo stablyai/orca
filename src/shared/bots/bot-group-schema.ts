@@ -57,6 +57,9 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
     durationMs: z.number().finite().nonnegative().optional().catch(undefined),
     /** The later person post that joined this turn and took its reply from there on. */
     continuedBy: z.string().optional().catch(undefined),
+    /** Steered into a turn an earlier post opened and keeps: that post holds the reply, so this
+     *  one shows no turn of its own once the turn stops working. */
+    openerKeepsTurn: z.literal(true).optional().catch(undefined),
     /** Its answer to another member's request: sent as mail, so its own chat shows only the call. */
     answer: z.string().optional(),
     /** The members its reply named, saved as their hand-offs were reserved: a replay wakes none. */

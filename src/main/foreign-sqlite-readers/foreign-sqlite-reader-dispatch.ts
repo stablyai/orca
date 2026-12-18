@@ -9,6 +9,7 @@ import { readOpenCodePromptFailure } from './readers/opencode-prompt-failure'
 import { readOpenCodeGoStoredCredential } from './readers/opencode-go-credential'
 import { readCodexThreadStates } from './readers/codex-thread-states'
 import { readCodexStateThreadInfo } from './readers/codex-state-thread-info'
+import { readCodexGoneRunRollout } from './readers/codex-gone-run-rollout'
 import { readCodexThreadGoalStatus } from './readers/codex-thread-goal-status'
 import { readCodexStateDbBackfillInWorker } from './readers/codex-state-db-backfill'
 import { readCodexStateDbIndexedThreads } from '../codex/history/index/codex-state-db'
@@ -43,6 +44,8 @@ export function handleForeignSqliteReaderRequest(
           ok: true,
           value: readCodexStateThreadInfo(request.dbPath, request.threadId)
         }
+      case 'codexGoneRunRollout':
+        return readCodexGoneRunRollout(request).then((value) => ({ id, ok: true, value }))
       case 'codexThreadGoalStatus':
         return {
           id,

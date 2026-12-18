@@ -14,9 +14,10 @@ import Placeholder from '@tiptap/extension-placeholder'
 import { RichMarkdownTaskItem } from '../lists/rich-markdown-task-item'
 import { createRichMarkdownTable } from '../tables/rich-markdown-table'
 import { TableCell, TableHeader, TableRow } from '@tiptap/extension-table'
-import { BlockMath, InlineMath } from '@tiptap/extension-mathematics'
+import { BlockMath } from '@tiptap/extension-mathematics'
 import { MARKDOWN_MATH_KATEX_SETTINGS } from '../../../../../../shared/markdown/markdown-math-rules'
 import { createRichMarkdownExtension } from './rich-markdown-extension'
+import { RichMarkdownInlineMath } from './rich-markdown-inline-math'
 import { RichMarkdownClipboardLinkOrigin } from '../clipboard/rich-markdown-clipboard-link-origin'
 import {
   acquireLocalImageSrcLease,
@@ -42,6 +43,7 @@ import { createRichMarkdownAnnotationHighlightExtension } from '../review/rich-m
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { createRichMarkdownHtmlSuperscriptLink } from '../citations/rich-markdown-html-superscript-link'
 import type { RichMarkdownHtmlSuperscriptLinkContext } from '../citations/rich-markdown-html-superscript-link-context'
+import { RichMarkdownListKeymap } from '../lists/rich-markdown-list-keymap'
 import { RichMarkdownListItem } from '../lists/rich-markdown-list-item'
 import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
 import { RichMarkdownParagraph } from './rich-markdown-paragraph'
@@ -86,10 +88,12 @@ export function createRichMarkdownExtensions({
       codeBlock: false,
       orderedList: false,
       listItem: false,
+      listKeymap: false,
       heading: false,
       paragraph: false,
       trailingNode: false
     }),
+    RichMarkdownListKeymap,
     RichMarkdownListItem,
     RichMarkdownParagraph,
     RichMarkdownHeading,
@@ -268,9 +272,7 @@ export function createRichMarkdownExtensions({
     TableRow,
     TableHeader,
     TableCell,
-    InlineMath.configure({
-      katexOptions: { ...MARKDOWN_MATH_KATEX_SETTINGS, throwOnError: false }
-    }),
+    RichMarkdownInlineMath,
     BlockMath.extend({
       markdownTokenizer:
         BlockMath.config.markdownTokenizer &&

@@ -109,7 +109,8 @@ afterEach(async () => {
 async function relaunchAfter(
   transcript: Record<string, unknown>[],
   options: { leafUuid?: string | null; savePartialReply?: boolean; transcriptHome?: string } = {},
-  background?: true | typeof catchUpClaudeGoneRun
+  background?: true | typeof catchUpClaudeGoneRun,
+  newerHelper = false
 ) {
   const { leafUuid = 'a0', savePartialReply = true, transcriptHome } = options
   const root = await mkdtemp(join(tmpdir(), 'orca-claude-gone-run-'))
@@ -168,6 +169,13 @@ async function relaunchAfter(
       { provider: 'claude', sessionId: PROVIDER, uuid: 'a1' },
       { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: numbers(1, 120) }] },
       { fence: 1, turnScope: { kind: 'turn', turnItemId: turn.itemId } }
+    )
+  }
+  if (newerHelper) {
+    await live.appendItem(
+      { provider: 'orca', clientMessageId: 'new-helper' },
+      { kind: 'turn', turnId: 'helper', state: 'running', startedAt: NOW + 4_000 },
+      { ...appendOptions, agentId: 'helper' }
     )
   }
   await live.close()
@@ -243,6 +251,11 @@ it('a turn Claude finished in its transcript after Orca quit settles as finished
   // The rest of the reply lands once, after the part saved live.
   expect(relaunched.replies.filter((text) => text.includes('600'))).toHaveLength(1)
   expect(relaunched.replies.filter((text) => text.startsWith('1\n'))).toHaveLength(1)
+})
+
+it('settles the root even when a newer helper is running', async () => {
+  const transcript = [...before, asked, firstPart, lastPart, turnEnded('d1', 'a2', 7)]
+  expect((await relaunchAfter(transcript, {}, undefined, true)).state).toBe('completed')
 })
 
 it('a turn Claude died in mid-reply still imports what it wrote and is cut and offered', async () => {

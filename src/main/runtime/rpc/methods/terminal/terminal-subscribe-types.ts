@@ -46,6 +46,7 @@ export type TerminalSubscribeBinaryState = {
   pendingOutputOverflowed: boolean
   readonly pendingQuerySequences: TerminalReplyQuerySequence[]
   pendingQueryOverflowed: boolean
+  canSeedHeadlessFromRenderer?: boolean
   lateRendererReadyPromise: Promise<boolean> | null
   abortRendererMountWait: () => void
   outputBatcher: TerminalOutputBatcher

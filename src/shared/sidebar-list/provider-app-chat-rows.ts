@@ -7,6 +7,9 @@ import {
 import type { Repo } from '../repository/repo-types'
 import type { ProviderAppChatRow, Row } from './row-types'
 
+/** Sidebar slot for one app chat row: a single 28px line. */
+export const PROVIDER_APP_CHAT_ROW_HEIGHT = 28
+
 export type ProviderAppChatEntry = { chat: ProviderAppChat; depth: number }
 
 /** A folder in one spelling for every OS: forward slashes, no trailing slash, case-folded on Windows. */

@@ -3,6 +3,7 @@ import { defaultRangeExtractor } from '@tanstack/react-virtual'
 import type { Range, VirtualItem } from '@tanstack/react-virtual'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { RenderRow } from '../listing/render-row'
+import { PROVIDER_APP_CHAT_ROW_HEIGHT as CHAT_ROW_HEIGHT } from '../../../../../../shared/sidebar-list/provider-app-chat-rows'
 
 export const GROUP_HEADER_ROW_HEIGHT = 28
 // Why: HostSectionHeader wraps its h-8 (32px) card in pt-1 (4px), so the row is 36px.
@@ -12,7 +13,6 @@ const SECONDARY_GROUP_HEADER_TOP_MARGIN = 4
 const IMPORTED_WORKTREES_LINE_ROW_HEIGHT = 36
 const PENDING_CREATION_ROW_HEIGHT = 56
 const FOLDER_WORKSPACE_ROW_HEIGHT = 64
-export const PROVIDER_APP_CHAT_ROW_HEIGHT = 28
 const PROJECT_WINDOW_MARKER_ROW_HEIGHT = 36
 
 export function shouldUseHeaderTopSpacing(args: {
@@ -65,11 +65,8 @@ export function estimateRenderRowSize(
   if (row?.type === 'pending-creation') {
     return PENDING_CREATION_ROW_HEIGHT + 6
   }
-  if (row?.type === 'folder-workspace') {
-    return FOLDER_WORKSPACE_ROW_HEIGHT
-  }
-  if (row?.type === 'provider-app-chat') {
-    return PROVIDER_APP_CHAT_ROW_HEIGHT
+  if (row?.type === 'folder-workspace' || row?.type === 'provider-app-chat') {
+    return row.type === 'folder-workspace' ? FOLDER_WORKSPACE_ROW_HEIGHT : CHAT_ROW_HEIGHT
   }
   if (row?.type === 'project-window-marker') {
     return PROJECT_WINDOW_MARKER_ROW_HEIGHT
@@ -149,21 +146,28 @@ export type ActiveStickyIndexes = {
 
 // Why: a scroll-driven animation (main.css) pushes the pinned header out on the compositor, with no per-scroll JS or React render.
 export function getStickyHeaderRowProps(
+  item: Pick<VirtualItem, 'start' | 'size'>,
   pinned: boolean,
-  start: number,
   push: StickyPushRange | null
-): { style?: CSSProperties; 'data-worktree-sticky-push'?: '' } {
+): Record<`data-worktree-virtual-row-${'start' | 'size'}`, number> & {
+  style?: CSSProperties
+  'data-worktree-sticky-push'?: ''
+} {
+  const slot = {
+    'data-worktree-virtual-row-start': item.start,
+    'data-worktree-virtual-row-size': item.size
+  }
   if (!pinned) {
-    return { style: { transform: getVirtualRowTransform(start) } }
+    return { ...slot, style: { transform: getVirtualRowTransform(item.start) } }
   }
   if (!push) {
-    return {}
+    return slot
   }
   const style: CSSProperties & Record<`--${string}`, string> = {
     '--worktree-sticky-push-range': `${push.start}px ${push.end}px`,
     '--worktree-sticky-push': `${push.start - push.end}px`
   }
-  return { style, 'data-worktree-sticky-push': '' }
+  return { ...slot, style, 'data-worktree-sticky-push': '' }
 }
 
 function getHostStickyIndexes(rows: readonly RenderRow[], sticky: readonly number[]): number[] {

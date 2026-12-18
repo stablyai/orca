@@ -19,6 +19,11 @@ import type {
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatToolGlyph } from './MobileNativeChatToolIcon'
+import {
+  MobileNativeChatLaunchedTaskResult,
+  useMobileNativeChatLaunchedTask,
+  type MobileNativeChatLaunchedTaskValue
+} from './mobile-native-chat-launched-tasks'
 import { MobileNativeChatToolLineSheet } from './MobileNativeChatToolLineSheet'
 import { ToolLineDetail } from './MobileNativeChatToolLineDetail'
 import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
@@ -33,14 +38,15 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import {
+  mobileNativeChatLoadedSkill,
   mobileNativeChatStepCommandDetail,
   mobileNativeChatStepDescription,
   mobileNativeChatStepDuration,
   mobileNativeChatStepExitCode,
   mobileNativeChatStepHasHiddenCommand,
-  mobileNativeChatSubagentReport,
-  mobileNativeChatTidyCommand
+  mobileNativeChatSubagentReport
 } from './mobile-native-chat-step-words'
+import { nativeChatTidyCommand } from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
 
 function subagentPrompt(input: unknown): string | null {
   const prompt =
@@ -83,6 +89,7 @@ function MobileNativeChatToolLineSheetHost({
   openFile,
   memberId,
   disclosureKey,
+  taskResult,
   fontScale
 }: {
   visible: boolean
@@ -100,6 +107,7 @@ function MobileNativeChatToolLineSheetHost({
   openFile?: () => void
   memberId?: string
   disclosureKey?: string
+  taskResult: MobileNativeChatLaunchedTaskValue['result'] | null
   fontScale: number
 }): React.JSX.Element {
   const t = useMobileTranslation()
@@ -108,7 +116,7 @@ function MobileNativeChatToolLineSheetHost({
     call !== undefined &&
     nativeChatToolCategory(call.name, call.mcpIdentity, call.input) === 'subAgentActivity'
   // Read whole once the sheet opens, so Copy output copies what the step printed, not its clipped head.
-  const sheetOutput = useMobileNativeChatFullToolOutput(body, visible)
+  const sheetOutput = useMobileNativeChatFullToolOutput(body, visible, status)
   const subagent =
     call && spawnsAgent
       ? {
@@ -126,18 +134,24 @@ function MobileNativeChatToolLineSheetHost({
       duration={duration}
       exitCode={call?.exitCode}
       command={copyCommand}
-      output={subagent ? subagent.answer : sheetOutput.text}
+      output={subagent ? (taskResult?.output ?? subagent.answer) : sheetOutput.text}
       outputLoading={sheetOutput.loading}
       openFile={openFile}
       copyOutputLabel={subagent ? t('chat.toolSheet.copyAnswer', 'Copy answer') : undefined}
     >
       {subagent ? (
-        <MobileNativeChatSubagentStepDetail
-          prompt={subagent.prompt}
-          answer={subagent.answer}
-          output={sheetOutput}
-          fontScale={fontScale}
-        />
+        <>
+          <MobileNativeChatSubagentStepDetail
+            prompt={subagent.prompt}
+            answer={subagent.answer}
+            output={sheetOutput}
+            fontScale={fontScale}
+          />
+          {/* A subagent that outlived its turn reports here, as a handed-off command does. */}
+          {taskResult ? (
+            <MobileNativeChatLaunchedTaskResult result={taskResult} fontScale={fontScale} />
+          ) : null}
+        </>
       ) : (
         <>
           <ToolLineDetail
@@ -157,6 +171,9 @@ function MobileNativeChatToolLineSheetHost({
             output={{ ...sheetOutput, headOnly: false }}
             fontScale={fontScale}
           />
+          {taskResult ? (
+            <MobileNativeChatLaunchedTaskResult result={taskResult} fontScale={fontScale} />
+          ) : null}
         </>
       )}
     </MobileNativeChatToolLineSheet>
@@ -198,21 +215,32 @@ export function MobileNativeChatToolLine({
       ? `${mcp.server} / ${mcp.tool}`
       : call.name
     : t('chat.nativeChatToolLine.result', 'Result')
-  // A shell step says what it was for; its command is in the details. Without a description, the
-  // command is cut to what it runs.
-  const description = call && label?.command ? mobileNativeChatStepDescription(call.input) : null
+  // A shell step says what it was for, and a skill which one it loaded, never its raw input. Without a
+  // description, a command is cut to what it runs; the whole command is in the details.
+  const skill = call ? mobileNativeChatLoadedSkill(call.name, call.input) : null
+  const description =
+    call && label?.command
+      ? mobileNativeChatStepDescription(call.input)
+      : skill
+        ? t('chat.nativeChatToolLine.loadedSkill', 'Loaded {{value0}} skill', { value0: skill })
+        : null
   const target = description
     ? description
     : label
       ? label.command
-        ? mobileNativeChatTidyCommand(label.target)
+        ? nativeChatTidyCommand(label.target)
         : label.target
       : resultPreview
   const commandAlone = label?.command === true && verb !== null && target.length > 0
   // Mobile swaps a shell command for its description or tidied line, so keep the sheet openable
   // whenever the collapsed row doesn't already show the whole command.
+  // A step that left a task running reads as that task: its row says how the task stands.
+  const task = useMobileNativeChatLaunchedTask(call?.callId, t)
+  const taskTold = Boolean(task?.result.sentence || task?.result.output || task?.result.path)
   const canOpenDetail =
-    hasDetail || mobileNativeChatStepHasHiddenCommand({ commandDetail, description, target })
+    hasDetail ||
+    taskTold ||
+    mobileNativeChatStepHasHiddenCommand({ commandDetail, description, target })
   const exitCode = mobileNativeChatStepExitCode(call?.exitCode)
   const filePath = label?.filePath ?? null
   // One target per row: the file opens from the step's sheet, or from the row when it has nothing else.
@@ -225,9 +253,9 @@ export function MobileNativeChatToolLine({
   const lifecycle = call ? agentJournalToolCallLifecycle(call) : undefined
   const status = failed
     ? 'failed'
-    : lifecycle === 'running'
+    : lifecycle === 'running' || task?.running
       ? 'running'
-      : lifecycle === 'interrupted'
+      : lifecycle === 'interrupted' || task?.stopped
         ? 'stopped'
         : body || lifecycle === 'completed'
           ? 'done'
@@ -289,6 +317,8 @@ export function MobileNativeChatToolLine({
               <Text style={[styles.lineMeta, valueType]}>
                 {t('chat.subagentGroup.stateStopped', 'stopped')}
               </Text>
+            ) : task ? (
+              <Text style={[styles.lineMeta, valueType]}>{task.words}</Text>
             ) : duration ? (
               <Text style={[styles.lineMeta, valueType]}>{duration}</Text>
             ) : null}
@@ -320,6 +350,7 @@ export function MobileNativeChatToolLine({
           openFile={openFile}
           memberId={memberId}
           disclosureKey={disclosureKey}
+          taskResult={task?.result ?? null}
           fontScale={fontScale}
         />
       ) : null}
