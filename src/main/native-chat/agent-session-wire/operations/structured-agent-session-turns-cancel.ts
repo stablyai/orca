@@ -212,7 +212,7 @@ async function cancelAndNote(
     taken = outcome.cancelled
     cancelled = outcome.cancelled
     refusal = outcome.refusal
-    stoppedTurn = outcome.turnId
+    stoppedTurn = outcome.turnId ?? stoppedTurn
     interruptFailed = refusal !== undefined && refusal.turnNotRunning !== true
     // Check work first: a live turn must never wait on queued-message withdrawal.
     if (!cancelled && !(await isMainAgentWorking(ctx)) && (await input.withdrewQueued) === true) {

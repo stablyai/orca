@@ -32,6 +32,10 @@ export async function cancelConversation(
   if (signal.aborted) {
     return refused('connectors_disabled')
   }
+  // A bound Stop without its host turn identity cannot safely take the conversation-wide path.
+  if (target?.bound && !target.hostTurnId) {
+    return refused('turn_not_running')
+  }
   let headRefused = false
   let settling: Promise<boolean> | null = null
   if (!target?.hostTurnId) {

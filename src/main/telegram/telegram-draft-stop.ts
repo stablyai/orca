@@ -55,7 +55,7 @@ export function executeTelegramCallback(params: {
     seam: params.seam(),
     host: params.host,
     resolveStop: (token) => params.turnUi.resolveStopByToken(token),
-    onStopResult: (externalId, stopToken, res) => {
+    onStopResult: (externalId, stopToken, res, stopTurnId) => {
       if (
         res.outcome !== 'accepted' &&
         !(res.outcome === 'refused' && res.reason === 'turn_not_running')
@@ -64,7 +64,7 @@ export function executeTelegramCallback(params: {
       }
       const slot = params.turnUi.turns.get(externalId)?.find((s) => s.stopToken === stopToken)
       const state = slot ? params.slotDrafts.get(slot) : undefined
-      if (!state) {
+      if (!state || state.draftTurnId !== stopTurnId) {
         return
       }
       params.draftIndex.delete(state.draftId)

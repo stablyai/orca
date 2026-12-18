@@ -2,9 +2,9 @@
 import { randomBytes } from 'node:crypto'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
-import type { Delivery } from '../external-conversations/external-conversation-types'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { cancelTelegramStop, type TelegramStopResultHandler } from './telegram-stop-turn'
 import type {
   ConnectorPromptCards,
   PromptCardRetirement
@@ -130,7 +130,7 @@ export async function resolveTelegramCallback(params: {
   seam: ExternalConversationSeam | null
   host: () => ExternalConversationHost
   resolveStop: (token: string) => StopTarget | undefined
-  onStopResult?: (externalId: string, token: string, res: Delivery) => Promise<void> | void
+  onStopResult?: TelegramStopResultHandler
   prompts: ConnectorPromptCards<PendingTelegramPrompt>
   answering: Set<string>
 }): Promise<void> {
@@ -157,8 +157,8 @@ export async function resolveTelegramCallback(params: {
     }
     await answer('Stopping…')
     const key = { source: 'telegram' as const, externalId: target.externalId }
-    const res = await seam.cancel(host(), key, `tg-stop:${cb.query.id}`, target.turnId)
-    await onStopResult?.(target.externalId, cb.token, res)
+    const res = await cancelTelegramStop(seam, host, key, `tg-stop:${cb.query.id}`, target.turnId)
+    await onStopResult?.(target.externalId, cb.token, res, target.turnId)
     return
   }
   const pending = prompts.find(cb.token)

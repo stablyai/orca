@@ -251,6 +251,44 @@ export function chatIsIdle(chat: ConversationChat | null, sessionId: string): bo
   return !work || (!work.working && !work.actionablePrompts.length)
 }
 
+// A stalled host reader must reject the Stop so the poller can retry later updates.
+export const STOP_CHAT_WORK_TIMEOUT_MS = 5_000
+
+function awaitStopWork<T>(work: Promise<T>, signal?: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let settled = false
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const finish = (run: () => void): void => {
+      if (settled) {
+        return
+      }
+      settled = true
+      if (timer !== null) {
+        clearTimeout(timer)
+      }
+      signal?.removeEventListener('abort', onAbort)
+      run()
+    }
+    const fail = (error: unknown): void => finish(() => reject(error))
+    const onAbort = (): void =>
+      fail(signal?.reason instanceof Error ? signal.reason : new Error('stop aborted'))
+    timer = setTimeout(
+      () => fail(new Error('stopChat timed out reading current work')),
+      STOP_CHAT_WORK_TIMEOUT_MS
+    )
+    timer.unref?.()
+    if (signal?.aborted) {
+      onAbort()
+      return
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    work.then(
+      (value) => finish(() => resolve(value)),
+      (error) => fail(error)
+    )
+  })
+}
+
 /** The chat's own Stop, which also settles a pending prompt; an idle or uninstalled chat has nothing to stop. */
 export async function stopChat(
   chat: ConversationChat | null,
@@ -258,18 +296,21 @@ export async function stopChat(
   signal?: AbortSignal,
   turn?: { isCurrent: () => boolean; hostTurnId?: string }
 ): Promise<Delivery> {
-  const work = await chat?.currentWork(link.sessionId)
+  const work = chat ? await awaitStopWork(chat.currentWork(link.sessionId), signal) : null
   if (turn && !turn.isCurrent()) {
     return refused('turn_not_running')
   }
   if (!chat || !work || (!work.working() && !work.hasActionablePrompt())) {
-    return turn?.hostTurnId !== undefined ? refused('turn_not_running') : { outcome: 'accepted' }
+    return turn ? refused('turn_not_running') : { outcome: 'accepted' }
   }
   const liveTurnId = work.activeTurnId?.() ?? null
   if (turn?.hostTurnId !== undefined && liveTurnId !== null && liveTurnId !== turn.hostTurnId) {
     return refused('turn_not_running')
   }
   const targetTurnId = turn ? (turn.hostTurnId ?? liveTurnId ?? undefined) : undefined
+  if (turn && targetTurnId === undefined) {
+    return refused('turn_not_running')
+  }
   const fields = targetTurnId !== undefined ? { turnId: targetTurnId } : {}
   const mutation = envelope(chat, link, 'agentSession.cancel', fields)
   if (!mutation) {

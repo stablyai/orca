@@ -10,7 +10,9 @@ import type {
 } from '../external-conversations/external-conversation-events'
 import { cancelConversation } from '../external-conversations/external-conversation-cancel'
 import { ConversationChain } from '../external-conversations/external-conversation-chain'
+import { conversationId } from '../external-conversations/external-conversation-types'
 import {
+  STOP_CHAT_WORK_TIMEOUT_MS,
   stopChat,
   type ConversationChat
 } from '../external-conversations/external-conversation-chat'
@@ -77,8 +79,17 @@ function makeAssistantLiveItem(itemId: string, text: string): AgentJournalRender
 describe('Telegram draft Stop host-turnId propagation & delivery provenance', () => {
   const dirs: string[] = []
   const servers: FakeTelegramServer[] = []
+  const bridges: TelegramBridge[] = []
+  const stateStores: TelegramStateStore[] = []
 
   afterEach(async () => {
+    for (const bridge of bridges.splice(0)) {
+      bridge.stopWatching()
+    }
+    for (const stateStore of stateStores.splice(0)) {
+      await stateStore.flush()
+    }
+    vi.useRealTimers()
     vi.restoreAllMocks()
     while (servers.length > 0) {
       await servers.pop()!.close()
@@ -203,6 +214,7 @@ describe('Telegram draft Stop host-turnId propagation & delivery provenance', ()
     const dir = mkdtempSync(join(tmpdir(), 'telegram-draft-provenance-'))
     dirs.push(dir)
     const stateStore = new TelegramStateStore(join(dir, 'state.json'))
+    stateStores.push(stateStore)
     const client = new TelegramBotApiClient({ token: FAKE_TOKEN, apiBaseUrl: baseUrl })
     const bot = makeBot()
     const router = new TelegramRouter({
@@ -271,6 +283,7 @@ describe('Telegram draft Stop host-turnId propagation & delivery provenance', ()
       draftThrottleMs: 0,
       statusThrottleMs: 0
     })
+    bridges.push(bridge)
 
     const emit = (e: ConversationEvent) => watchListener?.(e)
 
@@ -355,6 +368,94 @@ describe('Telegram draft Stop host-turnId propagation & delivery provenance', ()
         )
       ).toBe(true)
     )
-    bridge.stopWatching()
+  })
+
+  it('refuses a bound Stop without a hostTurnId without aborting queued follow-ups', async () => {
+    const abort = new AbortController()
+    const chain = new ConversationChain(abort.signal)
+    const key = { source: 'telegram' as const, externalId: 'telegram:100001001:500001:dm' }
+    const id = conversationId(key)
+    let releaseHead: (() => void) | null = null
+    const head = chain.enqueue(id, async (signal) => {
+      await new Promise<void>((resolve) => {
+        releaseHead = resolve
+      })
+      return signal.aborted
+        ? { outcome: 'refused' as const, reason: 'conversation_cancelled' as const }
+        : { outcome: 'accepted' as const }
+    })
+    await vi.waitFor(() => expect(releaseHead).not.toBeNull())
+    const followUp = vi.fn(async (signal: AbortSignal) =>
+      signal.aborted
+        ? { outcome: 'refused' as const, reason: 'conversation_cancelled' as const }
+        : { outcome: 'accepted' as const }
+    )
+    const queued = chain.enqueue(id, followUp)
+    const cancelLane = vi.spyOn(chain, 'cancel')
+    const cancelRes = await cancelConversation(
+      { chat: { current: () => null, ensure: async () => null, onChanged: () => () => {} } },
+      {
+        chain,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow ExternalConversationLinkStore test double
+        store: {
+          getRepos: () => [],
+          getFolderWorkspaces: () => [],
+          getAllWorktreeMeta: () => ({})
+        } as never
+      },
+      key,
+      abort.signal,
+      () => true,
+      { bound: true }
+    )
+    expect(cancelRes).toEqual({ outcome: 'refused', reason: 'turn_not_running' })
+    expect(cancelLane).not.toHaveBeenCalled()
+    releaseHead!()
+    expect(await head).toEqual({ outcome: 'accepted' })
+    expect(await queued).toEqual({ outcome: 'accepted' })
+    expect(followUp).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects stopChat when currentWork stalls and the Stop aborts or its deadline fires', async () => {
+    const currentWork = () => new Promise<never>(() => {})
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow ConversationChat test double
+    const chat = { currentWork } as unknown as ConversationChat
+    const controller = new AbortController()
+    const aborted = stopChat(chat, { sessionId: 's-1' }, controller.signal, {
+      isCurrent: () => true,
+      hostTurnId: 'host-turn-a'
+    })
+    const abortedAssertion = expect(aborted).rejects.toThrow(/abort/i)
+    controller.abort()
+    await abortedAssertion
+
+    vi.useFakeTimers()
+    const timedOut = stopChat(chat, { sessionId: 's-1' }, undefined, {
+      isCurrent: () => true,
+      hostTurnId: 'host-turn-a'
+    })
+    const timedOutAssertion = expect(timedOut).rejects.toThrow(/timed out/i)
+    await vi.advanceTimersByTimeAsync(STOP_CHAT_WORK_TIMEOUT_MS)
+    await timedOutAssertion
+  })
+
+  it('refuses a bound stopChat without a live or named host turn instead of a session Stop', async () => {
+    const cancel = vi.fn(async () => ({ ok: true as const, value: { cancelled: true } }))
+    const chat = {
+      deps: { store: { getConversation: () => ({ currentFence: 1 }) } },
+      currentWork: async () => ({
+        working: () => true,
+        hasActionablePrompt: () => false,
+        activeTurnId: () => null
+      }),
+      cancel
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow ConversationChat test double
+    const conversationChat = chat as unknown as ConversationChat
+    const res = await stopChat(conversationChat, { sessionId: 's-1' }, undefined, {
+      isCurrent: () => true
+    })
+    expect(res).toEqual({ outcome: 'refused', reason: 'turn_not_running' })
+    expect(cancel).not.toHaveBeenCalled()
   })
 })

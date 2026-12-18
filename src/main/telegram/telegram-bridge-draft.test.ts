@@ -89,8 +89,16 @@ function stopCallbackDataOf(fake: FakeTelegramServer): string {
 describe('TelegramBridge live draft streaming integration', () => {
   const dirs: string[] = []
   const servers: FakeTelegramServer[] = []
+  const bridges: TelegramBridge[] = []
+  const stateStores: TelegramStateStore[] = []
 
   afterEach(async () => {
+    for (const bridge of bridges.splice(0)) {
+      bridge.stopWatching()
+    }
+    for (const stateStore of stateStores.splice(0)) {
+      await stateStore.flush()
+    }
     vi.restoreAllMocks()
     while (servers.length > 0) {
       await servers.pop()!.close()
@@ -121,7 +129,21 @@ describe('TelegramBridge live draft streaming integration', () => {
     const dir = mkdtempSync(join(tmpdir(), 'telegram-draft-bridge-'))
     dirs.push(dir)
     const stateStore = new TelegramStateStore(join(dir, 'state.json'))
+    stateStores.push(stateStore)
     const client = new TelegramBotApiClient({ token: FAKE_TOKEN, apiBaseUrl: baseUrl })
+    let draftAckCount = 0
+    const originalDraftSend = client.sendMessageDraftWithHtmlFallback.bind(client)
+    const draftSendSpy = vi.spyOn(client, 'sendMessageDraftWithHtmlFallback')
+    draftSendSpy.mockImplementation((params) =>
+      originalDraftSend(params).then((ok) => {
+        draftAckCount += 1
+        return ok
+      })
+    )
+    const waitForDraftAck = async (count: number) => {
+      await vi.waitFor(() => expect(draftAckCount).toBeGreaterThanOrEqual(count))
+      await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    }
     const bot = makeBot()
     let nowMs = FIXED_NOW_MS
     let seamAvailable = true
@@ -210,6 +232,7 @@ describe('TelegramBridge live draft streaming integration', () => {
       draftThrottleMs: opts?.draftThrottleMs ?? 0,
       statusThrottleMs: 0
     })
+    bridges.push(bridge)
 
     const setReplyTarget = (paneKey: string, externalId: string, turnId: number | null) => {
       replyTargets.set(
@@ -267,12 +290,14 @@ describe('TelegramBridge live draft streaming integration', () => {
       let draftId: number | undefined
       if (opts2?.sendInitialDraft) {
         const before = fake.recordedCalls.filter((c) => c.method === 'sendMessageDraft').length
+        const ackBefore = draftAckCount
         publishLive(`init-${messageId}`, `Working on ${text}`)
         await vi.waitFor(() =>
           expect(
             fake.recordedCalls.filter((c) => c.method === 'sendMessageDraft').length
           ).toBeGreaterThan(before)
         )
+        await waitForDraftAck(ackBefore + 1)
         draftId = Number(
           fake.recordedCalls.findLast((c) => c.method === 'sendMessageDraft')!.body.draft_id
         )
@@ -286,6 +311,8 @@ describe('TelegramBridge live draft streaming integration', () => {
       router,
       subscribers,
       cancelSpy,
+      draftSendSpy,
+      waitForDraftAck,
       owedRows,
       emit: (e: ConversationEvent) => watchListener?.(e),
       setReplyTarget,
@@ -345,12 +372,15 @@ describe('TelegramBridge live draft streaming integration', () => {
     await vi.waitFor(() =>
       expect(h.fake.recordedCalls.filter((c) => c.method === 'sendMessageDraft')).toHaveLength(1)
     )
+    await h.waitForDraftAck(1)
 
-    // If replyTarget switches away from turn 1001, further live prose is not sent to turn 1001's draft.
+    // If replyTarget switches away from turn 1001, the observer must not even attempt a draft send.
+    const sendsBefore = h.draftSendSpy.mock.calls.length
     h.setReplyTarget('p1', routed.externalId, 2002)
     h.publishLive('other-1', 'Unrelated turn prose')
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    expect(h.draftSendSpy).toHaveBeenCalledTimes(sendsBefore)
     expect(h.fake.recordedCalls.filter((c) => c.method === 'sendMessageDraft')).toHaveLength(1)
-    h.bridge.stopWatching()
   })
 
   it('streams activity and prose in a private topic, validates topic/hasSent/turnId on Stop, and delivers final answer', async () => {
@@ -451,12 +481,12 @@ describe('TelegramBridge live draft streaming integration', () => {
         return { outcome: 'accepted' }
       }
     })
-    // Before any draft is sent (hasSent === false), native Stop is ignored.
     const { routed: r0 } = await h1.startTurn(1, 100, 'Run 1', 1001)
     h1.publishLive('m1', 'Draft 1')
     await vi.waitFor(() =>
       expect(h1.fake.recordedCalls.filter((c) => c.method === 'sendMessageDraft')).toHaveLength(1)
     )
+    await h1.waitForDraftAck(1)
     const draft1 = Number(
       h1.fake.recordedCalls.find((c) => c.method === 'sendMessageDraft')!.body.draft_id
     )
@@ -814,6 +844,5 @@ describe('TelegramBridge live draft streaming integration', () => {
     expect(h.subscribers.liveTextReaders('s-1')).not.toBeNull()
     h.bridge.clearBot(BOT_ID)
     expect(h.subscribers.liveTextReaders('s-1')).toBeNull()
-    h.bridge.stopWatching()
   })
 })
