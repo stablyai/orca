@@ -136,9 +136,15 @@ describe('markClaudePtySpawnedForAuth', () => {
 describe('pinned spawn environment', () => {
   it('drops an inherited OAuth token for a profile launch and applies the patch', () => {
     const auth = makeAuth({ envPatch: { CLAUDE_CONFIG_DIR: '/profiles/a' } })
-    const env = withClaudeAuthSpawnEnv({ CLAUDE_CODE_OAUTH_TOKEN: 'tok', KEEP: '1' }, auth)
+    const env = withClaudeAuthSpawnEnv(
+      { CLAUDE_CODE_OAUTH_TOKEN: 'tok', CLAUDE_SECURESTORAGE_CONFIG_DIR: '/other', KEEP: '1' },
+      auth
+    )
     expect(env).toEqual({ KEEP: '1', CLAUDE_CONFIG_DIR: '/profiles/a' })
-    expect(claudeAuthEnvToDelete(auth)).toEqual(['CLAUDE_CODE_OAUTH_TOKEN'])
+    expect(claudeAuthEnvToDelete(auth)).toEqual([
+      'CLAUDE_CODE_OAUTH_TOKEN',
+      'CLAUDE_SECURESTORAGE_CONFIG_DIR'
+    ])
   })
 
   it('leaves the environment alone without a Claude preparation', () => {

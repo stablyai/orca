@@ -88,7 +88,7 @@ export function withClaudeAuthSpawnEnv(
     return env
   }
   const next: Record<string, string | undefined> = { ...env }
-  if (claudeAuth.pinnedAccountId) {
+  if (claudeAuth.provenance.startsWith('profile:')) {
     deleteEnvKey(next, SECURE_STORAGE_DIR_ENV)
   }
   applyClaudeLaunchPreparation(next, claudeAuth)
@@ -101,10 +101,11 @@ export function claudeAuthEnvToDelete(claudeAuth: ClaudeRuntimeAuthPreparation |
   if (!claudeAuth) {
     return []
   }
+  if (!claudeAuth.provenance.startsWith('profile:')) {
+    return []
+  }
   return [
-    ...(claudeAuth.provenance.startsWith('profile:') ? ['CLAUDE_CODE_OAUTH_TOKEN'] : []),
-    ...(claudeAuth.pinnedAccountId && !claudeAuth.envPatch[SECURE_STORAGE_DIR_ENV]
-      ? [SECURE_STORAGE_DIR_ENV]
-      : [])
+    'CLAUDE_CODE_OAUTH_TOKEN',
+    ...(claudeAuth.envPatch[SECURE_STORAGE_DIR_ENV] ? [] : [SECURE_STORAGE_DIR_ENV])
   ]
 }

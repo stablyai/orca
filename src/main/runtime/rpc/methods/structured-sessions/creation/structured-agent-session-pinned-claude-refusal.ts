@@ -16,7 +16,7 @@ export function refuseClaudeChatInPinnedProject(
     throw agentSessionRefusalError(
       'agent_session_operation_invalid',
       { reason: 'projectClaudeAccountPinned' },
-      "This project is pinned to a Claude account, which chats can't use yet. Open it in a terminal instead."
+      "This project is pinned to a Claude account, which chats can't use yet. Open it in a terminal, or set the project's Claude account to Active or Ask in its settings."
     )
   }
 }
