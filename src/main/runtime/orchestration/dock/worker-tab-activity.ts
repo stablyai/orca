@@ -57,7 +57,7 @@ function watchSource(
       ) {
         next = Math.min(next, until)
         waiting = true
-      } else if (!cancelReadRetry && workerDockRunning(row.state)) {
+      } else if (workerDockRunning(row.state)) {
         running = true
       }
     }
@@ -85,9 +85,8 @@ function watchSource(
     },
     'required',
     (read) => {
-      // Keep known approvals until they lapse, but don't claim all work is running.
+      // Keep following the dock and the existing approval deadlines while the read retries.
       cancelReadRetry = retryApprovals(read)
-      publish()
     }
   )
   try {
@@ -95,6 +94,16 @@ function watchSource(
       db,
       party,
       (value) => {
+        // Both unknown starts and stops look unavailable. Recheck before publishing a first
+        // snapshot that may have lost its only eligible start since the batched index read.
+        if (
+          !snapshot &&
+          !value.hasUnverifiedWorkers &&
+          value.identities.every((row) => row.settlement || row.state === 'unavailable') &&
+          !workerTabActiveSources(db, [root]).has(root)
+        ) {
+          return
+        }
         // A start_unknown row can age out without a write, even while other dock rows remain.
         const deadline = snapshot?.nextExpiry
         snapshot = value
@@ -114,13 +123,7 @@ function watchSource(
       stop()
       stopApprovals()
     }
-    // The last unknown start can expire between the index read and this first snapshot.
-    if (
-      snapshot &&
-      !snapshot.unavailable &&
-      !snapshot.hasUnverifiedWorkers &&
-      snapshot.identities.every((row) => row.settlement)
-    ) {
+    if (!snapshot) {
       dispose()
       return
     }
