@@ -4666,6 +4666,9 @@
           "antigravityNoQuotaReportedExit": "無法取得 Antigravity 用量。Antigravity CLI 未回報配額（結束代碼 {{code}}）。",
           "antigravitySignedOut": "無法取得 Antigravity 用量。請使用 `agy` 登入，以回報這個帳戶的配額。",
           "antigravityRefreshCancelled": "已取消重新整理 Antigravity 用量。",
+          "antigravityCliTooOld": "Antigravity 用量需要 agy {{minVersion}} 或更新版本（目前為 {{detectedVersion}}）。請更新 agy CLI，以在狀態列中顯示配額。",
+          "antigravityCliVersionUnreadable": "無法取得 Antigravity 用量，因為無法讀取 agy CLI 版本。請將 agy 更新至 {{minVersion}} 或更新版本。",
+          "antigravityUnifiedSessionCliTooOld": "目前作用中的統一工作階段需要 agy {{minVersion}} 或更新版本才能查詢 Antigravity 用量（目前為 {{detectedVersion}}）。請執行 `agy update` 以顯示準確配額。",
           "zcodeAccountChanged": "重新整理期間 ZCode Coding Plan 帳戶已變更"
         }
       },
