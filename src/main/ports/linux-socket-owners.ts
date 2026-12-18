@@ -26,35 +26,19 @@ function isSocketListing(input: unknown, wanted: Set<number>): input is SocketLi
   )
 }
 
-// Keep the same serial admission and timeout across a native attempt and its worker fallback.
-async function listHolders(inodes: Set<number>): Promise<SocketListing | null> {
-  if (listings.pendingCount >= MAX_QUEUED_CALLS) {
-    return null
+async function nativeListing(
+  wanted: number[],
+  inodes: Set<number>
+): Promise<SocketListing | undefined> {
+  if (process.platform !== 'linux' || wanted.length > 4096 || !wanted.every(Number.isSafeInteger)) {
+    return
   }
-  const release = await listings.acquire(0)
-  try {
-    const wanted = [...inodes]
-    const deadline = performance.now() + PORT_SCAN_COMMAND_TIMEOUT_MS
-    if (
-      process.platform === 'linux' &&
-      wanted.length <= 4096 &&
-      wanted.every(Number.isSafeInteger)
-    ) {
-      const reply = await requestSidecarWorker(
-        'socket-holders',
-        wanted,
-        PORT_SCAN_COMMAND_TIMEOUT_MS,
-        (value): value is SocketListing => isSocketListing(value, inodes)
-      )
-      if (reply) {
-        return reply
-      }
-    }
-    const listing = await runPortScanCommand('/bin/ls', [], undefined, wanted, deadline)
-    return parseSocketHolderListing(listing.stdout)
-  } finally {
-    release()
-  }
+  return requestSidecarWorker(
+    'socket-holders',
+    wanted,
+    PORT_SCAN_COMMAND_TIMEOUT_MS,
+    (value): value is SocketListing => isSocketListing(value, inodes)
+  )
 }
 
 /** Map listening socket inodes to the pid a full /proc walk keeps: the last holder in /proc's listing order. */
@@ -80,7 +64,24 @@ export async function resolveLinuxSocketOwners(
     scansUntilListingRetry -= 1
     return walkProcSocketOwners(pids, inodes)
   }
-  const parsed = await listHolders(inodes).catch(() => null)
+  // One serial slot and one deadline cover both the native scan and any worker fallback.
+  let parsed: SocketListing | null = null
+  if (listings.pendingCount < MAX_QUEUED_CALLS) {
+    const release = await listings.acquire(0)
+    try {
+      const wanted = [...inodes]
+      const deadline = performance.now() + PORT_SCAN_COMMAND_TIMEOUT_MS
+      parsed =
+        (await nativeListing(wanted, inodes)) ??
+        parseSocketHolderListing(
+          (await runPortScanCommand('/bin/ls', [], undefined, wanted, deadline)).stdout
+        )
+    } catch {
+      // A failed or expired listing leaves the exact walk available.
+    } finally {
+      release()
+    }
+  }
   if (!parsed || parsed.seen === 0) {
     scansUntilListingRetry = LISTING_RETRY_SCANS
     return walkProcSocketOwners(pids, inodes)
