@@ -58,7 +58,16 @@ export class BotWorkRecord {
   async prepareStart(sessionId: string, fallback: BotTurnAddress) {
     const store = this.deps.store()
     const turn = (await this.turnOf(sessionId)) ?? fallback
-    const expectedResetToken = await store.resetToken(turn.botId, turn.address)
+    const expectedResetToken = await store
+      .resetToken(turn.botId, turn.address)
+      .catch((error: unknown) => {
+        // makeCurrent rechecks atomically. Only an address with no reset can recover safely.
+        console.warn(
+          '[bots] reset read failed, requiring an unset reset token at registration',
+          error
+        )
+        return null
+      })
     return (start: { taskId: string; dispatchId: string; host: BotWorkHost }) =>
       this.started(turn, start, { store, expectedResetToken })
   }
@@ -154,7 +163,7 @@ export class BotWorkRecord {
     return checked ? botWorkTurnNote(checked) : null
   }
 
-  private async listRows(botId: string, mode: BotWorkReadMode): Promise<BotWorkerSummary[]> {
+  private async listRows(botId: string, mode: BotWorkReadMode): Promise<BotWorkCheck[]> {
     const rows = await this.deps.store().liveRows(botId)
     if (rows.length === 0) {
       return []
@@ -182,36 +191,34 @@ export class BotWorkRecord {
         ordered.push(check)
       }
     }
-    if (ordered.length === 0) {
-      return []
+    return ordered
+  }
+
+  private async listChecked(
+    botId: string,
+    mode: BotWorkReadMode,
+    includeHistory: boolean
+  ): Promise<BotWorkerSummary[]> {
+    const candidates = await this.listRows(botId, mode)
+    const items = candidates.map((entry) => summarizeBotWork(this.deps, entry))
+    const history = includeHistory ? await readBotWorkHistory(this.deps, botId) : []
+    if (!candidates.length) {
+      return history
     }
-    // One batched open-check across every surviving row after async worker/workspace reads.
-    const open = await this.deps.store().isOpenBatch(ordered.map((entry) => entry.row))
-    const items: BotWorkerSummary[] = []
-    for (let i = 0; i < ordered.length; i += 1) {
-      if (!open[i]) {
-        continue
-      }
-      items.push(summarizeBotWork(this.deps, ordered[i]))
-    }
-    return items
+    // A concurrent close can fall outside the history window. Check every generation last.
+    const open = await this.deps.store().isOpenBatch(candidates.map((entry) => entry.row))
+    return items.filter((_, i) => open[i]).concat(history)
   }
 
   /** Live work first, then recent closed work when requested. */
-  async list(botId: string, includeHistory = false): Promise<BotWorkerSummary[]> {
-    const items = await this.listRows(botId, 'all')
-    if (!includeHistory) {
-      return items
-    }
-    const history = await readBotWorkHistory(this.deps, botId)
-    const closedIds = new Set(history.map((item) => item.id))
-    return [...items.filter((item) => !closedIds.has(item.id)), ...history]
+  list(botId: string, includeHistory = false): Promise<BotWorkerSummary[]> {
+    return this.listChecked(botId, 'all', includeHistory)
   }
 
   /** Only the live workers and completed workers with an open/draft PR needed for turn context,
    *  skipping remote workspace RPCs and workspaces of rows active-work never shows. */
   listActive(botId: string): Promise<BotWorkerSummary[]> {
-    return this.listRows(botId, 'active')
+    return this.listChecked(botId, 'active', false)
   }
 
   /** The pull requests a conversation's live work opened, as its workspaces' rows show them; read

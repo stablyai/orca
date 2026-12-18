@@ -81,6 +81,62 @@ describe('the work record across a bot chats', () => {
     return { store, record, start }
   }
 
+  it('does not report closed work past the history limit as live', async () => {
+    const { record, store } = setup()
+    for (let i = 0; i < 52; i++) {
+      await store.makeCurrent(
+        {
+          botId: BOT.id,
+          address: { source: 'chat', externalId: String(i) },
+          taskId: String(i),
+          dispatchId: String(i),
+          host: 'local'
+        },
+        i
+      )
+    }
+    const history = store.recentClosedRows
+    store.recentClosedRows = async (botId) => {
+      const rows = await store.liveRows(botId)
+      await store.closeBatch(
+        rows.filter((row) => row.dispatchId !== '51').map((ref) => ({ ref, reason: 'stopped' })),
+        100
+      )
+      return history(botId)
+    }
+
+    const items = await record.list(BOT.id, true)
+    expect(
+      items.filter((item) => item.closedAt === undefined).map((item) => item.dispatchId)
+    ).toEqual(['51'])
+    expect(items.slice(1).map((item) => item.dispatchId)).toEqual(
+      Array.from({ length: 50 }, (_, i) => String(50 - i))
+    )
+  })
+
+  it('recovers a launch after a transient reset read failure without crossing a reset', async () => {
+    const turn = { botId: BOT.id, address: THREAD }
+    const { record, store } = setup(turn)
+    record.handedOver(HOME.sessionId, { origin: 'connector' })
+    const readToken = store.resetToken
+    store.resetToken = async () => {
+      throw new Error('unavailable during preparation')
+    }
+    const launch = () =>
+      prepareBotWorkerStart(
+        { bots: { list: () => [BOT] }, botWork: record, hostOf: () => 'local' },
+        HOME
+      )
+    const first = launch()
+    const delayed = launch()
+    await first({ taskId: 'first', dispatchId: 'recovered' })
+    store.resetToken = readToken
+    expect((await store.liveRows()).map((row) => row.dispatchId)).toEqual(['recovered'])
+    expect(await record.forget(HOME.sessionId)).toBe(true)
+    await delayed({ taskId: 'delayed', dispatchId: 'stale' })
+    expect(await store.liveRows()).toEqual([])
+  })
+
   it('rejects an earlier launch that registers after reset but keeps a later launch', async () => {
     const turn = { botId: BOT.id, address: THREAD }
     const { record, store, start } = setup(turn)
