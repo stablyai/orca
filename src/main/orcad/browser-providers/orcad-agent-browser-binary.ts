@@ -21,12 +21,17 @@ export function resolveOrcadAgentBrowserBinary(): string | null {
   const checkoutRoot = resolveDevCheckoutRoot(currentWorkerEntryLayout(__dirname))
   // A relative or Electron argv[1] is not an entry script; fall back to the install dir, never process.cwd().
   const entryDir = resolveEntryScriptDir() ?? installSiblingDir(dirname(__filename))
-  const candidates = hostLibcs().flatMap((libc) => [
-    join(entryDir, orcadAgentBrowserNativeName(platform(), arch(), libc)),
-    ...(checkoutRoot
-      ? [join(checkoutRoot, ...agentBrowserDependencyBinaryPath(platform(), arch(), libc))]
-      : [])
-  ])
+  const libcs = hostLibcs()
+  const candidates = [
+    ...libcs.map((libc) => join(entryDir, orcadAgentBrowserNativeName(platform(), arch(), libc))),
+    ...libcs.flatMap((libc) => [
+      // Standalone installs can ship the optional driver package beside the server entry.
+      join(entryDir, ...agentBrowserDependencyBinaryPath(platform(), arch(), libc)),
+      ...(checkoutRoot
+        ? [join(checkoutRoot, ...agentBrowserDependencyBinaryPath(platform(), arch(), libc))]
+        : [])
+    ])
+  ]
   for (const candidate of candidates) {
     if (!existsSync(candidate)) {
       continue
