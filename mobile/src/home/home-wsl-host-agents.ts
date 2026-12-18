@@ -119,6 +119,8 @@ export type HomeDirectPairings = {
   hostStates: Readonly<Record<string, ConnectionState>>
 }
 
+type ListedDirectPairing = DirectPairing & { hostId: string }
+
 /**
  * Pairings whose agents Home lists live under the phone's own connection.
  * Their relayed copies stay out, so an agent lists once; while that connection redials, the relayed copy shows.
@@ -126,14 +128,17 @@ export type HomeDirectPairings = {
 function directlyListedPairings(
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>,
   direct: HomeDirectPairings | undefined
-): ReadonlyMap<string, DirectPairing[]> {
-  const listed = new Map<string, DirectPairing[]>()
+): ReadonlyMap<string, ListedDirectPairing[]> {
+  const listed = new Map<string, ListedDirectPairing[]>()
   if (!direct) {
     return listed
   }
   for (const [hostId, pairing] of direct.pairings) {
     if (liveHostAgents(worktreeInfo[hostId], direct.hostStates[hostId]) !== undefined) {
-      listed.set(pairing.installationId, [...(listed.get(pairing.installationId) ?? []), pairing])
+      listed.set(pairing.installationId, [
+        ...(listed.get(pairing.installationId) ?? []),
+        { ...pairing, hostId }
+      ])
     }
   }
   return listed
@@ -157,12 +162,14 @@ export function withWslHostAgents(
     }
     const listedDirectly =
       host.installationId !== undefined ? directlyListed.get(host.installationId) : undefined
-    // Same running process, or (while a live direct list exists) a relay still naming a process
-    // id that pairing replaced (#71906). Stale history alone must not hide B when A is gone —
-    // Home still needs the relay fallback. A clone with its own live process id stays (#63444).
+    // Same running process, or a relay still naming a process id that a live direct connection
+    // replaced in place (#71906). Only that connection's live list hides it: once it is gone the
+    // relay fallback shows, even beside another live clone of the store (#63444).
     if (
-      listedDirectly?.some((pairing) => sameProcess(pairing, host)) ||
-      (!!listedDirectly?.length && isStaleRelayedRuntimeId(host.installationId, host.runtimeId))
+      listedDirectly?.some(
+        (pairing) =>
+          sameProcess(pairing, host) || isStaleRelayedRuntimeId(pairing.hostId, host.runtimeId)
+      )
     ) {
       continue
     }

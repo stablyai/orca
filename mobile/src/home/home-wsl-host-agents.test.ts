@@ -322,17 +322,26 @@ describe('Home WSL host agents', () => {
       .sort()
     expect(keys).toEqual(['A:pane-1', 'B:pane-b'])
 
-    // After A disconnects, stale history must not suppress B's still-usable relay.
-    const disconnectedStates = { A: 'disconnected' as const, B: 'connected' as const }
+    // A's relay is still useful after A disconnects, even while a clone is connected.
+    pairings.set('clone', { installationId: 'install-a', runtimeId: 'run-clone' })
+    const disconnectedStates = {
+      ...hostStates,
+      A: 'disconnected' as const,
+      clone: 'connected' as const
+    }
     const afterDisconnect = withWslHostAgents(
-      { A: live('A', [agent]), B: live('B', [{ ...agent, paneKey: 'pane-b' }]) },
+      {
+        A: live('A', [agent]),
+        B: live('B', [{ ...agent, paneKey: 'pane-b' }]),
+        clone: live('clone', [{ ...agent, paneKey: 'pane-clone' }])
+      },
       picks,
       rows,
       { pairings, hostStates: disconnectedStates }
     )
     const viaB = selectActiveAgents(
       {
-        hosts: [{ id: 'A' }, { id: 'B' }],
+        hosts: [{ id: 'A' }, { id: 'B' }, { id: 'clone' }],
         hostStates: disconnectedStates,
         worktreeInfo: afterDisconnect,
         now: 0
@@ -341,7 +350,7 @@ describe('Home WSL host agents', () => {
     )
       .map((r) => r.key)
       .sort()
-    expect(viaB).toEqual(['B:pane-b', 'B:runtime:a:pane-1'])
+    expect(viaB).toEqual(['B:pane-b', 'B:runtime:a:pane-1', 'clone:pane-clone'])
   })
 
   it('keeps a live clone’s relay after an explicit re-pair to another copy of the store', () => {

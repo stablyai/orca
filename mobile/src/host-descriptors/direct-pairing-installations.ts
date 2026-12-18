@@ -13,8 +13,9 @@ const offLanHosts = new Set<string>()
 const listeners = new Set<() => void>()
 // Rebuilt only after a change, so Home's lists keep their identity between changes.
 let acceptedByHost: ReadonlyMap<string, DirectPairing> | null = null
-/** Process ids a direct pairing replaced for a store: relayed copies still naming them are stale (#71906). */
-const staleRuntimeIdsByInstallation = new Map<string, Set<string>>()
+/** Process ids each direct pairing replaced in place: relayed copies still naming them are stale (#71906).
+ *  Per host entry, so only that connection's live list justifies hiding them, not another clone's. */
+const staleRuntimeIdsByHost = new Map<string, Set<string>>()
 
 function changed(): void {
   acceptedByHost = null
@@ -36,7 +37,8 @@ export function recordHostInstallation(
   options?: { endpointReplacement?: boolean }
 ): void {
   if (!installationId) {
-    if (pairingByHost.delete(hostId)) {
+    const hadStale = staleRuntimeIdsByHost.delete(hostId)
+    if (pairingByHost.delete(hostId) || hadStale) {
       changed()
     }
     return
@@ -44,40 +46,33 @@ export function recordHostInstallation(
   const known = pairingByHost.get(hostId)
   if (known?.installationId === installationId && known.runtimeId === runtimeId) {
     // Re-pair can report the same runtime after a prior restart marked an older id stale.
-    if (options?.endpointReplacement && staleRuntimeIdsByInstallation.delete(installationId)) {
+    if (options?.endpointReplacement && staleRuntimeIdsByHost.delete(hostId)) {
       changed()
     }
     return
   }
-  if (options?.endpointReplacement) {
-    // Drop restart history for this store: a prior in-place restart must not hide another
+  if (options?.endpointReplacement || known?.installationId !== installationId) {
+    // Drop restart history for this entry: a prior in-place restart must not hide another
     // live clone after the phone points this host entry at a different endpoint (#63444).
-    staleRuntimeIdsByInstallation.delete(installationId)
-  } else if (
-    known?.installationId === installationId &&
-    known.runtimeId !== undefined &&
-    runtimeId !== undefined &&
-    known.runtimeId !== runtimeId
-  ) {
+    staleRuntimeIdsByHost.delete(hostId)
+  } else if (known.runtimeId !== undefined && runtimeId !== undefined) {
     // In-place reconnect with a new process id: the previous id on any relayed copy is stale.
-    const stale = staleRuntimeIdsByInstallation.get(installationId) ?? new Set()
+    const stale = staleRuntimeIdsByHost.get(hostId) ?? new Set()
     stale.add(known.runtimeId)
     stale.delete(runtimeId)
-    staleRuntimeIdsByInstallation.set(installationId, stale)
+    staleRuntimeIdsByHost.set(hostId, stale)
   }
   pairingByHost.set(hostId, { installationId, runtimeId })
   changed()
 }
 
-/** True when a relayed host still names a process id this phone's direct pairing has replaced. */
+/** True when a relayed host still names a process id that this direct host entry has replaced. */
 export function isStaleRelayedRuntimeId(
-  installationId: string | undefined,
+  directHostId: string,
   runtimeId: string | undefined
 ): boolean {
   return (
-    installationId !== undefined &&
-    runtimeId !== undefined &&
-    (staleRuntimeIdsByInstallation.get(installationId)?.has(runtimeId) ?? false)
+    runtimeId !== undefined && (staleRuntimeIdsByHost.get(directHostId)?.has(runtimeId) ?? false)
   )
 }
 
@@ -86,7 +81,7 @@ export function resetDirectPairingInstallationsForTests(): void {
   pairingByHost.clear()
   refusedHosts.clear()
   offLanHosts.clear()
-  staleRuntimeIdsByInstallation.clear()
+  staleRuntimeIdsByHost.clear()
   changed()
 }
 
@@ -116,6 +111,7 @@ export function forgetHostInstallation(hostId: string): void {
   const known = pairingByHost.delete(hostId)
   const refused = refusedHosts.delete(hostId)
   offLanHosts.delete(hostId)
+  staleRuntimeIdsByHost.delete(hostId)
   if (known || refused) {
     changed()
   }
