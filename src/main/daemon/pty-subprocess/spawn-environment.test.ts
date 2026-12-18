@@ -23,6 +23,56 @@ it('drops the inherited Chromium crashpad pipe but keeps an explicit one (#19792
   ).toEqual([['CHROME_CRASHPAD_PIPE_NAME', 'explicit']])
 })
 
+it("does not inherit headless serve's virtual display into daemon PTY shells (#70197)", () => {
+  vi.stubEnv('DISPLAY', ':99')
+  vi.stubEnv('ORCA_VIRTUAL_DISPLAY', ':99')
+
+  const env = createDaemonPtyEnvironment({ sessionId: 'pane', cols: 80, rows: 24 })
+
+  expect(env.DISPLAY).toBeUndefined()
+  expect(env.ORCA_VIRTUAL_DISPLAY).toBeUndefined()
+})
+
+it('keeps a real desktop DISPLAY when serve adopted a different virtual display', () => {
+  vi.stubEnv('DISPLAY', ':0')
+  vi.stubEnv('ORCA_VIRTUAL_DISPLAY', ':99')
+
+  const env = createDaemonPtyEnvironment({ sessionId: 'pane', cols: 80, rows: 24 })
+
+  expect(env.DISPLAY).toBe(':0')
+  expect(env.ORCA_VIRTUAL_DISPLAY).toBeUndefined()
+})
+
+it('drops the virtual DISPLAY even when the spawn request deletes only the marker', () => {
+  vi.stubEnv('DISPLAY', ':99')
+  vi.stubEnv('ORCA_VIRTUAL_DISPLAY', ':99')
+
+  const env = createDaemonPtyEnvironment({
+    sessionId: 'pane',
+    cols: 80,
+    rows: 24,
+    envToDelete: ['ORCA_VIRTUAL_DISPLAY']
+  })
+
+  expect(env.DISPLAY).toBeUndefined()
+  expect(env.ORCA_VIRTUAL_DISPLAY).toBeUndefined()
+})
+
+it('drops an inherited DISPLAY when the request replaces only the marker', () => {
+  vi.stubEnv('DISPLAY', ':99')
+  vi.stubEnv('ORCA_VIRTUAL_DISPLAY', ':99')
+
+  const env = createDaemonPtyEnvironment({
+    sessionId: 'pane',
+    cols: 80,
+    rows: 24,
+    env: { ORCA_VIRTUAL_DISPLAY: ':other' }
+  })
+
+  expect(env.DISPLAY).toBeUndefined()
+  expect(env.ORCA_VIRTUAL_DISPLAY).toBeUndefined()
+})
+
 it.skipIf(process.platform !== 'win32')(
   'exports the pane handle from a daemon PowerShell PTY (#49580)',
   () => {

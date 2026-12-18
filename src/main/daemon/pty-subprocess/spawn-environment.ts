@@ -12,6 +12,10 @@ import { stripPiProcessOwnerEnv } from '../../pty/shell-startup/pi-process-owner
 import { dropIncoherentCondaActivationEnv } from '../../pty/shell-startup/conda-activation-env'
 import { stripLegacyTerminalShimEnv } from '../../pty/shell-startup/legacy-terminal-shim-dir'
 import { removeInheritedNoColor } from '../../pty/shell-startup/terminal-color-env'
+import {
+  ORCA_VIRTUAL_DISPLAY_ENV,
+  removeOrcaVirtualDisplayEnv
+} from '../../pty/shell-startup/virtual-display-terminal-env'
 import { stampInheritedTmuxEnv } from '../../pty/shell-startup/inherited-tmux-env'
 import { resolvePathEnvKey } from '../../pty/environment/windows-path-segment-merge'
 import { dropInheritedOrcaHistFile } from '../../pty/history/worktree-history-file-path'
@@ -192,6 +196,10 @@ export function createDaemonPtyEnvironment(opts: PtySubprocessOptions): Record<s
     delete env[ORCA_IMAGE_PROTOCOL_ENV]
   }
   stripLegacyTerminalShimEnv(env, process.platform)
+  // Filter the virtual display before requested deletions, like the local builder does, so a
+  // request that deletes only ORCA_VIRTUAL_DISPLAY still loses the private DISPLAY it names.
+  // Compare against serve's inherited marker too: the request may have replaced the in-env one.
+  removeOrcaVirtualDisplayEnv(env, opts.env, inheritedEnv[ORCA_VIRTUAL_DISPLAY_ENV])
   stripInheritedAgentSessionEnv(env, { launchEnv: opts.env, envToDelete: opts.envToDelete })
   composeGuardedDaemonGitConfigEnv(env, opts.env, opts.launchAgent)
   deleteRequestedDaemonEnvKeys(env, opts.envToDelete)
