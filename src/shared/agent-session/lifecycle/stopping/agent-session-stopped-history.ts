@@ -179,12 +179,10 @@ export function selectStoppedHistory(
 /** Whether this send's handover delivers the stopped messages owed: a person's ordinary message, a
  *  queued card's hand-off included. */
 export function agentSessionSendDeliversStoppedHistory(
-  submission: Pick<AgentJournalSubmission, 'source' | 'queuedMessageId'>,
+  personal: boolean,
   body: AgentJournalItemBody | null | undefined
 ): body is AgentJournalMessageItem {
-  // A card's hand-off records no sender; its body's missing `from` says it is the person's.
-  const persons = submission.source?.kind === 'user' || submission.queuedMessageId !== undefined
-  return persons && isOrdinaryPersonMessage(body)
+  return personal && isOrdinaryPersonMessage(body)
 }
 
 /** Carry history only on words-only sends; unread attachment size could exceed agent limits. */

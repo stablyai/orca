@@ -239,7 +239,7 @@ function OpenInMenuRow({
             <p className="text-[11px] text-muted-foreground">
               {t(
                 'auto.components.settings.OpenInMenuSetting.eb55b87570',
-                'The command you would type in Terminal to open this app.'
+                'Command to open this app from a terminal.'
               )}
             </p>
           </div>
@@ -327,7 +327,7 @@ export function OpenInMenuEditor({
           <p className="text-xs text-muted-foreground">
             {t(
               'auto.components.settings.OpenInMenuSetting.9d0413817d',
-              "Choose apps available from a workspace's Open in menu."
+              'Choose apps for the workspace’s Open in menu.'
             )}
           </p>
         </div>

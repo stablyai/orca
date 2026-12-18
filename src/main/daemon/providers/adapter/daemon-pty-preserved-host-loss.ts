@@ -27,9 +27,12 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
     }
     this.staleBundleRecheck.schedule(() => {
       if (!this.respawnAdoptionClosed) {
-        this.replaceStaleBundleDaemonBeforeNewPty().catch((error: unknown) =>
+        this.replaceStaleBundleDaemonBeforeNewPty().catch((error: unknown) => {
           console.warn('[daemon] Stale daemon recheck failed:', error)
-        )
+          if (!this.respawnAdoptionClosed) {
+            this.watchStaleBundleDaemon()
+          }
+        })
       }
     })
   }

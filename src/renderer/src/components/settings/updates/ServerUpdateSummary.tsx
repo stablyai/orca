@@ -5,7 +5,10 @@ import {
   getRemoteServerNewerThanClientVersion,
   isRemoteServerCurrentButOlderThanClient
 } from '../../../../../shared/remote-runtime/host-updates/remote-server-version-skew'
-import type { RemoteServerUpdateEntry } from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
+import {
+  isRemoteServerBatchUpdatable,
+  type RemoteServerUpdateEntry
+} from '../../../../../shared/remote-runtime/host-updates/remote-server-update-coordinator'
 import { UPDATING_PHASES, getSessionsMayDropLabel } from './server-restart-copy'
 
 type SummaryPart = { id: string; text: string; count: number; destructive?: boolean }
@@ -13,7 +16,10 @@ type SummaryPart = { id: string; text: string; count: number; destructive?: bool
 function serverSummaryParts(entries: RemoteServerUpdateEntry[], t: Translate): SummaryPart[] {
   const count = (phase: RemoteServerUpdateEntry['phase']): number =>
     entries.filter((entry) => entry.phase === phase).length
-  const available = count('available')
+  // "Ready" is what Update all runs, so a row held for terminals is not counted.
+  const available = entries.filter(
+    (entry) => entry.phase === 'available' && isRemoteServerBatchUpdatable(entry)
+  ).length
   const failed = count('failed')
   const settled = entries.filter((entry) => entry.phase === 'current' || entry.phase === 'updated')
   // A newer server needs nothing from its own updater; this app is the one behind.

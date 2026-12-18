@@ -1,6 +1,5 @@
-// Every few turns of a chat acting for the bot's owner: put a question they left unanswered on an item.
+// Every few person turns of a chat acting for the bot's owner: put a question they left unanswered on an item.
 // And the reverse: when the chat's own Needs you items change, list them so an answer in chat clears them.
-// The turn number is the chat's ended turns as its journal holds them, read on the journal's reader.
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { BOT_ORCA_CLI } from './bot-preamble'
@@ -17,16 +16,25 @@ function chatRoot(sessionId: string): string {
   return isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
 }
 
-/** The note for the turn starting now in an owner chat, on its every-fifth. */
-export function createBotUnansweredQuestionNote(
-  /** How many of the chat's turns have ended; rejects when the journal can't say. */
-  endedTurns: (sessionId: string) => Promise<number>
-): (sessionId: string) => Promise<string | null> {
-  return async (sessionId) => {
-    const ended = await endedTurns(sessionId)
-    return (ended + 1) % UNANSWERED_QUESTION_NOTE_EVERY_TURNS === 0
-      ? BOT_UNANSWERED_QUESTION_NOTE
-      : null
+/** Counts only person-started turns in an owner chat; fires on every fifth once delivered. */
+export function botUnansweredQuestionNote(
+  counts: Map<string, number>,
+  sessionId: string,
+  personTurn: boolean
+): BotTurnNote | null {
+  if (!personTurn) {
+    return null
+  }
+  const next = (counts.get(sessionId) ?? 0) + 1
+  return {
+    text: next % UNANSWERED_QUESTION_NOTE_EVERY_TURNS === 0 ? BOT_UNANSWERED_QUESTION_NOTE : '',
+    given: () => {
+      counts.delete(sessionId)
+      counts.set(sessionId, next)
+      if (counts.size > NEEDS_YOU_MEMO_MAX) {
+        counts.delete(counts.keys().next().value ?? '')
+      }
+    }
   }
 }
 

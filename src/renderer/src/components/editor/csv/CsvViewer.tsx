@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { setWithLRU } from '../model-lifetime/retention/editor-view-state-cache'
+import {
+  type EditorTabViewStateOwner,
+  EditorViewStateCache,
+  setWithLRU
+} from '../model-lifetime/retention/editor-view-state-cache'
 import { detectCsvDelimiter } from './document/csv-delimiter-detection'
 import { CsvDelimiterPicker, type CsvDelimiterChoice } from './csv-delimiter-picker'
 import { CsvGrid } from './grid/CsvGrid'
@@ -22,7 +26,7 @@ type CsvViewState = {
 }
 
 // Preserve CSV filter/sort/delimiter across hidden worktree parking remounts.
-const csvViewStateCache = new Map<string, CsvViewState>()
+const csvViewStateCache = new EditorViewStateCache<CsvViewState>()
 
 export default function CsvViewer({
   content,
@@ -33,7 +37,7 @@ export default function CsvViewer({
   viewStateKey: viewStateKeyProp,
   onContentChange,
   onSave,
-  fileId,
+  viewStateOwner,
   isDirty,
   onDirtyStateHint
 }: {
@@ -44,7 +48,7 @@ export default function CsvViewer({
   preferenceKey?: string
   /** Per-view key so split panes of the same CSV keep independent filter/sort/delimiter state. */
   viewStateKey?: string
-  fileId?: string
+  viewStateOwner?: EditorTabViewStateOwner
   isDirty?: boolean
   onDirtyStateHint?: (dirty: boolean) => void
   onContentChange?: (content: string) => void
@@ -53,6 +57,7 @@ export default function CsvViewer({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const languageRevision = useUiLanguageRevision()
+  const fileId = viewStateOwner?.fileId
   const viewStateKey =
     viewStateKeyProp ??
     fileId ??
@@ -88,9 +93,15 @@ export default function CsvViewer({
     if (delimiterChoice === 'auto' && filter === '' && sort === null) {
       csvViewStateCache.delete(viewStateKey)
     } else {
-      setWithLRU(csvViewStateCache, viewStateKey, { delimiterChoice, filter, sort })
+      setWithLRU(
+        csvViewStateCache,
+        viewStateKey,
+        { delimiterChoice, filter, sort },
+        undefined,
+        viewStateOwner
+      )
     }
-  }, [delimiterChoice, filter, sort, viewStateKey])
+  }, [delimiterChoice, filter, sort, viewStateKey, viewStateOwner])
   const storedKey = JSON.stringify([
     preferenceKey ??
       buildFileViewPreferenceKey({

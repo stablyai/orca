@@ -6,9 +6,118 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { planBotFromPackage, type BotPackagePlan } from '../../../shared/bots/bot-package'
 import { BOT_SHARE_MEMORY_INDEX } from '../../../shared/bots/bot-share-received'
+import { BOT_SHARE_ERRORS } from '../../../shared/bots/bot-share-errors'
+import {
+  SKILL_CLOUD_UNCODED_ERROR,
+  SkillCloudRequestError
+} from '../../skills/cloud/skill-cloud-request-error'
 import { readBotPackageArchive, type ReadBotPackage } from './bot-package-archive'
-import type { BotRecipientContent } from './bot-share-recipient'
+import { buildBotPackageContent } from './bot-package-content'
+import { archiveRawFiles } from './bot-package-content-files'
+import { prepareRecipientContent, type BotRecipientContent } from './bot-share-recipient'
 import type { BotShareClient, BotShareMoved, BotSharedVersion } from './bot-share-client'
+
+export type BotShareFetchStep = 'resolve' | 'download' | 'unpack'
+
+const SAFE_SERVER_CODE_RE = /^[a-z][a-z0-9_]{1,63}$/
+const SAFE_CODE_RE = /^(?:bot|skill)[-_][a-z0-9_-]{1,64}$/
+const SAFE_ERRNO_RE = /^[A-Z][A-Z0-9_]{2,48}$/
+const NET_ERROR_RE = /\b(net::ERR_[A-Z0-9_]+)\b/
+const UNREACHABLE_ERRNO_RE =
+  /^(?:ECONN|ENOTFOUND|ETIMEDOUT|EAI_|EHOST|ENET|EPIPE|ERR_TLS_|ERR_SSL_|ERR_CERT_|CERT_|UND_ERR_|DEPTH_ZERO_SELF_SIGNED_CERT|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_VERIFY_LEAF_SIGNATURE)/
+
+function errnoOf(error: unknown): string | null {
+  for (const candidate of [error, error instanceof Error ? error.cause : null]) {
+    if (candidate && typeof candidate === 'object' && 'code' in candidate) {
+      const { code } = candidate
+      if (typeof code === 'string' && SAFE_ERRNO_RE.test(code)) {
+        return code
+      }
+    }
+  }
+  return null
+}
+
+function statusCodeOf(error: unknown): number | null {
+  if (!error || typeof error !== 'object' || !('statusCode' in error)) {
+    return null
+  }
+  return typeof error.statusCode === 'number' && Number.isInteger(error.statusCode)
+    ? error.statusCode
+    : null
+}
+
+/** Step plus allowlisted HTTP status or code only; never URLs, tokens or package contents. */
+export function reviewFailureLogDetail(step: BotShareFetchStep, error: unknown): string {
+  if (error instanceof SkillCloudRequestError) {
+    const code =
+      error.code !== SKILL_CLOUD_UNCODED_ERROR && SAFE_SERVER_CODE_RE.test(error.code)
+        ? ` code=${error.code}`
+        : ''
+    return `step=${step} status=${error.statusCode}${code}`
+  }
+  const message = error instanceof Error ? error.message : ''
+  const status = statusCodeOf(error)
+  const statusPart = status !== null ? ` status=${status}` : ''
+  const code =
+    NET_ERROR_RE.exec(message)?.[1] ??
+    errnoOf(error) ??
+    (SAFE_CODE_RE.test(message) ? message : null) ??
+    (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')
+      ? error.name
+      : 'unknown')
+  return `step=${step}${statusPart} code=${code}`
+}
+
+function isTransientHttpStatus(status: number): boolean {
+  return status === 408 || status === 425 || status === 429 || status >= 500
+}
+
+/** Classifies receive-only failures into share error codes; leaves existing codes and unknown errors alone. */
+export function classifyBotShareReviewFailure(error: unknown): unknown {
+  if (error instanceof SkillCloudRequestError) {
+    return isTransientHttpStatus(error.statusCode) ? new Error(BOT_SHARE_ERRORS.unreachable) : error
+  }
+  if (!(error instanceof Error)) {
+    return error
+  }
+  const { message } = error
+  if (message === BOT_SHARE_ERRORS.newerSchema || message === BOT_SHARE_ERRORS.unavailable) {
+    return error
+  }
+  if (message === 'skill-download-transport-failed') {
+    const status = statusCodeOf(error)
+    return status !== null && status >= 400 && status < 500 && !isTransientHttpStatus(status)
+      ? new Error(BOT_SHARE_ERRORS.packageInvalid)
+      : new Error(BOT_SHARE_ERRORS.unreachable)
+  }
+  const errno = errnoOf(error)
+  if (
+    message === 'skill-cloud-request-timeout' ||
+    error.name === 'AbortError' ||
+    error.name === 'TimeoutError' ||
+    message === 'fetch failed' ||
+    message === 'Failed to fetch' ||
+    message === 'Proxy settings are invalid' ||
+    NET_ERROR_RE.test(message) ||
+    (errno !== null && UNREACHABLE_ERRNO_RE.test(errno))
+  ) {
+    return new Error(BOT_SHARE_ERRORS.unreachable)
+  }
+  if (
+    message.startsWith('bot-package-') ||
+    (message.startsWith('skill-package-') && message !== 'skill-package-extraction-write-failed') ||
+    message.startsWith('skill-bundle-') ||
+    (message.startsWith('skill-download-') &&
+      message !== 'skill-download-write-failed' &&
+      message !== 'skill-download-cancelled') ||
+    message === 'skill-path-escape' ||
+    message === 'skill-case-collision'
+  ) {
+    return new Error(BOT_SHARE_ERRORS.packageInvalid)
+  }
+  return error
+}
 
 export type BotShareDownloadPolicy = {
   temporaryRoot: string
@@ -34,8 +143,10 @@ export async function fetchSharedBot(
   client: BotShareClient,
   policy: BotShareDownloadPolicy,
   shareId: string,
-  versionId?: string
+  versionId?: string,
+  onStep?: (step: BotShareFetchStep) => void
 ): Promise<FetchedSharedBot | BotShareMoved | null> {
+  onStep?.('resolve')
   let wanted = versionId
   if (!wanted) {
     const resolved = await client.resolveShare(shareId)
@@ -44,6 +155,7 @@ export async function fetchSharedBot(
     }
     wanted = resolved.versionId
   }
+  onStep?.('download')
   const granted = await client.downloadGrant(shareId, wanted)
   if (!granted || 'moved' in granted) {
     return granted
@@ -61,6 +173,7 @@ export async function fetchSharedBot(
     requireHttps: policy.requireHttps,
     fetcher: policy.fetcher
   })
+  onStep?.('unpack')
   const directory = await mkdtemp(join(policy.temporaryRoot, 'bot-share-'))
   try {
     const read = await readBotPackageArchive({
@@ -85,6 +198,35 @@ export async function fetchSharedBot(
     throw error
   } finally {
     await downloaded.cleanup()
+  }
+}
+
+/** Unpacks a fetched archive into recipient content and cleans up the temporary folder. */
+export async function unpackFetchedSharedBot(
+  shareId: string,
+  fetched: FetchedSharedBot
+): Promise<BotRecipientContent> {
+  try {
+    const { read, version } = fetched
+    const content = buildBotPackageContent({
+      bot: read.bot,
+      files: await archiveRawFiles(fetched.directory, read.transport)
+    })
+    return prepareRecipientContent(
+      content,
+      {
+        shareId,
+        packageId: version.packageId,
+        versionId: version.versionId,
+        archiveSha256: read.archiveSha256,
+        packageDigest: read.transport.botDigest,
+        publisher: version.publisher.displayName,
+        publishedAt: version.publishedAt
+      },
+      read.droppedKeys
+    )
+  } finally {
+    await fetched.cleanup()
   }
 }
 

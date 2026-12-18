@@ -52,6 +52,8 @@ export function buildAgentResumeStartupPlan(args: {
   launchCwd?: string | null
   /** Open a copy of the conversation instead of re-entering it; null for agents that cannot. */
   fork?: boolean
+  /** Claude only: the session this pane's fork opened from, replayed so a transcript-less fork can reopen it (#72389). */
+  forkParentSessionId?: string | null
   /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
   agentHostPlatform?: NodeJS.Platform | null
   /** The session's display name, for agents whose CLI takes one. */
@@ -146,6 +148,8 @@ export function buildAgentResumeStartupPlan(args: {
   const launchConfig = buildSleepingAgentLaunchConfig({
     ...args,
     agentArgs: recorded.agentArgs,
+    forkParentSessionId:
+      args.fork && args.agent === 'claude' ? args.providerSession.id : args.forkParentSessionId,
     ...baseCommand.resumeLaunch
   })
   // Orca starts every resume and often types into it, so an update screen must not take that Enter.

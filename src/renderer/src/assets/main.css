@@ -2107,8 +2107,8 @@ body[data-modal-overlay-open]
 }
 
 /* Window material and theme backgrounds show through the seams and translucent bodies, so the frame and the
-   canvas panel paint nothing there. The chrome that otherwise borrows the frame's fill paints it itself, and the
-   inset shadow fills the frame's right padding. */
+   terminal workbench card paint nothing there; opaque pages keep their card fill. The chrome that otherwise
+   borrows the frame's fill paints it itself, and the inset shadow fills the frame's right padding. */
 :root:is([data-window-material], [data-theme-background]) .app-shell-frame[data-shell-card] {
   background-color: transparent;
   box-shadow: inset calc(-1 * var(--shell-card-inset)) 0 0 var(--shell-frame);
@@ -2116,11 +2116,17 @@ body[data-modal-overlay-open]
 
 :root:is([data-window-material], [data-theme-background])
   [data-shell-card]
-  [data-workspace-shell-content],
+  [data-workspace-shell-content]:not([data-shell-card-page]),
 :root:is([data-window-material], [data-theme-background])
   [data-shell-card]
-  [data-workspace-shell-content][data-shell-card-below-header]::before {
+  [data-workspace-shell-content][data-shell-card-below-header]:not([data-shell-card-page])::before {
   background-color: transparent;
+}
+
+:root:is([data-window-material], [data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content][data-shell-card-settings] {
+  background-color: var(--shell-frame);
 }
 
 :root:is([data-window-material], [data-theme-background])
@@ -3089,10 +3095,14 @@ html.native-shell .app-layout {
   }
 }
 
+.palette-skeleton-bar,
+.palette-skeleton-static {
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+
 .palette-skeleton-bar {
   position: relative;
   overflow: hidden;
-  background: color-mix(in srgb, var(--foreground) 7%, transparent);
 }
 
 .palette-skeleton-bar::after {
@@ -3275,8 +3285,10 @@ html.native-shell .app-layout {
   border-color: transparent;
 }
 
+/* Bot rows and their compact lines opt into this paint only; they keep their own hover. */
 [data-worktree-family-segment='primary'][data-worktree-card-v2],
-[data-worktree-card-surface][data-worktree-card-v2][data-worktree-card-active='primary'] {
+[data-worktree-card-surface][data-worktree-card-v2][data-worktree-card-active='primary'],
+[data-worktree-card-surface][data-worktree-card-v2-active-paint][data-worktree-card-active='primary'] {
   border-color: var(--worktree-sidebar-active-border, transparent);
   background: var(
     --worktree-sidebar-active,
@@ -3286,7 +3298,9 @@ html.native-shell .app-layout {
 }
 
 .dark [data-worktree-family-segment='primary'][data-worktree-card-v2],
-.dark [data-worktree-card-surface][data-worktree-card-v2][data-worktree-card-active='primary'] {
+.dark [data-worktree-card-surface][data-worktree-card-v2][data-worktree-card-active='primary'],
+.dark
+  [data-worktree-card-surface][data-worktree-card-v2-active-paint][data-worktree-card-active='primary'] {
   border-color: var(--worktree-sidebar-active-border, transparent);
   background: var(
     --worktree-sidebar-active,
@@ -6008,6 +6022,8 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 
 .orca-diff-comment-popover-footer {
   display: flex;
+  /* Why: longer translations don't fit narrow cards; wrap instead of spilling past the left edge. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;

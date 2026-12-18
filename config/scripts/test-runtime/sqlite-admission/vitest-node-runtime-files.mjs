@@ -44,6 +44,8 @@ const NODE_RUNTIME_INCLUDE = [
   'src/**/*.live-shell.test.ts',
   'src/**/*real-pty*.test.ts',
   'src/**/*-native.test.ts',
+  // Paused source-control views assert WeakRef release under V8's exposed GC.
+  'src/renderer/src/components/right-sidebar/source-control/panel/worktree-scope.test.tsx',
   'src/**/*retention*.test.ts',
   'src/**/*lifetime*.test.ts',
   'src/**/*memory*.test.ts',
