@@ -295,9 +295,7 @@ export function useNativeChatComposerSubmit(args: {
 
   const exit = useCallback(() => setEntered(false), [setEntered])
   const goalMode = useMemo(() => ({ active, exit, interceptPick }), [active, exit, interceptPick])
-  const commandText = structuredTransport
-    ? resolveNativeChatPastedText(draftScopeKey, draft)
-    : draft
+  const draftText = structuredTransport ? resolveNativeChatPastedText(draftScopeKey, draft) : draft
   const orcaCommand = orcaCommands?.matchesDraft(draft) === true
   const messageDelivery =
     !(active && threadGoal !== undefined) &&
@@ -306,11 +304,11 @@ export function useNativeChatComposerSubmit(args: {
       structuredTransport &&
       !promptHasInteractionModeSkill(
         args.agent ?? '',
-        commandText,
+        draftText,
         readNativeChatComposerDraft(draftScopeKey).document
       ) &&
       isStructuredAgentSessionHostCommand(
-        commandText,
+        draftText,
         threadGoal !== undefined,
         args.agent,
         structuredTransport.optionSnapshot,
