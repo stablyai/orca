@@ -1,11 +1,8 @@
 import { useCallback } from 'react'
+import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import { useAppStore } from '@/store'
-import {
-  selectSidebarFilterState,
-  sidebarHasActiveFilters,
-  sidebarWorkspaceRowFilters
-} from '../controls/sidebar-filter-actions'
-import { clearSidebarFiltersKeepingActiveRow } from '../controls/sleeping-workspaces-visibility'
+import { sidebarWorkspaceRowFilters } from '../controls/sidebar-filter-actions'
+import { useSidebarListFilters } from './use-sidebar-list-filters'
 import type { AppState } from '@/store/types'
 import {
   readRuntimeStatuses,
@@ -120,27 +117,35 @@ function getRevealTargetHostId(state: AppState, worktree: Worktree, repo: Repo |
 }
 
 export function useSidebarWorktreeFilters() {
-  const filterState = useAppStore(selectSidebarFilterState)
+  const { filterState, hasFilters, clearFilters, projectScoped, ignorePoppedOut } =
+    useSidebarListFilters()
+  const revealWorkspaceFilters = useCallback(
+    (worktree: Worktree) => {
+      const state = useAppStore.getState()
+      const repo = state.repos.find((candidate) => candidate.id === worktree.repoId)
+      const targetHostId = getRevealTargetHostId(state, worktree, repo)
+      const context = {
+        state,
+        statuses: readRuntimeStatuses(),
+        worktree,
+        repo,
+        targetHostId
+      }
+      for (const key of activeWorkspaceRowFilterKeys(
+        sidebarWorkspaceRowFilters(state, { ignoreProjectAndHost: projectScoped })
+      )) {
+        REVEAL_WORKSPACE[key](context)
+      }
+      if (
+        !ignorePoppedOut &&
+        state.hidePoppedOutWorkspaces &&
+        getWorkspaceMarkerWindowKey(worktree.id, targetHostId) !== null
+      ) {
+        state.setHidePoppedOutWorkspaces(false)
+      }
+    },
+    [ignorePoppedOut, projectScoped]
+  )
 
-  const revealWorkspaceFilters = useCallback((worktree: Worktree) => {
-    const state = useAppStore.getState()
-    const repo = state.repos.find((candidate) => candidate.id === worktree.repoId)
-    const context = {
-      state,
-      statuses: readRuntimeStatuses(),
-      worktree,
-      repo,
-      targetHostId: getRevealTargetHostId(state, worktree, repo)
-    }
-    for (const key of activeWorkspaceRowFilterKeys(sidebarWorkspaceRowFilters(state))) {
-      REVEAL_WORKSPACE[key](context)
-    }
-  }, [])
-
-  return {
-    filterState,
-    hasFilters: sidebarHasActiveFilters(filterState),
-    clearFilters: clearSidebarFiltersKeepingActiveRow,
-    revealWorkspaceFilters
-  }
+  return { filterState, hasFilters, clearFilters, revealWorkspaceFilters }
 }

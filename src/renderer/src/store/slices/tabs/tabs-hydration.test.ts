@@ -50,7 +50,6 @@ describe('startup restore of a pane whose active tab was a diff', () => {
     const state = store.getState()
     state.hydrateWorkspaceSession(session)
     state.hydrateTabsSession(session)
-    state.reconcileWorktreeTabModels([WORKTREE])
     const group = store.getState().groupsByWorktree[WORKTREE]?.[0]
     expect(group?.tabOrder).toEqual(['t1', 't2'])
     expect(group?.activeTabId).toBe('t2')

@@ -1,5 +1,4 @@
 import type {
-  AgentStatusCacheIdentity,
   AgentStatusClearIpcPayload,
   AgentStatusIpcPayload,
   MigrationUnsupportedPtyEntry
@@ -38,9 +37,6 @@ export type AgentStatusApi = {
   getMigrationUnsupportedSnapshot: () => Promise<MigrationUnsupportedPtyEntry[]>
   /** Drop a paneKey from the main-process hook cache and on-disk last-status file. Fire-and-forget. */
   drop: (paneKey: string) => void
-  /** Evict a previously-cleared status only when its identity still matches the main-process cache. */
-  dropPersisted: (identity: AgentStatusCacheIdentity) => void
-  dropPersistedBatch?: (identities: readonly AgentStatusCacheIdentity[]) => void
   /** Proven process exit also clears per-pane caches that a user dismissal retains. */
   reconcileEndedProcess: (paneKey: string) => void
   /** Drop every cached hook status under one terminal tab prefix. Fire-and-forget. */
@@ -52,6 +48,8 @@ export type AgentStatusApi = {
   transferPaneAuthority: (args: { fromPaneKey: string; toPaneKey: string; ptyId?: string }) => void
   /** The Agents list's verdicts or their changes, for worktree.ps to show paired clients. Fire-and-forget. */
   publishListVerdicts?: (update: AgentListVerdictUpdate | null) => void
+  /** Emitted when a new desktop backend incarnation becomes ready so the renderer re-pulls status. */
+  onBackendReady?: (callback: (incarnation: string) => void) => () => void
 }
 
 export type AgentAwakeApi = {

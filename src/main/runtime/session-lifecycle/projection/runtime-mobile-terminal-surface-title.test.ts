@@ -85,6 +85,7 @@ function projectTitles(tabs: RuntimeMobileSessionTerminalTab[]): string[] {
     findPty: () => null,
     getRetainedStatus: () => null,
     getTrackedTitle: () => null,
+    getUntypedLaunchSessionOptions: () => undefined,
     getTitleDisplayClear: () => null,
     issuePtyHandle: () => {
       throw new Error('no live pty in this fixture')

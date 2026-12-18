@@ -215,6 +215,29 @@ describe('deleteSkills', () => {
     expect(await exists(join(managedElsewhere, 'SKILL.md'))).toBe(true)
   })
 
+  it('blocks a home alias of a user-scoped Claude plugin skill without a workspace', async () => {
+    const { home, stateDirectory } = await fixture()
+    const installPath = join(home, '.claude', 'plugins', 'cache', 'pstack', '1.0.0')
+    const pluginSkill = join(installPath, 'skills', 'poteto')
+    await mkdir(pluginSkill, { recursive: true })
+    await writeFile(join(pluginSkill, 'SKILL.md'), '---\nname: poteto\ndescription: P\n---\n')
+    await writeFile(
+      join(home, '.claude', 'settings.json'),
+      JSON.stringify({ enabledPlugins: { 'pstack@market': true } })
+    )
+    await writeFile(
+      join(home, '.claude', 'plugins', 'installed_plugins.json'),
+      JSON.stringify({ plugins: { 'pstack@market': [{ scope: 'user', installPath }] } })
+    )
+    const link = join(home, '.claude', 'skills', 'poteto')
+    await mkdir(join(home, '.claude', 'skills'), { recursive: true })
+    await symlink(pluginSkill, link, 'junction')
+
+    const result = await run(home, stateDirectory, await request(join(link, 'SKILL.md')))
+    expect(result.skills[0]).toMatchObject({ status: 'skipped', blocked: 'plugin' })
+    expect(await exists(link)).toBe(true)
+  })
+
   it('skips a blocked skill without touching disk', async () => {
     const { home, stateDirectory, file } = await fixture()
     const deleteRequest = await request(file)

@@ -4,9 +4,6 @@ import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
 import { attachPaneView } from './attach-pane'
 
-vi.mock('../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
-}))
 const spawned = vi.hoisted(() => {
   const state: { calls: PtySpawnIpcArgs[]; next: unknown } = { calls: [], next: null }
   return state
@@ -69,12 +66,23 @@ describe('attachPaneView', () => {
         { state: 'failed', reason: 'spawn ENOENT' }
       ],
       [{ ptyId: undefined, consumed: false, start: { status: 'sleeping' } }, { state: 'sleeping' }],
+      [
+        { ptyId: 'pty-1', consumed: false, start: { status: 'exited', exitCode: 1 } },
+        { state: 'exited', exitCode: 1 }
+      ],
+      [{ ptyId: undefined, consumed: true, start: { status: 'sleeping' } }, { state: 'exited' }],
       // A slept pane: its terminal stopped and its sleep record kept, it wakes on view.
       [{ ptyId: undefined, consumed: false, resumable: true, start: null }, { state: 'sleeping' }]
     ]
     for (const [found, reply] of misses) {
       await expect(attachPaneView(depsFor(found), request)).resolves.toEqual(reply)
     }
+
+    // An unconsumed stale binding from a prior boot heals as sleeping instead of stranding exited.
+    spawned.next = new Error(PANE_NOT_LIVE_ERROR)
+    await expect(
+      attachPaneView(depsFor({ ptyId: 'pty-stale', consumed: false, start: null }), request)
+    ).resolves.toEqual({ state: 'sleeping' })
   })
 
   it('answers a close or another owner winning the race as a state, never an error', async () => {

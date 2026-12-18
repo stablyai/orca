@@ -21,7 +21,7 @@ export type BotGroupHistoryPagingOptions = {
   oldestSequence: number | null
   holdsQueuedMessage: (operationId: string) => boolean
   loadOlder: StructuredAgentSessionLoadOlder
-  retainHistory: () => () => void
+  retainHistory: () => (keepLoaded?: boolean) => void
   trimHistory: () => void
 }
 

@@ -21,19 +21,6 @@ describe('formatGroupHelp', () => {
 })
 
 describe('formatCommandHelp', () => {
-  it('documents every orchestration send option', () => {
-    const sendSpec = findCommandSpec(COMMAND_SPECS, ['orchestration', 'send'])
-    expect(sendSpec).toBeDefined()
-
-    const sendHelp = formatCommandHelp(sendSpec!)
-    const optionsBlock = sendHelp.split('\n\nNotes:')[0]?.split('\nOptions:\n')[1] ?? ''
-    const bareFlags = optionsBlock
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => /^--[a-z0-9-]+$/.test(line))
-    expect(bareFlags).toEqual([])
-  })
-
   it("shows terminal wait's --for conditions on terminal wait only", () => {
     const withConditions = COMMAND_SPECS.filter((spec) =>
       formatCommandHelp(spec).includes('exit|tui-idle')
@@ -46,6 +33,23 @@ describe('formatCommandHelp', () => {
       formatCommandHelp(spec).includes('does not force branch deletion')
     ).map((spec) => spec.path.join(' '))
     expect(withRemovalText).toEqual(['worktree rm'])
+  })
+
+  it.each([
+    ['orchestration', 'send'],
+    ['worktree', 'create'],
+    ['worktree', 'rm'],
+    ['agent', 'launch']
+  ])('documents every %s %s option', (...path) => {
+    const spec = findCommandSpec(COMMAND_SPECS, path)
+    expect(spec).toBeDefined()
+    const optionsBlock =
+      formatCommandHelp(spec!).split('\n\nNotes:')[0]?.split('\nOptions:\n')[1] ?? ''
+    const bareFlags = optionsBlock
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => /^--[a-z0-9-]+$/.test(line))
+    expect(bareFlags).toEqual([])
   })
 
   it('describes --force on every command that accepts it', () => {

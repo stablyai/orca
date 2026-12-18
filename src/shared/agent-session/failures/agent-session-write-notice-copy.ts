@@ -71,6 +71,8 @@ export const AGENT_SESSION_WRITE_NOTICE_COPY = {
   answerFirst: 'Answer the question or approval first.',
   backgroundTasksRunning: BACKGROUND_TASKS_RUNNING,
   waitForBackgroundTasks: WAIT_FOR_BACKGROUND_TASKS,
+  workerTaskOpen: 'This chat still has an open worker task.',
+  waitForWorkerTask: 'Try again after that task ends.',
   messagesUnsettled: "A message you sent earlier isn't confirmed yet.",
   settleEarlierMessage: 'Wait for your earlier message to go through, or retry it.',
   agentStillWorking: AGENT_STILL_WORKING,

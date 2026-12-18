@@ -1,6 +1,7 @@
 import type { SqlAgentSessionJournal } from './journal-sql-store'
 import {
   copyJournalCurrentWorkAuthority,
+  sameJournalCurrentWorkAuthority,
   type JournalCurrentWorkAuthority
 } from './journal-observer-read'
 import type { JournalWorkRead, JournalWorkAnswer, JournalSqlWorkResult } from './journal-work-read'
@@ -26,15 +27,14 @@ export function journalSqlWorkAnswerIsCurrent(
   authority: JournalCurrentWorkAuthority,
   answer: JournalSqlWorkResult
 ): boolean {
-  const signature = JSON.stringify(authority)
   return (
     !journal.isClosed &&
     sameJournalCursor(answer.cursor, journal.cursor()) &&
     sameJournalCursor(answer.physicalCursor, journal.physicalCursor()) &&
     authority.handle === journal.observationHandle() &&
     sameJournalCursor(authority.openedThrough, journal.openingCursor()) &&
-    JSON.stringify(copyJournalCurrentWorkAuthority(capture())) === signature &&
-    JSON.stringify(answer.authority) === signature
+    sameJournalCurrentWorkAuthority(capture(), authority) &&
+    sameJournalCurrentWorkAuthority(answer.authority, authority)
   )
 }
 

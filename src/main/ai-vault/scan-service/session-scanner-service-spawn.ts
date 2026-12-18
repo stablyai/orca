@@ -2,8 +2,12 @@ import { localSessionSearchScanRoots } from '../discovery/ai-vault-scan-roots'
 import type { SessionSearchHostScope } from '../../ai-vault-search/session-search-service'
 import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
-import { resolveDesktopBunAotRuntimePath } from '../../../shared/runtime/desktop-bun-aot-runtime'
+import {
+  desktopAppResourcesPathEnv,
+  resolveDesktopBunAotRuntimePath
+} from '../../../shared/runtime/desktop-bun-aot-runtime'
 import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
+import { startBunAotHelperHealthProbe } from '../../runtime/bun-aot-runtime-health'
 import { existsSync } from 'node:fs'
 import { totalmem } from 'node:os'
 import { dirname } from 'node:path'
@@ -23,9 +27,10 @@ import type {
 } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import { withSpan } from '../../observability/tracer'
 import type { ReadAiVaultFirstUserPromptArgs } from '../prompts/session-first-user-prompt-read'
+import type { OpenCodeWslRuntime } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-runtime'
 
 import { sessionSearchServiceInit } from '../../ai-vault-search/session-search-service-init'
-import { getSessionParseCachePersistenceOptions } from '../parse-cache/session-parse-cache-persistence'
+import { getSessionParseCachePersistenceOptions } from '../parse-cache/session-parse-cache-options'
 import { buildAiVaultServiceEnv } from './session-scanner-service-env'
 import { inheritedWorkerCompileCacheEnv } from '../../worker-threads/worker-compile-cache-env'
 import { AiVaultScannerServiceClient } from './session-scanner-service-client'
@@ -80,11 +85,16 @@ export function spawnAiVaultServiceProcess(
   const internalRuntimeExec = isBunAotExecutable()
     ? process.execPath
     : resolveDesktopBunAotRuntimePath()
+  const healthProbe = startBunAotHelperHealthProbe('scanner', internalRuntimeExec !== null)
   const child = internalRuntimeExec
     ? spawn(internalRuntimeExec, buildOrcaInternalChildArgs('session-scanner-service-entry'), {
         cwd: dirname(internalRuntimeExec),
         stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-        env: { ...buildAiVaultServiceEnv(), ...inheritedWorkerCompileCacheEnv() },
+        env: {
+          ...buildAiVaultServiceEnv(),
+          ...inheritedWorkerCompileCacheEnv(),
+          ...desktopAppResourcesPathEnv()
+        },
         ...(process.platform === 'win32' ? { windowsHide: true } : {})
       })
     : (() => {
@@ -100,6 +110,19 @@ export function spawnAiVaultServiceProcess(
           ...(process.platform === 'win32' ? { windowsHide: true } : {})
         })
       })()
+  const onScannerReadyMessage = (message: unknown): void => {
+    if (
+      typeof message === 'object' &&
+      message !== null &&
+      'type' in message &&
+      message.type === 'ready'
+    ) {
+      child.off('message', onScannerReadyMessage)
+      healthProbe.markReady(child.pid)
+    }
+  }
+  child.on('message', onScannerReadyMessage)
+  child.once('exit', () => child.off('message', onScannerReadyMessage))
   lowerAiVaultServicePriority(child.pid)
   child.unref()
   return child
@@ -148,9 +171,18 @@ export function scanAiVaultSessionsInService(
 
 export function resolveAiVaultSessionTitlesInService(
   requests: AiVaultSessionTitleRequest[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  wslOpenCodeReaders?: readonly OpenCodeWslRuntime[]
 ): Promise<AiVaultSessionTitlesResult> {
-  return getSharedClient().request({ type: 'request', operation: 'titles', requests }, signal)
+  return getSharedClient().request(
+    {
+      type: 'request',
+      operation: 'titles',
+      requests,
+      ...(wslOpenCodeReaders ? { wslOpenCodeReaders } : {})
+    },
+    signal
+  )
 }
 
 export function listAiVaultSubagentSessionsInService(

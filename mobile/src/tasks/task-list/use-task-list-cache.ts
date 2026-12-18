@@ -51,6 +51,8 @@ export function useTaskListCache(view: TaskListView) {
   }, [view.items])
   // The stored list a read or the not-yet-ready screen is waiting on; any later begin or settle drops it.
   const awaitingStoredRef = useRef<object | null>(null)
+  // Set when a provider's explicit source became unavailable, so a later disconnect won't repaint its stale rows.
+  const suppressedLastListRef = useRef<string | null>(null)
   const { data: lastList } = useQuery<HostQueryParams>({
     queryKey: taskLastListKey(hostId, provider),
     queryFn: skipToken,
@@ -107,7 +109,12 @@ export function useTaskListCache(view: TaskListView) {
   useEffect(() => {
     // A Jira list is one site's; the site chip comes from the Jira status, which a pick on the phone doesn't change.
     const jiraSiteShown = lastList?.provider !== 'jira' || lastList.site === (jiraSelection ?? null)
-    if (taskUiReady || !lastList || !jiraSiteShown) {
+    if (
+      taskUiReady ||
+      !lastList ||
+      !jiraSiteShown ||
+      suppressedLastListRef.current === `${hostId}\0${provider}`
+    ) {
       return
     }
     const key = taskListKey(hostId, lastList)
@@ -141,10 +148,14 @@ export function useTaskListCache(view: TaskListView) {
       awaitingStoredRef.current = null
       const key = params && taskListKey(hostId, params)
       if (params) {
+        if (suppressedLastListRef.current === `${hostId}\0${provider}`) {
+          suppressedLastListRef.current = null
+        }
         queryClient.setQueryData(taskLastListKey(hostId, provider), params)
       }
       const kept = key ? queryClient.getQueryData<TaskListSnapshot>(key) : undefined
       if (kept && key) {
+        view.setLoading(false)
         paintRows(key, kept, provider, true)
         return
       }
@@ -153,8 +164,10 @@ export function useTaskListCache(view: TaskListView) {
         shownProviderRef.current === provider &&
         (!key || shownListRef.current === hashKey(key))
       ) {
+        view.setLoading(false)
         setRevalidating(true)
       } else {
+        setRevalidating(false)
         view.setLoading(true)
       }
       if (key) {
@@ -171,6 +184,10 @@ export function useTaskListCache(view: TaskListView) {
     (provider: string, params: HostQueryParams): void => {
       awaitingStoredRef.current = null
       shownProviderRef.current = provider
+      if (suppressedLastListRef.current === `${hostId}\0${provider}`) {
+        suppressedLastListRef.current = null
+      }
+      queryClient.setQueryData(taskLastListKey(hostId, provider), params)
       const key = taskListKey(hostId, params)
       shownListRef.current = hashKey(key)
       setRowsReadAt(queryClient.getQueryState(key)?.dataUpdatedAt || null)
@@ -194,5 +211,21 @@ export function useTaskListCache(view: TaskListView) {
     },
     [queryClient]
   )
-  return { revalidating, rowsReadAt, begin, shown, settle, cancelRead, rememberPageCount }
+  const forgetLastList = useCallback(
+    (provider: string): void => {
+      suppressedLastListRef.current = `${hostId}\0${provider}`
+      queryClient.removeQueries({ queryKey: taskLastListKey(hostId, provider), exact: true })
+    },
+    [hostId, queryClient]
+  )
+  return {
+    revalidating,
+    rowsReadAt,
+    begin,
+    shown,
+    settle,
+    cancelRead,
+    forgetLastList,
+    rememberPageCount
+  }
 }

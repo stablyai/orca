@@ -1,7 +1,13 @@
 // A workspace as the layout stream last sent it: its projection with live titles and start facts laid over.
 
 import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
+import {
+  diffJsonValues,
+  formatOracleMismatch,
+  LayoutCacheOracleError
+} from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import { sameJson } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   diffPublishedLayouts,
@@ -9,14 +15,21 @@ import {
   type IndexedLayoutRecords,
   type WorkspaceLayoutRecordChange
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
+import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
 import { withLiveTitles } from './published-pane-live-titles'
 import { paneStartFactsOf, withPaneStartFacts, type PaneFactSources } from './pane-start-statuses'
+import {
+  diffSameProjectionLiveFacts,
+  hasUniqueKeys,
+  sameLiveFacts,
+  type LiveFacts
+} from './shown-live-fact-diff'
 import type { ProjectedLayout } from './workspace-layout-projection'
 
 export type ShownLayout = {
   /** The projection this was laid over; a workspace whose projection and panes are unchanged needs no recheck. */
   projected: ProjectedLayout
-  liveTitles: string
+  facts: LiveFacts
   layout: PublishedWorkspaceLayout
   /** Null sends a whole layout; otherwise index records lazily on the next diff. */
   records?: IndexedLayoutRecords | null
@@ -36,26 +49,29 @@ function liveRefsOf({ layout }: ProjectedLayout): string[] {
 
 type ShownLayouts = ReverseIndexedMap<string, ShownLayout, string>
 
+const sameProjected = (left: ProjectedLayout, right: ProjectedLayout): boolean =>
+  left === right || sameJson(left.layout, right.layout)
+
 /** Shown layouts by workspace key, resolving a changed terminal or pane key to the workspaces showing it. */
 export function shownLayouts(): ShownLayouts {
   return new ReverseIndexedMap(
     (shown) => liveRefsOf(shown.projected),
-    (previous, next) => previous.projected.json === next.projected.json
+    (previous, next) => sameProjected(previous.projected, next.projected)
   )
 }
 
-function liveFactsOf(layout: PublishedWorkspaceLayout, sources: LiveFactSources) {
+function liveFactsOf(layout: PublishedWorkspaceLayout, sources: LiveFactSources): LiveFacts {
   const titles = layout.tabs.flatMap((tab) =>
     (tab.terminal?.panes ?? []).map((pane) => (pane.ptyId ? sources.liveTitle(pane.ptyId) : null))
   )
-  // Switch point: a pane's start facts are live state, laid over as its title is.
-  const starts = ORCA_LAYOUT_OWNER_IS_MAIN ? paneStartFactsOf(layout, sources) : null
+  // A pane's start facts are live state, laid over as its title is.
+  const starts = paneStartFactsOf(layout, sources)
   return { titles, starts }
 }
 
 function laid(
   layout: PublishedWorkspaceLayout,
-  { titles, starts }: ReturnType<typeof liveFactsOf>
+  { titles, starts }: LiveFacts
 ): PublishedWorkspaceLayout {
   const titled = withLiveTitles(layout, titles)
   return starts ? withPaneStartFacts(titled, starts) : titled
@@ -68,11 +84,14 @@ function layLiveFacts(
   previous: ShownLayout | undefined
 ): ShownLayout | null {
   const facts = liveFactsOf(projected.layout, sources)
-  const liveTitles = JSON.stringify(facts.starts ? [facts.titles, facts.starts] : facts.titles)
-  if (previous?.projected.json === projected.json && previous.liveTitles === liveTitles) {
+  if (
+    previous !== undefined &&
+    sameProjected(previous.projected, projected) &&
+    sameLiveFacts(previous.facts, facts)
+  ) {
     return null
   }
-  return { projected, liveTitles, layout: laid(projected.layout, facts) }
+  return { projected, facts, layout: laid(projected.layout, facts) }
 }
 
 /**
@@ -105,7 +124,12 @@ export function updateShownLayouts(
   const changed = new Map<string, { previous?: ShownLayout; current: ShownLayout }>()
   const recheck = (key: string, projected: ProjectedLayout): void => {
     const previous = shown.get(key)
-    if (!recheckAll && !titled.has(key) && previous?.projected.json === projected.json) {
+    if (
+      !recheckAll &&
+      !titled.has(key) &&
+      previous !== undefined &&
+      sameProjected(previous.projected, projected)
+    ) {
       // The same layout under a newer projection object; its panes and live state are unchanged.
       previous.projected = projected
       return
@@ -130,6 +154,7 @@ export function updateShownLayouts(
       }
     }
   } else if (reprojected || recheckAll) {
+    recordLayoutFallback('shown_layouts.full_scan')
     for (const key of shown.keys()) {
       if (!next.has(key)) {
         removed.push(key)
@@ -181,9 +206,39 @@ export function diffShownWorkspaceChanges(
     change: 'removed'
   }))
   for (const [key, { previous, current }] of changed) {
-    const change = previous
-      ? diffPublishedLayouts(key, shownRecordsOf(previous), shownRecordsOf(current), current.layout)
-      : { key, change: 'layout' as const, layout: current.layout }
+    let change: WorkspaceLayoutRecordChange | null
+    if (!previous) {
+      change = { key, change: 'layout', layout: current.layout }
+    } else if (
+      previous.projected === current.projected &&
+      hasUniqueKeys(current.projected.layout)
+    ) {
+      change = diffSameProjectionLiveFacts(key, previous, current)
+      if (
+        (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
+        isMainLayoutCacheOracleEnabled()
+      ) {
+        const expected = diffPublishedLayouts(
+          key,
+          indexPublishedLayout(previous.layout),
+          indexPublishedLayout(current.layout),
+          current.layout
+        )
+        const diffs = diffJsonValues('shownLiveFactDiff', change, expected)
+        if (diffs.length > 0) {
+          throw new LayoutCacheOracleError(
+            formatOracleMismatch('main-shown-live-fact-diff-parity', `key=${key}`, diffs)
+          )
+        }
+      }
+    } else {
+      change = diffPublishedLayouts(
+        key,
+        shownRecordsOf(previous),
+        shownRecordsOf(current),
+        current.layout
+      )
+    }
     if (change) {
       workspaces.push(change)
     }

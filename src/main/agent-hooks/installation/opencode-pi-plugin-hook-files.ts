@@ -1,11 +1,23 @@
-import { readdir, readFile, rmdir, unlink, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import {
+  chmod,
+  lstat,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  rmdir,
+  stat,
+  unlink
+} from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseTree, type ParseError } from 'jsonc-parser'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { openCodeTuiPluginDirName } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
 import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { renameDurable, writeTempFileDurable } from '../../filesystem/durable-file-write'
 import {
   findActiveJsonNode,
   removeJsonNode
@@ -88,6 +100,27 @@ async function readTextOrNull(path: string): Promise<string | null> {
   }
 }
 
+// A complete, fsynced sibling is renamed over the config; writing in place truncates it first.
+async function replaceTuiConfig(configPath: string, contents: string): Promise<void> {
+  // A dotfile symlink stays: its file is replaced, as on install.
+  const target = (await lstat(configPath)).isSymbolicLink()
+    ? await realpath(configPath)
+    : configPath
+  // Like the hooks.json writer: no creation mode on Windows, where it only sets read-only.
+  const mode = process.platform === 'win32' ? undefined : (await stat(target)).mode & 0o7777
+  const tmpPath = join(dirname(target), `.${basename(target)}.${process.pid}.${randomUUID()}.tmp`)
+  try {
+    await writeTempFileDurable(tmpPath, contents, mode)
+    if (mode !== undefined) {
+      // The umask narrows a creation mode.
+      await chmod(tmpPath, mode)
+    }
+    await renameDurable(tmpPath, target)
+  } finally {
+    await rm(tmpPath, { force: true }).catch(() => {})
+  }
+}
+
 // OpenCode 1.x lists the TUI copy in tui.json; a dangling entry would fail its plugin load.
 async function unregisterOpenCodeTuiEntry(tuiEntry: string): Promise<void> {
   const configDir = dirname(dirname(dirname(tuiEntry)))
@@ -114,15 +147,19 @@ async function unregisterOpenCodeTuiEntry(tuiEntry: string): Promise<void> {
       }
     }
     if (next !== text) {
-      await writeFile(configPath, bom + next)
+      await replaceTuiConfig(configPath, bom + next)
     }
   }
 }
 
 async function removeFile(path: string): Promise<void> {
-  await unlink(path)
-  if (path.endsWith(`${join('-tui', 'tui.js')}`)) {
+  const isTuiEntry = path.endsWith(`${join('-tui', 'tui.js')}`)
+  // Config first: if its rewrite fails, tui.js stays so the listed plugin loads and a retry finds it.
+  if (isTuiEntry) {
     await unregisterOpenCodeTuiEntry(path)
+  }
+  await unlink(path)
+  if (isTuiEntry) {
     const dir = dirname(path)
     if ((await readdir(dir)).length === 0) {
       await rmdir(dir)

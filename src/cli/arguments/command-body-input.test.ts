@@ -92,3 +92,56 @@ describe('readTextOrFileFlag --<flag>-file saved by a Windows editor', () => {
     }
   })
 })
+
+describe('readTextOrFileFlag with a blank file or stdin', () => {
+  const withStdin = async <T>(chunks: Buffer[], run: () => Promise<T>): Promise<T> => {
+    const stdin = Object.getOwnPropertyDescriptor(process, 'stdin')!
+    Object.defineProperty(process, 'stdin', { value: Readable.from(chunks), configurable: true })
+    try {
+      return await run()
+    } finally {
+      Object.defineProperty(process, 'stdin', stdin)
+    }
+  }
+
+  it.each([
+    ['empty', []],
+    ['whitespace-only', [Buffer.from(' \n\t\r\n')]]
+  ])('refuses %s stdin before anything is sent', async (_name, chunks) => {
+    await expect(
+      withStdin(chunks, () =>
+        readTextOrFileFlag(new Map([['body-file', '-']]), tmpdir(), 'body', false)
+      )
+    ).rejects.toMatchObject({
+      code: 'invalid_argument',
+      message: 'Missing --body: stdin is empty'
+    })
+  })
+
+  it.each([
+    ['empty', ''],
+    ['whitespace-only', '  \r\n\n'],
+    ['BOM-only', '\uFEFF'],
+    ['UTF-16LE BOM-only', Buffer.from('fffe', 'hex')]
+  ])('refuses a blank file (%s)', async (_name, contents) => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-body-blank-'))
+    try {
+      await writeFile(join(dir, 'spec.md'), contents)
+
+      await expect(
+        readTextOrFileFlag(new Map([['spec-file', 'spec.md']]), dir, 'spec', true)
+      ).rejects.toMatchObject({
+        code: 'invalid_argument',
+        message: 'Missing --spec: spec.md is empty'
+      })
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps an inline empty value, which clears a field', async () => {
+    await expect(
+      readTextOrFileFlag(new Map([['description', '']]), tmpdir(), 'description', false)
+    ).resolves.toBe('')
+  })
+})

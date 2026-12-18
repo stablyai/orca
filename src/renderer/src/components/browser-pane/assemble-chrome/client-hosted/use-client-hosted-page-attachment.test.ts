@@ -2,6 +2,10 @@
 import { act, renderHook } from '@testing-library/react'
 import { useEffect, useRef } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  BROWSER_CLIENT_PAGE_RELOCATION_PROTECTED,
+  type BrowserClientPageWakeOutcome
+} from '../../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import type {
   BrowserLoadError,
   BrowserPage
@@ -34,10 +38,10 @@ const STALE_FAILURE: BrowserLoadError = {
 }
 
 // Main's side of the wake IPC and the renderer's retained pages, as the pane reaches them.
-let wakeReplies: ((woken: boolean) => void)[] = []
+let wakeReplies: ((outcome: BrowserClientPageWakeOutcome) => void)[] = []
 const wakeClientPage = vi.fn(
   () =>
-    new Promise<boolean>((resolve) => {
+    new Promise<BrowserClientPageWakeOutcome>((resolve) => {
       wakeReplies.push(resolve)
     })
 )
@@ -145,9 +149,9 @@ function renderPane(initial: PaneState) {
   return { hook, state }
 }
 
-async function settleWake(woken: boolean): Promise<void> {
+async function settleWake(outcome: BrowserClientPageWakeOutcome): Promise<void> {
   await act(async () => {
-    wakeReplies.shift()?.(woken)
+    wakeReplies.shift()?.(outcome)
     await new Promise((resolve) => setTimeout(resolve, 0))
   })
 }
@@ -164,11 +168,11 @@ describe('client-hosted pane Reload after main re-parks a restored page', () => 
     const { hook, state } = renderPane({ loading: false, loadError: STALE_FAILURE })
 
     act(() => hook.result.current.reload.runReloadTrigger('button'))
-    expect(wakeClientPage).toHaveBeenCalledWith({ browserPageId: PAGE_ID })
+    expect(wakeClientPage).toHaveBeenCalledWith({ browserPageId: PAGE_ID, pageHostGeneration: 3 })
     expect(state).toEqual({ loading: true, loadError: STALE_FAILURE })
 
     attachedGenerations.add(3)
-    await settleWake(true)
+    await settleWake('woken')
     expect(state).toEqual({ loading: true, loadError: null })
     expect(hook.result.current.loadFailureRef.current).toBeNull()
     expect(hook.result.current.attach.attachmentError).toBeNull()
@@ -185,7 +189,7 @@ describe('client-hosted pane Reload after main re-parks a restored page', () => 
     expect(hook.result.current.attach.remountRevision).toBe(1)
 
     attachedGenerations.add(3)
-    await settleWake(true)
+    await settleWake('woken')
     expect(hook.result.current.attach.remountRevision).toBe(2)
     expect(hook.result.current.attach.attachmentError).toBeNull()
   })
@@ -194,7 +198,7 @@ describe('client-hosted pane Reload after main re-parks a restored page', () => 
     const { hook, state } = renderPane({ loading: false, loadError: STALE_FAILURE })
 
     act(() => hook.result.current.reload.runReloadTrigger('reload'))
-    await settleWake(false)
+    await settleWake('unavailable')
     expect(hook.result.current.attach.attachmentError).toBe(
       'browser_client_page_renderer_visible_page_unavailable'
     )
@@ -202,6 +206,31 @@ describe('client-hosted pane Reload after main re-parks a restored page', () => 
 
     act(() => hook.result.current.reload.runReloadTrigger('reload'))
     expect(wakeClientPage).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports protected relocation and only forces discard on explicit reopenHere', async () => {
+    const { hook, state } = renderPane({ loading: false, loadError: null })
+
+    act(() => hook.result.current.reload.runReloadTrigger('reload'))
+    expect(wakeClientPage).toHaveBeenLastCalledWith({
+      browserPageId: PAGE_ID,
+      pageHostGeneration: 3
+    })
+    await settleWake('protected')
+    expect(hook.result.current.attach.attachmentError).toBe(
+      BROWSER_CLIENT_PAGE_RELOCATION_PROTECTED
+    )
+    expect(state.loading).toBe(false)
+
+    act(() => hook.result.current.attach.reopenHere())
+    expect(wakeClientPage).toHaveBeenLastCalledWith({
+      browserPageId: PAGE_ID,
+      pageHostGeneration: 3,
+      force: true
+    })
+    attachedGenerations.add(3)
+    await settleWake('woken')
+    expect(hook.result.current.attach.attachmentError).toBeNull()
   })
 
   it('makes Stop drop a typed URL waiting for a guest instead of waking one', () => {
@@ -237,7 +266,7 @@ describe('client-hosted pane Reload after main re-parks a restored page', () => 
     expect(wakeClientPage).toHaveBeenCalledTimes(2)
     expect(state.loading).toBe(false)
     attachedGenerations.add(3)
-    await settleWake(true)
+    await settleWake('woken')
     expect(state.loadError).toBe(STALE_FAILURE)
     expect(hook.result.current.attach.remountRevision).toBe(1)
   })
@@ -246,7 +275,7 @@ describe('client-hosted pane Reload after main re-parks a restored page', () => 
     const { hook } = renderPane({ loading: false, loadError: null })
     act(() => hook.result.current.reload.runReloadTrigger('reload'))
     attachedGenerations.add(3)
-    await settleWake(true)
+    await settleWake('woken')
 
     attachedGenerations.delete(3)
     act(() => hook.result.current.attach.recoverLostGuest(document.createElement('div'), 3))

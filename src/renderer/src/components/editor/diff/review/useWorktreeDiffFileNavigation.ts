@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import { editorViewPlacement } from '@/store/slices/editor/tabs/editor-view-placement'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { joinPath } from '@/lib/path'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import {
   getOpenFileExecutionHostId,
   hasOpenFileExecutionHostEvidence
@@ -74,11 +77,7 @@ export function useWorktreeDiffFileNavigation({
       : undefined
     return getWorktreeOnHostFromState(s, worktreeId, hostId)?.path ?? null
   })
-  const visibleRows = useAppStore((s) =>
-    worktreeId ? s.sourceControlVisibleRowsByWorktree[worktreeId] : undefined
-  )
-  const setEditorViewMode = useAppStore((s) => s.setEditorViewMode)
-  const openFile = useAppStore((s) => s.openFile)
+  const visibleRows = useAppStoreEntry('sourceControlVisibleRowsByWorktree', worktreeId ?? null)
   const navigationRows = useMemo(
     () => visibleRows?.filter(isWorktreeDiffNavigationRow),
     [visibleRows]
@@ -92,16 +91,23 @@ export function useWorktreeDiffFileNavigation({
       return null
     }
     const signature = buildActiveOpenFileSignature(activeFile.diffSource, activeFile.relativePath)
-    return buildActiveOpenRowKeys(signature, shownRowKeys).values().next().value ?? null
-  }, [activeFile, shownRowKeys])
+    const foldsUnicodeSpellings = () =>
+      worktreeHostFoldsUnicodeSpellings(activeFile.worktreeId, activeWorktreeRoot)
+    return (
+      buildActiveOpenRowKeys(signature, shownRowKeys, foldsUnicodeSpellings).values().next()
+        .value ?? null
+    )
+  }, [activeFile, activeWorktreeRoot, shownRowKeys])
   const workingTreeRowKey = useMemo(
     () =>
       activeFile?.mode === 'edit'
-        ? (buildActiveOpenRowKeys(`unstaged::${activeFile.relativePath}`, shownRowKeys)
+        ? (buildActiveOpenRowKeys(`unstaged::${activeFile.relativePath}`, shownRowKeys, () =>
+            worktreeHostFoldsUnicodeSpellings(activeFile.worktreeId, activeWorktreeRoot)
+          )
             .values()
             .next().value ?? null)
         : null,
-    [activeFile, shownRowKeys]
+    [activeFile, activeWorktreeRoot, shownRowKeys]
   )
   // Kept so a hop still knows where the active file's row sat once the panel drops it.
   const [retainedRow, setRetainedRow] = useState<RetainedRow | null>(null)
@@ -181,7 +187,7 @@ export function useWorktreeDiffFileNavigation({
             options
           )
         } else {
-          const openedFileId = openFile(
+          const openedFileId = appStoreActions.openFile(
             {
               filePath: joinPath(worktreeRoot, target.entry.path),
               relativePath: target.entry.path,
@@ -192,7 +198,16 @@ export function useWorktreeDiffFileNavigation({
             },
             options
           )
-          setEditorViewMode(openedFileId, 'changes')
+          // A host-alias check can defer the open; set the changes view once it settles.
+          if (typeof openedFileId === 'string') {
+            appStoreActions.setEditorViewMode(openedFileId, 'changes')
+          } else {
+            void openedFileId.then((fileId) => {
+              if (fileId) {
+                appStoreActions.setEditorViewMode(fileId, 'changes')
+              }
+            })
+          }
         }
       } catch {
         return false
@@ -206,9 +221,7 @@ export function useWorktreeDiffFileNavigation({
       activeWorktreeRoot,
       canNavigateWorktreeFile,
       navigationRows,
-      openFile,
       retainedActiveRow,
-      setEditorViewMode,
       viewStateId,
       worktreeId
     ]

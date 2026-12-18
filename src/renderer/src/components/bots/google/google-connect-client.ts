@@ -9,6 +9,7 @@ import { googleSignInRunError } from './google-copy'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { openGoogleLoopback } from './google-loopback-relay'
 import type { GoogleClientView } from '../../../../../shared/google/google-client-config'
 import {
   GOOGLE_CONNECT_RUNTIME_CAPABILITY,
@@ -167,10 +168,8 @@ export async function importGoogleApp(
   return client
 }
 
-export async function exportGoogleApp(target: RuntimeClientTarget): Promise<string> {
-  const { file } = await callRuntimeRpc<{ file: string }>(target, 'google.client.export', {})
-  return file
-}
+export const exportGoogleApp = async (target: RuntimeClientTarget): Promise<string> =>
+  (await callRuntimeRpc<{ file: string }>(target, 'google.client.export', {})).file
 
 /** Share with teammates: the team's app as a file, saved where the person picks. */
 export async function saveGoogleAppForTeammates(
@@ -205,9 +204,7 @@ export async function disconnectGoogle(
 }
 
 /** Google sign-in and "Open in my browser": the person's default browser, where their accounts are. */
-export function openInMyBrowser(url: string): void {
-  void window.api.shell.openUrl(url)
-}
+export const openInMyBrowser = (url: string): void => void window.api.shell.openUrl(url)
 
 const SIGN_IN_WAIT_MS = 60_000
 
@@ -221,6 +218,7 @@ type SignInRun = {
   target: RuntimeClientTarget
   flowId: string | null
   cancelled: boolean
+  loopback?: { cancel: () => void } | null
   /** Where Google's page opened, for Open again. */
   reopen: (url: string) => void
 }
@@ -251,14 +249,25 @@ async function settle(run: SignInRun, first: GoogleSignInStatus): Promise<Google
   return status
 }
 
+/** A sign-in the host failed: its English, and the HOST_COPY code it sent beside it. */
+export class GoogleSignInFailedError extends Error {
+  readonly errorCode: string | undefined
+  constructor(message: string, errorCode: string | undefined) {
+    super(message)
+    this.errorCode = errorCode
+  }
+}
+
 async function untilSettled(run: SignInRun, first: GoogleSignInStatus): Promise<GoogleAccountView> {
   let status = first
   while (status.phase !== 'signedIn') {
-    if (status.phase === 'failed' || status.phase === 'cancelled' || run.cancelled) {
-      throw new Error(
-        run.cancelled || status.phase === 'cancelled'
-          ? googleSignInRunError('cancelled')
-          : (status.error ?? googleSignInRunError('failed'))
+    if (run.cancelled || status.phase === 'cancelled') {
+      throw new Error(googleSignInRunError('cancelled'))
+    }
+    if (status.phase === 'failed') {
+      throw new GoogleSignInFailedError(
+        status.error ?? googleSignInRunError('failed'),
+        status.errorCode
       )
     }
     status = await nextStatus(run, status)
@@ -284,22 +293,35 @@ export async function connectGoogle(
   }
   const run: SignInRun = { target, flowId: null, cancelled: false, reopen: openInMyBrowser }
   running = run
+  const loopback = await openGoogleLoopback(target)
+  run.loopback = loopback
   try {
-    const started = await callRuntimeRpc<GoogleSignInStatus>(target, 'google.signIn.start', request)
+    if (run.cancelled) {
+      throw new Error(googleSignInRunError('cancelled'))
+    }
+    const params = loopback ? { ...request, callerLoopbackPort: loopback.port } : request
+    const started = await callRuntimeRpc<GoogleSignInStatus>(target, 'google.signIn.start', params)
     run.flowId = started.flowId
     const waiting = await settle(run, started)
-    if (waiting.phase !== 'waiting' || !waiting.prompt) {
+    const prompt = waiting.phase === 'waiting' ? waiting.prompt : undefined
+    if (!prompt) {
       return await untilSettled(run, waiting)
     }
-    // Google uses the regular browser. A paired host's loopback requires the pasted address.
-    const way: GoogleSignInWay =
-      target.kind === 'local' && !isPairedWebClientWindow() ? 'browser' : 'paste'
-    onPrompt(waiting.prompt, way)
-    if (way === 'paste' || !waiting.prompt.browserOpened) {
-      openInMyBrowser(waiting.prompt.authorizeUrl)
+    const relayed = await loopback?.arm(prompt, finishGoogleSignInWithAddress, () =>
+      run.cancelled ? undefined : onPrompt(prompt, 'paste')
+    )
+    if (run.cancelled) {
+      throw new Error(googleSignInRunError('cancelled'))
     }
-    return await untilSettled(run, waiting)
+    const way: GoogleSignInWay =
+      (target.kind === 'local' && !isPairedWebClientWindow()) || relayed ? 'browser' : 'paste'
+    onPrompt(prompt, way)
+    if (way === 'paste' || !prompt.browserOpened) {
+      openInMyBrowser(prompt.authorizeUrl)
+    }
+    return await (loopback?.settleWith(untilSettled(run, waiting)) ?? untilSettled(run, waiting))
   } finally {
+    loopback?.cancel()
     if (running === run) {
       running = null
     }
@@ -330,6 +352,7 @@ export async function cancelGoogleSignIn(): Promise<void> {
     return
   }
   run.cancelled = true
+  run.loopback?.cancel()
   if (run.flowId) {
     await callRuntimeRpc(run.target, 'google.signIn.cancel', { flowId: run.flowId }).catch(() => {})
   }

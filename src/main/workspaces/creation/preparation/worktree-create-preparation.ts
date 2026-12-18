@@ -23,7 +23,6 @@ import type {
 } from '../../../git/worktrees/worktree-operation-options'
 import {
   _resetPreparationPoolForTests,
-  hasPendingPreparations,
   startPreparation,
   type PreparationEntry
 } from './worktree-create-preparation-pool'
@@ -41,6 +40,7 @@ import {
   PreparedWorktreeFinalizationPendingError,
   finalizePreparedWorktree
 } from '../../../git/worktrees/creation/worktree-create-preparation'
+import { warmCowTemplateInBackground } from '../../../git/worktrees/creation/worktree-cow-template'
 import {
   getLocalProjectWorktreeGitOptions,
   getWorktreeMirrorDistro
@@ -58,9 +58,7 @@ import type { ConsumePreparedWorktreeArgs } from './worktree-preparation-consump
 
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 
-export function hasPendingWorktreeCreatePreparations(): boolean {
-  return hasPendingPreparations()
-}
+export { hasPendingPreparations as hasPendingWorktreeCreatePreparations } from './worktree-create-preparation-pool'
 
 /** Fire once in the create's outermost finally, after startup or any post-consume failure. */
 export type PreparationRearmHolder = { fire: () => void }
@@ -186,7 +184,7 @@ function releaseClaimAfterCreate(reservation: PreparationClaim): () => void {
   }
 }
 
-/** Defer burst replacement until startup finishes so its disk work does not compete with this create. */
+/** Defer replacement until startup finishes so its disk work does not compete with this create. */
 function deferRearmPreparation(
   entry: PreparationEntry,
   reservation: PreparationClaim,
@@ -206,13 +204,26 @@ function deferRearmPreparation(
       startDeferredPreparation(preparation)
     }
     if (continuesBurst && !requestedBaseArmed) {
+      if (entry.canPrepare && !entry.canPrepare()) {
+        return
+      }
+      // Sequence prepared checkout materialization behind template warming to avoid two concurrent full checkouts.
+      const { repoPath, workspaceRoot, options, canPrepare } = entry
+      const beforeMaterialization = warmCowTemplateInBackground(
+        repoPath,
+        workspaceRoot,
+        canonicalBase,
+        options
+      )
       startDeferredPreparation({
         args: {
-          repoPath: entry.repoPath,
-          workspaceRoot: entry.workspaceRoot,
+          repoPath,
+          workspaceRoot,
           baseBranch,
           canonicalBase,
-          options: entry.options
+          options,
+          canPrepare,
+          beforeMaterialization
         },
         kind: 'automatic'
       })
@@ -248,7 +259,7 @@ async function attemptPreparedWorktreeCreate(
   const options = args.options ?? {}
   const claim = await claimPreparedWorktree(args, options)
   if (claim.status === 'miss') {
-    return { status: 'miss', reason: claim.reason, ...(claim.rearm ? { rearm: claim.rearm } : {}) }
+    return claim
   }
   const { entry, reservation } = claim
   try {
@@ -270,7 +281,8 @@ async function attemptPreparedWorktreeCreate(
           args.refreshLocalBaseRef,
           options,
           entry.lockReason,
-          entry.operation
+          entry.operation,
+          entry.lockPath
         )
       }
     )

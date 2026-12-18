@@ -1,9 +1,11 @@
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   structuredAgentSessionRuntimeFallbackModel,
-  structuredAgentSessionRuntimePermission
+  structuredAgentSessionRuntimePermission,
+  structuredAgentSessionRuntimeSteering
 } from '../options/structured-agent-session-ran-options'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AccountSwitchHold } from '../recovery/structured-agent-session-switch-verdicts'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import {
   normalizeOptionalField,
@@ -74,6 +76,7 @@ export function structuredAgentSessionStatusSummary({
   const fallbackModel = session.child
     ? structuredAgentSessionRuntimeFallbackModel(session.child)
     : undefined
+  const steering = session.child ? structuredAgentSessionRuntimeSteering(session.child) : undefined
   const launchDirectory = record ? agentSessionPinnedLaunchDirectory(record) : undefined
   return {
     sessionId,
@@ -100,6 +103,7 @@ export function structuredAgentSessionStatusSummary({
       : {}),
     ...(model ? { model } : {}),
     ...(fallbackModel ? { fallbackModel } : {}),
+    ...(steering ? { steering } : {}),
     ...(isAgentChatPermissionMode(permissionMode) ? { permissionMode } : {}),
     ...(session.child?.permissionMode
       ? {
@@ -111,6 +115,9 @@ export function structuredAgentSessionStatusSummary({
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
     ...(isAgentSessionInteractionMode(interactionMode) ? { interactionMode } : {}),
+    ...(record?.stagedTargetSelection
+      ? { stagedTargetSelection: record.stagedTargetSelection }
+      : {}),
     ...childWork,
     ...(providerSession ? { providerSession } : {}),
     ...(launchDirectory ? { launchDirectory } : {}),
@@ -195,6 +202,7 @@ export function renamedStructuredStatusSummary(
     fastMode: prevFastMode,
     serviceTier: prevServiceTier,
     interactionMode: prevInteractionMode,
+    stagedTargetSelection: prevStagedTargetSelection,
     ...rest
   } = previous
   const model = record
@@ -208,6 +216,7 @@ export function renamedStructuredStatusSummary(
       ? record.options.interactionMode
       : undefined
     : prevInteractionMode
+  const stagedTargetSelection = record ? record.stagedTargetSelection : prevStagedTargetSelection
   const summary: AgentSessionStatusSummary = {
     ...rest,
     ...structuredSummaryConversationNaming(record, deps.namingFailure?.(sessionId)),
@@ -216,7 +225,8 @@ export function renamedStructuredStatusSummary(
     ...(effort ? { effort } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
-    ...(interactionMode ? { interactionMode } : {})
+    ...(interactionMode ? { interactionMode } : {}),
+    ...(stagedTargetSelection ? { stagedTargetSelection } : {})
   }
   return structuredStatusSummariesEqual(previous, summary) ? null : summary
 }
@@ -238,9 +248,38 @@ export function releasedStructuredStatusSummary(
     hostExecutionPhase: _hostExecutionPhase,
     stopping: _stopping,
     restartResume: _restartResume,
+    usageLimitSwitch: _usageLimitSwitch,
     reportedModel: _reportedModel,
     fallbackModel: _fallbackModel,
+    steering: _steering,
     ...retained
   } = previous
   return { ...retained, runtimePermission: null }
+}
+
+export function withoutUsageLimitSwitch(
+  summary: AgentSessionStatusSummary | undefined
+): AgentSessionStatusSummary | undefined {
+  if (!summary?.usageLimitSwitch) {
+    return summary
+  }
+  const { usageLimitSwitch: _usageLimitSwitch, ...rest } = summary
+  return rest
+}
+
+/** A chat held on an automatic switch reads working. Only `summary`, for clients, names the cut,
+ *  and only until the account moves; the sink and observers get `held`, main's row. */
+export function heldStatusSummaries(
+  raw: AgentSessionStatusSummary,
+  switchHeld: boolean,
+  switchHold: AccountSwitchHold,
+  cut: { turnItemId: string } | null
+): { held: AgentSessionStatusSummary; summary: AgentSessionStatusSummary } {
+  if (!switchHeld || raw.status !== 'idle') {
+    return { held: raw, summary: raw }
+  }
+  const held = { ...raw, status: 'working' as const, turnOutcome: undefined }
+  const switching = cut && (switchHold === 'pending' || switchHold === true)
+  const summary = switching ? { ...held, usageLimitSwitch: { turnItemId: cut.turnItemId } } : held
+  return { held, summary }
 }

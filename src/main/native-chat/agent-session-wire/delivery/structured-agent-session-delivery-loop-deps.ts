@@ -140,6 +140,31 @@ export function launchToolsRefreshDue(
   }
 }
 
+/** Combined pre-write launch refresh check for changed tools or an upgraded CLI. */
+export async function launchRefreshDue(
+  deps: Pick<
+    StructuredAgentSessionDeliveryLoopDeps,
+    'sessions' | 'adapter' | 'retainedWork' | 'launchToolsRefreshDue'
+  >,
+  sessionId: string,
+  continuingId: string
+): Promise<LaunchToolsRefresh> {
+  const tools = (await deps.launchToolsRefreshDue?.(sessionId, continuingId)) ?? 'not-due'
+  if (tools !== 'not-due') {
+    return tools
+  }
+  const child = deps.sessions.get(sessionId)?.child
+  if (!child || child.phase !== 'ready' || child.close || !deps.adapter.requiresCliUpgradeRestart) {
+    return 'not-due'
+  }
+  const outdated = await deps.adapter.requiresCliUpgradeRestart(
+    sessionId,
+    child.fence,
+    async () => (await deps.retainedWork?.(sessionId, continuingId)) === true
+  )
+  return outdated === 'pending' ? 'pending' : outdated === true ? 'due' : 'not-due'
+}
+
 /** How long a send waits for an outgrown kept child's replay to be durable before it fails. */
 const TOOLS_REFRESH_HOLD_MS = 30_000
 const TOOLS_REFRESH_RECHECK_MS = 250

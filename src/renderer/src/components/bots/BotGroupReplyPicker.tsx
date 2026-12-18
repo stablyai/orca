@@ -1,41 +1,29 @@
-import { botFailureMessage } from './bot-presentation'
-import { translate } from '@/i18n/i18n'
+import { botErrorText } from './bot-presentation'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
 import { useState } from 'react'
 import { ChevronDown, Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { useBots } from '@/lib/bot-catalog'
+import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup, BotGroupReplyMode } from '../../../../shared/bots/bot-group'
-import {
-  botGroupDraftAudience,
-  formatBotGroupAudience
-} from '../../../../shared/bots/bot-group-mentions'
 import { toast } from 'sonner'
 import { BotAvatar } from './BotAvatar'
 
 export function BotGroupReplyPicker({
   group,
-  draft,
+  bots,
+  label,
   onChange
 }: {
   group: BotGroup
-  draft: string
+  bots: readonly Bot[]
+  label: string
   onChange: (group: BotGroup) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const bots = useBots().filter(
-    (bot) => bot.hostId === group.hostId && group.members.some((member) => member.botId === bot.id)
-  )
   const mode = group.replyMode
-  const label = formatBotGroupAudience(
-    botGroupDraftAudience(draft, group, bots),
-    group,
-    bots,
-    translate
-  )
   const choose = async (replyMode: BotGroupReplyMode) => {
     try {
       const result = await callBotGroupRpc<{ group: BotGroup }>(group, 'bots.groups.update', {
@@ -47,7 +35,7 @@ export function BotGroupReplyPicker({
       onChange(result.group)
       setOpen(false)
     } catch (error) {
-      toast.error(botFailureMessage(error) ?? String(error))
+      toast.error(botErrorText(error))
     }
   }
   return (

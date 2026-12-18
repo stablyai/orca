@@ -5,6 +5,7 @@ import {
 } from '../../../shared/updater/release-channel'
 import { normalizeUpdateDelayDays, updateDelayDaysToMs } from '../../../shared/updater/update-delay'
 import type { DelayedUpdate, UpdateCheckOptions } from '../../../shared/updater/update-status-types'
+import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { REMOTE_SERVER_UPDATE_PINNED_CAPABILITY } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -54,7 +55,7 @@ export type RemoteServerReleaseResolution =
   | { kind: 'target'; targetTag: string; delayedUpdate: DelayedUpdate | null }
   | { kind: 'not-available'; delayedUpdate: DelayedUpdate | null }
   | { kind: 'not-ready' }
-  | { kind: 'unavailable' }
+  | { kind: 'unavailable'; codedFailure?: UpdaterCodedMessage }
 
 export type RemoteServerReleaseDeps = {
   fetchReleaseTags?: typeof fetchNewerReleaseTagsWithReadiness
@@ -191,12 +192,40 @@ export function rewriteUpdaterStatusResultWithClientPolicy(
 
 export { validatePinnedInstallPolicy } from './updater-pinned-remote-target'
 
+export type ServerCheckOptions = Pick<
+  UpdateCheckOptions,
+  'includePrerelease' | 'includePerfPrerelease' | 'ignoreUpdateDelay'
+>
+
+export function serverReleaseSelection(
+  effectiveTeam: TeamUpdatePolicy | undefined,
+  currentVersion: string,
+  options: ServerCheckOptions,
+  policyContext: RemoteServerPolicyContext
+): ReturnType<typeof releaseSelectionPolicy> {
+  const variant: UpdateCheckVariant = effectiveTeam?.updateChannel
+    ? effectiveTeam.updateChannel === 'rc'
+      ? 'prerelease'
+      : 'default'
+    : options.includePerfPrerelease
+      ? 'perf'
+      : options.includePrerelease || policyContext.memberChannel === 'rc'
+        ? 'prerelease'
+        : 'default'
+  return releaseSelectionPolicy({
+    team: effectiveTeam,
+    variant,
+    version: currentVersion,
+    includePrerelease: Boolean(options.includePrerelease) || variant === 'prerelease',
+    memberChannel: policyContext.memberChannel,
+    ignoreDelay: Boolean(options.ignoreUpdateDelay),
+    getUpdateDelayDays: policyContext.getUpdateDelayDays
+  })
+}
+
 export async function resolveRemoteServerReleaseTarget(
   target: RemoteServerTargetInfo,
-  options: Pick<
-    UpdateCheckOptions,
-    'includePrerelease' | 'includePerfPrerelease' | 'ignoreUpdateDelay'
-  >,
+  options: ServerCheckOptions,
   policyContext: RemoteServerPolicyContext,
   deps: RemoteServerReleaseDeps = {}
 ): Promise<RemoteServerReleaseResolution> {
@@ -208,24 +237,7 @@ export async function resolveRemoteServerReleaseTarget(
   if (isTeamUpdatesDisabled(effectiveTeam, currentVersion)) {
     return { kind: 'disabled' }
   }
-  const variant: UpdateCheckVariant = effectiveTeam?.updateChannel
-    ? effectiveTeam.updateChannel === 'rc'
-      ? 'prerelease'
-      : 'default'
-    : options.includePerfPrerelease
-      ? 'perf'
-      : options.includePrerelease || policyContext.memberChannel === 'rc'
-        ? 'prerelease'
-        : 'default'
-  const selection = releaseSelectionPolicy({
-    team: effectiveTeam,
-    variant,
-    version: currentVersion,
-    includePrerelease: Boolean(options.includePrerelease) || variant === 'prerelease',
-    memberChannel: policyContext.memberChannel,
-    ignoreDelay: Boolean(options.ignoreUpdateDelay),
-    getUpdateDelayDays: policyContext.getUpdateDelayDays
-  })
+  const selection = serverReleaseSelection(effectiveTeam, currentVersion, options, policyContext)
   const now = (deps.now ?? Date.now)()
   const probeReadiness = deps.probeTagReadiness ?? probeRemoteServerTagReadiness
   const probeManifestStatus = (tag: string, signal?: AbortSignal) =>
@@ -242,11 +254,16 @@ export async function resolveRemoteServerReleaseTarget(
     ...(target.hostPlatform ? { platform: target.hostPlatform } : {}),
     ...(isLinuxHeadlessServerTarget(target) ? { requiredAsset: ORCA_SERVER_SHA256SUMS_ASSET } : {}),
     skipDaemonProtocolHold: true,
+    failOnHistoryError: true,
     signal: deps.signal
   })
+  const unavailable = (): RemoteServerReleaseResolution =>
+    result.state === 'unavailable' && result.codedFailure
+      ? { kind: 'unavailable', codedFailure: result.codedFailure }
+      : { kind: 'unavailable' }
   const delayedUpdate = toDelayedUpdate(result.releaseDelay?.heldRelease, selection.delayDays)
   if (selection.delayDays > 0 && !result.releaseDelay) {
-    return { kind: 'unavailable' }
+    return unavailable()
   }
   if (result.tags[0]) {
     return { kind: 'target', targetTag: result.tags[0], delayedUpdate }
@@ -262,12 +279,10 @@ export async function resolveRemoteServerReleaseTarget(
     result.unavailableReason === 'manifest' &&
     !selection.includePrerelease
   ) {
-    return { kind: 'unavailable' }
+    return unavailable()
   }
   if (selection.isPerfCheck || selection.minimumVersion) {
-    return result.state === 'no-newer'
-      ? { kind: 'not-available', delayedUpdate }
-      : { kind: 'unavailable' }
+    return result.state === 'no-newer' ? { kind: 'not-available', delayedUpdate } : unavailable()
   }
   if (
     result.releaseDelay?.heldRelease ||

@@ -5,15 +5,21 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pluginEvent } from '../../../shared/plugins/frames/plugin-protocol'
-import { WORKER_EVENTS } from '../../../shared/plugins/workers/plugin-host-protocol'
+import {
+  PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
+  WORKER_EVENTS
+} from '../../../shared/plugins/workers/plugin-host-protocol'
+import { pluginWorkerForkOptions } from './parent-process/plugin-worker-env'
 
 // Stands in for Electron main: forks the worker as production does and relays to the test.
 const PARENT_SOURCE = `
 import { fork } from 'node:child_process'
+const options = ${JSON.stringify(pluginWorkerForkOptions({}, true))}
 const child = fork(process.argv[2], [], {
+  ...options,
   execArgv: ['--import', 'tsx'],
   serialization: 'advanced',
-  stdio: ['ignore', 'pipe', 'pipe', 'ipc']
+  env: { ...process.env, ...options.env }
 })
 child.stdout.resume()
 child.stderr.resume()
@@ -65,6 +71,38 @@ export async function deactivate() {
 }
 `
 
+const CLEAN_SHUTDOWN_PLUGIN = `
+import { writeFileSync } from 'node:fs'
+export default function activate() {
+  ${RECORD_EXIT}
+}
+export function deactivate() {
+  writeFileSync(process.env.CLEANUP_MARKER, 'deactivated')
+}
+`
+
+// Blocks the event loop after becoming ready so IPC disconnect cannot run deactivate or exit.
+const BLOCKED_EVENT_LOOP_PLUGIN = `
+import { writeFileSync } from 'node:fs'
+export default function activate() {
+  ${RECORD_EXIT}
+  setTimeout(() => {
+    writeFileSync(process.env.BLOCKED_MARKER, '1')
+    const deadline = Date.now() + 30_000
+    while (Date.now() < deadline) {}
+  })
+}
+`
+
+function isProcessAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return !(error instanceof Error && 'code' in error && error.code === 'ESRCH')
+  }
+}
+
 describe('plugin host entry after its parent dies', () => {
   let dir = ''
   let workerPid: number | undefined
@@ -83,11 +121,12 @@ describe('plugin host entry after its parent dies', () => {
     await rm(dir, { recursive: true, force: true })
   })
 
-  async function killParentOnceReady(pluginSource: string) {
+  async function startReadyWorker(pluginSource: string) {
     dir = await mkdtemp(join(tmpdir(), 'orca-plugin-host-entry-'))
     await writeFile(join(dir, 'index.mjs'), pluginSource)
     await writeFile(join(dir, 'parent.mjs'), PARENT_SOURCE)
     const markers = {
+      blocked: join(dir, 'blocked-marker'),
       cleanup: join(dir, 'cleanup-marker'),
       exit: join(dir, 'exit-marker'),
       parentKilled: join(dir, 'parent-killed')
@@ -98,6 +137,7 @@ describe('plugin host entry after its parent dies', () => {
       {
         env: {
           ...process.env,
+          BLOCKED_MARKER: markers.blocked,
           CLEANUP_MARKER: markers.cleanup,
           EXIT_MARKER: markers.exit,
           PARENT_KILLED: markers.parentKilled
@@ -123,11 +163,26 @@ describe('plugin host entry after its parent dies', () => {
       })
     )
     await ready
+    return { intermediate, markers }
+  }
+
+  async function killParentOnceReady(pluginSource: string) {
+    const { intermediate, markers } = await startReadyWorker(pluginSource)
     const parentExit = once(intermediate, 'exit')
     intermediate.kill('SIGKILL')
     await parentExit
     await writeFile(markers.parentKilled, '')
-    const exitCode = await vi.waitFor(() => readFile(markers.exit, 'utf8'), { timeout: 5000 })
+    const exitCode = await vi.waitFor(
+      async () => {
+        const code = await readFile(markers.exit, 'utf8')
+        // writeFileSync creates the file before it writes the code, so an empty read is too early.
+        if (code === '') {
+          throw new Error('exit marker not written yet')
+        }
+        return code
+      },
+      { timeout: 5000 }
+    )
     return { exitCode, cleanup: await readFile(markers.cleanup, 'utf8').catch(() => null) }
   }
 
@@ -142,4 +197,51 @@ describe('plugin host entry after its parent dies', () => {
 
     expect(result).toEqual({ exitCode: '0', cleanup: 'unavailable' })
   })
+
+  it('exits cleanly on shutdown while the parent remains alive', async () => {
+    const { intermediate, markers } = await startReadyWorker(CLEAN_SHUTDOWN_PLUGIN)
+    intermediate.send(pluginEvent(WORKER_EVENTS.shutdown))
+    const exitCode = await vi.waitFor(
+      async () => {
+        const code = await readFile(markers.exit, 'utf8')
+        if (code === '') {
+          throw new Error('exit marker not written yet')
+        }
+        return code
+      },
+      { timeout: 5000 }
+    )
+
+    expect(exitCode).toBe('0')
+    expect(await readFile(markers.cleanup, 'utf8')).toBe('deactivated')
+  })
+
+  it.runIf(process.platform === 'win32')(
+    'reaps a detached worker whose event loop is blocked after the parent dies',
+    async () => {
+      const { intermediate, markers } = await startReadyWorker(BLOCKED_EVENT_LOOP_PLUGIN)
+      await vi.waitFor(
+        async () => {
+          const marker = await readFile(markers.blocked, 'utf8')
+          if (marker !== '1') {
+            throw new Error('blocked marker not written yet')
+          }
+        },
+        { timeout: 5000 }
+      )
+      const parentExit = once(intermediate, 'exit')
+      intermediate.kill('SIGKILL')
+      await parentExit
+      const pid = workerPid
+      expect(pid).toBeTypeOf('number')
+      await vi.waitFor(
+        () => {
+          expect(isProcessAlive(pid!)).toBe(false)
+        },
+        { timeout: PLUGIN_WORKER_SHUTDOWN_GRACE_MS + 6_000 }
+      )
+      // Hard-killed by the watchdog while blocked, so JS exit listeners never ran.
+      expect(await readFile(markers.exit, 'utf8').catch(() => null)).toBeNull()
+    }
+  )
 })

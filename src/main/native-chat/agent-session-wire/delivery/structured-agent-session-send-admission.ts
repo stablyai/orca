@@ -24,17 +24,12 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureSentence } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
+import { sessionProviderSwitchOwedWorkBlock } from '../operations/structured-agent-session-provider-switch-commit'
 import {
-  filterSupportedSwitchOptions,
-  providerDisplayName,
-  queuedPickApprovalRefusal
-} from '../operations/structured-agent-session-provider-handoff'
-import { hostSupportsTargetAgent } from '../operations/structured-agent-session-provider-switch-commit'
-import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+  refuseUnsupportedTargetPick,
+  resolveAdmittedTargetSelection
+} from '../operations/structured-agent-session-target-selection'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   compactionAdmissionBlocked,
@@ -44,6 +39,7 @@ import {
 export type StructuredSendAdmissionParams = {
   envelope: { clientOperationId: string; expectedRuntimeFence?: number | null }
   body: AgentJournalMessageItem
+  steerIntoTurnItemId?: string
   delivery?: 'queue-if-active'
   queuedImageCards?: boolean
   options?: Readonly<Record<string, string>>
@@ -52,6 +48,7 @@ export type StructuredSendAdmissionParams = {
   targetSelection?: StructuredAgentSessionTargetSelection
   userSend?: true
   personsMessage?: true
+  continuation?: true
   usageLimitContinuationOfTurnItemId?: string
   failedTurnContinuationOfTurnItemId?: string
   usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
@@ -63,6 +60,7 @@ export type StructuredSendAdmissionParams = {
 
 export type StructuredSendHostParams = Pick<
   StructuredSendAdmissionParams,
+  | 'steerIntoTurnItemId'
   | 'expectedContinuationLaunch'
   | 'expectedEpoch'
   | 'admitting'
@@ -102,7 +100,7 @@ export async function admitStructuredAgentSessionSend(
   queueOnly = false
 ): Promise<TurnOutcome<AgentSessionSendResult> | null> {
   const record = context.deps.store.getRecord?.(ctx.sessionId)
-  let targetSelection = params.targetSelection
+  let { targetSelection, inheritedFromStaged } = resolveAdmittedTargetSelection(params, record)
   if (
     targetSelection &&
     !(context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased())
@@ -115,50 +113,18 @@ export async function admitStructuredAgentSessionSend(
     targetSelection = undefined
   }
   // Refused now, with a reason the composer words, rather than as a card that can never send.
+  // Staged targets inherited by non-composer wakes defer refusal to handover so failSwitch
+  // records the typed agentSwitchFailed card and clears the stale staged pick.
   const switchesAgent = structuredAgentSessionSendSwitchesAgent(
     targetSelection?.agent,
     record?.provider
   )
-  const approvalRefusal = switchesAgent
-    ? queuedPickApprovalRefusal(targetSelection!.agent, record!)
-    : undefined
-  if (approvalRefusal) {
-    return {
-      ok: false as const,
-      refusal: refuse(
-        'agent_session_operation_invalid',
-        { reason: 'pickDropsApprovals' },
-        approvalRefusal
-      )
-    }
-  }
-  if (
-    switchesAgent &&
-    record &&
-    targetSelection &&
-    !hostSupportsTargetAgent(context.deps, record, targetSelection.agent)
-  ) {
-    const agent = isTuiAgent(record.provider) ? record.provider : undefined
-    const targetAgent = isTuiAgent(targetSelection.agent) ? targetSelection.agent : undefined
-    const agentName = tuiAgentDisplayName(record.provider) ?? providerDisplayName(record.provider)
-    return {
-      ok: false as const,
-      refusal: refuse(
-        'agent_session_operation_invalid',
-        {
-          reason: 'pickUnavailable',
-          ...(agent ? { agent } : {}),
-          ...(targetAgent ? { targetAgent } : {})
-        },
-        agentSessionFailureSentence(
-          agentSessionFailureFact('agentSwitchFailed', {
-            agentSwitch: { toAgent: targetSelection.agent, cause: 'unavailable' }
-          }),
-          'rejection',
-          { agentName }
-        )
-      )
-    }
+  const pickRefusal =
+    switchesAgent && !inheritedFromStaged && record && targetSelection
+      ? refuseUnsupportedTargetPick(context.deps, record, targetSelection.agent)
+      : null
+  if (pickRefusal) {
+    return { ok: false as const, refusal: pickRefusal }
   }
   const staleOptionsAgent = Boolean(
     params.optionsAgent && record && params.optionsAgent !== record.provider
@@ -193,6 +159,14 @@ export async function admitStructuredAgentSessionSend(
     : params.body.from
       ? AGENT_MESSAGE_SOURCE
       : undefined
+  const session = switchesAgent && !queueOnly ? context.sessions.get(ctx.sessionId) : undefined
+  // Queue a cross-agent send when persistent owed work would park handover past turn end.
+  const switchOwesWork =
+    switchesAgent && !queueOnly && record
+      ? session
+        ? (await sessionProviderSwitchOwedWorkBlock(context, ctx.sessionId, session)) !== null
+        : context.deps.hasOpenDispatch?.(record) === true
+      : false
   let refused: { error: unknown } | undefined
   try {
     const commit = await ctx.journal.write(
@@ -220,9 +194,8 @@ export async function admitStructuredAgentSessionSend(
           targetAgent: targetSelection?.agent,
           currentAgent: record?.provider
         }),
-        ...(switchesAgent && !queueOnly && record && context.deps.hasOpenDispatch?.(record)
-          ? { owesWork: true as const }
-          : {}),
+        ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),
+        ...(switchOwesWork ? { owesWork: true as const } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined
           ? { continuationOfTurnItemId: params.usageLimitContinuationOfTurnItemId }

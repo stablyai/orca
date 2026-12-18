@@ -1,6 +1,10 @@
 // A shell prompt can look complete even after command-not-found; require fresh agent completion.
 // Status-free panes may finish after startup grace if the shell did not refuse the command.
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import {
+  isLeadDoneUnderMonitoring,
+  mainAgentTurnInterrupted
+} from '../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import { STAGED_STARTUP_COMMAND_PREFIX } from '../../../shared/shell/launch/startup-command-staging'
 
 /** Covers agent spin-up over SSH before an idle pane without agent status is believed. */
@@ -16,14 +20,20 @@ const MISSING_COMMAND_PATTERNS = [
   /unknown command/i,
   /is not recognized as (?:the name of a cmdlet|an internal or external command)/i
 ]
-// Windows refusals that quote the refused command, so it must be the agent's exactly. Windows PowerShell 5.1's message
-// row sits above the tail window, so match the start of its CategoryInfo row, which a narrow pane does not wrap away.
+// Windows shell refusals that quote the refused command, so it must be the agent's exactly. Windows
+// PowerShell 5.1's message row sits above the tail window, so match the start of its CategoryInfo row, which a narrow
+// pane does not wrap away.
 const NAMED_MISSING_COMMAND_PATTERNS = [
   /'([^']+)' is not recognized as a name of a cmdlet/i,
   // The empty activity list is command resolution's; a cmdlet's own ObjectNotFound row names the cmdlet there.
   /^\+ CategoryInfo +: [^(]*\(([^()]+?) ?:String\) \[\], /,
   /^'([^']+)' \u4e0d\u662f[\u5185\u5167]\u90e8\u6216\u5916\u90e8\u547d\u4ee4/
 ]
+// Interactive bash, sh, ksh and mksh in any locale: `<shell>: <command>: <reason>` (bash 5.2 fr puts NBSP before the
+// colon, zh_TW a fullwidth colon). Reason-agnostic, so it counts only when at most a two-line prompt follows it;
+// more below it is likely a running agent quoting it.
+const POSIX_SHELL_REFUSAL = /^-?(?:ba|k|mk)?sh: ([^\s:\uff1a]+)\s?[:\uff1a]/
+const POSIX_SHELL_REFUSAL_TAIL_LINES = 3
 
 // An rc file's startup `read` can eat the `.` of `. '<staged script>'`, so the shell runs the 0600 script and refuses it.
 // bash/sh print `<script>: Permission denied`, zsh `permission denied: <script>`; errors from inside the script do not.
@@ -37,7 +47,8 @@ const STAGED_SCRIPT_REFUSAL = new RegExp(
 export type AgentTurnStatusRow = Pick<
   AgentStatusIpcPayload,
   'state' | 'stateStartedAt' | 'sessionBoundary' | 'providerSessionOnly' | 'interrupted'
->
+> &
+  Partial<Pick<AgentStatusIpcPayload, 'workingMode' | 'mainAgent' | 'claudeTaskWakeupPending'>>
 
 export type IdleAgentTurnEvidence = {
   rows: readonly AgentTurnStatusRow[]
@@ -67,25 +78,43 @@ export function findMissingCommandLine(
     .slice(-MISSING_COMMAND_TAIL_LINES)
   return (
     recent.find(
-      (line) =>
+      (line, index) =>
         (MISSING_COMMAND_PATTERNS.some((pattern) => pattern.test(line)) &&
           names.some((name) => line.includes(name))) ||
         NAMED_MISSING_COMMAND_PATTERNS.some((pattern) =>
           names.includes(pattern.exec(line)?.[1] ?? '')
         ) ||
+        (index >= recent.length - POSIX_SHELL_REFUSAL_TAIL_LINES &&
+          names.includes(POSIX_SHELL_REFUSAL.exec(line)?.[1] ?? '')) ||
         STAGED_SCRIPT_REFUSAL.test(line)
     ) ?? null
   )
 }
 
-/** The agent's own report that the turn sent at `sentAt` ended; a connect-time `done` reports no turn. */
+/** The row reports a finished turn: done, or held only by background shells with no wake-up owed. */
+export function isTurnFinishedRow(row: AgentTurnStatusRow): boolean {
+  return row.state === 'done' || isLeadDoneUnderMonitoring(row)
+}
+
+/** When the agent reported its turn ended; a connect-time `done` reports no turn. */
+export function turnDoneAt(row: AgentTurnStatusRow): number | undefined {
+  if (row.providerSessionOnly || row.sessionBoundary || !isTurnFinishedRow(row)) {
+    return undefined
+  }
+  // Prefer mainAgent.stateStartedAt on done rows too so a background shell exiting later cannot
+  // advance row.stateStartedAt past a new run's sentAt and falsely complete it.
+  return row.mainAgent?.state === 'done' ? row.mainAgent.stateStartedAt : row.stateStartedAt
+}
+
+/** A held row keeps the lead's cancellation only on its outcome; `interrupted` rides done rows alone. */
+export function turnInterrupted(row: AgentTurnStatusRow): boolean {
+  return row.interrupted === true || mainAgentTurnInterrupted(row.mainAgent)
+}
+
+/** The agent's own report that the turn sent at `sentAt` ended. */
 export function isTurnDoneSince(row: AgentTurnStatusRow, sentAt: number): boolean {
-  return (
-    !row.providerSessionOnly &&
-    row.state === 'done' &&
-    !row.sessionBoundary &&
-    row.stateStartedAt >= sentAt
-  )
+  const doneAt = turnDoneAt(row)
+  return doneAt !== undefined && doneAt >= sentAt
 }
 
 export function judgeIdleAgentTurn(
@@ -97,7 +126,7 @@ export function judgeIdleAgentTurn(
   const rows = evidence.rows.filter((row) => !row.providerSessionOnly)
   const done = rows.filter((row) => isTurnDoneSince(row, sentAt))
   if (done.length > 0) {
-    return { kind: 'completed', interrupted: done.some((row) => row.interrupted === true) }
+    return { kind: 'completed', interrupted: done.some(turnInterrupted) }
   }
   const missing = findMissingCommandLine(evidence.tail, evidence.readAgentCommands())
   if (missing) {

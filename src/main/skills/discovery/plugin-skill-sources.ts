@@ -5,10 +5,10 @@ import {
 } from './claude-plugin-skill-sources'
 import type { SkillScanRoot } from './skill-discovery-sources'
 
-/** Skill roots of the plugins Claude and Antigravity load for a workspace. */
+/** Skill roots of the plugins Claude and Antigravity load for a home or workspace. */
 export async function discoverPluginSkillSources(args: {
   homeDir: string
-  cwd: string
+  cwd?: string
   signal?: AbortSignal
 }): Promise<SkillScanRoot[]> {
   const [claude, antigravity] = await Promise.all([

@@ -1,0 +1,152 @@
+import { createHash } from 'node:crypto'
+import { readFile, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { runProcess } from '@orca/process-host'
+import {
+  peekProfileStateAccessMachineIdentity,
+  seedProfileStateAccessMachineIdentity
+} from '../../../persistence/profile-state/access/profile-state-access-identity'
+import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { gitExecOptions, type GitWorktreeExecOptions } from '../worktree-operation-options'
+
+const CHECKOUT_CONFIG_REGEXP =
+  '^(core\\.(autocrlf|eol|safecrlf|filemode|symlinks|sparsecheckout|sparsecheckoutcone|splitindex|longpaths|precomposeunicode|ignorecase|protecthfs|protectntfs|attributesfile)|extensions\\.worktreeconfig|filter\\..+\\.(smudge|clean|process|required))$'
+const CONFIG_FINGERPRINT_TIMEOUT_MS = 5_000
+
+let machineIdentityInFlight: Promise<string | null> | null = null
+
+/** Async machine identity shared with profile-state ownership locks without blocking the main thread. */
+export function readCowTemplateMachineIdentity(): Promise<string | null> {
+  const existing = peekProfileStateAccessMachineIdentity()
+  if (existing) {
+    return Promise.resolve(existing)
+  }
+  machineIdentityInFlight ??= (async (): Promise<string | null> => {
+    try {
+      if (process.platform === 'linux') {
+        const value = (await readFile('/etc/machine-id', 'utf8')).trim()
+        if (/^[a-f0-9]{32}$/.test(value) && !/^0+$/.test(value)) {
+          seedProfileStateAccessMachineIdentity(value)
+          return value
+        }
+        return null
+      }
+      if (process.platform === 'darwin') {
+        const result = await runProcess({
+          program: '/usr/sbin/ioreg',
+          args: ['-rd1', '-c', 'IOPlatformExpertDevice'],
+          timeoutMs: 1_000,
+          maxOutputBytes: 64 * 1024
+        })
+        if (result.code !== 0) {
+          return null
+        }
+        const value = /"IOPlatformUUID"\s*=\s*"([^"]*)"/u.exec(result.stdout)?.[1]?.toLowerCase()
+        if (
+          value &&
+          /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u.test(value) &&
+          !/^[0-]+$/u.test(value)
+        ) {
+          seedProfileStateAccessMachineIdentity(value)
+          return value
+        }
+      }
+    } catch {
+      // Missing identity cannot prove ownership across reboot.
+    }
+    return null
+  })().finally(() => {
+    machineIdentityInFlight = null
+  })
+  return machineIdentityInFlight
+}
+
+/** Short filename-safe tag for machine-scoped staging directories. */
+export function hashMachineIdentityTag(machineIdentity: string | null): string | null {
+  if (!machineIdentity) {
+    return null
+  }
+  return createHash('sha256').update(machineIdentity).digest('hex').slice(0, 16)
+}
+
+async function statToken(filePath: string): Promise<string> {
+  try {
+    const info = await stat(filePath)
+    return `${info.mtimeMs}:${info.size}:${info.ino}`
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    return code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : 'err'
+  }
+}
+
+function expandHomePath(filePath: string): string {
+  if (filePath === '~') {
+    return homedir()
+  }
+  if (filePath.startsWith('~/') || filePath.startsWith('~\\')) {
+    return join(homedir(), filePath.slice(2))
+  }
+  return filePath
+}
+
+function resolveDefaultGlobalAttributesPath(): string {
+  const xdgConfigHome = process.env.XDG_CONFIG_HOME?.trim()
+  return xdgConfigHome
+    ? join(xdgConfigHome, 'git', 'attributes')
+    : join(homedir(), '.config', 'git', 'attributes')
+}
+
+function extractLastConfigValue(nulOutput: string, targetKey: string): string | null {
+  let value: string | null = null
+  for (const entry of nulOutput.split('\0')) {
+    if (!entry) {
+      continue
+    }
+    const nl = entry.indexOf('\n')
+    const key = (nl === -1 ? entry : entry.slice(0, nl)).toLowerCase()
+    if (key === targetKey) {
+      value = nl === -1 ? '' : entry.slice(nl + 1)
+    }
+  }
+  return value
+}
+
+/** Fingerprint effective checkout/filter config across local, global, system, includes, and external attributes. */
+export async function readEffectiveCheckoutConfigFingerprint(
+  repoPath: string,
+  commonDir: string,
+  options: GitWorktreeExecOptions = {}
+): Promise<string | null> {
+  let configText = ''
+  try {
+    const result = await gitExecFileAsync(
+      ['config', '--get-regexp', '--null', CHECKOUT_CONFIG_REGEXP],
+      {
+        ...gitExecOptions(repoPath, options),
+        timeout: CONFIG_FINGERPRINT_TIMEOUT_MS
+      }
+    )
+    configText = result.stdout
+  } catch (error) {
+    if (options.signal?.aborted) {
+      throw error
+    }
+    // Exit 1 means no matching keys; any other failure fails closed so stale templates are not trusted.
+    if ((error as { code?: unknown }).code !== 1) {
+      return null
+    }
+  }
+  const configuredAttributesFile = extractLastConfigValue(configText, 'core.attributesfile')
+  const globalAttributesPath =
+    configuredAttributesFile !== null
+      ? configuredAttributesFile
+        ? resolve(repoPath, expandHomePath(configuredAttributesFile))
+        : null
+      : resolveDefaultGlobalAttributesPath()
+  const [repoInfoAttrToken, globalAttrToken] = await Promise.all([
+    statToken(join(commonDir, 'info', 'attributes')),
+    globalAttributesPath ? statToken(globalAttributesPath) : Promise.resolve('disabled')
+  ])
+  return `${configText}\0repo-info-attr=${repoInfoAttrToken}\0global-attr=${globalAttrToken}`
+}

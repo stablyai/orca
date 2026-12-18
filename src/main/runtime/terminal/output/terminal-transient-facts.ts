@@ -161,6 +161,20 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     this.disposeHeadlessTerminal(ptyId)
   }
 
+  // A backend-owned desktop retains a headless graph even with live document ports.
+  private desktopTerminalConsumer?: boolean
+
+  setDesktopTerminalConsumerAvailable(available: boolean): void {
+    this.desktopTerminalConsumer = available
+    this.setTerminalSideEffectConsumerAvailable(available)
+  }
+
+  protected setTerminalSideEffectConsumerAvailable(available: boolean): void {
+    this.terminalSideEffectLocalConsumerAvailable =
+      (this.desktopTerminalConsumer ?? available) && this.onTerminalSideEffects !== null
+    this.refreshTerminalSideEffectConsumerAvailability()
+  }
+
   /** Record one derived side-effect fact: batched per chunk while applying
    *  bytes, emitted immediately for between-chunk facts (stale-title timer). */
   protected recordTerminalSideEffectFact(ptyId: string, fact: TerminalSideEffectFact): void {

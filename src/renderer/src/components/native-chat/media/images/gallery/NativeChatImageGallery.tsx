@@ -35,6 +35,7 @@ type GallerySession = {
   opener: Element
   root: Element
   fence: string
+  direction?: 'previous' | 'next'
   closedBy?: NativeChatGalleryCloseReason
 }
 
@@ -216,9 +217,32 @@ export function NativeChatImageGallery({
               setSession({
                 ...session,
                 index: to,
+                direction,
                 announcement: stepAnnouncement(t, live, to, session.entries[to].image.title)
               })
             }
+          }}
+          onBlocked={() => {
+            // A changed local file can fail validation after this gallery was captured.
+            const preferPrevious = session.direction === 'previous'
+            const to = preferPrevious && previous >= 0 ? previous : next >= 0 ? next : previous
+            if (to < 0) {
+              close('image')
+              return
+            }
+            const remaining = session.entries.filter((_, at) => at !== session.index)
+            const index = to > session.index ? to - 1 : to
+            setSession({
+              ...session,
+              entries: remaining,
+              index,
+              announcement: stepAnnouncement(
+                t,
+                live.filter((_, at) => at !== session.index),
+                index,
+                remaining[index].image.title
+              )
+            })
           }}
           canStep={{ previous: previous >= 0, next: next >= 0 }}
           onClose={close}

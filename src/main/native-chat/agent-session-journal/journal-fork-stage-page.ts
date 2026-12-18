@@ -192,15 +192,18 @@ export function applyJournalForkStagePage(
             )
           ]
         : []
-    next.auxiliary = {
-      item,
-      ordinal,
-      oldNames: previous ? journalDomainNamedSubagentIds(previous) : [],
-      oldName: 0,
-      names,
-      name: 0,
-      claims,
-      claim: 0
+    const oldNames = previous ? journalDomainNamedSubagentIds(previous) : []
+    if (oldNames.length > 0 || names.length > 0 || claims.length > 0) {
+      next.auxiliary = {
+        item,
+        ordinal,
+        oldNames,
+        oldName: 0,
+        names,
+        name: 0,
+        claims,
+        claim: 0
+      }
     }
     next.derived = scope.snapshot()
     next.count++
@@ -209,6 +212,14 @@ export function applyJournalForkStagePage(
     accepted++
     units++
     bytes += size
+  }
+  if (
+    next.auxiliary &&
+    next.auxiliary.oldName >= next.auxiliary.oldNames.length &&
+    next.auxiliary.name >= next.auxiliary.names.length &&
+    next.auxiliary.claim >= next.auxiliary.claims.length
+  ) {
+    delete next.auxiliary
   }
   return { next, accepted, auxiliary: next.auxiliary !== undefined }
 }

@@ -18,6 +18,7 @@ import type { TerminalInputKind } from '../../../../shared/terminal/input/termin
 import type { WorktreeStartupFollowup } from './runtime-worktree-agent-startup'
 import {
   deliverTerminalAgentLaunchPrompt,
+  writePrePastePrefix,
   type TerminalPromptRuntime
 } from '../../rpc/methods/agent-launch/agent-launch-terminal-prompt'
 
@@ -48,7 +49,7 @@ export async function deliverStartupFollowupPrompt(
   runtime: TerminalPromptRuntime,
   host: WorktreeStartupReadinessHost,
   handle: string,
-  { agent, prompt }: WorktreeStartupFollowup,
+  { agent, prompt, beforePaste }: WorktreeStartupFollowup,
   options: StartupFollowupPromptOptions = {}
 ): Promise<boolean> {
   const { signal, assertBeforePromptWrite } = options
@@ -63,8 +64,16 @@ export async function deliverStartupFollowupPrompt(
         )
         return false
       }
+      const write = (id: string, data: string) => host.write(id, data, 'launch')
       // WSL and SSH-to-Windows cannot prove a lone shell either: keep their typed follow-up; agent.launch refused there.
       if (!options.agentLaunch && runtime.launchedAgentHostProvesShellAlone?.(ptyId) !== true) {
+        await writePrePastePrefix({
+          beforePaste,
+          ptyId,
+          write,
+          beforeWrite: () => assertBeforePromptWrite?.(),
+          signal
+        })
         assertAgentPromptRequestActive(signal)
         assertBeforePromptWrite?.()
         host.write(ptyId, `${prompt}\r`, 'launch')
@@ -79,8 +88,10 @@ export async function deliverStartupFollowupPrompt(
       terminalCreation: options.terminalCreation,
       text: prompt,
       unprovableHost: 'write-if-shell-provable',
-      ...(assertBeforePromptWrite ? { assertBeforePromptWrite } : {}),
-      ...(signal ? { signal } : {})
+      beforePaste,
+      writeBeforePaste: (id, data) => host.write(id, data, 'launch'),
+      assertBeforePromptWrite,
+      signal
     })
   } catch (error) {
     console.warn('[agent-startup] failed to deliver the startup prompt:', error)
@@ -107,13 +118,13 @@ export async function waitForWorktreeStartupFollowup(
     }
     try {
       const foregroundProcess = await host.getForegroundProcess(ptyId)
-      if (isAgentForegroundProcess(foregroundProcess, agent)) {
+      if (
+        isAgentForegroundProcess(foregroundProcess, agent) ||
+        (attempt >= 4 &&
+          !isShellProcess(foregroundProcess ?? '') &&
+          ((await host.hasChildProcesses?.(ptyId).catch(() => false)) ?? false))
+      ) {
         return ptyId
-      }
-      if (attempt >= 4 && !isShellProcess(foregroundProcess ?? '')) {
-        if ((await host.hasChildProcesses?.(ptyId).catch(() => false)) ?? false) {
-          return ptyId
-        }
       }
     } catch {
       // Ignore transient PTY inspection failures and keep polling.
@@ -166,31 +177,28 @@ export function waitForWorktreeStartupDraft(
     /** The hand-off count at a signal that fired while a check ran. */
     let recheckAt: number | null = null
     const onAbort = (): void => finish(null)
+    const clear = (t: NodeJS.Timeout | null): null => {
+      if (t) {
+        clearTimeout(t)
+      }
+      return null
+    }
+    const clearGrace = (): void => {
+      graceTimer = clear(graceTimer)
+      graceElapsed = false
+    }
     const finish = (value: string | null): void => {
       if (settled) {
         return
       }
       settled = true
-      if (quietTimer) {
-        clearTimeout(quietTimer)
-      }
+      quietTimer = clear(quietTimer)
+      hardTimer = clear(hardTimer)
+      deadlineCheckTimer = clear(deadlineCheckTimer)
       clearGrace()
-      if (hardTimer) {
-        clearTimeout(hardTimer)
-      }
-      if (deadlineCheckTimer) {
-        clearTimeout(deadlineCheckTimer)
-      }
       unsubscribe?.()
       options.signal?.removeEventListener('abort', onAbort)
       resolve(value)
-    }
-    const clearGrace = (): void => {
-      if (graceTimer) {
-        clearTimeout(graceTimer)
-        graceTimer = null
-      }
-      graceElapsed = false
     }
     /** The screen holds nothing the input must not answer and no shell is proven in front. */
     const passesSettleChecks = async (): Promise<boolean> =>
@@ -235,10 +243,7 @@ export function waitForWorktreeStartupDraft(
       }
       handoffs += 1
       scanner = createDraftPasteReadyScanner(signal)
-      if (quietTimer) {
-        clearTimeout(quietTimer)
-        quietTimer = null
-      }
+      quietTimer = clear(quietTimer)
       clearGrace()
       return window.slice(handoff + DECRST_BRACKETED_PASTE.length)
     }
@@ -273,9 +278,7 @@ export function waitForWorktreeStartupDraft(
         }
       }
       if (result.armQuietTimer && !options.requireComposerMarker) {
-        if (quietTimer) {
-          clearTimeout(quietTimer)
-        }
+        quietTimer = clear(quietTimer)
         quietTimer = setTimeout(onSignal, BRACKETED_PASTE_QUIET_MS)
       }
     }
@@ -306,15 +309,9 @@ export function waitForWorktreeStartupDraft(
       // A check begun on the wrapper's output cannot settle.
       handoffs += 1
       scanner = createDraftPasteReadyScanner(signal)
-      if (quietTimer) {
-        clearTimeout(quietTimer)
-        quietTimer = null
-      }
+      quietTimer = clear(quietTimer)
       clearGrace()
-      if (hardTimer) {
-        clearTimeout(hardTimer)
-        hardTimer = null
-      }
+      hardTimer = clear(hardTimer)
       armDeadline(phase === 'waiting' ? SETUP_WAIT_GATE_MAX_MS : undefined)
     }
     armDeadline()

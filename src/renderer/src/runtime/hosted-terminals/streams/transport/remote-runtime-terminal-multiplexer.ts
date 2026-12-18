@@ -1,4 +1,8 @@
 import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../../../../shared/concurrency/abort-signal-reason'
+import {
   TerminalStreamOpcode,
   encodeTerminalStreamJson
 } from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
@@ -19,6 +23,8 @@ import { translate } from '@/i18n/i18n'
 export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinaryController {
   async subscribeTerminal(args: {
     terminal: string
+    signal?: AbortSignal
+    beforeSubscribe?: () => void
     client: { id: string; type: 'desktop' | 'mobile' }
     viewport?: { cols: number; rows: number }
     /** Stable across this pane's reattaches so the host can dedupe replayed input. */
@@ -145,7 +151,10 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
     }
 
     try {
-      await this.ensureConnected()
+      throwIfSignalAborted(args.signal)
+      await waitForPromiseWithSignal(this.ensureConnected(), args.signal)
+      throwIfSignalAborted(args.signal)
+      args.beforeSubscribe?.()
       if (this.streams.get(streamId) !== state) {
         return stream
       }
@@ -182,6 +191,7 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
       const terminalError = error instanceof Error ? error : new Error(String(error))
       if (this.streams.get(streamId) === state) {
         this.streams.delete(streamId)
+        disposeRemoteTerminalStreamState(state, terminalError.message)
         this.closeIfIdle()
       }
       throw terminalError

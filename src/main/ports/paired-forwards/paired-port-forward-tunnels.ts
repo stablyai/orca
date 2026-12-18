@@ -1,5 +1,8 @@
-import type { PairedRuntimeConnection } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { PairedPortForwardTunnel } from './paired-port-forward-tunnel'
+import {
+  PairedPortForwardTunnel,
+  type PairedPortForwardDial,
+  type PairedPortForwardDialOptions
+} from './paired-port-forward-tunnel'
 
 /** Each paired server's forward tunnel, shared by all of its forwards. */
 const tunnels = new Map<string, PairedPortForwardTunnel>()
@@ -22,14 +25,17 @@ export function pairedForwardTeardownStamp(environmentId: string): number | unde
 export function openPairedForwardTunnel(
   environmentId: string,
   hostKey: string,
-  resolveConnection: (environmentId: string) => Promise<PairedRuntimeConnection>
+  resolveDial: (
+    environmentId: string,
+    options: PairedPortForwardDialOptions
+  ) => Promise<PairedPortForwardDial>
 ): PairedPortForwardTunnel {
   const existing = tunnels.get(environmentId)
   if (existing) {
     return existing
   }
-  const tunnel = new PairedPortForwardTunnel(environmentId, hostKey, () =>
-    resolveConnection(environmentId)
+  const tunnel = new PairedPortForwardTunnel(environmentId, hostKey, (options) =>
+    resolveDial(environmentId, options)
   )
   tunnels.set(environmentId, tunnel)
   return tunnel

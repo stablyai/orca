@@ -1,5 +1,5 @@
 import '../memory/host-malloc-tunables-claim'
-import '../ipc/pty/host-env/inherited-orca-identity-claim'
+import { dropInheritedOrcaIdentityEnv } from '../ipc/pty/host-env/inherited-orca-identity-env'
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { readCurrentProcessMacSystemResolverHealth } from '../network/macos-system-resolver-health'
 import { probeMacosLoginSessionAlive } from '../providers/shell-launch/macos/tcc-login-shell'
@@ -15,6 +15,7 @@ import {
 import { parseArgs } from './launch/daemon-command-arguments'
 import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
 import { publishDaemonPidFile } from './launch/daemon-spawner'
+import { readSystemBootId } from '../system/system-boot'
 import { createDaemonFileLog, createNoopDaemonFileLog } from './observability/daemon-file-log'
 import { detectOwnCgroupScopeUnit, ownFreshDaemonScope } from './process-scopes/daemon-cgroup-scope'
 import { startDaemonScopeDeathWatch } from './process-scopes/daemon-scope-death-watch'
@@ -35,6 +36,7 @@ function canHostProviderSpawn(): boolean {
 }
 
 export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise<void> {
+  dropInheritedOrcaIdentityEnv()
   process.stderr.on('error', () => {})
   setDaemonProcessName()
 
@@ -52,7 +54,11 @@ export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise
   } = parseArgs(argv)
   const startedAtMs = Date.now() - process.uptime() * 1000
   void leaseAppImageGenerationForCurrentProcess()
-  const readyIdentity = await readCurrentDaemonReadyIdentity(startedAtMs)
+  // The boot id lets a later boot read this record as gone even when another process reuses its pid.
+  const [readyIdentity, bootId] = await Promise.all([
+    readCurrentDaemonReadyIdentity(startedAtMs),
+    readSystemBootId()
+  ])
   const daemonLog = logFilePath ? createDaemonFileLog(logFilePath) : createNoopDaemonFileLog()
   daemonLog.log('startup', { protocolVersion: PROTOCOL_VERSION, socketPath, mode: 'relay-only' })
   process.once('exit', () => daemonLog.close())
@@ -134,6 +140,7 @@ export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise
           publishEndpointOwnership: () =>
             publishDaemonPidFile(pidPath, {
               ...readyIdentity,
+              ...(bootId ? { bootId } : {}),
               ...(entryPath ? { entryPath } : {}),
               ...(appVersion ? { appVersion } : {}),
               ...(spawnerExecPath ? { spawnerExecPath } : {}),

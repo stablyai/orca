@@ -3,6 +3,7 @@ import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk'
 import { REPLY_ONLY_REFUSAL, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { ClaudePromptRegistry } from './claude-prompt-registry'
 import { claudeLaunchPermissions } from './claude-structured-inbound-control'
+import { CLAUDE_AGENT_ENDED_ABORT } from '../../claude-agent-ended-abort'
 
 /** One permission request in a session launched with `readOnly`, and whether it showed a prompt. */
 function ask(
@@ -55,5 +56,32 @@ describe('Claude permission requests in a read-only session (#56822)', () => {
 
   it('still asks the person in a normal chat', () => {
     expect(ask(undefined, 'Bash', ORCA_READ).prompted).toBe(true)
+  })
+})
+
+describe('Claude permission requests the SDK aborts', () => {
+  it.each([
+    ['ended with the agent', CLAUDE_AGENT_ENDED_ABORT, { agentEnded: true }],
+    ['withdrawn for a reason Orca cannot see', undefined, {}]
+  ] as const)('says when a request %s', async (_, reason, cause) => {
+    const emit = vi.fn()
+    const { canUseTool } = claudeLaunchPermissions(
+      { sessionId: 's1', prompts: new ClaudePromptRegistry(), emit },
+      { options: {}, providerSessionId: 'p1' }
+    ).handlers
+    const aborted = new AbortController()
+    const result = canUseTool?.(
+      'Bash',
+      { command: 'ls' },
+      { signal: aborted.signal, requestId: 'r1', toolUseID: 't1' }
+    )
+    aborted.abort(reason)
+    expect(await result).toBeNull()
+    expect(emit).toHaveBeenLastCalledWith({
+      type: 'prompt-cancelled',
+      sessionId: 's1',
+      promptKey: expect.any(String),
+      ...cause
+    })
   })
 })

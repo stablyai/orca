@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import type { IpcMainEvent } from 'electron'
 import { isStablePaneId } from '../../../shared/workspace-layout/stable-pane-id'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { isValidPaneKey } from '../../agent-hooks/server/server-status-identity'
@@ -6,17 +6,25 @@ import { clearMigrationUnsupportedPtysForPaneKey } from '../../agent-hooks/obser
 
 const MAX_PTY_ID_LENGTH = 512
 
+export type AgentStatusNotifyListener = (event: IpcMainEvent, ...args: any[]) => void
+
+export type AgentStatusNotifyRegistrar = {
+  on(channel: string, listener: AgentStatusNotifyListener): void
+  removeAllListeners?(channel: string): void
+}
+
 export type AgentPaneAuthorityOwnership = {
   ownsPty: (paneKey: string, ptyId: string) => boolean
 }
 
 export function registerAgentPaneAuthorityIpcHandlers(
-  ownership: AgentPaneAuthorityOwnership
+  ownership: AgentPaneAuthorityOwnership,
+  ipc: AgentStatusNotifyRegistrar
 ): void {
-  ipcMain.removeAllListeners('agentStatus:retirePaneAuthority')
-  ipcMain.removeAllListeners('agentStatus:restorePaneAuthority')
-  ipcMain.removeAllListeners('agentStatus:transferPaneAuthority')
-  ipcMain.on('agentStatus:restorePaneAuthority', (_event, paneKey: unknown) => {
+  ipc.removeAllListeners?.('agentStatus:retirePaneAuthority')
+  ipc.removeAllListeners?.('agentStatus:restorePaneAuthority')
+  ipc.removeAllListeners?.('agentStatus:transferPaneAuthority')
+  ipc.on('agentStatus:restorePaneAuthority', (_event, paneKey: unknown) => {
     if (typeof paneKey !== 'string' || !isValidPaneKey(paneKey)) {
       return
     }
@@ -26,27 +34,24 @@ export function registerAgentPaneAuthorityIpcHandlers(
       console.warn('[agent-hooks] restorePaneAuthority failed:', err)
     }
   })
-  ipcMain.on(
-    'agentStatus:retirePaneAuthority',
-    (_event, paneKey: unknown, retirementId: unknown) => {
-      if (typeof paneKey !== 'string' || !isValidPaneKey(paneKey)) {
+  ipc.on('agentStatus:retirePaneAuthority', (_event, paneKey: unknown, retirementId: unknown) => {
+    if (typeof paneKey !== 'string' || !isValidPaneKey(paneKey)) {
+      return
+    }
+    try {
+      if (
+        retirementId !== undefined &&
+        (typeof retirementId !== 'string' || !isStablePaneId(retirementId))
+      ) {
         return
       }
-      try {
-        if (
-          retirementId !== undefined &&
-          (typeof retirementId !== 'string' || !isStablePaneId(retirementId))
-        ) {
-          return
-        }
-        agentHookServer.retirePaneAuthority(paneKey, retirementId)
-        clearMigrationUnsupportedPtysForPaneKey(paneKey)
-      } catch (err) {
-        console.warn('[agent-hooks] retirePaneAuthority failed:', err)
-      }
+      agentHookServer.retirePaneAuthority(paneKey, retirementId)
+      clearMigrationUnsupportedPtysForPaneKey(paneKey)
+    } catch (err) {
+      console.warn('[agent-hooks] retirePaneAuthority failed:', err)
     }
-  )
-  ipcMain.on('agentStatus:transferPaneAuthority', (_event, value: unknown) => {
+  })
+  ipc.on('agentStatus:transferPaneAuthority', (_event, value: unknown) => {
     if (!value || typeof value !== 'object') {
       return
     }

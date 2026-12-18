@@ -125,6 +125,159 @@ function seedGroup(groups: ReturnType<typeof openRuntime>['groups'], id = 'room-
 }
 
 describe('ended group turn persistence and bounded room reads', () => {
+  it('recovers each follow-up boundary when the turn ended before its reply was saved', async () => {
+    const { groups } = openRuntime()
+    seedGroup(groups)
+    const groupId = 'room-1'
+    const posts = ['first', 'second', 'third'].map((operationId) =>
+      groups.store.append({
+        id: operationId,
+        groupId,
+        author: { kind: 'owner' },
+        text: operationId,
+        createdAt: 10,
+        turns: [{ ...TURN, operationId }]
+      })
+    )
+    const prompt = (text: string): AgentJournalItemBody => ({
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text }]
+    })
+    const snapshot = turnSnapshot('first', {}, prompt('second'), prompt('third'), say('Done'))
+    for (const [id, row] of [
+      ['second', 2],
+      ['third', 3]
+    ] as const) {
+      snapshot.submissions.push(
+        journalSubmission({
+          clientMessageId: `${id}-attempt`,
+          queuedMessageId: id,
+          providerItemId: snapshot.items[row].itemId,
+          answeredInTurn: { via: 'steer', turnItemId: 'first' }
+        })
+      )
+    }
+    journal.mockResolvedValueOnce({ snapshot })
+    await completedGroupReplies(groups, posts, { groupId })
+    expect(groups.store.message('first')?.turns[0]).toMatchObject({
+      reply: null,
+      continuedBy: 'second'
+    })
+    expect(groups.store.message('second')?.turns[0]).toMatchObject({
+      reply: null,
+      continuedBy: 'third'
+    })
+    expect(groups.store.message('third')?.turns[0].reply).toBe('Done')
+  })
+
+  it('keeps a mail wake steered into a running turn from saving that turn as its own', async () => {
+    const { groups } = openRuntime()
+    seedGroup(groups)
+    const groupId = 'room-1'
+    const posts = [
+      groups.store.append({
+        id: 'open',
+        groupId,
+        author: { kind: 'owner' },
+        text: 'Plan the release',
+        createdAt: 10,
+        turns: [{ ...TURN, operationId: 'open' }]
+      }),
+      groups.store.append({
+        id: 'mail',
+        groupId,
+        author: { kind: 'bot', id: 'bot-0', name: 'Scout' },
+        text: "Scout read Peer's reply",
+        createdAt: 11,
+        turns: [{ ...TURN, operationId: 'mail', mailbox: true }]
+      })
+    ]
+    const snapshot = turnSnapshot(
+      'open',
+      { outcome: 'success', durationMs: 1_080_821 },
+      { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Peer replied' }] },
+      say('Summary')
+    )
+    snapshot.submissions.push(
+      journalSubmission({
+        clientMessageId: 'mail',
+        providerItemId: snapshot.items[2].itemId,
+        answeredInTurn: { via: 'steer', turnItemId: 'open' }
+      })
+    )
+    journal.mockResolvedValueOnce({ snapshot })
+    await completedGroupReplies(groups, posts, { groupId })
+    expect(groups.store.message('open')?.turns[0]).toMatchObject({
+      reply: 'Summary',
+      durationMs: 1_080_821
+    })
+    const mail = groups.store.message('mail')?.turns[0]
+    expect(mail?.durationMs).toBeUndefined()
+    expect(mail?.outcome).toBeUndefined()
+    expect(mail).toMatchObject({ reply: null, openerKeepsTurn: true })
+  })
+
+  it('keeps retired turn journals out of a cold room page while preserving their lazy reads and older pages', async () => {
+    const { groups } = openRuntime()
+    seedGroup(groups)
+    const analysis = 'Archived reasoning.\n'.repeat(8_000)
+    for (let index = 1; index <= 41; index += 1) {
+      const operationId = `retired-${index}`
+      const frozenItems = turnSnapshot(
+        operationId,
+        { outcome: 'success', durationMs: 45_000 },
+        {
+          kind: 'message',
+          role: 'reasoning',
+          state: 'completed',
+          blocks: [{ type: 'text', text: analysis }]
+        },
+        say(`Archived answer ${index}.`)
+      ).items
+      groups.store.append({
+        id: `post-${index}`,
+        groupId: 'room-1',
+        author: { kind: 'owner' },
+        text: `Question ${index}`,
+        createdAt: index,
+        turns: [{ ...TURN, operationId, revoked: true, frozenItems }]
+      })
+    }
+
+    db.close()
+    const reopened = openRuntime().groups
+    const page = readBotGroup(reopened, 'room-1')
+    expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(4 * 1024 * 1024)
+    expect(page.messages).toHaveLength(40)
+    expect(page.messages[0]?.id).toBe('post-2')
+    expect(page.hasEarlier).toBe(true)
+    expect(page.messages.at(-1)?.turns[0]).toMatchObject({
+      operationId: 'retired-41',
+      reply: 'Archived answer 41.',
+      outcome: 'success',
+      durationMs: 45_000
+    })
+    expect(page.messages.every((message) => message.turns[0]?.frozenItems === undefined)).toBe(true)
+
+    const rpc = BOT_GROUP_METHODS.find((method) => method.name === 'bots.groups.turnRows')!
+    const result = await rpc.handler(
+      rpc.params.parse({ groupId: 'room-1', operationId: 'retired-41' }),
+      { runtime: reopened.runtime, caller: { kind: 'paired-device', deviceId: 'phone' } }
+    )
+    expect(result.items).toEqual(reopened.store.message('post-41')?.turns[0]?.frozenItems)
+    expect(result.items[2]?.body).toEqual({
+      kind: 'message',
+      role: 'reasoning',
+      state: 'completed',
+      blocks: [{ type: 'text', text: analysis }]
+    })
+    expect(reopened.store.message('post-41')?.turns[0]?.reply).toBeUndefined()
+    const earlier = readBotGroup(reopened, 'room-1', page.messages[0]?.sequence)
+    expect(earlier.messages.map((message) => message.id)).toEqual(['post-1'])
+    expect(earlier.hasEarlier).toBe(false)
+  })
+
   it('saves reply, outcome, and durationMs, notifies the room, bounds previews at 4,000 units, and survives empty journal windows', async () => {
     const { groups, changed } = openRuntime()
     seedGroup(groups)

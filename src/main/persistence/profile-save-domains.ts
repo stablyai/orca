@@ -63,6 +63,16 @@ export const WORKSPACE_CATALOG_SAVE_DOMAINS: readonly string[] = [
   'orcadMigrationStagedCatalogs'
 ]
 
+/** Subset of catalog domains that workspace-to-partition routing (`tryGetHostId`) actually reads. */
+export const WORKSPACE_ROUTING_CATALOG_DOMAINS: readonly string[] = [
+  'repos',
+  'projects',
+  'projectHostSetups',
+  'projectGroups',
+  'folderWorkspaces',
+  'sshTargets'
+]
+
 /** Undefined means a whole save, which may have changed any catalog domain. */
 export function savedWorkspaceCatalog(dirtyDomains: readonly string[] | undefined): boolean {
   return (
@@ -71,17 +81,44 @@ export function savedWorkspaceCatalog(dirtyDomains: readonly string[] | undefine
   )
 }
 
+/** True when a store write touches a domain that can change workspace-to-partition routing. */
+export function savedWorkspaceRoutingCatalog(
+  dirtyDomains: readonly string[] | undefined,
+  options?: { readonly preservesRoutingCatalog?: boolean }
+): boolean {
+  if (options?.preservesRoutingCatalog) {
+    return false
+  }
+  return (
+    dirtyDomains === undefined ||
+    dirtyDomains.some((domain) => WORKSPACE_ROUTING_CATALOG_DOMAINS.includes(domain))
+  )
+}
+
+/** True when a store write touches workspace catalog or worktree metadata (excluding external conversation links). */
+export function savedWorkspaceMembershipState(
+  dirtyDomains: readonly string[] | undefined,
+  options?: { readonly onlyExternalConversationLinks?: boolean }
+): boolean {
+  if (options?.onlyExternalConversationLinks) {
+    return false
+  }
+  return (
+    savedWorkspaceCatalog(dirtyDomains) ||
+    WORKTREE_METADATA_DOMAINS.some((domain) => dirtyDomains?.includes(domain))
+  )
+}
+
 /** Repo writes also re-derive the project catalog compatibility rows. */
 export const REPO_CATALOG_DOMAINS: readonly string[] = ['repos', 'projects', 'projectHostSetups']
 
-/** Removing a project prunes its workspaces' metadata, lineage, sessions and phone selections. */
-export const REMOVE_PROJECT_DOMAINS: readonly string[] = [
+/** Removing a project's non-session catalog, metadata, lineage and phone selections. */
+export const REMOVE_PROJECT_NON_SESSION_DOMAINS: readonly string[] = [
   ...REPO_CATALOG_DOMAINS,
   'sparsePresetsByRepo',
   'retiredWorktreeNamesByRepo',
   ...WORKTREE_METADATA_DOMAINS,
   ...WORKSPACE_LINEAGE_DOMAINS,
-  ...WORKSPACE_SESSION_DOMAINS,
   'mobileClientTabSelectionsByDeviceId'
 ]
 
@@ -100,15 +137,10 @@ export const WORKTREE_METADATA_PRUNE_DOMAINS: readonly string[] = [
   ...WORKSPACE_LINEAGE_DOMAINS
 ]
 
-/** Removing worktree metadata also drops its lineage and saved session tabs. */
-export const WORKTREE_METADATA_REMOVAL_DOMAINS: readonly string[] = [
-  ...WORKTREE_METADATA_PRUNE_DOMAINS,
-  ...WORKSPACE_SESSION_DOMAINS
-]
-
 /** A worktree locator move rewrites its metadata, lineage, sessions, phone selections and UI keys. */
 export const WORKTREE_IDENTITY_MIGRATION_DOMAINS: readonly string[] = [
-  ...WORKTREE_METADATA_REMOVAL_DOMAINS,
+  ...WORKTREE_METADATA_PRUNE_DOMAINS,
+  ...WORKSPACE_SESSION_DOMAINS,
   'mobileClientTabSelectionsByDeviceId',
   'ui'
 ]

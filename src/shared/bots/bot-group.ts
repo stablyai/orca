@@ -14,6 +14,7 @@ export {
   botGroupTurnItems,
   botGroupTurnOperation,
   createBotGroupJournalIndexer,
+  type BotGroupLiveReader,
   indexBotGroupJournal,
   type BotGroupJournalLookup
 } from './bot-group-journal'
@@ -32,6 +33,7 @@ export {
 } from './bot-group-command-schemas'
 
 export {
+  readBotGroupDisplayTurn,
   botGroupSavedTurnNoReplyKind,
   botGroupSavedTurnStatus,
   botGroupTurnEndFields,
@@ -127,6 +129,14 @@ export function botGroupRoomMembers(
 /** A group member's own native session, as opposed to Home or any other chat. */
 export function isBotGroupMemberSession(sessionId: string | null | undefined): sessionId is string {
   return sessionId?.startsWith('bot-group-member-') === true
+}
+
+/** The group room seat an automation's bot target runs in, if it runs in one. */
+export function botGroupRoomSeatOfTarget(
+  target: { runsIn: string; chat?: { sessionId: string } } | undefined
+): string | undefined {
+  const seat = target?.runsIn === 'chat' ? target.chat?.sessionId : undefined
+  return isBotGroupMemberSession(seat) ? seat : undefined
 }
 
 /** A remote member's id in mentions and reply audiences: bot ids are unique only per computer. */

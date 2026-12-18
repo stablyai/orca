@@ -1,4 +1,3 @@
-import { getAutomaticUpdatesSettingCopy } from '../updates/automatic-updates-copy'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getGeneralConfirmationSearchEntries } from './general-confirmations-search'
 import { getGeneralSubPageTitle } from './general-sub-pages'
@@ -10,7 +9,12 @@ import { searchKeywords, translateSearchKeyword } from '../search/settings-searc
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getGeneralProjectRuntimeSearchEntries } from './project-runtime/general-project-runtime-search'
 import { getGeneralSupportSearchEntries } from './general-support-search'
-import { getUpdateDelayDescription, getUpdateDelayTitle } from '../updates/update-delay-copy'
+import {
+  getAutomaticUpdatesSearchEntry,
+  getCheckForUpdatesSearchEntry,
+  getRemoteServerUpdatesSearchEntry,
+  getUpdateDelaySearchEntry
+} from '../updates/updates-search'
 import { getDefaultWorktreeHostSearchEntry } from './default-worktree-host-search'
 
 export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() => [
@@ -18,13 +22,15 @@ export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() =>
     title: translate('auto.components.settings.general.search.0e030ce4e3', 'Workspace directory'),
     description: translate(
       'auto.components.settings.general.search.d0bc793689',
-      'Root directory where workspace folders are created.'
+      'Where Orca creates workspace folders.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.general.search.7baf524b04', 'workspace'),
       ...translateSearchKeyword('auto.components.settings.general.search.7887a2c262', 'folder'),
       ...translateSearchKeyword('auto.components.settings.general.search.fb4f338a3d', 'path'),
-      ...translateSearchKeyword('auto.components.settings.general.search.df10666259', 'worktree')
+      ...translateSearchKeyword('auto.components.settings.general.search.df10666259', 'worktree'),
+      ...translateSearchKeyword('auto.components.settings.appearance.search.fe192b060e', 'host'),
+      ...translateSearchKeyword('auto.components.settings.agents.search.be59907510', 'override')
     ]
   }),
   generalSetting(GENERAL_SETTING_ANCHORS.worktrees, {
@@ -47,8 +53,11 @@ export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() =>
         'auto.components.settings.general.search.externalKeyword',
         'external'
       ),
+      ...translateSearchKeyword('settings.general.search.keywords.nonOrca', 'non-Orca'),
       ...translateSearchKeyword('auto.components.settings.general.search.visibility', 'visibility'),
       ...translateSearchKeyword('auto.components.settings.general.search.sidebar', 'sidebar'),
+      ...translateSearchKeyword('auto.components.settings.agents.search.87fffe6c20', 'show'),
+      ...translateSearchKeyword('auto.components.settings.agents.search.2e188c771c', 'hide'),
       ...translateSearchKeyword('auto.components.settings.general.search.df10666259', 'worktree')
     ]
   }),
@@ -59,7 +68,11 @@ export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() =>
       'Create workspaces inside a repo-named subfolder.'
     ),
     keywords: [
-      translate('auto.components.settings.general.search.11003cbcbd', 'Nest workspaces'),
+      ...translateSearchKeyword(
+        'auto.components.settings.general.search.11003cbcbd',
+        'Nest workspaces'
+      ),
+      ...translateSearchKeyword('settings.general.search.keywords.nest', 'nest'),
       ...translateSearchKeyword('auto.components.settings.general.search.ec5049e510', 'nested'),
       ...translateSearchKeyword('auto.components.settings.general.search.9bde064915', 'subfolder'),
       ...translateSearchKeyword('auto.components.settings.general.search.93f6ec5e70', 'directory')
@@ -69,7 +82,7 @@ export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() =>
     title: translate('auto.components.settings.general.search.da5c42780e', 'Open in apps'),
     description: translate(
       'auto.components.settings.general.search.a916662068',
-      "Choose apps available from a workspace's Open in menu."
+      'Choose apps for the workspace’s Open in menu.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.general.search.b8093e9a93', 'open in'),
@@ -96,6 +109,28 @@ export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() =>
   })
 ])
 
+export const getGeneralPreviewTabsSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('settings.general.previewTabs.title', 'Preview tabs'),
+  description: translate(
+    'settings.general.previewTabs.description',
+    'Single-click to reuse a preview tab until you edit or pin it.'
+  ),
+  keywords: [
+    ...translateSearchKeyword(
+      'auto.components.settings.GeneralPane.editor_preview_tabs',
+      'Reuse a preview tab when browsing files'
+    ),
+    ...translateSearchKeyword('auto.components.settings.general.search.preview', 'preview'),
+    ...translateSearchKeyword('auto.components.settings.general.search.2a254b725e', 'tab'),
+    ...translateSearchKeyword('auto.components.settings.general.search.e1ee631696', 'editor'),
+    ...translateSearchKeyword('auto.components.settings.general.search.reuse', 'reuse'),
+    ...translateSearchKeyword('auto.components.settings.general.search.replace', 'replace'),
+    ...translateSearchKeyword('auto.components.settings.general.search.explorer', 'explorer'),
+    ...translateSearchKeyword('auto.components.settings.general.search.italic', 'italic'),
+    ...translateSearchKeyword('auto.components.settings.general.search.browsing', 'browsing')
+  ]
+}))
+
 export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.general.search.b180c1041b', 'Tab order'),
@@ -118,26 +153,7 @@ export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.general.search.fb84767421', 'switch')
     ]
   },
-  {
-    title: translate('settings.general.previewTabs.title', 'Preview tabs'),
-    description: translate(
-      'settings.general.previewTabs.description',
-      'Single-clicking a file reuses one preview tab until you edit or pin it.'
-    ),
-    keywords: [
-      translate(
-        'auto.components.settings.GeneralPane.editor_preview_tabs',
-        'Reuse a preview tab when browsing files'
-      ),
-      ...translateSearchKeyword('auto.components.settings.general.search.preview', 'preview'),
-      ...translateSearchKeyword('auto.components.settings.general.search.2a254b725e', 'tab'),
-      ...translateSearchKeyword('auto.components.settings.general.search.reuse', 'reuse'),
-      ...translateSearchKeyword('auto.components.settings.general.search.replace', 'replace'),
-      ...translateSearchKeyword('auto.components.settings.general.search.explorer', 'explorer'),
-      ...translateSearchKeyword('auto.components.settings.general.search.italic', 'italic'),
-      ...translateSearchKeyword('auto.components.settings.general.search.browsing', 'browsing')
-    ]
-  }
+  getGeneralPreviewTabsSearchEntry()
 ])
 
 export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [
@@ -184,37 +200,27 @@ export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
-export const getGeneralUpdateSearchEntries = createLocalizedCatalog(() => [
-  ...(isWebClientLocation() ? [] : [getAutomaticUpdatesSettingCopy()]),
-  {
-    title: translate('auto.components.settings.general.search.0504f69ba0', 'Check for updates'),
-    description: translate(
-      'auto.components.settings.general.search.79ff46776e',
-      'Check for app updates and install a newer Orca version.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('settings.general.search.keywords.about', 'about'),
-      ...translateSearchKeyword('auto.components.settings.general.search.f89a94773c', 'update'),
-      ...translateSearchKeyword('auto.components.settings.general.search.9e86ccd05c', 'version'),
-      ...translateSearchKeyword(
-        'auto.components.settings.general.search.c9d8c1ce66',
-        'release notes'
-      ),
-      ...translateSearchKeyword('auto.components.settings.general.search.e49e739a59', 'download')
-    ]
-  },
-  {
-    title: getUpdateDelayTitle(),
-    description: getUpdateDelayDescription(),
-    keywords: [
-      ...translateSearchKeyword('settings.updateDelay.keywordDelay', 'delay'),
-      ...translateSearchKeyword('settings.updateDelay.keywordCooldown', 'cooldown'),
-      ...translateSearchKeyword('settings.updateDelay.keywordSecurity', 'security')
-    ]
-  }
-])
+type GeneralUpdateSearchOptions = {
+  includeAutomaticUpdates?: boolean
+  includeUpdateDelay?: boolean
+  includeRemoteServerUpdates?: boolean
+}
 
-type GeneralPaneSearchOptions = {
+export function getGeneralUpdateSearchEntries(
+  options: GeneralUpdateSearchOptions = {}
+): SettingsSearchEntry[] {
+  const includeAutomaticUpdates = options.includeAutomaticUpdates ?? !isWebClientLocation()
+  const includeUpdateDelay = options.includeUpdateDelay ?? true
+  const includeRemoteServerUpdates = options.includeRemoteServerUpdates === true
+  return [
+    ...(includeAutomaticUpdates ? [getAutomaticUpdatesSearchEntry()] : []),
+    getCheckForUpdatesSearchEntry(),
+    ...(includeUpdateDelay ? [getUpdateDelaySearchEntry()] : []),
+    ...(includeRemoteServerUpdates ? [getRemoteServerUpdatesSearchEntry()] : [])
+  ]
+}
+
+type GeneralPaneSearchOptions = GeneralUpdateSearchOptions & {
   includeProjectRuntime?: boolean
   includeDefaultWorktreeHost?: boolean
 }
@@ -233,7 +239,7 @@ export function getGeneralPaneSearchEntries(
     ...(options.includeProjectRuntime === false ? [] : getGeneralProjectRuntimeSearchEntries()),
     ...getGeneralEditorSearchEntries(),
     ...getGeneralCliSearchEntries(),
-    ...getGeneralUpdateSearchEntries(),
+    ...getGeneralUpdateSearchEntries(options),
     ...getGeneralSupportSearchEntries()
   ]
 }
@@ -241,6 +247,20 @@ export function getGeneralPaneSearchEntries(
 export const getGeneralWorkspaceSearchEntries = createLocalizedCatalog(() =>
   getGeneralWorkspaceSearchDescriptors().map(({ entry }) => entry)
 )
+
+const getGeneralWorkspaceSearchKeywordsByAnchor = createLocalizedCatalog(
+  () =>
+    new Map(
+      getGeneralWorkspaceSearchDescriptors().map(({ sectionId, entry }) => [
+        sectionId,
+        entry.keywords
+      ])
+    )
+)
+
+export function getGeneralWorkspaceSettingKeywords(sectionId: string): string[] | undefined {
+  return getGeneralWorkspaceSearchKeywordsByAnchor().get(sectionId)
+}
 
 export const getGeneralDestinationSearchEntries = createLocalizedCatalog(() => [
   ...(['folder', 'worktrees', 'open-in', 'editor'] as const).map((page) => ({
@@ -272,10 +292,12 @@ export const getGeneralUpdatesHeadingSearchEntries = createLocalizedCatalog(() =
   }))
 )
 
-export function getGeneralUpdatesCardSearchEntries(): SettingsSearchEntry[] {
+export function getGeneralUpdatesCardSearchEntries(
+  options?: GeneralUpdateSearchOptions
+): SettingsSearchEntry[] {
   return [
     ...getGeneralUpdatesHeadingSearchEntries(),
-    ...getGeneralUpdateSearchEntries(),
+    ...getGeneralUpdateSearchEntries(options),
     ...getGeneralSupportSearchEntries()
   ]
 }

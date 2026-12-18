@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import { createCoreTablesSql } from './schema/create-core-tables-sql'
 import { OrchestrationDb } from './orchestration-db'
+import { selectUndeliveredUnreadMessageIds } from './messages/undelivered-inbox-query'
 import { withPresentationCompletionSource } from './dispatch-context/presentation-completion-source'
 import { completionTable } from './dispatch-context/presentation-completion-schema'
 import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
@@ -230,18 +231,41 @@ describe('orchestration db perf contracts', () => {
       waitedMailboxes: () => []
     })
     const pragmaSpy = vi.spyOn(db.db, 'pragma')
-    maintenance.start()
-    try {
-      // Advance past the 10s startup shrink and clear the spy before testing 60s maintenance passes.
-      await vi.advanceTimersByTimeAsync(15_000)
-      pragmaSpy.mockClear()
-
-      // Four consecutive non-prune 60s passes (within the 5m write-idle window) must not flush cache.
-      await vi.advanceTimersByTimeAsync(4 * 60_000)
-      const nonPruneShrinks = pragmaSpy.mock.calls.filter(
+    const countShrinks = (): number =>
+      pragmaSpy.mock.calls.filter(
         ([sql]) => typeof sql === 'string' && sql.includes('shrink_memory')
       ).length
-      expect(nonPruneShrinks).toBe(0)
+    maintenance.start()
+    try {
+      // Advance past the 10s startup shrink only, then cover the first minute and four non-prune 60s passes while reads stay active.
+      await vi.advanceTimersByTimeAsync(15_000)
+      expect(countShrinks()).toBe(1)
+      pragmaSpy.mockClear()
+
+      // Active primary-connection reads across the first minute and 65s-spaced writes must keep SQLite pages warm.
+      for (let tick = 0; tick < 10; tick += 1) {
+        await vi.advanceTimersByTimeAsync(30_000)
+        db.getDispatchContextById('active-reader-probe')
+        if (tick % 2 === 1) {
+          db.withoutWorkerStatusNotice(() => {})
+        }
+      }
+      expect(countShrinks()).toBe(0)
+
+      // Once reads and writes stop for 60s, the idle shrink timer releases the page cache once.
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(countShrinks()).toBe(1)
+
+      // Background non-prune maintenance probes alone must not rearm idle shrinking.
+      await vi.advanceTimersByTimeAsync(2 * 60_000)
+      expect(countShrinks()).toBe(1)
+
+      // A subsequent read-only burst after idle must rearm the timer and shrink once quiet again.
+      db.getDispatchContextById('post-idle-read-burst')
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(countShrinks()).toBe(1)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(countShrinks()).toBe(2)
     } finally {
       await maintenance.stop()
     }
@@ -421,5 +445,82 @@ describe('orchestration db perf contracts', () => {
     expect(dispatchQuery!.plan.some((line) => line.startsWith('SCAN '))).toBe(false)
 
     expect(structuredWorkerOwesWork(reopened, { sessionId: 'sess_0', location })).toBe(true)
+  })
+
+  it('serves hasOpenChildBotRequest and listOpenBotHandoffs from open_bot_requests without scanning settled history', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-orch-db-open-child-plan-'))
+    tempDirs.push(dir)
+    const db = new OrchestrationDb(join(dir, 'orchestration.db'))
+    dbs.push(db)
+    const run = db.createRun({
+      objective: 'open child and open handoff plan check',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null
+    })
+    const insertMessage = db.db.prepare(
+      `INSERT INTO messages (id, run_id, from_handle, to_handle, subject, body, type, read)
+       VALUES (?, ?, ?, ?, 'ask', '', 'handoff', 1)`
+    )
+    const insertRequest = db.db.prepare(
+      `INSERT INTO bot_requests (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record)
+       VALUES (?, 'root_1', ?, ?, 'handoff', 1, ?)`
+    )
+    const insertOutcome = db.db.prepare(
+      `INSERT INTO bot_request_outcomes (message_id, outcome) VALUES (?, 'answered')`
+    )
+    db.db.exec('BEGIN IMMEDIATE')
+    for (let i = 0; i < 2_000; i += 1) {
+      const id = `msg_settled_${i}`
+      insertMessage.run(id, run.id, 'orca_session_id:chat_hot', 'orca_session_id:chat_target')
+      insertRequest.run(id, 'bot_hot', 'bot_target', JSON.stringify({ answersRequest: 'parent_x' }))
+      insertOutcome.run(id)
+    }
+    db.db.exec('COMMIT')
+
+    const childCall = captureSelectPlans(db, () =>
+      db.hasOpenChildBotRequest({
+        fromBotId: 'bot_hot',
+        fromHandles: ['orca_session_id:chat_hot'],
+        parentId: 'parent_x'
+      })
+    )
+    expect(childCall.result).toBe(false)
+    const childQuery = childCall.queries.find((q) => q.sql.includes('FROM open_bot_requests obr'))
+    expect(childQuery).toBeDefined()
+    const obrIndex = childQuery!.plan.findIndex((line) =>
+      line.includes('SEARCH obr USING PRIMARY KEY (from_handle=?)')
+    )
+    const brIndex = childQuery!.plan.findIndex((line) => line.includes('SEARCH br '))
+    expect(obrIndex).toBeGreaterThan(-1)
+    expect(brIndex).toBeGreaterThan(obrIndex)
+    expect(childQuery!.plan.some((line) => line.includes('idx_bot_requests_pair'))).toBe(false)
+
+    const dropCall = captureSelectPlans(db, () => db.listOpenBotHandoffs('bot_target'))
+    expect(dropCall.result).toEqual([])
+    const dropQuery = dropCall.queries.find((q) => q.sql.includes('FROM open_bot_requests obr'))
+    expect(dropQuery).toBeDefined()
+    const dropObrIndex = dropQuery!.plan.findIndex((line) => line.includes('obr'))
+    const dropRIndex = dropQuery!.plan.findIndex((line) => line.includes('SEARCH r '))
+    expect(dropObrIndex).toBeGreaterThan(-1)
+    expect(dropRIndex).toBeGreaterThan(dropObrIndex)
+    expect(dropQuery!.plan[dropRIndex]).toContain('message_id=?')
+
+    // Verify ID-only mail selection selects only `id` without hydrating message bodies.
+    db.insertMessage({
+      from: 'orca_session_id:other',
+      to: 'orca_session_id:chat_hot',
+      subject: 'reply',
+      body: 'x'.repeat(8192),
+      type: 'status',
+      runId: run.id
+    })
+    const idsCall = captureSelectPlans(db, () =>
+      selectUndeliveredUnreadMessageIds(db, 'orca_session_id:chat_hot', {
+        excludeTypes: ['heartbeat'],
+        limit: 50
+      })
+    )
+    expect(idsCall.result).toHaveLength(1)
+    expect(idsCall.queries.every((q) => !q.sql.includes('SELECT *'))).toBe(true)
   })
 })

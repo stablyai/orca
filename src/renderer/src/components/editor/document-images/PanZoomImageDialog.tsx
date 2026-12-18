@@ -52,13 +52,14 @@ type PanZoomImageDialogProps = Omit<
   liveContent?: React.ReactNode
   /** Steps across a chat's images: keeps room for the title and wraps toolbar controls on narrow windows. */
   gallery?: boolean
+  canCopy?: boolean
   /** The image failed to load or decode; it shows `fallback` from then on. */
   onImageError?: () => void
   /** The shown image finished loading, e.g. to offer Copy only once it is on screen. */
   onImageLoad?: () => void
 }
 
-async function copyImageAsPng(
+export async function copyImageAsPng(
   src: string,
   size: PanZoomSize,
   background: string | undefined
@@ -111,6 +112,7 @@ export function PanZoomImageDialog({
   stepStatus,
   liveContent,
   gallery = false,
+  canCopy = true,
   onImageError,
   onImageLoad,
   onCloseAutoFocus,
@@ -188,6 +190,7 @@ export function PanZoomImageDialog({
           onNext={onNext}
           stepStatus={stepStatus}
           gallery={gallery}
+          canCopy={canCopy}
           onImageError={onImageError}
           onImageLoad={onImageLoad}
           onClose={close}
@@ -212,6 +215,7 @@ function PanZoomImageCanvas({
   onNext,
   stepStatus,
   gallery,
+  canCopy,
   onImageError,
   onImageLoad,
   onClose,
@@ -230,6 +234,7 @@ function PanZoomImageCanvas({
   | 'onNext'
   | 'stepStatus'
   | 'gallery'
+  | 'canCopy'
   | 'onImageError'
   | 'onImageLoad'
 > & { onClose: () => void; closeOnBackdrop: boolean }): React.JSX.Element {
@@ -351,9 +356,9 @@ function PanZoomImageCanvas({
             </ToolbarButton>
             <ToolbarButton
               label={t('auto.components.editor.PanZoomImageDialog.copyPng', 'Copy as PNG')}
-              disabled={!imageSrc || !content}
+              disabled={!canCopy || !imageSrc || !content}
               onClick={() =>
-                imageSrc && content && void copyImageAsPng(imageSrc, content, background)
+                canCopy && imageSrc && content && void copyImageAsPng(imageSrc, content, background)
               }
             >
               <Copy />

@@ -36,8 +36,10 @@ const AGENT_ROOT_ENV_ALLOWLIST = [
   'CLINE_SESSION_DATA_DIR',
   'COPILOT_HOME',
   'DEVIN_HOME',
+  'DSH_HOME',
   'GROK_HOME',
   'HERMES_HOME',
+  'JCODE_HOME',
   'KIMI_CODE_HOME',
   'KIRO_HOME',
   // Hermes' Windows installs live in %LOCALAPPDATA%\hermes.

@@ -26,6 +26,12 @@ const StatusSchema = z.looseObject({ state: z.string() }).transform((raw, ctx): 
       version: z.string().optional().catch(undefined),
       percent: z.number().optional().catch(undefined),
       message: z.string().optional().catch(undefined),
+      // Older hosts omit the code; a malformed one keeps the English message instead of failing the read.
+      messageCode: z.string().optional().catch(undefined),
+      messageParams: z
+        .record(z.string(), z.union([z.string(), z.number()]))
+        .optional()
+        .catch(undefined),
       installing: z.boolean().optional().catch(undefined),
       failurePhase: z.enum(['download', 'install']).optional().catch(undefined),
       delayedUpdate: DelayedUpdateSchema.optional().catch(undefined)
@@ -35,7 +41,16 @@ const StatusSchema = z.looseObject({ state: z.string() }).transform((raw, ctx): 
     ctx.addIssue({ code: 'custom' })
     return z.NEVER
   }
-  const { version, percent, message, installing, failurePhase, delayedUpdate } = fields.data
+  const {
+    version,
+    percent,
+    message,
+    messageCode,
+    messageParams,
+    installing,
+    failurePhase,
+    delayedUpdate
+  } = fields.data
   switch (raw.state) {
     case 'checking':
       return { state: 'checking' }
@@ -53,6 +68,8 @@ const StatusSchema = z.looseObject({ state: z.string() }).transform((raw, ctx): 
       return {
         state: 'error',
         message: message ?? '',
+        ...(messageCode ? { messageCode } : {}),
+        ...(messageParams ? { messageParams } : {}),
         ...(failurePhase ? { failurePhase } : {}),
         ...(version ? { version } : {})
       }

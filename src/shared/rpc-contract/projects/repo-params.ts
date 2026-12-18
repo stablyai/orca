@@ -5,6 +5,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 // Opt-in: a caller holding afterSnapshotId's repos gets `unchanged`; older hosts take no params and ignore it.
 export const RepoList = lazyZodSchema(() =>
   z.object({
+    deferInlineIcons: z.literal(true).optional(),
     afterSnapshotId: z.string().min(1).max(128).nullable().optional()
   })
 )

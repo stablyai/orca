@@ -1,4 +1,9 @@
+import {
+  restoreAgentCliLocks,
+  clearPendingAgentCliLocks
+} from './cloud-auth/profile-agent-cli-lock'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { dirname } from 'node:path'
 import { writeRollingFileBackup } from '../filesystem/rolling-file-backup'
@@ -43,7 +48,8 @@ export type ActiveOrcaProfileState = {
 
 function readProfileIndexFile(indexPath: string): OrcaProfileIndex | null {
   try {
-    return normalizeProfileIndex(JSON.parse(readFileSync(indexPath, 'utf-8')))
+    const index = normalizeProfileIndex(JSON.parse(readFileSync(indexPath, 'utf-8')))
+    return index
   } catch {
     return null
   }
@@ -73,6 +79,21 @@ function getOwnedState(indexPath: string): OwnedProfileIndexState | null {
   return owned !== null && owned.indexPath === indexPath ? owned : null
 }
 
+/** Read-only connector previews must not initialize or repair a server profile. */
+export async function readActiveProfileCloud(userDataPath: string) {
+  const path = getOrcaProfileIndexPath(userDataPath)
+  const ownedIndex = getOwnedState(path)?.index
+  if (ownedIndex) {
+    return getActiveProfile(ownedIndex).cloud
+  }
+  const read = (file: string) =>
+    readFile(file, 'utf8')
+      .then((json) => normalizeProfileIndex(JSON.parse(json)))
+      .catch(() => null)
+  const index = (await read(path)) ?? (await read(`${path}.bak`))
+  return index ? getActiveProfile(index).cloud : undefined
+}
+
 export function readProfileIndex(indexPath: string): OrcaProfileIndex | null {
   const ownedState = getOwnedState(indexPath)
   if (ownedState?.index) {
@@ -80,6 +101,7 @@ export function readProfileIndex(indexPath: string): OrcaProfileIndex | null {
   }
   // Recover from backup rather than orphan other profiles by resetting a corrupt index.
   const index = readProfileIndexFile(indexPath) ?? readProfileIndexFile(`${indexPath}.bak`)
+  restoreAgentCliLocks(indexPath, index)
   if (ownedState && index) {
     ownedState.index = index
   }
@@ -109,6 +131,7 @@ export function writeProfileIndex(indexPath: string, index: OrcaProfileIndex): v
   writeFileSync(tmpPath, JSON.stringify(index, null, 2), 'utf-8')
   fsyncFileSync(tmpPath)
   renameSync(tmpPath, indexPath)
+  clearPendingAgentCliLocks(indexPath)
   if (ownedState) {
     ownedState.index = index
   }

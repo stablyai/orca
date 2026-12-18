@@ -1,8 +1,6 @@
 import { createElement, Fragment, useMemo, useState, type ReactNode, type RefObject } from 'react'
 import type { TextInputInstance } from 'react-native'
-import { MobileNativeChatBackgroundTasks } from '../../input/tasks/MobileNativeChatBackgroundTasks'
-import { MobileNativeChatDockedTaskList } from '../../input/tasks/MobileNativeChatDockedTaskList'
-import { MobileNativeChatWorkerDock } from '../../input/tasks/MobileNativeChatWorkerDock'
+import { MobileNativeChatLiveRail } from '../../input/live-rail/MobileNativeChatLiveRail'
 import type { WorkerDockEntry } from '../../../../../../src/shared/orchestration/dock/worker-dock'
 import type { MobileWorkerApproval } from '../../input/prompts/use-mobile-worker-approvals'
 import type { NativeChatTaskList } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list'
@@ -87,24 +85,13 @@ export function useMobileNativeChatComposerTray({
       content: createElement(
         Fragment,
         null,
-        taskList
-          ? createElement(MobileNativeChatDockedTaskList, {
-              key: `${sessionKey}:docked-task-list`,
-              list: taskList,
-              conversationKey: sessionKey
-            })
-          : null,
-        backgroundTasks
-          ? // Use distinct conversation keys so pending actions stay scoped and each tray section survives changes to the other.
-            createElement(MobileNativeChatBackgroundTasks, {
-              key: `${backgroundTasks.sessionKey}:background-tasks`,
-              tasks: backgroundTasks
-            })
-          : null,
-        createElement(MobileNativeChatWorkerDock, {
-          key: `${sessionKey}:worker-dock`,
-          rows: workerDock,
-          approvals: workerApprovals
+        // Everything that runs past the turn, in one rail: the plan, background tasks and workers.
+        createElement(MobileNativeChatLiveRail, {
+          key: `${backgroundTasks?.sessionKey ?? sessionKey}:live-rail`,
+          taskList,
+          backgroundTasks,
+          workerDock,
+          workerApprovals
         }),
         createElement(MobileNativeChatQueuedMessages, {
           key: sessionKey,
@@ -130,7 +117,7 @@ export function useMobileNativeChatComposerTray({
       steerHead: {
         steers: (alternateSteers: boolean) => {
           const head = mobileNativeChatChordHeadId(
-            { cards, steerHeld, agentWorking, editor },
+            { cards, steerHeld, agentWorking, steerInterrupts, editor },
             alternateSteers
           )
           // A card whose own action is on its way would refuse the press, as desktop hides it then.
@@ -138,7 +125,7 @@ export function useMobileNativeChatComposerTray({
         },
         run: (alternateSteers: boolean) => {
           const head = mobileNativeChatChordHeadId(
-            { cards, steerHeld, agentWorking, editor },
+            { cards, steerHeld, agentWorking, steerInterrupts, editor },
             alternateSteers
           )
           return head !== null && actions.run(head, onSend)

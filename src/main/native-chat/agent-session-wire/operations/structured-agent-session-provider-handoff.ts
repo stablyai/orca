@@ -22,10 +22,12 @@ import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/per
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import {
   agentChatPermissionModes,
+  chatAsksNoApprovals,
   savedChatPermissionMode
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { projectStructuredAgentSessionMessages } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { buildAgentSessionHandoffContext } from '../../../../shared/native-chat/transcript/agent-session-handoff-context'
+import { formatAgentSessionHandoffState } from '../../../../shared/native-chat/transcript/agent-session-handoff-state'
 import { projectSavedChatContextItems } from '../../conversation-context/agent-session-saved-prompt-text'
 import {
   readMissingContinuedExcerpts,
@@ -162,8 +164,13 @@ export function queuedPickApprovalRefusal(
 export function queuedPickPermissionMode(
   agent: StructuredAgentId,
   pickedMode: string | undefined,
-  currentMode: string | undefined
+  current: AgentSessionRecord,
+  configuredMode?: (agent: StructuredAgentId, record: AgentSessionRecord) => string | null
 ): string | undefined {
+  // An agent that asks no approvals has no mode to carry, so `agent` gets its configured default.
+  const currentMode = chatAsksNoApprovals(current.provider)
+    ? (configuredMode?.(agent, current) ?? undefined)
+    : current.permissionMode
   const picked = resolveCompatiblePermissionMode(agent, pickedMode, currentMode)
   const breadth = (mode: string | undefined) => PERMISSION_BREADTH.indexOf(mode ?? '')
   return breadth(picked) > Math.max(breadth(currentMode), 0)
@@ -285,15 +292,37 @@ export async function buildStructuredAgentSessionProviderHandoffText(
   const priorSubmissions = context.submissions.filter(
     (submission) => submission.clientMessageId !== currentClientMessageId
   )
-  const messages = projectStructuredAgentSessionMessages(
-    priorItems,
-    [],
-    priorSubmissions,
-    projectSavedChatContextItems
-  )
-  const excerpt = buildAgentSessionHandoffContext(messages).trim()
-  if (!excerpt) {
+  const project = (entries: typeof priorItems) =>
+    projectStructuredAgentSessionMessages(
+      entries,
+      [],
+      priorSubmissions,
+      projectSavedChatContextItems
+    )
+  const stateMessages = project(priorItems)
+  const excerptItems = priorItems.filter((item) => item.body.kind !== 'status')
+  const excerptMessages =
+    excerptItems.length === priorItems.length ? stateMessages : project(excerptItems)
+  const goalSource = await journal.reads.threadGoalSource()
+  const id = goalSource.row?.identity
+  const goalProvider =
+    id?.provider === 'legacy' ? id.agent : id && id.provider !== 'orca' ? id.provider : null
+  const stateHeader = formatAgentSessionHandoffState({
+    goal: goalSource.goal,
+    goalProvider,
+    messages: stateMessages
+  })
+  const excerpt = buildAgentSessionHandoffContext(
+    excerptMessages,
+    stateHeader ? stateHeader.length + 2 : 0
+  ).trim()
+  if (!excerpt && !stateHeader) {
     return null
   }
-  return [PROVIDER_HANDOFF_PREAMBLE, excerpt, PROVIDER_HANDOFF_CLOSER].join('\n\n')
+  return [
+    PROVIDER_HANDOFF_PREAMBLE,
+    ...(stateHeader ? [stateHeader] : []),
+    ...(excerpt ? [excerpt] : []),
+    PROVIDER_HANDOFF_CLOSER
+  ].join('\n\n')
 }

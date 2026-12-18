@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { createRef } from 'react'
+import { createRef, useLayoutEffect } from 'react'
 import { act, cleanup, render, within } from '@testing-library/react'
 import { Editor } from '@tiptap/react'
 import { TextSelection } from '@tiptap/pm/state'
@@ -9,7 +9,12 @@ import { NativeChatComposerEditorOwner } from './native-chat-composer-editor-own
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { promptTextContent } from './native-chat-prompt-document-text'
 import { promptTextOffset, promptTextPosition } from './native-chat-prompt-document'
-import { updateNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import {
+  openNativeChatEditDraft,
+  updateNativeChatComposerDraft
+} from '../../drafts/native-chat-composer-draft-store'
+import { useNativeChatDraft } from '../../drafts/use-native-chat-draft'
+import { closeNativeChatEditDraft } from '../../drafts/native-chat-composer-draft-memory'
 import { clearNativeChatComposerDraftsForTests } from '../../drafts/native-chat-draft-reset'
 
 afterEach(() => {
@@ -173,5 +178,195 @@ describe('shared main composer scope swaps', () => {
     switchTo('scope-loaded', text)
 
     expect(editor.state.selection.from).toBe(7)
+  })
+})
+
+describe('queued edit draft disposal lifecycle', () => {
+  it('does not throw when closing an active queued-edit draft while its composer is still mounted', () => {
+    const scopeKey = 'queued-edit:test-1'
+    openNativeChatEditDraft(scopeKey, {
+      text: 'queued message',
+      document: promptTextContent('queued message'),
+      images: []
+    })
+    const inputRef = createRef<NativeChatComposerInput>()
+    const onChange = vi.fn()
+    const onSelect = vi.fn()
+
+    function QueuedEditField(): React.JSX.Element {
+      const { draft } = useNativeChatDraft(scopeKey, () => false)
+      useLayoutEffect(() => {
+        const textarea = inputRef.current
+        if (textarea && textarea.value !== draft) {
+          textarea.value = draft
+        }
+      }, [draft])
+      return (
+        <NativeChatPromptEditor
+          scopeKey={scopeKey}
+          inputRef={inputRef}
+          initialValue={draft}
+          disabled={false}
+          placeholder="Edit message"
+          onChange={onChange}
+          onSelect={onSelect}
+        />
+      )
+    }
+
+    render(
+      <NativeChatComposerEditorOwner>
+        <QueuedEditField />
+      </NativeChatComposerEditorOwner>
+    )
+
+    const input = inputRef.current
+    expect(input).not.toBeNull()
+    expect(input?.value).toBe('queued message')
+
+    expect(() => {
+      act(() => {
+        closeNativeChatEditDraft(scopeKey)
+      })
+    }).not.toThrow()
+  })
+
+  it('ignores mutations on a stale input adapter after its editor is destroyed', () => {
+    const scopeKey = 'queued-edit:test-2'
+    openNativeChatEditDraft(scopeKey, {
+      text: 'queued message',
+      document: promptTextContent('queued message'),
+      images: []
+    })
+    const inputRef = createRef<NativeChatComposerInput>()
+    render(
+      <NativeChatComposerEditorOwner>
+        <NativeChatPromptEditor
+          scopeKey={scopeKey}
+          inputRef={inputRef}
+          initialValue="queued message"
+          disabled={false}
+          placeholder="Edit message"
+          onChange={vi.fn()}
+          onSelect={vi.fn()}
+        />
+      </NativeChatComposerEditorOwner>
+    )
+
+    const staleInput = inputRef.current!
+    act(() => {
+      closeNativeChatEditDraft(scopeKey)
+    })
+
+    expect(() => {
+      staleInput.value = ''
+      staleInput.value = 'updated text'
+      staleInput.disabled = true
+      staleInput.select()
+      staleInput.setSelectionRange(0, 1)
+      staleInput.insertText!('abc')
+      staleInput.insertSkill!(0, 0, '/skill', '/path')
+      staleInput.insertMention!(0, 0, '@file')
+      staleInput.insertFileReferences!(['foo.ts'])
+      staleInput.insertAgentReferences!([
+        { label: 'bot', address: 'bot@local', hostKey: 'local', agentType: 'claude' }
+      ])
+      staleInput.applyTextEdit!({
+        changes: [{ from: 0, to: 0, text: 'x' }],
+        selection: { start: 1, end: 1 }
+      })
+      staleInput.pillSideChatCommand!()
+      staleInput.removeImageReferences!('img-1')
+      staleInput.stagePastedText!('paste-1')
+      staleInput.focus()
+    }).not.toThrow()
+    expect(staleInput.disabled).toBe(true)
+    expect(staleInput.value).toBe('queued message')
+  })
+})
+
+describe('props that change during an IME composition', () => {
+  const SUGGESTION = 'Issueとして出しておいて'
+  type Look = { placeholder: string; className?: string }
+
+  function setupEmptyComposer() {
+    const props = {
+      inputRef: createRef<NativeChatComposerInput>(),
+      disabled: false,
+      scopeKey: 'scope',
+      initialValue: '',
+      onChange: vi.fn(),
+      onSelect: vi.fn()
+    }
+    const show = (look: Look) => (
+      <NativeChatComposerEditorOwner>
+        <NativeChatPromptEditor {...props} {...look} />
+      </NativeChatComposerEditorOwner>
+    )
+    const view = render(show({ placeholder: SUGGESTION }))
+    return {
+      editor: mountedEditor(view.container),
+      restyle: (look: Look) => view.rerender(show(look))
+    }
+  }
+
+  // The draft is no longer empty, so the suggestion gives way to the plain hint, or to a room's
+  // paler hint, which also changes the box's class.
+  it.each<Look>([{ placeholder: 'Message' }, { placeholder: 'Ask anything', className: 'hint' }])(
+    'keeps the caret after the first IME commit when the reply suggestion leaves (#66451): %o',
+    (look) => {
+      const { editor, restyle } = setupEmptyComposer()
+      const pm = editor.view
+      pm.focus()
+      pm.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+      // ProseMirror has read the converted clause, which the IME keeps selected.
+      act(() => pm.dispatch(pm.state.tr.insertText('最初に')))
+      act(() => pm.dispatch(pm.state.tr.setSelection(TextSelection.create(pm.state.doc, 1, 4))))
+      restyle(look)
+
+      // The commit collapses the caret; browsers deliver selectionchange as a later task.
+      const holdSelectionChange = (event: Event): void => event.stopImmediatePropagation()
+      document.addEventListener('selectionchange', holdSelectionChange, true)
+      document.getSelection()!.collapse(pm.dom.querySelector('p')!.firstChild!, 3)
+      pm.dom.dispatchEvent(new CompositionEvent('compositionend', { data: '最初に' }))
+      document.removeEventListener('selectionchange', holdSelectionChange, true)
+      act(() => {
+        document.dispatchEvent(new Event('selectionchange'))
+      })
+
+      expect(document.getSelection()!.isCollapsed).toBe(true)
+      expect(pm.state.selection.empty).toBe(true)
+      expect(pm.state.selection.head).toBe(4)
+      expect(pm.dom.getAttribute('aria-label')).toBe(look.placeholder)
+    }
+  )
+
+  it('keeps the caret collapsed when props update on compositionend before selectionchange (#67801)', () => {
+    const { editor, restyle } = setupEmptyComposer()
+    const pm = editor.view
+    pm.focus()
+    act(() => pm.dispatch(pm.state.tr.insertText('テスト ')))
+    pm.dom.dispatchEvent(new CompositionEvent('compositionstart'))
+    act(() => pm.dispatch(pm.state.tr.insertText('日本語', 5)))
+    act(() => pm.dispatch(pm.state.tr.setSelection(TextSelection.create(pm.state.doc, 5, 8))))
+
+    const holdSelectionChange = (event: Event): void => event.stopImmediatePropagation()
+    document.addEventListener('selectionchange', holdSelectionChange, true)
+    try {
+      document.getSelection()!.collapse(pm.dom.querySelector('p')!.firstChild!, 7)
+      pm.dom.dispatchEvent(new CompositionEvent('compositionend', { data: '日本語' }))
+      // ProseMirror has cleared view.composing, while selectionchange has not fired yet.
+      restyle({ placeholder: 'Message' })
+    } finally {
+      document.removeEventListener('selectionchange', holdSelectionChange, true)
+    }
+    act(() => {
+      document.dispatchEvent(new Event('selectionchange'))
+    })
+
+    expect(document.getSelection()!.isCollapsed).toBe(true)
+    expect(pm.state.selection.empty).toBe(true)
+    expect(pm.state.selection.head).toBe(8)
+    expect(pm.dom.getAttribute('aria-label')).toBe('Message')
   })
 })

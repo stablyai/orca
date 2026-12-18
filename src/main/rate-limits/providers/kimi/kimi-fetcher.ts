@@ -162,6 +162,10 @@ export async function fetchKimiRateLimits(options?: {
   home?: KimiHomeResolution
   signal?: AbortSignal
 }): Promise<ProviderRateLimits> {
+  const signal = options?.signal
+  if (signal?.aborted) {
+    return result('unavailable', null)
+  }
   const home: KimiHomeResolution = options?.home ?? {
     runtime: 'host',
     wslDistro: null,
@@ -173,7 +177,10 @@ export async function fetchKimiRateLimits(options?: {
       authProvenance
     })
   }
-  const readResult = await readCredentials(home.path, options?.signal)
+  const readResult = await readCredentials(home.path, signal)
+  if (signal?.aborted) {
+    return result('unavailable', null)
+  }
   if (readResult.status === 'missing') {
     return result('unavailable', 'Not signed in to Kimi Code')
   }
@@ -194,11 +201,11 @@ export async function fetchKimiRateLimits(options?: {
   }
 
   try {
-    const signal = abortSignalWithTimeout(options?.signal, API_TIMEOUT_MS)
+    const requestSignal = abortSignalWithTimeout(signal, API_TIMEOUT_MS)
     const res = await getMainHttpClient().fetch(readResult.usageUrl, {
       // Match CLI fetchManagedUsage headers; this token-authenticated endpoint needs no custom User-Agent.
       headers: { Authorization: `Bearer ${creds.access_token}`, Accept: 'application/json' },
-      signal
+      signal: requestSignal
     })
     if (res.status === 401 || res.status === 403) {
       await cancelUnreadResponseBody(res)
@@ -217,6 +224,9 @@ export async function fetchKimiRateLimits(options?: {
       usageMetadata: { ...mapped.usageMetadata, authProvenance }
     }
   } catch (err) {
+    if (signal?.aborted) {
+      return result('unavailable', null)
+    }
     return result('error', err instanceof Error ? err.message : 'Kimi usage request failed', {
       failureKind: classifyThrownUsageRequestError(err),
       authProvenance

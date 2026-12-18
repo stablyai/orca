@@ -13,9 +13,12 @@ import { webTerminalMirroredTabId } from '../placement/web-session-terminal-plac
 import { relayedWslHostUnavailable } from '../../hosts/platform/relayed-wsl-host-platform-fact'
 import { relistRelayedWslHostAfterRefusal } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   startStoppedWslHostForUserAct,
-  stoppedWslHostMessage
+  stoppedWslHostMessage,
+  wslHostStartFailedMessage
 } from '../../hosts/wsl/wsl-host-user-start'
 
 type TerminalCreateOptions = { notifyFailure?: boolean; userAct?: boolean }
@@ -23,7 +26,7 @@ type TerminalCreateOptions = { notifyFailure?: boolean; userAct?: boolean }
 /**
  * Toast host failure here because no mirrored pane can show it; callers reporting themselves use
  * notifyFailure:false. `userAct` marks a New Terminal the user asked for: it may start a stopped WSL
- * host, which nothing automatic does (E9).
+ * host, or wake a relayed one its machine stopped idle, which nothing automatic does (E9).
  */
 export async function createWebRuntimeSessionTerminal(
   args: CreateWebRuntimeSessionTerminalArgs,
@@ -56,16 +59,40 @@ async function createWebRuntimeTerminal(
   if (options.userAct && args.activate !== false) {
     cancelPendingBotThreadOpen()
   }
-  if (options.userAct && !(await startStoppedWslHostForUserAct(args.environmentId))) {
-    // The start already told the user why; the host is still stopped.
-    return { status: 'failed', message: stoppedWslHostMessage(args.environmentId) }
-  }
   const notify = (message: string): void => {
     if (options.notifyFailure !== false) {
       notifyWebRuntimeTerminalCreateFailure(message, {
         environmentId: args.environmentId ?? null,
         worktreeId: args.worktreeId
       })
+    }
+  }
+  const relayedHost =
+    options.userAct && args.environmentId
+      ? relayedWslHostOf(toRuntimeExecutionHostId(args.environmentId))
+      : null
+  if (relayedHost && args.environmentId) {
+    // Woken quietly: this act says why it failed once, through its own notice or its caller's.
+    const { relayedWslHostWakeFailedMessage, wakeIdleRelayedWslHostForUserAct } =
+      await import('@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-wake')
+    if (
+      (await wakeIdleRelayedWslHostForUserAct(args.environmentId, { quiet: true })) ===
+      'wake-failed'
+    ) {
+      const message = relayedWslHostWakeFailedMessage(relayedHost)
+      notify(message)
+      return { status: 'failed', message }
+    }
+  } else if (options.userAct) {
+    // A caller that tells failures itself (notifyFailure: false) gets the start's own words, told
+    // once by it; otherwise the start already told the user why, and the host is still stopped.
+    const quiet = options.notifyFailure === false
+    if (!(await startStoppedWslHostForUserAct(args.environmentId, { quiet }))) {
+      const message =
+        quiet && args.environmentId
+          ? wslHostStartFailedMessage(args.environmentId)
+          : stoppedWslHostMessage(args.environmentId)
+      return { status: 'failed', message }
     }
   }
   // Why: a relayed WSL host's machine already says why nothing reaches it; the relay would not.

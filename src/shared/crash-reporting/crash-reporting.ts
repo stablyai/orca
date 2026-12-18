@@ -162,7 +162,7 @@ function appendUserNotesLines(lines: string[], notes: string | undefined): void 
     return
   }
   const inputWasClamped = notes.length > MAX_USER_NOTES_SANITIZE_LENGTH
-  const boundedNotes = notes.slice(0, MAX_USER_NOTES_SANITIZE_LENGTH).trim()
+  const boundedNotes = sliceAtCodeUnitLimit(notes, MAX_USER_NOTES_SANITIZE_LENGTH).trim()
   if (!boundedNotes) {
     return
   }

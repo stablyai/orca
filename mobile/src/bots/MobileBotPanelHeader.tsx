@@ -1,5 +1,6 @@
 // The Items page's bar: Back (Close, docked), the bot's name and "agent · computer", the Needs you only
 // toggle (on Items) and the gear for settings, then the tabs with Items' Needs you count.
+import type { Animated } from 'react-native'
 import { ChevronLeft, ListFilter, Settings, X } from 'lucide-react-native'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
 import { NavBar } from '../components/nav-bar/NavBar'
@@ -24,6 +25,7 @@ export function MobileBotPanelHeader(props: {
   needsYouOnly: boolean
   onNeedsYouOnly: () => void
   onSettings: () => void
+  dividerOpacity?: Animated.AnimatedInterpolation<number>
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -62,6 +64,7 @@ export function MobileBotPanelHeader(props: {
         )
       }
       grouped
+      dividerOpacity={props.dividerOpacity}
       style={styles.bar}
       title={props.name}
       subtitle={props.sub}
@@ -103,5 +106,6 @@ export function MobileBotPanelHeader(props: {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   bar: { backgroundColor: colors.sheetSurface },
-  segmented: { marginHorizontal: layout.groupInset, marginVertical: spacing.sm }
+  // NavBar's accessory slot already pads bottom by spacing.sm.
+  segmented: { marginHorizontal: layout.groupInset, marginTop: spacing.sm }
 }))

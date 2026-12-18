@@ -3,6 +3,7 @@ import { stablePathId } from './skill-discovery-classification'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { readPluginMetadataFile, safePluginLabel } from './plugin-skill-metadata'
 import { parseJsonObject } from '../../../shared/workspace-setup/setup-script-import-parsers'
+import { skillSourceLabel } from '../../../shared/host-copy/host-copy'
 
 export type SkillDiscoveryPathApi = Pick<
   typeof posix,
@@ -26,7 +27,7 @@ const defaultPathApi: SkillDiscoveryPathApi = { basename, isAbsolute, join, rela
 
 export function getClaudePluginMetadataPaths(
   homeDir: string,
-  cwd: string,
+  cwd?: string,
   pathApi: SkillDiscoveryPathApi = defaultPathApi
 ): { installedPlugins: string; settings: string[] } {
   return {
@@ -34,8 +35,12 @@ export function getClaudePluginMetadataPaths(
     // Claude merges user, project, then project-local settings in this order.
     settings: [
       pathApi.join(homeDir, '.claude', 'settings.json'),
-      pathApi.join(cwd, '.claude', 'settings.json'),
-      pathApi.join(cwd, '.claude', 'settings.local.json')
+      ...(cwd
+        ? [
+            pathApi.join(cwd, '.claude', 'settings.json'),
+            pathApi.join(cwd, '.claude', 'settings.local.json')
+          ]
+        : [])
     ]
   }
 }
@@ -79,13 +84,13 @@ function parseInstall(value: unknown): ClaudePluginInstall | null {
 
 function isProjectInstallApplicable(
   install: ClaudePluginInstall,
-  cwd: string,
+  cwd: string | undefined,
   pathApi: SkillDiscoveryPathApi
 ): boolean {
   if (install.scope === 'user') {
     return true
   }
-  if (!install.projectPath || !pathApi.isAbsolute(install.projectPath)) {
+  if (!cwd || !install.projectPath || !pathApi.isAbsolute(install.projectPath)) {
     return false
   }
   const relativePath = pathApi.relative(install.projectPath, cwd)
@@ -108,7 +113,7 @@ function installTimestamp(install: ClaudePluginInstall): number {
 
 function selectActiveInstall(
   values: unknown[],
-  cwd: string,
+  cwd: string | undefined,
   pathApi: SkillDiscoveryPathApi
 ): ClaudePluginInstall | null {
   return (
@@ -133,7 +138,7 @@ type ClaudePluginSkillInstall = { root: SkillScanRoot; installPath: string }
 
 type ClaudePluginResolveArgs = {
   metadata: ClaudePluginMetadata
-  cwd: string
+  cwd?: string
   pathApi?: SkillDiscoveryPathApi
 }
 
@@ -162,7 +167,9 @@ function resolveClaudePluginSkillInstalls(
       roots.set(skillsPath, {
         root: {
           id: `claude-plugin-${stablePathId(skillsPath)}`,
-          label: `Claude plugin ${safePluginLabel(pluginName || pathApi.basename(pluginId))}`,
+          ...skillSourceLabel('skillSourceClaudePlugin', {
+            plugin: safePluginLabel(pluginName || pathApi.basename(pluginId))
+          }),
           path: skillsPath,
           sourceKind: 'plugin',
           ...(pluginName ? { pluginName } : {}),
@@ -180,7 +187,7 @@ export function resolveClaudePluginSkillSources(args: ClaudePluginResolveArgs): 
   return resolveClaudePluginSkillInstalls(args).map(({ root }) => root)
 }
 
-type ClaudePluginDiscoveryArgs = { homeDir: string; cwd: string; signal?: AbortSignal }
+type ClaudePluginDiscoveryArgs = { homeDir: string; cwd?: string; signal?: AbortSignal }
 
 export async function discoverClaudePluginSkillInstalls(
   args: ClaudePluginDiscoveryArgs

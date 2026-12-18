@@ -1,3 +1,11 @@
+import type { AgentSessionLaunchedAccountRoute } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+
+export type CodexLaunchAccountBinding = {
+  route: AgentSessionLaunchedAccountRoute
+  accountId?: string
+  codexHome: string | null
+}
+
 export type CodexAppServerServerRequest = {
   id: number | string
   method: string
@@ -9,6 +17,7 @@ export type CodexAppServerExit = {
   endedBy?: 'protocol' | 'stdin'
   code?: number | null
   signal?: NodeJS.Signals | null
+  relayStop?: ProviderRelayStopReason
 }
 
 export type CodexAppServerConnectionHandlers = {
@@ -23,6 +32,12 @@ export type CodexAppServerConnectionHandlers = {
   onSpawned?: (pid: number) => Promise<void>
 }
 
+export type CodexAppServerRequestOptions = {
+  timeoutMs?: number | null
+  onRequestId?: (id: number) => void
+  onReply?: (result?: unknown) => void
+}
+
 export type CodexAppServerConnection = {
   readonly pid: number | undefined
   /** The launcher's watcher process, when the launch reported one. */
@@ -32,10 +47,11 @@ export type CodexAppServerConnection = {
     method: string,
     params?: Record<string, unknown>,
     /** `timeoutMs` null: no deadline; the caller bounds the wait. */
-    options?: { timeoutMs?: number | null; onReply?: (result?: unknown) => void }
+    options?: CodexAppServerRequestOptions
   ) => Promise<unknown>
   notify: (method: string, params?: Record<string, unknown>) => void
-  respond: (id: number | string, result: unknown) => void
+  /** False when the reply was not handed to the child: it is gone or its input is closed. */
+  respond: (id: number | string, result: unknown) => boolean
   respondWithError: (id: number | string, code: number, message: string) => void
   /** Stops provider stdout at a record boundary while a durable sink drains. */
   pauseReading?: () => void
@@ -43,10 +59,14 @@ export type CodexAppServerConnection = {
   resumeReading?: () => void
   /** Resolves true only after the child emitted `exit` or `close`; false is unproven. */
   close: () => Promise<boolean>
+  /** Prevents new chats from joining an outdated shared server; no-op on dedicated connections. */
+  markOutdated?: () => void
   /** The last close's separate root and workload observations. */
   readonly closeResult?: ProviderProcessCloseResult | null
   /** The root exited, but the forced kill of its process tree could not prove the tree gone. */
   readonly processTreeUnproven?: boolean
+  /** The proven launch account binding of the server serving this connection, when pooled. */
+  readonly launchAccount?: CodexLaunchAccountBinding
   /** Present when the terminal daemon runs this app-server for the chat. */
   readonly relay?: {
     /** Stable per-app-server daemon relay id, preserved across Orca restarts while the server lives. */
@@ -86,8 +106,11 @@ export type CodexAppServerConnection = {
       toolsOutdated: boolean,
       owesWork: () => Promise<boolean>
     ) => Promise<boolean | 'pending' | undefined>
+    /** Flushes and acks a reattached replay before replacing the process; false when still pending. */
+    settleReplayForOutgrown?: () => Promise<boolean>
   }
 }
+import type { ProviderRelayStopReason } from '../../provider-process/managed-provider-process'
 import type { ProviderProcessCloseResult } from '../../provider-process/provider-process-close'
 
 export type CodexThreadSpawnSource = { parentThreadId: string; label: string | null } | null

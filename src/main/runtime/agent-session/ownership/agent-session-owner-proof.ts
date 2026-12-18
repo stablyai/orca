@@ -2,13 +2,36 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import type { AgentSessionProviderHandleLink } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type {
   AgentSessionAccountHome,
-  AgentSessionLaunchedAccount
+  AgentSessionLaunchedAccount,
+  AgentSessionLaunchedAccountRoute
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
+  acquiredAgentSessionAccount,
   withAcquiredAgentSessionAccount,
   type ClaudeAccountRecipe
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { proveAgentSessionOwner } from './agent-session-lease-transitions'
+
+/** Discriminated execution-account proof constructed below acquire from the winning connection. */
+export type AgentSessionLaunchAccountProof =
+  | {
+      kind: 'kept'
+      accountAcquisitionGeneration?: string
+    }
+  | {
+      kind: 'fresh'
+      route: AgentSessionLaunchedAccountRoute
+      accountHome?: AgentSessionAccountHome
+      /** Saved account ID (for `managed`) or special auth route token (for `unknown`, e.g. agy). */
+      accountId?: string
+      movedAccountHome?: AgentSessionAccountHome
+      accountAcquisition?: { generation: string; recipe: ClaudeAccountRecipe }
+    }
+  | {
+      kind: 'untracked'
+      movedAccountHome?: AgentSessionAccountHome
+    }
 
 /** A chat with no conversation yet that launched in another home keeps that home from now on;
  *  one with a conversation never moves, since its history lives where it started. */
@@ -22,21 +45,51 @@ export function withMovedAccountHome<T extends AgentSessionRecord>(
     : proved
 }
 
-/** Where the runtime at `fence` launched, when its provider reports a home or a saved account.
- *  A saved account alone (agy's) ran in the home the record keeps, or the one it moved to. */
+/** Where the runtime at `fence` launched, derived solely from the winning connection's proof. */
 export function launchedAgentSessionAccount(
   record: AgentSessionRecord,
   args: {
     fence: number
-    launchedAccountHome?: AgentSessionAccountHome
-    launchedAccountId?: string
-    movedAccountHome?: AgentSessionAccountHome
+    launchAccount: AgentSessionLaunchAccountProof
   }
 ): AgentSessionLaunchedAccount | undefined {
+  const { launchAccount } = args
+  if (launchAccount.kind === 'untracked') {
+    return undefined
+  }
+  // A reattached agent launched before this fence: the launch resolved now names the account
+  // selected now, which may not be the one it runs on.
+  if (launchAccount.kind === 'kept') {
+    const previous = record.launchedAccount
+    const run = agentSessionRunPlacement(record)
+    // A replacement can survive a crash between its process commit and its first owner proof.
+    if (
+      !previous ||
+      (record.lastRunPlacement !== undefined &&
+        (run?.kind !== 'relayed' ||
+          run.fence !== args.fence ||
+          previous.fence < (run.launchFence ?? run.fence)))
+    ) {
+      return undefined
+    }
+    return { ...previous, fence: args.fence }
+  }
+  const recipe = launchAccount.accountAcquisition?.recipe
+  const rawRoute = recipe ? recipe.route : launchAccount.route
+  const accountId =
+    recipe?.route === 'managed'
+      ? recipe.accountId
+      : recipe?.route === 'system'
+        ? undefined
+        : rawRoute === 'system'
+          ? undefined
+          : launchAccount.accountId
+  const route: AgentSessionLaunchedAccountRoute =
+    rawRoute === 'managed' && !accountId ? 'unknown' : rawRoute
   const accountHome =
-    args.launchedAccountHome ??
-    (args.launchedAccountId
-      ? withMovedAccountHome(record, record, args.movedAccountHome).accountHome
+    launchAccount.accountHome ??
+    (accountId
+      ? withMovedAccountHome(record, record, launchAccount.movedAccountHome).accountHome
       : undefined)
   if (!accountHome) {
     return undefined
@@ -44,8 +97,50 @@ export function launchedAgentSessionAccount(
   return {
     fence: args.fence,
     accountHome,
-    ...(args.launchedAccountId ? { accountId: args.launchedAccountId } : {})
+    route,
+    ...(accountId ? { accountId } : {})
   }
+}
+
+export type AgentSessionOwnerProofArgs = {
+  sessionId: string
+  fence: number
+  link?: AgentSessionProviderHandleLink
+  now: number
+  leaseTtlMs?: number
+  launchAccount: AgentSessionLaunchAccountProof
+}
+
+export function applyAgentSessionOwnerProof(
+  record: AgentSessionRecord,
+  args: AgentSessionOwnerProofArgs,
+  defaultLeaseTtlMs: number
+): AgentSessionRecord {
+  const { launchAccount } = args
+  // Read before proveAgentSessionOwner flips claimStatus to live on the new fence.
+  const priorReceipt = launchAccount.kind === 'kept' ? acquiredAgentSessionAccount(record) : null
+  const launchedAccount = launchedAgentSessionAccount(record, args)
+  const accountAcquisition =
+    launchAccount.kind === 'kept'
+      ? launchAccount.accountAcquisitionGeneration && priorReceipt && launchedAccount
+        ? { generation: launchAccount.accountAcquisitionGeneration, recipe: priorReceipt.recipe }
+        : undefined
+      : launchAccount.kind === 'fresh'
+        ? launchAccount.accountAcquisition
+        : undefined
+  const movedAccountHome =
+    launchAccount.kind === 'kept' ? undefined : launchAccount.movedAccountHome
+  const { launchedAccount: _previous, ...proved } = withAcquiredAgentSessionAccount(
+    proveAgentSessionOwner({
+      ...args,
+      record,
+      leaseTtlMs: args.leaseTtlMs ?? defaultLeaseTtlMs
+    }),
+    accountAcquisition
+  )
+  // A runtime that reports no account leaves no stale claim about where this fence ran.
+  const launched = launchedAccount ? { ...proved, launchedAccount } : proved
+  return withMovedAccountHome(launched, record, movedAccountHome)
 }
 
 /** Construction observation and owner proof share the record's existing transaction. */
@@ -56,34 +151,6 @@ export function createAgentSessionOwnerProof(
   ) => Promise<AgentSessionRecord>,
   leaseTtlMs: number
 ) {
-  return (args: {
-    sessionId: string
-    fence: number
-    link?: AgentSessionProviderHandleLink
-    now: number
-    leaseTtlMs?: number
-    accountAcquisition?: { generation: string; recipe: ClaudeAccountRecipe }
-    /** The account this runtime launched under, when the provider reports one. */
-    launchedAccountHome?: AgentSessionAccountHome
-    /** The saved account it launched on, where one home holds several. */
-    launchedAccountId?: string
-    /** The home a chat with no conversation yet moved to at this launch. */
-    movedAccountHome?: AgentSessionAccountHome
-  }): Promise<AgentSessionRecord> =>
-    mutate(args.sessionId, (record) => {
-      const { launchedAccount: _previous, ...proved } = withAcquiredAgentSessionAccount(
-        proveAgentSessionOwner({
-          record,
-          fence: args.fence,
-          ...(args.link ? { link: args.link } : {}),
-          now: args.now,
-          leaseTtlMs: args.leaseTtlMs ?? leaseTtlMs
-        }),
-        args.accountAcquisition
-      )
-      // A runtime that reports no account leaves no stale claim about where this fence ran.
-      const launchedAccount = launchedAgentSessionAccount(record, args)
-      const launched = launchedAccount ? { ...proved, launchedAccount } : proved
-      return withMovedAccountHome(launched, record, args.movedAccountHome)
-    })
+  return (args: AgentSessionOwnerProofArgs): Promise<AgentSessionRecord> =>
+    mutate(args.sessionId, (record) => applyAgentSessionOwnerProof(record, args, leaseTtlMs))
 }

@@ -1,6 +1,5 @@
 import '../memory/host-malloc-tunables-claim'
-import '../ipc/pty/host-env/inherited-orca-identity-claim'
-import '../layout-owner/server-layout-owner-claim'
+import { dropInheritedOrcaIdentityEnv } from '../ipc/pty/host-env/inherited-orca-identity-env'
 import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
@@ -50,6 +49,8 @@ import { ORCAD_STARTUP_FAILURE_PREFIX } from '../../shared/remote-runtime/orcad-
 
 // A fatal V8 trap must crash, never spin on a JS fault-signal listener.
 installFatalSignalListenerGuard()
+// Clear inherited pane/agent identity before any mode can spawn.
+dropInheritedOrcaIdentityEnv()
 
 function failStartup(error: unknown): void {
   console.error(ORCAD_STARTUP_FAILURE_PREFIX, error)

@@ -1,6 +1,9 @@
+import { dirname } from 'node:path'
 import { runStandalonePreparation } from './worktree-preparation-standalone'
 import { performPreparedWorktreeFinalization } from './worktree-preparation-finalization-work'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
+import { seedPreparedCheckoutFromCowTemplate } from './worktree-cow-add'
+import { getReadyCowTemplate } from './worktree-cow-template'
 import { resolveWorktreeAddBaseRef } from '../../../../shared/worktree/base-refs/base-ref'
 import type {
   AddWorktreeOptions,
@@ -39,7 +42,8 @@ export async function prepareWorktreeCreateCheckout(
   lockReason: string,
   options: GitWorktreeExecOptions = {},
   beforeMaterialization?: Promise<void>,
-  operation?: WorktreePreparationOperation
+  operation?: WorktreePreparationOperation,
+  onLockPathResolved?: (lockPath: string) => void
 ): Promise<void> {
   if (!operation) {
     return runStandalonePreparation(options, (owned) =>
@@ -50,7 +54,8 @@ export async function prepareWorktreeCreateCheckout(
         lockReason,
         options,
         beforeMaterialization,
-        owned
+        owned,
+        onLockPathResolved
       )
     )
   }
@@ -77,6 +82,7 @@ export async function prepareWorktreeCreateCheckout(
           },
           operation
         )
+        onLockPathResolved?.(lockPath)
         await verifyWorktreePreparationLockAtPath(lockPath, lockReason, options.signal)
         let materializationBase = effectiveBase
         if (beforeMaterialization) {
@@ -91,12 +97,27 @@ export async function prepareWorktreeCreateCheckout(
         }
         const workers = await checkoutWorkersArgs
         options.signal?.throwIfAborted()
-        // Materialize with reset to defer user post-checkout hooks until submission.
-        await gitExecFileAsync([...workers, 'reset', '--hard', materializationBase], {
-          ...gitExecOptions(worktreePath, options),
-          admissionClass: 'checkout',
-          timeout: resolveWorktreeAddTimeoutMs()
-        })
+        // Prepared paths live under `<workspaceRoot>/.orca-preparing/<id>`.
+        const workspaceRoot = dirname(dirname(worktreePath))
+        const readyTemplate = getReadyCowTemplate(repoPath, workspaceRoot)
+        const seededFromCow = readyTemplate
+          ? await seedPreparedCheckoutFromCowTemplate({
+              repoPath,
+              workspaceRoot,
+              worktreePath,
+              dstGitDir: dirname(lockPath),
+              materializationBase,
+              options
+            })
+          : false
+        if (!seededFromCow) {
+          // Materialize with reset to defer user post-checkout hooks until submission.
+          await gitExecFileAsync([...workers, 'reset', '--hard', materializationBase], {
+            ...gitExecOptions(worktreePath, options),
+            admissionClass: 'checkout',
+            timeout: resolveWorktreeAddTimeoutMs()
+          })
+        }
         await verifyWorktreePreparationLockAtPath(lockPath, lockReason, options.signal)
       })
     )
@@ -147,7 +168,8 @@ export async function finalizePreparedWorktree(
   refreshLocalBaseRef = false,
   options: AddWorktreeOptions = {},
   expectedLockReason: string,
-  operation?: WorktreePreparationOperation
+  operation?: WorktreePreparationOperation,
+  knownLockPath?: string
 ): Promise<FinalizedPreparedWorktree> {
   const owner = operation ?? new WorktreePreparationOperation(options)
   let pendingTarget = false
@@ -169,7 +191,8 @@ export async function finalizePreparedWorktree(
         { ...options, ...ownedOptions },
         expectedLockReason,
         owner,
-        captured
+        captured,
+        knownLockPath
       )
     )
     await owner.physicalSettlement()

@@ -1,5 +1,9 @@
-import { common, createLowlight } from 'lowlight'
-import { detectMobileFileLanguage } from './mobile-file-language'
+import {
+  ensureLowlightLanguage,
+  resolveCommonGrammarName,
+  type LowlightInstance
+} from './mobile-lowlight-registry'
+import { detectMobileFileLanguage, mobileSyntaxAlias } from './mobile-file-language'
 import { tokenKindForClasses } from './mobile-file-syntax-tokens'
 import { trimSyntaxSegmentsToLineBoundary } from './mobile-code-line-display'
 
@@ -25,12 +29,9 @@ export type MobileHighlightedDiffLine<TLine> = TLine & {
   highlighted: boolean
 }
 
-type LowlightRoot = ReturnType<ReturnType<typeof createLowlight>['highlight']>
+type LowlightRoot = ReturnType<LowlightInstance['highlight']>
 type LowlightChild = LowlightRoot['children'][number]
 
-let lowlightInstance: ReturnType<typeof createLowlight> | null = null
-const getLowlight = (): ReturnType<typeof createLowlight> =>
-  (lowlightInstance ??= createLowlight(common))
 export const MAX_FILE_HIGHLIGHT_CHARS = 48_000
 const MAX_FILE_HIGHLIGHT_SEGMENTS = 3_000
 const MAX_DIFF_HIGHLIGHT_CHARS = 24_000
@@ -38,31 +39,10 @@ const MAX_DIFF_HIGHLIGHT_LINES = 500
 const MAX_DIFF_HIGHLIGHT_SEGMENTS = 4_000
 const MAX_DIFF_LINE_HIGHLIGHT_SEGMENTS = 96
 
-// A Map, not an object: fence tags are agent text, and `constructor` must not resolve.
-const LANGUAGE_ALIASES = new Map([
-  ['javascriptreact', 'javascript'],
-  ['jsx', 'javascript'],
-  ['typescriptreact', 'typescript'],
-  ['tsx', 'typescript'],
-  ['sh', 'bash'],
-  ['shell', 'bash'],
-  ['shellscript', 'bash'],
-  ['zsh', 'bash'],
-  ['fish', 'bash'],
-  ['yml', 'yaml'],
-  ['cuda-cpp', 'cpp'],
-  ['glimmer-js', 'javascript'],
-  ['glimmer-ts', 'typescript'],
-  // lowlight has no dotenv grammar; ini covers KEY=value and # comments.
-  ['dotenv', 'ini'],
-  // HCL assignments, strings and comments use the bundled ini grammar on mobile.
-  ['hcl', 'ini']
-])
-
 export function resolveMobileSyntaxLanguage(filePath: string, preferredLanguage?: string): string {
   const detected = detectMobileFileLanguage(filePath, preferredLanguage)
-  const normalized = LANGUAGE_ALIASES.get(detected) ?? detected
-  return getLowlight().registered(normalized) ? normalized : 'plaintext'
+  const normalized = mobileSyntaxAlias(detected)
+  return resolveCommonGrammarName(normalized) ? normalized : 'plaintext'
 }
 
 export function highlightMobileCode(
@@ -71,17 +51,19 @@ export function highlightMobileCode(
   maxHighlightChars = MAX_FILE_HIGHLIGHT_CHARS,
   maxHighlightSegments = MAX_FILE_HIGHLIGHT_SEGMENTS
 ): { segments: MobileSyntaxSegment[]; highlighted: boolean } {
-  const normalizedLanguage = LANGUAGE_ALIASES.get(language) ?? language
+  const normalizedLanguage = mobileSyntaxAlias(language)
   if (
     code.length === 0 ||
     maxHighlightChars <= 0 ||
     maxHighlightSegments <= 1 ||
-    normalizedLanguage === 'plaintext' ||
-    !getLowlight().registered(normalizedLanguage)
+    normalizedLanguage === 'plaintext'
   ) {
     return { segments: [{ text: code, kind: 'plain' }], highlighted: false }
   }
-  const engine = getLowlight()
+  const engine = ensureLowlightLanguage(normalizedLanguage)
+  if (!engine) {
+    return { segments: [{ text: code, kind: 'plain' }], highlighted: false }
+  }
 
   const highlightLength = getHighlightBoundary(code, maxHighlightChars)
   try {
@@ -115,9 +97,12 @@ export function highlightMobileDiffLines<TLine extends { text: string; kind?: st
   lines: TLine[],
   language: string
 ): MobileHighlightedDiffLine<TLine>[] {
-  const normalizedLanguage = LANGUAGE_ALIASES.get(language) ?? language
-  const engine = getLowlight()
-  if (!engine.registered(normalizedLanguage) || normalizedLanguage === 'plaintext') {
+  const normalizedLanguage = mobileSyntaxAlias(language)
+  if (normalizedLanguage === 'plaintext') {
+    return lines.map((line) => plainHighlightedLine(line))
+  }
+  const engine = ensureLowlightLanguage(normalizedLanguage)
+  if (!engine) {
     return lines.map((line) => plainHighlightedLine(line))
   }
 

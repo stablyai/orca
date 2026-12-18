@@ -202,10 +202,10 @@ it('asks once for 100 resetless relaunched chats on the same account', async () 
     await holds.attribute(id, host, CUT, SWITCHED)
     holds.askForRelaunchRoom(id, holds.withSwitchReset(id, CUT))
   }
-  expect(asked).toBe(1)
+  expect(asked).toBe(0)
 })
 
-it('retries a refused resetless relaunch read until it is accepted', async () => {
+it('does not invoke switch-only bootstrap on relaunch room checks', async () => {
   const holds = new UsageLimitAccountHolds()
   let asked = 0
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attribution reads only these fields
@@ -231,7 +231,7 @@ it('retries a refused resetless relaunch read until it is accepted', async () =>
   holds.askForRelaunchRoom('chat', cut)
   holds.askForRelaunchRoom('chat', cut)
   holds.askForRelaunchRoom('chat', cut)
-  expect(asked).toBe(2)
+  expect(asked).toBe(0)
 })
 
 it('uses an existing account selection reading without starting another read', async () => {

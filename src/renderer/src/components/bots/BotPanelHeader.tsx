@@ -24,6 +24,7 @@ import type { BotNow } from '../../../../shared/bots/bot-now'
 import { lookedDay } from '../../../../shared/bots/bot-look-around'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { botErrorMessage } from './bot-presentation'
 import { setBotSettingsPlace } from './settings-view/bot-settings-place'
 import { BotPictureButton } from './BotPictureButton'
@@ -37,6 +38,7 @@ import { useBotStatusWorkerWorkspaces } from './use-bot-worker-statuses'
 import { useBotUsageLimitStops } from './use-bot-usage-limit-stops'
 import { UsageLimitStopMark } from './BotUsageLimitMark'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { appStoreActions } from '@/store/actions'
 
 type BotNowCounts = Pick<BotNow, 'needsYou' | 'working'>
 
@@ -175,7 +177,7 @@ export function BotPanelHeader({
   )
   const folderPath = home?.folderPath ?? null
   const settingsLabel = t('bots.row.settings', 'Bot settings…')
-  const setRightSidebarTab = useAppStore((state) => state.setRightSidebarTab)
+  const setRightSidebarTab = appStoreActions.setRightSidebarTab
   // Settings open in Activity's place, so the gear works from any tab showing this header.
   const openSettings = (): void => {
     setBotSettingsPlace('panel', { botId: bot.id, page: null })
@@ -220,16 +222,20 @@ export function BotPanelHeader({
           </BotPanelHostLine>
         )}
       </div>
-      {filter}
-      {readOnly ? null : (
-        <BotPanelHeaderActions
-          bot={bot}
-          offline={offline}
-          folderPath={folderPath}
-          settingsLabel={settingsLabel}
-          openSettings={openSettings}
-        />
-      )}
+      {filter || !readOnly ? (
+        <div className="flex shrink-0 items-center gap-1">
+          {filter}
+          {readOnly ? null : (
+            <BotPanelHeaderActions
+              bot={bot}
+              offline={offline}
+              folderPath={folderPath}
+              settingsLabel={settingsLabel}
+              openSettings={openSettings}
+            />
+          )}
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -255,13 +261,13 @@ function BotPanelHeaderActions({
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
-            variant="ghost"
-            size="icon-sm"
+            variant="ghost-muted"
+            size="icon-xs"
             aria-label={settingsLabel}
             data-bot-panel-gear=""
             onClick={openSettings}
           >
-            <Settings />
+            <Settings className="size-3.5" />
           </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={4}>
@@ -273,8 +279,8 @@ function BotPanelHeaderActions({
           <Tooltip>
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label={moreLabel}>
-                  <MoreHorizontal />
+                <Button variant="ghost-muted" size="icon-xs" aria-label={moreLabel}>
+                  <MoreHorizontal className="size-3.5" />
                 </Button>
               </DropdownMenuTrigger>
             </TooltipTrigger>
@@ -308,7 +314,7 @@ function BotPanelHeaderActions({
             {folderPath ? (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => window.api.ui.writeClipboardText(folderPath)}>
+                <DropdownMenuItem onSelect={() => void copyPathText(folderPath)}>
                   <Copy />
                   {t('bots.row.copyPath', 'Copy Path')}
                 </DropdownMenuItem>

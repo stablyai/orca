@@ -68,9 +68,9 @@ function* recoverableInputs(scope: JournalSqlScope): Generator<StatusInput> {
   for (;;) {
     const rows = scope.db
       .prepare(`SELECT message_id,ordinal FROM journal_submission_attempts
-      INDEXED BY journal_submission_recovery WHERE session_id=? AND epoch=? AND current=1
+      INDEXED BY journal_submission_recovery WHERE session_id=+? AND epoch=+? AND current=1
       AND (dispatch_state='pending' OR (dispatch_state='unknown' AND recovered=0))
-      AND (ordinal,message_id)>(?,?) ORDER BY ordinal,message_id LIMIT ?`)
+      AND (ordinal,message_id)>(?,?) ORDER BY ordinal,message_id LIMIT +?`)
       .all(...scope.prefix, ordinal, id, PAGE)
     for (const row of rows) {
       scope.examined(row)
@@ -85,6 +85,18 @@ function* recoverableInputs(scope: JournalSqlScope): Generator<StatusInput> {
     }
     ordinal = Number(last.ordinal)
     id = String(last.message_id)
+  }
+}
+
+// Some development journals lack these partial indexes, including on read-only connections.
+function prepareStatusRead(scope: JournalSqlScope, sql: string) {
+  try {
+    return scope.db.prepare(sql)
+  } catch (error) {
+    if (!String(error).includes('no such index: journal_submission_')) {
+      throw error
+    }
+    return scope.db.prepare(sql.replace(/INDEXED BY journal_submission_\w+/, ''))
   }
 }
 
@@ -108,16 +120,18 @@ export function journalDomainStatusInputs(scope: JournalSqlScope) {
     entries.set(input.clientMessageId, { input, ordinal: Number(row.ordinal) })
   }
   add(
-    scope.db
-      .prepare(`SELECT payload_json,ordinal FROM journal_submission_attempts
-    WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state='accepted'
-    ORDER BY submitted_at DESC,ordinal DESC,message_id DESC LIMIT 1`)
-      .get(...scope.prefix)
+    prepareStatusRead(
+      scope,
+      `SELECT payload_json,ordinal FROM journal_submission_attempts
+    INDEXED BY journal_submission_status_accepted
+    WHERE session_id=+? AND epoch=+? AND current=1 AND dispatch_state='accepted'
+    ORDER BY submitted_at DESC,ordinal DESC,message_id DESC LIMIT 1`
+    ).get(...scope.prefix)
   )
   add(
     scope.db
       .prepare(`SELECT payload_json,ordinal FROM journal_submission_attempts
-    WHERE session_id=? AND epoch=? AND current=1 AND request_failure=1
+    WHERE session_id=+? AND epoch=+? AND current=1 AND request_failure=1
     ORDER BY accepted_sequence DESC,ordinal DESC,message_id DESC LIMIT 1`)
       .get(...scope.prefix)
   )
@@ -131,13 +145,15 @@ export function journalDomainStatusInputAfter(scope: JournalSqlScope, sequence: 
   let after: [number, number] | undefined
   let winner: { id: string; sequence: number; ordinal: number } | undefined
   for (;;) {
-    const rows = scope.db
-      .prepare(`SELECT message_id,accepted_sequence,ordinal FROM journal_submission_attempts
+    const rows = prepareStatusRead(
+      scope,
+      `SELECT message_id,accepted_sequence,ordinal FROM journal_submission_attempts
+      INDEXED BY journal_submission_non_refused
       WHERE session_id=? AND epoch=? AND current=1 AND dispatch_state<>'rejected'
       AND accepted_sequence IS NOT NULL AND accepted_sequence>?
       ${after ? 'AND (accepted_sequence,ordinal)>(?,?)' : ''}
-      ORDER BY accepted_sequence,ordinal LIMIT ?`)
-      .all(...scope.prefix, sequence, ...(after ?? []), PAGE)
+      ORDER BY accepted_sequence,ordinal LIMIT ?`
+    ).all(...scope.prefix, sequence, ...(after ?? []), PAGE)
     for (const row of rows) {
       scope.examined(row)
       const position = Number(row.accepted_sequence)

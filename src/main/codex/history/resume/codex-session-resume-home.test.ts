@@ -292,4 +292,39 @@ describe('resolveCodexSessionResumeProvenance', () => {
       })
     ).resolves.toEqual({ outcome: 'fresh', claimedCodexProvenance: true })
   })
+
+  it('keeps literal backslashes in POSIX transcript paths when checking rollout provenance', async () => {
+    const sessionId = '019f81b9-19a9-7651-a8d1-352d9420bd11'
+    const trusted = ['/Users/example/.codex']
+
+    await expect(
+      resolveCodexSessionResumeProvenance({
+        sessionId,
+        transcriptPath: '/tmp/other-agent/sessions\\2026\\07\\20\\rollout-note.jsonl',
+        trustedCodexHomes: trusted,
+        fileIsRegular: () => false,
+        ...withoutHomeRanking
+      })
+    ).resolves.toEqual({ outcome: 'fresh', claimedCodexProvenance: false })
+
+    await expect(
+      resolveCodexSessionResumeProvenance({
+        sessionId,
+        transcriptPath: '/removed/.codex/sessions/2026/07/20/rollout-foo\\bar.jsonl',
+        trustedCodexHomes: trusted,
+        fileIsRegular: () => false,
+        ...withoutHomeRanking
+      })
+    ).resolves.toEqual({ outcome: 'fresh', claimedCodexProvenance: true })
+
+    await expect(
+      resolveCodexSessionResumeProvenance({
+        sessionId,
+        transcriptPath: 'C:\\removed\\.codex\\sessions\\2026\\07\\20\\rollout-win.jsonl',
+        trustedCodexHomes: trusted,
+        fileIsRegular: () => false,
+        ...withoutHomeRanking
+      })
+    ).resolves.toEqual({ outcome: 'fresh', claimedCodexProvenance: true })
+  })
 })

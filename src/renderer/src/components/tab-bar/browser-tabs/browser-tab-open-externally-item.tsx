@@ -62,7 +62,7 @@ export function BrowserTabOpenExternallyItem({
       disabled={!externalUrl}
     >
       <ExternalLink className="size-3.5" />
-      {t('auto.components.tab.bar.BrowserTab.6e0bc8f3a8', 'Open In Browser')}
+      {t('auto.components.tab.bar.BrowserTab.6e0bc8f3a8', 'Open in browser')}
     </ContextMenuItem>
   )
 }
