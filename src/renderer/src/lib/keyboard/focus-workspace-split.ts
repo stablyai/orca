@@ -83,6 +83,9 @@ export function focusWorkspaceSplit(worktreeId: string, side: GroupSide): void {
       })
       break
     }
+    case 'simulator':
+      // The simulator has no keyboard target beyond tab activation.
+      return
     case 'agent-session':
       requestNativeChatComposerFocus(tab.id)
       break
