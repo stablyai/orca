@@ -1,0 +1,253 @@
+import { describe, expect, it } from 'vitest'
+import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../src/shared/bots/bot-sidebar-view'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
+import { homeBotRows, type HomeBotRowsInput } from '../home/bots/home-bot-rows'
+import type { HomeComputerBots } from '../home/bots/home-bots-query'
+import type { Translate } from '../i18n/mobile-i18n'
+import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
+import { toForeignPairedBotHostId } from './foreign-paired-bot-host-id'
+import { drawBotRow } from './host-bot-row-draw'
+import { buildHostBotSections, type HostBotListing } from './host-bot-sections'
+import { mergeMultiHostBotListings } from './host-bot-multi-host'
+import { hostBotsKey } from './host-bots-read'
+import type { ListedBot } from './host-bots-operations'
+
+const t = ((_key: string, fallback?: string) => fallback ?? _key) as Translate
+
+const makeListedBot = (id: string, name: string, createdAt = 100): ListedBot => ({
+  id,
+  name,
+  agent: 'claude',
+  folderWorkspaceId: `fw-${id}`,
+  paused: false,
+  createdAt
+})
+
+const makeHomeRow = (
+  id: string,
+  name: string,
+  hostId: ExecutionHostId,
+  lastActivityAt: number
+): Worktree => ({
+  worktreeId: folderWorkspaceKey(`fw-${id}`),
+  repoId: `folder:fw-${id}`,
+  repo: name,
+  displayName: name,
+  branch: '',
+  hostId,
+  workspaceKind: 'folder-workspace',
+  botHome: true,
+  lastActivityAt,
+  unread: false
+})
+
+const makeComputerBots = (
+  pairedHostId: string,
+  bots: ListedBot[],
+  needsYou: Record<string, number> = {},
+  installationId?: string
+): HomeComputerBots => ({
+  answers: [
+    {
+      key: hostBotsKey(pairedHostId),
+      pairedHostId,
+      executionHost: LOCAL_EXECUTION_HOST_ID,
+      ...(installationId ? { installationId } : {}),
+      answer: {
+        kind: 'bots',
+        enabled: true,
+        takesCreate: true,
+        bots,
+        waits: {},
+        needsYou
+      }
+    }
+  ],
+  groupsByKey: {},
+  accessRequests: {},
+  epoch: 'e1',
+  readAt: 1000
+})
+
+describe('Mobile Home multi-machine bots sorting & deduplication', () => {
+  it('sorts mac-studio and orca-ha bots globally by Needs you then activityAt regardless of host order', () => {
+    const macOld = makeListedBot('mac-old', 'Mac Old', 100)
+    const macNew = makeListedBot('mac-new', 'Mac New', 100)
+    const haNeeds = makeListedBot('ha-needs', 'HA Needs You', 100)
+    const haRecent = makeListedBot('ha-recent', 'HA Recent', 100)
+
+    const baseInput = (hosts: { id: string; name: string }[]): HomeBotRowsInput => ({
+      hosts,
+      hostStates: { 'mac-studio': 'connected', 'orca-ha': 'connected' },
+      unreachableHosts: new Set(),
+      botsByHost: {
+        'mac-studio': makeComputerBots('mac-studio', [macOld, macNew], {}, 'inst-mac'),
+        'orca-ha': makeComputerBots('orca-ha', [haNeeds, haRecent], { 'ha-needs': 1 }, 'inst-ha')
+      },
+      ownWorkByHost: {
+        'mac-studio': {
+          chats: {},
+          lastChatActivityAt: { 'mac-old': 200, 'mac-new': 900 },
+          epoch: 'e1'
+        },
+        'orca-ha': {
+          chats: {},
+          lastChatActivityAt: { 'ha-needs': 150, 'ha-recent': 600 },
+          epoch: 'e1'
+        }
+      },
+      freshHosts: new Set(['mac-studio', 'orca-ha']),
+      kept: {},
+      hydrated: new Set(['mac-studio', 'orca-ha']),
+      worktreeInfo: {},
+      now: 1000,
+      t
+    })
+
+    const macFirst = homeBotRows(
+      baseInput([
+        { id: 'mac-studio', name: "Chris's Mac Studio" },
+        { id: 'orca-ha', name: 'orca-ha' }
+      ])
+    )
+    const haFirst = homeBotRows(
+      baseInput([
+        { id: 'orca-ha', name: 'orca-ha' },
+        { id: 'mac-studio', name: "Chris's Mac Studio" }
+      ])
+    )
+
+    const expected = ['HA Needs You', 'Mac New', 'HA Recent', 'Mac Old']
+    expect(macFirst.rows.map((row) => row.title)).toEqual(expected)
+    expect(haFirst.rows.map((row) => row.title)).toEqual(expected)
+  })
+
+  it('deduplicates bots appearing on both direct and relayed routes even when installationId is absent', () => {
+    const sharedBot = makeListedBot('ha-1', 'Home Assistant', 500)
+    const macWithRelayedHa: HomeComputerBots = {
+      answers: [
+        {
+          key: hostBotsKey('mac-studio'),
+          pairedHostId: 'mac-studio',
+          executionHost: LOCAL_EXECUTION_HOST_ID,
+          answer: {
+            kind: 'bots',
+            enabled: true,
+            takesCreate: true,
+            bots: [makeListedBot('mac-1', 'Central Command', 300)],
+            waits: {},
+            needsYou: {}
+          }
+        },
+        {
+          key: hostBotsKey('mac-studio', toRuntimeExecutionHostId('orca-ha')),
+          pairedHostId: 'mac-studio',
+          executionHost: toRuntimeExecutionHostId('orca-ha'),
+          serverLabel: 'orca-ha',
+          answer: {
+            kind: 'bots',
+            enabled: true,
+            takesCreate: true,
+            bots: [sharedBot],
+            waits: {},
+            needsYou: {}
+          }
+        }
+      ],
+      groupsByKey: {},
+      accessRequests: {},
+      epoch: 'e1',
+      readAt: 1000
+    }
+
+    const result = homeBotRows({
+      hosts: [
+        { id: 'mac-studio', name: "Chris's Mac Studio" },
+        { id: 'orca-ha', name: 'orca-ha' }
+      ],
+      hostStates: { 'mac-studio': 'connected', 'orca-ha': 'connected' },
+      unreachableHosts: new Set(),
+      botsByHost: {
+        'mac-studio': macWithRelayedHa,
+        'orca-ha': makeComputerBots('orca-ha', [sharedBot])
+      },
+      freshHosts: new Set(['mac-studio', 'orca-ha']),
+      kept: {},
+      hydrated: new Set(['mac-studio', 'orca-ha']),
+      worktreeInfo: {},
+      now: 1000,
+      t
+    })
+
+    expect(result.rows.map((row) => row.title)).toEqual(['Home Assistant', 'Central Command'])
+    // Direct pairing wins over relayed route.
+    expect(result.rows[0]?.pairedHostId).toBe('orca-ha')
+    expect(result.rows[0]?.executionHost).toBe(LOCAL_EXECUTION_HOST_ID)
+  })
+})
+
+describe('Mobile Host Screen multi-machine bots aggregation & sorting', () => {
+  it('merges other directly paired hosts, synthesizes missing folder homes, and sorts globally regardless of host arrival order', () => {
+    const macBot = makeListedBot('mac-1', 'Mac Studio Bot', 200)
+    const haNeedsBot = makeListedBot('ha-needs', 'HA Urgent Bot', 100)
+    const haNewerBot = makeListedBot('ha-new', 'HA Newer Bot', 800)
+
+    const macListing: HostBotListing = {
+      kind: 'listed',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      hostLabel: "Chris's Mac Studio",
+      installationId: 'inst-mac',
+      bots: [macBot],
+      hideBotCreated: false,
+      view: { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'smart' },
+      workspaceLineage: {},
+      worktreeLineage: {},
+      needsYou: {}
+    }
+
+    const foreignHaListing: Extract<HostBotListing, { kind: 'listed' }> = {
+      kind: 'listed',
+      hostId: toForeignPairedBotHostId('orca-ha'),
+      hostLabel: 'orca-ha',
+      installationId: 'inst-ha',
+      bots: [haNeedsBot, haNewerBot],
+      hideBotCreated: false,
+      view: { ...DEFAULT_BOT_SIDEBAR_VIEW, sortBy: 'smart' },
+      workspaceLineage: {},
+      worktreeLineage: {},
+      needsYou: { 'ha-needs': 1 }
+    }
+
+    const merged = mergeMultiHostBotListings([macListing], [foreignHaListing])
+    expect(merged).toHaveLength(2)
+
+    const buildWithOrder = (listings: HostBotListing[]) =>
+      buildHostBotSections({
+        rows: [makeHomeRow('mac-1', 'Mac Studio Bot', LOCAL_EXECUTION_HOST_ID, 400)],
+        listings,
+        collapsedGroups: new Set(),
+        repoHostIdByRepoId: new Map(),
+        search: '',
+        showPaused: false,
+        drawRow: drawBotRow(null),
+        chatTrees: new Map(),
+        chatFolds: new Set(),
+        chatSteps: new Set(),
+        t
+      })
+
+    const macFirst = buildWithOrder(merged)
+    const haFirst = buildWithOrder([foreignHaListing, macListing])
+
+    const expected = ['HA Urgent Bot', 'HA Newer Bot', 'Mac Studio Bot']
+    expect(macFirst.sections[0]?.data.map((item) => item.row.displayName)).toEqual(expected)
+    expect(haFirst.sections[0]?.data.map((item) => item.row.displayName)).toEqual(expected)
+    // Foreign paired host bots carry their host badge.
+    expect(macFirst.sections[0]?.data[0]?.view.botFacts?.host?.label).toBe('orca-ha')
+  })
+})

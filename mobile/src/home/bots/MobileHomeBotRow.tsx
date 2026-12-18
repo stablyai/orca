@@ -8,6 +8,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/e
 import { mobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { MobileBotFaceStack } from '../../bots/MobileBotFaceStack'
 import { MobileBotRowView } from '../../bots/MobileBotHomeRow'
+import { HostContextPill } from '../../worktree/row-presentation/HostContextPill'
 import {
   MobileBotNeedsYouCount,
   MobileBotRowAvatar,
@@ -77,12 +78,16 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
       }
       title={row.title}
       unread={row.unread}
-      preview={
-        // A shared agent's row names no computer: it runs on its owner's.
-        props.nameComputer && row.kind !== 'shared'
-          ? [row.hostLabel, limitText ?? row.preview].filter(Boolean).join(' · ')
-          : (limitText ?? row.preview)
+      previewLeading={
+        props.nameComputer && row.kind !== 'shared' && row.hostLabel ? (
+          <HostContextPill
+            hostId={row.executionHost}
+            label={row.hostLabel}
+            healthLabel={undefined}
+          />
+        ) : null
       }
+      preview={limitText ?? row.preview}
       asking={limitText === null && row.kind === 'bot' && row.asking}
       age={row.age}
       dimmed={row.offline === true || (row.kind === 'bot' && row.bot.paused)}
