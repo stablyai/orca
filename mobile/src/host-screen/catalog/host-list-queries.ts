@@ -181,10 +181,11 @@ export function hostServerWorkspacesInput(hostCapabilities: readonly string[] | 
 export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, ServerWorkspaces>({
   family: 'relayHosts.workspaces',
   fetch: async (client, _target, input, previous) => {
+    // Taken with `previous`: a removal during the yield must still filter those rows.
+    const readMark = serverReadMark()
     // Yield a microtask so relayHostsFeed processes relayHostsChanged before readAll() reads its snapshot.
     await Promise.resolve()
     const snapshots = input.deltas ? serverRowSnapshots.deltas : serverRowSnapshots.full
-    const readMark = serverReadMark()
     const fetched = await fetchServerWorkspaces(client, snapshots)
     const held = withoutRemovedServerProjects(previous ?? NO_SERVER_WORKSPACES, readMark)
     return fetched

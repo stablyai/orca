@@ -96,9 +96,9 @@ export function useHostProjectRemoval(args: {
             { timeoutMs: REMOVE_PROJECT_TIMEOUT_MS }
           )
         )
-        if (serverGates !== null && startedOn && row.hostId) {
+        if (serverGates !== null && row.hostId) {
           // A failed or older server read must not bring it back.
-          forgetRemovedServerProject(queryClient, startedOn, {
+          forgetRemovedServerProject(queryClient, {
             serverHostId: row.hostId,
             repoId: row.repoId
           })
