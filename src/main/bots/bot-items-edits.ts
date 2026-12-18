@@ -1,7 +1,11 @@
 // Making an item and changing its fields or status. A status move can carry a comment (Needs you
 // must: it is the question); any other status clears that question. A closed item reopens here.
 import { randomUUID } from 'node:crypto'
-import { BOT_ITEM_LIMITS, isOpenBotItemStatus } from '../../shared/bots/bot-items'
+import {
+  BOT_ITEM_LIMITS,
+  isOpenBotItemStatus,
+  type BotItemActor
+} from '../../shared/bots/bot-items'
 import { BotItemError } from './bot-item-error'
 import {
   assertBotItemAddable,
@@ -36,10 +40,11 @@ export class BotItemsEdits extends BotItemsReads {
     return this.transaction(() => this.insertItem({ ...input, links }, actor, now))
   }
 
-  private insertItem(
+  protected insertItem(
     input: BotItemAddInput,
-    actor: BotItemBotActor,
-    now: number
+    actor: BotItemActor,
+    now: number,
+    options?: { mail?: boolean; requestId?: string }
   ): BotItemWriteOutcome {
     const uid = input.uid ?? randomUUID()
     const next = this.db.prepare('SELECT COALESCE(MAX(number), 0) + 1 AS next FROM items').get()
@@ -80,9 +85,10 @@ export class BotItemsEdits extends BotItemsReads {
         ...(input.links.length > 0 ? { links: input.links.map(linkWords) } : {}),
         ...(input.startedIn ? { startedIn: input.startedIn } : {}),
         ...(input.slackOrigin ? { slackOrigin: input.slackOrigin } : {}),
-        ...(input.actsFor ? { actsFor: input.actsFor } : {})
+        ...(input.actsFor ? { actsFor: input.actsFor } : {}),
+        ...(options?.requestId !== undefined ? { requestId: options.requestId } : {})
       },
-      false,
+      options?.mail === true,
       now
     )
     this.insertLinks(uid, input.links, eventId)
@@ -209,7 +215,7 @@ export class BotItemsEdits extends BotItemsReads {
     return { uid, eventId }
   }
 
-  private writeFields(
+  protected writeFields(
     item: BotItemRecord,
     fields: Partial<Record<TextField, { to: string | null }>>
   ): void {

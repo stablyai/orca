@@ -8,6 +8,18 @@ import { ensureKeptWaitingAsks, hasKeptWaitingAsks } from './bot-item-waiting-as
 import { migrateBotItems } from './bot-items-schema'
 import { BotItemsOwner } from './bot-items-owner'
 import {
+  assertBotItemAddable,
+  type BotItemOwnerActor,
+  type BotItemWriteOutcome
+} from './bot-items-input'
+import {
+  assertOwnerEditInput,
+  computeOwnerEditDiff,
+  findOwnerAddedItemByRequest,
+  type BotItemOwnerAddInput,
+  type BotItemOwnerEditInput
+} from './bot-items-owner-create-edit'
+import {
   BotPrWatchTables,
   type BotPrWatchArmInput,
   type BotPrWatchSyncScope
@@ -220,6 +232,53 @@ export class BotItemsStore extends BotItemsOwner {
         retireBotSlackIntents(this.db, botId, 'canceled', now)
       }
       return { closedItems, clearedOwedMail, deletedPrWatches: this.prWatches.deleteBotRows(botId) }
+    })
+  }
+
+  ownerAdd(
+    input: BotItemOwnerAddInput,
+    actor: BotItemOwnerActor,
+    now = Date.now()
+  ): BotItemWriteOutcome & { woke: boolean } {
+    assertBotItemAddable({
+      title: input.title,
+      description: input.description,
+      doneMeans: input.doneMeans,
+      links: []
+    })
+    return this.transaction(() => {
+      if (input.requestId !== undefined) {
+        const existing = findOwnerAddedItemByRequest(this.db, input.ownerBotId, input.requestId)
+        if (existing !== null) {
+          return { uid: existing.uid, eventId: existing.eventId, created: false, woke: false }
+        }
+      }
+      const outcome = this.insertItem({ ...input, links: [] }, actor, now, {
+        mail: input.mail,
+        ...(input.requestId !== undefined ? { requestId: input.requestId } : {})
+      })
+      return { ...outcome, woke: input.mail }
+    })
+  }
+
+  ownerEdit(
+    uid: string,
+    changes: BotItemOwnerEditInput,
+    actor: BotItemOwnerActor,
+    now = Date.now()
+  ): BotItemWriteOutcome & { woke: boolean } {
+    assertOwnerEditInput(changes)
+    return this.transaction(() => {
+      const item = this.requireItem(uid)
+      const fields = computeOwnerEditDiff(item, changes)
+      if (Object.keys(fields).length === 0) {
+        return { uid, eventId: null, unchanged: true, woke: false }
+      }
+      this.writeFields(item, fields)
+      const mail =
+        item.status === 'working' || item.status === 'waiting' || item.status === 'needs_you'
+      const eventId = this.appendEvent(uid, 'edited', actor, { fields }, mail, now)
+      return { uid, eventId, woke: mail }
     })
   }
 
