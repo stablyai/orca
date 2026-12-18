@@ -268,4 +268,18 @@ describe('gitPull patch-id collision safety against real git', () => {
     await gitPull(work)
     expect(git(work, ['rev-parse', 'HEAD'])).toBe(git(other, ['rev-parse', 'HEAD']))
   })
+
+  it('keeps rebase.autoStash for a behind-only pull under pull.ff=only', async () => {
+    git(work, ['config', 'pull.ff', 'only'])
+    git(work, ['config', 'pull.rebase', 'true'])
+    git(work, ['config', 'rebase.autoStash', 'true'])
+    const other = cloneTopic()
+    await commitFile(other, 'file.txt', 'base\nremote\n', 'remote edit')
+    git(other, ['push', '-q', 'origin', 'topic'])
+    await writeFile(join(work, 'file.txt'), 'local\nbase\n')
+
+    await gitPull(work)
+    expect(git(work, ['rev-parse', 'HEAD'])).toBe(git(other, ['rev-parse', 'HEAD']))
+    expect(await readFile(join(work, 'file.txt'), 'utf8')).toBe('local\nbase\nremote\n')
+  })
 })

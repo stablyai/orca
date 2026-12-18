@@ -178,13 +178,8 @@ async function gitPullWithArgs(
       : undefined
     let upstream = target ? null : await resolveEffectiveGitUpstream(runGit)
     let effectivePullArgs = pullArgs
-    const pullFf = await runGit(['config', '--get', 'pull.ff']).catch(() => null)
-    if (!pullArgsSpecifyReconciliation(pullArgs) && pullFf?.stdout.trim() === 'only') {
-      // Pin pull.ff=only so the twin merge below cannot override it; --no-rebase stops Git <2.34 from rebasing.
-      effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, '--ff-only', ...pullArgs]
-    }
     if (
-      !pullArgsSpecifyReconciliation(effectivePullArgs) &&
+      !pullArgsSpecifyReconciliation(pullArgs) &&
       (await isPullRebaseConfigured(runGit)) &&
       !(
         afterFetch &&
@@ -217,7 +212,10 @@ async function gitPullWithArgs(
         }
       }
       if (status.hasPatchIdCollision) {
-        effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs]
+        // The twin merge overrides pull.rebase; keep honoring pull.ff=only.
+        const pullFf = await runGit(['config', '--get', 'pull.ff']).catch(() => null)
+        const ffOnly = pullFf?.stdout.trim() === 'only' ? ['--ff-only'] : []
+        effectivePullArgs = [...MERGE_RECONCILIATION_PULL_ARGS, ...ffOnly, ...pullArgs]
       }
     }
     const pullTarget = target ?? (upstream && !upstream.isConfiguredUpstream ? upstream : null)
