@@ -122,7 +122,10 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   const windowsUnsafeInlinePrompt =
     (shell === 'cmd' || shell === 'powershell') && hasControlByte(quotedPrompt)
   if (config.promptInjectionMode === 'argv' && !windowsUnsafeInlinePrompt) {
-    const promptSeparator = argvPromptSeparator(agent, baseCommand.command, args.agentArgs, shell)
+    const promptSeparator =
+      config.argvPromptSeparatorDashPromptsOnly && !trimmedPrompt.startsWith('-')
+        ? ''
+        : argvPromptSeparator(agent, baseCommand.command, args.agentArgs, shell)
     return {
       agent,
       launchCommand:
