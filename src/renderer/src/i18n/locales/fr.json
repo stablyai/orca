@@ -16747,7 +16747,6 @@
             "updateReactionFailed": "Échec de la mise à jour de la réaction.",
             "gitlabMoreActions": "Plus d'actions MR",
             "gitlabLinkAnother": "Associer un autre MR",
-            "reviewUpdatedAt": "{{review}} : mise à jour {{time}}",
             "5c1e8f0a7d": "Vérifiez le prompt avant de lancer un agent. Une fois le prompt livré, Orca résout les fils sélectionnés côté hôte.",
             "3b7d0e95c2": "Agent lancé. Fils résolus : {{value0}}, échecs : {{value1}}.{{value2}}",
             "9e41c7a6d8": "Agent lancé. Fils résolus : {{value0}}.",
@@ -16813,8 +16812,6 @@
             "6d1e0a7c3b": "Échec du chargement des fichiers du commit"
           },
           "HostedReviewActions": {
-            "9845a71e17": "Plus d'actions",
-            "2bfaf4379c": "Plus d'actions {{value0}}",
             "377269db6f": "Réouverture de {{value0}} effectuée",
             "closedToast": "Fermeture de {{value0}} effectuée",
             "78f5ff294c": "Cela rouvrira {{value0}}.",
@@ -16828,11 +16825,8 @@
             "38a1bccb14": "Mettre en file via #{{pr}} · {{count}} PRs",
             "3de88351c5": "GitHub ajoutera cette pull request et toutes celles situées en dessous à la file de merge.",
             "a32fe6dba6": "GitHub mergera cette pull request et toutes celles situées en dessous dans la pile.",
-            "73e0e1819d": "Mise en file de la pile...",
-            "e555a41d32": "Merge de la pile...",
             "markingReady": "Marquage prêt....",
             "markReady": "Marquer comme prêt à être examiné",
-            "draftMoreActions": "Plus d'actions {{value0}}",
             "readyToast": "{{value0}} marqué prêt à être examiné",
             "closeReview": "Fermer {{review}}",
             "closeReviewConfirmTitle": "Fermer {{review}} ?",
@@ -17421,7 +17415,6 @@
                   "body": "Orca possède des informations {{reviewLabel}} enregistrées pour cette branche, mais n'a pas pu confirmer son statut actuel."
                 },
                 "no_review": {
-                  "title": "Aucune {{reviewLabel}} trouvée",
                   "body": "Créez une {{reviewLabel}} pour lancer les vérifications et la revue."
                 },
                 "active": {
@@ -17601,7 +17594,6 @@
             "864111caa2": "Position de la barre d'activité",
             "e8e2e4ce74": "Basculer la barre latérale droite",
             "441733b630": "Ports",
-            "83a10e3c44": "Vérifications",
             "0314901467": "Contrôle de code source",
             "8bc2bbc3a0": "Explorateur",
             "9fffaf17c1": "Basculer la barre latérale droite ({{value0}})",

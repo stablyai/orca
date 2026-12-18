@@ -16118,7 +16118,6 @@
             "updateReactionFailed": "No se pudo actualizar la reacción.",
             "gitlabMoreActions": "Más acciones de MR",
             "gitlabLinkAnother": "Vincular otro MR",
-            "reviewUpdatedAt": "{{review}} actualizado {{time}}",
             "5c1e8f0a7d": "Revisa el prompt antes de iniciar un agente. Una vez entregado el prompt, Orca resuelve los hilos seleccionados en el host.",
             "3b7d0e95c2": "Agente iniciado. Hilos resueltos: {{value0}}; con error: {{value1}}.{{value2}}",
             "9e41c7a6d8": "Agente iniciado. Hilos resueltos: {{value0}}.",
@@ -16184,8 +16183,6 @@
             "6d1e0a7c3b": "No se pudieron cargar los archivos del commit"
           },
           "HostedReviewActions": {
-            "9845a71e17": "Más acciones",
-            "2bfaf4379c": "Más acciones de {{value0}}",
             "377269db6f": "{{value0}} reabierto",
             "78f5ff294c": "Esto reabrirá la solicitud de revisión ({{value0}}).",
             "a3d572a4de": "Esto cerrará la solicitud de revisión ({{value0}}).",
@@ -16199,11 +16196,8 @@
             "38a1bccb14": "Cola hasta #{{pr}} · {{count}} PR",
             "3de88351c5": "GitHub agregará esta solicitud de extracción y todas las solicitudes de extracción debajo de ella a la cola de combinación.",
             "a32fe6dba6": "GitHub fusionará esta solicitud de extracción y todas las solicitudes de extracción que se encuentren debajo de ella en la pila.",
-            "73e0e1819d": "Pila de cola...",
-            "e555a41d32": "Fusionando pila...",
             "markingReady": "Marcado listo...",
             "markReady": "Marcar listo para revisión",
-            "draftMoreActions": "Más acciones de {{value0}}",
             "readyToast": "{{value0}} marcado como listo para revisión",
             "closeReview": "Cerrar {{review}}",
             "closeReviewConfirmTitle": "¿Cerrar {{review}}?",
@@ -16792,7 +16786,6 @@
                   "body": "Orca ha guardado información de {{reviewLabel}} para esta rama pero no pudo confirmar su estado actual."
                 },
                 "no_review": {
-                  "title": "No se encontró ninguna solicitud de revisión ({{reviewLabel}})",
                   "body": "Crea una solicitud de revisión ({{reviewLabel}}) para iniciar las verificaciones y la revisión."
                 },
                 "active": {
@@ -16972,7 +16965,6 @@
             "864111caa2": "Posición de la barra de actividades",
             "e8e2e4ce74": "Alternar barra lateral derecha",
             "441733b630": "Puertos",
-            "83a10e3c44": "Checks",
             "0314901467": "Control de código fuente",
             "8bc2bbc3a0": "Explorador",
             "9fffaf17c1": "Alternar barra lateral derecha ({{value0}})",

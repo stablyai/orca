@@ -15863,7 +15863,6 @@
             "updateReactionFailed": "更新回应失败，",
             "gitlabMoreActions": "更多 MR 操作",
             "gitlabLinkAnother": "关联另一个 MR",
-            "reviewUpdatedAt": "{{review}} 更新于 {{time}}",
             "5c1e8f0a7d": "启动智能体前请检查提示词，提示词送达后，Orca 会解决选中的主机话题",
             "3b7d0e95c2": "已启动智能体，已解决话题 {{value0}} 个，失败 {{value1}} 个{{value2}}",
             "9e41c7a6d8": "已启动智能体，已解决话题 {{value0}} 个",
@@ -15929,8 +15928,6 @@
             "6d1e0a7c3b": "无法加载提交文件"
           },
           "HostedReviewActions": {
-            "9845a71e17": "更多操作",
-            "2bfaf4379c": "更多 {{value0}} 操作",
             "377269db6f": "{{value0}} 重新打开",
             "78f5ff294c": "这将重新打开 {{value0}}",
             "a3d572a4de": "这将关闭 {{value0}}",
@@ -15944,11 +15941,8 @@
             "38a1bccb14": "通过 #{{pr}} · {{count}} PR 排队",
             "3de88351c5": "GitHub 会将此拉取请求及其下面的每个拉取请求添加到合并队列中",
             "a32fe6dba6": "GitHub 将合并此拉取请求以及堆栈中其下方的每个拉取请求",
-            "73e0e1819d": "排队堆栈...",
-            "e555a41d32": "合并堆栈...",
             "markingReady": "正在标记为可供评审…",
             "markReady": "标记为可供评审",
-            "draftMoreActions": "更多 {{value0}} 操作",
             "readyToast": "{{value0}}已标记为可供评审",
             "closeReview": "关闭 {{review}}",
             "closeReviewConfirmTitle": "关闭 {{review}}？",
@@ -16516,7 +16510,6 @@
                   "body": "Orca 已为此分支保存了 {{reviewLabel}} 信息，但无法确认其当前状态"
                 },
                 "no_review": {
-                  "title": "未找到 {{reviewLabel}}",
                   "body": "创建 {{reviewLabel}} 以开始检查和评审"
                 },
                 "active": {
@@ -16696,7 +16689,6 @@
             "864111caa2": "活动栏位置",
             "e8e2e4ce74": "切换右侧边栏",
             "441733b630": "端口",
-            "83a10e3c44": "检查项",
             "0314901467": "源代码控制",
             "8bc2bbc3a0": "资源管理器",
             "9fffaf17c1": "切换右侧边栏 ({{value0}})",

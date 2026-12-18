@@ -267,22 +267,22 @@ export function ChecksPanelEmptyContent({
       (reviewShowOpenReview && Boolean(reviewState.openReviewUrl)) ||
       reviewShowRetryOrRefresh
     return (
-      <div className="px-4 py-6">
+      <div className="flex flex-col gap-1 px-4 py-5">
         {detachedHeadDisplay && (
-          <div className="mb-3">
+          <div className="mb-2">
             <DetachedHeadBadge display={detachedHeadDisplay} side="bottom" />
           </div>
         )}
-        <div className="text-sm font-medium text-foreground">{emptyStateCopy.title}</div>
-        <div className="mt-1 text-xs text-muted-foreground">{emptyStateCopy.description}</div>
+        <div className="text-[13.5px] font-semibold text-foreground">{emptyStateCopy.title}</div>
+        <div className="text-xs text-muted-foreground">{emptyStateCopy.description}</div>
         {!refreshFailure && reviewState.detail ? (
-          <div className="mt-1 text-xs text-muted-foreground">{reviewState.detail}</div>
+          <div className="text-xs text-muted-foreground">{reviewState.detail}</div>
         ) : null}
         {!refreshFailure && reviewStateAutoRetryText ? (
-          <div className="mt-1 text-xs text-muted-foreground">{reviewStateAutoRetryText}</div>
+          <div className="text-xs text-muted-foreground">{reviewStateAutoRetryText}</div>
         ) : null}
         {!operationInProgress && createComposerOpen ? (
-          <div className="mt-4 border-t border-border pt-3">
+          <div className="mt-3 border-t border-border pt-3">
             <CreateHostedReviewComposer
               key={panelContextKey}
               className="p-0"

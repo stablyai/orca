@@ -2,41 +2,91 @@ import {
   forgeCredentialTarget,
   forgeOwnerHostIdForWorkspace
 } from '@/runtime/source-control/forge/forge-credential-target'
-import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import React from 'react'
-import { Check, LoaderCircle, Pencil, X } from 'lucide-react'
+import React, { useMemo } from 'react'
 import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge'
-import HostedReviewActions from '../../hosted-review/provider-actions/HostedReviewActions'
 import { GitHubPRStackMap } from '../../hosted-review/provider-actions/GitHubPRStackMap'
 import { SourceControlAgentActionDialog } from '../../source-control/ai/SourceControlAgentActionDialog'
-import { ChecksPanelUpdatedAtMetadata } from './checks-panel-updated-at-metadata'
-import { resolveChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
 import { clearPendingPRCommentAiAck } from '../comments/pr-comments-ai-launch-ack'
 import {
   getBrokenChecks,
   isBrokenCheck
 } from '../../../../../../shared/source-control/checks/pr-checks-fix-prompt'
-import { PRTriageStrip } from './triage-strip'
+import { classifyCheckOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
+import {
+  groupPRComments,
+  isResolvedPRCommentGroup
+} from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
 import { ConflictingFilesSection, MergeConflictNotice } from './conflict-summary'
 import { ChecksList } from './checks-list'
 import { PRCommentsList } from '../comments/comments-list'
 import { openAnnotationLocation } from '@/components/editor/check-details/actions/check-annotation-open'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
-import { ChecksPanelReviewHeader } from './review-header'
+import { PullRequestSidebarHeader } from './pull-request-sidebar-header'
+import { selectPullRequestAiActions } from '../../hosted-review/provider-actions/HostedReviewStateActions'
+import {
+  PullRequestPrimaryActionRow,
+  useHostedReviewActionModel,
+  type PullRequestPrimaryAiAction
+} from '../../hosted-review/provider-actions/HostedReviewActions'
+
+function PullRequestHeaderWithActions({
+  model,
+  titleInputRef,
+  aiBlocker,
+  hasPendingChecks,
+  onBack,
+  hideLinkActions,
+  hideDeleteWorkspace
+}: {
+  model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
+  titleInputRef: React.RefObject<HTMLInputElement | null>
+  aiBlocker: PullRequestPrimaryAiAction | null
+  hasPendingChecks: boolean
+  onBack?: () => void
+  hideLinkActions?: boolean
+  hideDeleteWorkspace?: boolean
+}) {
+  const review = model.activeReview!
+  const worktree = model.activeWorktree!
+  const actions = useHostedReviewActionModel({
+    review,
+    githubPR: model.pr,
+    repo: model.repo!,
+    worktree,
+    onRefreshReview: model.refreshHostedReviewAfterMutation
+  })
+  return (
+    <PullRequestSidebarHeader
+      {...{ review, model, titleInputRef, onBack, hideLinkActions }}
+      isClosingReview={actions.stateUpdating !== null || actions.merging || actions.readying}
+      onCloseReview={() => void actions.handleCloseReview()}
+    >
+      <PullRequestPrimaryActionRow
+        {...{ review, worktree, actions, aiBlocker, hasPendingChecks, hideDeleteWorkspace }}
+      />
+    </PullRequestSidebarHeader>
+  )
+}
 
 export function ChecksPanelActiveContent({
   model,
   refreshError,
   coldChecks,
   coldComments,
-  commentsError
+  commentsError,
+  onBack,
+  hideLinkActions,
+  hideDeleteWorkspace
 }: {
   model: ChecksPanelActiveContentModel
   refreshError: string | null
   coldChecks: boolean
   coldComments: boolean
   commentsError: string | null
+  onBack?: () => void
+  hideLinkActions?: boolean
+  hideDeleteWorkspace?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const {
@@ -64,173 +114,118 @@ export function ChecksPanelActiveContent({
     commentsSelectionClearRequest,
     conflictDetailsRefreshing,
     detachedHeadDisplay,
-    editingTitle,
     getGitLabProjectRef,
     gitLabPipelineCheck,
     handleAddPRComment,
-    handleCancelEdit,
     handleDeleteComment,
     handleEditComment,
     handleFixChecksWithAI,
-    handleLinkAnotherReview,
     handleLoadCheckDetails,
-    handleOpenPR,
     handleOpenStackPR,
-    handleRefresh,
     handleReplyToComment,
     handleResolve,
     handleResolveCommentsWithAI,
     handleResolveConflictsWithAI,
-    handleSaveTitle,
     handleSetReaction,
-    handleStartEdit,
-    handleTitleKeyDown,
-    handleUnlinkReview,
     isFixingChecksWithAI,
     isRefreshing,
     isResolvingConflictsWithAI,
-    linkedGitLabMR,
     manualRefreshError,
     pendingCommentResolutionRef,
     pr,
-    refreshHostedReviewAfterMutation,
     repo,
     resolveCommentsWithAIDisabledReason,
     saveLaunchActionDefault,
     setAgentComposerState,
     setChecksPanelContentRef,
-    settings,
     sourceControlAiActionsVisible,
-    stateRequestKey,
-    titleDraft,
-    titleInputRef,
-    titleSaving,
-    setTitleDraft
+    stateRequestKey
   } = model
+
+  const unresolvedCommentGroups = useMemo(
+    () => groupPRComments(comments).filter((group) => !isResolvedPRCommentGroup(group)),
+    [comments]
+  )
   if (!activeReview) {
     return null
   }
   const reviewShortLabel = activeReview.provider === 'gitlab' ? 'MR' : 'PR'
-  // A failed GitLab parent leads even when its partial job list passes; failed jobs keep their Fix.
-  const shouldShowReviewTriageStrip =
-    activeConflictReview !== null ||
-    (gitLabPipelineCheck !== null && isBrokenCheck(gitLabPipelineCheck)) ||
-    getBrokenChecks(checks).length > 0
-  const hostedReviewModifierHintDestination = resolveChecksPanelHostedReviewModifierDestination(
-    settings,
-    Boolean(activeWorktreeId)
-  )
+  const pipelineFailed = gitLabPipelineCheck !== null && isBrokenCheck(gitLabPipelineCheck)
+  const brokenCheckCount = getBrokenChecks(checks).length
+  const hasBrokenChecks =
+    pipelineFailed ||
+    brokenCheckCount > 0 ||
+    (checks.length === 0 && !checksLoaded && activeReview.status === 'failure')
+  const hasPendingChecks =
+    !hasBrokenChecks &&
+    (checks.some((c) => classifyCheckOutcome(c) === 'pending') ||
+      (checks.length === 0 && activeReview.status === 'pending'))
+  const aiBlocker = sourceControlAiActionsVisible
+    ? selectPullRequestAiActions(
+        activeConflictReview && {
+          label: t('pullRequestSidebar.resolveConflictsWithAi', 'Resolve conflicts with AI'),
+          busy: isResolvingConflictsWithAI,
+          disabled: isResolvingConflictsWithAI || Boolean(aiActionDisabledReason),
+          disabledReason: aiActionDisabledReason,
+          onClick: () => void handleResolveConflictsWithAI()
+        },
+        hasBrokenChecks && {
+          label: t('pullRequestSidebar.fixChecksWithAi', 'Fix checks with AI'),
+          busy: isFixingChecksWithAI,
+          disabled:
+            isFixingChecksWithAI ||
+            Boolean(fixChecksDisabledReason) ||
+            (brokenCheckCount === 0 && !pipelineFailed),
+          disabledReason: fixChecksDisabledReason,
+          onClick: () => void handleFixChecksWithAI()
+        },
+        activeReview.reviewDecision === 'CHANGES_REQUESTED' &&
+          unresolvedCommentGroups.length > 0 && {
+            label: t('pullRequestSidebar.addressWithAgent', 'Address with agent'),
+            busy: false,
+            disabled: Boolean(resolveCommentsWithAIDisabledReason),
+            disabledReason: resolveCommentsWithAIDisabledReason,
+            onClick: () => handleResolveCommentsWithAI(unresolvedCommentGroups)
+          }
+      )
+    : null
   return (
     <div ref={setChecksPanelContentRef} className="flex-1 overflow-auto scrollbar-sleek">
-      {refreshError ? (
+      {refreshError && (
         <div
           role="alert"
-          className="border-b border-border/50 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+          className="border-b border-border/50 bg-destructive/10 px-4 py-2 text-xs text-destructive"
         >
           {refreshError}
         </div>
-      ) : null}
-      <div className="px-3 py-3 border-b border-border space-y-2.5">
-        <ChecksPanelReviewHeader
-          review={activeReview}
-          isRefreshing={isRefreshing}
-          canUnlinkReview={activeReview.provider === 'github' ? true : linkedGitLabMR !== null}
-          modifierHintDestination={hostedReviewModifierHintDestination}
-          onRefresh={() => void handleRefresh()}
-          onOpenReview={handleOpenPR}
-          onUnlinkReview={handleUnlinkReview}
-          onLinkAnotherReview={handleLinkAnotherReview}
+      )}
+      {activeWorktree && repo ? (
+        <PullRequestHeaderWithActions
+          {...{ model, aiBlocker, hasPendingChecks, onBack, hideLinkActions, hideDeleteWorkspace }}
+          titleInputRef={model.titleInputRef}
         />
-
-        {detachedHeadDisplay && <DetachedHeadBadge display={detachedHeadDisplay} side="bottom" />}
-
-        {activeReview.provider === 'github' && pr?.stack ? (
-          <GitHubPRStackMap
-            stack={pr.stack}
-            currentPRNumber={pr.number}
-            onOpenPullRequest={handleOpenStackPR}
-          />
-        ) : null}
-
-        {editingTitle ? (
-          <div className="flex items-center gap-1">
-            <ImeInput
-              ref={titleInputRef}
-              className="flex-1 text-[12px] bg-background border border-border rounded px-2 py-1 text-foreground outline-none focus:ring-1 focus:ring-ring"
-              value={titleDraft}
-              onChange={(e) => setTitleDraft(e.target.value)}
-              onKeyDown={handleTitleKeyDown}
-              disabled={titleSaving}
-            />
-            <button
-              className="cursor-pointer rounded p-1 text-status-success transition-colors hover:bg-accent disabled:cursor-default disabled:opacity-50"
-              title={t('auto.components.right.sidebar.ChecksPanel.2ab7fd4b6d', 'Save')}
-              onClick={() => void handleSaveTitle()}
-              disabled={titleSaving}
-            >
-              {titleSaving ? (
-                <LoaderCircle className="size-3.5 animate-spin" />
-              ) : (
-                <Check className="size-3.5" />
-              )}
-            </button>
-            <button
-              className="cursor-pointer rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-default disabled:opacity-50"
-              title={t('auto.components.right.sidebar.ChecksPanel.058039787c', 'Cancel')}
-              onClick={handleCancelEdit}
-              disabled={titleSaving}
-            >
-              <X className="size-3.5" />
-            </button>
-          </div>
-        ) : (
-          <div
-            className="group/title flex items-start gap-1.5 cursor-pointer -mx-1 px-1 py-0.5 rounded hover:bg-accent/40 transition-colors"
-            onClick={handleStartEdit}
-          >
-            <span className="text-[12px] text-foreground leading-snug flex-1">
-              {activeReview.title}
-            </span>
-            <Pencil className="size-3 text-muted-foreground/40 can-hover:opacity-0 group-hover/title:opacity-100 transition-opacity shrink-0 mt-0.5" />
-          </div>
-        )}
-
-        {activeReview.updatedAt && (
-          <ChecksPanelUpdatedAtMetadata
-            reviewShortLabel={reviewShortLabel}
-            updatedAt={activeReview.updatedAt}
-          />
-        )}
-        {activeReview && activeWorktree && repo && (
-          <HostedReviewActions
-            review={activeReview}
-            githubPR={pr}
-            repo={repo}
-            worktree={activeWorktree}
-            onRefreshReview={refreshHostedReviewAfterMutation}
-          />
-        )}
-      </div>
-
-      {shouldShowReviewTriageStrip && sourceControlAiActionsVisible && (
-        <PRTriageStrip
-          review={activeConflictReview ?? activeReview}
-          reviewKind={reviewShortLabel}
-          checks={checks}
-          pipelineCheck={gitLabPipelineCheck}
-          isResolvingConflictsWithAI={isResolvingConflictsWithAI}
-          onResolveConflictsWithAI={() => void handleResolveConflictsWithAI()}
-          resolveConflictsDisabled={Boolean(aiActionDisabledReason)}
-          resolveConflictsDisabledReason={aiActionDisabledReason}
-          isFixingChecksWithAI={isFixingChecksWithAI}
-          onFixChecksWithAI={() => void handleFixChecksWithAI()}
-          fixChecksDisabled={Boolean(fixChecksDisabledReason)}
-          fixChecksDisabledReason={fixChecksDisabledReason}
+      ) : (
+        <PullRequestSidebarHeader
+          {...{ model, onBack, hideLinkActions }}
+          review={activeReview}
+          titleInputRef={model.titleInputRef}
         />
       )}
+      {(detachedHeadDisplay || (activeReview.provider === 'github' && pr?.stack)) && (
+        <div className="space-y-2 border-t border-border px-4 py-2.5">
+          {detachedHeadDisplay && <DetachedHeadBadge display={detachedHeadDisplay} side="bottom" />}
+          {activeReview.provider === 'github' && pr?.stack ? (
+            <GitHubPRStackMap
+              stack={pr.stack}
+              currentPRNumber={pr.number}
+              onOpenPullRequest={handleOpenStackPR}
+            />
+          ) : null}
+        </div>
+      )}
+      <div className="h-px bg-border" />
       {activeConflictReview && (
         <>
-          {/* The triage strip owns Resolve; these sections only provide conflict information. */}
           <ConflictingFilesSection pr={activeConflictReview} />
           <MergeConflictNotice
             pr={activeConflictReview}

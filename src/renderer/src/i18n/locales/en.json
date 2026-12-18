@@ -16948,7 +16948,6 @@
             "updateReactionFailed": "Failed to update reaction.",
             "gitlabMoreActions": "More MR actions",
             "gitlabLinkAnother": "Link another MR",
-            "reviewUpdatedAt": "{{review}} updated {{time}}",
             "5c1e8f0a7d": "Review the prompt before starting an agent. After the prompt is delivered, Orca resolves the selected host threads.",
             "3b7d0e95c2": "Started the agent. Threads resolved: {{value0}}, failed: {{value1}}.{{value2}}",
             "9e41c7a6d8": "Started the agent. Threads resolved: {{value0}}.",
@@ -17014,8 +17013,6 @@
             "6d1e0a7c3b": "Failed to load commit files"
           },
           "HostedReviewActions": {
-            "9845a71e17": "More actions",
-            "2bfaf4379c": "More {{value0}} actions",
             "377269db6f": "{{value0}} reopened",
             "closedToast": "{{value0}} closed",
             "78f5ff294c": "This will reopen the {{value0}}.",
@@ -17029,11 +17026,8 @@
             "38a1bccb14": "Queue through #{{pr}} · {{count}} PRs",
             "3de88351c5": "GitHub will add this pull request and every pull request below it to the merge queue.",
             "a32fe6dba6": "GitHub will merge this pull request and every pull request below it in the stack.",
-            "73e0e1819d": "Queueing stack...",
-            "e555a41d32": "Merging stack...",
             "markingReady": "Marking ready...",
             "markReady": "Mark ready for review",
-            "draftMoreActions": "More {{value0}} actions",
             "readyToast": "{{value0}} marked ready for review",
             "closeReview": "Close {{review}}",
             "closeReviewConfirmTitle": "Close {{review}}?",
@@ -17604,8 +17598,8 @@
                   "body": "Orca has saved {{reviewLabel}} information for this branch but could not confirm its current status."
                 },
                 "no_review": {
-                  "title": "No {{reviewLabel}} found",
-                  "body": "Create a {{reviewLabel}} to start checks and review."
+                  "body": "Create a {{reviewLabel}} to start checks and review.",
+                  "titleYet": "No {{reviewLabel}} yet"
                 },
                 "active": {
                   "title": "Checking {{reviewLabel}} status",
@@ -17783,7 +17777,6 @@
             "864111caa2": "Activity Bar Position",
             "e8e2e4ce74": "Toggle right sidebar",
             "441733b630": "Ports",
-            "83a10e3c44": "Checks",
             "0314901467": "Source Control",
             "8bc2bbc3a0": "Explorer",
             "9fffaf17c1": "Toggle right sidebar ({{value0}})",
@@ -17797,7 +17790,8 @@
             "ports": "Ports",
             "vault": "AI Vault",
             "workspaces": "Workspaces",
-            "prChecks": "PR Checks"
+            "prChecks": "PR Checks",
+            "pullRequest": "Pull request"
           },
           "right": {
             "panel": {
@@ -35833,6 +35827,21 @@
   "rightSidebar": {
     "loadingNamedPanel": "Loading {{panel}}…",
     "loadingPanel": "Loading panel…"
+  },
+  "pullRequestSidebar": {
+    "resolveConflictsWithAi": "Resolve conflicts with AI",
+    "fixChecksWithAi": "Fix checks with AI",
+    "addressWithAgent": "Address with agent",
+    "updatedAge": "Updated {{time}}",
+    "linkCopied": "Link copied",
+    "copyLinkFailed": "Could not copy link",
+    "backToList": "Back to pull requests",
+    "copyLink": "Copy link",
+    "editTitle": "Click to edit title",
+    "mergeOptions": "Merge options",
+    "mergeMethod": "Merge method",
+    "inMergeQueue": "In merge queue",
+    "leaveQueue": "Leave queue"
   },
   "projectSetup": {
     "absolutePath": "Project path must be an absolute path",

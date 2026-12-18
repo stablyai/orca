@@ -16933,7 +16933,6 @@
             "updateReactionFailed": "無法更新反應。",
             "gitlabMoreActions": "更多 MR 動作",
             "gitlabLinkAnother": "連結另一個 MR",
-            "reviewUpdatedAt": "{{review}} 更新於 {{time}}",
             "5c1e8f0a7d": "啟動代理程式前請檢查提示詞。提示詞送達後，Orca 會將代管平台上選取的討論串標記為已解決。",
             "3b7d0e95c2": "已啟動代理程式。已解決討論串 {{value0}} 個，失敗 {{value1}} 個。{{value2}}",
             "9e41c7a6d8": "已啟動代理程式。已解決討論串 {{value0}} 個。",
@@ -16999,8 +16998,6 @@
             "6d1e0a7c3b": "無法載入提交檔案"
           },
           "HostedReviewActions": {
-            "9845a71e17": "更多操作",
-            "2bfaf4379c": "更多 {{value0}} 操作",
             "377269db6f": "{{value0}} 重新開啟",
             "closedToast": "{{value0}} 已關閉",
             "78f5ff294c": "這將重新開啟 {{value0}}。",
@@ -17014,11 +17011,8 @@
             "38a1bccb14": "將截至 #{{pr}} 的 PR 加入佇列 · 共 {{count}} 個 PR",
             "3de88351c5": "GitHub 會將此 PR 及其下方的每個 PR 新增至合併佇列。",
             "a32fe6dba6": "GitHub 將合併此 PR 以及堆疊中其下方的每個 PR。",
-            "73e0e1819d": "正在將堆疊加入佇列...",
-            "e555a41d32": "合併堆疊...",
             "markingReady": "正在標記為可供審查...",
             "markReady": "標記為可供審查",
-            "draftMoreActions": "更多 {{value0}} 操作",
             "readyToast": "{{value0}} 已標記為可供審查",
             "closeReview": "關閉 {{review}}",
             "closeReviewConfirmTitle": "關閉 {{review}}？",
@@ -17589,7 +17583,6 @@
                   "body": "Orca 已為此分支儲存了 {{reviewLabel}} 資訊，但無法確認其目前狀態。"
                 },
                 "no_review": {
-                  "title": "未找到 {{reviewLabel}}",
                   "body": "建立 {{reviewLabel}} 以開始檢查和審查。"
                 },
                 "active": {
@@ -17768,7 +17761,6 @@
             "864111caa2": "活動欄位置",
             "e8e2e4ce74": "切換右側邊欄",
             "441733b630": "連接埠",
-            "83a10e3c44": "檢查項",
             "0314901467": "原始碼控制",
             "8bc2bbc3a0": "檔案總管",
             "9fffaf17c1": "切換右側邊欄 ({{value0}})",

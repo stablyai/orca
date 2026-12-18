@@ -15863,7 +15863,6 @@
             "updateReactionFailed": "반응을 업데이트하지 못했습니다.",
             "gitlabMoreActions": "더 많은 MR 작업",
             "gitlabLinkAnother": "다른 MR 연결",
-            "reviewUpdatedAt": "{{review}} {{time}} 업데이트됨",
             "5c1e8f0a7d": "에이전트를 시작하기 전에 프롬프트를 확인하세요. 프롬프트가 전달된 후 Orca가 선택한 호스트 스레드를 해결합니다.",
             "3b7d0e95c2": "에이전트를 시작했습니다. 해결된 스레드: {{value0}}개, 실패: {{value1}}개.{{value2}}",
             "9e41c7a6d8": "에이전트를 시작했습니다. 해결된 스레드: {{value0}}개.",
@@ -15929,8 +15928,6 @@
             "6d1e0a7c3b": "커밋 파일을 로드하지 못했습니다"
           },
           "HostedReviewActions": {
-            "9845a71e17": "추가 작업",
-            "2bfaf4379c": "추가 {{value0}} 작업",
             "377269db6f": "{{value0}}이 다시 열렸습니다.",
             "78f5ff294c": "그러면 {{value0}}이 다시 열립니다.",
             "a3d572a4de": "그러면 {{value0}}이 닫힙니다.",
@@ -15944,11 +15941,8 @@
             "38a1bccb14": "#{{pr}}까지 대기열에 추가 · PR {{count}}개",
             "3de88351c5": "GitHub는 이 PR과 그 아래의 모든 PR을 병합 대기열에 추가합니다.",
             "a32fe6dba6": "GitHub가 이 PR과 스택에서 그 아래에 있는 모든 PR을 병합합니다.",
-            "73e0e1819d": "스택을 대기열에 추가하는 중...",
-            "e555a41d32": "스택 병합 중...",
             "markingReady": "검토 준비 완료로 표시하는 중...",
             "markReady": "검토 준비 완료로 표시",
-            "draftMoreActions": "추가 {{value0}} 작업",
             "readyToast": "{{value0}}을 검토 준비 완료로 표시했습니다.",
             "closeReview": "{{review}} 닫기",
             "closeReviewConfirmTitle": "{{review}}을(를) 닫을까요?",
@@ -16518,7 +16512,6 @@
                   "body": "Orca는 이 브랜치의 {{reviewLabel}} 정보를 저장했지만 현재 상태를 확인할 수 없었습니다."
                 },
                 "no_review": {
-                  "title": "{{reviewLabel}}을 찾을 수 없음",
                   "body": "{{reviewLabel}}을 만들어 체크와 리뷰를 시작하세요."
                 },
                 "active": {
@@ -16698,7 +16691,6 @@
             "864111caa2": "활동 표시줄 위치",
             "e8e2e4ce74": "오른쪽 사이드바 표시/숨기기",
             "441733b630": "포트",
-            "83a10e3c44": "체크",
             "0314901467": "소스 제어",
             "8bc2bbc3a0": "탐색기",
             "9fffaf17c1": "오른쪽 사이드바 표시/숨기기({{value0}})",

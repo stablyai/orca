@@ -16933,7 +16933,6 @@
             "updateReactionFailed": "Tepki güncellenemedi.",
             "gitlabMoreActions": "Diğer MR işlemleri",
             "gitlabLinkAnother": "Başka bir MR bağla",
-            "reviewUpdatedAt": "{{review}} {{time}} güncellendi",
             "5c1e8f0a7d": "Bir ajan başlatmadan önce istemi gözden geçirin. İstem iletildikten sonra Orca, sunucudaki seçili yorum dizilerini çözüldü olarak işaretler.",
             "3b7d0e95c2": "Ajan başlatıldı. Çözülen yorum dizisi: {{value0}}, başarısız: {{value1}}.{{value2}}",
             "9e41c7a6d8": "Ajan başlatıldı. Çözülen yorum dizisi: {{value0}}.",
@@ -16999,8 +16998,6 @@
             "6d1e0a7c3b": "Commit dosyaları yüklenemedi"
           },
           "HostedReviewActions": {
-            "9845a71e17": "Diğer işlemler",
-            "2bfaf4379c": "Diğer {{value0}} işlemleri",
             "377269db6f": "{{value0}} yeniden açıldı",
             "closedToast": "{{value0}} kapatıldı",
             "78f5ff294c": "Bu, {{value0}} öğesini yeniden açacak.",
@@ -17014,11 +17011,8 @@
             "38a1bccb14": "#{{pr}} ve altındaki PR'ları sıraya al · {{count}} PR",
             "3de88351c5": "GitHub bu pull request'i ve altındaki tüm pull request'leri merge sırasına ekleyecek.",
             "a32fe6dba6": "GitHub bu pull request'i ve yığında onun altındaki tüm pull request'leri merge edecek.",
-            "73e0e1819d": "Yığın sıraya alınıyor...",
-            "e555a41d32": "Yığın merge ediliyor...",
             "markingReady": "İncelemeye hazır olarak işaretleniyor...",
             "markReady": "İncelemeye hazır olarak işaretle",
-            "draftMoreActions": "Diğer {{value0}} işlemleri",
             "readyToast": "{{value0}} incelemeye hazır olarak işaretlendi",
             "closeReview": "{{review}} kapat",
             "closeReviewConfirmTitle": "{{review}} kapatılsın mı?",
@@ -17587,7 +17581,6 @@
                   "body": "Orca bu branch için {{reviewLabel}} bilgisini kaydetti ama mevcut durumunu doğrulayamadı."
                 },
                 "no_review": {
-                  "title": "{{reviewLabel}} bulunamadı",
                   "body": "Kontrolleri ve incelemeyi başlatmak için bir {{reviewLabel}} oluşturun."
                 },
                 "active": {
@@ -17766,7 +17759,6 @@
             "864111caa2": "Etkinlik Çubuğu Konumu",
             "e8e2e4ce74": "Sağ kenar çubuğunu aç/kapat",
             "441733b630": "Portlar",
-            "83a10e3c44": "Kontroller",
             "0314901467": "Kaynak Kontrolü",
             "8bc2bbc3a0": "Gezgin",
             "9fffaf17c1": "Sağ kenar çubuğunu aç/kapat ({{value0}})",

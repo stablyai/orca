@@ -13781,7 +13781,6 @@
                   "body": "O Orca salvou informações de {{reviewLabel}} para esta branch, mas não conseguiu confirmar seu status atual."
                 },
                 "no_review": {
-                  "title": "Nenhum(a) {{reviewLabel}} encontrado(a)",
                   "body": "Crie um(a) {{reviewLabel}} para iniciar verificações e revisão."
                 },
                 "active": {
@@ -14353,7 +14352,6 @@
             "updateReactionFailed": "Falha ao atualizar a reação.",
             "gitlabMoreActions": "Mais ações de MR",
             "gitlabLinkAnother": "Vincular outro MR",
-            "reviewUpdatedAt": "{{review}} atualizado {{time}}",
             "5c1e8f0a7d": "Revise o prompt antes de iniciar um agente. Depois que o prompt for entregue, o Orca resolve as threads do host selecionadas.",
             "3b7d0e95c2": "Agente iniciado. Threads resolvidas: {{value0}}, com falha: {{value1}}.{{value2}}",
             "9e41c7a6d8": "Agente iniciado. Threads resolvidas: {{value0}}.",
@@ -14579,8 +14577,6 @@
             }
           },
           "HostedReviewActions": {
-            "9845a71e17": "Mais ações",
-            "2bfaf4379c": "Mais ações de {{value0}}",
             "377269db6f": "{{value0}} reaberto",
             "closedToast": "{{value0}} fechado",
             "78f5ff294c": "Isso vai reabrir o(a) {{value0}}.",
@@ -14594,11 +14590,8 @@
             "38a1bccb14": "Fila até #{{pr}} · {{count}} PRs",
             "3de88351c5": "O GitHub vai adicionar este pull request e todos os pull requests abaixo dele à fila de merge.",
             "a32fe6dba6": "O GitHub vai mergear este pull request e todos os pull requests abaixo dele na pilha.",
-            "73e0e1819d": "Colocando a pilha na fila...",
-            "e555a41d32": "Mergeando a pilha...",
             "markingReady": "Marcando como pronto...",
             "markReady": "Marcar como pronto para review",
-            "draftMoreActions": "Mais ações de {{value0}}",
             "readyToast": "{{value0}} marcado como pronto para review",
             "closeReview": "Fechar {{review}}",
             "closeReviewConfirmTitle": "Fechar {{review}}?",
@@ -14633,7 +14626,6 @@
             "864111caa2": "Posição da Barra de Atividades",
             "e8e2e4ce74": "Alternar barra lateral direita",
             "441733b630": "Portas",
-            "83a10e3c44": "Verificações",
             "0314901467": "Controle de Código-Fonte",
             "8bc2bbc3a0": "Explorador",
             "9fffaf17c1": "Alternar barra lateral direita ({{value0}})",

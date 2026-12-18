@@ -16930,7 +16930,6 @@
             "updateReactionFailed": "Die Reaktion konnte nicht aktualisiert werden.",
             "gitlabMoreActions": "Weitere MR-Aktionen",
             "gitlabLinkAnother": "Weiteren MR verknüpfen",
-            "reviewUpdatedAt": "{{review}} aktualisiert {{time}}",
             "5c1e8f0a7d": "Vor dem Start eines Agenten den Prompt prüfen. Nach der Übermittlung des Prompts markiert Orca die ausgewählten Threads auf der Plattform als erledigt.",
             "3b7d0e95c2": "Agent gestartet. Threads als erledigt markiert: {{value0}}, fehlgeschlagen: {{value1}}.{{value2}}",
             "9e41c7a6d8": "Agent gestartet. Threads als erledigt markiert: {{value0}}.",
@@ -16996,8 +16995,6 @@
             "6d1e0a7c3b": "Commit-Dateien konnten nicht geladen werden"
           },
           "HostedReviewActions": {
-            "9845a71e17": "Weitere Aktionen",
-            "2bfaf4379c": "Weitere Aktionen für {{value0}}",
             "377269db6f": "{{value0}} wieder geöffnet",
             "closedToast": "{{value0}} geschlossen",
             "78f5ff294c": "{{value0}} wird wieder geöffnet.",
@@ -17011,11 +17008,8 @@
             "38a1bccb14": "Bis #{{pr}} einreihen · {{count}} PRs",
             "3de88351c5": "GitHub fügt diesen Pull Request und alle darunterliegenden Pull Requests zur Merge-Warteschlange hinzu.",
             "a32fe6dba6": "GitHub mergt diesen Pull Request und alle darunterliegenden Pull Requests im Stack.",
-            "73e0e1819d": "Stack wird eingereiht…",
-            "e555a41d32": "Stack wird gemergt…",
             "markingReady": "Wird als bereit markiert…",
             "markReady": "Als bereit für das Review markieren",
-            "draftMoreActions": "Weitere Aktionen für {{value0}}",
             "readyToast": "{{value0}} als bereit für das Review markiert",
             "closeReview": "{{review}} schließen",
             "closeReviewConfirmTitle": "{{review}} schließen?",
@@ -17586,7 +17580,6 @@
                   "body": "Orca hat gespeicherte Informationen zum {{reviewLabel}} für diesen Branch, konnte aber den aktuellen Status nicht bestätigen."
                 },
                 "no_review": {
-                  "title": "Kein {{reviewLabel}} gefunden",
                   "body": "Einen {{reviewLabel}} erstellen, um Checks und Review zu starten."
                 },
                 "active": {
@@ -17765,7 +17758,6 @@
             "864111caa2": "Position der Aktivitätsleiste",
             "e8e2e4ce74": "Rechte Seitenleiste ein-/ausblenden",
             "441733b630": "Ports",
-            "83a10e3c44": "Checks",
             "0314901467": "Quellcodeverwaltung",
             "8bc2bbc3a0": "Dateiübersicht",
             "9fffaf17c1": "Rechte Seitenleiste ein-/ausblenden ({{value0}})",

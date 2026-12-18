@@ -1,21 +1,26 @@
-import React, { useCallback, useMemo } from 'react'
-import { LoaderCircle, GitMerge, ChevronDown, GitPullRequestClosed } from 'lucide-react'
+import React, { useCallback, useMemo, useState } from 'react'
+import { Check, ChevronDown, GitMerge, LoaderCircle } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
+import { ButtonGroup } from '@/components/ui/button-group'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
 import {
   presentGitHubPRMergeState,
   viewerMergeDeniedTooltip
 } from '@/components/github/github-pr-merge-state'
-import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
+import type {
+  GitHubPRMergeMethod,
+  PRInfo
+} from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { resolveGitHubPRMergeMethods } from '../../../../../../shared/github/pull-requests/merge/pull-request-merge-methods'
@@ -28,23 +33,25 @@ import { runWorktreeDelete } from '../../../sidebar/workspace-actions/deletion/d
 import { getDeleteStateForWorktreeHost } from '../../../sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
 import { presentGitLabMRMergeState } from './gitlab-mr-merge-state'
 import {
+  ActionTooltip,
+  AiBlockerActionButton,
   ClosedReviewActions,
   DraftReviewActions,
   HostedReviewActionError,
-  MergedReviewActions
+  MergedReviewActions,
+  MergeQueueReviewActions,
+  shouldUseAutoMergePrimary,
+  type PullRequestPrimaryAiAction
 } from './HostedReviewStateActions'
 import { useHostedReviewActions, type HostedReviewActionInfo } from './use-hosted-review-actions'
-import {
-  RIGHT_SIDEBAR_MERGE_PRIMARY_BUTTON_CLASS,
-  RIGHT_SIDEBAR_PRIMARY_BUTTON_LABEL_CLASS,
-  RIGHT_SIDEBAR_SPLIT_ACTION_ROW_CLASS
-} from '../../right-sidebar-primary-action-layout'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
 import { getGitHubPRStackMergeBlocker, getGitHubPRStackMergeScope } from './github-pr-stack-merge'
 
-export default function HostedReviewActions({
+export type { PullRequestPrimaryAiAction }
+
+export function useHostedReviewActionModel({
   review,
   githubPR,
   repo,
@@ -56,7 +63,7 @@ export default function HostedReviewActions({
   repo: Repo
   worktree: Worktree
   onRefreshReview: () => Promise<void>
-}): React.JSX.Element | null {
+}) {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
   const isDeletingWorktree = useAppStoreKey(
@@ -151,218 +158,224 @@ export default function HostedReviewActions({
     () => resolveGitHubPRMergeMethods(isGitLab ? null : (githubPR?.mergeMethodSettings ?? null)),
     [githubPR?.mergeMethodSettings, isGitLab]
   )
-  const {
-    merging,
-    readying,
-    stateUpdating,
-    actionError,
-    handleMerge,
-    handleAutoMerge,
-    handleMarkReadyForReview,
-    handleCloseReview,
-    handleReopenReview
-  } = useHostedReviewActions({
+  const [chosen, setChosen] = useState<{ key: string; method: GitHubPRMergeMethod } | null>(null)
+  const reviewKey = `${repo.id}:${review.provider}:${review.number}`
+  const selectedMergeMethod =
+    chosen?.key === reviewKey && mergeMethods.methods.includes(chosen.method)
+      ? chosen.method
+      : mergeMethods.defaultMethod
+  const setSelectedMergeMethod = (method: GitHubPRMergeMethod) =>
+    setChosen({ key: reviewKey, method })
+  const hostedActions = useHostedReviewActions({
     review,
     githubPR,
     repo,
     isGitLab,
     shortLabel,
     reviewLabel,
-    defaultMergeMethod: mergeMethods.defaultMethod,
+    defaultMergeMethod: selectedMergeMethod,
     autoMergeAction: mergePresentation.autoMergeAction,
     onRefreshReview
   })
-  const isUpdatingReviewState = stateUpdating !== null
-  const primaryMergeDisabled =
-    merging ||
-    isUpdatingReviewState ||
-    (!mergePresentation.directMergeAvailable && !mergePresentation.autoMergeAction)
-  const directMergeDisabled =
-    merging || isUpdatingReviewState || !mergePresentation.directMergeAvailable
-  const menuDisabled = merging || isUpdatingReviewState
+  const handleDeleteWorktree = useCallback(
+    () =>
+      runWorktreeDelete(worktree.id, worktree.hostId ? { expectedHostId: worktree.hostId } : {}),
+    [worktree.hostId, worktree.id]
+  )
+  return {
+    ...hostedActions,
+    isGitLab,
+    shortLabel,
+    reviewLabel,
+    stackMergeLabel,
+    stackUsesMergeQueue: Boolean(stackMergeScope && stackUsesMergeQueue),
+    mergePresentation,
+    mergeMethods,
+    selectedMergeMethod,
+    setSelectedMergeMethod,
+    isDeletingWorktree,
+    handleDeleteWorktree
+  }
+}
 
-  const handleDeleteWorktree = useCallback(() => {
-    // Share the delete funnel so skip-confirm, main-worktree, and child-workspace safeguards cannot drift.
-    runWorktreeDelete(worktree.id, worktree.hostId ? { expectedHostId: worktree.hostId } : {})
-  }, [worktree.hostId, worktree.id])
+export type HostedReviewActionModel = ReturnType<typeof useHostedReviewActionModel>
 
-  if (review.state === 'draft' && (review.provider === 'github' || review.provider === 'gitlab')) {
+export function PullRequestPrimaryActionRow(props: {
+  review: HostedReviewActionInfo
+  worktree: Worktree
+  actions: HostedReviewActionModel
+  aiBlocker: PullRequestPrimaryAiAction | null
+  hasPendingChecks: boolean
+  hideDeleteWorkspace?: boolean
+}): React.JSX.Element | null {
+  const { review, worktree, actions, aiBlocker, hasPendingChecks, hideDeleteWorkspace } = props
+  const t = useTranslate()
+  const { mergePresentation, mergeMethods, selectedMergeMethod, setSelectedMergeMethod } = actions
+  const menuDisabled = actions.merging || actions.stateUpdating !== null
+  const aiButton = aiBlocker ? <AiBlockerActionButton action={aiBlocker} /> : null
+  const { isGitLab, readying, stateUpdating, actionError } = actions
+  if (review.state !== 'open') {
+    const content =
+      review.state === 'merged' ? (
+        hideDeleteWorkspace && !actionError ? null : (
+          <div className="flex flex-col items-start gap-1.5">
+            {!hideDeleteWorkspace && (
+              <MergedReviewActions
+                isMainWorktree={worktree.isMainWorktree}
+                isDeletingWorktree={actions.isDeletingWorktree}
+                onDeleteWorktree={actions.handleDeleteWorktree}
+              />
+            )}
+            <HostedReviewActionError message={actionError} />
+          </div>
+        )
+      ) : review.state === 'closed' ? (
+        <ClosedReviewActions
+          shortLabel={actions.shortLabel}
+          stateUpdating={stateUpdating}
+          actionError={actionError}
+          onReopenReview={() => void actions.handleReopenReview()}
+        />
+      ) : review.state === 'draft' &&
+        (review.provider === 'github' || review.provider === 'gitlab') ? (
+        <DraftReviewActions
+          {...{ isGitLab, readying, stateUpdating, actionError }}
+          leadingAction={aiButton}
+          onMarkReadyForReview={() => void actions.handleMarkReadyForReview()}
+        />
+      ) : null
+    return content ? <div className="mt-3">{content}</div> : null
+  }
+  const queueBlocked =
+    review.mergeable === 'CONFLICTING' ||
+    ['REVIEW_REQUIRED', 'CHANGES_REQUESTED'].includes(review.reviewDecision ?? '') ||
+    ['DIRTY', 'BEHIND', 'BLOCKED'].includes(review.mergeStateStatus ?? '')
+  const queueEligible = !actions.isGitLab && Boolean(review.mergeQueueRequired) && !queueBlocked
+  const autoAction = mergePresentation.autoMergeAction
+  const directOk = mergePresentation.directMergeAvailable
+  if (queueEligible && review.autoMergeEnabled && !aiBlocker && !directOk) {
     return (
-      <DraftReviewActions
-        shortLabel={shortLabel}
-        reviewLabel={reviewLabel}
-        isGitLab={isGitLab}
-        readying={readying}
-        stateUpdating={stateUpdating}
-        actionError={actionError}
-        onMarkReadyForReview={() => void handleMarkReadyForReview()}
-        onCloseReview={() => void handleCloseReview()}
+      <MergeQueueReviewActions
+        canLeave={Boolean(autoAction)}
+        disabled={menuDisabled}
+        actionError={actions.actionError}
+        onLeaveQueue={() => void actions.handleAutoMerge()}
       />
     )
   }
+  const isQueueReady =
+    queueEligible && !review.autoMergeEnabled && !hasPendingChecks && Boolean(autoAction)
+  const useGreenMerge = !aiBlocker && (isQueueReady || (directOk && !hasPendingChecks))
+  const splitVariant = useGreenMerge ? 'merge' : 'outline'
+  const useAutoMerge = shouldUseAutoMergePrimary(autoAction?.kind ?? null, {
+    isQueueReady,
+    hasAi: Boolean(aiBlocker),
+    queueReq: Boolean(review.mergeQueueRequired),
+    pending: hasPendingChecks,
+    directOk
+  })
+  const mergeDisabled = menuDisabled || (!directOk && !useAutoMerge)
+  const mergeLabel = actions.merging
+    ? t('auto.components.right.sidebar.HostedReviewActions.d2ca293f3d', 'Working...')
+    : useAutoMerge
+      ? (autoAction?.label ?? mergePresentation.label)
+      : aiBlocker
+        ? t('auto.components.github.pr.merge.state.bd4f27b50e', 'Merge')
+        : directOk
+          ? (actions.stackMergeLabel ?? getPullRequestMergeMethodLabel(selectedMergeMethod, t))
+          : mergePresentation.label
+  const showMethodItems = !actions.stackUsesMergeQueue
+  const hasMenuItems = showMethodItems || Boolean(autoAction)
+  const MergeIcon = actions.merging ? LoaderCircle : GitMerge
+  const onPrimaryMerge = () =>
+    useAutoMerge ? void actions.handleAutoMerge() : void actions.handleMerge(selectedMergeMethod)
+  const spin = actions.merging && 'animate-spin motion-reduce:animate-none'
+  const divCls = cn(
+    'w-px shrink-0 self-stretch bg-workspace-status-review',
+    mergeDisabled && 'opacity-50'
+  )
 
-  if (review.state === 'open') {
-    return (
-      <div className="space-y-1.5">
-        <TooltipProvider>
-          <div className={RIGHT_SIDEBAR_SPLIT_ACTION_ROW_CLASS}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                {/* The span receives tooltip pointer events when the merge button is disabled. */}
-                <span
-                  className={cn(
-                    'inline-flex min-w-0 max-w-full shrink',
-                    primaryMergeDisabled && 'cursor-not-allowed'
-                  )}
-                >
+  return (
+    <div className="mt-3 space-y-1.5">
+      <TooltipProvider>
+        <div className="flex flex-wrap items-center gap-2">
+          {aiButton}
+          <ButtonGroup className="min-w-0 max-w-full">
+            <ActionTooltip
+              disabled={mergeDisabled}
+              text={mergePresentation.tooltip}
+              className={cn(
+                'inline-flex min-w-0 max-w-full',
+                hasMenuItems && '[&>button]:rounded-r-none'
+              )}
+            >
+              <Button
+                type="button"
+                variant={splitVariant}
+                size="toolbar"
+                disabled={mergeDisabled}
+                className="min-w-0"
+                onClick={onPrimaryMerge}
+              >
+                <MergeIcon className={cn('size-3.5', spin)} />
+                <span className="truncate">{mergeLabel}</span>
+              </Button>
+            </ActionTooltip>
+            {hasMenuItems && useGreenMerge && (
+              <span aria-hidden className={divCls}>
+                <span className="block size-full bg-white/25" />
+              </span>
+            )}
+            {hasMenuItems && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
                   <Button
                     type="button"
-                    size="xs"
-                    className={cn(
-                      'rounded-r-none px-3 text-[11px]',
-                      RIGHT_SIDEBAR_MERGE_PRIMARY_BUTTON_CLASS,
-                      'bg-green-600 text-white hover:bg-green-700',
-                      'disabled:opacity-50 disabled:cursor-not-allowed'
-                    )}
-                    onClick={() =>
-                      mergePresentation.autoMergeAction && !mergePresentation.directMergeAvailable
-                        ? void handleAutoMerge()
-                        : void handleMerge(mergeMethods.defaultMethod)
-                    }
-                    disabled={primaryMergeDisabled}
+                    variant={splitVariant}
+                    size="icon-toolbar"
+                    disabled={menuDisabled}
+                    aria-label={t('pullRequestSidebar.mergeOptions', 'Merge options')}
+                    className="shrink-0"
                   >
-                    {merging ? (
-                      <LoaderCircle className="size-3.5 animate-spin" />
-                    ) : (
-                      <GitMerge className="size-3.5" />
-                    )}
-                    <span className={RIGHT_SIDEBAR_PRIMARY_BUTTON_LABEL_CLASS}>
-                      {merging
-                        ? stackMergeScope
-                          ? stackUsesMergeQueue
-                            ? t(
-                                'auto.components.right.sidebar.HostedReviewActions.73e0e1819d',
-                                'Queueing stack...'
-                              )
-                            : t(
-                                'auto.components.right.sidebar.HostedReviewActions.e555a41d32',
-                                'Merging stack...'
-                              )
-                          : t(
-                              'auto.components.right.sidebar.HostedReviewActions.d2ca293f3d',
-                              'Working...'
-                            )
-                        : mergePresentation.directMergeAvailable
-                          ? (stackMergeLabel ??
-                            getPullRequestMergeMethodLabel(mergeMethods.defaultMethod, t))
-                          : (mergePresentation.autoMergeAction?.label ?? mergePresentation.label)}
-                    </span>
+                    <ChevronDown className="size-3" />
                   </Button>
-                </span>
-              </TooltipTrigger>
-              {primaryMergeDisabled && (
-                <TooltipContent side="bottom" sideOffset={4}>
-                  {mergePresentation.tooltip}
-                </TooltipContent>
-              )}
-            </Tooltip>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  type="button"
-                  size="xs"
-                  className={cn(
-                    'rounded-l-none border-l border-green-700/50 px-1.5 shrink-0',
-                    'bg-green-600 text-white hover:bg-green-700',
-                    'disabled:opacity-50 disabled:cursor-not-allowed'
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  {showMethodItems && (
+                    <DropdownMenuLabel>
+                      {t('pullRequestSidebar.mergeMethod', 'Merge method')}
+                    </DropdownMenuLabel>
                   )}
-                  disabled={menuDisabled}
-                  aria-label={t(
-                    'auto.components.right.sidebar.HostedReviewActions.2bfaf4379c',
-                    'More {{value0}} actions',
-                    { value0: reviewLabel }
-                  )}
-                  title={t(
-                    'auto.components.right.sidebar.HostedReviewActions.9845a71e17',
-                    'More actions'
-                  )}
-                >
-                  {stateUpdating === 'closed' ? (
-                    <LoaderCircle className="size-3.5 animate-spin" />
-                  ) : (
-                    <ChevronDown className="size-3.5" />
-                  )}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
-                {mergePresentation.autoMergeAction && (
-                  <>
+                  {showMethodItems &&
+                    mergeMethods.methods.map((method) => (
+                      <DropdownMenuItem
+                        key={method}
+                        disabled={menuDisabled}
+                        onSelect={() => setSelectedMergeMethod(method)}
+                      >
+                        <Check
+                          className={cn('size-3', selectedMergeMethod !== method && 'invisible')}
+                        />
+                        {getPullRequestMergeMethodLabel(method, t)}
+                      </DropdownMenuItem>
+                    ))}
+                  {autoAction && showMethodItems && <DropdownMenuSeparator />}
+                  {autoAction && (
                     <DropdownMenuItem
                       disabled={menuDisabled}
-                      onSelect={() => void handleAutoMerge()}
+                      onSelect={() => void actions.handleAutoMerge()}
                     >
-                      <GitMerge className="size-3.5" />
-                      {mergePresentation.autoMergeAction.label}
+                      <Check className={cn('size-3', !review.autoMergeEnabled && 'invisible')} />
+                      {autoAction.label}
                     </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                  </>
-                )}
-                {(!stackMergeScope || !stackUsesMergeQueue) &&
-                  mergeMethods.methods.map((method) => (
-                    <DropdownMenuItem
-                      key={method}
-                      disabled={directMergeDisabled}
-                      onSelect={() => void handleMerge(method)}
-                    >
-                      <GitMerge className="size-3.5" />
-                      {getPullRequestMergeMethodLabel(method, t)}
-                    </DropdownMenuItem>
-                  ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  variant="destructive"
-                  disabled={menuDisabled}
-                  onSelect={() => void handleCloseReview()}
-                >
-                  <GitPullRequestClosed className="size-3.5" />
-                  {t(
-                    'auto.components.right.sidebar.HostedReviewActions.closeReview',
-                    'Close {{review}}',
-                    { review: shortLabel }
                   )}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </TooltipProvider>
-        <HostedReviewActionError message={actionError} />
-      </div>
-    )
-  }
-
-  if (review.state === 'closed') {
-    return (
-      <ClosedReviewActions
-        shortLabel={shortLabel}
-        stateUpdating={stateUpdating}
-        actionError={actionError}
-        onReopenReview={() => void handleReopenReview()}
-      />
-    )
-  }
-  if (review.state === 'merged') {
-    // Why: a merge can report failure yet land; the reread then shows merged and the write's error must stay visible.
-    return (
-      <div className="flex flex-col items-start gap-1.5">
-        <MergedReviewActions
-          isMainWorktree={worktree.isMainWorktree}
-          isDeletingWorktree={isDeletingWorktree}
-          onDeleteWorktree={handleDeleteWorktree}
-        />
-        <HostedReviewActionError message={actionError} />
-      </div>
-    )
-  }
-
-  return null
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </ButtonGroup>
+        </div>
+      </TooltipProvider>
+      <HostedReviewActionError message={actions.actionError} />
+    </div>
+  )
 }

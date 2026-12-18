@@ -143,8 +143,8 @@ export function getChecksPanelReviewState(
     return {
       renderReview: false,
       title: t(
-        'auto.components.right.sidebar.checks.panel.review.no_review.title',
-        'No {{reviewLabel}} found',
+        'auto.components.right.sidebar.checks.panel.review.no_review.titleYet',
+        'No {{reviewLabel}} yet',
         { reviewLabel }
       ),
       description: t(
