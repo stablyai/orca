@@ -10,15 +10,7 @@ import { isWslHostOrcadProcess } from '../../wsl/filesystem/wsl-guest-windows-dr
 import { recordOrcadServedProfile } from '../orcad-served-profile'
 import { loadOrchestrationDbClassIfPresent } from '../../runtime/orchestration/db/orchestration-db-class'
 
-/** WSL hosts are held to a per-distro memory budget; the idle writer thread costs ~13-15 MB. */
-export const WSL_HOST_PROFILE_WRITER_IDLE_STOP_MS = 60_000
-
-/** SSH hosts keep their writer thread running; WSL hosts and desktop retire it when idle. */
-export function orcadProfileWriterIdleStopMs(
-  isWslHost: () => boolean = isWslHostOrcadProcess
-): number | undefined {
-  return isWslHost() ? WSL_HOST_PROFILE_WRITER_IDLE_STOP_MS : undefined
-}
+const PROFILE_WRITER_IDLE_STOP_MS = 60_000
 
 /** Main's WSL startup steps, for a desktop backend core that loads the store in main's place. */
 export type ProfileStateWslStartup = {
@@ -70,7 +62,9 @@ export async function createOrcadProfileStateStartup(
     profileId: profile.profile.id,
     runtime: 'orcad',
     storageAuthority: 'runtime',
-    writerIdleStopMs: orcadProfileWriterIdleStopMs()
+    writerIdleStopMs: PROFILE_WRITER_IDLE_STOP_MS,
+    // Extend the grace period after repeated short reopens, except on memory-constrained WSL hosts.
+    writerIdleStopMaxMs: isWslHostOrcadProcess() ? undefined : 2 * PROFILE_WRITER_IDLE_STOP_MS
   })
   const authority = {
     backend: result.backend,
