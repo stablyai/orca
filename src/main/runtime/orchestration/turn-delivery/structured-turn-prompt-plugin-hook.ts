@@ -3,7 +3,12 @@ import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { PLUGIN_HOOK_SPECS } from '../../../../shared/plugins/events/plugin-hook-payloads'
 import { TERMINAL_INPUT_MAX_BYTES } from '../../../../shared/terminal/input/terminal-input'
-import { pluginHookWanted, runPluginHook } from '../../../plugins/hooks/plugin-hook-dispatch'
+import { messageWords } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import {
+  PluginHookDeniedError,
+  pluginHookWanted,
+  runPluginHook
+} from '../../../plugins/hooks/plugin-hook-dispatch'
 
 type ChatRecord = Pick<AgentSessionRecord, 'provider' | 'location'>
 
@@ -12,13 +17,43 @@ type ChatRecord = Pick<AgentSessionRecord, 'provider' | 'location'>
 const decided = new Map<string, Promise<AgentJournalMessageItem>>()
 const MAX_REMEMBERED_SENDS = 256
 
+type QuotedSpans = NonNullable<AgentJournalMessageItem['quoted']>
+
+/** The prompt as `messageWords`, which `quoted` spans index. */
 function textOf(body: AgentJournalMessageItem): string | null {
-  const texts = body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-  return texts.length > 0 ? texts.join('\n\n') : null
+  return body.blocks.some((block) => block.type === 'text') ? messageWords(body) : null
+}
+
+/** Each quoted part found once, in order, in the rewrite; null when one was changed, dropped or
+ *  repeated, since a copy left unmarked would read as the sender's own request. */
+export function remapQuotedSpans(
+  original: string,
+  rewritten: string,
+  quoted: QuotedSpans
+): QuotedSpans | null {
+  const spans: (readonly [number, number])[] = []
+  let from = 0
+  for (const [start, end] of quoted) {
+    const part = original.slice(start, end)
+    if (!part) {
+      continue
+    }
+    const at = rewritten.indexOf(part, from)
+    if (at === -1 || rewritten.indexOf(part) !== at || rewritten.includes(part, at + 1)) {
+      return null
+    }
+    spans.push([at, at + part.length])
+    from = at + part.length
+  }
+  return spans
 }
 
 /** The body with its text blocks replaced by one block, where the first one was. */
-function withText(body: AgentJournalMessageItem, text: string): AgentJournalMessageItem {
+function withText(
+  body: AgentJournalMessageItem,
+  text: string,
+  quoted: QuotedSpans | undefined
+): AgentJournalMessageItem {
   const first = body.blocks.findIndex((block) => block.type === 'text')
   const blocks = body.blocks.flatMap((block, index): NativeChatBlock[] => {
     if (block.type !== 'text') {
@@ -26,7 +61,7 @@ function withText(body: AgentJournalMessageItem, text: string): AgentJournalMess
     }
     return index === first ? [{ ...block, text }] : []
   })
-  return { ...body, blocks }
+  return { ...body, blocks, ...(quoted ? { quoted } : {}) }
 }
 
 async function decide(
@@ -47,7 +82,21 @@ async function decide(
       inputKind: 'orchestration'
     }
   )
-  return result.prompt === prompt ? body : withText(body, result.prompt)
+  if (result.prompt === prompt) {
+    return body
+  }
+  if (!body.quoted?.length) {
+    return withText(body, result.prompt, undefined)
+  }
+  const quoted = remapQuotedSpans(prompt, result.prompt, body.quoted)
+  if (!quoted) {
+    throw new PluginHookDeniedError(
+      'agent.prompt.before',
+      'orca',
+      'A plugin changed text this message quotes from someone else, so Orca could not keep it marked as quoted.'
+    )
+  }
+  return withText(body, result.prompt, quoted)
 }
 
 /**
