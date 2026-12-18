@@ -38,6 +38,7 @@ import { searchKeywordTranslator } from '../search/settings-search-keywords'
 import { getSettingOwnershipSummary } from '../page/setting-ownership'
 import { useTranslate } from '@/i18n/use-translate'
 import { HostedReviewCreationDefaults } from './HostedReviewCreationDefaults'
+import { aiReviewSettingsSection } from './AiReviewSettingsSection'
 import {
   getHostedReviewCreationDefaultsSearchEntry,
   getShowSourceControlAiActionsSearchEntry
@@ -284,6 +285,8 @@ export function CommitMessageAiPane({
       />
     )
   }
+
+  sections.push(aiReviewSettingsSection(searchQuery, { settings, updateSettings }, t))
 
   return (
     <div
