@@ -3,7 +3,11 @@ import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/
 import { translate } from '@/i18n/i18n'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { workspaceForExternalPort } from './workspace-port-hosts'
-import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import {
+  activateAndRevealWorkspace,
+  activateAndRevealWorkspaceWithOutcome
+} from '@/lib/workspace/activation/worktree-activation'
+import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import type { WorkspacePortGroup } from './workspace-port-groups'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -53,8 +57,8 @@ function delay(ms: number): Promise<void> {
 }
 
 export function goToWorkspacePortOwner(group: WorkspacePortGroup): boolean {
-  return Boolean(
-    activateAndRevealWorkspace(group.worktreeId, {
+  return workspaceNavigationRequested(
+    activateAndRevealWorkspaceWithOutcome(group.worktreeId, {
       executionHostId: getRuntimeTargetHostId(group.runtimeTarget)
     })
   )

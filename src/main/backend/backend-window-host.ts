@@ -6,6 +6,7 @@ import {
   BackendWindowReleaseResultSchema,
   BackendWindowVisibilityStateSchema,
   type BackendWindowHostAction,
+  type BackendWindowRestoreResult,
   type BackendWindowTableRow
 } from '../../shared/backend/backend-window-host-contract'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
@@ -21,6 +22,7 @@ import { createNoopWindowOwnershipPorts } from '../runtime/window-ownership/wind
 
 export type BackendWindowHostDeps = {
   readonly runtime: OrcaRuntimeService
+  readonly store?: { markQuitPending?(): void; resumeAfterQuitAborted?(): void }
   readonly registrar: AgentHookIpcRegistrar
   readonly callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
 }
@@ -30,7 +32,7 @@ const noop = () => {}
 
 /** Owns backend window/persistence ownership ports over the control channel. */
 export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWindowHost {
-  const { runtime, registrar, callHost } = deps
+  const { runtime, store, registrar, callHost } = deps
   const own = runtime.windowOwnership
   let table = new Map<string, BackendWindowTableRow>()
   const waiting = new Map<string, Set<(ready: boolean) => void>>()
@@ -185,7 +187,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     for (const key of prevTable.keys()) {
       if (!table.has(key)) {
         cancelWaiters(key)
-        if (key !== MAIN_WINDOW_KEY) {
+        if (key !== MAIN_WINDOW_KEY && !own.isFrozenForQuit()) {
           void own.handleWindowUnregistered(key).catch(noop)
         }
       }
@@ -194,9 +196,6 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       const prev = prevTable.get(key)
       if (row.crashed && !(prev?.crashed === true && prev.rendererId === row.rendererId)) {
         cancelWaiters(key)
-        if (key !== MAIN_WINDOW_KEY) {
-          void own.handleWindowRendererGone(key, row.rendererId).catch(noop)
-        }
       }
     }
   }
@@ -225,6 +224,62 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     }
     if (call === 'waitReady') {
       return waitUntilReady(req.args.windowKey, req.args.timeoutMs)
+    }
+    if (call === 'restore') {
+      void own.beginRestore(Promise.resolve(req.args.records)).catch(noop)
+      await own.claimsReady
+      const seen = new Set<string>()
+      const restorable: BackendWindowRestoreResult['restorable'] = []
+      for (const { windowKey } of req.args.records) {
+        if (!seen.has(windowKey)) {
+          seen.add(windowKey)
+          const r = own.getRestoredWindowRecord(windowKey)
+          if (r) {
+            restorable.push({
+              windowKey: r.windowKey,
+              kind: r.kind,
+              payload: r.payload,
+              title: own.describeClaimsTitle(r.payload.claims)
+            })
+          }
+        }
+      }
+      await fifo
+      return { restorable }
+    }
+    if (call === 'finishRestore') {
+      await own.finishRestore(new Set(req.args.registeredWindowKeys))
+      for (const key of req.args.registeredWindowKeys) {
+        if (key !== MAIN_WINDOW_KEY && runtime.hasLayoutSubscription(key)) {
+          own.syncWindowPtyHolders(key)
+        }
+      }
+      await fifo
+      return null
+    }
+    if (call === 'quitFreeze') {
+      if (req.args.frozen) {
+        own.freezeForQuit()
+        store?.markQuitPending?.()
+      } else {
+        own.resumeAfterQuitAborted()
+        store?.resumeAfterQuitAborted?.()
+      }
+      await fifo
+      return null
+    }
+    if (call === 'rendererGone') {
+      const { windowKey, rendererId } = req.args
+      if (windowKey !== MAIN_WINDOW_KEY && !own.isFrozenForQuit()) {
+        const row = table.get(windowKey)
+        if (row && (rendererId === null || row.rendererId === rendererId)) {
+          table.set(windowKey, row.crashed ? row : { ...row, crashed: true })
+          cancelWaiters(windowKey)
+        }
+        await own.handleWindowRendererGone(windowKey, rendererId)
+        await fifo
+      }
+      return null
     }
     const { ptyId, rendererId, segments, allowedWorkspaces } = req.args
     own.groups.deliverLateHeldInput(
