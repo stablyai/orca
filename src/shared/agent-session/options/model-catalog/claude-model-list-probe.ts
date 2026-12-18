@@ -1,7 +1,7 @@
 import { claudeBackgroundArgs } from '../../../text-generation/launch/claude-background-run-isolation'
 import { assertJsonTextStructureWithinLimits } from '../../../json-stream/json-text-structure-limit'
 import { withoutTerminalEscapePrefix } from '../../../json-stream/terminal-escape-prefix'
-import { labelFromModelId, withoutClaudeVendor } from './model-id-label'
+import { baseModelId, labelFromModelId, withoutClaudeVendor } from './model-id-label'
 
 // claude models starts chat; list_models over --print stream-json reads the picker without an API turn. Older CLIs return error with exit 0; keep seed models.
 export const CLAUDE_MODEL_LIST_STDIN = `${JSON.stringify({
@@ -39,15 +39,31 @@ export function claudeCliModelLabel(displayName: string): string {
   return /^Claude [a-z]+ \d/i.test(displayName) ? withoutClaudeVendor(displayName) : displayName
 }
 
-/** An alias the CLI names like a listed row (`Opus 5.5` beside claude-opus-5-5) is named from its own id (`Opus`), disambiguating further if that label is also taken. */
+export function claudeResolvedModelLabel(value: string, id: string, label: string): string {
+  return id === value || (label !== value && baseModelId(id) === baseModelId(value))
+    ? label
+    : claudeListedModelLabel(id)
+}
+
+/** Disambiguate a duplicate CLI name by context window, then by alias id. */
 export function claudeAliasLabel(
   alias: string,
   label: string,
-  listed: readonly { label: string }[]
+  listed: readonly { id: string; label: string }[]
 ): string {
   const taken = (candidate: string) => listed.some((row) => row.label === candidate)
   if (!taken(label)) {
     return label
+  }
+  const size = alias.match(/\[(\d+[km])\]$/i)?.[1]
+  if (
+    size &&
+    listed.some((row) => row.label === label && baseModelId(row.id) === baseModelId(alias))
+  ) {
+    const contextLabel = `${label} (${size.toUpperCase()} context)`
+    if (!taken(contextLabel)) {
+      return contextLabel
+    }
   }
   const aliasLabel = claudeListedModelLabel(alias)
   if (!taken(aliasLabel)) {
@@ -185,7 +201,7 @@ export function parseClaudeModelList(stdout: string): ClaudeListedModel[] {
         ...model,
         id,
         ...(resolved ? { resolvedModel: resolved } : {}),
-        ...(resolved && resolved !== model.id ? { label: claudeListedModelLabel(resolved) } : {}),
+        label: claudeResolvedModelLabel(model.id, id, model.label),
         ...(defaultRuns !== null && id === defaultRuns ? { isDefault: true as const } : {})
       })
     }

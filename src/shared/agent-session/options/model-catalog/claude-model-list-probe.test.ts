@@ -15,6 +15,19 @@ describe('parseClaudeModelList escape prefix', () => {
 })
 
 describe('parseClaudeModelList labels', () => {
+  it('keeps the gateway display name and distinguishes its context window', () => {
+    const id = 'gateway/claude/claude-opus-5-5'
+    const rows = parseClaudeModelList(
+      claudeModelListing([
+        { value: `${id}[1m]`, displayName: 'Claude Opus 5.5', resolvedModel: id }
+      ])
+    )
+    expect(rows.map((row) => [row.id, row.label])).toEqual([
+      [id, 'Opus 5.5'],
+      [`${id}[1m]`, 'Opus 5.5 (1M context)']
+    ])
+  })
+
   it('names aliases and full model ids alike, without the Claude vendor', () => {
     const rows = parseClaudeModelList(
       claudeModelListing([

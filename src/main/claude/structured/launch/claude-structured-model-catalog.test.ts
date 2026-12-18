@@ -20,7 +20,8 @@ describe('listedModels labels', () => {
         { value: 'claude-opus-4-8', displayName: 'Claude Opus 4.8' },
         { value: 'claude-3-5-sonnet-20241022', displayName: 'Claude 3.5 Sonnet' },
         { value: 'my-gateway-model' },
-        { value: 'custom-route', displayName: 'Claude via Gateway' }
+        { value: 'custom-route', displayName: 'Claude via Gateway' },
+        { value: 'gateway/team[1m]', displayName: 'Team Model', resolvedModel: 'gateway/team' }
       ]
     })
     expect(models.map((model) => [model.id, model.label])).toEqual([
@@ -31,7 +32,9 @@ describe('listedModels labels', () => {
       ['claude-3-5-sonnet-20241022', 'Claude 3.5 Sonnet'],
       ['my-gateway-model', 'my-gateway-model'],
       ['custom-route', 'Claude via Gateway'],
-      ['opus', 'Opus']
+      ['gateway/team', 'Team Model'],
+      ['opus', 'Opus'],
+      ['gateway/team[1m]', 'Team Model (1M context)']
     ])
   })
 
