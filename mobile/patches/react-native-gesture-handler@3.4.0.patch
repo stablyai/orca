@@ -1,5 +1,5 @@
 diff --git a/lib/module/web/tools/GestureHandlerWebDelegate.js b/lib/module/web/tools/GestureHandlerWebDelegate.js
-index 9614c970a6b51e050e645b03096eacf493250940..91d4a789dcfcd3db7027ecdc450138d6e0eb8cdc 100644
+index 9614c970a6b51e050e645b03096eacf493250940..0798992673d23f759dbd8f515eae5192e7916f5d 100644
 --- a/lib/module/web/tools/GestureHandlerWebDelegate.js
 +++ b/lib/module/web/tools/GestureHandlerWebDelegate.js
 @@ -21,12 +21,14 @@ export class GestureHandlerWebDelegate {
@@ -25,6 +25,23 @@ index 9614c970a6b51e050e645b03096eacf493250940..91d4a789dcfcd3db7027ecdc450138d6
      this.eventManagers = [];
      this.isInitialized = false;
    }
+@@ -148,12 +151,12 @@ export class GestureHandlerWebDelegate {
+       this.areContextMenuListenersAdded = false;
+     }
+   }
+-  disableContextMenu(e) {
++  disableContextMenu = e => {
+     e.preventDefault();
+-  }
+-  enableContextMenu(e) {
++  };
++  enableContextMenu = e => {
+     e.stopPropagation();
+-  }
++  };
+   setUserSelect() {
+     const userSelect = this.gestureHandler.userSelect;
+     this.ensureView(this.view);
 @@ -169,6 +172,11 @@ export class GestureHandlerWebDelegate {
      this.setViewStyle('WebkitTouchCallout', value);
    }
@@ -110,7 +127,7 @@ index 7879b636fba999d9da79c6eb4c028e6898c2d442..71f9f613ab474ad4a91cfa55fdde0dbd
    mapEvent(event, eventType) {
      const local = viewportToLocal(this.view, {
 diff --git a/src/web/tools/GestureHandlerWebDelegate.ts b/src/web/tools/GestureHandlerWebDelegate.ts
-index cc58f8b402031fc0abc69b68eec2615003de9797..8e1200cb0b18873fff72d1d0936bf3719f6398ae 100644
+index cc58f8b402031fc0abc69b68eec2615003de9797..1899d9b45809778c4623cd6fa849fadfa09f3a2c 100644
 --- a/src/web/tools/GestureHandlerWebDelegate.ts
 +++ b/src/web/tools/GestureHandlerWebDelegate.ts
 @@ -43,6 +43,7 @@ export class GestureHandlerWebDelegate
@@ -137,6 +154,24 @@ index cc58f8b402031fc0abc69b68eec2615003de9797..8e1200cb0b18873fff72d1d0936bf371
      this.eventManagers = [];
  
      this.isInitialized = false;
+@@ -222,13 +225,13 @@ export class GestureHandlerWebDelegate
+     }
+   }
+ 
+-  private disableContextMenu(this: void, e: MouseEvent): void {
++  private disableContextMenu = (e: MouseEvent): void => {
+     e.preventDefault();
+-  }
++  };
+ 
+-  private enableContextMenu(this: void, e: MouseEvent): void {
++  private enableContextMenu = (e: MouseEvent): void => {
+     e.stopPropagation();
+-  }
++  };
+ 
+   private setUserSelect() {
+     const userSelect = this.gestureHandler.userSelect;
 @@ -257,6 +260,21 @@ export class GestureHandlerWebDelegate
    }
  
