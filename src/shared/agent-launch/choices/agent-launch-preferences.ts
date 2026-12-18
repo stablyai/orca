@@ -29,6 +29,9 @@ export function toAgentLaunchPreferences(
   const mode = readLaunchPermissionChoice(sessionOptions)
   const preferences: AgentLaunchPreferences = {
     ...(model ? { model } : {}),
+    ...(agent === 'codex' && typeof sessionOptions.serviceTier === 'string'
+      ? { serviceTier: sessionOptions.serviceTier }
+      : {}),
     ...(effort ? { effort } : {}),
     ...(mode && isTuiAgent(agent) && agentPermissionHasTerminalChoice(agent, mode) ? { mode } : {})
   }

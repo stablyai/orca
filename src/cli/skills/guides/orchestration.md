@@ -84,6 +84,8 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   `references/placement-and-remote.md` ("Which machine"). Otherwise your
   current workspace's project runs where you are, with no host check.
 - Add `--model` only if the user named one. If it is not one of your agent's models, run `ORCA agent models` to find the installed agent that has it, and use that agent.
+- With `--agent codex --model <id>`,
+  pass `--service-tier <id>` if the user picked a speed for this worker.
 - If `worker-start` fails, do not rerun it; read `failedStage` and load
   `references/recovery-and-cleanup.md`.
 - To talk to a worker, use
