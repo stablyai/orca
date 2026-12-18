@@ -2,7 +2,6 @@
 // clients and sends the code with it, and each client translates by code.
 import type { BotChatTranslate } from './bot-chat-tree'
 import type { AgentSessionRefusalReference } from '../agent-session/failures/agent-session-wire-refusals'
-import { agentSessionRefusalNamesTooOldCli } from '../agent-session/failures/agent-session-write-failure'
 
 export const BOT_FAILURE_COPY = {
   lookUnfinished: "The last look didn't finish.",
@@ -229,7 +228,7 @@ export function botFailureText(failure: BotFailure, t: BotChatTranslate): string
 export function isGenericGroupUnsupportedRefusal(refusal: AgentSessionRefusalReference): boolean {
   return (
     refusal.code === 'structured_agent_session_unsupported' &&
-    !agentSessionRefusalNamesTooOldCli(refusal) &&
+    !refusal.details?.agentInstallation &&
     (refusal.details?.reason === 'hostUnsupported' ||
       refusal.details?.reason === 'hostDisabled' ||
       refusal.details?.reason === 'clientCapabilityMissing')

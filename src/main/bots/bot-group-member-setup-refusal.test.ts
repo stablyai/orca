@@ -176,14 +176,16 @@ describe('createBotGroup member rollback and attribution', () => {
     }
 
     expect(thrown).toBeInstanceOf(BotFailureError)
-    expect((thrown as BotFailureError).data).toEqual({
-      botFailure: { code: 'groupBotWorkspaceMissing', params: { name: 'Perf bot' } },
-      botId: 'b-1',
-      refusal: {
-        code: 'structured_agent_session_unsupported',
-        details: { reason: 'workspaceMissing' }
-      }
-    })
+    if (thrown instanceof BotFailureError) {
+      expect(thrown.data).toEqual({
+        botFailure: { code: 'groupBotWorkspaceMissing', params: { name: 'Perf bot' } },
+        botId: 'b-1',
+        refusal: {
+          code: 'structured_agent_session_unsupported',
+          details: { reason: 'workspaceMissing' }
+        }
+      })
+    }
     expect(closed).toEqual(['b-0', 'b-2'])
     expect(createdHome).toBe(false)
     expect(store.list()).toEqual([])
