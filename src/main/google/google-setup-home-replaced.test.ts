@@ -7,19 +7,24 @@ import { carryGoogleSetupToNewHome } from '../bots/bot-chat-replacement'
 import { ensureGoogleSetupWaitingCard, writeGoogleSetupCards } from './google-setup-chat-cards'
 import { GoogleSetupRuns } from './google-setup-runs'
 
-const state = vi.hoisted((): { runs: GoogleSetupRuns | null; writes: string[] } => ({
-  runs: null,
-  writes: []
-}))
+const state = vi.hoisted(
+  (): { runs: GoogleSetupRuns | null; writes: string[]; failing: boolean } => ({
+    runs: null,
+    writes: [],
+    failing: false
+  })
+)
 vi.mock('./google-setup-runs', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   googleSetupRuns: () => state.runs
 }))
 vi.mock('../bots/bot-chat-status-line', () => ({
-  writeInChat: (sessionId: string | undefined) => {
-    if (sessionId) {
-      state.writes.push(sessionId)
+  writeInChatChecked: async (sessionId: string | undefined) => {
+    if (!sessionId || state.failing) {
+      return false
     }
+    state.writes.push(sessionId)
+    return true
   }
 }))
 
@@ -33,6 +38,7 @@ describe('Google setup run after the Home Chat is replaced', () => {
     runs = new GoogleSetupRuns(() => join(dir, 'runs.json'))
     state.runs = runs
     state.writes = []
+    state.failing = false
     // The card bookkeeping is per bot, so each test gets its own.
     botId = `bot-${++n}`
   })
@@ -104,6 +110,16 @@ describe('Google setup run after the Home Chat is replaced', () => {
     const before = runs.get(botId)!
     const next = runs.apply(botId, 'bot', { action: 'need-user', step: 'links', note: 'Add links' })
     writeGoogleSetupCards('chat-B', before, next)
+    expect(state.writes).toEqual(['chat-B'])
+  })
+
+  it('writes the card again on the next call when the first one did not land', async () => {
+    startedInChatA()
+    state.failing = true
+    carryGoogleSetupToNewHome(botId, 'owner', 'chat-B')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    state.failing = false
+    ensureGoogleSetupWaitingCard('chat-B', runs.get(botId))
     expect(state.writes).toEqual(['chat-B'])
   })
 

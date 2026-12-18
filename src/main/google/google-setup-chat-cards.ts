@@ -8,7 +8,7 @@ import {
   type GoogleSetupRun,
   type GoogleSetupStep
 } from '../../shared/google/google-setup-run'
-import { writeInChat } from '../bots/bot-chat-status-line'
+import { writeInChatChecked } from '../bots/bot-chat-status-line'
 import { googleSetupRuns } from './google-setup-runs'
 
 function answered(run: GoogleSetupRun | null, card: 'path' | 'services' | 'account'): boolean {
@@ -123,6 +123,25 @@ function noteCardIn(botId: string, runId: string, chatSessionId: string | undefi
   }
 }
 
+/** Writes a card; one that didn't land is forgotten, so the next call writes it again. */
+function writeCard(
+  chatSessionId: string | undefined,
+  card: GoogleSetupCardRef,
+  botId: string,
+  runId: string
+): void {
+  noteCardIn(botId, runId, chatSessionId)
+  void writeInChatChecked(chatSessionId, googleSetupCardBody(card), 'google-setup').then(
+    (landed) => {
+      if (landed || cardsIn.get(botId)?.chat !== chatSessionId) {
+        return
+      }
+      cardsIn.delete(botId)
+      rewrittenAt.delete(botId)
+    }
+  )
+}
+
 /**
  * Writes the waiting card again at the bottom of the chat, once per run revision: the copy higher up
  * may be screens away by now. Older copies go quiet on their own.
@@ -148,8 +167,7 @@ export function rewriteGoogleSetupWaitingCard(
     revision: googleSetupRuns().get(run.botId)?.revision ?? run.revision,
     chat: chatSessionId
   })
-  noteCardIn(run.botId, run.id, chatSessionId)
-  writeInChat(chatSessionId, googleSetupCardBody(stamped ?? card), 'google-setup')
+  writeCard(chatSessionId, stamped ?? card, run.botId, run.id)
 }
 
 /**
@@ -182,8 +200,7 @@ export function writeGoogleSetupCards(
     return []
   }
   for (const ref of googleSetupRuns().stampCards(next.botId, due)) {
-    writeInChat(chatSessionId, googleSetupCardBody(ref), 'google-setup')
+    writeCard(chatSessionId, ref, next.botId, next.id)
   }
-  noteCardIn(next.botId, next.id, chatSessionId)
   return due
 }
