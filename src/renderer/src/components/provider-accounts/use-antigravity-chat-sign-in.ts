@@ -143,6 +143,7 @@ export function useAntigravityChatSignInControls(props: {
         })
   const ownFlow = running(flow) && flow.flowId !== null
   const action = signInAction(flow, auth, error)
+  const intent = action === 'retry' ? view.retryIntent : action
   const line = status === 'known' ? chatSignInLine(flow, auth, openFailed, t) : null
   return {
     flow,
@@ -165,8 +166,9 @@ export function useAntigravityChatSignInControls(props: {
     copyLabel: t('accounts.antigravity.chatCopyLink', 'Copy sign-in link'),
     signInDisabled: props.disabled || pending || status !== 'known' || otherClients(flow),
     recoveryDisabled: props.disabled || pending || otherClients(flow),
-    start: () =>
-      act(() => startAntigravityChatSignIn(owner, action === 'retry' ? view.retryIntent : action)),
+    startForAccount: (changeAccount: boolean, copy?: (url: string) => void) =>
+      act(() => startAntigravityChatSignIn(owner, changeAccount ? 'changeAccount' : intent, copy)),
+    start: () => act(() => startAntigravityChatSignIn(owner, intent)),
     /** Signs agy in to another Google account; the host saves both logins. */
     addAccount: () => act(() => startAntigravityChatSignIn(owner, 'changeAccount')),
     cancel: () => act(() => cancelAntigravityChatSignIn(owner)),
