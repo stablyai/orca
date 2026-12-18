@@ -29,7 +29,7 @@ export const TELEGRAM_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['telegram', 'check'],
-    summary: "Say whether this bot's Telegram link works, and whether it can reach a chat",
+    summary: "Say whether this bot's Telegram link works, and whether Telegram knows a chat",
     usage: 'orca telegram check [<target>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'ref'],
     positionalArgs: ['ref'],

@@ -418,6 +418,34 @@ describe('orca telegram RPCs', () => {
     })
   })
 
+  /** Runs `change` once Telegram has the post's first message, before its answer gets back. */
+  const afterFirstMessage = (change: () => unknown) => {
+    const client = host.getClient(SCOUT)!
+    const sendMessage = client.sendMessage.bind(client)
+    vi.spyOn(client, 'sendMessage').mockImplementationOnce(async (message) => {
+      const sent = await sendMessage(message)
+      await change()
+      return sent
+    })
+  }
+
+  it('sends no more of a post once its chat or its link is taken away', async () => {
+    const text = `${'a'.repeat(4_000)}\n${'b'.repeat(4_000)}`
+    afterFirstMessage(() => (bot = { ...bot, members: [] }))
+    expect(await refusal('bots.telegram.post', { target: '@sam', text })).toMatchObject({
+      code: 'connector_refused',
+      message: expect.stringContaining(`telegram:${SCOUT}/${SAM}:1000`)
+    })
+    afterFirstMessage(() => host.detachBot(SCOUT))
+    expect(await refusal('bots.telegram.post', { text })).toMatchObject({
+      code: 'connector_not_connected',
+      message: expect.stringContaining(`telegram:${SCOUT}/${OWNER}:1001`)
+    })
+    expect(calls().map(({ method }) => method)).toEqual(['sendMessage', 'sendMessage'])
+    // That message landed after the link's records were purged, so they stay gone.
+    expect(host.stateStore.isPostedMessage(SCOUT, OWNER, 1001)).toBe(false)
+  })
+
   it('says a post whose answer was lost may have gone, and never shows the token', async () => {
     const fault = { status: 500, errorCode: 500, description: `boom bot${SCOUT_TOKEN}` }
     fake.injectNextError(SCOUT_TOKEN, 'sendMessage', { ...fault, drop: true })

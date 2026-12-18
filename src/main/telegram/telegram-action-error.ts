@@ -15,13 +15,16 @@ export type TelegramAttempt = {
 
 const UNREACHED_PERSON = /chat not found|can'?t initiate conversation/i
 
-/** `error` as the refusal to throw; one Telegram didn't cause is passed through as it is. */
+/** `error` as the refusal to throw, with what was already posted; an unexpected one is passed through. */
 export function telegramActionFailure(error: unknown, attempt: TelegramAttempt): unknown {
+  const { at, kind, what, posted = [] } = attempt
+  const already = posted.length > 0 ? ` Already posted: ${posted.join(', ')}.` : ''
+  if (error instanceof ConnectorActError && already) {
+    return new ConnectorActError(error.code, error.message + already)
+  }
   if (!(error instanceof TelegramApiError)) {
     return error
   }
-  const { at, kind, what, posted = [] } = attempt
-  const already = posted.length > 0 ? ` Already posted: ${posted.join(', ')}.` : ''
   const after = already
     ? `${already} Send only the rest.`
     : { post: ' Nothing was posted.', change: ' Nothing was changed.', read: '' }[kind]

@@ -29,9 +29,15 @@ import {
 
 type TelegramMethod = (typeof BOT_TELEGRAM_ACTION_METHOD_NAMES)[number]
 
-// The host uploads every file before it answers: up to 10, each up to two minutes.
 const ACT_TIMEOUT_MS = 60_000
-const UPLOAD_TIMEOUT_MS = 600_000
+// Two minutes a try: a photo Telegram refuses goes again as a document, each with and without formatting.
+const UPLOAD_TIMEOUT_MS = 480_000
+// A long text goes as messages of up to 4,096 characters, split at line ends.
+const MIN_MESSAGE_CHARS = 2_000
+
+/** The host sends a post's messages one after another, then answers. */
+const postTimeoutMs = (text: string, files: number): number =>
+  Math.ceil(text.length / MIN_MESSAGE_CHARS) * ACT_TIMEOUT_MS + files * UPLOAD_TIMEOUT_MS
 
 async function act<T>(
   { client, json }: Pick<HandlerContext, 'client' | 'json'>,
@@ -74,14 +80,14 @@ const post: CommandHandler = async (context) => {
       `A post takes up to ${CONNECTOR_REPLY_MAX_FILES} files; send the rest in another post.`
     )
   }
-  const params = { ...destination(flags), text: await readMessageText(flags, cwd, true) }
+  const text = (await readMessageText(flags, cwd, true)) ?? ''
   const files = await Promise.all(paths.map((path) => hostFile(cwd, path)))
   await act<TelegramPostResult>(
     context,
     'bots.telegram.post',
-    { ...params, ...(files.length > 0 ? { files } : {}) },
+    { ...destination(flags), text, ...(files.length > 0 ? { files } : {}) },
     formatTelegramPost,
-    files.length > 0 ? UPLOAD_TIMEOUT_MS : ACT_TIMEOUT_MS
+    postTimeoutMs(text, files.length)
   )
 }
 

@@ -65,9 +65,13 @@ async function recordPost(
   const messageId = message.message_id
   // A reply lands in its message's topic; in a plain group the id names a reply chain, not a topic.
   const threadId = message.is_topic_message === true ? message.message_thread_id : place.threadId
-  await host.stateStore
-    .recordPostedMessage(link.telegramBotId, chatId, messageId)
-    .catch((error: unknown) => console.warn('[telegram] could not record a post', error))
+  // A link disconnected meanwhile has had its records purged; this must not bring them back.
+  if (host.getClient(link.telegramBotId) === link.client) {
+    await host.stateStore
+      .recordPostedMessage(link.telegramBotId, chatId, messageId)
+      .then(() => host.stateStore.flush())
+      .catch((error: unknown) => console.warn('[telegram] could not record a post', error))
+  }
   return {
     ...telegramPlaceView({ ...place, threadId, messageId }),
     chatId,
@@ -76,11 +80,13 @@ async function recordPost(
   }
 }
 
+/** `stillAllowed` throws once the owner has taken the chat or the link away, so no later part is sent. */
 export async function postTelegramText(
   host: TelegramActionHost,
   place: TelegramPlace,
   text: string,
-  files: readonly OutboundFileItem[]
+  files: readonly OutboundFileItem[],
+  stillAllowed: () => void
 ): Promise<TelegramPostResult> {
   const chunks = chunkTelegramHtml(markdownToTelegramHtml(text), TELEGRAM_MAX_MESSAGE_CHARS)
   if (chunks.length === 0) {
@@ -102,6 +108,7 @@ export async function postTelegramText(
   let next = place
   for (const html of chunks) {
     try {
+      stillAllowed()
       const message = await place.link.client.sendMessageWithHtmlFallback({
         ...destination(next),
         html,
@@ -117,6 +124,7 @@ export async function postTelegramText(
   }
   for (const file of files) {
     try {
+      stillAllowed()
       const { ref } = await sendTelegramFile(host, next, file)
       sentFiles.push({ name: file.name, ref })
     } catch (error) {

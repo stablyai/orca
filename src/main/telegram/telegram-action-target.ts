@@ -171,6 +171,18 @@ export function resolveTelegramPlace(
   }
 }
 
+/** Refuses a chat its owner has since removed, or whose link was disconnected: several sends take a while. */
+export function requireStillAllowed(
+  host: TelegramActionHost,
+  bot: Bot,
+  { link: { telegramBotId, client }, chatId }: TelegramPlace
+): void {
+  const now = resolveTelegramPlace(host, bot, formatTelegramRef({ telegramBotId, chatId }))
+  if (now.link.client !== client) {
+    throw telegramNotConnected()
+  }
+}
+
 /** A message ref, for the verbs that act on one message. */
 export function requireTelegramMessage(
   place: TelegramPlace

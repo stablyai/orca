@@ -34,16 +34,16 @@ When a new group conversation starts, recent messages from people who aren't on 
 
 From its own chat or one of its automation runs, a bot can write to Telegram with `orca telegram`, the way `orca slack` works for Slack:
 
-| Command                                                                                                         | What it does                                                         |
-| --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| `orca telegram find [<name\|@username\|id>]`                                                                    | List whom the bot can write to                                       |
-| `orca telegram check [<target>]`                                                                                | Say whether the Telegram link works, and whether it can reach a chat |
-| `orca telegram post [<target\|ref>] (--text <text> \| --text-file <path\|->) [--file <path>]... [--topic <id>]` | Post a message, with up to 10 files after it                         |
-| `orca telegram attach [<target\|ref>] --file <path> [--text <caption>] [--topic <id>]`                          | Send one file, with an optional caption                              |
-| `orca telegram react <ref> <emoji> [--remove]`                                                                  | Set or remove the bot's reaction                                     |
-| `orca telegram edit <ref> (--text <text> \| --text-file <path\|->)`                                             | Replace the text of the bot's own post, or a file's caption          |
-| `orca telegram delete <ref>`                                                                                    | Delete the bot's own post                                            |
-| `orca telegram pin <ref> [--unpin]`                                                                             | Pin or unpin a message                                               |
+| Command                                                                                                         | What it does                                                           |
+| --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `orca telegram find [<name\|@username\|id>]`                                                                    | List whom the bot can write to                                         |
+| `orca telegram check [<target>]`                                                                                | Say whether the Telegram link works, and whether Telegram knows a chat |
+| `orca telegram post [<target\|ref>] (--text <text> \| --text-file <path\|->) [--file <path>]... [--topic <id>]` | Post a message, with up to 10 files after it                           |
+| `orca telegram attach [<target\|ref>] --file <path> [--text <caption>] [--topic <id>]`                          | Send one file, with an optional caption                                |
+| `orca telegram react <ref> <emoji> [--remove]`                                                                  | Set or remove the bot's reaction                                       |
+| `orca telegram edit <ref> (--text <text> \| --text-file <path\|->)`                                             | Replace the text of the bot's own post, or a file's caption            |
+| `orca telegram delete <ref>`                                                                                    | Delete the bot's own post                                              |
+| `orca telegram pin <ref> [--unpin]`                                                                             | Pin or unpin a message                                                 |
 
 Every command takes `--json`. Text is Markdown.
 
@@ -55,9 +55,9 @@ To answer the Telegram chat that woke the bot, use `orca bot reply` instead; its
 - A name, `@username` or chat ID that `orca telegram find` lists.
 - A ref, as `post`, `attach` and `find` print it.
 
-A bot can write only to its owner and to the people and groups listed for that Telegram bot under **Who can ask**. Any other chat is refused, including a group the bot was only added to; `find` lists those groups as not allowed. **Who can ask** only adds people for now, so a group is refused unless the bot's member list already has an entry for it.
+A bot can write only to its owner and to the people and groups listed for that Telegram bot under **Who can ask**. Any other chat is refused, including a group the bot was only added to; `find` lists up to 20 of those groups, marked as not allowed. **Who can ask** only adds people for now, so a group is refused unless the bot's member list already has an entry for it.
 
-A person must have messaged the bot in Telegram before it can write to them.
+A person must have messaged the bot in Telegram before it can write to them. `check` can't tell when someone has blocked the bot; a post then says so.
 
 ### Refs
 
@@ -85,7 +85,7 @@ orca telegram post telegram:7001/4242:118 --text 'Here is the log.' --file build
 
 - `edit` and `delete` work only on messages the bot posted with `orca telegram` (the last 2,000 per Telegram bot). Telegram deletes a message only within 48 hours.
 - A text over 4,096 characters posts as several messages. An edit must fit in one, and a caption takes up to 1,024 characters.
-- Files go up to 50 MB; images up to 10 MB show as photos.
+- Files go up to 50 MB. PNG, JPEG and WebP images up to 10 MB show as photos, unless Telegram refuses one as a photo.
 - A bot has one reaction per message, from Telegram's own set of emoji.
 - Pinning in a group needs the bot to be an admin who can pin.
 - Telegram gives bots no message history, so there is no `read` command and `find` searches names, not messages.

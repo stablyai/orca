@@ -16,6 +16,7 @@ import { LOOK_AROUND_REFUSAL, REPLY_ONLY_REFUSAL } from '../../../bots/bot-look-
 import { prepareOutboundFiles } from '../../../local-connectors/outbound-files'
 import { checkTelegram, findInTelegram } from '../../../telegram/telegram-action-reads'
 import {
+  requireStillAllowed,
   resolveTelegramPlace,
   telegramNotConnected,
   type TelegramPlace
@@ -98,7 +99,8 @@ export const BOT_TELEGRAM_ACTION_METHODS = [
           host,
           place,
           params.text,
-          await prepareOutboundFiles('telegram', params.files ?? [])
+          await prepareOutboundFiles('telegram', params.files ?? []),
+          () => requireStillAllowed(host, callingBot(context, false), place)
         )
       )
   }),
