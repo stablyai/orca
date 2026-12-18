@@ -1,4 +1,7 @@
-import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
+import type {
+  GitCommitDiffArgs,
+  GitDiffResult
+} from '../../../../shared/git/diff/git-diff-compare-types'
 import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
 import { gitDiffReadOptionsKey } from '../git-runtime-options-cache-key'
 import { gitDiffReadDedupe } from '../git-read-cache-invalidation'
@@ -9,17 +12,17 @@ import {
   type GitBlobReadResult,
   type GitDiffReadOptions
 } from '../diffs/git-blob-read'
+import { resolveNestedRepoPath } from '../nested-repo/resolve-nested-repo-path'
 
 export async function getCommitDiff(
-  worktreePath: string,
-  args: {
-    commitOid: string
-    parentOid?: string | null
-    filePath: string
-    oldPath?: string
-  },
+  worktreeRoot: string,
+  args: GitCommitDiffArgs,
   options: GitDiffReadOptions = {}
 ): Promise<GitDiffResult> {
+  const worktreePath = await resolveNestedRepoPath(worktreeRoot, args.repoSubpath)
+  if (!worktreePath) {
+    throw new Error('Access denied: repo path escapes the selected worktree')
+  }
   return gitDiffReadDedupe.run(
     stableInFlightKey([
       'commitDiff',
@@ -36,12 +39,7 @@ export async function getCommitDiff(
 
 async function loadCommitDiff(
   worktreePath: string,
-  args: {
-    commitOid: string
-    parentOid?: string | null
-    filePath: string
-    oldPath?: string
-  },
+  args: GitCommitDiffArgs,
   options: GitDiffReadOptions
 ): Promise<GitDiffResult> {
   const leftPath = args.oldPath ?? args.filePath

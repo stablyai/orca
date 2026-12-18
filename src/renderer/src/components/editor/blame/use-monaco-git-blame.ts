@@ -127,8 +127,16 @@ export function useMonacoGitBlame(params: {
     const publish = (line: LineBlame | null): void => {
       const current = getFocusedLineBlame()
       if (line) {
-        const git = loadedRef.current?.target.git ?? null
-        publishFocusedLineBlame({ ownerId, fileId, line, stale: false, released: false, git })
+        const loaded = loadedRef.current
+        publishFocusedLineBlame({
+          ownerId,
+          fileId,
+          line,
+          stale: false,
+          released: false,
+          git: loaded?.target.git ?? null,
+          repoSubpath: loaded?.blame.repoSubpath
+        })
       } else if (current && (typing || loading)) {
         // Keep the last value, dimmed, so the status bar doesn't shift while typing or loading.
         publishFocusedLineBlame({ ...current, ownerId, fileId, stale: true, released: false })
@@ -227,7 +235,12 @@ export function useMonacoGitBlame(params: {
             (result.kind === 'unavailable' && reason === 'focus') ||
             (result.kind === 'ready' && result.headOid === previous.blame.headOid))
         if (keep) {
-          loadedRef.current = { ...previous, target }
+          // Repo ownership can change without HEAD moving (a retargeted link), so adopt the new one.
+          const repoSubpath =
+            result.kind === 'ready' || (result.kind === 'unchanged' && 'repoSubpath' in result)
+              ? result.repoSubpath
+              : previous.blame.repoSubpath
+          loadedRef.current = { ...previous, blame: { ...previous.blame, repoSubpath }, target }
           // The target can resolve later (a child repo's worktree id), so refresh the click target.
           update()
           return

@@ -153,13 +153,14 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         ...(admissionTier ? { admissionTier } : {})
       })
     },
-    commitCompare: async ({ worktreePath, commitId }) => {
+    commitCompare: async ({ worktreePath, commitId, repoSubpath }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       // Only opening a commit asks, a user act; the desktop twin is ungated.
       return callRuntimeResult('git.commitCompare', {
         worktree: toRuntimeWorktreeSelector(worktree.id),
         commitId,
-        wakeWslDistro: true
+        wakeWslDistro: true,
+        ...(repoSubpath ? { repoSubpath } : {})
       })
     },
     upstreamStatus: async ({ worktreePath, pushTarget, divergedProbeMode }) => {
@@ -214,16 +215,19 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
       commitOid,
       parentOid,
       oldPath,
+      repoSubpath,
       encoding,
       wakeWslDistro
     }) => {
-      const file = await resolveRuntimeFilePath(filePath, worktreePath)
+      // filePath is git-relative (to the nested repo when repoSubpath is set), never absolute.
+      const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       return callRuntimeResult('git.commitDiff', {
-        worktree: toRuntimeWorktreeSelector(file.worktree.id),
-        filePath: file.relativePath,
+        worktree: toRuntimeWorktreeSelector(worktree.id),
+        filePath,
         commitOid,
         parentOid,
         ...(encoding ? { encoding } : {}),
+        ...(repoSubpath ? { repoSubpath } : {}),
         oldPath,
         ...(wakeWslDistro ? { wakeWslDistro: true } : {})
       })

@@ -9,7 +9,9 @@ export type LineBlame = { kind: 'commit'; commit: GitBlameCommit } | { kind: 'un
  * Blame for the focused editor's cursor line, read by the status bar. `ownerId` is the publishing
  * editor, so split panes of one file stay distinct; `stale` keeps the last value (dimmed) while
  * typing or loading so the status bar doesn't shift; `released` means its editor is gone and the
- * next active editor may take it over; `git` is null when the commit can't open.
+ * next active editor may take it over; `git` is null when the commit can't open; `repoSubpath` is
+ * the nested repo (relative to the worktree) that produced the blame, '' or absent at the root, and
+ * null when that repo is outside the worktree (the commit can't open).
  */
 export type FocusedLineBlame = {
   ownerId: string
@@ -18,6 +20,7 @@ export type FocusedLineBlame = {
   stale: boolean
   released: boolean
   git: RuntimeGitContext | null
+  repoSubpath?: string | null
 }
 
 const focusedLineBlameStore = createStore<FocusedLineBlame | null>(() => null)
@@ -34,6 +37,7 @@ function sameLineBlame(a: FocusedLineBlame | null, b: FocusedLineBlame | null): 
     a.stale === b.stale &&
     a.released === b.released &&
     a.git === b.git &&
+    a.repoSubpath === b.repoSubpath &&
     a.line.kind === b.line.kind &&
     commitA === commitB
   )
