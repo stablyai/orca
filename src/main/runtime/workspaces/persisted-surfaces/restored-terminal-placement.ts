@@ -37,6 +37,7 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
   protected abstract notePaneSleeping(paneKey: string): void
   protected abstract clearPaneSleepingStatus(paneKey: string): void
+  protected abstract getWorkspaceSessionHostIdForTab(worktreeId: string, tabId: string): string
 
   private placementRun: Promise<LiveTerminalPlacement> | null = null
   private placementQueued: 'all' | Set<string> | null = null
@@ -219,7 +220,10 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
     const store = this.store
     for (const hostId of store?.getWorkspaceSessionHostIds?.() ?? []) {
       const session = store?.getWorkspaceSession?.(hostId)
-      for (const binding of session ? panesBoundToAnotherWorkspace(session) : []) {
+      const bindings = session
+        ? panesBoundToAnotherWorkspace(session, (id) => this.localPriorWorktreeIds(hostId, id))
+        : []
+      for (const binding of bindings) {
         const { worktreeId, ...pane } = binding
         await this.applyLayoutCommand({
           type: 'releasePaneTerminal',
@@ -236,6 +240,18 @@ export abstract class OrcaRuntimeWithRestoredTerminalPlacement extends LegacyWor
           })
       }
     }
+  }
+
+  /** A moved local workspace's terminals keep the id they were minted under. */
+  protected localPriorWorktreeIds(hostId: string, worktreeId: string): string[] | undefined {
+    return hostId === LOCAL_EXECUTION_HOST_ID
+      ? this.store?.getWorktreeMetaForHost?.(worktreeId, LOCAL_EXECUTION_HOST_ID)?.priorWorktreeIds
+      : undefined
+  }
+
+  protected panePriorWorktreeIds(pane: { worktreeId: string; tabId: string }) {
+    const hostId = this.getWorkspaceSessionHostIdForTab(pane.worktreeId, pane.tabId)
+    return this.localPriorWorktreeIds(hostId, pane.worktreeId)
   }
 
   shutdownReconnectFactsFor(

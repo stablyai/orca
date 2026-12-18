@@ -6,23 +6,31 @@ import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 
 /** An SSH id names its connection, never a workspace, so only a local minted id can be foreign. */
-export function isPtyIdMintedForAnotherWorkspace(ptyId: string, worktreeId: string): boolean {
+export function isPtyIdMintedForAnotherWorkspace(
+  ptyId: string,
+  worktreeId: string,
+  priorWorktreeIds: readonly string[] = []
+): boolean {
   return (
     !isRemoteRuntimePtyId(ptyId) &&
     !parseAppSshPtyId(ptyId) &&
-    !isPtySessionIdOwnedByWorktree(ptyId, worktreeId)
+    ![worktreeId, ...priorWorktreeIds].some((id) => isPtySessionIdOwnedByWorktree(ptyId, id))
   )
 }
 
 export type PaneBinding = { worktreeId: string; tabId: string; leafId: string; ptyId: string }
 
 /** Every pane `session` binds to a terminal minted for another workspace. */
-export function panesBoundToAnotherWorkspace(session: WorkspaceSessionState): PaneBinding[] {
+export function panesBoundToAnotherWorkspace(
+  session: WorkspaceSessionState,
+  priorWorktreeIdsOf: (worktreeId: string) => readonly string[] | undefined = () => undefined
+): PaneBinding[] {
   return Object.entries(session.tabsByWorktree ?? {}).flatMap(([worktreeId, rows]) =>
     rows.flatMap((row) =>
       Object.entries(session.terminalLayoutsByTabId?.[row.id]?.ptyIdsByLeafId ?? {}).flatMap(
         ([leafId, ptyId]) =>
-          ptyId && isPtyIdMintedForAnotherWorkspace(ptyId, worktreeId)
+          ptyId &&
+          isPtyIdMintedForAnotherWorkspace(ptyId, worktreeId, priorWorktreeIdsOf(worktreeId))
             ? [{ worktreeId, tabId: row.id, leafId, ptyId }]
             : []
       )

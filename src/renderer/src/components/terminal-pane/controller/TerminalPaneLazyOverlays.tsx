@@ -1,10 +1,16 @@
 import { Suspense, useEffect, useState } from 'react'
+import { useShallow } from '@/store/shallow'
 import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { isPaneOwnerRecoveryError } from '../errors/terminal-error-display'
 import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
+import {
+  getMovedFolderTargetForTerminal,
+  MOVED_FOLDER_TERMINAL_FIELDS
+} from '../errors/terminal-error-moved-folder'
 import type { TerminalPaneController } from './use-terminal-pane-controller'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
 import { selectWslHostAwaitingUserConnect } from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
@@ -66,6 +72,7 @@ export function TerminalPaneLazyOverlays({
     handleRequestClosePane,
     isActive,
     openDiskSpaceAnalyzer,
+    panePtyBindingsRef,
     paneTransportsRef,
     quickCommandDraft,
     quickCommandEditorHostId,
@@ -123,6 +130,17 @@ export function TerminalPaneLazyOverlays({
           return connected
         }
       : undefined
+  const movedFolder = useAppStoreFields(
+    MOVED_FOLDER_TERMINAL_FIELDS,
+    useShallow((state) =>
+      visibleTerminalError && activePane
+        ? getMovedFolderTargetForTerminal(
+            state,
+            panePtyBindingsRef.current.get(activePane.id)?.getOwnerContext()
+          )
+        : null
+    )
+  )
 
   return (
     <>
@@ -158,6 +176,8 @@ export function TerminalPaneLazyOverlays({
                 onClosePane={() => handleRequestClosePane(activePane.id)}
                 onConnectHost={connectHost}
                 wslBridgeDistro={wslBridgeDistro}
+                movedFolder={movedFolder}
+                onFolderLocated={dismissTerminalError}
               />
             </Suspense>,
             activePane.container,

@@ -235,7 +235,13 @@ export function registerCatalogHandlers(
   registerLazy(PROJECT_HOST_SETUP_CHANNELS, async (ipc) => {
     const { registerProjectHostSetupHandlers } =
       await import('../ipc/repos/project-host-setup-handlers')
-    registerProjectHostSetupHandlers(mainWindow, store, metadata, ipc)
+    registerProjectHostSetupHandlers(
+      mainWindow,
+      store,
+      metadata,
+      (...args) => runtime.notifyFolderProjectRelocated(...args),
+      ipc
+    )
   })
   registerLazy(REPO_CREATION_CHANNELS, async (ipc) => {
     const { registerRepoCreationHandlers } = await import('../ipc/repos/repo-creation-handlers')

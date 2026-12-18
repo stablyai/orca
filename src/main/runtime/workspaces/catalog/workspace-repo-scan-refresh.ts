@@ -40,6 +40,7 @@ import {
 } from '../../../ipc/worktrees/listing/worktree-catalog-observation-hygiene'
 import type { Store } from '../../../persistence/loading-store/store'
 import { SUPERSEDED_SCAN_RESCANS } from '../../../ipc/worktrees/listing/overtaken-scan-rerun'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 
 const TRANSIENT_FAILURE_BACKOFF_MIN_MS = 30_000
 const FAILURE_BACKOFF_DURATION_MULTIPLIER = 4
@@ -270,6 +271,18 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     markWorktreeCatalogRefreshAnnounced(repoId)
     // Mirror notifyBranchRenamed so in-process onClientEvent listeners also see the rename.
     this.emitClientEvent({ type: 'worktreesChanged', repoId })
+  }
+
+  /** A located folder's panes whose start failed start there before the re-keyed view attaches. */
+  notifyFolderProjectRelocated(repoId: string, oldWorktreeId: string, newWorktreeId: string): void {
+    this.notifyWorktreeFolderRenamed(repoId, oldWorktreeId, newWorktreeId)
+    for (const [paneKey, fact] of this.paneStartStatuses.entries()) {
+      const pane = parsePaneKey(paneKey)
+      const target = pane && { worktreeId: newWorktreeId, tabId: pane.tabId, leafId: pane.leafId }
+      if (fact.status === 'failed' && target && this.storedPaneBinding(target) === undefined) {
+        void this.ensureRestoredPaneStarted(target, { byLayoutCommand: true }).catch(() => {})
+      }
+    }
   }
 
   notifyFolderWorkspaceChanged(): void {
