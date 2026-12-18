@@ -31,7 +31,7 @@ export type NativeChatComposerNotice = NativeChatComposerNoticeContent & {
   /** The host's fuller words under a sign-in notice, collapsed so the notice stays one line. */
   signInDetails?: string
 } & (
-    | { kind: 'error' | 'attachment' | 'device' | 'hidden-characters' }
+    | { kind: 'error' | 'attachment' | 'device' | 'hidden-characters' | 'group' }
     | { kind: 'host'; tone: 'warning' | 'muted' }
   )
 

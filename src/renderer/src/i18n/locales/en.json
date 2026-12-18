@@ -23440,7 +23440,8 @@
         "harnessSwitched": "Switched from {{from}} to {{to}}",
         "compactionTokens": "{{before}} → {{after}} tokens",
         "compactionTokensBefore": "from {{before}} tokens",
-        "compactionTokensAfter": "now {{after}} tokens"
+        "compactionTokensAfter": "now {{after}} tokens",
+        "groupDriven": "This bot is driven by the group room. Reply in the group."
       },
       "composer": {
         "send": "Send",

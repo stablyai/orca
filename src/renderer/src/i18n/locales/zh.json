@@ -22712,6 +22712,7 @@
         "compactionTokens": "{{before}} → {{after}} 个 token",
         "compactionTokensBefore": "原 {{before}} 个 token",
         "compactionTokensAfter": "现 {{after}} 个 token",
+        "groupDriven": "这个 bot 由群房间驱动，请到群里回复",
         "idleCompaction": "空闲时已压缩上下文",
         "automaticSwitchMoved": "已切换至 {{account}}",
         "automaticSwitchOnwardMoved": "{{from}} 未登录。已切换至 {{to}}",

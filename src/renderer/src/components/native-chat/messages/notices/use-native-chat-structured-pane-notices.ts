@@ -33,6 +33,7 @@ import {
 } from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { structuredGroupDrivenNotice } from '../../composer/controls/structured-composer-shown'
 
 export function useNativeChatStructuredPaneNotices({
   props,
@@ -185,6 +186,10 @@ export function useNativeChatStructuredPaneNotices({
   )
   if (hostNotice) {
     notices.push(hostNotice)
+  }
+  const groupDrivenNotice = structuredGroupDrivenNotice(props.sessionId)
+  if (groupDrivenNotice) {
+    notices.push(groupDrivenNotice)
   }
   // One Sign in on screen: while the composer's notice or Antigravity's sign-in strip has it,
   // transcript rows only say what wasn't sent.
