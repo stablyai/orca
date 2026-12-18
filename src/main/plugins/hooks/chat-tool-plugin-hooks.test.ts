@@ -17,10 +17,12 @@ const record = {
 function commit(
   body: AgentJournalToolCallItem,
   revision: number,
-  itemId = 'tool:1'
+  itemId = 'tool:1',
+  historyCatchUp = false
 ): JournalWriterCommit {
   return {
     publication: {
+      ...(historyCatchUp ? { historyCatchUp: true as const } : {}),
       items: [
         {
           itemId,
@@ -79,21 +81,49 @@ it('reports the arguments an ACP call received after it started', async () => {
   ])
 })
 
-it('reports a live call first seen finished once, and never a later revision of it', async () => {
+function recordHooks(): string[] {
   const seen: string[] = []
   setPluginHookRunner({
     wants: () => true,
     run: (event, payload) => {
-      seen.push(event)
+      const chatId = typeof payload === 'object' && payload && 'chatId' in payload && payload.chatId
+      seen.push(`${event} ${String(chatId)}`)
       return Promise.resolve({ kind: 'continue', payload })
     }
   })
+  return seen
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+it('reports a live call first seen finished once, but not one imported from history', async () => {
+  const seen = recordHooks()
   const hooks = createChatToolPluginHooks(() => record)
   const done = { kind: 'tool-call', name: 'read', input: {}, state: 'completed' } as const
 
-  hooks.observe('chat-1', commit(done, 1, 'tool:2'))
+  hooks.observe('chat-1', commit(done, 4, 'tool:old', true))
+  // Started and finished in one write: the first row Orca sees is already revision 2.
   hooks.observe('chat-1', commit(done, 2, 'tool:2'))
-  await new Promise((resolve) => setTimeout(resolve, 0))
+  hooks.observe('chat-1', commit(done, 3, 'tool:2'))
+  await settle()
 
-  expect(seen).toEqual(['agent.tool.before', 'agent.tool.after'])
+  expect(seen).toEqual(['agent.tool.before chat-1', 'agent.tool.after chat-1'])
+})
+
+it('keeps a started call past the chat cap so its after still fires', async () => {
+  const seen = recordHooks()
+  const hooks = createChatToolPluginHooks(() => record, 1)
+  const running = { kind: 'tool-call', name: 'read', input: {}, state: 'running' } as const
+
+  hooks.observe('chat-a', commit(running, 1))
+  hooks.observe('chat-b', commit(running, 1))
+  hooks.observe('chat-a', commit({ ...running, state: 'completed' }, 2))
+  hooks.observe('chat-a', commit(running, 3))
+  await settle()
+
+  expect(seen).toEqual([
+    'agent.tool.before chat-a',
+    'agent.tool.before chat-b',
+    'agent.tool.after chat-a'
+  ])
 })
