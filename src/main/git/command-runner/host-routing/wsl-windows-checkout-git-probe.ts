@@ -30,12 +30,21 @@ const HOST_PROBE_TIMEOUT_MS = 5_000
 const SAMPLE_PROBE_TIMEOUT_MS = 15_000
 const RETRY_BASE_MS = 30_000
 const RETRY_MAX_MS = 10 * 60_000
-const HOST_CONFIG_ARGS = ['config', '--show-origin', '--get-regexp', '^core\\.(autocrlf|eol)$']
+// Probes may run from unverified dirs; a tracked bare repo's config must never be read.
+const HOST_CONFIG_ARGS = [
+  '-c',
+  'safe.bareRepository=explicit',
+  'config',
+  '--show-origin',
+  '--get-regexp',
+  '^core\\.(autocrlf|eol)$'
+]
 // Exit 3 preserves rev-parse failure; cap scanned entries even when no sample lines match.
 export const SAMPLE_SCRIPT = [
-  'git -C "$1" rev-parse --is-inside-work-tree >/dev/null || exit 3',
+  // Git < 2.38 answers `false` with exit 0 inside a bare repo.
+  '[ "$(git -C "$1" -c safe.bareRepository=explicit rev-parse --is-inside-work-tree)" = "true" ] || exit 3',
   "tab=$(printf '\\t')",
-  'git -C "$1" ls-files --eol | head -n "$3" | grep "^i/lf  *w/[a-z]*  *attr/ *$tab" | head -n "$2"'
+  'git -c safe.bareRepository=explicit -C "$1" ls-files --eol | head -n "$3" | grep "^i/lf  *w/[a-z]*  *attr/ *$tab" | head -n "$2"'
 ].join('\n')
 
 /** The checkout becomes `$1` in the guest, ahead of the two limits, so a drive resolves under its own mount. */

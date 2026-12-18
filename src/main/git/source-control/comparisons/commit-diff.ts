@@ -19,7 +19,7 @@ export async function getCommitDiff(
   args: GitCommitDiffArgs,
   options: GitDiffReadOptions = {}
 ): Promise<GitDiffResult> {
-  const worktreePath = await resolveNestedRepoPath(worktreeRoot, args.repoSubpath)
+  const worktreePath = await resolveNestedRepoPath(worktreeRoot, args.repoSubpath, options)
   if (!worktreePath) {
     throw new Error('Access denied: repo path escapes the selected worktree')
   }
