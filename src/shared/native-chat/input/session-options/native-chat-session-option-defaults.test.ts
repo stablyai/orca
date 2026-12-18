@@ -7,6 +7,25 @@ import {
   structuredLaunchSeedOptions
 } from './native-chat-session-option-defaults'
 
+it('leaves legacy Codex picks dormant, including old effort for a newly picked model', () => {
+  const legacy = { model: 'retired', valuesByModel: { current: { effort: 'low' } } }
+  const settings = { nativeChatSessionOptions: { codex: legacy } }
+  expect(structuredLaunchSeedOptions(settings, 'codex', 'chat')).toEqual({ permissionMode: 'ask' })
+  const saved = applyNativeChatSessionOptionSettingsMutation(settings.nativeChatSessionOptions, {
+    type: 'apply-picks',
+    agent: 'codex',
+    picks: [{ modelId: 'current', optionId: 'model', value: 'current' }]
+  })
+  const reloaded = { nativeChatSessionOptions: saved ?? undefined }
+  expect(saved?.codex).toMatchObject(legacy)
+  expect(agentPickerChoiceSeeds('codex', reloaded, 'chat').structured.model).toBe('current')
+  expect(structuredLaunchSeedOptions(reloaded, 'codex', 'chat')).toEqual({
+    model: 'current',
+    permissionMode: 'ask'
+  })
+  expect(agentPickerChoiceSeeds('codex', reloaded).structured.model).toBeUndefined()
+})
+
 it('keeps the last Codex pair across an independent utility launch and explicit model changes', () => {
   const pick = (model: string, effort: string) => [
     { modelId: model, optionId: 'model', value: model },
@@ -33,7 +52,7 @@ it('keeps the last Codex pair across an independent utility launch and explicit 
   expect(structuredLaunchModelSeedOptions(settings, 'codex', { model: 'utility' })).toEqual({
     model: 'utility'
   })
-  expect(structuredLaunchSeedOptions(settings, 'codex')).toEqual({
+  expect(structuredLaunchSeedOptions(settings, 'codex', 'chat')).toEqual({
     model: 'gpt-6.3-astra',
     effort: 'medium',
     permissionMode: 'ask'
@@ -44,7 +63,7 @@ it('keeps the last Codex pair across an independent utility launch and explicit 
       agent: 'codex',
       picks: [{ modelId: 'gpt-6-luna', optionId: 'model', value: 'gpt-6-luna' }]
     }) ?? undefined
-  expect(structuredLaunchSeedOptions(settings, 'codex')).toEqual({
+  expect(structuredLaunchSeedOptions(settings, 'codex', 'chat')).toEqual({
     model: 'gpt-6-luna',
     effort: 'low',
     permissionMode: 'ask'

@@ -80,11 +80,14 @@ export function structuredLaunchSeedOptions(
     | null
     | undefined,
   agent: AgentType,
-  source: 'chat' | 'configured' = 'chat'
+  source: 'chat' | 'configured' = 'configured'
 ): Record<string, string> | undefined {
   const remembered =
     source === 'chat' && agent === 'codex' && !settings?.agentLaunchChoices?.codex?.model
-      ? resolveStructuredLaunchSeedOptions(settings?.nativeChatSessionOptions, agent)
+      ? resolveStructuredLaunchSeedOptions(
+          { codex: settings?.nativeChatSessionOptions?.codex?.interactive },
+          agent
+        )
       : undefined
   const choices = isTuiAgent(agent)
     ? resolveAgentChoiceLayers({
@@ -146,7 +149,7 @@ export function explicitStructuredLaunchSeedOptions(
   agent: AgentType
 ): Record<string, string> | undefined {
   const { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: _permission, ...seed } =
-    structuredLaunchSeedOptions(settings, agent, 'configured') ?? {}
+    structuredLaunchSeedOptions(settings, agent) ?? {}
   return Object.keys(seed).length > 0 ? seed : undefined
 }
 
@@ -169,13 +172,26 @@ export function applyNativeChatSessionOptionSettingsMutation(
   mutation: NativeChatSessionOptionSettingsMutation
 ): PersistedNativeChatSessionOptions | null {
   if (mutation.type === 'apply-picks') {
-    const picks =
-      mutation.agent === 'codex'
-        ? mutation.picks.filter(({ optionId }) => optionId === 'model' || optionId === 'effort')
-        : mutation.picks
-    return picks.length
-      ? applyNativeChatSessionOptionPicks({ persisted, agent: mutation.agent, picks })
-      : null
+    if (mutation.agent !== 'codex') {
+      return applyNativeChatSessionOptionPicks({
+        persisted,
+        agent: mutation.agent,
+        picks: mutation.picks
+      })
+    }
+    const picks = mutation.picks.filter(
+      ({ optionId }) => optionId === 'model' || optionId === 'effort'
+    )
+    if (!picks.length) {
+      return null
+    }
+    const codex = persisted?.codex
+    const next = applyNativeChatSessionOptionPicks({
+      persisted: { codex: codex?.interactive },
+      agent: 'codex',
+      picks
+    })
+    return { ...persisted, codex: { ...codex, interactive: next.codex } }
   }
   // Older clients still send catalog-based clearing; observations cannot change a saved pick.
   return null
