@@ -11,6 +11,9 @@ it('keeps the selected execution owner when a runtime and direct SSH share a che
 
   expect(resolve([ssh, runtime], owner)).toBe(runtime)
   expect(resolve([runtime, ssh], worktreeOwnerIdentity(ssh))).toBe(ssh)
-  expect(resolve([ssh], owner)).toBeNull()
+  const hostKey = 'ssh:box|repo::/srv/test'
+  expect(resolve([ssh, runtime], undefined, hostKey)).toBeNull()
+  expect(resolve([ssh], undefined, hostKey)).toBe(ssh)
+  expect(resolve([ssh], owner, hostKey)).toBeNull()
   expect(resolve([runtime, { ...runtime }], owner)).toBeNull()
 })
