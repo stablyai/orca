@@ -111,6 +111,14 @@ export function refuseUnresolvedTerminalHost(
   return true
 }
 
+/** A diff view reads history, so a file a later turn deleted is not a failed open. */
+export function isMissingDiffViewError(
+  deps: Pick<TerminalFileOpenDeps, 'diffView'>,
+  error: unknown
+): boolean {
+  return deps.diffView !== undefined && isMissingRuntimePathError(error)
+}
+
 export function reportTerminalFileOpenError(
   error: unknown,
   isCurrentRequest: () => boolean,

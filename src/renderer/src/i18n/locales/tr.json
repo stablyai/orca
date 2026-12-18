@@ -20452,6 +20452,8 @@
           "stagedDiff": "{{name}} (stage edilen değişikliklerin diff'i)",
           "branchDiff": "{{name}} (branch diff'i)",
           "commitDiff": "{{name}} (commit diff'i)",
+          "turnDiff": "{{name}} (tur diff'i)",
+          "sinceTurnDiff": "{{name}} (turdan beri)",
           "diff": "{{name}} (diff)",
           "preview": "{{name}} (önizleme)",
           "allChanges": "Tüm Değişiklikler",
@@ -23338,7 +23340,9 @@
         "hidden": "Orca artık tur farklarını göstermeyecek",
         "showMoreFiles": "{{count}} tane daha göster",
         "deleted": "Silindi",
-        "showDiff": "Diff'i göster: {{path}}"
+        "showDiff": "Diff'i göster: {{path}}",
+        "openTurnDiff": "Tur diff'ini aç",
+        "openTurnDiffCopy": "Bu turun diff'i; bu diff kullanılamıyorsa geçerli sürüm açılır"
       },
       "receipt": {
         "unavailable": "Seçilen yanıt kullanılamıyor",

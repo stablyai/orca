@@ -11,6 +11,7 @@ import type { TerminalFileOpenDeps } from '@/components/terminal-pane/links/file
 import type { AgentSessionTurnDiffBounds } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { withinTurnDiffBoundsDeadline } from '@/runtime/native-chat/requests/structured-agent-session-request-timeouts'
 import { isHtmlFilePath } from '@/components/terminal-pane/links/files/local-html-file-destinations'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
 import type { AppState } from '@/store/types'
@@ -47,7 +48,7 @@ export type NativeChatFileOpener = {
   /** Opens at exactly `destination`, ignoring link-click settings; a browser failure toasts, never the editor. */
   open: (href: string, options: { destination: ExplicitFileOpenDestination }) => void
   /** The checkpoints around the turn `itemId` opened, asked of the chat's host; absent where no host owns the chat. */
-  turnDiffBounds?: (itemId: string) => Promise<AgentSessionTurnDiffBounds | null>
+  turnDiffBounds?: (itemId: string, filePath: string) => Promise<AgentSessionTurnDiffBounds | null>
   /** Opens the href as a read-only diff between a turn's checkpoints. */
   openTurnDiff?: (href: string, turnDiff: AgentSessionTurnDiffBounds) => void
 }
@@ -92,11 +93,13 @@ function createNativeChatExplicitFileOpener(
     open: (href, { destination }) =>
       openNativeChatFileHref(href, context, { explicitDestination: destination }),
     ...(turnDiff && {
-      turnDiffBounds: (itemId) =>
-        callStructuredAgentSession<AgentSessionTurnDiffBounds | null>(
-          turnDiff.target,
-          'agentSession.turnDiffBounds',
-          { sessionId: turnDiff.sessionId, itemId }
+      turnDiffBounds: (itemId, filePath) =>
+        withinTurnDiffBoundsDeadline(
+          callStructuredAgentSession<AgentSessionTurnDiffBounds | null>(
+            turnDiff.target,
+            'agentSession.turnDiffBounds',
+            { sessionId: turnDiff.sessionId, itemId, filePath }
+          )
         ),
       openTurnDiff: (href, bounds) =>
         openNativeChatFileHref(href, context, {

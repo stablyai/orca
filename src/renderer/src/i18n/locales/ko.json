@@ -19384,6 +19384,8 @@
           "stagedDiff": "{{name}} (스테이징된 차이점)",
           "branchDiff": "{{name}} (브랜치 차이점)",
           "commitDiff": "{{name}} (커밋 차이점)",
+          "turnDiff": "{{name}} (턴 차이점)",
+          "sinceTurnDiff": "{{name}} (턴 이후)",
           "diff": "{{name}} (차이점)",
           "preview": "{{name}} (미리보기)",
           "allChanges": "모든 변경 사항",
@@ -22762,7 +22764,9 @@
         "hide": "숨기기",
         "hidden": "Orca에서 더 이상 턴 변경 사항을 표시하지 않습니다",
         "deleted": "삭제됨",
-        "showDiff": "diff 보기: {{path}}"
+        "showDiff": "diff 보기: {{path}}",
+        "openTurnDiff": "턴 차이점 열기",
+        "openTurnDiffCopy": "이 턴의 차이점이며, 이 차이점을 사용할 수 없으면 현재 버전을 엽니다"
       },
       "receipt": {
         "unavailable": "선택한 답변을 확인할 수 없음",

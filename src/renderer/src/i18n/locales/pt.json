@@ -17420,6 +17420,8 @@
           "stagedDiff": "{{name}} (diff das alterações no stage)",
           "branchDiff": "{{name}} (diff da branch)",
           "commitDiff": "{{name}} (diff do commit)",
+          "turnDiff": "{{name}} (diff do turno)",
+          "sinceTurnDiff": "{{name}} (desde o turno)",
           "diff": "{{name}} (diff)",
           "preview": "{{name}} (pré-visualização)",
           "allChanges": "Todas as Alterações",
@@ -24348,7 +24350,9 @@
         "hidden": "O Orca não mostrará mais as diferenças dos turnos",
         "showMoreFiles": "Mostrar mais {{count}}",
         "deleted": "Excluído",
-        "showDiff": "Mostrar diff: {{path}}"
+        "showDiff": "Mostrar diff: {{path}}",
+        "openTurnDiff": "Abrir diff do turno",
+        "openTurnDiffCopy": "O diff deste turno, ou a versão atual se esse diff estiver indisponível"
       },
       "receipt": {
         "unavailable": "Resposta selecionada indisponível",

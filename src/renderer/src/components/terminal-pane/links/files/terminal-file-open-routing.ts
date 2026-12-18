@@ -34,6 +34,7 @@ import { htmlPageDestination, isHtmlFilePath } from './local-html-file-destinati
 import { openDetectedFolder } from './terminal-folder-open'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
+  isMissingDiffViewError,
   refuseUnresolvedTerminalHost,
   reportTerminalFileOpenError,
   resolveOrStatTerminalFile,
@@ -152,8 +153,12 @@ export function openDetectedFilePath(
           statResult
         } = resolved)
       } catch (error) {
-        reportTerminalFileOpenError(error, isCurrentRequest, deps, fileContext, mappedFilePath)
-        return
+        // A diff view reads history, so a file a later turn deleted still opens its checkpoint diff.
+        if (!isMissingDiffViewError(deps, error)) {
+          reportTerminalFileOpenError(error, isCurrentRequest, deps, fileContext, mappedFilePath)
+          return
+        }
+        statResult = { isDirectory: false, escapesWorktree: false }
       }
     }
 
@@ -191,7 +196,7 @@ export function openDetectedFilePath(
       }
     }
 
-    if (statResult.isDirectory) {
+    if (statResult.isDirectory && !deps.diffView) {
       if (refuseExplicitNonEditorRoute()) {
         return
       }

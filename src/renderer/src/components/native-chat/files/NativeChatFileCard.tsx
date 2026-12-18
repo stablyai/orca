@@ -18,6 +18,8 @@ export type NativeChatFileCardAction = {
   label: string
   tooltip: string
   onOpen: (event: MouseEvent<HTMLButtonElement>) => void
+  /** The open is under way, so the control cannot start a second one. */
+  pending?: boolean
 }
 
 /**
@@ -110,6 +112,7 @@ export function NativeChatFileCard({
         'cursor-pointer hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
       )}
       title={action.tooltip}
+      disabled={action.pending}
       onClick={action.onOpen}
     >
       {/* Named by its action plus what it shows (name, folder, counts, type), not by a raw path. */}

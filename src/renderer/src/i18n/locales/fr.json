@@ -20312,6 +20312,8 @@
           "stagedDiff": "{{name}} (diff des modifications stagées)",
           "branchDiff": "{{name}} (diff de branche)",
           "commitDiff": "{{name}} (diff de commit)",
+          "turnDiff": "{{name}} (diff du tour)",
+          "sinceTurnDiff": "{{name}} (depuis le tour)",
           "diff": "{{name}} (diff)",
           "preview": "{{name}} (aperçu)",
           "allChanges": "Toutes les modifications",
@@ -23643,7 +23645,9 @@
         "hide": "Masquer",
         "hidden": "Orca n’affichera plus les différences des tours",
         "deleted": "Supprimé",
-        "showDiff": "Afficher les différences : {{path}}"
+        "showDiff": "Afficher les différences : {{path}}",
+        "openTurnDiff": "Ouvrir le diff du tour",
+        "openTurnDiffCopy": "Le diff de ce tour, ou la version actuelle si ce diff est indisponible"
       },
       "receipt": {
         "unavailable": "Réponse sélectionnée indisponible",

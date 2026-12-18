@@ -20454,6 +20454,8 @@
           "stagedDiff": "{{name}}（已暫存的差異）",
           "branchDiff": "{{name}}（分支差異）",
           "commitDiff": "{{name}}（提交差異）",
+          "turnDiff": "{{name}}（本回合差異）",
+          "sinceTurnDiff": "{{name}}（本回合以來）",
           "diff": "{{name}}（差異）",
           "preview": "{{name}}（預覽）",
           "allChanges": "所有變更",
@@ -23348,6 +23350,8 @@
         "hidden": "Orca 將不再顯示各回合的差異",
         "deleted": "已刪除",
         "showDiff": "顯示差異：{{path}}",
+        "openTurnDiff": "開啟本回合差異",
+        "openTurnDiffCopy": "本回合的差異；該差異無法使用時開啟目前版本",
         "changedFiles_one": "{{count}} 個已變更的檔案"
       },
       "receipt": {

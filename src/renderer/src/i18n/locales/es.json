@@ -19688,6 +19688,8 @@
           "stagedDiff": "{{name}} (diff de cambios preparados)",
           "branchDiff": "{{name}} (diff de rama)",
           "commitDiff": "{{name}} (diff de commit)",
+          "turnDiff": "{{name}} (diff del turno)",
+          "sinceTurnDiff": "{{name}} (desde el turno)",
           "diff": "{{name}} (diff)",
           "preview": "{{name}} (vista previa)",
           "allChanges": "Todos los cambios",
@@ -23239,7 +23241,9 @@
         "hide": "Ocultar",
         "hidden": "Orca ya no mostrará las diferencias de los turnos",
         "deleted": "Eliminado",
-        "showDiff": "Mostrar diff: {{path}}"
+        "showDiff": "Mostrar diff: {{path}}",
+        "openTurnDiff": "Abrir diff del turno",
+        "openTurnDiffCopy": "El diff de este turno, o la versión actual si ese diff no está disponible"
       },
       "notices": {
         "contextCleared": "Contexto borrado",

@@ -19387,6 +19387,8 @@
           "stagedDiff": "{{name}}（ステージ済みの差分）",
           "branchDiff": "{{name}}（ブランチの差分）",
           "commitDiff": "{{name}}（コミットの差分）",
+          "turnDiff": "{{name}}（ターンの差分）",
+          "sinceTurnDiff": "{{name}}（ターンから）",
           "diff": "{{name}}（差分）",
           "preview": "{{name}}（プレビュー）",
           "allChanges": "すべての変更",
@@ -22747,6 +22749,8 @@
         "hidden": "Orca は今後ターンの差分を表示しません",
         "deleted": "削除済み",
         "showDiff": "差分を表示: {{path}}",
+        "openTurnDiff": "ターンの差分を開く",
+        "openTurnDiffCopy": "このターンの差分。この差分を利用できない場合は現在のバージョンを開きます",
         "changedFiles_one": "{{count}} 個のファイルが変更"
       },
       "receipt": {

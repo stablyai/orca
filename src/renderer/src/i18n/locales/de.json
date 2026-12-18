@@ -20456,6 +20456,8 @@
           "stagedDiff": "{{name}} (Diff vorgemerkter Änderungen)",
           "branchDiff": "{{name}} (Branch-Diff)",
           "commitDiff": "{{name}} (Commit-Diff)",
+          "turnDiff": "{{name}} (Diff des Durchgangs)",
+          "sinceTurnDiff": "{{name}} (seit Durchgang)",
           "diff": "{{name}} (Diff)",
           "preview": "{{name}} (Vorschau)",
           "allChanges": "Alle Änderungen",
@@ -23345,7 +23347,9 @@
         "hide": "Ausblenden",
         "hidden": "Orca zeigt keine Durchgangsänderungen mehr an",
         "deleted": "Gelöscht",
-        "showDiff": "Diff anzeigen: {{path}}"
+        "showDiff": "Diff anzeigen: {{path}}",
+        "openTurnDiff": "Diff des Durchgangs öffnen",
+        "openTurnDiffCopy": "Der Diff dieses Durchgangs, oder die aktuelle Version, wenn dieser Diff nicht verfügbar ist"
       },
       "receipt": {
         "unavailable": "Ausgewählte Antwort nicht verfügbar",
