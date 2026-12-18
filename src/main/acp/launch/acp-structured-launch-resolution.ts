@@ -213,7 +213,7 @@ export function acpStructuredLaunchPart(
         env: skillRoots.childEnvironmentView(afterSkill.env, inherited, afterSkill.envToDelete),
         cwd,
         version: probedVersion,
-        kept
+        versionSkippedForKept: versioned.versionSkippedForKept
       },
       visuals && !skillLoaded ? visuals : null
     )

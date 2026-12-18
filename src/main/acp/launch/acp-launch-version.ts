@@ -97,6 +97,7 @@ export async function resolveAcpVersionedSpec(
   read?: AgentCliVersionReader
 ): Promise<{
   probedVersion: string | null
+  versionSkippedForKept: boolean
   launchedVersion: string | null
   spec: AcpLaunchSpec
 }> {
@@ -124,6 +125,7 @@ export async function resolveAcpVersionedSpec(
   const launchedVersion = invocation.version ?? checked.version
   return {
     probedVersion: checked.version,
+    versionSkippedForKept: invocation.kept === 'only' || skippedForKept.has(context.chat),
     launchedVersion,
     spec: resolveAcpPermissionModeSpec(
       spec,

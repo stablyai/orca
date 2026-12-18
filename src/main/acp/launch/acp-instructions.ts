@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import { nativeChatVisualsScratchNote } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { withOpenCodeInstructionsFile } from '../../opencode/opencode-inline-config'
-import type { AcpKeptLaunch, AcpLaunchSpec } from './acp-launch-contract'
+import type { AcpLaunchSpec } from './acp-launch-contract'
 import { checkAcpInstructionsVersion } from './acp-launch-version'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
@@ -375,14 +375,14 @@ export async function acpLaunchInstructions(
     env: Readonly<Record<string, string>>
     cwd: string
     version?: string | null
-    kept?: AcpKeptLaunch
+    versionSkippedForKept?: boolean
   }
 ): Promise<AcpInstructionsLaunch | null> {
-  const { text, version = null, kept } = input
+  const { text, version = null, versionSkippedForKept } = input
   if (!text) {
     return null
   }
-  if (!kept) {
+  if (!versionSkippedForKept) {
     checkAcpInstructionsVersion(spec, version)
   }
   const delivered = await spec.instructions?.launch({

@@ -24,6 +24,7 @@ const SUBCOMMANDS = new Set([
 ])
 
 const VALUE_OPTIONS = new Set([
+  '--append-system-prompt-file',
   '--output',
   '-n',
   '--name',
