@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import type { LayoutChangeEvent } from 'react-native'
 import { Bot } from 'lucide-react-native'
+import { ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
 import {
   type ActivePanel,
   resolvePanelAction,
@@ -104,7 +105,11 @@ export function useMobileSessionPanelRouteActions(scope: MobileSessionPresentati
 
   // `params` say where a pushed panel opens; a docked one is told by its own state.
   const handlePanelTap = (tapped: Exclude<ActivePanel, null>, params?: Record<string, string>) => {
-    const action = resolvePanelAction({ canDock: canDockPanel, tapped, current: activePanel })
+    const action = resolvePanelAction({
+      canDock: canDockPanel && params?.[ITEM_ONLY_PARAM] !== '1',
+      tapped,
+      current: activePanel
+    })
     if (action.kind === 'dock') {
       setActivePanel(action.next)
       return
