@@ -112,7 +112,8 @@ export function useBotItemQuestionSteps(
   const picks = shape.decisions.map((_, at) => (lines.includes(at) ? (held[at] ?? null) : null))
   // The line Change reopened, else one whose Other… words were edited since: open past a remount too.
   const [reopened, setReopenedAt, settle] = useBotItemReopenedLine(bot, item, askId, shape, picks)
-  const { skipped, setSkipped, canSkip } = useBotItemSkippedLines(bot, askId, lines, picks)
+  const skippedState = useBotItemSkippedLines(bot, item.uid, askId, shape, lines, picks)
+  const { skipped, setSkipped, canSkip } = skippedState
   const eligible = (index: number): boolean =>
     lines.includes(index) && !skipped.includes(index) && (!picks[index] || index === reopened)
   // The line the box's draft answers, taken when its first words arrived (typed, pasted, dictated or

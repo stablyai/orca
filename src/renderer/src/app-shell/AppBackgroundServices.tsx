@@ -1,18 +1,16 @@
-import { Suspense } from 'react'
+import { useEffect } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
+import { LazyBackgroundService } from './LazyBackgroundService'
 import { AiVaultTabTitleSyncGate } from '../lib/agent-session/history/title-sync/AiVaultTabTitleSyncGate'
 import { TerminalSessionNameSyncGate } from '../lib/agent-session/history/session-names/TerminalSessionNameSyncGate'
 import { SavedHostScopeWidenGate } from '../components/sidebar/worktree-list/listing/SavedHostScopeWidenGate'
 import { RemoteHostBrowserControlNoticeHost } from '../components/browser-pane/remote-host-control/RemoteHostBrowserControlNoticeHost'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ActiveWorkspaceSyncGate } from './ActiveWorkspaceSyncGate'
-import { StructuredAgentSessionAttentionBridge } from '../components/native-chat/session/attention/StructuredAgentSessionAttentionBridge'
-import { StructuredAgentSessionStatusBridge } from '../components/native-chat/session/status/StructuredAgentSessionStatusBridge'
-import { NativeChatVisualGuestThemePublisher } from '../components/native-chat/media/visuals/NativeChatVisualGuestThemePublisher'
 import { usePairedMobileDevices } from '../components/mobile/paired-mobile-devices'
-import { useBotsEnabled } from '../lib/bot-catalog'
+import { useBotsEnabled, useHasListedBot, useHasSyncedConnectorBot } from '../lib/bot-catalog'
 import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
+import { RightSidebarBotBadgeSource } from '../components/right-sidebar/activity-bar/right-sidebar-bot-badge-source-lazy'
 
 const DashboardPopoutBridge = lazy(
   () => import('../components/dashboard/popout-bridge/DashboardPopoutBridge')
@@ -40,30 +38,25 @@ const BotSlackIconsPublisher = lazy(() =>
     default: module.BotSlackIconsPublisher
   }))
 )
+// Headless native-chat projections reconcile from store state on mount, so they need not ship in the boot graph.
+const NativeChatVisualGuestThemePublisher = lazy(() =>
+  import('../components/native-chat/media/visuals/NativeChatVisualGuestThemePublisher').then(
+    (module) => ({ default: module.NativeChatVisualGuestThemePublisher })
+  )
+)
+const StructuredAgentSessionStatusBridge = lazy(() =>
+  import('../components/native-chat/session/status/StructuredAgentSessionStatusBridge').then(
+    (module) => ({ default: module.StructuredAgentSessionStatusBridge })
+  )
+)
+const StructuredAgentSessionAttentionBridge = lazy(() =>
+  import('../components/native-chat/session/attention/StructuredAgentSessionAttentionBridge').then(
+    (module) => ({ default: module.StructuredAgentSessionAttentionBridge })
+  )
+)
 const AgentListVerdictPublisher = lazy(
   () => import('../components/activity/paired-clients/agent-list-verdict-publisher')
 )
-
-const renderNoFallback = (): null => null
-
-/** Isolate a headless lazy service so a spent chunk-load failure never takes down the app root. */
-function LazyBackgroundService({
-  boundaryId,
-  children
-}: {
-  boundaryId: string
-  children: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <RecoverableRenderErrorBoundary
-      boundaryId={boundaryId}
-      surface="app-root"
-      fallback={renderNoFallback}
-    >
-      <Suspense fallback={null}>{children}</Suspense>
-    </RecoverableRenderErrorBoundary>
-  )
-}
 
 /** Isolate high-churn subscriptions from App rendering; services outlive their consuming surfaces. */
 export function AppBackgroundServices(): React.JSX.Element {
@@ -79,6 +72,16 @@ export function AppBackgroundServices(): React.JSX.Element {
   const { hasPairedDevice } = usePairedMobileDevices({ enabled: canPublishAgentList })
   // A Slack-linked bot's colored or dressed mascot is drawn here, from the bots list once anything loads it.
   const botsEnabled = useBotsEnabled()
+  // Bots with no synced connector have no icon to draw, so the publisher stays unloaded until one is listed.
+  const hasSyncedBot = useHasSyncedConnectorBot(botsEnabled)
+  const hasListedBot = useHasListedBot(botsEnabled)
+  const warmBotBadges = botsEnabled && hasListedBot
+  useEffect(() => {
+    // Warm so a later-opened right sidebar shows any bot's badges without a 0-to-N jump.
+    if (warmBotBadges) {
+      RightSidebarBotBadgeSource.preload()
+    }
+  }, [warmBotBadges])
   const agentHibernationEnabled = useAppStoreKey(
     'settings',
     (settings) => settings?.experimentalAgentHibernation === true
@@ -86,7 +89,9 @@ export function AppBackgroundServices(): React.JSX.Element {
 
   return (
     <>
-      <NativeChatVisualGuestThemePublisher />
+      <LazyBackgroundService boundaryId="app.background.native-chat-visual-guest-theme">
+        <NativeChatVisualGuestThemePublisher />
+      </LazyBackgroundService>
       {workspaceSessionReady ? (
         <LazyBackgroundService boundaryId="app.background.workspace-port-scanner">
           <WorkspacePortScanner />
@@ -113,7 +118,7 @@ export function AppBackgroundServices(): React.JSX.Element {
           <AgentHibernationGate />
         </LazyBackgroundService>
       ) : null}
-      {botsEnabled ? (
+      {botsEnabled && hasSyncedBot ? (
         <LazyBackgroundService boundaryId="app.background.bot-slack-icons-publisher">
           <BotSlackIconsPublisher />
         </LazyBackgroundService>
@@ -124,9 +129,13 @@ export function AppBackgroundServices(): React.JSX.Element {
           <AgentListVerdictPublisher />
         </LazyBackgroundService>
       ) : null}
-      <StructuredAgentSessionStatusBridge />
+      <LazyBackgroundService boundaryId="app.background.structured-session-status">
+        <StructuredAgentSessionStatusBridge />
+      </LazyBackgroundService>
       {/* Background chats have no mounted pane but still need completion attention. */}
-      <StructuredAgentSessionAttentionBridge />
+      <LazyBackgroundService boundaryId="app.background.structured-session-attention">
+        <StructuredAgentSessionAttentionBridge />
+      </LazyBackgroundService>
     </>
   )
 }

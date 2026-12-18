@@ -10,6 +10,7 @@ import { detectClaudeTerminalUsageLimit } from './terminal-usage-limit-detect'
 import { makePty, makeRow, movedToDone, NOW } from './terminal-usage-limit.test-fixture'
 import { TerminalUsageLimit } from './terminal-usage-limit'
 import {
+  isTerminalPaneAccountsWarm,
   resetTerminalPaneAccountRegistryForTests,
   warmTerminalPaneAccounts
 } from '../identity/terminal-pane-account-registry'
@@ -117,27 +118,38 @@ it('moves ten limited panes independently, leaves healthy panes on A and handles
   expect(h.switchAccount).toHaveBeenCalledTimes(2)
 })
 
-it.each(['restored', 'live', 'rejected', 'denied'])('%s warm-up after timeout', async (kind) => {
-  vi.useFakeTimers({ now: NOW })
-  const read = Promise.withResolvers<string>()
-  const denied = kind === 'denied'
-  const warm = vi.fn(async () => true).mockImplementationOnce(() => read.promise.then(() => true))
-  const readFile = vi.spyOn(fs, 'readFile').mockReturnValue(read.promise)
-  const h = harness(1, denied ? warmTerminalPaneAccounts : warm, Date.now)
-  const result = h.stop(0, NOW - 1000, true, kind === 'restored')
-  await vi.advanceTimersByTimeAsync(51)
-  expect(await result).toEqual({ outcome: 'unmoved' })
-  expect(h.switchAccount).not.toHaveBeenCalled()
-  const failed = denied || kind === 'rejected'
-  const finishRead = failed
-    ? () => read.reject(Object.assign(new Error('denied'), { code: 'EACCES' }))
-    : () => read.resolve('')
-  finishRead()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(readFile).toHaveBeenCalledTimes(denied ? 1 : 0)
-  expect(h.restarted).toEqual(failed ? [] : ['pty-0'])
-  expect(h.switchAccount).toHaveBeenCalledTimes(failed ? 0 : 1)
-})
+it.each(['restored', 'live', 'rejected', 'denied snapshot', 'denied journal'])(
+  '%s warm-up after timeout',
+  async (kind) => {
+    vi.useFakeTimers({ now: NOW })
+    const read = Promise.withResolvers<string>()
+    const denied = kind.startsWith('denied')
+    const warm = vi.fn(async () => true).mockImplementationOnce(() => read.promise.then(() => true))
+    if (denied) {
+      vi.spyOn(fs, 'readFile').mockImplementation((path) =>
+        String(path).endsWith(kind === 'denied journal' ? '.jsonl' : '.json')
+          ? read.promise
+          : Promise.resolve('')
+      )
+    }
+    const h = harness(1, denied ? warmTerminalPaneAccounts : warm, Date.now)
+    const result = h.stop(0, NOW - 1000, true, kind === 'restored')
+    await vi.advanceTimersByTimeAsync(51)
+    expect(await result).toEqual({ outcome: 'unmoved' })
+    expect(h.switchAccount).not.toHaveBeenCalled()
+    const failed = denied || kind === 'rejected'
+    const finishRead = failed
+      ? () => read.reject(Object.assign(new Error('denied'), { code: 'EACCES' }))
+      : () => read.resolve('')
+    finishRead()
+    await vi.advanceTimersByTimeAsync(0)
+    if (denied) {
+      expect(isTerminalPaneAccountsWarm()).toBe(false)
+    }
+    expect(h.restarted).toEqual(failed ? [] : ['pty-0'])
+    expect(h.switchAccount).toHaveBeenCalledTimes(failed ? 0 : 1)
+  }
+)
 
 it('consumes an already-started rejection at the deadline', async () => {
   const rejected = Promise.reject(new Error('expired'))

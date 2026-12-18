@@ -344,6 +344,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       hasAttachments: imageAttachments.length > 0,
       ...(!editSession && steerHead ? { steerHead } : {}),
       chordSteersHead: sendButton.chordSteersHead,
+      alternateSend: sendButton.alternateSend,
       setActiveSuggestion: picker.navigateSuggestion,
       setDraft,
       setCaret
@@ -411,11 +412,10 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             onStop={interrupt}
             sessionOptionsSurface={sessionOptions.surface}
             sessionOptionsSnapshot={sessionOptions.snapshot}
-            planMode={editSession ? null : planMode}
             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
             harnessSwitch={structuredTransport?.harnessSwitch ?? null}
             {...{ agent, launchPrompt, workspaceFooter, imageAttachments, goalMode, contextUsage }}
-            {...fieldOverrides}
+            {...{ planMode: editSession ? null : planMode, ...fieldOverrides }}
           />
         </NativeChatComposerRoomProvider>
       </div>
