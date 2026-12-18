@@ -2,9 +2,10 @@ import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/loc
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type {
   RateLimitRuntimeTarget,
-  ProviderRateLimits,
-  UsageReadingAccount
+  ProviderRateLimits
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
+import type { ClaudeRateLimitFetchOptions } from '../providers/claude/claude-usage-fetch-options'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
   getSelectedClaudeAccountIdForTarget,
@@ -22,7 +23,7 @@ export function currentClaudeTarget(
   selected?: (target: RateLimitRuntimeTarget) => string | null
 ): ClaudeUsageTarget {
   if (target.runtime === 'host') {
-    return target
+    return { ...target, accountId: selected?.(target) }
   }
   const wslDistro = target.wslDistro ?? getDefaultWslDistro({ cachedOnly: true })
   if (!wslDistro || isWslDistroForgotten(wslDistro)) {
@@ -43,23 +44,59 @@ function claudeAccountKey(target: RateLimitRuntimeTarget, accountId: string | nu
   return JSON.stringify([localAccountRuntimeTargetKey(target), accountId])
 }
 
+type ClaudeHold = {
+  deadline: number
+  failure: ProviderRateLimits
+  success?: ProviderRateLimits
+}
+
 // The display follows the selected account, but a 429 stays with the login that made the request.
 export class ClaudeRetryAfter {
-  private readonly holds = new Map<string, { deadline: number; reading: ProviderRateLimits }>()
+  private readonly holds = new Map<string, ClaudeHold>()
 
-  remember(attempted: UsageReadingAccount | undefined, reading: ProviderRateLimits): void {
-    const deadline = reading.usageMetadata?.retryAtMs
-    if (!attempted || !deadline || deadline <= Date.now() || !Number.isFinite(deadline)) {
+  async fetch(
+    options: ClaudeRateLimitFetchOptions,
+    skip: () => boolean
+  ): Promise<ProviderRateLimits | null> {
+    const { fetchActiveClaudeRateLimits } =
+      await import('../providers/claude/claude-active-usage-fetch')
+    if (options.signal?.aborted || skip()) {
+      return null
+    }
+    const reading = await fetchActiveClaudeRateLimits(options)
+    // A 429 binds this login even if publication is cancelled or other providers are still busy.
+    this.remember(reading, options.authPreparation)
+    return reading
+  }
+
+  remember(reading: ProviderRateLimits, auth?: ClaudeRuntimeAuthPreparation): void {
+    const metadata = reading.usageMetadata
+    const attempted = metadata?.attemptedAccount ?? metadata?.readingAccount ?? auth?.readingAccount
+    if (!attempted) {
       return
     }
     this.prune()
     const key = claudeAccountKey(attempted, attempted.accountId)
-    if (deadline > (this.holds.get(key)?.deadline ?? 0)) {
-      this.holds.set(key, {
-        deadline,
-        reading: {
+    const hold = this.holds.get(key)
+    const deadline = metadata?.retryAtMs
+    if (reading.status === 'ok') {
+      if (hold && reading.updatedAt >= (hold.success ?? hold.failure).updatedAt) {
+        hold.success = {
           ...reading,
-          usageMetadata: { ...reading.usageMetadata, attemptedAccount: attempted }
+          usageMetadata: {
+            ...metadata,
+            authProvenance: metadata?.authProvenance ?? auth?.provenance,
+            retryAtMs: hold.deadline
+          }
+        }
+      }
+    } else if (deadline && Number.isFinite(deadline) && deadline > Date.now()) {
+      const retryAtMs = Math.max(deadline, hold?.deadline ?? 0)
+      this.holds.set(key, {
+        deadline: retryAtMs,
+        failure: {
+          ...reading,
+          usageMetadata: { ...metadata, attemptedAccount: attempted, retryAtMs }
         }
       })
     }
@@ -76,6 +113,7 @@ export class ClaudeRetryAfter {
 
   get(
     target: ClaudeUsageTarget,
+    provenance?: string,
     selected?: (target: RateLimitRuntimeTarget) => string | null
   ): ProviderRateLimits | undefined {
     this.prune()
@@ -83,7 +121,10 @@ export class ClaudeRetryAfter {
       return undefined
     }
     const accountId = target.accountId === undefined ? selected?.(target) : target.accountId
-    return this.holds.get(claudeAccountKey(target, accountId ?? null))?.reading
+    const hold = this.holds.get(claudeAccountKey(target, accountId ?? null))
+    return hold?.success && hold.success.usageMetadata?.authProvenance === provenance
+      ? hold.success
+      : hold?.failure
   }
 }
 
@@ -128,6 +169,14 @@ export class PendingClaudeReceipts {
 }
 
 export class PendingClaudeDefault extends PendingClaudeReceipts {
+  matchesDiscoveredTarget(target: ClaudeUsageTarget): boolean {
+    return (
+      !!target.wslDistro &&
+      !this.checking &&
+      this.receipts.every(({ source }) => sameClaudeTarget(target, source))
+    )
+  }
+
   retain(target: ClaudeUsageTarget): void {
     this.receipts = this.receipts.filter(({ source }) => matchesClaudeTarget(target, source, true))
   }

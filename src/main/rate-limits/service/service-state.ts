@@ -18,6 +18,7 @@ import {
   type ClaudeAuthPreparationResolver,
   type ClaudeFetchOptions,
   type GatedFetchOptions,
+  type FullFetchOptions,
   type OpenCodeGoRateLimitConfig,
   type MiniMaxRateLimitConfig,
   type ClaudeOAuthUsageEnabledResolver,
@@ -103,7 +104,7 @@ export abstract class RateLimitServiceState {
   protected isFetching = false
   // A thrown cycle saves no reading to pace the next automatic refresh.
   protected fetchThrewAt = 0
-  protected fullFetchQueued: { force: boolean } | null = null
+  protected fullFetchQueued: FullFetchOptions | null = null
   protected codexOnlyFetchQueued: false | GatedFetchOptions = false
   protected claudeOnlyFetchQueued: false | ClaudeFetchOptions = false
   protected grokOnlyFetchQueued = false

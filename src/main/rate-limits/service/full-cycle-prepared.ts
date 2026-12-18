@@ -31,10 +31,9 @@ export type FetchAllCyclePrepared = {
   zcodeConfigChanged: boolean
   zcodeGeneration: number
   zcodeSkipped: boolean
-  claudeFetchGated: boolean
   providerSignals: Record<GatedUsageProvider, AbortSignal>
   results: [
-    PromiseSettledResult<ProviderRateLimits>,
+    PromiseSettledResult<ProviderRateLimits | null>,
     PromiseSettledResult<ProviderRateLimits>,
     PromiseSettledResult<ProviderRateLimits>,
     PromiseSettledResult<ProviderRateLimits>,

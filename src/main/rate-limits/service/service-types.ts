@@ -31,6 +31,10 @@ export type GatedFetchOptions = {
   force?: boolean
   allowDisabled?: boolean
 }
+export type FullFetchOptions = {
+  force: boolean
+  claudeGeneration?: number
+}
 export type ClaudeFetchOptions = GatedFetchOptions & {
   defaultRetry?: { generation: number; providerSignal: AbortSignal }
 }

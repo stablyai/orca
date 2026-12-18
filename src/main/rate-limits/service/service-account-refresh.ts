@@ -298,6 +298,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
     options?: { skipFetch?: boolean }
   ): Promise<RateLimitState> {
     this.checkingClaudeDefault = undefined
+    this.claudeOnlyFetchQueued = false
     this.claudeUsageAbortController.abort()
     this.claudeUsageAbortController = new AbortController()
     const { sameRuntime } = this.selectClaudeTarget(target)

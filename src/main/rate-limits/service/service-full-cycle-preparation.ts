@@ -1,7 +1,7 @@
 import { RateLimitServiceAntigravityAccounts } from './service-antigravity-accounts'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import type { FetchAllCyclePrepared } from './full-cycle-prepared'
-import type { GatedUsageProvider } from './service-types'
+import type { FullFetchOptions, GatedUsageProvider } from './service-types'
 import { buildFullCycleStartState, resolveZcodePlanCredential } from './full-cycle-start-state'
 import {
   hasOpenCodeGoConfiguredCredential,
@@ -14,13 +14,13 @@ import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider
 export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServiceAntigravityAccounts {
   protected async prepareFetchAllCycle(
     signal: AbortSignal,
-    options?: { force?: boolean }
+    options: FullFetchOptions
   ): Promise<FetchAllCyclePrepared | null> {
     if (signal.aborted) {
       return null
     }
     const providerSignals = this.providerUsageGate.captureAllSignals()
-    const force = options?.force === true
+    const { force } = options
     const isBlocked = (p: GatedUsageProvider): boolean =>
       providerSignals[p].aborted || !this.isProviderUsageEnabled(p)
     const claudeDisabledAtStart = isBlocked('claude')
@@ -29,16 +29,16 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const zcodeGen0 = this.zcodeFetchGeneration
     const claudeTarget = this.claudeFetchTarget
     const claudeGeneration = this.claudeFetchGeneration
-    const claudeAuthPreparation = claudeDisabledAtStart
+    const forceClaude = force && options.claudeGeneration === claudeGeneration
+    const claudeAuth = claudeDisabledAtStart
       ? undefined
       : await this.claudeAuthPreparationResolver?.(claudeTarget)
     if (signal.aborted) {
       return null
     }
     if (!claudeDisabledAtStart && !isBlocked('claude')) {
-      this.rememberClaudeAuthSnapshot(claudeAuthPreparation, claudeGeneration, claudeTarget)
+      this.rememberClaudeAuthSnapshot(claudeAuth, claudeGeneration, claudeTarget)
     }
-    const claudeProvenance = claudeAuthPreparation?.provenance ?? 'system'
     const codexTarget = this.codexFetchTarget
     const codexGeneration = this.codexFetchGeneration
     const codexDisabledBeforeProbe = isBlocked('codex')
@@ -83,7 +83,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       miniMaxGen0 !== this.minimaxFetchGeneration ||
       zcodeGen0 !== this.zcodeFetchGeneration
     if (generationChanged) {
-      this.fullFetchQueued ??= { force: options?.force ?? false }
+      this.fullFetchQueued ??= options
       return null
     }
     const settleCredentialProbe = (
@@ -151,9 +151,8 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     const opencodeGeneration = this.opencodeFetchGeneration
     const miniMaxGeneration = this.minimaxFetchGeneration
     const zcodeGeneration = this.zcodeFetchGeneration
-    const zcodePlanCredential = resolveZcodePlanCredential(zcodePlanConfigResult)
     const heldClaude =
-      !force && !claudeDisabled && this.heldClaudeUsage(previousState.claude, claudeAuthPreparation)
+      !forceClaude && !claudeDisabled && this.heldClaudeUsage(previousState.claude, claudeAuth)
     this.updateState(
       buildFullCycleStartState({
         previousState,
@@ -189,11 +188,6 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       !this.isClaudeOAuthUsageEnabled() ||
       claudeGeneration !== this.claudeFetchGeneration ||
       !!heldClaude
-    // A Retry-After hold can expire during preparation, so pace the read from here.
-    const retryAt = previousState.claude?.usageMetadata?.retryAtMs
-    if (!claudeFetchGated && !force && retryAt !== undefined) {
-      this.lastActiveFailureRetryAtByProvider.claude = Date.now()
-    }
     const claudeWatch = {
       gated: claudeFetchGated,
       runtime: claudeTarget.runtime,
@@ -209,22 +203,29 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     if (await this.credentialChangeWatcher.watchFullCycleHost(claudeWatch, codexWatch, signal)) {
       return null
     }
+    const skipClaude = () => {
+      const skip =
+        claudeGeneration !== this.claudeFetchGeneration ||
+        (!forceClaude && this.isClaudeFetchHeld(this.state.claude, claudeAuth))
+      if (!skip && !forceClaude && previousState.claude?.usageMetadata?.retryAtMs !== undefined) {
+        this.lastActiveFailureRetryAtByProvider.claude = Date.now()
+      }
+      return skip
+    }
+    const claudeSignal = this.claudeUsageFetchSignal(signal, providerSignals.claude)
     const { resultsPromise, ...siblingResultPromises } = fetchers.startFullCycleProviderFetches({
       force,
       previousState,
       cycleSignal: signal,
       providerSignals,
-      claudeFetchSignal: AbortSignal.any([
-        signal,
-        this.claudeUsageAbortController.signal,
-        providerSignals.claude
-      ]),
       networkProxySettings: this.networkProxySettingsResolver?.(),
-      claudeDisabled,
-      claudeFetchGated,
-      claudeAuthPreparation,
-      allowClaudePtyFallback: this.shouldAllowClaudePtyFallback(claudeAuthPreparation),
-      allowClaudeUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
+      fetchClaude: () =>
+        claudeFetchGated
+          ? Promise.resolve(null)
+          : this.claudeRetryAfter.fetch(
+              this.claudeFetchOptions(claudeAuth, claudeSignal),
+              skipClaude
+            ),
       codexDisabled,
       codexFetchGated,
       codexHomePath,
@@ -262,7 +263,7 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       },
       zcodeSkipped,
       zcodePlanConfigResult,
-      zcodePlanCredential
+      zcodePlanCredential: resolveZcodePlanCredential(zcodePlanConfigResult)
     })
     const results = await resultsPromise
     if (signal.aborted) {
@@ -272,8 +273,8 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
     return {
       claudeTarget,
       claudeGeneration,
-      claudeAuthPreparation,
-      claudeProvenance,
+      claudeAuthPreparation: claudeAuth,
+      claudeProvenance: claudeAuth?.provenance ?? 'system',
       codexTarget,
       previousState,
       codexFetchGated,
@@ -295,7 +296,6 @@ export abstract class RateLimitServiceFullCyclePreparation extends RateLimitServ
       zcodeConfigChanged,
       zcodeGeneration,
       zcodeSkipped,
-      claudeFetchGated,
       providerSignals,
       results,
       ...siblingResultPromises

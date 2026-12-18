@@ -38,6 +38,7 @@ import {
 
 let wslDistroCache: string[] | null = null
 let wslDefaultDistro: string | null = null
+let listedLaunchDefault: string | null = null
 let wslDefaultSequence = 0
 let wslDistroListInFlight: Promise<string[]> | null = null
 
@@ -69,7 +70,11 @@ function armWslDistroListRetry(): void {
 }
 
 // Provisioning can return zero distros; retry empty answers while retaining them for missing-distro repair prompts.
-function cacheWslDistroList(rawDistros: string[], probeSequence: number): string[] {
+function cacheWslDistroList(
+  rawDistros: string[],
+  probeSequence: number,
+  launchDefault: string | null
+): string[] {
   const userDistros = filterUserWslDistros(rawDistros)
   // An older positive result must not replace the newer lifetime-stable list.
   if (
@@ -83,8 +88,11 @@ function cacheWslDistroList(rawDistros: string[], probeSequence: number): string
     return wslDistroCache
   }
   wslDistroCacheSequence = probeSequence
+  listedLaunchDefault = launchDefault
   settleForgottenWslDistros(userDistros)
   const previous = wslDefaultDistro
+  const defaultConfirmed =
+    probeSequence > wslDefaultSequence && userDistros.length > 0 && !!launchDefault
   if (probeSequence > wslDefaultSequence && userDistros.length) {
     wslDefaultSequence = probeSequence
     wslDefaultDistro = userDistros[0]
@@ -96,9 +104,7 @@ function cacheWslDistroList(rawDistros: string[], probeSequence: number): string
   if (userDistros.length > 0) {
     dropStaleWslAvailabilityFailure()
   }
-  if (changed) {
-    notifyWslDiscoveryChanged()
-  }
+  notifyWslDiscoveryChanged({ changed, defaultConfirmed })
   if (wslDistroCache.length === 0) {
     armWslDistroListRetry()
   }
@@ -142,9 +148,9 @@ export function listWslDistros(): string[] {
     )
     const listed = parseWslDistros(output)
     if (listed.length === 0) {
-      readRegisteredWslDistrosLater((found) => cacheWslDistroList(found, probeSequence))
+      readRegisteredWslDistrosLater((found, raw) => cacheWslDistroList(found, probeSequence, raw))
     }
-    return cacheWslDistroList(listed, probeSequence)
+    return cacheWslDistroList(listed, probeSequence, listed[0] ?? null)
   } catch {
     armWslDistroListRetry()
     return wslDistroCache ?? []
@@ -157,9 +163,10 @@ export function listWslDistrosAsync(): Promise<string[]> {
 
 export async function readListedWslDefault(refresh: boolean) {
   const before = wslDistroProbeSequence
-  const listed = await readWslDistroList(refresh)
+  const revision = wslDistroCacheSequence
+  await readWslDistroList(refresh)
   return {
-    distro: listed.length ? wslDefaultDistro : null,
+    launchDefault: wslDistroCacheSequence > revision ? listedLaunchDefault : null,
     revision: wslDistroCacheSequence,
     // A cached list, a joined probe or a removal cannot confirm a new default.
     fresh: wslDefaultSequence > before && wslDefaultSequence === wslDistroCacheSequence
@@ -199,12 +206,12 @@ async function readWslDistroList(refresh: boolean): Promise<string[]> {
       if (installed === 'absent') {
         return rememberWslInstallationAbsent()
       }
-      return runWslExe(['--list', '--quiet']).then(async (output) =>
-        cacheWslDistroList(
-          await listedOrRegisteredWslDistros(parseWslDistros(output)),
-          probeSequence
+      return runWslExe(['--list', '--quiet']).then(async (output) => {
+        const { distros, launchDefault } = await listedOrRegisteredWslDistros(
+          parseWslDistros(output)
         )
-      )
+        return cacheWslDistroList(distros, probeSequence, launchDefault)
+      })
     })
     .catch(() => {
       armWslDistroListRetry()
@@ -261,6 +268,7 @@ export function forgetUnregisteredWslDistro(distro: string): void {
     return
   }
   noteWslDistroForgotten(distro)
+  listedLaunchDefault = null
   wslDistroCache = wslDistroCache?.filter((name) => name.trim().toLowerCase() !== key) ?? null
   if (wslDefaultDistro?.toLowerCase() === key) {
     wslDefaultDistro = wslDistroCache?.[0] ?? null
@@ -296,10 +304,9 @@ export function getWslDistroCatalogRevision(): number {
 /** A registry read can see --set-default without a new installed-distro list. */
 export function rememberWslDefaultDistro(distro: string | null): void {
   wslDefaultSequence = ++wslDistroProbeSequence
-  if (wslDefaultDistro !== distro) {
-    wslDefaultDistro = distro
-    notifyWslDiscoveryChanged()
-  }
+  const changed = wslDefaultDistro !== distro
+  wslDefaultDistro = distro
+  notifyWslDiscoveryChanged({ changed, defaultConfirmed: true })
 }
 
 /** Cache successful distro-home probes as Windows UNC paths. */

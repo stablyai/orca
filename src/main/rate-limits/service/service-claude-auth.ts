@@ -121,12 +121,7 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
     if (!previous.wslDistro) {
       this.resolvedClaudeTarget = target
       const pending = this.checkingClaudeDefault
-      if (
-        target.wslDistro &&
-        pending &&
-        !pending.checking &&
-        pending.receipts.every(({ source }) => sameClaudeTarget(target, source))
-      ) {
+      if (pending?.matchesDiscoveredTarget(target)) {
         this.replayClaudeDefault(pending, target)
       }
       return target
@@ -136,6 +131,7 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
     }
     this.resolvedClaudeTarget = target
     this.claudeFetchGeneration += 1
+    this.claudeOnlyFetchQueued = false
     this.lastClaudeCheckCompletedAt = null
     this.activeFailureStreakByProvider.claude = 0
     this.lastActiveFailureRetryAtByProvider.claude = 0
@@ -154,11 +150,17 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
     return target
   }
 
-  protected shouldAllowClaudePtyFallback(
-    authPreparation: ClaudeRuntimeAuthPreparation | undefined
-  ): boolean {
-    // Avoid hidden Windows PTYs and launching auth flows for System Default.
-    return process.platform !== 'win32' && !isSystemDefaultClaudeAuth(authPreparation)
+  protected claudeFetchOptions(
+    authPreparation: ClaudeRuntimeAuthPreparation | undefined,
+    signal: AbortSignal
+  ) {
+    return {
+      authPreparation,
+      allowPtyFallback: process.platform !== 'win32' && !isSystemDefaultClaudeAuth(authPreparation),
+      allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
+      networkProxySettings: this.networkProxySettingsResolver?.(),
+      signal
+    }
   }
 
   protected shouldAllowClaudeUsagePanelSupplement(): boolean {
@@ -227,7 +229,7 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
     }
   }
 
-  private replayClaudeDefault(pending: PendingClaudeDefault, target: ClaudeUsageTarget): void {
+  protected replayClaudeDefault(pending: PendingClaudeDefault, target: ClaudeUsageTarget): void {
     if (this.checkingClaudeDefault !== pending || !target.wslDistro) {
       return
     }

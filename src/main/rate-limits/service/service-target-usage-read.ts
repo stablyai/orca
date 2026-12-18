@@ -202,18 +202,14 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     }
     const [preparation, { fetchActiveClaudeRateLimits }] = loaded
     const account = preparation?.readingAccount
-    const held = !explicit && account && this.claudeRetryAfter.get(account)
+    const held = !explicit && account && this.claudeRetryAfter.get(account, preparation?.provenance)
     if (held) {
       return { reading: held, readingAccountId: account.accountId }
     }
-    const reading = await fetchActiveClaudeRateLimits({
-      authPreparation: preparation,
-      allowPtyFallback: this.shouldAllowClaudePtyFallback(preparation),
-      allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
-      networkProxySettings: this.networkProxySettingsResolver?.(),
-      signal: combinedSignal
-    })
-    this.claudeRetryAfter.remember(account, reading)
+    const reading = await fetchActiveClaudeRateLimits(
+      this.claudeFetchOptions(preparation, combinedSignal)
+    )
+    this.claudeRetryAfter.remember(reading, preparation)
     return isBlocked() || !this.isClaudeOAuthUsageEnabled()
       ? { reading: null }
       : { reading, readingAccountId: account?.accountId }

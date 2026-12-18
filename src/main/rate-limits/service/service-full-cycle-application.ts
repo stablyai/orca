@@ -6,13 +6,10 @@ import { resolveMuseCycleState, startMuseUsageFetch } from './service-muse-usage
 import { resolveDeepSeekCycleState, startDeepSeekUsageFetch } from './service-deepseek-usage-fetch'
 import { startCopilotUsageFetch } from './service-copilot-usage-fetch'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { GatedUsageProvider } from './service-types'
+import type { FullFetchOptions, GatedUsageProvider } from './service-types'
 
 export abstract class RateLimitServiceFullCycleApplication extends RateLimitServiceFullCyclePreparation {
-  protected async runFetchAllCycle(
-    signal: AbortSignal,
-    options?: { force?: boolean }
-  ): Promise<void> {
+  protected async runFetchAllCycle(signal: AbortSignal, options: FullFetchOptions): Promise<void> {
     const museBeforeFetch = this.state.muse
     const museEnabled = this.isProviderUsageEnabled('muse')
     const museProviderSignal = this.providerUsageAbortSignal('muse')
@@ -31,7 +28,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const deepseekTask = startDeepSeekUsageFetch({
       signal: AbortSignal.any([signal, deepseekProviderSignal, deepseekCycle.signal]),
       enabled: this.isProviderUsageEnabled('deepseek'),
-      rateLimitedUntilMs: !options?.force
+      rateLimitedUntilMs: !options.force
         ? deepseekBeforeFetch?.usageMetadata?.retryAtMs
         : undefined,
       previous: deepseekBeforeFetch,
@@ -80,7 +77,10 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       return
     }
 
-    const claude = settleSiblingProviderResult('claude', claudeResult)
+    const claude =
+      claudeResult.status === 'fulfilled'
+        ? claudeResult.value
+        : settleSiblingProviderResult('claude', claudeResult)
     const codex = settleSiblingProviderResult('codex', codexResult)
     const opencodeGoSettled = settleSiblingProviderResult('opencode-go', opencodeGoResult)
     const opencodeGo: ProviderRateLimits =
@@ -102,9 +102,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       return
     }
     const latestClaudeAuthPreparation =
-      !prepared.claudeFetchGated &&
-      isCurrent('claude') &&
-      claudeGeneration === this.claudeFetchGeneration
+      claude !== null && isCurrent('claude') && claudeGeneration === this.claudeFetchGeneration
         ? await this.claudeAuthPreparationResolver?.(claudeTarget)
         : undefined
     if (signal.aborted) {
@@ -122,7 +120,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       latestCodexHome?.skip && isCurrent('codex') && codexGeneration === this.codexFetchGeneration
     // Gated Claude made no attempt; passthrough must not advance failure or stale-policy clocks.
     const shouldApplyClaude =
-      !prepared.claudeFetchGated &&
+      claude !== null &&
       isCurrent('claude') &&
       this.settleClaudeFetch(prepared, latestClaudeAuthPreparation, claude, providerSignals.claude)
     const shouldApplyOpencode =

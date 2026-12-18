@@ -181,17 +181,10 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     if (cancelled()) {
       return
     }
-    const claude = await import('../providers/claude/claude-active-usage-fetch')
-      .then(({ fetchActiveClaudeRateLimits }) =>
-        cancelled() || held()
-          ? null
-          : fetchActiveClaudeRateLimits({
-              authPreparation: claudeAuthPreparation,
-              allowPtyFallback: this.shouldAllowClaudePtyFallback(claudeAuthPreparation),
-              allowUsagePanelSupplement: this.shouldAllowClaudeUsagePanelSupplement(),
-              networkProxySettings: this.networkProxySettingsResolver?.(),
-              signal: claudeSignal
-            })
+    const claude = await this.claudeRetryAfter
+      .fetch(
+        this.claudeFetchOptions(claudeAuthPreparation, claudeSignal),
+        () => cancelled() || held()
       )
       .catch((err): ProviderRateLimits => ({
         provider: 'claude',

@@ -51,9 +51,10 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     ) {
       void this.fetchAntigravityOnly({ force: options?.force ?? false }).catch(() => {})
     }
+    const cycle = { force: !!options?.force, claudeGeneration: this.claudeFetchGeneration }
     if (this.isFetching) {
-      if (options?.force) {
-        this.fullFetchQueued = { force: true }
+      if (cycle.force) {
+        this.fullFetchQueued = cycle
         return this.waitForFetchIdle()
       }
       return
@@ -70,9 +71,7 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       }
     }
     // Only user-forced refreshes bypass Retry-After.
-    return this.runFetchQueue((signal) =>
-      this.runFetchAllCycle(signal, { force: options?.force ?? false })
-    )
+    return this.runFetchQueue((signal) => this.runFetchAllCycle(signal, cycle))
   }
 
   private fetchGatedProvider(
@@ -284,7 +283,8 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
       const options = this.fullFetchQueued
       this.fullFetchQueued = null
       const queued = this.claudeOnlyFetchQueued
-      if (queued && (!queued.force || options.force) && this.isProviderUsageEnabled('claude')) {
+      const forceClaude = options.force && options.claudeGeneration === this.claudeFetchGeneration
+      if (queued && (!queued.force || forceClaude) && this.isProviderUsageEnabled('claude')) {
         this.claudeOnlyFetchQueued = false
       }
       return (signal) => this.runFetchAllCycle(signal, options)

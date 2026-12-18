@@ -19,28 +19,25 @@ export function registeredUserWslDistros(lxss: LxssRegistry | null): string[] {
 // wsl.exe listed nothing while Lxss holds distros: this host loses its redirected list output.
 let listOutputLost = false
 
-function registeredWhenListedNone(registered: string[]): string[] {
-  listOutputLost ||= registered.length > 0
-  return registered
-}
-
 /** The listed distros, or when wsl.exe listed none, the registered ones. */
-export async function listedOrRegisteredWslDistros(listed: string[]): Promise<string[]> {
+export async function listedOrRegisteredWslDistros(listed: string[]) {
   if (listed.length > 0) {
-    return listed
+    return { distros: listed, launchDefault: listed[0] }
   }
-  try {
-    return registeredWhenListedNone(registeredUserWslDistros(await readLxssRegistry()))
-  } catch {
-    return []
-  }
+  const registry = await readLxssRegistry().catch(() => null)
+  const distros = registeredUserWslDistros(registry)
+  listOutputLost ||= distros.length > 0
+  const launchDefault = registry?.registrations.find(({ id }) => id === registry.defaultId)?.distro
+  return { distros, launchDefault: launchDefault ?? null }
 }
 
 /** For sync callers, which may not spawn on main: hands any registered distros to `found` later. */
-export function readRegisteredWslDistrosLater(found: (distros: string[]) => void): void {
-  void listedOrRegisteredWslDistros([]).then((distros) => {
+export function readRegisteredWslDistrosLater(
+  found: (distros: string[], launchDefault: string | null) => void
+): void {
+  void listedOrRegisteredWslDistros([]).then(({ distros, launchDefault }) => {
     if (distros.length > 0) {
-      found(distros)
+      found(distros, launchDefault)
     }
   })
 }

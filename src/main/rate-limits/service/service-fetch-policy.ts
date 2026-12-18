@@ -80,12 +80,11 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceClaude
     )
   }
 
-  protected claudeUsageFetchSignal(signal: AbortSignal): AbortSignal {
-    return AbortSignal.any([
-      signal,
-      this.claudeUsageAbortController.signal,
-      this.providerUsageAbortSignal('claude')
-    ])
+  protected claudeUsageFetchSignal(
+    signal: AbortSignal,
+    providerSignal = this.providerUsageAbortSignal('claude')
+  ): AbortSignal {
+    return AbortSignal.any([signal, this.claudeUsageAbortController.signal, providerSignal])
   }
 
   protected claudeUsageWithoutOAuth(): ProviderRateLimits {
@@ -138,6 +137,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceClaude
       this.isRetryAfterActive(limits) ||
       !!this.claudeRetryAfter.get(
         auth?.readingAccount ?? this.resolvedClaudeTarget,
+        auth?.provenance,
         this.selectedClaudeAccountId
       )
     )
@@ -151,7 +151,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceClaude
       return null
     }
     const target = auth?.readingAccount ?? this.resolvedClaudeTarget
-    const held = this.claudeRetryAfter.get(target, this.selectedClaudeAccountId)
+    const held = this.claudeRetryAfter.get(target, auth?.provenance, this.selectedClaudeAccountId)
     if (this.isRetryAfterActive(previous) || (held && previous?.updatedAt)) {
       return previous
     }
@@ -193,7 +193,6 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceClaude
     const account = claudeAuthPreparation?.readingAccount
     const attempted =
       fresh.usageMetadata?.attemptedAccount ?? fresh.usageMetadata?.readingAccount ?? account
-    this.claudeRetryAfter.remember(attempted, fresh)
     // The first resolution of an unnamed target doesn't invalidate its generation.
     const discovered =
       !attempted &&

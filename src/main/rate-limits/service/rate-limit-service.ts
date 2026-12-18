@@ -237,16 +237,23 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   start(options: { fetchImmediately?: boolean } = {}): void {
     this.publicationStopped = false
-    this.stopWslDiscovery ??= onWslDiscoveryChanged(() => {
-      const pending = this.checkingClaudeDefault
-      pending?.retain(this.claudeFetchTarget)
-      this.reconcileClaudeTarget()
-      if (pending && !pending.receipts.length) {
-        this.checkingClaudeDefault = undefined
-      } else if (pending && !pending.checking) {
-        void this.checkClaudeDefault(pending)
-      }
-    })
+    this.stopWslDiscovery ??= onWslDiscoveryChanged(
+      ({ changed, defaultConfirmed }) => {
+        const pending = this.checkingClaudeDefault
+        if (changed || pending) {
+          pending?.retain(this.claudeFetchTarget)
+          const target = this.reconcileClaudeTarget()
+          if (pending && !pending.receipts.length) {
+            this.checkingClaudeDefault = undefined
+          } else if (pending && !pending.checking && defaultConfirmed) {
+            this.replayClaudeDefault(pending, target)
+          } else if (pending && !pending.checking) {
+            void this.checkClaudeDefault(pending)
+          }
+        }
+      },
+      { includeDefaultConfirmations: true }
+    )
     this.reconcileClaudeTarget()
     this.pollScheduler.start()
     if (options.fetchImmediately !== false) {

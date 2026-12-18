@@ -4,7 +4,6 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {
-  getDefaultWslDistro,
   getWslDistroCatalogRevision,
   readListedWslDefault,
   rememberWslDefaultDistro
@@ -35,9 +34,8 @@ async function readDefault(refreshList: boolean): Promise<DefaultRead> {
   const revision = getWslDistroCatalogRevision()
   const registry = await readLxssRegistry().catch(() => null)
   if (revision !== getWslDistroCatalogRevision()) {
-    // Never extend the TTL of an answer discarded by a concurrent catalog change.
-    const value = getDefaultWslDistro({ cachedOnly: true }) ?? UNRESOLVED_WSL_DEFAULT
-    return { value, source: 'cache', at: performance.now(), revision }
+    // The filtered user default cannot identify the distro a bare wsl.exe would boot.
+    return { value: UNRESOLVED_WSL_DEFAULT, source: 'cache', at: performance.now(), revision }
   }
   const match = registry?.registrations.find(({ id }) => id === registry.defaultId)
   if (registry && (match || !registry.registrations.length)) {
@@ -48,7 +46,7 @@ async function readDefault(refreshList: boolean): Promise<DefaultRead> {
   } else {
     const listed = await readListedWslDefault(refreshList)
     cached = {
-      value: listed.distro ?? UNRESOLVED_WSL_DEFAULT,
+      value: listed.launchDefault ?? UNRESOLVED_WSL_DEFAULT,
       source: listed.fresh ? 'list' : 'cache',
       at: performance.now(),
       revision: listed.revision
@@ -84,7 +82,8 @@ export async function resolveWslDefaultDistro(options?: {
   ) {
     return cached.value
   }
-  return (await probeDefault(false)).value
+  const read = await probeDefault(true)
+  return read.revision === getWslDistroCatalogRevision() ? read.value : UNRESOLVED_WSL_DEFAULT
 }
 
 /** A read joined mid-flight can predate the event that requested a refresh. */
