@@ -34,6 +34,7 @@ function sameSnapshot(a: FileWatchSnapshot | undefined, b: FileWatchSnapshot): b
 const documentKey = (worktreeId: string, filePath: string): string =>
   `${worktreeId}\0${normalizeRuntimePathForComparison(filePath)}`
 
+/** Whether a tab this watch reconciles (same document and runtime owner) has unsaved edits with no disk baseline. */
 function hasUnbaselinedEdits(target: HeldFileWatch['target']): boolean {
   const document = documentKey(target.worktreeId, target.documentPath)
   return useAppStore
@@ -42,6 +43,7 @@ function hasUnbaselinedEdits(target: HeldFileWatch['target']): boolean {
       (file) =>
         file.isDirty &&
         file.lastKnownDiskSignature === undefined &&
+        (file.runtimeEnvironmentId?.trim() || null) === target.runtimeEnvironmentId &&
         documentKey(file.worktreeId, file.filePath) === document
     )
 }
