@@ -195,13 +195,28 @@ export class UnixSocketTransport implements RpcTransport {
     inflight: Set<() => void>,
     rearmIdleTimer: () => void
   ): void {
-    const hasStreamFlag =
-      (this.allowStreaming || this.allowJsonStreaming) &&
-      /"stream"\s*:\s*true/.test(rawMessage) &&
-      hasStreamOptIn(rawMessage)
+    const streamReq =
+      (this.allowStreaming || this.allowJsonStreaming) && /"stream"\s*:\s*true/.test(rawMessage)
+        ? parseStreamOptIn(rawMessage)
+        : null
     const binaryStreaming =
-      hasStreamFlag && this.allowStreaming && rawMessage.includes('"browser.screencast"')
-    const jsonStreaming = hasStreamFlag && !binaryStreaming && this.allowJsonStreaming
+      streamReq !== null && this.allowStreaming && rawMessage.includes('"browser.screencast"')
+    const jsonStreaming = streamReq !== null && !binaryStreaming && this.allowJsonStreaming
+    if (jsonStreaming && this.activeJsonStreams >= LOCAL_STREAM_CONNECTION_HEADROOM) {
+      // Reserve baseline connection headroom for ordinary unary RPCs under stream load.
+      const err = JSON.stringify({
+        id: streamReq.id,
+        ok: false,
+        error: {
+          code: 'too_many_streams',
+          message: 'Too many active local streaming subscriptions.'
+        }
+      })
+      if (!socket.destroyed && socket.writable) {
+        socket.write(`${err}\n`)
+      }
+      return
+    }
     const streaming = binaryStreaming || jsonStreaming
     let replied = false
     let keepaliveTimer: NodeJS.Timeout | null = null
@@ -302,13 +317,20 @@ export class UnixSocketTransport implements RpcTransport {
   }
 }
 
-function hasStreamOptIn(rawMessage: string): boolean {
+function parseStreamOptIn(rawMessage: string): { id: string } | null {
   try {
     const parsed: unknown = JSON.parse(rawMessage)
-    return (
-      typeof parsed === 'object' && parsed !== null && 'stream' in parsed && parsed.stream === true
-    )
+    if (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      'stream' in parsed &&
+      parsed.stream === true
+    ) {
+      const id = 'id' in parsed && typeof parsed.id === 'string' ? parsed.id : 'unknown'
+      return { id }
+    }
+    return null
   } catch {
-    return false
+    return null
   }
 }

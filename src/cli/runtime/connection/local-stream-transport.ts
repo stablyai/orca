@@ -12,6 +12,7 @@ import {
   isKeepaliveFrame,
   RuntimeRpcEnvelopeSchema
 } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { isEndResult } from '../../../shared/remote-runtime/control/remote-runtime-shared-control-protocol'
 import { MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES } from '../../../shared/remote-runtime/rpc/local-runtime-rpc-limits'
 import { MAX_TIMER_DELAY_MS, isSafeTimerDelayMs } from '../../../shared/concurrency/timer-delay'
 import {
@@ -178,7 +179,16 @@ export async function openLocalRuntimeStream<TResult>(
           failStream(new RuntimeRpcFailureError(response))
           return
         }
+        const isStreamingFrame =
+          typeof raw === 'object' && raw !== null && 'streaming' in raw && raw.streaming === true
         callbacks.onResponse(response)
+        if (!isStreamingFrame || isEndResult(response.result)) {
+          if (!closed) {
+            closeSocket()
+            callbacks.onClose()
+          }
+          return
+        }
       }
     })
 
