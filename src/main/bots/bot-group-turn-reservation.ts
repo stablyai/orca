@@ -74,13 +74,16 @@ export async function reserveGroupTurns(
 export async function withRoomReservation<T>(
   groups: BotGroupRuntime,
   groupId: string,
-  work: () => Promise<T>
+  work: () => Promise<T>,
+  sourceId?: string
 ): Promise<T> {
   for (;;) {
-    const ids = new Set(groups.store.get(groupId).members.map((m) => m.botId))
+    const members = () =>
+      sourceId && !groups.store.message(sourceId) ? [] : groups.store.get(groupId).members
+    const ids = new Set(members().map((m) => m.botId))
     const result = await withBotDefaults(groups.runtime.bots, [...ids], () =>
       runKeyedSerializedOperation(groups.queues, groupId, async () => {
-        if (groups.store.get(groupId).members.some((m) => !ids.has(m.botId))) {
+        if (members().some((m) => !ids.has(m.botId))) {
           return null
         }
         return { value: await work() }

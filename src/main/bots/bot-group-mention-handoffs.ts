@@ -80,7 +80,7 @@ export async function handOffGroupMentions(
   const rootRequestId = message.rootRequestId ?? message.id
   const rootSequence = message.rootSequence ?? message.sequence
   const { groupId, threadId } = message
-  const woken = await withRoomReservation(groups, groupId, async () => {
+  const reserve = async () => {
     if (!isCurrent()) {
       return []
     }
@@ -172,7 +172,8 @@ export async function handOffGroupMentions(
     })
     groups.changed(groupId)
     return stored
-  })
+  }
+  const woken = await withRoomReservation(groups, groupId, reserve, message.id)
   for (const line of woken) {
     for (const wokenTurn of line.turns) {
       void deliverTurn(groups, line, wokenTurn)

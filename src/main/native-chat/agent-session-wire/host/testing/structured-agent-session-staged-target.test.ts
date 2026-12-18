@@ -372,6 +372,20 @@ describe('staged target selection for non-composer wakes', () => {
     expect((await stageTarget(current, AGY_PICK)).ok).toBe(true)
   })
 
+  it('admits a new selection after committed status publication fails', async () => {
+    const current = await createIdleRig()
+    await openBotSwitchJournal(current.store, current.root, () => undefined)
+    const batch = await beginBotSwitch(current.store, 'bot', [
+      { session: SESSION, provider: 'claude', before: null, planned: AGY_PICK }
+    ])
+    expect((await stageTarget(current, AGY_PICK, undefined, batch!.id)).ok).toBe(true)
+    await batch!.finish(true, () => {
+      throw new Error('status unavailable')
+    })
+    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toMatchObject(AGY_PICK)
+    expect((await stageTarget(current, null)).ok).toBe(true)
+  })
+
   it('allows independent picks after cleanup fails and retries cleanup before switching again', async () => {
     const current = await createIdleRig()
     await openBotSwitchJournal(current.store, current.root, () => undefined)

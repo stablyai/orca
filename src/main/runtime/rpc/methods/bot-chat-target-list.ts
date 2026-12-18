@@ -28,7 +28,7 @@ export function targets(
   const bots = owner ? roster.filter((bot) => bot.id === owner) : roster
   // A post belongs to its member before native admission, including during crash recovery.
   // Read reservations again on each mutation guard, even if the session fence hasn't moved.
-  const reserved = new Set(groups.pending().map(({ turn }) => turn.sessionId))
+  const reserved = new Set(groups.pending(only).map(({ turn }) => turn.sessionId))
   const projects = new Map(
     runtime.listProjects().map((project) => [project.id, project.displayName])
   )

@@ -6,9 +6,7 @@ import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows
 import { syncSwitchDirectory, retireSwitchJournal } from './bot-switch-directory'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { SetTargetSelectionParams } from '../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
+import { Journal, type Batch } from './bot-switch-schema'
 import { structuredTargetSelectionsEqual } from '../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentSessionRecordStore } from '../runtime/agent-session/records/agent-session-record-store'
 
@@ -23,26 +21,6 @@ export type ConfirmBotSwitch = (request: {
   signal?: AbortSignal
 }) => Promise<boolean>
 
-const Journal = lazyZodSchema(() => {
-  const pick = SetTargetSelectionParams.shape.targetSelection
-    .unwrap()
-    .extend({ botChatOnly: z.literal(true).optional() })
-    .nullable()
-  return z.strictObject({
-    id: z.uuid(),
-    bot: z.string().min(1),
-    rows: z.array(
-      z.strictObject({
-        session: z.string().min(1),
-        provider: z.string(),
-        before: pick,
-        planned: pick
-      })
-    )
-  })
-})
-
-type Batch = z.infer<typeof Journal>
 type Store = Pick<AgentSessionRecordStore, 'getRecord' | 'updateRecord'>
 type Publish = (sessionId: string) => void | Promise<void>
 type Slot = {
@@ -125,6 +103,7 @@ export async function stopBotSwitchJournal(store: Store) {
     clearTimeout(pending.timer)
     pending.recover = undefined
     await pending.writing?.catch(() => undefined)
+    await pending.saving?.catch(() => undefined)
     await pending.running?.catch(() => undefined)
     pending.release()
   }
@@ -243,7 +222,20 @@ export async function beginBotSwitch(
   const owned = ownBatch(store, slot, batch)
   owned.pending.writing = writeJournal(slot, batch, owned)
   await owned.pending.writing
-  return slot.stopped ? null : { id: batch.id, finish: owned.finish }
+  return slot.stopped
+    ? null
+    : {
+        id: batch.id,
+        finish: owned.finish,
+        save<T>(write: () => Promise<T>) {
+          if (slot.stopped || slot.pending !== owned.pending) {
+            throw new Error(AGENT_SESSION_WRITE_NOTICE_COPY.botSwitchPending)
+          }
+          const saving = Promise.resolve().then(write)
+          owned.pending.saving = saving
+          return saving
+        }
+      }
 }
 
 async function writeJournal(slot: Slot, batch: Batch, owned: ReturnType<typeof ownBatch>) {
@@ -291,7 +283,12 @@ function ownBatch(store: Store, slot: Slot, batch: Batch, repair?: Repair) {
     }
     await repair?.(batch.bot)
     for (const row of batch.rows) {
-      await publish(row.session)
+      // Projection failure must not keep durable selections fenced across the fleet.
+      try {
+        await publish(row.session)
+      } catch (error) {
+        console.warn('[bot-switch] Status refresh failed', row.session, error)
+      }
     }
     await retireSwitchJournal(slot, committed)
     pending.release()

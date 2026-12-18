@@ -6,6 +6,7 @@ export type Pending = {
   waiting?: boolean
   timer?: NodeJS.Timeout
   writing?: Promise<void>
+  saving?: Promise<unknown>
   running?: Promise<void>
   stopped?: boolean
   recover?: () => Promise<void>

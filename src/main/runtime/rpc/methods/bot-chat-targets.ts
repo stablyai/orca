@@ -1,3 +1,4 @@
+import { unsettledQueuedMessages } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-stop'
 import * as coordination from '../../../bots/bot-provider-coordination'
 import { beginBotSwitch } from '../../../bots/bot-switch-journal'
 import { StaleBotSetupError, UncertainBotSwitchError } from '../../../bots/bot-controller-store'
@@ -121,6 +122,11 @@ async function switchBot(ctx: RpcContext, change: Change) {
   const revisions = new Map(rows.map((row) => [row.id, row.revision]))
   let retainedOptions = 0
   const apply = async () => {
+    // Older explicit Home cards can still write their selection back to bot defaults.
+    const { journal } = await host.conversation(home.id)
+    if ((await unsettledQueuedMessages(journal)).some((card) => card.targetSelection)) {
+      return result('busy')
+    }
     for (const [index, row] of rows.entries()) {
       const record = store.getRecord(row.id)
       if (!record) {
@@ -183,17 +189,8 @@ async function switchBot(ctx: RpcContext, change: Change) {
     if (launch && !BotLaunchSchema.safeParse(launch).success) {
       return result('unsupported')
     }
-    const saved = await ctx.runtime.bots.setHome(
-      bot.id,
-      'owner',
-      {
-        sessionId: homeId,
-        agent,
-        onlyIfSameHomeRoot: (id) => id,
-        switchCommit: owner,
-        expectedSetup: { agent: bot.agent, launch: bot.launch }
-      },
-      { agent, launch }
+    const saved = await batch.save(() =>
+      coordination.saveBotDefault(ctx.runtime.bots, bot, homeId, owner, agent, launch)
     )
     committed = saved.providerSwitchCommit === owner
     if (!committed || saved.agent !== agent || saved.chatSessionId !== bot.chatSessionId) {
