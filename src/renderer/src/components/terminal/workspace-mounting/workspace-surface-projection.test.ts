@@ -8,18 +8,20 @@ const FOLDER_ROWS = [
   { id: 'shared', folderPath: '/host-b/project', executionHostId: 'runtime:b' as const }
 ]
 
-function folderSurfacePath(shownFolderHostIdById?: ReadonlyMap<string, 'runtime:a' | 'runtime:b'>) {
+function folderSurfacePath(
+  gridViewFolderHostIdById?: ReadonlyMap<string, 'runtime:a' | 'runtime:b'>
+) {
   return projectWorkspaceSurfaces({
     worktreesById: new Map(),
     folderWorkspaces: FOLDER_ROWS,
     activeWorkspaceId: null,
     activeWorkspaceResolvedHostId: null,
-    shownFolderHostIdById
+    gridViewFolderHostIdById
   }).find((surface) => surface.id === folderWorkspaceKey('shared'))?.path
 }
 
 describe('projectWorkspaceSurfaces', () => {
-  it("keeps an unfocused grid view folder cell on its own host's path", () => {
+  it("keeps a grid view folder member on its own host's path", () => {
     expect(folderSurfacePath()).toBe('/host-a/project')
     expect(folderSurfacePath(new Map([[folderWorkspaceKey('shared'), 'runtime:b']]))).toBe(
       '/host-b/project'

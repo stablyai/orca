@@ -32,7 +32,7 @@ export function projectWorkspaceSurfaces({
   folderWorkspaces,
   activeWorkspaceId,
   activeWorkspaceResolvedHostId,
-  shownFolderHostIdById
+  gridViewFolderHostIdById
 }: {
   worktreesById: ReadonlyMap<string, Pick<Worktree, 'path'>>
   folderWorkspaces: readonly FolderWorkspaceSurfaceRow[]
@@ -40,8 +40,8 @@ export function projectWorkspaceSurfaces({
   activeWorkspaceId: string | null
   /** Resolved (not user-selected) host of the active workspace; the folder tie-break. */
   activeWorkspaceResolvedHostId: ExecutionHostId | null
-  /** The same tie-break for other folder workspaces on screen (grid view cells), by surface id. */
-  shownFolderHostIdById?: ReadonlyMap<string, ExecutionHostId>
+  /** The same tie-break for grid view folder members other than the active workspace, by surface id. */
+  gridViewFolderHostIdById?: ReadonlyMap<string, ExecutionHostId>
 }): WorkspaceSurface[] {
   const surfaces: WorkspaceSurface[] = []
   for (const [worktreeId, worktree] of worktreesById) {
@@ -61,7 +61,7 @@ export function projectWorkspaceSurfaces({
     const preferredHostId =
       activeWorkspaceResolvedHostId && id === activeWorkspaceId
         ? activeWorkspaceResolvedHostId
-        : shownFolderHostIdById?.get(id)
+        : gridViewFolderHostIdById?.get(id)
     if (preferredHostId && getStampedFolderWorkspaceHostId(workspace) === preferredHostId) {
       surfaces[existingIndex] = surface
     } else if (surfaces[existingIndex].path !== surface.path) {
