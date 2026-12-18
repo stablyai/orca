@@ -39,7 +39,11 @@ const documentKey = (worktreeId: string, filePath: string): string =>
  */
 export class VisibleFileWatches {
   private readonly held = new Map<string, HeldFileWatch>()
-  private readonly reconciled = new Map<string, { snapshot: FileWatchSnapshot; document: string }>()
+  /** Per document shown so far: the last snapshot seen, or none while its first watch has not answered. */
+  private readonly reconciled = new Map<
+    string,
+    { snapshot: FileWatchSnapshot | undefined; document: string }
+  >()
   private prunedFor: AppState['openFiles'] | null = null
   private readonly owner = `visible-file-${++nextWatchOwner}`
   private nextId = 0
@@ -93,6 +97,12 @@ export class VisibleFileWatches {
   private acquire(key: string, target: HeldFileWatch['target']): void {
     const held: HeldFileWatch = { id: `${this.owner}:${++this.nextId}`, target, unavailable: false }
     this.held.set(key, held)
+    // Why only then: the tab has just read the file. A later show with no snapshot yet may have missed a change.
+    const firstShow = !this.reconciled.has(key)
+    if (firstShow) {
+      const document = documentKey(target.worktreeId, target.documentPath)
+      this.reconciled.set(key, { snapshot: undefined, document })
+    }
     void window.api.fs
       .watchFile({ id: held.id, filePath: target.documentPath, access: target.access })
       .then(
@@ -104,7 +114,7 @@ export class VisibleFileWatches {
             this.markUnavailable(held)
           }
           if (result.snapshot) {
-            this.settle(key, held, result.snapshot, false)
+            this.settle(key, held, result.snapshot, firstShow)
           }
         },
         () => {
@@ -141,13 +151,13 @@ export class VisibleFileWatches {
     key: string,
     held: HeldFileWatch,
     snapshot: FileWatchSnapshot,
-    changed: boolean
+    firstShow: boolean
   ): void {
     const previous = this.reconciled.get(key)?.snapshot
     const { worktreeId, documentPath } = held.target
     this.reconciled.set(key, { snapshot, document: documentKey(worktreeId, documentPath) })
     // Why not a first look: the tab just read the file, and a change nobody saw would flag unsaved edits as a conflict.
-    const firstLook = previous === undefined && !changed && snapshot.state === 'bound'
+    const firstLook = firstShow && previous === undefined && snapshot.state === 'bound'
     if (!firstLook && !sameSnapshot(previous, snapshot)) {
       this.reconcileAs(held.target, snapshot.state === 'missing' ? 'delete' : 'update')
     }
@@ -169,7 +179,7 @@ export class VisibleFileWatches {
       if (payload.kind === 'unavailable') {
         this.markUnavailable(held)
       } else if (payload.snapshot) {
-        this.settle(key, held, payload.snapshot, true)
+        this.settle(key, held, payload.snapshot, false)
       } else {
         this.reconciled.delete(key)
         this.reconcileAs(held.target, payload.kind)

@@ -106,7 +106,8 @@ export class SymlinkedTabFolderWatches {
 
   /** Whether this tab folder sits behind a link, so a watch here reports changes to its files. */
   watchesFolder(folderPath: string): boolean {
-    return this.folders.get(normalizeRuntimePathForComparison(folderPath))?.candidates !== undefined
+    const key = normalizeRuntimePathForComparison(folderPath)
+    return [...this.folders.values()].some((f) => f.key === key && f.candidates !== undefined)
   }
 
   /** Workspaces whose tabs a payload from one of these folder watches belongs to. */

@@ -7,10 +7,6 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspac
 import { parentDirForWatchPath } from '@/components/right-sidebar/file-explorer/watching/file-explorer-watch-path'
 import { editorTabFileAccess, isClientLocalReadOnlyTab } from '@/lib/files/access/local-file-access'
 import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import {
   editorPlacementIndex,
@@ -18,6 +14,7 @@ import {
 } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { AppState } from '@/store/types'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { isCoveredByRecursiveWatch } from './editor-external-watch-symlink-coverage'
 import {
   getOpenFileWatchConsumer,
@@ -28,18 +25,13 @@ import {
   type EditorExternalWatchTargetRows
 } from './editor-external-watch-target-rows'
 
-/** The hook's subscription lists these same fields. */
+/** The hook subscribes to these same fields: the layout on screen plus every field owner resolution reads. */
 export type VisibleFileWatchState = Pick<
   AppState,
+  | (typeof workspaceOwnerKeys)[number]
   | 'openFiles'
-  | 'worktreesByRepo'
-  | 'repos'
-  | 'folderWorkspaces'
-  | 'projectGroups'
-  | 'activeWorktreeId'
   | 'groupsByWorktree'
   | 'unifiedTabsByWorktree'
-  | 'settings'
   | 'floatingWorkspacePanelOpen'
   | 'floatingWorkspaceEnabledForWindow'
 >
@@ -140,12 +132,9 @@ export function selectVisibleFileWatchTargets(
   ]
   const inputs = [
     isLinkWatched,
-    state.settings,
     state.openFiles,
-    selectWorktreesByRepo(state),
-    state.repos,
-    selectFolderWorkspaces(state),
-    state.projectGroups,
+    // Why every owner field: which host a tab's workspace lives on decides its target and its access.
+    ...workspaceOwnerKeys.map((key) => state[key]),
     linkCoverageVersion,
     ...workspaceIds.flatMap((id) => [
       id,

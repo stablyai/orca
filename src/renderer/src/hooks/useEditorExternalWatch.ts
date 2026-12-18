@@ -25,6 +25,7 @@ import { selectLocalTabFoldersKey } from '../components/editor/external-changes/
 import { SymlinkedTabFiles } from '../components/editor/external-changes/watching/editor-external-watch-symlink-files'
 import { selectVisibleFileWatchTargets } from '../components/editor/external-changes/watching/editor-visible-file-watch-targets'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { VisibleFileWatches } from '../components/editor/external-changes/watching/editor-visible-file-watches'
 import { parentDirForWatchPath } from '../components/right-sidebar/file-explorer/watching/file-explorer-watch-path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -81,15 +82,10 @@ export function useEditorExternalWatch(): void {
   useWindowOwnershipIndex()
   const visibleFileTargets = useAppStoreFields(
     [
+      ...workspaceOwnerKeys,
       'openFiles',
-      'worktreesByRepo',
-      'repos',
-      'folderWorkspaces',
-      'projectGroups',
-      'activeWorktreeId',
       'groupsByWorktree',
       'unifiedTabsByWorktree',
-      'settings',
       'floatingWorkspacePanelOpen',
       'floatingWorkspaceEnabledForWindow'
     ],

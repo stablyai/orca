@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   getOpenFilesForExternalFileChange,
   ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,
@@ -219,6 +220,44 @@ describe('visible file watches', () => {
     show([paths[1]])
     await settle()
     expect(reloads).toEqual([[paths[1]]])
+  })
+
+  it('reloads a file that changed while hidden when its first watch never answered', async () => {
+    const paths = ['/outside/a.md', '/outside/b.md']
+    openFiles(paths, [paths[0]])
+    // Hidden before the first reply: no snapshot was recorded for it.
+    show([paths[1]])
+    await settle()
+    disk.set(paths[0], bound('written while hidden'))
+    reloads = []
+    show([paths[0]])
+    await settle()
+    expect(reloads).toEqual([[paths[0]]])
+  })
+
+  it('reads only store fields the hook subscribes to', () => {
+    openFiles(['/outside/a.md'], ['/outside/a.md'])
+    const subscribed = new Set<PropertyKey>([
+      ...workspaceOwnerKeys,
+      ...Object.keys({
+        openFiles: 0,
+        groupsByWorktree: 0,
+        unifiedTabsByWorktree: 0,
+        floatingWorkspacePanelOpen: 0,
+        floatingWorkspaceEnabledForWindow: 0
+      })
+    ])
+    const unsubscribed = new Set<PropertyKey>()
+    const state = new Proxy(useAppStore.getState(), {
+      get(target, key, receiver) {
+        if (!subscribed.has(key)) {
+          unsubscribed.add(key)
+        }
+        return Reflect.get(target, key, receiver)
+      }
+    })
+    expect(selectVisibleFileWatchTargets(state, () => false, 0).size).toBe(1)
+    expect([...unsubscribed]).toEqual([])
   })
 
   it('reloads once per write and per atomic save, with one watch for two splits', async () => {
