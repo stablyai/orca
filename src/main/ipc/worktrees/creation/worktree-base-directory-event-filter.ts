@@ -46,6 +46,8 @@ export type WorktreeBaseWatchTarget = {
   kind: WorktreeBaseWatchKind
   path: string
   repos: Map<string, WorktreeBaseRepoWatchConfig>
+  /** Primary checkout path for `git-common` watches when it differs from `dirname(path)` (e.g. `--separate-git-dir`). */
+  primaryWorktreePath?: string
   /** Exact upstream leaf selected by accepted active-worktree status. */
   gitStatusRefPaths?: ReadonlySet<string>
 }

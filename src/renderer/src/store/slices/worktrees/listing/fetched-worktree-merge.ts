@@ -24,6 +24,7 @@ import {
 import { getRemovedWorktreeIdsAfterAuthoritativeScan } from './worktree-purge-ids'
 import {
   hasBranchScopedHostedReviewContext,
+  migrateHostedReviewLinkMutationGeneration,
   sanitizeHostedReviewLinksForBranchClears
 } from '../metadata/hosted-review-link-mutation'
 import {
@@ -44,6 +45,12 @@ import {
   preserveConcurrentDisplayName,
   preserveConcurrentManualOrder
 } from './worktree-concurrent-field-preservation'
+import {
+  findMigratablePriorWorktreeIds,
+  reconcilePriorWorktreeIdentities
+} from './fetched-worktree-prior-identity-migration'
+import { renameCombinedDiffViewOwner } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
+import { migrateHugeRepoWarningDismissal } from '@/lib/source-control/warnings/source-control-huge-repo-warning-dismissals'
 
 export function mergeFetchedWorktrees(
   _set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
@@ -55,12 +62,17 @@ export function mergeFetchedWorktrees(
   if (args.purgeRemovedWorktrees !== false) {
     // Why before the updater: delayed views must commit text the purge may offer back.
     const state = get()
+    const isAuthoritativeGit =
+      args.refresh.result.authoritative && args.refresh.result.source === 'git'
+    const migratablePriorIds = isAuthoritativeGit
+      ? findMigratablePriorWorktreeIds(state, args.refresh.result.worktrees, args.hostId)
+      : null
     const removedIds = getRemovedWorktreeIdsAfterAuthoritativeScan(
       state,
       args.repoId,
       args.refresh.result,
       args.hostId
-    )
+    ).filter((id) => !migratablePriorIds?.has(id))
     precomputedRemoved = { state, ids: removedIds }
     flushPurgedWorkspaceEdits(
       state,
@@ -73,6 +85,7 @@ export function mergeFetchedWorktrees(
   const decision: { outcome: WorktreeListingMergeOutcome } = { outcome: 'not-current' }
   let authoritativelyRemovedIds: readonly string[] = []
   let authoritativelySeenIds: readonly string[] = []
+  let migratedPriorPairs: readonly [string, string][] = []
   get().updateAgentStatusState((s, changedPaneKeys) => {
     const refusal = worktreeListingRefusal(
       s,
@@ -150,17 +163,26 @@ export function mergeFetchedWorktrees(
       args.hostId,
       matchOptions
     )
+    const prior =
+      refreshResult.authoritative && refreshResult.source === 'git'
+        ? reconcilePriorWorktreeIdentities(s, refreshResult.worktrees, args.hostId)
+        : null
+    const priorIdentityPatch = prior?.statePatch ?? {}
+    const migratedOldIds = prior?.migratedOldIds
+    migratedPriorPairs = prior?.migratedPairs ?? []
+    const hasPriorIdentityPatch = Object.keys(priorIdentityPatch).length > 0
     const removedIds =
       args.purgeRemovedWorktrees === false
         ? []
-        : precomputedRemoved?.state === s
-          ? precomputedRemoved.ids
-          : getRemovedWorktreeIdsAfterAuthoritativeScan(
-              s,
-              args.repoId,
-              args.refresh.result,
-              args.hostId
-            )
+        : (precomputedRemoved?.state === s
+            ? precomputedRemoved.ids
+            : getRemovedWorktreeIdsAfterAuthoritativeScan(
+                s,
+                args.repoId,
+                args.refresh.result,
+                args.hostId
+              )
+          ).filter((id) => !migratedOldIds?.has(id))
     authoritativelyRemovedIds = removedIds
     if (args.refresh.result.authoritative) {
       authoritativelySeenIds = args.refresh.result.worktrees.map((worktree) => worktree.id)
@@ -169,13 +191,16 @@ export function mergeFetchedWorktrees(
     if (
       !worktreesChanged &&
       !detectedChanged &&
+      !hasPriorIdentityPatch &&
       removedIds.length === 0 &&
       !versionChanged &&
       !authorityPatch
     ) {
       return s
     }
+    const stateForPurge = hasPriorIdentityPatch ? { ...s, ...priorIdentityPatch } : s
     return {
+      ...priorIdentityPatch,
       ...versionPatch,
       ...authorityPatch,
       ...(worktreesChanged
@@ -192,7 +217,7 @@ export function mergeFetchedWorktrees(
       ...detectedPatch,
       ...(removedIds.length > 0
         ? buildWorktreePurgeState(
-            s,
+            stateForPurge,
             removedIds.map((id) => hostWorktreeTarget({ id, hostId: args.hostId })),
             changedPaneKeys
           )
@@ -200,6 +225,12 @@ export function mergeFetchedWorktrees(
     }
   })
   if (decision.outcome === 'applied') {
+    // Why outside the updater: keep module-level view/dismissal caches consistent with the committed apply.
+    for (const [oldId, newId] of migratedPriorPairs) {
+      migrateHugeRepoWarningDismissal(oldId, newId)
+      renameCombinedDiffViewOwner(oldId, newId)
+      migrateHostedReviewLinkMutationGeneration(oldId, newId)
+    }
     retireNotices?.(get())
     // Why: applied outside the updater so a repeated updater call cannot double-apply the removal memory.
     forgetAuthoritativelyRemovedWorktrees(args.hostId, authoritativelySeenIds)

@@ -51,6 +51,19 @@ export function migrateWorktreeMetadataLocator(
   }
   state.worktreeIdentityAliases[newAlias] = [...identityKeys]
   delete state.worktreeIdentityAliases[oldAlias]
+  const byIdentity = state.worktreeMetaByIdentity
+  if (byIdentity) {
+    for (const identityKey of identityKeys) {
+      const meta = byIdentity[identityKey]
+      if (!meta) {
+        continue
+      }
+      const prior = meta.priorWorktreeIds ?? []
+      if (!prior.includes(oldWorktreeId)) {
+        byIdentity[identityKey] = { ...meta, priorWorktreeIds: [...prior, oldWorktreeId] }
+      }
+    }
+  }
   return true
 }
 

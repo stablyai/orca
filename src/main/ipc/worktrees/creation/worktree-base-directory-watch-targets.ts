@@ -1,5 +1,5 @@
 import { normalize } from 'node:path'
-import { realpath, stat } from 'node:fs/promises'
+import { lstat, realpath, stat } from 'node:fs/promises'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -15,6 +15,8 @@ import {
 import { isWslBackedPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { getWorktreeMirrorDistro } from '../../../workspaces/execution-host/project-runtime-git-options'
+import { stillNamesRegisteredCheckoutAsync } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
+import { gitListingDrivePathSpelling } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import {
   computeWorkspaceRoot,
   getWorktreePathSettings,
@@ -45,11 +47,31 @@ async function canonicalizeExistingPath(pathValue: string): Promise<string> {
   }
 }
 
+async function resolvePrimaryCheckoutPath(repo: Repo): Promise<string> {
+  const gitRoot = repo.folderUpgradeGitRootPath
+  if (
+    typeof gitRoot === 'string' &&
+    gitRoot &&
+    (await stillNamesRegisteredCheckoutAsync(repo, gitRoot))
+  ) {
+    return repo.path
+  }
+  if (process.platform === 'win32') {
+    const repoLink = await lstat(repo.path).catch(() => null)
+    // Git for Windows keeps NTFS junctions un-resolved in `--show-toplevel`.
+    if (repoLink?.isSymbolicLink()) {
+      return gitListingDrivePathSpelling(normalize(repo.path))
+    }
+  }
+  return gitListingDrivePathSpelling(await canonicalizeExistingPath(repo.path))
+}
+
 async function addTarget(
   targets: Map<string, WorktreeBaseWatchTarget>,
   kind: WorktreeBaseWatchKind,
   pathValue: string,
-  config: WorktreeBaseRepoWatchConfig
+  config: WorktreeBaseRepoWatchConfig,
+  primaryWorktreePath?: string
 ): Promise<void> {
   const watchedPath =
     kind === 'git-root-recovery' ? pathValue : await canonicalizeExistingPath(pathValue)
@@ -57,13 +79,15 @@ async function addTarget(
   const existing = targets.get(key)
   if (existing) {
     existing.repos.set(config.repoId, config)
+    existing.primaryWorktreePath ??= primaryWorktreePath
     return
   }
   targets.set(key, {
     key,
     kind,
     path: watchedPath,
-    repos: new Map([[config.repoId, config]])
+    repos: new Map([[config.repoId, config]]),
+    ...(primaryWorktreePath ? { primaryWorktreePath } : {})
   })
 }
 
@@ -115,7 +139,10 @@ async function maybeAddBaseTarget(
   if (commonDir?.kind === 'unavailable') {
     await addTarget(targets, 'git-root-recovery', repo.path, config)
   } else if (commonDir && !isWslBackedPath(commonDir.path)) {
-    await addTarget(targets, 'git-common', commonDir.path, config)
+    const primaryWorktreePath = commonDir.isPrimaryCheckout
+      ? await resolvePrimaryCheckoutPath(repo)
+      : undefined
+    await addTarget(targets, 'git-common', commonDir.path, config, primaryWorktreePath)
   }
 }
 
@@ -148,6 +175,7 @@ function mergeRepoTargets(
     for (const [repoId, config] of target.repos) {
       existing.repos.set(repoId, config)
     }
+    existing.primaryWorktreePath ??= target.primaryWorktreePath
   }
 }
 

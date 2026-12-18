@@ -188,27 +188,32 @@ function knowsEveryScopedEntry(
 export async function readGitCommonHeadIdentities(
   commonDirPath: string,
   cache: WorktreeHeadIdentityCache = createWorktreeHeadIdentityCache(),
-  scope: WorktreeHeadIdentityScope = FULL_HEAD_IDENTITY_SCOPE
+  scope: WorktreeHeadIdentityScope = FULL_HEAD_IDENTITY_SCOPE,
+  primaryWorktreePath?: string
 ): Promise<GitCommonHeadIdentityRead> {
   let packedRefsPromise: Promise<PackedRefsLookup | Unreadable> | null = null
   const packedRefs = (): Promise<PackedRefsLookup | Unreadable> =>
     (packedRefsPromise ??= readPackedRefs(commonDirPath))
   const resolved: ResolvedRefOids = new Map()
 
+  const primaryCheckoutPath =
+    primaryWorktreePath ?? (basename(commonDirPath) === '.git' ? dirname(commonDirPath) : undefined)
   // Bare/custom Git directories cannot infer a primary checkout from the standard .git parent.
-  if (basename(commonDirPath) !== '.git') {
+  if (!primaryCheckoutPath) {
     cache.primary = null
+    cache.primaryUnverified = false
   } else if (
     scope.all ||
     scope.primary ||
     scope.packedRefs ||
     cache.primary === null ||
+    cache.primary.worktreePath !== primaryCheckoutPath ||
     cache.primaryUnverified
   ) {
     const primary = await readHeadIdentity(
       commonDirPath,
       join(commonDirPath, 'HEAD'),
-      dirname(commonDirPath),
+      primaryCheckoutPath,
       packedRefs,
       resolved
     )

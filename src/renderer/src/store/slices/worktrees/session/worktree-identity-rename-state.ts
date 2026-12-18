@@ -56,12 +56,15 @@ const WORKTREE_ID_KEYED_MAP_KEYS = [
 export function buildWorktreeRenameState(
   s: AppState,
   oldWorktreeId: string,
-  newWorktreeId: string
+  newWorktreeId: string,
+  options?: { runSideEffects?: boolean }
 ): Partial<AppState> {
   if (oldWorktreeId === newWorktreeId) {
     return {}
   }
-  renameCombinedDiffViewOwner(oldWorktreeId, newWorktreeId)
+  if (options?.runSideEffects !== false) {
+    renameCombinedDiffViewOwner(oldWorktreeId, newWorktreeId)
+  }
   const renamed: Record<string, unknown> = {}
   const renameKey = <T>(
     key: keyof AppState,

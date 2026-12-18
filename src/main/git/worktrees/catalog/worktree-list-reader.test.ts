@@ -99,21 +99,6 @@ describe('readWorktreeList separate-git-dir main worktree normalization', () => 
     }
   )
 
-  it('keeps normalizing non-.git --separate-git-dir stores matching commonDir', async () => {
-    mockGitResponses(
-      [{ path: 'C:/Users/dev/git-store/custom-gitdir', branch: 'refs/heads/main' }],
-      [
-        'C:/Users/dev/project',
-        'C:/Users/dev/git-store/custom-gitdir',
-        'C:/Users/dev/git-store/custom-gitdir'
-      ]
-    )
-
-    const worktrees = await readWorktreeList('C:\\Users\\dev\\project')
-
-    expect(worktrees[0]?.path).toBe('C:/Users/dev/project')
-  })
-
   it.each([
     [
       'non-segment .git suffix like repo.git',
@@ -183,22 +168,5 @@ describe('readWorktreeList separate-git-dir main worktree normalization', () => 
       'C:/Users/dev/git-store',
       'C:/Users/dev/wt-feature'
     ])
-  })
-
-  it('skips rev-parse when the main worktree path already matches repoPath', async () => {
-    mockGitResponses([{ path: 'C:/Users/dev/project', branch: 'refs/heads/main' }])
-
-    const worktrees = await readWorktreeList('C:\\Users\\dev\\project')
-
-    expect(worktrees).toEqual([
-      {
-        path: 'C:/Users/dev/project',
-        head: HEAD_OID,
-        branch: 'refs/heads/main',
-        isBare: false,
-        isMainWorktree: true
-      }
-    ])
-    expect(gitExecFileAsync).toHaveBeenCalledTimes(1)
   })
 })

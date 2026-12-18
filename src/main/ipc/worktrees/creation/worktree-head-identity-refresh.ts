@@ -21,6 +21,7 @@ import {
 
 type HeadIdentityWatchHost = {
   path: string
+  primaryWorktreePath?: string
   repos: ReadonlyMap<string, unknown>
   mainWindow: BroadcastableWindow | null
   disposed: boolean
@@ -199,7 +200,12 @@ export async function refreshWorktreeHeadIdentities(
   state.inFlight = true
   try {
     const { identities, complete, headlessEntryKeys, evictedEntryKeys } =
-      await readGitCommonHeadIdentities(host.path, state.cache, effectiveScope)
+      await readGitCommonHeadIdentities(
+        host.path,
+        state.cache,
+        effectiveScope,
+        host.primaryWorktreePath
+      )
     evictedNow = evictedEntryKeys.size > 0
     if (host.disposed || !hasLiveFullWindowOrFallback(host.mainWindow)) {
       return
@@ -241,7 +247,8 @@ export async function refreshWorktreeHeadIdentities(
     // Commit baseline after notification so a partial send failure retries instead of burying the move.
     state.baseline = nextBaseline
     // Without a prior baseline nothing was diffed, so no move could have been published.
-    const primaryHeadless = basename(host.path) === '.git' && state.cache.primary === null
+    const hasPrimary = host.primaryWorktreePath !== undefined || basename(host.path) === '.git'
+    const primaryHeadless = hasPrimary && state.cache.primary === null
     read =
       baseline === null
         ? null
