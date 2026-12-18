@@ -22,7 +22,7 @@ export type GitBlameResult =
       headText: string
       /**
        * The owning repo's root relative to the blamed worktree path, '/'-separated; '' at the root.
-       * Null when that root is outside the worktree, so its commits can't open. Older hosts omit it.
+       * Null when that root is outside the worktree or unresolved; commits then open at the root.
        */
       repoSubpath?: string | null
     }

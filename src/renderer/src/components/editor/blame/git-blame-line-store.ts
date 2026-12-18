@@ -11,7 +11,7 @@ export type LineBlame = { kind: 'commit'; commit: GitBlameCommit } | { kind: 'un
  * typing or loading so the status bar doesn't shift; `released` means its editor is gone and the
  * next active editor may take it over; `git` is null when the commit can't open; `repoSubpath` is
  * the nested repo (relative to the worktree) that produced the blame, '' or absent at the root, and
- * null when that repo is outside the worktree (the commit can't open).
+ * null when that repo is outside the worktree or unresolved (the commit opens at the root).
  */
 export type FocusedLineBlame = {
   ownerId: string

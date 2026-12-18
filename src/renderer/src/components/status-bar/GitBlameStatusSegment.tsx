@@ -15,12 +15,13 @@ import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-c
 
 async function openBlamedCommit(blame: FocusedLineBlame, failureMessage: string): Promise<void> {
   const git = blame.git
-  if (blame.line.kind !== 'commit' || !git?.worktreeId || blame.repoSubpath === null) {
+  if (blame.line.kind !== 'commit' || !git?.worktreeId) {
     return
   }
   const { commit } = blame.line
   try {
-    const result = await getRuntimeGitCommitCompare(git, commit.oid, blame.repoSubpath ?? undefined)
+    // Unresolved ownership (null) looks the commit up at the worktree root, as before nested support.
+    const result = await getRuntimeGitCommitCompare(git, commit.oid, blame.repoSubpath || undefined)
     if (result.summary.status !== 'ready') {
       throw new Error(result.summary.errorMessage ?? failureMessage)
     }
@@ -55,9 +56,7 @@ export function GitBlameStatusSegment(): React.JSX.Element | null {
   }
   const summary = formatLineBlameSummary(blame.line)
   const details = blame.line.kind === 'commit' ? formatBlameCommitDetails(blame.line.commit) : null
-  // A null repoSubpath: the blamed repo is outside the worktree, so its commit can't open here.
-  const canOpen =
-    details !== null && !blame.stale && blame.git?.worktreeId != null && blame.repoSubpath !== null
+  const canOpen = details !== null && !blame.stale && blame.git?.worktreeId != null
   const failureMessage = t('editor.gitBlame.openCommitFailed', 'Failed to load commit diff')
 
   return (

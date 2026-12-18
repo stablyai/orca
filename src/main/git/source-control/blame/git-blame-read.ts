@@ -70,7 +70,7 @@ function withRepoSubpath(result: GitBlameResult, repoSubpath: string | null): Gi
 /**
  * The owning repo's root relative to the worktree, '/'-separated. Git reports the prefix from the
  * physical directory, so the root is found there too: an in-tree symlink may lead into a nested
- * repo. Null (the commit can't open) when the root is outside the worktree or can't be resolved.
+ * repo. Null (the commit opens at the root) when the root is outside the worktree or can't be resolved.
  */
 async function resolveRepoSubpath(
   worktreePath: string,
