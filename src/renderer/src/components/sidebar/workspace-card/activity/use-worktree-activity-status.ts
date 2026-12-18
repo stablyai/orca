@@ -31,7 +31,8 @@ import {
   type AgentPaneActivityFlags,
   type WorktreeStatus
 } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
-import { isAgentStatusFresh } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { isAgentStatusFreshForPane } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 
 /** The Start card's rule: a pane with no server yet, or on the stopped one, ended with its distro. */
 function withoutStoppedHostPtys(
@@ -206,8 +207,15 @@ function resolveMemoizedStatus(
     )
     const ownedFlags = createAgentPaneActivityFlags()
     const now = Date.now()
-    for (const { entry, state } of agents ?? []) {
-      if (state === entry.state && !entry.restoredUnconfirmed && isAgentStatusFresh(entry, now)) {
+    const livePtyIdsByTabId = stoppedEnvironmentId
+      ? withoutStoppedHostPtys(ptyIdsByTabId, stoppedEnvironmentId)
+      : ptyIdsByTabId
+    for (const { entry, state, tab } of agents ?? []) {
+      if (
+        state === entry.state &&
+        !entry.restoredUnconfirmed &&
+        isAgentStatusFreshForPane(entry, now, tabHasLivePty(livePtyIdsByTabId, tab.id))
+      ) {
         applyAgentPaneActivityFlags(ownedFlags, entry)
       }
     }

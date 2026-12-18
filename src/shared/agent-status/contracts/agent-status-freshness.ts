@@ -58,16 +58,20 @@ export function isFreshNonDoneAgentStatus(
   return Boolean(entry && entry.state !== 'done' && isAgentStatusFresh(entry, now, staleAfterMs))
 }
 
+type AgentStatusFreshnessFields = Pick<
+  AgentStatusEntry,
+  | 'updatedAt'
+  | 'evidenceObservedAt'
+  | 'mirroredEvidenceReceivedAt'
+  | 'restoredUnconfirmed'
+  | 'structuredHostOwned'
+>
+
+type AgentStatusPaneFreshnessFields = AgentStatusFreshnessFields & Pick<AgentStatusEntry, 'state'>
+
 /** Child evidence can remain live beneath a parent whose own turn is already done. */
 export function isAgentStatusFresh(
-  entry: Pick<
-    AgentStatusEntry,
-    | 'updatedAt'
-    | 'evidenceObservedAt'
-    | 'mirroredEvidenceReceivedAt'
-    | 'restoredUnconfirmed'
-    | 'structuredHostOwned'
-  >,
+  entry: AgentStatusFreshnessFields,
   now = Date.now(),
   staleAfterMs = AGENT_STATUS_STALE_AFTER_MS
 ): boolean {
@@ -75,5 +79,41 @@ export function isAgentStatusFresh(
     entry.restoredUnconfirmed !== true &&
     (entry.structuredHostOwned === true ||
       now - agentStatusEvidenceObservedAt(entry) <= staleAfterMs)
+  )
+}
+
+/** Waiting and blocked are silent while the operator decides; a live PTY keeps them fresh past the age gate. */
+export function agentStatusSkipsAgeGate(
+  entry: Pick<AgentStatusEntry, 'state'>,
+  hasLivePty: boolean
+): boolean {
+  return hasLivePty && (entry.state === 'waiting' || entry.state === 'blocked')
+}
+
+/** Pane-aware freshness: working still ages out, but an operator-bound wait on a live PTY does not. */
+export function isAgentStatusFreshForPane(
+  entry: AgentStatusPaneFreshnessFields,
+  now: number,
+  hasLivePty: boolean,
+  staleAfterMs = AGENT_STATUS_STALE_AFTER_MS
+): boolean {
+  return (
+    entry.restoredUnconfirmed !== true &&
+    (entry.structuredHostOwned === true ||
+      agentStatusSkipsAgeGate(entry, hasLivePty) ||
+      now - agentStatusEvidenceObservedAt(entry) <= staleAfterMs)
+  )
+}
+
+export function isFreshNonDoneAgentStatusForPane(
+  entry: (AgentStatusPaneFreshnessFields & Pick<AgentStatusEntry, 'state'>) | undefined,
+  now: number,
+  hasLivePty: boolean,
+  staleAfterMs = AGENT_STATUS_STALE_AFTER_MS
+): boolean {
+  return Boolean(
+    entry &&
+    entry.state !== 'done' &&
+    isAgentStatusFreshForPane(entry, now, hasLivePty, staleAfterMs)
   )
 }

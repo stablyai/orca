@@ -107,7 +107,12 @@ export function getInitialWorkspaceCleanupGitDeferrals(state: AppState): string[
 
 /** Workspaces with a live agent session, attributed like the sidebar so structured chats count too. */
 export function getWorkspaceCleanupLiveAgentSessionWorktreeIds(state: AppState): Set<string> {
-  return getWorktreeIdsWithLiveAgent(state.agentStatusByPaneKey, state.tabsByWorktree, Date.now())
+  return getWorktreeIdsWithLiveAgent(
+    state.agentStatusByPaneKey,
+    state.tabsByWorktree,
+    Date.now(),
+    state.ptyIdsByTabId
+  )
 }
 
 export type ProbeTerminalLivenessTab = {

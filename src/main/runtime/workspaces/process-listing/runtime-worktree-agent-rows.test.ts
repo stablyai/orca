@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import type { AgentListVerdict } from '../../../../shared/agent-status/presentation/agent-list-status'
 import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import { AgentListVerdictMirror } from '../../client/agent-list-verdict-mirror'
@@ -6,6 +7,9 @@ import { attachRuntimeWorktreeAgentRows, withFallbackActivity } from './runtime-
 import type { RuntimeWorktreeAgentSource } from './runtime-worktree-agent-source'
 
 const PANE = 'tab-1:1'
+afterEach(() => {
+  vi.useRealTimers()
+})
 const listed = (overrides: Partial<Extract<AgentListVerdict, { listed: true }>> = {}) => ({
   listed: true as const,
   status: 'done' as const,
@@ -46,6 +50,61 @@ describe('withFallbackActivity', () => {
     expect(withFallbackActivity(verdict, settled, undefined)).toBe(verdict)
     const closedChat: AgentListVerdict = { listed: false, unread: true }
     expect(withFallbackActivity(closedChat, settled, { read: 5_000 })).toBe(closedChat)
+  })
+})
+
+describe('waiting agent rows with a live PTY', () => {
+  const NOW = 2_000_000_000_000
+  const OLD = NOW - AGENT_STATUS_STALE_AFTER_MS - 1_000
+
+  function attach(hasLivePty: boolean): RuntimeWorktreePsSummary {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOW)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields row attachment reads.
+    const summary = {
+      worktreeId: 'repo::/w',
+      status: 'active',
+      hasHostSidebarActivity: false,
+      agents: []
+    } as unknown as RuntimeWorktreePsSummary
+    const source: RuntimeWorktreeAgentSource = {
+      paneKey: PANE,
+      connectionId: null,
+      worktreeId: 'repo::/w',
+      state: 'waiting',
+      agentType: 'claude',
+      prompt: 'Approve the plan',
+      lastAssistantMessage: null,
+      toolName: null,
+      toolInput: null,
+      interrupted: false,
+      stateStartedAt: OLD,
+      updatedAt: OLD,
+      children: [],
+      ...(hasLivePty ? { hasLivePty: true as const } : {})
+    }
+    attachRuntimeWorktreeAgentRows({
+      summaries: new Map([['repo::/w', summary]]),
+      rowSources: new Map([[PANE, source]]),
+      terminalTitleEvidenceByRow: new Map(),
+      orchestrationByPaneKey: null,
+      getSummary: () => summary
+    })
+    return summary
+  }
+
+  it('keeps the waiting row and sidebar permission past the age gate while the PTY lives', () => {
+    const summary = attach(true)
+    expect(summary.agents?.[0]?.subagentObservation).toBe('live')
+    expect(summary.hasHostSidebarActivity).toBe(true)
+    expect(summary.sidebarStatus).toBe('permission')
+  })
+
+  it('ages the waiting row out when its PTY is gone', () => {
+    const summary = attach(false)
+    expect(summary.agents?.[0]?.subagentObservation).toBe('unverifiable')
+    expect(summary.hasHostSidebarActivity).toBe(false)
+    expect(summary.sidebarStatus).not.toBe('permission')
   })
 })
 

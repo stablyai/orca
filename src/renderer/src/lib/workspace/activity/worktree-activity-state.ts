@@ -3,8 +3,9 @@ import { getTabIdToWorktreeId } from '../tabs/tab-worktree-index'
 import { createAgentStatusEpochSelector } from '../../agent-status/evidence/agent-status-epoch-selector'
 import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { isFreshNonDoneAgentStatus } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { isFreshNonDoneAgentStatusForPane } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { resolveAgentStatusWorktreeId } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import {
   liveAgentStatusOf,
@@ -40,9 +41,12 @@ export function sameWorktreeIdSet(a: ReadonlySet<string>, b: ReadonlySet<string>
 export function getWorktreeIdsWithLiveAgent(
   agentStatusByPaneKey: ReadonlyMap<string, AgentStatusEntry> | null | undefined,
   tabsByWorktree: TabsByWorktree | null | undefined,
-  now: number
+  now: number,
+  ptyIdsByTabId?: PtyIdsByTabId | null
 ): Set<string> {
-  return new Set(getLiveAgentStatusByWorktreeId(agentStatusByPaneKey, tabsByWorktree, now).keys())
+  return new Set(
+    getLiveAgentStatusByWorktreeId(agentStatusByPaneKey, tabsByWorktree, now, ptyIdsByTabId).keys()
+  )
 }
 
 /** Live-agent worktree ids for a store subscription; recomputes on an agent-status epoch or input change, reusing the prior Set when membership is unchanged. */
@@ -50,11 +54,17 @@ export const createLiveAgentWorktreeIdsSelector = () => {
   let previous: Set<string> | null = null
   return createAgentStatusEpochSelector(
     (
-      state: Pick<AppState, 'agentStatusEpoch' | 'agentStatusByPaneKey'>,
+      state: Pick<AppState, 'agentStatusEpoch' | 'agentStatusByPaneKey'> &
+        Partial<Pick<AppState, 'ptyIdsByTabId'>>,
       tabsByWorktree: TabsByWorktree | null | undefined,
       now: number
     ) => {
-      const next = getWorktreeIdsWithLiveAgent(state.agentStatusByPaneKey, tabsByWorktree, now)
+      const next = getWorktreeIdsWithLiveAgent(
+        state.agentStatusByPaneKey,
+        tabsByWorktree,
+        now,
+        state.ptyIdsByTabId
+      )
       if (previous && sameWorktreeIdSet(previous, next)) {
         return previous
       }
@@ -67,7 +77,8 @@ export const createLiveAgentWorktreeIdsSelector = () => {
 export function getLiveAgentStatusByWorktreeId(
   agentStatusByPaneKey: ReadonlyMap<string, AgentStatusEntry> | null | undefined,
   tabsByWorktree: TabsByWorktree | null | undefined,
-  now: number
+  now: number,
+  ptyIdsByTabId?: PtyIdsByTabId | null
 ): Map<string, LiveAgentWorktreeStatus> {
   const result = new Map<string, LiveAgentWorktreeStatus>()
   if (!agentStatusByPaneKey || agentStatusByPaneKey.size === 0) {
@@ -75,7 +86,10 @@ export function getLiveAgentStatusByWorktreeId(
   }
   let worktreeIdByTabId: ReadonlyMap<string, string> | null = null
   for (const entry of agentStatusByPaneKey.values()) {
-    if (!isFreshNonDoneAgentStatus(entry, now)) {
+    const parsed = parsePaneKey(entry.paneKey)
+    const hasLivePty =
+      parsed !== null && ptyIdsByTabId != null && tabHasLivePty(ptyIdsByTabId, parsed.tabId)
+    if (!isFreshNonDoneAgentStatusForPane(entry, now, hasLivePty)) {
       continue
     }
     worktreeIdByTabId ??= getTabIdToWorktreeId(tabsByWorktree)

@@ -1,4 +1,5 @@
 import { agentRowStateDecaysAfter } from '../../../../../shared/agent-status/presentation/agent-row-decay-state'
+import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { interactivePromptLabel } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { sayNativeChatApprovalTranslated } from '../../native-chat/prompts/native-chat-interactive-prompt'
@@ -70,6 +71,7 @@ export function buildDashboardSnapshotCard(args: {
   // Layouts survive restarts; advertise preview PTYs only when the live ptyIdsByTabId set still contains them.
   const ptyId =
     layoutPtyId && (state.ptyIdsByTabId?.[tabId] ?? []).includes(layoutPtyId) ? layoutPtyId : null
+  const hasLivePty = tabHasLivePty(state.ptyIdsByTabId ?? {}, tabId)
   // Only live preview-capable cards need host resolution; count-only sidebar rebuilds must skip that cost.
   const terminalInput =
     ptyId && includeCardDetails
@@ -129,7 +131,7 @@ export function buildDashboardSnapshotCard(args: {
     finishedAt,
     stateChangedAt: row.entry.stateStartedAt || row.startedAt,
     statusUpdatedAt: row.entry.updatedAt,
-    statusDecaysAt: agentRowStateDecaysAfter(row.entry),
+    statusDecaysAt: agentRowStateDecaysAfter(row.entry, hasLivePty),
     unseen,
     askSummary:
       bucket === 'attention'

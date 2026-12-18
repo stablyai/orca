@@ -144,7 +144,7 @@ export function buildLiveActivityPaneSlot(
     ctx.cache,
     seenCacheKeys
   )
-  const rawDecaysAfter = agentRowStateDecaysAfter(entry)
+  const rawDecaysAfter = agentRowStateDecaysAfter(entry, hasLivePty)
   return {
     cacheKey,
     entry,

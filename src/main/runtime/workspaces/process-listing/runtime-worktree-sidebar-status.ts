@@ -1,4 +1,4 @@
-import { isAgentStatusFresh } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import { isAgentStatusFreshForPane } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import {
   applyAgentPaneActivityFlags,
@@ -44,7 +44,7 @@ export function resolveRuntimeWorktreeSidebarStatus(
   // Why: like desktop, a finished worker also silences its orchestrating parent's title.
   const finishedWorkerParents = new Set<string>()
   for (const row of summary.agents) {
-    if (!isAgentStatusFresh(row, now)) {
+    if (!isAgentStatusFreshForPane(row, now, row.hasLivePty === true)) {
       continue
     }
     applyAgentPaneActivityFlags(flags, row)

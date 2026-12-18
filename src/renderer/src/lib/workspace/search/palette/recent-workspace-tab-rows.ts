@@ -7,7 +7,7 @@ import {
 import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { agentVerdictDisplayMark } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import {
-  isAgentStatusFresh,
+  isAgentStatusFreshForPane,
   AGENT_STATUS_STALE_AFTER_MS
 } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
@@ -60,7 +60,8 @@ export function resolveRecentWorkspaceTabStatus(
   }
   const verdicts = new Set(
     panes.flatMap((pane) =>
-      pane.kind === 'hook' && isAgentStatusFresh(pane.entry, now, AGENT_STATUS_STALE_AFTER_MS)
+      pane.kind === 'hook' &&
+      isAgentStatusFreshForPane(pane.entry, now, pane.hasLivePty, AGENT_STATUS_STALE_AFTER_MS)
         ? [agentVerdictDisplayMark(pane.entry)]
         : []
     )

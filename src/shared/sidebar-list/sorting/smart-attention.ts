@@ -4,7 +4,7 @@ import {
 } from '../../agent-status/contracts/agent-status-rows'
 import { detectAgentStatusFromTitle } from '../../agent-status/title/agent-title-status'
 import {
-  isAgentStatusFresh,
+  isAgentStatusFreshForPane,
   AGENT_STATUS_STALE_AFTER_MS,
   agentStatusEvidenceObservedAt
 } from '../../agent-status/contracts/agent-status-freshness'
@@ -43,12 +43,17 @@ export type SmartAttentionTab = Pick<TerminalTab, 'id' | 'title'>
 export function hasFreshAttributedAgentStatus(
   agentStatusByPaneKey: AgentStatusRows | undefined,
   now: number,
-  tabsByWorktree: Record<string, readonly SmartAttentionTab[]>
+  tabsByWorktree: Record<string, readonly SmartAttentionTab[]>,
+  ptyIdsByTabId: Record<string, string[]> = {}
 ): boolean {
   const freshUnstampedTabIds = new Set<string>()
   for (const entry of agentStatusValues(agentStatusByPaneKey)) {
     const parsed = parsePaneKey(entry.paneKey)
-    if (parsed === null || !isAgentStatusFresh(entry, now, AGENT_STATUS_STALE_AFTER_MS)) {
+    if (parsed === null) {
+      continue
+    }
+    const hasLivePty = tabHasLivePty(ptyIdsByTabId, parsed.tabId)
+    if (!isAgentStatusFreshForPane(entry, now, hasLivePty, AGENT_STATUS_STALE_AFTER_MS)) {
       continue
     }
     if (entry.worktreeId) {
@@ -111,7 +116,7 @@ export function resolveAttention(panes: PaneInput[], now: number): WorktreeAtten
 
     if (pane.kind === 'hook') {
       const entry = pane.entry
-      if (!isAgentStatusFresh(entry, now, AGENT_STATUS_STALE_AFTER_MS)) {
+      if (!isAgentStatusFreshForPane(entry, now, pane.hasLivePty, AGENT_STATUS_STALE_AFTER_MS)) {
         // Retained PTYs outrank empty panes without claiming completion or outranking reporting panes.
         if (resolveDecayedAgentRowState(entry, pane.hasLivePty) === 'unverifiable') {
           const observedAt = agentStatusEvidenceObservedAt(entry)
@@ -279,7 +284,7 @@ export function collectTabPaneInputs(
       // Why: restored rows own their co-restored title without asserting live state.
       if (
         !entry.restoredUnconfirmed &&
-        !isAgentStatusFresh(entry, now, AGENT_STATUS_STALE_AFTER_MS)
+        !isAgentStatusFreshForPane(entry, now, hasLivePty, AGENT_STATUS_STALE_AFTER_MS)
       ) {
         continue
       }

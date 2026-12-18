@@ -81,12 +81,15 @@ export function patchDashboardSnapshotFromAgentStatus(
     unseen,
     stateChangedAt: stateChanged ? event.stateStartedAt : card.stateChangedAt,
     statusUpdatedAt: event.receivedAt,
-    statusDecaysAt: agentRowStateDecaysAfter({
-      state: event.state,
-      restoredUnconfirmed: event.restoredUnconfirmed,
-      updatedAt: event.receivedAt,
-      evidenceObservedAt: event.evidenceObservedAt
-    }),
+    statusDecaysAt: agentRowStateDecaysAfter(
+      {
+        state: event.state,
+        restoredUnconfirmed: event.restoredUnconfirmed,
+        updatedAt: event.receivedAt,
+        evidenceObservedAt: event.evidenceObservedAt
+      },
+      card.ptyId !== null
+    ),
     finishedAt:
       dotState === 'done' && stateChanged && !restatesTurn ? event.stateStartedAt : card.finishedAt,
     askSummary:

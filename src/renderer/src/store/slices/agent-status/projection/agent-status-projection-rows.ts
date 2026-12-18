@@ -10,7 +10,7 @@ import { liveEntryWorktreeId } from '@/components/sidebar/workspace-card/activit
 import { buildExplicitWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
 import { tabFromWorktreeAttributedStatusEntry } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-fallback-tab'
 import { agentEntrySessionStartedAt } from '../../../../../../shared/agent-session/lifecycle/resume/agent-session-start-time'
-import { isAgentStatusFresh } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { isAgentStatusFreshForPane } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 import { applyAgentPaneActivityFlags } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
 import {
   resolveAttention,
@@ -147,7 +147,7 @@ export function stageProjectionRows(
       const flags = emptySummary(),
         panes: string[] = [],
         stale: string[] = [],
-        fresh = isAgentStatusFresh(entry, now)
+        fresh = isAgentStatusFreshForPane(entry, now, hasLivePty)
       if (entry.restoredUnconfirmed || fresh) {
         panes.push(`${identity.tabId}\0${identity.paneId}`)
       } else {

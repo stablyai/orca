@@ -35,23 +35,27 @@ import { getEffectiveLayoutForWorktree } from '../../terminal/workspace-mounting
 type ChipStatus = 'permission' | 'working' | null
 
 function useSplitTabsStatus(tabIds: readonly string[]): ChipStatus {
-  return useAppStoreFields(['agentStatusByPaneKey', 'agentStatusEpoch'], (state) => {
-    const flagsByTabId = getTerminalTabActivityFlags(
-      state.agentStatusByPaneKey,
-      state.agentStatusEpoch
-    )
-    let status: ChipStatus = null
-    for (const tabId of tabIds) {
-      const flags = flagsByTabId.get(tabId)
-      if (flags?.hasPermission) {
-        return 'permission'
+  return useAppStoreFields(
+    ['agentStatusByPaneKey', 'agentStatusEpoch', 'ptyIdsByTabId'],
+    (state) => {
+      const flagsByTabId = getTerminalTabActivityFlags(
+        state.agentStatusByPaneKey,
+        state.agentStatusEpoch,
+        state.ptyIdsByTabId
+      )
+      let status: ChipStatus = null
+      for (const tabId of tabIds) {
+        const flags = flagsByTabId.get(tabId)
+        if (flags?.hasPermission) {
+          return 'permission'
+        }
+        if (flags?.hasLiveWorking) {
+          status = 'working'
+        }
       }
-      if (flags?.hasLiveWorking) {
-        status = 'working'
-      }
+      return status
     }
-    return status
-  })
+  )
 }
 
 const TabWindowStripChip = React.memo(function TabWindowStripChip({

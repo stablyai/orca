@@ -48,7 +48,8 @@ function createActivityStatusSelector(): (input: ActivityStatusInput) => Termina
     const { id } = input.tab
     const flags = getTerminalTabActivityFlags(
       input.agentStatusByPaneKey,
-      input.agentStatusEpoch
+      input.agentStatusEpoch,
+      input.ptyIdsByTabId
     ).get(id)
     const foreground = input.paneForegroundAgentByPaneKey
       ? getPaneForegroundAgentsByTabId(input.paneForegroundAgentByPaneKey).get(id)
@@ -116,13 +117,16 @@ export function useTerminalTabActivity(
         paneForegroundAgentByPaneKey: s.paneForegroundAgentByPaneKey
       })
   )
-  const programProgress = useAppStoreFields(['agentStatusByPaneKey', 'agentStatusEpoch'], (s) =>
-    resolveTerminalTabProgramProgress({
-      tabId: tab.id,
-      status: activityStatus,
-      agentStatusByPaneKey: s.agentStatusByPaneKey,
-      agentStatusEpoch: s.agentStatusEpoch
-    })
+  const programProgress = useAppStoreFields(
+    ['agentStatusByPaneKey', 'agentStatusEpoch', 'ptyIdsByTabId'],
+    (s) =>
+      resolveTerminalTabProgramProgress({
+        tabId: tab.id,
+        status: activityStatus,
+        agentStatusByPaneKey: s.agentStatusByPaneKey,
+        agentStatusEpoch: s.agentStatusEpoch,
+        ptyIdsByTabId: s.ptyIdsByTabId
+      })
   )
   return { activityStatus, programProgress }
 }

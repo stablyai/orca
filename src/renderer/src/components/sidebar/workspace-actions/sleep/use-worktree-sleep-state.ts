@@ -32,6 +32,7 @@ type SleepStateInput = {
 type LiveAgentGeneration = {
   agentStatusByPaneKey: SleepStateInput['agentStatusByPaneKey']
   tabsByWorktree: SleepStateInput['tabsByWorktree']
+  ptyIdsByTabId: SleepStateInput['ptyIdsByTabId']
   agentStatusNow: number
   worktreeIds: ReadonlySet<string>
 }
@@ -45,6 +46,7 @@ export function selectWorktreeIdsWithLiveAgent(state: SleepStateInput): Readonly
     liveAgentGeneration &&
     liveAgentGeneration.agentStatusByPaneKey === state.agentStatusByPaneKey &&
     liveAgentGeneration.tabsByWorktree === state.tabsByWorktree &&
+    liveAgentGeneration.ptyIdsByTabId === state.ptyIdsByTabId &&
     liveAgentGeneration.agentStatusNow === agentStatusNow
   ) {
     return liveAgentGeneration.worktreeIds
@@ -52,11 +54,13 @@ export function selectWorktreeIdsWithLiveAgent(state: SleepStateInput): Readonly
   const worktreeIds = getWorktreeIdsWithLiveAgent(
     state.agentStatusByPaneKey,
     state.tabsByWorktree,
-    agentStatusNow
+    agentStatusNow,
+    state.ptyIdsByTabId
   )
   liveAgentGeneration = {
     agentStatusByPaneKey: state.agentStatusByPaneKey,
     tabsByWorktree: state.tabsByWorktree,
+    ptyIdsByTabId: state.ptyIdsByTabId,
     agentStatusNow,
     worktreeIds
   }

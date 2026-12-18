@@ -1,7 +1,8 @@
 import { ProducerRevision } from '../producer-revision'
 import {
   AGENT_STATUS_STALE_AFTER_MS,
-  isFreshNonDoneAgentStatus,
+  agentStatusSkipsAgeGate,
+  isFreshNonDoneAgentStatusForPane,
   agentStatusEvidenceObservedAt
 } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -54,6 +55,7 @@ export class WorkspaceActivityFactsProducer {
       readSurfaces: (worktreeId: string) => WorkspaceSurfaceActivity
       resolveTabWorktreeId: (tabId: string) => string | undefined
       clock: SidebarClock
+      paneHasLivePty?: (paneKey: string) => boolean
     }
   ) {}
 
@@ -115,6 +117,22 @@ export class WorkspaceActivityFactsProducer {
     }
   }
 
+  /** Re-derives one workspace's panes after PTY liveness changes, without scanning every workspace. */
+  refreshWorktreeAgents(worktreeId: string): void {
+    const paneKeys = new Set(this.agentPanesByWorktree.get(worktreeId)?.keys() ?? [])
+    for (const row of this.agentStore?.getStatusSnapshot() ?? []) {
+      if (
+        !this.agentPanes.has(row.paneKey) &&
+        resolveAgentStatusWorktreeId(row, { get: this.deps.resolveTabWorktreeId }) === worktreeId
+      ) {
+        paneKeys.add(row.paneKey)
+      }
+    }
+    for (const paneKey of paneKeys) {
+      this.refreshAgentPane(paneKey)
+    }
+  }
+
   private refreshAgentPane(paneKey: string): void {
     const previous = this.agentPanes.get(paneKey)
     const next = this.toAgentPane(this.agentStore?.getStatusSnapshotForPane(paneKey) ?? [])
@@ -154,20 +172,22 @@ export class WorkspaceActivityFactsProducer {
       }
       // The window's own attribution rule, over this runtime's tabs.
       const worktreeId = resolveAgentStatusWorktreeId(row, { get: this.deps.resolveTabWorktreeId })
+      const hasLivePty = this.deps.paneHasLivePty?.(row.paneKey) ?? false
       if (
         row.providerSessionOnly ||
         !worktreeId ||
         !isOwnerFiled(worktreeId) ||
-        !isFreshNonDoneAgentStatus(entry, now)
+        !isFreshNonDoneAgentStatusForPane(entry, now, hasLivePty)
       ) {
         continue
       }
       live.push({
         worktreeId,
         status: liveAgentStatusOf(entry),
-        staleAt: entry.structuredHostOwned
-          ? Infinity
-          : agentStatusEvidenceObservedAt(entry) + AGENT_STATUS_STALE_AFTER_MS + 1
+        staleAt:
+          entry.structuredHostOwned || agentStatusSkipsAgeGate(entry, hasLivePty)
+            ? Infinity
+            : agentStatusEvidenceObservedAt(entry) + AGENT_STATUS_STALE_AFTER_MS + 1
       })
     }
     if (live.length === 0) {

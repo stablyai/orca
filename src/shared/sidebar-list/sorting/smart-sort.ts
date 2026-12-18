@@ -279,7 +279,12 @@ export function rankWorktreesForSort<W extends Worktree>(args: {
     if (
       hasAnyLivePty ||
       (sources.hasFreshAttributedStatus?.() ??
-        hasFreshAttributedAgentStatus(sources.agentStatusByPaneKey, now, sources.tabsByWorktree))
+        hasFreshAttributedAgentStatus(
+          sources.agentStatusByPaneKey,
+          now,
+          sources.tabsByWorktree,
+          sources.ptyIdsByTabId
+        ))
     ) {
       detectedLiveSmartSignal = true
     } else {

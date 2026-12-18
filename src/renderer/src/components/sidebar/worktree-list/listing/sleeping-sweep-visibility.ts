@@ -25,7 +25,8 @@ export function createWorkspaceAsleepCheck(
   const liveAgentWorktrees = getWorktreeIdsWithLiveAgent(
     state.agentStatusByPaneKey,
     tabsByWorktree,
-    getAgentStatusEpochNow(state.agentStatusEpoch)
+    getAgentStatusEpochNow(state.agentStatusEpoch),
+    state.ptyIdsByTabId
   )
   const structuredChatWorktrees = getWorktreeIdsWithStructuredChat(
     state.unifiedTabsByWorktree,

@@ -74,12 +74,15 @@ export function useWorktreeJumpPaletteWorktrees({
   const worktreeIdsWithLiveAgent = useMemo(
     () =>
       new Set(
-        // The palette recomputes this snapshot when status inputs change; the
-        // clock intentionally reflects the render that performs that snapshot.
-        // oxlint-disable-next-line react/purity
-        getLiveAgentStatusByWorktreeId(agentStatusByPaneKey, tabsByWorktree, Date.now()).keys()
+        getLiveAgentStatusByWorktreeId(
+          agentStatusByPaneKey,
+          tabsByWorktree,
+          // oxlint-disable-next-line react/purity
+          Date.now(),
+          ptyIdsByTabId
+        ).keys()
       ),
-    [agentStatusByPaneKey, tabsByWorktree]
+    [agentStatusByPaneKey, ptyIdsByTabId, tabsByWorktree]
   )
   const pairedDeviceIdsByEnvironment = useMemo(
     () =>

@@ -4,9 +4,10 @@ import {
   type ReadableAgentAttentionUnread
 } from '@/attention/agent-attention-contract'
 import {
-  isAgentStatusFresh,
+  isAgentStatusFreshForPane,
   AGENT_STATUS_STALE_AFTER_MS
 } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { resolveWorktreeStatus } from '@/lib/workspace/activity/worktree-status'
 import type { TitleDerivedPaneForeground } from '@/components/sidebar/workspace-card/activity/title-derived-pane-agent-identity'
 
@@ -46,6 +47,7 @@ export type TerminalTabActivityFlags = AgentPaneActivityFlags & {
 type FlagsCache = {
   agentStatusByPaneKey: ReadonlyMap<string, AgentStatusEntry> | undefined
   agentStatusEpoch: number | undefined
+  ptyIdsByTabId: Record<string, string[]> | undefined
   flagsByTabId: Map<string, TerminalTabActivityFlags>
 }
 
@@ -54,20 +56,22 @@ let flagsCache: FlagsCache | null = null
 
 export function getTerminalTabActivityFlags(
   agentStatusByPaneKey: ReadonlyMap<string, AgentStatusEntry> | undefined,
-  agentStatusEpoch: number | undefined
+  agentStatusEpoch: number | undefined,
+  ptyIdsByTabId?: Record<string, string[]>
 ): Map<string, TerminalTabActivityFlags> {
   // Invalidate on freshness epoch as well as map identity; stale boundaries advance without replacing hook rows.
   if (
     flagsCache &&
     flagsCache.agentStatusByPaneKey === agentStatusByPaneKey &&
-    flagsCache.agentStatusEpoch === agentStatusEpoch
+    flagsCache.agentStatusEpoch === agentStatusEpoch &&
+    flagsCache.ptyIdsByTabId === ptyIdsByTabId
   ) {
     return flagsCache.flagsByTabId
   }
 
   const flagsByTabId = new Map<string, TerminalTabActivityFlags>()
   if (!agentStatusByPaneKey) {
-    flagsCache = { agentStatusByPaneKey, agentStatusEpoch, flagsByTabId }
+    flagsCache = { agentStatusByPaneKey, agentStatusEpoch, ptyIdsByTabId, flagsByTabId }
     return flagsByTabId
   }
   const now = Date.now()
@@ -82,7 +86,8 @@ export function getTerminalTabActivityFlags(
       continue
     }
     // Apply sidebar freshness rules so abandoned/slept panes cannot keep tab spinners alive.
-    if (!isAgentStatusFresh(entry, now, AGENT_STATUS_STALE_AFTER_MS)) {
+    const hasLivePty = tabHasLivePty(ptyIdsByTabId ?? {}, identity.tabId)
+    if (!isAgentStatusFreshForPane(entry, now, hasLivePty, AGENT_STATUS_STALE_AFTER_MS)) {
       // Stale identity suppresses Orca's one-shot permission label without suppressing native titles.
       getOrCreateTerminalTabActivityFlags(flagsByTabId, identity.tabId).stalePaneIds.add(
         identity.paneId
@@ -96,7 +101,7 @@ export function getTerminalTabActivityFlags(
     recordPaneProgramProgress(flags, entry)
   }
 
-  flagsCache = { agentStatusByPaneKey, agentStatusEpoch, flagsByTabId }
+  flagsCache = { agentStatusByPaneKey, agentStatusEpoch, ptyIdsByTabId, flagsByTabId }
   return flagsByTabId
 }
 
@@ -182,7 +187,11 @@ export function resolveTerminalTabActivityStatus({
   terminalLayout,
   paneForegroundAgentByPaneKey
 }: TerminalTabActivityInput): TerminalTabActivityStatus {
-  const flags = getTerminalTabActivityFlags(agentStatusByPaneKey, agentStatusEpoch).get(tab.id)
+  const flags = getTerminalTabActivityFlags(
+    agentStatusByPaneKey,
+    agentStatusEpoch,
+    ptyIdsByTabId
+  ).get(tab.id)
   return resolveWorktreeStatus({
     tabs: [tab],
     browserTabs: [],
@@ -209,18 +218,21 @@ export function resolveTerminalTabProgramProgress({
   tabId,
   status,
   agentStatusByPaneKey,
-  agentStatusEpoch
+  agentStatusEpoch,
+  ptyIdsByTabId
 }: {
   tabId: string
   status: TerminalTabActivityStatus
   agentStatusByPaneKey?: AcceptedAgentStatuses
   agentStatusEpoch?: number
+  ptyIdsByTabId?: Record<string, string[]>
 }): number | undefined {
   if (status !== 'working' && status !== 'permission') {
     return undefined
   }
-  return getTerminalTabActivityFlags(agentStatusByPaneKey, agentStatusEpoch).get(tabId)
-    ?.programProgress[status]?.progress
+  return getTerminalTabActivityFlags(agentStatusByPaneKey, agentStatusEpoch, ptyIdsByTabId).get(
+    tabId
+  )?.programProgress[status]?.progress
 }
 
 /** True while the tab shows a live in-turn signal (spinner or needs-input). */

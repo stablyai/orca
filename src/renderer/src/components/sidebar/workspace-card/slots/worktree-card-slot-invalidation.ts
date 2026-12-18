@@ -2,6 +2,7 @@ import type { AppState } from '@/store/types'
 import type { AgentStatusProjection } from '@/store/slices/agent-status/projection/agent-status-projection'
 import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import {
   getLiveTabIdToWorktreeId,
   getTabIdToWorktreeId
@@ -132,10 +133,20 @@ export function slotSnapshot(state: LineageState): SlotSnapshot {
   return current
 }
 
+function paneHasLivePty(ptyIdsByTabId: AppState['ptyIdsByTabId'], paneKey: string): boolean {
+  const parsed = parsePaneKey(paneKey)
+  return parsed !== null && tabHasLivePty(ptyIdsByTabId, parsed.tabId)
+}
+
 function seedFreshnessDeadlines(snapshot: SlotSnapshot): void {
   freshnessDeadlines.clear()
   for (const [paneKey, entry] of snapshot.live) {
-    freshnessDeadlines.set(paneKey, entry, snapshot.at)
+    freshnessDeadlines.set(
+      paneKey,
+      entry,
+      snapshot.at,
+      paneHasLivePty(snapshot.layout.ptyIdsByTabId, paneKey)
+    )
   }
 }
 
@@ -264,7 +275,12 @@ function changedBetween(
   // Freshness bookkeeping follows every step, even one that re-checks every slot.
   if (after.liveChanges) {
     after.liveChanges.forEach((paneKey) => {
-      freshnessDeadlines.set(paneKey, after.live.get(paneKey), after.at)
+      freshnessDeadlines.set(
+        paneKey,
+        after.live.get(paneKey),
+        after.at,
+        paneHasLivePty(after.layout.ptyIdsByTabId, paneKey)
+      )
     })
   } else {
     seedFreshnessDeadlines(after)

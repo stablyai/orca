@@ -2,7 +2,7 @@ import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/t
 import { parseAgentStatusPaneIdentity } from '../../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
 import {
-  isAgentStatusFresh,
+  isAgentStatusFreshForPane,
   AGENT_STATUS_STALE_AFTER_MS
 } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 
@@ -68,7 +68,12 @@ export function buildExplicitWorktreeAgentRows(
     ...buildSubagentChildRows({
       parentEntry: rowEntry,
       tab,
-      parentIsFresh: isAgentStatusFresh(rowEntry, now, AGENT_STATUS_STALE_AFTER_MS)
+      parentIsFresh: isAgentStatusFreshForPane(
+        rowEntry,
+        now,
+        hasLivePty,
+        AGENT_STATUS_STALE_AFTER_MS
+      )
     })
   ]
 }
@@ -112,7 +117,12 @@ export function buildWorktreeAgentRows(args: {
     const hasLivePty = tabHasLivePty(ptyIdsByTabId, tab.id)
     for (const entry of explicitEntries) {
       const rowEntry = entryWithRuntimeOrchestration(entry, args.runtimeAgentOrchestrationByPaneKey)
-      const isFresh = isAgentStatusFresh(rowEntry, args.now, AGENT_STATUS_STALE_AFTER_MS)
+      const isFresh = isAgentStatusFreshForPane(
+        rowEntry,
+        args.now,
+        hasLivePty,
+        AGENT_STATUS_STALE_AFTER_MS
+      )
       const startedAt = effectiveWorktreeAgentRowStartedAt(rowEntry)
       rows.push({
         paneKey: rowEntry.paneKey,
@@ -163,7 +173,13 @@ export function buildWorktreeAgentRows(args: {
     if (!tab) {
       continue
     }
-    const isFresh = isAgentStatusFresh(rowEntry, args.now, AGENT_STATUS_STALE_AFTER_MS)
+    const tabIsLive = tabHasLivePty(ptyIdsByTabId, tab.id)
+    const isFresh = isAgentStatusFreshForPane(
+      rowEntry,
+      args.now,
+      tabIsLive,
+      AGENT_STATUS_STALE_AFTER_MS
+    )
     rows.push({
       paneKey: rowEntry.paneKey,
       entry: rowEntry,
@@ -171,7 +187,7 @@ export function buildWorktreeAgentRows(args: {
       agentType: resolveRowAgentType(rowEntry, tab),
       rowSource: 'live',
       // Even synthesized tabs use available PTY evidence to distinguish idle from unverifiable decay.
-      state: resolveAgentRowState(rowEntry, args.now, tabHasLivePty(ptyIdsByTabId, tab.id)),
+      state: resolveAgentRowState(rowEntry, args.now, tabIsLive),
       startedAt
     })
     rows.push(...buildSubagentChildRows({ parentEntry: rowEntry, tab, parentIsFresh: isFresh }))

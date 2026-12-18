@@ -19,7 +19,8 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
   readonly workspaceActivityFacts = new WorkspaceActivityFactsProducer({
     readSurfaces: (worktreeId) => this.readWorkspaceSurfaceActivity(worktreeId),
     resolveTabWorktreeId: (tabId) => this.tabs.get(tabId)?.worktreeId,
-    clock: this.sidebarClock
+    clock: this.sidebarClock,
+    paneHasLivePty: (paneKey) => this.paneHasLivePty(paneKey)
   })
 
   getWorkspaceActivityFacts(): WorkspaceActivityFactsSnapshot {
@@ -176,7 +177,18 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
   private refreshWorkspaces(worktreeIds: Iterable<string>): void {
     for (const worktreeId of worktreeIds) {
       this.workspaceActivityFacts.refreshWorkspace(worktreeId)
+      this.workspaceActivityFacts.refreshWorktreeAgents(worktreeId)
     }
+  }
+
+  private paneHasLivePty(paneKey: string): boolean {
+    const pty = this.getPtyRecordForPaneKey(paneKey)
+    return (
+      pty !== null &&
+      pty.connected &&
+      !this.isPtyStopRequested(pty.ptyId) &&
+      this.getPtyLivenessVerdict(pty.ptyId)?.status !== 'exited'
+    )
   }
 
   private readWorkspaceSurfaceActivity(worktreeId: string): WorkspaceSurfaceActivity {

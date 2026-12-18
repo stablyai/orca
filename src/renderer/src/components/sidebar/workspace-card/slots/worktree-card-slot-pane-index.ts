@@ -1,7 +1,8 @@
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import {
   AGENT_STATUS_STALE_AFTER_MS,
-  agentStatusEvidenceObservedAt
+  agentStatusEvidenceObservedAt,
+  agentStatusSkipsAgeGate
 } from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
@@ -85,10 +86,15 @@ export function forEachPaneDisplayer(paneKey: string, visit: (worktreeId: string
 /**
  * The moment a live entry stops being fresh, or null when time alone never changes it
  * (unconfirmed restores are never fresh; host-owned structured sessions always are).
- * Mirrors `isAgentStatusFresh`: fresh while `now - evidence <= staleAfter`.
+ * Mirrors `isAgentStatusFreshForPane`: fresh while `now - evidence <= staleAfter`, or
+ * while a waiting/blocked pane still has a live PTY.
  */
-export function agentStatusStaleAt(entry: AgentStatusEntry): number | null {
-  if (entry.restoredUnconfirmed === true || entry.structuredHostOwned === true) {
+export function agentStatusStaleAt(entry: AgentStatusEntry, hasLivePty = false): number | null {
+  if (
+    entry.restoredUnconfirmed === true ||
+    entry.structuredHostOwned === true ||
+    agentStatusSkipsAgeGate(entry, hasLivePty)
+  ) {
     return null
   }
   return agentStatusEvidenceObservedAt(entry) + AGENT_STATUS_STALE_AFTER_MS
@@ -156,8 +162,13 @@ export function createFreshnessDeadlines() {
 
   return {
     /** Track the pane's entry as of clock `now`; an entry already stale, or absent, is dropped. */
-    set(paneKey: string, entry: AgentStatusEntry | undefined, now: number): void {
-      const at = entry ? agentStatusStaleAt(entry) : null
+    set(
+      paneKey: string,
+      entry: AgentStatusEntry | undefined,
+      now: number,
+      hasLivePty = false
+    ): void {
+      const at = entry ? agentStatusStaleAt(entry, hasLivePty) : null
       if (!entry || at === null || at < now) {
         current.delete(paneKey)
         return

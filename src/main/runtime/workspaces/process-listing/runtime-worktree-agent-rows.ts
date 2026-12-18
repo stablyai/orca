@@ -1,6 +1,6 @@
 import {
-  isFreshNonDoneAgentStatus,
-  isAgentStatusFresh
+  isFreshNonDoneAgentStatusForPane,
+  isAgentStatusFreshForPane
 } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 
 import { runtimeWorktreeAgentRowForked } from './runtime-worktree-agent-row-fork'
@@ -163,7 +163,9 @@ export function attachRuntimeWorktreeAgentRows(args: {
       ...(source.programStatus ? { programStatus: source.programStatus } : {})
     }
     if (source.children !== undefined || source.subagents !== undefined) {
-      row.subagentObservation = isAgentStatusFresh(row, now) ? 'live' : 'unverifiable'
+      row.subagentObservation = isAgentStatusFreshForPane(row, now, row.hasLivePty === true)
+        ? 'live'
+        : 'unverifiable'
     }
     const activity = args.agentList && agentListVerdict(args.agentList, source)
     if (activity) {
@@ -186,7 +188,7 @@ export function attachRuntimeWorktreeAgentRows(args: {
     let hasForegroundWorkingAgent = false
     const monitoringSources: RuntimeWorktreeAgentSource[] = []
     for (const row of rows) {
-      if (!isFreshNonDoneAgentStatus(row, now)) {
+      if (!isFreshNonDoneAgentStatusForPane(row, now, row.hasLivePty === true)) {
         continue
       }
       summary.hasHostSidebarActivity = true

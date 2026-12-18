@@ -38,7 +38,8 @@ export function buildVisibleWorktreeOptionsFromState(
     worktreeIdsWithLiveAgent: getWorktreeIdsWithLiveAgent(
       state.agentStatusByPaneKey,
       state.tabsByWorktree,
-      Date.now()
+      Date.now(),
+      state.ptyIdsByTabId
     ),
     worktreeIdsWithStructuredChat: getWorktreeIdsWithStructuredChat(
       state.unifiedTabsByWorktree,

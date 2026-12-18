@@ -17,9 +17,10 @@ import {
   type TabPaneInputSources
 } from '../../../../shared/sidebar-list/sorting/smart-attention'
 import {
-  isAgentStatusFresh,
+  isAgentStatusFreshForPane,
   AGENT_STATUS_STALE_AFTER_MS
 } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import { tabHasLivePty } from '../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { getLiveAgentStatusByWorktreeId } from '@/lib/workspace/activity/worktree-activity-state'
 import type { LiveAgentWorktreeStatus } from '../../../../shared/sidebar-list/feed-facts/workspace-activity-facts'
 import { getWorktreeStatus, getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
@@ -127,12 +128,13 @@ export function PaletteLiveStatusProvider({
       agentStatusByPaneKey,
       migrationUnsupportedByPtyId
     )
-    const livePaneIds = buildLiveAgentStatusPaneIdsByTabId(entriesByTabId, now)
+    const livePaneIds = buildLiveAgentStatusPaneIdsByTabId(entriesByTabId, now, ptyIdsByTabId)
     return {
       liveAgentStatusByWorktreeId: getLiveAgentStatusByWorktreeId(
         agentStatusByPaneKey,
         tabsByWorktree,
-        now
+        now,
+        ptyIdsByTabId
       ),
       agentStatusPaneIdsByTabId: livePaneIds.paneIdsByTabId,
       stalePaneIdsByTabId: livePaneIds.stalePaneIdsByTabId,
@@ -171,7 +173,8 @@ export function PaletteLiveStatusProvider({
 /** Fresh rows suppress all title heuristics; stale rows suppress generated permission labels. */
 function buildLiveAgentStatusPaneIdsByTabId(
   entriesByTabId: ReadonlyMap<string, readonly AgentStatusEntry[]>,
-  now: number
+  now: number,
+  ptyIdsByTabId: Record<string, string[]>
 ): {
   paneIdsByTabId: Record<string, ReadonlySet<string>>
   stalePaneIdsByTabId: Record<string, ReadonlySet<string>>
@@ -181,6 +184,7 @@ function buildLiveAgentStatusPaneIdsByTabId(
   for (const [tabId, entries] of entriesByTabId) {
     const paneIds = new Set<string>()
     const stalePaneIds = new Set<string>()
+    const hasLivePty = tabHasLivePty(ptyIdsByTabId, tabId)
     for (const entry of entries) {
       const paneId = parsePaneKey(entry.paneKey)?.leafId
       if (!paneId) {
@@ -188,7 +192,7 @@ function buildLiveAgentStatusPaneIdsByTabId(
       }
       if (
         entry.restoredUnconfirmed !== true &&
-        !isAgentStatusFresh(entry, now, AGENT_STATUS_STALE_AFTER_MS)
+        !isAgentStatusFreshForPane(entry, now, hasLivePty, AGENT_STATUS_STALE_AFTER_MS)
       ) {
         stalePaneIds.add(paneId)
         continue
