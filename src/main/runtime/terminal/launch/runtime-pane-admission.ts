@@ -224,6 +224,16 @@ export async function spawnInAdmittedPane(
     !isAgentLaunchHoldingPane(worktreeId, { kind: 'pane', tabId, leafId })
       ? trackRunningAgentLaunchPane({ worktreeId, paneKey })
       : undefined
+  const finishResume = (withdraw: boolean): 'withdrawn' | 'proceed' | 'retained' => {
+    // A failed removal can roll back. Keep a surviving pane available for Restart.
+    if (resume && withdraw && paneStillWritten(store, args)) {
+      resume.finish({ kind: 'unconfirmed' })
+      return 'retained'
+    }
+    const kind = withdraw ? 'withdrawn' : 'proceed'
+    resume?.finish({ kind })
+    return kind
+  }
   try {
     // A reconnect into its own pane skips admission: the pane is already written. A spawn bound to
     // no pane has none to write.
@@ -239,12 +249,12 @@ export async function spawnInAdmittedPane(
             startStatus?.keepOnFailure
           )
   } catch (error) {
-    const withdrawn =
+    const disposition = finishResume(
       admittedAs === 'admitted' &&
-      !startStatus?.keepOnFailure &&
-      !(error instanceof PaneOwnerContentionError)
-    resume?.finish({ kind: withdrawn ? 'withdrawn' : 'proceed' })
-    if (withdrawn && args.paneSpawnOperation?.acquisition) {
+        !startStatus?.keepOnFailure &&
+        !(error instanceof PaneOwnerContentionError)
+    )
+    if (disposition === 'withdrawn' && args.paneSpawnOperation?.acquisition) {
       args.paneSpawnOperation.acquisition.surfaceWithdrawn = true
     }
     const shown = startStatus?.failureShown ? startStatus.failureShown(error) : error
@@ -254,8 +264,8 @@ export async function spawnInAdmittedPane(
       admittedAs &&
       shown !== null &&
       !(error instanceof PaneOwnerContentionError) &&
-      (startStatus.keepOnFailure || admittedAs === 'exists') &&
-      paneStillWritten(store, args)
+      (disposition === 'retained' ||
+        ((startStatus.keepOnFailure || admittedAs === 'exists') && paneStillWritten(store, args)))
     ) {
       startStatus.sink.set(paneKey, paneStartFailure(shown))
     } else {
@@ -270,15 +280,21 @@ export async function spawnInAdmittedPane(
   const { outcome, result } = run
   const started = result.agentSessionEnsure?.owner.surface ?? result.stablePaneOwner
   const elsewhere = started && (started.tabId !== args.tabId || started.leafId !== args.leafId)
-  const withdraw = outcome === 'admitted' && elsewhere
+  const withdraw = outcome === 'admitted' && Boolean(elsewhere)
   try {
     if (withdraw) {
       // Clearing "starting" while the temporary pane is visible lets a window start it again.
       await withdrawRuntimePane(store, args)
     }
   } finally {
-    resume?.finish({ kind: withdraw ? 'withdrawn' : 'proceed' })
-    startStatus?.sink.clear(paneKey)
+    if (finishResume(withdraw) === 'retained') {
+      startStatus?.sink.set(paneKey, {
+        status: 'failed',
+        reason: 'The session is open in another pane. You can close this pane.'
+      })
+    } else {
+      startStatus?.sink.clear(paneKey)
+    }
   }
   if (elsewhere) {
     resumeOutcomes?.clear(paneKey)
