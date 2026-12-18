@@ -32,6 +32,7 @@ import {
   type TspToolView
 } from './tsp-tool-props'
 import { formatTspDuration, formatTspElapsed } from './tsp-transcript-format'
+import { useTranslate } from '@/i18n/use-translate'
 
 // A Map: program-sent names must not reach inherited object keys.
 const TOOL_GLYPHS: ReadonlyMap<string, LucideIcon> = new Map([
@@ -212,6 +213,7 @@ function HeadActions({
   node: TspDocNode
   view: TspToolView
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const dispatch = useTspDispatch()
   const { command, tools } = view
   if (!command && tools.length === 0) {
@@ -225,8 +227,8 @@ function HeadActions({
           type="button"
           variant="chat-tool"
           size="icon-xs"
-          title="Copy command"
-          aria-label="Copy command"
+          title={t('components.terminal-pane.tsp.tool.copyCommand', 'Copy command')}
+          aria-label={t('components.terminal-pane.tsp.tool.copyCommand', 'Copy command')}
           onMouseDown={keepTerminalFocus}
           onClick={() => void navigator.clipboard?.writeText(command)}
         >
@@ -268,6 +270,7 @@ export function TspToolHead({
   /** Draw `command` in the head: nothing in the visible body shows it. */
   showCommand: boolean
 }): React.JSX.Element {
+  const t = useTranslate()
   const failed = view.status === 'error'
   const content = (
     <>
@@ -311,7 +314,7 @@ export function TspToolHead({
       ) : null}
       {view.exit !== undefined ? (
         <span className="shrink-0 rounded bg-destructive/10 px-1 font-mono text-3xs leading-4 text-destructive">
-          exit {view.exit}
+          {t('components.terminal-pane.tsp.tool.exitCode', 'exit {{code}}', { code: view.exit })}
         </span>
       ) : null}
       {view.approved ? (

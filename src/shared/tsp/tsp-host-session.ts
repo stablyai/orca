@@ -265,7 +265,9 @@ export class TspHostSession implements TspHostSessionView {
   #frame(body: string): void {
     const decoded = decodeTspFrame(body)
     if (!decoded.ok) {
-      this.#event({ ev: 'error', msg: decoded.error })
+      if (decoded.sf === undefined || this.#surfaces.find(decoded.sf)?.listen !== false) {
+        this.#event({ ev: 'error', msg: decoded.error })
+      }
       return
     }
     const { sf, s, ops } = decoded.value

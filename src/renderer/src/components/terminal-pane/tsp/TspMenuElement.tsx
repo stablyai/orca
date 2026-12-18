@@ -31,6 +31,7 @@ import { TspNamedIcon } from './tsp-named-icon'
 import { useTspDispatch } from './tsp-render-context'
 import { readTspDisabledReason } from './tsp-tool-props'
 import { useTspLocalOverride } from './use-tsp-local-override'
+import { useTranslate } from '@/i18n/use-translate'
 
 type MenuSend = (act: string, checked?: boolean) => void
 
@@ -139,6 +140,7 @@ function MenuEntries({
 
 /** A button opening a dropdown of commands; opening and closing send `toggle`, a row sends `action`. */
 export function TspMenuElement({ node }: { node: TspDocNode }): React.JSX.Element {
+  const t = useTranslate()
   const dispatch = useTspDispatch()
   const size = useTspControlSize(node)
   const { props } = node
@@ -193,7 +195,10 @@ export function TspMenuElement({ node }: { node: TspDocNode }): React.JSX.Elemen
                 : 'toolbar'
           }
           title={title}
-          aria-label={readString(props, 'aria') ?? (iconOnly ? (title ?? 'More') : undefined)}
+          aria-label={
+            readString(props, 'aria') ??
+            (iconOnly ? (title ?? t('components.terminal-pane.tsp.menu.more', 'More')) : undefined)
+          }
           style={tspBoxStyle(props)}
           className="w-fit"
           onMouseDown={keepTerminalFocus}
@@ -210,7 +215,7 @@ export function TspMenuElement({ node }: { node: TspDocNode }): React.JSX.Elemen
             ? 'compact'
             : 'default'
         }
-        // Pointer-only: keys stay in the terminal, which gets focus back when the menu closes.
+        // Opening leaves keys in the terminal; once the pointer highlights a row the menu takes them (arrows, Enter, Escape) until it closes and focus returns.
         onOpenAutoFocus={(event) => event.preventDefault()}
         onCloseAutoFocus={(event) => {
           event.preventDefault()

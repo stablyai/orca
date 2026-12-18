@@ -16,6 +16,7 @@ import {
   type TspPrefsRow
 } from './tsp-prefs-props'
 import { useTspDispatch, useTspNode } from './tsp-render-context'
+import { useTranslate } from '@/i18n/use-translate'
 
 /** The program's search field is a child `input` (omp: role `omp.prefs.search`); it draws in the head. */
 function SearchSlot({ id }: { id: string }): React.JSX.Element | null {
@@ -37,6 +38,7 @@ function PreviewSlot({ id }: { id: string }): React.JSX.Element | null {
 }
 
 export function TspPrefsElement({ node }: { node: TspDocNode }): React.JSX.Element {
+  const t = useTranslate()
   const { props } = node
   const dispatch = useTspDispatch()
   const sectionsRef = useRef<HTMLDivElement>(null)
@@ -119,7 +121,9 @@ export function TspPrefsElement({ node }: { node: TspDocNode }): React.JSX.Eleme
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex h-12 shrink-0 items-center gap-3 border-b border-border px-5">
           <span className="truncate text-base font-semibold">
-            {searching ? 'Search results' : pageLabel}
+            {searching
+              ? t('components.terminal-pane.tsp.prefs.searchResults', 'Search results')
+              : pageLabel}
           </span>
           <span className="flex-1" />
           {node.children.map((id) => (
@@ -128,7 +132,7 @@ export function TspPrefsElement({ node }: { node: TspDocNode }): React.JSX.Eleme
           <Button
             variant="ghost-muted"
             size="icon-sm"
-            aria-label="Close"
+            aria-label={t('components.terminal-pane.tsp.prefs.close', 'Close')}
             className="-mr-2"
             onMouseDown={keepTerminalFocus}
             onClick={() => dispatch({ ev: 'action', id: node.id, act: 'close' })}
@@ -180,12 +184,23 @@ export function TspPrefsElement({ node }: { node: TspDocNode }): React.JSX.Eleme
                           {row.changed ? (
                             <button
                               type="button"
-                              aria-label={`Reset ${row.label}`}
+                              aria-label={t(
+                                'components.terminal-pane.tsp.prefs.resetRow',
+                                'Reset {{label}}',
+                                { label: row.label }
+                              )}
                               disabled={row.disabled !== undefined}
                               title={
                                 row.defaultLabel
-                                  ? `Changed · default ${row.defaultLabel} · click to reset`
-                                  : 'Changed · click to reset'
+                                  ? t(
+                                      'components.terminal-pane.tsp.prefs.changedFromDefault',
+                                      'Changed · default {{value}} · click to reset',
+                                      { value: row.defaultLabel }
+                                    )
+                                  : t(
+                                      'components.terminal-pane.tsp.prefs.changed',
+                                      'Changed · click to reset'
+                                    )
                               }
                               className="size-1.5 shrink-0 rounded-full bg-foreground/60 hover:bg-foreground"
                               onMouseDown={keepTerminalFocus}

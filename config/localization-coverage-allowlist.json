@@ -468,5 +468,85 @@
     "dynamic": false,
     "count": 1,
     "reason": "Shape of a Telegram bot token, not prose."
+  },
+  {
+    "filePath": "src/renderer/src/components/terminal-pane/tsp/tsp-agent-fixture-trees.ts",
+    "reason": "Component-fixture sample of an omp program tree: program-sent data, not Orca copy."
+  },
+  {
+    "filePath": "src/renderer/src/components/terminal-pane/tsp/tsp-composer-fixture-trees.ts",
+    "reason": "Component-fixture sample of an omp program tree: program-sent data, not Orca copy."
+  },
+  {
+    "filePath": "src/renderer/src/components/terminal-pane/tsp/tsp-sheet-fixture-trees.ts",
+    "reason": "Component-fixture sample of an omp program tree: program-sent data, not Orca copy."
+  },
+  {
+    "filePath": "src/renderer/src/components/terminal-pane/tsp/tsp-transcript-fixture-trees.ts",
+    "reason": "Component-fixture sample of an omp program tree: program-sent data, not Orca copy."
+  },
+  {
+    "filePath": "src/renderer/src/components/terminal-pane/tsp/TspJsonElement.tsx",
+    "kind": "jsx-text",
+    "text": "null",
+    "dynamic": false,
+    "count": 1,
+    "reason": "JSON literal in a rendered JSON value; JSON syntax is not translated."
+  },
+  {
+    "filePath": "src/renderer/src/components/terminal-pane/tsp/TspImageElement.tsx",
+    "kind": "jsx-attribute:aria-label",
+    "text": "omp",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Product name of the omp program whose icon this is."
+  },
+  {
+    "filePath": "src/renderer/src/components/terminal-pane/tsp/tsp-data-elements.tsx",
+    "kind": "object-property:error",
+    "text": "destructive",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Badge variant for the protocol error tone, not copy."
+  },
+  {
+    "filePath": "src/renderer/src/components/terminal-pane/tsp/tsp-tool-props.ts",
+    "kind": "object-property:error",
+    "text": "failed",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Run-state id for the protocol error status, not copy."
+  },
+  {
+    "filePath": "src/renderer/src/components/terminal-pane/tsp/tsp-tone-classes.ts",
+    "kind": "object-property:error",
+    "text": "text-destructive",
+    "dynamic": false,
+    "count": 2,
+    "reason": "Tailwind class for the protocol error tone, not copy."
+  },
+  {
+    "filePath": "src/renderer/src/components/terminal-pane/tsp/tsp-tone-classes.ts",
+    "kind": "object-property:error",
+    "text": "bg-destructive",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Tailwind class for the protocol error tone, not copy."
+  },
+  {
+    "filePath": "src/renderer/src/components/terminal-pane/tsp/tsp-gauge-elements.tsx",
+    "kind": "object-property:error",
+    "text": "stroke-destructive",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Tailwind class for the protocol error tone, not copy."
+  },
+  {
+    "filePath": "src/renderer/src/components/terminal-pane/tsp/tsp-chart-element.tsx",
+    "kind": "object-property:error",
+    "text": "fill-destructive",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Tailwind class for the protocol error tone, not copy."
   }
 ]

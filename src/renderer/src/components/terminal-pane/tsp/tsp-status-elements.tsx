@@ -8,7 +8,7 @@ import {
   readTone
 } from '../../../../../shared/tsp/tsp-prop-readers'
 import { cn } from '@/lib/class-names'
-import { getIntlLocale } from '@/i18n/i18n'
+import { useIntlLocale } from '@/i18n/use-translate'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Progress } from '@/components/ui/progress'
 import type { TspElementMap } from './tsp-element-types'
@@ -110,12 +110,13 @@ function TspRateElement({ node }: { node: TspDocNode }): React.JSX.Element {
   const box = useTspBoxProps(node)
   const value = readNumber(node.props, 'value') ?? 0
   const unit = readString(node.props, 'unit')
+  const locale = useIntlLocale()
   return (
     <span
       {...tspBoxDomProps(box)}
       className={cn('tabular-nums whitespace-nowrap', toneClass(node))}
     >
-      {value.toLocaleString(getIntlLocale(), { maximumFractionDigits: 1 })}
+      {value.toLocaleString(locale, { maximumFractionDigits: 1 })}
       {unit ? ` ${unit}` : ''}
     </span>
   )

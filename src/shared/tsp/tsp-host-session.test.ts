@@ -311,8 +311,13 @@ describe('TspHostSession events', () => {
     expect(take()).toEqual([])
     send('o', { id: 's2', mode: 'inline' })
     send('f', { sf: 'f1', s: 1, ops: [['del', 'nope']] })
+    send('f', { sf: 'f1', s: 2, ops: null })
     send('f', { sf: 's2', s: 1, ops: [] })
-    expect(take()).toEqual([{ e: { ev: 'ack', sf: 's2', s: 1 } }])
+    send('f', { sf: 's2', s: 2, ops: null })
+    expect(take()).toEqual([
+      { e: { ev: 'ack', sf: 's2', s: 1 } },
+      { e: { ev: 'error', msg: 'malformed f body: ops is not an array' } }
+    ])
   })
 
   it('suppresses everything after reset until the next query or open', () => {

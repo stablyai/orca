@@ -58,24 +58,24 @@ function TspSurfaceLayout({ surfaceId }: { surfaceId: string }): React.JSX.Eleme
     },
     [follow]
   )
-  // Only the latest reveal applies; it runs once React has committed the nodes of its frame.
-  const [reveal, setReveal] = useState<TspViewCommand | null>(null)
+  // Reveal and scroll commands wait until React has committed their frame's nodes, then run in order.
+  const pendingCommands = useRef<TspViewCommand[]>([])
+  const [commandBatch, setCommandBatch] = useState(0)
   useLayoutEffect(() => {
-    if (reveal) {
-      runCommand(reveal)
+    const commands = pendingCommands.current
+    pendingCommands.current = []
+    for (const command of commands) {
+      runCommand(command)
     }
-  }, [reveal, runCommand])
+  }, [commandBatch, runCommand])
 
   useEffect(
     () =>
       document.subscribeCommands((command) => {
-        if (command.type === 'reveal') {
-          setReveal(command)
-        } else {
-          runCommand(command)
-        }
+        pendingCommands.current.push(command)
+        setCommandBatch((batch) => batch + 1)
       }),
-    [document, runCommand]
+    [document]
   )
 
   return (

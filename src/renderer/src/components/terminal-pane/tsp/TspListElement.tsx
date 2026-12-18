@@ -27,9 +27,11 @@ const ROW_REM = 1.75
 type ListState = {
   id: string
   selected: string | null
-  lastClicked: { current: string | null }
-  /** The row a click last activated, and when: its own double-click is the same gesture. */
-  lastActivated: { current: { item: string; at: number } | null }
+  /** Records a click on `item`; true when it was also the last row clicked. */
+  noteClick: (item: string) => boolean
+  noteActivate: (item: string) => void
+  /** `item` was just activated by a click: its own double-click is the same gesture. */
+  activatedRecently: (item: string) => boolean
   /** Some item has an icon: every item keeps the icon column so labels line up. */
   iconColumn: boolean
 }
@@ -53,7 +55,23 @@ export function TspListElement({ node }: { node: TspDocNode }): React.JSX.Elemen
     (id) => typeof document.getNode(id)?.props.icon === 'string'
   )
   const state = useMemo<ListState>(
-    () => ({ id: node.id, selected, lastClicked, lastActivated, iconColumn }),
+    () => ({
+      id: node.id,
+      selected,
+      noteClick: (item) => {
+        const again = lastClicked.current === item
+        lastClicked.current = item
+        return again
+      },
+      noteActivate: (item) => {
+        lastActivated.current = { item, at: Date.now() }
+      },
+      activatedRecently: (item) => {
+        const last = lastActivated.current
+        return last !== null && last.item === item && Date.now() - last.at <= DOUBLE_ACTIVATE_MS
+      },
+      iconColumn
+    }),
     [node.id, selected, iconColumn]
   )
   const maxRows = readMaxRows(node.props.max)
@@ -105,7 +123,7 @@ export function TspItemElement({ node }: { node: TspDocNode }): React.JSX.Elemen
     if (!list) {
       return
     }
-    list.lastActivated.current = { item: node.id, at: Date.now() }
+    list.noteActivate(node.id)
     dispatch({ ev: 'activate', id: list.id, item: node.id })
   }
   const onClick = (event: React.MouseEvent): void => {
@@ -113,9 +131,8 @@ export function TspItemElement({ node }: { node: TspDocNode }): React.JSX.Elemen
     if (!list || disabled || event.detail > 1) {
       return
     }
-    const again = selected || list.lastClicked.current === node.id
-    list.lastClicked.current = node.id
-    if (again) {
+    const clickedBefore = list.noteClick(node.id)
+    if (selected || clickedBefore) {
       activate()
     } else {
       dispatch({ ev: 'select', id: list.id, item: node.id })
@@ -125,8 +142,7 @@ export function TspItemElement({ node }: { node: TspDocNode }): React.JSX.Elemen
     if (!list || disabled) {
       return
     }
-    const last = list.lastActivated.current
-    if (!last || last.item !== node.id || Date.now() - last.at > DOUBLE_ACTIVATE_MS) {
+    if (!list.activatedRecently(node.id)) {
       activate()
     }
   }

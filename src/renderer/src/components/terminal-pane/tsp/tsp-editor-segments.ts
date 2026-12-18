@@ -49,28 +49,24 @@ export function readTspEditorDecor(value: unknown): readonly TspEditorDecor[] {
   return decor
 }
 
-export function buildTspEditorSegments(input: {
-  text: string
-  cursor: number | undefined
-  anchor: number | null | undefined
-  decor: readonly TspEditorDecor[]
-  showCaret: boolean
-}): TspEditorSegment[] {
-  const { text } = input
-  const cursor = snapTspTextOffset(text, input.cursor ?? text.length)
-  const anchor =
-    typeof input.anchor === 'number' ? snapTspTextOffset(text, input.anchor) : undefined
-  const selFrom = anchor === undefined ? cursor : Math.min(anchor, cursor)
-  const selTo = anchor === undefined ? cursor : Math.max(anchor, cursor)
-  const decor = input.decor
+/** One stretch of text under the same decorations; runs tile the whole text in order. */
+export type TspEditorRun = {
+  readonly from: number
+  readonly to: number
+  readonly tokens: string
+  readonly fx?: TspSpan['fx']
+}
+
+/** Decoration coverage of `text`, independent of caret and selection so cursor moves reuse it. */
+export function buildTspEditorRuns(text: string, input: readonly TspEditorDecor[]): TspEditorRun[] {
+  const decor = input
     .map((entry) => ({
       ...entry,
       from: snapTspTextOffset(text, entry.from),
       to: snapTspTextOffset(text, entry.to)
     }))
     .filter((entry) => entry.to > entry.from)
-
-  const cuts = new Set<number>([0, text.length, selFrom, selTo, cursor])
+  const cuts = new Set<number>([0, text.length])
   for (const entry of decor) {
     cuts.add(entry.from)
     cuts.add(entry.to)
@@ -83,8 +79,8 @@ export function buildTspEditorSegments(input: {
   let nextStart = 0
   let nextEnd = 0
   let covering: { tokens: string; fx?: TspSpan['fx'] } = { tokens: '' }
-  const segments: TspEditorSegment[] = []
-  for (let index = 0; index < points.length; index++) {
+  const runs: TspEditorRun[] = []
+  for (let index = 0; index + 1 < points.length; index++) {
     const from = points[index]
     let changed = false
     for (; nextEnd < byEnd.length && decor[byEnd[nextEnd]].to <= from; nextEnd++) {
@@ -102,20 +98,57 @@ export function buildTspEditorSegments(input: {
         fx: ordered.find((entry) => entry.fx)?.fx
       }
     }
-    if (input.showCaret && from === cursor) {
+    runs.push({ from, to: points[index + 1], ...covering })
+  }
+  return runs
+}
+
+/** Splits `runs` at the selection edges and the caret: linear in the runs, no decoration work. */
+export function buildTspEditorSegments(input: {
+  text: string
+  runs: readonly TspEditorRun[]
+  cursor: number | undefined
+  anchor: number | null | undefined
+  showCaret: boolean
+}): TspEditorSegment[] {
+  const { text } = input
+  const cursor = snapTspTextOffset(text, input.cursor ?? text.length)
+  const anchor =
+    typeof input.anchor === 'number' ? snapTspTextOffset(text, input.anchor) : undefined
+  const selFrom = anchor === undefined ? cursor : Math.min(anchor, cursor)
+  const selTo = anchor === undefined ? cursor : Math.max(anchor, cursor)
+  const marks = [...new Set([selFrom, selTo, cursor])].sort((a, b) => a - b)
+  const segments: TspEditorSegment[] = []
+  const caretAt = (at: number): void => {
+    if (input.showCaret && at === cursor) {
       segments.push({ type: 'caret' })
     }
-    const to = points[index + 1]
-    if (to === undefined || to === from) {
-      continue
+  }
+  let mark = 0
+  for (const run of input.runs) {
+    let from = run.from
+    while (from < run.to) {
+      while (mark < marks.length && marks[mark] < from) {
+        mark++
+      }
+      if (mark < marks.length && marks[mark] === from) {
+        caretAt(from)
+        mark++
+      }
+      const to = mark < marks.length && marks[mark] < run.to ? marks[mark] : run.to
+      segments.push({
+        type: 'text',
+        text: text.slice(from, to),
+        tokens: run.tokens,
+        fx: run.fx,
+        selected: from >= selFrom && to <= selTo && selTo > selFrom
+      })
+      from = to
     }
-    segments.push({
-      type: 'text',
-      text: text.slice(from, to),
-      tokens: covering.tokens,
-      fx: covering.fx,
-      selected: from >= selFrom && to <= selTo && selTo > selFrom
-    })
+  }
+  // A caret at the end of the text (or in an empty one) follows every run.
+  if (cursor === text.length) {
+    caretAt(cursor)
   }
   return segments
 }

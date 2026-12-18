@@ -3366,6 +3366,19 @@
           "bots": "bots",
           "items": "items"
         }
+      },
+      "tspSurfaces": {
+        "title": "Native agent surfaces (omp)",
+        "description": "Programs that speak the Tern Surface Protocol, such as omp, draw their interface with Orca controls instead of text.",
+        "copy": "Programs that speak the Tern Surface Protocol, such as omp, draw their interface with Orca controls instead of text. Applies to programs started after the change.",
+        "kw": {
+          "omp": "omp",
+          "tern": "tern",
+          "surface": "surface",
+          "native": "native",
+          "terminal": "terminal",
+          "agent": "agent"
+        }
       }
     },
     "recoverServer": {
@@ -26964,6 +26977,56 @@
     "mobile": {
       "web": {
         "pairFromTerminal": "To pair a phone with this server, open a terminal and run `orca pair --mobile`."
+      }
+    },
+    "terminal-pane": {
+      "tsp": {
+        "agent": {
+          "retryIn": "Retry {{attempt}} in {{delay}}",
+          "retry": "Retry {{attempt}}"
+        },
+        "checklist": {
+          "allDone": "All done",
+          "stillOpen": "Still open"
+        },
+        "code": {
+          "foldLine": "… [line {{line}}]",
+          "foldLines": "… [lines {{from}}-{{to}}]"
+        },
+        "moreLines": "{{count}} more lines",
+        "menu": {
+          "more": "More"
+        },
+        "notice": {
+          "showLess": "Show less",
+          "showMore": "Show more"
+        },
+        "picker": {
+          "loading": "Loading…",
+          "close": "Close",
+          "cancel": "Cancel",
+          "confirm": "Confirm",
+          "current": "Current"
+        },
+        "prefs": {
+          "decrease": "Decrease",
+          "increase": "Increase",
+          "searchResults": "Search results",
+          "close": "Close",
+          "resetRow": "Reset {{label}}",
+          "changedFromDefault": "Changed · default {{value}} · click to reset",
+          "changed": "Changed · click to reset"
+        },
+        "shell": {
+          "running": "Running",
+          "failed": "Failed"
+        },
+        "tool": {
+          "approval": "Approval",
+          "approvalScope": "Scope",
+          "copyCommand": "Copy command",
+          "exitCode": "exit {{code}}"
+        }
       }
     }
   },

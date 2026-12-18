@@ -147,23 +147,37 @@ function useHasShellChild(node: TspDocNode): boolean {
   const subscribe = useCallback(
     (listener: () => void) => {
       let unsubscribe: (() => void)[] = []
-      const wire = (): void => {
+      let pending = false
+      let closed = false
+      const unwire = (): void => {
         for (const off of unsubscribe) {
           off()
         }
+      }
+      const wire = (): void => {
+        unwire()
         unsubscribe = shellWatchIds(document, node.id).map((id) =>
           document.subscribeNode(id, onChange)
         )
       }
+      // A frame notifies every changed node synchronously: re-wire and report once, after all of them.
       const onChange = (): void => {
-        wire()
-        listener()
+        if (pending) {
+          return
+        }
+        pending = true
+        queueMicrotask(() => {
+          pending = false
+          if (!closed) {
+            wire()
+            listener()
+          }
+        })
       }
       wire()
       return () => {
-        for (const off of unsubscribe) {
-          off()
-        }
+        closed = true
+        unwire()
       }
     },
     [document, node.id]

@@ -9,6 +9,7 @@ import {
   DEFAULT_TERMINAL_THEME_DARK,
   DEFAULT_TERMINAL_THEME_LIGHT
 } from '../../../../../shared/terminal-themes/terminal-theme-selection'
+import { settleCarriageControls } from './tsp-carriage-controls'
 
 const ANSI_PALETTE_KEYS = [
   'black',
@@ -32,30 +33,6 @@ const ANSI_PALETTE_KEYS = [
 const ANSI_PALETTES = {
   dark: ANSI_PALETTE_KEYS.map((key) => getTheme(DEFAULT_TERMINAL_THEME_DARK)?.[key]),
   light: ANSI_PALETTE_KEYS.map((key) => getTheme(DEFAULT_TERMINAL_THEME_LIGHT)?.[key])
-}
-
-// oxlint-disable-next-line no-control-regex -- matches the ESC byte that introduces SGR sequences.
-const SGR_RE = /\u001b\[[0-9;:]*m/g
-
-/** What a terminal would leave on screen: `\r` rewinds to the line start (colours set before it stay set), `\b` erases one cell. */
-export function settleCarriageControls(text: string): string {
-  if (!text.includes('\r') && !text.includes('\b')) {
-    return text
-  }
-  return text
-    .split('\n')
-    .map((line) => {
-      const trimmed = line.endsWith('\r') ? line.slice(0, -1) : line
-      const cut = trimmed.lastIndexOf('\r') + 1
-      const rewound = trimmed.slice(cut)
-      const carried = trimmed.slice(0, cut).match(SGR_RE)?.join('') ?? ''
-      let out = ''
-      for (const char of rewound) {
-        out = char === '\b' ? out.slice(0, -1) : out + char
-      }
-      return carried + out
-    })
-    .join('\n')
 }
 
 export const TspAnsiText = memo(function TspAnsiText({

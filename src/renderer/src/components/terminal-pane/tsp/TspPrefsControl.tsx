@@ -9,6 +9,7 @@ import { TspEditorCaret } from './TspEditorElement'
 import { keepTerminalFocus } from './tsp-click-action'
 import { tspKeyCaps, tspKeyLabel } from './tsp-key-labels'
 import type { TspPrefsEditing, TspPrefsRow } from './tsp-prefs-props'
+import { useTranslate } from '@/i18n/use-translate'
 
 // Up to this many short options draw as a segmented control; more open a menu.
 const SEGMENTED_MAX = 4
@@ -40,6 +41,7 @@ export function TspPrefsControl({
   editing: TspPrefsEditing | undefined
   send: Send
 }): React.JSX.Element {
+  const t = useTranslate()
   const { control } = row
   const disabled = row.disabled !== undefined
   const change = (value: boolean | number | string | readonly string[]): void =>
@@ -165,7 +167,7 @@ export function TspPrefsControl({
           <Button
             variant="ghost"
             size="icon-xs"
-            aria-label="Decrease"
+            aria-label={t('components.terminal-pane.tsp.prefs.decrease', 'Decrease')}
             disabled={disabled || (control.min !== undefined && control.value <= control.min)}
             onMouseDown={keepTerminalFocus}
             onClick={() => step(-1)}
@@ -176,7 +178,7 @@ export function TspPrefsControl({
           <Button
             variant="ghost"
             size="icon-xs"
-            aria-label="Increase"
+            aria-label={t('components.terminal-pane.tsp.prefs.increase', 'Increase')}
             disabled={disabled || (control.max !== undefined && control.value >= control.max)}
             onMouseDown={keepTerminalFocus}
             onClick={() => step(1)}

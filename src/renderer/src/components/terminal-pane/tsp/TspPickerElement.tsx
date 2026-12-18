@@ -38,6 +38,7 @@ import {
   type TspPickerItemView
 } from './tsp-picker-props'
 import { useTspDispatch, useTspRenderContext } from './tsp-render-context'
+import { useTranslate } from '@/i18n/use-translate'
 
 const LAYOUTS = ['rows', 'cards', 'timeline', 'tree', 'tiles'] as const
 const COUNT_FORMAT = new Intl.NumberFormat('en')
@@ -54,6 +55,7 @@ function readPickerAnchor(node: TspDocNode): TspSheetAnchor {
 }
 
 function PickerBody({ node }: { node: TspDocNode }): React.JSX.Element {
+  const t = useTranslate()
   const { props } = node
   const dispatch = useTspDispatch()
   const lastPressed = useRef<{ item: string; at: number } | null>(null)
@@ -134,7 +136,11 @@ function PickerBody({ node }: { node: TspDocNode }): React.JSX.Element {
     state === 'loading' ? (
       <div className="flex flex-1 items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
         <Loader2 className="size-4 animate-spin motion-reduce:animate-none" />
-        {message.length > 0 ? <TspRichText spans={message} /> : 'Loading…'}
+        {message.length > 0 ? (
+          <TspRichText spans={message} />
+        ) : (
+          t('components.terminal-pane.tsp.picker.loading', 'Loading…')
+        )}
       </div>
     ) : state === 'error' ? (
       <div
@@ -189,7 +195,7 @@ function PickerBody({ node }: { node: TspDocNode }): React.JSX.Element {
         <Button
           variant="ghost-muted"
           size="icon-sm"
-          aria-label="Close"
+          aria-label={t('components.terminal-pane.tsp.picker.close', 'Close')}
           className="-mr-1"
           onMouseDown={keepTerminalFocus}
           onClick={() => send('close')}
@@ -255,14 +261,15 @@ function PickerBody({ node }: { node: TspDocNode }): React.JSX.Element {
                 onMouseDown={keepTerminalFocus}
                 onClick={() => send('cancel')}
               >
-                Cancel
+                {t('components.terminal-pane.tsp.picker.cancel', 'Cancel')}
               </Button>
               <Button
                 size="xs"
                 onMouseDown={keepTerminalFocus}
                 onClick={() => send(confirmAct ?? 'confirm')}
               >
-                {readString(confirm, 'label') ?? 'Confirm'}
+                {readString(confirm, 'label') ??
+                  t('components.terminal-pane.tsp.picker.confirm', 'Confirm')}
               </Button>
             </div>
           ) : null}

@@ -96,7 +96,10 @@ export function decodeTspQuery(body: string): TspQuery | null {
   return typeof query.q === 'string' ? { q: 'other' } : null
 }
 
-export function decodeTspFrame(body: string): TspDecoded<TspFrame> {
+/** A failure still names `sf` when the body carried one, so the session can honour that surface's `listen`. */
+export function decodeTspFrame(
+  body: string
+): { ok: true; value: TspFrame } | { ok: false; error: string; sf?: string } {
   const parsed = parseJsonObject(body)
   if (!parsed.ok) {
     return { ok: false, error: `malformed f body: ${parsed.error}` }
@@ -106,10 +109,10 @@ export function decodeTspFrame(body: string): TspDecoded<TspFrame> {
     return { ok: false, error: 'malformed f body: missing sf' }
   }
   if (typeof s !== 'number' || !Number.isFinite(s)) {
-    return { ok: false, error: 'malformed f body: missing s' }
+    return { ok: false, error: 'malformed f body: missing s', sf }
   }
   if (!Array.isArray(ops)) {
-    return { ok: false, error: 'malformed f body: ops is not an array' }
+    return { ok: false, error: 'malformed f body: ops is not an array', sf }
   }
   return { ok: true, value: { sf, s, ops } }
 }

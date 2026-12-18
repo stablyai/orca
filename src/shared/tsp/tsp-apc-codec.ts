@@ -89,9 +89,6 @@ type PendingChunks = {
   bytes: number
 }
 
-/** Parts kept before joining them, so a stream of tiny chunks cannot grow the list without bound. */
-const MAX_PENDING_PARTS = 4096
-
 /** A sequence is one `c` id carried by one verb: another verb with the same id interrupts it. */
 type ChunkSequence = { readonly id: string; readonly verb: string }
 
@@ -130,10 +127,13 @@ export class TspChunkAssembler {
       this.#pending = { id, verb: message.verb, entry }
     }
     if (message.body.length > 0) {
-      if (entry.parts.length >= MAX_PENDING_PARTS) {
-        entry.parts = [entry.parts.join('')]
+      const { parts } = entry
+      // Merge into the previous part while it is no longer (a binary counter): parts stay O(log n), each byte is copied O(log n) times.
+      let tail = message.body
+      while ((parts.at(-1)?.length ?? Infinity) <= tail.length) {
+        tail = [parts.pop(), tail].join('')
       }
-      entry.parts.push(message.body)
+      parts.push(tail)
       entry.bytes += utf8ByteLength(message.body)
     }
     const limit = entry.verb === 'f' ? TSP_MAX_FRAME_BYTES : TSP_MAX_MESSAGE_BYTES

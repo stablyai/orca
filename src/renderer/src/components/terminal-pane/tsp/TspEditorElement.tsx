@@ -11,7 +11,11 @@ import {
 import { cn } from '@/lib/class-names'
 import { TspRichText } from './TspRichText'
 import { keepTerminalFocus } from './tsp-click-action'
-import { buildTspEditorSegments, readTspEditorDecor } from './tsp-editor-segments'
+import {
+  buildTspEditorRuns,
+  buildTspEditorSegments,
+  readTspEditorDecor
+} from './tsp-editor-segments'
 import { useTspDispatch, useTspFocusId } from './tsp-render-context'
 import { tspSpanTokenClasses } from './tsp-tone-classes'
 
@@ -26,13 +30,18 @@ export function TspEditorCaret(): React.JSX.Element {
   )
 }
 
-/** Scrolls `container` just enough to keep its caret in view. */
+/** Scrolls `containerRef` just enough to keep its caret in view when the text or cursor moves it. */
 function useCaretInView(
-  container: React.RefObject<HTMLDivElement | null>,
-  deps: readonly unknown[]
+  containerRef: React.RefObject<HTMLDivElement | null>,
+  text: string,
+  cursor: number | undefined,
+  showCaret: boolean
 ): void {
   useLayoutEffect(() => {
-    const box = container.current
+    if (!showCaret) {
+      return
+    }
+    const box = containerRef.current
     const caret = box?.querySelector('[data-tsp-caret]')
     if (!box || !caret) {
       return
@@ -49,8 +58,7 @@ function useCaretInView(
     } else if (caretRect.right > boxRect.right) {
       box.scrollLeft += caretRect.right - boxRect.right + 2
     }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the caller lists what moves the caret
-  }, deps)
+  }, [containerRef, text, cursor, showCaret])
 }
 
 function TspEditorView({
@@ -79,12 +87,16 @@ function TspEditorView({
   // Placeholder text drawn inside a `div` does not name it; `title` already does.
   const label =
     readString(props, 'aria') ?? (title ? undefined : spansToPlainText(placeholder) || undefined)
-  const decor = useMemo(() => readTspEditorDecor(props.decor), [props.decor])
-  const segments = useMemo(
-    () => buildTspEditorSegments({ text, cursor, anchor, decor, showCaret }),
-    [text, cursor, anchor, decor, showCaret]
+  // Coverage depends only on text and decorations; a cursor or selection move only re-splits it.
+  const runs = useMemo(
+    () => buildTspEditorRuns(text, readTspEditorDecor(props.decor)),
+    [text, props.decor]
   )
-  useCaretInView(bodyRef, [text, cursor, showCaret])
+  const segments = useMemo(
+    () => buildTspEditorSegments({ text, runs, cursor, anchor, showCaret }),
+    [text, runs, cursor, anchor, showCaret]
+  )
+  useCaretInView(bodyRef, text, cursor, showCaret)
 
   return (
     <div

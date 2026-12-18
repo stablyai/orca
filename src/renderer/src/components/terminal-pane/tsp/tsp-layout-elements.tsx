@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import type { TspDocNode } from '../../../../../shared/tsp/tsp-document-contract'
 import {
   readBoolean,
@@ -84,7 +85,8 @@ function TspColElement({ node }: { node: TspDocNode }): React.JSX.Element | null
 function TspRowElement({ node }: { node: TspDocNode }): React.JSX.Element | null {
   const box = useTspBoxProps(node)
   const part = tspChatPart(node)
-  const notice = useTspNoticeClamp(part === 'notice' && !box.clickable, node)
+  const rowRef = useRef<HTMLDivElement>(null)
+  const notice = useTspNoticeClamp(rowRef, part === 'notice' && !box.clickable, node)
   const gap = readString(node.props, 'gap')
   const align = readString(node.props, 'align') ?? 'center'
   const justify = readString(node.props, 'justify')
@@ -94,7 +96,7 @@ function TspRowElement({ node }: { node: TspDocNode }): React.JSX.Element | null
   return (
     <div
       {...tspBoxDomProps(box)}
-      ref={notice.ref}
+      ref={rowRef}
       data-tsp-chat-part={part}
       className={cn(
         'flex min-w-0 flex-row',
