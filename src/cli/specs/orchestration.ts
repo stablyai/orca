@@ -1,4 +1,5 @@
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
 import { ORCHESTRATION_SEND_COMMAND_SPEC } from './orchestration-send-spec'
 import type { CommandSpec } from '../discovery/command-spec'
 import {
@@ -11,6 +12,19 @@ import { ORCHESTRATION_WORKER_COMMAND_SPECS } from './orchestration-worker-specs
 const REPLY_FLAGS = ['id', 'body', 'body-file', 'run', 'from', 'on', 'retry-request']
 
 export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
+  {
+    path: ['orchestration', 'blind-review'],
+    summary: 'Send only a brief and inline artifacts to a stateless reviewer',
+    usage: 'orca orchestration blind-review --model <model> [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'model'],
+    notes: [
+      'Pipe up to 1 MiB of JSON on stdin, e.g. {"brief":"Check the fix","artifacts":[{"name":"change.diff","text":"..."}]}. Names are labels. Orca never opens them.',
+      'Set ORCA_BLIND_REVIEW_URL on the invoking machine to a trusted, stateless Chat Completions endpoint ending in /chat/completions. Use HTTPS or literal loopback HTTP. ORCA_BLIND_REVIEW_API_KEY is optional.',
+      'The endpoint receives the entire packet. Use only a model with no server-side tools or memory. No worker, session, history, tools or fallback. The CLI prints the report and input SHA-256 to stdout.',
+      'Run this CLI directly on the intended host. Forwarded shells and paired servers are unsupported.'
+    ],
+    examples: ['orca orchestration blind-review --model review-model --json < review.json']
+  },
   {
     path: ['orchestration', 'run-create'],
     summary: 'Create and bind a lightweight orchestration Run',
