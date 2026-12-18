@@ -337,7 +337,7 @@ describe('a user connect that fails', () => {
   it('stops exempting the distro from background fences once it ends', async () => {
     const fence = openWslConnectStopFence('FailDistro')
     holdBackgroundStopFence('FailDistro', fence)
-    noteWslDistroMayHaveStopped('FailDistro')
+    noteWslDistroMayHaveStopped('FailDistro', { seen: true })
     const deploying = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
     const manager = new WslOrcadConnectionManager({
@@ -534,14 +534,12 @@ describe('a background wsl.exe killed before its stop note', () => {
     }
   })
 
-  it("verifies, rather than retire, when a no-boot connect's arm heard only a terminal close", async () => {
+  it('arms a no-boot connect whose arm heard only a terminal close', async () => {
     const run = await killDuringArm('ShellExitDistro', 'shell exit', 'no-boot connect')
-    // The held fence heard the note, so the arm is refused, but nothing proved the distro stopped:
-    // the user's other terminal keeps its session.
-    expect(run.connectError).toBeInstanceOf(WslDistroNotRunningError)
+    // A guest shell's own exit proves no stop: the connect is not refused.
+    expect(run.connectError).toBeNull()
     expect(run.published).not.toContain('distro-stopped')
     expect(run.retires).toBe(0)
-    expect(run.verifyReads).toBe(1)
   })
 })
 

@@ -58,7 +58,7 @@ import {
   noteUserConnectRunning
 } from './wsl-orcad-background-stop-fences'
 import { runAsWslUserAct } from '../discovery/wsl-user-act-scope'
-import { openWslConnectStopFence, whileBackgroundFenced } from './wsl-orcad-connect-stop-fence'
+import { openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
 import {
   WslDistroConfirmedStoppedError,
   WslDistroNotRunningError,
@@ -280,16 +280,36 @@ describe('an unasked death mark', () => {
     }
   })
 
-  it('refuses after a closed terminal under a held fence, but proves no stop', async () => {
-    reset([])
-    await whileBackgroundFenced('ClosedTerminalDistro', async () => {
-      noteWslDistroMayHaveStopped('ClosedTerminalDistro', { shellExit: true })
-      const refusal = await assertBackgroundStillRunning('ClosedTerminalDistro').catch(
-        (error: unknown) => error
-      )
-      expect(refusal).toBeInstanceOf(WslDistroNotRunningError)
-      expect(refusal).not.toBeInstanceOf(WslDistroConfirmedStoppedError)
-    })
+  it('holds no-boot work on a stop note only until a list proves the distro runs', async () => {
+    // QA: right after orcad was killed, its bridge closing and an old pane's shell exit refused
+    // the reconnect to a distro that ran throughout.
+    reset(['running', 'running'])
+    const fence = openWslConnectStopFence('NoteOnlyDistro')
+    holdBackgroundStopFence('NoteOnlyDistro', fence)
+    try {
+      noteWslDistroMayHaveStopped('NoteOnlyDistro', { shellExit: true })
+      await assertBackgroundStillRunning('NoteOnlyDistro')
+      expect(reads.startedAfter).toEqual([])
+      noteWslDistroMayHaveStopped('NoteOnlyDistro')
+      await fence.proveRunning()
+      expect(reads.startedAfter).toHaveLength(2)
+      expect(() => fence.assertNotStopped()).not.toThrow()
+    } finally {
+      fence.dispose()
+    }
+  })
+
+  it('refuses no-boot work once a list read past a stop note omits the distro', async () => {
+    reset(['stopped'])
+    const fence = openWslConnectStopFence('TerminatedDistro')
+    holdBackgroundStopFence('TerminatedDistro', fence)
+    try {
+      noteWslDistroMayHaveStopped('TerminatedDistro')
+      await expect(fence.proveRunning()).rejects.toBeInstanceOf(WslDistroConfirmedStoppedError)
+      expect(() => fence.assertNotStopped()).toThrow(WslDistroNotRunningError)
+    } finally {
+      fence.dispose()
+    }
   })
 
   it('is proven past by a fenceless read, though not inside a user act on the distro', async () => {

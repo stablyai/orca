@@ -44,7 +44,7 @@ function coldBootTransport(onLoopSpawn: (attempt: number) => void = () => {}) {
     base,
     fence,
     spawned,
-    stop: () => note({ kind: 'stopped', distro: 'Ubuntu' }),
+    stop: () => note({ kind: 'stopped', distro: 'Ubuntu', seen: true }),
     setClock: (ms: number) => (clock = ms),
     dispose: () => {
       fence.dispose()

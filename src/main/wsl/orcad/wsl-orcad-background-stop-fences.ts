@@ -135,6 +135,25 @@ export function noteBackgroundSpawnDiedUnasked(distro: string): void {
 }
 
 /**
+ * A stop note that proves nothing (a link or loop into the distro ended, a holder exited): like a
+ * wsl.exe dying unasked, the next background spawn first proves the distro runs past it.
+ */
+export function noteUnprovenWslStop(distro: string): void {
+  refreshDeathsOnStopNotes()
+  unaskedDeaths.set(wslDistroHolderKey(distro), performance.now())
+}
+
+/**
+ * Synchronous spawn gates can't read the running list: one refuses while a death awaits its proof.
+ * Unverifiable, not stopped: a command's own async proof (`assertRunningPastUnaskedDeaths`) decides.
+ */
+export function assertNoUnprovenWslStop(distro: string): void {
+  if (!exempt(distro) && unaskedDeaths.has(wslDistroHolderKey(distro))) {
+    throw new WslDistroUnverifiableConnectError(distro)
+  }
+}
+
+/**
  * `assertNoHeldBackgroundStop`, and past an unasked death, a running read that can't boot the
  * distro. Not running trips every held fence (a stop note); unverifiable refuses this spawn only.
  * A death newer than the one an in-flight read checked gets its own read before this passes.
@@ -187,7 +206,7 @@ async function confirmRunningPastDeath(distro: string, key: string, diedAt: numb
   }
   unverifiedDeaths.delete(key)
   if (state === 'stopped') {
-    noteWslDistroMayHaveStopped(distro)
+    noteWslDistroMayHaveStopped(distro, { seen: true })
     throw new WslDistroConfirmedStoppedError(distro)
   }
   // A later death keeps its own claim on the next spawn.

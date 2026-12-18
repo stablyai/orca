@@ -151,7 +151,7 @@ describeOnPosix('WSL host transport stop fence at spawn', () => {
       const spawn: PipedProcessSpawner = (spec) => {
         spawned.push([...(spec.args ?? [])])
         // The loop's wsl.exe: the user terminates the distro while it boots, and it never answers.
-        note({ kind: 'stopped', distro: 'Ubuntu' })
+        note({ kind: 'stopped', distro: 'Ubuntu', seen: true })
         return spawnChild(process.execPath, ['-e', 'process.exit(1)'], { stdio: 'pipe' })
       }
       const base = createWslOrcadHostTransport({
@@ -191,7 +191,7 @@ describeOnPosix('WSL host transport stop fence at spawn', () => {
       commandLoops: false
     })
     const derived = fenceTransportOnStop(base, fence).withCommandFence!('true;')
-    note({ kind: 'stopped', distro: 'Ubuntu' })
+    note({ kind: 'stopped', distro: 'Ubuntu', seen: true })
     try {
       await expect(derived.exec('echo hi')).rejects.toBeInstanceOf(WslDistroNotRunningError)
       expect(spawned).toEqual([])

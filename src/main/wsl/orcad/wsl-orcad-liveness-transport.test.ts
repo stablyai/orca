@@ -75,6 +75,10 @@ function wslStandIn(
             stdio: 'pipe'
           })
         : spawnChild(process.execPath, ['-e', 'process.exit(1)'], { stdio: 'pipe' })
+      // A loop that never answers stands in for a terminate: WSL lists the distro no more.
+      if (!answeringLoop) {
+        wsl.listed = []
+      }
       loops.push(loop)
       if (order === 'note-after-exit') {
         loop.once('close', () => setImmediate(() => noteWslDistroMayHaveStopped(distro)))
@@ -171,6 +175,7 @@ describeOnPosix('WSL liveness transport and the stop fence', () => {
       target,
       async (transport) => {
         noteWslDistroMayHaveStopped(target.distro)
+        wsl.listed = []
         return openWslOrcadWatch(transport, 4567)
       },
       unverifiableWslOrcadWatch,
@@ -278,6 +283,7 @@ describeOnPosix('WSL liveness transport and the stop fence', () => {
       expect((await execCommand(fenced, 'echo first')).trim()).toBe('first')
       // `wsl --terminate` while the ready loop idles in the pool; nothing else notes the stop.
       const closed = once(loops[0], 'close')
+      wsl.listed = []
       // The shell can defer its TERM trap until the pool has retired it. Terminate it outright.
       loops[0].kill('SIGKILL')
       await closed
