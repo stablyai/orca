@@ -60,7 +60,7 @@ export type AgentSendPopoverTargetMode = {
   status: 'open' | 'sending' | 'error'
   sendingPaneKey?: string
   error?: string
-  onPromptDelivered?: () => void
+  onPromptDelivered?: (receipt?: 'recorded') => void
   canSendPrompt?: () => boolean
   /** Told the send's own result the moment the prompt is handed to an agent. */
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
@@ -73,7 +73,7 @@ export type OpenAgentSendPopoverTargetModeArgs = {
   prompt: string
   label: string
   launchSource: LaunchSource
-  onPromptDelivered?: () => void
+  onPromptDelivered?: (receipt?: 'recorded') => void
   canSendPrompt?: () => boolean
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
 }

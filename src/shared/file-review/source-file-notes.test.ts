@@ -34,6 +34,9 @@ it('retains a source-file note and its captured text through concurrent metadata
       diffComments: [{ ...legacyView, body: 'New feedback', updatedAt: 2 }]
     })
   ).toEqual([edited])
+  const markSent = { diffCommentsBase: [restored], diffComments: [{ ...restored, sentAt: 3 }] }
+  expect(applyDiffCommentWrite([restored], markSent)).toEqual([{ ...restored, sentAt: 3 }])
+  expect(applyDiffCommentWrite([edited], markSent)).toEqual([edited])
   expect(
     applyDiffCommentWrite([concurrent, edited], { deliveredDiffCommentSnapshots: [restored] })
   ).toEqual([concurrent, edited])

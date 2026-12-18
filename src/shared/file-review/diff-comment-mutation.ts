@@ -1,4 +1,5 @@
 import type { DiffComment } from './diff-comment-types'
+import { getDiffCommentSource } from './diff-comment-source'
 
 export type DiffCommentDeliverySnapshot = Pick<
   DiffComment,
@@ -100,6 +101,19 @@ export function mergeDiffCommentMutation(
     }
     if (JSON.stringify(before) === JSON.stringify(after)) {
       return [comment]
+    }
+    if (
+      after.sentAt &&
+      before.sentAt !== after.sentAt &&
+      getDiffCommentSource(before) === 'file' &&
+      matchesDeliveredDiffComment(after, before)
+    ) {
+      // A receipt applies to the submitted revision, not a newer edit from another client.
+      return [
+        !comment.sentAt && matchesDeliveredDiffComment(comment, before)
+          ? { ...comment, sentAt: after.sentAt }
+          : comment
+      ]
     }
     // Older phones can submit 'diff' when editing a file note saved by a preview build.
     return [comment.source === 'file' ? { ...after, source: comment.source } : after]

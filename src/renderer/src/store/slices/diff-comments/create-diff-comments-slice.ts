@@ -39,6 +39,10 @@ export type DiffCommentsSlice = {
     owner: DiffCommentOwner,
     comments: readonly DiffCommentDeliverySnapshot[]
   ) => Promise<boolean>
+  markRecordedFileNotesSent: (
+    owner: DiffCommentOwner,
+    comments: readonly DiffCommentDeliverySnapshot[]
+  ) => Promise<void>
   markDiffCommentsSent: (
     owner: DiffCommentOwner,
     commentIds: readonly string[],
@@ -57,12 +61,12 @@ export type { DiffCommentDeliverySnapshot } from '../../../../../shared/file-rev
 // Exact snapshots whose host removal is queued or running, so a repeated success report adds no second command.
 const cleanupsInFlight = new Set<string>()
 
-function markDeliveredDiffCommentsSent(
+async function markDeliveredDiffCommentsSent(
   set: Parameters<StateCreator<AppState>>[0],
   get: () => AppState,
   owner: DiffCommentOwner,
   snapshots: readonly DiffCommentDeliverySnapshot[]
-): void {
+): Promise<void> {
   const sentAt = Date.now()
   const isDelivered = createDeliveredDiffCommentMatcher(snapshots)
   const mutation = mutateDiffComments(set, owner, (existing) => {
@@ -78,7 +82,7 @@ function markDeliveredDiffCommentsSent(
     return changed ? next : null
   })
   if (mutation) {
-    enqueueDiffCommentPersist(set, owner.worktreeId, get, mutation).catch((err: unknown) => {
+    await enqueueDiffCommentPersist(set, owner.worktreeId, get, mutation).catch((err: unknown) => {
       console.error('Failed to persist diff comments:', err)
     })
   }
@@ -215,7 +219,7 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
         console.error('Failed to remove delivered review notes:', err)
         // Why: the recipient already has these notes. Mark them sent before the hold releases so they never
         // return to Send; an edit clears the mark, and Remove asks the host again.
-        markDeliveredDiffCommentsSent(set, get, owner, pending)
+        void markDeliveredDiffCommentsSent(set, get, owner, pending)
         showSentNotesStillListedToast(() => void get().clearDeliveredDiffComments(owner, pending))
         return false
       }
@@ -230,6 +234,14 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     }
     return ok
   },
+
+  markRecordedFileNotesSent: (owner, comments) =>
+    markDeliveredDiffCommentsSent(
+      set,
+      get,
+      owner,
+      comments.filter((note) => getDiffCommentSource(note) === 'file')
+    ),
 
   markDiffCommentsSent: async (owner, commentIds, sentAt = Date.now()) => {
     if (!readOwnedDiffComments(get(), owner)) {

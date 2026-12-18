@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import {
   readOwnedDiffComments,
@@ -159,10 +160,13 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
         t('auto.components.editor.NotesSendMenu.allNotesSent', 'All notes sent'))
 
   const markDelivered = useCallback(
-    (notes: readonly TNote[]) => {
+    (notes: readonly TNote[], receipt?: 'recorded') => {
+      if (receipt === 'recorded' && owner) {
+        void appStoreActions.markRecordedFileNotesSent(owner, notes)
+      }
       onDelivered(notes)
     },
-    [onDelivered]
+    [onDelivered, owner]
   )
   const holdInFlight = useCallback(
     (notes: readonly TNote[]) => (delivered: Promise<unknown>) =>
@@ -204,7 +208,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
         label: targetModeLabel ?? scope.label,
         launchSource: 'notes_send',
         canSendPrompt: canSendNotes(scope.notes),
-        onPromptDelivered: () => markDelivered(scope.notes),
+        onPromptDelivered: (receipt) => markDelivered(scope.notes, receipt),
         onPromptHandedOff: holdInFlight(scope.notes)
       })
     },
@@ -359,7 +363,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                         promptDelivery="submit-after-ready"
                         launchSource="notes_send"
                         canSendPrompt={canSendNotes(scope.notes)}
-                        onPromptDelivered={() => markDelivered(scope.notes)}
+                        onPromptDelivered={(receipt) => markDelivered(scope.notes, receipt)}
                         onPromptHandedOff={holdInFlight(scope.notes)}
                       />
                     </Suspense>
@@ -376,9 +380,9 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                 promptDelivery="submit-after-ready"
                 launchSource="notes_send"
                 canSendPrompt={canSendNotes(defaultScope?.notes ?? [])}
-                onPromptDelivered={() => {
+                onPromptDelivered={(receipt) => {
                   if (defaultScope) {
-                    markDelivered(defaultScope.notes)
+                    markDelivered(defaultScope.notes, receipt)
                   }
                 }}
                 onPromptHandedOff={holdInFlight(defaultScope?.notes ?? [])}

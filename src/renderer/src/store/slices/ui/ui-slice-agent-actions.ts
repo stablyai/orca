@@ -247,7 +247,7 @@ export function createUiAgentActions(
         })
         .then((sendResult) => {
           if (sendResult.status === 'sent') {
-            mode.onPromptDelivered?.()
+            mode.onPromptDelivered?.(target.kind === 'terminal' ? undefined : 'recorded')
           }
           return sendResult
         })

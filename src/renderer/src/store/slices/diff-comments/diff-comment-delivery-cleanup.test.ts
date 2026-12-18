@@ -12,7 +12,7 @@ vi.mock('sonner', () => ({
   toast: { info: vi.fn(), success: vi.fn(), error: toastError, dismiss: toastDismiss }
 }))
 
-it('saves a file note in the legacy host format and keeps it after a send', async () => {
+it('keeps file notes after a send and marks them sent only after a recording receipt', async () => {
   const store = createStore([])
   await store.getState().addDiffComment(OWNER, {
     worktreeId: WT,
@@ -25,8 +25,13 @@ it('saves a file note in the legacy host format and keeps it after a send', asyn
 
   expect(host.notes[0]?.source).toBe('markdown')
   expect(await store.getState().clearDeliveredDiffComments(OWNER, shown(store))).toBe(true)
-  expect(shown(store).map((comment) => comment.body)).toEqual(['Review this call.'])
-  expect(host.notes.map((comment) => comment.body)).toEqual(['Review this call.'])
+  expect(shown(store).map((comment) => [comment.body, comment.sentAt])).toEqual([
+    ['Review this call.', undefined]
+  ])
+  await store.getState().markRecordedFileNotesSent(OWNER, shown(store))
+  expect(host.notes).toEqual([
+    expect.objectContaining({ body: 'Review this call.', sentAt: expect.any(Number) })
+  ])
 })
 
 describe('removing delivered review notes', () => {

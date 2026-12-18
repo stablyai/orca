@@ -79,7 +79,7 @@ export function ReviewNotesSendMenuContent({
   promptDelivery?: 'auto-submit' | 'draft' | 'submit-after-ready'
   launchSource?: LaunchSource
   canSendPrompt?: () => boolean
-  onPromptDelivered?: () => void
+  onPromptDelivered?: (receipt?: 'recorded') => void
   /** Given each send's own result the moment its prompt is handed to an agent. */
   onPromptHandedOff?: (delivered: Promise<unknown>) => void
 }): React.JSX.Element {
@@ -232,10 +232,11 @@ export function ReviewNotesSendMenuContent({
     if (canSendPrompt && !canSendPrompt()) {
       return
     }
+    const structured = target.messageTarget.kind === 'structured-session'
     runNotesSend(
       () => sendMessageToAgent({ worktreeId, prompt, target: target.messageTarget }),
       () => {
-        onPromptDelivered?.()
+        onPromptDelivered?.(structured ? 'recorded' : undefined)
         // Match sidebar telemetry for follow-up notes sent through the dropdown.
         track('agent_prompt_sent', {
           agent_kind: agentKindForAgentType(target.agentType),
@@ -243,7 +244,7 @@ export function ReviewNotesSendMenuContent({
           request_kind: 'followup'
         })
       },
-      target.messageTarget.kind === 'structured-session'
+      structured
     )
   }
 

@@ -150,7 +150,7 @@ export const FILE_HANDLERS: Record<string, CommandHandler> = {
       { ...result, result: { worktree: result.result.worktree.id, annotations } },
       ctx.json,
       ({ annotations }) =>
-        annotations.length > 0 ? formatDiffComments(annotations) : 'No unsent file annotations.'
+        annotations.length > 0 ? formatDiffComments(annotations) : 'No file annotations to list.'
     )
   },
   'file open': async (ctx) => {

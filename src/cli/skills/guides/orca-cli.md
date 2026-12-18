@@ -401,9 +401,9 @@ Search rules:
 
 ## File review notes
 
-When the user leaves review notes on source files, run `ORCA file annotations` in the workspace. For another workspace or a remote host, pass `--worktree <selector>`. Add `--json` to read `result.annotations`.
+When the user leaves review notes on source files, run `ORCA file annotations` in the local workspace. Remote calls require `--worktree <selector>`. For a different local workspace, pass the same flag. Add `--json` to read `result.annotations`.
 
-The command reads unsent source-file and Markdown notes across the workspace. Notes marked as sent are excluded, even if they are still saved. Compare any captured text with the current file before editing. If the note has no excerpt, use its path, line range, and comment to find the code.
+The command lists source-file and Markdown notes not marked as sent. Notes submitted to a terminal may appear even if the agent received them. Check the conversation before acting on a note again. If a note has no excerpt, use its path, line range, and comment to find the code.
 
 ## Conditional references
 
