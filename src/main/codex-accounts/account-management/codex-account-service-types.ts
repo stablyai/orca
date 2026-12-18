@@ -15,6 +15,7 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export type CodexAccountAddTarget = {
+  copyLink?: boolean
   runtime?: 'host' | 'wsl'
   wslDistro?: string | null
 }

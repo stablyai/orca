@@ -1,5 +1,5 @@
 diff --git a/out/AppImageUpdater.js b/out/AppImageUpdater.js
-index 452e93f..1039ce8 100644
+index 452e93f819eaeb5e6532a831255adc70d854df4b..1039ce8037b072a5bd0c6511020a8757952f42a3 100644
 --- a/out/AppImageUpdater.js
 +++ b/out/AppImageUpdater.js
 @@ -77,8 +77,6 @@ class AppImageUpdater extends BaseUpdater_1.BaseUpdater {
@@ -145,8 +145,24 @@ index 452e93f..1039ce8 100644
          }
          return true;
      }
+diff --git a/out/MacUpdater.js b/out/MacUpdater.js
+index 78b89a7ac91d2158583f642f6c608cbef8d5e711..1e5c5157d76a14575ef9b30339d6c9e1105a0997 100644
+--- a/out/MacUpdater.js
++++ b/out/MacUpdater.js
+@@ -244,7 +244,10 @@ class MacUpdater extends AppUpdater_1.AppUpdater {
+         }
+         else {
+             // Quit and install as soon as Squirrel get the update
+-            this.nativeUpdater.on("update-downloaded", () => this.handleUpdateDownloaded());
++            // Orca: a failed preparation ends this Restart; a later update must not install through it.
++            const install = () => this.handleUpdateDownloaded();
++            this.nativeUpdater.once("update-downloaded", install);
++            this.nativeUpdater.once("error", () => this.nativeUpdater.removeListener("update-downloaded", install));
+             if (!this.autoInstallOnAppQuit) {
+                 /**
+                  * If this was not `true` previously then MacUpdater.doDownloadUpdate()
 diff --git a/out/windowsExecutableCodeSignatureVerifier.js b/out/windowsExecutableCodeSignatureVerifier.js
-index c9a579e..f1eefdb 100644
+index c9a579eb3a7a21504ad89e663afc0f97399ac169..f1eefdb02d03049f7fa24c8344747f534ecc9ccb 100644
 --- a/out/windowsExecutableCodeSignatureVerifier.js
 +++ b/out/windowsExecutableCodeSignatureVerifier.js
 @@ -16,6 +16,7 @@ function preparePowerShellExec(command, timeout) {
