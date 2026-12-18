@@ -90,7 +90,7 @@ Keep the card's comment short and current. Update it after a repro, a fix, a che
 ORCA worktree set --worktree active --comment '<status>' --json
 ```
 
-`--workspace-status` takes `todo`, `in-progress`, `in-review`, `completed` or a custom id. `--unread` asks for a person's attention and `--read` clears it. `--mute-notifications` (on `worktree set`, or `worktree create` for a new workspace) stops its banners, sounds, phone pushes and tray dot while the unread dot still updates; `--unmute-notifications` turns them back on. If `worktree create --mute-notifications` returns `notificationsMuted: false`, the workspace and its agent exist: mute it with `worktree set --mute-notifications`, never by repeating the create. If an update fails, carry on, unless the user asked for it.
+`--workspace-status` takes `todo`, `in-progress`, `in-review`, `completed` or a custom id. `--unread` asks for a person's attention and `--read` clears it. `--mute-notifications` (on `worktree set`, or `worktree create` for a new workspace) stops its banners, sounds, phone pushes and tray dot while the unread dot still updates; `--unmute-notifications` turns them back on. A desktop that reaches this host as a paired server keeps its own mute list, so it still notifies until the workspace is muted from its menu there. If `worktree create --mute-notifications` returns `notificationsMuted: false`, the workspace and its agent exist: mute it with `worktree set --mute-notifications`, never by repeating the create. If an update fails, carry on, unless the user asked for it.
 
 ## Terminals
 
