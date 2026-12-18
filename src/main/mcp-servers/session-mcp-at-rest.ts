@@ -4,10 +4,7 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { onBotToolSignInChanged } from '../bots/bot-tool-sign-in-changed'
-import {
-  isLegacyAgentSessionAccountHome,
-  type AgentSessionAccountHome
-} from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type {
   AgentSessionMcpOrcaServer,
   AgentSessionMcpResult,
@@ -18,8 +15,8 @@ import { ORCA_MCP_SOURCE } from '../../shared/agent-session/view/agent-session-m
 import { mcpServerWorkspaceKeyOf } from '../../shared/mcp-servers/mcp-servers'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import { botOwnTools } from '../bots/bot-tools-file'
-import { claudeConfigDirEnvPatch } from '../claude/structured/launch/claude-config-dir-pin'
-import { readOmpMcpServers } from '../omp/omp-mcp-servers'
+import { ompDefaultAgentDir, readOmpMcpServers } from '../omp/omp-mcp-servers'
+import { agentAccountHomeEnv } from './agent-account-home-env'
 import { agentOwnMcpConfig } from './agent-own-mcp-server-names'
 import type { AgentMcpConfigName } from './agent-configs/agent-mcp-config-read'
 import { isMcpAgentBlocked } from './mcp-agent-problems'
@@ -75,39 +72,6 @@ export async function withKnownSessionMcpServers(
   return answer
 }
 
-function accountHomeEnv(
-  agent: string,
-  accountHome: AgentSessionAccountHome | null
-): NodeJS.ProcessEnv {
-  if (!accountHome) {
-    return process.env
-  }
-  if (isLegacyAgentSessionAccountHome(accountHome)) {
-    return agent === 'claude'
-      ? { ...process.env, ...claudeConfigDirEnvPatch(accountHome.path) }
-      : { ...process.env, [accountHome.variable]: accountHome.path }
-  }
-  const spec = acpLaunchSpecFor(agent)
-  if (!spec) {
-    return process.env
-  }
-  try {
-    const base: Record<string, string> = {}
-    for (const [key, value] of Object.entries(process.env)) {
-      if (value !== undefined) {
-        base[key] = value
-      }
-    }
-    const env = spec.account.environment(accountHome, base)
-    for (const key of spec.scrubEnvironment?.(env, process.env) ?? []) {
-      delete env[key]
-    }
-    return env
-  } catch {
-    return process.env
-  }
-}
-
 async function readOmpOwnMcpNames(env: NodeJS.ProcessEnv, cwd: string | null): Promise<string[]> {
   const defined: Record<string, string> = {}
   for (const [key, value] of Object.entries(env)) {
@@ -116,7 +80,7 @@ async function readOmpOwnMcpNames(env: NodeJS.ProcessEnv, cwd: string | null): P
     }
   }
   if (!defined.PI_CODING_AGENT_DIR) {
-    defined.PI_CODING_AGENT_DIR = join(homedir(), '.omp', 'agent')
+    defined.PI_CODING_AGENT_DIR = ompDefaultAgentDir(homedir(), defined)
   }
   // A non-existent folder avoids reading relative `.omp/mcp.json` when the chat's cwd is unknown.
   const projectDir = cwd ?? join(defined.PI_CODING_AGENT_DIR, '__orca_no_project__')
@@ -128,7 +92,7 @@ async function knownRows(
   launch: KnownMcpLaunch,
   status: RowStatus
 ): Promise<AgentSessionMcpServer[]> {
-  const env = accountHomeEnv(launch.agent, launch.accountHome)
+  const env = agentAccountHomeEnv(launch.agent, launch.accountHome)
   const cwd = await launch.cwd()
   const config = await agentOwnMcpConfig(launch.agent, env, cwd)
   const ompNames = launch.agent === 'omp' ? await readOmpOwnMcpNames(env, cwd) : []

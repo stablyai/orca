@@ -131,7 +131,7 @@ function resolveSelection(
   if (!installationId || !runtimeId || (exact && (live(computerId) || computerId === hostFilter))) {
     return exact
   }
-  // Home swaps relay and direct routes. Cloned stores can share an installation, so never guess.
+  // Clones share installation IDs. After a restart and route change, require explicit reselection.
   const target = getSshTargetIdForExecutionHost(id)
   const matches = options.filter(
     (host) =>
@@ -177,7 +177,7 @@ export function buildAgentList(
 
   // Unread is the desktop's verdict, or a relayed host's own. Rows with neither stay: hiding them
   // would claim they were read. A coordinator stays for its unread worker.
-  const isUnread = (row: AgentListRow) => (row.unread ?? row.hostUnread) === true
+  const isUnread = (row: AgentListRow) => row.unread === true
   const shown = (row: AgentListRow) =>
     !view.unreadOnly ||
     isUnread(row) ||

@@ -26,7 +26,7 @@ const submissionIndexes = new WeakMap<
   ReadonlyMap<string, AgentJournalSubmission>
 >()
 
-function indexedSubmissionOf(snapshot: GroupJournal, operationId: string) {
+export function indexedSubmissionOf(snapshot: GroupJournal, operationId: string) {
   // A queued card sent again keeps its id; its latest attempt is the one that counts.
   let index = submissionIndexes.get(snapshot.submissions)
   if (!index) {
@@ -235,8 +235,8 @@ export function botGroupTurnContinued(
 }
 
 /** Any host send naming no sender and not a queued card: in a group seat, Orca's own continue of
- *  the work before it (after a usage limit or a restart, an idle compaction). Room deliveries name
- *  the person and mail its sender, so neither matches. */
+ *  the work before it (after a usage limit or a restart, an idle compaction). Room posts name the
+ *  person or omit origin, and mail names its sender. */
 export const botGroupOrcaContinue = (
   submission: Pick<AgentJournalSubmission, 'origin' | 'source' | 'queuedMessageId'>
 ): boolean =>

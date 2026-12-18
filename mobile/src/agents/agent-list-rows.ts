@@ -59,14 +59,9 @@ export type AgentListRow = Readonly<{
   stale: boolean
   /** Its desktop isn't connected, so the row can't open. */
   offline: boolean
-  /** The desktop's read verdict; undefined when it gave none, so the phone claims nothing. */
+  /** Its host's read verdict (a relayed host's is its own); undefined when it gave none, so the phone claims nothing. */
   unread?: boolean
-  /**
-   * A relayed host's own read verdict (#68363). The desktop neither reads nor clears it, so it only
-   * keeps the row under Unread only; `unread` stays unset and the row offers no read actions.
-   */
-  hostUnread?: boolean
-  /** A finished turn the desktop can clear from its Agents list. */
+  /** A finished turn its host can clear from its Agents list. */
   clearable: boolean
   depth: number
   /** Nested workers in tree order; empty when workers are hidden. */
@@ -95,11 +90,19 @@ export type AgentListInput = Readonly<{
     id: ExecutionHostId
   ) => { installationId?: string; runtimeId?: string; label?: string } | undefined
   /** Writes sent but not yet read back, by row key. */
-  pendingActivity?: Readonly<Record<string, AgentActivityChange>>
+  pendingActivity?: Readonly<Record<string, { change: AgentActivityChange; through: number }>>
 }>
 
 /** A read or clear the phone asked its desktop for. */
 export type AgentActivityChange = Readonly<{ unread: boolean } | { cleared: true }>
+
+function keyPart(value: string): string {
+  return value.replaceAll('%', '%25').replaceAll(':', '%3A')
+}
+
+export function agentListRowKey(hostId: string, paneKey: string, server?: string): string {
+  return `${keyPart(hostId)}:${server ? `${server}:` : ''}${keyPart(paneKey)}`
+}
 
 export type HostAgents = {
   hostId: string
@@ -117,9 +120,13 @@ export function liveHostAgents(
   return state === 'connected' && !info?.catalogUnavailable ? info?.agents : undefined
 }
 
-// A relayed host's pane keys are its own, while direct SSH panes belong to the desktop.
-export function agentListRowKey(hostId: string, paneKey: string, server?: string): string {
-  return server ? `${hostId}:${server}:${paneKey}` : `${hostId}:${paneKey}`
+function pendingChange(input: AgentListInput, key: string, entry: HomeAgentEntry) {
+  const write = input.pendingActivity?.[key]
+  const verdict = listedAgentVerdict(entry.agent)
+  if (!write || !verdict || Math.max(verdict.sortAt, entry.agent.stateStartedAt) > write.through) {
+    return undefined
+  }
+  return 'cleared' in write.change && !verdict.clearable ? undefined : write.change
 }
 
 function listedAgentEntries(input: AgentListInput, hostId: string): HomeAgentEntry[] {
@@ -127,8 +134,8 @@ function listedAgentEntries(input: AgentListInput, hostId: string): HomeAgentEnt
   const liveAgents = liveHostAgents(info, input.hostStates[hostId])
   // Only what the desktop lists, less what the phone just cleared; a cleared agent's workers stay, as roots.
   return (liveAgents ?? info?.lastSeenAgents ?? info?.agents ?? []).filter((entry) => {
-    const change =
-      input.pendingActivity?.[agentListRowKey(hostId, entry.agent.paneKey, entry.executionHost?.id)]
+    const key = agentListRowKey(hostId, entry.agent.paneKey, entry.executionHost?.id)
+    const change = pendingChange(input, key, entry)
     return entry.agent.activity?.listed !== false && !(change && 'cleared' in change)
   })
 }
@@ -150,7 +157,7 @@ export function agentHostSources(
   for (const { id: computerId, name = computerId } of input.hosts) {
     const included = hostFilter === null || hostFilter === computerId
     // Resolve across computers first so narrowing Computer can't make a clone look unique.
-    if (!included && !saved?.installationId) {
+    if (!included && (!saved?.installationId || !saved.runtimeId)) {
       continue
     }
     const entries = listedAgentEntries(input, computerId)
@@ -207,9 +214,8 @@ export function hostAgents(
     }
     const { agent } = entry
     const verdict = listedAgentVerdict(agent)
-    // The desktop reads and clears only its own agents, so a relayed host's rows offer neither.
-    const liveVerdict = live && !server ? verdict : undefined
-    const change = input.pendingActivity?.[key]
+    const liveVerdict = live ? verdict : undefined
+    const change = pendingChange(input, key, entry)
     const title = verdict?.title.trim() || agentListTitle(agent)
     return {
       key,
@@ -221,14 +227,13 @@ export function hostAgents(
       timeAt: verdict?.sortAt ?? agentRowTimeAt(agent),
       stale: !live,
       offline: !connected,
-      // Read state is the desktop's call; a host that sends none gets no bell and no actions.
+      // Read state is the host's call; a host that sends none gets no bell and no actions.
       unread: liveVerdict
         ? change && 'unread' in change
           ? change.unread
           : liveVerdict.unread
         : undefined,
-      ...(live && server && verdict ? { hostUnread: verdict.unread } : {}),
-      clearable: liveVerdict?.clearable === true,
+      clearable: liveVerdict?.clearable === true && !agentListStatusNeedsYou(liveVerdict.status),
       depth,
       workers: node.children.flatMap((child) => descendants(child, depth + 1, server))
     }

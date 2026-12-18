@@ -1,7 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useEffect } from 'react'
+import { Alert } from 'react-native'
 import * as z from 'zod'
 import { normalizedExecutionHostIdSchema } from '../../../src/shared/execution-host/execution-host-id-schema'
+import { translate } from '../i18n/mobile-i18n'
 import { useSerializedStoredState } from '../storage/use-serialized-stored-state'
 import {
   AGENT_LIST_GROUP_BY_CHOICES,
@@ -41,7 +43,17 @@ async function loadView(): Promise<StoredView> {
 
 async function saveView(view: StoredView): Promise<void> {
   if (view && view !== 'error') {
-    await AsyncStorage.setItem(AGENT_LIST_VIEW_KEY, JSON.stringify(view))
+    try {
+      await AsyncStorage.setItem(AGENT_LIST_VIEW_KEY, JSON.stringify(view))
+    } catch {
+      // Rolling back to a stored All hosts view would silently widen bulk actions.
+      Alert.alert(
+        translate(
+          'agents.list.saveFailed',
+          'Couldn’t save session filters. Your changes are still active in this view.'
+        )
+      )
+    }
   }
 }
 
@@ -56,5 +68,11 @@ export function useAgentListView() {
     setValue(next)
     persist(next)
   }
-  return { view: value, setView, retry: () => setValue(null) }
+  return {
+    view: value === 'error' ? null : value,
+    failed: value === 'error',
+    setView,
+    retry: () => setValue(null),
+    showAll: () => setValue(DEFAULT_AGENT_LIST_VIEW)
+  }
 }
