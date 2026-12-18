@@ -77,10 +77,10 @@ it('ranks a reread from when it is sent and a write reply from when it arrives',
   expect(second(true)).toBe(true)
   expect(preference.getReportedSnapshot()).toBe(true)
 
-  // A report that arrived after a reread was sent outranks it.
+  // A report that arrived after a reread was sent outranks it, but an event doesn't verify it.
   const stale = preference.beginAnswer('read')
   stream.emit({ type: 'changed', value: false })
-  expect(stale(true)).toBe(true)
+  expect(stale(true)).toBe(false)
   expect(preference.getReportedSnapshot()).toBe(false)
 
   // A reply from before a transport cutover is not shown until the successor reports.
@@ -90,12 +90,13 @@ it('ranks a reread from when it is sent and a write reply from when it arrives',
   expect(preference.getReportedSnapshot()).toBe(false)
 })
 
-it('verifies a write reply from before a reconnect by a later report from its successor', () => {
-  const { preference } = setup()
+it("verifies a write reply from before a reconnect by its successor's read", async () => {
+  const { preference, reads } = setup()
   const write = preference.beginAnswer('write')
   generation += 1
   reconnect()
-  stream.emit({ type: 'changed', value: true })
+  reads[1](true)
+  await flush()
   expect(write(false)).toBe(true)
   expect(preference.getReportedSnapshot()).toBe(true)
 })
@@ -108,27 +109,29 @@ it('tells report listeners about a report that matches the stored value', async 
   expect(reports).toHaveBeenCalledTimes(2)
 })
 
-it('settles a write only with a report from the current connection', () => {
-  const { preference } = setup()
-  const reportedAfterWrite = preference.reportedSince()
+it('settles a write only with a read sent after it on the current connection, never an event', async () => {
+  const { preference, reads } = setup()
+  const answeredAfterWrite = preference.answeredSince()
+  // The host may have sampled this before it applied the write.
   stream.emit({ type: 'changed', value: true })
-  expect(reportedAfterWrite()).toBe(true)
+  expect(answeredAfterWrite()).toBe(false)
+  expect(preference.beginAnswer('read')(true)).toBe(true)
+  expect(answeredAfterWrite()).toBe(true)
   generation += 1
   reconnect()
-  expect(reportedAfterWrite()).toBe(false)
-  stream.emit({ type: 'changed', value: false })
-  expect(reportedAfterWrite()).toBe(true)
+  expect(answeredAfterWrite()).toBe(false)
+  reads[1](false)
+  await flush()
+  expect(answeredAfterWrite()).toBe(true)
 })
 
 it('does not settle a write with a read sent before it, even one landing after the reread failed', async () => {
   const { preference, reads } = setup()
-  const reportedAfterWrite = preference.reportedSince()
+  const answeredAfterWrite = preference.answeredSince()
   reads[0](true)
   await flush()
   expect(preference.getReportedSnapshot()).toBe(true)
-  expect(reportedAfterWrite()).toBe(false)
-  stream.emit({ type: 'changed', value: true })
-  expect(reportedAfterWrite()).toBe(true)
+  expect(answeredAfterWrite()).toBe(false)
 })
 
 it('holds a reconnect read until the last write in flight replies, so the host has applied it', () => {

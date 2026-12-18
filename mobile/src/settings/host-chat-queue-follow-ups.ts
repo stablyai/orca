@@ -17,7 +17,7 @@ export type HostChatQueueWriteOutcome = 'saved' | 'failed' | 'unconfirmed' | 'un
 
 type QueueFollowUpsPreference = ReturnType<typeof mobileNativeChatHostPreference>
 
-/** A fresh read, not the retained value: only a report sent after the write can settle it. */
+/** A fresh read, not the retained value: only a read sent after the write can settle it. */
 function rereadQueueFollowUps(client: RpcClient, preference: QueueFollowUpsPreference): void {
   invalidateHostSettingsCache(client)
   const answer = preference.beginAnswer('read')
@@ -30,7 +30,7 @@ function rereadQueueFollowUps(client: RpcClient, preference: QueueFollowUpsPrefe
       }
     })
     .catch(() => {
-      // Still unverified: the lock stays until the computer reports.
+      // Still unverified: the lock stays until a read answers.
     })
 }
 
@@ -46,7 +46,7 @@ export function useHostChatQueueFollowUps(
   hostCapabilities: readonly string[]
 ): {
   value: boolean | null
-  /** A write's reply and reread were both lost; true until the computer next reports the value. */
+  /** A write's reply and reread were both lost; true until a read sent after it answers. */
   unverified: boolean
   /** A write from this or an earlier editor is still in flight. */
   writing: boolean
@@ -120,10 +120,10 @@ export function useHostChatQueueFollowUps(
           return shown
         }
         const writeAnswer = preference.beginAnswer('write')
-        // A report sent any time after the write began shows the current value, so it settles the write.
-        const reportedAfterWrite = preference.reportedSince()
+        // Only a read sent after the write began settles it; an event may predate the write.
+        const answeredAfterWrite = preference.answeredSince()
         const markUnverified = (): void => {
-          preference.holdUnverified(reportedAfterWrite)
+          preference.holdUnverified(answeredAfterWrite)
           // A write from a previously selected computer must not lock this one's editor.
           if (currentPreference.current === preference) {
             setUnverified(true)
@@ -144,7 +144,7 @@ export function useHostChatQueueFollowUps(
             // Another editor's value may have replaced this pick before the host replied.
             return preference.getReportedSnapshot() === next ? 'saved' : 'unconfirmed'
           }
-          // A declined answer (another connection) is unconfirmed until the computer reports again.
+          // A declined answer (another connection) is unconfirmed until a read answers.
           setPick(null)
           markUnverified()
           return 'unreadable'
@@ -166,7 +166,7 @@ export function useHostChatQueueFollowUps(
           // Unreadable: the row falls back to the computer's last report below.
         }
         settle(writeAnswer, null)
-        if (reportedAfterWrite()) {
+        if (answeredAfterWrite()) {
           return 'unconfirmed'
         }
         if (id === latestWrite.current) {

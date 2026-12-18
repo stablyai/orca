@@ -210,8 +210,11 @@ export default function HostChatSettingsScreen({
         if (client.getGeneration?.() === writeGeneration) {
           answers.landNow()
           showSettings(client, verdict.value, epoch)
-          // Another editor's value may have replaced this pick before the host replied.
-          setWriteNotice((notice) => (verdict.value[key] === value ? notice : 'unconfirmed'))
+          // The reply is current, so a failed reread no longer applies; another editor may have replaced the pick.
+          if (epoch === acquisition.current) {
+            setReadFailed(false)
+            setWriteNotice((notice) => (verdict.value[key] === value ? notice : 'unconfirmed'))
+          }
           return
         }
       } catch {
@@ -282,9 +285,7 @@ export default function HostChatSettingsScreen({
               onValueChange={(next) =>
                 void mutate(async () => {
                   const outcome = await queueFollowUps.write(next)
-                  if (outcome !== 'saved') {
-                    setWriteNotice(outcome)
-                  }
+                  setWriteNotice((notice) => (outcome === 'saved' ? notice : outcome))
                 })
               }
               testID="host-chat-nativeChatQueueFollowUps"

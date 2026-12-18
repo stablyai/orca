@@ -83,7 +83,9 @@ class MobileNativeChatHostPreference {
   private connectionVersion = 0
   // The rank of the newest report that landed; see beginAnswer. Events rank on arrival.
   private lastReportOrder = 0
-  private lastReportConnection = { version: 0, generation: 0 }
+  // The newest read or write reply that landed. An event may carry a value sampled before a write
+  // it arrives after, so only an answer can verify a write.
+  private lastAnswer = { order: 0, version: 0, generation: 0 }
   // A write no report has confirmed yet; kept here so a reopened editor stays locked.
   private unverifiedWrite: (() => boolean) | null = null
   private pendingWrites = 0
@@ -126,18 +128,18 @@ class MobileNativeChatHostPreference {
         this.report(order, value)
         return true
       }
-      // Any report sent after this answer started shows a value no older than it.
-      return this.reportedOnThisConnectionAfter(sent)
+      // An answer sent after this one started shows a value no older than it.
+      return this.answeredOnThisConnectionAfter(sent)
     }
   }
 
-  /** Whether a report sent after this call landed on the current connection; earlier reads don't count. */
-  reportedSince = (): (() => boolean) => {
+  /** Whether a read sent after this call, or a write reply, landed on the current connection; events don't count. */
+  answeredSince = (): (() => boolean) => {
     const order = this.readVersion
-    return () => this.reportedOnThisConnectionAfter(order)
+    return () => this.answeredOnThisConnectionAfter(order)
   }
 
-  /** Holds a write as unverified until a report sent after it lands; pass `reportedSince()` from its start. */
+  /** Holds a write as unverified until an answer sent after it lands; pass `answeredSince()` from its start. */
   holdUnverified = (reportedAfterWrite: () => boolean): void => {
     this.unverifiedWrite = reportedAfterWrite
     this.notifyUnverified()
@@ -183,11 +185,11 @@ class MobileNativeChatHostPreference {
     return this.unverifiedWrite !== null
   }
 
-  private reportedOnThisConnectionAfter(order: number): boolean {
+  private answeredOnThisConnectionAfter(order: number): boolean {
     return (
-      this.lastReportOrder > order &&
-      this.lastReportConnection.version === this.connectionVersion &&
-      this.lastReportConnection.generation === (this.client.getGeneration?.() ?? 0)
+      this.lastAnswer.order > order &&
+      this.lastAnswer.version === this.connectionVersion &&
+      this.lastAnswer.generation === (this.client.getGeneration?.() ?? 0)
     )
   }
 
@@ -210,11 +212,14 @@ class MobileNativeChatHostPreference {
     }
   }
 
-  private report(order: number, value: boolean | null): void {
+  private report(order: number, value: boolean | null, answer = true): void {
     this.lastReportOrder = order
-    this.lastReportConnection = {
-      version: this.connectionVersion,
-      generation: this.client.getGeneration?.() ?? 0
+    if (answer) {
+      this.lastAnswer = {
+        order,
+        version: this.connectionVersion,
+        generation: this.client.getGeneration?.() ?? 0
+      }
     }
     for (const listener of this.reportListeners) {
       listener()
@@ -297,7 +302,7 @@ class MobileNativeChatHostPreference {
         }
       }
       if (typeof value === 'boolean') {
-        this.report(++this.readVersion, value)
+        this.report(++this.readVersion, value, false)
       }
     })
   }
