@@ -11,7 +11,7 @@ export default function Panel() {
             <Text>{column.title}</Text>
             <Badge>0</Badge>
           </Row>
-          <Text tone="muted">No tickets</Text>
+          <Text muted>No tickets</Text>
         </Stack>
       ))}
     </Stack>
