@@ -77,3 +77,31 @@
     animation: none;
   }
 }
+
+/* The heading extends under idle tools. Mask it until their fade-out finishes. */
+@media (hover: hover) {
+  [data-sidebar-title-overlay] [data-sidebar-section-title] {
+    overflow: visible;
+    transition: mask-image 0s 200ms allow-discrete;
+  }
+
+  [data-sidebar-title-overlay]:is(
+      :hover,
+      :has(
+        :focus-visible,
+        [data-sidebar-fold-pinned],
+        [data-sidebar-actions-open],
+        [aria-haspopup='menu']:focus
+      )
+    )
+    [data-sidebar-section-title] {
+    mask-image: linear-gradient(to right, black calc(100% - 2px), transparent);
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-sidebar-title-overlay] [data-sidebar-section-title] {
+    transition: none;
+  }
+}

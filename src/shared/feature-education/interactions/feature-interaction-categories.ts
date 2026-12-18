@@ -48,6 +48,7 @@ export const FEATURE_INTERACTION_CATEGORY_BY_ID = {
   'workspace-creation': 'workspace',
   'projects-collapse-all': 'workspace',
   'pull-request-page': 'review',
+  'app-rail': 'workspace',
   'agent-browser-setup': 'setup',
   'agent-browser-use': 'agent',
   'ephemeral-vm-setup': 'setup',

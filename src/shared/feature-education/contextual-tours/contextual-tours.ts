@@ -1,5 +1,6 @@
 import { BROWSER_EXTENSION_DISCOVERY_TOUR } from '../../browser/extensions/browser-extension-discovery-tour'
 import { PULL_REQUEST_PAGE_TOUR } from './pull-request-page-tour'
+import { APP_RAIL_TOUR } from './app-rail-tour'
 import type { FeatureInteractionId } from '../interactions/feature-interaction-catalog'
 
 export type ContextualTourId =
@@ -14,6 +15,7 @@ export type ContextualTourId =
   | 'workspace-creation'
   | 'projects-collapse-all'
   | 'pull-request-page'
+  | 'app-rail'
 
 export type ContextualTourStepControl =
   | { kind: 'auto-rename-branch-from-work' }
@@ -277,7 +279,8 @@ export const CONTEXTUAL_TOURS = [
         targetSelector: '[data-contextual-tour-target="workspace-creation-agent"]'
       }
     ]
-  }
+  },
+  APP_RAIL_TOUR
 ] as const satisfies readonly ContextualTour[]
 
 export type ContextualTourStepId = (typeof CONTEXTUAL_TOURS)[number]['steps'][number]['id']
