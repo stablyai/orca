@@ -28,14 +28,18 @@ function reject(status: number, retryAfter?: number): Response {
 }
 
 // Edge-native director endpoints (dark): only when DIRECTOR_HOSTNAME is set, valid, the backend is
-// the object one, and the client dialled that hostname. Otherwise null and routing is unchanged.
+// the object one, and the client dialled that hostname or one of DIRECTOR_HOSTNAME_ALIASES.
+// Otherwise null and routing is unchanged.
 function directorFor(env: Env, request: Request, ingress: Ingress | null): DirectorContext | null {
   if (!env.DIRECTOR_HOSTNAME) { return null }
   const config = directorConfig(env)
-  if (!config || edgeConfig(env).backend !== 'object' || dialledHostname(request, ingress) !== config.hostname) { return null }
+  if (!config || edgeConfig(env).backend !== 'object') { return null }
+  const directorHost = dialledHostname(request, ingress)
+  if (directorHost !== config.hostname && !config.aliases.includes(directorHost)) { return null }
   const cf = (request as Request & { cf?: { country?: string } }).cf
   return {
     config,
+    directorHost,
     host: (relayHostId, locationHint) => {
       const id = env.HOST_RELAY.idFromName(relayHostId)
       return locationHint ? env.HOST_RELAY.get(id, { locationHint }) : env.HOST_RELAY.get(id)
