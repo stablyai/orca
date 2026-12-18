@@ -33,9 +33,9 @@ import { markdownPlainText } from '../../../../../shared/markdown/markdown-plain
 import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/bot-items'
 import {
   activityThreadRowCopy,
-  activityThreadStatusId,
   threadAgentStateLabel
 } from '../threads/activity-thread-presentation'
+import { activityThreadStateDotProps } from '../threads/activity-thread-state-dot-props'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { ActivityInboxRow, RowTimeLeft } from './ActivityInboxRow'
 import { ActivityInboxBotItemPopover } from './ActivityInboxBotItemPopover'
@@ -264,9 +264,7 @@ function AgentEntryRow({
       title={bot ? bot.name : taskTitle}
       timestamp={thread.latestTimestamp}
       line={statusKind === 'message' ? markdownPlainText(statusLine) : statusLine}
-      contextIcon={
-        <AgentStateDot state={activityThreadStatusId(thread)} size="sm" unread={thread.unread} />
-      }
+      contextIcon={<AgentStateDot size="sm" {...activityThreadStateDotProps(thread)} />}
       context={`${threadAgentStateLabel(thread, t)} · ${where}`}
       badge={entry.todo && !entry.gone ? t('activityInbox.toDo', 'To do') : undefined}
       selected={selected}

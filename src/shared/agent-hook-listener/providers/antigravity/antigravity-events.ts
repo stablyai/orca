@@ -19,6 +19,7 @@ import { readAntigravityToolCall } from './antigravity-tool-fields'
 import {
   ANTIGRAVITY_TUI_CONVERSATION_EVENT,
   activeAntigravityFeedbackTool,
+  antigravityWaitKind,
   isAntigravityConversationUuid,
   isAntigravityFeedbackTool,
   isAntigravityStopCanceled,
@@ -287,9 +288,8 @@ export function normalizeAntigravityEvent(
   const toolUpdateFields = stopContinuesRun
     ? {}
     : (activeFeedback ?? extractToolFields('antigravity', eventName, hookPayload))
-  const snapshot = resolveToolState(state, paneKey, toolUpdateFields, {
-    resetOnNewTurn: resetsTurn
-  })
+  const fields = resolveToolState(state, paneKey, toolUpdateFields, { resetOnNewTurn: resetsTurn })
+  const snapshot = { ...fields, waitKind: antigravityWaitKind(stateName, fields.toolName) }
 
   const payload = normalizeAgentStatusPayload({
     state: stateName,

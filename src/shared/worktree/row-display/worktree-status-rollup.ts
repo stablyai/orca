@@ -14,6 +14,7 @@ export type WorktreeStatus =
 
 export type AgentPaneActivityFlags = {
   hasPermission: boolean
+  hasApproval: boolean
   hasLiveWorking: boolean
   hasLiveMonitoring: boolean
   hasFailed: boolean
@@ -25,6 +26,7 @@ export type AgentPaneActivityFlags = {
 export function createAgentPaneActivityFlags(): AgentPaneActivityFlags {
   return {
     hasPermission: false,
+    hasApproval: false,
     hasLiveWorking: false,
     hasLiveMonitoring: false,
     hasFailed: false,
@@ -36,11 +38,15 @@ export function createAgentPaneActivityFlags(): AgentPaneActivityFlags {
 
 export function applyAgentPaneActivityFlags(
   flags: AgentPaneActivityFlags,
-  entry: Pick<AgentStatusEntry, 'state' | 'workingMode' | 'interrupted' | 'mainAgent'>
+  entry: Pick<AgentStatusEntry, 'state' | 'workingMode' | 'interrupted' | 'mainAgent' | 'waitKind'>
 ): void {
   const mark = agentVerdictDisplayMark(entry)
   if (entry.state === 'blocked' || entry.state === 'waiting') {
     flags.hasPermission = true
+    // An approval blocks the agent, so it wins the workspace glyph over a question elsewhere.
+    if (entry.waitKind === 'approval') {
+      flags.hasApproval = true
+    }
   }
   // Keep main-agent failure alongside a subagent’s question so it remains visible after the question clears.
   switch (mark) {

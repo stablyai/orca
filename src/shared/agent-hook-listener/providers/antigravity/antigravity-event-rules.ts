@@ -113,6 +113,20 @@ export function isAntigravitySwarmWaitTool(toolName: string | undefined): boolea
   return toolName === 'swarm_wait'
 }
 
+export function antigravityWaitKind(
+  stateName: string,
+  toolName: string | undefined
+): 'approval' | 'question' | undefined {
+  if (stateName !== 'waiting') {
+    return undefined
+  }
+  return toolName === 'ask_permission'
+    ? 'approval'
+    : toolName === 'ask_question'
+      ? 'question'
+      : undefined
+}
+
 const MAX_OPEN_FEEDBACK_TOOLS = 32
 
 export function isAntigravityFeedbackTool(toolName: string | undefined): boolean {

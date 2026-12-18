@@ -1,3 +1,4 @@
+import { carryWaitKind } from '../../../shared/agent-status/lifecycle/agent-wait-kind'
 import { mainAgentDoneAt } from '../../../shared/agent-status/lifecycle/main-agent-status'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type { EnrichedAgentHookEventPayload } from './server-types'
@@ -8,13 +9,19 @@ export function leadReplyOf(event: AgentHookEventPayload): string | undefined {
 }
 
 /** Admit a lead event's reply with the lead completion this row commits; otherwise keep the previous
- *  reply only for the same owner and lead turn. Returns `row` itself when nothing changes. */
+ *  reply only for the same owner and lead turn. The same owner also keeps its wait kind. */
 export function withAcceptedReply(
-  row: EnrichedAgentHookEventPayload,
+  incoming: EnrichedAgentHookEventPayload,
   previous: EnrichedAgentHookEventPayload | undefined,
   leadReply: string | undefined,
   sameOwner: boolean
 ): EnrichedAgentHookEventPayload {
+  // A refresh event re-publishes the wait without its kind; keep the one the wait started with.
+  const waitKind = sameOwner ? carryWaitKind(incoming.payload, previous?.payload) : undefined
+  const row =
+    waitKind && waitKind !== incoming.payload.waitKind
+      ? { ...incoming, payload: { ...incoming.payload, waitKind } }
+      : incoming
   // Readers name the turn the same way from the public row they selected.
   const leadTurnKey = mainAgentDoneAt({
     state: row.payload.state,
