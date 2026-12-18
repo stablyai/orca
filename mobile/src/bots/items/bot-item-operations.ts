@@ -31,7 +31,14 @@ const sessionLocation = bindDeferredRpcOperation(
     read: rpcResultVariant(
       'bot-item-session',
       z.object({
-        openPane: z.object({ worktreeId: z.string().min(1), paneKey: z.string().min(1) }).nullable()
+        openPane: z
+          .object({
+            worktreeId: z.string().min(1),
+            paneKey: z.string().min(1),
+            terminalHandle: z.string().min(1).optional(),
+            ptyId: z.string().min(1).optional()
+          })
+          .nullable()
       })
     )
   })

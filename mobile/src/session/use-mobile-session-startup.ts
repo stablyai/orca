@@ -11,6 +11,7 @@ export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) 
   const {
     worktreeId,
     created,
+    liveItemRoute,
     isFloatingWorkspaceRoute,
     connState,
     client,
@@ -159,7 +160,7 @@ export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) 
           )
         }
       }
-      if (client && created !== '1' && !isFloatingWorkspaceRoute) {
+      if (client && created !== '1' && !isFloatingWorkspaceRoute && !liveItemRoute) {
         // Hydrate tabs without navigating other paired clients into this workspace.
         void worktreeActivate
           .request(client, {
@@ -176,7 +177,7 @@ export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) 
       if (disposed) {
         return
       }
-      if (client && created === '1' && !isFloatingWorkspaceRoute) {
+      if (client && created === '1' && !isFloatingWorkspaceRoute && !liveItemRoute) {
         addTimer(() => {
           if (activeHandleRef.current) {
             return
@@ -209,6 +210,7 @@ export function useMobileSessionStartup(scope: MobileSessionKeyboardStateModel) 
     client,
     connState,
     created,
+    liveItemRoute,
     fetchTerminals,
     ensureSessionTabs,
     isFloatingWorkspaceRoute,

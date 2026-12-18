@@ -86,7 +86,7 @@ export function useMobileSessionBulkClose(scope: MobileSessionCloseActionsModel)
     pendingTerminalRecoveryContextKey === parkedPendingTerminalContext
 
   useEffect(() => {
-    if (!client || connState !== 'connected' || !activePendingTerminalTab) {
+    if (scope.liveItemRoute || !client || connState !== 'connected' || !activePendingTerminalTab) {
       if (connState !== 'connected' || !activePendingTerminalTab) {
         pendingTerminalActivationAttemptRef.current = null
       }
@@ -125,6 +125,7 @@ export function useMobileSessionBulkClose(scope: MobileSessionCloseActionsModel)
         }
       })
   }, [
+    scope.liveItemRoute,
     activePendingTerminalTab,
     applySessionTabs,
     client,

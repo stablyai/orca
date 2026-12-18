@@ -51,9 +51,10 @@ it('keeps sleep local to the addressed pane when a workspace is partially awake'
 })
 
 it('does not borrow a sibling PTY after a split exits', () => {
-  expect(itemLeafLive(['b'], { second: 'b' }, 'first')).toBe(false)
-  expect(itemLeafLive(['b'], { first: 'stale', second: 'b' }, 'first')).toBe(false)
-  expect(itemLeafLive(['b'], { second: 'b' }, 'second')).toBe(true)
+  expect(itemLeafLive(['b'], { second: 'b' }, 'first', 'a')).toBe(false)
+  expect(itemLeafLive(['b'], { first: 'stale', second: 'b' }, 'first', 'a')).toBe(false)
+  expect(itemLeafLive(['b'], { second: 'b' }, 'second', 'b')).toBe(true)
+  expect(itemLeafLive(['b'], { second: 'b' }, 'second', 'a')).toBe(false)
 })
 
 it('retires the lookup on a new tab choice inside the original group', async () => {

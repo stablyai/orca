@@ -3,8 +3,6 @@ import type { StructuredSessionOpenSource } from '../../../../src/shared/agent-s
 import { useEffect, useRef } from 'react'
 import { BOT_ITEMS_OPEN_PANE_KEY } from '../../bots/bot-items-page-host'
 import { setPendingOpenTarget } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
-import { SESSION_PANE_INTENT_PARAM } from '../session-pane-intent'
-import { useSessionRouteRequest } from '../use-session-route-request'
 import type { MobileSessionTab } from './mobile-session-tabs'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { liveItemTab, notificationPaneTab } from './notification-pane-tab'
@@ -13,7 +11,9 @@ import { liveItemTab, notificationPaneTab } from './notification-pane-tab'
 // Apply each tap intent once, even when it targets the same pane as an earlier tap.
 // Retain the request until terminal inventory arrives.
 export function useNotificationPaneNavigation({
-  showToast,
+  paneRequest: request,
+  onUnavailable,
+  routeShownRef,
   sessionTabs,
   terminalsLoaded,
   connState,
@@ -22,17 +22,18 @@ export function useNotificationPaneNavigation({
   openNativeSession,
   awaitingInitialRouteOpenRef
 }: {
-  showToast?: (message: string, duration: number) => void
+  paneRequest: { value: string } | null
+  onUnavailable: (message: string) => void
+  routeShownRef: { current: boolean }
   sessionTabs: MobileSessionTab[]
   terminalsLoaded: boolean
   connState?: string
-  switchSessionTab: (tab: MobileSessionTab) => void
+  switchSessionTab: (tab: MobileSessionTab, options?: { activate?: boolean }) => void
   worktreeId?: string
   openNativeSession?: (source: StructuredSessionOpenSource) => Promise<void>
   awaitingInitialRouteOpenRef?: { current: boolean | string }
 }) {
   const t = useMobileTranslation()
-  const request = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   const applied = useRef<typeof request>(null)
 
   useEffect(() => {
@@ -52,14 +53,13 @@ export function useNotificationPaneNavigation({
     if (live !== undefined) {
       applied.current = request
       if (live && (connState === undefined || connState === 'connected')) {
-        switchSessionTab(live)
-      } else {
-        showToast?.(
+        switchSessionTab(live, { activate: false })
+      } else if (routeShownRef.current) {
+        onUnavailable(
           t(
             'bots.items.link.sessionUnavailable',
             'No single open session found on this computer. It may be closed or asleep.'
-          ),
-          2400
+          )
         )
       }
       return
@@ -96,7 +96,8 @@ export function useNotificationPaneNavigation({
   }, [
     request,
     t,
-    showToast,
+    onUnavailable,
+    routeShownRef,
     connState,
     sessionTabs,
     switchSessionTab,

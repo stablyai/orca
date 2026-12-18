@@ -1,4 +1,4 @@
-type Pane = { worktreeId: string; paneKey: string }
+type Pane = { worktreeId: string; paneKey: string; terminalHandle?: string; ptyId?: string }
 
 // A new navigation or drawer dismissal also invalidates an in-flight confirmation.
 export function createItemSessionLookup() {
@@ -21,7 +21,12 @@ export function createItemSessionLookup() {
       if (!current()) {
         return undefined
       }
-      return pane?.worktreeId === first.worktreeId && pane.paneKey === first.paneKey ? pane : null
+      return pane?.worktreeId === first.worktreeId &&
+        pane.paneKey === first.paneKey &&
+        pane.terminalHandle === first.terminalHandle &&
+        pane.ptyId === first.ptyId
+        ? pane
+        : null
     }
   }
 }

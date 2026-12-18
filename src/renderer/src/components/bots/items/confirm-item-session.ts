@@ -20,7 +20,9 @@ export async function confirmItemSession(
     current.kind === first.kind &&
     current.orcaSessionId === first.orcaSessionId &&
     current.openPane.worktreeId === first.openPane.worktreeId &&
-    current.openPane.paneKey === first.openPane.paneKey
+    current.openPane.paneKey === first.openPane.paneKey &&
+    current.openPane.ptyId === first.openPane.ptyId &&
+    current.openPane.terminalHandle === first.openPane.terminalHandle
     ? current
     : null
 }
@@ -39,10 +41,11 @@ export function itemPaneSleeping(
 export function itemLeafLive(
   live: readonly string[] | undefined,
   bindings: Record<string, string> | undefined,
-  leaf: string
+  leaf: string,
+  expected: string | undefined
 ) {
   const pty = bindings?.[leaf]
-  return !!pty && !!live?.includes(pty)
+  return !!pty && pty === expected && !!live?.includes(pty)
 }
 
 // A later visit in the same group must win, even if the user returns to the original tab.

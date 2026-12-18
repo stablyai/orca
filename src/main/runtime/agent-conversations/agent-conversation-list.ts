@@ -180,11 +180,13 @@ export async function openAgentPane(resolved: ResolvedAgentConversation) {
   }
   const local = agentHookServer
     .getPublicStatusSnapshotForPane(place.paneKey)
-    .some(
+    .find(
       (row) =>
         row.orcaSessionId === resolved.orcaSessionId &&
         row.worktreeId === place.worktreeId &&
         connectionEvidenceHostId(row.connectionId) === LOCAL_EXECUTION_HOST_ID
     )
-  return local ? { worktreeId: place.worktreeId, paneKey: place.paneKey } : null
+  return local?.terminalHandle
+    ? { worktreeId: place.worktreeId, paneKey: place.paneKey, terminalHandle: local.terminalHandle }
+    : null
 }

@@ -35,7 +35,7 @@ export type AgentShowResult = {
   /** Open places, each with the same title and last reply as its `list` row. */
   places: AgentConversationRow[]
   /** Only for locateOnly. Older hosts omit it; their places may include sleeping panes. */
-  openPane?: { worktreeId: string; paneKey: string } | null
+  openPane?: { worktreeId: string; paneKey: string; terminalHandle?: string; ptyId?: string } | null
 }
 
 export type AgentReadTool = { name: string; state?: string }

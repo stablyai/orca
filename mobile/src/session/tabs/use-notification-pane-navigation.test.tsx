@@ -3,6 +3,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import type { BridgeInitRoute } from '../../mobile-web-shell/bridge/protocol/bridge-init-route'
+import { useSessionRouteRequest } from '../use-session-route-request'
 import { SESSION_PANE_INTENT_PARAM } from '../session-pane-intent'
 import { SessionShellRequestScope } from '../session-shell-request'
 import type { MobileSessionTab } from './mobile-session-tabs'
@@ -62,6 +63,9 @@ function mountScreen(url: Record<string, string>) {
   const openNativeSession = vi.fn(async () => undefined)
   function Harness() {
     useNotificationPaneNavigation({
+      paneRequest: useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM),
+      onUnavailable: () => {},
+      routeShownRef: { current: true },
       sessionTabs: [chat],
       terminalsLoaded: true,
       connState: 'connected',

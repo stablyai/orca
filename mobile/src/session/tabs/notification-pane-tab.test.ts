@@ -30,3 +30,18 @@ it('resolves a chat notification by conversation identity when its legacy tab id
   // With the real tab closed, the caller can reopen the conversation from the pane key.
   expect(notificationPaneTab([reused], paneKey)).toBeUndefined()
 })
+
+it('refuses a replacement terminal at the confirmed split address', () => {
+  const leafId = '00000000-0000-4000-8000-000000000001'
+  const tab: MobileSessionTab = {
+    type: 'terminal',
+    id: 'tab',
+    leafId,
+    terminal: 'term-a',
+    isActive: false,
+    title: 'Shell'
+  }
+  const key = liveItemPaneKey('tab:' + leafId, 'term-a')
+  expect(liveItemTab([tab], key)).toBe(tab)
+  expect(liveItemTab([{ ...tab, terminal: 'term-b' }], key)).toBeNull()
+})

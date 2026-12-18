@@ -1,5 +1,4 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { hostSleepKey } from '../terminal/stop/worktree-terminal-sleep-key'
 import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-test-harness'
 import { RpcDispatcher } from '../rpc/dispatcher'
 import { AGENT_CONVERSATION_METHODS } from '../rpc/methods/agent-conversations/agent-conversation-methods'
@@ -29,17 +28,11 @@ it('only the answering host can sleep an open session shortcut', async () => {
       params: { id: `orca_session_id:${CHAT}`, locateOnly: true }
     })
   const worktreeId = 'workspace-1'
-  const sleep = {
-    worktreeId,
-    generation: 1,
-    phase: 'sleeping' as const,
-    ptyIds: [],
-    terminalHandles: [],
-    terminalHandlesByPtyId: {}
-  }
-  const states = runtime['terminalSleepStateByHostWorktree']
-  states.set(hostSleepKey('runtime:other', worktreeId), sleep)
+  let sleepingHost = 'runtime:other'
+  vi.spyOn(runtime, 'isWorktreeTerminalSleepHeld').mockImplementation(
+    (id, host) => id === worktreeId && (host === undefined || host === sleepingHost)
+  )
   expect(await locate()).toMatchObject({ ok: true, result: { openPane: { worktreeId } } })
-  states.set(hostSleepKey('local', worktreeId), sleep)
+  sleepingHost = 'local'
   expect(await locate()).toMatchObject({ ok: true, result: { openPane: null } })
 })

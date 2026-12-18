@@ -69,7 +69,8 @@ function selectOpenPane(bot: Bot, result: AgentShowResult): boolean {
     itemLeafLive(
       state.ptyIdsByTabId[pane.tabId],
       state.terminalLayoutsByTabId[pane.tabId]?.ptyIdsByLeafId,
-      pane.leafId
+      pane.leafId,
+      result.openPane.ptyId
     ) &&
     collectLeafIds(state.terminalLayoutsByTabId[pane.tabId]?.root).includes(pane.leafId)
       ? pane

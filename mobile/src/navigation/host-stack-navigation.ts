@@ -1,3 +1,4 @@
+import { isLiveItemPane } from '../session/tabs/notification-pane-tab'
 import { BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../mobile-web-shell/bridge/protocol/bridge-caps'
 import { BRIDGE_OPEN_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { focusedIndex } from '../mobile-web-shell/routing/native-stack-return'
@@ -185,6 +186,7 @@ export function navigateToHostStackRoute(
     hostState?.key &&
     focused?.key &&
     focused.name === target.name &&
+    !isLiveItemPane(target.params.paneKey) &&
     hostParamMatches(focused.params?.hostId, hostId) &&
     isSameScreen(focused, target)
   ) {

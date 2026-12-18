@@ -45,7 +45,7 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
   // Silent: only the sidebar row the user taps buzzes, never a landing tab, link or split focus.
   // Why: unsubscribe restores old dims (clears phone-fit banner); resubscribe phone-fits the new one.
   const switchTab = useCallback(
-    (handle: string) => {
+    (handle: string, activate = true) => {
       const matchingTab = sessionTabs.find(
         (tab): tab is Extract<MobileSessionTab, { type: 'terminal' }> =>
           tab.type === 'terminal' && tab.terminal === handle
@@ -75,8 +75,8 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
       ) {
         unsubscribeTerminal(handle)
       }
-      subscribeToTerminal(handle, { intent: 'user' })
-      if (client) {
+      subscribeToTerminal(handle, activate ? { intent: 'user' } : undefined)
+      if (client && activate) {
         if (matchingTab) {
           void activateMobileSessionTab(client, {
             worktree: `id:${worktreeId}`,
@@ -114,10 +114,13 @@ export function useMobileSessionTabSwitching(scope: MobileSessionKeyboardStateMo
             (terminalUnsubsRef.current.has(tab.terminal) ||
               subscribingHandlesRef.current.has(tab.terminal))
           ) {
-            subscribeToTerminal(tab.terminal, { intent: 'user' })
+            subscribeToTerminal(
+              tab.terminal,
+              options?.activate === false ? undefined : { intent: 'user' }
+            )
             return
           }
-          switchTab(tab.terminal)
+          switchTab(tab.terminal, options?.activate)
           return
         }
         terminalDiagnosticsRef.current.tabSwitch('terminal', tab.id, true)

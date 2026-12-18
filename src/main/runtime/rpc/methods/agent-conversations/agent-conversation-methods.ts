@@ -51,12 +51,21 @@ export const AGENT_CONVERSATION_METHODS = [
       const resolved = await resolveAgentConversation(runtime, params.id)
       if (params.locateOnly) {
         const pane = await openAgentPane(resolved)
+        const ptyId = pane?.terminalHandle
+          ? runtime.getTerminalPtyIdForHandle(pane.terminalHandle)
+          : null
         return {
           orcaSessionId: resolved.orcaSessionId,
           kind: resolved.kind,
           places: [],
           openPane:
-            pane && !runtime.isWorktreeTerminalSleepHeld(pane.worktreeId, 'local') ? pane : null
+            pane && !runtime.isWorktreeTerminalSleepHeld(pane.worktreeId, 'local')
+              ? resolved.kind === 'chat'
+                ? pane
+                : ptyId
+                  ? { ...pane, ptyId }
+                  : null
+              : null
         }
       }
       return {

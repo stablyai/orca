@@ -47,7 +47,7 @@ export function useItemSession(
     }
     navigation.onOpenWorker({
       ...pane,
-      paneKey: liveItemPaneKey(pane.paneKey),
+      paneKey: liveItemPaneKey(pane.paneKey, pane.terminalHandle),
       key: address,
       title: t('bots.items.link.session', 'Open session'),
       state: 'running',

@@ -20,3 +20,16 @@ it('discards the confirmation when a different action wins', async () => {
   lookup.cancel()
   expect(await pending).toBeUndefined()
 })
+
+it('rejects replacement between location replies even at the same address', async () => {
+  const replies = [
+    { ...pane, terminalHandle: 'a' },
+    { ...pane, terminalHandle: 'b' }
+  ]
+  expect(
+    await createItemSessionLookup().confirm(
+      async () => replies.shift(),
+      () => true
+    )
+  ).toBeNull()
+})

@@ -5,7 +5,11 @@ import { agentSessionRecordFixture } from '../../native-chat/testing/agent-sessi
 import { openAgentPane } from './agent-conversation-list'
 
 const id = testOrcaSessionId('550e8400-e29b-41d4-a716-446655440000')
-const pane = { worktreeId: 'folder:demo', paneKey: 'tab:00000000-0000-4000-8000-000000000001' }
+const pane = {
+  terminalHandle: 'term-a',
+  worktreeId: 'folder:demo',
+  paneKey: 'tab:00000000-0000-4000-8000-000000000001'
+}
 const terminal = { kind: 'terminal', orcaSessionId: id } as const
 const hooks = vi.hoisted(() => ({
   terminalAgentPlaces: vi.fn(),
