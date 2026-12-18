@@ -13,6 +13,7 @@ import { prepareCodexSessionResumeForLaunch } from '../agent-accounts/codex-sess
 import { isHostShuttingDown } from '../quit/host-shutdown-state'
 import { installServeQuitHandling } from '../serve-launch/serve-quit-handling'
 import { registerHeadlessServeSshHandlers } from '../serve-launch/headless-serve-ssh-registration'
+import { startSavedRuntimeEnvironments } from '../../ipc/runtime-environments/runtime-environments'
 import { registerCliForHeadlessServe } from '../serve-launch/serve-cli-registration'
 import { scheduleAllPendingHistoryTreeRemovals } from '../../pty/history/terminal-history-deletion'
 import { startDesktopPushService } from '../cloud-startup/main-process-push-startup'
@@ -97,6 +98,10 @@ export async function launchServeMode(
   publishHeadlessRuntimeGraph(runtime)
   // Register SSH before binding RPC so the first paired client sees targets.
   await registerHeadlessServeSshHandlers(state.store!, runtime)
+  // No window opens saved servers' status here; without it paired phones list them as unreachable (#53287).
+  void startSavedRuntimeEnvironments(state.store!).catch((error) =>
+    console.warn('[runtime-environments] saved server status failed to start:', error)
+  )
   await runtimeRpc.start().catch((error) => {
     console.error('[runtime] Failed to start headless RPC transport:', error)
     throw error
