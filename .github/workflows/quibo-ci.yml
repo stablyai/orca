@@ -44,5 +44,5 @@ jobs:
 
       - name: Unit tests
         run: |
-          pnpm --filter @quibo/core test --passWithNoTests
+          pnpm --filter @quibo/core test
           pnpm exec vitest run --config config/vitest.config.ts src/main/plugins/installation/plugin-install-trust.test.ts
