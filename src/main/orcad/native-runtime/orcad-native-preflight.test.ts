@@ -1,10 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ORCAD_EXIT_CONFIGURATION } from '../serve-startup/orcad-configuration-exit'
 import {
   evaluateOrcadNativePreflightReport,
   runOrcadNativePreflightVerdict
 } from './orcad-native-preflight'
 import type { NodePtyPreconditionVerdict } from './node-pty-precondition'
+import { setRuntimeTerminalUnavailableCause } from '../../runtime/terminal/launch/native-terminal-availability'
 
 const stubAbi = {
   platform: 'linux' as const,
@@ -76,6 +77,12 @@ describe('evaluateOrcadNativePreflightReport', () => {
 })
 
 describe('runOrcadNativePreflightVerdict on Bun standalone', () => {
+  // The verdict records the terminal cause at module scope; shared-worker files reuse that module,
+  // so a leftover cause would surface as a terminal degradation in later files' runtime status.
+  afterEach(() => {
+    setRuntimeTerminalUnavailableCause(null)
+  })
+
   it('reports rust_pty_host_unavailable without running node-pty precondition when unqualified', () => {
     const check = vi.fn()
     const fail = vi.fn()

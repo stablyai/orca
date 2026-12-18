@@ -20,6 +20,8 @@ const RAW_TRANSPORT_DETAIL_PATTERN =
   /\n|\bat \S+ \(|\(node:|\b[a-z]+_(error|not_found|failed)\b|\b[a-z]+\.[a-zA-Z]+\b/
 const UNC_PATH_PATTERN = /^(\\\\|\/\/)([^\\/]+)[\\/]([^\\/]+)(?:[\\/](.*))?$/
 const WINDOWS_DRIVE_PATTERN = /^([A-Za-z]:)([\\/])(.*)$/
+const WINDOWS_DRIVE_RELATIVE_PATTERN = /^[A-Za-z]:(?![\\/])/
+const HOST_SPECIAL_PREFIX_PATTERN = /^(?:~(?:\/|$)|[A-Za-z]:)/
 
 export type MobileMarkdownHostPathRequest = {
   requestPath: string
@@ -111,7 +113,12 @@ export function relativePathFromWorktreeRoot(
   }
 
   const parts = [...Array.from({ length: leadingParents }, () => '..'), ...stack]
-  return parts.length > 0 ? parts.join('/') : null
+  if (parts.length === 0) {
+    return null
+  }
+  const normalized = parts.join('/')
+  // Keep `./` when normalization would expose `~/` or drive syntax the host resolver expands outside the workspace.
+  return HOST_SPECIAL_PREFIX_PATTERN.test(normalized) ? `./${normalized}` : normalized
 }
 
 export function buildMobileMarkdownHostPathRequest(
@@ -128,6 +135,14 @@ export function buildMobileMarkdownHostPathRequest(
   if (params.source === 'terminalArtifact' && params.absolutePath) {
     const cwd = parentDirectoryOfAbsolutePath(params.absolutePath)
     return cwd ? { requestPath: path, cwd, line, column } : null
+  }
+  // Chat attachments live in Orca's internal store, so relative links resolve against the chat's workspace root.
+  if (params.source === 'chatAttachment') {
+    if (WINDOWS_DRIVE_RELATIVE_PATTERN.test(path)) {
+      return null
+    }
+    const requestPath = relativePathFromWorktreeRoot('', path)
+    return requestPath ? { requestPath, line, column } : null
   }
   if (params.relativePath) {
     const requestPath = relativePathFromWorktreeRoot(params.relativePath, path)

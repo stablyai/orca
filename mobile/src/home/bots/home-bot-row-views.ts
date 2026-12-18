@@ -36,6 +36,7 @@ import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bo
 import { hostBotWorkerCounts, lazyHostBotLineage } from '../../bots/host-bot-worker-lines'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import { resolveWorktreeHostId } from '../../worktree/row-presentation/worktree-host-context-labels'
+import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
 import type { HomeSharedAgentRow } from './use-home-shared-agent-rows'
 
 export type HomeRowBase = {
@@ -71,6 +72,10 @@ export type HomeBotRow =
       line: BotRowLine | null
       /** `preview` lists what waits on the owner. */
       asking: boolean
+      /** Its items in Needs you, as its computer counts them; absent on a kept row. */
+      itemsNeedingYou?: number
+      /** The people asking it for access; absent on a kept row. */
+      accessRequests?: readonly ConnectorAccessRequest[]
     })
   | HomeSharedAgentRow
   | (HomeRowBase & {
@@ -82,24 +87,41 @@ export type HomeBotRow =
 
 export const NO_AGENTS: readonly HomeAgentEntry[] = []
 
-/** One paired computer's live agents by worktree id; a relayed server's bot homes are among them. */
+/** One home by the host it runs on: a relayed host's worktree id can equal one of the computer's own. */
+export function homeAgentsKey(executionHost: ExecutionHostId, worktreeId: string): string {
+  return composeWorktreeHostIdentity(executionHost, worktreeId)
+}
+
+/** One paired computer's live agents by home (`homeAgentsKey`); a relayed host's bot homes are among them. */
 export function agentsByHome(info: HostWorktreeInfo | undefined): Map<string, HomeAgentEntry[]> {
   const byHome = new Map<string, HomeAgentEntry[]>()
   for (const entry of info?.agents ?? NO_AGENTS) {
-    const list = byHome.get(entry.worktreeId) ?? []
+    const key = homeAgentsKey(entry.executionHost?.id ?? LOCAL_EXECUTION_HOST_ID, entry.worktreeId)
+    const list = byHome.get(key) ?? []
     list.push(entry)
-    byHome.set(entry.worktreeId, list)
+    byHome.set(key, list)
   }
   return byHome
 }
 
+/** The computer's own live agents by pane, from `agentsByHome`: a relayed host's pane keys are its own. */
+export function ownAgentsByPane(
+  homes: ReadonlyMap<string, readonly HomeAgentEntry[]>
+): Map<string, RuntimeWorktreeAgentRow> {
+  const byPane = new Map<string, RuntimeWorktreeAgentRow>()
+  for (const home of [...homes.values()].flat()) {
+    if (!home.executionHost) {
+      byPane.set(home.agent.paneKey, home.agent)
+    }
+  }
+  return byPane
+}
+
 const NO_REPO_HOSTS: ReadonlyMap<string, ExecutionHostId> = new Map()
 
-/** One paired computer's bots' own workers' counts by home worktree id, from Home's worktree read:
- *  its own rows only, so a relayed server's bot, and a worker on a server, count none here. */
-export function workersByHome(
-  info: HostWorktreeInfo | undefined
-): (homeWorktreeId: string, others?: BotOthersWork) => BotWorkspaceLiveCounts | undefined {
+/** One paired computer's bots' own workers' counts by home worktree id, from Home's worktree read.
+ *  Passes lineage stores so stamped and cross-machine workers match the phone's Bots list. */
+export function workersByHome(info: HostWorktreeInfo | undefined, ownInstallationId?: string) {
   const rows = info?.rows ?? []
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, NO_REPO_HOSTS)
   const homes = new Map(
@@ -107,13 +129,13 @@ export function workersByHome(
   )
   const lineageOf = lazyHostBotLineage(
     rows,
-    undefined,
+    ownInstallationId ? { ownInstallationId, servers: [] } : undefined,
     hostOf,
     new Map([[LOCAL_EXECUTION_HOST_ID, info?.workspaceLineage ?? {}]])
   )
-  return (homeWorktreeId, others) => {
+  return (homeWorktreeId: string, bot: PhoneBot, others?: BotOthersWork) => {
     const home = homes.get(homeWorktreeId)
-    return home && hostBotWorkerCounts(home, lineageOf(), others)
+    return home && hostBotWorkerCounts(home, bot.folderWorkspaceId, lineageOf(), bot.id, others)
   }
 }
 
@@ -159,18 +181,21 @@ export function botRow(
   },
   t: Translate
 ): HomeBotRow {
-  const access = asks.access.filter((request) => request.botId === bot.id).length
+  const accessRequests = asks.access.filter(
+    (request) => request.botId === bot.id && request.expiresAt > now
+  )
   const othersWork = asks.own?.others
   const facts = {
     paused: bot.paused,
     ...(othersWork ? { othersWork } : {}),
     line: {
       chatSessionId: bot.chatSessionId ?? null,
+      chatStartedAt: bot.chatStartedAt,
       links: [],
       ...(asks.own?.chats ? { chats: asks.own.chats } : {}),
       waits: answer.waits[bot.id] ?? [],
       ...(asks.workers ? { workers: asks.workers } : {}),
-      itemsNeedingYou: (answer.needsYou[bot.id] ?? 0) + access
+      itemsNeedingYou: (answer.needsYou[bot.id] ?? 0) + accessRequests.length
     }
   }
   const rows = readersRows(
@@ -199,11 +224,13 @@ export function botRow(
     ),
     line,
     asking,
+    itemsNeedingYou: answer.needsYou[bot.id] ?? 0,
+    accessRequests,
     preview: asking
       ? waitsLine(
           {
             asks: needsYou - (asks.workers?.permission ?? 0) - facts.line.itemsNeedingYou,
-            access,
+            access: accessRequests.length,
             workers: asks.workers?.permission ?? 0,
             items: answer.needsYou[bot.id] ?? 0
           },
@@ -231,7 +258,7 @@ export function groupRow(
   const faces = botGroupMemberBots(group, bots).map((bot) => ({
     id: bot.id,
     name: bot.name,
-    avatar: mobileBotAvatarSource(bot)
+    avatar: mobileBotAvatarSource(bot, place.computerKey)
   }))
   const line = mobileBotGroupLine(group, faces.length + (group.remoteMembers?.length ?? 0), t)
   return {
@@ -303,7 +330,7 @@ export function keptRows(
       faces: botGroupMemberBots(group, botsById ?? bots).map((bot) => ({
         id: bot.id,
         name: bot.name,
-        avatar: mobileBotAvatarSource(bot)
+        avatar: mobileBotAvatarSource(bot, place.computerKey)
       })),
       dot: null
     }))

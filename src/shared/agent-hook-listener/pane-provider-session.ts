@@ -1,6 +1,8 @@
 import type { AgentHookSource } from './transport/agent-hook-relay'
-import { readAgentEffortLevel } from '../agent-launch/choices/agent-effort-level'
-import { readClaudePermissionMode } from '../agent-session/lifecycle/resume/provider-session-live-settings'
+import {
+  readClaudeLiveEffort,
+  readClaudeLivePermissionMode
+} from '../agent-session/lifecycle/resume/provider-session-live-settings'
 import {
   extractAgentProviderSession,
   readPathFromKeys,
@@ -19,6 +21,10 @@ import { isDshSubagentProviderSession } from './providers/dsh/dsh-events'
 import { isHermesRootSessionEvent, withHermesPaneSessionId } from './providers/hermes/hermes-events'
 import { readString } from './tool-input-preview'
 import { readFirstTranscriptRecord } from './transcript-reader'
+import {
+  ANTIGRAVITY_TUI_CONVERSATION_EVENT,
+  resolveAntigravityPaneSession
+} from './providers/antigravity/antigravity-event-rules'
 import {
   antigravityTranscriptReadsPrefetched,
   classifyAndCacheAntigravityTranscriptOrigin,
@@ -42,7 +48,7 @@ export function readPaneSessionContext(
 ) {
   const { paneKey, hookPayloadRecord } = envelope
   const antigravityTranscriptPath =
-    source === 'antigravity'
+    source === 'antigravity' && eventName !== ANTIGRAVITY_TUI_CONVERSATION_EVENT
       ? readPathFromKeys(hookPayloadRecord, ['transcriptPath', 'transcript_path'])
       : undefined
   const cachedAntigravityOrigin = antigravityTranscriptPath
@@ -137,8 +143,15 @@ function readPaneProviderSession(
       return owner
     }
   }
-  if (source === 'antigravity' && antigravityTranscriptOrigin !== 'root') {
-    return null
+  if (source === 'antigravity') {
+    const resolved = resolveAntigravityPaneSession(
+      eventName,
+      antigravityTranscriptOrigin,
+      providerSession
+    )
+    if (!resolved || eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT) {
+      return resolved
+    }
   }
   const continued = continuedProviderSession(
     state,
@@ -148,9 +161,12 @@ function readPaneProviderSession(
     hookPayload
   )
   const cwd = readAgentCwd(source, hookPayload, continued)
-  const effort = source === 'claude' ? readClaudeEffort(hookPayload, continued) : undefined
+  const effort =
+    source === 'claude' ? readClaudeLiveEffort(hookPayload, continued?.effort) : undefined
   const permissionMode =
-    source === 'claude' ? readClaudeLivePermissionMode(hookPayload, continued) : undefined
+    source === 'claude'
+      ? readClaudeLivePermissionMode(hookPayload, continued?.permissionMode)
+      : undefined
   return {
     ...providerSession,
     ...(cwd ? { cwd } : {}),
@@ -213,39 +229,6 @@ function readAgentCwd(
   return hookPayload.source === 'startup' || hookPayload.source === 'resume'
     ? (reported ?? continued?.cwd)
     : (continued?.cwd ?? reported)
-}
-
-/** Claude 2.1.133+ reports `effort.level` on tool and Stop hooks only, so other events keep the last one. */
-function readClaudeEffort(
-  hookPayload: Record<string, unknown>,
-  continued: AgentProviderSessionMetadata | undefined
-): string | undefined {
-  const effort = hookPayload.effort
-  // Why skip subagents: their hooks name the parent session but report the subagent's own effort.
-  const reported =
-    typeof effort === 'object' &&
-    effort !== null &&
-    'level' in effort &&
-    !readString(hookPayload, 'agent_id')
-      ? readAgentEffortLevel(effort.level)
-      : undefined
-  return reported ?? continued?.effort
-}
-
-/** Claude names its permission mode on prompt, tool and Stop hooks, not SessionStart, so later events of one process keep the last one. */
-function readClaudeLivePermissionMode(
-  hookPayload: Record<string, unknown>,
-  continued: AgentProviderSessionMetadata | undefined
-): string | undefined {
-  // Why skip subagents: their hooks name the parent session but report the subagent's own mode.
-  const reported = readString(hookPayload, 'agent_id')
-    ? undefined
-    : readClaudePermissionMode(hookPayload.permission_mode)
-  // A fresh process may run with other flags than the last one on this conversation.
-  const freshStart =
-    hookPayload.hook_event_name === 'SessionStart' &&
-    (hookPayload.source === 'startup' || hookPayload.source === 'resume')
-  return reported ?? (freshStart ? undefined : continued?.permissionMode)
 }
 
 /** A status correlation may reuse an established owner without publishing a new restore locator. */

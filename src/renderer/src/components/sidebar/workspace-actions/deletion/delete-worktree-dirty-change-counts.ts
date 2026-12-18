@@ -28,7 +28,11 @@ export function getTrustedStoreGitStatus<Entries>(
   }
 ): Entries | undefined {
   // Why: after a failed refresh the store keeps the last known entries, which may be stale.
-  if (item.hostId || store.gitStatusReadErrorByWorktree[item.id] !== undefined) {
+  if (
+    item.taskFolderRoot ||
+    item.hostId ||
+    store.gitStatusReadErrorByWorktree[item.id] !== undefined
+  ) {
     return undefined
   }
   return store.gitStatusByWorktree[item.id]

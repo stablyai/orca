@@ -175,6 +175,10 @@ function baseWriteNoticeSentences(
       t('session.writeNotice.backgroundTasksRunning', 'Background tasks are still running.'),
     waitForBackgroundTasks: () =>
       t('session.writeNotice.waitForBackgroundTasks', 'Wait for the background tasks to finish.'),
+    workerTaskOpen: () =>
+      t('session.writeNotice.workerTaskOpen', 'This chat still has an open worker task.'),
+    waitForWorkerTask: () =>
+      t('session.writeNotice.waitForWorkerTask', 'Try again after that task ends.'),
     messagesUnsettled: () =>
       t('session.writeNotice.messagesUnsettled', "A message you sent earlier isn't confirmed yet."),
     settleEarlierMessage: () =>
@@ -233,6 +237,11 @@ function baseWriteNoticeSentences(
       t(
         'session.writeNotice.pickDropsApprovals',
         "That agent can't ask before it acts, and this chat asks for approval, so the chat stays on its agent."
+      ),
+    pickUnavailable: () =>
+      t(
+        'session.writeNotice.pickUnavailable',
+        "That agent isn't available on the computer running this chat, so this chat stays on its agent. Install it there or pick another agent."
       ),
     goalsUnsupported: () =>
       t('session.writeNotice.goalsUnsupported', "This agent doesn't support goals."),

@@ -3,8 +3,10 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { BotRosterEntry, BotRosterServer } from '../../shared/bot-roster'
-import { withTimeoutResult } from '../../shared/concurrency/promise-timeout-fallback'
 import { BOT_AGENTS } from '../../shared/bot-types'
+import { withTimeoutResult } from '../../shared/concurrency/promise-timeout-fallback'
+import type { RuntimeOrchestrationEnvelope } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { OrchestrationEnvironmentCallOptions } from '../runtime/orchestration/federation/environment-transport'
 
 const ROSTER_READ_TIMEOUT_MS = 4_000
 
@@ -27,7 +29,9 @@ export type PairedBotServers = {
     selector: string,
     method: string,
     params: unknown,
-    timeoutMs?: number
+    timeoutMs?: number,
+    envelope?: RuntimeOrchestrationEnvelope,
+    internal?: Pick<OrchestrationEnvironmentCallOptions, 'signal'>
   ): Promise<unknown>
 }
 
@@ -46,20 +50,24 @@ export async function readPairedBotRosters(
   return await Promise.all(
     read.map(async ({ environmentId, name }): Promise<PairedBotRoster> => {
       const server = { name, on: serverSelector(servers, environmentId, name) }
+      const controller = new AbortController()
       try {
         // Asked without allComputers, so the server lists only its own bots and asks no one else,
-        // and without chats, which this list drops. The transport's timeout covers only the send, not
-        // preparing the server's tunnel first, so the read has its own deadline.
+        // and without chats, which this list drops. The deadline also covers the queue and the
+        // connection setup before the send, so an offline server can't hold up the list.
         const answered = await withTimeoutResult(
           runtime.callOrchestrationWorkerServer(
             environmentId,
             'bots.roster',
             { withoutChats: true },
-            ROSTER_READ_TIMEOUT_MS
+            ROSTER_READ_TIMEOUT_MS,
+            undefined,
+            { signal: controller.signal }
           ),
           ROSTER_READ_TIMEOUT_MS
         )
         if (!answered.ok) {
+          controller.abort()
           return { environmentId, server, unreachable: true }
         }
         const answer = PairedRoster.parse(answered.value)

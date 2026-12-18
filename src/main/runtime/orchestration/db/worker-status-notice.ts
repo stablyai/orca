@@ -1,18 +1,20 @@
 import type Database from '../../../sqlite/sync-database'
+import { sharedTaskResultSql } from './dispatch-context/dispatch-worker-result'
 
 const NOTICE_FUNCTION = 'orca_worker_status_changed'
 const ARMED_AUTO_RELEASE_FUNCTION = 'orca_armed_auto_release_changed'
+const SHARED_RESULT_CHANGED = `(${sharedTaskResultSql('OLD.result')}) IS NOT (${sharedTaskResultSql('NEW.result')})`
+const TASK_DISPLAY_CHANGED = `OLD.spec IS NOT NEW.spec OR OLD.task_title IS NOT NEW.task_title
+  OR OLD.display_name IS NOT NEW.display_name OR (${SHARED_RESULT_CHANGED})`
 
 /** What a write did to a Dispatch's rows: a new Dispatch, a change to one, a progress-only note, or a removal. */
 export type DispatchRowChange = 'inserted' | 'written' | 'progress' | 'deleted'
 
 /**
- * Calls `notice` with the Dispatch's id on every write to it, its worker, its terminal resource or its
- * Task, and on their removal (a reset deletes them all), whichever writer made it, so a reader of
- * worker rows hears of a settlement no agent phase change announced. The reader decides whether what it
- * shows changed. Any UPDATE fires, not a column list: TEMP triggers that named columns would stop a
- * migration on this connection from dropping one. TEMP triggers live on this connection only and leave
- * the file's schema alone. A rolled-back change still calls it.
+ * Calls `notice` for writes to a Dispatch, its worker or its terminal resource, plus Task changes
+ * reflected in that Dispatch. Readers hear of a settlement even without an agent phase change.
+ * TEMP triggers live on this connection and use UPDATE without a column list so migrations can drop
+ * columns. They also fire inside transactions that later roll back.
  */
 export function installWorkerStatusNotice(
   db: Database.Database,
@@ -113,12 +115,29 @@ export function installWorkerStatusNotice(
     CREATE TEMP TRIGGER IF NOT EXISTS orca_remote_dispatch_delete_notice
     AFTER DELETE ON main.remote_dispatches
     BEGIN SELECT ${NOTICE_FUNCTION}(OLD.dispatch_id, 'deleted'); END;
-    CREATE TEMP TRIGGER IF NOT EXISTS orca_task_update_notice
+    CREATE TEMP TRIGGER IF NOT EXISTS orca_task_display_update_notice
     AFTER UPDATE ON main.tasks
+    WHEN ${TASK_DISPLAY_CHANGED}
     BEGIN
       SELECT ${NOTICE_FUNCTION}(d.id, 'written') FROM main.dispatch_contexts d WHERE d.task_id = NEW.id;
       SELECT ${NOTICE_FUNCTION}(rd.dispatch_id, 'written') FROM main.remote_dispatches rd
       WHERE rd.task_id = NEW.id;
+    END;
+    -- A settled Dispatch owns its lifecycle. The Dispatch write that settles an attempt already notifies it.
+    CREATE TEMP TRIGGER IF NOT EXISTS orca_task_lifecycle_update_notice
+    AFTER UPDATE ON main.tasks
+    WHEN OLD.status IS NOT NEW.status AND NOT (${TASK_DISPLAY_CHANGED})
+    BEGIN
+      SELECT ${NOTICE_FUNCTION}(d.id, 'written')
+      FROM main.dispatch_contexts d INDEXED BY idx_dispatch_active_task
+      WHERE d.task_id = NEW.id AND d.status IN ('pending', 'dispatched');
+      SELECT ${NOTICE_FUNCTION}(rd.dispatch_id, 'written')
+      FROM main.remote_placements p
+      JOIN main.remote_dispatches rd ON rd.dispatch_id = p.dispatch_id
+      WHERE p.task_id = NEW.id AND p.state = 'accepted'
+        AND rd.status IN ('pending', 'dispatched') AND rd.task_settled_here <> 2
+        AND (rd.worker_state IS NULL
+          OR rd.worker_state NOT IN ('succeeded', 'failed', 'stopped', 'abandoned'));
     END;
   `)
 }

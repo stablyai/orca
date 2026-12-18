@@ -1,60 +1,63 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { readPairedBotRosters, type PairedBotServers } from './paired-bot-rosters'
+import { readPairedBotRosters, withPairedBotRosters } from './paired-bot-rosters'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('readPairedBotRosters', () => {
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
-  it("gives a server whose read never settles its own deadline, without holding back another's bots", async () => {
+  it('marks a hung paired server unreachable after the deadline and still lists the others', async () => {
     vi.useFakeTimers()
-    const runtime: PairedBotServers = {
+    let hungSignal: AbortSignal | undefined
+    const reading = readPairedBotRosters({
       listOrchestrationWorkerServers: async () => [
-        { environmentId: 'env_stuck', name: 'Stuck' },
-        { environmentId: 'env_ok', name: 'Answers' }
+        { environmentId: 'env-online', name: 'Studio' },
+        { environmentId: 'env-hung', name: 'BuildBox' }
       ],
-      callOrchestrationWorkerServer: (selector) =>
-        selector === 'env_stuck'
-          ? new Promise<unknown>(() => {})
-          : Promise.resolve({
-              bots: [
-                {
-                  id: 'docs',
-                  name: 'Docs',
-                  agent: 'claude',
-                  paused: false,
-                  specialty: null,
-                  linked: []
-                }
-              ]
-            })
-    }
-    let settled = false
-    const read = readPairedBotRosters(runtime).then((rosters) => {
-      settled = true
-      return rosters
+      callOrchestrationWorkerServer: async (
+        selector,
+        _method,
+        _params,
+        _timeoutMs,
+        _envelope,
+        internal
+      ) => {
+        if (selector === 'env-hung') {
+          hungSignal = internal?.signal
+          return await new Promise(() => {})
+        }
+        return {
+          bots: [
+            {
+              id: 'bot-remote',
+              name: 'Builder',
+              agent: 'codex',
+              paused: false,
+              specialty: null,
+              linked: []
+            }
+          ]
+        }
+      }
     })
 
     await vi.advanceTimersByTimeAsync(4_000)
+    const rosters = await reading
 
-    expect(settled).toBe(true)
-    expect(await read).toEqual([
-      { environmentId: 'env_stuck', server: { name: 'Stuck', on: 'Stuck' }, unreachable: true },
-      {
-        environmentId: 'env_ok',
-        server: { name: 'Answers', on: 'Answers' },
-        bots: [
-          {
-            id: 'docs',
-            name: 'Docs',
-            agent: 'claude',
-            paused: false,
-            specialty: null,
-            linked: [],
-            server: { name: 'Answers', on: 'Answers' }
-          }
-        ]
-      }
-    ])
+    expect(hungSignal?.aborted).toBe(true)
+    expect(withPairedBotRosters([], rosters)).toEqual({
+      bots: [
+        {
+          id: 'bot-remote',
+          name: 'Builder',
+          agent: 'codex',
+          paused: false,
+          specialty: null,
+          linked: [],
+          server: { name: 'Studio', on: 'Studio' }
+        }
+      ],
+      unreachable: [{ name: 'BuildBox' }]
+    })
   })
 })

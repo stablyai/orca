@@ -49,10 +49,9 @@ export function terminalChatTranscriptIdentity(
 
 export function structuredChatTranscriptIdentity(
   sourceIdentity: string,
-  agent: string | null,
   sessionId: string | null
 ): string {
-  return encodeNativeChatTranscriptIdentity([sourceIdentity, agent, sessionId])
+  return encodeNativeChatTranscriptIdentity([sourceIdentity, sessionId])
 }
 
 /** The identity a stored tab's chat reads under, or null when the tab names no chat. */
@@ -69,7 +68,7 @@ export function storedTabChatTranscriptIdentity(
   }
   const source = encodeNativeChatTranscriptIdentity([hostId, worktreeId])
   return tab.type === 'agent-session'
-    ? structuredChatTranscriptIdentity(source, resolution.agent, resolution.sessionId)
+    ? structuredChatTranscriptIdentity(source, resolution.sessionId)
     : terminalChatTranscriptIdentity(
         source,
         resolution.agent,

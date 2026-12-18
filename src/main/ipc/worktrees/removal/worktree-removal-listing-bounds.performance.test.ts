@@ -38,7 +38,7 @@ import {
   type ActiveWatch
 } from '../creation/worktree-base-directory-watch-events'
 import { registerSparseCheckoutCacheInvalidation } from '../listing/register-sparse-checkout-cache-invalidation'
-import { notifyWorktreesChanged } from '../worktree-remote'
+import { notifyWorktreesChanged } from '../worktree-change-notifications'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { deleteBranchAfterWorktreeRemoval } from '../../../git/worktrees/removal/worktree-branch-removal'
 import { runSerializedWorktreeRemovalAcceptance } from '../../../workspaces/removal/worktree-removal-acceptance-queue'
@@ -91,7 +91,7 @@ vi.mock('../../../workspace-hooks/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof WorkspaceHooks>()
   return {
     ...actual,
-    getEffectiveHooks: () =>
+    getEffectiveHooksAsync: async () =>
       hookState.archiveScript ? { scripts: { archive: hookState.archiveScript } } : null,
     runHook: async () => {
       await hookState.onRun?.()
@@ -395,6 +395,8 @@ describe.skipIf(process.platform === 'win32')('worktree removal listing bounds',
     const result = await deleteBranchAfterWorktreeRemoval(repoPath, 'target', staleHead, {})
 
     expect(result).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
       preservedBranch: { branchName: 'target', head: liveHead }
     })
   })

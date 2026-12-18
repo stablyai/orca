@@ -6,7 +6,7 @@ import {
 // Store client chat attachments on this host under the structured-session gate, separate from session-host access.
 // Negotiate attachments.v1; older hosts return method_not_found.
 
-import { defineMethod, type RpcContext } from '../../../core'
+import { defineMethod, defineStreamingMethod, type RpcContext } from '../../../core'
 import {
   requireInstalledStructuredHost,
   structuredCallerFor
@@ -21,6 +21,8 @@ import {
 import { remoteFileContentBudget } from '../../files/files-remote-content-budget'
 import type { AgentSessionAttachmentStore } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { getAgentSessionAttachmentStore } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { receiveAttachmentUploadStream } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-upload-stream-receiver'
+import { AGENT_SESSION_ATTACHMENT_STREAM_METHOD } from '../../../../../../shared/agent-session/agent-session-attachment-upload-stream'
 import { ownerActor } from '../../bots-items-owner-person'
 import { resolveItem } from '../../bots-items-write-support'
 
@@ -84,6 +86,28 @@ export const STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS = [
     handler: async (params, ctx) => {
       const { store, callerKey } = await requireStore(ctx)
       return store.commitUpload({ callerKey, uploadId: params.uploadId })
+    }
+  }),
+  defineStreamingMethod({
+    name: AGENT_SESSION_ATTACHMENT_STREAM_METHOD,
+    permission: 'workspace',
+    share: SHARE_SELF,
+    params: AttachmentUploadIdParams,
+    handler: async ({ uploadId }, ctx, emit) => {
+      const { registerBinaryMessageHandler, signal } = ctx
+      if (!registerBinaryMessageHandler) {
+        throw new Error('Uploading an attachment needs a binary connection.')
+      }
+      const { store, callerKey } = await requireStore(ctx)
+      await receiveAttachmentUploadStream(
+        store,
+        { uploadId, callerKey },
+        {
+          emit,
+          registerBinaryMessageHandler,
+          signal
+        }
+      )
     }
   }),
   defineMethod({

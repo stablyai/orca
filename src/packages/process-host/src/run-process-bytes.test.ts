@@ -42,7 +42,13 @@ describe('process byte capture', () => {
       terminationBarrier: true,
       timeoutMs: 10_000
     })
-    expect(result).toMatchObject({ outputTruncated: true, timedOut: false, stdout: '' })
+    expect(result).toMatchObject({
+      outputTruncated: true,
+      stdoutTruncated: true,
+      stderrTruncated: false,
+      timedOut: false,
+      stdout: ''
+    })
     expect(result.stdoutBytes).toEqual(Buffer.alloc(50))
     expect(result.code === 0 && result.signal === null).toBe(false)
   })

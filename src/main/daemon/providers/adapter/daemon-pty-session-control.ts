@@ -2,6 +2,7 @@ import {
   coldRestorePayloadFromInfo,
   type ColdRestorePayload
 } from '../../history/restoration/cold-restore-payload-cache'
+import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { isUnknownRequestTypeError } from '../../endpoint/identity/daemon-endpoint-errors'
 import { GET_SIZE_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { readDaemonAppliedPtySize, type DaemonAppliedPtySize } from './daemon-pty-applied-size'
@@ -119,6 +120,8 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
     const shutdown = Promise.resolve().then(async () => {
       // Outside the spawn lock, which adopting the session's history takes itself.
       await this.ensureConnected(opts.deadlineMs)
+      // An import failure must leave the PTY and its pending output untouched.
+      await loadHeadlessEmulator()
       await this.adoptListedSessionForSleep(id, opts.deadlineMs).catch(() => {})
       await this.withHistorySpawnLock(id, () => this.shutdownWithHistoryLock(id, opts))
     })

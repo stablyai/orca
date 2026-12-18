@@ -8,7 +8,7 @@ import type {
   ProviderRelaySpawnSpec
 } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelay } from './provider-relay'
-import { closeRelayForRemoval, countProviderRelayStates } from './provider-relay-close-state'
+import { closeAndLogProviderRelay, countProviderRelayStates } from './provider-relay-close-state'
 import { ProviderRelayDetachedCap } from './provider-relay-detached-cap'
 import { ProviderRelayEndedRetention } from './provider-relay-ended-retention'
 import type { ProviderRelayStream } from './provider-relay-attachment'
@@ -144,9 +144,6 @@ export class ProviderRelayHost {
         ...(job ? { spawnImpl: job.spawn } : {})
       }
     )
-    if (job) {
-      this.windowsJobs.adopt(relayId, job, managed, this.options.log)
-    }
     const finishSpawn = observeProviderRelaySpawn(managed)
     const relay = new ProviderRelay({
       relayId,
@@ -158,7 +155,9 @@ export class ProviderRelayHost {
         site: 'daemon-provider-relay-close',
         exited: () => managed.rootVerdict === 'exited',
         supervised: managed.supervised,
-        windowsRootExit: managed.exitPromise
+        windowsRootExit: managed.exitPromise,
+        ...this.windowsJobs.adopt(relayId, job, managed, this.options.log),
+        log: (event, details) => this.options.log(event, { relayId, ...details })
       }),
       spoolPath: join(directory, `${relayId}.ndjson`),
       log: this.options.log,
@@ -259,7 +258,7 @@ export class ProviderRelayHost {
   /** Remove only when root+tree exit is proven (or already exited cleanly) and exit delivery drained. */
   async close(relayId: unknown, grace: unknown, finishedOnly = false): Promise<boolean> {
     const relay = this.requireRelay(relayId)
-    if (!(await closeRelayForRemoval(relay, grace, finishedOnly))) {
+    if (!(await closeAndLogProviderRelay(relay, grace, finishedOnly, this.options.log))) {
       return false
     }
     this.remove(relay)

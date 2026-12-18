@@ -3,6 +3,7 @@ export const TAB_PILL_MIN_WIDTH_PX = 88
 
 // Size pills to their content (capped at 220px by the child cap) with an 88px floor. Why grow from a zero basis:
 // equal shares capped at content shrink the widest tabs first, so short titles keep their width while long ones truncate.
+// Slot children must not set container-type: inline-size; its containment zeroes the max-content that max-w-max reads.
 export const TAB_CONTAINER_WIDTH_CLASSES = 'flex-1 max-w-max min-w-[88px] [&>*]:max-w-[220px]'
 
 // Reserve a stable editing width during inline rename without measuring or storing layout in React.

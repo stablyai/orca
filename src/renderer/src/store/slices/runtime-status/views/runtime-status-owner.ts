@@ -50,5 +50,5 @@ export function retainRuntimeStatusesForView(view: AppStateView, statuses: Runti
 
 /** Host statuses as a view sees them: frozen for a retained view, live for the app store. */
 export function readRuntimeStatusesForView(view: AppStateView): RuntimeStatuses {
-  return retainedStatusesByView.get(view) ?? runtimeStatusSubscriptionsFor(view).readStatuses()
+  return retainedStatusesByView.get(view) ?? view.getState().runtimeStatusByEnvironmentId
 }

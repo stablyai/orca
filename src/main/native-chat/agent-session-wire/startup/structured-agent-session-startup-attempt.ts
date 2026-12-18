@@ -249,13 +249,17 @@ export class StructuredAgentSessionStartupAttempts {
     return tracked?.child && sameProviderChild(tracked.child, child) ? tracked : undefined
   }
 
-  /** The deadline becomes the earlier of the original one and the grace after the exit. */
+  /** The deadline becomes the earlier of the original one and the grace after the exit; an
+   *  expired start has no deadline left. */
   private rootExited(sessionId: string, tracked: Tracked): void {
     if (this.open.get(sessionId) !== tracked || this.disposed || tracked.rootExitAt !== null) {
       return
     }
     tracked.rootExitAt = this.now()
     tracked.rootExit.resolve()
+    if (tracked.expired) {
+      return
+    }
     if (tracked.timer) {
       clearTimeout(tracked.timer)
     }

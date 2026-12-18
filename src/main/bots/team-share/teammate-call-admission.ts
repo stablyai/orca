@@ -12,7 +12,7 @@ import {
   writesHostTabList,
   writesNamedTabList
 } from './teammate-rules'
-import { botLinearWorkspaces } from '../../../shared/bot-types'
+import { botLinearWorkspaces, botSlackApps } from '../../../shared/bot-types'
 import { botOfSession } from '../bot-session-tabs'
 import { webhookAgentOf } from '../../runtime/rpc/methods/bots-composio-ingress'
 import {
@@ -52,7 +52,8 @@ const NamedAgent = lazyZodSchema(() =>
     hookId: z.string().optional().catch(undefined),
     botToken: z.unknown().optional(),
     callerSessionId: z.string().optional().catch(undefined),
-    workspaceId: z.string().optional().catch(undefined)
+    workspaceId: z.string().optional().catch(undefined),
+    teamId: z.string().optional().catch(undefined)
   })
 )
 
@@ -84,6 +85,13 @@ function namesAnotherAgent(
       !named.workspaceId ||
       !botLinearWorkspaces(bot).some((ws) => ws.workspaceId === named.workspaceId)
     ) {
+      return true
+    }
+  }
+  // No team names the agent's first Slack workspace, as the cloud reads it.
+  if (methodName === 'bots.slack.members' && named.teamId !== undefined) {
+    const bot = context.runtime.bots.list().find((entry) => entry.id === scope.botId)
+    if (!bot || !botSlackApps(bot).some((app) => app.teamId === named.teamId)) {
       return true
     }
   }

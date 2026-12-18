@@ -1,16 +1,17 @@
+import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 
-type WorktreeRepoRef = Pick<Worktree, 'repoId'>
+type WorktreeRepoRef = Pick<Worktree, 'repoId' | 'taskFolderRoot'>
 
 export function isFolderWorkspaceDelete(
   repoMap: ReadonlyMap<string, Repo>,
   worktree: WorktreeRepoRef | null | undefined
 ): boolean {
-  if (!worktree) {
+  if (!worktree || worktree.taskFolderRoot) {
     return false
   }
   const repo = repoMap.get(worktree.repoId)
@@ -71,12 +72,25 @@ function getBatchDeleteDescription(
   )
 }
 
+function taskDeletionDescription(multiple: boolean, t: Translate): string {
+  return multiple
+    ? t(
+        'worktree.delete.taskBatchDescription',
+        'Removes these workspaces from Orca and deletes their Git worktrees, including ignored files. Original repositories and linked folders are kept.'
+      )
+    : t(
+        'worktree.delete.taskDescription',
+        'Deletes all worktrees in this workspace from disk, including ignored files. Original repositories and linked folders are kept.'
+      )
+}
+
 export function getDeleteWorktreeDialogCopy(
   args: {
     isBatchDelete: boolean
     worktreeCount: number
     folderWorkspaceDeleteCount: number
     isFolderWorkspaceDelete: boolean
+    hasTaskFolder?: boolean
   },
   t: Translate = translate
 ): {
@@ -88,21 +102,23 @@ export function getDeleteWorktreeDialogCopy(
     targetClassName: args.isBatchDelete
       ? 'font-medium text-foreground'
       : 'break-all font-medium text-foreground',
-    description: args.isBatchDelete
-      ? getBatchDeleteDescription(
-          args.worktreeCount,
-          getDeleteRemovalScope(args.worktreeCount, args.folderWorkspaceDeleteCount),
-          t
-        )
-      : args.isFolderWorkspaceDelete
-        ? t(
-            'auto.components.sidebar.DeleteWorktreeDialog.removeSingleFolderFromOrca',
-            'Removes it from Orca. The folder on disk is kept.'
+    description: args.hasTaskFolder
+      ? taskDeletionDescription(args.isBatchDelete, t)
+      : args.isBatchDelete
+        ? getBatchDeleteDescription(
+            args.worktreeCount,
+            getDeleteRemovalScope(args.worktreeCount, args.folderWorkspaceDeleteCount),
+            t
           )
-        : t(
-            'auto.components.sidebar.DeleteWorktreeDialog.deleteSingleWorktreeAndBranch',
-            'Deletes this workspace from disk. Merged branches are deleted too.'
-          ),
+        : args.isFolderWorkspaceDelete
+          ? t(
+              'auto.components.sidebar.DeleteWorktreeDialog.removeSingleFolderFromOrca',
+              'Removes it from Orca. The folder on disk is kept.'
+            )
+          : t(
+              'auto.components.sidebar.DeleteWorktreeDialog.deleteSingleWorktreeAndBranch',
+              'Deletes this workspace from disk. Merged branches are deleted too.'
+            ),
     mainWorktreeBlocker: args.isFolderWorkspaceDelete
       ? t(
           'auto.components.sidebar.DeleteWorktreeDialog.removeFolderProjectInstead',
@@ -118,12 +134,31 @@ export function getDeleteWorktreeDialogCopy(
 export function getDeleteWorktreeLineageDialogDescription(
   args: {
     childWorkspaceCount: number
+    keepChildren: boolean
+    isFolderWorkspaceDelete: boolean
+    hasTaskFolder?: boolean
     deleteTargetCount: number
     folderWorkspaceDeleteCount: number
   },
   t: Translate = translate
-): string {
+): string | null {
   const count = args.childWorkspaceCount
+  if (args.keepChildren) {
+    // Folder and task parents keep their own single-delete copy.
+    return args.isFolderWorkspaceDelete || args.hasTaskFolder
+      ? null
+      : t(
+          'auto.components.sidebar.DeleteWorktreeDialog.keepsChildren',
+          'Keeps {{count}} child workspaces.',
+          {
+            count,
+            defaultValue_one: 'Keeps {{count}} child workspace.'
+          }
+        )
+  }
+  if (args.hasTaskFolder) {
+    return taskDeletionDescription(true, t)
+  }
   const scope = getDeleteRemovalScope(args.deleteTargetCount, args.folderWorkspaceDeleteCount)
   if (scope === 'folder') {
     return t(
@@ -148,23 +183,17 @@ export function getDeleteWorktreeLineageDialogDescription(
     )
   }
   return t(
-    'auto.components.sidebar.DeleteWorktreeDialog.removeWithChildrenGit',
-    'Deletes this workspace and {{count}} children from disk. Merged branches are deleted too.',
-    {
-      count,
-      defaultValue_one:
-        'Deletes this workspace and {{count}} child from disk. Merged branches are deleted too.'
-    }
+    'auto.components.sidebar.DeleteWorktreeDialog.alsoDeletesChildren',
+    'Also deletes {{count}} child workspaces.',
+    { count, defaultValue_one: 'Also deletes {{count}} child workspace.' }
   )
 }
 
 export function getDeleteWorktreeDialogTitle(
   args: {
     isBatchDelete: boolean
-    deleteAllLineage: boolean
     name: string
     worktreeCount: number
-    childWorkspaceCount: number
   },
   t: Translate = translate
 ): string {
@@ -175,4 +204,28 @@ export function getDeleteWorktreeDialogTitle(
     })
   }
   return t('worktree.delete.singleTitle', 'Delete {{name}}?', { name })
+}
+
+export function getTaskDeletionReview(
+  deleteTargets: readonly Worktree[],
+  gitStatusByWorktreeIdentity: ReadonlyMap<string, readonly unknown[] | null>,
+  t: Translate
+): { taskWarning: string | null; taskBlocked: boolean } {
+  const taskStatuses = deleteTargets
+    .filter((target) => target.taskFolderRoot)
+    .map((target) => gitStatusByWorktreeIdentity.get(getWorktreeHostIdentity(target)))
+  const taskWarning = taskStatuses.some((entries) => entries?.length)
+    ? t(
+        'worktree.delete.taskChanges',
+        'Commit or stash changes in each repository before deleting.'
+      )
+    : taskStatuses.includes(null)
+      ? t(
+          'worktree.delete.taskUnavailable',
+          'Orca couldn’t check every repository. Restore missing checkouts to their original paths and try again.'
+        )
+      : null
+  const taskBlocked = taskWarning !== null || taskStatuses.includes(undefined)
+
+  return { taskWarning, taskBlocked }
 }

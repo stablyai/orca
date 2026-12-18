@@ -1,3 +1,4 @@
+import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
 import type { ManagedOrcadDeploymentSummary } from '../../../shared/execution-host/managed-orcad-execution-host'
 import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type { RuntimeEnvironmentSource } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
@@ -35,6 +36,8 @@ export type MobileDesktopRelayHostListing = {
   stoppedOnDesktop?: true
   /** This desktop's own WSL host, not connected here (yet unconfirmed stopped). */
   unavailableOnDesktop?: true
+  /** This desktop's own WSL host, stopped idle by Orca: only a person's call wakes it. */
+  idleOnDesktop?: true
 }
 
 /** Bound calls and reject stale pairing/runtime identity via expected. */
@@ -42,6 +45,11 @@ export type MobileDesktopRelayCallOptions = {
   signal?: AbortSignal
   timeoutMs?: number
   expected?: Pick<MobileDesktopRelayHostListing, 'pairingRevision' | 'runtimeId'>
+  /** This desktop's own read (a cache refresh), not a client's: it never wakes a WSL host Orca
+   *  stopped idle, nor counts as use of it (E9). */
+  background?: boolean
+  /** Who a refusal is worded for, when a link's own client is not a phone. Wording only. */
+  audience?: RelayedClientAudience
 }
 
 export type MobileDesktopRelayHosts = {
@@ -57,7 +65,11 @@ export type MobileDesktopRelayHosts = {
   resolve: (
     environmentId: string,
     openingMethod?: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    /** Its client tagged the opening request a poll: it never wakes a WSL host Orca stopped idle. */
+    openingBackground?: boolean,
+    /** Who a refusal is worded for: `computer` is a paired desktop/web client, not a phone. */
+    audience?: RelayedClientAudience
   ) => Promise<MobileDesktopRelayHost | null>
   /** Where a recipe VM behind this server stands, for a request that opens a workspace. */
   serverStateForOpening?: (
@@ -185,7 +197,7 @@ export async function enforceRelayedUpdaterFrame(
   if (decision.kind === 'respond') {
     const formatted = link.replies.text(JSON.stringify({ ...decision.response, id: request.id }))
     if (formatted) {
-      phone.reply(formatted)
+      phone.reply(formatted.frame, formatted.method)
     }
     return null
   }

@@ -5,6 +5,7 @@ import type {
   ClipboardPasteContent,
   ReadClipboardPasteContentOptions
 } from '../../../shared/clipboard/clipboard-paste-content'
+import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
 import type {
   RichMarkdownContextMenuCommandPayload,
   RichMarkdownContextMenuTableTarget
@@ -29,7 +30,9 @@ export type UiWindowApi = {
     eventImage?: Blob
     /** A marked notes image to save in place of the clipboard's image. */
     png?: Uint8Array
-    /** Desktop only: the paste event's picture as bytes (IPC cannot clone a Blob), after the native read found none. */
+    /** The name a marked notes image is saved under, so its chip reads as which image it is. */
+    fileName?: string
+    /** Desktop only: the paste event's PNG as bytes (IPC cannot clone a Blob), saved before any native clipboard read. */
     eventImageBytes?: Uint8Array
   }) => Promise<string | null>
   /** Saves paste text on the execution host so the agent can read it. */
@@ -53,7 +56,8 @@ export type UiWindowApi = {
   writeSelectionClipboardText: (text: string) => Promise<void>
   writeClipboardImage: (dataUrl: string) => Promise<void>
   performNativePaste: (options?: { mode?: 'paste' | 'paste-and-match-style' }) => void
-  performNativeSelectionAction: (action: 'copy' | 'select-all') => void
+  /** Reports native action dispatch, not clipboard delivery. */
+  performNativeSelectionAction: (action: 'copy' | 'select-all') => Promise<boolean>
   writeClipboardFile: (
     args:
       | {
@@ -64,26 +68,35 @@ export type UiWindowApi = {
   ) => Promise<{ ok: boolean; reason?: string }>
   getZoomLevel: () => number
   setZoomLevel: (level: number) => void
-  syncTrafficLights: (zoomFactor: number) => void
+  /** True when the window was created with Electron's native Window Controls Overlay. */
+  hasNativeTitleBarOverlay?: boolean
+  syncWindowChrome: (zoomFactor: number, colors?: TitleBarOverlayColors) => void
   setMarkdownEditorFocused: (focused: boolean) => void
   setRichMarkdownContextMenuTarget: (target: RichMarkdownContextMenuTableTarget | null) => void
   markPlainTextContextMenuTarget: () => void
   setTerminalInputFocused: (focused: boolean) => void
   setFloatingFocus: (state: { panelFocused: boolean; terminalFocused: boolean }) => void
   setShortcutRecorderFocused: (focused: boolean) => void
+  setSandboxedFrameFocused: (focused: boolean) => void
   onRichMarkdownContextCommand: (
     callback: (payload: RichMarkdownContextMenuCommandPayload) => void
   ) => () => void
   onFullscreenChanged: (callback: (isFullScreen: boolean) => void) => () => void
+  /** Fires when the user starts dragging the window (macOS/Windows). */
+  onWindowWillMove?: (callback: () => void) => () => void
   minimize: () => void
   maximize: () => void
   isMaximized: () => Promise<boolean>
   onMaximizeChanged: (callback: (isMaximized: boolean) => void) => () => void
-  /** Focused, shown and not minimized, from the window itself. */
+  /** Focused, shown and not minimized, from the owning window itself. */
   isWindowActive: () => Promise<boolean>
   onWindowActiveChanged: (callback: (active: boolean) => void) => () => void
+  /** Shown and not minimized (includes unfocused visible windows), from the owning window itself. */
+  isWindowShown?: () => Promise<boolean>
+  onWindowShownChanged?: (callback: (shown: boolean) => void) => () => void
   requestClose: () => void
   popupMenu: () => void
+  openSettings: () => void
   onWindowCloseRequested: (callback: (data: { isQuitting: boolean }) => void) => () => void
   confirmWindowClose: () => void
   /** The user kept the window after a close request, which also cancels a pending quit. */

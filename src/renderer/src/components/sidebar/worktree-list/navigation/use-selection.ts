@@ -14,7 +14,7 @@ import {
 } from './worktree-sidebar-row-preference'
 import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
-  setVisibleWorktreeIds,
+  buildShortcutTargetsFromRenderedRows,
   setVisibleWorktreeShortcutTargets
 } from '../listing/visible-worktrees'
 import { useListMultiSelection } from '@/lib/list-interaction/use-list-multi-selection'
@@ -129,32 +129,14 @@ export function useSidebarWorktreeSelection(args: {
 
   // Why layout effect: the Cmd/Ctrl+1–9 handler can fire right after commit; publishing after paint would leave the shortcut cache stale.
   useLayoutEffect(() => {
-    const chipKeysByIdentity = new Map<string, string>()
-    for (const row of sectionRows) {
-      if (row.type === 'item' && row.lineageGroupKey && row.lineageChildCount > 0) {
-        chipKeysByIdentity.set(getWorktreeHostIdentity(row.worktree), row.lineageGroupKey)
-      }
-    }
-    setVisibleWorktreeIds(renderedWorktreeIds)
-    const hasLineageChips = chipKeysByIdentity.size > 0
     setVisibleWorktreeShortcutTargets(
-      renderedWorktrees.map((worktree) => {
-        const lineageGroupKey = hasLineageChips
-          ? chipKeysByIdentity.get(getWorktreeHostIdentity(worktree))
-          : undefined
-        return {
-          id: worktree.id,
-          ...(worktree.hostId ? { executionHostId: worktree.hostId } : {}),
-          ...(lineageGroupKey ? { lineageGroupKey } : {})
-        }
-      })
+      buildShortcutTargetsFromRenderedRows(sectionRows, pinnedDisplayPolicy)
     )
     // Why null, not []: [] is a real rendered order (all collapsed/filtered); null tells shortcuts the list is unmounted.
     return () => {
-      setVisibleWorktreeIds(null)
       setVisibleWorktreeShortcutTargets(null)
     }
-  }, [renderedWorktreeIds, renderedWorktrees, sectionRows])
+  }, [pinnedDisplayPolicy, sectionRows])
 
   return {
     renderedWorktreeIds,

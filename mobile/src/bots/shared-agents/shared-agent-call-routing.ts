@@ -61,7 +61,7 @@ export function routeSharedAgentCalls(
   }
   // Each member read off `client` when called, as it is: a logical client swaps its own.
   const view: RpcClient = {
-    requestRoute: client.requestRoute && ((params) => client.requestRoute!(params)),
+    requestRoute: (params) => client.requestRoute?.(params) ?? { client },
     updateTerminalSubscriptionViewport: (terminal, viewport) =>
       client.updateTerminalSubscriptionViewport(terminal, viewport),
     getState: () => client.getState(),
@@ -76,6 +76,8 @@ export function routeSharedAgentCalls(
     onConnectionPathChange:
       client.onConnectionPathChange && ((listener) => client.onConnectionPathChange!(listener)),
     getShellHostStatus: client.getShellHostStatus && (() => client.getShellHostStatus?.()),
+    isShellHostStatusComplete:
+      client.isShellHostStatusComplete && (() => client.isShellHostStatusComplete?.() === true),
     carriesRpcEnvelope: client.carriesRpcEnvelope && (() => client.carriesRpcEnvelope?.() ?? true),
     onStateChange: (listener) => client.onStateChange(listener),
     notifyForeground: (reason) => client.notifyForeground(reason),

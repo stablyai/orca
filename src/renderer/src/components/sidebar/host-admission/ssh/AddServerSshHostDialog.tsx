@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
-import { useAppStore } from '@/store/index'
 import { EMPTY_FORM, type EditingTarget } from '../../../ssh-host-form/ssh-target-draft'
 import {
   addRuntimeSshTarget,
@@ -8,8 +7,10 @@ import {
 } from '@/runtime/hosts/ssh/runtime-ssh-target-management'
 import { refreshRuntimeEnvironmentSshTargetMetadata } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
 import { AddRemoteHostSshFormPanel } from './AddRemoteHostSshFormPanel'
-import { saveNewSshHostFromForm } from './add-remote-host-ssh-actions'
+import { type SshFieldError, saveNewSshHostFromForm } from './add-remote-host-ssh-actions'
+import { migrateViewerGroupingOverridesForReadoptions } from './viewer-grouping-override-readoption'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { appStoreActions } from '@/store/actions'
 
 /** Adds an SSH host to a paired server's own list; nothing is saved on this client. */
 export function AddServerSshHostDialog({
@@ -27,7 +28,7 @@ export function AddServerSshHostDialog({
 }): React.JSX.Element {
   const [form, setForm] = useState<EditingTarget>(EMPTY_FORM)
   const [isSaving, setIsSaving] = useState(false)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   const close = (): void => {
     if (isSaving) {
@@ -37,7 +38,7 @@ export function AddServerSshHostDialog({
     onOpenChange(false)
   }
 
-  const save = async (): Promise<void> => {
+  const save = async (report: (error: SshFieldError) => void): Promise<void> => {
     setIsSaving(true)
     await runWithFinally(
       async () => {
@@ -47,14 +48,16 @@ export function AddServerSshHostDialog({
             listTargets: () => listRuntimeEditableSshTargets(environmentId),
             addTarget: ({ target }) => addRuntimeSshTarget(environmentId, target)
           },
-          // The owning server announces re-adopted repositories itself.
-          recordSshRepoReadoptions: () => {},
+          // The owning server announces re-adopted repositories itself; only this viewer's overrides follow here.
+          recordSshRepoReadoptions: migrateViewerGroupingOverridesForReadoptions,
           setSshTargetsMetadata: () => {
             void refreshRuntimeEnvironmentSshTargetMetadata(environmentId).catch(() => {})
           },
           recordFeatureInteraction
         })
-        if (outcome === 'saved') {
+        if (typeof outcome === 'object') {
+          report(outcome)
+        } else if (outcome === 'saved') {
           setForm(EMPTY_FORM)
           onOpenChange(false)
           onSaved()
@@ -73,7 +76,7 @@ export function AddServerSshHostDialog({
           preferAdvancedOpen={false}
           configIdentityAlias={null}
           onFormChange={setForm}
-          onSubmit={() => void save()}
+          onSubmit={(report) => void save(report)}
           onCancel={close}
           serverLabel={serverLabel}
         />

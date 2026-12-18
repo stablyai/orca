@@ -1,6 +1,7 @@
 import type { BotTidyUpNote } from '../bots/bot-tidy-up'
 import type { LookAroundOffNote, TidyUpOffNote } from '../bots/bot-look-around-off-note'
 import type { TookOverNotice } from './took-over-notice'
+import type { NativeChatJournalRowFields } from './native-chat-steer-marks'
 import type {
   NativeChatBotCardFields,
   NativeChatBotMessageCardFields
@@ -23,12 +24,11 @@ import type {
   AgentJournalMessageSendMode,
   AgentJournalMessageState,
   AgentJournalPosition,
-  AgentJournalProducerLinkage,
   AgentJournalToolCallEnding,
   AgentJournalToolCallState
 } from '../agent-session/journal/agent-session-journal-types'
 import type { AgentType } from '../agent-status/contracts/agent-status-types'
-import type { NativeChatToolMetadata } from './tools/native-chat-tool-identity'
+import type { NativeChatToolCallBlockMetadata } from './tools/native-chat-tool-identity'
 import type {
   AgentJournalAutomationSavedItem,
   AgentJournalWaitEndedItem,
@@ -75,6 +75,8 @@ export type NativeChatTextBlock = {
   failure?: AgentSessionFailureFact
   /** Host also published live retry activity for this root retry row; transcript hides it. */
   liveRetryShown?: true
+  /** On a CI result line: when Orca recorded the result, shown as the line's time. */
+  ciResultAt?: number
   /** On the line about a reply Orca's own stop cut off: why, and the turn it cut. */
   orcaStop?: AgentSessionOrcaStop & { turnItemId?: string }
   /** On the "Forked from" divider: the source chat it links to. */
@@ -99,7 +101,7 @@ export type NativeChatTextBlock = {
 } & NativeChatBotCardFields
 
 /** Tool arguments remain unknown because provider shapes differ; renderers preview the serialized payload. */
-export type NativeChatToolCallBlock = NativeChatToolMetadata & {
+export type NativeChatToolCallBlock = NativeChatToolCallBlockMetadata & {
   type: 'tool-call'
   name: string
   input: unknown
@@ -249,7 +251,7 @@ export type NativeChatBlock =
   | NativeChatBackgroundTaskBlock
 
 /** Structured rows preserve journal producer linkage; terminal-backed rows omit it. */
-export type NativeChatMessage = AgentJournalProducerLinkage & {
+export type NativeChatMessage = NativeChatJournalRowFields & {
   /** Client projection: this answer preceded a goal check grouped into its goal row. */
   goalCheckAnswer?: true
   /** The journal revision a structured row was saved at: a save bumps it, live text keeps it. */
@@ -277,8 +279,6 @@ export type NativeChatMessage = AgentJournalProducerLinkage & {
   parentId?: string
   /** How a user message was delivered when it was not an ordinary prompt. */
   sentAs?: AgentJournalMessageSendMode
-  /** On a person's message: how many automation result notes went to the agent with it. */
-  automationResultsCarried?: number
   /** Its text was shortened to fit the copy sent to this client; the host keeps it whole. */
   shortened?: true
   /** The journal row's own lifecycle; absent means unknown, never live. */
@@ -303,6 +303,7 @@ export type NativeChatMessage = AgentJournalProducerLinkage & {
    *  owner's card answer: nothing, since the card shows its receipt. On Orca's turn handing the bot a
    *  workspace: a divider, and the owner's goal as their words. */
   orcaNotice?: 'bot-created' | 'card-answer' | 'took-over'
+  restartContinuation?: true
   /** Beside `took-over`: what its divider and goal show. */
   tookOver?: TookOverNotice
   /** On a bot automation run's message: the run, drawn as the automation's row, never the person's. */

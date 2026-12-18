@@ -109,7 +109,8 @@ export async function verifyWorktreeGitDirOwnership(
     process.env.GIT_CONFIG_NOSYSTEM ?? ''
   ])
   const policySignatureBefore = await withDeadlineAndSignal(
-    readGlobalAndSystemGitConfigSignature(worktreePath),
+    // Reuse the pool's lookup: a second discovery walk per warm read buys no extra proof.
+    readGlobalAndSystemGitConfigSignature(worktreePath, located),
     OWNERSHIP_VERIFY_TIMEOUT_MS,
     options.signal,
     undefined
@@ -155,7 +156,10 @@ export async function verifyWorktreeGitDirOwnership(
           norm(actualGitDir) === norm(expectedGitDir) &&
           norm(actualCommonDir) === norm(expectedCommonDir)
         if (ok && policySignatureBefore !== undefined) {
-          const policySignatureAfter = await readGlobalAndSystemGitConfigSignature(worktreePath)
+          const policySignatureAfter = await readGlobalAndSystemGitConfigSignature(
+            worktreePath,
+            located
+          )
           if (policySignatureAfter === policySignatureBefore) {
             verifiedGitDirCache.set(key, {
               expiresAt: Date.now() + OWNERSHIP_VERIFY_TTL_MS,

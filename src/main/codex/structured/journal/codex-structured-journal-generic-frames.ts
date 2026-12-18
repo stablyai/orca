@@ -19,14 +19,12 @@ import {
   readCodexErrorWillRetry
 } from '../../app-server/codex-structured-thread-facts'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import {
-  CODEX_PLAN_UPDATED_FRAME_KIND,
-  isWordlessProviderFrame
-} from '../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
+import { isWordlessProviderFrame } from '../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
 import { CodexTurnFailures } from './codex-turn-failures'
 import {
   defaultCodexFrameSchedule,
+  isUncappedCodexFrameRow,
   publishCodexFrames,
   writeCodexFrameRow,
   type CodexFrameRow
@@ -134,14 +132,13 @@ export class CodexJournalGenericFrames {
     const rows = this.genericRowsByTurn.get(bucket) ?? { drawn: 0, wordless: 0 }
     // Errors bypass the noise cap; suppressed visible frames are counted in a summary.
     const isError = translated.classification === 'error-surface'
-    // The task list reads every plan update; capping one would freeze it mid-turn.
-    const isPlan = translated.body.providerFrame?.kind === CODEX_PLAN_UPDATED_FRAME_KIND
+    const isUncapped = isUncappedCodexFrameRow(translated.body, payload)
     // Do not create visible summaries for rows no client draws.
-    const wordless = !isPlan && isWordlessProviderFrame(translated.body)
+    const wordless = !isUncapped && isWordlessProviderFrame(translated.body)
     if (!isError && wordless && rows.wordless >= MAX_CODEX_WORDLESS_ROWS_PER_TURN) {
       return CODEX_JOURNAL_ADMITTED
     }
-    if (!isError && !isPlan && !wordless && rows.drawn >= MAX_CODEX_GENERIC_ROWS_PER_TURN) {
+    if (!isError && !isUncapped && !wordless && rows.drawn >= MAX_CODEX_GENERIC_ROWS_PER_TURN) {
       this.addSuppressed(bucket, 1, { threadId, turnId })
       this.recordBucket(bucket)
       this.scheduleSuppressedRows()
@@ -169,7 +166,7 @@ export class CodexJournalGenericFrames {
     }
     this.genericRowsByTurn.set(
       bucket,
-      isPlan
+      isUncapped
         ? rows
         : wordless
           ? { ...rows, wordless: rows.wordless + 1 }

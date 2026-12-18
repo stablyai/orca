@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
-import { retainMermaidRowSizes } from './use-native-chat-kept-row-sizes'
+import { retainMeasuredRowSizes } from './use-native-chat-kept-row-sizes'
 
 /** Compact retired measurement keys before capped-transcript churn accumulates material stale state. */
 export const MAX_RETIRED_NATIVE_CHAT_MEASUREMENTS = 512
@@ -8,12 +8,10 @@ export const MAX_RETIRED_NATIVE_CHAT_MEASUREMENTS = 512
 /** Drop the measurements of rows that left the transcript once enough of them pile up. */
 export function useNativeChatRetiredMeasurements({
   itemKeys,
-  scrollRef,
   virtualizer,
   transcriptKey
 }: {
   itemKeys: readonly string[]
-  scrollRef: React.RefObject<HTMLDivElement | null>
   virtualizer: Virtualizer<HTMLDivElement, Element>
   transcriptKey?: string
 }): void {
@@ -41,20 +39,12 @@ export function useNativeChatRetiredMeasurements({
       return
     }
 
-    const retainedMeasurements = virtualizer
-      .takeSnapshot()
-      .filter((item) => typeof item.key === 'string' && currentKeys.has(item.key))
-    const scrollTop = scrollRef.current?.scrollTop
-    virtualizer.measure()
-    retainMermaidRowSizes(virtualizer, currentKeys)
-    // Materialize the estimate-only layout before restoring retained sizes.
-    virtualizer.getTotalSize()
-    for (const item of retainedMeasurements) {
-      virtualizer.resizeItem(item.index, item.size)
+    for (const key of virtualizer.itemSizeCache.keys()) {
+      if (typeof key !== 'string' || !currentKeys.has(key)) {
+        virtualizer.itemSizeCache.delete(key)
+      }
     }
-    if (scrollTop !== undefined) {
-      virtualizer.scrollToOffset(scrollTop)
-    }
+    retainMeasuredRowSizes(virtualizer, currentKeys)
     retiredMeasurementCountRef.current = 0
-  }, [itemKeys, scrollRef, transcriptKey, virtualizer])
+  }, [itemKeys, transcriptKey, virtualizer])
 }

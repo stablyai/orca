@@ -1,3 +1,4 @@
+import { receiptFeed } from '../../settings/receipt-feed'
 import { isRuntimeRelayEndpoint } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import { getRuntimeDesktopSurface } from '../../../runtime/construction/runtime-desktop-surface'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
@@ -211,10 +212,19 @@ export function createRuntimeEnvironmentStatusOwner(
       return capable && active
     },
     publish: (snapshot) => {
+      receiptFeed.status?.(snapshot)
+      stripReceiptToken(snapshot)
       getRuntimeDesktopSurface().sendToRenderers?.(RUNTIME_HOST_STATUS_CHANNEL, snapshot)
       for (const listener of statusListeners) {
         listener(snapshot)
       }
     }
   })
+}
+
+export function stripReceiptToken(snapshot: RuntimeHostStatusSnapshot) {
+  if (snapshot.status && 'agentCliReceiptToken' in snapshot.status) {
+    // Drop the transport hint from the owner's replay cache as well as the broadcast.
+    delete snapshot.status.agentCliReceiptToken
+  }
 }

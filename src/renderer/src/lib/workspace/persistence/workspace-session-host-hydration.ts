@@ -4,8 +4,10 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { setPureClientPartitionFrozen } from '../../../runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   normalizeWorkspaceSessionKeyToWorkspaceId as normalizeWorkspaceSessionKeyToWorktreeId
@@ -27,12 +29,13 @@ import {
   sshPartitionCatalogAttribution,
   workspacesHeldByManagedServers
 } from './workspace-session-ssh-partition-attribution'
-import { noteUnreadSessionHost } from './desktop-relay-writes'
 
 type SessionReadApi = {
   get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
   /** Enumerate actual persisted partitions, including SSH folder-only hosts absent from repos. Optional channel preserves older-main catalog-only startup. */
   listHostIds?: () => Promise<ExecutionHostId[]>
+  /** Pure-client paired servers whose runtime:* partition is frozen (offline last-seen or settled handover). */
+  listPureClientFrozen?: () => Promise<string[]>
 }
 
 export type WorkspaceSessionHostRead = {
@@ -42,6 +45,8 @@ export type WorkspaceSessionHostRead = {
   contestedPrimaryHostBySessionKey: Record<string, ExecutionHostId>
   /** Runtime partitions this read actually loaded, so a later write may speak for all of their rows. */
   hydratedRuntimeSessionHostIds: ExecutionHostId[]
+  /** Raw main-owned partitions (`local` and `ssh:*`) returned by `session:get` for initial-save diffing. */
+  hydratedMainOwnedSessionsByHost?: Partial<Record<ExecutionHostId, WorkspaceSessionState>>
 }
 
 const WORKSPACE_SESSION_KEYED_FIELDS = [
@@ -165,7 +170,6 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
       return await api.get(hostId)
     } catch (err) {
       console.warn(`[session] skipping unreadable host partition ${hostId}:`, err)
-      noteUnreadSessionHost(hostId)
       return null
     }
   }
@@ -177,6 +181,16 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
     ...listKnownRuntimeHostIds(repos),
     ...additionalRuntimeHostIds
   ])
+  if (api.listPureClientFrozen) {
+    try {
+      for (const envId of await api.listPureClientFrozen()) {
+        setPureClientPartitionFrozen(envId, true)
+        runtimeHostIds.add(toRuntimeExecutionHostId(envId))
+      }
+    } catch {
+      // Older main without listPureClientFrozen falls back to catalog-driven hydration.
+    }
+  }
   const sshHostIds = new Set<ExecutionHostId>(listKnownSshHostIds(repos))
   for (const hostId of await listPersistedSshPartitionHostIds(api)) {
     sshHostIds.add(hostId)
@@ -248,13 +262,22 @@ export async function fetchWorkspaceSessionWithRuntimeHostOwners(
       activeWorkspaceKey: normalizedWorkspaceKey
     }
   }
+  const hydratedMainOwnedSessionsByHost: Partial<Record<ExecutionHostId, WorkspaceSessionState>> = {
+    [LOCAL_EXECUTION_HOST_ID]: slices[LOCAL_EXECUTION_HOST_ID]
+  }
+  for (const [hostId, slice] of sshPartitions) {
+    if (slice) {
+      hydratedMainOwnedSessionsByHost[hostId] = slice
+    }
+  }
   return {
     session: dedupeWorkspaceSessionBrowserWorkspaces(session),
     // Derive owners from surviving merged rows, never parked raw rows, or startup creates runtime placeholders for local winners.
     runtimeHostIdByWorkspaceSessionKey: buildRuntimeHostIdByWorkspaceSessionKey(merged.slices),
     contestedHostWorkspaceSessions: shadow,
     contestedPrimaryHostBySessionKey: primaryHostBySessionKey,
-    hydratedRuntimeSessionHostIds: [...runtimeHostIds].filter((hostId) => slices[hostId])
+    hydratedRuntimeSessionHostIds: [...runtimeHostIds].filter((hostId) => slices[hostId]),
+    hydratedMainOwnedSessionsByHost
   }
 }
 

@@ -15,6 +15,7 @@ import type {
 
 // Ungated backstops bound missed same-granule index writes on coarse-timestamp filesystems.
 const INDEX_BACKSTOP_TICKS = 15
+const MIN_SLICE_INTERVAL_MS = 250
 
 export type GitCommonPollingSubscription = WorktreeBaseSubscription & {
   /** Run a gated check now without moving the timed sweep; false when skipped (busy, hidden or scanned recently). */
@@ -96,6 +97,7 @@ export async function startGitCommonPolling(
       options.onRootMissing?.(true)
     }
   }
+  let sweepSlices = initial?.sweepSlices ?? 1
   let timer: ReturnType<typeof setTimeout> | null = null
   let parkedWhileHidden = false
 
@@ -138,7 +140,6 @@ export async function startGitCommonPolling(
       (!poked && tickCount % (reconciliationFullScanEveryTicks ?? INDEX_BACKSTOP_TICKS) === 0)
     const timed = !poked && (!forceFullScan || retry) && isReconciliation && shouldForceFullScan
     let failed = false
-    let sweepSlices = 1
     try {
       const next = await read(
         shouldForceFullScan,
@@ -244,7 +245,7 @@ export async function startGitCommonPolling(
         (tickCount + 1) % (reconciliationFullScanEveryTicks ?? INDEX_BACKSTOP_TICKS) === 0)
     const cadenceMs = backoff.cadenceMs(
       sweepSlices > 1 && (sweepSliceCursor > 0 || nextFullSweep)
-        ? Math.max(WORKTREE_STAT_RETRY_MS, Math.floor(pollIntervalMs / sweepSlices))
+        ? Math.max(MIN_SLICE_INTERVAL_MS, Math.floor(pollIntervalMs / sweepSlices))
         : pollIntervalMs
     )
     // Clamp wall-clock jumps so NTP cannot postpone refreshes beyond one interval.
@@ -269,7 +270,7 @@ export async function startGitCommonPolling(
     revision === undefined
       ? Math.min(pollIntervalMs, WORKTREE_STAT_RETRY_MS)
       : initial?.sweepSlices && initial.sweepSlices > 1 && reconciliationFullScanEveryTicks === 1
-        ? Math.max(WORKTREE_STAT_RETRY_MS, Math.floor(pollIntervalMs / initial.sweepSlices))
+        ? Math.max(MIN_SLICE_INTERVAL_MS, Math.floor(pollIntervalMs / initial.sweepSlices))
         : pollIntervalMs
   timerDueAt = performance.now() + initialDelay
   timer = setTimeout(() => void tick(), initialDelay)
@@ -297,6 +298,7 @@ export async function startGitCommonPolling(
     // A full sweep due within 30 s of the first unserved activity covers it; a check now would only precede it.
     const fullSweepDueSoon =
       timer !== null &&
+      sweepSlices <= 1 &&
       onDemand.coversRequest(timerDueAt) &&
       ((isReconciliation && !entryDirGateTrusted) ||
         (tickCount + 1) % (reconciliationFullScanEveryTicks ?? INDEX_BACKSTOP_TICKS) === 0)

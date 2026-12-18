@@ -83,7 +83,7 @@ describe('a compared commit Git cannot read', () => {
     ).rejects.toThrow('could not read')
   })
 
-  it('keeps empty sides for absent paths, root commits, gitlinks and directories', async () => {
+  it('keeps empty sides for absent paths, root commits and directories', async () => {
     expect(
       await getCommitDiff(repo, { commitOid: head, parentOid: parent, filePath: 'added.txt' })
     ).toMatchObject({ kind: 'text', originalContent: '', modifiedContent: 'new\n' })
@@ -94,13 +94,36 @@ describe('a compared commit Git cannot read', () => {
       await getCommitDiff(repo, { commitOid: parent, parentOid: null, filePath: 'kept.txt' })
     ).toMatchObject({ kind: 'text', originalContent: '', modifiedContent: 'one\n' })
     expect(
-      await getCommitDiff(repo, { commitOid: head, parentOid: parent, filePath: 'sub' })
-    ).toMatchObject({ kind: 'text', originalContent: '', modifiedContent: '' })
-    expect(
       await getCommitDiff(repo, { commitOid: head, parentOid: parent, filePath: 'dir' })
     ).toMatchObject({ kind: 'text', originalContent: '', modifiedContent: '' })
     expect(
       await getBranchDiff(repo, { headOid: head, mergeBase: parent, filePath: 'dir' })
     ).toMatchObject({ kind: 'text', originalContent: '', modifiedContent: '' })
+  })
+})
+
+describe('a compared gitlink', () => {
+  it('shows each side as its Subproject commit pointer, like the working-tree diff', async () => {
+    // A real submodule's commit lives outside the superproject, so its object is missing here.
+    const external = 'e'.repeat(40)
+    await git(['update-index', '--cacheinfo', `160000,${external},sub`])
+    await git(['commit', '-qm', 'bump'])
+    const bumped = await git(['rev-parse', 'HEAD'])
+    const pointer = (oid: string) => `Subproject commit ${oid}\n`
+
+    expect(
+      await getCommitDiff(repo, { commitOid: head, parentOid: parent, filePath: 'sub' })
+    ).toMatchObject({ kind: 'text', originalContent: '', modifiedContent: pointer(parent) })
+    const bump = {
+      kind: 'text',
+      originalContent: pointer(parent),
+      modifiedContent: pointer(external)
+    }
+    expect(
+      await getCommitDiff(repo, { commitOid: bumped, parentOid: head, filePath: 'sub' })
+    ).toMatchObject(bump)
+    expect(
+      await getBranchDiff(repo, { headOid: bumped, mergeBase: head, filePath: 'sub' })
+    ).toMatchObject(bump)
   })
 })

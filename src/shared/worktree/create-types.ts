@@ -105,6 +105,7 @@ export type CreateWorktreeArgs = {
   baseBranch?: string
   /** Optional per-member base branch overrides for multi-repo TaskFolders, keyed by ProjectMember.id. */
   memberBaseBranches?: Record<string, string>
+  selectedGitMemberIds?: string[]
   /** Source Control compare target when it differs from the checkout start point. */
   compareBaseRef?: string
   /** Existing local branches may contain slashes that the filesystem-safe worktree name cannot. */
@@ -179,6 +180,8 @@ export type AdoptProvisionedRootArgs = CreateWorktreeArgs & {
 export type CreateWorktreeResult = {
   /** The catalog this create produced; additive, older hosts omit it. */
   catalogVersion?: WorktreeCatalogVersion
+  /** Window key owning the created workspace; lets non-owner creators skip local activation (§5.5, F8). */
+  ownerWindowKey?: string
   worktree: Worktree & {
     parentWorktreeId?: string | null
     childWorktreeIds?: string[]
@@ -231,9 +234,21 @@ export type PreservedWorktreeBranch = {
   reason?: 'detached-commits'
 }
 
+export type WorktreeBranchDeleteOutcome =
+  | 'deleted'
+  | 'skipped'
+  | 'preserved'
+  | 'checked-out'
+  | 'not-found'
+  | 'detached'
+
 export type RemoveWorktreeResult = {
   /** The catalog this removal produced; additive, older hosts omit it. */
   catalogVersion?: WorktreeCatalogVersion
+  /** Whether Orca deleted the worktree's local branch. Additive, older hosts and unsettled removals omit it. */
+  branchDeleted?: boolean
+  /** Why the local branch was deleted or kept. Additive, older hosts and unsettled removals omit it. */
+  branchDeleteOutcome?: WorktreeBranchDeleteOutcome
   preservedBranch?: PreservedWorktreeBranch
   nestedPreservedBranches?: (PreservedWorktreeBranch & { worktreeId: string })[]
   /** Present only when an explicit waiver allowed removal despite an archive-hook failure (#19334). */

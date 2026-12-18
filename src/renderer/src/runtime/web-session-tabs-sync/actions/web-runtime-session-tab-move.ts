@@ -154,7 +154,7 @@ async function hostDropResolvers(
     // No server-known tab in the target group: the desktop id, unknown to the server, as before.
     targetGroupId
   const resolveHostBackedTabId = (tabId: string): string | null =>
-    resolveHostSessionTabIdForWebSessionTab(state, { environmentId, worktreeId, tabId }) ??
+    resolveHostSessionTabIdForWebSessionTab({ environmentId, worktreeId, tabId }) ??
     (isWebTerminalSurfaceTabId(tabId) ? toHostSessionTabId(tabId) : null)
   return { targetGroup, targetHostGroupId, resolveHostBackedTabId }
 }

@@ -122,13 +122,13 @@ export const SIDEBAR_INPUT_METHODS = [
     share: 'not-shared',
     params: ClientWorkspaceViewParams,
     // What a client window shows, so this host raises no unread flag on it; held until it closes.
-    handler: async (params, { runtime, connectionId, signal }) => {
+    handler: async (params, { runtime, connectionId, windowKey, signal }) => {
       const viewers = requireSwitchedOn(runtime.sidebarFacts).workspaceViewers
       // A view outlives the call, so it needs a connection whose close drops it.
       if (connectionId === undefined || signal?.aborted) {
         throw new Error('client_disconnected')
       }
-      if (viewers.reportClientView(connectionId, params)) {
+      if (viewers.reportClientView(connectionId, params, windowKey)) {
         runtime.registerSubscriptionCleanup(
           `sidebar-view-${connectionId}`,
           () => viewers.dropClient(connectionId),

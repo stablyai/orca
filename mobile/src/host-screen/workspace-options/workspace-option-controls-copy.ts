@@ -3,7 +3,7 @@ import type { WorkspaceViewChoice } from '../../../../src/shared/workspace-view/
 import type { WorktreeCardProperty } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { phoneCardPropertyChoices } from './phone-card-property-choices'
-import type { HostScreenController } from '../use-host-screen-controller'
+import type { WorkspaceOptionsModel } from './workspace-options-model'
 
 function workspaceOptionChoices<Id extends string>(
   choices: readonly WorkspaceViewChoice<Id>[],
@@ -22,8 +22,7 @@ export const groupByChoices = (t: Translate) =>
     none: t('hostScreen.workspaceOptionControls.none', 'None'),
     'workspace-status': t('hostScreen.workspaceOptionControls.status', 'Status'),
     'pr-status': t('hostScreen.workspaceOptionControls.pr', 'PR'),
-    repo: t('hostScreen.workspaceOptionControls.project', 'Project'),
-    host: t('hostScreen.workspaceOptionControls.host', 'Host')
+    repo: t('hostScreen.workspaceOptionControls.project', 'Project')
   })
 
 export const sortByChoices = (t: Translate) =>
@@ -96,12 +95,10 @@ export const cardPropertyChoices = (t: Translate) =>
 
 // Infer project-group availability from folder rows: hosts list folder workspaces only under a group.
 export function cardDisplayChoices(
-  controller: HostScreenController,
+  model: WorkspaceOptionsModel,
   t: Translate
 ): WorkspaceViewChoice<WorktreeCardProperty>[] {
-  const hasProjectGroups = controller.state.worktrees.some(
-    (row) => row.workspaceKind === 'folder-workspace'
-  )
+  const hasProjectGroups = model.hasFolderWorkspaces
   return phoneCardPropertyChoices(
     workspaceOptionChoices(viewOptions.WORKSPACE_CARD_DISPLAY_CHOICES, {
       issue: t('hostScreen.workspaceOptionControls.githubIssues', 'GitHub issues'),

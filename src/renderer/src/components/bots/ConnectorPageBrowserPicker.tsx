@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronDown, Copy, ExternalLink, Globe, Monitor, Server } from 'lucide-react'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { Button } from '@/components/ui/button'
+import { ButtonGroup } from '@/components/ui/button-group'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,6 +24,7 @@ export function ConnectorPageBrowserPicker({
   bot,
   url,
   getUrl,
+  onChoose,
   service,
   label,
   choices,
@@ -32,6 +34,7 @@ export function ConnectorPageBrowserPicker({
   disabled,
   ariaLabel,
   onOpened,
+  keepViewForForeignHome,
   onBeforeOpen,
   onCopyLink
 }: {
@@ -45,6 +48,7 @@ export function ConnectorPageBrowserPicker({
   disabled?: boolean
   ariaLabel?: string
   onOpened?: (destination: ConnectorBrowser, localPage?: BrowserOpenResult) => void
+  keepViewForForeignHome?: boolean
   onBeforeOpen?: (
     destination: ConnectorBrowser,
     opening: Promise<boolean>,
@@ -53,8 +57,9 @@ export function ConnectorPageBrowserPicker({
   /** A last menu item that copies the page's link, to open it in another browser or device. */
   onCopyLink?: () => void
 } & (
-  | { url: string; getUrl?: never }
-  | { url?: never; getUrl: () => Promise<string | null> }
+  | { url: string; getUrl?: never; onChoose?: never }
+  | { url?: never; getUrl: () => Promise<string | null>; onChoose?: never }
+  | { url?: never; getUrl?: never; onChoose: (destination: ConnectorBrowser) => void }
 )): React.JSX.Element {
   const t = useTranslate()
   const launch = useRef<{ controller: AbortController; revealing: boolean } | null>(null)
@@ -80,6 +85,10 @@ export function ConnectorPageBrowserPicker({
   )
 
   const open = (destination: ConnectorBrowser): void => {
+    if (onChoose) {
+      onChoose(destination)
+      return
+    }
     if (getUrl && launch.current && !launch.current.controller.signal.aborted) {
       return
     }
@@ -108,6 +117,7 @@ export function ConnectorPageBrowserPicker({
         }
         let localPage: BrowserOpenResult | undefined
         const opened = await openConnectorPageIn(destination, bot, target, controller.signal, {
+          keepViewForForeignHome,
           onBeforeWorkspaceReveal: () => {
             request.revealing = true
             beforeWorkspaceReveal?.()
@@ -204,17 +214,12 @@ export function ConnectorPageBrowserPicker({
         }
       }}
     >
-      <div
-        className={cn(
-          'flex w-full items-stretch rounded-md border border-border bg-background shadow-xs dark:border-input dark:bg-input/30',
-          className
-        )}
-      >
+      <ButtonGroup className={cn('w-full', className)}>
         <Button
           type="button"
-          variant="menu-launch"
+          variant="outline"
           size={size}
-          className="justify-center whitespace-normal focus-visible:z-10"
+          className="min-w-0 flex-1 whitespace-normal"
           autoFocus={autoFocus}
           aria-label={ariaLabel}
           disabled={disabled || resolving}
@@ -227,9 +232,9 @@ export function ConnectorPageBrowserPicker({
         <DropdownMenuTrigger asChild>
           <Button
             type="button"
-            variant="menu-segment"
+            variant="outline"
             size={size === 'default' ? 'icon' : size === 'sm' ? 'icon-sm' : 'icon-xs'}
-            className={cn('focus-visible:z-10', size === 'default' && 'w-10')}
+            className={cn(size === 'default' && 'w-10')}
             disabled={disabled || resolving}
             aria-label={openIn}
             title={openIn}
@@ -237,7 +242,7 @@ export function ConnectorPageBrowserPicker({
             <ChevronDown />
           </Button>
         </DropdownMenuTrigger>
-      </div>
+      </ButtonGroup>
       <DropdownMenuContent
         align="end"
         surface="security"

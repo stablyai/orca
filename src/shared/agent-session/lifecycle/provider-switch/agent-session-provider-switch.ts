@@ -11,6 +11,7 @@ import {
   isAgentSessionProviderContextBoundary,
   type AgentSessionProviderContextBoundary
 } from '../../conversation-context/agent-session-provider-context'
+import type { StructuredAgentSessionTargetSelection } from '../../requests/structured-agent-session-send-mutation'
 
 export const AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION = 'harness-switched' as const
 
@@ -52,6 +53,8 @@ export type AgentSessionProviderSwitchFields = {
   providerSwitchedAtFence?: number
   /** The divider that switch owes the transcript; the journal row is derived from it. */
   providerSwitchDivider?: AgentSessionHarnessSwitchRow
+  /** Passive next-turn agent pick staged from the composer; inherited by non-composer wakes. */
+  stagedTargetSelection?: StructuredAgentSessionTargetSelection
 }
 
 /** Each committed switch owns one divider row, named by its fence, so repair is idempotent. */
@@ -142,10 +145,45 @@ export function isAgentSessionProviderHandoff(
   )
 }
 
+export function isStructuredAgentSessionTargetSelection(
+  value: unknown
+): value is StructuredAgentSessionTargetSelection {
+  if (!isProviderSwitchObject(value)) {
+    return false
+  }
+  return (
+    isStructuredAgentId(value.agent) &&
+    (value.options === undefined || isAgentSessionOptions(value.options)) &&
+    (value.permissionMode === undefined ||
+      (typeof value.permissionMode === 'string' &&
+        value.permissionMode.length > 0 &&
+        value.permissionMode.length <= MAX_OPTION_KEY_OR_VALUE))
+  )
+}
+
+export function structuredTargetSelectionsEqual(
+  a: StructuredAgentSessionTargetSelection | undefined,
+  b: StructuredAgentSessionTargetSelection | undefined
+): boolean {
+  if (a === b) {
+    return true
+  }
+  if (!a || !b || a.agent !== b.agent || a.permissionMode !== b.permissionMode) {
+    return false
+  }
+  const aEntries = a.options ? Object.entries(a.options) : []
+  const bEntries = b.options ? Object.entries(b.options) : []
+  return (
+    aEntries.length === bEntries.length &&
+    aEntries.every(([key, value]) => b.options?.[key] === value)
+  )
+}
+
 export function hasValidOptionalProviderSwitchFields(record: {
   providerHandoff?: unknown
   providerSwitchedAtFence?: unknown
   providerSwitchDivider?: unknown
+  stagedTargetSelection?: unknown
 }): boolean {
   return (
     (record.providerSwitchDivider === undefined ||
@@ -155,7 +193,9 @@ export function hasValidOptionalProviderSwitchFields(record: {
     (record.providerSwitchedAtFence === undefined ||
       (typeof record.providerSwitchedAtFence === 'number' &&
         Number.isSafeInteger(record.providerSwitchedAtFence) &&
-        record.providerSwitchedAtFence > 0))
+        record.providerSwitchedAtFence > 0)) &&
+    (record.stagedTargetSelection === undefined ||
+      isStructuredAgentSessionTargetSelection(record.stagedTargetSelection))
   )
 }
 

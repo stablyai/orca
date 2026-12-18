@@ -37,11 +37,3 @@ export function structuredAgentSessionQueueRequest(
 ): 'queue-if-active' | undefined {
   return structuredAgentSessionSendQueues(queue, alternate) ? 'queue-if-active' : undefined
 }
-
-/**
- * Whether a send steers the turn the host is running, so it carries no agent pick. Reads the host's
- * own running state: between queued turns the chat looks busy, but the next send still switches.
- */
-export function structuredAgentSessionSendSteers(hostWorking: boolean, queues: boolean): boolean {
-  return hostWorking && !queues
-}

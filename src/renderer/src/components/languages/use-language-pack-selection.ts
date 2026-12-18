@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PluginMarketplaceHostListing } from '../../../../preload/api/plugins/plugin-host-api'
 import { pluginExecutionProfile } from '../../../../shared/plugins/contributions/plugin-execution-profile'
-import { isUsablePluginLanguagePack } from '../../../../shared/plugins/languages/plugin-language-pack-coverage'
+import { isUsablePluginLanguagePack } from '../../../../shared/plugins/languages/plugin-language-pack-usability'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { track } from '@/diagnostics/telemetry/telemetry'

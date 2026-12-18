@@ -27,13 +27,13 @@ import type {
   GroupHeaderRow,
   RepoOfWorktree,
   Row,
-  SectionGroupBy
+  WorktreeGroupBy
 } from '../row-types'
 
 /** Everything section emission reads that stays fixed for one planSidebarRows call. */
 export type SectionAppendContext = {
   result: Row[]
-  groupBy: SectionGroupBy
+  groupBy: WorktreeGroupBy
   collapsedGroups: Set<string>
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   repoMap: Map<string, Repo>
@@ -142,6 +142,8 @@ export function appendOrderedGroups(
         header.hostRepos = hostScope.hostRepos
         header.hostWorktreeCounts = hostScope.hostWorktreeCounts
         header.hostWorktreeIds = hostScope.hostWorktreeIds
+      } else if (isCollapsed) {
+        header.worktreeIds = group.items.map((worktree) => worktree.id)
       }
     } else if (groupBy === 'workspace-status') {
       const workspaceStatus =

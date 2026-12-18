@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   SshConnectionState,
   SshConfigHostListArgs,
@@ -91,15 +92,13 @@ export const sshApi = {
         callback({ targetId: data.targetId, state })
       }
     }
-    ipcRenderer.on('ssh:state-changed', listener)
-    return () => ipcRenderer.removeListener('ssh:state-changed', listener)
+    return subscribeToIpc('ssh:state-changed', listener)
   },
 
   onTargetRemoved: (callback: (data: { targetId: string }) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: { targetId: string }): void =>
       callback(data)
-    ipcRenderer.on('ssh:target-removed', listener)
-    return () => ipcRenderer.removeListener('ssh:target-removed', listener)
+    return subscribeToIpc('ssh:target-removed', listener)
   },
 
   addPortForward: (args: {
@@ -156,8 +155,7 @@ export const sshApi = {
       _event: Electron.IpcRendererEvent,
       data: { targetId: string; forwards: PortForwardEntry[]; unrestored?: UnrestoredPortForward[] }
     ) => callback(data)
-    ipcRenderer.on('ssh:port-forwards-changed', handler)
-    return () => ipcRenderer.removeListener('ssh:port-forwards-changed', handler)
+    return subscribeToIpc('ssh:port-forwards-changed', handler)
   },
 
   onDetectedPortsChanged: (
@@ -167,8 +165,7 @@ export const sshApi = {
       _event: Electron.IpcRendererEvent,
       data: { targetId: string; ports: unknown }
     ) => callback({ targetId: data.targetId, ports: admitSshDetectedPorts(data.ports) })
-    ipcRenderer.on('ssh:detected-ports-changed', handler)
-    return () => ipcRenderer.removeListener('ssh:detected-ports-changed', handler)
+    return subscribeToIpc('ssh:detected-ports-changed', handler)
   },
 
   browseDir: (args: {
@@ -199,15 +196,13 @@ export const sshApi = {
         echo?: boolean
       }
     ) => callback(data)
-    ipcRenderer.on('ssh:credential-request', listener)
-    return () => ipcRenderer.removeListener('ssh:credential-request', listener)
+    return subscribeToIpc('ssh:credential-request', listener)
   },
 
   onCredentialResolved: (callback: (data: { requestId: string }) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: { requestId: string }) =>
       callback(data)
-    ipcRenderer.on('ssh:credential-resolved', listener)
-    return () => ipcRenderer.removeListener('ssh:credential-resolved', listener)
+    return subscribeToIpc('ssh:credential-resolved', listener)
   },
 
   submitCredential: (args: { requestId: string; value: string | null }): Promise<void> =>

@@ -162,19 +162,6 @@ export const tabsFromFeed = defineFixture({
   )
 })
 
-export const widthThreshold = defineFixture({
-  width: 760,
-  store,
-  setup: stubNamingFeed,
-  render: () => (
-    <div className="space-y-2">
-      <TabStrip ids={['fork', 'unnamed-fork']} width={179} activeId="fork" />
-      <TabStrip ids={['fork', 'unnamed-fork']} width={180} activeId="fork" />
-      <TabStrip ids={['fork', 'unnamed-fork']} width={181} activeId="fork" />
-    </div>
-  )
-})
-
 function hoverCard(id: string) {
   return defineFixture({
     width: 460,

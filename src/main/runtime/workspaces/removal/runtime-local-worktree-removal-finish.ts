@@ -62,7 +62,10 @@ async function runFinishRuntimeLocalWorktreeRemoval(
   beforeCheckoutDelete?: () => Promise<void>,
   markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {}
 ): Promise<{ result: RemoveWorktreeResult; notifyRemoved: boolean }> {
-  const { repo, localOptions } = args
+  const { repo } = args
+  const localOptions = args.backgroundBranchProof
+    ? { ...args.localOptions, backgroundBranchProof: true }
+    : args.localOptions
   const canonicalPath = refreshed.path
   const native = usesNativeWindowsRemoval(canonicalPath, localOptions)
   const hasInlineGuard =
@@ -75,6 +78,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
       removalResult = args.preserveBranchHead(
         await removeWorktree(repo.path, canonicalPath, args.force, {
           ...(!args.deleteBranch ? { deleteBranch: args.deleteBranch } : {}),
+          ...(args.verifiedMergedBranch ? { verifiedMergedBranch: args.verifiedMergedBranch } : {}),
           knownRemovedWorktree: refreshed,
           ...localOptions,
           ...markerOptions,
@@ -108,6 +112,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
         localWorktreeGitOptions: localOptions,
         registeredWorktree: refreshed,
         deleteBranch: args.deleteBranch,
+        verifiedMergedBranch: args.verifiedMergedBranch,
         closeWatcher: args.closeWatchers,
         signal: checkoutDeleteSignal,
         onTrashed,

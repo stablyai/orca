@@ -115,6 +115,7 @@ beforeEach(() => {
     platformByRepoId: new Map()
   }))
   vi.spyOn(runtime, 'getOrchestrationDb').mockReturnValue(db)
+  vi.spyOn(runtime, 'getExistingOrchestrationDb').mockReturnValue(db)
   vi.spyOn(runtime.bots, 'list').mockReturnValue([SHARED])
   vi.spyOn(runtime, 'listVisibleRepos').mockReturnValue(fake(store.getRepos()))
   vi.spyOn(runtime, 'listVisibleFolderWorkspaces').mockReturnValue(
@@ -252,7 +253,7 @@ describe('a workspace teammate on a shared agent', () => {
     expect(await call(TEAMMATE, 'files.readDir', readDir)).toMatchObject({
       result: [{ name: 'README.md' }]
     })
-    expect(read).toHaveBeenCalledWith(`id:${WORKER}`, '')
+    expect(read).toHaveBeenCalledWith(`id:${WORKER}`, '', { allowProjectFolderLinks: true })
     read.mockClear()
     expect(await call(CHATS_ONLY, 'files.readDir', readDir)).toMatchObject({ code: 'not_found' })
     expect(read).not.toHaveBeenCalled()

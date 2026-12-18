@@ -8,6 +8,7 @@ import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
+import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { resolveProviderChildEnv } from '../provider-process/provider-process-launch'
 import { agyHomeCanAuthWithoutGoogleLogin } from './agy-non-google-auth'
 import { antigravityUserHome } from './antigravity-chat-user-skills'
@@ -24,7 +25,7 @@ async function readPersistedMethodId(filePath: string): Promise<unknown> {
       ACP_AUTH_STATE_MAX_BYTES,
       opened.stats.size
     )
-    const parsed: unknown = JSON.parse(buffer.toString('utf8').replace(/^\uFEFF/, ''))
+    const parsed: unknown = parseJsonWithoutByteOrderMark(buffer.toString('utf8'))
     return typeof parsed === 'object' && parsed !== null && 'methodId' in parsed
       ? parsed.methodId
       : undefined

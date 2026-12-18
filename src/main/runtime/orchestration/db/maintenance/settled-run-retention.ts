@@ -4,6 +4,7 @@ import { potentiallyLiveRemoteAttachmentSql } from '../federation/remote-attachm
 import { readRemovedWorkWatermark } from '../reset/removed-orchestration-work-read'
 
 export const RETENTION_AGE = '-24 hours'
+export const BOT_REQUEST_RETENTION_AGE = '-30 days'
 
 const recent = (column: string): string => `julianday(${column}) > julianday('now', ?1)`
 const expired = (column: string): string => `julianday(${column}) <= julianday('now', ?1)`
@@ -86,13 +87,15 @@ const dispatchGone = (column: string): string =>
 const sweep = (
   table: string,
   predicate: string,
-  maxRows: number
-): { table: string; page: string; remove: string; maxRows: number } => ({
+  maxRows: number,
+  age = RETENTION_AGE
+): { table: string; page: string; remove: string; maxRows: number; age: string } => ({
   table,
   page: `SELECT rowid AS id, (${predicate}) AS doomed FROM ${table}
     WHERE rowid > ?2 ORDER BY rowid LIMIT ?3`,
   remove: `DELETE FROM ${table} WHERE rowid = ?2 AND (${predicate})`,
-  maxRows
+  maxRows,
+  age
 })
 
 // Relay cursors continue from their newest row and peer conversations dedupe on theirs: both stay.
@@ -136,6 +139,49 @@ const EXPIRED_ROW_SWEEP_SQL = [
     `${expired('removed_at')} AND (run_id IS NULL
        OR NOT EXISTS (SELECT 1 FROM runs WHERE id = removed_orchestration_work.run_id))`,
     128
+  ),
+  // Only prune dropped bot_requests (> 30d); answered/posted/unanswered rows stay so reopened chats keep their cards.
+  sweep(
+    'bot_requests',
+    `${expired('bot_requests.created_at')}
+     AND COALESCE(bot_requests.awaiting, 0) = 0
+     AND NOT EXISTS (
+       SELECT 1 FROM dispatch_contexts d WHERE d.for_message_id = bot_requests.message_id)
+     AND NOT EXISTS (
+       SELECT 1 FROM open_bot_requests obr WHERE obr.message_id = bot_requests.message_id)
+     AND NOT EXISTS (
+       SELECT 1 FROM messages m WHERE m.id = bot_requests.message_id AND m.read = 0)
+     AND EXISTS (
+       SELECT 1 FROM bot_request_outcomes o
+       WHERE o.message_id = bot_requests.message_id
+         AND o.outcome = 'dropped'
+         AND ${expired('o.recorded_at')})`,
+    64,
+    BOT_REQUEST_RETENTION_AGE
+  ),
+  sweep(
+    'bot_request_outcomes',
+    `${expired('bot_request_outcomes.recorded_at')}
+     AND NOT EXISTS (
+       SELECT 1 FROM bot_requests r WHERE r.message_id = bot_request_outcomes.message_id)`,
+    128,
+    BOT_REQUEST_RETENTION_AGE
+  ),
+  sweep(
+    'bot_request_pending_notices',
+    `${expired('bot_request_pending_notices.noticed_at')}
+     AND (
+       NOT EXISTS (
+         SELECT 1 FROM bot_requests r WHERE r.message_id = bot_request_pending_notices.message_id)
+       OR EXISTS (
+         SELECT 1 FROM bot_request_outcomes o
+         WHERE o.message_id = bot_request_pending_notices.message_id)
+       OR NOT EXISTS (
+         SELECT 1 FROM messages m
+         WHERE m.id = bot_request_pending_notices.message_id AND m.read = 0)
+     )`,
+    128,
+    BOT_REQUEST_RETENTION_AGE
   )
 ]
 
@@ -183,9 +229,9 @@ export function deleteExpiredOrchestrationRows(
   limit: number
 ): number | null {
   const { db } = orchestrationDb
-  const { page, remove, maxRows } = EXPIRED_ROW_SWEEP_SQL[sweepIndex]!
+  const { page, remove, maxRows, age } = EXPIRED_ROW_SWEEP_SQL[sweepIndex]!
   const rowsPerStep = Math.min(limit, maxRows)
-  const rows = db.prepare(page).all(RETENTION_AGE, afterRowid, rowsPerStep)
+  const rows = db.prepare(page).all(age, afterRowid, rowsPerStep)
   const next = rows.length < rowsPerStep ? null : Number(rows.at(-1)!.id)
   const doomedIds = rows.flatMap((row) => (row.doomed ? [Number(row.id)] : []))
   if (doomedIds.length === 0) {
@@ -195,7 +241,7 @@ export function deleteExpiredOrchestrationRows(
     const watermark = readRemovedWorkWatermark(db)
     const deleteRow = db.prepare(remove)
     for (const id of doomedIds) {
-      deleteRow.run(RETENTION_AGE, id)
+      deleteRow.run(age, id)
     }
     forgetUnownedRemovedWork(orchestrationDb, watermark)
   })

@@ -18,10 +18,17 @@ import {
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
   dropRuntimeHostedCatalogRows,
+  isRemovedRuntimeEnvironmentId,
   isRemovedRuntimeHostId
 } from '../../../host-catalog/removed-runtime-host-rows'
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
 import { pruneRemovedRuntimeHostMetadata } from './removed-runtime-host-metadata'
+import {
+  dropEmptyRowsOfRetiredRepos,
+  pruneRemovedRuntimeHostCaches,
+  retiredRepoIdsOf,
+  withDetectedRows
+} from './removed-runtime-host-caches'
 import { dropWorktreeRowsForRemovedRuntimeEnvironments } from './stale-runtime-worktree-rows'
 import { retireRemovedHostStamps } from './worktree-purge-state'
 import { purgeRemovedRuntimeTargets } from './removed-runtime-host-surface-purge'
@@ -102,7 +109,7 @@ export function createPurgeStaleRuntimeHostState(
                   continue
                 }
                 const ownerWasRemoved = row.runtimeOwnerEnvironmentId
-                  ? removed.has(row.runtimeOwnerEnvironmentId)
+                  ? isRemovedRuntimeEnvironmentId(row.runtimeOwnerEnvironmentId, removed)
                   : isRemovedRuntimeHostId(row.hostId, removed)
                 const ownerSet = ownerWasRemoved
                   ? repoIdsWithRemovedOwners
@@ -171,7 +178,10 @@ export function createPurgeStaleRuntimeHostState(
             ) {
               continue
             }
-            const survivors = workspaceSurvivingHosts(s, id, removedHostIds)
+            // A removed machine's relayed WSL host went with it, so it is no survivor either.
+            const survivors = workspaceSurvivingHosts(s, id, removedHostIds).filter(
+              (hostId) => !isRemovedRuntimeHostId(hostId, removed)
+            )
             if (survivors.length === 1 && parseExecutionHostId(survivors[0])?.kind === 'runtime') {
               survivingRestoredSessionOwners = {
                 ...survivingRestoredSessionOwners,
@@ -197,13 +207,18 @@ export function createPurgeStaleRuntimeHostState(
             repoIdsWithoutSurvivingOwners
           )
 
-          const worktreesChanged = worktreeDrop.rowsByRepo !== s.worktreesByRepo
-          const detectedChanged = detectedDrop.rowsByRepo !== detectedRows
+          // A repo that left `repos` with no owner left keeps no empty row list behind.
+          const retired = retiredRepoIdsOf(s.repos, repoIdsWithoutSurvivingOwners)
+          const worktreeRows = dropEmptyRowsOfRetiredRepos(worktreeDrop.rowsByRepo, retired)
+          const detectedWorktreeRows = dropEmptyRowsOfRetiredRepos(detectedDrop.rowsByRepo, retired)
+          const worktreesChanged = worktreeRows !== s.worktreesByRepo
+          const detectedChanged = detectedWorktreeRows !== detectedRows
 
           const removedRows = [...worktreeDrop.removedRows, ...detectedDrop.removedRows]
           for (const row of removedRows) {
             const runtimeHostId =
-              row.runtimeOwnerEnvironmentId && removed.has(row.runtimeOwnerEnvironmentId)
+              row.runtimeOwnerEnvironmentId &&
+              isRemovedRuntimeEnvironmentId(row.runtimeOwnerEnvironmentId, removed)
                 ? toRuntimeExecutionHostId(row.runtimeOwnerEnvironmentId)
                 : undefined
             addRemovedWorktreeTarget(row.id, runtimeHostId ?? row.hostId)
@@ -244,7 +259,9 @@ export function createPurgeStaleRuntimeHostState(
             { ...s, ...purgeState },
             removed
           )
+          const hostCachePatch = pruneRemovedRuntimeHostCaches(s, removed)
           if (
+            !hostCachePatch &&
             !reposChanged &&
             !setupsChanged &&
             !groupsChanged &&
@@ -258,14 +275,8 @@ export function createPurgeStaleRuntimeHostState(
           }
 
           const detectedWorktreesByRepo = detectedChanged
-            ? Object.fromEntries(
-                Object.entries(s.detectedWorktreesByRepo).map(([repoId, result]) => [
-                  repoId,
-                  { ...result, worktrees: detectedDrop.rowsByRepo[repoId] }
-                ])
-              )
+            ? withDetectedRows(s.detectedWorktreesByRepo, detectedWorktreeRows)
             : s.detectedWorktreesByRepo
-
           return {
             ...purgeState,
             ...retireRemovedHostStamps(
@@ -274,10 +285,11 @@ export function createPurgeStaleRuntimeHostState(
               folderWorkspaces
             ),
             ...hostMetadataPatch,
+            ...hostCachePatch,
             ...(reposChanged ? { repos: survivingRepos } : {}),
             ...(setupsChanged ? { projectHostSetups: survivingSetups } : {}),
             ...(groupsChanged ? { projectGroups, folderWorkspaces } : {}),
-            ...(worktreesChanged ? { worktreesByRepo: worktreeDrop.rowsByRepo } : {}),
+            ...(worktreesChanged ? { worktreesByRepo: worktreeRows } : {}),
             ...(detectedChanged ? { detectedWorktreesByRepo } : {}),
             ...(restoredSessionOwnersChanged
               ? { restoredRuntimeHostIdByWorkspaceSessionKey: survivingRestoredSessionOwners }

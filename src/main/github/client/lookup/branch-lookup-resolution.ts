@@ -83,7 +83,6 @@ export async function resolvePRForBranchOutcome(input: {
   let dataRepo: OwnerRepo | null = null
   let dataHeadRepo: OwnerRepo | null = headRepo
   let trackedRepositoryUnresolved = false
-  let configuredPushPRBase: OwnerRepo | null = null
   let pendingBranchLookupError: unknown
   let hasPendingBranchLookupError = false
   let currentHeadOidForMergedImplicit: string | null | undefined
@@ -207,37 +206,32 @@ export async function resolvePRForBranchOutcome(input: {
       }
       if (data) {
         dataHeadRepo = head.headRepo
-        if (head.configuredPush) {
-          configuredPushPRBase = dataRepo
-        }
       }
     }
   }
   let mergedBranchLookupNumber: number | null = null
+  // PR numbers are per repository, so a remembered number is re-read only where it was just hidden.
+  let hiddenFallbackRepo: OwnerRepo | null = null
   if (await hideMergedImplicitPR(data, dataRepo)) {
     mergedBranchLookupNumber = data?.number ?? null
+    hiddenFallbackRepo = mergedBranchLookupNumber === fallbackPRNumber ? dataRepo : null
     data = null
     dataRepo = null
     dataHeadRepo = headRepo
   }
-  // Only a configured-push match from this read can scope a remembered number to a proven base.
-  const mergedPushFallbackRepo =
-    trackedRepositoryUnresolved && mergedBranchLookupNumber === fallbackPRNumber
-      ? configuredPushPRBase
-      : null
   if (
     !data &&
     typeof linkedPRNumber !== 'number' &&
     typeof fallbackPRNumber === 'number' &&
-    (!trackedRepositoryUnresolved || mergedPushFallbackRepo)
+    (!trackedRepositoryUnresolved || hiddenFallbackRepo)
   ) {
     usedExactNumberLookup = true
     const fallbackLookup = await lookupPRByNumber({
       ...implicitLookupOptions,
-      candidates: mergedPushFallbackRepo ? [mergedPushFallbackRepo] : candidates,
+      candidates: hiddenFallbackRepo ? [hiddenFallbackRepo] : candidates,
       number: fallbackPRNumber
     })
-    if (!mergedPushFallbackRepo || fallbackLookup.data?.number === fallbackPRNumber) {
+    if (!hiddenFallbackRepo || fallbackLookup.data?.number === fallbackPRNumber) {
       data = fallbackLookup.data
       dataRepo = fallbackLookup.dataRepo
     }

@@ -22,6 +22,7 @@ type ShownPage<P> = {
 /** A page after local image resolution; `hasLocalImages` is true whenever host image refs were resolved. */
 export type NativeChatVisualShownPage<P extends { html: string; revision: string }> = P & {
   hasLocalImages: boolean
+  hasRetryableImageFailure: boolean
   staticLinks: ReadonlySet<string>
 }
 
@@ -72,12 +73,13 @@ export function createNativeChatVisualShownPages<P extends { html: string; revis
     staticLinks
   }: ShownPage<P>): NativeChatVisualShownPage<P> => {
     if (images.reads.size === 0) {
-      return { ...page, hasLocalImages: false, staticLinks }
+      return { ...page, hasLocalImages: false, hasRetryableImageFailure: false, staticLinks }
     }
     let html: string | undefined
     return {
       ...page,
       hasLocalImages: true,
+      hasRetryableImageFailure: images.hasRetryableFailure,
       staticLinks,
       revision: `${page.revision}+${images.revision}`,
       get html() {

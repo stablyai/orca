@@ -4,6 +4,7 @@ import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { verifyCrx3, type VerifiedCrx } from '../installation/browser-extension-crx'
 
 const MAX_CRX_BYTES = 256 * 1024 * 1024
+const DEFAULT_CRX_STALL_TIMEOUT_MS = 30_000
 const MAX_ICON_BYTES = 1024 * 1024
 const MAX_REDIRECTS = 20
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308])
@@ -41,10 +42,12 @@ async function fetchWebStoreResource(
   fetcher: Fetcher,
   signal: AbortSignal,
   isAllowedUrl: (url: string) => boolean,
-  redirectError: string
+  redirectError: string,
+  onProgress?: () => void
 ): Promise<Response> {
   for (let redirects = 0; ; redirects++) {
     const response = await fetcher(url, { credentials: 'omit', redirect: 'manual', signal })
+    onProgress?.()
     if (!REDIRECT_STATUSES.has(response.status)) {
       return response
     }
@@ -80,7 +83,11 @@ export function chromeWebStoreCrxUrl(
   return url.toString()
 }
 
-async function readCappedBody(response: Response, maxBytes: number): Promise<Buffer> {
+async function readCappedBody(
+  response: Response,
+  maxBytes: number,
+  options?: { signal?: AbortSignal; onProgress?: () => void }
+): Promise<Buffer> {
   const declared = Number(response.headers.get('content-length') ?? '0')
   if (declared > maxBytes) {
     throw new Error('Download is too large')
@@ -92,10 +99,12 @@ async function readCappedBody(response: Response, maxBytes: number): Promise<Buf
   let total = 0
   const reader = response.body.getReader()
   for (;;) {
+    options?.signal?.throwIfAborted()
     const { done, value } = await reader.read()
     if (done) {
       break
     }
+    options?.onProgress?.()
     total += value.byteLength
     if (total > maxBytes) {
       await reader.cancel()
@@ -109,7 +118,14 @@ async function readCappedBody(response: Response, maxBytes: number): Promise<Buf
 /** Fetches a store CRX over https from Google hosts and verifies it before anything touches disk. */
 export async function downloadWebStoreCrx(
   extensionId: string,
-  options: { url?: string; sha256?: string; size?: number; fetcher?: Fetcher } = {}
+  options: {
+    url?: string
+    sha256?: string
+    size?: number
+    fetcher?: Fetcher
+    signal?: AbortSignal
+    stallTimeoutMs?: number
+  } = {}
 ): Promise<VerifiedCrx> {
   const url = options.url ?? chromeWebStoreCrxUrl(extensionId)
   if (!isAllowedCrxDownloadUrl(url)) {
@@ -117,13 +133,28 @@ export async function downloadWebStoreCrx(
   }
   const fetcher: Fetcher = options.fetcher ?? fetchWithElectronManualRedirects
   const controller = new AbortController()
+  const stallTimeoutMs = options.stallTimeoutMs ?? DEFAULT_CRX_STALL_TIMEOUT_MS
+  let stallTimer: ReturnType<typeof setTimeout> | null = null
+  const resetStallTimer = (): void => {
+    if (stallTimer !== null) {
+      clearTimeout(stallTimer)
+    }
+    stallTimer = setTimeout(() => {
+      controller.abort(new Error('Extension download timed out'))
+    }, stallTimeoutMs)
+  }
+  const signal = options.signal
+    ? AbortSignal.any([controller.signal, options.signal])
+    : controller.signal
+  resetStallTimer()
   try {
     const response = await fetchWebStoreResource(
       url,
       fetcher,
-      controller.signal,
+      signal,
       isAllowedCrxDownloadUrl,
-      'Extension download was redirected away from Google'
+      'Extension download was redirected away from Google',
+      resetStallTimer
     )
     if (!response.ok) {
       throw new Error(`Chrome Web Store download failed (${response.status})`)
@@ -131,7 +162,14 @@ export async function downloadWebStoreCrx(
     if (response.url && !isAllowedCrxDownloadUrl(response.url)) {
       throw new Error('Extension download was redirected away from Google')
     }
-    const bytes = await readCappedBody(response, MAX_CRX_BYTES)
+    const bytes = await readCappedBody(response, MAX_CRX_BYTES, {
+      signal,
+      onProgress: resetStallTimer
+    })
+    // The store answers 204 with no body for extensions it will not serve.
+    if (bytes.length === 0) {
+      throw new Error('Chrome Web Store returned no download for this extension')
+    }
     if (options.size !== undefined && bytes.length !== options.size) {
       throw new Error('Extension download is incomplete')
     }
@@ -143,6 +181,9 @@ export async function downloadWebStoreCrx(
     }
     return verifyCrx3(bytes, { expectedExtensionId: extensionId, requirePublisherProof: true })
   } finally {
+    if (stallTimer !== null) {
+      clearTimeout(stallTimer)
+    }
     controller.abort()
   }
 }

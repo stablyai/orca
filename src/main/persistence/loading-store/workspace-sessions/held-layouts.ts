@@ -10,7 +10,6 @@ import {
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type { LayoutEditorView } from '../../../../shared/workspace-layout/editor-tabs/layout-editor-view'
 import type {
   WorkspaceLayout,
@@ -35,18 +34,14 @@ export type PartitionHeldLayout = Readonly<Record<string, WorkspaceHeldLayout>>
 
 type ViewsRuntime = Pick<StoreRuntimeState, 'heldLayouts'>
 
-/** Window-owned builds retain no main-process views. */
 export function partitionHeldLayoutOf(
   runtime: ViewsRuntime,
   hostId: WorkspaceSessionPartitionId
-): PartitionHeldLayout | undefined {
-  return ORCA_LAYOUT_OWNER_IS_MAIN ? (runtime.heldLayouts.get(hostId) ?? {}) : undefined
+): PartitionHeldLayout {
+  return runtime.heldLayouts.get(hostId) ?? {}
 }
 
 export function heldLayoutOfModel(model: WorkspaceLayoutModel): PartitionHeldLayout {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return {}
-  }
   const held: Record<string, WorkspaceHeldLayout> = {}
   for (const [key, workspace] of Object.entries(model.workspaces)) {
     const views =
@@ -62,25 +57,19 @@ export function heldLayoutOfModel(model: WorkspaceLayoutModel): PartitionHeldLay
   return held
 }
 
+/** Only a lone chooser can outlive every saved record of its workspace. */
+export const isLoneChooser = (entry: WorkspaceHeldLayout | undefined): boolean =>
+  Boolean(entry?.emptyGroups?.[0] && !entry.emptyGroups[0].split)
+
 /** A load context reading the partition's held views and empty groups. */
 export function heldLayoutLoadContext(
   held: PartitionHeldLayout | undefined
 ): Pick<WorkspaceLayoutLoadContext, 'editorViewsOf' | 'emptyGroupsOf' | 'emptyGroupKeys'> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return {
-      editorViewsOf: () => undefined,
-      emptyGroupsOf: () => undefined,
-      emptyGroupKeys: () => []
-    }
-  }
   return {
     editorViewsOf: (key) => held?.[key]?.views,
     emptyGroupsOf: (key) => held?.[key]?.emptyGroups,
-    // Only a lone chooser can outlive every saved record of its workspace.
     emptyGroupKeys: () =>
-      Object.entries(held ?? {}).flatMap(([key, entry]) =>
-        entry.emptyGroups?.[0] && !entry.emptyGroups[0].split ? [key] : []
-      )
+      Object.entries(held ?? {}).flatMap(([key, entry]) => (isLoneChooser(entry) ? [key] : []))
   }
 }
 
@@ -90,9 +79,6 @@ export function forgetHeldLayouts(
   runtime: ViewsRuntime,
   removed: (hostId: WorkspaceSessionPartitionId, key: string) => boolean
 ): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   let forgot = false
   for (const [hostId, partition] of runtime.heldLayouts) {
     const kept = Object.entries(partition).filter(([key]) => !removed(hostId, key))
@@ -110,9 +96,6 @@ export function forgetHeldWorktrees(
   hostId: WorkspaceSessionPartitionId,
   worktreeIds: Iterable<string>
 ): boolean {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return false
-  }
   const keys = new Set([...worktreeIds].flatMap((id) => [id, worktreeWorkspaceKey(id)]))
   return forgetHeldLayouts(runtime, (heldHostId, key) => heldHostId === hostId && keys.has(key))
 }
@@ -123,9 +106,6 @@ export function keepPartitionHeldLayout(
   hostId: WorkspaceSessionPartitionId,
   views: PartitionHeldLayout
 ): () => void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return () => {}
-  }
   const before = runtime.heldLayouts.get(hostId) ?? {}
   runtime.heldLayouts.set(hostId, views)
   return () => {
@@ -139,9 +119,6 @@ export function keepPartitionHeldLayout(
 export function refileHeldLayouts(
   runtime: Pick<StoreRuntimeState, 'heldLayouts' | 'state'>
 ): ReadonlySet<WorkspaceSessionPartitionId> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return new Set()
-  }
   if (runtime.heldLayouts.size === 0) {
     return new Set()
   }

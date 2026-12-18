@@ -1,4 +1,7 @@
+import { agentCliPolicyModeSchema } from '../../../shared/orca-profiles/orca-cloud-team-policy-schema'
 import { getSecretStore, type SecretStore } from '../../../shared/secure-storage/secret-store'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { allowsPlaintextOrcaCloudSession } from '../cloud-auth/profile-cloud-auth-config'
 import type { OrcaCloudSession, OrcaCloudSessionReadResult } from './profile-cloud-session-store'
 import type { OrcaCloudOrgSummary } from '../../../shared/orca-profiles/orca-profiles'
@@ -47,6 +50,27 @@ function isOrcaCloudSession(value: unknown): value is OrcaCloudSession {
   ) {
     return false
   }
+  const caps = value.capabilities
+  if (
+    typeof caps.receivedAt !== 'number' ||
+    !Number.isFinite(caps.receivedAt) ||
+    caps.receivedAt <= 0
+  ) {
+    delete caps.receivedAt
+  }
+  if (
+    caps.refreshedAtSource !== 'server' ||
+    !caps.receivedAt ||
+    typeof caps.refreshedAt !== 'number' ||
+    caps.refreshedAt <= 0
+  ) {
+    caps.refreshedAtSource = 'fallback'
+  }
+  if (isObject(caps.teamPolicy) && 'agentCliUpdateMode' in caps.teamPolicy) {
+    caps.teamPolicy.agentCliUpdateMode = agentCliPolicyModeSchema.parse(
+      caps.teamPolicy.agentCliUpdateMode
+    )
+  }
   return (
     typeof value.accessToken === 'string' &&
     value.accessToken.length > 0 &&
@@ -78,9 +102,17 @@ function isOrcaCloudOrganizations(value: unknown): value is OrcaCloudOrgSummary[
 }
 
 export function decodeStoredOrcaCloudSession(contents: string): OrcaCloudSessionReadResult {
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
   const parsed: unknown = JSON.parse(contents)
   if (!isObject(parsed) || parsed.version !== 1) {
-    return { status: 'decrypt-failed', persistence: 'none', error: 'Unsupported session format.' }
+    return {
+      status: 'decrypt-failed',
+      persistence: 'none',
+      error: translate(
+        'orcaProfiles.session.errors.unsupportedFormat',
+        'Unsupported session format.'
+      )
+    }
   }
   if (parsed.format === 'electron-safe-storage-v1' || parsed.format === 'orcad-host-key-v1') {
     const secrets = getSecretStore()
@@ -90,32 +122,66 @@ export function decodeStoredOrcaCloudSession(contents: string): OrcaCloudSession
         persistence: 'none',
         error:
           parsed.format === 'orcad-host-key-v1'
-            ? "This Orca account sign-in was saved by Orca's headless server. Sign in again here."
-            : 'This Orca account sign-in was saved by the Orca app. Sign in again on this server.'
+            ? translate(
+                'orcaProfiles.session.errors.savedByHeadlessServer',
+                "This Orca account sign-in was saved by Orca's headless server. Sign in again here."
+              )
+            : translate(
+                'orcaProfiles.session.errors.savedByDesktopApp',
+                'This Orca account sign-in was saved by the Orca app. Sign in again on this server.'
+              )
       }
     }
     if (!secrets.isEncryptionAvailable()) {
       return {
         status: 'decrypt-failed',
         persistence: 'none',
-        error: 'OS-backed encryption is unavailable.'
+        error: translate(
+          'orcaProfiles.session.errors.osEncryptionUnavailable',
+          'OS-backed encryption is unavailable.'
+        )
       }
     }
     if (typeof parsed.ciphertext !== 'string') {
-      return { status: 'decrypt-failed', persistence: 'none', error: 'Invalid saved session.' }
+      return {
+        status: 'decrypt-failed',
+        persistence: 'none',
+        error: translate(
+          'orcaProfiles.session.errors.invalidSavedSession',
+          'Invalid saved session.'
+        )
+      }
     }
     const decrypted = secrets.decryptString(Buffer.from(parsed.ciphertext, 'base64'))
     const session: unknown = JSON.parse(decrypted)
     if (!isOrcaCloudSession(session)) {
-      return { status: 'decrypt-failed', persistence: 'none', error: 'Invalid saved session.' }
+      return {
+        status: 'decrypt-failed',
+        persistence: 'none',
+        error: translate(
+          'orcaProfiles.session.errors.invalidSavedSession',
+          'Invalid saved session.'
+        )
+      }
     }
     return { status: 'found', session, persistence: 'encrypted' }
   }
   if (parsed.format === 'dev-plaintext-v1' && allowsPlaintextOrcaCloudSession()) {
     if (!isOrcaCloudSession(parsed.session)) {
-      return { status: 'decrypt-failed', persistence: 'none', error: 'Invalid saved session.' }
+      return {
+        status: 'decrypt-failed',
+        persistence: 'none',
+        error: translate(
+          'orcaProfiles.session.errors.invalidSavedSession',
+          'Invalid saved session.'
+        )
+      }
     }
     return { status: 'found', session: parsed.session, persistence: 'dev-plaintext' }
   }
-  return { status: 'decrypt-failed', persistence: 'none', error: 'Unsafe session format.' }
+  return {
+    status: 'decrypt-failed',
+    persistence: 'none',
+    error: translate('orcaProfiles.session.errors.unsafeFormat', 'Unsafe session format.')
+  }
 }

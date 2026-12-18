@@ -1,11 +1,13 @@
 import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { toast } from 'sonner'
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
 import { LoaderCircle } from 'lucide-react'
 import { JiraIcon } from '@/components/icons/JiraIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import { jiraListGridStyle } from './listing/jira-list-columns'
 import { JiraListColumnsMenu } from './listing/jira-list-columns-menu'
 import { TaskPageJiraSortControls } from './listing/task-page-jira-sort-controls'
@@ -136,7 +138,13 @@ export function TaskPageJiraContent({
           </div>
         </div>
 
-        <RailPageScroll className="min-h-0 flex-1 overflow-auto scrollbar-sleek">
+        <RailPageScroll
+          className={cn(
+            'min-h-0 flex-1 overflow-auto scrollbar-sleek',
+            // The board is capped at the visible height, so its horizontal scrollbar stays on screen.
+            jiraViewMode === 'board' && 'flex flex-col'
+          )}
+        >
           {jiraViewMode === 'list' ? (
             <TaskPageJiraSortControls
               columns={jiraColumns}
@@ -223,10 +231,11 @@ export function TaskPageJiraContent({
             <TaskPageJiraIssueList
               getIssueWorkspaces={getJiraIssueWorkspaces}
               onOpenWorkspace={(workspace) => {
-                if (
-                  activateAndRevealWorktree(workspace.id, { navigationIntent: 'user-open' }) ===
-                  false
-                ) {
+                const result = activateAndRevealWorktreeWithOutcome(workspace.id, {
+                  navigationIntent: 'user-open',
+                  ...(workspace.hostId ? { executionHostId: workspace.hostId } : {})
+                })
+                if (!workspaceNavigationRequested(result)) {
                   toast.error(
                     t(
                       'jira.workspace.openFailed',

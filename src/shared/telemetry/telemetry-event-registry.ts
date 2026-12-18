@@ -1,3 +1,9 @@
+import {
+  automaticAccountSwitchAttemptSchema,
+  automaticAccountSwitchContinuedSchema,
+  automaticAccountSwitchLimitReachedSchema,
+  automaticAccountSwitchingSettingChangedSchema
+} from './schemas/telemetry-automatic-account-switch-event-schemas'
 import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'
 import { codexHistoryMoveStatusSchema } from './schemas/telemetry-codex-history-move-event-schemas'
 import { codexHistoryCopiesCleanupSchema } from './schemas/telemetry-codex-history-copies-event-schemas'
@@ -8,10 +14,10 @@ import {
 } from './schemas/telemetry-onboarding-language-schemas'
 import { agentTokenUsageDailySchema } from './schemas/telemetry-agent-token-usage-schema'
 import { codexLegacyHistoryImportSchema } from './schemas/telemetry-codex-legacy-history-event-schemas'
-import { legacyJournalRetirementSchema } from './schemas/telemetry-legacy-journal-retirement-schema'
+import { legacyJournalRetirementTelemetrySchema } from './schemas/telemetry-legacy-journal-retirement-schema'
 import {
-  deletedChatsDiscardSchema,
-  deletedChatsSweepSchema
+  chatHistoryCleanupRunSchema,
+  deletedChatsDiscardSchema
 } from './schemas/telemetry-deleted-chats-event-schemas'
 import {
   agentDashboardActiveSchema,
@@ -50,8 +56,13 @@ import {
 } from './schemas/telemetry-daemon-event-schemas'
 import {
   codexServerLaunchedSchema,
+  codexSharedServerProblemSchema,
   rustNativeDaemonLaunchSchema
 } from './schemas/telemetry-daemon-runtime-event-schemas'
+import {
+  bunAotRuntimeHealthSchema,
+  bunAotRuntimeLifecycleSchema
+} from './schemas/telemetry-bun-aot-event-schemas'
 import {
   contextualTourOutcomeSchema,
   contextualTourShownSchema,
@@ -117,6 +128,7 @@ import {
   addRepoNestedImportResultSchema,
   addRepoNestedScanResultSchema,
   addRepoSetupStepActionEventSchema,
+  multiRepoProjectChangedSchema,
   setupScriptPromptActionSchema,
   setupScriptPromptShownSchema,
   workspaceCreateFailedSchema
@@ -133,7 +145,10 @@ import {
   worktreeCardsIntroActionSchema,
   worktreeCardStyleChangedSchema
 } from './schemas/telemetry-worktree-card-event-schemas'
-import { appRailAutoHideToggledSchema } from './schemas/telemetry-app-rail-event-schemas'
+import {
+  appRailAutoHideToggledSchema,
+  appRailIntroActionSchema
+} from './schemas/telemetry-app-rail-event-schemas'
 import {
   sshHostServerConversionSchema,
   sshHostServerDecidedSchema,
@@ -142,6 +157,7 @@ import {
   sshHostServerLegacyRelayBridgeSchema
 } from './schemas/telemetry-ssh-host-server-event-schemas'
 import {
+  wslMoveHostHealthSchema,
   wslMoveOrchestratorSchema,
   wslMoveUndoSchema,
   wslMoveSchema
@@ -166,6 +182,7 @@ export const eventSchemas = {
   add_repo_nested_scan_result: addRepoNestedScanResultSchema,
   add_repo_nested_import_action: addRepoNestedImportActionSchema,
   add_repo_nested_import_result: addRepoNestedImportResultSchema,
+  multi_repo_project_changed: multiRepoProjectChangedSchema,
   workspace_created: workspaceCreatedSchema,
   workspace_create_failed: workspaceCreateFailedSchema,
   setup_script_prompt_shown: setupScriptPromptShownSchema,
@@ -181,6 +198,8 @@ export const eventSchemas = {
 
   daemon_start_failed: daemonStartFailedSchema,
   rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
+  bun_aot_runtime_lifecycle: bunAotRuntimeLifecycleSchema,
+  bun_aot_runtime_health: bunAotRuntimeHealthSchema,
   main_thread_hang_detected: mainThreadHangDetectedSchema,
   daemon_lifecycle: daemonLifecycleSchema,
   daemon_adopted: daemonAdoptedSchema,
@@ -196,11 +215,13 @@ export const eventSchemas = {
 
   codex_trust_grant: codexTrustGrantSchema,
   codex_server_launched: codexServerLaunchedSchema,
+  codex_shared_server_problem: codexSharedServerProblemSchema,
 
   settings_changed: settingsChangedSchema,
   worktree_card_style_changed: worktreeCardStyleChangedSchema,
   worktree_cards_intro_action: worktreeCardsIntroActionSchema,
   app_rail_auto_hide_toggled: appRailAutoHideToggledSchema,
+  app_rail_intro_action: appRailIntroActionSchema,
 
   native_chat_toggled: nativeChatToggledSchema,
   native_chat_message_sent: nativeChatMessageSentSchema,
@@ -277,18 +298,24 @@ export const eventSchemas = {
   wsl_move: wslMoveSchema,
   wsl_move_orchestrator: wslMoveOrchestratorSchema,
   wsl_move_undo: wslMoveUndoSchema,
+  wsl_move_host_health: wslMoveHostHealthSchema,
 
   wsl_usage_snapshot: wslUsageSnapshotSchema,
 
   codex_legacy_history_import: codexLegacyHistoryImportSchema,
-  legacy_journal_retirement: legacyJournalRetirementSchema,
-  deleted_chats_sweep: deletedChatsSweepSchema,
+  legacy_journal_retirement: legacyJournalRetirementTelemetrySchema,
+  chat_history_cleanup_run: chatHistoryCleanupRunSchema,
   deleted_chats_discard: deletedChatsDiscardSchema,
 
   plugin_installed: pluginInstalledSchema,
 
   codex_history_move_status: codexHistoryMoveStatusSchema,
   codex_history_copies_cleanup: codexHistoryCopiesCleanupSchema,
+
+  automatic_account_switch_attempt: automaticAccountSwitchAttemptSchema,
+  automatic_account_switch_continued: automaticAccountSwitchContinuedSchema,
+  automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
+  automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,
 
   ...browserExtensionsEventSchemas
 } as const

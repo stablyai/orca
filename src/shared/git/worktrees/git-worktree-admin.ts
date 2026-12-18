@@ -9,7 +9,11 @@ import {
   type GitAdminReadOptions
 } from '../metadata/git-common-directory'
 import { resolveGitMetadataPath, resolveWorktreeHostPath } from '../metadata/git-metadata-path'
-import { mapWithConcurrency } from '../../concurrency/map-with-concurrency'
+import {
+  mapWithConcurrency,
+  mapWithConcurrencyUntilFailure
+} from '../../concurrency/map-with-concurrency'
+import { foldDarwinPrivateTmp } from '../../file-access/cross-platform-path'
 import {
   foldWslUncPathCaseInsensitiveParts,
   parseWslUncPath,
@@ -34,7 +38,7 @@ function hostPathLib(platform: NodeJS.Platform = process.platform) {
 function hostPathKey(value: string, platform: NodeJS.Platform = process.platform): string {
   const unc = parseWslUncPath(value)
   const drive = unc ? toWindowsWslDrivePath(unc.linuxPath) : null
-  const normalized = hostPathLib(platform).resolve(drive ?? value)
+  const normalized = foldDarwinPrivateTmp(hostPathLib(platform).resolve(drive ?? value), platform)
   return (
     foldWslUncPathCaseInsensitiveParts(normalized) ??
     (platform === 'win32' || drive ? normalized.toLowerCase() : normalized)
@@ -50,11 +54,13 @@ async function readWorktreeAdminDirectories(
   if (!rawCommonDir) {
     throw new Error('Cannot read Git worktree administrative directory.')
   }
+  options.beforeTouch?.()
   const commonDir = await waitForPromiseWithSignal(realpath(rawCommonDir), options.signal).catch(
     () => rawCommonDir
   )
   const adminDir = path.join(commonDir, 'worktrees')
   let entries: Dirent[]
+  options.beforeTouch?.()
   try {
     entries = await waitForPromiseWithSignal(
       readdir(adminDir, { withFileTypes: true }),
@@ -69,11 +75,14 @@ async function readWorktreeAdminDirectories(
   if (requireDirectDirectories && entries.some((entry) => entry.isSymbolicLink())) {
     throw new Error('Cannot verify linked worktree administration.')
   }
-  const linked = await mapWithConcurrency(
+  // Until-failure: once `beforeTouch` refuses, no other worker starts a touch, and the read settles
+  // only after the in-flight ones do, so its caller's checks still cover them.
+  const linked = await mapWithConcurrencyUntilFailure(
     entries.filter((entry) => entry.isDirectory()),
     ADMIN_READ_CONCURRENCY,
     async (entry): Promise<WorktreeAdminDirectory> => {
       const gitDir = path.join(adminDir, entry.name)
+      options.beforeTouch?.()
       const gitdir = await readGitAdminFile(path.join(gitDir, 'gitdir'), options.signal).catch(
         (error: unknown) => {
           // Git skips a registration whose backlink is a directory.
@@ -168,10 +177,12 @@ export async function annotateWorktreeLocksFromAdmin(
   }
   const directories = await readWorktreeAdminDirectories(repoPath, options)
   const locks = new Map<string, string>()
-  await mapWithConcurrency(directories, ADMIN_READ_CONCURRENCY, async (entry) => {
+  // Until-failure, as in readWorktreeAdminDirectories: a refusal stops the other workers' touches.
+  await mapWithConcurrencyUntilFailure(directories, ADMIN_READ_CONCURRENCY, async (entry) => {
     if (!entry.worktreePath) {
       return
     }
+    options.beforeTouch?.()
     const reason = await readGitAdminFile(path.join(entry.gitDir, 'locked'), options.signal)
     if (reason !== null) {
       locks.set(hostPathKey(entry.worktreePath), reason.trim())

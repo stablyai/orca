@@ -5,7 +5,6 @@ import {
   cleanupCreateMessageFixture,
   created,
   deferred,
-  layoutOwner,
   mocks,
   resetCreateMessageFixture,
   start,
@@ -14,11 +13,10 @@ import {
 import { cancelStructuredAgentLaunch } from './structured-agent-session-launch'
 import { findStructuredAgentSessionReadOwner } from '../../../components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
 
-describe.each([true, false])('layout owner is main: %s', (isMain) => {
+describe('structured session launch close during create', () => {
   let restore: (() => void) | undefined
   beforeEach(() => {
     restore = resetCreateMessageFixture()
-    layoutOwner.isMain = isMain
   })
   afterEach(() => cleanupCreateMessageFixture(restore))
 
@@ -34,8 +32,9 @@ describe.each([true, false])('layout owner is main: %s', (isMain) => {
     await expect(launch.launchResult).rejects.toThrow('structured session launch cancelled')
     expect(findStructuredAgentSessionReadOwner(launch.sessionId, target)).toBeUndefined()
     // Main owns the layout: it hears the close so it can close the chat its create made.
-    expect(mocks.call.mock.calls.map(([, method]) => method)).toEqual(
-      isMain ? ['agentSession.create', 'agentSession.close'] : ['agentSession.create']
-    )
+    expect(mocks.call.mock.calls.map(([, method]) => method)).toEqual([
+      'agentSession.create',
+      'agentSession.close'
+    ])
   })
 })
