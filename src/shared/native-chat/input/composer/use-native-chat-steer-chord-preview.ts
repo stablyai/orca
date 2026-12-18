@@ -182,6 +182,10 @@ export function createNativeChatSteerChordPreviewHook({
       if (preview === 'steer-queued') {
         steerHead?.()
       } else if (preview) {
+        // Clicking Queue keeps the hold, so Enter on the emptied draft must not steer what was just queued.
+        if (preview === 'queue') {
+          spentRef.current = true
+        }
         sendAlternate()
       }
     }
