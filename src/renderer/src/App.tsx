@@ -142,11 +142,10 @@ function App(): React.JSX.Element {
   // Portaled sheets/dialogs live outside .app-layout and need root offsets to clear Windows/Linux controls.
   useLayoutEffect(() => {
     const root = document.documentElement.style
-    root.setProperty('--window-controls-width', windowControlsWidth)
     root.setProperty('--window-controls-leading-width', leadingWindowControlsWidth)
     root.setProperty('--window-controls-height', windowControlsHeight)
     root.setProperty('--mac-traffic-lights-width', MAC_TRAFFIC_LIGHTS_WIDTH)
-  }, [leadingWindowControlsWidth, windowControlsHeight, windowControlsWidth])
+  }, [leadingWindowControlsWidth, windowControlsHeight])
 
   const { cancelReturnFocusFrame } = floatingWorkspace
   const setAppRootNode = useCallback(
@@ -163,9 +162,22 @@ function App(): React.JSX.Element {
     <div
       ref={setAppRootNode}
       className="app-layout"
+      data-landing={layout.showLanding || undefined}
       data-linux-tiling-window-mode={tilingWindowMode || undefined}
       style={layoutStyle}
     >
+      {/* Inheriting every native button width change from the root restyles the entire workspace. */}
+      {createPortal(
+        <style>{`
+          [data-window-controls-inset],
+          .window-controls-titlebar-spacer,
+          .right-sidebar-header-inset,
+          .right-sidebar-header-side-inset {
+            --window-controls-width: ${windowControlsWidth};
+          }
+        `}</style>,
+        document.head
+      )}
       <PersistedUIWriter />
       <LazyBackgroundService boundaryId="app.background.shell-deferred-services">
         <AppShellDeferredServices />
