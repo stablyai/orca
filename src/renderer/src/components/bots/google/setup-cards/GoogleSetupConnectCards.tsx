@@ -86,7 +86,7 @@ export function GoogleSetupConnectCard({
               {host
                 ? t(
                     'bots.googleSetup.connect.noteOnHost',
-                    'Orca’s browser for {{host}} opens Google’s sign-in. Your Google sign-in stays on {{host}}.',
+                    'Your browser opens Google’s sign-in. Your Google sign-in stays on {{host}}.',
                     { host }
                   )
                 : t(

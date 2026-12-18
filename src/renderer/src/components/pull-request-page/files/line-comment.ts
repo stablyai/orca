@@ -6,6 +6,7 @@ import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../..
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export async function addPullRequestLineComment(args: {
   headSha: string | undefined
@@ -45,9 +46,8 @@ export async function addPullRequestLineComment(args: {
     })
   } catch (error) {
     toast.error(
-      error instanceof Error
-        ? error.message
-        : translate('auto.components.PullRequestPage.19628e058d', 'Failed to add review comment.')
+      readIpcErrorDetail(error) ??
+        translate('auto.components.PullRequestPage.19628e058d', 'Failed to add review comment.')
     )
     return false
   }

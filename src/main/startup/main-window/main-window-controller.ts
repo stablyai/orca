@@ -24,12 +24,15 @@ import {
 import { setTrayAttention } from '../../tray/system-tray'
 import { createSystemTrayDeferred } from './main-window-actions'
 import { showRendererRecoveryPrompt } from './main-window-renderer-recovery-prompt'
-import { attachMainWindowCoreServices } from './main-window-core-services'
-import {
-  clearMainWindowAgentStatusListeners,
-  installMainWindowAgentStatusListeners
-} from './main-window-agent-status'
+import { installMainWindowAgentStatusListeners } from './main-window-agent-status'
 import { mainProcessState as state } from '../main-process-state'
+import {
+  hasFullTrustWindow,
+  isFullTrustWindowSender,
+  mainWindow
+} from '../../window/app-window-registry'
+import { abortMainProcessQuit } from '../quit/main-process-quit'
+import { freezeWindowOwnershipForQuit } from '../../window/ownership/window-ownership-quit'
 import {
   clearExpectedRendererReload,
   markExpectedRendererReload,
@@ -55,6 +58,8 @@ import {
 } from '../../window/activation/foreground-activation-policy'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
+import { installedBundleRestart } from '../quit/installed-bundle-restart'
+import { isCrashReportReason } from '../../../shared/crash-reporting/crash-reporting'
 import { argvRequestsBackgroundOpen } from '../../../shared/app-lifecycle/launch/background-open-argv'
 
 const TRAY_CREATE_FALLBACK_MS = 12_000
@@ -111,9 +116,9 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   }
   const window = createMainWindow(state.nativeSettings, {
     getIsQuitting: () => state.isQuitting,
-    onQuitAborted: () => {
-      state.isQuitting = false
-      clearExpectedRendererReload()
+    onQuitAborted: abortMainProcessQuit,
+    onSessionEnd: () => {
+      freezeWindowOwnershipForQuit()
     },
     onRendererProcessGone: (details, webContentsId, liveness) => {
       recordProcessGoneCrash(
@@ -128,12 +133,21 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       if (details.reason === 'launch-failed' && !state.isQuitting) {
         void recordRendererLaunchFailureProbe(details)
       }
+      // Only unplanned deaths: clean exits and expected reload teardown are not bundle mismatches.
+      if (
+        isCrashReportReason(details.reason) &&
+        getExpectedTeardownScope(webContentsId, false) === 'none'
+      ) {
+        void installedBundleRestart.onRendererExit()
+      }
     },
     shouldRecoverRenderer: (details, webContentsId) =>
+      !installedBundleRestart.isReloadSuppressed() &&
       shouldRecoverRendererAfterProcessGone({
         reason: details.reason,
         expectedTeardown: getExpectedTeardownScope(webContentsId, false)
       }),
+    subscribeRendererRecoveryResume: installedBundleRestart.onReloadHoldReleased,
     onRendererRecoveryExhausted: ({ details, recentRecoveryCount, cause, lowCommit, retry }) => {
       // Name non-breaker failures separately so diagnostics do not misreport an opened breaker.
       recordDurableCrashBreadcrumb(
@@ -166,7 +180,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     getFloatingWorkspaceShortcutsActive: () =>
       keybindings?.committedFloatingWorkspaceShortcutsActive() ?? false,
     onBeforeReload: ({ ignoreCache, webContentsId }) => {
-      if (state.mainWindow?.webContents.id === webContentsId) {
+      if (isFullTrustWindowSender({ id: webContentsId, isDestroyed: () => false })) {
         markExpectedRendererReload(webContentsId)
       }
       recordCrashBreadcrumb('manual_reload_requested', { ignoreCache })
@@ -213,28 +227,32 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     }
   }
   window.webContents.on('did-finish-load', onFirstWindowLoad)
-  state.mainWindow = window
   state.hasOpenedMainWindow = true
   window.on('closed', () => {
-    if (state.mainWindow === window) {
-      state.mainWindow = null
+    // The registry already dropped this window; a replacement may have registered since.
+    if (!mainWindow()) {
       if (state.isServeMode) {
         applyBackgroundActivationPolicy({ serveWithoutDesktopWindow: true, warn: console.warn })
       }
     }
     clearExpectedRendererReload(rendererWebContentsId)
-    clearMainWindowAgentStatusListeners()
+    if (!hasFullTrustWindow()) {
+      stopSyntheticTitleSpinnerTimer()
+    }
   })
+  // Watch before async service setup so readiness queries never see a registered-but-unwatched window.
+  watchBrowserMainWindowReadiness(window)
   const hostInitialization = Promise.withResolvers<void>()
   if (!backendOwned) {
     try {
+      const { attachMainWindowCoreServices } = await import('./main-window-core-services')
       await attachMainWindowCoreServices(window, {
         hostInitialization: hostInitialization.promise,
         markExpectedRendererReload,
         recordRendererReload: (ignoreCache) =>
           recordCrashBreadcrumb('renderer_reload_requested', { ignoreCache })
       })
-      if (window.isDestroyed() || state.mainWindow !== window || state.isQuitting) {
+      if (window.isDestroyed() || mainWindow() !== window || state.isQuitting) {
         throw new Error('Main window closed while preparing services')
       }
     } catch (error) {
@@ -254,7 +272,6 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   window.on('restore', publishResourceVisibility)
   window.on('hide', publishResourceVisibility)
   window.on('minimize', publishResourceVisibility)
-  watchBrowserMainWindowReadiness(window)
   trackBrowserExtensionMainWindowIfLoaded(window)
   window.on('show', resumeSyntheticTitleSpinnerTimer)
   window.on('restore', resumeSyntheticTitleSpinnerTimer)
@@ -268,7 +285,6 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   window.on('show', () => setTrayAttention(false))
   window.on('restore', () => setTrayAttention(false))
   installMainWindowAgentStatusListeners({
-    window,
     onRecordAgentState: (agentType, status) =>
       recordCoalescedCrashBreadcrumb({
         name: 'agent_state_changed',

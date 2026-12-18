@@ -161,6 +161,15 @@ describe.skipIf(process.platform === 'win32')(
       expect(res.archiveHookOverride).toMatchObject(expected)
       expect(existsSync(wt)).toBe(false)
     })
+    it('keeps the workspace when the shared archive script fails and the local one succeeds', async () => {
+      const [wt] = await setupFixture('scripts:\n  archive: (exit 7)\n', ['both'], {
+        mode: 'auto',
+        commandSourcePolicy: 'run-both',
+        scripts: { setup: '', archive: 'echo local cleanup' }
+      })
+      await expect(removeWt(wt)).rejects.toMatchObject({ data: { exitCode: 7 } })
+      expect(existsSync(wt)).toBe(true)
+    })
     it('distinguishes checkout-missing vs not-attempted and delivers skip status to joiners', async () => {
       const branches = ['unreg', 'orphan', 'join-ipc', 'join-runtime']
       const [missingWt, orphanWt, ipcWt, rtWt] = await setupFixture(

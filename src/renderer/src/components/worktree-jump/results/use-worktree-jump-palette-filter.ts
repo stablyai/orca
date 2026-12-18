@@ -2,10 +2,17 @@ import { useMemo } from 'react'
 import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 import { buildSidebarHostOptions } from '@/components/sidebar/worktree-list/controls/sidebar-host-options'
 import { getProjectGroupExecutionHostIdForRows } from '../../../../../shared/sidebar-list/hosts/host-filtering'
-import { buildPaletteFilterModel } from '@/components/cmd-j/palette-filter-options'
+import {
+  buildPaletteFilterModel,
+  buildPaletteSettingsFilterIndex
+} from '@/components/cmd-j/palette-filter-options'
 import {
   buildPaletteFilterPredicate,
-  isPaletteFilterActive
+  buildPaletteSettingsFilterPredicate,
+  expandPaletteFilterHostIds,
+  isPaletteFilterActive,
+  paletteFilterForResolvedSelection,
+  resolvePaletteFilterSelection
 } from '@/components/cmd-j/palette-filter'
 import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
 import { getPaletteWorktreeExecutionHostId } from '@/lib/workspace/search/palette-repo-resolution'
@@ -27,7 +34,7 @@ type WorktreeJumpPaletteFilterInput = Pick<
   | 'projectHostSetups'
   | 'projectGroups'
 > &
-  Pick<WorktreeJumpPaletteLocalState, 'filter'>
+  Pick<WorktreeJumpPaletteLocalState, 'filterSelection'>
 
 export function useWorktreeJumpPaletteFilter({
   repos,
@@ -40,7 +47,7 @@ export function useWorktreeJumpPaletteFilter({
   projects,
   projectHostSetups,
   projectGroups,
-  filter
+  filterSelection
 }: WorktreeJumpPaletteFilterInput) {
   const repoMap = useMemo(() => new Map(repos.map((repo) => [repo.id, repo])), [repos])
   const repoByHostIdentity = useMemo(
@@ -91,11 +98,40 @@ export function useWorktreeJumpPaletteFilter({
       }),
     [workspaces, defaultHostId, hostOptions, projectHostSetups, groupingSettings, projects, repos]
   )
+  const resolvedSelection = useMemo(
+    () => resolvePaletteFilterSelection(filterSelection, hostOptions, filterModel.hosts),
+    [filterSelection, hostOptions, filterModel.hosts]
+  )
+  const filter = useMemo(
+    () => paletteFilterForResolvedSelection(resolvedSelection),
+    [resolvedSelection]
+  )
   const filterActive = isPaletteFilterActive(filter)
   const hostFilterActive = filter.hostIds.length > 0
   const filterPredicate = useMemo(
     () => buildPaletteFilterPredicate(filter, filterModel),
     [filter, filterModel]
+  )
+  const settingsFilterIndex = useMemo(
+    () => buildPaletteSettingsFilterIndex({ repos, projectHostSetups, defaultHostId }),
+    [defaultHostId, projectHostSetups, repos]
+  )
+  // Why a joined key: host options rebuild on every workspace activity stamp, which must not
+  // re-filter and re-rank Settings. Host ids hold no line breaks.
+  const settingsHostIdsKey = expandPaletteFilterHostIds(
+    filter.hostIds,
+    filterModel.equivalentHostIdsById
+  ).join('\n')
+  const matchesProjectSettingsRepoId = useMemo(
+    () =>
+      buildPaletteSettingsFilterPredicate(
+        {
+          hostIds: settingsHostIdsKey ? settingsHostIdsKey.split('\n') : [],
+          repoIds: filter.repoIds
+        },
+        settingsFilterIndex
+      ),
+    [filter.repoIds, settingsFilterIndex, settingsHostIdsKey]
   )
   const groupHostIdByGroupId = useMemo(
     () =>
@@ -115,9 +151,11 @@ export function useWorktreeJumpPaletteFilter({
     canCreateWorktree,
     defaultHostId,
     filterModel,
+    filter,
     filterActive,
     hostFilterActive,
     filterPredicate,
+    matchesProjectSettingsRepoId,
     groupHostIdByGroupId
   }
 }

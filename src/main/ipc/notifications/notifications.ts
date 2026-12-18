@@ -1,4 +1,4 @@
-import { BrowserWindow, Notification, ipcMain, powerMonitor } from 'electron'
+import { Notification, ipcMain, powerMonitor } from 'electron'
 import { readDesktopAwayState } from '../../notifications/desktop-away-state'
 import { closeDesktopNotification } from '../../notifications/desktop-notification'
 import type { Store } from '../../persistence/loading-store/store'
@@ -12,6 +12,10 @@ import type {
 import { isNotificationAttentionAcknowledgement } from '../../../shared/notifications/notification-settings-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { setTrayAttention } from '../../tray/system-tray'
+import {
+  findNotificationTargetWindow,
+  scopeNotificationRequestToOwner
+} from './notification-owner-routing'
 import { isMainWindowVisible } from '../../window/visibility/main-window-visibility'
 import { activeNotificationsById } from './native-notification-lifecycle'
 import { removeReadMacosNotifications } from './macos-notification-center'
@@ -22,7 +26,7 @@ import {
 } from '../../notifications/announced-notification-registry'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { isStructuredAttentionRead } from '../../../shared/agent-session/view/agent-session-attention'
-import { isAgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { registerStructuredPromptSettleHandlers } from './structured-prompt-settle-ipc'
 
 const NOTIFICATION_PERMISSION_IPC_CHANNELS = [
   'notifications:openSystemSettings',
@@ -31,6 +35,7 @@ const NOTIFICATION_PERMISSION_IPC_CHANNELS = [
 ] as const
 
 let stopRuntimeAttentionEvents: (() => void) | undefined
+let stopSettledPromptEvents: (() => void) | undefined
 
 export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntimeService): void {
   ipcMain.removeHandler('notifications:getDesktopAwayState')
@@ -113,6 +118,11 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
     },
     { consumesTerminalSideEffects: false }
   )
+  stopSettledPromptEvents?.()
+  // An answered prompt retires the banner its viewer kept, whichever device answered it.
+  stopSettledPromptEvents = runtime?.onStructuredPromptsSettled?.((state) => {
+    retireAnnouncements(announced.takeSettledPrompts(state))
+  })
 
   ipcMain.removeHandler('notifications:acknowledgeAttention')
   ipcMain.handle(
@@ -197,8 +207,7 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
           const botLookup = createBotLookupIndex(() => store.getBots())
           return createService({
             readNotificationSettings: () => store.getSettings().notifications,
-            findActiveWindow: () =>
-              BrowserWindow.getAllWindows().find((window) => !window.isDestroyed()) ?? null,
+            findActiveWindow: (request) => findNotificationTargetWindow(request, runtime),
             isWindowVisible: isMainWindowVisible,
             setTrayAttention,
             isNotificationSupported: () => Notification.isSupported(),
@@ -207,10 +216,12 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
               : null,
             readAuthorizationStatus: readNotificationAuthorizationStatus,
             recordDeliveryOutcome: recordNotificationDeliveryOutcome,
-            deliverNative: deliverNativeNotification,
+            deliverNative: (args, notificationOptions, settings) =>
+              deliverNativeNotification(args, notificationOptions, settings, runtime),
             platform: process.platform,
             now: () => Date.now(),
             wasRead: announced.wasRead,
+            promptWasSettled: announced.promptWasSettled,
             repliesInSlack: (sessionId) => sessionRepliesInSlack(store, sessionId),
             isBotSession: (request) => {
               if (request.surface !== 'agent-session') {
@@ -219,14 +230,12 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
               const sessionId =
                 request.structuredOrigin?.sessionId ??
                 (request.paneKey ? chatPaneKeySessionId(request.paneKey) : null)
-              if (isBotGroupMemberSession(sessionId)) {
-                return true
-              }
-              if (request.executionHost) {
-                return false
-              }
-              return [request.structuredOrigin?.scope.workspaceId, request.worktreeId].some(
-                (id) => id !== undefined && botLookup.byHome(physicalWorkspaceOf(id)) !== null
+              return (
+                isBotGroupMemberSession(sessionId) ||
+                (!request.executionHost &&
+                  [request.structuredOrigin?.scope.workspaceId, request.worktreeId].some(
+                    (id) => id !== undefined && botLookup.byHome(physicalWorkspaceOf(id)) !== null
+                  ))
               )
             },
             reserveNative: (request) => {
@@ -244,7 +253,7 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
             },
             recordAnnounced: (request) => {
               if (request.notificationId && (request.paneKey || request.worktreeId)) {
-                if (announced.wasRead(request)) {
+                if (!request.viewedPrompt && announced.wasRead(request)) {
                   retireAnnouncements([
                     {
                       id: request.notificationId,
@@ -271,33 +280,16 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
     return deliveryServicePromise
   }
 
-  // A cleared remote prompt must also retire alerts forwarded to this desktop's phones.
-  ipcMain.removeHandler('notifications:settleStructuredPrompts')
-  ipcMain.handle(
-    'notifications:settleStructuredPrompts',
-    (
-      _event,
-      scope: unknown,
-      sessionId: unknown,
-      executionHost?: NotificationDispatchRequest['executionHost']
-    ): void => {
-      if (isAgentSessionExecutionLocation(scope) && typeof sessionId === 'string' && sessionId) {
-        runtime?.reconcileStructuredPromptAttention({
-          scope,
-          sessionId,
-          pendingPromptIds: [],
-          executionHost
-        })
-      }
-    }
+  registerStructuredPromptSettleHandlers(runtime, (paneKey) =>
+    retireAnnouncements(announced.takeViewedPrompts(paneKey))
   )
 
   ipcMain.removeHandler('notifications:dispatch')
   ipcMain.handle(
     'notifications:dispatch',
-    async (_event, args: NotificationDispatchRequest): Promise<NotificationDispatchResult> => {
+    async (event, args: NotificationDispatchRequest): Promise<NotificationDispatchResult> => {
       const deliveryService = await getDeliveryService()
-      return deliveryService.dispatch(args)
+      return deliveryService.dispatch(scopeNotificationRequestToOwner(event.sender, args, runtime))
     }
   )
 

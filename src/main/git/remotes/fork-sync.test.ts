@@ -13,11 +13,18 @@ const state = vi.hoisted(
 vi.mock('../command-runner/git-exec-file', () => ({
   gitExecFileAsync: async (args: string[]) => {
     const [command, ...rest] = args
+    if (command === 'remote' && rest[0] === '-v') {
+      const stdout = Object.entries(state.remotes)
+        .map(([name, url]) => `${name}\t${url} (fetch)\n${name}\t${url} (push)`)
+        .join('\n')
+      return { stdout, stderr: '' }
+    }
     if (command === 'remote' && rest.length === 0) {
       return { stdout: Object.keys(state.remotes).join('\n'), stderr: '' }
     }
     if (command === 'remote' && rest[0] === 'get-url') {
-      return { stdout: `${state.remotes[rest[1] ?? '']}\n`, stderr: '' }
+      const name = rest[1] === '--' ? rest[2] : rest[1]
+      return { stdout: `${state.remotes[name ?? '']}\n`, stderr: '' }
     }
     if (command === 'ls-remote') {
       return { stdout: 'ref: refs/heads/main\tHEAD\n', stderr: '' }

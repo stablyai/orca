@@ -66,7 +66,9 @@ export function CsvGrid({
     getScrollElement: () => scrollRef.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 12,
-    paddingStart: ROW_HEIGHT
+    paddingStart: ROW_HEIGHT,
+    scrollPaddingStart: ROW_HEIGHT,
+    useFlushSync: false
   })
   const columns = useVirtualizer({
     horizontal: true,
@@ -74,9 +76,33 @@ export function CsvGrid({
     getScrollElement: () => scrollRef.current,
     estimateSize: (index) => widthOverrides[index] ?? widths[index] ?? 80,
     paddingStart: rowNumberWidth,
-    overscan: 2
+    scrollPaddingStart: rowNumberWidth,
+    overscan: 2,
+    useFlushSync: false
   })
-  useLayoutEffect(() => columns.measure(), [columns, widths, columnWidths])
+  const appliedColumnWidthsRef = useRef<CsvColumnWidths | undefined>(columnWidths)
+  useLayoutEffect(() => columns.measure(), [columns, widths])
+  useLayoutEffect(() => {
+    const previous = appliedColumnWidthsRef.current
+    appliedColumnWidthsRef.current = columnWidths
+    if (previous === columnWidths) {
+      return
+    }
+    const keys = new Set([...Object.keys(previous ?? {}), ...Object.keys(columnWidths ?? {})])
+    for (const key of keys) {
+      const index = Number(key)
+      if (!Number.isInteger(index) || index < 0 || index >= columnCount) {
+        continue
+      }
+      if (previous?.[index] === columnWidths?.[index]) {
+        continue
+      }
+      const nextWidth = columnWidths?.[index] ?? widths[index] ?? 80
+      if (columns.itemSizeCache.get(index) !== nextWidth) {
+        columns.resizeItem(index, nextWidth)
+      }
+    }
+  }, [columnCount, columnWidths, columns, widths])
   const virtualRows = rows.getVirtualItems()
   const virtualColumns = columns.getVirtualItems()
   const first = virtualRows[0]?.index

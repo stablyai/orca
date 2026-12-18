@@ -1,7 +1,12 @@
+import {
+  selectWorktreesByRepo,
+  selectDetectedWorktreesByRepo,
+  selectFolderWorkspaces
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { revealFloatingWorkspacePanel } from '@/components/floating-terminal/workspace/floating-workspace-panel-reveal'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
-import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
@@ -30,11 +35,20 @@ function getActivityThreadExecutionHostId(
 type ActivityThreadWorkspaceCatalog = Pick<
   AppState,
   'worktreesByRepo' | 'detectedWorktreesByRepo' | 'folderWorkspaces' | 'floatingWorkspacePath'
-> & { defaultHostId: ExecutionHostId }
+> &
+  Partial<Pick<AppState, 'repos' | 'projectGroups'>> & { defaultHostId: ExecutionHostId }
 
 function readActivityThreadWorkspaceCatalog(): ActivityThreadWorkspaceCatalog {
   const state = useAppStore.getState()
-  return { ...state, defaultHostId: getSettingsFocusedExecutionHostId(state.settings) }
+  return {
+    repos: state.repos,
+    projectGroups: state.projectGroups,
+    worktreesByRepo: selectWorktreesByRepo(state),
+    detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state),
+    folderWorkspaces: selectFolderWorkspaces(state),
+    floatingWorkspacePath: state.floatingWorkspacePath,
+    defaultHostId: getSettingsFocusedExecutionHostId(state.settings)
+  }
 }
 
 export function hasActivityThreadWorkspace(
@@ -124,9 +138,12 @@ export function createActivityThreadActions({
     if (!liveTabs.some((tab) => tab.id === thread.tab.id)) {
       // A chat with no tab here (a bot's background run, a closed chat) opens as its history row does.
       if (chatSessionId && !isFloatingTerminal) {
-        void activateAiVaultStructuredSession({
+        // Opening a tabless chat is rare; its opener stays out of the sidebar's startup code.
+        openAiVaultSessionLazily({
           structuredSession: { workspaceId: thread.worktree.id, sessionId: chatSessionId },
           executionHostId
+        }).catch((error: unknown) => {
+          console.error('[activity] tabless chat open failed', error)
         })
       }
       // Retained threads may outlive their tab; keep the workspace activated without focusing an unrelated sibling.

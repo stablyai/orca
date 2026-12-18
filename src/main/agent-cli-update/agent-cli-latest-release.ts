@@ -1,16 +1,16 @@
 // The newest release of each agent CLI users install themselves, looked up at most hourly.
 
 import { z } from 'zod'
+import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../network/http-client'
 import {
   fetchGrokUnifiedLatest,
   grokUnifiedFeed,
   grokUnifiedPointer,
-  mapUnifiedGrokChannel,
-  readGrokChannelPolicy,
   type GrokUnifiedFeed
 } from './grok-unified-release'
+import { grokUpdateCheckRelease, invalidateGrokUpdateChecks } from './grok-update-check'
 
 export { grokUnifiedFeed, grokUnifiedPointer, type GrokUnifiedFeed }
 import { fetchGitHubPublicApiJson } from '../github/api/github-release-fetch'
@@ -19,36 +19,48 @@ import {
   claudeUpdateChannel
 } from '../claude/managed-runtime/claude-managed-runtime'
 import { isMuslHost } from '../node-runtime/linux-libc-probe'
-import { createAgentCliCachedLookup } from './agent-cli-cached-lookup'
+import { invalidateMiseTools } from './agent-cli-mise-tool'
+import { invalidateSystemPackages } from './agent-cli-system-package'
+import {
+  createAgentCliCachedLookup,
+  type AgentCliCachedLookup,
+  type AgentCliLookupResult
+} from './agent-cli-cached-lookup'
 
 /** Where an agent publishes the release its own update command installs. */
 export type AgentCliReleaseSource =
   | { kind: 'claude' }
   /** npm's dist-tag named after the user's Claude update channel. */
   | { kind: 'claude-npm' }
-  | { kind: 'npm'; package: string }
+  | { kind: 'npm'; package: string; tag?: string }
+  | { kind: 'homebrew-cask'; cask: string }
+  | { kind: 'homebrew-formula'; formula: string }
   | { kind: 'github'; repo: string; tagPrefix: string }
   | { kind: 'acp-registry'; id: string }
   /** The manifest `agy update` and Google's installer read for this host's build. */
   | { kind: 'agy' }
-  /** The public unified Grok/Cursor CLI feed (`unified` or `unified-alpha`). When `fallbackNpm`
-   *  is set, only an explicit unified channel selects the unified feed; otherwise it falls back to npm. */
+  /** The public unified Grok/Cursor CLI feed (`unified` or `unified-alpha`). */
+  | { kind: 'grok-unified'; env?: Readonly<Record<string, string | undefined>> }
+  /** What `program update --check --json` names: the release this Grok build's own update installs here. */
   | {
-      kind: 'grok-unified'
+      kind: 'grok-update-check'
+      program: string
+      installed: string
       env?: Readonly<Record<string, string | undefined>>
-      fallbackNpm?: string
     }
 
 const ACP_REGISTRY = 'https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json'
 const AGY_MANIFESTS =
   'https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests'
-/** No single release lookup waits longer than this, so a version check always settles. */
+/** No release feed is waited for longer than this, so a version check always settles; mise and system packages set their own limits. */
 export const RELEASE_LOOKUP_TIMEOUT_MS = 10_000
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 
-const npmDistTagSchema = lazyZodSchema(() => z.object({ version: z.string().regex(VERSION) }))
+const versionFieldSchema = lazyZodSchema(() => z.object({ version: z.string().regex(VERSION) }))
+const formulaSchema = lazyZodSchema(() =>
+  z.object({ versions: z.object({ stable: z.string().regex(VERSION) }) })
+)
 const githubReleaseSchema = lazyZodSchema(() => z.object({ tag_name: z.string() }))
-const agyManifestSchema = lazyZodSchema(() => z.object({ version: z.string().regex(VERSION) }))
 // Other entries may change shape; only the agents Orca reads must parse.
 const acpRegistrySchema = lazyZodSchema(() =>
   z.object({
@@ -56,15 +68,18 @@ const acpRegistrySchema = lazyZodSchema(() =>
   })
 )
 
-const versionLookups = new Map<string, () => Promise<string | null>>()
+const versionLookups = new Map<string, AgentCliCachedLookup<string>>()
 
-function lookUpVersion(key: string, fetchVersion: () => Promise<string>): Promise<string | null> {
+function lookUpVersion(
+  key: string,
+  fetchVersion: () => Promise<string>
+): Promise<AgentCliLookupResult<string>> {
   let lookup = versionLookups.get(key)
   if (!lookup) {
     lookup = createAgentCliCachedLookup(`${key} release`, fetchVersion)
     versionLookups.set(key, lookup)
   }
-  return lookup()
+  return lookup.withFreshness()
 }
 
 async function fetchJson(url: string, accept?: string): Promise<unknown> {
@@ -92,7 +107,18 @@ async function fetchText(url: string): Promise<string> {
 
 async function npmDistTagVersion(pkg: string, tag = 'latest'): Promise<string> {
   const url = `https://registry.npmjs.org/${pkg.replace('/', '%2f')}/${tag}`
-  return npmDistTagSchema.parse(await fetchJson(url)).version
+  return versionFieldSchema.parse(await fetchJson(url)).version
+}
+
+// The version `brew upgrade` installs, which can trail the release the cask or formula follows.
+async function homebrewCaskVersion(cask: string): Promise<string> {
+  const url = `https://formulae.brew.sh/api/cask/${encodeURIComponent(cask)}.json`
+  return versionFieldSchema.parse(await fetchJson(url)).version
+}
+
+async function homebrewFormulaVersion(formula: string): Promise<string> {
+  const url = `https://formulae.brew.sh/api/formula/${encodeURIComponent(formula)}.json`
+  return formulaSchema.parse(await fetchJson(url)).versions.stable
 }
 
 async function githubLatest(repo: string, tagPrefix: string): Promise<string> {
@@ -120,6 +146,19 @@ async function acpRegistryVersions(): Promise<Map<string, string>> {
 
 const acpRegistryLookup = createAgentCliCachedLookup('ACP registry release', acpRegistryVersions)
 
+/** Marks healthy cached release answers stale so the next lookup refreshes them immediately. */
+export function invalidateAgentCliReleaseCache(): void {
+  for (const lookup of versionLookups.values()) {
+    lookup.invalidate()
+  }
+  invalidateGrokUpdateChecks()
+  acpRegistryLookup.invalidate()
+  invalidateSystemPackages()
+  invalidateMiseTools()
+  refreshClaude.invalidate()
+  CLAUDE_MANAGED_RUNTIME.invalidatePin?.()
+}
+
 /** The manifest naming this host's agy build; null where Google ships none. */
 export function agyManifestPlatform(
   platform: NodeJS.Platform = process.platform,
@@ -137,20 +176,47 @@ export function agyManifestPlatform(
 }
 
 async function agyLatest(platform: string): Promise<string> {
-  return agyManifestSchema.parse(await fetchJson(`${AGY_MANIFESTS}/${platform}.json`)).version
+  return versionFieldSchema.parse(await fetchJson(`${AGY_MANIFESTS}/${platform}.json`)).version
 }
 
-async function refreshClaudeLatest(): Promise<string | null> {
-  // Shares Orca's own Claude lookup, which follows the user's update channel.
-  await CLAUDE_MANAGED_RUNTIME.refreshPin?.(AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS)).catch(
-    (error: unknown) => {
-      console.warn('[agent-cli-update] Claude release lookup failed:', error)
-    }
-  )
-  return CLAUDE_MANAGED_RUNTIME.pin()?.version ?? null
+// The managed pin owns the hourly TTL. Back off failed CLI checks without delaying manual installs.
+const refreshClaude = createAgentCliCachedLookup('Claude release', async () => {
+  if (!CLAUDE_MANAGED_RUNTIME.refreshPin) {
+    return false
+  }
+  await CLAUDE_MANAGED_RUNTIME.refreshPin()
+  return true
+})
+
+async function refreshClaudeLatest(): Promise<AgentCliLookupResult<string>> {
+  // Leave a slow shared lookup running so the next check can use its cached answer.
+  const refresh = await waitForPromiseWithSignal(
+    refreshClaude.withFreshness({ onDemandTtlMs: 0 }),
+    AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS)
+  ).catch((error: unknown) => {
+    console.warn('[agent-cli-update] Claude release lookup failed:', error)
+    return { value: false, fresh: false }
+  })
+  const pin = CLAUDE_MANAGED_RUNTIME.pinWithFreshness?.()
+  return {
+    value: (pin ? pin.value : CLAUDE_MANAGED_RUNTIME.pin())?.version ?? null,
+    fresh: refresh.fresh && refresh.value === true && pin?.fresh === true
+  }
 }
 
-export async function latestAgentCliRelease(source: AgentCliReleaseSource): Promise<string | null> {
+/** `afterUpdate` asks a CLI that names its own release again, since its update may have changed the answer. */
+export async function latestAgentCliRelease(
+  source: AgentCliReleaseSource,
+  afterUpdate = false
+): Promise<string | null> {
+  return (await latestAgentCliReleaseWithFreshness(source, afterUpdate)).value
+}
+
+export async function latestAgentCliReleaseWithFreshness(
+  source: AgentCliReleaseSource,
+  afterUpdate = false
+): Promise<AgentCliLookupResult<string>> {
+  const unavailable = { value: null, fresh: false }
   switch (source.kind) {
     case 'claude':
       return refreshClaudeLatest()
@@ -160,38 +226,39 @@ export async function latestAgentCliRelease(source: AgentCliReleaseSource): Prom
         npmDistTagVersion('@anthropic-ai/claude-code', await claudeUpdateChannel())
       )
     case 'npm':
-      return lookUpVersion(`npm ${source.package}`, () => npmDistTagVersion(source.package))
+      return lookUpVersion(`npm ${source.package}${source.tag ? `@${source.tag}` : ''}`, () =>
+        npmDistTagVersion(source.package, source.tag)
+      )
+    case 'homebrew-cask':
+      return lookUpVersion(`Homebrew ${source.cask}`, () => homebrewCaskVersion(source.cask))
+    case 'homebrew-formula':
+      return lookUpVersion(`Homebrew formula ${source.formula}`, () =>
+        homebrewFormulaVersion(source.formula)
+      )
     case 'github':
       return lookUpVersion(`GitHub ${source.repo}`, () =>
         githubLatest(source.repo, source.tagPrefix)
       )
-    case 'acp-registry':
-      return (await acpRegistryLookup())?.get(source.id) ?? null
+    case 'acp-registry': {
+      const registry = await acpRegistryLookup.withFreshness()
+      const value = registry.value?.get(source.id) ?? null
+      return { value, fresh: registry.fresh && value !== null }
+    }
     case 'agy': {
       const platform = agyManifestPlatform()
-      return platform ? lookUpVersion(`agy ${platform}`, () => agyLatest(platform)) : null
+      return platform ? lookUpVersion(`agy ${platform}`, () => agyLatest(platform)) : unavailable
     }
     case 'grok-unified': {
-      const policy = await readGrokChannelPolicy(source.env)
-      if (policy.artifactBase) {
-        return null
-      }
-      const feed = source.fallbackNpm
-        ? policy.channel
-          ? mapUnifiedGrokChannel(policy.channel, true)
-          : null
-        : policy.channel
-          ? mapUnifiedGrokChannel(policy.channel)
-          : 'unified'
+      const feed = await grokUnifiedFeed(source.env)
       if (!feed) {
-        return source.fallbackNpm
-          ? lookUpVersion(`npm ${source.fallbackNpm}`, () => npmDistTagVersion(source.fallbackNpm!))
-          : null
+        return unavailable
       }
       const pointer = grokUnifiedPointer()
       return lookUpVersion(`grok-unified ${feed} ${pointer}`, () =>
         fetchGrokUnifiedLatest(feed, pointer, fetchText, VERSION)
       )
     }
+    case 'grok-update-check':
+      return grokUpdateCheckRelease(source, afterUpdate, RELEASE_LOOKUP_TIMEOUT_MS)
   }
 }

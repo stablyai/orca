@@ -22,7 +22,11 @@ import {
   GpuCrashFallbackTracker
 } from '../crash-reporting/recovery/gpu-crash-fallback-decision'
 import type { GpuCrashDiagnosticsRecorder } from '../crash-reporting/capture/gpu-crash-diagnostics'
-import { createWebContentsTimedFlag } from './main-window/web-contents-timed-flag'
+import {
+  createWebContentsTimedFlag,
+  createWebContentsTimedIntent
+} from './main-window/web-contents-timed-flag'
+import type { OpenInMainWindowRequest } from '../../shared/window-ownership/main-window-view-request'
 import type { ProfileStateStorageClassification } from '../persistence/profile-state/database/profile-state-storage-classification'
 import type { ProfileStateRuntimeAdmission } from '../persistence/profile-state/access/profile-state-access'
 
@@ -47,7 +51,6 @@ function createInitialBackendServices(): { backend: BackendSupervisor | null } {
 
 /** Mutable composition-root state shared by startup, window, serve, and quit phases. */
 export const mainProcessState = {
-  mainWindow: null as BrowserWindow | null,
   // Never cleared: closing the last main window still quits on Windows/Linux.
   hasOpenedMainWindow: false,
   /** User quit bypasses running-process confirmation during close. */
@@ -72,8 +75,8 @@ export const mainProcessState = {
   // Timed reload flags cannot leak to later loads; recovery did-finish-load must preserve live PTYs (#5787).
   expectedRendererReload: createWebContentsTimedFlag(),
   recoveryReloadInFlight: createWebContentsTimedFlag(),
-  // Retain Settings clicks until the renderer pulls after listener mount.
-  pendingOpenSettings: createWebContentsTimedFlag(),
+  // Retain one-shot main-window view intents (Settings, Tasks, Automations, etc.) until a newly opened renderer mounts.
+  pendingOpenMainView: createWebContentsTimedIntent<OpenInMainWindowRequest>(),
   // Why: a confirmed Quit Completely can open the window; its renderer pulls this one-shot on mount.
   pendingQuitAndStopAllSessions: createWebContentsTimedFlag(),
   deepLinks: new DeepLinkState(),

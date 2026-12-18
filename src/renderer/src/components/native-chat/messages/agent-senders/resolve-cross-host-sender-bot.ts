@@ -15,6 +15,7 @@ import {
   buildCrossStoreLineageView,
   OWN_LINEAGE_STORE_KEY
 } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
+import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 
 const NO_LINEAGE_RECORDS: ReadonlyMap<string, Readonly<Record<string, unknown>>> = new Map()
 
@@ -54,7 +55,7 @@ export function buildCrossHostIndex(
   runtimeEnvironments: readonly { id: string; name?: string | null }[]
 ): CrossHostIndex {
   const isExcludedEnv = (environmentId: string): boolean =>
-    removedEnvironmentIds.has(environmentId) ||
+    isRemovedRuntimeEnvironmentId(environmentId, removedEnvironmentIds) ||
     sharedEnvironmentIds.has(environmentId) ||
     statusByEnvironmentId.get(environmentId)?.snapshot?.sharedHost === true ||
     isRuntimeHostContactRevoked(statusByEnvironmentId.get(environmentId))

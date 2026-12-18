@@ -4,10 +4,16 @@ import { LOOK_FAILURES_TO_TURN_OFF } from './bot-look-around-failures'
 import { BotLookAroundRunner, LOOK_RUN_LIMIT_MS } from './bot-look-around-runner'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { UnsettledBotSessions } from './bot-unsettled-sessions'
+import { turnOffFailedTidyUp } from './bot-memory-tidy-up-completion'
 import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'
 import { TIDY_UP_CONCURRENCY } from './bot-tidy-up-slots'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
-import { TIDY_UP_RUN_LIMIT_MS, tidyUpState } from './bot-memory-tidy-up'
+import {
+  TIDY_UP_FAILURES,
+  TIDY_UP_RUN_LIMIT_MS,
+  tidyUpOwed,
+  tidyUpState
+} from './bot-memory-tidy-up'
 import type { BotTurnEnd } from './bot-run-turn-watch'
 import { EMPTY_BOT_LOOK, type BotLookState } from './bot-look-around-state'
 import type { TidyUpFiles } from './bot-memory-ops-pilot'
@@ -658,4 +664,117 @@ it('runs stripExpiredAttachments after acquiring a slot and bounds it under the 
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('runs each bot after its own custom time and keeps the concurrency limit across shared custom times', async () => {
+  const { bots, states, ends, deps, peak } = rig(4)
+  // Two bots scheduled at 14:30, two at 23:00; all already ran on Nov 28.
+  const prevRan = new Date(2026, 10, 29, 0, 30).getTime()
+  bots[0].tidyUp = { on: true, every: 'night', at: '14:30' }
+  bots[1].tidyUp = { on: true, every: 'night', at: '14:30' }
+  bots[2].tidyUp = { on: true, every: 'night', at: '14:30' }
+  bots[3].tidyUp = { on: true, every: 'night', at: '23:00' }
+  for (const bot of bots) {
+    states.set(bot.id, { ...EMPTY_BOT_LOOK, tidyUp: { runs: [], checkedAt: prevRan } })
+  }
+  const startedBots: string[] = []
+  const start = deps.sessions.startConversation
+  deps.sessions.startConversation = (bot, input) => {
+    startedBots.push(bot.id)
+    return start(bot, input)
+  }
+
+  let clock = new Date(2026, 10, 29, 15, 45).getTime()
+  deps.now = () => clock
+  const runner = new BotTidyUpRunner(deps)
+  await runner.tick()
+  for (let finished = 0; finished < 3;) {
+    await settle()
+    const turns = [...ends.entries()]
+    expect(turns.length).toBeLessThanOrEqual(TIDY_UP_CONCURRENCY)
+    for (const [sessionId, end] of turns) {
+      ends.delete(sessionId)
+      end({ outcome: 'failure', message: '' })
+      finished++
+    }
+  }
+  await settle()
+  expect(peak()).toBe(TIDY_UP_CONCURRENCY)
+  expect(startedBots).toEqual(['bot-0', 'bot-1', 'bot-2'])
+
+  // At 00:15 next day, the 23:00 bot becomes due while the 14:30 bots stay done.
+  clock = new Date(2026, 10, 30, 0, 15).getTime()
+  await runner.tick()
+  await settle()
+  expect(startedBots).toEqual(['bot-0', 'bot-1', 'bot-2', 'bot-3'])
+  for (const [sessionId, end] of ends) {
+    ends.delete(sessionId)
+    end({ outcome: 'failure', message: '' })
+  }
+  await settle()
+})
+
+it('records a scheduled unread-chats failure so the night stops retrying', async () => {
+  const { bots, states, deps } = rig(1)
+  deps.newChats = async () => {
+    throw new Error('journal read reply (point) exceeds 67108864 bytes')
+  }
+  const runner = new BotTidyUpRunner(deps)
+  await runner.tick()
+  await settle()
+  const after = tidyUpState(states.get('bot-0') ?? {})
+  expect(after.runs).toHaveLength(1)
+  expect(after.runs[0]?.error).toBe(TIDY_UP_FAILURES.unreadChats)
+  expect(after.through).toBeUndefined()
+  expect(tidyUpOwed(bots[0]!, after, NIGHT + 60_000)).toBe(false)
+})
+
+it('turns off Tidy-up when a scheduled unread-chats failure hits the look limit', async () => {
+  const { bots, states, deps } = rig(1)
+  const priorRuns = Array.from({ length: LOOK_FAILURES_TO_TURN_OFF - 1 }, (_, i) => ({
+    sessionId: `prior-${i}`,
+    startedAt: NIGHT - (i + 2) * 86_400_000,
+    endedAt: NIGHT - (i + 2) * 86_400_000 + 1000,
+    error: 'failed'
+  }))
+  states.set('bot-0', { ...EMPTY_BOT_LOOK, tidyUp: { runs: priorRuns } })
+  deps.newChats = async () => {
+    throw new Error('journal read reply (point) exceeds 67108864 bytes')
+  }
+  const turnOff = vi.fn(async (bot) => {
+    bot.tidyUp = { ...(bot.tidyUp ?? { every: 'night' as const }), on: false }
+  })
+  deps.turnOff = turnOff
+  const runner = new BotTidyUpRunner(deps)
+  await runner.tick()
+  await settle()
+  const after = tidyUpState(states.get('bot-0') ?? {})
+  expect(after.runs.at(-1)?.error).toBe(TIDY_UP_FAILURES.unreadChats)
+  expect(turnOff).toHaveBeenCalledTimes(1)
+  // tidyNow still runs when off; another unread failure must not write a second off-note.
+  expect(runner.tidyNow(bots[0]!.id)).toEqual({ started: true })
+  await settle()
+  expect(turnOff).toHaveBeenCalledTimes(1)
+})
+
+it('rechecks the Tidy-up auto-off against the bot as saved in the update queue', async () => {
+  const { bots, states, deps } = rig(1)
+  const priorRuns = Array.from({ length: LOOK_FAILURES_TO_TURN_OFF }, (_, i) => ({
+    sessionId: `prior-${i}`,
+    startedAt: NIGHT - (i + 1) * 86_400_000,
+    endedAt: NIGHT - (i + 1) * 86_400_000 + 1000,
+    error: 'failed'
+  }))
+  states.set('bot-0', { ...EMPTY_BOT_LOOK, tidyUp: { runs: priorRuns } })
+  const turnOff = vi.fn<BotTidyUpRunnerDeps['turnOff']>(async () => {})
+  deps.turnOff = turnOff
+  await turnOffFailedTidyUp(deps, bots[0]!.id, 'unread')
+  expect(turnOff).toHaveBeenCalledTimes(1)
+  const stillNeeded = turnOff.mock.calls[0]![2]
+  expect(stillNeeded(bots[0]!)).toBe(true)
+  // Already off (an earlier auto-off saved first), or the owner turned it back on since.
+  expect(stillNeeded({ ...bots[0]!, tidyUp: { every: 'night', on: false } })).toBe(false)
+  expect(stillNeeded({ ...bots[0]!, tidyUp: { every: 'night', on: true, since: NIGHT + 1 } })).toBe(
+    false
+  )
 })

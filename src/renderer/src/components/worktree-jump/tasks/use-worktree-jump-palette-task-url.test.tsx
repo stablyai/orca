@@ -90,10 +90,11 @@ describe('useWorktreeJumpPaletteTaskUrl', () => {
       const taskSourceUrl = requireTaskSourceUrl(url)
       const createLookupGuard = createWorktreePaletteRequestGuard()
 
+      const openSession = {}
       const { result } = renderHook(
         () =>
           useWorktreeJumpPaletteTaskUrl({
-            visible: true,
+            openSession,
             createWorktreeName: url,
             taskSourceUrl,
             createLookupGuard
@@ -124,21 +125,21 @@ describe('useWorktreeJumpPaletteTaskUrl', () => {
     })
 
     const { result, rerender } = renderHook(
-      ({ visible }: { visible: boolean }) =>
+      () =>
         useWorktreeJumpPaletteTaskUrl({
-          visible,
+          openSession: null,
           createWorktreeName: url,
           taskSourceUrl,
           createLookupGuard
         }),
-      { initialProps: { visible: false }, wrapper }
+      { wrapper }
     )
 
     const initialPreview = result.current.taskUrlCreatePreview
     expect(initialPreview?.kindLabel).toBe('ZH GitHub PR')
     expect(initialPreview?.createLabel).toBe('ZH 创建 ZH GitHub PR stablyai/orca#4541')
 
-    rerender({ visible: false })
+    rerender()
     expect(result.current.taskUrlCreatePreview).toBe(initialPreview)
 
     act(() => {

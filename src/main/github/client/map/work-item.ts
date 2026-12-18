@@ -7,6 +7,7 @@ import {
   usersFromUnknown,
   latestReviewsFromUnknown,
   numberFromUnknown,
+  issueStateReasonFieldFromUnknown,
   normalizePRMergeable,
   normalizeReviewDecision,
   isAutoMergeEnabled,
@@ -22,7 +23,10 @@ export function mapIssueWorkItem(
     type: 'issue',
     number: Number(item.number),
     title: String(item.title ?? ''),
-    state: String(item.state ?? 'open') === 'closed' ? 'closed' : 'open',
+    state: String(item.state ?? 'open').toLowerCase() === 'closed' ? 'closed' : 'open',
+    ...issueStateReasonFieldFromUnknown(
+      'state_reason' in item ? item.state_reason : item.stateReason
+    ),
     url: String(item.html_url ?? item.url ?? ''),
     labels: Array.isArray(item.labels)
       ? item.labels

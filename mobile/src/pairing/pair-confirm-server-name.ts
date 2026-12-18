@@ -1,3 +1,5 @@
+import { sliceAtCodeUnitLimit } from '../../../src/shared/text/surrogate-safe-text-slice'
+
 // A page that asks a server for this phone's pairing names that server on pair-confirm. A deep link
 // could name anything, so only a name the shell takes off a page's navigation reaches the screen,
 // kept by the pairing code it came with.
@@ -29,7 +31,7 @@ export function keepPairConfirmServerName(href: string): string {
   const code = valueOf('code')
   if (server && code) {
     namesByCode.delete(code)
-    namesByCode.set(code, server.slice(0, NAME_MAX_CHARS))
+    namesByCode.set(code, sliceAtCodeUnitLimit(server, NAME_MAX_CHARS))
     for (const oldest of namesByCode.keys()) {
       if (namesByCode.size <= KEPT_NAMES) {
         break

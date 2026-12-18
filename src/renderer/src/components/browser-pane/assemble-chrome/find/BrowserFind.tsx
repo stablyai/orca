@@ -217,8 +217,8 @@ export default function BrowserFind({
   return (
     <div
       {...{ [BROWSER_FIND_BAR_ATTRIBUTE]: '' }}
-      className="absolute top-2 right-2 z-50 flex items-center gap-1 rounded-lg border border-zinc-700 bg-zinc-800/95 px-2 py-1 shadow-lg backdrop-blur-sm"
-      style={{ width: 300 }}
+      className="absolute top-2 right-2 z-50 flex items-center justify-end gap-1 rounded-lg border border-border bg-popover/95 px-2 py-1 text-popover-foreground shadow-floating backdrop-blur-sm"
+      style={{ width: 300, maxWidth: 'calc(100% - 16px)' }}
       onKeyDown={handleKeyDown}
     >
       <ImeInput
@@ -228,12 +228,12 @@ export default function BrowserFind({
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         placeholder={t('auto.components.browser.pane.BrowserFind.636a69cd66', 'Find in page...')}
-        className="min-w-0 flex-1 border-none bg-transparent text-sm text-white outline-none placeholder:text-zinc-500"
+        className="min-w-0 flex-1 border-none bg-transparent text-sm text-popover-foreground outline-none placeholder:text-muted-foreground"
       />
 
       {/* Why: a pending request has no count yet; blank avoids flashing "No matches". */}
       {query && (currentResult !== null || !requestQuery) ? (
-        <span className="shrink-0 text-xs text-zinc-400">
+        <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
           {totalMatches > 0
             ? t('auto.components.browser.pane.BrowserFind.fc63f336aa', '{{value0}} of {{value1}}', {
                 value0: activeMatch,
@@ -243,14 +243,14 @@ export default function BrowserFind({
         </span>
       ) : null}
 
-      <div className="mx-0.5 h-4 w-px bg-zinc-700" />
+      <div className="mx-0.5 h-4 w-px bg-border" />
 
       <Button
         type="button"
         variant="ghost"
         size="icon-xs"
         onClick={findPrevious}
-        className="flex size-6 shrink-0 items-center justify-center rounded text-zinc-400 hover:text-zinc-200"
+        className="shrink-0"
         title={t('auto.components.browser.pane.BrowserFind.ca7aebbd7f', 'Previous match')}
       >
         <ChevronUp size={14} />
@@ -261,20 +261,20 @@ export default function BrowserFind({
         variant="ghost"
         size="icon-xs"
         onClick={findNext}
-        className="flex size-6 shrink-0 items-center justify-center rounded text-zinc-400 hover:text-zinc-200"
+        className="shrink-0"
         title={t('auto.components.browser.pane.BrowserFind.5c0c02ae76', 'Next match')}
       >
         <ChevronDown size={14} />
       </Button>
 
-      <div className="mx-0.5 h-4 w-px bg-zinc-700" />
+      <div className="mx-0.5 h-4 w-px bg-border" />
 
       <Button
         type="button"
         variant="ghost"
         size="icon-xs"
         onClick={onClose}
-        className="flex size-6 shrink-0 items-center justify-center rounded text-zinc-400 hover:text-zinc-200"
+        className="shrink-0"
         title={t('auto.components.browser.pane.BrowserFind.c9d5f63fdc', 'Close')}
       >
         <X size={14} />

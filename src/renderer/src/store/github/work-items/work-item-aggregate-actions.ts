@@ -8,11 +8,9 @@ import type { ClassifiedError } from '../../../../../shared/errors/classified-er
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { isGitHubWorkItemsSshRemoteRequiredError } from '../../../../../shared/github/work-items/work-item-ssh-error'
 import { sortWorkItemsByRecency } from '../../../../../shared/work-items/work-item-order'
-import { PER_REPO_FETCH_LIMIT } from '../../../../../shared/work-items/work-item-pagination'
 import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
 import { isGitHubWorkItemsQueryTooLarge } from '../../../../../shared/github/work-items/work-items-query-bounds'
 import { workItemsCacheKey } from '../cache/cache-identity'
-import { isFresh, WORK_ITEMS_CACHE_TTL } from '../cache/cache-policy'
 import {
   acquireProviderRequestSlot as acquireWorkItemSlot,
   releaseProviderRequestSlot as releaseWorkItemSlot
@@ -43,10 +41,7 @@ function capturePageRequest(requestState: AppState, r: GitHubWorkItemRepoArg) {
 
 export const createWorkItemAggregateActions = (
   get: Parameters<StateCreator<AppState>>[1]
-): Pick<
-  GitHubSlice,
-  'fetchWorkItemsAcrossRepos' | 'fetchWorkItemsNextPage' | 'prefetchWorkItems'
-> => ({
+): Pick<GitHubSlice, 'fetchWorkItemsAcrossRepos' | 'fetchWorkItemsNextPage'> => ({
   fetchWorkItemsAcrossRepos: async (repos, perRepoLimit, displayLimit, query, options) => {
     if (isGitHubWorkItemsQueryTooLarge(query)) {
       return { items: [], failedCount: 0, githubUnavailable: false }
@@ -209,30 +204,5 @@ export const createWorkItemAggregateActions = (
       (item) => item
     ).slice(0, displayLimit)
     return { items: merged, failedCount, errorTypes }
-  },
-
-  prefetchWorkItems: (repoId, repoPath, limit = PER_REPO_FETCH_LIMIT, query = '', options) => {
-    if (isGitHubWorkItemsQueryTooLarge(query)) {
-      return
-    }
-    const requestState = get()
-    const repo = findGitHubWorkItemRepo(requestState, repoId, repoPath, options?.sourceContext)
-    const key =
-      options?.sourceContext?.provider === 'github'
-        ? workItemsCacheKey(
-            repoId,
-            limit,
-            query,
-            getTaskSourceCacheScope(options.sourceContext),
-            repo && githubTaskBinding(repo)
-          )
-        : getWorkItemsCacheKeyForOwner(requestState, repoId, limit, query, repoPath)
-    const cached = get().workItemsCache[key]
-    if (isFresh(cached, WORK_ITEMS_CACHE_TTL)) {
-      return
-    }
-    void get()
-      .fetchWorkItems(repoId, repoPath, limit, query, options)
-      .catch(() => {})
   }
 })

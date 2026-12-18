@@ -1,11 +1,9 @@
 import { isValidAppVersion } from '../../app-lifecycle/identity/app-version'
 import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../host-catalog/remote-server-update'
-import {
-  getOrcadSshDeployment,
-  type PublicKnownRuntimeEnvironment
-} from '../host-catalog/runtime-environments'
+import type { PublicKnownRuntimeEnvironment } from '../host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 import type { UpdateCheckOptions } from '../../updater/update-status-types'
+import { checkingRemoteServerUpdateEntry } from './remote-server-update-checking-entry'
 import {
   DEFAULT_REMOTE_SERVER_UPDATE_TIMING,
   describeRemoteServerUpdateError,
@@ -14,6 +12,11 @@ import {
   type RemoteServerUpdateTiming,
   type RemoteServerUpdateTransport
 } from './remote-server-update-entry'
+import {
+  inspectManagedRemoteServerUpdate,
+  managedOverSshTransport,
+  runManagedRemoteServerUpdate
+} from './remote-server-managed-update'
 import {
   downloadRemoteServerUpdate,
   installRemoteServerUpdate
@@ -34,26 +37,11 @@ export type {
   RemoteServerUpdateTiming,
   RemoteServerUpdateTransport
 } from './remote-server-update-entry'
-export { DEFAULT_REMOTE_SERVER_UPDATE_TIMING } from './remote-server-update-entry'
-
-export function checkingRemoteServerUpdateEntry(
-  environment: PublicKnownRuntimeEnvironment
-): RemoteServerUpdateEntry {
-  return {
-    environmentId: environment.id,
-    name: environment.name,
-    phase: 'checking',
-    currentVersion: null,
-    targetVersion: null,
-    progress: null,
-    runtimeId: null,
-    liveTabCount: 0,
-    liveLeafCount: 0,
-    support: null,
-    error: null,
-    managedOverSsh: Boolean(getOrcadSshDeployment(environment))
-  }
-}
+export {
+  DEFAULT_REMOTE_SERVER_UPDATE_TIMING,
+  isRemoteServerBatchUpdatable
+} from './remote-server-update-entry'
+export { checkingRemoteServerUpdateEntry }
 
 export async function inspectRemoteServerUpdate(
   environment: PublicKnownRuntimeEnvironment,
@@ -91,16 +79,26 @@ export async function inspectRemoteServerUpdate(
     runtimeId: status.runtimeId,
     liveTabCount: status.liveTabCount,
     liveLeafCount: status.liveLeafCount,
-    support
+    support,
+    isLinuxOrcad:
+      status.hostPlatform === 'linux' && support?.installMode === 'unsupported-headless-serve'
   }
 
   if (!supportsRemoteUpdate || !support?.automatic) {
-    return {
+    const unmanaged: RemoteServerUpdateEntry = {
       ...base,
       ...statusFields,
       phase: versionComparable && !outdated ? 'current' : 'manual',
       targetVersion: versionComparable ? comparedTarget : null
     }
+    // Release-feed options don't apply: the SSH path always deploys this desktop's bundled build.
+    const managed = managedOverSshTransport(base, transport)
+    return (
+      (managed &&
+        unmanaged.phase === 'manual' &&
+        (await inspectManagedRemoteServerUpdate(unmanaged, managed))) ||
+      unmanaged
+    )
   }
 
   if (checkOptions) {
@@ -110,17 +108,20 @@ export async function inspectRemoteServerUpdate(
         throw new RemoteServerUpdaterStatusError(first.status)
       }
       const checked =
-        first.status.state === 'available' || first.status.state === 'not-available'
-          ? first
-          : await pollRemoteServerUpdater(
+        first.status.state === 'checking'
+          ? await pollRemoteServerUpdater(
               environment.id,
               transport,
               timing,
-              (snapshot) =>
-                snapshot.status.state === 'available' || snapshot.status.state === 'not-available',
+              (snapshot) => snapshot.status.state !== 'checking',
               () => undefined
             )
-      if (checked.status.state === 'available') {
+          : first
+      if (
+        checked.status.state === 'available' ||
+        checked.status.state === 'downloading' ||
+        checked.status.state === 'downloaded'
+      ) {
         return {
           ...base,
           ...statusFields,
@@ -159,6 +160,10 @@ export async function runRemoteServerUpdate(
   onProgress: (entry: RemoteServerUpdateEntry) => void,
   options: RemoteServerUpdateRunOptions = {}
 ): Promise<RemoteServerUpdateEntry> {
+  const managed = managedOverSshTransport(entry, transport)
+  if (managed) {
+    return runManagedRemoteServerUpdate(entry, managed, onProgress, options)
+  }
   const downloaded = await downloadRemoteServerUpdate(entry, transport, onProgress, options)
   if (downloaded.phase !== 'downloaded') {
     return downloaded

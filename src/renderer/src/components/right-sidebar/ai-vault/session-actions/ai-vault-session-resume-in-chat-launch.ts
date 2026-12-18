@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { agentActionSender } from '@/lib/workspace/ownership/owner-agent-action'
 import { parseRoutableExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
@@ -50,7 +51,7 @@ export function activateAiVaultResumeWorkspace(
 
 /** Adopt through the eligibility verdict; silent terminal fallback would hide actionable refusals. */
 export async function resumeAiVaultSessionInNewChat(
-  session: AiVaultSession,
+  session: AiVaultSession | { executionHostId: ExecutionHostId; sessionId: string; prepared: true },
   rowAgent: CliConversationRowAgent,
   worktreeId: string,
   requestId: string,
@@ -58,7 +59,14 @@ export async function resumeAiVaultSessionInNewChat(
 ): Promise<void> {
   try {
     const recordingHost = parseRoutableExecutionHostId(session.executionHostId)
-    const workspaceOwner = structuredLaunchOwner({ route: 'structured-native-chat' }, worktreeId)
+    // The owner listener already verified the prepared session's exact workspace and host.
+    const workspaceOwner = structuredLaunchOwner(
+      {
+        route: 'structured-native-chat',
+        executionHostId: 'prepared' in session ? session.executionHostId : undefined
+      },
+      worktreeId
+    )
     if (
       !recordingHost ||
       recordingHost.kind === 'ssh' ||
@@ -68,8 +76,16 @@ export async function resumeAiVaultSessionInNewChat(
     }
     const executionHostId = recordingHost.id
     // Reuse terminal preparation to repin Codex rows from legacy shared homes before host lookup.
+    const prepared = 'prepared' in session ? session : prepareAiVaultSessionForResume(session)
+    const send =
+      !replacing && !('prepared' in session) && agentActionSender(worktreeId, executionHostId)
+    if (send) {
+      const { sessionId } = await prepared
+      await send({ action: 'resume', agent: rowAgent, sessionId }, requestId)
+      return
+    }
     const [preparedSession, agent] = await Promise.all([
-      prepareAiVaultSessionForResume(session),
+      prepared,
       adoptingAgentOnHost(rowAgent, worktreeId, executionHostId)
     ])
     if (replacing?.current?.() === false) {

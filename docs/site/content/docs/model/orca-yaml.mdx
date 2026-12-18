@@ -99,7 +99,7 @@ The setup runner receives:
 
 Paths and shell syntax differ by platform. Use `$ORCA_WORKTREE_PATH` in Bash and `%ORCA_WORKTREE_PATH%` in `.cmd` scripts. `wait-for-setup` waits for successful setup before agent startup; either the YAML or local wait setting enables it. This controls startup order, not whether setup runs.
 
-Archive hooks run before local removal; the CLI requires `--run-hooks` to enable them. A failed archive hook blocks removal unless the caller explicitly accepts that failure.
+Archive hooks run before local removal; the CLI requires `--run-hooks` to enable them. Like setup, they run with `set -e` on macOS, Linux, and WSL (and stop on the first failing line on Windows), so an unhandled non-zero command blocks removal unless the caller explicitly accepts that failure; use `|| true` or `set +e` to ignore an expected failure.
 
 ### Terminal defaults and issue commands
 

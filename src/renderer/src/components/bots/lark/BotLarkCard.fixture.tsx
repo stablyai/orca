@@ -85,7 +85,58 @@ export const pendingAdmin = defineFixture({
       ...APP_RECORD,
       botId: INVENTED_BOT.id,
       groupMsgStatus: 'pending_admin',
+      appEnabled: true,
       wsState: 'connected'
+    }),
+  render: () => (
+    <Frame>
+      <BotLarkCard bot={INVENTED_BOT} app={APP_RECORD} defaultOpen />
+    </Frame>
+  )
+})
+
+export const failedAuth = defineFixture({
+  width: 440,
+  setup: () =>
+    stubLarkHost({
+      ...APP_RECORD,
+      botId: INVENTED_BOT.id,
+      groupMsgStatus: 'active',
+      wsState: 'failed',
+      wsFailureReason: 'auth_error'
+    }),
+  render: () => (
+    <Frame>
+      <BotLarkCard bot={INVENTED_BOT} app={APP_RECORD} defaultOpen />
+    </Frame>
+  )
+})
+
+export const failedRetrying = defineFixture({
+  width: 440,
+  setup: () =>
+    stubLarkHost({
+      ...APP_RECORD,
+      botId: INVENTED_BOT.id,
+      groupMsgStatus: 'active',
+      wsState: 'failed',
+      wsFailureReason: 'other'
+    }),
+  render: () => (
+    <Frame>
+      <BotLarkCard bot={INVENTED_BOT} app={APP_RECORD} defaultOpen />
+    </Frame>
+  )
+})
+
+export const reconnecting = defineFixture({
+  width: 440,
+  setup: () =>
+    stubLarkHost({
+      ...APP_RECORD,
+      botId: INVENTED_BOT.id,
+      groupMsgStatus: 'active',
+      wsState: 'reconnecting'
     }),
   render: () => (
     <Frame>

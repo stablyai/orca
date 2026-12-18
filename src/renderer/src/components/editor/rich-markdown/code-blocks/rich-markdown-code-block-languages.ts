@@ -8,7 +8,6 @@ type LanguageEntry = readonly [value: string, key: string | null, label: string]
 
 const LANGUAGE_ENTRIES: readonly LanguageEntry[] = [
   ['', 'auto.components.editor.RichMarkdownCodeBlock.13822cdfda', 'Plain text'],
-  ['ets', null, 'ArkTS'],
   ['bash', 'auto.components.editor.RichMarkdownCodeBlock.4227cf50fe', 'Bash'],
   ['c', null, 'C'],
   ['carousel', null, 'carousel'],
@@ -46,8 +45,11 @@ export const getCodeBlockLanguages = createLocalizedCatalog<CodeBlockLanguage[]>
 )
 
 export function getCodeBlockLanguageLabel(value: string): string {
-  const id = value.toLowerCase() === 'arkts' ? 'ets' : value
-  return getCodeBlockLanguages().find((language) => language.value === id)?.label ?? value
+  const lower = value.toLowerCase()
+  if (lower === 'ets' || lower === 'arkts') {
+    return 'ArkTS'
+  }
+  return getCodeBlockLanguages().find((language) => language.value === value)?.label ?? value
 }
 
 export function isKnownCodeBlockLanguage(value: string): boolean {

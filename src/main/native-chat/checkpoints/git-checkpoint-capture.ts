@@ -7,7 +7,6 @@ import {
   CHECKPOINT_INDEX_CONFIG,
   checkpointLongPathsArgs,
   checkpointWslDistro,
-  gitConfigEnv,
   quoteGitAlternatePath,
   runCheckpointGit,
   type CheckpointGitTarget
@@ -97,9 +96,9 @@ async function captureOnce(
   const privateLfs = path.join(privateObjects, 'lfs')
   void sweepStaleCheckpointScratch(gitCommonDir)
   const quotedObjects = quoteGitAlternatePath(sharedObjects)
+  const lfsStorageConfig = ['-c', `lfs.storage=${privateLfs}`] as const
   const commitEnv = buildCheckpointEnv({
     ...CHECKPOINT_IDENTITY_ENV,
-    ...gitConfigEnv(process.env, 'lfs.storage', privateLfs),
     GIT_INDEX_FILE: tempIndexPath,
     GIT_OBJECT_DIRECTORY: privateObjects,
     GIT_QUARANTINE_PATH: privateObjects,
@@ -161,6 +160,7 @@ async function captureOnce(
         const readTreeArgs = sparseCheckout
           ? [
               ...CHECKPOINT_INDEX_CONFIG,
+              ...lfsStorageConfig,
               ...disableLfsFilterConfigArgs(lfsFilters),
               '-c',
               'index.sparse=true',
@@ -170,6 +170,7 @@ async function captureOnce(
             ]
           : [
               ...CHECKPOINT_INDEX_CONFIG,
+              ...lfsStorageConfig,
               ...disableLfsFilterConfigArgs(lfsFilters),
               'read-tree',
               'HEAD'
@@ -210,7 +211,12 @@ async function captureOnce(
     const treeOid = (
       await runCheckpointGit(
         target,
-        [...CHECKPOINT_INDEX_CONFIG, ...disableLfsFilterConfigArgs(lfsFilters), 'write-tree'],
+        [
+          ...CHECKPOINT_INDEX_CONFIG,
+          ...lfsStorageConfig,
+          ...disableLfsFilterConfigArgs(lfsFilters),
+          'write-tree'
+        ],
         { env: commitEnv }
       )
     ).stdout.trim()

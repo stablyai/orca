@@ -236,6 +236,10 @@ export function observeBrowserExtensionWebNavigation(contents: Electron.WebConte
     }
   })
   contents.on('did-fail-load', (_event, _code, description, url, _isMain, processId, routingId) => {
+    // Electron can omit both frame IDs when beforeunload cancels a navigation.
+    if (!Number.isInteger(processId) || !Number.isInteger(routingId)) {
+      return
+    }
     const frame = lookup(processId, routingId)
     if (frame) {
       emitNavigation(contents, 'onErrorOccurred', {

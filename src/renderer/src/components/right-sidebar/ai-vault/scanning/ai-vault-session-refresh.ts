@@ -11,7 +11,9 @@ import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit
 import { AiVaultSessionPublicationGate } from './ai-vault-session-publication-gate'
 import { EMPTY_AI_VAULT_SESSIONS } from '../session-list/ai-vault-session-identity'
 import { createAiVaultAppliedScanBuilder, useAppliedAiVaultScan } from './ai-vault-applied-scan'
-import { useAiVaultSessionHostRefreshEvents } from '../scope/ai-vault-host-scope'
+import { useAiVaultSessionHostRefreshEvents } from '../scope/ai-vault-host-refresh-events'
+import { isAiVaultScopeListAskedByPerson } from '../scope/ai-vault-host-scope-choice'
+import { AiVaultPendingRefresh, type AiVaultRefreshArgs } from './ai-vault-pending-refresh'
 import { aiVaultSessionResultCacheKey } from './ai-vault-session-result-cache'
 import {
   refreshAiVaultSessionList,
@@ -32,8 +34,6 @@ import {
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
 // Desktop IPC resolves cancellations; web/runtime RPC rejects, so recognize both.
-
-type AiVaultRefreshArgs = { force?: boolean; background?: boolean; reuseLoadedDepth?: boolean }
 
 export function useAiVaultSessionRefresh(
   scopePaths: readonly string[],
@@ -70,9 +70,8 @@ export function useAiVaultSessionRefresh(
   requestTokenRef.current ??= createBrowserUuid()
   const refreshIdRef = useRef(0)
   const refreshInFlightRef = useRef(false)
-  const pendingRefreshRef = useRef(false)
-  const pendingForceRef = useRef(false)
-  const pendingBackgroundRef = useRef(true)
+  // One queue per mount; created once, never replaced.
+  const [pending] = useState(() => new AiVaultPendingRefresh())
   const conditionalSnapshotRef = useRef<(AiVaultConditionalSnapshot & { scopeKey: string }) | null>(
     null
   )
@@ -171,10 +170,7 @@ export function useAiVaultSessionRefresh(
       }
       // Queue scope changes during an in-flight scan so the new view still refreshes.
       if (refreshInFlightRef.current) {
-        pendingRefreshRef.current = true
-        pendingForceRef.current = pendingForceRef.current || args.force === true
-        pendingBackgroundRef.current =
-          pendingBackgroundRef.current && (args.background === true || cachedResult !== null)
+        pending.queue(args, cachedResult !== null)
         if (args.force === true && args.background !== true) {
           void window.api.aiVault
             .cancelListSessions({ requestToken: requestTokenRef.current })
@@ -204,7 +200,7 @@ export function useAiVaultSessionRefresh(
         const previous = conditionalSnapshotRef.current
         const result = await refreshAiVaultSessionList(
           request,
-          { force: args.force, requestToken: requestTokenRef.current },
+          { force: args.force, poll: args.poll === true, requestToken: requestTokenRef.current },
           previous?.scopeKey === scanKey ? previous : undefined
         )
         // Reject superseded or old-scope replies before they can repaint History.
@@ -239,19 +235,14 @@ export function useAiVaultSessionRefresh(
         if (mountedRef.current && refreshIdRef.current === refreshId) {
           setLoading(false)
         }
-        if (pendingRefreshRef.current && mountedRef.current) {
-          pendingRefreshRef.current = false
-          const force = pendingForceRef.current
-          // The queued refresh is background-only if every queued caller was.
-          const background = pendingBackgroundRef.current
-          pendingForceRef.current = false
-          pendingBackgroundRef.current = true
-          void refresh({ force, background })
+        const queued = mountedRef.current ? pending.take() : null
+        if (queued) {
+          void refresh(queued)
         }
       }
       // Read changing scope through refs; recursion requires a stable refresh identity.
     },
-    [applyScan, currentScanScopeKey]
+    [applyScan, currentScanScopeKey, pending]
   )
 
   useEffect(() => {
@@ -261,29 +252,31 @@ export function useAiVaultSessionRefresh(
       mountedRef.current = false
       partialStateRef.current = null
       publicationGate.cancel()
-      pendingRefreshRef.current = false
-      pendingForceRef.current = false
-      pendingBackgroundRef.current = true
+      pending.clear()
       refreshIdRef.current += 1
       refreshInFlightRef.current = false
       // The scan keeps running so the host caches it; the next visit joins it rather than restarting.
     }
-  }, [])
+  }, [pending])
 
   // Panel entry reuses the renderer result, else paints the last list while the host answers.
   useEffect(() => {
     partialStateRef.current = null
     publicationGateRef.current.cancel()
-    pendingRefreshRef.current = false
-    pendingForceRef.current = false
-    pendingBackgroundRef.current = true
+    pending.clear()
     if (refreshInFlightRef.current) {
       void window.api.aiVault.cancelListSessions({
         requestToken: requestTokenRef.current
       })
     }
-    void refresh({ force: false, reuseLoadedDepth: true })
-  }, [associations, executionHostScope, refresh, scanScopeKey])
+    // A poll unless a person asked: gesture-less navigation, a restore or a scope changed under the
+    // panel is one; a host pick, or a click into that host's workspace (the RPC gesture rule), isn't.
+    void refresh({
+      force: false,
+      reuseLoadedDepth: true,
+      poll: !isAiVaultScopeListAskedByPerson(executionHostScope)
+    })
+  }, [associations, executionHostScope, pending, refresh, scanScopeKey])
 
   useAiVaultPartialSessions({
     executionHostScope,
@@ -304,7 +297,7 @@ export function useAiVaultSessionRefresh(
       associations.subscribe(() => {
         publicationGateRef.current.cancel()
         conditionalSnapshotRef.current = null
-        void refresh({ background: true, force: false })
+        void refresh({ background: true, force: false, poll: true })
       }),
     [associations, refresh]
   )

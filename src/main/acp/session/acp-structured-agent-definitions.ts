@@ -28,6 +28,7 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
     ...(spec.dialect.reactiveWakeups || spec.dialect.wakesOnBackgroundExit
       ? { wakesOnBackgroundExit: 'fallback' as const }
       : {}),
+    ...(spec.dialect.steerCommand ? { liveSteerCommand: true as const } : {}),
     capabilities: {
       // ACP has no stable rewind or goal methods: Orca rewinds into a fresh session.
       rewind: true,
