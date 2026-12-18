@@ -74,6 +74,13 @@ it('redacts unclosed quoted secret assignments through EOL/EOF while preserving 
   expect(redactSecretLike('password="first" token="second"')).toBe(
     'password=[redacted] token=[redacted]'
   )
+  expect(redactSecretLike('PASSWORD="first \\" second secr\\')).toBe('PASSWORD=[redacted]')
+  expect(redactSecretLike('PASSWORD="first \\" second secr\\\nsafe next line')).toBe(
+    'PASSWORD=[redacted]\nsafe next line'
+  )
+  expect(redactSecretLike('PASSWORD="first \\" secret, token="second"')).toBe(
+    'PASSWORD=[redacted], token=[redacted]'
+  )
   expect(redactSecretLike('password="a, token=b" safe text')).toBe('password=[redacted] safe text')
 })
 
