@@ -35,6 +35,7 @@ import {
   getWorkspaceCardLayoutEntry
 } from './appearance-sidebar-search'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
+import { getRoundedWorkspaceCornersEntries } from './appearance-rounded-workspace-corners-search'
 import {
   getPluginIconThemeSearchEntry,
   getThemeSlotSearchEntries
@@ -135,6 +136,7 @@ export function AppearancePane({
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
     ...getTitlebarEntries(),
     ...getReduceVisualEffectsEntries(),
+    ...getRoundedWorkspaceCornersEntries(),
     ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
     ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
   ]

@@ -1845,6 +1845,11 @@ body[data-modal-overlay-open]
   background-color: var(--shell-frame);
 }
 
+/* Square card corners keep the pane dividers and bottom border continuous. */
+.app-shell-frame[data-shell-card][data-shell-card-square] {
+  --shell-card-radius: 0px;
+}
+
 /* The card paints its own fill so pane overlays stay above body-mounted client-hosted webviews. */
 [data-shell-card] [data-workspace-shell-content] {
   position: relative;
