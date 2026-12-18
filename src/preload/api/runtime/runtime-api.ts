@@ -129,14 +129,17 @@ export type RuntimeApi = {
         pairingCode: string
         allowLoopback?: boolean
         requestId?: string
+        /** Per-attempt token: a cancel for a reused requestId must not reach a successor attempt. */
+        cancelToken?: string
       },
       options?: {
         onStage?: (stage: PairingVerificationStage) => void
       }
     ) => Promise<VerifyAndAddRuntimeEnvironmentResult>
-    /** Aborts an in-flight verifyAndAddFromPairingCode by its requestId; AbortSignal cannot cross contextBridge. */
+    /** Aborts one in-flight attempt by its requestId and token; AbortSignal cannot cross contextBridge. */
     cancelVerifyAndAddFromPairingCode: (args: {
       requestId: string
+      cancelToken: string
     }) => Promise<PairingVerificationCancelResult>
     /** Replaces a revoked pairing in place; refuses a link for a different server. */
     repairFromPairingCode: (args: {

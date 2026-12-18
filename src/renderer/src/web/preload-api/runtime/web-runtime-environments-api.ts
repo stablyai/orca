@@ -45,6 +45,7 @@ import {
 } from '../../runtime/client/web-runtime-session'
 type PendingWebVerification = {
   controller: AbortController
+  cancelToken: string | undefined
   committed: boolean
 }
 const pendingVerifications = new Map<string, PendingWebVerification>()
@@ -205,8 +206,15 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
       return { environment: redactStoredWebRuntimeEnvironment(webRuntimeState.activeEnvironment) }
     },
     verifyAndAddFromPairingCode: async (args, options) => {
+      if (args.requestId && pendingVerifications.has(args.requestId)) {
+        throw new Error('Pairing verification request id is already in use.')
+      }
+      const cancelToken =
+        typeof args.cancelToken === 'string' && args.cancelToken.length > 0
+          ? args.cancelToken
+          : undefined
       const controller = new AbortController()
-      const entry: PendingWebVerification = { controller, committed: false }
+      const entry: PendingWebVerification = { controller, cancelToken, committed: false }
       if (args.requestId) {
         pendingVerifications.set(args.requestId, entry)
       }
@@ -226,10 +234,16 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
       }
     },
     cancelVerifyAndAddFromPairingCode: async ({
-      requestId
+      requestId,
+      cancelToken
     }): Promise<PairingVerificationCancelResult> => {
       const entry = pendingVerifications.get(requestId)
-      if (!entry) {
+      if (
+        !entry ||
+        typeof cancelToken !== 'string' ||
+        cancelToken.length === 0 ||
+        entry.cancelToken !== cancelToken
+      ) {
         return 'not-found'
       }
       if (entry.committed) {

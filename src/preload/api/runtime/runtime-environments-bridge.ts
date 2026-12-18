@@ -83,6 +83,7 @@ export const runtimeEnvironmentsApi = {
       pairingCode: string
       allowLoopback?: boolean
       requestId?: string
+      cancelToken?: string
     },
     options?: {
       onStage?: (stage: PairingVerificationStageEvent['stage']) => void
@@ -114,8 +115,12 @@ export const runtimeEnvironmentsApi = {
   },
   cancelVerifyAndAddFromPairingCode: (args: {
     requestId: string
+    cancelToken: string
   }): Promise<PairingVerificationCancelResult> =>
-    ipcRenderer.invoke(PAIRING_VERIFICATION_CANCEL_CHANNEL, { requestId: args.requestId }),
+    ipcRenderer.invoke(PAIRING_VERIFICATION_CANCEL_CHANNEL, {
+      requestId: args.requestId,
+      cancelToken: args.cancelToken
+    }),
   repairFromPairingCode: (args: {
     selector: string
     pairingCode: string

@@ -7,6 +7,7 @@ import type {
 type PendingVerification = {
   controller: AbortController
   senderId: number
+  cancelToken: string | undefined
   committed: boolean
   onStage?: (stage: PairingVerificationStage) => void
 }
@@ -16,6 +17,7 @@ const pending = new Map<string, PendingVerification>()
 export function beginPairingVerification(
   requestId: string | undefined,
   senderId: number,
+  cancelToken: string | undefined,
   onStage?: (stage: PairingVerificationStage) => void
 ): {
   signal?: AbortSignal
@@ -34,7 +36,13 @@ export function beginPairingVerification(
     throw new Error('Pairing verification request id is already in use.')
   }
   const controller = new AbortController()
-  const entry: PendingVerification = { controller, senderId, committed: false, onStage }
+  const entry: PendingVerification = {
+    controller,
+    senderId,
+    cancelToken,
+    committed: false,
+    onStage
+  }
   pending.set(requestId, entry)
   return {
     signal: controller.signal,
@@ -56,12 +64,13 @@ export function beginPairingVerification(
   }
 }
 
-export function cancelPairingVerification(
+function cancelPairingVerificationEntry(
   requestId: string,
-  senderId: number
+  senderId: number,
+  matchesToken: (entry: PendingVerification) => boolean
 ): PairingVerificationCancelResult {
   const entry = pending.get(requestId)
-  if (!entry || entry.senderId !== senderId) {
+  if (!entry || entry.senderId !== senderId || !matchesToken(entry)) {
     return 'not-found'
   }
   if (entry.committed) {
@@ -70,4 +79,25 @@ export function cancelPairingVerification(
   pending.delete(requestId)
   entry.controller.abort()
   return 'cancelled'
+}
+
+export function cancelPairingVerification(
+  requestId: string,
+  senderId: number,
+  cancelToken: string | undefined
+): PairingVerificationCancelResult {
+  return cancelPairingVerificationEntry(
+    requestId,
+    senderId,
+    (entry) =>
+      typeof cancelToken === 'string' && cancelToken.length > 0 && entry.cancelToken === cancelToken
+  )
+}
+
+/** Main-side cancellation when the originating window dies, even if it never supplied a token. */
+export function cancelPairingVerificationOnSenderDestroyed(
+  requestId: string,
+  senderId: number
+): PairingVerificationCancelResult {
+  return cancelPairingVerificationEntry(requestId, senderId, () => true)
 }

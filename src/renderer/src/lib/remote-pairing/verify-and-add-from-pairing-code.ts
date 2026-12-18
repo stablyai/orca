@@ -12,11 +12,13 @@ type PairingVerificationApi = {
       pairingCode: string
       allowLoopback?: boolean
       requestId: string
+      cancelToken: string
     },
     options?: { onStage?: (stage: PairingVerificationStage) => void }
   ) => Promise<VerifyAndAddRuntimeEnvironmentResult>
   cancelVerifyAndAddFromPairingCode: (args: {
     requestId: string
+    cancelToken: string
   }) => Promise<PairingVerificationCancelResult>
 }
 
@@ -37,8 +39,9 @@ export function startPairingVerification(
   } = {}
 ): PairingVerificationSession {
   const requestId = options.requestId ?? createNonSecureContextUuid()
+  const cancelToken = createNonSecureContextUuid()
   const result = api.verifyAndAddFromPairingCode(
-    { ...args, requestId },
+    { ...args, requestId, cancelToken },
     options.onStage ? { onStage: options.onStage } : undefined
   )
   let cancelPromise: Promise<PairingVerificationCancelResult> | null = null
@@ -46,7 +49,7 @@ export function startPairingVerification(
     requestId,
     result,
     cancel: () => {
-      cancelPromise ??= api.cancelVerifyAndAddFromPairingCode({ requestId })
+      cancelPromise ??= api.cancelVerifyAndAddFromPairingCode({ requestId, cancelToken })
       return cancelPromise
     }
   }

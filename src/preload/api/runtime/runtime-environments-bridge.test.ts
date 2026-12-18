@@ -51,7 +51,8 @@ describe('runtimeEnvironmentsApi pairing verification over contextBridge', () =>
       copyAcrossContextBridge({
         name: 'Office',
         pairingCode: 'orca://pair?code=x',
-        requestId: 'req-1'
+        requestId: 'req-1',
+        cancelToken: 'tok-1'
       }),
       copyAcrossContextBridge({ onStage: (stage: string) => stages.push(stage) })
     )
@@ -59,7 +60,8 @@ describe('runtimeEnvironmentsApi pairing verification over contextBridge', () =>
     expect(ipc.invoke).toHaveBeenCalledWith('runtimeEnvironments:verifyAndAddFromPairingCode', {
       name: 'Office',
       pairingCode: 'orca://pair?code=x',
-      requestId: 'req-1'
+      requestId: 'req-1',
+      cancelToken: 'tok-1'
     })
 
     const listener = ipc.on.mock.calls[0][1] as (event: unknown, payload: unknown) => void
@@ -69,11 +71,12 @@ describe('runtimeEnvironmentsApi pairing verification over contextBridge', () =>
 
     await expect(
       runtimeEnvironmentsApi.cancelVerifyAndAddFromPairingCode(
-        copyAcrossContextBridge({ requestId: 'req-1' })
+        copyAcrossContextBridge({ requestId: 'req-1', cancelToken: 'tok-1' })
       )
     ).resolves.toBe('cancelled')
     expect(ipc.invoke).toHaveBeenCalledWith(PAIRING_VERIFICATION_CANCEL_CHANNEL, {
-      requestId: 'req-1'
+      requestId: 'req-1',
+      cancelToken: 'tok-1'
     })
 
     settle({ ok: false, kind: 'cancelled', message: 'Cancelled.' })
