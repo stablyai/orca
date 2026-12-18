@@ -39,6 +39,7 @@ function signInControls(
     copyLabel: 'Copy sign-in link',
     start: () => {},
     addAccount: () => {},
+    startForAccount: () => {},
     cancel: () => {},
     send: () => {},
     ...overrides
