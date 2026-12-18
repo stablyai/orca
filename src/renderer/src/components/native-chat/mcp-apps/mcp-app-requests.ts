@@ -1,6 +1,5 @@
 import { readMcpAppPages } from '../../../../../shared/native-chat/mcp-apps/mcp-app-document-pages'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { supportsStructuredAgentSessionItemDetail } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import {
   pairingChanged,
@@ -152,11 +151,10 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
     return kept
   }
   const read = rowAccess(row, 'document').then(async ({ params, options, supported }) => {
+    // A failed capability probe does not invalidate a directly verified document.
     const legacy =
-      row.legacyRow &&
-      supported === false &&
-      (await supportsStructuredAgentSessionItemDetail(row.target))
-        ? await verifyLegacyRow(row, options())
+      row.legacyRow && !supported
+        ? await verifyLegacyRow(row, options()).catch(() => undefined)
         : undefined
     return readMcpAppPages(row.revision, async (page) => {
       const answer = await callStructuredAgentSession<AgentSessionMcpAppDocumentResult>(

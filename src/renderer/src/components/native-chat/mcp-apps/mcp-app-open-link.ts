@@ -6,22 +6,23 @@ import {
 export function createMcpAppLinkOpener(
   frame: HTMLIFrameElement,
   current: () => boolean,
-  currentGesture: () => number | undefined
+  link: () => {
+    openingGesture: () => number | undefined
+    confirmGesture: (id: number) => Promise<boolean>
+  }
 ) {
   let openingGesture: number | undefined
   return async (url: string): Promise<void> => {
-    const gesture = currentGesture()
+    const gesture = link().openingGesture()
     const canOpen = () =>
-      gesture === currentGesture() &&
-      current() &&
-      document.activeElement === frame &&
-      navigator.userActivation?.isActive === true
-    if (!canOpen() || (gesture !== undefined && openingGesture === gesture)) {
+      current() && document.activeElement === frame && navigator.userActivation?.isActive === true
+    if (gesture === undefined || !canOpen() || openingGesture === gesture) {
       throw new Error('Links open only from a click in the app.')
     }
     openingGesture = gesture
     const labeled = await resolveLocalhostHttpLinkDisplayUrl(url, { kind: 'local' })
     if (
+      !(await link().confirmGesture(gesture)) ||
       !canOpen() ||
       !(await openSystemHttpLinkReportingOutcome(labeled ?? url, { reportBlocked: true }))
     ) {
