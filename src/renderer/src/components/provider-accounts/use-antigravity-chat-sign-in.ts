@@ -174,6 +174,7 @@ export function useAntigravityChatSignInControls(props: {
     url: ownFlow && flow?.phase === 'waiting' ? (flow.url ?? null) : null,
     line,
     verification,
+    requestError: error,
     alert:
       error ??
       (status === 'readFailed' ? readFailed : null) ??

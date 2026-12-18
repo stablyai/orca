@@ -128,6 +128,12 @@ describe('antigravityVerificationUrl', () => {
         'Verify:\nhttps://accounts.google.com/v3/signin/continue?plt=AKgnsb&continue=https://evil.example'
       )
     ).toBeNull()
+    // A rejected structured validation_url must never fall back to a shortened plain-text match.
+    expect(
+      antigravityVerificationUrlFromLoginOutput(
+        '{"validation_url":"https://accounts.google.com/v3/signin/continue?plt=AKgnsb&continue=https://developers.google.com/gemini-code-assist/auth/auth_success_gemini,unexpected"}'
+      )
+    ).toBeNull()
     expect(
       isAntigravityVerificationRequiredText(
         'Account verification is required for your personal Antigravity plan. Verify your account to continue.'

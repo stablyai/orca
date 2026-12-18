@@ -22,7 +22,7 @@ const GOOGLE_VERIFICATION_SUCCESS =
 const QUOTED_VALIDATION_URL = /"validation_url"[ \t]*:[ \t]*"(https:\/\/[^"\s]+)"/
 const PLAIN_VALIDATION_URL = /\bvalidation_url[ \t]*:[ \t]*(https:\/\/[^\s"'\\\]},)]+)/
 const CHALLENGE_URL_IN_TEXT =
-  /https:\/\/accounts\.google\.com\/(?:v3\/)?signin\/continue\?[^\s"'<>\\\]},)]+/g
+  /https:\/\/accounts\.google\.com\/(?:v3\/)?signin\/continue\?[^\s"'<>\\\])]+/g
 const VERIFICATION_REQUIRED_TEXT =
   /\bVALIDATION_REQUIRED\b|account verification is required|verify your account to continue/i
 
@@ -79,12 +79,12 @@ export function antigravityVerificationUrlFromLoginOutput(
   if (!output || output.length > MAX_VERIFICATION_FRAME_LENGTH) {
     return null
   }
-  const structured = antigravityVerificationUrl(output)
-  if (structured) {
-    return structured
+  const structuredCandidate = extractValidationUrlCandidate(output)
+  if (structuredCandidate !== null) {
+    return validateAntigravityVerificationUrl(structuredCandidate)
   }
   for (const match of output.matchAll(CHALLENGE_URL_IN_TEXT)) {
-    const cleaned = match[0].replace(/[.,;]+$/, '')
+    const cleaned = match[0].replace(/[.;]+$/, '')
     const validated = validateAntigravityVerificationUrl(cleaned)
     if (validated) {
       return validated

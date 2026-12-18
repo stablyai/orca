@@ -15,7 +15,10 @@ import {
 import { AntigravityChatSignInFlowPanel } from '@/components/provider-accounts/AntigravityChatSignInFlowPanel'
 import { AntigravityVerificationCallout } from '@/components/provider-accounts/AntigravityVerificationCallout'
 import { useNativeChatAntigravityAuth } from '@/components/native-chat/antigravity-auth/native-chat-antigravity-auth'
-import { NativeChatAntigravitySignInButton } from '@/components/native-chat/antigravity-auth/NativeChatAntigravitySignInButton'
+import {
+  NativeChatAntigravityOtherWaysMenu,
+  NativeChatAntigravitySignInButton
+} from '@/components/native-chat/antigravity-auth/NativeChatAntigravitySignInButton'
 import {
   antigravityAuthFailureReason,
   antigravityChatAuthAlternatives
@@ -94,7 +97,17 @@ export function NativeChatSignInStrip(props: {
       compact
       verification={verification}
       retryDisabled={signIn.signInDisabled}
+      retryError={signIn.requestError}
       onRetry={signIn.start}
+      extraAction={
+        auth ? (
+          <NativeChatAntigravityOtherWaysMenu
+            auth={auth}
+            alternatives={alternatives}
+            disabled={signIn.signInDisabled || signIn.pending}
+          />
+        ) : null
+      }
     />
   ) : failed ? (
     <p role="alert" className="mt-0.5 text-xs text-destructive">

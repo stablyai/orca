@@ -352,6 +352,7 @@ export function AntigravityAgyAccountRows({
         <AntigravityVerificationCallout
           verification={signInVerification}
           retryDisabled={busy || signIn.signInDisabled}
+          retryError={signIn.requestError}
           onRetry={signIn.start}
           onDismiss={signIn.dismissError}
         />

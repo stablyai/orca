@@ -10,14 +10,18 @@ import { Button } from '../ui/button'
 export function AntigravityVerificationCallout({
   verification,
   retryDisabled,
+  retryError,
   onRetry,
   onDismiss,
+  extraAction,
   compact = false
 }: {
   verification: AntigravityVerificationTarget
   retryDisabled: boolean
+  retryError?: string | null
   onRetry: () => void
   onDismiss?: () => void
+  extraAction?: React.ReactNode
   /** Compact layout for inline surfaces like the native-chat sign-in strip. */
   compact?: boolean
 }): React.JSX.Element {
@@ -89,14 +93,22 @@ export function AntigravityVerificationCallout({
             : t('accounts.antigravity.copyVerificationLink', 'Copy link')}
         </Button>
       ) : null}
+      {extraAction}
     </div>
   )
+
+  const retryErrorLine = retryError ? (
+    <p role="alert" className="text-xs text-destructive">
+      {retryError}
+    </p>
+  ) : null
 
   if (compact) {
     return (
       <div role="alert" className="mt-1.5 space-y-2">
         <p className="text-xs text-muted-foreground">{description}</p>
         {actions}
+        {retryErrorLine}
         <p className="text-2xs text-muted-foreground">
           {hasDirectLink
             ? t(
@@ -140,6 +152,7 @@ export function AntigravityVerificationCallout({
             ) : null}
           </div>
           {actions}
+          {retryErrorLine}
           <p className="text-2xs text-muted-foreground">
             {hasDirectLink
               ? t(
