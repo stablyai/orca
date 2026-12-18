@@ -1,7 +1,20 @@
-import { mkdir, mkdtemp, readFile, rename, rm, symlink, utimes, writeFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { promisify } from 'node:util'
 import { afterEach, expect, it, vi } from 'vitest'
+import { checkpointDirectorySuffix, verifyCheckpointDirectory } from './git-checkpoint-directory'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
 
 const roots: string[] = []
@@ -13,16 +26,22 @@ afterEach(async () => {
   }
 })
 
-it('keeps the raw backup when a rollback path now leads to matching bytes in a sibling', async () => {
-  const root = await mkdtemp(path.join(tmpdir(), 'orca-raw-backup-'))
+it('recovers original bytes after Git goes offline but never through a redirected folder', async () => {
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-raw-backup-')))
   roots.push(root)
+  await promisify(execFile)('git', ['init', '--quiet', root])
   const api = path.join(root, 'api')
   const web = path.join(root, 'web')
   await mkdir(api)
   await mkdir(web)
   await writeFile(path.join(api, 'file'), 'api edits')
   await writeFile(path.join(web, 'file'), 'checkpoint')
-  const backup = await RawWorkspaceBackup.create(root, 'op')
+  const ref = `refs/orca/test${await checkpointDirectorySuffix(api)}`
+  const backup = await RawWorkspaceBackup.create(
+    root,
+    'op',
+    await verifyCheckpointDirectory(api, ref)
+  )
   const checkpointBlob = '61f429046c2578bdcf22fb3530be24f8c2bca3c4'
   await backup.capturePath(root, 'api/file', null, checkpointBlob)
   await writeFile(path.join(api, 'file'), 'checkpoint')
@@ -32,8 +51,13 @@ it('keeps the raw backup when a rollback path now leads to matching bytes in a s
   const result = await backup.rollback()
   expect(await readFile(path.join(web, 'file'), 'utf8')).toBe('checkpoint')
   expect(result.failed).toBe(1)
+  const recovery = await readFile(path.join(backup.backupDir, 'recovery.json'), 'utf8')
+  const [entry] = JSON.parse(recovery)
+  expect(entry).toMatchObject({ kind: 'file', hostPath: path.join(api, 'file') })
+  expect(await readFile(entry.backupPath, 'utf8')).toBe('api edits')
   await rm(api)
   await rename(path.join(root, 'moved'), api)
+  await rm(path.join(root, '.git', 'HEAD'))
   expect((await backup.rollback()).failed).toBe(0)
   expect(await readFile(path.join(api, 'file'), 'utf8')).toBe('api edits')
 })

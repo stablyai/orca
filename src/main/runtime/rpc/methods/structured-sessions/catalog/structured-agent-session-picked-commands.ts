@@ -36,7 +36,7 @@ export async function readPickedAgentCommands(
   ) {
     return {}
   }
-  const { location, launchDirectory } = record
+  const { location, launchDirectory, launchDirectoryIsCanonical } = record
   let accountHome: Awaited<ReturnType<typeof runtime.resolveStructuredAgentAccountHome>>
   try {
     accountHome = await runtime.resolveStructuredAgentAccountHome(agent, 'catalog', {
@@ -54,7 +54,14 @@ export async function readPickedAgentCommands(
     return {}
   }
   const picked = foundAgentSessionRecord(
-    { sessionId, location, launchDirectory, provider: agent, accountHome },
+    {
+      sessionId,
+      location,
+      launchDirectory,
+      launchDirectoryIsCanonical,
+      provider: agent,
+      accountHome
+    },
     { claimKeyId: record.lease.claimKeyId, now: record.updatedAt }
   )
   const commands = catalog.settled

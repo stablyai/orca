@@ -1,5 +1,7 @@
+import { mkdir, realpath, rename, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
+import { resolveAgentSessionLaunchDirectory } from '../../../../runtime/agent-session/launch/agent-session-launch-directory'
 import { AgentSessionPreSpawnError } from '../../providers/structured-agent-session-adapter-errors'
 import {
   HOST_TEST_SESSION,
@@ -9,6 +11,31 @@ import {
   createRestTestRig,
   REST_TEST_CALLER
 } from './structured-agent-session-rest-test-rig.test-fixture'
+
+it('never follows a redirected workspace root after an explicit canonical launch', async () => {
+  const rig = await createRestTestRig()
+  onTestFinished(() => rig.dispose())
+  const root = join(await realpath(rig.root), 'project')
+  await mkdir(root)
+  const params = hostTestAttachParams(null, {
+    providerHandle: undefined,
+    launchDirectoryIsCanonical: true
+  })
+  const result = await rig.host.attach(REST_TEST_CALLER, params, { hostLaunchDirectory: root })
+  expect(result).toMatchObject({ ok: true })
+  await rig.restart()
+  const saved = rig.store.requireWritableRecord(HOST_TEST_SESSION)
+  const resume = () =>
+    resolveAgentSessionLaunchDirectory(
+      { store: rig.store, resolveWorkspacePath: async () => root },
+      saved
+    )
+  await expect(resume()).resolves.toBe(root)
+  await rename(root, `${root}-old`)
+  await mkdir(`${root}-new`)
+  await symlink(`${root}-new`, root, 'junction')
+  await expect(resume()).rejects.toMatchObject({ reason: 'launchFolderMissing' })
+})
 
 it('only recreates a failed chat in its original launch folder', async () => {
   const rig = await createRestTestRig()

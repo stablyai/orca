@@ -1,7 +1,9 @@
 import { randomUUID } from 'node:crypto'
+import type { BigIntStats } from 'node:fs'
 import { chmod, copyFile, lstat, mkdir, readlink, rename, rm, symlink } from 'node:fs/promises'
 import path from 'node:path'
 import { isAbsentFsError } from './git-checkpoint-attributes-guard'
+import { writeRecoveryMap, type BackupDirectoryCheck } from './git-checkpoint-directory'
 import {
   assertParentContainedInRoot,
   canSafelyOverwriteForRollback,
@@ -10,7 +12,8 @@ import {
   pathStatFingerprint,
   resolveContainedHostTarget,
   snapshotDirectoryTree,
-  snapshotPolicyFilesForPath
+  snapshotPolicyFilesForPath,
+  type RollbackCandidateEntry
 } from './git-checkpoint-file-identity'
 
 export type ApprovedDirectorySnapshot = {
@@ -21,15 +24,8 @@ export type ApprovedDirectorySnapshot = {
   extraPolicyFiles?: readonly string[]
 }
 
-type EntryLocation = {
-  baseDir: string
+type EntryLocation = Omit<RollbackCandidateEntry, 'kind' | 'preFingerprint' | 'backupPath'> & {
   hostBaseDir: string
-  relPath: string
-  hostPath: string
-  wslDistro?: string | null
-  commitOid?: string
-  expectedBlobOid?: string
-  blockingAncestor?: boolean
 }
 
 type BackupEntry =
@@ -49,26 +45,28 @@ export class RawWorkspaceBackup {
 
   private constructor(
     readonly backupDir: string,
-    private readonly startedAtNs: bigint,
-    private readonly verifyDirectory?: () => Promise<void> | undefined
+    private readonly initial: BigIntStats,
+    private readonly verifyDirectory?: BackupDirectoryCheck
   ) {}
 
   static async create(
     parentDir: string,
     operationId: string,
-    verifyDirectory?: () => Promise<void> | undefined
+    verifyDirectory?: BackupDirectoryCheck
   ): Promise<RawWorkspaceBackup> {
     const safeOp = operationId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32)
     const dir = path.join(parentDir, `orca-rewind-backup-${safeOp}-${randomUUID().slice(0, 8)}`)
     await mkdir(dir, { recursive: true })
     // Stamp the start with the workspace's own filesystem clock (same device): Windows file times
     // run ~1 ms ahead of Date.now(), which flagged files written just before rewind as edited.
-    const { mtimeNs } = await lstat(dir, { bigint: true })
-    return new RawWorkspaceBackup(dir, mtimeNs, verifyDirectory)
+    return new RawWorkspaceBackup(dir, await lstat(dir, { bigint: true }), verifyDirectory)
   }
 
-  private async verifyTarget(target: Pick<EntryLocation, 'hostBaseDir' | 'hostPath'>) {
-    await this.verifyDirectory?.()
+  private async verifyTarget(
+    target: Pick<EntryLocation, 'hostBaseDir' | 'hostPath'>,
+    phase: 'move' | 'rollback' = 'rollback'
+  ) {
+    await this.verifyDirectory?.(phase)
     await assertParentContainedInRoot(target.hostBaseDir, target.hostPath, 'rollback')
   }
 
@@ -200,10 +198,10 @@ export class RawWorkspaceBackup {
     ) {
       throw new Error(`Refused to move replaced directory during restore: ${relPath}`)
     }
-    if (!expectedBlobOid && info.isFile() && info.mtimeNs > this.startedAtNs) {
+    if (!expectedBlobOid && info.isFile() && info.mtimeNs > this.initial.mtimeNs) {
       throw new Error(`Untracked file was modified after rewind started: ${relPath}`)
     }
-    await this.verifyTarget(resolved)
+    await this.verifyTarget(resolved, 'move')
     const backupPath = path.join(this.backupDir, `clean-${++this.counter}`)
     await rename(hostPath, backupPath)
     const recordMoved = () => {
@@ -211,10 +209,9 @@ export class RawWorkspaceBackup {
         return
       }
       this.entries.set(hostPath, {
+        ...resolved,
         baseDir,
-        hostBaseDir,
         relPath,
-        hostPath,
         wslDistro,
         kind: 'moved',
         backupPath,
@@ -274,6 +271,7 @@ export class RawWorkspaceBackup {
   /** Best-effort per-entry rollback (LIFO); enforces workspace containment and byte-exact ownership. */
   async rollback(): Promise<{ failed: number; errors: unknown[] }> {
     const errors: unknown[] = []
+    const pending: BackupEntry[] = []
     for (const entry of [...this.entries.values()].toReversed()) {
       try {
         const verdict = await canSafelyOverwriteForRollback(entry)
@@ -281,10 +279,9 @@ export class RawWorkspaceBackup {
           continue
         }
         if (verdict === 'conflict') {
-          errors.push(
-            new Error(`Skipped rollback for unproven/concurrently modified path: ${entry.hostPath}`)
+          throw new Error(
+            `Skipped rollback for unproven/concurrently modified path: ${entry.hostPath}`
           )
-          continue
         }
         await this.verifyTarget(entry)
         if (entry.kind === 'absent') {
@@ -305,10 +302,16 @@ export class RawWorkspaceBackup {
           await chmod(entry.hostPath, entry.mode)
         }
       } catch (error) {
+        pending.push(entry)
         errors.push(error)
       }
     }
-    return { failed: errors.length, errors }
+    if (this.verifyDirectory && pending.length) {
+      await writeRecoveryMap(this.backupDir, this.initial, pending).catch((error) =>
+        errors.push(error)
+      )
+    }
+    return { failed: pending.length, errors }
   }
 
   async cleanup(): Promise<void> {

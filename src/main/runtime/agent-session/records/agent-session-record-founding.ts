@@ -15,6 +15,7 @@ export type AgentSessionRecordIdentity = Pick<
   | 'options'
   | 'launchArgs'
   | 'launchDirectory'
+  | 'launchDirectoryIsCanonical'
   | 'forkedFrom'
   | 'conversationName'
   | 'conversationNameSource'
@@ -40,6 +41,7 @@ export function agentSessionRecordIdentityFields(
     ...(identity.launchArgs ? { launchArgs: [...identity.launchArgs] } : {}),
     // /clear retains its tab and launch directory.
     ...(identity.launchDirectory ? { launchDirectory: identity.launchDirectory } : {}),
+    ...(identity.launchDirectoryIsCanonical ? { launchDirectoryIsCanonical: true as const } : {}),
     ...(conversationName ? { conversationName } : {}),
     ...(conversationName && identity.conversationNameSource
       ? { conversationNameSource: identity.conversationNameSource }

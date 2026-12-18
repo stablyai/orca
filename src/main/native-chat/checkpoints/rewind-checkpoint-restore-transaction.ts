@@ -9,9 +9,9 @@ import {
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import { resolveLocalGitCommonDir } from './git-checkpoint-repo-probe'
-import { verifyCheckpointDirectory } from './git-checkpoint-directory'
+import { verifiedCheckpoint } from './git-checkpoint-directory'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
-import { hasGitCheckpointRef, restoreGitCheckpoint } from './git-checkpoint-restore'
+import { restoreGitCheckpoint } from './git-checkpoint-restore'
 import {
   RESTORE_MUTATION_TIMEOUT_MS,
   type RewindCheckpointWorkspaceBusyCheck,
@@ -68,14 +68,17 @@ export async function executeRewindCheckpointRestore(input: {
     wslDistro: row.wslDistro,
     timeoutMs: RESTORE_MUTATION_TIMEOUT_MS
   }
-  if (!(await hasGitCheckpointRef(target, row.checkpointRef).catch(() => false))) {
+  const checkpoint = await verifiedCheckpoint(target, row.checkpointRef).catch(() => null)
+  if (!checkpoint) {
     return { ok: false, reason: 'checkpoint-unavailable' }
   }
   const backupRoot = await resolveSameDeviceBackupRoot(row)
   let backup: RawWorkspaceBackup | null = null
   try {
-    backup = await RawWorkspaceBackup.create(backupRoot, input.operationId, () =>
-      verifyCheckpointDirectory(row.cwd, row.checkpointRef)
+    backup = await RawWorkspaceBackup.create(
+      backupRoot,
+      input.operationId,
+      checkpoint.verifyDirectory
     )
     const restored = await restoreGitCheckpoint(target, row.checkpointRef, { backup })
     if (!restored) {

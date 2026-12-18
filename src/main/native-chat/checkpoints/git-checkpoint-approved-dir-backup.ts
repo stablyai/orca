@@ -1,5 +1,6 @@
 import { toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
+import type { BackupDirectoryCheck } from './git-checkpoint-directory'
 import { RawWorkspaceBackup, type ApprovedDirectorySnapshot } from './git-checkpoint-raw-backup'
 
 /**
@@ -9,7 +10,7 @@ import { RawWorkspaceBackup, type ApprovedDirectorySnapshot } from './git-checkp
 export async function runWithTempApprovedDirBackup<T>(
   input: {
     hasBackup: boolean
-    verifyDirectory: () => Promise<void> | undefined
+    verifyDirectory?: BackupDirectoryCheck
     topLevel: string
     relPaths: readonly string[]
     approvedDirs: ReadonlyMap<string, ApprovedDirectorySnapshot>

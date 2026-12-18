@@ -54,6 +54,7 @@ export type AgentSessionReserveRequest = {
   forkedFrom?: AgentSessionRecord['forkedFrom']
   /** Host-resolved launch folder committed with the first owner reservation. */
   launchDirectory?: string
+  launchDirectoryIsCanonical?: true
   sessionId: string
   location: AgentSessionExecutionLocation
   provider: StructuredAgentId
@@ -204,6 +205,7 @@ export function applyAgentSessionReservation(
   const recreatable =
     existing.providerHandleChain.length === 0 &&
     !request.adoptedHandleLink &&
+    request.launchDirectoryIsCanonical === existing.launchDirectoryIsCanonical &&
     (request.launchDirectory === existing.launchDirectory ||
       (request.launchDirectory === undefined &&
         isFloatingWorkspaceId(existing.location.workspaceId))) &&

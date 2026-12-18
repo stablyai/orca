@@ -188,9 +188,9 @@ async function restoreGitCheckpointWithContext(
         liveAttrsTracker
       })
       const capturePaths = async (entries: typeof diffEntries) => {
-        await verifyDirectory()
+        const verifyBackup = await verifyDirectory()
         if (!options.backup) {
-          return
+          return verifyBackup
         }
         for (const entry of entries) {
           await options.backup.capturePath(
@@ -204,6 +204,7 @@ async function restoreGitCheckpointWithContext(
           )
         }
         await options.backup.verifyPreRestoreUnchanged()
+        return verifyBackup
       }
       const restorePaths = async (paths: readonly string[], ignoreSkipWorktree: boolean) => {
         await verifyDirectory()
@@ -244,11 +245,11 @@ async function restoreGitCheckpointWithContext(
           )
         }
       }
-      await capturePaths(diffEntries)
+      const verifyBackup = await capturePaths(diffEntries)
       await runWithTempApprovedDirBackup(
         {
           hasBackup: Boolean(options.backup),
-          verifyDirectory,
+          verifyDirectory: verifyBackup,
           topLevel,
           relPaths: allRestorePaths,
           approvedDirs,

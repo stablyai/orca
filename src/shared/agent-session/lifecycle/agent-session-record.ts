@@ -141,6 +141,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   acquiredAccount?: unknown
   /** Host path pinned for floating chats and chats started or adopted in a workspace subfolder. */
   launchDirectory?: string
+  /** An explicit chat folder was saved after realpath. Legacy pins may still name an alias. */
+  launchDirectoryIsCanonical?: true
   /** Provider options the user chose, replayed whenever a new owner starts the session. */
   options?: Record<string, string>
   /** The permission mode the user chose; Orca's, so a provider's options answer never replaces it. */
@@ -312,12 +314,11 @@ function isPersistedAgentSessionObservationLease(
 
 /** Stored identity is independent of registrations; availability is checked only at start. */
 export function isPersistedAgentSessionObservationRecord(
-  value: unknown
-): value is PersistedAgentSessionObservationRecord {
-  if (!isStoredRecordObject(value)) {
+  record: unknown
+): record is PersistedAgentSessionObservationRecord {
+  if (!isStoredRecordObject(record)) {
     return false
   }
-  const record = value
   if (!(
     record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
     isAgentSessionId(record.sessionId) &&
@@ -327,6 +328,8 @@ export function isPersistedAgentSessionObservationRecord(
     isOptionalAgentSessionLaunchedAccount(record.launchedAccount) &&
     (record.launchDirectory === undefined ||
       isBoundedString(record.launchDirectory, MAX_PATH_LENGTH)) &&
+    (record.launchDirectoryIsCanonical === undefined ||
+      (record.launchDirectoryIsCanonical === true && record.launchDirectory !== undefined)) &&
     (record.options === undefined || isAgentSessionOptions(record.options)) &&
     (record.permissionMode === undefined ||
       isBoundedString(record.permissionMode, MAX_ID_LENGTH)) &&

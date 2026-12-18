@@ -52,6 +52,7 @@ export type AgentSessionAttachParams = {
   accountHome: AgentSessionAccountHome
   /** Retain native in params because fingerprints include it. */
   runtimeKind: 'native'
+  launchDirectoryIsCanonical?: true
   /** Host-only create defaults; remote schemas reject these. */
   fork?: {
     sessionId: string
@@ -247,6 +248,9 @@ export function reserveRequestFor(input: {
     ...(authority.launchArgs ? { launchArgs: authority.launchArgs } : {}),
     ...(authority.launchEnv ? { launchEnv: authority.launchEnv } : {}),
     ...(authority.launchDirectory ? { launchDirectory: authority.launchDirectory } : {}),
+    ...(authority.launchDirectory && params.launchDirectoryIsCanonical
+      ? { launchDirectoryIsCanonical: true }
+      : {}),
     ...(params.adopt
       ? {
           // New records begin at fence 1, matching the owner probe’s required head fence.

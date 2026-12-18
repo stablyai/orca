@@ -31,7 +31,10 @@ export type AgentSessionLaunchDirectoryDeps = {
 }
 
 type WorkspacePathSource = Partial<Pick<AgentSessionLaunchDirectoryDeps, 'resolveWorkspacePath'>>
-type SessionFolder = Pick<AgentSessionRecord, 'location' | 'launchDirectory'>
+type SessionFolder = Pick<
+  AgentSessionRecord,
+  'location' | 'launchDirectory' | 'launchDirectoryIsCanonical'
+>
 type DirectoryOptions = { workspaceOptional?: boolean; allowSavedRoot?: boolean }
 
 async function sessionWorkspaceRoot(
@@ -89,7 +92,11 @@ async function existingSessionFolders(
   }
   try {
     if (pinned !== undefined && !floatingPin) {
-      return await canonicalWorkspaceDirectory(root, pinned, 'pinned')
+      return await canonicalWorkspaceDirectory(
+        root,
+        pinned,
+        record.launchDirectoryIsCanonical ? 'pinned' : 'legacy'
+      )
     }
     return (await stat(root)).isDirectory() ? { cwd: root, workspaceRoot: root } : null
   } catch (error) {

@@ -125,14 +125,16 @@ export type ChatLaunchDirectory = { cwd: string; workspaceRoot: string }
 export async function canonicalWorkspaceDirectory(
   root: string,
   directory: string,
-  mode: 'select' | 'pinned'
+  mode: 'select' | 'pinned' | 'legacy'
 ): Promise<ChatLaunchDirectory | null> {
   const [base, folder] = await Promise.all([realpath(root), realpath(directory)])
   if (!isCanonicalPathContained(folder, base)) {
     return null
   }
-  // New pins are canonical. Older chats can name the same folder through an external alias.
-  if (mode === 'pinned' && directory !== folder && isCanonicalPathContained(directory, base)) {
+  if (
+    directory !== folder &&
+    (mode === 'pinned' || (mode === 'legacy' && isCanonicalPathContained(directory, base)))
+  ) {
     return null
   }
   return (await stat(folder)).isDirectory() ? { cwd: folder, workspaceRoot: base } : null
