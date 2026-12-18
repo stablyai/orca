@@ -47,23 +47,10 @@ export class RuntimeSkillCommands
   hasSkillCloudService(): boolean {
     return this.skillCloudService !== null
   }
-  /** Called before discovery, so a busy host refuses before scanning skill folders. */
   assertAgentSkillSharingAllowed(): void {
-    this.assertSharingSwitch()
-    this.assertSkillShareIdle()
-  }
-  private assertSharingSwitch(): void {
     // A host with no sharing service must not blame the device setting it cannot change.
     this.requireCloud()
     assertAgentSkillSharingAllowed(() => isAgentSkillSharingEnabled(this.host.getSettings()))
-  }
-  private assertSkillShareIdle(): void {
-    if (this.skillShareInProgress) {
-      throw new AgentSkillSharingError(
-        AGENT_SKILL_SHARING_BUSY_CODE,
-        'Another agent skill bundle is being published. Wait for it to finish and try again.'
-      )
-    }
   }
   private activeCloudAccount(): string {
     const cloud = ensureActiveOrcaProfile(this.userDataPath()).profile.cloud
@@ -81,6 +68,12 @@ export class RuntimeSkillCommands
     signal?: AbortSignal
   ): Promise<AgentSkillShareOperation> {
     this.assertAgentSkillSharingAllowed()
+    if (this.skillShareInProgress) {
+      throw new AgentSkillSharingError(
+        AGENT_SKILL_SHARING_BUSY_CODE,
+        'Another agent skill bundle is being published. Wait for it to finish and try again.'
+      )
+    }
     this.skillShareInProgress = true
     try {
       const selected = selectDiscoveredSkills(discoveredSkills, request.skillSelectors)
@@ -88,7 +81,7 @@ export class RuntimeSkillCommands
       // Each cloud call signs in on its own; a share must not finish under another account.
       const account = this.activeCloudAccount()
       const assertWritable = (): void => {
-        this.assertSharingSwitch()
+        this.assertAgentSkillSharingAllowed()
         if (this.activeCloudAccount() !== account) {
           throw new Error('The signed-in Orca account changed during the skill request.')
         }
