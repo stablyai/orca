@@ -951,7 +951,7 @@
         "macApp": "Orca를 종료한 뒤 응용 프로그램 폴더에서 휴지통으로 끌어다 놓으세요.",
         "homebrew": "Orca는 Homebrew로 설치되었습니다. 앱을 제거하려면 다음을 실행하세요.",
         "linuxPackage": "패키지를 제거하려면 다음을 실행하세요.",
-        "windows": "Windows 제거 프로그램에서 마치세요. 제거 프로그램이 열리면 Orca가 종료됩니다.",
+        "windows": "Windows 제거 프로그램에서 완료하세요. 제거 프로그램이 열리면 Orca가 종료됩니다.",
         "appImage": "Orca를 종료한 뒤 <path>{{path}}</path>을(를) 삭제하세요."
       },
       "openUninstaller": "제거 프로그램 열기",
@@ -963,7 +963,7 @@
       "closesTerminals": "열려 있는 터미널이 닫힙니다.",
       "removing": "제거 중…",
       "button": "제거",
-      "uninstalling": "제거하는 중…",
+      "uninstalling": "제거 중…",
       "rows": {
         "hooksIn": "{{targets}}의 훅",
         "cliCommand": "PATH에 있는 <cmd>{{name}}</cmd> CLI",
@@ -1002,7 +1002,7 @@
         "stillInUse": "일부 Orca 파일이 사용 중이므로 지금은 남겨 둡니다."
       },
       "status": {
-        "running": "제거하는 중",
+        "running": "제거 중",
         "done": "완료",
         "problem": "주의 필요",
         "kept": "유지됨"
@@ -27884,7 +27884,7 @@
   "accounts": {
     "wslAccountNotApplied": {
       "title": "{{distro}}에서 계정 선택이 적용되지 않았습니다",
-      "description": "WSL의 Orca가 업데이트될 때까지 해당 에이전트는 배포판의 기본 Claude 및 Codex 계정을 사용합니다."
+      "description": "WSL의 Orca가 업데이트될 때까지 그곳의 에이전트는 배포판의 기본 Claude 및 Codex 계정을 사용합니다."
     },
     "managedData": {
       "description": "Orca 호스트에서 이 명령을 실행하세요. 선택은 해당 호스트의 새 명시적 실행에 적용됩니다. 직접 SSH 릴레이와 Windows에서 호스팅하는 WSL 실행은 자체 자격 증명을 사용합니다.",
@@ -27970,7 +27970,7 @@
       "environment": "환경 변수",
       "googleLogin": "Google 로그인",
       "expired": "만료됨",
-      "expiredUnused": "{{date}}에 만료됨 · 저장 안 됨",
+      "expiredUnused": "{{date}}에 만료됨 · 저장되지 않음",
       "expiredOn": "{{date}}에 만료됨",
       "signInAgain": "다시 로그인",
       "saveShort": "저장",
@@ -28001,8 +28001,8 @@
       "agyNotInstalled": "이 호스트에 설치되어 있지 않습니다.",
       "agyInstallLink": "Google 설치 프로그램으로 설치",
       "switchSessions": {
-        "bodyFresh": "Antigravity 세션 1개가 아직 {{previous}}에서 실행 중입니다. Orca가 이 세션의 대화를 알 수 없으므로 다시 시작하면 {{next}}에서 새 대화가 시작됩니다. 작업 중인 세션은 진행 중인 작업을 중단하고 바로 다시 시작됩니다.",
-        "body_other": "Antigravity 세션 {{count}}개가 아직 {{previous}}에서 실행 중입니다. 다시 시작하면 각 대화가 {{next}}에서 계속됩니다. 작업 중인 세션은 진행 중인 작업을 중단하고 바로 다시 시작됩니다.",
+        "bodyFresh": "Antigravity 세션 1개가 아직 {{previous}}에서 실행 중입니다. Orca가 이 세션의 대화를 알 수 없으므로 다시 시작하면 {{next}}에서 새 대화가 시작됩니다. 작업 중인 세션은 진행 중인 작업을 중단하고 바로 다시 시작합니다.",
+        "body_other": "Antigravity 세션 {{count}}개가 아직 {{previous}}에서 실행 중입니다. 다시 시작하면 각 대화가 {{next}}에서 계속됩니다. 작업 중인 세션은 진행 중인 작업을 중단하고 바로 다시 시작합니다.",
         "bodyFreshCount_other": "이 중 {{count}}개는 Orca가 어떤 대화였는지 알 수 없어 새 대화를 시작합니다.",
         "reviewBody_other": "Antigravity 세션 {{count}}개가 {{next}}(으)로 이동되지 않았습니다.",
         "listLabel": "다시 시작할 Antigravity 세션",
@@ -28057,7 +28057,7 @@
       "systemDefaultNamed": "시스템 기본값: {{value0}}",
       "systemDefaultMissingSignIn": "{{value0}}에 대한 Claude 로그인을 찾을 수 없습니다.",
       "systemDefaultExpiredSignIn": "{{value0}}의 Claude 로그인은 다시 로그인해야 합니다.",
-      "systemDefaultIsSaved": "시스템 기본값은 {{value0}}(으)로 로그인되어 있으며, 이는 저장된 계정이기도 합니다. 이전 Orca 버전에서 해당 로그인을 여기에 복사했을 수 있습니다. 본인의 로그인이 아니라면 시스템 기본값을 선택하고 claude /login을 실행하세요.",
+      "systemDefaultIsSaved": "시스템 기본값은 {{value0}}(으)로 로그인되어 있으며, 이는 저장된 계정이기도 합니다. 이전 Orca 버전에서 해당 로그인을 시스템 기본값에 복사했을 수 있습니다. 본인의 로그인이 아니라면 시스템 기본값을 선택하고 claude /login을 실행하세요.",
       "systemDefaultIsSavedDismiss": "닫기",
       "signInRequired": "이 계정을 사용하려면 다시 로그인하세요",
       "signInAgain": "다시 로그인",
@@ -28105,7 +28105,7 @@
         "reviewBody_one": "Claude 세션 {{count}}개가 {{next}}(으)로 이동되지 않았습니다.",
         "reviewBody_other": "Claude 세션 {{count}}개가 {{next}}(으)로 이동되지 않았습니다.",
         "body_one": "Claude 세션 {{count}}개가 아직 {{previous}}에서 실행 중입니다. 다시 시작하면 {{next}}에서 대화를 이어갑니다. 작업 중인 세션은 현재 작업을 멈추고 지금 다시 시작됩니다.",
-        "body_other": "Claude 세션 {{count}}개가 아직 {{previous}}에서 실행 중입니다. 다시 시작하면 각 대화가 {{next}}에서 계속됩니다. 작업 중인 세션은 진행 중인 작업을 중단하고 바로 다시 시작됩니다.",
+        "body_other": "Claude 세션 {{count}}개가 아직 {{previous}}에서 실행 중입니다. 다시 시작하면 각 대화가 {{next}}에서 계속됩니다. 작업 중인 세션은 진행 중인 작업을 중단하고 바로 다시 시작합니다.",
         "restartCount_one": "세션 {{count}}개 다시 시작",
         "reasonSharedSession": "다른 창에서도 열려 있음",
         "sharedOne": "다른 창에서 같은 대화를 열고 있어 Claude 세션 1개가 {{previous}}에 유지됩니다. 다시 시작하면 다른 창의 대화가 다시 열릴 수 있습니다.",
@@ -28119,8 +28119,8 @@
         "heldBusyAndFresh": "{{count}}개 세션이 계속 실행 중입니다(작업 중 {{busy}}개, 새 채팅 시작 {{fresh}}개).",
         "heldBusyOne": "1개 세션이 작업 중이어서 계속 실행됩니다.",
         "heldBusyOther": "{{count}}개 세션이 작업 중이어서 계속 실행됩니다.",
-        "heldFreshOne": "1개 세션은 이어서 할 저장된 채팅이 없어 계속 실행됩니다.",
-        "heldFreshOther": "{{count}}개 세션은 이어서 할 저장된 채팅이 없어 계속 실행됩니다.",
+        "heldFreshOne": "세션 1개는 재개할 저장된 채팅이 없어 계속 실행됩니다.",
+        "heldFreshOther": "세션 {{count}}개는 재개할 저장된 채팅이 없어 계속 실행됩니다.",
         "restartNowOne": "지금 다시 시작",
         "restartNowOther": "{{count}}개 다시 시작",
         "reasonHooksOff": "Claude 상태 훅이 꺼져 있음"
@@ -28149,8 +28149,8 @@
       "copyFailed": "복사할 수 없습니다.",
       "pasteCodeHelp": "로그인하면 페이지에 코드가 표시됩니다. 여기에 붙여넣으세요.",
       "starting": "{{host}}에서 로그인을 시작합니다…",
-      "verifying": "{{host}}에 로그인을 완료하는 중…",
-      "waiting": "이 기기에서 이 페이지를 열고 로그인하세요. 계정은 {{host}}에 저장되어 있습니다.",
+      "verifying": "{{host}}에서 로그인을 완료하는 중…",
+      "waiting": "이 기기에서 이 페이지를 열고 로그인하세요. 계정은 {{host}}에 저장됩니다.",
       "cancelFailed": "아직 취소할 서버에 연결할 수 없습니다.",
       "enterCode": "해당 페이지에 다음 코드를 입력하세요.",
       "errors": {
@@ -28176,7 +28176,7 @@
     },
     "lastSignedInTooltip": "마지막 로그인: {{value0}}",
     "search": {
-      "noMatches": "“{{value0}}”과(와) 일치하는 계정 없음",
+      "noMatches": "“{{value0}}”에 일치하는 계정이 없습니다",
       "clear": "검색 지우기",
       "clearButton": "지우기",
       "resultsStatus": "계정 {{value1}}개 중 {{value0}}개"
@@ -28206,7 +28206,7 @@
     },
     "pause": {
       "pause": "자동 전환에서 계정 일시 중지",
-      "resume": "자동 전환용 계정 재개",
+      "resume": "자동 전환에서 계정 재개",
       "badge": "일시 중지됨",
       "badgeTooltip": "자동 전환 대상에서 일시 제외됨"
     },
@@ -28239,7 +28239,7 @@
       "keep": "실행 중인 세션은 이전 계정에 유지됩니다.",
       "loadError": "계정을 불러오지 못했습니다",
       "loading": "계정 불러오는 중…",
-      "more": "더 많은 제공자",
+      "more": "더 많은 공급자",
       "multiple": "{{value0}}개 활성",
       "noWsl": "이 호스트에서는 WSL을 사용할 수 없습니다.",
       "order": "드래그해 우선순위를 설정하세요. 일시 중지된 계정으로도 수동 전환할 수 있습니다.",
@@ -28249,7 +28249,7 @@
       "restart": "대상 세션이 새 계정으로 다시 시작되며 진행 중인 작업이 중단됩니다.",
       "restartAgy": "작업 중인 세션은 작업을 중지하고 다시 시작합니다. 저장된 채팅이 없는 세션은 새 채팅을 시작합니다.",
       "retry": "다시 시도",
-      "search": "모든 제공자 및 계정 검색",
+      "search": "모든 공급자 및 계정 검색",
       "searchShort": "계정 검색",
       "selected": "현재 계정",
       "settings": "{{provider}} 설정",
@@ -29044,7 +29044,7 @@
     "wslMoveInstallHeld": "프로젝트를 WSL 호스트로 옮기는 중입니다. 이동이 끝난 후 업데이트를 설치하세요.",
     "wslMoveUndoInstallHeld": "프로젝트를 WSL 호스트에서 다시 가져오는 중입니다. 완료된 후 업데이트를 설치하세요.",
     "failure": {
-      "automaticInstallTerminalBusy": "다시 시작하면 일부 터미널이 종료됩니다. Orca가 이후 업데이트 확인에서 다시 시도합니다.",
+      "automaticInstallTerminalBusy": "다시 시작하면 일부 터미널이 종료됩니다. Orca는 이후 업데이트를 확인할 때 다시 시도합니다.",
       "macStagingTimeout": "macOS에서 아직 업데이트를 준비하고 있습니다. 이 상태가 계속되면 Orca를 종료한 뒤 다시 여세요.",
       "automaticInstallCheckpointFailed": "Orca가 다시 시작하기 전에 현재 창을 저장하지 못했습니다. 업데이트를 다시 설치해 보세요.",
       "releaseNotReady": "이 기기에서는 아직 새 릴리스를 사용할 수 없습니다. 나중에 다시 확인하세요.",
@@ -29078,10 +29078,10 @@
       "rateLimitedInMinutesSignedOut_one": "GitHub 요청 한도에 도달했습니다. 약 {{count}}분 뒤에 다시 시도하거나, `gh auth login`을 실행해 Orca가 계정의 더 높은 한도를 사용하게 하세요.",
       "rateLimitedInMinutesSignedOut_other": "GitHub 속도 제한에 도달했습니다. 약 {{count}}분 후 다시 시도하거나 `gh auth login`을 실행하여 Orca가 계정의 더 높은 한도를 사용할 수 있도록 하세요.",
       "teamUpdatePolicy": "팀에서 Orca 업데이트를 관리합니다.",
-      "restartToInstallFailedMac": "업데이트를 설치하기 위해 재시작할 수 없습니다. Orca를 종료했다가 다시 연 다음 시도하세요.",
+      "restartToInstallFailedMac": "업데이트를 설치하기 위해 다시 시작하지 못했습니다. Orca를 종료했다가 다시 연 다음 다시 시도하세요.",
       "installerStartFailed": "업데이트 설치 프로그램을 시작할 수 없습니다. Orca는 계속 열려 있습니다.",
-      "runningInstancesCheckFailed": "실행 중인 다른 Orca 인스턴스를 확인할 수 없습니다. Orca는 계속 열려 있습니다. 다시 시도하세요. 확인이 계속 실패하면 다른 Orca 인스턴스와 백그라운드 orca serve 서버를 닫은 다음 Orca를 종료해 종료 시 업데이트가 설치되도록 하세요. 그 후 Orca를 다시 여세요.",
-      "serveRestartPrepareFailed": "감독되는 서버 재시작을 준비할 수 없습니다. Orca는 계속 실행됩니다.",
+      "runningInstancesCheckFailed": "실행 중인 다른 Orca 인스턴스를 확인할 수 없습니다. Orca는 계속 열려 있습니다. 다시 시도하세요. 확인이 계속 실패하면 다른 Orca 인스턴스와 백그라운드 orca serve 서버를 닫은 다음 Orca를 종료하세요. 종료할 때 업데이트가 설치됩니다. 그 후 Orca를 다시 여세요.",
+      "serveRestartPrepareFailed": "슈퍼바이저 기반 서버 재시작을 준비하지 못했습니다. Orca는 계속 실행됩니다.",
       "serveNotSupervised": "이 orca serve 프로세스는 업데이트를 지원하는 슈퍼바이저로 시작되지 않았습니다. 실행 상태를 유지하고 서비스 관리자를 통해 Orca를 업데이트하세요.",
       "serveUpdateIncomplete": "서버 업데이트가 완료되지 않았습니다: {{reason}}"
     },
