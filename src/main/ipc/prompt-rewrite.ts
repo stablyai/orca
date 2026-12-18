@@ -49,11 +49,9 @@ export function registerPromptRewrite(
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(45_000)])
       pending.set(windowId, { id: request.id, cancel })
       sender.once('destroyed', cancel)
+      const operation = rewritePrompt(request, store.getSettings(), environment, signal)
       try {
-        return await waitForPromiseWithSignal(
-          rewritePrompt(request, store.getSettings(), environment, signal),
-          signal
-        )
+        return await waitForPromiseWithSignal(operation, signal)
       } catch {
         if (controller.signal.aborted) {
           return { status: 'canceled' }
@@ -62,6 +60,7 @@ export function registerPromptRewrite(
           ? { status: 'failed', ...textGenerationFailure('timedOut', { seconds: 45 }) }
           : { status: 'invalid' }
       } finally {
+        await operation.catch(() => undefined)
         pending.delete(windowId)
         sender.removeListener('destroyed', cancel)
       }

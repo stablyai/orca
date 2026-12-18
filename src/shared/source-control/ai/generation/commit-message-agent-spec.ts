@@ -260,7 +260,13 @@ export function listCommitMessageAgentCapabilities(
   actionId: AiTextActionId
 ): CommitMessageAgentCapability[] {
   return listCommitMessageAgentIds()
-    .filter((id) => actionId === 'conversationName' || !isNamingOnlyTextAgent(id))
+    .filter(
+      (id) =>
+        actionId === 'conversationName' ||
+        (actionId === 'promptRewrite'
+          ? id === 'claude' || id === 'codex'
+          : !isNamingOnlyTextAgent(id))
+    )
     .map((id) => getCommitMessageAgentCapability(id))
     .filter((capability): capability is CommitMessageAgentCapability => Boolean(capability))
 }

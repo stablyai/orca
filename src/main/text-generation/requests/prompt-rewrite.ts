@@ -14,6 +14,8 @@ import {
   textGenerationFailureCodeFields
 } from '../../../shared/text-generation/text-generation-failure-copy'
 import { runGenerationRequest } from '../agent-generation-request'
+import { cleanAgentAnswer } from '../failures/source-control-agent-failure'
+import { stripPrefilledReasoningPreamble } from '../../../shared/source-control/ai/generation/commit-message-agent-output'
 import { resolveCommitMessageSettings } from '../commit-message-text-generation'
 import {
   prepareDraftAgentEnv,
@@ -32,6 +34,7 @@ export async function rewritePrompt(
   const setup = { status: 'failed', ...textGenerationFailure('promptRewriteSetup') } as const
   if (
     !agent ||
+    agent === 'copilot' ||
     request.agent !== agent ||
     (agent !== 'custom' && !isTuiAgentEnabled(agent, settings.disabledTuiAgents))
   ) {
@@ -74,7 +77,9 @@ Draft = ${JSON.stringify(request.text)}`
         ? { status: 'canceled' }
         : { status: 'failed', error: result.error, ...textGenerationFailureCodeFields(result) }
     }
-    const text = result.rawOutput.trim().replaceAll('\r\n', '\n')
+    const text = stripPrefilledReasoningPreamble(
+      cleanAgentAnswer(result.rawOutput, 'prompt-rewrite')
+    )
     return canRewritePrompt(text) ? { status: 'ready', text } : { status: 'invalid' }
   } finally {
     signal.removeEventListener('abort', cancel)

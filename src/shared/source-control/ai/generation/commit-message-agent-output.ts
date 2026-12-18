@@ -42,6 +42,10 @@ export function cleanGeneratedText(raw: string, shape: 'git' | 'prose'): string 
   }
 
   if (shape === 'prose') {
+    const jsonText = extractTextField(text)
+    if (jsonText !== null) {
+      text = jsonText
+    }
     return stripLeadingReasoningBlock(text)
   }
 
@@ -65,6 +69,18 @@ export function cleanGeneratedText(raw: string, shape: 'git' | 'prose'): string 
   text = text.replace(/^(\s*)(?:[-*\u2022\u25CF]\s+|\d+[.)]\s+)/, '$1').trim()
 
   return text
+}
+
+function extractTextField(text: string): string | null {
+  if (!text.startsWith('{')) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(text)
+    return isJcodeJsonResult(parsed) && typeof parsed.text === 'string' ? parsed.text : null
+  } catch {
+    return null
+  }
 }
 
 // DeepSeek-R1/Qwen3/Kimi K2 reasoning uses <think>; Kimi-VL-Thinking uses ◁think▷.

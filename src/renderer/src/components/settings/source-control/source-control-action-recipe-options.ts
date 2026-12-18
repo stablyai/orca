@@ -49,7 +49,11 @@ function isAiTextActionId(actionId: AiActionId): actionId is AiTextActionId {
 }
 
 function textGenerationAgentIds(actionId: AiTextActionId): Set<string> {
-  return new Set(listCommitMessageAgentCapabilities(actionId).map((capability) => capability.id))
+  const ids = listCommitMessageAgentCapabilities(actionId).map((capability) => capability.id)
+  if (actionId === 'promptRewrite') {
+    return new Set(ids.filter((id) => id === 'claude' || id === 'codex'))
+  }
+  return new Set(ids)
 }
 
 export const getActionDescriptions = createLocalizedCatalog((): Record<AiActionId, string> => ({
