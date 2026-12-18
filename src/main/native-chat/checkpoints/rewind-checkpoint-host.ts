@@ -1,3 +1,4 @@
+import { realpath, stat } from 'node:fs/promises'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { agentSessionOperationDirectory } from '../../runtime/agent-session/launch/agent-session-launch-directory'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -92,7 +93,11 @@ export function createStructuredAgentSessionRewindCheckpoints(
       ? createRestoreFenceDeadline(signal, ACTIVE_RESTORE_SCOPE_TIMEOUT_MS)
       : null
     try {
-      const resolved = agentSessionOperationDirectory(deps, record)
+      const resolved = agentSessionOperationDirectory(deps, record).catch(async () => {
+        // A running chat can outlive a catalog scan. Never follow a redirected pin.
+        const pin = record.launchDirectory
+        return pin && (await realpath(pin)) === pin && (await stat(pin)).isDirectory() ? pin : null
+      })
       const waitSignal = deadline?.signal ?? signal
       const cwd = await (waitSignal ? waitForPromiseWithSignal(resolved, waitSignal) : resolved)
       return cwd ? { cwd, wslDistro } : null
@@ -140,13 +145,14 @@ export function createStructuredAgentSessionRewindCheckpoints(
         targetWorkspaceId !== undefined && otherRecord.location.workspaceId === targetWorkspaceId
       if (!overlaps) {
         const otherDir = await resolveSessionDirectory(otherId, signal)
-        if (!otherDir) {
+        if (
+          otherDir &&
+          normalizeWorkspaceWslDistro(otherDir.cwd, otherDir.wslDistro) !== targetDistro
+        ) {
           continue
         }
-        if (normalizeWorkspaceWslDistro(otherDir.cwd, otherDir.wslDistro) !== targetDistro) {
-          continue
-        }
-        if (otherDir.cwd === cwd) {
+        // An unresolved folder can still have a live writer.
+        if (!otherDir || otherDir.cwd === cwd) {
           overlaps = true
         } else {
           targetScope ??= await resolveWorkspaceScope(cwd, wslDistro, {

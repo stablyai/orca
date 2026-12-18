@@ -89,7 +89,12 @@ export function manageCodexSessionMcp(
       runCodexProviderAppServer(
         record,
         invocationFor(),
-        { timeoutMs: COLD_MCP_TIMEOUT_MS, experimentalApi: true, codexHome },
+        {
+          timeoutMs: COLD_MCP_TIMEOUT_MS,
+          experimentalApi: true,
+          codexHome,
+          workspaceOptional: true
+        },
         (rpc, cwd) => body(rpc.request, cwd)
       )
     )

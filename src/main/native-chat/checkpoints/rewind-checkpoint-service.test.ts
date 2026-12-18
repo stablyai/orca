@@ -1,9 +1,25 @@
 import { execFile } from 'node:child_process'
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentSessionRecordFixture } from '../testing/agent-session-record-test-fixture'
+import { createRestTestRig } from '../agent-session-wire/host/testing/structured-agent-session-rest-test-rig.test-fixture'
+import { claudeAndCodexDeclared } from '../agent-session-wire/providers/testing/structured-agent-session-adapter-router.test-fixture'
+import { createStructuredAgentSessionRewindCheckpoints } from './rewind-checkpoint-host'
 import Database from '../../sqlite/sync-database'
 import { migrateJournalDomainSchema } from '../agent-session-journal/journal-domain-schema'
 import { readJournalSqlDatabase } from '../agent-session-journal/journal-sql-database-read'
@@ -113,6 +129,62 @@ async function fileExists(target: string): Promise<boolean> {
 }
 
 describe('RewindCheckpointService', () => {
+  it('keeps a pinned writer visible to rewind during a cold workspace scan', async () => {
+    const repo = await realpath(await createRepo())
+    const pin = path.join(repo, 'api')
+    await mkdir(pin)
+    const writer = agentSessionRecordFixture({
+      sessionId: 'writer',
+      location: { workspaceId: 'other', workspaceKind: 'git-worktree' },
+      launchDirectory: pin
+    })
+    const target = agentSessionRecordFixture({ sessionId: 'target' })
+    const rig = await createRestTestRig({
+      agents: claudeAndCodexDeclared(),
+      resolveWorkspacePath: async (id) => {
+        if (id === 'other') {
+          throw new Error('selector_not_found')
+        }
+        return repo
+      }
+    })
+    onTestFinished(() => rig.dispose())
+    vi.spyOn(rig.store, 'getRecord').mockImplementation((id) => (id === 'writer' ? writer : target))
+    const checkpoints = createStructuredAgentSessionRewindCheckpoints(() => ({
+      deps: rig.host.deps,
+      sessions: new Map(),
+      runtimeState: {
+        hasDeliveryWork: () => false,
+        startFlights: { has: (id) => id === 'writer', startingSessionIds: () => ['writer'] }
+      },
+      clientDelivery: { childWorkOpen: () => false },
+      now: Date.now
+    }))
+    const item = agentJournalSubmissionKey('turn')
+    await checkpoints.captureTurnBaseline('target', 'turn')
+    await checkpoints.captureTurnBaseline('writer', 'turn')
+    const file = path.join(repo, 'tracked.txt')
+    await writeFile(file, 'in progress')
+    expect(await checkpoints.preflightRestoreForRewind('writer', item)).toBeNull()
+    expect(await checkpoints.preflightRestoreForRewind('target', item)).toBe('workspace-busy')
+    expect(await checkpoints.restoreForRewind('target', item, 'op')).toEqual({
+      ok: false,
+      reason: 'workspace-busy'
+    })
+    expect(await readFile(file, 'utf8')).toBe('in progress')
+
+    const separate = await realpath(await createRepo())
+    await rm(pin, { recursive: true })
+    await symlink(separate, pin, 'junction')
+    await checkpoints.captureTurnBaseline('writer', 'redirected')
+    expect(
+      await checkpoints.checkRewindCheckpoint('writer', agentJournalSubmissionKey('redirected'))
+    ).toMatchObject({ reason: 'no-checkpoint' })
+    expect(await checkpoints.preflightRestoreForRewind('target', item)).toBe('workspace-busy')
+    writer.launchDirectory = separate
+    expect(await checkpoints.preflightRestoreForRewind('target', item)).toBeNull()
+  })
+
   it('captures and restores tracked edits, deletions, untracked files, and gitignore-hidden files without mutating HEAD or user index', async () => {
     const repo = await createRepo()
     const headBefore = await git(repo, ['rev-parse', 'HEAD'])

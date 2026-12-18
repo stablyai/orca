@@ -30,12 +30,9 @@ export type CodexProviderInvocationDeps = CodexStructuredInvocationDeps & {
 export async function codexProviderProbeCwd(
   record: AgentSessionRecord,
   deps: CodexProviderInvocationDeps,
-  purpose?: 'rename'
+  options?: { workspaceOptional?: boolean }
 ): Promise<string> {
-  // Only naming by saved thread ID can ignore a transient workspace lookup failure.
-  const cwd = await existingAgentSessionDirectory(deps, record, {
-    workspaceOptional: purpose === 'rename'
-  })
+  const cwd = await existingAgentSessionDirectory(deps, record, options)
   return cwd ?? resolveHiddenProbeCwd()
 }
 
@@ -104,7 +101,7 @@ export async function renameCodexProviderSession(input: {
   await runCodexProviderAppServer(
     record,
     invocation,
-    { timeoutMs: RENAME_TIMEOUT_MS, purpose: 'rename' },
+    { timeoutMs: RENAME_TIMEOUT_MS, workspaceOptional: true },
     (rpc) => setThreadName(rpc.request, providerSessionId, name)
   )
 }
@@ -116,7 +113,8 @@ export async function runCodexProviderAppServer<T>(
   invocation: CodexProviderInvocationDeps,
   options: {
     timeoutMs: number
-    purpose?: 'rename'
+    /** The operation targets a saved thread or account, so a catalog outage need not block it. */
+    workspaceOptional?: boolean
     signal?: AbortSignal
     experimentalApi?: boolean
     /** Another home than the chat's, e.g. the source of a mirrored home's config. */
@@ -126,10 +124,10 @@ export async function runCodexProviderAppServer<T>(
 ): Promise<T> {
   const {
     codexHome = requireLegacyAgentSessionAccountHome(record.accountHome).path,
-    purpose,
+    workspaceOptional,
     ...session
   } = options
-  const cwd = await codexProviderProbeCwd(record, invocation, purpose)
+  const cwd = await codexProviderProbeCwd(record, invocation, { workspaceOptional })
   const { command, prefixArgs, environment } = await resolveCodexStructuredInvocation({
     ...invocation,
     ...(options.signal ? { signal: options.signal } : {}),

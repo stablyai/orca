@@ -179,7 +179,7 @@ describe('workspace-relative chat launches', () => {
     })
   })
 
-  it('can rename a saved Codex thread during a workspace outage without trusting its pin', async () => {
+  it('can access the Codex account during a workspace outage without trusting its pin', async () => {
     const { api } = await workspace()
     const record = { ...agentSessionRecordFixture(), launchDirectory: api }
     const offline = new Error('folder_workspace_path_unavailable:/remote/feature')
@@ -190,7 +190,7 @@ describe('workspace-relative chat launches', () => {
       resolveLaunchArgs: () => []
     }
     await expect(codexProviderProbeCwd(record, deps)).rejects.toBe(offline)
-    await expect(codexProviderProbeCwd(record, deps, 'rename')).resolves.toBe(
+    await expect(codexProviderProbeCwd(record, deps, { workspaceOptional: true })).resolves.toBe(
       resolveHiddenProbeCwd()
     )
   })
