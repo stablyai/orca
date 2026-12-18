@@ -60,15 +60,6 @@ export function registerWorktreeActivationIpcBridge(
         }, target.isLive)
         return
       }
-      // A new CLI checkout can first acquire its publisher during discovery.
-      const onActivated = tabId
-        ? () => {
-            const discovered = target.known
-              ? target
-              : workspaceRevealTarget(useAppStore.getState, target, controller.signal)
-            selectRevealedTabInWorktree(discovered, tabId)
-          }
-        : undefined
       void worktreeRuntime
         .activateNotifiedWorktree(
           { ...request, type: 'activateWorktree', repoId },
@@ -76,8 +67,8 @@ export function registerWorktreeActivationIpcBridge(
             allowRuntimeEnvironment: target.executionHostId.startsWith('runtime:'),
             ...(host ? { executionHostId: host } : {}),
             fromOwnerRouting: true,
-            isCurrent: target.known ? target.isLive : () => !controller.signal.aborted,
-            onActivated
+            target,
+            onActivated: tabId ? (owner) => selectRevealedTabInWorktree(owner, tabId) : undefined
           }
         )
         .catch((error) => console.error('Failed to activate CLI-created worktree:', error))

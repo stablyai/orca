@@ -9,7 +9,6 @@ import {
 } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { HostQualifiedRemovalStart } from './host-qualified-worktree-removal'
 import {
-  completeSameIdHostScopedRemoval,
   findWorktreeOnConfirmedHost,
   refuseUnprovableRemoteHostRouting
 } from './host-qualified-worktree-removal-completion'
@@ -18,7 +17,6 @@ import {
   dropConfirmedHostRow,
   hasConflictingRemovalOwner
 } from './host-qualified-worktree-row-removal'
-import '../../../../../../shared/git/branches/preserved-branch-cleanup'
 import { getWorktreeRemovalHostChangedError } from '../listing/worktree-slice-constants'
 import { keepReplaced } from './worktree-delete-state'
 import { pruneHostedReviewLinkMutationGenerations } from '../metadata/hosted-review-link-mutation'
@@ -46,7 +44,7 @@ import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/cre
 /** Removal state removeWorktree settles synchronously (delete mark, route, generation guard) before this runs. */
 export type AdmittedWorktreeRemoval = Pick<
   Extract<HostQualifiedRemovalStart, { ok: true }>,
-  'removalRoute' | 'hostId' | 'removalGenerationGuard' | 'removedHosts' | 'sameIdSurvivingHostId'
+  'removalRoute' | 'hostId' | 'removalGenerationGuard' | 'removedOwner' | 'sameIdSurvivingHostId'
 > & {
   worktreeId: string
   requiredExecutionHostId: Parameters<WorktreeSlice['removeWorktree']>[0]['executionHostId']
@@ -72,7 +70,7 @@ export function createCompleteWorktreeRemoval(
     hostId,
     removalGenerationGuard,
     sameIdSurvivingHostId,
-    removedHosts,
+    removedOwner,
     deleteStateKey
   }) => {
     const repoId = getRepoIdFromWorktreeId(worktreeId)
@@ -85,9 +83,9 @@ export function createCompleteWorktreeRemoval(
       removalRoute?.runtimeEnvironmentId
     )
 
-    const sharesConfirmedHost = () =>
-      !!hostId && hasConflictingRemovalOwner(get(), worktreeId, hostId, removedHosts)
-    if (sharesConfirmedHost()) {
+    const sharesHost = (host = hostId) =>
+      !!host && hasConflictingRemovalOwner(get(), worktreeId, host, removedOwner)
+    if (sharesHost()) {
       throw new Error(getWorktreeRemovalHostChangedError())
     }
     const worktreeBeforeRemoval = findWorktreeOnConfirmedHost(
@@ -130,7 +128,7 @@ export function createCompleteWorktreeRemoval(
         const currentResolution = requiredExecutionHostId
           ? resolveWorktreeOperationRouteResultForHost(get(), worktreeId, requiredExecutionHostId)
           : resolveWorktreeOperationRouteResult(get(), worktreeId)
-        if (currentResolution.kind === 'ambiguous') {
+        if (currentResolution.kind === 'ambiguous' || sharesHost()) {
           throw error
         }
         if (currentResolution.kind === 'resolved') {
@@ -169,14 +167,16 @@ export function createCompleteWorktreeRemoval(
       })
     }
 
-    // Same-ID survivor keeps shared surfaces; remove only confirmed host row, but still clean its unshared VM (completeSameIdHostScopedRemoval).
-    const sharedHost = sharesConfirmedHost()
-    if (!sharedHost) {
+    if (!sharesHost()) {
       retireRemovedWorktreeCommitDrafts(worktreeId, hostId)
       beforeRemoval = retireWorktreeDraftOwners(beforeRemoval)
     }
     const ignoreScan = options?.ignoreWorkspaceCleanupScanSurvivors === true
+    let preserved = false
     const preserveSurvivor = () => {
+      if (preserved) {
+        return true
+      }
       if (!hostId) {
         return false
       }
@@ -185,51 +185,36 @@ export function createCompleteWorktreeRemoval(
         worktreeId,
         hostId,
         ignoreScan,
-        removedHosts,
+        removedOwner,
         sameIdSurvivingHostId,
         options?.sameIdSurvivingHostId
       )
-      return (
+      preserved =
         !!survivor &&
-        dropConfirmedHostRow(set, worktreeId, hostId, survivor, ignoreScan, removedHosts)
-      )
+        dropConfirmedHostRow(set, worktreeId, hostId, survivor, ignoreScan, removedOwner)
+      return preserved
     }
-    if (hostId && preserveSurvivor()) {
-      const scopedResult = await completeSameIdHostScopedRemoval({
-        set,
-        get,
-        worktreeId,
-        requiredExecutionHostId: hostId,
-        removalResult,
-        removalRoute,
-        target,
-        worktreeBeforeRemoval,
-        suppressPreservedBranchToast: options?.suppressPreservedBranchToast === true,
-        sharedHost
-      })
-      archiveHook.warn(removalResult)
-      return scopedResult
-    }
+    if (!preserveSurvivor()) {
+      // Why: invalidate stale probes once deletion is authoritative, so an old toast can't mutate a same-path replacement.
+      forgetHugeRepoWarningDismissalsForWorktrees([worktreeId])
+      forgetWorktreeSleepIntent(worktreeId)
+      // Record unreachable forget-local removal to fence in-flight metadata reads; disconnected polls cannot correct resurrection.
+      if (hostId && parseExecutionHostId(hostId)?.kind === 'ssh') {
+        rememberAuthoritativelyRemovedWorktrees(hostId, [worktreeId])
+      }
 
-    // Why: invalidate stale probes once deletion is authoritative, so an old toast can't mutate a same-path replacement.
-    forgetHugeRepoWarningDismissalsForWorktrees([worktreeId])
-    forgetWorktreeSleepIntent(worktreeId)
-    // Record unreachable forget-local removal to fence in-flight metadata reads; disconnected polls cannot correct resurrection.
-    if (hostId && parseExecutionHostId(hostId)?.kind === 'ssh') {
-      rememberAuthoritativelyRemovedWorktrees(hostId, [worktreeId])
-    }
-
-    const worktreeDisplayName = worktreeBeforeRemoval?.displayName?.trim()
-    if (worktreeDisplayName && hostId) {
-      try {
-        await window.api.automations?.snapshotWorkspaceName?.({
-          workspaceId: worktreeId,
-          hostId,
-          displayName: worktreeDisplayName
-        })
-      } catch (error) {
-        // Why: snapshotting automation labels is best-effort; a stale preload/test harness must not block removal.
-        console.warn('Failed to snapshot automation workspace name:', error)
+      const worktreeDisplayName = worktreeBeforeRemoval?.displayName?.trim()
+      if (worktreeDisplayName && hostId) {
+        try {
+          await window.api.automations?.snapshotWorkspaceName?.({
+            workspaceId: worktreeId,
+            hostId,
+            displayName: worktreeDisplayName
+          })
+        } catch (error) {
+          // Why: snapshotting automation labels is best-effort; a stale preload/test harness must not block removal.
+          console.warn('Failed to snapshot automation workspace name:', error)
+        }
       }
     }
 
@@ -238,8 +223,8 @@ export function createCompleteWorktreeRemoval(
       get,
       worktreeId,
       hostId,
-      requiredExecutionHostId,
-      removedHosts,
+      removedOwner,
+      sharesHost,
       preserveSurvivor,
       beforeRemoval,
       catalogVersion: removalResult?.catalogVersion,
@@ -267,7 +252,9 @@ export function createCompleteWorktreeRemoval(
       branchCleanupOptions,
       suppressToast: options?.suppressPreservedBranchToast === true
     })
-    pruneHostedReviewLinkMutationGenerations([worktreeId])
+    if (!preserved) {
+      pruneHostedReviewLinkMutationGenerations([worktreeId])
+    }
     archiveHook.warn(removalResult)
     return preservedBranch && cleanup && !autoDeletedBranch
       ? {

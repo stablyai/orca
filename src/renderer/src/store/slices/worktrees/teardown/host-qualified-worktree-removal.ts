@@ -10,7 +10,7 @@ import { captureWorktreeOperationGenerationGuard } from '@/lib/workspace/ownersh
 import { getWorktreeRemovalHostChangedError } from '../listing/worktree-slice-constants'
 import {
   hasConflictingRemovalOwner,
-  removalHostIds,
+  captureRemovalOwner,
   resolveSameIdSurvivingHostId
 } from './host-qualified-worktree-row-removal'
 import { ambiguousWorkspaceOwnerMessage } from '@/lib/workspace/ownership/duplicate-paired-servers'
@@ -33,7 +33,7 @@ export type HostQualifiedRemovalStart =
       removalRoute: WorktreeOperationRoute | null
       hostId: ExecutionHostId | undefined
       removalGenerationGuard: ReturnType<typeof captureWorktreeOperationGenerationGuard> | null
-      removedHosts: ReadonlySet<ExecutionHostId>
+      removedOwner: ReturnType<typeof captureRemovalOwner>
       sameIdSurvivesOnAnotherHost: boolean
       sameIdSurvivingHostId: ExecutionHostId | null
     }
@@ -53,11 +53,12 @@ export function beginHostQualifiedRemoval(
     resolveHostQualifiedRemovalRoute(get, worktreeId, requiredExecutionHostId)
   const removalRoute = resolveRemovalRoute()
   const hostId = requiredExecutionHostId ?? removalRoute?.executionHostId ?? undefined
-  const removedHosts = removalHostIds(get(), worktreeId, hostId)
+  const removedOwner = captureRemovalOwner(get(), worktreeId, hostId)
   if (
     (!removalRoute && (!forgetLocalOnly || !requiredExecutionHostId)) ||
     (hostId &&
-      (!removedHosts.size || hasConflictingRemovalOwner(get(), worktreeId, hostId, removedHosts)))
+      (!removedOwner.authority ||
+        hasConflictingRemovalOwner(get(), worktreeId, hostId, removedOwner)))
   ) {
     // Early refusal bypasses removal’s catch; clear optimistic deleting state or its spinner outlives the toast.
     get().clearWorktreeDeleteState(worktreeId, requiredExecutionHostId ?? undefined)
@@ -77,7 +78,7 @@ export function beginHostQualifiedRemoval(
     worktreeId,
     requiredExecutionHostId,
     ignoreWorkspaceCleanupScanSurvivors,
-    removedHosts
+    removedOwner
   )
   return {
     ok: true,
@@ -98,7 +99,7 @@ export function beginHostQualifiedRemoval(
           resolveRemovalRoute
         )
       : null,
-    removedHosts,
+    removedOwner,
     sameIdSurvivesOnAnotherHost: sameIdSurvivingHostId !== null,
     sameIdSurvivingHostId
   }

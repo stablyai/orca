@@ -6,6 +6,7 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 export const recentlyRenamedWorktreeIdExpiry = new Map<string, number>()
+import type { workspaceRevealTarget } from '@/lib/workspace/activation/workspace-navigation-target'
 import { createNotifiedWorktreeActivator } from './notified-worktree-activation'
 import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { AppState } from '../../../store/types'
@@ -57,7 +58,8 @@ type WorktreeEventActivationOptions = {
   allowRuntimeEnvironment: boolean
   executionHostId?: ExecutionHostId
   isCurrent?: () => boolean
-  onActivated?: () => void
+  target?: ReturnType<typeof workspaceRevealTarget>
+  onActivated?: (target: ReturnType<typeof workspaceRevealTarget>) => void
   fromOwnerRouting?: boolean
 }
 

@@ -10,6 +10,7 @@ export type {
   WorktreeNavHistoryTaskDetailEntry,
   WorktreeNavHistoryAutomationsPageEntry
 } from './workspace-navigation-entries'
+import { sameWorkspaceAuthority } from '@/lib/workspace/ownership/workspace-catalog-authority'
 import { navigateHistoryStep } from '@/lib/workspace/activation/deferred-workspace-navigation'
 import { getWorktreeIdFromVisitKey } from '@/lib/workspace/activation/worktree-visit-recency'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -270,7 +271,8 @@ function navigateToIndex(
       return { index, view: entry }
     }
     const target = resolveWorkspaceHistoryEntry(entry, scheduled)
-    return target && resolveWorkspaceHistoryEntry(entry, get())?.hostId === target.hostId
+    const current = resolveWorkspaceHistoryEntry(entry, get())
+    return target && current?.hostId === target.hostId && sameWorkspaceAuthority(target, current)
       ? { index, target, entry }
       : undefined
   }

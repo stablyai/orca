@@ -1,6 +1,7 @@
-import { authorityKey } from '../../../../../shared/execution-host/host-authority'
-import { focusFreeRouteStateOf } from '@/lib/editor/file-operations/editor-file-operation-provenance'
-import { resolveOwner } from '../ownership/resolve-owner'
+import {
+  resolveWorkspaceAuthority,
+  sameWorkspaceAuthority
+} from '../ownership/workspace-catalog-authority'
 import { isTabOwnedByThisWindow } from '../ownership/window-ownership-client'
 import { worktreeOwnerHostIds } from '../ownership/workspace-catalog-owner-index'
 import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
@@ -35,19 +36,21 @@ export function canActivateWorktree(
   )
 }
 
-// An SSH target can move between publishers, and a publisher can switch SSH targets.
-function captureOwner(state: AppState, workspaceId: string, hostId: ExecutionHostId) {
-  const owner = resolveOwner(state, { workspaceId, hostId })
-  const endpoint = owner.kind === 'resolved' ? owner.owner.endpoint : null
-  const key = owner.kind === 'resolved' ? authorityKey(owner.owner) : null
+function captureOwner(state: AppState, workspaceId: string, requested?: ExecutionHostId) {
+  const owner = resolveWorkspaceAuthority(state, workspaceId, requested)
+  // Detected-only paired rows can be indexed solely under their runtime.
+  const host =
+    requested ??
+    owner?.hosts.find((id) => state.getKnownWorktreeById(workspaceId, id)) ??
+    owner?.hosts[0] ??
+    'local'
+  const matches = (current: AppState, hostId?: ExecutionHostId) =>
+    sameWorkspaceAuthority(owner, resolveWorkspaceAuthority(current, workspaceId, hostId))
   return {
-    runtimeEnvironmentId: endpoint?.kind === 'environment' ? endpoint.environmentId : null,
-    matches: (current: AppState, host?: ExecutionHostId) => {
-      const next = host
-        ? resolveOwner(current, { workspaceId, hostId: host })
-        : resolveOwner(focusFreeRouteStateOf(current), { workspaceId })
-      return next.kind === 'resolved' && authorityKey(next.owner) === key
-    }
+    host,
+    runtimeEnvironmentId: owner?.runtimeEnvironmentId ?? null,
+    matches,
+    isCurrent: (current: AppState) => matches(current, requested)
   }
 }
 
@@ -55,29 +58,19 @@ function captureOwner(state: AppState, workspaceId: string, hostId: ExecutionHos
 export function workspaceNavigationTarget(
   get: () => AppState,
   worktreeId: string,
-  executionHostId: ExecutionHostId = get().getKnownWorktreeById(worktreeId)?.hostId ?? 'local'
+  executionHostId?: ExecutionHostId
 ) {
-  const target = hostWorktreeTarget({ id: worktreeId, hostId: executionHostId })
   const owner = captureOwner(get(), worktreeId, executionHostId)
+  const target = hostWorktreeTarget({ id: worktreeId, hostId: owner.host })
   return {
     worktreeId,
-    executionHostId,
+    executionHostId: owner.host,
     isLive: () => {
       const state = get()
       const row = selectWorkspaceByHostTarget(state, target)
-      return !!row && owner.matches(state, executionHostId) && canActivateWorktree(state, row)
+      return !!row && owner.isCurrent(state) && canActivateWorktree(state, row)
     }
   }
-}
-
-function implicitRevealHost(state: AppState, worktreeId: string): ExecutionHostId {
-  const row = state.getKnownWorktreeById(worktreeId)
-  if (!row?.runtimeOwnerEnvironmentId) {
-    return row?.hostId ?? 'local'
-  }
-  // Detected-only paired rows can be indexed solely under their runtime.
-  const aliases = worktreeOwnerHostIds(row)
-  return aliases.find((host) => state.getKnownWorktreeById(worktreeId, host) === row) ?? aliases[0]
 }
 
 // IPC reveals can also address detected checkouts, teammate views and the floating panel.
@@ -87,8 +80,8 @@ export function workspaceRevealTarget(
   signal?: AbortSignal
 ) {
   const initial = get()
-  const host = executionHostId ?? implicitRevealHost(initial, worktreeId)
-  const owner = captureOwner(initial, worktreeId, host)
+  const owner = captureOwner(initial, worktreeId, executionHostId ?? undefined)
+  const { host } = owner
   const known = !!initial.getKnownWorktreeById(worktreeId, host)
   return {
     worktreeId,
@@ -105,7 +98,7 @@ export function workspaceRevealTarget(
         return host === 'local'
       }
       const state = get()
-      if (!owner.matches(state, host)) {
+      if (!owner.isCurrent(state)) {
         return false
       }
       const row = state.getKnownWorktreeById(worktreeId, host)

@@ -1,5 +1,8 @@
 import { retireRemovedWorktreeTerminalNotices } from '../../../terminals/retirement/terminal-notice-removal'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  toSshExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { WorktreeCatalogVersion } from '../../../../../../shared/worktree/catalog/catalog-version'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
@@ -19,30 +22,27 @@ import {
   type ConfirmedUnsavedDiscards
 } from './removed-workspace-unsaved-files'
 import { forgetDesktopCreatedServerTabsOf } from '@/store/workspace-layout/frames/desktop-created-server-tabs'
+import type { RemovalOwner } from './host-qualified-worktree-row-removal'
 import type { WorktreeStateBeforeRemoval } from './worktree-state-before-removal'
 
-/** After backend success: unregister browsers before other teardown, then dispose SSH relay only after terminals so mounted panes cannot hit a missing relay. */
-export async function tearDownRemovedWorktreeRendererState(args: {
+type RendererTeardown = {
   set: WorktreeSliceSet
   get: WorktreeSliceGet
   worktreeId: string
   hostId: ExecutionHostId | undefined
-  requiredExecutionHostId: ExecutionHostId | null
-  removedHosts: ReadonlySet<ExecutionHostId>
+  removedOwner: RemovalOwner
+  sharesHost: (host?: ExecutionHostId) => boolean
   preserveSurvivor: () => boolean
   beforeRemoval: WorktreeStateBeforeRemoval
   /** The catalog the host's removal produced, when the host stamps it. */
   catalogVersion?: WorktreeCatalogVersion
   confirmedDiscards?: ConfirmedUnsavedDiscards
-}): Promise<void> {
-  const { set, get, worktreeId, hostId, requiredExecutionHostId, beforeRemoval } = args
-  // A catalog refresh can publish a different owner during any teardown await.
-  const { preserveSurvivor } = args
-  if (preserveSurvivor()) {
-    return
-  }
-  // Record removal version before await so earlier listings cannot restore its row.
-  if (hostId && args.catalogVersion) {
+}
+
+export async function tearDownRemovedWorktreeRendererState(args: RendererTeardown): Promise<void> {
+  const { set, get, worktreeId, hostId, preserveSurvivor, sharesHost } = args
+  // Fence pre-removal listings only while the host still names the removed copy.
+  if (hostId && args.catalogVersion && !sharesHost()) {
     const catalogVersion = args.catalogVersion
     set((s) =>
       appliedWorktreeCatalogVersionPatch(
@@ -53,6 +53,34 @@ export async function tearDownRemovedWorktreeRendererState(args: {
       )
     )
   }
+  if (!preserveSurvivor()) {
+    await shutdownRemovedWorktreeSurfaces(args)
+  }
+
+  // Dispose the relay after terminal shutdown, even if a different host now owns the ID.
+  const canCleanup = (sshTargetId?: string) =>
+    !sharesHost() && (!sshTargetId || !sharesHost(toSshExecutionHostId(sshTargetId)))
+  const runtimeCleanup = !sharesHost()
+    ? await cleanupEphemeralVmRuntimesForDeleted({
+        ...(hostId
+          ? { hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: hostId }] }
+          : { workspaceIds: [worktreeId] }),
+        canCleanup
+      })
+    : undefined
+  if (!preserveSurvivor()) {
+    clearRemovedWorktreeState(args)
+  }
+  if (runtimeCleanup) {
+    await purgeOrphanedRuntimeSshProjects(
+      get,
+      runtimeCleanup.destroyedSshTargetIds.filter(canCleanup)
+    )
+  }
+}
+
+async function shutdownRemovedWorktreeSurfaces(args: RendererTeardown): Promise<void> {
+  const { get, worktreeId, beforeRemoval, preserveSurvivor } = args
   // Why the captured keys: closing a structured chat keeps its conversation's draft, and a listing
   // refresh may already have dropped these tabs.
   deleteWorkspaceChatDrafts(beforeRemoval.chatDraftKeys)
@@ -79,22 +107,11 @@ export async function tearDownRemovedWorktreeRendererState(args: {
     // The backend removal above already killed the workspace's PTYs.
     backendOwnsPtyTeardown: true
   })
-  if (preserveSurvivor()) {
-    return
-  }
-  // Why: dispose the SSH relay AFTER terminal teardown so a still-mounted pane can't hit a gone relay and toast "SSH not active".
-  const runtimeCleanup = await cleanupEphemeralVmRuntimesForDeleted(
-    requiredExecutionHostId
-      ? {
-          hostScopedWorkspaces: [
-            { workspaceId: worktreeId, executionHostId: requiredExecutionHostId }
-          ]
-        }
-      : { workspaceIds: [worktreeId] }
-  )
-  if (preserveSurvivor()) {
-    return
-  }
+  preserveSurvivor()
+}
+
+function clearRemovedWorktreeState(args: RendererTeardown): void {
+  const { set, get, worktreeId, hostId, beforeRemoval } = args
   const tabs = get().tabsByWorktree[worktreeId] ?? []
   const tabIds = new Set(tabs.map((t) => t.id))
 
@@ -115,13 +132,11 @@ export async function tearDownRemovedWorktreeRendererState(args: {
     set,
     worktreeId,
     tabIds,
-    requiredExecutionHostId ?? hostId,
+    hostId,
     args.confirmedDiscards,
-    args.removedHosts
+    args.removedOwner
   )
   retireRemovedWorktreeTerminalNotices(beforeRemoval.terminalNotices)
-  // Purge destroyed-target projects after row removal so selection clears with the row, not earlier.
-  await purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)
   get().removeWorkspaceSpaceWorktrees?.(
     hostId ? [{ id: worktreeId, executionHostId: hostId }] : [worktreeId]
   )

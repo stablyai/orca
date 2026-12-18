@@ -1,26 +1,12 @@
-/** Post-dispatch steps of a confirmed-host removal; loads with the deferred removal body, not at boot. */
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
-import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
-import type { WorktreeSlice } from '../worktree-slice-contract'
+import type { WorktreeSliceGet } from '../listing/worktree-slice-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import {
-  getWorktreeOperationOwnerHostIds,
-  type WorktreeOperationRoute
-} from '@/lib/workspace/ownership/worktree-operation-route'
+import { getWorktreeOperationOwnerHostIds } from '@/lib/workspace/ownership/worktree-operation-route'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
-import { appliedWorktreeCatalogVersionPatch } from '../listing/worktree-catalog-version-state'
 import { translate } from '@/i18n/i18n'
-import { cleanupEphemeralVmRuntimesForDeleted } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
-import { purgeOrphanedRuntimeSshProjects } from './orphaned-runtime-ssh-project-purge'
-import { completePreservedBranchCleanup } from './complete-preserved-branch-cleanup'
-import { preservedBranchCleanupKey } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
-import { preservedBranchRuntimeTargetByCleanupKey } from './preserved-branch-cleanup-target'
 import { worktreeHostMatchOptions, worktreeMatchesHost } from '../listing/worktree-host-ownership'
 
 type PreservedBranchWorktree = Pick<Worktree, 'displayName' | 'isMainWorktree'> | undefined
-type RemoveWorktreeSliceResult = Awaited<ReturnType<WorktreeSlice['removeWorktree']>>
 
 /** Refuse remote collisions: older hosts strip hostId and may delete a different owner; local main ships with this renderer and honors it. TODO(STA-4343): gate worktree.rm host qualification like WORKTREE_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY. */
 export function refuseUnprovableRemoteHostRouting(
@@ -60,88 +46,4 @@ export function findWorktreeOnConfirmedHost(
             worktreeHostMatchOptions(get(), repoId, requiredExecutionHostId)
           ))
     )
-}
-
-/** Prune only confirmed host row when a twin survives, retaining its branch follow-up. Still destroy the deleted workspace’s unshared VM or billing continues; no terminal teardown here races relay disposal. */
-export async function completeSameIdHostScopedRemoval(args: {
-  set: WorktreeSliceSet
-  get: WorktreeSliceGet
-  worktreeId: string
-  requiredExecutionHostId: ExecutionHostId
-  removalResult: RemoveWorktreeResult | undefined
-  removalRoute: WorktreeOperationRoute | null
-  target: RuntimeClientTarget
-  worktreeBeforeRemoval: PreservedBranchWorktree
-  suppressPreservedBranchToast: boolean
-  sharedHost: boolean
-}): Promise<Awaited<RemoveWorktreeSliceResult>> {
-  const {
-    set,
-    get,
-    worktreeId,
-    requiredExecutionHostId,
-    removalResult,
-    removalRoute,
-    target,
-    worktreeBeforeRemoval,
-    suppressPreservedBranchToast
-  } = args
-  // A reused physical host cannot identify which publisher owns a VM or catalog version.
-  if (!args.sharedHost) {
-    // Why first: a listing scanned before this removal must not restore the dropped host row.
-    const catalogVersion = removalResult?.catalogVersion
-    if (catalogVersion) {
-      set((s) =>
-        appliedWorktreeCatalogVersionPatch(
-          s,
-          getRepoIdFromWorktreeId(worktreeId),
-          requiredExecutionHostId,
-          catalogVersion
-        )
-      )
-    }
-    const runtimeCleanup = await cleanupEphemeralVmRuntimesForDeleted({
-      hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: requiredExecutionHostId }]
-    })
-    await purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)
-  }
-  const preservedBranch = removalResult?.preservedBranch
-  if (!preservedBranch) {
-    return { ok: true as const }
-  }
-  const runtimeEnvironment = removalRoute?.runtimeEnvironmentId
-    ? { runtimeEnvironmentId: removalRoute.runtimeEnvironmentId }
-    : {}
-  const cleanup = {
-    worktreeId,
-    branchName: preservedBranch.branchName,
-    expectedHead: preservedBranch.head,
-    hostId: requiredExecutionHostId,
-    ...runtimeEnvironment
-  }
-  preservedBranchRuntimeTargetByCleanupKey.set(preservedBranchCleanupKey(cleanup), {
-    cleanup,
-    target
-  })
-  const branchCleanupOptions = { hostId: requiredExecutionHostId, ...runtimeEnvironment }
-  const autoDeletedBranch = await completePreservedBranchCleanup({
-    get,
-    worktreeId,
-    removalResult,
-    worktreeBeforeRemoval,
-    branchCleanupOptions,
-    suppressToast: suppressPreservedBranchToast
-  })
-  return {
-    ok: true as const,
-    ...(!autoDeletedBranch
-      ? {
-          preservedBranch: {
-            ...preservedBranch,
-            hostId: requiredExecutionHostId,
-            ...runtimeEnvironment
-          }
-        }
-      : {})
-  }
 }

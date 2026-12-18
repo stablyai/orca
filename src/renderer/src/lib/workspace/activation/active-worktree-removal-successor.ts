@@ -3,6 +3,7 @@ import type { AppState } from '@/store/types'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import {
   isAutomaticWorktreeClear,
+  runAsAutomaticDeselection,
   subscribeWorktreeDeselectionIntent,
   type EnclosingWorktreeRemoval
 } from '@/store/workspaces/selection/active-worktree-deselection-intent'
@@ -124,7 +125,7 @@ export function leaveActiveWorktreeBeingDeleted(
   })
   runWorkspaceFallback(isCurrent, () => {
     activateRemovalSuccessor(useAppStore.getState, removed, isCurrent, () => {
-      useAppStore.getState().setActiveWorktree(null)
+      runAsAutomaticDeselection(() => useAppStore.getState().setActiveWorktree(null))
     })
   })
 }
@@ -167,7 +168,7 @@ export function installActiveWorktreeRemovalSuccessor(store = useAppStore): () =
     const clearSelection = () => {
       witness = null
       if (retiring) {
-        store.getState().setActiveWorktree(null)
+        runAsAutomaticDeselection(() => store.getState().setActiveWorktree(null))
       }
     }
     runWorkspaceFallback(isCurrent, () => {

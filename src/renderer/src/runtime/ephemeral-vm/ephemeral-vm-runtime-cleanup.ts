@@ -15,6 +15,8 @@ export type EphemeralVmCleanupSummary = {
 
 export async function cleanupEphemeralVmRuntimesForDeleted(args: {
   workspaceIds?: readonly string[]
+  /** A catalog refresh may reuse a host while listing runtimes. */
+  canCleanup?: (sshTargetId?: string) => boolean
   /** Workspace owners whose same-id siblings on other hosts must survive. */
   hostScopedWorkspaces?: readonly {
     workspaceId: string
@@ -59,6 +61,12 @@ export async function cleanupEphemeralVmRuntimesForDeleted(args: {
     )
     let releasedServer = false
     for (const runtime of matchingRuntimes) {
+      if (args.canCleanup?.(runtime.sshTargetId) === false) {
+        if (runtime.sshTargetId) {
+          retainedSshTargetIds.add(runtime.sshTargetId)
+        }
+        continue
+      }
       try {
         const cleaned = await window.api.ephemeralVm.cleanup({ runtimeId: runtime.id })
         releasedServer ||=

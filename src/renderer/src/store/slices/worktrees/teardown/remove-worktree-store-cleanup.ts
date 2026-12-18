@@ -5,7 +5,7 @@ import { forgetCombinedDiffViewsForWorktrees } from '@/components/editor/combine
 import { forgetDisplayedPanesForWorktrees } from '@/components/sidebar/workspace-card/slots/worktree-card-slot-pane-index'
 import { forgetDiffCommentFailureOwners } from '../../diff-comments/diff-comment-failure-owners'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { removeWorktreeCatalogRows } from './host-qualified-worktree-row-removal'
+import { removeWorktreeCatalogRows, type RemovalOwner } from './host-qualified-worktree-row-removal'
 import type { WorktreeSliceSet } from '../listing/worktree-slice-types'
 import { removeWorktreeVisitEntries } from '@/lib/workspace/activation/worktree-visit-recency'
 import { forgetAmbiguousOwnerWarnings } from '@/lib/workspace/ownership/ambiguous-owner-warning'
@@ -26,7 +26,7 @@ export function applyRemoveWorktreeSuccessState(
   tabIds: Set<string>,
   executionHostId?: ExecutionHostId,
   confirmedDiscards?: ConfirmedUnsavedDiscards,
-  removedHosts?: ReadonlySet<ExecutionHostId>
+  removedOwner?: RemovalOwner
 ): void {
   // Clear module caches outside store state; reused IDs must re-arm ambiguity warnings.
   forgetAmbiguousOwnerWarnings([worktreeId])
@@ -63,7 +63,7 @@ export function applyRemoveWorktreeSuccessState(
         tabIds,
         activeFileCleared
       }),
-      ...removeWorktreeCatalogRows(s, worktreeId, executionHostId, removedHosts),
+      ...removeWorktreeCatalogRows(s, worktreeId, executionHostId, removedOwner),
       worktreeLineageById: omitByWorktree(s.worktreeLineageById),
       workspaceLineageByChildKey: omitRecordKeys(s.workspaceLineageByChildKey, [
         worktreeWorkspaceKey(worktreeId)

@@ -6,8 +6,7 @@ import type { ComposerModel } from '../composer-model'
 import { resolveComposerAgentRows } from './composer-agent-rows-target'
 import type { ComposerCardActionProps, ComposerCardSourceProps } from './composer-card-contract'
 import { navigateWithActivation } from '@/lib/workspace/activation/deferred-workspace-navigation'
-import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
-import { canActivateWorktree } from '@/lib/workspace/activation/workspace-navigation-target'
+import { workspaceNavigationTarget } from '@/lib/workspace/activation/workspace-navigation-target'
 import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStore } from '@/store/index'
@@ -194,26 +193,23 @@ export function buildComposerCardProps(state: ComposerModel) {
     onOpenSelectedBranchWorkspace:
       targetHostId && existingBranchWorkspace && !isProjectGroupTarget
         ? () => {
+            const { id } = existingBranchWorkspace
+            const target = workspaceNavigationTarget(useAppStore.getState, id, targetHostId)
             const { activeModal, modalData } = useAppStore.getState()
             const isCurrent = () => {
               const current = useAppStore.getState()
-              const row = findIndexedWorktreeOwnerForHost(
-                selectWorktreesByRepo(current),
-                existingBranchWorkspace.id,
-                targetHostId
-              )
+              const row = current.getKnownWorktreeById(id, targetHostId)
               return (
                 !state.isSubmissionCancelled() &&
                 current.activeModal === activeModal &&
                 current.modalData === modalData &&
-                !!row &&
-                row.branch.replace(/^refs\/heads\//, '') === reuseEligibleBranch &&
-                canActivateWorktree(current, row)
+                row?.branch.replace(/^refs\/heads\//, '') === reuseEligibleBranch &&
+                target.isLive()
               )
             }
             navigateWithActivation(({ activateAndRevealWorktree }) => {
               if (
-                activateAndRevealWorktree(existingBranchWorkspace.id, {
+                activateAndRevealWorktree(id, {
                   executionHostId: targetHostId,
                   navigationIntent: 'user-open'
                 }) !== false

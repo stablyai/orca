@@ -26,6 +26,9 @@ export function registerTerminalPaneRevealIpcBridge(unsubs: (() => void)[]): voi
           target,
           controller.signal
         )
+        if (!target.executionHostId && !isLive()) {
+          return
+        }
         const tabId = toWindowTabId(target.tabId, runtimeEnvironmentId)
         const isCurrent = beginWorkspaceNavigation(() => isLive(tabId))
         const { revealTerminalPane } = await loadChunkWithRetry(

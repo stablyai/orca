@@ -1,4 +1,6 @@
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
+import { workspaceRevealTarget } from './workspace-navigation-target'
+import { workspaceOwnerRows } from '../ownership/workspace-catalog-authority'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { activateTerminalTabOnOwner } from '@/lib/workspace/tabs/terminal-tab-owner-activation'
 import {
@@ -12,10 +14,17 @@ import type { TerminalPaneRevealTarget } from '../../../../../shared/workspace-l
 
 /** Reveal through the workspace dispatcher on local/SSH/server/floating owners. Bare setActiveWorktree skips terminal view, sleeping resume and surface seeding, leaving parked SSH workspaces empty (#16731). Return false for unknown workspaces. */
 export function revealTerminalPane(target: TerminalPaneRevealTarget): boolean {
-  // Why: a null hint would key SSH/runtime workspaces as local; resolve it like setActiveWorktree.
-  const hostId =
-    target.executionHostId ??
-    findKnownWorktreeById(useAppStore.getState(), target.worktreeId)?.hostId
+  const state = useAppStore.getState()
+  let { executionHostId } = target
+  // Synchronous callers can bypass the IPC bridge with a bare worktree ID.
+  if (!executionHostId && workspaceOwnerRows(state, target.worktreeId).length) {
+    const owner = workspaceRevealTarget(useAppStore.getState, target)
+    if (!owner.isLive()) {
+      return false
+    }
+    executionHostId = owner.executionHostId
+  }
+  const hostId = executionHostId ?? findKnownWorktreeById(state, target.worktreeId)?.hostId
   if (
     !isTabOwnedByThisWindow(target.worktreeId, target.tabId, hostId) &&
     // Why: a tab moved to another window is drawn there; raise that window on the tab, like the tab switcher.
@@ -25,7 +34,7 @@ export function revealTerminalPane(target: TerminalPaneRevealTarget): boolean {
   }
   const activated = activateAndRevealWorkspace(
     target.worktreeId,
-    target.executionHostId ? { executionHostId: target.executionHostId } : undefined
+    executionHostId ? { executionHostId } : undefined
   )
   if (activated === false) {
     return false
