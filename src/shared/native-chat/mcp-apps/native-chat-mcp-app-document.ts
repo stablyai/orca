@@ -37,7 +37,7 @@ const escapeAttribute = (value: string): string =>
  * app navigating its own frame (an opaque document gets no `navigate` events): on desktop the main
  * process's frame guard blocks it, and on the web client the frame may leave, as any page's can.
  */
-function bootstrapScript(proof: string, marker: string | undefined): string {
+function bootstrapScript(proof: string, marker: string): string {
   return `<script>(function(){
 ["RTCPeerConnection","webkitRTCPeerConnection"].forEach(function(n){try{Object.defineProperty(window,n,{value:undefined,writable:false,configurable:false});}catch(e){}});
 try{void document.cookie;}catch(e){if(e&&e.name==="SecurityError"){Object.defineProperty(document,"cookie",{configurable:true,get:function(){return "";},set:function(){}});}}
@@ -74,6 +74,7 @@ function observeRoot(root){
   if(root.mode!=='closed'||closedRoots.has(root.host))return;
   closedRoots.set(root.host,root);
   root.addEventListener('click',shadowClick,true);
+  root.addEventListener('wheel',checkWheel,{passive:true,capture:true});
   root.addEventListener('touchmove',checkTouch,{passive:true,capture:true});
   watchCapture(root);
 }
@@ -96,13 +97,28 @@ function checkTouch(event){
     if(node===document.scrollingElement||/^(auto|scroll|overlay|hidden)$/.test(style.overflowY))break;
   }
 }
+var wheels=new WeakMap();
+function checkWheel(event){
+  var wheel=wheels.get(event);
+  if(!wheel)return;
+  var path=event.composedPath();
+  wheel.chain=wheel.chain&&canChainScroll(event,event.deltaY);
+  wheel.edge=!path.slice(0,path.indexOf(event.currentTarget)).some(function(node){var root=closedRoots.get(node);return root&&root.childElementCount>0;});
+}
 function scrollInput(event,delta,touch){
   if(!delta)return;
-  if(touch)checkTouch(event);
-  else if(!canChainScroll(event,delta))return;
+  var wheel={chain:true,edge:false};
+  if(touch){
+    checkTouch(event);
+    wheel.edge=!event.composedPath().some(function(node){return closedRoots.has(node);});
+  }else{
+    wheels.set(event,wheel);
+    checkWheel(event);
+  }
   var at=performance.timeOrigin+event.timeStamp;
-  var edge=!event.composedPath().some(function(node){return closedRoots.has(node);});
-  afterInput(function(){if(!event.defaultPrevented&&!blockedPan.has(event))reader(delta,at,touch,edge)},0);
+  afterInput(function(){
+    if(wheel.chain&&!event.defaultPrevented&&!blockedPan.has(event))reader(delta,at,touch,wheel.edge);
+  },0);
 }
 window.addEventListener('wheel',function(event){
   if(event.isTrusted&&!event.ctrlKey)scrollInput(event,event.deltaY,false);
@@ -124,17 +140,27 @@ window.addEventListener('touchmove',function(event){
   if(Math.abs(delta)>Math.abs(previous.clientX-finger.clientX))scrollInput(event,delta,true);
 },{passive:true,capture:true});
 ${mcpAppDocumentClickScript(proof)}
-${
-  marker
-    ? `customElements.define(${JSON.stringify(marker)},class extends HTMLElement {
+var marker=${JSON.stringify(marker)};
+customElements.define(marker,class extends HTMLElement {
   connectedCallback(){
     var root=this.getRootNode();
     if(root instanceof ShadowRoot)observeRoot(root);
     this.remove();
   }
-});`
-    : ''
+});
+// HTML parsers create declarative roots without calling attachShadow.
+var markTemplates=(${markClosedTemplates.toString()});
+function wrapParser(owner,name){
+  var parse=owner[name];
+  if(!parse)return;
+  owner[name]=function(html){
+    if(typeof html==='string')arguments[0]=markTemplates(html,marker);
+    return parse.apply(this,arguments);
+  };
 }
+wrapParser(Element.prototype,'setHTMLUnsafe');
+wrapParser(ShadowRoot.prototype,'setHTMLUnsafe');
+wrapParser(Document,'parseHTMLUnsafe');
 document.currentScript.remove();
 function stop(){if(!live)return;live=false;post({closed:true});close();}
 window.addEventListener("pagehide",function(event){if(event.isTrusted)stop();},true);
@@ -156,11 +182,10 @@ host.postMessage({orca:${JSON.stringify(MCP_APP_DOCUMENT_HANDSHAKE)},proof:${JSO
 
 // Declarative roots bypass attachShadow. Locate real templates in an inert parse so that
 // marker elements never rewrite script text, comments or the app's original serialization.
-function markClosedTemplates(html: string): { html: string; marker?: string } {
+function markClosedTemplates(html: string, marker: string): string {
   if (!/shadowrootmode/i.test(html) || typeof document === 'undefined') {
-    return { html }
+    return html
   }
-  const marker = `orca-shadow-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`
   const fragment = document.createElement('template')
   fragment.innerHTML = html.replace(
     /<template(?=[\t\n\f\r />])/gi,
@@ -190,7 +215,7 @@ function markClosedTemplates(html: string): { html: string; marker?: string } {
     }
   }
   if (!offsets.length) {
-    return { html }
+    return html
   }
   let from = 0
   const chunks: string[] = []
@@ -198,7 +223,7 @@ function markClosedTemplates(html: string): { html: string; marker?: string } {
     chunks.push(html.slice(from, offset), `<${marker}></${marker}>`)
     from = offset
   }
-  return { html: chunks.join('') + html.slice(from), marker }
+  return chunks.join('') + html.slice(from)
 }
 
 export function buildMcpAppDocument(input: {
@@ -208,7 +233,8 @@ export function buildMcpAppDocument(input: {
   /** Random per document; a stranger document can't name it in its handshake. */
   proof: string
 }): string {
-  const { html, marker } = markClosedTemplates(input.html)
+  const marker = `orca-shadow-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`
+  const html = markClosedTemplates(input.html, marker)
   const head = [
     `<meta http-equiv="Content-Security-Policy" content="${escapeAttribute(mcpAppContentSecurityPolicy(input.csp))}">`,
     // A meta tag, unlike an inline style, survives the app's own <html style>.

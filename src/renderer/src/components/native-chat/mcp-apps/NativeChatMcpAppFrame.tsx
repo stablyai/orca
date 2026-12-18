@@ -116,7 +116,7 @@ export function NativeChatMcpAppFrame({
     live.current = current
   })
   // An answer the chat waits on would sit under the full-screen app, as would another chat.
-  if (lifted && (stopped || confirming || chat?.awaitingUser || !paneVisible)) {
+  if (lifted && (stopped || chat?.awaitingUser || !paneVisible)) {
     setDisplayMode('inline')
   }
 
@@ -239,7 +239,6 @@ export function NativeChatMcpAppFrame({
       )
       // A prompt still showing when the frame goes is withdrawn.
       const prompts = new AbortController()
-      // The prompt shows over the chat, so the app steps out of full screen first.
       const confirm = (
         options: Parameters<NonNullable<typeof confirmDialog>>[0],
         requestSignal?: AbortSignal
@@ -247,7 +246,6 @@ export function NativeChatMcpAppFrame({
         if (prompts.signal.aborted || requestSignal?.aborted) {
           return Promise.resolve(false)
         }
-        flushSync(() => setDisplayMode('inline'))
         const ask = live.current.confirmDialog
         if (!ask) {
           return Promise.resolve(false)
@@ -390,6 +388,7 @@ export function NativeChatMcpAppFrame({
       app={app}
       height={height}
       displayMode={displayMode}
+      confirming={confirming}
       setDisplayMode={setDisplayMode}
       boxRef={boxRef}
       themeScope={themeScope}

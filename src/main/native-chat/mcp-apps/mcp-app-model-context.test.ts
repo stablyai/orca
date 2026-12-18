@@ -116,9 +116,10 @@ it('keeps reserved context under capacity pressure until dispatch releases it', 
     expect(send?.text).toContain('\nfirst\n')
     expect(inspectMcpAppModelContext(session, '1')).toBeNull()
     using full = reserveMcpAppModelContext(session)
+    setMcpAppModelContext(session, { itemId: '8', server: 's', tool: 't', text: 'updated' })
     expect(() => update('overflow')).toThrow(/full/)
     expect(full?.text).toContain('\nfirst\n')
-    expect(full?.text).toContain('\n8\n')
+    expect(full?.text).toContain('\nupdated\n')
   }
   update('retry')
   expect(inspectMcpAppModelContext(session, 'first')).toBeNull()

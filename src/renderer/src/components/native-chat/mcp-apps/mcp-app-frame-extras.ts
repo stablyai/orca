@@ -103,7 +103,6 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
       const trustKey = JSON.stringify([target, sessionId, server, resourceUri])
       if (!trustedMessageApps.has(trustKey)) {
         const t = deps.t()
-        deps.setDisplayMode('inline')
         let edit = false
         const approved = await deps.confirm({
           title: t(
@@ -154,6 +153,7 @@ export function createMcpAppFrameExtras(deps: McpAppFrameExtrasDeps): McpAppHost
             throw new Error('The message has no editable text.')
           }
           insertNativeChatComposerDraftText(scope, draft, { draftOnly: true })
+          deps.setDisplayMode('inline')
           requestNativeChatComposerFocus(deps.row.tabId, { revealDraft: true })
           return 'draft' as const
         }

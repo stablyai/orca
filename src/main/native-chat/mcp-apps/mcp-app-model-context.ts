@@ -52,7 +52,7 @@ class McpAppModelContext {
     string,
     {
       id: string
-      owner: symbol
+      owner: { pins: number }
       server: string
       tool: string
       capture?: McpAppModelContextUpdate['capture']
@@ -83,7 +83,7 @@ class McpAppModelContext {
     if (text.trim() === '') {
       return
     }
-    makeRoom(this.latest, MAX_APPS, (entry) => entry.writers === 0)
+    makeRoom(this.latest, MAX_APPS, (entry) => entry.owner.pins === 0)
     // The row id needs no escaping; server and tool names are free text, so they stay out of the tag.
     const id = itemId.replace(/[^\w.:-]/g, '_')
     const body = text.replaceAll('</mcp-app-context', '<\\/mcp-app-context')
@@ -97,7 +97,7 @@ class McpAppModelContext {
         previous.server === server &&
         previous.tool === tool
           ? previous.owner
-          : Symbol(),
+          : { pins: 0 },
       legacyRow,
       capture,
       writers: 0,
@@ -136,7 +136,7 @@ class McpAppModelContext {
   }
 
   evictable(): boolean {
-    return [...this.latest.values()].every((entry) => entry.writers === 0)
+    return [...this.latest.values()].every((entry) => entry.owner.pins === 0)
   }
 
   empty(): boolean {
