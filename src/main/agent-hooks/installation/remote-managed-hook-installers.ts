@@ -33,6 +33,7 @@ export type RemoteManagedHookInstallOptions = {
   /** Skip the trust write when a redirected runtime config is seeded by the launch path. */
   deferTrustUntilConfigToml?: boolean
   grokHomeDir?: string
+  lumoHomeDir?: string
   /** Login-shell KIRO_HOME on the execution host; it replaces ~/.kiro outright. */
   kiroHomeDir?: string
   claudeVersion?: string
@@ -72,7 +73,11 @@ const REMOTE_MANAGED_HOOK_INSTALLERS: readonly RemoteManagedHookInstaller[] = [
       })
   ],
   ['gemini', (sftp, remoteHome) => geminiHookService.installRemote(sftp, remoteHome)],
-  ['lumo', (sftp, remoteHome) => lumoHookService.installRemote(sftp, remoteHome)],
+  [
+    'lumo',
+    (sftp, remoteHome, options) =>
+      lumoHookService.installRemote(sftp, remoteHome, options?.lumoHomeDir)
+  ],
   ['qoder', (sftp, remoteHome) => qoderHookService.installRemote(sftp, remoteHome)],
   ['qoder-cn', (sftp, remoteHome) => qoderCnHookService.installRemote(sftp, remoteHome)],
   ['qwen-code', (sftp, remoteHome) => qwenCodeHookService.installRemote(sftp, remoteHome)],

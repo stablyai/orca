@@ -1,10 +1,11 @@
 import { lstat, readFile, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { isAbsolute, join } from 'node:path'
+import { join, posix } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { isCrashBlankedFileContent } from '../../shared/file-content/blank-file-content'
+import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import {
@@ -30,8 +31,10 @@ import { LUMO_HOOK_EVENTS, updateLumoHooks } from './hook-config'
 import { getLumoHookScript } from './hook-script'
 
 function getConfigPath(): string {
-  const home = process.env.LUMO_HOME
-  return join(home && isAbsolute(home) ? home : join(homedir(), '.lumo'), 'hooks.json')
+  return join(
+    resolveAbsoluteDirOverride(process.env.LUMO_HOME, join(homedir(), '.lumo')),
+    'hooks.json'
+  )
 }
 
 function getScriptPath(): string {
@@ -72,7 +75,10 @@ async function readLocalHooks(configPath: string): Promise<HooksJsonSnapshot> {
 
 async function getStatus(): Promise<AgentHookInstallStatus> {
   const configPath = getConfigPath()
-  const { config } = await readLocalHooks(configPath)
+  const { raw, config } = await readLocalHooks(configPath)
+  if (isCrashBlankedFileContent(raw)) {
+    return hookError(configPath)
+  }
   const result = updateLumoHooks(config)
   if (!result) {
     return hookError(configPath)
@@ -122,11 +128,12 @@ function updateLocalHooks(
 
 async function installRemote(
   sftp: SFTPWrapper,
-  remoteHome: string
+  remoteHome: string,
+  lumoHomeDir?: string
 ): Promise<AgentHookInstallStatus> {
-  const home = remoteHome.replace(/\/$/, '')
-  const configPath = `${home}/.lumo/hooks.json`
-  const scriptPath = `${home}/.orca/agent-hooks/lumo-hook.sh`
+  const home = resolveAbsoluteDirOverride(lumoHomeDir, posix.join(remoteHome, '.lumo'), 'linux')
+  const configPath = posix.join(home, 'hooks.json')
+  const scriptPath = posix.join(remoteHome, '.orca/agent-hooks/lumo-hook.sh')
   const command = getPosixCommand(scriptPath)
   try {
     await writeManagedScriptRemote(sftp, scriptPath, getLumoHookScript('posix'))
