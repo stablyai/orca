@@ -135,9 +135,19 @@ describe('a Claude side chat never gets more permission than its parent', () => 
 
   it.each([
     ['a flag inside a wrapper script', "sh -c 'claude --dangerously-skip-permissions'"],
-    ['an expansion among its options', 'claude $CLAUDE_FLAGS']
+    ['an expansion among its options', 'claude $CLAUDE_FLAGS'],
+    ['a second command on its own line', 'claude --verbose\necho done']
   ])('refuses a recorded command with %s', (_label, agentCommand) => {
     expect(claudeFork('default', '', agentCommand)).toEqual({ refused: 'unreadable-permissions' })
+  })
+
+  it("keeps another option's value that reads like a permission flag", () => {
+    const command = commandOf(
+      claudeFork('default', '', "claude --system-prompt '--permission-mode=plan' --verbose")
+    )
+    expect(command).toContain(
+      "claude --system-prompt '--permission-mode=plan' --verbose '--resume'"
+    )
   })
 
   it('checks only the line that runs: a recorded command, not an unused override', () => {

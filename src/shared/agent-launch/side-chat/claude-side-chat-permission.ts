@@ -1,5 +1,9 @@
 import { findClaudeExecutableIndex } from '../startup/agent-resume-launch-command'
 import { tokenizeStartupCommand, type AgentStartupShell } from '../startup/tui-agent-startup-shell'
+import {
+  agentArgTerminatorIndex,
+  agentRequiredValueOptions
+} from '../../agent-session/options/launch/agent-session-option-agent-args'
 
 const BYPASS_FLAGS = new Set([
   '--dangerously-skip-permissions',
@@ -24,38 +28,45 @@ export function withOnlyClaudePermissionMode(
     return null
   }
   const { tokens, spans } = tokenized
+  // A newline between words would run a second command, outside the one checked here.
+  const gaps = spans.map((span, i) => line.slice(i === 0 ? 0 : spans[i - 1].end, span.start))
+  gaps.push(line.slice(spans.at(-1)?.end ?? 0))
+  if (gaps.some((gap) => !/^[ \t]*$/.test(gap))) {
+    return null
+  }
   const claudeIndex = findClaudeExecutableIndex(tokens, shell)
   if (claudeIndex === -1 || tokens.slice(0, claudeIndex + 1).some((t) => PERMISSION_TEXT.test(t))) {
     return null
   }
   // Words after `--` are Claude's prompt, never its options.
-  const terminator = tokens.indexOf('--', claudeIndex + 1)
-  const optionsEnd = terminator === -1 ? tokens.length : terminator
+  const optionsEnd = agentArgTerminatorIndex('claude', tokens, claudeIndex + 1)
+  const valueOptions = agentRequiredValueOptions('claude')
+  // `$FLAGS`, `$(…)`, globs or braces can yield a permission flag only at runtime.
+  const unchecked = (index: number): boolean =>
+    index >= optionsEnd ||
+    spans[index].shellExpands ||
+    spans[index].divergesFromShell ||
+    spans[index].unquotedShellSyntax === true
   const cuts: { start: number; end: number }[] = []
   for (let i = claudeIndex + 1; i < optionsEnd; i += 1) {
-    const span = spans[i]
-    // `$FLAGS`, `$(…)`, globs or braces can yield a permission flag only at runtime.
-    if (span.shellExpands || span.divergesFromShell || span.unquotedShellSyntax) {
-      return null
-    }
     const token = tokens[i]
-    if (BYPASS_FLAGS.has(token) || token.startsWith(`${MODE_FLAG}=`)) {
-      cuts.push({ start: spans[i - 1].end, end: span.end })
-    } else if (token === MODE_FLAG) {
-      const value = spans[i + 1]
-      if (
-        i + 1 >= optionsEnd ||
-        value.shellExpands ||
-        value.divergesFromShell ||
-        value.unquotedShellSyntax
-      ) {
-        return null
-      }
-      cuts.push({ start: spans[i - 1].end, end: value.end })
-      i += 1
-    } else if (PERMISSION_TEXT.test(token)) {
+    // A value option's own word is text, never a flag, so it is skipped with it.
+    const takesNextWord = valueOptions.includes(token)
+    if (unchecked(i) || (takesNextWord && unchecked(i + 1))) {
       return null
     }
+    if (BYPASS_FLAGS.has(token) || token.startsWith(`${MODE_FLAG}=`)) {
+      cuts.push({ start: spans[i - 1].end, end: spans[i].end })
+    } else if (token === MODE_FLAG) {
+      cuts.push({ start: spans[i - 1].end, end: spans[i + 1].end })
+    } else if (
+      !takesNextWord &&
+      !valueOptions.some((option) => token.startsWith(`${option}=`)) &&
+      PERMISSION_TEXT.test(token)
+    ) {
+      return null
+    }
+    i += takesNextWord ? 1 : 0
   }
   let result = line
   for (let i = cuts.length - 1; i >= 0; i -= 1) {
