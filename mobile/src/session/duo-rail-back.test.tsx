@@ -39,13 +39,21 @@ type CapturedTapGesture = {
 
 type SwitcherEntry = {
   kind: 'item'
-  item: {
-    id: string
-    kind: 'thread'
-    hostId: string
-    worktreeId: string
-    title: string
-  }
+  item:
+    | {
+        id: string
+        kind: 'thread'
+        hostId: string
+        worktreeId: string
+        title: string
+      }
+    | {
+        id: string
+        kind: 'bot'
+        bot: { id: string; name: string; folderWorkspaceId: string }
+        place: { pairedHostId: string; executionHost: string }
+        title: string
+      }
   top: number
   height: number
 }
@@ -62,6 +70,7 @@ const scene = vi.hoisted<{
   lastTapGesture: CapturedTapGesture | null
   triggerEdgeBump: ReturnType<typeof vi.fn<(...args: unknown[]) => void>>
   triggerSelection: ReturnType<typeof vi.fn<(...args: unknown[]) => void>>
+  openBotHome: ReturnType<typeof vi.fn<(...args: unknown[]) => void>>
   openMobileSession: ReturnType<typeof vi.fn<(...args: unknown[]) => void>>
   switcherEntries: SwitcherEntry[]
 }>(() => ({
@@ -76,6 +85,7 @@ const scene = vi.hoisted<{
   lastTapGesture: null,
   triggerEdgeBump: vi.fn<(...args: unknown[]) => void>(),
   triggerSelection: vi.fn<(...args: unknown[]) => void>(),
+  openBotHome: vi.fn<(...args: unknown[]) => void>(),
   openMobileSession: vi.fn<(...args: unknown[]) => void>(),
   switcherEntries: []
 }))
@@ -196,7 +206,9 @@ vi.mock('./back-switcher/DuoRailBackQuickSwitcherCard', () => ({
   BackSwitcherPopoverCard: 'BackSwitcherPopoverCard'
 }))
 vi.mock('../bots/MobileBotAvatar', () => ({ MobileBotAvatar: 'MobileBotAvatar' }))
-vi.mock('../bots/use-open-bot-home', () => ({ useOpenBotHome: () => vi.fn() }))
+vi.mock('../bots/use-open-bot-home', () => ({
+  useOpenBotHome: () => scene.openBotHome
+}))
 vi.mock('./use-open-mobile-session', () => ({
   useOpenMobileSession: () => scene.openMobileSession
 }))
@@ -234,6 +246,7 @@ function resetScene(): void {
   scene.lastTapGesture = null
   scene.triggerEdgeBump.mockReset()
   scene.triggerSelection.mockReset()
+  scene.openBotHome.mockReset()
   scene.openMobileSession.mockReset()
   scene.switcherEntries = []
   setBackSwitcherHoldDelay('500')
@@ -649,5 +662,74 @@ describe('the Duo rail back button', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('invokes openBotHome with the owning host place when releasing on a cross-host or relayed bot', () => {
+    const macBot = { id: 'mac-claude', name: 'Local Coding Claude', folderWorkspaceId: 'fw_claude' }
+    const relayedBot = {
+      id: 'ha-coord',
+      name: 'Orca Coordinator',
+      folderWorkspaceId: 'fw_coord'
+    }
+    scene.switcherEntries = [
+      {
+        kind: 'item',
+        item: {
+          id: 'bot:host-mac:local:mac-claude',
+          kind: 'bot',
+          bot: macBot,
+          place: { pairedHostId: 'host-mac', executionHost: 'local' },
+          title: macBot.name
+        },
+        top: 6,
+        height: 42
+      },
+      {
+        kind: 'item',
+        item: {
+          id: 'bot:host-mac:runtime:orca-ha:ha-coord',
+          kind: 'bot',
+          bot: relayedBot,
+          place: { pairedHostId: 'host-mac', executionHost: 'runtime:orca-ha' },
+          title: relayedBot.name
+        },
+        top: 48,
+        height: 42
+      }
+    ]
+
+    const onBack = vi.fn()
+    mount(railButton(true, onBack))
+
+    // Hold >= 500ms, drag to the first row (Local Coding Claude on host-mac), and release.
+    act(() => {
+      scene.lastPanGesture?.onStart?.({ absoluteX: 900, absoluteY: 160 })
+    })
+    act(() => {
+      scene.lastPanGesture?.onUpdate?.({ absoluteX: 720, absoluteY: 140 })
+    })
+    act(() => {
+      scene.lastPanGesture?.onFinalize?.({}, true)
+    })
+    expect(scene.openBotHome).toHaveBeenCalledWith(
+      { pairedHostId: 'host-mac', executionHost: 'local' },
+      macBot
+    )
+
+    // Hold >= 500ms, drag to the second row (relayed Orca Coordinator on runtime:orca-ha), and release.
+    act(() => {
+      scene.lastPanGesture?.onStart?.({ absoluteX: 900, absoluteY: 160 })
+    })
+    act(() => {
+      scene.lastPanGesture?.onUpdate?.({ absoluteX: 720, absoluteY: 185 })
+    })
+    act(() => {
+      scene.lastPanGesture?.onFinalize?.({}, true)
+    })
+    expect(scene.openBotHome).toHaveBeenCalledWith(
+      { pairedHostId: 'host-mac', executionHost: 'runtime:orca-ha' },
+      relayedBot
+    )
+    expect(onBack).not.toHaveBeenCalled()
   })
 })

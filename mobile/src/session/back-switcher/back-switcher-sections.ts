@@ -59,7 +59,7 @@ export type BackSwitcherBotSource = {
 }
 
 export type BuildBackSwitcherSectionsArgs = {
-  hostId: string
+  hostId: string | undefined
   bots: readonly BackSwitcherBotSource[]
   worktrees: readonly Worktree[]
   currentWorktreeId: string | undefined
@@ -139,7 +139,10 @@ export function buildBackSwitcherSections(
     const source = bots[i]!
     const { bot, place, hostLabel, status, needsYouCount = 0 } = source
     const homeWorktreeId = botHomeWorktreeId(bot)
-    botHomeKeys.add(`${place.executionHost}\n${homeWorktreeId}`)
+    const onCurrentPairedHost = hostId !== undefined && place.pairedHostId === hostId
+    if (onCurrentPairedHost) {
+      botHomeKeys.add(`${place.executionHost}\n${homeWorktreeId}`)
+    }
     const tone = botTone(bot, status, needsYouCount)
     const statusWord =
       tone === 'paused'
@@ -151,6 +154,7 @@ export function buildBackSwitcherSections(
             : null
     const subtitleParts = [statusWord, hostLabel ?? null].filter(Boolean)
     const isCurrent =
+      onCurrentPairedHost &&
       currentWorktreeId !== undefined &&
       homeWorktreeId === currentWorktreeId &&
       place.executionHost === currentExec
@@ -169,8 +173,9 @@ export function buildBackSwitcherSections(
       },
       order: i,
       activityAt:
-        worktreeActivityByKey.get(`${place.executionHost}\n${homeWorktreeId}`) ??
-        knownTime(bot.updatedAt)
+        (onCurrentPairedHost
+          ? worktreeActivityByKey.get(`${place.executionHost}\n${homeWorktreeId}`)
+          : undefined) ?? knownTime(bot.updatedAt)
     })
   }
 
@@ -191,66 +196,68 @@ export function buildBackSwitcherSections(
     hasAgents: boolean
   }[] = []
 
-  for (const wt of worktrees) {
-    if (wt.isArchived) {
-      continue
-    }
-    const wtExec = wt.hostId ?? LOCAL_EXECUTION_HOST_ID
-    if (botHomeKeys.has(`${wtExec}\n${wt.worktreeId}`)) {
-      continue
-    }
-    let needsYouCount = 0
-    let workingCount = 0
-    let bestPaneKey: string | null = null
-    let bestPaneStartedAt = -1
-    const agents = wt.agents ?? []
-    for (const agent of agents) {
-      const state = agentDotState(agent, now)
-      const group = agentStatusGroup(state)
-      if (group === 'needs-you') {
-        needsYouCount += 1
-        if (agent.stateStartedAt > bestPaneStartedAt) {
-          bestPaneStartedAt = agent.stateStartedAt
-          bestPaneKey = agent.paneKey ?? null
-        }
-      } else if (group === 'working') {
-        workingCount += 1
-        if (needsYouCount === 0 && agent.stateStartedAt > bestPaneStartedAt) {
-          bestPaneStartedAt = agent.stateStartedAt
-          bestPaneKey = agent.paneKey ?? null
+  if (hostId !== undefined) {
+    for (const wt of worktrees) {
+      if (wt.isArchived) {
+        continue
+      }
+      const wtExec = wt.hostId ?? LOCAL_EXECUTION_HOST_ID
+      if (botHomeKeys.has(`${wtExec}\n${wt.worktreeId}`)) {
+        continue
+      }
+      let needsYouCount = 0
+      let workingCount = 0
+      let bestPaneKey: string | null = null
+      let bestPaneStartedAt = -1
+      const agents = wt.agents ?? []
+      for (const agent of agents) {
+        const state = agentDotState(agent, now)
+        const group = agentStatusGroup(state)
+        if (group === 'needs-you') {
+          needsYouCount += 1
+          if (agent.stateStartedAt > bestPaneStartedAt) {
+            bestPaneStartedAt = agent.stateStartedAt
+            bestPaneKey = agent.paneKey ?? null
+          }
+        } else if (group === 'working') {
+          workingCount += 1
+          if (needsYouCount === 0 && agent.stateStartedAt > bestPaneStartedAt) {
+            bestPaneStartedAt = agent.stateStartedAt
+            bestPaneKey = agent.paneKey ?? null
+          }
         }
       }
+      const tone: BackSwitcherThreadItem['statusTone'] =
+        needsYouCount > 0 ? 'needs-you' : workingCount > 0 ? 'working' : 'idle'
+      const isCurrent =
+        currentWorktreeId !== undefined &&
+        wt.worktreeId === currentWorktreeId &&
+        wtExec === currentExec
+      const title = wt.displayName || wt.repo || wt.branch || wt.worktreeId
+      const statusWord =
+        tone === 'needs-you' ? needsYouLabel : tone === 'working' ? workingLabel : null
+      const placeName =
+        wt.repo && wt.repo !== title ? wt.repo : wt.branch && wt.branch !== title ? wt.branch : null
+      const subtitleParts = [statusWord, placeName].filter(Boolean)
+      const activityAt = Math.max(knownTime(wt.lastActivityAt), knownTime(wt.lastOutputAt))
+      threadCandidates.push({
+        item: {
+          id: `thread:${hostId}:${wtExec}:${wt.worktreeId}`,
+          kind: 'thread',
+          hostId,
+          worktreeId: wt.worktreeId,
+          ...(wtExec !== LOCAL_EXECUTION_HOST_ID ? { executionHost: wtExec } : {}),
+          paneKey: bestPaneKey,
+          title,
+          subtitle: subtitleParts.length > 0 ? subtitleParts.join(' · ') : null,
+          statusTone: tone,
+          needsYouCount,
+          isCurrent
+        },
+        activityAt,
+        hasAgents: agents.length > 0 || wt.liveTerminalCount > 0
+      })
     }
-    const tone: BackSwitcherThreadItem['statusTone'] =
-      needsYouCount > 0 ? 'needs-you' : workingCount > 0 ? 'working' : 'idle'
-    const isCurrent =
-      currentWorktreeId !== undefined &&
-      wt.worktreeId === currentWorktreeId &&
-      wtExec === currentExec
-    const title = wt.displayName || wt.repo || wt.branch || wt.worktreeId
-    const statusWord =
-      tone === 'needs-you' ? needsYouLabel : tone === 'working' ? workingLabel : null
-    const placeName =
-      wt.repo && wt.repo !== title ? wt.repo : wt.branch && wt.branch !== title ? wt.branch : null
-    const subtitleParts = [statusWord, placeName].filter(Boolean)
-    const activityAt = Math.max(knownTime(wt.lastActivityAt), knownTime(wt.lastOutputAt))
-    threadCandidates.push({
-      item: {
-        id: `thread:${hostId}:${wtExec}:${wt.worktreeId}`,
-        kind: 'thread',
-        hostId,
-        worktreeId: wt.worktreeId,
-        ...(wtExec !== LOCAL_EXECUTION_HOST_ID ? { executionHost: wtExec } : {}),
-        paneKey: bestPaneKey,
-        title,
-        subtitle: subtitleParts.length > 0 ? subtitleParts.join(' · ') : null,
-        statusTone: tone,
-        needsYouCount,
-        isCurrent
-      },
-      activityAt,
-      hasAgents: agents.length > 0 || wt.liveTerminalCount > 0
-    })
   }
 
   threadCandidates.sort((a, b) => {

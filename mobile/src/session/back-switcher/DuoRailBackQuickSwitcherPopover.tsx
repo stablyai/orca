@@ -7,14 +7,15 @@ import {
   type ScrollViewInstance
 } from 'react-native'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import { useOpenBotHome } from '../../bots/use-open-bot-home'
+import type { HostBot } from '../../bots/host-bots-read'
+import type { BotHomePlace } from '../../bots/use-open-bot-home'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { DuoRailControlFrame } from '../../layout/duo-status-row'
 import type { SideRailStrip } from '../../layout/side-rail-strip'
 import { triggerSelection } from '../../platform/haptics/haptics'
 import { paletteForScheme } from '../../theme/mobile-theme'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-import { useOpenMobileSession } from '../use-open-mobile-session'
+import type { MobileSessionRouteParams } from '../mobile-session-route'
 import {
   computeEdgeAutoScrollVelocity,
   computePopoverFrame,
@@ -37,6 +38,8 @@ export type DuoRailBackQuickSwitcherPopoverProps = {
   insets: { top: number; right: number; bottom: number; left: number }
   pointerRef: { current: { x: number; y: number } | null }
   bridgeRef: { current: PopoverBridge | null }
+  openBotHome: (place: BotHomePlace, bot: HostBot) => void
+  openMobileSession: (params: MobileSessionRouteParams) => void
 }
 
 export function DuoRailBackQuickSwitcherPopover({
@@ -46,14 +49,14 @@ export function DuoRailBackQuickSwitcherPopover({
   windowHeight,
   insets,
   pointerRef,
-  bridgeRef
+  bridgeRef,
+  openBotHome,
+  openMobileSession
 }: DuoRailBackQuickSwitcherPopoverProps) {
   const t = useMobileTranslation()
   const scheme = useMobileColorScheme()
   const colors = paletteForScheme(scheme)
-  const openBotHome = useOpenBotHome()
-  const openMobileSession = useOpenMobileSession()
-  const { currentWorktreeId, currentExecutionHost, sections, layout, loading } =
+  const { hostId, currentWorktreeId, currentExecutionHost, sections, layout, loading } =
     useBackSwitcherData()
 
   const popoverFrame = useMemo(
@@ -79,6 +82,7 @@ export function DuoRailBackQuickSwitcherPopover({
     popoverFrame,
     entries: layout.entries,
     maxScrollOffset,
+    hostId,
     currentWorktreeId,
     currentExecutionHost,
     openBotHome,
@@ -113,6 +117,7 @@ export function DuoRailBackQuickSwitcherPopover({
       return
     }
     const {
+      hostId: activeHostId,
       currentWorktreeId: activeWorktreeId,
       currentExecutionHost: activeExec,
       openBotHome: openBot,
@@ -125,6 +130,7 @@ export function DuoRailBackQuickSwitcherPopover({
     const selectedExec = selected.executionHost ?? LOCAL_EXECUTION_HOST_ID
     const currentExec = activeExec ?? LOCAL_EXECUTION_HOST_ID
     if (
+      selected.hostId === activeHostId &&
       selected.worktreeId === activeWorktreeId &&
       selectedExec === currentExec &&
       !selected.paneKey

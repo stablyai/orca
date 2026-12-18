@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
+import { useOpenBotHome } from '../../bots/use-open-bot-home'
 import type { DuoRailControlFrame } from '../../layout/duo-status-row'
 import type { SideRailStrip } from '../../layout/side-rail-strip'
 import { triggerEdgeBump } from '../../platform/haptics/haptics'
+import { useOpenMobileSession } from '../use-open-mobile-session'
 import { BACK_SWITCHER_LONG_PRESS_MS } from './back-switcher-geometry'
 import { useBackSwitcherHoldDelayMs } from './back-switcher-hold-delay-preference'
 import {
@@ -41,6 +43,9 @@ export function DuoRailBackQuickSwitcher({
 }: DuoRailBackQuickSwitcherProps) {
   const holdDelayMs = useBackSwitcherHoldDelayMs()
   const enabled = holdDelayMs > 0
+  // Keep navigation hooks mounted here rather than inside the popover so closing the popover never cancels cross-host transitions.
+  const openBotHome = useOpenBotHome()
+  const openMobileSession = useOpenMobileSession()
   const [open, setOpen] = useState(false)
   const activeRef = useRef(false)
   const suppressTapRef = useRef(false)
@@ -229,6 +234,8 @@ export function DuoRailBackQuickSwitcher({
           insets={insets}
           pointerRef={pointerRef}
           bridgeRef={bridgeRef}
+          openBotHome={openBotHome}
+          openMobileSession={openMobileSession}
         />
       ) : null}
       <View

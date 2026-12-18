@@ -25,6 +25,7 @@ import {
 import { homeBotOwnWorkQuery, type HomeBotOwnWork } from './home-bot-own-work-query'
 import { mergeHomeRelayedBotGroups, selectHomeRelayedGroupTargets } from './home-relayed-bot-groups'
 import type { KeptComputerBots } from '../../bots/kept-computer-bots'
+import { publishBackSwitcherBotsSnapshot } from '../../session/back-switcher/back-switcher-bots-snapshot'
 import {
   foldKeptHomeComputer,
   hydrateKeptHomeComputers,
@@ -248,6 +249,12 @@ export function useHomeBots(args: {
       t
     ]
   )
+  // Mirror Home's deduplicated multi-host bots for embedded session quick-switchers.
+  useEffect(() => {
+    if (bots.rows.length > 0) {
+      publishBackSwitcherBotsSnapshot(bots.rows)
+    }
+  }, [bots.rows])
   // Folds each live read into its computer's record; the record skips a read it already holds. Only a
   // shown Home folds: a hidden one's reads are frozen, and two Homes folding different reads never settle.
   useEffect(() => {

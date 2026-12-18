@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import type { BotComputerAnswer } from '../../bots/bot-link-host-reads'
 import type { PhoneBot } from '../../bots/host-bots-operations'
-import { botHomeWorktreeId } from '../../bots/host-bots-read'
+import { botHomeWorktreeId, hostBotsKey } from '../../bots/host-bots-read'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import {
   BACK_SWITCHER_LIST_VERTICAL_PADDING,
@@ -14,6 +15,11 @@ import {
   computePopoverFrame,
   hitTestBackSwitcherRow
 } from './back-switcher-geometry'
+import { aggregateBackSwitcherBots, mergeBackSwitcherBots } from './back-switcher-bot-aggregation'
+import {
+  parseBackSwitcherBotsSnapshot,
+  serializeBackSwitcherBotsSnapshot
+} from './back-switcher-bots-snapshot'
 import { buildBackSwitcherSections, type BackSwitcherBotSource } from './back-switcher-sections'
 
 function makeBot(overrides: Partial<PhoneBot> & { id: string; name: string }): PhoneBot {
@@ -147,6 +153,210 @@ describe('back-switcher-model', () => {
       expect(
         sections[1]?.items.map((item) => (item.kind === 'thread' ? item.worktreeId : null))
       ).toEqual(['wt-active'])
+    })
+
+    it('aggregates bots across multiple directly paired hosts and relayed servers, deduplicates twins, and never truncates 12+ bots', () => {
+      const macBots = [
+        makeBot({ id: 'mac-claude', name: 'Local Coding Claude', updatedAt: 1000 }),
+        makeBot({ id: 'mac-central', name: 'Central Command', updatedAt: 2000 }),
+        makeBot({ id: 'mac-hermes', name: 'Local Hermes', updatedAt: 3000 }),
+        ...Array.from({ length: 7 }, (_, i) =>
+          makeBot({ id: `mac-extra-${i}`, name: `Mac Bot ${i + 1}`, updatedAt: 100 + i })
+        )
+      ]
+      const haBots = [
+        makeBot({ id: 'ha-coord', name: 'Orca Coordinator', updatedAt: 4000 }),
+        makeBot({ id: 'ha-homelab', name: 'Homelab Expert', updatedAt: 3500 }),
+        makeBot({ id: 'ha-ops', name: 'Home Assistant Ops', updatedAt: 2500 }),
+        makeBot({ id: 'ha-net', name: 'Network Watch', updatedAt: 1500 })
+      ]
+      const relayOnlyBots = [makeBot({ id: 'rel-build', name: 'Build Runner', updatedAt: 500 })]
+
+      const botsRead = (bots: PhoneBot[], needsYou: Record<string, number> = {}) =>
+        ({
+          kind: 'bots',
+          bots,
+          hideBotCreated: false,
+          view: 'list',
+          enabled: true,
+          takesCreate: true,
+          takesTemplates: true,
+          waits: {},
+          needsYou
+        }) as const
+
+      const answers: BotComputerAnswer[] = [
+        // Directly paired Mac Studio
+        {
+          key: hostBotsKey('host-mac'),
+          pairedHostId: 'host-mac',
+          executionHost: LOCAL_EXECUTION_HOST_ID,
+          installationId: 'inst-mac',
+          answer: botsRead(macBots, { 'mac-central': 1 })
+        },
+        // Mac Studio also relays orca-ha (duplicate of directly paired orca-ha) and a relay-only server
+        {
+          key: hostBotsKey('host-mac', 'runtime:orca-ha'),
+          pairedHostId: 'host-mac',
+          executionHost: 'runtime:orca-ha',
+          serverLabel: 'orca-ha',
+          installationId: 'inst-ha',
+          answer: botsRead(haBots)
+        },
+        {
+          key: hostBotsKey('host-mac', 'runtime:buildbox'),
+          pairedHostId: 'host-mac',
+          executionHost: 'runtime:buildbox',
+          serverLabel: 'buildbox',
+          installationId: 'inst-buildbox',
+          answer: botsRead(relayOnlyBots)
+        },
+        // Directly paired orca-ha, which also relays Mac Studio (without installationId to test fallback dedupe too)
+        {
+          key: hostBotsKey('host-ha'),
+          pairedHostId: 'host-ha',
+          executionHost: LOCAL_EXECUTION_HOST_ID,
+          installationId: 'inst-ha',
+          answer: botsRead(haBots)
+        },
+        {
+          key: hostBotsKey('host-ha', 'runtime:mac-studio'),
+          pairedHostId: 'host-ha',
+          executionHost: 'runtime:mac-studio',
+          serverLabel: 'Mac Studio',
+          answer: botsRead(macBots)
+        }
+      ]
+
+      const hostNamesById = new Map([
+        ['host-mac', 'Mac Studio'],
+        ['host-ha', 'orca-ha']
+      ])
+
+      const aggregated = aggregateBackSwitcherBots({
+        answers,
+        hostNamesById,
+        currentHostId: 'host-ha'
+      })
+
+      // 10 Mac Studio + 4 orca-ha + 1 buildbox = 15 bots, zero duplicates, zero truncation.
+      expect(aggregated).toHaveLength(15)
+      const byName = new Map(aggregated.map((entry) => [entry.bot.name, entry]))
+      expect(byName.get('Local Coding Claude')?.place).toEqual({
+        pairedHostId: 'host-mac',
+        executionHost: LOCAL_EXECUTION_HOST_ID
+      })
+      expect(byName.get('Local Coding Claude')?.hostLabel).toBe('Mac Studio')
+      expect(byName.get('Orca Coordinator')?.place).toEqual({
+        pairedHostId: 'host-ha',
+        executionHost: LOCAL_EXECUTION_HOST_ID
+      })
+      expect(byName.get('Orca Coordinator')?.hostLabel).toBe('orca-ha')
+      expect(byName.get('Build Runner')?.place).toEqual({
+        pairedHostId: 'host-mac',
+        executionHost: 'runtime:buildbox'
+      })
+      expect(byName.get('Build Runner')?.hostLabel).toBe('buildbox')
+
+      // Build sections while viewing a chat on orca-ha: all 15 bots appear, only the active orca-ha bot isCurrent.
+      const sections = buildBackSwitcherSections({
+        hostId: 'host-ha',
+        bots: aggregated,
+        worktrees: [],
+        currentWorktreeId: botHomeWorktreeId(haBots[0]!),
+        currentExecutionHost: LOCAL_EXECUTION_HOST_ID,
+        now: 10_000
+      })
+
+      expect(sections).toHaveLength(1)
+      expect(sections[0]?.id).toBe('bots')
+      expect(sections[0]?.items).toHaveLength(15)
+      const titles = sections[0]?.items.map((item) => item.title) ?? []
+      expect(titles).toContain('Local Coding Claude')
+      expect(titles).toContain('Central Command')
+      expect(titles).toContain('Local Hermes')
+      expect(titles).toContain('Orca Coordinator')
+      expect(titles).toContain('Homelab Expert')
+      expect(titles).toContain('Build Runner')
+
+      const currentItems = sections[0]?.items.filter((item) => item.isCurrent) ?? []
+      expect(currentItems.map((item) => item.title)).toEqual(['Orca Coordinator'])
+      expect(sections[0]?.items.find((item) => item.title === 'Central Command')?.subtitle).toBe(
+        'Needs you · Mac Studio'
+      )
+      expect(
+        sections[0]?.items.find((item) => item.title === 'Local Coding Claude')?.subtitle
+      ).toBe('Mac Studio')
+    })
+
+    it('round-trips the mirrored multi-host snapshot and merges live single-host bots without duplicates', () => {
+      const macClaude = makeBot({ id: 'mac-claude', name: 'Local Coding Claude', updatedAt: 5000 })
+      const haCoord = makeBot({ id: 'ha-coord', name: 'Orca Coordinator', updatedAt: 4000 })
+      const serialized = serializeBackSwitcherBotsSnapshot([
+        {
+          kind: 'bot',
+          key: 'k1',
+          placeKey: 'host-mac:local',
+          computerKey: 'host-mac\nlocal',
+          pairedHostId: 'host-mac',
+          executionHost: LOCAL_EXECUTION_HOST_ID,
+          hostLabel: 'Mac Studio',
+          title: macClaude.name,
+          preview: '',
+          age: null,
+          unread: false,
+          needsYou: 0,
+          activityAt: 5000,
+          bot: macClaude,
+          dot: null,
+          line: null,
+          asking: false
+        },
+        {
+          kind: 'bot',
+          key: 'k2',
+          placeKey: 'host-ha:local',
+          computerKey: 'host-ha\nlocal',
+          pairedHostId: 'host-ha',
+          executionHost: LOCAL_EXECUTION_HOST_ID,
+          hostLabel: 'orca-ha',
+          title: haCoord.name,
+          preview: '',
+          age: null,
+          unread: false,
+          needsYou: 1,
+          activityAt: 4000,
+          bot: haCoord,
+          dot: 'working',
+          line: null,
+          asking: false
+        }
+      ])
+      expect(serialized).not.toBeNull()
+      const snapshotBots = parseBackSwitcherBotsSnapshot(serialized)
+      expect(snapshotBots).toHaveLength(2)
+
+      // Embedded WKWebView on orca-ha only sees live orca-ha bots (e.g. fresh needsYou=3),
+      // while Mac Studio's Local Coding Claude comes from the mirrored Home snapshot.
+      const liveHaBots: BackSwitcherBotSource[] = [
+        {
+          bot: haCoord,
+          place: { pairedHostId: 'host-ha', executionHost: LOCAL_EXECUTION_HOST_ID },
+          needsYouCount: 3,
+          status: 'working'
+        }
+      ]
+      const merged = mergeBackSwitcherBots(liveHaBots, snapshotBots, 'host-ha')
+      expect(merged).toHaveLength(2)
+      const byName = new Map(merged.map((entry) => [entry.bot.name, entry]))
+      expect(byName.get('Local Coding Claude')?.place).toEqual({
+        pairedHostId: 'host-mac',
+        executionHost: LOCAL_EXECUTION_HOST_ID
+      })
+      expect(byName.get('Local Coding Claude')?.hostLabel).toBe('Mac Studio')
+      // Live needsYou=3 wins over snapshot needsYou=1, while preserving hostLabel='orca-ha'.
+      expect(byName.get('Orca Coordinator')?.needsYouCount).toBe(3)
+      expect(byName.get('Orca Coordinator')?.hostLabel).toBe('orca-ha')
     })
   })
 
