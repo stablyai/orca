@@ -6,12 +6,16 @@ import { pinnedWslHostLinuxUser } from './wsl-orcad-host-user'
 import { orcadPublicKeyCommand } from '../host-lifecycle/wsl-host-ssh-orcad-conflict'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { ORCAD_BUN_RUNTIME_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 
 const USER_MARKER = '__ORCA_WSL_USER__ '
 const KEY_MARKER = '__ORCA_WSL_KEY__ '
 const PEER_MARKER = '__ORCA_WSL_PEER__ '
 // Every managed orcad's argv names its entry this way; the probe's own argv runs as this account.
 const ORCAD_ARGV = '/orcad.js --json --bind '
+// The runtime names the slot guard accepts for a server. A wrapper such as `su nobody -c "node …"`
+// carries the same entry in its argv under its own (often root) uid, so only the runtime names the owner.
+const ORCAD_RUNTIMES = `node | node[0-9.]* | nodejs | bun | bun[0-9.]* | ${ORCAD_BUN_RUNTIME_FILENAME} | electron`
 
 /** Test seams: where the probe reads the process list, and the /proc it falls back to. */
 type FactsSources = { processes: string; procRoot: string }
@@ -41,7 +45,20 @@ export function wslAccountFactsCommand(sources: Partial<FactsSources> = {}): str
     // Builtins only: minimal distros ship no awk (#65477).
     `_orca_peer=$(${sources.processes ?? PROCESSES} | while read -r _orca_uid _orca_args; do`,
     `[ "$_orca_uid" != "$_orca_me" ] || continue;`,
-    `case "$_orca_uid $_orca_args" in (*${quotePosixShell(ORCAD_ARGV)}*) printf %s "$_orca_uid"; break;; esac; done);`,
+    `case "$_orca_args" in (*${quotePosixShell(ORCAD_ARGV)}*) ;; (*) continue;; esac;`,
+    // As the slot guard reads a server's argv: the runtime is everything before the entry's
+    // absolute path, less trailing runtime --flags. A wrapper (`su … -c`, `sh -c`) is no runtime.
+    `_orca_rt=\${_orca_args%%${quotePosixShell(ORCAD_ARGV)}*}; _orca_rt=\${_orca_rt% /*};`,
+    'while :; do case "$_orca_rt" in (*" --"*) _orca_t=${_orca_rt##* };',
+    'case "$_orca_t" in (--*/*) break;; (--*) _orca_rt=${_orca_rt%" $_orca_t"};; (*) break;; esac;; (*) break;; esac; done;',
+    // As the guard does: an absolute path that is an executable file is a runtime even with ' -' or
+    // ' /' in it (say /home/dev -- work/…/node). Otherwise those mark a wrapper's arguments, and a
+    // runtime must carry one of the guard's names. The guard's other acceptance, its own exact
+    // runtime path, is unknown for a peer; the executable file stands in for it (node-22, say).
+    '_orca_ex=; case "$_orca_rt" in ("") continue;; (/*) if [ -f "$_orca_rt" ] && [ -x "$_orca_rt" ]; then _orca_ex=1;',
+    'else case "$_orca_rt" in (*" -"* | *" /"*) continue;; esac; fi;; (*" "*) continue;; esac;',
+    `[ -n "$_orca_ex" ] || case "\${_orca_rt##*/}" in (${ORCAD_RUNTIMES}) ;; (*) continue;; esac;`,
+    'printf %s "$_orca_uid"; break; done);',
     `printf '${PEER_MARKER}%s %s\\n' "$_orca_peer" "$([ -n "$_orca_peer" ] && getent passwd "$_orca_peer" | cut -d: -f1)"`
   ].join(' ')
 }

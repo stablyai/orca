@@ -1563,6 +1563,7 @@
           "indentation": "들여쓰기",
           "long_lines": "긴 줄",
           "about": "정보",
+          "orcaUpdates": "Orca 업데이트",
           "aboutTitle": "정보",
           "nest": "중첩",
           "nonOrca": "Orca 외부",
@@ -1620,7 +1621,7 @@
         "title": "탭"
       },
       "about": {
-        "title": "Orca 업데이트",
+        "title": "업데이트",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "인라인 Git blame",
@@ -21979,8 +21980,6 @@
       },
       "agentSurface": {
         "chat": {
-          "shortLabel": "채팅",
-          "shortDescription": "형식이 적용된 메시지와 변경 사항",
           "label": "채팅 UI",
           "description": "에이전트가 렌더링된 메시지와 Diff로 채팅에서 응답합니다.",
           "recommended": "권장",
@@ -21988,7 +21987,6 @@
           "noneDetected": "감지된 에이전트 중 채팅 UI에서 작동하는 에이전트가 없습니다."
         },
         "terminal": {
-          "shortDescription": "각 에이전트의 CLI",
           "label": "터미널",
           "description": "각 에이전트의 CLI를 제공되는 그대로 사용합니다. 모든 CLI 에이전트와 함께 작동합니다."
         },
@@ -28068,7 +28066,6 @@
       "signIn": "로그인",
       "moreSignInOptions": "추가 로그인 옵션",
       "copySignInLink": "대신 로그인 링크 복사",
-      "signInLinkCopied": "로그인 링크를 복사했습니다. 다른 계정으로 로그인하려면 비공개 창에서 여세요.",
       "signInLinkCopyFailed": "링크를 복사할 수 없습니다.",
       "switchSessions": {
         "busy": "작업 중",
@@ -34733,7 +34730,12 @@
         "qrGeneric": "{{service}}에 연결하지 못했습니다.",
         "appAlreadyLinkedHost": "이 {{service}} 앱은 이미 {{host}}에 연결되어 있습니다. 그곳에서 연결을 해제하거나 별도의 앱을 사용하세요.",
         "appAlreadyLinkedLocal": "이 {{service}} 앱은 이미 이 컴퓨터에 연결되어 있습니다. 먼저 연결을 해제하거나 별도의 앱을 사용하세요.",
-        "appAlreadyLinked": "이 {{service}} 앱은 이미 다른 컴퓨터에 연결되어 있습니다. 그곳에서 연결을 해제하거나 별도의 앱을 사용하세요."
+        "appAlreadyLinked": "이 {{service}} 앱은 이미 다른 컴퓨터에 연결되어 있습니다. 그곳에서 연결을 해제하거나 별도의 앱을 사용하세요.",
+        "manualGeneric": "{{service}}에 연결하지 못했습니다. 다시 시도하세요.",
+        "apiRefused": "{{service}}에서 연결을 거부했습니다: {{reason}}",
+        "platformPolicy": "{{service}}에서 이 앱을 차단했습니다(플랫폼 정책).",
+        "botFeatureDisabled": "{{service}} 개발자 콘솔에서 이 앱의 봇 기능을 켜세요.",
+        "network": "{{service}}에 연결할 수 없습니다(네트워크 또는 프록시)."
       },
       "whoCanAsk": {
         "peopleIn": "{{org}}의 사람",

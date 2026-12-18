@@ -4403,7 +4403,8 @@
       "securing": "建立安全連線中"
     },
     "routeScreen": {
-      "openingWorkspace": "正在開啟工作區"
+      "openingWorkspace": "正在開啟工作區",
+      "openingItem": "正在開啟項目"
     },
     "sheets": {
       "browser": "瀏覽器",
