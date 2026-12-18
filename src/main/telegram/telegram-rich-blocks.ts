@@ -1,4 +1,5 @@
 // Markdown -> Telegram InputRichBlock[] parser (headings, lists, tables, code, quotes, dividers).
+import { DIVIDER_RE, leadingIndent, matchListLine } from './telegram-rich-lists'
 import { readFencedCodeBlock } from './telegram-markdown-code'
 import { parseInlineRichText } from './telegram-rich-inline'
 import {
@@ -21,46 +22,17 @@ export const TELEGRAM_RICH_COLLAPSIBLE_QUOTE_MIN_CHARS = 400
 export type RichBlockParseFeatures = {
   hasTable: boolean
   hasOversizedTable: boolean
+  hasOverBudgetTable: boolean
   hasLossyTable: boolean
   hasCollapsibleBlock: boolean
   hasStructure: boolean
   exceededParseDepth: boolean
 }
 
-const DIVIDER_RE = /^\s*(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/
 const HEADING_RE = /^(#{1,6})\s+(.+)$/
 const HEADING_SIZES: readonly (1 | 2 | 3 | 4 | 5 | 6)[] = [1, 2, 3, 4, 5, 6]
 const QUOTE_RE = /^\s*>\s?/
-const UNORDERED_ITEM_RE = /^([ \t]*)[-*+]\s+(.+)$/
-const ORDERED_ITEM_RE = /^([ \t]*)(\d+)\.\s+(.+)$/
 const TASK_ITEM_RE = /^\[([ xX])\]\s+(.+)$/
-
-/** Expands leading spaces and TABs using 4-column tab stops. */
-function leadingIndent(line: string): number {
-  let col = 0
-  for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i]
-    if (ch !== ' ' && ch !== '\t') {
-      break
-    }
-    col += ch === ' ' ? 1 : 4 - (col % 4)
-  }
-  return col
-}
-
-function matchListLine(line: string) {
-  if (DIVIDER_RE.test(line)) {
-    return null
-  }
-  const u = UNORDERED_ITEM_RE.exec(line)
-  if (u) {
-    return { indent: leadingIndent(line), ordered: false, content: u[2] ?? '' }
-  }
-  const o = ORDERED_ITEM_RE.exec(line)
-  return o
-    ? { indent: leadingIndent(line), ordered: true, value: Number(o[2]), content: o[3] ?? '' }
-    : null
-}
 
 function isBlockStart(lines: readonly string[], i: number): boolean {
   const line = lines[i] ?? ''
@@ -136,10 +108,14 @@ function parseList(
         }
         const peek = lines[k] ?? ''
         const peekIndent = leadingIndent(peek)
+        const isIndentedParagraph =
+          k < lines.length && peekIndent >= item.contentIndent && !isBlockStart(lines, k)
         if (
           k < lines.length &&
           peekIndent > baseIndent &&
-          (matchListLine(peek) !== null || readFencedCodeBlock(lines, k) !== null)
+          (matchListLine(peek) !== null ||
+            readFencedCodeBlock(lines, k) !== null ||
+            isIndentedParagraph)
         ) {
           flushPara()
           i = k
@@ -165,7 +141,7 @@ function parseList(
         i = sub.nextLine
         continue
       }
-      const fenced = readFencedCodeBlock(lines, i)
+      const fenced = readFencedCodeBlock(lines, i, { minIndent: item.contentIndent })
       if (fenced) {
         flushPara()
         const codeBlock = makeCodeBlock(fenced.lang, fenced.codeLines, features)
@@ -226,6 +202,8 @@ function parseLines(
     if (table) {
       if (table.kind === 'oversized') {
         features.hasOversizedTable = true
+      } else if (table.kind === 'over_budget') {
+        features.hasOverBudgetTable = true
       } else if (table.kind === 'lossy_row') {
         features.hasLossyTable = true
       } else {
@@ -302,6 +280,7 @@ export function parseMarkdownToRichBlocks(normalizedMarkdown: string): {
   const features: RichBlockParseFeatures = {
     hasTable: false,
     hasOversizedTable: false,
+    hasOverBudgetTable: false,
     hasLossyTable: false,
     hasCollapsibleBlock: false,
     hasStructure: false,

@@ -85,7 +85,8 @@ function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): s
   for (const rowLine of bodyLines) {
     const cells = parseTableRow(rowLine)
     const lines: string[] = []
-    for (let i = 0; i < headers.length; i += 1) {
+    const width = Math.max(headers.length, cells.length)
+    for (let i = 0; i < width; i += 1) {
       const value = cells[i] ?? ''
       if (!value) {
         continue
