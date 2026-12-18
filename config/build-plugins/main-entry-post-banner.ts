@@ -13,7 +13,7 @@ export function createMainEntryPostBanner(
   startupDiagnosticsBanner: (chunkName: string) => string
 ): string {
   const identityDrop = HOST_ENTRY_FILE_NAMES.has(chunk.fileName)
-    ? createInheritedOrcaIdentityDropBanner()
+    ? createInheritedOrcaIdentityDropBanner(chunk.fileName)
     : ''
   if (chunk.fileName !== 'index.js') {
     return identityDrop
