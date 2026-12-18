@@ -1,10 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import '../../../filesystem/atomic-file-publication'
-import {
-  MERGE_PENDING_SUFFIX,
-  mergeDirectoryIntoLink
-} from '../../../filesystem/merged-directory-link'
+import { mergeDirectoryIntoLink } from '../../../filesystem/merged-directory-link'
 import { resolveClaudeDefaultHome } from '../claude-profile-paths'
 import { checkClaudeConfigFolder, claudeConfigFolderProblemMessage } from '../claude-config-folder'
 import {
@@ -15,11 +12,7 @@ import {
   type ClaudeProfileReport,
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
-import {
-  isolateClaudeProfilePromptHistoryPending,
-  mergeClaudeProfilePromptHistory,
-  renameUnlessAbsent
-} from './claude-profile-prompt-history'
+import { mergeClaudeProfilePromptHistory } from './claude-profile-prompt-history'
 
 // Exclude `sessions`: its live-process registry belongs to each folder's daemon.
 export const CLAUDE_PROFILE_HISTORY_DIRS = [
@@ -50,18 +43,6 @@ export function mergeClaudeProfileDirectory(
     createDestinationParents,
     onWarning: (error) => warnClaudeProfile(report, name, error)
   })
-}
-
-/** Set merges left unfinished for another folder aside under names no drain reads, so none moves here. */
-export async function isolateClaudeProfileHistoryStaging(profileHome: string): Promise<void> {
-  const stamp = Date.now()
-  for (const name of CLAUDE_PROFILE_HISTORY_DIRS) {
-    await renameUnlessAbsent(
-      join(profileHome, `${name}${MERGE_PENDING_SUFFIX}`),
-      join(profileHome, `${name}.${stamp}${MERGE_PENDING_SUFFIX}`)
-    )
-  }
-  await isolateClaudeProfilePromptHistoryPending(profileHome, stamp)
 }
 
 /** Call after profile ownership checks and creation on the execution host. */

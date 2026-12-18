@@ -1,10 +1,8 @@
 import { existsSync } from 'node:fs'
 import { checkClaudeConfigFolder, claudeConfigFolderProblemMessage } from '../claude-config-folder'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import {
-  isolateClaudeProfileHistoryStaging,
-  shareClaudeProfileHistory
-} from './claude-profile-history'
+import { shareClaudeProfileHistory } from './claude-profile-history'
+import { bindClaudeProfileHistoryStaging } from './claude-profile-history-staging'
 import {
   claudeProfileMarkerPath,
   prepareClaudeProfileDirectory,
@@ -189,6 +187,8 @@ export async function provisionClaudeAccountProfile(args: {
     }
     rollingBack = true
   }
+  // The folder unfinished history merges wait for; an unfinished switch may have shared the pending one.
+  let waitingFor = previousRecord?.pendingSource ?? previous
   // Pass 0 provisions `source`; on a post-teardown switch failure, pass 1 restores `previous`.
   for (let pass = 0; pass < 2; pass++) {
     const passCopies = rollingBack ? {} : copiedFiles
@@ -201,13 +201,16 @@ export async function provisionClaudeAccountProfile(args: {
     let passOk = rollingBack ? settingsRestored : true
     for (const step of [
       async () => {
-        // Unfinished merges stay bound to the folder they began for, never drained into this one.
-        if (switching || previousRecord?.pendingSource) {
-          await isolateClaudeProfileHistoryStaging(home).catch((error: unknown) => {
-            released = false
-            throw error
-          })
-        }
+        waitingFor = await bindClaudeProfileHistoryStaging({
+          profileHome: home,
+          waitingFor,
+          destination: rollingBack ? previous : source,
+          platform,
+          report
+        }).catch((error: unknown) => {
+          released = false
+          throw error
+        })
         return shareClaudeProfileHistory({
           ...passShared,
           createDefaultHome: createRoot,
