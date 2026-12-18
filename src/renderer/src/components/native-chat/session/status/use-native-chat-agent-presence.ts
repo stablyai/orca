@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useShallow } from '@/store/shallow'
-import { useAppStore } from '../../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   NATIVE_CHAT_AGENT_PRESENT,
   nextNativeChatAgentPresence,
@@ -84,22 +83,18 @@ function useNativeChatAgentPresence(
   /** A chat's host watchdog verdict; terminals have none. */
   hostState: ChatAgentWatchdogState | null = null
 ): { presence: NativeChatAgentPresence; dismissRestart: () => void } {
-  const foreground = useAppStore(
-    useShallow((state) => {
-      const entry = state.paneForegroundAgentByPaneKey[paneKey]
-      return {
-        gone: entry?.shellForeground === true,
-        agent: entry?.agent != null,
-        exitCode: entry?.exitCode ?? null,
-        shellReturn: entry?.shellReturn,
-        suspended: entry?.suspendedAgent === true
-      }
-    })
-  )
+  const entry = useAppStoreKey('paneForegroundAgentByPaneKey', (byPane) => byPane[paneKey])
+  const foreground = {
+    gone: entry?.shellForeground === true,
+    agent: entry?.agent != null,
+    exitCode: entry?.exitCode ?? null,
+    shellReturn: entry?.shellReturn,
+    suspended: entry?.suspendedAgent === true
+  }
   // `updatedAt` is stamped on this machine's receipt, so it orders against the local exit clock.
-  const workingSince = useAppStore((state) => {
-    const entry = state.agentStatusByPaneKey.get(paneKey)
-    return entry?.state === 'working' ? entry.updatedAt : null
+  const workingSince = useAppStoreKey('agentStatusByPaneKey', (byPane) => {
+    const status = byPane.get(paneKey)
+    return status?.state === 'working' ? status.updatedAt : null
   })
   const [presence, setPresence] = useState<NativeChatAgentPresence>(NATIVE_CHAT_AGENT_PRESENT)
   const { gone, agent, exitCode, shellReturn, suspended } = foreground
