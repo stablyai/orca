@@ -7,6 +7,7 @@ import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/
 import { resolveLocalWindowsAgentStartupShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
 import { agentLaunchPlatformForScope } from '../../../terminal/launch/agent-launch-scope-runtime'
 import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import { resolveEffectiveWindowsTerminalShellAsync } from '../../../../pty/shell-startup/git-bash'
 
 // A minute past the client's own cap, so a connected client reports the timeout itself first.
 const CODE_BLOCK_RUN_HOST_CAP_MS = CODE_BLOCK_RUN_HARD_TIMEOUT_MS + 60_000
@@ -37,7 +38,12 @@ export const TERMINAL_RUN_CODE_BLOCK_METHODS = [
         resolveLocalWindowsAgentStartupShell({
           platform,
           isRemote: Boolean(workspace.connectionId),
-          terminalWindowsShell: store.getSettings().terminalWindowsShell
+          // A missing Git Bash spawns PowerShell, so validate against the shell launch will use.
+          terminalWindowsShell: workspace.connectionId
+            ? undefined
+            : await resolveEffectiveWindowsTerminalShellAsync(
+                store.getSettings().terminalWindowsShell
+              )
         })
       )
       // Per run and made here, so neither the block nor the client can end its read early.
