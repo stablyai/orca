@@ -13,6 +13,8 @@ const offLanHosts = new Set<string>()
 const listeners = new Set<() => void>()
 // Rebuilt only after a change, so Home's lists keep their identity between changes.
 let acceptedByHost: ReadonlyMap<string, DirectPairing> | null = null
+/** Process ids a direct pairing replaced for a store: relayed copies still naming them are stale (#71906). */
+const staleRuntimeIdsByInstallation = new Map<string, Set<string>>()
 
 function changed(): void {
   acceptedByHost = null
@@ -36,7 +38,40 @@ export function recordHostInstallation(
   if (known?.installationId === installationId && known.runtimeId === runtimeId) {
     return
   }
+  // Direct reconnect with a new process id: the previous id on any relayed copy is stale.
+  if (
+    known?.installationId === installationId &&
+    known.runtimeId !== undefined &&
+    runtimeId !== undefined &&
+    known.runtimeId !== runtimeId
+  ) {
+    const stale = staleRuntimeIdsByInstallation.get(installationId) ?? new Set()
+    stale.add(known.runtimeId)
+    stale.delete(runtimeId)
+    staleRuntimeIdsByInstallation.set(installationId, stale)
+  }
   pairingByHost.set(hostId, { installationId, runtimeId })
+  changed()
+}
+
+/** True when a relayed host still names a process id this phone's direct pairing has replaced. */
+export function isStaleRelayedRuntimeId(
+  installationId: string | undefined,
+  runtimeId: string | undefined
+): boolean {
+  return (
+    installationId !== undefined &&
+    runtimeId !== undefined &&
+    (staleRuntimeIdsByInstallation.get(installationId)?.has(runtimeId) ?? false)
+  )
+}
+
+/** Test helper: clear pairing and stale-runtime state between cases. */
+export function resetDirectPairingInstallationsForTests(): void {
+  pairingByHost.clear()
+  refusedHosts.clear()
+  offLanHosts.clear()
+  staleRuntimeIdsByInstallation.clear()
   changed()
 }
 

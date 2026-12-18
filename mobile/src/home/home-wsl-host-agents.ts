@@ -2,7 +2,10 @@
 // Its own WSL hosts also add their workspace counts to its card.
 import type { MobileRelayHost } from '../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { liveHostAgents } from '../agents/agent-list-rows'
-import type { DirectPairing } from '../host-descriptors/direct-pairing-installations'
+import {
+  isStaleRelayedRuntimeId,
+  type DirectPairing
+} from '../host-descriptors/direct-pairing-installations'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import {
   homeAgentEntries,
@@ -152,12 +155,14 @@ export function withWslHostAgents(
     if (!info?.agents || !hostRows?.length) {
       continue
     }
-    // A live direct pairing for this store is authoritative. Prefer it over any relayed copy,
-    // including when runtimeIds disagree after a desktop restart (stale relay vs fresh direct).
-    // sameProcess still separates true clone processes when picking among relays only.
     const listedDirectly =
       host.installationId !== undefined ? directlyListed.get(host.installationId) : undefined
-    if (listedDirectly !== undefined && listedDirectly.length > 0) {
+    // Same running process, or a relay still naming a process id the direct pairing replaced (#71906).
+    // A clone store with its own live process id stays listed (#63444).
+    if (
+      listedDirectly?.some((pairing) => sameProcess(pairing, host)) ||
+      isStaleRelayedRuntimeId(host.installationId, host.runtimeId)
+    ) {
       continue
     }
     const sum = added.get(desktopHostId) ?? {
