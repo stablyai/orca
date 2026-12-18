@@ -670,5 +670,32 @@ describe('layout command effects', () => {
       [tabA, tabB, editor],
       ['source-page', 'linked-page', 'trailing-page', 'visible-group-page']
     ])
+
+    const mainGroupId = visibleOnly.model.workspaces[WS]!.groups[0]!.id
+    const hiddenAnchor = applyLayoutCommand(
+      visibleOnly.model,
+      {
+        type: 'openBrowserTab',
+        workspace: WS,
+        groupId: 'stale-missing-group',
+        afterTabId: 'source-page',
+        pageId: 'scoped-page'
+      },
+      {
+        ...ctx,
+        visibility: layoutGroupsVisibility(
+          visibleOnly.model.workspaces[WS]!,
+          new Set([mainGroupId])
+        )
+      }
+    )
+    expect(hiddenAnchor.ok).toBe(true)
+    if (!hiddenAnchor.ok) {
+      return
+    }
+    expect(groupOrder(hiddenAnchor.model)).toEqual([
+      [tabA, tabB, editor, 'scoped-page'],
+      ['source-page', 'linked-page', 'trailing-page', 'visible-group-page']
+    ])
   })
 })

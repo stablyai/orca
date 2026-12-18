@@ -21,6 +21,10 @@ function createSnapshot(
         title: 'Source',
         url: 'https://example.com',
         browserWorkspaceId: 'source-tab',
+        browserPageId: 'source-page',
+        loading: false,
+        canGoBack: false,
+        canGoForward: false,
         isActive: true
       },
       {
@@ -29,6 +33,10 @@ function createSnapshot(
         title: 'Linked',
         url: 'https://example.com/linked',
         browserWorkspaceId: 'linked-tab',
+        browserPageId: 'linked-page',
+        loading: false,
+        canGoBack: false,
+        canGoForward: false,
         isActive: false
       },
       {
@@ -37,6 +45,10 @@ function createSnapshot(
         title: 'Trailing',
         url: 'https://example.com/trailing',
         browserWorkspaceId: 'trailing-tab',
+        browserPageId: 'trailing-page',
+        loading: false,
+        canGoBack: false,
+        canGoForward: false,
         isActive: false
       }
     ]
