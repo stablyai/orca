@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useInsertionEffect, useRef, useState, type RefObject } from 'react'
 import { isDictationUnderway, type DictationSession } from './dictation-session-machine'
 import { dispatchDictationControl } from './dictation-control-events'
-import { pressDictationTerminalEnter } from './dictation-insertion-target'
+import { getDictationComposerTarget } from './dictation-composer-registry'
+import {
+  type DictationInsertionTarget,
+  focusedDictationComposer,
+  pressDictationTerminalEnter
+} from './dictation-insertion-target'
 import type { DictationKeptRecording } from './dictation-kept-recording'
 import { getUtf8ByteLength } from '../../../../shared/text/utf8-byte-limits'
 
@@ -9,7 +14,20 @@ export type DictationQueuedSendKind = 'chat' | 'terminal'
 
 type QueuedSend = (stillQueued: () => boolean) => void | Promise<void>
 
-type ComposerSendQueue = (root: HTMLElement, send: () => void) => boolean
+// A draft can remount in a new element, and an element can be reused for another draft.
+function matchesComposer(
+  target: Extract<DictationInsertionTarget, { kind: 'composer' }>,
+  root: HTMLElement,
+  scopeKey?: string
+): boolean {
+  return target.scopeKey ? target.scopeKey === scopeKey : target.root === root
+}
+
+type ComposerSendQueue = (
+  root: HTMLElement,
+  scopeKey: string | undefined,
+  send: () => void
+) => boolean
 let composerSendQueue: ComposerSendQueue | null = null
 
 /**
@@ -18,25 +36,27 @@ let composerSendQueue: ComposerSendQueue | null = null
  */
 export function useSendAfterDictation<Intent>(
   root: RefObject<HTMLElement | null>,
-  sendMessage: (intent?: Intent) => void
+  sendMessage: (intent?: Intent) => void,
+  scopeKey?: string
 ): (intent?: Intent) => void {
-  const pendingRef = useRef<{ intent?: Intent } | null>(null)
-  const [landedTick, setLandedTick] = useState(0)
+  const [pending, setPending] = useState<{ intent?: Intent; scopeKey?: string } | null>(null)
+  const released = useRef<typeof pending>(null)
   // Why insertion: a chat hidden by Activity still commits this render but runs no other effects until shown; use-dictation-queued-send.test.tsx guards this across React upgrades.
   useInsertionEffect(() => {
-    const pending = pendingRef.current
-    pendingRef.current = null
-    if (pending) {
+    if (pending && released.current !== pending) {
+      released.current = pending
+      if (pending.scopeKey !== scopeKey) {
+        return
+      }
       // The send updates state, which an insertion effect may not.
       queueMicrotask(() => sendMessage(pending.intent))
     }
-  }, [landedTick, sendMessage])
+  }, [pending, scopeKey, sendMessage])
   return (intent) => {
     const queue = (): void => {
-      pendingRef.current = { intent }
-      setLandedTick((tick) => tick + 1)
+      setPending({ intent, scopeKey })
     }
-    if (!root.current || !composerSendQueue?.(root.current, queue)) {
+    if (!root.current || !composerSendQueue?.(root.current, scopeKey, queue)) {
       sendMessage(intent)
     }
   }
@@ -52,7 +72,7 @@ async function sendIfStillQueued(
   }
 }
 
-/** Enter or Send during a dictation stops it, then sends once its words have landed. */
+/** Chat Enter finishes for review. Explicit Send and terminal Enter wait for delivery. */
 export function useDictationQueuedSend(
   sessionRef: RefObject<DictationSession>,
   keptRef: RefObject<DictationKeptRecording | null>
@@ -75,24 +95,48 @@ export function useDictationQueuedSend(
   )
 
   useEffect(() => {
-    composerSendQueue = (root, send) => {
-      const target = keptRef.current?.target
-      return target?.kind === 'composer' && target.root === root && queue('chat', send)
+    composerSendQueue = (root, scopeKey, send) => {
+      const kept = keptRef.current
+      if (kept && !kept.target && sessionRef.current.sessionId !== null) {
+        const composer = getDictationComposerTarget(root)
+        if (composer && composer.scopeKey === scopeKey) {
+          kept.target = { kind: 'composer', ...composer, root }
+        }
+      }
+      const target = kept?.target
+      if (target?.kind !== 'composer') {
+        return false
+      }
+      return matchesComposer(target, root, scopeKey) && queue('chat', send)
     }
     return () => {
       composerSendQueue = null
     }
-  }, [keptRef, queue])
+  }, [keptRef, queue, sessionRef])
 
-  /** Plain Enter typed in the pane being dictated into; true when it's held until the words land. */
-  const queueTerminalEnter = useCallback(
-    (eventTarget: EventTarget | null): boolean => {
+  const handleEnter = useCallback(
+    ({ target: eventTarget }: KeyboardEvent): boolean => {
       const kept = keptRef.current
       const target = kept?.target
+      if (sessionRef.current.sessionId === null || !kept) {
+        return false
+      }
+      if (!target || target.kind === 'composer') {
+        const editor =
+          eventTarget instanceof HTMLElement &&
+          (eventTarget.isContentEditable || eventTarget instanceof HTMLTextAreaElement)
+        const focused = editor ? focusedDictationComposer() : null
+        const sameDraft =
+          focused && (!target || matchesComposer(target, focused.root, focused.scopeKey))
+        if (!sameDraft && !(target && eventTarget === document.body)) {
+          return false
+        }
+        dispatchDictationControl('stop')
+        return true
+      }
       // Only the pane's own terminal input: its search box and chat cover are portaled into the pane too.
       return (
-        kept !== null &&
-        target?.kind === 'terminal' &&
+        target.kind === 'terminal' &&
         eventTarget instanceof HTMLElement &&
         eventTarget.classList.contains('xterm-helper-textarea') &&
         eventTarget.closest('.pane[data-pane-id]') === target.pane &&
@@ -106,7 +150,7 @@ export function useDictationQueuedSend(
         )
       )
     },
-    [keptRef, queue]
+    [keptRef, queue, sessionRef]
   )
 
   const clear = useCallback(() => {
@@ -116,17 +160,23 @@ export function useDictationQueuedSend(
 
   /** Runs this session's queued send once its words land, none if any went to the clipboard; the pill waits for it. */
   const release = useCallback(
-    async (run: number): Promise<void> => {
-      const queued = queuedRef.current
+    async (run: number, confirmed: boolean): Promise<void> => {
       const delivery = keptRef.current?.deliver
-      if (queued?.run !== run || !delivery) {
-        clear()
+      if (!delivery || sessionRef.current.run !== run) {
         return
       }
       const landed = await delivery.settled()
+      const queued = queuedRef.current
+      if (queued?.run !== run) {
+        return
+      }
       // A cancel or failure while the words were landing drops the send.
       const stillQueued = (): boolean => sessionRef.current.run === run
-      await sendIfStillQueued(queued.send, landed, stillQueued).finally(() => {
+      await sendIfStillQueued(
+        queued.send,
+        confirmed && landed && !!delivery.landedText().trim(),
+        stillQueued
+      ).finally(() => {
         // A later session may have queued its own send meanwhile; leave that one alone.
         if (queuedRef.current === queued) {
           clear()
@@ -136,5 +186,5 @@ export function useDictationQueuedSend(
     [keptRef, sessionRef, clear]
   )
 
-  return { queuedKind, queueTerminalEnter, release, clear }
+  return { queuedKind, handleEnter, release, clear }
 }
