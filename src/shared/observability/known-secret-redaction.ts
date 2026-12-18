@@ -10,6 +10,33 @@ let known: KnownSecret[] = []
 /** A stretch of text to replace with `mask`. */
 export type RedactionSpan = { start: number; end: number; mask: string }
 
+/** True when `value` could appear across or inside `mask` once the mask is placed in text. */
+function maskOverlapsValue(mask: string, value: string): boolean {
+  if (mask.includes(value) || value.includes(mask)) {
+    return true
+  }
+  for (let length = 1; length < Math.min(mask.length, value.length); length += 1) {
+    if (mask.endsWith(value.slice(0, length)) || mask.startsWith(value.slice(-length))) {
+      return true
+    }
+  }
+  return false
+}
+
+/** `[redacted:NAME]`, or a run of a character `value` lacks when that mask could rebuild it. */
+export function overlapSafeSecretMask(name: string, value: string): string {
+  const labeled = `[redacted:${name}]`
+  if (!maskOverlapsValue(labeled, value)) {
+    return labeled
+  }
+  // A mask of a character the value lacks can never join the text around it to rebuild the value.
+  let code = '*'.charCodeAt(0)
+  while (value.includes(String.fromCharCode(code))) {
+    code += 1
+  }
+  return String.fromCharCode(code).repeat(3)
+}
+
 /** Remembers `value` so redaction replaces it with `[redacted:NAME]`. */
 export function rememberKnownSecret(name: string, value: string): void {
   if (value.length === 0) {
@@ -39,22 +66,21 @@ export function findKnownSecretSpans(
         tag === undefined || builtInTags.has(tag) || known.some(({ name }) => name === tag)
     )
     .map((m) => [m.index, m.index + m[0].length])
+  // Only an occurrence wholly inside a mask is the mask's own text; one crossing its edge is real.
   const insideMask = (start: number, end: number): boolean =>
-    masks.some(([from, to]) => start < to! && end > from!)
+    masks.some(([from, to]) => start >= from! && end <= to!)
   const spans: RedactionSpan[] = []
   for (const { value, name } of known) {
     const whole = value.length < WHOLE_TOKEN_BELOW_LENGTH
-    let at = text.indexOf(value)
-    while (at !== -1) {
+    const mask = overlapSafeSecretMask(name, value)
+    // Overlapping occurrences each get a span; the merge covers their union.
+    for (let at = text.indexOf(value); at !== -1; at = text.indexOf(value, at + 1)) {
       const end = at + value.length
       if (
         (!whole || (!isWordChar(text, at - 1) && !isWordChar(text, end))) &&
         !insideMask(at, end)
       ) {
-        spans.push({ start: at, end, mask: `[redacted:${name}]` })
-        at = text.indexOf(value, end)
-      } else {
-        at = text.indexOf(value, at + 1)
+        spans.push({ start: at, end, mask })
       }
     }
   }

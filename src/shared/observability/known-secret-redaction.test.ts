@@ -47,4 +47,25 @@ describe('known secret redaction', () => {
     rememberKnownSecret('LABEL', 'token')
     expect(redactString('token=opaque-canary end')).toBe('[redacted:labeled-kv] end')
   })
+
+  it('never leaves a value rebuilt from mask edges, overlaps or a partial mask', () => {
+    rememberKnownSecret('EDGE', ']edgecase')
+    rememberKnownSecret('RUN', 'qqqqqqqq')
+    for (const text of ['[redacted]edgecase', ']edgecaseedgecase', 'q'.repeat(15)]) {
+      const out = redactString(text)
+      expect(out).not.toContain(']edgecase')
+      expect(out).not.toMatch(/q/)
+    }
+  })
+
+  it('keeps URL userinfo and .env value coverage when a known value is the scheme or key', () => {
+    rememberKnownSecret('URL_PREFIX', 'https://')
+    rememberKnownSecret('KEY_NAME', 'BUILD_MODE')
+    expect(redactString('connect https://alice:opaque-canary@example.test/path')).toBe(
+      'connect [redacted:URL_PREFIX][redacted]@example.test/path'
+    )
+    expect(redactString('BUILD_MODE=opaque-canary')).toBe(
+      '[redacted:KEY_NAME]=[redacted:env-value]'
+    )
+  })
 })

@@ -1,4 +1,5 @@
 import { findCredentialAssignmentSpans } from './credential-assignment-redaction'
+import { findEnvironmentLines } from './environment-line-redaction'
 import { findJwtSpans, replaceJwts } from './jwt-redaction'
 import {
   findKnownSecretSpans,
@@ -7,6 +8,8 @@ import {
 } from './known-secret-redaction'
 
 export const STANDALONE_BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi
+// Strip both user:pass@ and token@ while retaining host/path diagnostics.
+export const URL_USERINFO = /(https?:\/\/)([^/@\s]+)@/g
 
 type ProviderPattern =
   | { tag: string; re: RegExp }
@@ -46,6 +49,7 @@ const BUILT_IN_MASK_TAGS: ReadonlySet<string> = new Set([
 ])
 
 // Redaction tags are stable identifiers used by external NDJSON tools.
+// `assignments` adds credential-assignment and .env value coverage, as redactString applies them.
 export function redactProviderAndKnownSecrets(input: string, assignments: boolean): string {
   const known = findKnownSecretSpans(input, BUILT_IN_MASK_TAGS)
   if (known.length === 0) {
@@ -69,9 +73,17 @@ export function redactProviderAndKnownSecrets(input: string, assignments: boolea
         : pattern.find(input)
     spans.push(...found.map((span) => ({ ...span, mask })))
   }
+  // A known value can be a credential label, URL scheme or .env key, so the coverage those
+  // shapes give comes from the original text too.
+  for (const match of input.matchAll(URL_USERINFO)) {
+    const start = match.index + match[1]!.length
+    spans.push({ start, end: start + match[2]!.length, mask: '[redacted]' })
+  }
   if (assignments) {
-    // A known value can be a credential label, so assignment coverage comes from the original text.
     spans.push(...findCredentialAssignmentSpans(input))
+    for (const line of findEnvironmentLines(input)) {
+      spans.push({ start: line.valueStart, end: line.end, mask: '[redacted:env-value]' })
+    }
   }
   for (const match of input.matchAll(STANDALONE_BEARER)) {
     spans.push({

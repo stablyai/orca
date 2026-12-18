@@ -112,8 +112,8 @@ export class SecretRequestRegistry {
   list(): SecretRequestCard[] {
     return (
       [...this.entries.values()]
-        // A verify card stays up while its answer is compared, so a wrong one can be retried in place.
-        .filter((entry) => entry.outcome === null && (!entry.answering || entry.card.verify))
+        // A card stays up while its answer is handled, so a failed delivery can show its error in place.
+        .filter((entry) => entry.outcome === null)
         .map((entry) => entry.card)
         .sort((a, b) => a.createdAt - b.createdAt)
     )

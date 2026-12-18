@@ -26,23 +26,30 @@ export function createSecretVerifyStore(
 ): SecretVerifyStore {
   let writes: Promise<unknown> = Promise.resolve()
 
+  // Only a missing file is empty; any other failure throws, so a set never replaces values it couldn't read.
   const read = async (): Promise<SealedVerifyValues> => {
+    let text: string
     try {
-      const parsed: unknown = JSON.parse(await readFile(filePath(), 'utf8'))
-      if (
-        parsed &&
-        typeof parsed === 'object' &&
-        'sealed' in parsed &&
-        parsed.sealed &&
-        typeof parsed.sealed === 'object'
-      ) {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: checked to be an object; entries are checked on use
-        return { version: 1, sealed: parsed.sealed as Record<string, string> }
+      text = await readFile(filePath(), 'utf8')
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+        return { version: 1, sealed: {} }
       }
-    } catch {
-      // A missing or unreadable file holds no values.
+      throw error
     }
-    return { version: 1, sealed: {} }
+    const parsed: unknown = JSON.parse(text)
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      'sealed' in parsed &&
+      parsed.sealed &&
+      typeof parsed.sealed === 'object' &&
+      !Array.isArray(parsed.sealed)
+    ) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: checked to be an object; entries are checked on use
+      return { version: 1, sealed: parsed.sealed as Record<string, string> }
+    }
+    throw new Error('secret_verify_store_invalid')
   }
 
   const sealedOf = async (name: string): Promise<string | null> => {
@@ -56,8 +63,9 @@ export function createSecretVerifyStore(
     set: (name, value) => {
       const run = writes.then(async () => {
         const blob = await sealProjectSecretString(value)
-        const data = await read()
-        data.sealed[name] = blob
+        const { sealed } = await read()
+        // A computed key makes an own property, so a name like `__proto__` is kept too.
+        const data: SealedVerifyValues = { version: 1, sealed: { ...sealed, [name]: blob } }
         await writePrivateSecretStoreFile(filePath(), JSON.stringify(data, null, 2))
       })
       writes = run.catch(() => undefined)

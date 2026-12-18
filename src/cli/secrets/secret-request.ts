@@ -3,6 +3,7 @@ import { readFile, rm } from 'node:fs/promises'
 import { constants } from 'node:os'
 import { spawnProcess } from '@orca/process-host'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { overlayEnvironmentVariables } from '../../shared/shell/launch/environment-overlay'
 import {
   SECRET_REQUEST_SCOPES,
   type SecretRequestCreateResult,
@@ -24,6 +25,8 @@ import { createSecretOutputRedactor } from './secret-output-redaction'
 const WAIT_SLICE_MS = 60_000
 const WAIT_GRACE_MS = 10_000
 const DEFAULT_TIMEOUT_SECONDS = 30 * 60
+// A background process can keep the command's pipes open after it exits; trailing output gets this long.
+const OUTPUT_DRAIN_GRACE_MS = 250
 
 function scopeFlag(flags: Map<string, string | boolean>): SecretRequestScope {
   const scope = getOptionalStringFlag(flags, 'scope') ?? 'project'
@@ -83,7 +86,8 @@ async function runWithSecret(
       program: launch.program,
       args: launch.args,
       cwd,
-      env: { ...launch.env, [name]: value },
+      // Windows keeps one case alias, so the answer must replace the uppercased placeholder.
+      env: overlayEnvironmentVariables(launch.env, { [name]: value }, process.platform),
       stdio: ['inherit', 'pipe', 'pipe']
     })
   } catch (error) {
@@ -93,21 +97,33 @@ async function runWithSecret(
     [child.stdout, process.stdout],
     [child.stderr, process.stderr]
   ] as const
-  const drained = pipes.map(
-    ([from, to]) =>
-      new Promise<void>((resolve) => {
-        if (!from) {
-          resolve()
-          return
+  const drains = pipes.map(([from, to]) => {
+    const redactor = createSecretOutputRedactor(name, value)
+    let finished = !from
+    const finish = (): void => {
+      if (!finished) {
+        finished = true
+        from?.destroy()
+        to.write(redactor.end())
+      }
+    }
+    const closed = new Promise<void>((resolve) => {
+      if (!from) {
+        resolve()
+        return
+      }
+      from.on('data', (chunk: Buffer) => {
+        if (!finished) {
+          to.write(redactor.write(chunk))
         }
-        const redactor = createSecretOutputRedactor(name, value)
-        from.on('data', (chunk: Buffer) => to.write(redactor.write(chunk)))
-        from.on('close', () => {
-          to.write(redactor.end())
-          resolve()
-        })
       })
-  )
+      from.on('close', () => {
+        finish()
+        resolve()
+      })
+    })
+    return { closed, finish }
+  })
   // Ctrl+C already reaches the child through the terminal's process group.
   const onSigterm = (): void => {
     child.kill('SIGTERM')
@@ -120,7 +136,15 @@ async function runWithSecret(
         resolve(exitCode ?? (signal ? 128 + (constants.signals[signal] ?? 0) : 1))
       )
     })
-    await Promise.all(drained)
+    let graceTimer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([
+      Promise.all(drains.map(({ closed }) => closed)),
+      new Promise<void>((resolve) => {
+        graceTimer = setTimeout(resolve, OUTPUT_DRAIN_GRACE_MS)
+      })
+    ])
+    clearTimeout(graceTimer)
+    drains.forEach(({ finish }) => finish())
     return code
   } finally {
     process.off('SIGTERM', onSigterm)
@@ -143,26 +167,43 @@ async function answerOnCard(
 ): Promise<SecretRequestWaitResult> {
   const { name, timeoutMs } = request
   const sessionId = readInjectedAgentSessionId()
-  const created = await client.call<SecretRequestCreateResult>('secretRequests.create', {
-    ...request,
-    ...(process.env.ORCA_WORKTREE_ID ? { worktreeId: process.env.ORCA_WORKTREE_ID } : {}),
-    ...(sessionId ? { callerSessionId: sessionId } : {})
-  })
-  const { requestId, claim } = created.result
-  if (!json) {
-    process.stderr.write(`Waiting for ${name} on a secret request card in Orca…\n`)
-  }
+  let ids: Pick<SecretRequestCreateResult, 'requestId' | 'claim'> | null = null
+  let signalledDuringCreate: NodeJS.Signals | null = null
   const withdraw = (): Promise<unknown> =>
-    client.call('secretRequests.cancel', { requestId, claim }).catch(() => undefined)
+    ids
+      ? client.call('secretRequests.cancel', { ...ids }).catch(() => undefined)
+      : Promise.resolve()
+  const withdrawAndExit = async (signal: NodeJS.Signals): Promise<never> => {
+    await withdraw()
+    process.exit(128 + (constants.signals[signal] ?? 0))
+  }
+  // Installed before creating, so a signal while the card is being opened still withdraws it.
   const onSignal = (signal: NodeJS.Signals) => (): void => {
-    void withdraw().finally(() => process.exit(128 + (constants.signals[signal] ?? 0)))
+    if (ids) {
+      void withdrawAndExit(signal)
+    } else {
+      signalledDuringCreate = signal
+    }
   }
   const handlers = ENDING_SIGNALS.map((signal) => [signal, onSignal(signal)] as const)
   handlers.forEach(([signal, handler]) => process.once(signal, handler))
-  // The host ends the request; this bound only stops a host that went quiet.
-  const giveUpAt = Date.now() + timeoutMs + WAIT_SLICE_MS
   let outcome: SecretRequestWaitResult = { state: 'pending' }
   try {
+    const created = await client.call<SecretRequestCreateResult>('secretRequests.create', {
+      ...request,
+      ...(process.env.ORCA_WORKTREE_ID ? { worktreeId: process.env.ORCA_WORKTREE_ID } : {}),
+      ...(sessionId ? { callerSessionId: sessionId } : {})
+    })
+    const { requestId, claim } = created.result
+    ids = { requestId, claim }
+    if (signalledDuringCreate) {
+      await withdrawAndExit(signalledDuringCreate)
+    }
+    if (!json) {
+      process.stderr.write(`Waiting for ${name} on a secret request card in Orca…\n`)
+    }
+    // The host ends the request; this bound only stops a host that went quiet.
+    const giveUpAt = Date.now() + timeoutMs + WAIT_SLICE_MS
     while (outcome.state === 'pending' && Date.now() < giveUpAt) {
       outcome = (
         await client.call<SecretRequestWaitResult>(
@@ -174,7 +215,7 @@ async function answerOnCard(
     }
   } finally {
     handlers.forEach(([signal, handler]) => process.off(signal, handler))
-    if (outcome.state === 'pending') {
+    if (ids && outcome.state === 'pending') {
       await withdraw()
     }
   }
@@ -183,7 +224,8 @@ async function answerOnCard(
 
 export const SECRET_HANDLERS: Record<string, CommandHandler> = {
   'secret request': async ({ flags, client, cwd, json, rawArgs }) => {
-    const name = getRequiredStringFlag(flags, 'name')
+    // Trimmed as the host trims it, so the command gets the variable the card asks for.
+    const name = getRequiredStringFlag(flags, 'name').trim()
     const why = getRequiredStringFlag(flags, 'why')
     const verify = flags.get('verify') === true
     const scope = scopeFlag(flags)
@@ -192,6 +234,12 @@ export const SECRET_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError(
         'invalid_argument',
         '--verify keeps and hands over nothing, so it takes no --scope, --project or command after --.'
+      )
+    }
+    if (command.length > 0 && client.isRemote) {
+      throw new RuntimeClientError(
+        'invalid_environment',
+        "The command after -- runs here, but this reaches another machine's Orca, which saves the answer there. Run it in a terminal on that machine, or drop the command to only save the answer there."
       )
     }
     if (command.length > 0) {
@@ -256,7 +304,7 @@ export const SECRET_HANDLERS: Record<string, CommandHandler> = {
     process.exitCode = await runWithSecret(name, value, launch, cwd)
   },
   'secret set': async ({ flags, client, json }) => {
-    const name = getRequiredStringFlag(flags, 'name')
+    const name = getRequiredStringFlag(flags, 'name').trim()
     const why =
       getOptionalStringFlag(flags, 'why') ?? `Set ${name} for agents to check your answers against.`
     const timeoutMs =

@@ -1,21 +1,15 @@
 import { redactCredentialAssignments } from './credential-assignment-redaction'
-import { redactProviderAndKnownSecrets, STANDALONE_BEARER } from './provider-secret-redaction'
+import { redactEnvironmentLines } from './environment-line-redaction'
+import {
+  redactProviderAndKnownSecrets,
+  STANDALONE_BEARER,
+  URL_USERINFO
+} from './provider-secret-redaction'
 import { isServerPathKey, redactServerPaths } from './server-path-redaction'
 
 // Apply idempotent redaction at sink write, bundle collection and server ingest.
 // Server mode also strips product-telemetry identity keys.
 // Envelope bounds limit size; truncating attributes would lose diagnostic stack tails.
-
-// Strip both user:pass@ and token@ while retaining host/path diagnostics.
-const URL_USERINFO = /(https?:\/\/)([^/@\s]+)@/g
-
-// Match whole multiline .env values, including Bearer tails, but skip empty values.
-const ENV_LINE =
-  /^[^\S\r\n\u2028\u2029]*([A-Z_][A-Z0-9_]*)[^\S\r\n\u2028\u2029]*=[^\S\r\n\u2028\u2029]*\S.*/my
-// Match the engine’s non-ASCII horizontal whitespace semantics (NBSP, BOM…) without crossing lines.
-const HORIZONTAL_WHITESPACE_RUN = /[^\S\r\n\u2028\u2029]*/y
-// Scan regex line terminators without invoking the regex engine for no-match lines.
-const LINE_TERMINATORS = ['\n', '\r', '\u2028', '\u2029'] as const
 
 // Case-insensitive because HTTP header casing varies.
 const CLIENT_ATTR_BLOCKLIST = new Set([
@@ -92,73 +86,6 @@ export function redactString(input: string, mode: RedactorMode = 'client'): stri
   out = redactEnvironmentLines(out)
 
   return mode === 'server' ? redactServerPaths(out) : out
-}
-
-/** Scan horizontal ASCII whitespace directly; defer non-ASCII semantics to the regex engine. */
-function skipHorizontalWhitespace(input: string, index: number): number {
-  const length = input.length
-  while (index < length) {
-    const code = input.charCodeAt(index)
-    if (code === 0x20 || code === 0x09 || code === 0x0b || code === 0x0c) {
-      index++
-    } else if (code < 0x80) {
-      return index
-    } else {
-      HORIZONTAL_WHITESPACE_RUN.lastIndex = index
-      HORIZONTAL_WHITESPACE_RUN.test(input)
-      if (HORIZONTAL_WHITESPACE_RUN.lastIndex === index) {
-        return index
-      }
-      index = HORIZONTAL_WHITESPACE_RUN.lastIndex
-    }
-  }
-  return index
-}
-
-function redactEnvironmentLines(input: string): string {
-  const parts: string[] = []
-  let copiedThrough = 0
-  let start = 0
-  // Search each terminator kind once per occurrence; -2 is unsearched, -1 exhausted.
-  const nextTerminator = [-2, -2, -2, -2]
-  while (start < input.length) {
-    const content = skipHorizontalWhitespace(input, start)
-    if (content === input.length) {
-      break
-    }
-    // Leading whitespace cannot change the first key character; reject impossible starts once.
-    const code = input.charCodeAt(content)
-    if ((code >= 0x41 && code <= 0x5a) || code === 0x5f) {
-      ENV_LINE.lastIndex = start
-      const match = ENV_LINE.exec(input)
-      if (match) {
-        parts.push(input.slice(copiedThrough, start), `${match[1]}=[redacted:env-value]`)
-        copiedThrough = ENV_LINE.lastIndex
-        start = copiedThrough + 1
-        continue
-      }
-    }
-    let terminator = -1
-    for (let kind = 0; kind < LINE_TERMINATORS.length; kind++) {
-      let next = nextTerminator[kind]!
-      if (next !== -1 && next < content) {
-        next = input.indexOf(LINE_TERMINATORS[kind]!, content)
-        nextTerminator[kind] = next
-      }
-      if (next !== -1 && (terminator === -1 || next < terminator)) {
-        terminator = next
-      }
-    }
-    if (terminator === -1) {
-      break
-    }
-    start = terminator + 1
-  }
-  if (parts.length === 0) {
-    return input
-  }
-  parts.push(input.slice(copiedThrough))
-  return parts.join('')
 }
 
 /** Recurse through containers with cycle protection for error payloads. */

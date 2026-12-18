@@ -23,4 +23,11 @@ describe('createSecretOutputRedactor', () => {
 
     expect(out).toBe('x***abc')
   })
+
+  it('masks overlapping occurrences whole', () => {
+    const redactor = createSecretOutputRedactor('RUN', 'aaaa')
+    const out = [redactor.write(Buffer.from(`x${'a'.repeat(7)}`)), redactor.end()].join('')
+
+    expect(out).toBe('x[redacted:RUN]')
+  })
 })

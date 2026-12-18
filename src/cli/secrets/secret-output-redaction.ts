@@ -1,52 +1,67 @@
 import { StringDecoder } from 'node:string_decoder'
+import { overlapSafeSecretMask } from '../../shared/observability/known-secret-redaction'
 
 export type SecretOutputRedactor = { write: (chunk: Buffer) => string; end: () => string }
 
-/** True when `value` could appear across or inside `mask` once the mask is placed in output. */
-function maskOverlapsValue(mask: string, value: string): boolean {
-  if (mask.includes(value) || value.includes(mask)) {
-    return true
-  }
-  for (let length = 1; length < Math.min(mask.length, value.length); length += 1) {
-    if (mask.endsWith(value.slice(0, length)) || mask.startsWith(value.slice(-length))) {
-      return true
+/** `table[i]`: length of the longest proper prefix of `value` that ends at `value[i]`. */
+function prefixTable(value: string): Int32Array {
+  const table = new Int32Array(value.length)
+  for (let i = 1, k = 0; i < value.length; i += 1) {
+    while (k > 0 && value[i] !== value[k]) {
+      k = table[k - 1]!
     }
+    if (value[i] === value[k]) {
+      k += 1
+    }
+    table[i] = k
   }
-  return false
-}
-
-function secretOutputMask(name: string, value: string): string {
-  const labeled = `[redacted:${name}]`
-  if (!maskOverlapsValue(labeled, value)) {
-    return labeled
-  }
-  // A mask of a character the value lacks can never join the text around it to rebuild the value.
-  let code = '*'.charCodeAt(0)
-  while (value.includes(String.fromCharCode(code))) {
-    code += 1
-  }
-  return String.fromCharCode(code).repeat(3)
+  return table
 }
 
 export function createSecretOutputRedactor(name: string, value: string): SecretOutputRedactor {
   const decoder = new StringDecoder('utf8')
-  const mask = secretOutputMask(name, value)
-  // A tail this long may hold the start of the value; it waits for the next chunk.
-  const hold = Math.max(0, value.length - 1)
+  const mask = overlapSafeSecretMask(name, value)
+  const table = prefixTable(value)
   let pending = ''
   const flush = (text: string, final: boolean): string => {
-    const replaced = text.split(value).join(mask)
-    if (final || hold === 0) {
-      pending = ''
-      return replaced
+    const parts: string[] = []
+    let copiedThrough = 0
+    let coverStart = -1
+    let coverEnd = 0
+    // One linear pass; overlapping occurrences merge into one masked stretch.
+    let matched = 0
+    for (let i = 0; value.length > 0 && i < text.length; i += 1) {
+      while (matched > 0 && text[i] !== value[matched]) {
+        matched = table[matched - 1]!
+      }
+      if (text[i] === value[matched]) {
+        matched += 1
+      }
+      if (matched === value.length) {
+        const start = i + 1 - value.length
+        if (start >= coverEnd) {
+          if (coverStart !== -1) {
+            parts.push(text.slice(copiedThrough, coverStart), mask)
+            copiedThrough = coverEnd
+          }
+          coverStart = start
+        }
+        coverEnd = i + 1
+        matched = table[matched - 1]!
+      }
     }
-    // Hold back only a tail that could still begin the value.
-    let keep = Math.min(hold, replaced.length)
-    while (keep > 0 && !value.startsWith(replaced.slice(replaced.length - keep))) {
-      keep -= 1
+    if (coverStart !== -1) {
+      parts.push(text.slice(copiedThrough, coverStart), mask)
+      copiedThrough = coverEnd
     }
-    pending = replaced.slice(replaced.length - keep)
-    return replaced.slice(0, replaced.length - keep)
+    // Hold back only an unmasked tail that could still begin the value; it waits for the next chunk.
+    let keep = final ? 0 : matched
+    while (keep > 0 && text.length - keep < coverEnd) {
+      keep = table[keep - 1]!
+    }
+    pending = text.slice(text.length - keep)
+    parts.push(text.slice(copiedThrough, text.length - keep))
+    return parts.join('')
   }
   return {
     write: (chunk) => flush(pending + decoder.write(chunk), false),

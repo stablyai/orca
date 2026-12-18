@@ -6,7 +6,7 @@ import {
 } from '../../../../shared/secret-requests/secret-request-contract'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 const RETRY_MS = 5_000
 
@@ -79,7 +79,7 @@ function watchHost(host: Host, onCards: (cards: readonly SecretRequestCard[]) =>
 }
 
 export function useSecretRequests(): readonly HostedSecretRequest[] {
-  const environments = useAppStore((state) => state.runtimeEnvironments)
+  const environments = useAppStoreKey('runtimeEnvironments')
   const hosts = useMemo<Host[]>(
     () => [
       { key: 'local', target: { kind: 'local' }, hostName: null },
