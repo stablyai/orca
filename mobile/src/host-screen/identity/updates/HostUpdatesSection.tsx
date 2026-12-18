@@ -4,6 +4,7 @@ import { useFocusEffect } from 'expo-router'
 import {
   AGENT_CLI_UPDATE_AGENTS,
   AGENT_CLI_UPDATE_MOBILE_RUNTIME_CAPABILITY,
+  agentCliManualUpdate,
   type AgentCliUpdateAgent
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
 import {
@@ -148,6 +149,15 @@ export function HostUpdatesSection(props: {
     ? AGENT_CLI_UPDATE_AGENTS.flatMap((agent): ListedCli[] => {
         const row = rows.find((entry) => entry.agent === agent)
         if (row) {
+          // A late failure and the current manual action can belong to different installations.
+          const manual =
+            row.run?.phase === 'failed' && row.update && agentCliManualUpdate(row.update)
+          if (manual && !('message' in manual)) {
+            return [
+              { row: { ...row, update: null }, updatedTo: undefined },
+              { row: { ...row, run: null }, updatedTo: undefined }
+            ]
+          }
           return [{ row, updatedTo: undefined }]
         }
         const updatedTo = state.done[agent]
@@ -347,7 +357,7 @@ export function HostUpdatesSection(props: {
         ))}
         {listed.map(({ row, updatedTo }) => (
           <HostAgentCliUpdateRow
-            key={row.agent}
+            key={row.run?.phase === 'failed' ? `${row.agent}:failure` : row.agent}
             row={row}
             updatedTo={updatedTo}
             online={online}

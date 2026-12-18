@@ -86,6 +86,9 @@ export function HostAgentCliUpdateRow(props: {
         leading={leading}
         subtitle={t('host.updates.updateFailed', 'Update failed')}
         subtitleColor={colors.statusRed}
+        accessibilityLabel={t('host.updates.cliFailedTitle', '{{product}} update failed', {
+          product
+        })}
         onPress={props.onOpenFailure}
         accessory={
           update?.runnable ? (
