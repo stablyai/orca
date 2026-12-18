@@ -38,7 +38,8 @@ export function subscribeWorkerApprovals(
 export function subscribeWorkerApprovalReports(
   sources: Omit<WorkerApprovalStreamSources, 'workers'>,
   prepare: (rows: ReturnType<typeof readCrewApprovals>) => () => void,
-  initialRead: 'required' | 'retry-on-change' = 'retry-on-change'
+  initialRead: 'required' | 'retry-on-change' = 'retry-on-change',
+  onRefreshFailure?: (retry: () => void) => void
 ): () => void {
   let alive = true
   let queued = false
@@ -74,11 +75,12 @@ export function subscribeWorkerApprovalReports(
       if (required) {
         throw error
       }
-      // Read again on the next change rather than show a partial list.
+      // A tab can request another read without waiting for mail. Cards retry on the next change.
       mailboxes = undefined
       mailed = true
       previous = undefined
       readMailboxes = undefined
+      onRefreshFailure?.(schedule)
       return
     }
     // A partial frame batch is a delivery failure, not an unreadable mailbox.
@@ -97,6 +99,9 @@ export function subscribeWorkerApprovalReports(
     } else {
       return
     }
+    schedule()
+  })
+  function schedule() {
     if (queued) {
       return
     }
@@ -110,7 +115,7 @@ export function subscribeWorkerApprovalReports(
         console.warn('[orchestration] delivering worker approvals failed', error)
       }
     })
-  })
+  }
   const stop = () => {
     alive = false
     unwatch()

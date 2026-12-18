@@ -15,6 +15,7 @@ import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-s
 import { openTeammateChatFilter } from '../../../../../bots/team-share/teammate-workspace-view'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { runsForBot } from '../../../../../bots/bot-session-tabs'
+import { renamedStructuredStatusSummary } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-status-summary'
 
 /** Ties a stream to both ends that can close it — the runtime's subscription registry and the
  *  transport abort — so either one runs `onClose` exactly once. */
@@ -141,7 +142,16 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
                   listed(id) &&
                   clientReadsStructuredSessionAgent(ctx, session.agent)
                 ) {
-                  emit({ type: 'status', session: project(session) })
+                  // The naming snapshot can precede a live chat's queued journal projection.
+                  const current = renamedStructuredStatusSummary(
+                    session,
+                    {
+                      getConversation: (key) => host.deps.store.getConversation(key),
+                      namingFailure: (key) => host.deps.conversationNaming?.failure(key)
+                    },
+                    id
+                  )
+                  emit({ type: 'status', session: project(current ?? session) })
                 }
               })
             : undefined

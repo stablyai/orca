@@ -15,6 +15,7 @@ import { readAgentSessionRecordStore } from '../addressing/session-lineage/struc
 import { workerApprovalSources } from '../crew/runtime-crew-read-model'
 import { subscribeWorkerApprovalReports } from '../crew/worker-approval-stream'
 import type { OrchestrationDb } from '../db/orchestration-db'
+import { workerTabActiveSources } from '../db/worker-dock-eligibility'
 import { workerDockActivitySource } from './worker-dock-activity'
 import { workerDockElsewhereActivitySource } from './worker-dock-elsewhere-activity'
 import { subscribeWorkerDock } from './worker-dock-stream'
@@ -24,11 +25,14 @@ function watchSource(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   root: OrcaSessionId,
-  changed: (activity?: AgentSessionStatusSummary['workerTabActivity']) => void
-): () => void {
+  changed: (activity?: AgentSessionStatusSummary['workerTabActivity']) => void,
+  retryApprovals: (read: () => void) => () => void,
+  onExpiry: () => void
+): (() => void) | undefined {
   const party = formatOrcaSessionAddress(root)
   let snapshot: WorkerDockSnapshot | undefined
   let expiry: ReturnType<typeof setTimeout> | undefined
+  let cancelReadRetry: (() => void) | undefined
   const approvals = new Map<string, number>()
   const publish = () => {
     clearTimeout(expiry)
@@ -53,7 +57,7 @@ function watchSource(
       ) {
         next = Math.min(next, until)
         waiting = true
-      } else if (workerDockRunning(row.state)) {
+      } else if (!cancelReadRetry && workerDockRunning(row.state)) {
         running = true
       }
     }
@@ -68,6 +72,8 @@ function watchSource(
   const stopApprovals = subscribeWorkerApprovalReports(
     workerApprovalSources(runtime, party),
     (rows) => {
+      cancelReadRetry?.()
+      cancelReadRetry = undefined
       approvals.clear()
       for (const { approval } of rows) {
         if (approval.state === 'open') {
@@ -77,26 +83,48 @@ function watchSource(
       }
       return publish
     },
-    'required'
+    'required',
+    (read) => {
+      // Keep known approvals until they lapse, but don't claim all work is running.
+      cancelReadRetry = retryApprovals(read)
+      publish()
+    }
   )
   try {
     const stop = subscribeWorkerDock(
       db,
       party,
       (value) => {
+        // A start_unknown row can age out without a write, even while other dock rows remain.
+        const deadline = snapshot?.nextExpiry
         snapshot = value
         publish()
+        if (deadline !== undefined && deadline <= Date.now() && !value.unavailable) {
+          onExpiry()
+        }
       },
       workerDockActivitySource(db, party, runtime),
       false,
       true,
       workerDockElsewhereActivitySource(db, root, runtime)
     )
-    return () => {
+    const dispose = () => {
       clearTimeout(expiry)
+      cancelReadRetry?.()
       stop()
       stopApprovals()
     }
+    // The last unknown start can expire between the index read and this first snapshot.
+    if (
+      snapshot &&
+      !snapshot.unavailable &&
+      !snapshot.hasUnverifiedWorkers &&
+      snapshot.identities.every((row) => row.settlement)
+    ) {
+      dispose()
+      return
+    }
+    return dispose
   } catch (error) {
     clearTimeout(expiry)
     stopApprovals()
@@ -126,6 +154,7 @@ export function watchWorkerTabs(runtime: OrcaRuntimeService, notify: (sessionId:
   }
   // Retry failed roots together. Healthy and idle chats never poll.
   const pending = new Set<string>()
+  const pendingReads = new Set<() => void>()
   let retry: ReturnType<typeof setTimeout> | undefined
   let delay = 500
   const cancelRetry = () => {
@@ -133,42 +162,41 @@ export function watchWorkerTabs(runtime: OrcaRuntimeService, notify: (sessionId:
     retry = undefined
     delay = 500
     pending.clear()
+    pendingReads.clear()
   }
   const scheduleRetry = () => {
-    if (!pending.size) {
+    if (!pending.size && !pendingReads.size) {
       cancelRetry()
     } else if (!retry) {
       retry = setTimeout(() => {
         retry = undefined
         delay = Math.min(delay * 2, 5000)
+        pendingReads.forEach((read) => read())
         refresh([...pending])
       }, delay)
       retry.unref()
+    }
+  }
+  const retryApprovals = (read: () => void) => {
+    pendingReads.add(read)
+    scheduleRetry()
+    return () => {
+      pendingReads.delete(read)
+      scheduleRetry()
     }
   }
   const refresh = (roots: readonly string[], initial = false) => {
     if (!roots.length) {
       return
     }
-    const active = new Set<string>()
-    if (db) {
-      try {
-        // Restrict the covering index to restored chats, never scan historical dispatches.
-        const rows = db.db
-          .prepare(`SELECT DISTINCT source FROM worker_dock_facts
-          WHERE source IN (SELECT value FROM json_each(?)) AND state IN ('starting','ready','stopping')`)
-          .all(JSON.stringify(roots))
-        for (const row of rows) {
-          active.add(String(row.source))
-        }
-      } catch (error) {
-        console.warn('[orchestration] reading chat tab activity failed', error)
-        for (const root of roots) {
-          pending.add(root)
-        }
-        scheduleRetry()
-        return
-      }
+    let active: Set<string> | null
+    try {
+      active = db ? workerTabActiveSources(db, roots) : null
+    } catch (error) {
+      console.warn('[orchestration] reading chat tab activity failed', error)
+      roots.forEach((root) => pending.add(root))
+      scheduleRetry()
+      return
     }
     for (const root of roots) {
       pending.delete(root)
@@ -178,12 +206,12 @@ export function watchWorkerTabs(runtime: OrcaRuntimeService, notify: (sessionId:
       }
       const before = source.activity
       try {
-        if (!db || !active.has(root)) {
+        if (!db || !active?.has(root)) {
           source.stop?.()
           source.stop = undefined
           source.activity = undefined
         } else if (!source.stop) {
-          source.stop = watchSource(runtime, db, source.root, (activity) => {
+          const changed = (activity?: Source['activity']) => {
             if (activity !== source.activity) {
               source.activity = activity
               // The synchronous first read is sent below, after cleanup has been registered.
@@ -191,7 +219,9 @@ export function watchWorkerTabs(runtime: OrcaRuntimeService, notify: (sessionId:
                 source.sessions.forEach(notifySession)
               }
             }
-          })
+          }
+          const onExpiry = () => refresh([root])
+          source.stop = watchSource(runtime, db, source.root, changed, retryApprovals, onExpiry)
         }
       } catch (error) {
         source.activity = undefined
