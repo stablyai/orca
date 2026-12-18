@@ -2547,7 +2547,7 @@
     "artifacts": {
       "teamDisabled": "你的團隊已關閉成品分享。",
       "hostReadFailed": "無法從 {{host}} 載入成品發布設定。",
-      "hostUnsupported": "成品發布在 {{host}} 上無法使用。"
+      "hostUnsupported": "{{host}} 需要較新版本的 Orca 才能發布成品。請更新 {{host}} 上的 Orca。"
     },
     "mcpServers": {
       "custom": {
@@ -3047,7 +3047,7 @@
     },
     "shareSkills": {
       "hostReadFailed": "無法從 {{host}} 載入技能發布設定。",
-      "hostUnsupported": "技能發布在 {{host}} 上無法使用。"
+      "hostUnsupported": "{{host}} 需要較新版本的 Orca 才能分享技能。請更新 {{host}} 上的 Orca。"
     },
     "linkedAccounts": {
       "unlink": "取消連結",

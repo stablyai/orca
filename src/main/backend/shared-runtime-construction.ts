@@ -13,6 +13,10 @@ import {
   AgentStatusObservedPaneIdentities,
   type AgentStatusObservedPaneIdentityCapture
 } from '../runtime/terminal/identity/agent-status-observed-pane-identity'
+import { ArtifactCloudService } from '../artifacts/artifact-cloud-service'
+import { SkillCloudService } from '../skills/cloud/skill-cloud-package-service'
+import { isArtifactSharingEnabled } from '../../shared/artifacts/artifact-sharing-gate'
+import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { skillPackageDownloadOrigins } from '../skills/runtime-transfer/skill-package-download-origins'
 import type {
   RuntimeAccountsHostPort,
@@ -169,11 +173,16 @@ export function attachSharedRuntimeHostPorts(
   }
 }
 
-export function configureSharedBotShareClient(
+/** Desktop and headless hosts publish artifacts, skills and bots under their own Orca account. */
+export function configureSharedCloudServices(
   runtime: OrcaRuntimeService,
-  options: { userDataPath: string; isPackaged: boolean }
+  options: { userDataPath: string; isPackaged: boolean; getSettings: () => GlobalSettings }
 ): void {
-  const { userDataPath, isPackaged } = options
+  const { userDataPath, isPackaged, getSettings } = options
+  runtime.setArtifactService(
+    new ArtifactCloudService(userDataPath, () => isArtifactSharingEnabled(getSettings()))
+  )
+  runtime.setSkillCloudService(new SkillCloudService(userDataPath))
   runtime.setBotShareClient(
     async () =>
       (await import('../bots/sharing/bot-share-client')).BotShareClient.forProfile(userDataPath),

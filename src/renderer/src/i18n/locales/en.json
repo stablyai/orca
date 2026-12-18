@@ -2701,11 +2701,11 @@
     "artifacts": {
       "teamDisabled": "Artifact sharing is turned off by your team.",
       "hostReadFailed": "Couldn’t load artifact publishing settings from {{host}}.",
-      "hostUnsupported": "Artifact publishing is unavailable on {{host}}."
+      "hostUnsupported": "{{host}} needs a newer Orca to publish artifacts. Update Orca on {{host}}."
     },
     "shareSkills": {
       "hostReadFailed": "Couldn’t load skill publishing settings from {{host}}.",
-      "hostUnsupported": "Skill publishing is unavailable on {{host}}."
+      "hostUnsupported": "{{host}} needs a newer Orca to share skills. Update Orca on {{host}}."
     },
     "navigation": {
       "browse": "Browse settings",

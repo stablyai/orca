@@ -53,7 +53,7 @@ export class RuntimeSkillCommands
   }
   private requireCloud(): SkillCloudService {
     if (!this.skillCloudService) {
-      throw new SharingUnavailableOnHostError()
+      throw new SharingUnavailableOnHostError('skills')
     }
     return this.skillCloudService
   }

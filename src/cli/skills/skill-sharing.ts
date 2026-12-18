@@ -4,8 +4,7 @@ import type {
 } from '../../shared/skills/sharing/agent-skill-sharing-contract'
 import {
   AGENT_SKILL_SHARING_DISABLED_CODE,
-  AGENT_SKILL_SHARING_DISABLED_MESSAGE,
-  AGENT_SKILL_SHARING_DISABLED_NEXT_STEPS
+  agentSkillSharingDisabledError
 } from '../../shared/skills/sharing/agent-skill-sharing-gate'
 import { normalizeSkillBundleName } from '../../shared/skills/packages/skill-bundle-name'
 import type { SkillCloudOperation } from '../../shared/skills/sharing/skill-cloud-contract'
@@ -13,6 +12,7 @@ import type { SkillDiscoveryResult } from '../../shared/skills/discovery/skills'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
+import { publishingHostSignInError, readPublishingHostName } from '../hosts/publishing-host-name'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
@@ -58,20 +58,21 @@ async function preflightPublishCapability(ctx: HandlerContext): Promise<void> {
     return
   }
   if (enabled === false) {
-    throw new RuntimeClientError(
-      AGENT_SKILL_SHARING_DISABLED_CODE,
-      AGENT_SKILL_SHARING_DISABLED_MESSAGE,
-      { nextSteps: [...AGENT_SKILL_SHARING_DISABLED_NEXT_STEPS] }
-    )
+    const { message, nextSteps } = agentSkillSharingDisabledError(await readPublishingHostName(ctx))
+    throw new RuntimeClientError(AGENT_SKILL_SHARING_DISABLED_CODE, message, { nextSteps })
   }
 }
 
-function requireCloudOperation<T>(operation: SkillCloudOperation<T>): T {
+async function requireCloudOperation<T>(
+  ctx: HandlerContext,
+  operation: SkillCloudOperation<T>
+): Promise<T> {
   if (operation.status === 'ok') {
     return operation.value
   }
   if (operation.status === 'reconnect-required') {
-    throw new RuntimeClientError('authentication_required', 'Sign in to Orca and try again.')
+    const { message, nextSteps } = await publishingHostSignInError(ctx)
+    throw new RuntimeClientError('authentication_required', message, { nextSteps })
   }
   throw new RuntimeClientError('authentication_unconfigured', operation.message)
 }
@@ -176,7 +177,7 @@ export const SKILL_SHARING_HANDLERS: Record<string, CommandHandler> = {
       releaseNotes: stringFlag(ctx, 'release-notes') ?? '',
       target: { cwd: ctx.cwd }
     })
-    const value = sharedSummary(requireCloudOperation(response.result))
+    const value = sharedSummary(await requireCloudOperation(ctx, response.result))
     printResult({ ...response, result: value }, ctx.json, formatSharedSkill)
   }
 }
