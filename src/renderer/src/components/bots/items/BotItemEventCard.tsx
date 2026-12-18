@@ -35,6 +35,7 @@ import { botItemStatusName } from './bot-item-status-name'
 import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemStatusIcon } from './BotItemStatusIcon'
 import { BotItemLinkedRefs } from './BotItemLinkedRefs'
+import { BotItemTextDiff } from './BotItemTextDiff'
 import { ItemWaitEndedLine, ItemWaitSetLine } from './ItemWaitLines'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
@@ -58,15 +59,6 @@ function fieldName(field: string, t: Translate): string {
     : field === 'description'
       ? t('bots.items.field.description', 'description')
       : t('bots.items.field.title', 'title')
-}
-
-function Diff({ from, to }: { from: string; to: string }): React.JSX.Element {
-  return (
-    <span className="mt-0.5 flex flex-col gap-px border-l-2 border-border pl-2">
-      {from ? <del className="text-muted-foreground">{from}</del> : null}
-      {to ? <span className="text-foreground">{to}</span> : null}
-    </span>
-  )
 }
 
 /** "changed done means ›": the before and after open on click, in the card's body. */
@@ -312,7 +304,7 @@ function EditDiffs({
         <div className="text-xs text-muted-foreground first-letter:uppercase">
           {fieldName(field, t)}
         </div>
-        <Diff from={str(diff.from)} to={str(diff.to)} />
+        <BotItemTextDiff from={str(diff.from)} to={str(diff.to)} />
       </div>
     )
   })
