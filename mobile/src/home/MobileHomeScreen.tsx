@@ -35,6 +35,7 @@ import { useHomeSparePage } from './use-home-spare-page'
 import { HOME_TABS, type HomeTabId } from './tabs/home-tabs'
 import { MobileHomeActivityTab } from './tabs/MobileHomeActivityTab'
 import { MobileHomeAgentsTab } from './tabs/MobileHomeAgentsTab'
+import { useHomeSessionsSegment } from './tabs/use-home-sessions-segment'
 import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
 import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
 import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
@@ -119,9 +120,8 @@ export function MobileHomeScreen() {
 
   // Stable handlers keep the memoized Feed sections and desktop rows from redrawing on every Home update.
   const { router, setHostCatalog } = data
-  const seeAllAgents = useCallback(() => selectTab('agents'), [selectTab])
+  const sessionsTab = useHomeSessionsSegment(useCallback(() => selectTab('agents'), [selectTab]))
   const seeAllBots = useCallback(() => selectTab('bots'), [selectTab])
-
   const openHost = useCallback(
     (host: HostCatalogEntry) => {
       if (host.credentialStatus === 'missing') {
@@ -238,7 +238,7 @@ export function MobileHomeScreen() {
                     data={data}
                     bottomInset={spacing.xl}
                     agentHandlers={agentActions.handlers}
-                    onSeeAllAgents={seeAllAgents}
+                    onSeeAllAgents={sessionsTab.seeAllAgents}
                     onOpenBot={openBot}
                     onSeeAllBots={seeAllBots}
                     onOpenHost={openHost}
@@ -269,6 +269,8 @@ export function MobileHomeScreen() {
                     active={id === tab}
                     onBarHeightChange={setAgentsBarHeight}
                     onNewWorkspace={data.connectedHosts.length > 0 ? newWorkspace : undefined}
+                    segment={sessionsTab.segment}
+                    onSegmentChange={sessionsTab.setSegment}
                   />
                 ) : id === 'usage' ? (
                   <MobileHomeUsageTab

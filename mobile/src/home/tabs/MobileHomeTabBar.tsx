@@ -28,7 +28,7 @@ export function useHomeTabLabels(): Record<HomeBarItemId, string> {
   return {
     feed: t('home.tabs.feed', 'Feed'),
     bots: t('home.tabs.bots', 'Bots'),
-    agents: t('home.tabs.agents', 'Agents'),
+    agents: t('home.tabs.sessions', 'Sessions'),
     usage: t('home.tabs.usage', 'Usage'),
     activity: t('home.tabs.activity', 'Activity'),
     automations: t('home.tabs.automations', 'Automations'),

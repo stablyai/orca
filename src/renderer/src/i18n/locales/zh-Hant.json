@@ -23035,8 +23035,6 @@
       },
       "agentSurface": {
         "chat": {
-          "shortLabel": "聊天",
-          "shortDescription": "格式化訊息與差異",
           "label": "聊天介面",
           "description": "代理程式在聊天中回覆，並呈現格式化的訊息和差異。",
           "recommended": "推薦",
@@ -23044,7 +23042,6 @@
           "noneDetected": "偵測到的代理程式都無法在聊天介面中使用。"
         },
         "terminal": {
-          "shortDescription": "各個代理程式的 CLI",
           "label": "終端機",
           "description": "各代理程式自己的 CLI，與原版完全相同。支援所有 CLI 代理程式。"
         },
@@ -34629,7 +34626,12 @@
         "qrGeneric": "無法連線至 {{service}}。",
         "appAlreadyLinkedHost": "此 {{service}} 應用程式已在 {{host}} 上連線。請先在該處中斷連線，或使用個別的應用程式。",
         "appAlreadyLinkedLocal": "此 {{service}} 應用程式已在這台電腦上連線。請先中斷連線，或使用個別的應用程式。",
-        "appAlreadyLinked": "此 {{service}} 應用程式已在另一台電腦上連線。請先在該處中斷連線，或使用個別的應用程式。"
+        "appAlreadyLinked": "此 {{service}} 應用程式已在另一台電腦上連線。請先在該處中斷連線，或使用個別的應用程式。",
+        "manualGeneric": "無法連線至 {{service}}。請再試一次。",
+        "apiRefused": "{{service}} 拒絕了連線：{{reason}}",
+        "platformPolicy": "{{service}} 已封鎖此應用程式（平台政策）。",
+        "botFeatureDisabled": "請在 {{service}} 開發者後台為此應用程式開啟機器人功能。",
+        "network": "無法連線至 {{service}}（網路或代理）。"
       },
       "whoCanAsk": {
         "peopleIn": "{{org}} 中的人員",
