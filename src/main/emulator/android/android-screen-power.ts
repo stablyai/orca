@@ -4,8 +4,8 @@ export type ScrcpyControlTarget = {
   // Touch positions must carry this size; the server drops events sized for another frame.
   videoSize(): H264PictureSize | null
   sendControl(message: Buffer): boolean
-  /** True when the server can add a UHID keyboard without changing the device's keyboard configuration. */
   readScreenOn?(): Promise<boolean | null>
+  /** True when the server can add a UHID keyboard without changing the device's keyboard configuration. */
   readonly uhidKeyboard?: boolean
 }
 

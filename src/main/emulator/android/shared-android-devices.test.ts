@@ -10,11 +10,18 @@ it('routes input by share identity and revokes existing viewers when the owner l
   const other = hub.publish('other', 'Android', vi.fn())
   try {
     expect(first.id).not.toBe(other.id)
-    const url = await hub.get(first.id).open()
+    const device = hub.get(first.id)
+    device.screenOn = false
+    const url = await device.open()
     const socket = new WebSocket(
       url.replace('http:', 'ws:').replace('stream.scrcpy', 'control.scrcpy')
     )
+    const display = once(socket, 'message')
     await once(socket, 'open')
+    expect((await display)[0].toString()).toBe('screen:off')
+    const awake = once(socket, 'message')
+    device.screenOn = true
+    expect((await awake)[0].toString()).toBe('screen:on')
     const touch = { type: 'begin', x: 0.2, y: 0.8 }
     socket.send(JSON.stringify(touch))
     await vi.waitFor(() => expect(input).toHaveBeenCalledWith(JSON.stringify(touch)))
