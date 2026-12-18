@@ -150,12 +150,17 @@ For chats started with `--cwd`, file rewind requires a stable folder identity. O
 
 If the chat rewound but file rollback stopped, the warning shows the backup directory on the execution host. If you missed it, look for `backupDir` in that host's `rewind-checkpoint-rollback` log entry. A repeat of the same request returns the saved outcome. It never applies file changes again.
 
-If the host stopped before showing a warning, look for `orca-rewind-backup-*` in the checkout's shared Git directory (`git rev-parse --path-format=absolute --git-common-dir`) or the host's temporary directory. For chats started with `--cwd`, Orca writes numbered `recovery-*.json` files before moving paths or restoring a batch of files. These list planned changes, including ones that might never have run.
+If the host stopped before showing a warning, look for `orca-rewind-backup-*` in the affected checkout's shared Git directory (`git rev-parse --path-format=absolute --git-common-dir`) or the host's temporary directory.
 
-1. Keep other writers paused. Copy the backup directory and the current checkout to a safe location before changing anything. A backup in a temporary directory can disappear on restart.
-2. Restore access to the original folder and checkout. Use `recovery.json` as a checklist of unresolved entries. If it is missing or incomplete, check the numbered files. Verify each `hostPath` against the original checkout yourself. Leave any entry with an uncertain destination in the backup.
-3. For a file or moved directory, compare its `backupPath` with the current destination and merge the edits you want to keep. For a link, verify its recorded target first. An `absent` entry had no file before rewind. Check for later edits before removing anything.
-4. Mark completed entries on your copy of the checklist. To resume later, recheck the remaining destinations and compare them again. Keep the backup until you have verified the recovered files.
+Keep other writers paused. Copy the backup directory and the current checkout to a safe location before changing anything. Temporary backups can disappear on restart. Restore access to the original checkout and verify its location.
+
+**With a recovery map** — Orca writes maps for checkpoints bound to a specific folder, including chats started with `--cwd`. Some chats pinned to a subfolder without `--cwd` also have maps.
+
+1. Use `recovery.json` as a checklist of unresolved entries. If missing or incomplete, check the numbered `recovery-*.json` plans. Orca writes plans before making changes, so some actions may never have run.
+2. Verify each mapped `hostPath` against the original checkout. For files and moved directories, compare the saved item at `backupPath` with the current destination and merge the edits you want to keep. For a link, verify its recorded target first. An `absent` entry had no file before rewind. Check for later edits before removing anything.
+3. Mark completed entries on your copy of the checklist. If you resume later, recheck each remaining destination.
+
+**Without a recovery map** — Ordinary workspace-root chats without `--cwd` can leave only raw backups. For any item without a readable map, compare the saved `blob-*` or `clean-*` contents with a known copy or editor history. The numbers give no destination information. Recover only edits whose original path you can verify independently. Keep uncertain items in the backup.
 
 ## Follow agent work
 
