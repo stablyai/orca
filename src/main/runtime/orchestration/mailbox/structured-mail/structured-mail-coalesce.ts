@@ -35,42 +35,27 @@ export function foldsWhileWorking(mailboxHandle: string): boolean {
   return !mailboxHandle.startsWith('dispatch:')
 }
 
-/** Deliverable unread mail of this mailbox after `after` (a sequence): whether any of it needs
- *  action, and the newest sequence seen. The inbox index seeks to `after`, so a wait reads each
- *  arrival once using the same eligibility rules as selection. */
-function scanUnread(
+/** Whether this mailbox has any deliverable unread waking mail, filtered in SQL with `LIMIT 1`
+ *  using the same eligibility rules as selection. */
+function hasWakingUnread(
   db: OrchestrationDb,
   mailboxHandle: string,
-  after: number,
   excludeTypes: readonly string[] = []
-): { action: boolean; through: number } {
+): boolean {
   const held = db.getOutstandingMailboxDelivery?.(mailboxHandle)?.messageIds
   const query = undeliveredInboxQuery(mailboxHandle, undefined, {
     ...(held?.length ? { excludeIds: held } : {}),
     ...(excludeTypes.length ? { excludeTypes } : {}),
-    ...(after > 0 ? { afterSequence: after } : {})
+    excludePassive: true,
+    limit: 1
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: columns match PassiveMailFields plus sequence from messages.
-  const rows = db.db
-    .prepare(`SELECT sequence, type, priority, thread_id, reply_to, from_handle ${query.sql}`)
-    .all(...query.params) as (PassiveMailFields & { sequence: number })[]
-  let through = after
-  for (const row of rows) {
-    if (!excludeTypes.length && row.sequence > through) {
-      through = row.sequence
-    }
-    if (!isPassive(db, row)) {
-      return { action: true, through }
-    }
-  }
-  return { action: false, through }
+  return Boolean(db.db.prepare(`SELECT 1 ${query.sql}`).get(...query.params))
 }
 
 /** Per mailbox: passive-only mail parked until waking mail arrives or the chat starts a turn that
  *  can take it mid-turn. */
 export class StructuredMailPassiveWait {
-  /** `through`: the newest unread sequence already known to be passive. */
-  private readonly waiting = new Map<string, { through: number }>()
+  private readonly waiting = new Set<string>()
 
   constructor(
     private readonly deps: {
@@ -80,29 +65,26 @@ export class StructuredMailPassiveWait {
     }
   ) {}
 
-  /** A park still holds: checked before a pass reads the mailbox's mail, so a passive arrival
-   *  costs a read of that arrival alone. Waking mail, or a turn that can take it mid-turn, ends it. */
+  /** A park still holds: checked before a pass reads the mailbox's mail via a `LIMIT 1` SQL check
+   *  for waking mail. Waking mail, or a turn that can take it mid-turn, ends the park. */
   async holding(
     db: OrchestrationDb,
     mailboxHandle: string,
     sessionId: string,
     excludeTypes: readonly string[] = []
   ): Promise<boolean> {
-    const waiting = this.waiting.get(mailboxHandle)
-    if (!waiting) {
+    if (!this.waiting.has(mailboxHandle)) {
       return false
     }
-    const scan = scanUnread(db, mailboxHandle, waiting.through, excludeTypes)
-    if (scan.action) {
+    if (hasWakingUnread(db, mailboxHandle, excludeTypes)) {
       this.waiting.delete(mailboxHandle)
       return false
     }
-    waiting.through = scan.through
     if (await this.deps.canJoinTurn(sessionId).catch(() => false)) {
       this.waiting.delete(mailboxHandle)
       return false
     }
-    return this.waiting.get(mailboxHandle) === waiting
+    return this.waiting.has(mailboxHandle)
   }
 
   /** Passive-only mail parks unless the chat has a genuinely running turn that can take mail
@@ -122,12 +104,11 @@ export class StructuredMailPassiveWait {
       this.end(mailboxHandle)
       return 'join'
     }
-    const scan = scanUnread(db, mailboxHandle, 0, excludeTypes)
-    if (scan.action) {
+    if (hasWakingUnread(db, mailboxHandle, excludeTypes)) {
       this.end(mailboxHandle)
       return 'send'
     }
-    this.waiting.set(mailboxHandle, { through: scan.through })
+    this.waiting.add(mailboxHandle)
     return 'park'
   }
 

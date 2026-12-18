@@ -11,7 +11,6 @@ export type UndeliveredInboxOptions = {
   excludeIds?: readonly string[]
   excludeRunOwnedDirect?: boolean
   excludePassive?: boolean
-  afterSequence?: number
   newestFirst?: boolean
   limit?: number
 }
@@ -35,10 +34,6 @@ export function undeliveredInboxQuery(
     ...(options?.excludePassive ? [`NOT ${PASSIVE_MAIL_SQL}`] : [])
   ]
   const params: (string | number)[] = [toHandle]
-  if (options?.afterSequence !== undefined) {
-    conditions.push('sequence > ?')
-    params.push(options.afterSequence)
-  }
   if (types?.length) {
     conditions.push(`type IN (${types.map(() => '?').join(',')})`)
     params.push(...types)
