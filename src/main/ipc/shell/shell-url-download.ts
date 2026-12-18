@@ -1,5 +1,6 @@
 import { app, type DownloadItem, type Event, type WebContents } from 'electron'
 import { basename, extname, join } from 'node:path'
+import { IMAGE_FILE_NAME_EXTENSION } from '../../../shared/file-content/image-file-signature'
 
 // Why long: will-download waits for the response headers of a slow server.
 const WILL_DOWNLOAD_TIMEOUT_MS = 60_000
@@ -22,13 +23,18 @@ function requestedUrl(item: DownloadItem): string {
   return item.getURLChain()[0] ?? item.getURL()
 }
 
-/** The caller's name as one path segment, keeping the server's extension when it has none. */
+/** The caller's name as one path segment, ending in the server's extension unless it has an image one. */
 function saveDialogName(suggested: string, item: DownloadItem): string | null {
   const name = basename(suggested.replace(/[/\\:*?"<>|]+/g, '-')).trim()
   if (!name || name === '.' || name === '..') {
     return null
   }
-  return /\.[a-z0-9]{1,5}$/i.test(name) ? name : `${name}${extname(item.getFilename())}`
+  // A title like `Shot 2026.11.25` has a dot but no extension, so only an image one is kept.
+  const extension = extname(item.getFilename())
+  return IMAGE_FILE_NAME_EXTENSION.test(name) ||
+    name.toLowerCase().endsWith(extension.toLowerCase())
+    ? name
+    : `${name}${extension}`
 }
 
 function countWaiting(key: string, delta: number): void {

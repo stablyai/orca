@@ -8,6 +8,7 @@ import {
   PREVIEW_RANGE_VERSION_CHANGED_MESSAGE
 } from '../../../../../shared/file-preview/preview-range-read-limit'
 import {
+  IMAGE_FILE_NAME_EXTENSION,
   detectBrowserImageMimeType,
   startsWithSvgRoot
 } from '../../../../../shared/file-content/image-file-signature'
@@ -25,7 +26,6 @@ const EXTENSION_BY_TYPE: Record<string, string> = {
   'image/x-icon': 'ico',
   'image/vnd.microsoft.icon': 'ico'
 }
-const IMAGE_EXTENSION = /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico|tiff?)$/i
 
 function safeBaseName(title: string): string {
   return title.replace(/[/\\:*?"<>|]+/g, '-').trim() || 'image'
@@ -35,11 +35,11 @@ function safeBaseName(title: string): string {
 function imageDownloadFileName(title: string, type: string): string {
   const base = safeBaseName(title)
   const extension = EXTENSION_BY_TYPE[type.split(';', 1)[0]]
-  const current = IMAGE_EXTENSION.exec(base)?.[1].toLowerCase().replace('jpeg', 'jpg')
+  const current = IMAGE_FILE_NAME_EXTENSION.exec(base)?.[1].toLowerCase().replace('jpeg', 'jpg')
   if (!extension || current === extension) {
     return base
   }
-  return `${base.replace(IMAGE_EXTENSION, '')}.${extension}`
+  return `${base.replace(IMAGE_FILE_NAME_EXTENSION, '')}.${extension}`
 }
 
 // ICONDIR: reserved 0, type 1 (icon), then a non-zero image count.
@@ -93,8 +93,8 @@ async function readPreviewImageBlob(src: string): Promise<Blob> {
   }
 }
 
-/** The original bytes, or null when the renderer may not read them (e.g. no CORS headers). */
-async function fetchImageBlob(src: string): Promise<Blob | null> {
+/** The original bytes; null saves the PNG of what is shown, 'unreadable' a web image without CORS. */
+async function fetchImageBlob(src: string): Promise<Blob | 'unreadable' | null> {
   if (src.startsWith('orca-media:')) {
     // A revoked grant can still be on screen; the PNG fallback saves what is shown.
     return readPreviewImageBlob(src).catch((error: unknown) => {
@@ -109,12 +109,17 @@ async function fetchImageBlob(src: string): Promise<Blob | null> {
   try {
     response = await fetch(src)
   } catch {
-    return null
+    return /^https?:/i.test(src) ? 'unreadable' : null
   }
   if (!response.ok) {
     throw new Error(`${response.status} ${response.statusText}`.trim())
   }
-  return response.blob()
+  const blob = await response.blob()
+  const type = sniffedImageType(
+    new Uint8Array(await blob.slice(0, PREVIEW_RANGE_READ_MAX_BYTES).arrayBuffer())
+  )
+  // A server can answer the save with other bytes than it showed; those save as the PNG of what is shown.
+  return type ? new Blob([blob], { type }) : null
 }
 
 function saveAs(href: string, fileName: string): void {
@@ -152,14 +157,14 @@ export async function downloadImage(
 ): Promise<void> {
   try {
     const blob = await fetchImageBlob(src)
-    if (blob) {
+    if (blob instanceof Blob) {
       const url = URL.createObjectURL(blob)
       saveAs(url, imageDownloadFileName(title, blob.type))
       // The download has its own copy of the bytes once started.
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
       return
     }
-    if (/^https?:/i.test(src)) {
+    if (blob === 'unreadable') {
       // The web client's missing desktop methods are callable no-op proxies, so test the host.
       if (isWebClientLocation()) {
         // A browser can't read or download a cross-origin image without CORS; the user opens it to save it.

@@ -4,6 +4,7 @@ import {
 } from '../../shared/file-preview/preview-range-read-limit'
 import { isDocumentPreview } from '../../shared/file-preview/file-preview-kind'
 import { openLocalPreviewGrantFile } from './local-preview-grant-file'
+import { readFileHandleBytes } from '../filesystem/local-file-io/local-regular-file-read'
 import {
   localPreviewVersionKey,
   previewGrantForSender,
@@ -94,13 +95,20 @@ export async function readPreviewGrantRange(
   const { handle, stats } = await openLocalPreviewGrantFile(grant, grant.target, grant.store)
   try {
     const pinned = assertPinnedVersion(localPreviewVersionKey(stats), expectedVersion)
-    const buffer = Buffer.alloc(Math.max(0, Math.min(length, stats.size - offset)))
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset)
+    // Filled past short reads: callers take a range shorter than asked for as the file's end.
+    const bytes = await readFileHandleBytes(
+      handle,
+      offset,
+      Math.max(0, Math.min(length, stats.size - offset))
+    )
     if (proves) {
       // Why: the version was stat'd at open; a write or truncate during the read must not pass as it.
       assertPinnedVersion(localPreviewVersionKey(await handle.stat()), pinned)
     }
-    return { bytes: new Uint8Array(buffer.buffer, buffer.byteOffset, bytesRead), version: pinned }
+    return {
+      bytes: new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+      version: pinned
+    }
   } finally {
     await handle.close()
   }
