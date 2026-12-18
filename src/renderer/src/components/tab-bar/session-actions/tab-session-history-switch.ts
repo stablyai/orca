@@ -250,7 +250,8 @@ export function resolveTabSessionSwitch(
 ): TabSessionSwitch | null {
   const worktrees = aiVaultSessionOwnerWorkspaces(
     getIndexedAllWorktrees(selectWorktreesByRepo(state)),
-    selectFolderWorkspaces(state)
+    selectFolderWorkspaces(state),
+    state.projectGroups
   )
   const { resumeState, resumeInChat } = resolveAiVaultHistoryRowResume({
     session,

@@ -1,6 +1,11 @@
 import { useMemo } from 'react'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import {
+  folderWorkspaceToWorktree,
+  getFolderWorkspaceWorktree
+} from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import { resolveAiVaultFolderRowHostId } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-target'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
@@ -12,23 +17,46 @@ import {
 
 import './ai-vault-session-worktree-affordances'
 
-/** Include worktrees and folder: rows; put git first to win equal-path ties in the stable sort. */
+type FolderWorkspaceProjectGroup = Pick<ProjectGroup, 'id' | 'executionHostId' | 'connectionId'>
+
+/** Include worktrees and folder: rows; put git first to win equal-path ties in the stable sort.
+ *  Folder rows inherit their host from the project group, matching resume target validation. */
 export function aiVaultSessionOwnerWorkspaces(
   worktrees: readonly Worktree[],
-  folderWorkspaces: readonly FolderWorkspace[]
+  folderWorkspaces: readonly FolderWorkspace[],
+  projectGroups?: readonly FolderWorkspaceProjectGroup[]
 ): readonly Worktree[] {
-  return folderWorkspaces.length === 0
-    ? worktrees
-    : [...worktrees, ...folderWorkspaces.map(folderWorkspaceToWorktree)]
+  if (folderWorkspaces.length === 0) {
+    return worktrees
+  }
+  return [
+    ...worktrees,
+    ...folderWorkspaces.map((workspace) => {
+      const group = projectGroups?.find((candidate) => candidate.id === workspace.projectGroupId)
+      const hostId = resolveAiVaultFolderRowHostId(workspace, group)
+      return hostId
+        ? getFolderWorkspaceWorktree(workspace, {
+            hostId,
+            connectionId: workspace.connectionId ?? group?.connectionId ?? null
+          })
+        : folderWorkspaceToWorktree(workspace)
+    })
+  ]
 }
 
 export function useAiVaultSessionOwnerWorkspaces(
   worktrees: readonly Worktree[],
-  { folderWorkspaces }: { folderWorkspaces: readonly FolderWorkspace[] }
+  {
+    folderWorkspaces,
+    projectGroups
+  }: {
+    folderWorkspaces: readonly FolderWorkspace[]
+    projectGroups?: readonly FolderWorkspaceProjectGroup[]
+  }
 ): readonly Worktree[] {
   return useMemo(
-    () => aiVaultSessionOwnerWorkspaces(worktrees, folderWorkspaces),
-    [folderWorkspaces, worktrees]
+    () => aiVaultSessionOwnerWorkspaces(worktrees, folderWorkspaces, projectGroups),
+    [folderWorkspaces, projectGroups, worktrees]
   )
 }
 

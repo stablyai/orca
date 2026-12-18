@@ -49,26 +49,33 @@ export type AiVaultSessionResumeActions = {
   newTab: AiVaultSessionResumeAction
 }
 
-export function resolveAiVaultSessionResumeState(args: {
+type AiVaultSessionResumeArgs = {
   sessionFilePath: string | null
   sessionExecutionHostId?: AiVaultSession['executionHostId'] | null
   worktreeInfo: AiVaultSessionWorktreeInfo | null
   activeWorktreeId: string | null
+  ownershipFallbackWorktreeInfo?: AiVaultSessionWorktreeInfo | null
   worktrees: readonly Worktree[]
   repos: readonly Repo[]
   targetState?: AiVaultSessionResumeTargetState
-}): AiVaultSessionResumeState {
-  const sessionWorktreeId =
-    canJumpToAiVaultSessionWorktree(args.worktreeInfo) && args.worktreeInfo?.worktreeId
-      ? args.worktreeInfo.worktreeId
-      : null
+}
+
+function getEligibleResumeOwnerId(
+  worktreeInfo: AiVaultSessionWorktreeInfo | null = null
+): string | null {
+  return canJumpToAiVaultSessionWorktree(worktreeInfo) ? (worktreeInfo?.worktreeId ?? null) : null
+}
+
+export function resolveAiVaultSessionResumeState(
+  args: AiVaultSessionResumeArgs
+): AiVaultSessionResumeState {
+  const sessionWorktreeId = getEligibleResumeOwnerId(args.worktreeInfo)
 
   const candidateWorktreeIds = [
     sessionWorktreeId,
-    args.activeWorktreeId && args.activeWorktreeId !== sessionWorktreeId
-      ? args.activeWorktreeId
-      : null
-  ].filter((value): value is string => Boolean(value))
+    args.activeWorktreeId,
+    getEligibleResumeOwnerId(args.ownershipFallbackWorktreeInfo)
+  ].filter((value, index, all): value is string => Boolean(value) && all.indexOf(value) === index)
   const targetState = resolveAiVaultResumeTargetState(args)
 
   for (const worktreeId of candidateWorktreeIds) {
@@ -96,10 +103,7 @@ export function resolveAiVaultSessionResumeState(args: {
 }
 
 export function resolveAiVaultHistorySessionResumeState(
-  args: Omit<
-    Parameters<typeof resolveAiVaultSessionResumeState>[0],
-    'sessionFilePath' | 'sessionExecutionHostId'
-  > & {
+  args: Omit<AiVaultSessionResumeArgs, 'sessionFilePath' | 'sessionExecutionHostId'> & {
     session: AiVaultSession
   }
 ): AiVaultSessionResumeState {
@@ -121,48 +125,33 @@ export function resolveAiVaultHistorySessionResumeState(
   })
 }
 
-export function resolveAiVaultSessionResumeActions(args: {
-  sessionFilePath: string | null
-  sessionExecutionHostId?: AiVaultSession['executionHostId'] | null
-  worktreeInfo: AiVaultSessionWorktreeInfo | null
-  activeWorktreeId: string | null
-  worktrees: readonly Worktree[]
-  repos: readonly Repo[]
-  targetState?: AiVaultSessionResumeTargetState
-}): AiVaultSessionResumeActions {
-  const sessionWorktreeId =
-    canJumpToAiVaultSessionWorktree(args.worktreeInfo) && args.worktreeInfo?.worktreeId
-      ? args.worktreeInfo.worktreeId
-      : null
+export function resolveAiVaultSessionResumeActions(
+  args: AiVaultSessionResumeArgs
+): AiVaultSessionResumeActions {
+  const sessionWorktreeId = getEligibleResumeOwnerId(args.worktreeInfo)
   const targetState = resolveAiVaultResumeTargetState(args)
 
-  const sessionTargetId = resolveSupportedResumeWorktreeId({
-    sessionFilePath: args.sessionFilePath,
-    sessionExecutionHostId: args.sessionExecutionHostId,
-    worktreeId: sessionWorktreeId,
-    targetState
-  })
-  const activeTargetId = resolveSupportedResumeWorktreeId({
-    sessionFilePath: args.sessionFilePath,
-    sessionExecutionHostId: args.sessionExecutionHostId,
-    worktreeId:
-      args.activeWorktreeId && args.activeWorktreeId !== sessionWorktreeId
-        ? args.activeWorktreeId
-        : null,
-    targetState
-  })
+  const resolveTarget = (worktreeId: string | null): string | null =>
+    resolveSupportedResumeWorktreeId({
+      sessionFilePath: args.sessionFilePath,
+      sessionExecutionHostId: args.sessionExecutionHostId,
+      worktreeId,
+      targetState
+    })
+  const sessionTargetId =
+    resolveTarget(sessionWorktreeId) ??
+    resolveTarget(getEligibleResumeOwnerId(args.ownershipFallbackWorktreeInfo))
+  const worktreeId = sessionTargetId ?? sessionWorktreeId
+  const newTabWorktreeId = args.activeWorktreeId !== worktreeId ? args.activeWorktreeId : null
 
   return {
     worktree: {
-      worktreeId: sessionWorktreeId,
+      worktreeId,
       disabled: !sessionTargetId
     },
     newTab: {
-      worktreeId:
-        args.activeWorktreeId && args.activeWorktreeId !== sessionWorktreeId
-          ? args.activeWorktreeId
-          : null,
-      disabled: !activeTargetId
+      worktreeId: newTabWorktreeId,
+      disabled: !resolveTarget(newTabWorktreeId)
     }
   }
 }

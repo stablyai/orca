@@ -1,23 +1,24 @@
 // Which live workspace owns a saved session's cwd, on the host that recorded it; shared by desktop and mobile.
 
 import { parseWslUncPath } from '../../file-access/wsl-paths'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId,
-  type ExecutionHostId
-} from '../../execution-host/execution-host'
+import { normalizeExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
 import {
   createNormalizedPathInsideOrEqualMatcher,
   isRuntimePathAbsolute,
-  normalizeRuntimePathForComparison,
-  normalizeRuntimePathSeparators
+  normalizeRuntimePathForComparison
 } from '../../file-access/cross-platform-path'
 import type { AiVaultSession } from '../contracts/ai-vault-types'
 import type { Worktree } from '../../worktree/types'
 import { matchAiVaultSessionCwdCandidates } from '../scanning/ai-vault-session-cwd-candidates'
 import { aiVaultPriorWorktreePaths } from '../scanning/ai-vault-prior-worktree-paths'
 import { aiVaultWorkspaceScopeRoot } from '../scanning/ai-vault-workspace-scope-root'
+import {
+  aiVaultWorktreeCompactPath,
+  preferActiveWorktreeOnTiedOwnership,
+  resolveAiVaultOwnerWorkspaceHostId
+} from './ai-vault-session-worktree-tie-break'
+
+export { aiVaultWorktreeCompactPath, preferActiveWorktreeOnTiedOwnership }
 
 /** The workspace fields that decide ownership; folder workspaces pass their folder row. */
 export type AiVaultSessionOwnerWorkspace = Pick<
@@ -64,10 +65,16 @@ export function resolveAiVaultSessionWorktreeInfo({
   worktrees: readonly AiVaultSessionOwnerWorkspace[]
   activeWorktreeId: string | null
 }): AiVaultSessionWorktreeInfo | null {
-  return withAiVaultCurrentWorktreeStatus(
-    resolveWorktreeInfoFromCandidates(session, buildWorktreeCandidates(worktrees, repos)),
-    activeWorktreeId
-  )
+  return preferActiveWorktreeOnTiedOwnership({
+    session,
+    worktreeInfo: withAiVaultCurrentWorktreeStatus(
+      resolveWorktreeInfoFromCandidates(session, buildWorktreeCandidates(worktrees, repos)),
+      activeWorktreeId
+    ),
+    activeWorktreeId,
+    ownerWorkspaces: worktrees,
+    repos
+  })
 }
 
 /** Stamp current at read time so workspace switches do not rebuild the session map. */
@@ -152,13 +159,19 @@ export function resolveAiVaultSessionWorktreeDisplay(args: {
   worktrees: readonly AiVaultSessionOwnerWorkspace[]
   activeWorktreeId: string | null
 }): AiVaultSessionWorktreeInfo | null {
-  return withAiVaultCurrentWorktreeStatus(
-    resolveWorktreeDisplayFromCandidates(
-      args.session,
-      buildWorktreeCandidates(args.worktrees, args.repos ?? [])
+  return preferActiveWorktreeOnTiedOwnership({
+    session: args.session,
+    worktreeInfo: withAiVaultCurrentWorktreeStatus(
+      resolveWorktreeDisplayFromCandidates(
+        args.session,
+        buildWorktreeCandidates(args.worktrees, args.repos ?? [])
+      ),
+      args.activeWorktreeId
     ),
-    args.activeWorktreeId
-  )
+    activeWorktreeId: args.activeWorktreeId,
+    ownerWorkspaces: args.worktrees,
+    repos: args.repos
+  })
 }
 
 function resolveWorktreeDisplayFromCandidates(
@@ -238,14 +251,6 @@ export function canJumpToAiVaultSessionWorktree(
   )
 }
 
-export function aiVaultWorktreeCompactPath(pathValue: string): string {
-  const parts = normalizeRuntimePathSeparators(pathValue).split('/').filter(Boolean)
-  if (parts.length >= 2) {
-    return parts.slice(-2).join('/')
-  }
-  return parts[0] ?? pathValue
-}
-
 function buildWorktreeCandidates(
   worktrees: readonly AiVaultSessionOwnerWorkspace[],
   repos: readonly AiVaultSessionOwnerRepo[]
@@ -254,9 +259,7 @@ function buildWorktreeCandidates(
   const repoById = new Map(repos.map((repo) => [repo.id, repo]))
   for (const worktree of worktrees) {
     const repo = repoById.get(worktree.repoId)
-    const hostId =
-      normalizeExecutionHostId(worktree.hostId) ??
-      (repo ? getRepoExecutionHostId(repo) : LOCAL_EXECUTION_HOST_ID)
+    const hostId = resolveAiVaultOwnerWorkspaceHostId(worktree, repo)
     const root = aiVaultWorkspaceScopeRoot(worktree)
     if (hasUsablePath(root)) {
       candidates.push(...makeWorktreeCandidates(worktree, root, hostId, 'current-path'))

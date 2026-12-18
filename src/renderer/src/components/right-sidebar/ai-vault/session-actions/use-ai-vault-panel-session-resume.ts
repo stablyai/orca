@@ -17,7 +17,10 @@ import {
   useAiVaultSessionOwnerWorkspaces,
   useAiVaultSessionWorktreeResolver
 } from '../session-list/ai-vault-session-worktree'
-import { withAiVaultCurrentWorktreeStatus } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+import {
+  preferActiveWorktreeOnTiedOwnership,
+  withAiVaultCurrentWorktreeStatus
+} from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 
 export function useAiVaultPanelSessionResume(args: {
   sessions: readonly AiVaultSession[]
@@ -36,19 +39,43 @@ export function useAiVaultPanelSessionResume(args: {
   // Stamp current per row to preserve the cached ownership resolver across streaming batches.
   const getSessionWorktreeInfo = useCallback(
     (session: AiVaultSession) =>
-      withAiVaultCurrentWorktreeStatus(resolveSessionWorktree(session), workspaceId),
-    [workspaceId, resolveSessionWorktree]
+      preferActiveWorktreeOnTiedOwnership({
+        session,
+        worktreeInfo: withAiVaultCurrentWorktreeStatus(
+          resolveSessionWorktree(session),
+          workspaceId
+        ),
+        activeWorktreeId: workspaceId,
+        ownerWorkspaces,
+        repos
+      }),
+    [workspaceId, resolveSessionWorktree, ownerWorkspaces, repos]
   )
   const getSessionRowResumeArgs = useCallback(
-    (session: AiVaultSession) => ({
-      session,
-      worktreeInfo: getSessionWorktreeInfo(session),
-      activeWorktreeId: workspaceId,
-      worktrees: ownerWorkspaces,
-      repos,
-      targetState: resumeTargetState
-    }),
-    [workspaceId, getSessionWorktreeInfo, ownerWorkspaces, repos, resumeTargetState]
+    (session: AiVaultSession) => {
+      const baseWorktreeInfo = withAiVaultCurrentWorktreeStatus(
+        resolveSessionWorktree(session),
+        workspaceId
+      )
+      const worktreeInfo = preferActiveWorktreeOnTiedOwnership({
+        session,
+        worktreeInfo: baseWorktreeInfo,
+        activeWorktreeId: workspaceId,
+        ownerWorkspaces,
+        repos
+      })
+      return {
+        session,
+        worktreeInfo,
+        ownershipFallbackWorktreeInfo:
+          worktreeInfo?.worktreeId !== baseWorktreeInfo?.worktreeId ? baseWorktreeInfo : null,
+        activeWorktreeId: workspaceId,
+        worktrees: ownerWorkspaces,
+        repos,
+        targetState: resumeTargetState
+      }
+    },
+    [workspaceId, resolveSessionWorktree, ownerWorkspaces, repos, resumeTargetState]
   )
   const getSessionResumeState = useCallback(
     (session: AiVaultSession) =>
