@@ -33,12 +33,12 @@ function HarnessBadge({
     <span
       className={
         strong
-          ? 'inline-flex shrink-0 items-center gap-1 font-medium whitespace-nowrap text-chat-foreground'
-          : 'inline-flex shrink-0 items-center gap-1 whitespace-nowrap'
+          ? 'inline-flex min-w-0 items-center gap-1 font-medium whitespace-nowrap text-chat-foreground'
+          : 'inline-flex min-w-0 items-center gap-1 whitespace-nowrap'
       }
     >
-      {isTuiAgent(agent) ? <AgentVariantIcon agent={agent} size={12} /> : null}
-      <span>{label}</span>
+      {isTuiAgent(agent) ? <AgentVariantIcon agent={agent} size={12} className="shrink-0" /> : null}
+      <span className="truncate">{label}</span>
     </span>
   )
 }
