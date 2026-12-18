@@ -4,6 +4,7 @@ import { closeMountedTerminalLeaf } from '@/components/terminal-pane/layout/clos
 import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { resolveTerminalPtyOwner } from '@/lib/workspace/ownership/terminal-worktree-route'
+import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import {
   getRuntimeEnvironmentRevision,
   isRuntimeEnvironmentContinuationPending,
@@ -30,7 +31,10 @@ import {
   legacySessionTabHost,
   type OpenTabLookupState
 } from './ai-vault-original-pane-tabs'
-import { aiVaultSessionDeleteTarget } from './ai-vault-session-deletability'
+import {
+  aiVaultSessionDeleteTarget,
+  aiVaultSessionRuntimeEnvironmentId
+} from './ai-vault-session-deletability'
 import {
   closeUnmountedTerminalSplitPane,
   collectTerminalTabLeafIds
@@ -55,7 +59,8 @@ export function findAiVaultSessionOpenTabs(
         tab.contentType === 'agent-session' &&
         (tab.entityId === session.sessionId ||
           (structured?.workspaceId === worktreeId && tab.entityId === structured.sessionId)) &&
-        (tab.executionHostId ?? legacySessionTabHost(state, worktreeId)) === session.executionHostId
+        structuredAgentSessionOwnerForTab(state, tab) === session.executionHostId &&
+        (tab.executionHostId || legacySessionTabHost(state, worktreeId) === session.executionHostId)
       ) {
         agentSessionTabIds.add(tab.id)
       }
@@ -126,23 +131,28 @@ export function closeAiVaultSessionTabs(session: AiVaultSession): number {
   for (const tabId of agentSessionTabIds) {
     state.closeUnifiedTab(tabId)
   }
-  // Route sole-pane terminal tabs through closeTerminalTab so remote-host PTYs close on their owning host too.
+  // A tab close can go to a different server from the PTYs it retires.
+  const environmentId = aiVaultSessionRuntimeEnvironmentId(session)
   let closedTabs = 0
   for (const tabId of terminalTabIds) {
-    const row = locateTerminalTab(state.tabsByWorktree, tabId)
+    const current = useAppStore.getState()
+    const row = locateTerminalTab(current.tabsByWorktree, tabId)
     if (
       !row ||
-      !collectPtyIdsForTab(state, tabId, row.tab.ptyId).every((id) =>
-        canRetireSessionPty(state, session, row.worktreeId, id)
+      !collectPtyIdsForTab(current, tabId, row.tab.ptyId).every((id) =>
+        canRetireSessionPty(current, session, row.worktreeId, id)
       )
     ) {
       continue
     }
-    closedTabs++
     closeTerminalTab(tabId, {
       reason: 'user',
       force: true,
-      skipRunningProcessConfirm: true
+      skipRunningProcessConfirm: true,
+      beforeClose: (destination) => destination === environmentId,
+      onClosed: () => {
+        closedTabs++
+      }
     })
   }
   let closedPanes = 0

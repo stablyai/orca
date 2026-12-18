@@ -54,7 +54,7 @@ type CloseTerminalTabOptions = {
   consentedPtyId?: string
   /** Keep the worktree selected when this empties it, for a caller about to open its replacement. */
   preserveWorktreeSelection?: boolean
-  beforeClose?: () => boolean
+  beforeClose?: (runtimeEnvironmentId: string | null) => boolean
   onClosed?: () => void
   onCancel?: () => void
 } & (
@@ -133,12 +133,12 @@ export function closeTerminalTab(tabId: string, options: CloseTerminalTabOptions
     return
   }
 
-  if (options?.beforeClose && !options.beforeClose()) {
+  const runtimeEnvironmentId = worktreeRoute?.runtimeEnvironmentId ?? null
+  if (options?.beforeClose && !options.beforeClose(runtimeEnvironmentId)) {
     options.onCancel?.()
     return
   }
 
-  const runtimeEnvironmentId = worktreeRoute?.runtimeEnvironmentId ?? null
   if (runtimeEnvironmentId && isWebRuntimeSessionActive(runtimeEnvironmentId)) {
     if (options?.reason === 'pty-exit') {
       // Why: stream exit is not host-tab closure; the HUB snapshot decides whether reconnect restores or removes this tab.
