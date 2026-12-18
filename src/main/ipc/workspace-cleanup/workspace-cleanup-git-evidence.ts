@@ -266,7 +266,7 @@ async function readRefGitEvidence(
   if (!local.clean) {
     return { ...mergeField, unpushed: null }
   }
-  // A deleted remote branch still reads as an upstream 0 ahead; only `--remotes` proves the commits exist there.
+  // Neither 0 ahead nor a missing upstream (never pushed, or deleted on the remote) proves the commits exist there; only `--remotes` does.
   const unpushedCommitCount = await readWorkspaceCleanupUnpushedCommitCount(
     worktree,
     repo,

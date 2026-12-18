@@ -43,7 +43,9 @@ export function startMobileDiffReviewSnapshot(
         read.kind === 'ready'
           ? {
               compareAgainstUpstream: true,
-              upstreamName: read.status.upstreamStatus?.upstreamName
+              upstreamName: read.status.upstreamStatus?.hasUpstream
+                ? read.status.upstreamStatus.upstreamName
+                : undefined
             }
           : null
       )

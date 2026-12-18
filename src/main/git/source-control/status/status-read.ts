@@ -133,7 +133,12 @@ async function runGetStatus(
   }
 
   let entries: GitStatusEntry[] = []
-  const { head, branch, upstreamName, upstreamAheadBehind } = parser.branch
+  const { head, branch, upstreamName: trackedUpstreamName, upstreamAheadBehind } = parser.branch
+  // Git omits branch.ab when the tracked ref is gone (deleted on the remote and pruned).
+  const liveUpstream =
+    trackedUpstreamName && upstreamAheadBehind
+      ? { name: trackedUpstreamName, ...upstreamAheadBehind }
+      : undefined
   // Node filesystem probes need host paths even when Git reports guest spellings.
   const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options) ?? worktreePath
 
@@ -167,13 +172,20 @@ async function runGetStatus(
     entries = await markRecursiveSubmoduleRestores(worktreePath, entries, options)
   }
 
-  if (statusSucceeded && !didHitLimit && shouldProbeEffectiveUpstreamStatus(branch, upstreamName)) {
+  const goneUpstreamName = liveUpstream ? undefined : trackedUpstreamName
+  // A gone upstream's push config is a cheap read that capped scans still need for linked-review Push.
+  if (
+    statusSucceeded &&
+    (!didHitLimit || goneUpstreamName !== undefined) &&
+    shouldProbeEffectiveUpstreamStatus(branch, liveUpstream?.name)
+  ) {
     const branchName = getShortBranchName(branch)
     if (branchName) {
       const cacheKey = getEffectiveUpstreamStatusCacheKey(
         worktreePath,
         branchName,
-        upstreamName,
+        liveUpstream?.name,
+        goneUpstreamName,
         options
       )
       // Shared probes outlive individual callers and can run alongside line counts.
@@ -182,6 +194,7 @@ async function runGetStatus(
         cacheKey,
         worktreePath,
         branchName,
+        goneUpstreamName,
         sharedProbeOptions,
         options.bypassEffectiveUpstreamNegativeCache === true
       ).catch(() => undefined)
@@ -247,12 +260,12 @@ async function runGetStatus(
       ? {
           upstreamStatus:
             effectiveUpstreamStatus ??
-            (upstreamName
+            (liveUpstream
               ? {
                   hasUpstream: true,
-                  upstreamName,
-                  ahead: upstreamAheadBehind?.ahead ?? 0,
-                  behind: upstreamAheadBehind?.behind ?? 0
+                  upstreamName: liveUpstream.name,
+                  ahead: liveUpstream.ahead,
+                  behind: liveUpstream.behind
                 }
               : { hasUpstream: false, ahead: 0, behind: 0 })
         }

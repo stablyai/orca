@@ -151,7 +151,9 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
         ? {
             read: statusQuery.dataUpdatedAt,
             upstream: compareAgainstUpstream,
-            upstreamName: statusRead.status.upstreamStatus?.upstreamName ?? null
+            upstreamName: statusRead.status.upstreamStatus?.hasUpstream
+              ? (statusRead.status.upstreamStatus.upstreamName ?? null)
+              : null
           }
         : null,
     [statusRead, statusQuery.dataUpdatedAt, compareAgainstUpstream]

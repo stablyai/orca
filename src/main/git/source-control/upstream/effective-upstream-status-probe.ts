@@ -1,9 +1,11 @@
 import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
 import {
   getEffectiveGitUpstreamStatus,
-  getGitUpstreamStatusForUpstreamName
+  getGitUpstreamStatusForUpstreamName,
+  getNoGitUpstreamStatus
 } from '../../../../shared/git/remotes/git-effective-upstream'
 import { splitRemoteBranchName } from '../../../../shared/git/remotes/git-remote-branch-name'
+import { createGitConfigSnapshotRunner } from '../../../../shared/git/commands/git-config-snapshot-runner'
 
 import {
   type GitRuntimeOptions,
@@ -25,6 +27,11 @@ import {
   resolvedUpstreamNameCache
 } from './resolved-upstream-name-cache'
 
+type EffectiveUpstreamProbeResult = {
+  status: GitUpstreamStatus
+  canCacheNoUpstream: boolean
+}
+
 export function getShortBranchName(branch: string | undefined): string | null {
   const prefix = 'refs/heads/'
   return branch?.startsWith(prefix) ? branch.slice(prefix.length) : null
@@ -34,6 +41,7 @@ export async function readOrProbeEffectiveUpstreamStatus(
   cacheKey: string,
   worktreePath: string,
   branchName: string,
+  goneUpstreamName: string | undefined,
   options: GitRuntimeOptions = {},
   bypassCache = false
 ): Promise<GitUpstreamStatus> {
@@ -66,6 +74,7 @@ export async function readOrProbeEffectiveUpstreamStatus(
     cacheKey,
     worktreePath,
     branchName,
+    goneUpstreamName,
     writeGeneration,
     repoKey,
     options,
@@ -75,7 +84,8 @@ export async function readOrProbeEffectiveUpstreamStatus(
       cacheKey,
       result.status,
       Date.now(),
-      result.probedSameNameOriginRef,
+      result.canCacheNoUpstream,
+      goneUpstreamName !== undefined,
       writeGeneration,
       repoKey
     )
@@ -98,11 +108,12 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
   cacheKey: string,
   worktreePath: string,
   branchName: string,
+  goneUpstreamName: string | undefined,
   writeGeneration: number,
   repoKey: string | null,
   options: GitRuntimeOptions = {},
   bypassCache = false
-): Promise<{ status: GitUpstreamStatus; probedSameNameOriginRef: boolean }> {
+): Promise<EffectiveUpstreamProbeResult> {
   const now = Date.now()
   const cached = resolvedUpstreamNameCache.get(cacheKey)
   if (cached && (bypassCache || cached.expiresAt <= now)) {
@@ -113,7 +124,7 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
         (args) => gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options)),
         cached.upstreamName
       )
-      return { status, probedSameNameOriginRef: false }
+      return { status, canCacheNoUpstream: false }
     } catch (error) {
       // Aborts prove nothing about ref state; retain the warm name cache.
       if (options.signal?.aborted) {
@@ -123,7 +134,11 @@ async function probeOrRevalidateEffectiveUpstreamStatus(
       resolvedUpstreamNameCache.delete(cacheKey)
     }
   }
-  const result = await probeEffectiveUpstreamStatus(worktreePath, branchName, options)
+  // A gone upstream that status alone answers reads push config only; following origin/<branch> would make Pull merge another remote's branch.
+  const result =
+    goneUpstreamName !== undefined && !upstreamNeedsEffectiveProbe(branchName, goneUpstreamName)
+      ? await probeGoneUpstreamPushTarget(worktreePath, branchName, options)
+      : await probeEffectiveUpstreamStatus(worktreePath, branchName, options)
   // A Fetch during the probe bumps the generation; its refs may resolve a different name.
   if (
     result.status.hasUpstream &&
@@ -149,7 +164,7 @@ async function probeEffectiveUpstreamStatus(
   worktreePath: string,
   branchName: string,
   options: GitRuntimeOptions = {}
-): Promise<{ status: GitUpstreamStatus; probedSameNameOriginRef: boolean }> {
+): Promise<EffectiveUpstreamProbeResult> {
   let probedSameNameOriginRef = false
   const status = await getEffectiveGitUpstreamStatus((args) => {
     if (args[0] === 'rev-parse' && args.includes(`refs/remotes/origin/${branchName}`)) {
@@ -157,7 +172,22 @@ async function probeEffectiveUpstreamStatus(
     }
     return gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options))
   })
-  return { status, probedSameNameOriginRef }
+  return { status, canCacheNoUpstream: probedSameNameOriginRef }
+}
+
+// Status saw the tracked ref missing and no other ref is followed; only the branch push config is left to read.
+async function probeGoneUpstreamPushTarget(
+  worktreePath: string,
+  branchName: string,
+  options: GitRuntimeOptions
+): Promise<EffectiveUpstreamProbeResult> {
+  const runGit = createGitConfigSnapshotRunner((args) =>
+    gitExecFileAsync(args, gitReadOptionsForWorktree(worktreePath, options))
+  )
+  return {
+    status: await getNoGitUpstreamStatus(runGit, branchName),
+    canCacheNoUpstream: true
+  }
 }
 
 export function shouldProbeEffectiveUpstreamStatus(
@@ -168,6 +198,13 @@ export function shouldProbeEffectiveUpstreamStatus(
   if (!branchName) {
     return false
   }
+  return upstreamNeedsEffectiveProbe(branchName, upstreamName)
+}
+
+function upstreamNeedsEffectiveProbe(
+  branchName: string,
+  upstreamName: string | undefined
+): boolean {
   if (!upstreamName) {
     return true
   }
