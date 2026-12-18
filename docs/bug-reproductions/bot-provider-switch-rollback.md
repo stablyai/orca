@@ -28,16 +28,60 @@ snapshot's Homes under its `bots/` before starting the host. Check every
 expected `<folder>/bot.json` against its saved bot ID first. A missing
 manifest can let recovery finish without verifying the provider.
 
+## Check the stopped profile
+
+With every host stopped, run this read-only check from the confirmed
+`userData` root. Run it again in the validation copy before launching it.
+Check both databases when present, since migration can retain a legacy
+journal. A legacy match may be stale, so treat it as a reason to stop
+until the discrepancy is understood.
+
+```sh
+(
+set -eu
+test -f orca-data.json || exit 1
+test ! -e bot-provider-switch.json || exit 1
+found=0
+for db in agent-session-domain.db agent-session-journal.db; do
+  test -f "$db" || continue
+  found=1
+  echo "$db"
+  matches=$(sqlite3 -readonly -bail "$db" <<'SQL'
+SELECT session_id,
+       json_type(record_json, '$.botChatOverride') AS active_override,
+       json_type(record_json, '$.stagedTargetSelection.botChatOnly') AS pending_override
+FROM agent_session_records
+WHERE json_type(record_json) IS NOT 'object'
+   OR json_type(record_json, '$.botChatOverride') IS NOT NULL
+   OR json_type(record_json, '$.stagedTargetSelection.botChatOnly') IS NOT NULL;
+SQL
+  )
+  if test -n "$matches"; then
+    printf '%s\n' "$matches"
+    exit 1
+  fi
+done
+test "$found" = 1
+)
+```
+
+Proceed only on exit code zero with database names and no result rows.
+Any returned session ID, unreadable database, missing expected store or
+uncertain profile identity blocks downgrade. Do not clear flags by hand.
+Absence of the switch journal alone says nothing about these session flags.
+
 ## Rollback steps
 
-1. In the newer build, let active switches and recovery finish. Drain queued
-   sends and recheck eligibility. Quit all hosts and take the snapshot above.
-   Verify that `<userData>/bot-provider-switch.json` is absent before opening
-   the older build, even after a successful switch.
-   Failed cleanup can leave a committed journal. An older save can drop the
-   commit marker and cause a later restart to undo the staged selections.
-   Restart the newer host to finish cleanup, stop it and verify absence again.
-   If the journal remains, do not downgrade or delete it.
+1. In the newer build, let switches and recovery finish, drain queued sends
+   and stop all hosts. Preserve a recovery snapshot of the profile and Homes.
+   If `<userData>/bot-provider-switch.json` remains, even a committed switch
+   can be undone when an older save drops its marker. Restart only the newer
+   host to finish cleanup, then stop all hosts again. If the journal remains,
+   do not downgrade or delete it. Run the stopped-profile check above.
+   After any cleanup restart, **take a fresh snapshot of both userData and
+   the matching Homes** once eligibility is confirmed. Use only this final
+   stopped snapshot for isolated validation. If any host runs again, repeat
+   the checks and snapshot before proceeding.
 2. Build the older application with the reader and handoff fixes below. Use a clean,
    disposable source checkout of the older revision with the switch branch available
    locally. Install dependencies per the [development guide](../development.md).
