@@ -1,7 +1,7 @@
 import { claudeBackgroundArgs } from '../../../text-generation/launch/claude-background-run-isolation'
 import { assertJsonTextStructureWithinLimits } from '../../../json-stream/json-text-structure-limit'
 import { withoutTerminalEscapePrefix } from '../../../json-stream/terminal-escape-prefix'
-import { labelFromModelId, withoutClaudeVendor } from './model-id-label'
+import { baseModelId, labelFromModelId, withoutClaudeVendor } from './model-id-label'
 
 // claude models starts chat; list_models over --print stream-json reads the picker without an API turn. Older CLIs return error with exit 0; keep seed models.
 export const CLAUDE_MODEL_LIST_STDIN = `${JSON.stringify({
@@ -30,7 +30,9 @@ export const CLAUDE_MODEL_LIST_ARGS = buildClaudeModelListArgs()
 
 /** A listed row keyed by the model it runs is named by that id, without its vendor or release date, like the CLI's own names (`Fable 5.1`). */
 export function claudeListedModelLabel(modelId: string): string {
-  return withoutClaudeVendor(labelFromModelId(modelId.replace(/-\d{8}(?=$|\[)/, '')))
+  const leaf = modelId.slice(modelId.lastIndexOf('/') + 1)
+  const name = /^claude-/i.test(leaf) ? leaf : modelId
+  return withoutClaudeVendor(labelFromModelId(name.replace(/-\d{8}(?=$|\[)/, '')))
 }
 
 /** The CLI names an alias `Opus 5.5` but a full id `Claude Opus 5.5`. Claude's lists sit under the Claude agent,
@@ -109,7 +111,7 @@ type RawListedModel = {
   disabled?: unknown
 }
 
-function toListedModel(value: unknown): ClaudeListedModel | null {
+function toListedModel(value: unknown, resolved?: string | null): ClaudeListedModel | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return null
   }
@@ -119,10 +121,14 @@ function toListedModel(value: unknown): ClaudeListedModel | null {
   if (!id || raw.disabled === true) {
     return null
   }
-  const label =
+  const displayName =
     typeof raw.displayName === 'string' && raw.displayName.trim()
       ? claudeCliModelLabel(raw.displayName)
-      : id
+      : undefined
+  const label =
+    resolved && resolved !== id && (!displayName || baseModelId(resolved) !== baseModelId(id))
+      ? claudeListedModelLabel(resolved)
+      : (displayName ?? id)
   const description =
     typeof raw.description === 'string' && raw.description.trim() ? raw.description : undefined
   const effortLevels =
@@ -175,8 +181,8 @@ export function parseClaudeModelList(stdout: string): ClaudeListedModel[] {
     const defaultRuns = resolvedModelOf(models.find((entry) => valueOf(entry) === 'default'))
     const listed: ClaudeListedModel[] = []
     for (const entry of [...rows, ...models.filter((entry) => !rows.includes(entry))]) {
-      const model = toListedModel(entry)
       const resolved = resolvedModelOf(entry)
+      const model = toListedModel(entry, resolved)
       const id = resolved ?? model?.id
       if (!model || !id || id === 'default' || listed.some((row) => row.id === id)) {
         continue
@@ -185,7 +191,6 @@ export function parseClaudeModelList(stdout: string): ClaudeListedModel[] {
         ...model,
         id,
         ...(resolved ? { resolvedModel: resolved } : {}),
-        ...(resolved && resolved !== model.id ? { label: claudeListedModelLabel(resolved) } : {}),
         ...(defaultRuns !== null && id === defaultRuns ? { isDefault: true as const } : {})
       })
     }

@@ -15,6 +15,47 @@ describe('parseClaudeModelList escape prefix', () => {
 })
 
 describe('parseClaudeModelList labels', () => {
+  it('keeps CLI names on resolved rows and distinguishes their window options', () => {
+    const rows = parseClaudeModelList(
+      claudeModelListing([
+        {
+          value: 'gateway/claude/claude-opus-5-5[1m]',
+          resolvedModel: 'gateway/claude/claude-opus-5-5',
+          displayName: 'Claude Opus 5.5'
+        },
+        {
+          value: 'team-model[200k]',
+          resolvedModel: 'team-model',
+          displayName: 'Research'
+        }
+      ])
+    )
+    expect(rows.map((row) => [row.id, row.label])).toEqual([
+      ['gateway/claude/claude-opus-5-5', 'Opus 5.5'],
+      ['team-model', 'Research'],
+      ['gateway/claude/claude-opus-5-5[1m]', 'Opus 5.5 (1M context)'],
+      ['team-model[200k]', 'Team Model (200K context)']
+    ])
+  })
+
+  it('strips routing prefixes only from Claude ids when deriving labels', () => {
+    const rows = parseClaudeModelList(
+      claudeModelListing([
+        { value: 'opus', resolvedModel: 'gateway/claude/claude-opus-5-5', displayName: 'Opus' },
+        { value: 'route', resolvedModel: 'acme/custom-model', displayName: 'Team' },
+        { value: 'gateway/claude-sonnet-5[1m]', resolvedModel: 'gateway/claude-sonnet-5' }
+      ])
+    )
+    expect(rows.map((row) => row.label)).toEqual([
+      'Opus 5.5',
+      'Acme Custom Model',
+      'Sonnet 5',
+      'Opus',
+      'Team',
+      'gateway/claude-sonnet-5[1m]'
+    ])
+  })
+
   it('names aliases and full model ids alike, without the Claude vendor', () => {
     const rows = parseClaudeModelList(
       claudeModelListing([
