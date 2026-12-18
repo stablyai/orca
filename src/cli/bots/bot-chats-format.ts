@@ -24,6 +24,7 @@ function formatChat(chat: BotChatRow, address: string, now: number): string {
     [
       `${BOT_CHAT_ID_PREFIX}${chat.id}`,
       name,
+      ...(chat.forkOf ? [`(fork of ${BOT_CHAT_ID_PREFIX}${chat.forkOf})`] : []),
       ...(active ? [`active ${active}`] : []),
       ...(chat.self ? ['(this chat)'] : []),
       ...(ownerHome && !chat.closed ? [`<- where --to ${address} lands`] : [])

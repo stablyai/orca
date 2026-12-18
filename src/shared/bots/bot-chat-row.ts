@@ -7,6 +7,8 @@ export const BOT_CHAT_ID_PREFIX = 'chat:'
 export type BotChatRow = {
   id: string
   title: string | null
+  /** The source chat's canonical address; absent for non-forks and older hosts. */
+  forkOf?: string
   lastActivityAt: number
   lastAsked: string | null
   lastSaid: string | null
