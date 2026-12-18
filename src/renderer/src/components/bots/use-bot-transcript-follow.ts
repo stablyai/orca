@@ -40,6 +40,7 @@ export function useBotTranscriptFollow({
 }) {
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  const cancelRestoreRef = useRef<(() => void) | null>(null)
   const [marks] = useState(createProgrammaticScrollMarks)
   const scrollTo = useCallback(
     (offset: number) => {
@@ -65,6 +66,7 @@ export function useBotTranscriptFollow({
         if (!scroller) {
           return
         }
+        cancelRestoreRef.current?.()
         const scrollerRect = scroller.getBoundingClientRect()
         // Unscale rect deltas when an ancestor animates with transform: scale() (e.g. popover zoom-in-95).
         const scale = scroller.offsetHeight > 0 ? scrollerRect.height / scroller.offsetHeight : 1
@@ -97,14 +99,16 @@ export function useBotTranscriptFollow({
           Math.max(0, geometry.scrollHeight - geometry.clientHeight)
         )
         // Growing the viewport can clamp it to the tail without any reader input.
-        return (
-          marked ||
-          (preserveReaderOnViewportResize &&
-            previous !== null &&
-            geometry.clientHeight > previous.clientHeight &&
-            geometry.scrollTop < previous.scrollTop &&
-            isNearBottom(geometry, NATIVE_CHAT_FOLLOW_REARM_PX))
-        )
+        const resizeClamp =
+          (preserveReaderOnViewportResize || cancelRestoreRef.current !== null) &&
+          previous !== null &&
+          geometry.clientHeight > previous.clientHeight &&
+          geometry.scrollTop < previous.scrollTop &&
+          isNearBottom(geometry, NATIVE_CHAT_FOLLOW_REARM_PX)
+        if (!marked && !resizeClamp) {
+          cancelRestoreRef.current?.()
+        }
+        return marked || resizeClamp
       },
       [marks, preserveReaderOnViewportResize]
     ),
@@ -174,6 +178,8 @@ export function useBotTranscriptFollow({
     showJump: scroll.showJump,
     jumpToLatest: scroll.scrollToBottom,
     readerAtEnd: scroll.readerAtEnd,
+    isFollowingEnd: scroll.isFollowingEnd,
+    cancelRestoreRef,
     leaveEnd: scroll.readerLeavesEnd,
     forwardedGesture: reader.forwardedGesture,
     transcriptRef,
