@@ -141,10 +141,7 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
     const conflictFiles = activeConflictReview.conflictSummary?.files ?? []
     openOrStart({
       actionId: 'resolveConflicts',
-      title: t(
-        'auto.components.right.sidebar.ChecksPanel.4ede779461',
-        'Resolve Review Conflicts With AI'
-      ),
+      title: t('auto.components.right.sidebar.ChecksPanel.4ede779461', 'Resolve Review Conflicts'),
       description: t(
         'auto.components.right.sidebar.ChecksPanel.abf59262fb',
         'Review and edit the full command input before starting an agent.'
@@ -254,11 +251,7 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
     }
     openOrStart({
       actionId: 'resolveComments',
-      title: t(
-        'auto.components.right.sidebar.ChecksPanel.d00ebdc402',
-        'Resolve {{value0}} Comments With AI',
-        { value0: activeReview.provider === 'gitlab' ? 'MR' : 'PR' }
-      ),
+      title: t('auto.components.right.sidebar.ChecksPanel.d00ebdc402', 'Resolve comments'),
       // Why: promise a resolve only when a pinned target can reach a resolvable selected thread.
       description:
         (githubResolveTarget || gitlabTarget) && selectedGroups.some(isResolvablePRCommentGroup)
