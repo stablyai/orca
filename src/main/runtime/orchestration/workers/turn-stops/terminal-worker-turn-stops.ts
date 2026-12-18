@@ -171,23 +171,32 @@ export class TerminalWorkerTurnStops {
         : agentVerdictDisplayMark(stop.row) === 'failed'
           ? 'errored'
           : 'finished'
-    // A failure the agent typed is worded as chat workers word it; the screen adds nothing.
+    // A failure the agent typed is worded as chat workers word it; Cursor's quota notice may live only on the screen.
     const at = stop.row.mainAgent?.stateStartedAt ?? Date.now()
+    let screenRead = false
+    let screenText: string | undefined
+    if (reason === 'errored' && stop.row.agentType === 'cursor') {
+      screenText = await this.readStopScreen(stopped.handle)
+      screenRead = true
+    }
     const requestError =
       reason === 'errored'
         ? terminalRequestError(stop.row, {
             adapterLimit: this.deps.classifyLimit?.(stop.row, at),
-            reasonText: switchOutcome?.outcome === 'unmoved' ? switchOutcome.reasonText : undefined
+            reasonText: switchOutcome?.outcome === 'unmoved' ? switchOutcome.reasonText : undefined,
+            ...(screenText !== undefined ? { screenText } : {})
           })
         : null
     // A clean finish has the agent's own last words; an error or prompt is on the screen.
     const lastOutput = requestError
       ? undefined
       : (reason === 'finished' && (latest.lastAssistantMessage || stop.row.lastAssistantMessage)) ||
-        (await this.readStopScreen(
-          stopped.handle,
-          reason === 'needs-input' ? stop.row.agentType : undefined
-        ))
+        (screenRead
+          ? screenText
+          : await this.readStopScreen(
+              stopped.handle,
+              reason === 'needs-input' ? stop.row.agentType : undefined
+            ))
     const before = this.stillStopped(stop, moved)
     // One report per approval; the screen shows Claude's own reason for asking.
     const approval =
