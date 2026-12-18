@@ -357,6 +357,8 @@ describe("a no-boot connect's pairing repair", () => {
     async (state) => {
       _resetWslBackgroundStopFencesForTests()
       runningNow.state = state
+      // Only this read may prove a stop: a death check here would latch the fence by itself.
+      deathCheck.answer = 'running'
       const deps = liveWslOrcadPairingRepairDeps('/tmp/user-data')
       const fence = openWslConnectStopFence('RepairDistro')
       holdBackgroundStopFence('RepairDistro', fence)
@@ -364,8 +366,15 @@ describe("a no-boot connect's pairing repair", () => {
         repairSpawns.guest.length = 0
         await expect(deps.readReadiness(await deps.connect(environment))).rejects.toThrow()
         expect(repairSpawns.guest).toEqual([])
+        // A list that omits the distro proves the stop: the fence latches; no answer proves none.
+        if (state === 'stopped') {
+          expect(() => fence.assertNotStopped()).toThrow(WslDistroNotRunningError)
+        } else {
+          expect(() => fence.assertNotStopped()).not.toThrow()
+        }
       } finally {
         runningNow.state = 'running'
+        deathCheck.answer = 'stopped'
         fence.dispose()
       }
     }
