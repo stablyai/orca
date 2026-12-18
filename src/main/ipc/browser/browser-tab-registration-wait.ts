@@ -3,6 +3,9 @@ import { webContents } from 'electron'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { onWorkspaceDocGuestRegistered } from '../../browser/document-preview/doc-preview-guest-policy'
 
+// 3 s deferred profile init + 5 s extension startup + 3 s guest attach headroom.
+const DEFAULT_TAB_REGISTRATION_TIMEOUT_MS = 11_000
+
 // CLI commands wait for mounted guest registration; multiple startup callers may wait on one page.
 const pendingTabRegistrations = new Map<string, Set<() => void>>()
 const pendingWorktreeTabRegistrations = new Map<string, Set<() => void>>()
@@ -72,7 +75,10 @@ function hasRegisteredTabForWorktree(worktreeId: string): boolean {
   return false
 }
 
-export function waitForTabRegistration(browserPageId: string, timeoutMs = 8_000): Promise<void> {
+export function waitForTabRegistration(
+  browserPageId: string,
+  timeoutMs = DEFAULT_TAB_REGISTRATION_TIMEOUT_MS
+): Promise<void> {
   if (isLiveBrowserWebContentsId(browserManager.getGuestWebContentsId(browserPageId))) {
     return Promise.resolve()
   }
@@ -101,7 +107,7 @@ export function waitForNextTabRegistration(
 
 export function waitForWorktreeTabRegistration(
   worktreeId: string | undefined,
-  timeoutMs = 8_000
+  timeoutMs = DEFAULT_TAB_REGISTRATION_TIMEOUT_MS
 ): Promise<void> {
   if (!worktreeId) {
     return waitForAnyTabRegistration(timeoutMs)
@@ -119,7 +125,9 @@ export function waitForWorktreeTabRegistration(
   })
 }
 
-export function waitForAnyTabRegistration(timeoutMs = 8_000): Promise<void> {
+export function waitForAnyTabRegistration(
+  timeoutMs = DEFAULT_TAB_REGISTRATION_TIMEOUT_MS
+): Promise<void> {
   for (const webContentsId of browserManager.getWebContentsIdByTabId().values()) {
     if (isLiveBrowserWebContentsId(webContentsId)) {
       return Promise.resolve()
@@ -135,13 +143,15 @@ onWorkspaceDocGuestRegistered((browserPageId) => {
   resolvePendingRegistrations(pendingResolves)
 })
 
-export function resolveTabRegistrationWaiters(browserPageId: string, worktreeId: string): void {
+export function resolveTabRegistrationWaiters(browserPageId: string, worktreeId?: string): void {
   const pendingResolves = pendingTabRegistrations.get(browserPageId)
   pendingTabRegistrations.delete(browserPageId)
   resolvePendingRegistrations(pendingResolves)
-  const pendingWorktreeResolves = pendingWorktreeTabRegistrations.get(worktreeId)
-  pendingWorktreeTabRegistrations.delete(worktreeId)
-  resolvePendingRegistrations(pendingWorktreeResolves)
+  if (worktreeId) {
+    const pendingWorktreeResolves = pendingWorktreeTabRegistrations.get(worktreeId)
+    pendingWorktreeTabRegistrations.delete(worktreeId)
+    resolvePendingRegistrations(pendingWorktreeResolves)
+  }
   const pendingAnyResolves = new Set(pendingAnyTabRegistrations)
   pendingAnyTabRegistrations.clear()
   resolvePendingRegistrations(pendingAnyResolves)

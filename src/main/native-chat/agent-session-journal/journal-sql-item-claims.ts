@@ -59,9 +59,21 @@ export function claimJournalSqlItemInputs(
       goals.acquired(claim.referenced, claim.inserted)
       referencedUploads.push(...claim.referenced)
     }
-    // Tool-returned images are host-written, so a gone one only loses its preview.
+    // Files on a question's answer are new client references: a gone upload refuses the answer.
+    if (operation.kind === 'prompt-mutate' && 'resolution' in operation.input) {
+      const claim = claimAgentSessionAttachmentsInTransaction(db, {
+        stateDirectory,
+        sessionId: target.sessionId,
+        body: { kind: 'question', resolution: operation.input.resolution },
+        required: true,
+        now: command.savedAt ?? Date.now()
+      })
+      goals.acquired(claim.referenced, claim.inserted)
+      referencedUploads.push(...claim.referenced)
+    }
+    // Tool images and app snapshots are host-written, so a gone one only loses its preview.
     for (const { body } of publication.items) {
-      if (body.kind !== 'tool-call' || !body.outputImagePaths?.length) {
+      if (body.kind !== 'tool-call' || (!body.outputImagePaths?.length && !body.mcpApp)) {
         continue
       }
       const claim = claimAgentSessionAttachmentsInTransaction(db, {

@@ -41,13 +41,19 @@ export type AgentSessionStartAnswer = (
   cause: Error
 ) => 'final' | 'temporary' | 'exited' | 'reported' | undefined
 
+/** The closed names of start verdicts a send's start may replay once: logged, never free text. */
+export type AgentSessionStartReplayKey = 'claude-no-login'
+
 export class AgentSessionStartFailure extends Error {
   readonly fact: SubmissionRejectionFact
 
+  /** `replayOnce`: a `safe` verdict that a send's start may run again only once, under this key;
+   *  everywhere else, and once spent, the start ends with `fact` as a final answer would. */
   constructor(
     cause: unknown,
     readonly retry: AgentSessionStartRetry,
-    fact?: SubmissionRejectionFact
+    fact?: SubmissionRejectionFact,
+    readonly replayOnce?: AgentSessionStartReplayKey
   ) {
     super(cause instanceof Error ? cause.message : String(cause), { cause })
     this.name = 'AgentSessionStartFailure'
@@ -82,7 +88,10 @@ export function agentSessionStartFailure(
       ? withObservedProviderExit(new Error(error.message, { cause: error }))
       : error
   const retry = readings.every((reading) => reading.retry === 'safe') ? 'safe' : 'never'
-  return new AgentSessionStartFailure(error, retry, providerStartupFailureFact(worded))
+  const fact = providerStartupFailureFact(worded)
+  // The adapter's final answer outlives the exit wording, so mail stops resending into it.
+  const final = retry === 'never' && readings.some((reading) => reading.answers.has('final'))
+  return new AgentSessionStartFailure(error, retry, final ? { ...fact, startFinal: true } : fact)
 }
 
 /** Most specific first: what the user can act on, the request's deadline, the agent's answer,

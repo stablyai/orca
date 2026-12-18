@@ -7,9 +7,20 @@ import type {
 
 export type PreflightStatus = {
   git: { installed: boolean }
-  gh: { installed: boolean; authenticated: boolean }
+  gh: {
+    installed: boolean
+    authenticated: boolean
+    fromWslCache?: boolean
+    authRetryAt?: number
+    authTimedOut?: boolean
+  }
   /** Absent on payloads predating GitLab support. */
-  glab?: { installed: boolean; authenticated: boolean }
+  glab?: {
+    installed: boolean
+    authenticated: boolean
+    fromWslCache?: boolean
+    authTimedOut?: boolean
+  }
   bitbucket?: { configured: boolean; authenticated: boolean; account: string | null }
   azureDevOps?: {
     configured: boolean
@@ -23,6 +34,7 @@ export type PreflightStatus = {
     authenticated: boolean
     account: string | null
     baseUrl: string | null
+    baseUrlFromEnv?: boolean
     tokenConfigured: boolean
   }
 }
@@ -42,10 +54,14 @@ export type PreflightRuntimeContext = {
   projectRuntime?: ProjectExecutionRuntimeResolution
 }
 
+export type PreflightCheckOptions = {
+  force?: boolean
+  wakeWslDistro?: boolean
+  reuseWslHostedCli?: boolean
+}
+
 export type PreflightApi = {
-  check: (
-    args?: PreflightRuntimeContext & { force?: boolean; wakeWslDistro?: boolean }
-  ) => Promise<PreflightStatus>
+  check: (args?: PreflightRuntimeContext & PreflightCheckOptions) => Promise<PreflightStatus>
   /** Complete by default; background callers opt into host-owned enabled preferences. */
   detectAgents: (
     args?: PreflightRuntimeContext & {
@@ -64,6 +80,7 @@ export type PreflightApi = {
       enabledOnly?: boolean
       wakeWslDistro?: boolean
       userInitiated?: boolean
+      backgroundPreviousAgents?: readonly string[]
     }
   ) => Promise<RefreshAgentsResult>
   detectRemoteAgents: (args: { connectionId: string }) => Promise<string[]>

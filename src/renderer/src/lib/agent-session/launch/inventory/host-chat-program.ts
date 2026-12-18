@@ -20,7 +20,10 @@ import {
   type AgentLaunchRouteStore,
   type ProspectiveWorkspace
 } from '../routing/agent-launch-route-input'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
+import {
+  runtimeHostStatusEntry,
+  type RuntimeStatuses
+} from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import {
   readHostStructuredAgentAvailability,
   subscribeHostStructuredAgentAvailability
@@ -47,7 +50,7 @@ function hostContext(
 ) {
   const parsed = parseExecutionHostId(host.executionHostId)
   const environmentId = parsed?.kind === 'runtime' ? parsed.environmentId : undefined
-  const entry = environmentId ? statuses.get(environmentId) : undefined
+  const entry = environmentId ? runtimeHostStatusEntry(statuses, environmentId) : undefined
   const runtimeId = parsed?.kind === 'local' ? null : lastVerifiedRuntimeStatus(entry)?.runtimeId
   const pairingRevision = environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined
   const identity = JSON.stringify([host.executionHostId, runtimeId, pairingRevision])

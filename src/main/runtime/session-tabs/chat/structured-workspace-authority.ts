@@ -15,6 +15,8 @@ import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspa
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { beginWatcherInstall } from '../../../workspaces/removal/watcher-removal-gate'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
+import { preserveFolderUpgradeWorktreePathAsync } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
+import { worktreeRetentionPathComparisonKey } from '../../../workspaces/catalog/worktree-retention-path-comparison'
 import { resolveFloatingWorkspacePath } from '../../../persistence/restoring-sessions/floating-workspace-normalization'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { resolveLocalProjectRuntimeForRepo } from '../../../workspaces/execution-host/local-project-runtime-resolution'
@@ -29,6 +31,7 @@ import {
 } from '../../workspaces/catalog/runtime-folder-workspace'
 import { scanRuntimeWorktreesUntilNotOvertaken } from '../../workspaces/catalog/runtime-witnessed-worktree-scan'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { rowlessWslMovedProjectForWorkspace } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import type { RuntimeWorktreeScanResult } from '../../workspaces/catalog/repo-worktree-resolution-scan'
 
 export class StructuredWorkspaceUnavailable extends Error {
@@ -37,6 +40,46 @@ export class StructuredWorkspaceUnavailable extends Error {
     readonly workspaceKind?: StructuredSessionRemovedWorkspaceKind
   ) {
     super('Chat workspace is unavailable')
+  }
+}
+
+function workspacePathsMatch(
+  leftPath: string,
+  rightPath: string,
+  executionHostId: AgentSessionExecutionLocation['executionHostId'],
+  wslDistro: string | null
+): boolean {
+  if (areWorktreePathsEqual(leftPath, rightPath)) {
+    return true
+  }
+  // Local macOS APFS/HFS+ treats NFD and NFC spellings as one directory; keep remote/Linux byte-exact.
+  return (
+    executionHostId === LOCAL_EXECUTION_HOST_ID &&
+    !wslDistro &&
+    process.platform === 'darwin' &&
+    worktreeRetentionPathComparisonKey(leftPath, 'darwin') ===
+      worktreeRetentionPathComparisonKey(rightPath, 'darwin')
+  )
+}
+
+/** A moved project's workspace, resolved from the moved-chat record once its retained row is gone. */
+function rowlessMovedWorkspace(
+  store: RuntimeStore,
+  { executionHostId, workspaceId }: AgentSessionExecutionLocation
+): { path: string; registered: () => boolean } | null {
+  const project =
+    executionHostId === LOCAL_EXECUTION_HOST_ID
+      ? rowlessWslMovedProjectForWorkspace(store, workspaceId)
+      : null
+  if (!project) {
+    return null
+  }
+  return {
+    path:
+      project.kind === 'folder'
+        ? project.path
+        : (splitWorktreeIdForFilesystem(workspaceId)?.worktreePath ?? project.path),
+    registered: () => rowlessWslMovedProjectForWorkspace(store, workspaceId) !== null
   }
 }
 
@@ -53,7 +96,11 @@ export async function prepareStructuredWorkspaceAuthority(
   let registered: () => boolean
   let repo: Repo | undefined
   let affirmative = false
-  if (folder?.type === 'folder') {
+  const moved = rowlessMovedWorkspace(store, location)
+  if (moved) {
+    // Its chats stay here once the retained row is gone; the host, not a scan here, owns its files.
+    ;({ path, registered } = moved)
+  } else if (folder?.type === 'folder') {
     if (!store.getFolderWorkspaces || !store.getProjectGroups) {
       throw new StructuredWorkspaceUnavailable('unknown')
     }
@@ -83,7 +130,12 @@ export async function prepareStructuredWorkspaceAuthority(
         now.value.workspace.id === row.id &&
         now.value.workspace.createdAt === row.createdAt &&
         now.value.workspace.projectGroupId === row.projectGroupId &&
-        areWorktreePathsEqual(now.value.workspace.folderPath, path) &&
+        workspacePathsMatch(
+          now.value.workspace.folderPath,
+          path,
+          executionHostId,
+          location.wslDistro
+        ) &&
         now.value.connectionId === selected.value.connectionId
       )
     }
@@ -125,7 +177,12 @@ export async function prepareStructuredWorkspaceAuthority(
           candidate?.repoId === parsed.repoId &&
           (isFolderRepo(owner)
             ? id === workspaceId
-            : areWorktreePathsEqual(candidate.worktreePath, path))
+            : workspacePathsMatch(
+                candidate.worktreePath,
+                path,
+                executionHostId,
+                location.wslDistro
+              ))
         )
       }) ?? workspaceId
     const metaNow = () => readWorktreeMetaForHost(store, metaId, executionHostId)
@@ -145,7 +202,7 @@ export async function prepareStructuredWorkspaceAuthority(
       const meta = metaNow()
       return (
         current.length === 1 &&
-        areWorktreePathsEqual(current[0].path, owner.path) &&
+        workspacePathsMatch(current[0].path, owner.path, executionHostId, location.wslDistro) &&
         isFolderRepo(current[0]) === isFolderRepo(owner) &&
         (getRepoSshConnectionId(current[0]) ?? undefined) === connectionId &&
         runtimeNow() === runtimeKey &&
@@ -163,14 +220,23 @@ export async function prepareStructuredWorkspaceAuthority(
       if (scan.superseded) {
         throw new StructuredWorkspaceUnavailable('obsolete')
       }
-      const listed = scan.ok && scan.worktrees.some((row) => areWorktreePathsEqual(row.path, path))
+      const worktrees = scan.ok
+        ? await preserveFolderUpgradeWorktreePathAsync(repo, scan.worktrees)
+        : []
+      const listed =
+        scan.ok &&
+        worktrees.some((row) =>
+          workspacePathsMatch(row.path, path, executionHostId, location.wslDistro)
+        )
       if (!listed) {
         if (
           scan.ok &&
           executionHostId === LOCAL_EXECUTION_HOST_ID &&
           !location.wslDistro &&
-          scan.worktrees.some(
-            (row) => row.isMainWorktree && areWorktreePathsEqual(row.path, repo!.path)
+          worktrees.some(
+            (row) =>
+              row.isMainWorktree &&
+              workspacePathsMatch(row.path, repo!.path, executionHostId, location.wslDistro)
           )
         ) {
           const [exists, repoPresent, parentPresent] = await Promise.all([

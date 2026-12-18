@@ -16,6 +16,7 @@ export function parseSettingsTitleTargetId(targetId: string): string | null {
 }
 
 const SETTINGS_GROUP_CARD_SELECTOR = '[data-settings-group-card]'
+const SETTINGS_PAGE_CARD_ATTRIBUTE = 'data-settings-card'
 const SETTINGS_TARGET_LOOSE_ATTRIBUTE = 'data-settings-target-loose'
 
 function isBorderedSettingsCard(element: HTMLElement): boolean {
@@ -27,13 +28,17 @@ function isBorderedSettingsCard(element: HTMLElement): boolean {
 }
 
 // Rows sit at different insets (nested rows, sub-fields), so measure the gap from the row to
-// its card's inner edges instead of assuming one gutter.
+// its card's inner edges instead of assuming one gutter. The page panel around Settings is never a setting's card.
 function findEnclosingSettingsCard(element: HTMLElement): HTMLElement | null {
   const groupCard = element.parentElement?.closest<HTMLElement>(SETTINGS_GROUP_CARD_SELECTOR)
   if (groupCard) {
     return groupCard
   }
-  for (let node = element.parentElement; node; node = node.parentElement) {
+  for (
+    let node = element.parentElement;
+    node && !node.hasAttribute(SETTINGS_PAGE_CARD_ATTRIBUTE);
+    node = node.parentElement
+  ) {
     if (isBorderedSettingsCard(node)) {
       return node
     }

@@ -11,7 +11,7 @@ import {
   REPO_ROOT
 } from '../generated-contracts/plugin-schema-module-loader.mjs'
 
-const { validatePluginFile, pluginManifestWarnings } = loadPluginSchemaModule(
+const { validatePluginFile, pluginManifestWarnings, parsePluginFileText } = loadPluginSchemaModule(
   'installation/plugin-file-validation.ts'
 )
 const { parsePluginManifest } = loadPluginSchemaModule('manifest/plugin-manifest.ts')
@@ -94,8 +94,9 @@ for (const target of targets) {
   let manifestOk = false
   for (const file of files) {
     let raw
+    let encodingErrors
     try {
-      raw = JSON.parse(readFileSync(file, 'utf8'))
+      ;({ raw, errors: encodingErrors } = parsePluginFileText(readFileSync(file, 'utf8')))
     } catch (error) {
       console.error(`${file}: invalid JSON: ${error.message}`)
       failed = true
@@ -121,6 +122,7 @@ for (const target of targets) {
       errors.push(...hostCalls.errors)
       hostCallWarnings = hostCalls.warnings
     }
+    errors.unshift(...encodingErrors)
     for (const error of errors) {
       console.error(`${file}: ${error}`)
     }

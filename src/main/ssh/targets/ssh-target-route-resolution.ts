@@ -78,7 +78,9 @@ async function resolveRouteKey(target: SshTarget, resolvers: SshRouteResolvers):
     : true
   // A claimed config-backed target's system command is just the alias, which `resolved` already answers.
   // Reuse only when `ssh -G` read the config system ssh will: a divergent HOME adds -F.
-  const sameConfigAsSystemSsh = !sshGArgsForHost(target.configHost || target.label).includes('-F')
+  const sameConfigAsSystemSsh = !(
+    await sshGArgsForHost(target.configHost || target.label)
+  ).includes('-F')
   const system =
     Boolean(target.configHost) &&
     isOpenSshConfigBackedTarget(target) &&

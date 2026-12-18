@@ -21,8 +21,12 @@ export type BotGroupMention = {
 const EVERYONE = '@everyone'
 const MENTION_START = /(^|[^\p{L}\p{N}_.@])@/gu
 const MENTION_END = /^(?:$|[\s,:;!?)]|\.(?:\s|$))/u
-const LEADING_GAP = /^[\s,:!?]*$/u
-// A member's reply addresses `@Name` wherever the name is not run into more word characters.
+// Full-width `，、：！？`, escaped: the orcad bundle must stay ASCII.
+const LEADING_GAP = /^[\s,:!?\uFF0C\u3001\uFF1A\uFF01\uFF1F]*$/u
+// CJK runs the next word, or full-width punctuation (`，、。：；！？）`), straight onto a name.
+const GLUED_END =
+  /^[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}\uFF0C\u3001\u3002\uFF1A\uFF1B\uFF01\uFF1F\uFF09]/u
+// A reply's `@Name` ends wherever no word character follows, or at glued CJK as in messages.
 const REPLY_MENTION_END = /^(?![\p{L}\p{N}_])/u
 const QUOTED_ROOM_HISTORY = /<quoted_room_history>[\s\S]*?(?:<\/quoted_room_history>|(?![\s\S]))/gu
 // A parsed reply's code and block quotes come blanked already; its quoted strings stay data.
@@ -30,11 +34,24 @@ const QUOTED_STRINGS = /\u201c[^\u201d]*\u201d|"[^"\n]*"/gu
 // Code and quoted prose is data, never an address; blanked to keep every offset in place.
 const UNADDRESSED_PROSE =
   /```[\s\S]*?(?:```|(?![\s\S]))|~~~[\s\S]*?(?:~~~|(?![\s\S]))|`[^`\n]*`|^[ \t]*>.*$|\u201c[^\u201d]*\u201d|"[^"\n]*"/gmu
-// A file's `@path`, as drops and attachments write it, is data too: quoted, or rooted at a path.
-const FILE_REFERENCE = new RegExp(
-  `${NATIVE_CHAT_QUOTED_FILE_REFERENCE.source}|@(?:[\\\\/~]|[a-z]:[\\\\/])\\S*`,
-  'giu'
-)
+// A file's `@path`, as drops and attachments write it, is data too. A quoted one is blanked first,
+// so a stray quote before it never pairs with its opening quote.
+const QUOTED_FILE_REFERENCES = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
+// A rooted one shares a left-to-right pass with prose, so whichever span opens first owns its
+// closing quote or backtick.
+const withFileReferences = (unaddressed: RegExp) =>
+  new RegExp(`@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${unaddressed.source}`, 'gmu')
+const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
+const UNADDRESSED_REPLY = withFileReferences(QUOTED_STRINGS)
+const blank = (span: string) => ' '.repeat(span.length)
+
+// One reused list per `@`: a longer name resets it, a tie appends.
+function putCandidate(list: string[] | undefined, id: string, reset: boolean): string[] {
+  const candidates = list ?? []
+  candidates.length = reset ? 0 : candidates.length
+  candidates.push(id)
+  return candidates
+}
 
 /** Every `@` in `text` that could address someone: the longest member name it spells, `@everyone`,
  *  or `none` with the unmatched `@word`. Send, draft and display all read mentions through this. */
@@ -54,26 +71,45 @@ export function botGroupMentions(
     }
     const rest = text.slice(start)
     const leading: boolean = leadingEnd !== null && LEADING_GAP.test(text.slice(leadingEnd, start))
-    const named = members.filter(
-      (bot) =>
-        rest.slice(1, 1 + bot.name.length).toLocaleLowerCase() === bot.name.toLocaleLowerCase() &&
-        nameEnd.test(rest.slice(1 + bot.name.length))
-    )
-    const longest = Math.max(0, ...named.map((bot) => bot.name.length))
-    const best = named.filter((bot) => bot.name.length === longest)
-    const broadcast = /^@everyone/iu.test(rest) && nameEnd.test(rest.slice(EVERYONE.length))
+    // A separator (`nameEnd`) ends any name spelled here; a glued end only the longest (`@Sage봇x`).
+    let longestSpelled = 0
+    let strongLength = -1
+    let gluedLength = -1
+    let strong: string[] | undefined, glued: string[] | undefined
+    for (const bot of members) {
+      const { length } = bot.name
+      if (rest.slice(1, 1 + length).toLocaleLowerCase() !== bot.name.toLocaleLowerCase()) {
+        continue
+      }
+      longestSpelled = Math.max(longestSpelled, length)
+      const after = rest.slice(1 + length)
+      // A shorter separated name falls through but is shorter than `longestSpelled` too.
+      if (nameEnd.test(after) && length >= strongLength) {
+        strong = putCandidate(strong, bot.id, length > strongLength)
+        strongLength = length
+      } else if (length >= longestSpelled && GLUED_END.test(after)) {
+        glued = putCandidate(glued, bot.id, length > gluedLength)
+        gluedLength = length
+      }
+    }
+    const best = gluedLength === longestSpelled ? glued : strong
+    const longest = gluedLength === longestSpelled ? gluedLength : strongLength
+    const broadcast =
+      /^@everyone/iu.test(rest) &&
+      (nameEnd.test(rest.slice(EVERYONE.length)) ||
+        (EVERYONE.length - 1 >= longestSpelled && GLUED_END.test(rest.slice(EVERYONE.length))))
     // A member name spelled here (`Everyone Helper`) wins; one named exactly `Everyone` is ambiguous.
     const clash = broadcast && longest === EVERYONE.length - 1
     const mention: BotGroupMention =
-      broadcast && best.length === 0
+      broadcast && best === undefined
         ? { start, end: start + EVERYONE.length, leading, match: 'everyone', ids: everyone }
-        : best.length > 0
+        : best !== undefined
           ? {
               start,
               end: start + 1 + longest,
               leading,
               match: best.length > 1 || clash ? 'ambiguous' : 'member',
-              ids: best.map((bot) => bot.id)
+              ids: best
             }
           : {
               start,
@@ -120,12 +156,10 @@ function roomMentions(
   group: RoomRoster,
   bots: readonly Named[],
   nameEnd?: RegExp,
-  unaddressed = UNADDRESSED_PROSE
+  unaddressed = UNADDRESSED_TEXT
 ): BotGroupMention[] {
   return botGroupMentions(
-    text
-      .replace(FILE_REFERENCE, (file) => ' '.repeat(file.length))
-      .replace(unaddressed, (prose) => ' '.repeat(prose.length)),
+    text.replace(QUOTED_FILE_REFERENCES, blank).replace(unaddressed, blank),
     roomNamed(group, bots),
     roomMemberIds(group),
     nameEnd
@@ -142,12 +176,12 @@ export function botGroupReplyMentions(
   bots: readonly Named[],
   speakerId: string
 ): { id: string; start: number }[] {
-  const unquoted = prose.replace(QUOTED_ROOM_HISTORY, (quoted) => ' '.repeat(quoted.length))
+  const unquoted = prose.replace(QUOTED_ROOM_HISTORY, blank)
   const named = new Map<string, number>()
   // Names are matched against the whole room, so "@Sage Bot" never wakes a local "Sage"; but a
   // hand-off wakes only this computer's members: a remote member is never asked by another bot.
   const local = new Set(group.members.map((member) => member.botId))
-  for (const mention of roomMentions(unquoted, group, bots, REPLY_MENTION_END, QUOTED_STRINGS)) {
+  for (const mention of roomMentions(unquoted, group, bots, REPLY_MENTION_END, UNADDRESSED_REPLY)) {
     const [id] = mention.ids
     if (
       mention.match === 'member' &&
@@ -189,6 +223,27 @@ export function botGroupReplyDraft(
     ? bots.find((candidate) => candidate.id === botId)
     : undefined
   return bot ? `@${bot.name} ${draft}` : draft
+}
+
+/** A quoted reply to `botId`'s message: an explicit mention wins, an unaddressed draft gets the
+ *  member's name as `botGroupReplyDraft` would put it, and a member that left the room leaves the
+ *  draft to the room's default. `null` when that name would reach someone else ("@Sage" before
+ *  "Bot, …" names "Sage Bot"). */
+export function botGroupQuotedReplyDraft(
+  botId: string,
+  draft: string,
+  group: Room,
+  bots: readonly Named[]
+): string | null {
+  const audience = botGroupDraftAudience(draft, group, bots)
+  if (audience === 'invalid' || audience.addressed) {
+    return draft
+  }
+  const addressed = botGroupReplyDraft(botId, draft, group, bots)
+  if (addressed === draft) {
+    return draft
+  }
+  return botGroupSingleRecipient(addressed, group, bots) === botId ? addressed : null
 }
 
 /** A leading address list must name members; a later member `@` also addresses it, and an unknown

@@ -8,7 +8,11 @@ import {
 } from '../../../../../shared/shell/launch/powershell-native-argument'
 import { buildWslLoginShellCommand } from '../../../../../shared/shell/wsl/wsl-login-shell-command'
 import { isWslShellName } from '../../../../../shared/shell/launch/local-windows-terminal-runtime'
-import { resolveWindowsShellStartupFamily } from '../../../../../shared/shell/launch/windows-terminal-shell'
+import {
+  resolveAvailableWindowsTerminalShell,
+  resolveWindowsShellStartupFamily
+} from '../../../../../shared/shell/launch/windows-terminal-shell'
+import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -24,8 +28,10 @@ const LOCAL_HOST_AGENT_RUNTIME: LocalAgentRuntime = {
   label: ''
 }
 
-export function getHostRuntimeLabel(): string {
-  return navigator.userAgent.includes('Windows') ? 'Windows' : 'This device'
+export function getHostRuntimeLabel(t: Translate = translate): string {
+  return navigator.userAgent.includes('Windows')
+    ? 'Windows'
+    : t('settings.browser.clientHostedRemote.optionDevice', 'This device')
 }
 
 export function getSelectedAgentRuntime(
@@ -51,7 +57,7 @@ export function getSelectedAgentRuntime(
         : t('auto.components.settings.CliSkillRuntimeSetup.c47127f222', 'WSL default')
     }
   }
-  return { runtime: 'host', label: getHostRuntimeLabel() }
+  return { runtime: 'host', label: getHostRuntimeLabel(t) }
 }
 
 function encodeWslLoginShellScript(command: string): string {
@@ -187,9 +193,11 @@ function wrapWindowsSkillCommandWithNpxPrerequisite(
 }
 
 function isPosixFamilyWindowsShellConfigured(): boolean {
-  return ['posix', 'unix'].includes(
-    resolveWindowsShellStartupFamily(useAppStore.getState().settings?.terminalWindowsShell)
+  const shell = resolveAvailableWindowsTerminalShell(
+    useAppStore.getState().settings?.terminalWindowsShell,
+    readLocalGitBashAvailability()
   )
+  return ['posix', 'unix'].includes(resolveWindowsShellStartupFamily(shell))
 }
 
 function isRemoteRuntimeEnvironmentFocused(): boolean {

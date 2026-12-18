@@ -1,6 +1,8 @@
 import { unrefTimer } from '../../shared/timers/unref-timer'
 import type { WorkerRequestTransport, WorkerThreadFactory } from './worker-thread-transport'
 
+function ignoreRetiredWorkerError(): void {}
+
 /** Clients own request state and must fail queued calls when spawning fails. */
 export class LazyWorkerThreadHost<TResponse> {
   private worker: WorkerRequestTransport | null = null
@@ -87,9 +89,8 @@ export class LazyWorkerThreadHost<TResponse> {
     this.cleanupListeners?.()
     this.cleanupListeners = null
     worker.removeAllListeners()
-    // Termination is asynchronous: a worker error already posted must not become uncaught
-    // after its request owner has detached, or be routed to a replacement worker's requests.
-    worker.on('error', () => {})
+    // A queued worker error can arrive after the owner detaches during termination.
+    worker.on('error', ignoreRetiredWorkerError)
     if (!this.options.awaitRetirement) {
       void worker.terminate().catch(() => {})
       return

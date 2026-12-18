@@ -1,5 +1,8 @@
-import { getRepoIdFromWorktreeId } from '../../../../src/shared/worktree/id'
-import '../../../../src/shared/remote-runtime/protocol/protocol-version'
+import {
+  getRepoIdFromWorktreeId,
+  splitWorktreeIdForFilesystem
+} from '../../../../src/shared/worktree/id'
+import { normalizeRuntimePathForComparison } from '../../../../src/shared/file-access/cross-platform-path'
 import {
   PREFLIGHT_OTHER_RUNTIME_REFUSAL_RUNTIME_CAPABILITY,
   WORKSPACE_ON_OTHER_RUNTIME
@@ -13,7 +16,11 @@ import {
   newTabFolderProjectGroupListRead,
   newTabFolderRepoListRead
 } from './mobile-new-tab-folder-host-operations'
-import { parseExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
 import {
   newTabSettingsRead,
   requestServerAgentPolicy,
@@ -64,6 +71,10 @@ type MobileAgentLaunchContextArgs = {
   hostRefusesOtherRuntime?: boolean
   /** Re-reads the host's login-shell PATH before probing, as desktop's refresh does. */
   refresh?: MobileAgentRefresh
+  /** Cached repo.list rows from hostRepoCatalogQuery so session prefetch skips a duplicate repo.list RPC. */
+  cachedRepos?: readonly MobileRuntimeRepoSummary[]
+  /** Explicit route execution host when known, used to disambiguate colliding repo ids. */
+  executionHostId?: ExecutionHostId
 }
 
 export type MobileAgentRefresh = {
@@ -118,6 +129,37 @@ type DetectedAgentsReply = {
   repo: MobileRuntimeRepoSummary | null
 }
 
+function resolveMatchingRepo(
+  candidates: readonly MobileRuntimeRepoSummary[],
+  worktreeId: string,
+  executionHostId: ExecutionHostId | undefined
+): MobileRuntimeRepoSummary | null {
+  if (candidates.length === 1) {
+    return candidates[0]
+  }
+  if (executionHostId) {
+    const byHost = candidates.filter(
+      (candidate) => getRepoExecutionHostId(candidate) === executionHostId
+    )
+    if (byHost.length === 1) {
+      return byHost[0]
+    }
+  }
+  const worktreePath = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
+  if (worktreePath) {
+    const normalizedWorktreePath = normalizeRuntimePathForComparison(worktreePath)
+    const byPath = candidates.filter(
+      (candidate) =>
+        typeof candidate.path === 'string' &&
+        normalizeRuntimePathForComparison(candidate.path) === normalizedWorktreePath
+    )
+    if (byPath.length === 1) {
+      return byPath[0]
+    }
+  }
+  return null
+}
+
 async function loadDetectedAgents(
   client: RpcClient,
   worktreeId: string,
@@ -130,34 +172,47 @@ async function loadDetectedAgents(
   if (worktreeId.startsWith('folder:')) {
     return loadFolderDetectedAgents(client, worktreeId, probe)
   }
-  const repoResponse = await newTabRepoListRead.request(client)
-  const repos: MobileRuntimeRepoSummary[] = newTabRepoListRead.interpret(repoResponse)
   const repoId = getRepoIdFromWorktreeId(worktreeId)
-  const repo = repos.find((candidate) => candidate.id === repoId)
+  const cachedMatch = probe.cachedRepos?.some((candidate) => candidate.id === repoId)
+  let repos: readonly MobileRuntimeRepoSummary[]
+  if (cachedMatch && probe.cachedRepos) {
+    repos = probe.cachedRepos
+  } else {
+    const repoResponse = await newTabRepoListRead.request(client)
+    repos = newTabRepoListRead.interpret(repoResponse)
+  }
+  const matchingRepos = repos.filter((candidate) => candidate.id === repoId)
+  const repo = matchingRepos[0]
   if (!repo) {
     throw new Error('worktree_repo_not_found')
   }
-  const runtimeOwned = repos
-    .filter((candidate) => candidate.id === repoId)
-    .map((candidate) => candidate.executionHostId?.startsWith('runtime:') === true)
+  const runtimeOwned = matchingRepos.map(
+    (candidate) => candidate.executionHostId?.startsWith('runtime:') === true
+  )
   if (runtimeOwned.includes(true)) {
     // Repo ids can collide across hosts; only a host that refuses other-runtime workspaces can disambiguate them.
     if (!probe.hostRefusesOtherRuntime || !runtimeOwned.includes(false)) {
       throw new MobileWorkspaceOnOtherRuntimeError()
     }
-    return { ...(await probeHostAgents(client, { worktreeId }, probe.refresh)), repo }
+    const nonRuntimeMatches = matchingRepos.filter(
+      (candidate) => candidate.executionHostId?.startsWith('runtime:') !== true
+    )
+    const localRepo = resolveMatchingRepo(nonRuntimeMatches, worktreeId, probe.executionHostId)
+    return { ...(await probeHostAgents(client, { worktreeId }, probe.refresh)), repo: localRepo }
   }
-  const connectionId = repo.connectionId?.trim() || null
+  const resolvedRepo = resolveMatchingRepo(matchingRepos, worktreeId, probe.executionHostId)
+  const probeRepo = resolvedRepo ?? repo
+  const connectionId = probeRepo.connectionId?.trim() || null
   return connectionId
     ? {
         reply: await preflightDetectRemoteAgentsRead.request(client, { connectionId }),
         interpret: preflightDetectRemoteAgentsRead.interpret,
-        repo
+        repo: resolvedRepo
       }
     : {
         // Send workspace identity for WSL/runtime resolution; older hosts ignore it and keep their default.
         ...(await probeHostAgents(client, { worktreeId }, probe.refresh)),
-        repo
+        repo: resolvedRepo
       }
 }
 

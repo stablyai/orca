@@ -1,5 +1,4 @@
 import React from 'react'
-import { defaultFilter } from 'cmdk'
 import { Check, ChevronsUpDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandList, CommandOption } from '@/components/ui/command'
@@ -13,6 +12,7 @@ import {
 import { useWindowedCommandVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { useTranslate } from '@/i18n/use-translate'
+import { filterWorkspaceComboboxOptions } from './automation-picker-search'
 
 // Why: `py-1.5` around a 20px text line; fixed so rows never need measuring.
 const WORKSPACE_OPTION_HEIGHT = 32
@@ -22,18 +22,6 @@ const WORKSPACE_LIST_MAX_HEIGHT = 288
 
 function estimateWorkspaceOptionSize(): number {
   return WORKSPACE_OPTION_HEIGHT
-}
-
-/** cmdk's own ranking, run over every worktree so windowing never drops a match. */
-function filterWorkspaces(worktrees: readonly Worktree[], query: string): readonly Worktree[] {
-  if (!query) {
-    return worktrees
-  }
-  return worktrees
-    .map((worktree) => ({ worktree, score: defaultFilter(worktree.displayName.trim(), query, []) }))
-    .filter((scored) => scored.score > 0)
-    .sort((a, b) => b.score - a.score)
-    .map((scored) => scored.worktree)
 }
 
 function WorkspaceComboboxList({
@@ -54,7 +42,10 @@ function WorkspaceComboboxList({
   const [query, setQuery] = React.useState('')
   const [highlightedId, setHighlightedId] = React.useState<string | null>(null)
 
-  const filtered = React.useMemo(() => filterWorkspaces(worktrees, query), [worktrees, query])
+  const filtered = React.useMemo(
+    () => filterWorkspaceComboboxOptions(worktrees, query),
+    [worktrees, query]
+  )
   const itemIds = React.useMemo(() => filtered.map((worktree) => worktree.id), [filtered])
   const indexById = React.useMemo(() => new Map(itemIds.map((id, index) => [id, index])), [itemIds])
   // A highlight that left the results falls back to the first match, as cmdk does.
@@ -171,6 +162,10 @@ export function WorkspaceCombobox({
   onValueChange: (workspaceId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const selectWorkspaceLabel = t(
+    'auto.components.automations.WorkspaceCombobox.66a0cd9628',
+    'Select workspace'
+  )
   const [open, setOpen] = React.useState(false)
   const inputRef = React.useRef<HTMLInputElement | null>(null)
   const focusFrameRef = React.useRef<number | null>(null)
@@ -227,11 +222,11 @@ export function WorkspaceCombobox({
           variant="outline"
           role="combobox"
           aria-expanded={open}
+          aria-label={selectWorkspaceLabel}
           className={cn('h-9 w-full justify-between px-3 text-sm font-normal', triggerClassName)}
         >
           <span className={cn('truncate', !selected && 'text-muted-foreground')}>
-            {selected?.displayName ??
-              t('auto.components.automations.WorkspaceCombobox.66a0cd9628', 'Select workspace')}
+            {selected?.displayName ?? selectWorkspaceLabel}
           </span>
           <ChevronsUpDown className="size-4 opacity-50" />
         </Button>

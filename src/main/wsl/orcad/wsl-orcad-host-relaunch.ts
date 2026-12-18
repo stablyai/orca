@@ -18,7 +18,10 @@ import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { readWslOrcadIncumbent } from './wsl-orcad-incumbent'
 import type { WslOrcadLaunchMode } from './wsl-orcad-active-probe'
 import type { ServeReadiness } from '../../server/serve-readiness'
-import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import {
+  describeOrcadLiveWork,
+  type OrcadTerminalCensus
+} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 
 /** What the connect serves after checking a server started without the WSL host marker. */
 export type WslOrcadHostRelaunch =
@@ -83,7 +86,7 @@ export async function relaunchAsWslHost(args: {
   const { census } = incumbent
   // An unanswered count is unknown, never zero; in-process terminals end with orcad itself.
   if (census.liveSessions !== 0 || (census.inProcessSessions ?? 0) !== 0) {
-    return deferred(terminalsRunning(census.liveSessions))
+    return deferred(terminalsRunning(census.liveSessions, census.liveRelays))
   }
   const chats = chatsRunning(census)
   if (chats !== null) {
@@ -95,7 +98,7 @@ export async function relaunchAsWslHost(args: {
     refuseOtherWork: chatsRunning
   })
   if (stopped.state === 'terminals-running') {
-    return deferred(terminalsRunning(stopped.liveSessions))
+    return deferred(terminalsRunning(stopped.liveSessions, stopped.liveRelays))
   }
   if (stopped.state === 'kept') {
     // A stop that may be underway is never reported ready. Any other kept stop (a lock another
@@ -129,14 +132,16 @@ export async function relaunchAsWslHost(args: {
       }
 }
 
-function terminalsRunning(liveSessions: number | null): string {
+function terminalsRunning(liveSessions: number | null, liveRelays?: number | null): string {
   const what =
     liveSessions === null
       ? 'Orca could not count its terminals'
-      : `${liveSessions} terminal${liveSessions === 1 ? ' runs' : 's run'} on it`
+      : liveRelays
+        ? `it still has ${describeOrcadLiveWork(liveSessions, liveRelays)}`
+        : `${liveSessions} terminal${liveSessions === 1 ? ' runs' : 's run'} on it`
   return (
     `This host’s Orca server was not started as a WSL host (an SSH host usually started it), and ${what}. ` +
-    'It restarts as a WSL host when Orca next connects with no terminals running, or restart it now.'
+    'It restarts as a WSL host when Orca next connects with no terminals or chats running, or restart it now.'
   )
 }
 

@@ -1,48 +1,120 @@
-import React from 'react'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { cn } from '@/lib/class-names'
-import type { RuntimeHostResourceNotice } from '../../host-connections/runtime-host-resources'
-import {
-  CPU_COLUMN_CLS,
-  MEM_COLUMN_CLS,
-  METRIC_COLUMNS_CLS,
-  ROW_TRAILING_GUTTER_CLS
-} from './resource-usage-metrics'
+import React, { useState } from 'react'
+import { Download, ServerOff } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { useMountedRef } from '@/hooks/useMountedRef'
+import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
+import { connectRuntimeHostAndReloadProjects } from '../../host-connections/runtime-environment-explicit-connect'
 
 // Stripes read as "unknown"; an empty or zero cell would read as idle.
-const UNKNOWN_MEMORY_STYLE: React.CSSProperties = {
+export const UNKNOWN_MEMORY_STYLE: React.CSSProperties = {
   backgroundImage:
     'repeating-linear-gradient(135deg, color-mix(in srgb, var(--status-warning) 45%, transparent) 0 3px, transparent 3px 6px)'
 }
 
-/** A paired server whose resources are unknown, shaped like the project rows around it. */
-export function HostNoticeRow({
-  notice
+export const HOST_MARK = '\u0001'
+/** Keeps a translated line's host on one line, so build-box never breaks at its hyphen. */
+export function noWrapHost(text: string, host: string): React.ReactNode {
+  const at = text.indexOf(HOST_MARK)
+  return at === -1 ? (
+    text
+  ) : (
+    <>
+      {text.slice(0, at)}
+      <span className="whitespace-nowrap">{host}</span>
+      {noWrapHost(text.slice(at + 1), host)}
+    </>
+  )
+}
+
+/** The shown server can't be sampled: why, with its one next step, in the list's place. */
+export function HostRecoveryBlock({
+  problem,
+  environmentId,
+  hostLabel,
+  onLeave,
+  onReconnected
 }: {
-  notice: RuntimeHostResourceNotice
+  problem: 'unreachable' | 'update-required'
+  environmentId: string
+  hostLabel: string
+  onLeave: () => void
+  onReconnected: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
+  const [connecting, setConnecting] = useState(false)
+  const mountedRef = useMountedRef()
+  const host = hostLabel
+  const unreachable = problem === 'unreachable'
+  const Icon = unreachable ? ServerOff : Download
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <div className="flex items-center gap-2 border-b border-border/50 px-3 py-2" tabIndex={0}>
-          <span className="min-w-0 flex-1 truncate text-xs font-medium">{notice.hostLabel}</span>
-          <div className={cn(METRIC_COLUMNS_CLS, 'text-xs text-muted-foreground/50')}>
-            <span className={CPU_COLUMN_CLS}>—</span>
-            <span className={cn(MEM_COLUMN_CLS, 'flex justify-end')}>
-              <span
-                className="block h-2.5 w-12 rounded-sm"
-                style={UNKNOWN_MEMORY_STYLE}
-                aria-hidden
-              />
-            </span>
-          </div>
-          <span className={ROW_TRAILING_GUTTER_CLS} aria-hidden />
-          <span className="sr-only">{notice.reason}</span>
+    <div
+      role="status"
+      className="m-3 flex items-center gap-3 rounded-md border border-border bg-card px-3 py-3 text-card-foreground"
+    >
+      <div className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
+        <Icon className="size-4" aria-hidden />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-semibold">
+          {noWrapHost(
+            unreachable
+              ? t('bots.page.serverDownTitle', 'Can’t reach {{host}}', { host: HOST_MARK })
+              : t('resourceManager.serverNeedsUpdateTitle', '{{host}} needs an update', {
+                  host: HOST_MARK
+                }),
+            host
+          )}
         </div>
-      </TooltipTrigger>
-      <TooltipContent side="top" sideOffset={4} className="z-[70]">
-        {notice.reason}
-      </TooltipContent>
-    </Tooltip>
+        <div className="mt-0.5 text-xs leading-5 text-muted-foreground">
+          {noWrapHost(
+            unreachable
+              ? t(
+                  'bots.page.serverDownBody',
+                  'Check that Orca is running on {{host}}, then reconnect.',
+                  { host: HOST_MARK }
+                )
+              : t(
+                  'resourceManager.serverNeedsUpdateBody',
+                  'Update Orca on {{host}} to see its resources.',
+                  { host: HOST_MARK }
+                ),
+            host
+          )}
+        </div>
+      </div>
+      <Button
+        size="sm"
+        disabled={connecting}
+        onClick={() => {
+          if (!unreachable) {
+            onLeave()
+            appStoreActions.openSettingsPage()
+            appStoreActions.openSettingsTarget({
+              pane: 'servers',
+              repoId: null,
+              sectionId: environmentId
+            })
+            return
+          }
+          setConnecting(true)
+          void connectRuntimeHostAndReloadProjects(environmentId)
+            .then((reachable) => {
+              if (reachable) {
+                onReconnected()
+              }
+            })
+            .finally(() => {
+              if (mountedRef.current) {
+                setConnecting(false)
+              }
+            })
+        }}
+      >
+        {unreachable
+          ? t('bots.page.serverReconnect', 'Reconnect')
+          : t('auto.components.automations.hostStatus.action.updateServer', 'Update server')}
+      </Button>
+    </div>
   )
 }

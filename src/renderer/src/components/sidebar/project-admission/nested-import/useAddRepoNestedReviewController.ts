@@ -33,7 +33,7 @@ export function useAddRepoNestedReviewController({
     connectionId?: string
     scanId?: string
     runtimeEnvironmentId: string | null
-    mode: 'group' | 'separate'
+    mode: 'project' | 'group' | 'separate'
   }) => Promise<ProjectGroupImportResult | null>
   onGitRepoReady: (
     repoId: string,

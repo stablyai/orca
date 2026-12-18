@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
+import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { getRuntimePathBasename } from '../../../../shared/file-access/cross-platform-path'
 import { BOT_IMPORT_EXPORT_PROMPT, BOT_IMPORT_REPLY_MAX } from '../../../../shared/bots/bot-import'
 
@@ -93,9 +95,11 @@ function PathChip({
 }
 
 export function ImportBotExportFields({
+  attempted,
   value,
   onChange
 }: {
+  attempted?: boolean
   value: ImportBotExport
   onChange: (value: ImportBotExport) => void
 }): React.JSX.Element {
@@ -109,7 +113,7 @@ export function ImportBotExportFields({
         onChange({ ...value, folder })
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(readIpcErrorDetail(error) ?? String(error))
     }
   }
   const chosen = exportImportPaths(value) !== null
@@ -129,7 +133,9 @@ export function ImportBotExportFields({
               void window.api.ui.writeClipboardText(BOT_IMPORT_EXPORT_PROMPT).then(
                 () => setCopied(true),
                 (error: unknown) =>
-                  toast.error(error instanceof Error ? error.message : String(error))
+                  toast.error(t('bots.import.copyFailed', 'Failed to copy message'), {
+                    description: describeClipboardWriteFailure(error)
+                  })
               )
             }}
           >
@@ -189,13 +195,21 @@ export function ImportBotExportFields({
             />
           ))}
           {chosen ? null : (
-            <p className="rounded-lg border border-dashed border-input px-2.5 py-2.5 text-center text-xs text-muted-foreground">
+            <p
+              aria-invalid={attempted}
+              className="rounded-lg border border-dashed border-input aria-invalid:border-destructive px-2.5 py-2.5 text-center text-xs text-muted-foreground"
+            >
               {t('bots.import.dropHint', 'Drop it here, or')}{' '}
               <Button type="button" variant="link" size="inlineText" onClick={() => void pick()}>
                 {t('bots.import.chooseFolder', 'choose a folder…')}
               </Button>
             </p>
           )}
+          {!chosen && attempted ? (
+            <p role="alert" className="text-xs text-destructive">
+              {t('bots.import.chooseExport', 'Choose a folder or drop the exported files here.')}
+            </p>
+          ) : null}
         </div>
         {chosen ? (
           <Textarea

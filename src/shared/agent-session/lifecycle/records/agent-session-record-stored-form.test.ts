@@ -320,3 +320,70 @@ it('stores a delivered kill in the form older builds read and reads only that ex
     expect(decodePersistedAgentSessionRecord(row).record.lease.deathEvidence).toEqual(read)
   }
 })
+
+it('round-trips optional evictedIdle death evidence and reads older evidence without it', () => {
+  const base = {
+    kind: 'exit-observed' as const,
+    detail: 'closed by Orca',
+    observedAt: 40,
+    ownerFence: 2
+  }
+  const withEvidence = (deathEvidence: unknown) => ({
+    ...encodeAgentSessionRecord(agentSessionRecordFixture()),
+    lease: { ...agentSessionLeaseFixture({ claimStatus: 'released' }), deathEvidence }
+  })
+
+  const idleEvicted = agentSessionRecordFixture(
+    agentSessionLeaseFixture({
+      claimStatus: 'released',
+      deathEvidence: { ...base, evictedIdle: true }
+    })
+  )
+  const stored = encodeAgentSessionRecord(idleEvicted)
+  expect(isPersistedAgentSessionRecord(stored)).toBe(true)
+  expect(decodePersistedAgentSessionRecord(stored).record.lease.deathEvidence).toEqual({
+    ...base,
+    evictedIdle: true
+  })
+
+  const olderRow: unknown = withEvidence(base)
+  expect(isPersistedAgentSessionRecord(olderRow)).toBe(true)
+  if (!isPersistedAgentSessionRecord(olderRow)) {
+    throw new Error('older death evidence without evictedIdle must remain valid')
+  }
+  expect(decodePersistedAgentSessionRecord(olderRow).record.lease.deathEvidence).toEqual(base)
+  expect(
+    decodePersistedAgentSessionRecord(olderRow).record.lease.deathEvidence?.evictedIdle
+  ).toBeUndefined()
+
+  expect(isPersistedAgentSessionRecord(withEvidence({ ...base, evictedIdle: false }))).toBe(false)
+})
+
+it('round-trips botContextKeys, preserves old rows without it, and drops malformed values', () => {
+  const keys = {
+    soul: 'soul-hash',
+    memory: 'memory-hash',
+    recentChats: 'recent-hash',
+    idleItems: '[[7,"e10"]]'
+  }
+  const withKeys = { ...agentSessionRecordFixture(), botContextKeys: keys }
+  const stored = encodeAgentSessionRecord(withKeys)
+  expect(decodePersistedAgentSessionRecord(stored)).toEqual({
+    record: withKeys,
+    normalized: false
+  })
+
+  const legacy = encodeAgentSessionRecord(agentSessionRecordFixture())
+  expect(decodePersistedAgentSessionRecord(legacy).record.botContextKeys).toBeUndefined()
+  expect(decodePersistedAgentSessionRecord(legacy).normalized).toBe(false)
+
+  for (const malformed of [{ soul: '' }, { idleItems: '' }]) {
+    const bad = decodePersistedAgentSessionRecord({
+      ...legacy,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: malformed stored JSON test input.
+      botContextKeys: malformed as unknown as NonNullable<typeof withKeys.botContextKeys>
+    })
+    expect(bad.record.botContextKeys).toBeUndefined()
+    expect(bad.normalized).toBe(true)
+  }
+})

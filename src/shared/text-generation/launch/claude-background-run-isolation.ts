@@ -2,6 +2,10 @@ const ENTERPRISE_REFUSAL =
   'You cannot use --strict-mcp-config when an enterprise MCP config is present'
 // Commander's refusal on every CLI that runs Orca's other flags but predates `dontAsk` (1.0.69-2.0.42).
 const TOOL_POLICY_REFUSAL = "argument 'dontAsk' is invalid"
+// Commander's refusal on CLIs before 2.1.38, which have no `--effort`.
+const EFFORT_REFUSAL = "unknown option '--effort'"
+// Commander's refusal on CLIs before 2.0.63, which have no `--no-session-persistence`.
+const SESSION_PERSISTENCE_REFUSAL = "unknown option '--no-session-persistence'"
 
 /** Built-in tools text generation may call: prompts carry their context, but saved templates may name repo files to read. */
 export const CLAUDE_TEXT_GENERATION_TOOLS: readonly string[] = ['Read', 'Grep', 'Glob']
@@ -111,15 +115,27 @@ export async function runClaudeBackgroundAttempts<T>(input: {
   return input.run(false)
 }
 
-export type ClaudeGenerationAttempt = { strictMcp: boolean; legacyToolPolicy: boolean }
+export type ClaudeGenerationAttempt = {
+  strictMcp: boolean
+  legacyToolPolicy: boolean
+  omitEffort: boolean
+  omitSessionPersistence: boolean
+}
 
-/** Text generation also steps down once to legacy tool syntax; both steps are one-way, so either survives the other. */
+/** Text generation also steps down once each to legacy tool syntax, to no `--effort` and to no `--no-session-persistence`; every step is one-way, so each survives the others. */
 export async function runClaudeGenerationAttempts<T>(input: {
   agentId: string
+  /** Orca sent its own `--effort`; otherwise the retry would repeat the same argv. */
+  canOmitEffort: boolean
   run: (attempt: ClaudeGenerationAttempt) => Promise<T>
   failedExit: (result: T) => ClaudeBackgroundFailedExit | undefined
 }): Promise<T> {
-  let attempt: ClaudeGenerationAttempt = { strictMcp: true, legacyToolPolicy: false }
+  let attempt: ClaudeGenerationAttempt = {
+    strictMcp: true,
+    legacyToolPolicy: false,
+    omitEffort: false,
+    omitSessionPersistence: false
+  }
   for (;;) {
     const result = await input.run(attempt)
     const failure = input.agentId === 'claude' ? input.failedExit(result) : undefined
@@ -131,6 +147,17 @@ export async function runClaudeGenerationAttempts<T>(input: {
       isCompletedRefusal(failure, (f) => f.stderr, [TOOL_POLICY_REFUSAL])
     ) {
       attempt = { ...attempt, legacyToolPolicy: true }
+    } else if (
+      input.canOmitEffort &&
+      !attempt.omitEffort &&
+      isCompletedRefusal(failure, (f) => f.stderr, [EFFORT_REFUSAL])
+    ) {
+      attempt = { ...attempt, omitEffort: true }
+    } else if (
+      !attempt.omitSessionPersistence &&
+      isCompletedRefusal(failure, (f) => f.stderr, [SESSION_PERSISTENCE_REFUSAL])
+    ) {
+      attempt = { ...attempt, omitSessionPersistence: true }
     } else {
       return result
     }

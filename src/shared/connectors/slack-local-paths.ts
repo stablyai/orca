@@ -1,51 +1,45 @@
 // Slack readers cannot open private host paths; reduce recognized targets without file I/O.
 
-const SEGMENT = String.raw`[^\s\\/()<>\[\]{}\x60"'|*]+`
-// A root ends at a separator, the end, a non-word character, or a sentence's full stop.
-const END = String.raw`(?=[\\/]|$|[^\w.-]|\.(?![\w-]))`
-const HOME = String.raw`(?:~|\$HOME|\/root|\/(?:Users|home)\/${SEGMENT}|\/mnt\/[A-Za-z]\/Users\/${SEGMENT}|[A-Za-z]:[\\/]Users[\\/]${SEGMENT})`
-const FILE_SCHEME = String.raw`[fF][iI][lL][eE]:`
-const ROOT = String.raw`(?:${FILE_SCHEME}\/\/(?:\/(?=[A-Za-z]:))?)?(?:${HOME}|\/(?:Users|home|tmp|private|var\/folders|var\/tmp)|\/mnt\/[A-Za-z]\/Users|[A-Za-z]:[\\/]Users)${END}`
-const PATH_CHARS = String.raw`[^\s()<>\[\]{}\x60"'|*]{0,4096}`
-// CommonMark-style: one level of balanced brackets in a label, parentheses in a destination.
-const LABEL = String.raw`(?:[^[\]\n]|\[[^[\]\n]{0,1000}\]){0,1000}`
-const DESTINATION = String.raw`(?:[^()\n]|\([^()\n]{0,4096}\)){0,4096}`
-// Whole references first; remote URL targets are skipped before looking for another reference.
-const REFERENCE = new RegExp(
-  [
-    String.raw`(?<markdown>!?\[(?<markdownLabel>${LABEL})\]\(\s{0,4096}(?<markdownScheme>(?!${FILE_SCHEME})[A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/))`,
-    String.raw`!\[(?<alt>${LABEL})\]\((?<image>${DESTINATION})(?<!\\)\)`,
-    String.raw`\[(?<label>${LABEL})\]\((?<link>${DESTINATION})(?<!\\)\)`,
-    String.raw`<(?<slack>[^<>|\n]{1,4096})(?:\|(?<slackLabel>[^<>\n]{0,1000}))?>`,
-    String.raw`(?<remote>(?<![\w.+-])(?!${FILE_SCHEME})[A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/)`,
-    String.raw`(?<bare>(?<![\w./:~$%-])${ROOT}${PATH_CHARS})`
-  ].join('|'),
-  'g'
-)
-const STARTS_LOCAL = new RegExp(String.raw`^${ROOT}`)
-const HOME_PREFIX = new RegExp(String.raw`^${HOME}(?=[\\/]|$)`)
+import { HOME_PREFIX, REFERENCE, STARTS_LOCAL } from './slack-local-path-patterns'
+
 const URL_STOP = /[\s<>"'\x60]/
 const MARKDOWN_URL_STOP = /\s/
-const TRAILING_PUNCTUATION = /[.,;:!?]+$/
+const TRAILING_PUNCTUATION = /[.,;:!?]/
 const MAX_MARKDOWN_TARGET_CHARS = 4096
 
 type MarkdownDelimiters = { ends: Int32Array; uriStops: Int32Array }
 type MarkdownValidation = { delimiters?: MarkdownDelimiters }
 type MarkdownReference = { end: number; titleStart?: number }
 
+function stripMarkdownTitle(target: string): string {
+  const close = target.at(-1)
+  const open = close === '"' ? '"' : close === "'" ? "'" : close === ')' ? '(' : null
+  if (open === null || escapedAt(target, target.length - 1)) {
+    return target
+  }
+  for (let index = target.length - 2; index >= 1; index--) {
+    const char = target[index]
+    if ((char === open || char === close) && !escapedAt(target, index)) {
+      return char === open && MARKDOWN_URL_STOP.test(target[index - 1])
+        ? target.slice(0, index).trimEnd()
+        : target
+    }
+  }
+  return target
+}
+
 function targetOf(raw: string): string {
-  const trimmed = raw.trim().replace(/\s+"[^"]*"$/, '')
+  const trimmed = stripMarkdownTitle(raw.trim())
   return trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1) : trimmed
 }
 
 /** A local path's file name; the home folder itself is `~`. Never empty. */
 function nameOf(path: string): string {
-  const local = path.replace(/^file:\/\/(?:\/(?=[A-Za-z]:))?/i, '')
-  const home = HOME_PREFIX.exec(local)?.[0]
-  if (home !== undefined && /^[\\/]*$/.test(local.slice(home.length))) {
+  const home = HOME_PREFIX.exec(path)?.[0]
+  if (home !== undefined && /^[\\/]*$/.test(path.slice(home.length))) {
     return '~'
   }
-  return local.split(/[\\/]+/).findLast(Boolean) ?? '~'
+  return path.split(/[\\/]+/).findLast(Boolean) ?? '~'
 }
 
 const isLocal = (target: string): boolean => STARTS_LOCAL.test(target)
@@ -211,20 +205,40 @@ function escapedAt(text: string, index: number): boolean {
   return backslashes % 2 !== 0
 }
 
+// Sentence punctuation and closing parens the path never opened belong to the surrounding prose.
+function bareTargetEnd(path: string): number {
+  let unopened = 0
+  for (const char of path) {
+    unopened += char === ')' ? 1 : char === '(' ? -1 : 0
+  }
+  let end = path.length
+  for (; end > 0; end--) {
+    if (path[end - 1] === ')' && unopened > 0) {
+      unopened--
+    } else if (!TRAILING_PUNCTUATION.test(path[end - 1])) {
+      break
+    }
+  }
+  return end
+}
+
+// Read a label as it sits before its `]`, so a trailing escape of that bracket survives.
+const redactLabel = (label: string): string => redactLocalPaths(`${label}]`).slice(0, -1)
+
 function localReferenceText(whole: string, groups: Record<string, string | undefined>): string {
   if (groups.image !== undefined) {
     const target = targetOf(groups.image)
-    const alt = redactLocalPaths(groups.alt ?? '')
+    const alt = groups.alt ?? ''
     return isLocal(target)
-      ? alt.trim() || nameOf(target)
-      : `![${alt}](${redactLocalPaths(groups.image)})`
+      ? redactLocalPaths(alt).trim() || nameOf(target)
+      : `![${redactLabel(alt)}](${redactLocalPaths(groups.image)})`
   }
   if (groups.link !== undefined) {
     const target = targetOf(groups.link)
-    const label = redactLocalPaths(groups.label ?? '')
+    const label = groups.label ?? ''
     return isLocal(target)
-      ? label.trim() || nameOf(target)
-      : `[${label}](${redactLocalPaths(groups.link)})`
+      ? redactLocalPaths(label).trim() || nameOf(target)
+      : `[${redactLabel(label)}](${redactLocalPaths(groups.link)})`
   }
   if (groups.slack !== undefined) {
     const target = groups.slack.trim()
@@ -235,8 +249,8 @@ function localReferenceText(whole: string, groups: Record<string, string | undef
     return label === undefined ? whole : `<${groups.slack}|${label}>`
   }
   if (groups.bare !== undefined) {
-    const trailing = TRAILING_PUNCTUATION.exec(whole)?.[0] ?? ''
-    return nameOf(whole.slice(0, whole.length - trailing.length)) + trailing
+    const end = bareTargetEnd(whole)
+    return nameOf(whole.slice(0, end)) + whole.slice(end)
   }
   return whole
 }
@@ -255,7 +269,7 @@ export function redactLocalPaths(text: string): string {
     if (groups.markdown !== undefined) {
       const label = groups.markdownLabel ?? ''
       const labelStart = match.index + (match[0].startsWith('!') ? 2 : 1)
-      const replacement = redactLocalPaths(label)
+      const replacement = redactLabel(label)
       if (replacement !== label) {
         parts.push(text.slice(copied, labelStart), replacement)
         copied = labelStart + label.length

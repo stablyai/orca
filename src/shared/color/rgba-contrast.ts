@@ -4,7 +4,8 @@ export type Rgba = readonly [number, number, number, number]
 const BLACK: Rgba = [0, 0, 0, 1]
 const WHITE: Rgba = [255, 255, 255, 1]
 
-function luminance([r, g, b]: Rgba): number {
+/** WCAG relative luminance, 0 (black) to 1 (white). */
+export function luminance([r, g, b]: Rgba): number {
   const channel = (value: number): number => {
     const c = value / 255
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4

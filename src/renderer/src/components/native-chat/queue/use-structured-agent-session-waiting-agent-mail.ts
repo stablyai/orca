@@ -45,10 +45,8 @@ export function useStructuredAgentSessionWaitingAgentMail(args: {
     () => queuedMessagesQueuePause(cards, queuePause, waiting.length > 0),
     [cards, queuePause, waiting]
   )
-  const holds = useCallback(
-    (messageId: string): boolean => allCards.some((card) => card.messageId === messageId),
-    [allCards]
-  )
+  const heldIds = useMemo(() => new Set(allCards.map((card) => card.messageId)), [allCards])
+  const holds = useCallback((messageId: string): boolean => heldIds.has(messageId), [heldIds])
   // One pass per queue change, so each row's check is a lookup rather than a scan of the queue.
   const editableIds = useMemo(
     () =>

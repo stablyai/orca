@@ -38,7 +38,6 @@ import { createRuntimeDetectedAgentsSlice } from '../slices/agent-inventory/runt
 import { createWorktreeNavHistorySlice } from '../slices/ui/workspace-navigation-history'
 import { createDictationSlice } from '../slices/dictation/dictation'
 import { createWorkspaceCleanupSlice } from '../slices/workspace-cleanup/create-workspace-cleanup-slice'
-import { createWorkspaceCleanupBrowseSlice } from '../slices/workspace-cleanup/workspace-cleanup-browse'
 import { createRuntimeStatusSlice } from '../slices/runtime-status/create-runtime-status-slice'
 import { createPullRequestGenerationSlice } from '../slices/hosted-review/generation/pull-request-generation'
 import { createCommitMessageGenerationSlice } from '../slices/hosted-review/generation/commit-message-generation'
@@ -57,6 +56,7 @@ import { createStructuredChatSleptAtSlice } from '../slices/agent-status/structu
 import { createStructuredChatCompanionWritesSlice } from '../slices/agent-status/structured-sessions/structured-chat-companion-writes'
 import { createWorkspaceAttentionSlice } from '../slices/workspace-attention/workspace-attention-slice'
 import { createEphemeralVmLifecycleSlice } from '../slices/ephemeral-vm/ephemeral-vm-lifecycle'
+import { createTeammateViewSlice } from '../slices/teammate-view/teammate-view-slice'
 import '@/i18n/i18n'
 import { withEditorBufferRecords } from '../slices/editor/buffers/editor-buffer-record-lifecycle'
 import { withAgentConversationRetention } from '../slices/agent-status/conversation/agent-conversation-retention'
@@ -110,7 +110,6 @@ export function createTestStore(
         ...createWorktreeNavHistorySlice(...a),
         ...createDictationSlice(...a),
         ...createWorkspaceCleanupSlice(...a),
-        ...createWorkspaceCleanupBrowseSlice(...a),
         ...createRuntimeStatusSlice(...a),
         ...createPullRequestGenerationSlice(...a),
         ...createCommitMessageGenerationSlice(...a),
@@ -128,7 +127,8 @@ export function createTestStore(
         ...createStructuredChatSleptAtSlice(...a),
         ...createStructuredChatCompanionWritesSlice(...a),
         ...createWorkspaceAttentionSlice(...a),
-        ...createEphemeralVmLifecycleSlice(...a)
+        ...createEphemeralVmLifecycleSlice(...a),
+        ...createTeammateViewSlice(...a)
       }),
       true
     )

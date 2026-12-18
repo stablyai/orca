@@ -1,12 +1,14 @@
-import React, { useCallback, useMemo, useState } from 'react'
+import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
+import React, { useCallback, useImperativeHandle, useMemo, useState } from 'react'
 import { ChevronRight, ListFilter, X } from 'lucide-react'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import type { PaletteFilterModel } from './palette-filter-options'
+import { hasPaletteFilterChoices, type PaletteFilterModel } from './palette-filter-options'
 import {
   addPaletteFilterValues,
   clearPaletteFilterField,
@@ -60,7 +62,13 @@ function CategoryRoot({
   )
 }
 
+export type PaletteFilterMenuHandle = {
+  /** Opens the menu as a trigger click would; false when there is nothing to open. */
+  open: () => boolean
+}
+
 export default function PaletteFilterMenu({
+  ref,
   model,
   filter,
   onFilterChange,
@@ -68,6 +76,7 @@ export default function PaletteFilterMenu({
   portalContainer,
   pausedReason = null
 }: {
+  ref?: React.Ref<PaletteFilterMenuHandle>
   model: PaletteFilterModel
   filter: PaletteFilterState
   onFilterChange: (next: PaletteFilterState) => void
@@ -131,6 +140,20 @@ export default function PaletteFilterMenu({
     [groups, resetMenuState]
   )
 
+  useImperativeHandle(
+    ref,
+    () => ({
+      open: () => {
+        if (pausedReason || !hasPaletteFilterChoices(model)) {
+          return false
+        }
+        handleOpenChange(true)
+        return true
+      }
+    }),
+    [handleOpenChange, model, pausedReason]
+  )
+
   const goBackToRoot = useCallback(() => {
     setActiveField(null)
     setOptionQuery('')
@@ -148,16 +171,7 @@ export default function PaletteFilterMenu({
     [activeGroup, goBackToRoot, groups.length]
   )
 
-  const handleCloseAutoFocus = useCallback(
-    (event: Event) => {
-      // Why: Radix would return focus to the trigger button, leaving typing dead.
-      event.preventDefault()
-      onRequestInputFocus()
-    },
-    [onRequestInputFocus]
-  )
-
-  if (groups.length === 0) {
+  if (!hasPaletteFilterChoices(model)) {
     return null
   }
 
@@ -185,6 +199,7 @@ export default function PaletteFilterMenu({
               variant={active ? 'secondary' : 'outline'}
               size="xs"
               aria-label={t('worktreeJumpPalette.filter.trigger', 'Filter results')}
+              onKeyDown={handlePaletteButtonKeyDown}
               aria-disabled="true"
               aria-description={pausedReason}
               data-active={active ? 'true' : undefined}
@@ -211,6 +226,7 @@ export default function PaletteFilterMenu({
           size="xs"
           aria-label={t('worktreeJumpPalette.filter.trigger', 'Filter results')}
           data-active={active ? 'true' : undefined}
+          onKeyDown={handlePaletteButtonKeyDown}
           className="ml-2"
         >
           {triggerContent}
@@ -222,7 +238,8 @@ export default function PaletteFilterMenu({
         portalContainer={portalContainer}
         collisionBoundary={portalContainer ?? undefined}
         onKeyDown={handleKeyDown}
-        onCloseAutoFocus={handleCloseAutoFocus}
+        // Keep typing in the palette after the filter closes.
+        onCloseAutoFocus={(event) => restoreFocusOnClose(event, onRequestInputFocus)}
         className="popover-wheel-scroll w-[290px] p-0"
       >
         <Command shouldFilter={false} className="bg-transparent">

@@ -11,7 +11,10 @@ import {
   AgentSessionRecoveryCapsule,
   AGENT_SESSION_RECOVERY_CAPSULE_FILE
 } from './agent-session-recovery-capsule'
-import type { AgentSessionResumeFailureInput } from './agent-session-recovery-capsule-entries'
+import {
+  MAX_FAILURE_FIELD_LENGTH,
+  type AgentSessionResumeFailureInput
+} from './agent-session-recovery-capsule-entries'
 
 let directory: string
 let filePath: string
@@ -24,6 +27,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   await rm(directory, { recursive: true, force: true })
 })
@@ -109,6 +113,17 @@ describe('durable restart offers', () => {
     expect(await capsule.listFailed(NOW)).toEqual([])
     await capsule.rollbackResume('operation-a', NOW)
     expect(await capsule.list(NOW)).toEqual([marker()])
+  })
+
+  it('bounds a failure reason and latest prompt without splitting an emoji at the limit', async () => {
+    const whole = 'x'.repeat(MAX_FAILURE_FIELD_LENGTH - 1)
+    const emojiStraddlingCap = `${whole}\u{1F600}`
+    await capsule.record([marker()], NOW)
+    await fileFailure({ reason: emojiStraddlingCap, latestPrompt: emojiStraddlingCap })
+
+    const [filed] = await capsule.listFailed(NOW)
+    expect(filed?.reason).toBe(whole)
+    expect(filed?.latestPrompt).toBe(whole)
   })
 
   it('forgets a superseded failure only while it is the one that was read', async () => {
@@ -221,6 +236,23 @@ describe('durable restart offers', () => {
 
     await expect(capsule.list(NOW)).rejects.toThrow('duplicate_session')
     expect(await readFile(filePath, 'utf8')).toBe(duplicate)
+  })
+
+  it('serializes concurrent same-instance reads and writes without file-lock retry backoff', async () => {
+    await capsule.record([marker()], NOW)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const [offers, failures, reserved] = await Promise.all([
+        capsule.list(NOW),
+        capsule.listFailed(NOW),
+        capsule.beginResume([SESSION], 'operation-a', NOW)
+      ])
+      expect(offers).toEqual([marker()])
+      expect(failures).toEqual([])
+      expect(reserved).toEqual([marker()])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   // Offers expire only by user action, never TTL or clock drift.
