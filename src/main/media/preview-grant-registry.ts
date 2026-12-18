@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { Stats } from 'node:fs'
 import type { WebContents } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { LocalFileAccess } from '../../shared/file-access/local-file-access'
@@ -29,6 +30,8 @@ export type PreviewGrant = {
   mimeType: string
   senderId: number
   key: string
+  /** The file version the viewer was last served, so a save is of the image on screen. */
+  shownVersion?: string
   // Why: a seek or prefetch burst opens several ranges at once; one stat answers all of them.
   stat?: { at: number; version: Promise<RemotePreviewVersion> }
   // Why: likewise one renewal answers a burst that found a granted file's grant lapsed.
@@ -235,6 +238,16 @@ export function remotePreviewReader(
       return call(renewed)
     }
   }
+}
+
+export function localPreviewVersionKey(
+  stats: Pick<Stats, 'dev' | 'ino' | 'size' | 'mtimeMs' | 'ctimeMs'>
+): string {
+  return `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeMs}:${stats.ctimeMs}`
+}
+
+export function remotePreviewVersionKey({ size, mtime, ctime }: RemotePreviewFileSnapshot): string {
+  return `${size}:${mtime}:${ctime ?? ''}`
 }
 
 function sameFileVersion(a: RemotePreviewFileSnapshot, b: RemotePreviewFileSnapshot): boolean {

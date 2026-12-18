@@ -5,9 +5,11 @@ import {
 import { isDocumentPreview } from '../../shared/file-preview/file-preview-kind'
 import { openLocalPreviewGrantFile } from './local-preview-grant-file'
 import {
+  localPreviewVersionKey,
   previewGrantForSender,
   remotePreviewReader,
   remotePreviewVersion,
+  remotePreviewVersionKey,
   revokeGrant,
   type PreviewSender
 } from './preview-grant-registry'
@@ -15,8 +17,7 @@ import { abortWhenRendererGone } from '../ipc/renderer-requests/renderer-lifetim
 import {
   RemotePreviewPairingChangedError,
   readRemotePreviewRange,
-  statRemotePreviewFile,
-  type RemotePreviewFileSnapshot
+  statRemotePreviewFile
 } from './remote-file-preview-reader'
 
 /** Bytes and the file version they came from; pass it back to keep later ranges on that version. */
@@ -26,10 +27,8 @@ export type PreviewRangeRequest = {
   offset: number
   length: number
   version?: unknown
-}
-
-function remoteVersionKey({ size, mtime, ctime }: RemotePreviewFileSnapshot): string {
-  return `${size}:${mtime}:${ctime ?? ''}`
+  /** Pins the first range to the version the viewer was served, so a save is of what is on screen. */
+  shown?: unknown
 }
 
 function assertPinnedVersion(version: string, expected: unknown): string {
@@ -44,7 +43,7 @@ function assertPinnedVersion(version: string, expected: unknown): string {
  */
 export async function readPreviewGrantRange(
   sender: PreviewSender,
-  { url, offset, length, version: expectedVersion }: PreviewRangeRequest
+  { url, offset, length, version, shown }: PreviewRangeRequest
 ): Promise<PreviewRange> {
   if (
     !Number.isSafeInteger(offset) ||
@@ -61,19 +60,24 @@ export async function readPreviewGrantRange(
     throw new Error('Preview is no longer available')
   }
   const { token, grant } = found
+  const expectedVersion = version ?? (shown === true ? grant.shownVersion : undefined)
+  // Only a caller that keeps a version pays for proving it; PDF ranges stay as they were.
+  const proves = version !== undefined || shown === true
   if ('remote' in grant.target) {
     // A closed window stops its remote chunk reads instead of draining them.
     const lifetime = abortWhenRendererGone(sender)
     try {
-      const version = await remotePreviewVersion(grant)
-      const pinned = assertPinnedVersion(remoteVersionKey(version.snapshot), expectedVersion)
-      const read = remotePreviewReader(grant, version)
+      const current = await remotePreviewVersion(grant)
+      const pinned = assertPinnedVersion(remotePreviewVersionKey(current.snapshot), expectedVersion)
+      const read = remotePreviewReader(grant, current)
       const bytes = await read((remote) =>
-        readRemotePreviewRange(remote, offset, length, version.snapshot.size, lifetime.signal)
+        readRemotePreviewRange(remote, offset, length, current.snapshot.size, lifetime.signal)
       )
-      // Why: the version above may be a reused stat and chunked reads can tear; a later stat proves the bytes.
-      const after = await read((remote) => statRemotePreviewFile(remote, lifetime.signal))
-      assertPinnedVersion(remoteVersionKey(after), pinned)
+      if (proves) {
+        // Why: the version above may be a reused stat and chunked reads can tear; a later stat proves the bytes.
+        const after = await read((remote) => statRemotePreviewFile(remote, lifetime.signal))
+        assertPinnedVersion(remotePreviewVersionKey(after), pinned)
+      }
       return { bytes, version: pinned }
     } catch (error) {
       if (error instanceof RemotePreviewPairingChangedError) {
@@ -89,19 +93,14 @@ export async function readPreviewGrantRange(
   }
   const { handle, stats } = await openLocalPreviewGrantFile(grant, grant.target, grant.store)
   try {
-    const version = assertPinnedVersion(
-      `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeMs}:${stats.ctimeMs}`,
-      expectedVersion
-    )
+    const pinned = assertPinnedVersion(localPreviewVersionKey(stats), expectedVersion)
     const buffer = Buffer.alloc(Math.max(0, Math.min(length, stats.size - offset)))
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset)
-    // Why: the version was stat'd at open; a write or truncate during the read must not pass as it.
-    const after = await handle.stat()
-    assertPinnedVersion(
-      `${after.dev}:${after.ino}:${after.size}:${after.mtimeMs}:${after.ctimeMs}`,
-      version
-    )
-    return { bytes: new Uint8Array(buffer.buffer, buffer.byteOffset, bytesRead), version }
+    if (proves) {
+      // Why: the version was stat'd at open; a write or truncate during the read must not pass as it.
+      assertPinnedVersion(localPreviewVersionKey(await handle.stat()), pinned)
+    }
+    return { bytes: new Uint8Array(buffer.buffer, buffer.byteOffset, bytesRead), version: pinned }
   } finally {
     await handle.close()
   }

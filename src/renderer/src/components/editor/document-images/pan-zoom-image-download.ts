@@ -3,10 +3,14 @@ import { translate } from '@/i18n/i18n'
 import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
 import { renderImagePngDataUrl } from './image-png-export'
 import {
+  PREVIEW_IMAGE_MAX_BYTES,
   PREVIEW_RANGE_READ_MAX_BYTES,
   PREVIEW_RANGE_VERSION_CHANGED_MESSAGE
 } from '../../../../../shared/file-preview/preview-range-read-limit'
-import { detectBrowserImageMimeType } from '../../../../../shared/file-content/image-file-signature'
+import {
+  detectBrowserImageMimeType,
+  startsWithSvgRoot
+} from '../../../../../shared/file-content/image-file-signature'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
@@ -51,7 +55,9 @@ function isIcoBytes(bytes: Uint8Array): boolean {
 }
 
 function sniffedImageType(bytes: Uint8Array): string {
-  return detectBrowserImageMimeType(bytes) ?? (isIcoBytes(bytes) ? 'image/x-icon' : '')
+  const type = detectBrowserImageMimeType(bytes) ?? (isIcoBytes(bytes) ? 'image/x-icon' : '')
+  // An SVG's prolog can outrun the shared 4 KiB sniff; its whole first range is already here.
+  return type || (startsWithSvgRoot(bytes, bytes.byteLength) ? 'image/svg+xml' : '')
 }
 
 // orca-media has no fetch support; main reads it only for the renderer that minted the URL.
@@ -59,17 +65,23 @@ async function readPreviewImageBlob(src: string): Promise<Blob> {
   const pieces: Uint8Array<ArrayBuffer>[] = []
   let version: string | undefined
   for (let offset = 0; ;) {
-    // Every range after the first must come from the same file version, never a replacement.
+    // The first range is of the version on screen, and every later one of that same version.
+    const length = Math.min(PREVIEW_RANGE_READ_MAX_BYTES, PREVIEW_IMAGE_MAX_BYTES + 1 - offset)
     const piece = await window.api.fs.readPreviewRange({
       url: src,
       offset,
-      length: PREVIEW_RANGE_READ_MAX_BYTES,
-      version
+      length,
+      version,
+      shown: true
     })
     version = piece.version
     pieces.push(new Uint8Array(piece.bytes))
     offset += piece.bytes.byteLength
-    if (piece.bytes.byteLength < PREVIEW_RANGE_READ_MAX_BYTES) {
+    if (offset > PREVIEW_IMAGE_MAX_BYTES) {
+      // Grown past what the viewer would show; the PNG fallback saves what is shown.
+      throw new Error('Image too large to save as is')
+    }
+    if (piece.bytes.byteLength < length) {
       // The grant's type comes from the file name; the name's extension follows the bytes instead.
       const type = sniffedImageType(pieces[0])
       if (!type) {

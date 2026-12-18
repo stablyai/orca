@@ -36,9 +36,11 @@ import {
 import { readRegisteredPairingRevision } from '../ipc/runtime-environments/catalog/runtime-environment-registry-root'
 import {
   grants,
+  localPreviewVersionKey,
   mintPreviewUrl,
   remotePreviewReader,
   remotePreviewVersion,
+  remotePreviewVersionKey,
   revokeGrant,
   type LocalPreviewTarget,
   type PreviewGrant,
@@ -181,6 +183,7 @@ async function handleRemotePreviewRequest(
     await read((remote) =>
       assertRemotePreviewRasterHeader(grant.preview, remote, size, controller.signal)
     )
+    grant.shownVersion = remotePreviewVersionKey(version.snapshot)
     return await createMediaRangeResponse(request, grant.mimeType, {
       size,
       read: (offset, length) =>
@@ -228,6 +231,7 @@ export async function handleMediaPreviewRequest(request: Request): Promise<Respo
       await handle.close()
       throw error
     }
+    grant.shownVersion = localPreviewVersionKey(stats)
     return await createMediaRangeResponse(request, mimeType, {
       size: stats.size,
       read: async (offset, length) => {

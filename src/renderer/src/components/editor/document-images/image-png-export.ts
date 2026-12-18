@@ -80,7 +80,13 @@ async function readOrcaMediaBlob(src: string): Promise<Blob> {
       PREVIEW_RANGE_READ_MAX_BYTES,
       CLIPBOARD_IMAGE_MAX_SOURCE_BYTES + 1 - total
     )
-    const read = await window.api.fs.readPreviewRange({ url: src, offset: total, length, version })
+    const read = await window.api.fs.readPreviewRange({
+      url: src,
+      offset: total,
+      length,
+      version,
+      shown: true
+    })
     version = read.version
     const piece = read.bytes
     if (piece.byteLength === 0) {

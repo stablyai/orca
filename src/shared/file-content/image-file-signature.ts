@@ -121,8 +121,13 @@ export function detectBrowserImageMimeType(buffer: Uint8Array): string | null {
       ? `image/${extension}`
       : (detectImageFileSignature(buffer)?.mimeType ?? null)
   }
-  const head = new TextDecoder('utf-8', { fatal: false }).decode(buffer.subarray(0, 4096))
+  return startsWithSvgRoot(buffer) ? 'image/svg+xml' : null
+}
+
+/** Whether an `<svg>` root follows the prolog within the first `headBytes` bytes. */
+export function startsWithSvgRoot(buffer: Uint8Array, headBytes = 4096): boolean {
+  const head = new TextDecoder('utf-8', { fatal: false }).decode(buffer.subarray(0, headBytes))
   const root = SVG_PROLOG.exec(head)?.[0].length ?? 0
   // XML names are case-sensitive.
-  return /^<svg[ \t\r\n/>]/.test(head.slice(root, root + 5)) ? 'image/svg+xml' : null
+  return /^<svg[ \t\r\n/>]/.test(head.slice(root, root + 5))
 }

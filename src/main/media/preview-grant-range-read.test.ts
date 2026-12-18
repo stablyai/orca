@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,8 +13,9 @@ vi.mock('../wsl/filesystem/wsl-unc-access-gate', () => ({
   guardWslUncPathAccess: vi.fn((_path: string, access: () => Promise<unknown>) => access())
 }))
 
-import { readLocalFilePreview } from './media-preview-protocol'
+import { handleMediaPreviewRequest, readLocalFilePreview } from './media-preview-protocol'
 import { readPreviewGrantRange } from './preview-grant-range-read'
+import { PREVIEW_RANGE_VERSION_CHANGED_MESSAGE } from '../../shared/file-preview/preview-range-read-limit'
 
 const ONE_BY_ONE_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
@@ -85,5 +86,20 @@ describe('readPreviewGrantRange', () => {
     await expect(
       readPreviewGrantRange(sender, { url: pngUrl, offset: 0, length: 16 })
     ).rejects.toThrow('Preview is no longer available')
+  })
+
+  it('pins a save to the version the viewer was served, not a later replacement', async () => {
+    const url = await mint('shot.png', ONE_BY_ONE_PNG)
+    const served = await handleMediaPreviewRequest(new Request(url))
+    expect(served.status).toBe(200)
+    await served.arrayBuffer()
+
+    const replacement = join(directory, 'next.png')
+    await writeFile(replacement, Buffer.concat([ONE_BY_ONE_PNG, Buffer.from('extra')]))
+    await rename(replacement, join(directory, 'shot.png'))
+
+    await expect(
+      readPreviewGrantRange(sender, { url, offset: 0, length: 1024, shown: true })
+    ).rejects.toThrow(PREVIEW_RANGE_VERSION_CHANGED_MESSAGE)
   })
 })

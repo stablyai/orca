@@ -78,6 +78,7 @@ export const fsApi = {
     offset: number
     length: number
     version?: string
+    shown?: boolean
   }): Promise<{ bytes: Uint8Array; version: string }> =>
     ipcRenderer.invoke('fs:readPreviewRange', args),
   grantRuntimeFilePreview: (
