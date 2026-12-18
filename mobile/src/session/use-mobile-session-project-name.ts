@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -10,6 +11,7 @@ import {
   NO_HOST_LIST_INPUT,
   relayedHostRepoCatalogQuery
 } from '../host-screen/catalog/host-list-queries'
+import type { HostRepoCatalogRow } from '../host-screen/host-screen-reply-schema'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
 
@@ -23,19 +25,25 @@ export function useMobileSessionProjectName(args: {
 }): string | null {
   const { hostId, client, connState, worktreeId, executionHost } = args
   const exec = normalizeExecutionHostId(executionHost) ?? LOCAL_EXECUTION_HOST_ID
-  const { data: repos } = useHostQuery(
+  const repoId = getRepoIdFromWorktreeId(worktreeId)
+  const selectProjectName = useCallback(
+    (repos: { readonly catalog: readonly HostRepoCatalogRow[] }) => {
+      const twins = repos.catalog.filter((candidate) => candidate.id === repoId)
+      // The same repo id can live on several hosts; prefer this route's host.
+      const repo =
+        twins.length === 1
+          ? twins[0]
+          : twins.find((candidate) => getRepoExecutionHostId(candidate) === exec)
+      return repo?.displayName?.trim() || null
+    },
+    [exec, repoId]
+  )
+  const { data: projectName } = useHostQuery(
     exec === LOCAL_EXECUTION_HOST_ID ? hostRepoCatalogQuery : relayedHostRepoCatalogQuery,
     { hostId, client },
     { exec },
     NO_HOST_LIST_INPUT,
-    { enabled: connState === 'connected' }
+    { enabled: connState === 'connected', select: selectProjectName }
   )
-  const repoId = getRepoIdFromWorktreeId(worktreeId)
-  const twins = repos?.catalog.filter((candidate) => candidate.id === repoId) ?? []
-  // The same repo id can live on several hosts; prefer this route's host.
-  const repo =
-    twins.length === 1
-      ? twins[0]
-      : twins.find((candidate) => getRepoExecutionHostId(candidate) === exec)
-  return repo?.displayName?.trim() || null
+  return projectName ?? null
 }

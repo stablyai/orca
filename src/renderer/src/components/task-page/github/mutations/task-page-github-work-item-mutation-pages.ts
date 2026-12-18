@@ -75,6 +75,7 @@ export function reapplyPendingTaskPageGitHubMutationsToCache(args: {
       item.id,
       {
         state: merged.state,
+        ...(merged.type === 'issue' ? { stateReason: merged.stateReason } : {}),
         assignees: merged.assignees,
         reviewRequests: merged.reviewRequests,
         autoMergeEnabled: merged.autoMergeEnabled

@@ -23,6 +23,9 @@ export type GrantedRemoteFilePreviewAddress = Extract<RemoteFilePreviewAddress, 
 
 export type RemotePreviewFileSnapshot = { size: number; mtime: number; ctime?: number }
 
+/** Whether a read may wake an idle host; untagged reads keep the routing's default. */
+export type RemotePreviewCallIntent = { wake?: true; background?: true }
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
@@ -32,7 +35,8 @@ async function callRemote(
   operation: 'stat' | 'readChunk',
   range: { offset: number; length: number } | null,
   timeoutMs: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  intent?: RemotePreviewCallIntent
 ): Promise<unknown> {
   const { method, params } = remoteFileRequest(address.worktree, address, operation)
   const response = await callRuntimeEnvironment(
@@ -44,7 +48,7 @@ async function callRemote(
     timeoutMs,
     address.expectedEnvironmentPairingRevision,
     undefined,
-    { signal }
+    { ...intent, signal }
   )
   if (!response.ok) {
     if (response.error.code === 'runtime_environment_changed') {
@@ -65,9 +69,10 @@ async function callRemote(
 
 export async function statRemotePreviewFile(
   address: RemoteFilePreviewAddress,
-  signal: AbortSignal
+  signal: AbortSignal,
+  intent?: RemotePreviewCallIntent
 ): Promise<RemotePreviewFileSnapshot> {
-  const result = await callRemote(address, 'stat', null, STAT_TIMEOUT_MS, signal)
+  const result = await callRemote(address, 'stat', null, STAT_TIMEOUT_MS, signal, intent)
   if (
     !isRecord(result) ||
     typeof result.size !== 'number' ||
@@ -101,14 +106,16 @@ export async function readRemotePreviewChunk(
   address: RemoteFilePreviewAddress,
   offset: number,
   length: number,
-  signal: AbortSignal
+  signal: AbortSignal,
+  intent?: RemotePreviewCallIntent
 ): Promise<Uint8Array> {
   const result = await callRemote(
     address,
     'readChunk',
     { offset, length },
     READ_CHUNK_TIMEOUT_MS,
-    signal
+    signal,
+    intent
   )
   if (!isReadChunkResult(result)) {
     throw new Error('The paired machine returned an unreadable file chunk.')
@@ -129,7 +136,8 @@ const chunkReadVerdicts = new Set<string>()
  */
 export async function assertRemoteChunkReadsSupported(
   address: RemoteFilePreviewAddress,
-  signal: AbortSignal
+  signal: AbortSignal,
+  intent?: RemotePreviewCallIntent
 ): Promise<void> {
   const revision = address.expectedEnvironmentPairingRevision
   // Why the kind: granted files page through their own method, which a host can lack.
@@ -137,7 +145,7 @@ export async function assertRemoteChunkReadsSupported(
   if (revision !== undefined && chunkReadVerdicts.has(key)) {
     return
   }
-  await readRemotePreviewChunk(address, 0, 1, signal)
+  await readRemotePreviewChunk(address, 0, 1, signal, intent)
   // Why: an unpinned verdict would outlive a re-pair under the same environment id.
   if (revision === undefined) {
     return
@@ -158,7 +166,8 @@ export async function readRemotePreviewRange(
   length: number,
   size: number,
   signal: AbortSignal,
-  beforeChunk?: () => void
+  beforeChunk?: () => void,
+  intent?: RemotePreviewCallIntent
 ): Promise<Uint8Array> {
   const end = Math.min(offset + length, size)
   const range = new Uint8Array(Math.max(0, end - offset))
@@ -169,7 +178,8 @@ export async function readRemotePreviewRange(
       address,
       offset + read,
       Math.min(MAX_FILE_RANGE_READ_BYTES, end - offset - read),
-      signal
+      signal,
+      intent
     )
     if (chunk.byteLength === 0) {
       break

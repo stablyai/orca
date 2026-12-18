@@ -1,5 +1,6 @@
 // Dependencies the Feishu/Lark host service takes from its installer.
 import type { Bot } from '../../shared/bot-types'
+import type { LarkWsFailureReason } from '../../shared/connector-bot-lark-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -13,6 +14,7 @@ export type LarkAppRuntimeState = Omit<
   'appSecret' | 'updatedAt' | 'installationId'
 > & {
   wsState: LarkWsConnectionState
+  wsFailureReason?: LarkWsFailureReason
   wsHistory: LarkWsHistoryEntry[]
   apiErrors: LarkApiErrorRecord[]
   pairingCode?: string
@@ -35,7 +37,9 @@ export type LarkHostServiceDeps = {
   domainOverride?: string
   now?: () => number
   connectRetryBaseMs?: number
+  failedRestartDelayMs?: number
   outboxRetryBaseMs?: number
+  topicHistoryTimeoutMs?: number
   onOwnerPaired?: (
     botId: string,
     appId: string,

@@ -1,4 +1,4 @@
-import { shallow } from 'zustand/shallow'
+import { shallow } from '@/store/shallow'
 
 type WorktreeRecordGeneration<TValue> = {
   tabs: unknown

@@ -1,19 +1,20 @@
-import React, { Suspense, useId } from 'react'
-import { useTranslation } from 'react-i18next'
-import { useAppStore } from '@/store/index'
+import React, { useId } from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { SidebarHeaderActions } from './sidebar-header-actions'
+import { cancelPendingProjectsReveal } from '../worktree-list/navigation/pending-reveal-inputs'
 import { SidebarSectionHeader } from '../SidebarSectionHeader'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { preloadSidebarActivityList } from '@/components/activity/sidebar/sidebar-activity-list-preload'
 import { Bell } from 'lucide-react'
-import { cn } from '@/lib/class-names'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { appStoreActions } from '@/store/actions'
 
-const LazyAgentsSidebarIntroPopoverContent = lazyWithRetry(
+const LazyAgentsSidebarIntroPopoverContent = lazyWithPreload(
   () =>
     import('./AgentsSidebarIntroPopoverContent').then((module) => ({
       default: module.AgentsSidebarIntroPopoverContent
@@ -31,9 +32,17 @@ type SidebarHeaderProps = {
   activityOptionsTarget?: React.Ref<HTMLDivElement>
   /** Rail on: Activity portals its row count here, after the title. */
   activityCountTarget?: React.Ref<HTMLSpanElement>
-  /** Only with Bots present, so the sidebar never folds down to nothing. */
+  /** Only with Bots present in main, or in popped-out windows where the header stays visible when folded. */
   collapsible?: boolean
+  /** Enables dragging to reorder top-level sections; defaults to `collapsible`. */
+  reorderable?: boolean
+  /** Omit top margin when sitting directly under a popped-out window toolbar. */
+  flushTop?: boolean
   projectsCollapseTarget?: React.Ref<HTMLDivElement>
+  /** True inside a project window: fixes + creation to this project. */
+  projectScoped?: boolean
+  /** True inside a popped-out workspace or project window: hides app-wide controls (Activity bell, Add project). */
+  windowScoped?: boolean
 }
 
 const SidebarHeader = React.memo(function SidebarHeader({
@@ -44,34 +53,45 @@ const SidebarHeader = React.memo(function SidebarHeader({
   activityOptionsTarget,
   activityCountTarget,
   collapsible = false,
-  projectsCollapseTarget
+  reorderable,
+  flushTop = false,
+  projectsCollapseTarget,
+  projectScoped = false,
+  windowScoped = false
 }: SidebarHeaderProps) {
   const t = useTranslate()
-  // Subscribe this memoized header to locale changes before using translate().
-  useTranslation()
-  const sidebarBody = useAppStore((s) => s.sidebarBody ?? 'workspaces')
-  const groupBy = useAppStore((s) => s.groupBy)
-  const setSidebarBody = useAppStore((s) => s.setSidebarBody)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const scopedWindow = projectScoped || windowScoped
+  const sidebarBody = useAppStoreKey('sidebarBody', (sidebarBody) =>
+    scopedWindow ? 'workspaces' : (sidebarBody ?? 'workspaces')
+  )
+  const groupBy = useAppStoreKey('groupBy')
+  const setSidebarBody = appStoreActions.setSidebarBody
+  const updateSettings = appStoreActions.updateSettings
   const agentsViewActive = sidebarBody === 'agents'
   const activityBadgeId = useId()
-  const agentsSidebarIntroShown = useAppStore((s) => s.settings?.agentsSidebarIntroShown === true)
-  const migratedFromExperimental = useAppStore(
-    (s) => s.settings?.agentsSidebarMigratedFromExperimental === true
+  const agentsSidebarIntroShown = useAppStoreKey(
+    'settings',
+    (settings) => settings?.agentsSidebarIntroShown === true
+  )
+  const migratedFromExperimental = useAppStoreKey(
+    'settings',
+    (settings) => settings?.agentsSidebarMigratedFromExperimental === true
   )
   const introTitleId = useId()
   const introDescriptionId = useId()
   // Existing users who opted into the former Experimental Agents view get one explanation.
-  const introOpen = migratedFromExperimental && !agentsSidebarIntroShown && !activityInbox
+  const introOpen =
+    migratedFromExperimental && !agentsSidebarIntroShown && !activityInbox && !scopedWindow
   const hasOpenedIntro = useLatchedOpen(introOpen)
   const acknowledgeIntro = React.useCallback(() => {
     void updateSettings?.({ agentsSidebarIntroShown: true })
   }, [updateSettings])
-  const projectsCollapsed = useAppStore(
-    (s) => collapsible && s.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
+  const projectsCollapsed = useAppStoreKey(
+    'collapsedGroups',
+    (collapsedGroups) => collapsible && collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
   )
-  const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
-  const inboxShowing = activityInbox && agentsViewActive
+  const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
+  const inboxShowing = !scopedWindow && activityInbox && agentsViewActive
   const sidebarTitle = inboxShowing
     ? t('appRail.activity', 'Activity')
     : groupBy === 'repo'
@@ -90,7 +110,12 @@ const SidebarHeader = React.memo(function SidebarHeader({
           : t('sidebar.projectsSection.collapse', 'Collapse {{title}}', {
               title: sidebarTitle
             }),
-        onToggle: () => toggleCollapsedGroup(PROJECTS_SECTION_GROUP_KEY)
+        onToggle: () => {
+          if (!projectsCollapsed) {
+            cancelPendingProjectsReveal()
+          }
+          toggleCollapsedGroup(PROJECTS_SECTION_GROUP_KEY)
+        }
       }
     : undefined
 
@@ -98,15 +123,18 @@ const SidebarHeader = React.memo(function SidebarHeader({
     <SidebarSectionHeader
       title={sidebarTitle}
       sectionId={inboxShowing ? 'activity' : groupBy === 'repo' ? 'projects' : 'workspaces'}
-      reorderable={collapsible}
+      reorderable={reorderable ?? collapsible}
+      flushTop={flushTop}
       fold={fold}
       tourTarget={groupBy === 'repo' && !inboxShowing ? 'projects-collapse-all' : undefined}
-      // WorktreeList portals the collapse-all toggle here; it owns the rendered project rows.
+      // Removing the portal target also dismisses the collapse-all tour when folded.
       titleAccessory={
-        <div
-          ref={projectsCollapseTarget}
-          className="relative flex shrink-0 items-center empty:hidden"
-        />
+        projectsCollapsed ? null : (
+          <div
+            ref={projectsCollapseTarget}
+            className="relative flex shrink-0 items-center empty:hidden"
+          />
+        )
       }
       summary={
         inboxShowing ? (
@@ -119,8 +147,10 @@ const SidebarHeader = React.memo(function SidebarHeader({
           agentsViewActive={agentsViewActive}
           inboxShowing={inboxShowing}
           activityOptionsTarget={activityOptionsTarget}
+          projectScoped={projectScoped}
+          windowScoped={scopedWindow}
           activityBell={
-            activityInbox ? null : (
+            activityInbox || scopedWindow ? null : (
               <Popover
                 open={introOpen}
                 onOpenChange={(open) => {
@@ -135,13 +165,11 @@ const SidebarHeader = React.memo(function SidebarHeader({
                       <PopoverAnchor asChild>
                         <Button
                           type="button"
-                          variant="ghost-muted"
+                          variant={agentsViewActive ? 'muted-field-icon' : 'ghost-muted'}
                           size="icon-xs"
-                          className={cn(
-                            'relative',
-                            agentsViewActive &&
-                              'bg-foreground/10 text-foreground hover:bg-foreground/15 dark:hover:bg-foreground/15'
-                          )}
+                          className="relative"
+                          onPointerEnter={preloadSidebarActivityList}
+                          onFocus={preloadSidebarActivityList}
                           aria-label={activityLabel}
                           aria-pressed={agentsViewActive}
                           aria-describedby={activityBadgeId}
@@ -165,13 +193,13 @@ const SidebarHeader = React.memo(function SidebarHeader({
                   </TooltipContent>
                 </Tooltip>
                 {hasOpenedIntro ? (
-                  <Suspense fallback={null}>
-                    <LazyAgentsSidebarIntroPopoverContent
-                      introTitleId={introTitleId}
-                      introDescriptionId={introDescriptionId}
-                      onAcknowledge={acknowledgeIntro}
-                    />
-                  </Suspense>
+                  <LazyAgentsSidebarIntroPopoverContent.WithFallback
+                    fallback={null}
+                    recoveryEnabled={introOpen}
+                    introTitleId={introTitleId}
+                    introDescriptionId={introDescriptionId}
+                    onAcknowledge={acknowledgeIntro}
+                  />
                 ) : null}
               </Popover>
             )

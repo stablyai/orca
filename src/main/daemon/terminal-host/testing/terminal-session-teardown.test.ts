@@ -4,9 +4,14 @@ import { disposeTerminalHostSessions } from '../terminal-host-disposal'
 import { TerminalHostTombstones } from '../terminal-host-tombstones'
 import type { Session } from '../../sessions/session'
 import type { DescendantSnapshot } from '../../../pty/process-retirement/pty-descendant-termination'
+import { ROOT_SHELL_HANGUP_GRACE_MS } from '../../sessions/immediate-kill-reply-budget'
 
 const killWithDescendantSweepMock = vi.hoisted(() => vi.fn())
 const terminateShutdownDescendantsMock = vi.hoisted(() => vi.fn())
+const signalPosixPtyProcessGroupsMock = vi.hoisted(() => vi.fn())
+vi.mock('../../../pty/process-retirement/posix-pty-process-groups', () => ({
+  signalPosixPtyProcessGroups: signalPosixPtyProcessGroupsMock
+}))
 vi.mock('../../sessions/terminal-descendant-shutdown', () => ({
   terminateShutdownDescendants: terminateShutdownDescendantsMock
 }))
@@ -21,6 +26,7 @@ function createPlainShellSession(overrides: Partial<Session> = {}): Session {
     pid: 4242,
     isAlive: true,
     forceKillAndWaitForExit: vi.fn(async () => {}),
+    physicalCompletion: Promise.resolve(),
     beginTermination: vi.fn(() => true),
     terminateOwnedTree: vi.fn<Session['terminateOwnedTree']>(() => 'terminated'),
     ...overrides
@@ -34,11 +40,96 @@ describe('TerminalSessionTeardown plain-shell teardown', () => {
     platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')
     killWithDescendantSweepMock.mockReset()
     killWithDescendantSweepMock.mockResolvedValue(undefined)
+    terminateShutdownDescendantsMock.mockReset()
+    terminateShutdownDescendantsMock.mockResolvedValue('exited')
+    signalPosixPtyProcessGroupsMock.mockReset()
+    signalPosixPtyProcessGroupsMock.mockResolvedValue(undefined)
   })
 
   afterEach(() => {
     if (platformDescriptor) {
       Object.defineProperty(process, 'platform', platformDescriptor)
+    }
+  })
+
+  function sweepWithoutDescendants(): void {
+    killWithDescendantSweepMock.mockImplementationOnce(async (_pid, _killRoot, deps) => {
+      await deps.terminateDescendants({
+        root: { pid: 4242, startedAt: 'root' },
+        rootPgid: 4242,
+        descendants: [],
+        capturedAtMs: 1_000
+      })
+    })
+  }
+
+  it('kills detached groups and hangs up the root before force-killing it on an explicit close', async () => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+    const order: string[] = []
+    const session = createPlainShellSession({
+      shellIsRootChild: false,
+      forceKillAndWaitForExit: vi.fn(async () => {
+        order.push('force-kill')
+      })
+    })
+    signalPosixPtyProcessGroupsMock.mockImplementationOnce(async (pid, signal, _fallback, deps) => {
+      order.push(`groups:${pid}:${signal}:${deps.rootSignal}`)
+    })
+    sweepWithoutDescendants()
+    const teardown = new TerminalSessionTeardown(new Map([['s1', session]]))
+    await teardown.kill('s1', { immediate: true }, new TerminalHostTombstones(8))
+    expect(order).toEqual(['groups:4242:SIGKILL:SIGHUP', 'force-kill'])
+  })
+
+  it('hangs up only the root when the group sweep falls back', async () => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+    const session = createPlainShellSession({ shellIsRootChild: false, signal: vi.fn() })
+    signalPosixPtyProcessGroupsMock.mockImplementationOnce(async (_pid, _signal, fallback) => {
+      fallback()
+    })
+    sweepWithoutDescendants()
+    const teardown = new TerminalSessionTeardown(new Map([['s1', session]]))
+    await teardown.kill('s1', { immediate: true }, new TerminalHostTombstones(8))
+    expect(session.signal).toHaveBeenCalledExactlyOnceWith('SIGHUP')
+    expect(session.forceKillAndWaitForExit).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['live', false],
+    ['unverifiable', false],
+    ['exited', true]
+  ] as const)(
+    'skips the hang-up when the descendant verdict is %s and shellIsRootChild is %s',
+    async (verdict, shellIsRootChild) => {
+      Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+      terminateShutdownDescendantsMock.mockResolvedValue(verdict)
+      const session = createPlainShellSession({ shellIsRootChild })
+      sweepWithoutDescendants()
+      const teardown = new TerminalSessionTeardown(new Map([['s1', session]]))
+      await teardown.kill('s1', { immediate: true }, new TerminalHostTombstones(8))
+      expect(signalPosixPtyProcessGroupsMock).not.toHaveBeenCalled()
+      expect(session.forceKillAndWaitForExit).toHaveBeenCalledOnce()
+    }
+  )
+
+  it('force-kills a root that ignores the hang-up once the grace ends', async () => {
+    vi.useFakeTimers()
+    try {
+      Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+      const session = createPlainShellSession({
+        shellIsRootChild: false,
+        physicalCompletion: new Promise<void>(() => {})
+      })
+      sweepWithoutDescendants()
+      const teardown = new TerminalSessionTeardown(new Map([['s1', session]]))
+      const closing = teardown.kill('s1', { immediate: true }, new TerminalHostTombstones(8))
+      await vi.advanceTimersByTimeAsync(ROOT_SHELL_HANGUP_GRACE_MS - 1)
+      expect(session.forceKillAndWaitForExit).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      await closing
+      expect(session.forceKillAndWaitForExit).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
     }
   })
 

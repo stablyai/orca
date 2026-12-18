@@ -108,7 +108,8 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
     return
   }
   const firstSkip = result && 'reasons' in result ? result.reasons[0] : undefined
-  if (firstSkip) {
+  // Only profile-store agents stay on a profile, and their provider is not reported.
+  if (firstSkip && firstSkip.reason !== 'stays-on-profile') {
     trackAutomaticAccountSwitchAttempt({
       provider,
       surface: args.surface,
@@ -137,6 +138,10 @@ export function trackChatAccountSwitchAttempt(
   result: AutomaticAccountSwitchResult | undefined,
   failed: boolean
 ): void {
+  // Every cut waiting on a busy account service: nothing was decided to report yet.
+  if (!candidates.length) {
+    return
+  }
   trackAutomaticAccountSwitchAttemptResult({
     provider,
     surface: 'chat',
@@ -230,7 +235,21 @@ type PendingContinuation = {
 export function continuedReleaseResult(
   keepCut: { signedOut?: unknown } | null | undefined
 ): AutomaticAccountSwitchContinuedResult {
-  return keepCut?.signedOut ? 'signed_out_onward' : keepCut ? 'limit_again' : 'not_continued'
+  if (!keepCut) {
+    return 'not_continued'
+  }
+  if (!keepCut.signedOut) {
+    return 'limit_again'
+  }
+  const cause =
+    typeof keepCut.signedOut === 'object' && 'cause' in keepCut.signedOut
+      ? (keepCut.signedOut.cause ?? 'signed-out')
+      : 'signed-out'
+  return cause === 'signed-out'
+    ? 'signed_out_onward'
+    : cause === 'quota'
+      ? 'limit_again'
+      : 'not_continued'
 }
 
 /** Tracks moved chat cuts until their continuation settles once; cleared with the verdict map. */

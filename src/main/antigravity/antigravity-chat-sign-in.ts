@@ -1,6 +1,7 @@
-// Signs agy itself in from Orca: `agy acp --login` on this host prints Google's link, which only the
-// starting client sees, and reads back the code that client pastes. One flow per host. Its login is
-// agy's own, the one terminal agy and every Antigravity chat use.
+// Signs agy itself in from Orca: `agy login --no-browser` (`agy acp --login` on an agy without it)
+// on this host prints Google's link, which only the starting client sees, and reads back the code
+// that client pastes; both speak that one-line protocol. One flow per host. Its login is agy's own
+// Google login, the one terminal agy and Antigravity chats on agy's login use.
 
 import { randomUUID } from 'node:crypto'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
@@ -8,8 +9,9 @@ import { spawnProcess } from '@orca/process-host'
 import type * as accountTypes from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { antigravityChatSignIn } from './antigravity-chat-account'
 import { agyOpensHostBrowser } from './antigravity-chat-credential'
-import { agyLoginFailure, agyLoginLogSummary } from './antigravity-sign-in-failure'
+import * as signInFailure from './antigravity-sign-in-failure'
 import { agyLoginAnswer, agyLoginLink } from './antigravity-sign-in-url'
+import { HOST_COPY } from '../../shared/host-copy/host-copy'
 
 // Google's sign-in page stays usable about this long.
 const FLOW_DEADLINE_MS = 300_000
@@ -17,6 +19,7 @@ const OUTPUT_TAIL_CHARS = 4_000
 const NOT_ACTIVE = 'This sign-in is no longer active in this client.'
 
 type Phase = accountTypes.AntigravityChatSignInState['phase']
+type AgyInvocation = { command: string; prefixArgs?: readonly string[] }
 type Flow = {
   id: string
   owner: string
@@ -26,14 +29,15 @@ type Flow = {
   link?: string
   hostOpenedBrowser?: boolean
   agy?: ChildProcessWithoutNullStreams
+  invocation?: AgyInvocation
   answered?: boolean
 }
 
 export type AntigravityChatSignInHost = {
   /** agy and the environment a chat on agy's own home runs it with. */
-  agy(signal: AbortSignal): Promise<{ command: string; env: Record<string, string> }>
+  agy(signal: AbortSignal): Promise<AgyInvocation & { env: Record<string, string> }>
   /** Runs synchronously before `signedIn` publishes so re-reads see invalidated caches. */
-  beforeSignedIn?: () => void
+  beforeSignedIn?: (invocation?: AgyInvocation) => boolean | void
   /** agy's login changed: whatever vouched for or ran on the previous one reads it again, and an
    *  added account is saved before the flow ends. */
   signedIn(intent: accountTypes.AntigravityChatSignInIntent): Promise<void> | void
@@ -48,15 +52,14 @@ export function reserveAntigravityAutomaticLoginWrite(): (() => void) | undefine
     return
   }
   automaticWrite = true
-  return () => {
-    automaticWrite = false
-  }
+  return () => void (automaticWrite = false)
 }
 
 /** While a sign-in runs, agy's slot may hold a login Orca hasn't saved yet. */
-export function antigravitySignInHoldsNativeLogin(): boolean {
-  return active !== null
-}
+export const antigravitySignInHoldsNativeLogin = (): boolean => active !== null
+
+/** Settles once the running sign-in lets go of agy's login, after its `signedIn` work. */
+export const antigravitySignInReleased = (): Promise<void> | null => active?.done ?? null
 
 const settled = (phase: Phase): boolean =>
   phase !== 'starting' && phase !== 'waiting' && phase !== 'verifying'
@@ -126,19 +129,25 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
   try {
     const failure = await logIn(current, host)
     if (failure === null) {
-      signedIn = true
-      host.beforeSignedIn?.()
-      publish(current, { phase: 'signedIn' }, 'signedIn')
-      await host.signedIn(current.intent)
+      if (host.beforeSignedIn?.(current.invocation) === false) {
+        publish(current, { phase: 'cancelled' })
+      } else {
+        signedIn = true
+        publish(current, { phase: 'signedIn' }, 'signedIn')
+        await host.signedIn(current.intent)
+      }
     } else if (!current.ended.signal.aborted) {
-      publish(current, { phase: 'failed', error: failure })
+      publish(current, { phase: 'failed', ...failure })
     }
   } catch (error) {
     if (!current.ended.signal.aborted) {
       console.warn('[antigravity] agy sign-in failed:', error)
       publish(current, {
         phase: 'failed',
-        error: error instanceof Error && error.message ? error.message : agyLoginFailure('')
+        error:
+          error instanceof Error && error.message
+            ? error.message
+            : signInFailure.agyLoginFailure('')
       })
     }
   } finally {
@@ -153,13 +162,41 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
   }
 }
 
-/** Runs `agy acp --login` to its end: null when it signed in, else what to tell the person. */
-async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<string | null> {
+/** Runs agy's login to its end: null when it signed in, else what to tell the person. An older agy
+ *  has no `agy login`, so only its refusal of that syntax falls back to `agy acp --login`. */
+async function logIn(
+  current: Flow,
+  host: AntigravityChatSignInHost
+): Promise<signInFailure.AgyLoginFailureInfo | null> {
   const { signal } = current.ended
-  const { command, env } = await host.agy(signal)
+  const { command, prefixArgs = [], env } = await host.agy(signal)
+  current.invocation = { command, prefixArgs }
   signal.throwIfAborted()
-  current.hostOpenedBrowser = agyOpensHostBrowser(env)
-  const agy = spawnProcess({ program: command, args: ['acp', '--login'], env, stdio: 'pipe' })
+  const login = await runAgyLogin(current, command, prefixArgs, env, ['login', '--no-browser'])
+  if (
+    login?.exited &&
+    !current.link &&
+    !signal.aborted &&
+    signInFailure.isUnsupportedAgyLoginCommand(login.tail)
+  ) {
+    return signInFailure.agyLoginExitFailureInfo(
+      await runAgyLogin(current, command, prefixArgs, env, ['acp', '--login'])
+    )
+  }
+  return signInFailure.agyLoginExitFailureInfo(login)
+}
+
+async function runAgyLogin(
+  current: Flow,
+  command: string,
+  prefixArgs: readonly string[],
+  env: Record<string, string>,
+  args: string[]
+): Promise<signInFailure.AgyLoginExit> {
+  const { signal } = current.ended
+  // `--no-browser` keeps agy from opening a browser on this host; `acp --login` may open one.
+  current.hostOpenedBrowser = args[0] === 'acp' && agyOpensHostBrowser(env)
+  const agy = spawnProcess({ program: command, args: [...prefixArgs, ...args], env, stdio: 'pipe' })
   current.agy = agy
   let tail = ''
   let tailTruncated = false
@@ -193,19 +230,19 @@ async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<st
         agy.once('close', (code, exitSignal) => resolve({ code, signal: exitSignal }))
       }
     )
-    if (exit.code === 0) {
+    if (exit.code === 0 && !signal.aborted) {
       return null
     }
     const beforeLink = !current.link
     if (!signal.aborted) {
       const exitLabel =
         exit.code !== null ? `code ${exit.code}` : `signal ${exit.signal ?? 'unknown'}`
-      const summary = agyLoginLogSummary(tail, { truncated: tailTruncated })
+      const summary = signInFailure.agyLoginLogSummary(tail, { truncated: tailTruncated })
       console.warn(
-        `[antigravity] agy acp --login exited ${beforeLink ? 'before' : 'after'} sign-in link (${exitLabel})${summary ? `: ${summary}` : ''}`
+        `[antigravity] agy ${args.join(' ')} exited ${beforeLink ? 'before' : 'after'} sign-in link (${exitLabel})${summary ? `: ${summary}` : ''}`
       )
     }
-    return agyLoginFailure(tail, { beforeLink, truncated: tailTruncated })
+    return { tail, truncated: tailTruncated, beforeLink, exited: exit.code !== null }
   } finally {
     signal.removeEventListener('abort', stop)
   }
@@ -220,7 +257,8 @@ function receiveLine(current: Flow, line: string): void {
     if (link !== current.link) {
       publish(current, {
         phase: 'failed',
-        error: 'Antigravity started more than one Google sign-in request.'
+        error: HOST_COPY.antigravityMultipleSignInRequests,
+        errorCode: 'antigravityMultipleSignInRequests'
       })
     }
     return
@@ -290,7 +328,8 @@ export function readAntigravityChatSignInStatus(
     return { revision, auth: value.auth, flow: null, ...invalidation }
   }
   const { owner: starter, ...state } = value.flow
-  const { phase, error } = state
-  const flow = starter === owner ? state : { flowId: null, phase, ...(error ? { error } : {}) }
+  const { phase, error, errorCode, verificationRequired } = state
+  const flow =
+    starter === owner ? state : { flowId: null, phase, error, errorCode, verificationRequired }
   return { revision, auth: value.auth, flow, ...invalidation }
 }

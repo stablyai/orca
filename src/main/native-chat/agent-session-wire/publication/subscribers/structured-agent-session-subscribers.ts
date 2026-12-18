@@ -167,12 +167,17 @@ export class AgentSessionSubscribers {
   publish(
     sessionId: string,
     journal: AgentSessionJournal,
-    activity?: AgentSessionTurnActivity | null
+    activity?: AgentSessionTurnActivity | null,
+    renewActivity: boolean | 'queue-only' = true
   ): void {
+    if (renewActivity === 'queue-only') {
+      this.hooks.onQueueWake?.(sessionId)
+      return
+    }
     rememberLatestPerSession(this.activityBySession, sessionId, activity)
     this.deliverFrames(sessionId, journal, activity)
     if (activity === undefined) {
-      this.hooks.onJournalPublished?.(sessionId, journal)
+      this.hooks.onJournalPublished?.(sessionId, journal, renewActivity)
     }
   }
 

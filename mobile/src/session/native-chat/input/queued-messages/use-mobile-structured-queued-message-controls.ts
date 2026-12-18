@@ -79,6 +79,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
   composerScopeKey?: string | null
   reorderCapable?: boolean
   chatAgent?: string
+  nextWhileMonitoring?: string | null
   agentName?: string
   journalItems?: readonly AgentJournalRenderItem[]
   /** The chat draws a loaded transcript, so newly arriving agent mail is announced. */
@@ -101,16 +102,8 @@ export function useMobileStructuredQueuedMessageControls(args: {
   onActionResolved?: () => void
 }): MobileStructuredQueuedMessageControls {
   const t = useMobileTranslation()
-  const {
-    agentWorking = false,
-    appendComposerText,
-    mutate,
-    onActionResolved,
-    onSendError,
-    queuePause,
-    sessionKey,
-    submissions
-  } = args
+  const { appendComposerText, mutate, onActionResolved, onSendError } = args
+  const { agentWorking = false, queuePause, sessionKey, submissions } = args
   const queueSource = useMemo(() => createQueueBatchCardSource(), [])
   const queuedMessages = queueSource(args.queuedMessages)
   const queuePaused = queuePause !== null
@@ -128,6 +121,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
     const visibleCards = mobileQueuedMessageCards(queuedMessages, submissions, t, {
       agentWorking,
       chatAgent: args.chatAgent,
+      nextWhileMonitoring: args.nextWhileMonitoring,
       queuePaused,
       agentName: args.agentName,
       statedFailures: failureItems ? agentSessionVisibleFailureFacts(failureItems) : [],
@@ -140,6 +134,7 @@ export function useMobileStructuredQueuedMessageControls(args: {
     agentWorking,
     args.agentName,
     args.chatAgent,
+    args.nextWhileMonitoring,
     failureItems,
     hostUpdate,
     orderedMessages,

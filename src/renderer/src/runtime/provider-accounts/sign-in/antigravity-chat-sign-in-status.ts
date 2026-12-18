@@ -56,8 +56,8 @@ type Notes = Pick<AntigravityChatSignInView, 'error' | 'openFailed'> & {
 type Local = {
   owner: RuntimeClientTarget
   observers: number
-  /** The flow this client started while shown, whose link it opens once. */
-  opens: string | null
+  /** The flow this client started while shown, whose link it handles once. */
+  opens: { flowId: string; copy?: (url: string) => void } | null
   starts: number
   /** Settled sign-in and catalog-refresh counters per host. */
   versions: AntigravityAuthVersions
@@ -152,18 +152,22 @@ function note(local: Local, patch: Partial<Notes>): void {
 
 const message = (cause: unknown): string => (cause instanceof Error ? cause.message : '')
 
-/** Opens the link of a flow this client started, once, when the host first shows it. */
+/** Handles the link of a flow this client started, once, when the host first shows it. */
 function openStartedLinks(): void {
   for (const local of locals.values()) {
     const flow = flowOf(local.owner)
-    if (local.opens && flow?.flowId === local.opens && flow.phase === 'waiting' && flow.url) {
-      const { flowId } = flow
+    const link = local.opens
+    if (link && flow?.flowId === link.flowId && flow.phase === 'waiting' && flow.url) {
       local.opens = null
+      if (link.copy) {
+        link.copy(flow.url)
+        continue
+      }
       if (local.owner.kind === 'local' && !isWebClientLocation() && flow.hostOpenedBrowser) {
         continue
       }
       void window.api.shell.openUrl(flow.url).catch(() => {
-        if (flowOf(local.owner)?.flowId === flowId) {
+        if (flowOf(local.owner)?.flowId === link.flowId) {
           note(local, { openFailed: true })
         }
       })
@@ -192,7 +196,8 @@ onRuntimeEnvironmentsRetired((ids) => {
 /** Starts a sign-in on the host, or rejoins this client's running one; the host's status shows it. */
 export async function startAntigravityChatSignIn(
   owner: RuntimeClientTarget,
-  intent: AntigravityChatSignInIntent
+  intent: AntigravityChatSignInIntent,
+  copy?: (url: string) => void
 ): Promise<void> {
   const local = localFor(owner)
   const ticket = ++local.starts
@@ -219,7 +224,7 @@ export async function startAntigravityChatSignIn(
         note(local, { attempt: null })
         return
       }
-      local.opens = local.observers > 0 ? result.flowId : null
+      local.opens = local.observers > 0 ? { flowId: result.flowId, copy } : null
       note(local, {
         attempt: {
           ...attempt,

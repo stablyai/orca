@@ -1,190 +1,390 @@
-import { useMobileNativeChatComposerAllocation } from './MobileNativeChatComposerAllocation'
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { Editor } from '@tiptap/core'
+import { TextSelection } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
+import { useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal, flushSync } from 'react-dom'
+import { TextInput, useWindowDimensions, type TextInputInstance } from 'react-native'
+import { promptDocument } from '../../../../../../src/shared/native-chat/input/composer/dom/bot-mention'
+import { nativeChatPromptPillKey } from '../../../../../../src/shared/native-chat/input/composer/dom/prompt-pill-keys'
 import {
-  StyleSheet,
-  TextInput,
-  View,
-  useWindowDimensions,
-  type TextInputInstance
-} from 'react-native'
-import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
-import { primaryModifierKey } from '../../../../platform/keyboard/primary-modifier-key'
-import { useTextInputContentHeight } from '../../../../platform/text-input/text-input-content-height'
-import { fitTextInputHeight } from '../../../../platform/text-input/text-input-fit-height'
-import { useTextInputSelectionReveal } from '../../../../platform/text-input/text-input-selection-reveal.web'
-import {
-  composerInputStylesSheet,
+  MESSAGE_MAX_HEIGHT,
   MESSAGE_MIN_HEIGHT
 } from '../../../../components/composer-input/composer-input-styles'
-import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
-import { MobileNativeChatComposerFieldCopy } from './MobileNativeChatComposerFieldCopy'
-import { mobileNativeChatComposerFieldKeyAction } from './mobile-native-chat-composer-field-key'
-import { useThemedStyles } from '../../../../theme/themed-styles'
-import type { MobilePalette } from '../../../../theme/mobile-theme'
+import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
+import { primaryModifierKey } from '../../../../platform/keyboard/primary-modifier-key'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useMobileNativeChatComposerAllocation } from './MobileNativeChatComposerAllocation'
+import { MobileBotMentionPill } from './MobileBotMentionPill.web'
+import { DictationCopy, FIELD_TEXT_STYLE } from './MobileNativeChatComposerDictationCopy.web'
+import * as promptDoc from './mobile-bot-prompt-document.web'
+import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
+import { mobileNativeChatComposerFieldKeyAction } from './mobile-native-chat-composer-field-key'
+import {
+  PromptSuggestionSwipeOverflow,
+  promptSuggestionSwipeStyle
+} from './PromptSuggestionSwipeOverflow'
 
-// Share of the space above the keyboard the field may grow into before it scrolls.
 const MAX_HEIGHT_SHARE = 0.35
-
-// Textareas cannot style tokens: hide their text under a styled copy while preserving the caret. RN types omit caretColor.
-function clearText(colors: MobilePalette) {
-  return { field: { color: 'transparent', caretColor: colors.textPrimary } }
+const DELETE_KEYS: Record<string, 'Backspace' | 'Delete'> = {
+  deleteContentBackward: 'Backspace',
+  deleteContentForward: 'Delete'
 }
 
-function scrollTopOf(event: unknown): number {
-  const target =
-    typeof event === 'object' && event !== null && 'currentTarget' in event
-      ? event.currentTarget
-      : null
-  return typeof target === 'object' &&
-    target !== null &&
-    'scrollTop' in target &&
-    typeof target.scrollTop === 'number'
-    ? target.scrollTop
-    : 0
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RN Web's TextInput instance is its DOM node; callers focus, blur, measure or register it.
+const asTextInput = (node: HTMLElement) => node as unknown as TextInputInstance
+
+function flushDomObserver(view: EditorView): void {
+  const obs: unknown = Reflect.get(view, 'domObserver')
+  const fn: unknown = obs && typeof obs === 'object' ? Reflect.get(obs, 'forceFlush') : null
+  if (typeof fn === 'function') {
+    Reflect.apply(fn, obs, [true])
+  }
 }
 
-export function MobileNativeChatComposerField({
-  value,
-  skillToken,
-  dictationPreview,
-  placeholder,
-  ref,
-  onKeyboardSubmit,
-  onAcceptSuggestion,
-  onKeyPress,
-  onWebPaste,
-  minHeight,
-  maxHeight,
-  ...props
-}: MobileNativeChatComposerFieldProps) {
+function revealCaret(view: EditorView): void {
+  const box = view.dom.getBoundingClientRect()
+  if (box.bottom > box.top) {
+    const c = view.coordsAtPos(view.state.selection.head)
+    view.dom.scrollTop +=
+      c.top < box.top ? c.top - box.top : c.bottom > box.bottom ? c.bottom - box.bottom : 0
+  }
+}
+
+export function MobileNativeChatComposerField(props: MobileNativeChatComposerFieldProps) {
+  const { value, skillToken, dictationPreview, placeholder, ref, mentionBots, draftScopeKey } =
+    props
+  const { selection, editable, minHeight, maxHeight, placeholderTextColor } = props
   const colors = useMobileColors()
-  const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const allocation = useMobileNativeChatComposerAllocation()
-  const [scrollTop, setScrollTop] = useState(0)
-  const [fieldHeight, setFieldHeight] = useState(0)
-  const ownRef = useRef<TextInputInstance>(null)
-  const input = ref ?? ownRef
-  useTextInputSelectionReveal(input)
-  const paste = useEffectEvent((event: ClipboardEvent) => onWebPaste?.(event))
-  // react-native-web forwards no paste prop; its TextInput ref is the textarea itself.
-  useEffect(() => {
-    const field: unknown = input.current
-    if (!(field instanceof HTMLElement)) {
-      return
-    }
-    const listener = (event: ClipboardEvent) => paste(event)
-    field.addEventListener('paste', listener)
-    return () => field.removeEventListener('paste', listener)
-  }, [input])
-  // The text of the open composition, which the key handler cannot read from the field.
+  const mountRef = useRef<HTMLDivElement>(null)
+  const [pills] = useState(promptDoc.createBotPillViews)
+  const pillViews = useSyncExternalStore(pills.subscribe, pills.read, pills.read)
+  const [editor, setEditor] = useState<Editor | null>(null)
   const composingText = useRef('')
-  useEffect(() => {
-    const field: unknown = input.current
-    if (!(field instanceof HTMLElement)) {
+  const resettingComposition = useRef(false)
+  const submittedInHold = useRef(false)
+  const draftScope = useRef(draftScopeKey)
+  const initialValue = useRef(value)
+
+  const endActiveComposition = (view: EditorView): void => {
+    const wasFocused = document.activeElement === view.dom
+    resettingComposition.current = true
+    composingText.current = ''
+    try {
+      if (wasFocused) {
+        view.dom.blur()
+      }
+      if (view.composing) {
+        view.dom.dispatchEvent(new CompositionEvent('compositionend'))
+      }
+      flushDomObserver(view)
+      if (wasFocused) {
+        view.focus()
+      }
+    } finally {
+      resettingComposition.current = false
+    }
+  }
+
+  const reportSelection = useEffectEvent((view: EditorView) => {
+    const { doc, selection: sel } = view.state
+    const start = promptDoc.promptTextOffset(doc, sel.from)
+    const end = promptDoc.promptTextOffset(doc, sel.to)
+    props.onSelectionChange?.({
+      nativeEvent: { selection: { start, end }, text: promptDoc.promptText(doc) }
+    })
+  })
+  const transacted = useEffectEvent((view: EditorView, tr: EditorView['state']['tr']): void => {
+    if (
+      (!tr.docChanged && !tr.selectionSet) ||
+      tr.getMeta(promptDoc.DRAFT_SYNC) === true ||
+      resettingComposition.current
+    ) {
       return
     }
-    const update = (event: CompositionEvent) => {
-      composingText.current = event.data
+    reportSelection(view)
+    if (tr.docChanged) {
+      props.onChangeText?.(promptDoc.promptText(view.state.doc))
     }
-    const reset = () => {
-      composingText.current = ''
+  })
+  const submit = useEffectEvent((afterDraftInHold: boolean) =>
+    props.onKeyboardSubmit?.(afterDraftInHold)
+  )
+  const keyDown = useEffectEvent((view: EditorView, event: KeyboardEvent): void => {
+    const primaryModifier = primaryModifierKey()
+    if (event.key === primaryModifier && !event.repeat) {
+      submittedInHold.current = false
     }
-    field.addEventListener('compositionstart', reset)
-    field.addEventListener('compositionupdate', update)
-    field.addEventListener('compositionend', reset)
-    return () => {
-      field.removeEventListener('compositionstart', reset)
-      field.removeEventListener('compositionupdate', update)
-      field.removeEventListener('compositionend', reset)
+    const action = mobileNativeChatComposerFieldKeyAction(event, {
+      composingText: composingText.current,
+      primaryModifier,
+      canSubmit: props.onKeyboardSubmit !== undefined,
+      canAcceptSuggestion: props.onAcceptSuggestion !== undefined && value === ''
+    })
+    if (action === 'pass') {
+      return
     }
-  }, [input])
-  const hasSuggestion = onAcceptSuggestion !== undefined
-  // Scroll containers reset inherited touch-action in Blink/WebKit; set it on the textarea so rightward swipes don't pointercancel.
+    event.preventDefault()
+    if (action === 'submit') {
+      flushSync(() => flushDomObserver(view))
+      const afterDraftInHold = submittedInHold.current
+      if (submit(afterDraftInHold) === true) {
+        submittedInHold.current = true
+      }
+    } else if (action === 'accept-suggestion') {
+      props.onAcceptSuggestion?.()
+    }
+  })
+  const paste = useEffectEvent((view: EditorView, event: ClipboardEvent): boolean => {
+    props.onWebPaste?.(event)
+    if (!event.defaultPrevented) {
+      event.preventDefault()
+      const text = event.clipboardData?.getData('text/plain')
+      if (text && editable !== false) {
+        if (view.composing) {
+          endActiveComposition(view)
+        }
+        view.dispatch(
+          view.state.tr
+            .replaceSelection(
+              promptDoc.promptSlice(view.state.schema, text.replace(/\r\n?/g, '\n'))
+            )
+            .scrollIntoView()
+            .setMeta('uiEvent', 'paste')
+        )
+      }
+    }
+    return true
+  })
+  const beforeInput = useEffectEvent((view: EditorView, event: InputEvent): boolean => {
+    const key = DELETE_KEYS[event.inputType]
+    const block =
+      event.cancelable &&
+      ((editable === false && !view.composing) ||
+        (key !== undefined && nativeChatPromptPillKey(view, key)))
+    if (block) {
+      event.preventDefault()
+    }
+    return block
+  })
+  const handleFocus = useEffectEvent((view: EditorView, focused: boolean): boolean => {
+    if (!resettingComposition.current) {
+      if (focused) {
+        // Register with RN Web so Keyboard.dismiss() blurs this contenteditable field too.
+        TextInput.State?.focusTextInput?.(asTextInput(view.dom))
+        props.onFocus?.()
+      } else {
+        TextInput.State?.currentlyFocusedField?.()
+        props.onBlur?.()
+      }
+    }
+    return false
+  })
+
   useLayoutEffect(() => {
-    const field: unknown = input.current
-    if (!(field instanceof HTMLElement)) {
+    const element = mountRef.current
+    if (!element) {
       return
     }
-    field.style.touchAction = hasSuggestion ? 'pan-y' : ''
-    return () => {
-      field.style.touchAction = ''
+    const setComp = (text: string) => {
+      composingText.current = text
+      return false
     }
-  }, [hasSuggestion, input])
-  const shown = dictationPreview
-    ? `${dictationPreview.before}${dictationPreview.text}${dictationPreview.after}`
-    : value || placeholder || ''
-  const contentHeight = useTextInputContentHeight(input, shown)
-  // Reserve the placeholder's lines so the first keystroke cannot shrink the box and drop the transcript.
-  const placeholderHeight = useTextInputContentHeight(input, placeholder ?? '')
-  const windowHeight = useWindowDimensions().height
-  const keyboardHeight = useKeyboardOcclusion()
-  // RN Web already shrinks browser dimensions; shell WebViews report the keyboard separately.
-  const visibleHeight = Math.min(windowHeight, window.innerHeight - keyboardHeight)
+    const instance = new Editor({
+      element,
+      extensions: promptDoc.mobileBotPromptExtensions(pills.nodeView),
+      content: promptDocument(initialValue.current),
+      editorProps: {
+        attributes: { role: 'textbox', 'aria-multiline': 'true', autocapitalize: 'sentences' },
+        handleScrollToSelection: (view) => {
+          revealCaret(view)
+          return true
+        },
+        clipboardTextSerializer: promptDoc.promptSliceText,
+        handleDOMEvents: {
+          paste: (view, event) => paste(view, event),
+          beforeinput: (view, event) => beforeInput(view, event),
+          compositionstart: () => setComp(''),
+          compositionupdate: (_view, event) => setComp(event.data),
+          compositionend: () => setComp(''),
+          focus: (view) => handleFocus(view, true),
+          blur: (view) => handleFocus(view, false)
+        }
+      }
+    })
+    const { dom } = instance.view
+    // Capture-phase keydown runs ahead of ProseMirror, which skips Android Chrome Enter and composing keys.
+    const onKeyDown = (event: KeyboardEvent) =>
+      void (!event.defaultPrevented && keyDown(instance.view, event))
+    dom.addEventListener('keydown', onKeyDown, true)
+    let size = ''
+    const resize =
+      typeof ResizeObserver === 'function'
+        ? new ResizeObserver(() => {
+            const next = `${dom.clientWidth},${dom.clientHeight}`
+            if (size && next !== size && document.activeElement === dom) {
+              revealCaret(instance.view)
+            }
+            size = next
+          })
+        : null
+    resize?.observe(dom)
+    if (document.activeElement === dom) {
+      TextInput.State?.focusTextInput?.(asTextInput(dom))
+    }
+    instance.on('transaction', ({ transaction }) => transacted(instance.view, transaction))
+    setEditor(instance)
+    return () => {
+      resize?.disconnect()
+      dom.removeEventListener('keydown', onKeyDown, true)
+      if (document.activeElement === dom) {
+        TextInput.State?.blurTextInput?.(asTextInput(dom))
+      }
+      setEditor(null)
+      instance.destroy()
+    }
+  }, [pills])
+
+  useLayoutEffect(() => {
+    if (!editor || !ref) {
+      return
+    }
+    ref.current = asTextInput(editor.view.dom)
+    return () => {
+      ref.current = null
+    }
+  }, [editor, ref])
+
+  useLayoutEffect(() => {
+    const view = editor?.view
+    if (!view) {
+      return
+    }
+    const switched = draftScope.current !== draftScopeKey
+    draftScope.current = draftScopeKey
+    let sync = promptDoc.draftSyncTransaction(view.state, value)
+    if (view.composing && (sync || switched)) {
+      endActiveComposition(view)
+      sync = promptDoc.draftSyncTransaction(view.state, value)
+    }
+    if (sync) {
+      view.dispatch(sync)
+      promptDoc.endUndoStep(view)
+    }
+    if (switched || (sync && value === '')) {
+      promptDoc.resetHistory(view)
+    }
+    let applied = Boolean(sync)
+    if (selection) {
+      const { doc, selection: sel } = view.state
+      const from = promptDoc.promptTextPosition(doc, selection.start, 'after')
+      const to = promptDoc.promptTextPosition(doc, selection.end ?? selection.start, 'after')
+      if (sel.from !== from || sel.to !== to) {
+        view.dispatch(
+          view.state.tr
+            .setSelection(TextSelection.create(doc, from, to))
+            .setMeta(promptDoc.DRAFT_SYNC, true)
+            .scrollIntoView()
+        )
+      }
+      applied = true
+    }
+    if (applied) {
+      reportSelection(view)
+    }
+  }, [editor, value, selection?.start, selection?.end, draftScopeKey])
+
+  const visibleHeight = Math.min(
+    useWindowDimensions().height,
+    window.innerHeight - useKeyboardOcclusion()
+  )
   const shareMaxHeight = Math.max(MESSAGE_MIN_HEIGHT, Math.round(visibleHeight * MAX_HEIGHT_SHARE))
   const resolvedMaxHeight = Math.min(
+    MESSAGE_MAX_HEIGHT,
     shareMaxHeight,
     allocation?.fieldMaxHeight ?? shareMaxHeight,
     maxHeight ?? shareMaxHeight
   )
-  const fitHeight = Math.max(contentHeight ?? 0, placeholderHeight ?? 0, minHeight ?? 0)
-  const sizing = {
-    ...(fitHeight > 0 ? fitTextInputHeight(fitHeight, resolvedMaxHeight) : undefined),
-    maxHeight: resolvedMaxHeight
-  }
-  const copied = Boolean(skillToken || dictationPreview)
-  // Keep one tree so adding/removing a skill or dictation cannot remount the field and drop focus.
+  const floor = Math.min(Math.max(MESSAGE_MIN_HEIGHT, minHeight ?? 0), resolvedMaxHeight)
+  const prevMaxHeight = useRef(resolvedMaxHeight)
+  useLayoutEffect(() => {
+    const view = editor?.view
+    if (!view) {
+      return
+    }
+    promptDoc.syncFieldState(view, skillToken, editable === false)
+    const field = view.dom
+    const shrunk = resolvedMaxHeight < prevMaxHeight.current
+    prevMaxHeight.current = resolvedMaxHeight
+    Object.assign(field.style, {
+      ...FIELD_TEXT_STYLE,
+      minHeight: `${floor}px`,
+      maxHeight: `${resolvedMaxHeight}px`,
+      overflowY: 'auto',
+      outline: 'none',
+      color: colors.textPrimary,
+      caretColor: colors.textPrimary,
+      opacity: dictationPreview ? '0' : '',
+      touchAction: props.onAcceptSuggestion !== undefined ? 'pan-y' : ''
+    })
+    field.style.setProperty('--mobile-skill-token', colors.skillToken)
+    field.style.setProperty('--mobile-skill-surface', colors.skillTokenSurface)
+    field.setAttribute('aria-label', props.accessibilityLabel ?? placeholder ?? '')
+    field.setAttribute('aria-readonly', String(editable === false))
+    if (props.accessibilityHint) {
+      field.setAttribute('aria-description', props.accessibilityHint)
+    } else {
+      field.removeAttribute('aria-description')
+    }
+    if (shrunk && document.activeElement === field) {
+      revealCaret(view)
+    }
+  })
+
+  const offersSuggestion = props.onAcceptSuggestion !== undefined
+  const hintColor =
+    typeof placeholderTextColor === 'string' ? placeholderTextColor : colors.textMuted
   return (
-    <View
-      style={styles.frame}
-      onLayout={(event) => setFieldHeight(event.nativeEvent.layout.height)}
+    <div
+      style={{
+        display: 'grid',
+        width: '100%',
+        position: 'relative',
+        ...(offersSuggestion && promptSuggestionSwipeStyle)
+      }}
     >
-      {copied ? (
-        <MobileNativeChatComposerFieldCopy
-          value={value}
-          skillToken={skillToken}
-          dictationPreview={dictationPreview}
-          fieldHeight={fieldHeight}
-          scrollTop={scrollTop}
-        />
+      <div ref={mountRef} style={{ gridArea: '1 / 1', minWidth: 0 }} />
+      {placeholder && !dictationPreview ? (
+        <div
+          aria-hidden
+          style={{
+            ...FIELD_TEXT_STYLE,
+            color: hintColor,
+            pointerEvents: 'none',
+            maxHeight: resolvedMaxHeight,
+            overflow: 'hidden',
+            visibility: value === '' ? 'visible' : 'hidden'
+          }}
+        >
+          {placeholder}
+        </div>
       ) : null}
-      <TextInput
-        ref={input}
-        value={value}
-        style={[composerInputStyles.messageText, sizing, copied ? clearText(colors).field : null]}
-        onScroll={skillToken ? (event) => setScrollTop(scrollTopOf(event)) : undefined}
-        placeholder={dictationPreview ? undefined : placeholder}
-        {...props}
-        onKeyPress={(event) => {
-          onKeyPress?.(event)
-          const key = event.nativeEvent
-          if (event.defaultPrevented || !(key instanceof KeyboardEvent)) {
-            return
-          }
-          const action = mobileNativeChatComposerFieldKeyAction(key, {
-            composingText: composingText.current,
-            primaryModifier: primaryModifierKey(),
-            canSubmit: onKeyboardSubmit !== undefined,
-            canAcceptSuggestion: onAcceptSuggestion !== undefined && value === ''
-          })
-          if (action === 'pass') {
-            return
-          }
-          event.preventDefault()
-          if (action === 'submit') {
-            onKeyboardSubmit?.()
-          } else if (action === 'accept-suggestion') {
-            onAcceptSuggestion?.()
-          }
-        }}
-      />
-    </View>
+      {dictationPreview && (
+        <DictationCopy
+          preview={dictationPreview}
+          skillToken={skillToken}
+          bots={mentionBots}
+          maxHeight={resolvedMaxHeight}
+        />
+      )}
+      {pillViews.map((p) =>
+        createPortal(
+          <MobileBotMentionPill attrs={p.attrs} selected={p.selected} bots={mentionBots} />,
+          p.dom,
+          p.key
+        )
+      )}
+      {offersSuggestion && <PromptSuggestionSwipeOverflow />}
+    </div>
   )
 }
-
-const styles = StyleSheet.create({
-  frame: {
-    width: '100%',
-    overflow: 'hidden'
-  }
-})

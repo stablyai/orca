@@ -177,11 +177,16 @@ describe('layout command refusals', () => {
       isBindingLive: () => false,
       isStartConsumed: (key: string) => key === paneKey
     }
-    // A view's miss never runs a settled start's startup from tab facts again.
+    // A view's miss never runs a settled start's startup from tab facts again, and hears it exited.
     expect(applyLayoutCommand(exited, start, consumed)).toMatchObject({
       ok: true,
+      result: { exited: true },
       effects: { startPaneKeys: [] }
     })
+    // A live binding is attached as it is, whatever its start's history.
+    const live = applyLayoutCommand(exited, start, { ...consumed, isBindingLive: () => true })
+    expect(live).toMatchObject({ ok: true, effects: { startPaneKeys: [] } })
+    expect(live.ok && live.result).toEqual({})
     expect(
       applyLayoutCommand(exited, start, { ...consumed, isStartConsumed: () => false })
     ).toMatchObject({ ok: true, effects: { startPaneKeys: [paneKey] } })
@@ -533,5 +538,64 @@ describe('layout command effects', () => {
       ctx
     )
     expect(terminalResult.ok && terminalTab(terminalResult.model, tabA).viewMode).toBe('chat')
+  })
+
+  it('clearEditorFileUntitled clears untitled flags on main’s file record, is idempotent, and refuses missing files', () => {
+    const { model, ctx } = setup()
+    const opened = applyLayoutCommand(
+      model,
+      {
+        type: 'openEditorTab',
+        workspace: WS,
+        fileId: '/w/untitled.md',
+        contentType: 'editor',
+        file: {
+          filePath: '/w/untitled.md',
+          relativePath: 'untitled.md',
+          language: 'markdown',
+          isUntitled: true,
+          deleteUntouchedOnClose: false
+        }
+      },
+      ctx
+    )
+    expect(opened.ok).toBe(true)
+    if (!opened.ok) {
+      return
+    }
+    const beforeClear = opened.model.workspaces[WS]!.editorFiles?.find(
+      (file) => file.filePath === '/w/untitled.md'
+    )
+    expect(beforeClear).toMatchObject({ isUntitled: true, deleteUntouchedOnClose: false })
+
+    const cleared = applyLayoutCommand(
+      opened.model,
+      { type: 'clearEditorFileUntitled', workspace: WS, fileId: '/w/untitled.md' },
+      ctx
+    )
+    expect(cleared.ok).toBe(true)
+    if (!cleared.ok) {
+      return
+    }
+    const afterClear = cleared.model.workspaces[WS]!.editorFiles?.find(
+      (file) => file.filePath === '/w/untitled.md'
+    )
+    expect(afterClear?.isUntitled).toBeUndefined()
+    expect(afterClear?.deleteUntouchedOnClose).toBeUndefined()
+
+    const again = applyLayoutCommand(
+      cleared.model,
+      { type: 'clearEditorFileUntitled', workspace: WS, fileId: '/w/untitled.md' },
+      ctx
+    )
+    expect(again.ok && again.model).toBe(cleared.model)
+
+    expect(
+      applyLayoutCommand(
+        cleared.model,
+        { type: 'clearEditorFileUntitled', workspace: WS, fileId: '/w/missing.md' },
+        ctx
+      )
+    ).toEqual({ ok: false, code: 'tab_not_found' })
   })
 })

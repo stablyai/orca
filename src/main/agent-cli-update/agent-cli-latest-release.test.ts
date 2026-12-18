@@ -3,16 +3,23 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { claudeUpdateChannel, fetch, refreshPin } = vi.hoisted(() => ({
+const { claudeUpdateChannel, fetch, invalidatePin, refreshPin, runProcess } = vi.hoisted(() => ({
   claudeUpdateChannel: vi.fn(),
   fetch: vi.fn(),
-  refreshPin: vi.fn()
+  invalidatePin: vi.fn(),
+  refreshPin: vi.fn(),
+  runProcess: vi.fn()
 }))
 
 vi.mock('../network/http-client', () => ({ getMainHttpClient: () => ({ fetch }) }))
+vi.mock('@orca/process-host', () => ({ runProcess }))
 vi.mock('../claude/managed-runtime/claude-managed-runtime', () => ({
   claudeUpdateChannel,
-  CLAUDE_MANAGED_RUNTIME: { refreshPin, pin: () => ({ version: '2.1.339' }) }
+  CLAUDE_MANAGED_RUNTIME: {
+    invalidatePin,
+    refreshPin,
+    pinWithFreshness: () => ({ value: { version: '2.1.339' }, fresh: true })
+  }
 }))
 
 const NPM_CLAUDE = '/nvm/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe'
@@ -46,6 +53,24 @@ describe('npm-installed Claude Code release', () => {
   })
 })
 
+// formulae.brew.sh nests a formula's version where a cask's is top-level.
+describe('Homebrew formula release', () => {
+  it('reads the stable version brew upgrade installs', async () => {
+    fetch.mockImplementation(async (url: string) =>
+      url === 'https://formulae.brew.sh/api/formula/qwen-code.json'
+        ? new Response(
+            JSON.stringify({ name: 'qwen-code', versions: { stable: '0.30.0', head: null } })
+          )
+        : new Response('not found', { status: 404 })
+    )
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    expect(await latestAgentCliRelease({ kind: 'homebrew-formula', formula: 'qwen-code' })).toBe(
+      '0.30.0'
+    )
+  })
+})
+
 describe('unified Grok/Cursor CLI release lookup', () => {
   const platform = process.platform
   let grokHome: string
@@ -74,9 +99,6 @@ describe('unified Grok/Cursor CLI release lookup', () => {
       if (url.startsWith('https://x.ai/cli/unified-alpha/')) {
         return new Response('2.0.18\n')
       }
-      if (url === 'https://registry.npmjs.org/@xai-official%2fgrok/latest') {
-        return new Response(JSON.stringify({ version: '1.0.106' }))
-      }
       return new Response('not found', { status: 404 })
     })
 
@@ -89,17 +111,10 @@ describe('unified Grok/Cursor CLI release lookup', () => {
 
     // Missing config defaults to stable unified and falls back to GCS when x.ai returns 503.
     expect(await latestAgentCliRelease({ kind: 'grok-unified', env })).toBe('2.0.15')
-    // Windows/standalone 2.x grok without an explicit unified channel falls back to npm.
-    expect(
-      await latestAgentCliRelease({ kind: 'grok-unified', env, fallbackNpm: '@xai-official/grok' })
-    ).toBe('1.0.106')
 
-    // BOM-prefixed config with mixed-case channel selects the alpha feed for both Cursor and Windows grok.
+    // BOM-prefixed config with mixed-case channel selects the alpha feed.
     writeFileSync(join(grokHome, 'config.toml'), '\uFEFF[cli]\nchannel = "Unified-Alpha"\n')
     expect(await latestAgentCliRelease({ kind: 'grok-unified', env })).toBe('2.0.18')
-    expect(
-      await latestAgentCliRelease({ kind: 'grok-unified', env, fallbackNpm: '@xai-official/grok' })
-    ).toBe('2.0.18')
 
     // GROK_UPDATE_CHANNEL overrides config.toml; requirements.toml outranks both.
     expect(await grokUnifiedFeed({ ...env, GROK_UPDATE_CHANNEL: 'unified' })).toBe('unified')
@@ -120,8 +135,167 @@ describe('unified Grok/Cursor CLI release lookup', () => {
   })
 })
 
+// Each output is what a real Grok printed for `update --check --json`.
+describe("Grok's own update check", () => {
+  const answers: Record<string, { code: number; stdout?: string; stderr?: string }> = {
+    // Native 1.0.110 on the enterprise channel, which is behind stable.
+    '/native/grok': {
+      code: 0,
+      stdout:
+        '{"currentVersion":"1.0.110","latestVersion":"1.0.100","updateAvailable":false,"installer":"internal","channel":"enterprise","autoUpdate":null,"error":null}\n'
+    },
+    '/unified/grok': {
+      code: 0,
+      stdout:
+        '{"currentVersion":"2.0.15","installedVersion":"2.0.15","latestVersion":"2.0.21","updateAvailable":true}\n'
+    },
+    '/offline/grok': {
+      code: 0,
+      stdout:
+        '{"currentVersion":"1.0.110","latestVersion":null,"updateAvailable":false,"installer":"internal","channel":"stable","autoUpdate":null,"error":"Couldn\'t reach the Grok CLI update server. Check your internet connection and try again."}\n'
+    },
+    '/refusing/grok': {
+      code: 1,
+      stderr:
+        'Error: Grok is not updating: config defines no custom channel with binary = "agent-host"\n'
+    }
+  }
+
+  it.each([
+    ['/native/grok', '1.0.100'],
+    ['/unified/grok', '2.0.21'],
+    ['/offline/grok', null],
+    ['/refusing/grok', null]
+  ])('%s names %s', async (program, latest) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    runProcess.mockImplementation(async (spec: { program: string; args: string[] }) => ({
+      signal: null,
+      stdout: '',
+      stderr: '',
+      timedOut: false,
+      ...(spec.args.join(' ') === 'update --check --json'
+        ? answers[spec.program]
+        : { code: 2, stderr: 'error: unexpected argument' })
+    }))
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+
+    expect(
+      await latestAgentCliRelease({ kind: 'grok-update-check', program, installed: '1.0.110' })
+    ).toBe(latest)
+  })
+
+  // A channel switch installs that channel's build, whose release the old build's answer is not.
+  it('asks again once another build is installed', async () => {
+    const said = ['1.0.112', '1.0.100']
+    runProcess.mockImplementation(async () => ({
+      code: 0,
+      signal: null,
+      stdout: `{"latestVersion":"${said.shift()}","error":null}\n`,
+      stderr: '',
+      timedOut: false
+    }))
+    const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
+    const check = { kind: 'grok-update-check', program: '/native/grok' } as const
+
+    expect(await latestAgentCliRelease({ ...check, installed: '1.0.110' })).toBe('1.0.112')
+    expect(await latestAgentCliRelease({ ...check, installed: '1.0.110' })).toBe('1.0.112')
+    expect(await latestAgentCliRelease({ ...check, installed: '1.0.100' })).toBe('1.0.100')
+  })
+
+  // Grok takes over a minute where a feed never replies; checks behind the first must not each wait.
+  it('stops waiting for a slow Grok once and reads its answer later', async () => {
+    let finish!: (result: object) => void
+    runProcess.mockImplementation(() => new Promise((resolve) => (finish = resolve)))
+    const { grokUpdateCheckRelease } = await import('./grok-update-check')
+    const source = { program: '/native/grok', installed: '1.0.110' }
+
+    expect(await grokUpdateCheckRelease(source, false, 5)).toEqual({ value: null, fresh: false })
+    expect(await grokUpdateCheckRelease(source, false, 60_000)).toEqual({
+      value: null,
+      fresh: false
+    })
+    finish({
+      code: 0,
+      signal: null,
+      stdout: '{"latestVersion":"1.0.112","error":null}\n',
+      stderr: '',
+      timedOut: false
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(await grokUpdateCheckRelease(source, false, 60_000)).toEqual({
+      value: '1.0.112',
+      fresh: true
+    })
+    expect(runProcess).toHaveBeenCalledTimes(1)
+  })
+
+  // Otherwise an update that did what Grok's channel asks is reported as failed.
+  it('never judges an update by an answer asked for before it', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const says = (answer: object) => ({
+      code: 0,
+      signal: null,
+      stdout: `${JSON.stringify(answer)}\n`,
+      stderr: '',
+      timedOut: false
+    })
+    let finishEarlier!: (result: object) => void
+    runProcess
+      .mockImplementationOnce(() => new Promise((resolve) => (finishEarlier = resolve)))
+      .mockResolvedValueOnce(says({ latestVersion: '1.0.100' }))
+      .mockResolvedValue(says({ latestVersion: null, error: 'offline' }))
+    const { grokUpdateCheckRelease } = await import('./grok-update-check')
+    const source = { program: '/native/grok', installed: '1.0.100' }
+
+    const earlier = grokUpdateCheckRelease(source, false, 60_000)
+    await vi.waitFor(() => expect(runProcess).toHaveBeenCalled())
+    const afterUpdate = grokUpdateCheckRelease(source, true, 60_000)
+    finishEarlier(says({ latestVersion: '1.0.112' }))
+    await earlier
+    expect(await afterUpdate).toEqual({ value: '1.0.100', fresh: true })
+
+    expect(await grokUpdateCheckRelease(source, true, 60_000)).toEqual({
+      value: null,
+      fresh: false
+    })
+  })
+})
+
+it('keeps a previous native pin displayable but never fresh when refreshing failed', async () => {
+  const { latestAgentCliReleaseWithFreshness } = await import('./agent-cli-latest-release')
+  refreshPin.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('offline'))
+  const source = { kind: 'claude' } as const
+  expect(await latestAgentCliReleaseWithFreshness(source)).toEqual({
+    value: '2.1.339',
+    fresh: true
+  })
+  expect(await latestAgentCliReleaseWithFreshness(source)).toEqual({
+    value: '2.1.339',
+    fresh: false
+  })
+  expect((await latestAgentCliReleaseWithFreshness(source)).fresh).toBe(false)
+})
+
 describe('release lookup failure backoff', () => {
   const codexSource = { kind: 'github', repo: 'openai/codex', tagPrefix: 'rust-v' } as const
+  it('marks a fallback stale throughout backoff even when invalidated', async () => {
+    const { latestAgentCliReleaseWithFreshness, invalidateAgentCliReleaseCache } =
+      await import('./agent-cli-latest-release')
+    fetch
+      .mockResolvedValueOnce(new Response(JSON.stringify({ tag_name: 'rust-v0.170.0' })))
+      .mockRejectedValueOnce(new Error('offline'))
+    expect(await latestAgentCliReleaseWithFreshness(codexSource)).toEqual({
+      value: '0.170.0',
+      fresh: true
+    })
+    for (let i = 0; i < 2; i++) {
+      invalidateAgentCliReleaseCache()
+      expect(await latestAgentCliReleaseWithFreshness(codexSource)).toEqual({
+        value: '0.170.0',
+        fresh: false
+      })
+    }
+  })
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -188,5 +362,47 @@ describe('release lookup failure backoff', () => {
       calls += 1
       expect(fetch).toHaveBeenCalledTimes(calls)
     }
+  })
+
+  it('invalidates healthy release caches and CLAUDE_MANAGED_RUNTIME without shortening backoff or dropping last value', async () => {
+    fetch
+      .mockResolvedValueOnce(new Response(JSON.stringify({ tag_name: 'rust-v0.172.0' })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ tag_name: 'rust-v0.173.0' })))
+      .mockResolvedValueOnce(new Response('unavailable', { status: 503 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ tag_name: 'rust-v0.174.0' })))
+
+    const { invalidateAgentCliReleaseCache, latestAgentCliRelease } =
+      await import('./agent-cli-latest-release')
+
+    expect(await latestAgentCliRelease(codexSource)).toBe('0.172.0')
+    invalidateAgentCliReleaseCache()
+    expect(invalidatePin).toHaveBeenCalledTimes(1)
+    expect(await latestAgentCliRelease(codexSource)).toBe('0.173.0')
+
+    // Failed refresh keeps last good release; invalidate during backoff never shortens 1m retry.
+    invalidateAgentCliReleaseCache()
+    expect(await latestAgentCliRelease(codexSource)).toBe('0.173.0')
+    invalidateAgentCliReleaseCache()
+    vi.setSystemTime(Date.now() + 59_000)
+    expect(await latestAgentCliRelease(codexSource)).toBe('0.173.0')
+    expect(fetch).toHaveBeenCalledTimes(3)
+    vi.setSystemTime(Date.now() + 1_000)
+    expect(await latestAgentCliRelease(codexSource)).toBe('0.174.0')
+  })
+
+  it('re-fetches before returning when invalidate happens during an in-flight lookup', async () => {
+    let done!: (res: Response) => void
+    fetch
+      .mockImplementationOnce(() => new Promise<Response>((r) => (done = r)))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ tag_name: 'rust-v0.173.0' })))
+    const { invalidateAgentCliReleaseCache, latestAgentCliRelease } =
+      await import('./agent-cli-latest-release')
+    const first = latestAgentCliRelease(codexSource)
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1))
+    invalidateAgentCliReleaseCache()
+    const refreshed = latestAgentCliRelease(codexSource)
+    done(new Response(JSON.stringify({ tag_name: 'rust-v0.172.0' })))
+    expect(await Promise.all([first, refreshed])).toEqual(['0.172.0', '0.173.0'])
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 })

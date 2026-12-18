@@ -38,7 +38,14 @@ describe('LarkRouter', () => {
   function setup(
     apps: LarkAppCredential[],
     botOverrides?: {
-      members?: { id: string; name: string; source: 'lark'; workspaceId?: string }[]
+      paused?: boolean
+      members?: {
+        id: string
+        name: string
+        source: 'lark'
+        workspaceId?: string
+        kind?: 'app' | 'role' | 'group'
+      }[]
     }
   ) {
     const stateStore = new LarkStateStore(':memory:')
@@ -46,14 +53,17 @@ describe('LarkRouter', () => {
     const bot = makeTestBot({
       id: 'bot-scout',
       name: 'Scout',
+      paused: botOverrides?.paused ?? false,
       members: botOverrides?.members ?? [
         { id: 'ou_member_sam', name: 'Sam', source: 'lark', workspaceId: APP_A }
       ]
     })
     const routed: LarkRoutedMessage[] = []
     const notices: { appId: string; sender: string; text: string }[] = []
+    const notes: { appId: string; sender: string; text: string }[] = []
     const paired: { appId: string; ownerOpenId: string }[] = []
     const stops: { appId: string; externalId: string }[] = []
+    const answers: { promptId: string; optionId: string; actorOpenId: string }[] = []
     let nowMs = 1_700_000_000_000
 
     const router = new LarkRouter({
@@ -63,8 +73,14 @@ describe('LarkRouter', () => {
       onAuthorizedMessage: async (msg) => void routed.push(msg),
       sendNotice: async (app, ev, text) =>
         void notices.push({ appId: app.appId, sender: ev.senderOpenId, text }),
+      sendNote: async (app, ev, text) =>
+        void notes.push({ appId: app.appId, sender: ev.senderOpenId, text }),
       onOwnerPaired: async (app, ownerOpenId) =>
         void paired.push({ appId: app.appId, ownerOpenId }),
+      onPromptAnswer: async (prompt, optionId, actorOpenId) => {
+        answers.push({ promptId: prompt.promptId, optionId, actorOpenId })
+        return true
+      },
       onStopRequested: async (appId, externalId) => {
         stops.push({ appId, externalId })
         return true
@@ -76,8 +92,10 @@ describe('LarkRouter', () => {
       stateStore,
       routed,
       notices,
+      notes,
       paired,
       stops,
+      answers,
       advanceMs: (ms: number) => {
         nowMs += ms
       }
@@ -119,7 +137,7 @@ describe('LarkRouter', () => {
     expect(notices[0]).toMatchObject({ appId: APP_B, sender: 'ou_member_sam' })
   })
 
-  it('tells authorized DM senders that attachment-only messages are unreadable without dispatching a turn', async () => {
+  it('routes authorized attachment-only DMs while refusing strangers', async () => {
     const { router, routed, notices } = setup([makeApp({ appId: APP_A })])
     const imageDm = (messageId: string, senderOpenId: string) => ({
       appId: APP_A,
@@ -134,16 +152,11 @@ describe('LarkRouter', () => {
     })
 
     await router.handleMessage(imageDm('om_img_1', 'ou_member_sam'))
-    await router.handleMessage(imageDm('om_img_2', 'ou_member_sam'))
-    await router.handleMessage(imageDm('om_img_3', 'ou_stranger'))
+    await router.handleMessage(imageDm('om_img_2', 'ou_stranger'))
 
-    expect(routed).toHaveLength(0)
+    expect(routed).toHaveLength(1)
+    expect(routed[0]).toMatchObject({ text: '', role: 'member' })
     expect(notices).toEqual([
-      {
-        appId: APP_A,
-        sender: 'ou_member_sam',
-        text: "I can't read attachments here. Please paste the text."
-      },
       {
         appId: APP_A,
         sender: 'ou_stranger',
@@ -309,6 +322,27 @@ describe('LarkRouter', () => {
     })
     expect(stops).toHaveLength(0)
 
+    const strangerStop = await router.handleCardAction({
+      appId: APP_A,
+      operatorOpenId: 'ou_stranger_nora',
+      openMessageId: 'om_status',
+      openChatId: 'oc_1',
+      actionValue: { action: 'stop', externalId: larkConversationExternalId(APP_A, 'oc_1') }
+    })
+    expect(strangerStop).toEqual({
+      toast: { type: 'warning', content: 'Only authorized members can stop Scout.' }
+    })
+    expect(stops).toHaveLength(0)
+
+    const memberStop = await router.handleCardAction({
+      appId: APP_A,
+      operatorOpenId: 'ou_member_sam',
+      openMessageId: 'om_status',
+      openChatId: 'oc_1',
+      actionValue: { action: 'stop', externalId: larkConversationExternalId(APP_A, 'oc_1') }
+    })
+    expect(memberStop).toEqual({ toast: { type: 'info', content: 'Stopping…' } })
+
     const sameApp = await router.handleCardAction({
       appId: APP_A,
       operatorOpenId: 'ou_owner_ada',
@@ -317,7 +351,280 @@ describe('LarkRouter', () => {
       actionValue: { action: 'stop', externalId: larkConversationExternalId(APP_A, 'oc_1') }
     })
     expect(sameApp).toEqual({ toast: { type: 'info', content: 'Stopping…' } })
-    expect(stops).toEqual([{ appId: APP_A, externalId: larkConversationExternalId(APP_A, 'oc_1') }])
+    expect(stops).toEqual([
+      { appId: APP_A, externalId: larkConversationExternalId(APP_A, 'oc_1') },
+      { appId: APP_A, externalId: larkConversationExternalId(APP_A, 'oc_1') }
+    ])
     vi.restoreAllMocks()
+  })
+
+  it('keeps buffered teammate context when an authorized member sends a sticker in a group thread', async () => {
+    const { router, stateStore, routed, notes } = setup([makeApp({ appId: APP_A })])
+    stateStore.upsertThread({
+      appId: APP_A,
+      threadId: 'omt_thread_1',
+      rootMessageId: 'om_root_1',
+      chatId: 'oc_grp_1',
+      botId: 'bot-scout',
+      now: 1_700_000_000_000
+    })
+
+    // Non-member teammate comment is buffered for the next authorized ask.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_mate_1',
+      chatId: 'oc_grp_1',
+      chatType: 'group',
+      threadId: 'omt_thread_1',
+      rootId: 'om_root_1',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'staging deploy finished at 10:05' }),
+      senderOpenId: 'ou_teammate_lin',
+      senderType: 'user',
+      mentions: []
+    })
+
+    // Sticker posts the unsupported note without dispatching a turn or clearing buffered context.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_sticker_1',
+      chatId: 'oc_grp_1',
+      chatType: 'group',
+      threadId: 'omt_thread_1',
+      rootId: 'om_root_1',
+      msgType: 'sticker',
+      content: JSON.stringify({ file_key: 'file_v2_sticker' }),
+      senderOpenId: 'ou_member_sam',
+      senderType: 'user',
+      mentions: []
+    })
+    expect(routed).toHaveLength(0)
+    expect(notes).toEqual([
+      {
+        appId: APP_A,
+        sender: 'ou_member_sam',
+        text: 'Skipped unsupported attachment (images, documents, audio, and video are supported).'
+      }
+    ])
+
+    // Next real question still receives the teammate's buffered line.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_ask_1',
+      chatId: 'oc_grp_1',
+      chatType: 'group',
+      threadId: 'omt_thread_1',
+      rootId: 'om_root_1',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'check staging health' }),
+      senderOpenId: 'ou_member_sam',
+      senderType: 'user',
+      mentions: []
+    })
+    expect(routed).toHaveLength(1)
+    expect(routed[0]!.teammateContext).toEqual([
+      { userId: 'ou_teammate_lin', text: 'staging deploy finished at 10:05' }
+    ])
+  })
+
+  it('admits group @mentions in listed groups (not DMs, not unmentioned, not unlisted groups) and refuses approval/Stop for group-only members', async () => {
+    const { router, stateStore, routed, notices, stops, answers } = setup(
+      [
+        makeApp({ appId: APP_A, botOpenId: 'ou_bot_scout' }),
+        makeApp({ appId: APP_B, botOpenId: 'ou_bot_b' })
+      ],
+      {
+        members: [
+          { id: 'ou_member_sam', name: 'Sam', source: 'lark', workspaceId: APP_A },
+          {
+            id: 'oc_grp_allowed',
+            name: 'Product Eng',
+            source: 'lark',
+            workspaceId: APP_A,
+            kind: 'group'
+          }
+        ]
+      }
+    )
+
+    // 1) Group-only member @mentions the bot in the listed group -> admitted as member with senderOpenId stamped.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_grp_ask_1',
+      chatId: 'oc_grp_allowed',
+      chatType: 'group',
+      msgType: 'text',
+      content: JSON.stringify({ text: '@_user_1 check build status' }),
+      senderOpenId: 'ou_group_only_nora',
+      senderType: 'user',
+      mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }]
+    })
+    expect(routed).toHaveLength(1)
+    expect(routed[0]).toMatchObject({
+      role: 'member',
+      isGroup: true,
+      text: 'check build status'
+    })
+    expect(routed[0]!.event.senderOpenId).toBe('ou_group_only_nora')
+
+    // 2) Inside a tracked thread in that listed group: unmentioned reply buffers without waking; @mention wakes.
+    stateStore.upsertThread({
+      appId: APP_A,
+      threadId: 'omt_grp_thread',
+      rootMessageId: 'om_grp_ask_1',
+      chatId: 'oc_grp_allowed',
+      botId: 'bot-scout',
+      now: 1_700_000_000_000
+    })
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_grp_unmentioned',
+      chatId: 'oc_grp_allowed',
+      chatType: 'group',
+      threadId: 'omt_grp_thread',
+      rootId: 'om_grp_ask_1',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'just chatting in thread' }),
+      senderOpenId: 'ou_group_only_nora',
+      senderType: 'user',
+      mentions: []
+    })
+    expect(routed).toHaveLength(1)
+
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_grp_followup',
+      chatId: 'oc_grp_allowed',
+      chatType: 'group',
+      threadId: 'omt_grp_thread',
+      rootId: 'om_grp_ask_1',
+      msgType: 'text',
+      content: JSON.stringify({ text: '@_user_1 now rerun tests' }),
+      senderOpenId: 'ou_group_only_nora',
+      senderType: 'user',
+      mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }]
+    })
+    expect(routed).toHaveLength(2)
+    expect(routed[1]).toMatchObject({
+      role: 'member',
+      isGroup: true,
+      existingThreadId: 'omt_grp_thread',
+      text: 'now rerun tests',
+      teammateContext: [{ userId: 'ou_group_only_nora', text: 'just chatting in thread' }]
+    })
+
+    // 3) Unlisted group @mention and cross-app @mention are refused.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_other_grp',
+      chatId: 'oc_grp_unlisted',
+      chatType: 'group',
+      msgType: 'text',
+      content: JSON.stringify({ text: '@_user_1 hi' }),
+      senderOpenId: 'ou_group_only_nora',
+      senderType: 'user',
+      mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }]
+    })
+    await router.handleMessage({
+      appId: APP_B,
+      messageId: 'om_app_b_grp',
+      chatId: 'oc_grp_allowed',
+      chatType: 'group',
+      msgType: 'text',
+      content: JSON.stringify({ text: '@_user_1 hi' }),
+      senderOpenId: 'ou_group_only_nora',
+      senderType: 'user',
+      mentions: [{ key: '@_user_1', openId: 'ou_bot_b', name: 'Scout' }]
+    })
+    expect(routed).toHaveLength(2)
+
+    // 4) DM from that group-only member is refused with today's message.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_dm_nora',
+      chatId: 'oc_dm_nora',
+      chatType: 'p2p',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'help me in DM' }),
+      senderOpenId: 'ou_group_only_nora',
+      senderType: 'user',
+      mentions: []
+    })
+    expect(routed).toHaveLength(2)
+    expect(notices).toContainEqual({
+      appId: APP_A,
+      sender: 'ou_group_only_nora',
+      text: 'Only the owner or invited people can ask Scout.'
+    })
+
+    // 5) Approval and Stop card actions are refused for group-only members, allowed for owner/invited person.
+    const threadExternalId = larkConversationExternalId(APP_A, 'omt_grp_thread')
+    await router.promptCards.handle(
+      {
+        kind: 'prompt',
+        conversation: { source: 'lark', externalId: threadExternalId },
+        worktreeId: 'wt-1',
+        paneKey: 'pane-1',
+        prompt: {
+          kind: 'approval',
+          promptId: 'prompt_1',
+          tool: 'shell',
+          summary: 'Run shell command',
+          raisedBy: 'conversation',
+          options: [{ id: 'allow', label: 'Allow' }]
+        }
+      },
+      {
+        post: async () => ({
+          appId: APP_A,
+          externalId: threadExternalId,
+          promptId: 'prompt_1',
+          kind: 'approval',
+          title: 'Run shell command',
+          openMessageId: 'om_prompt_1',
+          options: [{ id: 'allow', label: 'Allow' }]
+        }),
+        retire: async () => undefined
+      }
+    )
+
+    const groupStop = await router.handleCardAction({
+      appId: APP_A,
+      operatorOpenId: 'ou_group_only_nora',
+      openMessageId: 'om_status_1',
+      openChatId: 'oc_grp_allowed',
+      actionValue: {
+        action: 'stop',
+        externalId: larkConversationExternalId(APP_A, 'omt_grp_thread')
+      }
+    })
+    expect(groupStop).toEqual({
+      toast: { type: 'warning', content: 'Only authorized members can stop Scout.' }
+    })
+    expect(stops).toHaveLength(0)
+
+    const groupApprove = await router.handleCardAction({
+      appId: APP_A,
+      operatorOpenId: 'ou_group_only_nora',
+      openMessageId: 'om_prompt_1',
+      openChatId: 'oc_grp_allowed',
+      actionValue: { action: 'answer', optionId: 'allow' }
+    })
+    expect(groupApprove).toEqual({
+      toast: { type: 'warning', content: 'Only authorized members can answer Scout.' }
+    })
+    expect(answers).toHaveLength(0)
+
+    const ownerApprove = await router.handleCardAction({
+      appId: APP_A,
+      operatorOpenId: 'ou_owner_ada',
+      openMessageId: 'om_prompt_1',
+      openChatId: 'oc_grp_allowed',
+      actionValue: { action: 'answer', optionId: 'allow' }
+    })
+    expect(ownerApprove).toEqual({ toast: { type: 'success', content: 'Response sent.' } })
+    expect(answers).toEqual([
+      { promptId: 'prompt_1', optionId: 'allow', actorOpenId: 'ou_owner_ada' }
+    ])
   })
 })

@@ -13,17 +13,91 @@ export function clearJavaSiblingDirCache(): void {
   javaDirCache.clear()
 }
 
+const PACKAGE_HEADER_WINDOW = 4096
+// Caps the leading-comment skip so a huge or unterminated comment never scans the whole file.
+const MAX_LEADING_COMMENT_CHARS = 64 * 1024
+
+const LEADING_WHITESPACE = /\s+/y
+
+function packageDeclarationWindow(sourceText: string): string {
+  const header = sourceText.slice(0, MAX_LEADING_COMMENT_CHARS)
+  let index = 0
+  while (index < header.length) {
+    LEADING_WHITESPACE.lastIndex = index
+    if (LEADING_WHITESPACE.test(header)) {
+      index = LEADING_WHITESPACE.lastIndex
+      continue
+    }
+    if (header.startsWith('//', index)) {
+      const newline = header.indexOf('\n', index + 2)
+      if (newline === -1) {
+        return ''
+      }
+      index = newline + 1
+      continue
+    }
+    if (header.startsWith('/*', index)) {
+      const close = header.indexOf('*/', index + 2)
+      if (close === -1) {
+        return ''
+      }
+      index = close + 2
+      continue
+    }
+    break
+  }
+  return sourceText
+    .slice(index, index + PACKAGE_HEADER_WINDOW)
+    .replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
+}
+
 export function extractGoPackageName(sourceText: string): string | null {
-  const withoutComments = sourceText.slice(0, 4096).replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
-  const match = /^\s*package\s+([A-Za-z_][A-Za-z0-9_]*)\b/m.exec(withoutComments)
+  const match = /^\s*package\s+([A-Za-z_][A-Za-z0-9_]*)\b/m.exec(
+    packageDeclarationWindow(sourceText)
+  )
   return match ? match[1] : null
 }
 
 /** Extracts the `package com.acme.app;` declaration from a Java source file (comment-safe). */
 export function extractJavaPackageName(sourceText: string): string | null {
-  const head = sourceText.slice(0, 4096).replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, '')
-  const match = /^\s*package\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*;/m.exec(head)
+  const match = /^\s*package\s+([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\s*;/m.exec(
+    packageDeclarationWindow(sourceText)
+  )
   return match ? match[1] : null
+}
+
+type JavaDirLister = (dirPath: string) => Promise<readonly { name: string; isDirectory: boolean }[]>
+type PackageSiblingFile = { filePath: string; relativePath: string }
+
+/** Lists a directory's `.java` file names through the shared cache; null when listing fails. */
+async function readCachedJavaNames(
+  dirAbs: string,
+  cacheKey: string,
+  listDir: JavaDirLister
+): Promise<readonly string[] | null> {
+  const cached = javaDirCache.get(cacheKey)
+  if (cached) {
+    return cached
+  }
+  let entries: readonly { name: string; isDirectory: boolean }[]
+  try {
+    entries = await listDir(dirAbs)
+  } catch {
+    return null
+  }
+  const javaNames = entries
+    .filter(
+      (e) =>
+        !e.isDirectory &&
+        e.name.endsWith('.java') &&
+        !e.name.includes('/') &&
+        !e.name.includes('\\') &&
+        !e.name.includes('\0') &&
+        e.name !== '..'
+    )
+    .map((e) => e.name)
+  javaDirCache.set(cacheKey, javaNames)
+  return javaNames
 }
 
 /** Lists same-package sibling `.java` files (cached, prioritizing `<SymbolName>.java` and impl before tests). */
@@ -31,9 +105,9 @@ export async function listJavaPackageSiblingFiles(
   worktreePath: string,
   currentRelativePath: string,
   symbolName: string,
-  listDir: (dirPath: string) => Promise<readonly { name: string; isDirectory: boolean }[]>,
+  listDir: JavaDirLister,
   cacheScopeKey = 'local'
-): Promise<{ filePath: string; relativePath: string }[]> {
+): Promise<PackageSiblingFile[]> {
   const normCur = normalizePosixUnderRoot(currentRelativePath)
   if (!normCur) {
     return []
@@ -42,28 +116,9 @@ export async function listJavaPackageSiblingFiles(
   const dirRel = lastSlash === -1 ? '' : normCur.slice(0, lastSlash)
   const curName = lastSlash === -1 ? normCur : normCur.slice(lastSlash + 1)
   const dirAbs = dirRel ? joinWorktreePath(worktreePath, dirRel) : worktreePath
-  const cacheKey = `${cacheScopeKey}\0${dirAbs}`
-
-  let allJavaNames = javaDirCache.get(cacheKey)
+  const allJavaNames = await readCachedJavaNames(dirAbs, `${cacheScopeKey}\0${dirAbs}`, listDir)
   if (!allJavaNames) {
-    let entries: readonly { name: string; isDirectory: boolean }[]
-    try {
-      entries = await listDir(dirAbs)
-    } catch {
-      return []
-    }
-    allJavaNames = entries
-      .filter(
-        (e) =>
-          !e.isDirectory &&
-          e.name.endsWith('.java') &&
-          !e.name.includes('/') &&
-          !e.name.includes('\\') &&
-          !e.name.includes('\0') &&
-          e.name !== '..'
-      )
-      .map((e) => e.name)
-    javaDirCache.set(cacheKey, allJavaNames)
+    return []
   }
 
   const symLower = symbolName.toLowerCase()
@@ -87,9 +142,48 @@ export async function listJavaPackageSiblingFiles(
     })
 }
 
+/**
+ * Finds `<symbolName>.java` in the `src/main/java` twin of a test file's package directory.
+ * Java keeps a top-level type in `<Type>.java`, so only that one file is a candidate.
+ */
+export async function findJavaMainSourceTypeFile(
+  worktreePath: string,
+  currentRelativePath: string,
+  symbolName: string,
+  listDir: JavaDirLister,
+  cacheScopeKey = 'local'
+): Promise<PackageSiblingFile | null> {
+  const normCur = normalizePosixUnderRoot(currentRelativePath)
+  const dirRel = normCur ? normCur.slice(0, Math.max(normCur.lastIndexOf('/'), 0)) : ''
+  const mainDir = dirRel.replace(/^(.*\/)?src\/test\/java(?=\/|$)/, '$1src/main/java')
+  if (mainDir === dirRel) {
+    return null
+  }
+  const dirAbs = joinWorktreePath(worktreePath, mainDir)
+  const cacheKey = `${cacheScopeKey}\0${dirAbs}`
+  // A test package often has no main twin; remember the miss under its own key so a failed
+  // listing never poisons the shared listing that files inside that main directory use.
+  const missKey = `${cacheKey}\0missing`
+  if (javaDirCache.get(missKey)) {
+    return null
+  }
+  const javaNames = await readCachedJavaNames(dirAbs, cacheKey, listDir)
+  if (!javaNames) {
+    javaDirCache.set(missKey, [])
+    return null
+  }
+  const fileName = `${symbolName}.java`
+  if (!javaNames.includes(fileName)) {
+    return null
+  }
+  const relativePath = `${mainDir}/${fileName}`
+  return { filePath: joinWorktreePath(worktreePath, relativePath), relativePath }
+}
+
 /** Resolves same-package Go (`.go`) or Java (`.java`) sibling definitions without ripgrep. */
 export async function resolvePackageSiblingDefinitions(params: {
   family: 'go' | 'java'
+  passive?: boolean
   worktreePath: string
   relativePath: string
   sourceText: string
@@ -118,62 +212,93 @@ export async function resolvePackageSiblingDefinitions(params: {
   }
   const extractPkg = family === 'go' ? extractGoPackageName : extractJavaPackageName
   const callerPackage = extractPkg(sourceText)
-  const siblings =
-    family === 'go'
-      ? await listGoPackageSiblingFiles(
-          worktreePath,
-          relativePath,
-          symbolName,
-          host.listDir,
-          cacheScopeKey
-        )
-      : await listJavaPackageSiblingFiles(
-          worktreePath,
-          relativePath,
-          symbolName,
-          host.listDir,
-          cacheScopeKey
-        )
-  if (signal?.aborted || siblings.length === 0) {
-    return []
-  }
-  for (let offset = 0; offset < siblings.length; offset += SIBLING_READ_CONCURRENCY) {
-    if (signal?.aborted) {
+  // On hover, only try a likely filename. Explicit navigation can scan the package.
+  const findInSiblings = async (
+    candidates: readonly PackageSiblingFile[]
+  ): Promise<SymbolDefinitionTarget[]> => {
+    const siblings = params.passive
+      ? candidates
+          .filter(({ relativePath: path }) => {
+            const stem = path.slice(path.lastIndexOf('/') + 1, path.lastIndexOf('.'))
+            return family === 'java'
+              ? stem === symbolName
+              : stem.length > 0 && symbolName.toLowerCase().includes(stem.toLowerCase())
+          })
+          .slice(0, 1)
+      : candidates
+    if (signal?.aborted || siblings.length === 0) {
       return []
     }
-    const batch = siblings.slice(offset, offset + SIBLING_READ_CONCURRENCY)
-    const perSibling = await mapWithBoundedConcurrency(
-      batch,
-      SIBLING_READ_CONCURRENCY,
-      async (sibling): Promise<SymbolDefinitionTarget[]> => {
-        if (signal?.aborted) {
-          return []
-        }
-        const fileData = await host.readFile(sibling.filePath).catch(() => null)
-        if (
-          !fileData ||
-          fileData.isBinary ||
-          fileData.content.length > MAX_PARSE_BYTES ||
-          signal?.aborted
-        ) {
-          return []
-        }
-        const siblingPackage = extractPkg(fileData.content)
-        if (family === 'java') {
-          if (siblingPackage !== callerPackage) {
+    for (let offset = 0; offset < siblings.length; offset += SIBLING_READ_CONCURRENCY) {
+      if (signal?.aborted) {
+        return []
+      }
+      const batch = siblings.slice(offset, offset + SIBLING_READ_CONCURRENCY)
+      const perSibling = await mapWithBoundedConcurrency(
+        batch,
+        SIBLING_READ_CONCURRENCY,
+        async (sibling): Promise<SymbolDefinitionTarget[]> => {
+          if (signal?.aborted) {
             return []
           }
-        } else if (callerPackage && siblingPackage && siblingPackage !== callerPackage) {
-          return []
+          const fileData = await host.readFile(sibling.filePath).catch(() => null)
+          if (
+            !fileData ||
+            fileData.isBinary ||
+            fileData.content.length > MAX_PARSE_BYTES ||
+            signal?.aborted
+          ) {
+            return []
+          }
+          const siblingPackage = extractPkg(fileData.content)
+          if (family === 'java') {
+            if (siblingPackage !== callerPackage) {
+              return []
+            }
+          } else if (callerPackage && siblingPackage && siblingPackage !== callerPackage) {
+            return []
+          }
+          const sites = await params.findDefs(family, fileData.content, symbolName)
+          return sites.map((site) => ({ ...sibling, ...site }))
         }
-        const sites = await params.findDefs(family, fileData.content, symbolName)
-        return sites.map((site) => ({ ...sibling, ...site }))
+      )
+      const batchHits = perSibling.flat()
+      if (batchHits.length > 0) {
+        return batchHits
       }
-    )
-    const batchHits = perSibling.flat()
-    if (batchHits.length > 0) {
-      return batchHits
     }
+    return []
   }
-  return []
+  if (family === 'go') {
+    return findInSiblings(
+      await listGoPackageSiblingFiles(
+        worktreePath,
+        relativePath,
+        symbolName,
+        host.listDir,
+        cacheScopeKey
+      )
+    )
+  }
+  const ownHits = await findInSiblings(
+    await listJavaPackageSiblingFiles(
+      worktreePath,
+      relativePath,
+      symbolName,
+      host.listDir,
+      cacheScopeKey
+    )
+  )
+  if (ownHits.length > 0 || signal?.aborted) {
+    return ownHits
+  }
+  // A test's own package directory wins; its src/main/java twin is only a fallback for the class.
+  const mainSourceTypeFile = await findJavaMainSourceTypeFile(
+    worktreePath,
+    relativePath,
+    symbolName,
+    host.listDir,
+    cacheScopeKey
+  )
+  return mainSourceTypeFile ? findInSiblings([mainSourceTypeFile]) : []
 }

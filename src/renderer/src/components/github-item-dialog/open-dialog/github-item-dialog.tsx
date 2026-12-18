@@ -5,7 +5,8 @@ import { toast } from 'sonner'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import { useAppStore } from '@/store/index'
 import { findGithubIssueWorkspaceAttachment } from '@/lib/work-items/github/github-work-item-workspace-attachment'
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
 import { translate } from '@/i18n/i18n'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -79,10 +80,10 @@ function GitHubItemDialogItem({
         return
       }
 
-      const result = activateAndRevealWorktree(currentAttached.id, {
+      const result = activateAndRevealWorktreeWithOutcome(currentAttached.id, {
         navigationIntent: 'user-open'
       })
-      if (result === false) {
+      if (!workspaceNavigationRequested(result)) {
         toast.error(
           translate(
             'auto.components.GitHubItemDialog.2ef631437e',
@@ -235,7 +236,7 @@ function GitHubItemDialogItem({
 
       <div className="min-h-0 flex-1">
         {error ? (
-          <div className="px-4 py-6 text-[12px] text-destructive">{error}</div>
+          <div className="px-4 py-6 text-[12px] text-destructive wrap-anywhere">{error}</div>
         ) : isIssuePage ? (
           <GitHubItemDialogIssueBody
             workItem={addressedWorkItem ?? workItem}
