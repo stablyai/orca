@@ -175,6 +175,7 @@ If the retry or the read-back also fails, stop and report the uncertainty to the
 
 - `linear_issue_required`: pass an issue id or `--current`.
 - `linear_invalid_state`: inspect `error.data.states`; choose only a deterministic valid state.
+- When Linear returns `linear_rate_limited`, check `error.data.retryAfter` for a delay in seconds and `error.data.resetAt` for a Unix timestamp in seconds. Either field may be absent.
 - `linear_write_unconfirmed`: follow the payload rules above — retry once when `error.data.writeId` is present, otherwise read back first.
 - `linear_invalid_workspace`: rerun with the workspace id returned by search or issue context.
 - `linear_comment_not_found`: the checked workspaces have no issue comment with that id; list ids with `--comments`.

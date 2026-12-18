@@ -5,7 +5,7 @@ import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HideSidebarMenu } from '@/components/sidebar/chrome/sidebar-nav-controls'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTranslate } from '@/i18n/use-translate'
-import { BotAvatarTile } from './BotAvatar'
+import { BotAvatarTileFrame } from './BotAvatarTileFrame'
 import { BOT_MASCOT_URLS } from './bot-mascots'
 import { appStoreActions } from '@/store/actions'
 import { useSidebarBotsCardPitch } from './sidebar-bots-card-pitch'
@@ -46,7 +46,7 @@ export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): J
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <span className="flex shrink-0 -space-x-1" aria-hidden="true">
           {FACES.map((src) => (
-            <BotAvatarTile
+            <BotAvatarTileFrame
               key={src}
               src={src}
               fallback=""

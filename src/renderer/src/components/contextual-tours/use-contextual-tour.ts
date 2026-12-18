@@ -22,7 +22,8 @@ const TOUR_SOURCES = {
   automations: 'automations_open',
   'floating-workspace': 'floating_workspace_visible',
   'workspace-creation': 'workspace_creation_visible',
-  'projects-collapse-all': 'project_header_collapsed'
+  'projects-collapse-all': 'project_header_collapsed',
+  'app-rail': 'app_rail_intro'
 } satisfies Record<ContextualTourId, string>
 
 export type UseContextualTourOptions = {

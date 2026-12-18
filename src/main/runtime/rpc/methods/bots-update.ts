@@ -49,14 +49,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       )
     }
   }
-  if (u.telegramMirror !== undefined) {
-    const refusal = 'Only the owner can change what posts to Telegram'
-    ownerOnly(context, refusal)
-    if (isTeammate) {
-      throw new InvalidArgumentError(refusal)
-    }
-  }
-  if ((u.telegramBots !== undefined || u.telegramMirror !== undefined) && !telegramConnectorOn()) {
+  if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
   if (

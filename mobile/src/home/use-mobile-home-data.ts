@@ -14,11 +14,13 @@ import {
   type AgentListInput
 } from '../agents/agent-list-rows'
 import { useAgentActivityWrites } from '../agents/use-agent-activity-writes'
+import { activityNeedsYouCount } from '../activity/activity-entries'
 import { accountsSnapshotOptions } from '../accounts/accounts-snapshot-stream'
 import type { AccountsSnapshot } from '../accounts/accounts-snapshot'
 import {
   HOST_LIST_TARGET,
   homeWorktreeCountsKey,
+  hostRepoCatalogQuery,
   NO_HOST_LIST_INPUT
 } from '../host-screen/catalog/host-list-queries'
 import { useNow } from '../hooks/use-now'
@@ -38,6 +40,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { homeStatsQuery } from '../stats/home-stats-summary-read'
 import { totalHomeStats, type HomeStatsRow } from '../stats/home-stats-total'
 import { useHomeBots } from './bots/use-home-bots'
+import { clearFeedPreviewLayout, recordFeedPreviewLayout } from './feed-preview-layout'
 import { projectHomeHostConnections } from './home-host-connection-projection'
 import { useHomeStoredCountsRestore } from './use-home-stored-counts-restore'
 import { useHomeUnreachableHosts } from './use-home-unreachable-hosts'
@@ -91,11 +94,7 @@ export function useMobileHomeData() {
     [hostLastConnected]
   )
 
-  const storedCountsSettled = useHomeStoredCountsRestore(
-    queryClient,
-    hostCatalog,
-    hostCatalogLoaded
-  )
+  useHomeStoredCountsRestore(queryClient, hostCatalog)
 
   // A hidden Home reads nothing; coming back reads what went stale meanwhile.
   const worktreeInfo = useHomeWorktreeInfo(homeHosts, isLive, homeFocused, hostStates)
@@ -175,6 +174,11 @@ export function useMobileHomeData() {
           setLoadedHostCatalog((previous) =>
             previous === null ? catalog : replaceEqualDeep(previous, catalog)
           )
+          if (catalog.length === 0) {
+            clearFeedPreviewLayout()
+          } else {
+            recordFeedPreviewLayout({ computerCount: catalog.length })
+          }
           if (catalog.length === 0 || onboardingCheckedRef.current) {
             return
           }
@@ -228,19 +232,14 @@ export function useMobileHomeData() {
         if (entry.client.getState() !== 'connected') {
           return
         }
-        // Pull-to-refresh also recovers missed active WSL relayHostRowsChanged notices or failed row reads.
+        // Recover missed notifications and failed reads only for lists on screen.
         await Promise.all([
           refetchHostAgents(entry.hostId, false),
-          queryClient.refetchQueries(
-            { queryKey: [...hostScopeKey(entry.hostId), homeWslHostsQuery.family], type: 'active' },
-            { cancelRefetch: false, throwOnError: false }
-          ),
-          queryClient.refetchQueries(
-            {
-              queryKey: [...hostScopeKey(entry.hostId), homeWslHostRowsQuery.family],
-              type: 'active'
-            },
-            { cancelRefetch: false, throwOnError: false }
+          ...[hostRepoCatalogQuery, homeWslHostsQuery, homeWslHostRowsQuery].map(({ family }) =>
+            queryClient.refetchQueries(
+              { queryKey: [...hostScopeKey(entry.hostId), family], type: 'active' },
+              { cancelRefetch: false, throwOnError: false }
+            )
           )
         ])
       })
@@ -280,7 +279,7 @@ export function useMobileHomeData() {
   const hostsConnecting = hosts.some(
     (host) => hostStates[host.id] !== 'connected' && !unreachableHosts.has(host.id)
   )
-  const { activeAgents, activeRowsExpected } = useHomeActiveAgents(
+  const { activeAgents, activePending } = useHomeActiveAgents(
     agentList,
     autoConnectHostIds,
     hostAttempts,
@@ -296,12 +295,19 @@ export function useMobileHomeData() {
     subscribed: homeFocused
   })
 
+  // Activity's badge from these counts alone, so it shows before that tab reads any items.
+  const activityNeedsYou = useMemo(
+    () => activityNeedsYouCount(agentsNeedingYou, bots.rows),
+    [agentsNeedingYou, bots.rows]
+  )
+
   return {
     ...connections,
+    activityNeedsYou,
     accountsByHost,
     applyAgentActivity: agentActivity.apply,
     activeAgents,
-    activeRowsExpected,
+    activePending,
     bots,
     agentList,
     agentsNeedingYou,
@@ -309,13 +315,8 @@ export function useMobileHomeData() {
     hostCatalog,
     hostCatalogAuthoritative,
     hostCatalogLoaded,
-    // Feed's lists draw once every computer's counts are known (stored or live) or the store settles.
-    homeListsReady:
-      hostCatalogLoaded &&
-      (hostCatalog.length === 0 ||
-        storedCountsSettled ||
-        sortedHosts.every((host) => worktreeInfo[host.id] !== undefined)),
     hostConnections,
+    homeFocused,
     hostsConnecting,
     needsYouByHost,
     refreshAgents,

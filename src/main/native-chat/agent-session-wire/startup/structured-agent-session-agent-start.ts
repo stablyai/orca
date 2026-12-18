@@ -6,6 +6,7 @@ import type {
   ProviderDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionArgumentProblem } from '../../../../shared/agent-session/failures/agent-session-argument-problem'
+import { restoreKeptChatAfterRefusal } from './structured-agent-session-kept-agent'
 import { argumentProblemOf } from '../../agent-launch/structured-agent-arguments-error'
 import {
   agentSessionRefusalFromReference,
@@ -199,6 +200,15 @@ async function runStart(
       ...(accountFence ? { accountFence } : {}),
       onAcquisitionFailed: (error) => {
         acquisitionError = error
+        restoreKeptChatAfterRefusal(
+          context,
+          sessionId,
+          startedFor,
+          attemptId,
+          lock.signal,
+          error,
+          startStructuredAgentSessionAgentForOperation
+        )
       },
       onAborted: () => {
         aborted = true

@@ -200,7 +200,6 @@ it.each([false, true])('moves a limited Claude pane (persisted %s)', async (pers
             terminal,
             switch: async ({ cuts }) => {
               activeAccountId = 'b'
-              await mover.moveAfterSwitch('claude', terminal, 'a')
               return { ...cuts[0], movedTo: 'Account B' }
             }
           }

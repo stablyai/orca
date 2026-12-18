@@ -139,7 +139,7 @@ export class StructuredAgentSessionStatusOwnership {
     evidence: AgentChildWorkEvidence[],
     provider: AgentSessionRecord['provider']
   ): void {
-    this.observeChildWork(sessionId, evidence)
+    this.open.observe(sessionId, evidence)
     this.deliverChildWork(sessionId, evidence, provider)
   }
 
@@ -170,13 +170,16 @@ export class StructuredAgentSessionStatusOwnership {
     sessionId: string,
     evidence: AgentChildWorkEvidence[],
     producer: StructuredAgentSessionChildWorkProducer | undefined,
-    publish: (session: StatusFeedSession) => void
+    publish: (session: StatusFeedSession, drained: boolean) => void
   ): void {
     const session = deps.sessions.get(sessionId)
     if (!session) {
       return
     }
-    this.observeChildWork(sessionId, evidence)
+    // Capture the transition now. Later evidence can arrive before these writes land.
+    const wasOpen = this.open.hasOpen(sessionId)
+    this.open.observe(sessionId, evidence)
+    const drained = wasOpen && !this.open.hasOpen(sessionId)
     const apply = (boundFence?: number) => {
       if (deps.sessions.get(sessionId) === session && !deps.rowRetired?.(sessionId)) {
         try {
@@ -200,7 +203,7 @@ export class StructuredAgentSessionStatusOwnership {
             : undefined
         this.authority = authority
         try {
-          publish(session)
+          publish(session, drained)
         } finally {
           this.authority = undefined
         }
@@ -211,10 +214,6 @@ export class StructuredAgentSessionStatusOwnership {
     } else {
       apply()
     }
-  }
-
-  observeChildWork(sessionId: string, evidence: readonly AgentChildWorkEvidence[]): void {
-    this.open.observe(sessionId, evidence)
   }
 
   deliverChildWork(

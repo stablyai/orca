@@ -19,11 +19,9 @@ const knownEmpty = () => isBotHostListingHydrated() && readKnownNoBot()
 const NOTICE_TOAST_ID = 'bot-follow-ups-change-notice'
 
 function useBotPageShown(enabled: boolean): boolean {
-  // Why: bots turned off (here or in another window) make the bot page a plain folder.
-  const active = useBotsEnabled() && enabled
-  const bots = useBots(active)
+  const bots = useBots(enabled)
   return useAppStoreFieldsWhen(
-    active,
+    enabled,
     [
       'activeView',
       'activeWorktreeId',
@@ -55,7 +53,9 @@ function BotFollowUpsChangeToast({
   scoped: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const botPageShown = useBotPageShown(scoped)
+  // Why: bots turned off (here or in another window) make the bot page a plain folder.
+  const botsEnabled = useBotsEnabled()
+  const botPageShown = useBotPageShown(scoped && botsEnabled)
   useEffect(() => {
     if (scoped && !botPageShown) {
       toast.dismiss(toastId)
@@ -64,25 +64,27 @@ function BotFollowUpsChangeToast({
 
   return (
     <Card size="notice" data-toast-card className="w-(--width)">
-      <div className="flex items-center gap-2.5 px-4 py-3.5 text-popover-foreground">
-        <InfoIcon className="size-4 shrink-0" aria-hidden="true" />
-        <p className="min-w-0 flex-1 truncate text-sm font-medium">
-          {t('bots.followUpsChangeNotice.title', 'New: bots read follow-ups sooner')}
-        </p>
-        <Button
-          size="sm"
-          onClick={() => {
-            toast.dismiss(toastId)
-            openBotFollowUpsChangeDialog()
-          }}
-        >
-          {t('bots.followUpsChangeNotice.details', 'Details')}
-        </Button>
+      <div className="flex items-start gap-2.5 px-4 py-3.5 text-popover-foreground">
+        <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <div className="flex min-w-0 flex-1 flex-col items-start gap-2">
+          <p className="text-sm font-medium break-words">
+            {t('bots.followUpsChangeNotice.title', 'New: bots read follow-ups sooner')}
+          </p>
+          <Button
+            size="sm"
+            onClick={() => {
+              toast.dismiss(toastId)
+              openBotFollowUpsChangeDialog()
+            }}
+          >
+            {t('bots.followUpsChangeNotice.details', 'Details')}
+          </Button>
+        </div>
         {/* -mr-1.5 puts the glyph, not the hit box, 16px from the edge to match the left padding. */}
         <Button
           variant="ghost-muted"
           size="icon-xs"
-          className="-mr-1.5"
+          className="-mt-0.5 -mr-1.5"
           data-close-button
           aria-label={t('common.close', 'Close')}
           onClick={() => toast.dismiss(toastId)}

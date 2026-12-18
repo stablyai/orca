@@ -312,13 +312,10 @@ export function AntigravityAccountsSection({
           })}
           gateway={chatAuth.gateway}
           otherMethods={chatsHere ? chatAuth.otherMethods : []}
-          onGoogle={() => {
+          pending={signIn.pending || signIn.signingIn}
+          onGoogle={(receive) => {
             directory?.reveal(ACCOUNTS_SECTION_IDS.antigravity)
-            if (state?.currentAccount) {
-              signIn.addAccount()
-            } else {
-              signIn.start()
-            }
+            signIn.startForAccount(Boolean(state?.currentAccount), receive)
           }}
           onPick={(method) => {
             directory?.reveal(ACCOUNTS_SECTION_IDS.antigravity)

@@ -17,7 +17,7 @@ import type { RequestDelivery } from './connector-deliveries'
 import { placeLaunchTarget } from './connector-places'
 import { ThreadMuteUnconfirmedError } from './connector-thread-mute-saves'
 import { refused, type Delivery } from '../external-conversations/external-conversation-types'
-import { parseBotItemAskChoice } from '../bots/bot-item-question-origin-card'
+import { isBotItemAskChoicePostId } from '../bots/bot-item-question-origin-card'
 
 /** What a request to a bot's thread does: a muted thread silences a known-unmentioned request; a
  *  current explicit mention unmutes and goes on. */
@@ -37,7 +37,7 @@ export function byPerson(delivery: Pick<MuteFacts, 'asker'>): boolean {
 
 export function threadMuteStep(muted: boolean, delivery: MuteFacts): ThreadMuteStep {
   // Resume or item-ask choice press goes on without changing the thread's mute state.
-  if (('resume' in delivery && delivery.resume) || parseBotItemAskChoice(delivery.choice)) {
+  if (('resume' in delivery && delivery.resume) || isBotItemAskChoicePostId(delivery.choice)) {
     return 'send'
   }
   if (!muted) {

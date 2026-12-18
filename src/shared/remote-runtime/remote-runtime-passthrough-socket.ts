@@ -13,6 +13,7 @@ import {
   type RemoteRuntimeSocketLivenessOptions
 } from './remote-runtime-socket-liveness'
 import { RemoteRuntimeSubscriptionOutbound } from './requests/remote-runtime-subscription-outbound'
+import { remoteRuntimeReadyError } from './requests/remote-runtime-request-frames'
 import { pairedRuntimeTokenCredential } from './pairing/paired-runtime-connection'
 import { openSealedFrame, SEALED_FRAME_FAILURE_MESSAGES } from './remote-runtime-sealed-frame'
 import { isRemoteRuntimeBinaryFrameWithinLimit } from './remote-runtime-memory-limits'
@@ -134,8 +135,9 @@ export function openRemoteRuntimePassthroughSocket(
     function onTextFrame(frame: string): void {
       liveness.noteActivity()
       if (state === 'awaiting_ready') {
-        if (handshake.acceptReadyText(frame) !== 'accepted') {
-          end(protocolError('Remote Orca runtime returned an invalid E2EE handshake frame.'))
+        const error = remoteRuntimeReadyError(handshake.acceptReadyText(frame))
+        if (error) {
+          end(error)
           return
         }
         state = 'awaiting_authenticated'

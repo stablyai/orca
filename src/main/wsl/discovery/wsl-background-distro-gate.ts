@@ -138,6 +138,14 @@ export function wasWslDistroWokenSince(distro: string, since: number): boolean {
   return wslDistroWokenAt(distro) >= since
 }
 
+/**
+ * Whether a succeeded user act that began after the last stop woke `distro`: that act started it.
+ * Not any wake: a wake is stamped when an act settles, even a failed act begun before the stop.
+ */
+export function wasWslDistroStartedByActSinceLastStop(distro: string): boolean {
+  return wslDistroWakeActStartedAt(distro) > wslDistroMayHaveStoppedAt(distro)
+}
+
 /** Whether a link into `distro` died, or a read saw it stop, at or after `since`. */
 export function wasWslDistroMayHaveStoppedSince(distro: string, since: number): boolean {
   return wslDistroMayHaveStoppedAt(distro) >= since

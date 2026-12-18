@@ -2091,13 +2091,13 @@
     "ko": " ({{value0}})"
   },
   "auto.components.settings.WarpThemeImportModal.found_theme_one": {
-    "ko": "테마 1개를 찾았습니다."
+    "ko": "테마 {{value0}}개를 찾았습니다."
   },
   "auto.components.settings.WarpThemeImportModal.found_theme_other": {
     "ko": "테마 {{value0}}개를 찾았습니다"
   },
   "auto.components.settings.WarpThemeImportModal.import_theme_one": {
-    "ko": "테마 1개 가져오기"
+    "ko": "테마 {{value0}}개 가져오기"
   },
   "auto.components.settings.WarpThemeImportModal.import_theme_other": {
     "ko": "테마 {{value0}}개 가져오기"
@@ -3117,13 +3117,13 @@
     "ko": "테마를 가져오지 못했습니다."
   },
   "auto.components.settings.useWarpThemeImport.imported_one": {
-    "ko": "테마 1개를 가져왔습니다."
+    "ko": "테마 {{value0}}개를 가져왔습니다."
   },
   "auto.components.settings.useWarpThemeImport.imported_other": {
     "ko": "테마 {{value0}}개를 가져왔습니다."
   },
   "auto.components.settings.useWarpThemeImport.over_limit_one": {
-    "ko": "이 테마를 가져오면 사용자 지정 터미널 테마 {{value0}}개 제한을 초과합니다. 새 테마 1개를 선택 해제하고 다시 시도하세요."
+    "ko": "이 테마를 가져오면 사용자 지정 터미널 테마 {{value0}}개 제한을 초과합니다. 새 테마 {{value1}}개를 선택 해제하고 다시 시도하세요."
   },
   "auto.components.settings.useWarpThemeImport.over_limit_other": {
     "ko": "이 테마들을 가져오면 사용자 지정 터미널 테마 {{value0}}개 제한을 초과합니다. 새 테마 {{value1}}개를 선택 해제하고 다시 시도하세요."
@@ -5437,5 +5437,29 @@
   },
   "auto.components.settings.BrowserTerminalLinkActionsSetting.descriptionV3": {
     "ko": "터미널과 채팅에서 링크 및 파일 경로를 여는 방식을 선택하세요."
+  },
+  "auto.components.browser-pane.markup.drawHintBadge": {
+    "ko": "새 기능"
+  },
+  "bots.chats.newTag": {
+    "ko": "신규"
+  },
+  "bots.github.setup.new": {
+    "ko": "신규"
+  },
+  "components.contextualTours.badgeNew": {
+    "ko": "새 기능"
+  },
+  "components.native-chat.newRowsMarker": {
+    "ko": "새 메시지"
+  },
+  "featureTips.eyebrowNew": {
+    "ko": "새 기능"
+  },
+  "settings.bots.tools.sourcePlaceholder": {
+    "ko": "https://… 또는 npx …"
+  },
+  "auto.components.TaskPage.issueStateDuplicate": {
+    "ko": "중복"
   }
 }
