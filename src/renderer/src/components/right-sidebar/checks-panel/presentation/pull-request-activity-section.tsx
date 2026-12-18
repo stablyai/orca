@@ -29,13 +29,12 @@ import type { GitHubWorkItemDetails } from '../../../../../../shared/github/work
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { usePRCommentsListSelection } from '../comments/pr-comments-list-selection'
 import type { PRCommentsListProps } from '../comments/use-comments-list-state'
+import { groupComments, ReviewCommentThread } from './pull-request-review-thread'
 import {
   ActivityEventRow,
-  groupComments,
-  ReviewCommentThread,
   type ActivityEventEntry as Ev,
   type ActivityEventIcon as IconKey
-} from './pull-request-review-thread'
+} from './pull-request-activity-event-row'
 
 type Filter = 'all' | 'comments' | 'agents'
 type Entry = Ev | { type: 'thread'; key: string; t: number; agent: boolean; group: PRCommentGroup }
@@ -97,12 +96,13 @@ function buildFeed(
   const author = item?.author ?? null
   const base = item?.baseRefName ?? pr?.baseRefName ?? review.baseRefName ?? null
   if (review.state === 'merged') {
+    const at = item?.mergedAt ?? null
     add(
       'e:m',
       'merged',
-      Number.MAX_SAFE_INTEGER,
+      ms(at, Number.MAX_SAFE_INTEGER),
       t('pullRequestSidebar.eventMergedInto', 'Merged into'),
-      { code: base }
+      { code: base, at }
     )
   } else if (pr?.autoMergeEnabled && pr?.mergeQueueRequired) {
     add(
@@ -143,11 +143,11 @@ function buildFeed(
   )
   const dec = review.reviewDecision
   const revList = revs.length
-    ? revs.map((r) => [r.login, r.state] as const)
+    ? revs.map((r) => [r.login, r.state, r.submittedAt ?? null] as const)
     : dec === 'APPROVED' || dec === 'CHANGES_REQUESTED'
-      ? [[null, dec] as const]
+      ? [[null, dec, null] as const]
       : []
-  for (const [actor, st] of revList) {
+  for (const [actor, st, at] of revList) {
     const ok = st === 'APPROVED'
     const txt = actor
       ? ok
@@ -156,7 +156,7 @@ function buildFeed(
       : ok
         ? t('components.native-chat.notices.autoReviewApproved', 'Approved')
         : t('auto.components.github.pr.merge.state.c606463dc2', 'Changes requested')
-    add(`e:r:${actor ?? 'd'}:${st}`, ok ? 'ok' : 'bad', baseT + 1, txt, { actor })
+    add(`e:r:${actor ?? 'd'}:${st}`, ok ? 'ok' : 'bad', ms(at, baseT + 1), txt, { actor, at })
   }
   const createdAt = item?.createdAt ?? null
   const pre = author ? t('pullRequestSidebar.eventOpenedBy', 'Opened by') : undefined
@@ -262,7 +262,7 @@ export function PullRequestActivitySection(
     Boolean(p.commentsError && comments.length === 0) ||
     (filter === 'comments' && p.commentsRead === false)
   return (
-    <div className="flex min-w-0 flex-col gap-2.5 border-t border-border px-4 pb-4 pt-3">
+    <div className="flex min-w-0 flex-col gap-2.5 px-4">
       <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
         <span className="text-xs font-medium text-muted-foreground">
           {t('auto.components.GitHubItemDialog.timeline.activity', 'Activity')}

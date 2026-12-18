@@ -1,14 +1,5 @@
 import React, { useState } from 'react'
-import {
-  Bot,
-  Check,
-  CircleCheck,
-  CircleX,
-  GitMerge,
-  GitPullRequest,
-  LoaderCircle,
-  Reply
-} from 'lucide-react'
+import { Bot, Check, LoaderCircle, Reply } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { NativeChatMarkdown } from '@/components/native-chat/markdown/NativeChatMarkdown'
 import { CommentReactions } from '@/components/github/CommentReactions'
@@ -50,54 +41,8 @@ const ACT =
 const FIELD =
   'rounded-md border border-input bg-background text-xs text-foreground outline-none focus:ring-1 focus:ring-ring'
 const LOC =
-  'min-w-0 truncate rounded px-1 font-mono text-2xs text-muted-foreground hover:bg-accent/50 hover:text-foreground'
+  'block max-w-full truncate text-left font-mono text-xs text-muted-foreground hover:text-foreground'
 const RAIL = 'ml-[9px] flex min-w-0 flex-col gap-1.5 border-l border-panel-border pl-4'
-
-export type ActivityEventIcon = 'ok' | 'bad' | 'run' | 'merged' | 'pr'
-export type ActivityEventEntry = {
-  type: 'event'
-  key: string
-  t: number
-  agent: boolean
-  ic: ActivityEventIcon
-  actor?: string | null
-  pre?: string
-  txt: string
-  code?: string | null
-  at?: string | null
-}
-const ICONS: Record<ActivityEventIcon, [typeof CircleCheck, string]> = {
-  ok: [CircleCheck, 'text-status-success'],
-  bad: [CircleX, 'text-destructive'],
-  run: [LoaderCircle, `text-status-warning-text ${SPIN}`],
-  merged: [GitMerge, 'text-purple-600 dark:text-purple-400'],
-  pr: [GitPullRequest, 'text-muted-foreground/70']
-}
-
-export function ActivityEventRow(p: { e: ActivityEventEntry; now: number }): React.JSX.Element {
-  const t = useTranslate()
-  const { e, now } = p
-  const [Icon, tone] = ICONS[e.ic]
-  return (
-    <div className="flex min-w-0 items-start gap-2 text-xs leading-[1.45] text-muted-foreground">
-      <span className="flex size-[18px] shrink-0 items-center justify-center">
-        <Icon className={cn('size-3.5', tone)} />
-      </span>
-      <div className="min-w-0 flex-1 break-words">
-        {e.pre && `${e.pre} `}
-        {e.actor && <span className="font-medium text-foreground">{e.actor}</span>}
-        {e.txt && `${e.actor ? ' ' : ''}${e.txt}`}
-        {/* A branch name reads as part of the sentence, in its face. */}
-        {e.code && ` ${e.code}`}
-        {e.at && (
-          <span className="ml-1.5 whitespace-nowrap text-2xs tabular-nums text-muted-foreground/70">
-            {formatPrCommentRelativeTime(e.at, now, t)}
-          </span>
-        )}
-      </div>
-    </div>
-  )
-}
 
 export const groupComments = (g: PRCommentGroup): PRComment[] =>
   g.kind === 'thread' ? [g.root, ...g.replies] : [g.comment]
@@ -226,7 +171,7 @@ export function ReviewCommentThread(
         ? () => setEdit({ id: c.id, draft: c.body, saving: false })
         : undefined
     const onDel = mut && onDeleteComment ? () => onDeleteComment(c) : undefined
-    const cls = cn('flex min-w-0 items-center', isRoot ? 'gap-2 text-xs' : 'gap-1.5 text-xs')
+    const cls = cn('flex min-w-0 items-center text-xs', isRoot ? 'gap-2' : 'gap-1.5')
     const av = isRoot ? 'size-[18px] shrink-0 text-3xs' : 'size-4 shrink-0 text-3xs'
     return (
       <div className={cls}>
@@ -239,19 +184,19 @@ export function ReviewCommentThread(
             {t('pullRequestSidebar.botTag', 'bot')}
           </span>
         )}
-        {isRoot && (
-          <CommentLocationLabel comment={c} className={LOC} onOpenLocation={onOpenLocation} />
-        )}
-        <span className="ml-auto shrink-0 text-2xs tabular-nums text-muted-foreground/70">
-          {formatPrCommentRelativeTime(c.createdAt, now, t)}
+        {/* One trailing group for every row, so root, reply and event times end at the same x. */}
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          <span className="text-2xs tabular-nums text-muted-foreground/70">
+            {formatPrCommentRelativeTime(c.createdAt, now, t)}
+          </span>
+          <CopyButton text={buildCopyText(c)} />
+          <CommentMoreMenu
+            comment={c}
+            botAuthorOverrides={bots}
+            onStartEdit={onEd}
+            onDelete={onDel}
+          />
         </span>
-        <CopyButton text={buildCopyText(c)} />
-        <CommentMoreMenu
-          comment={c}
-          botAuthorOverrides={bots}
-          onStartEdit={onEd}
-          onDelete={onDel}
-        />
       </div>
     )
   }
@@ -268,6 +213,16 @@ export function ReviewCommentThread(
   return (
     <div className="flex min-w-0 flex-col gap-1 py-0.5" data-testid="pr-activity-thread">
       {head(root, true)}
+      {root.path && (
+        <div className="min-w-0 ps-[26px]">
+          <CommentLocationLabel
+            comment={root}
+            className={LOC}
+            onOpenLocation={onOpenLocation}
+            fullPath
+          />
+        </div>
+      )}
       <div className={RAIL} data-testid="pr-thread-rail">
         {list.map((c, i) => (
           <div
@@ -377,7 +332,7 @@ export function ReviewCommentThread(
         </div>
       </div>
       {reply && (
-        <div className="space-y-1 pl-[26px] pt-0.5">
+        <div className="space-y-1 ps-[26px] pt-0.5">
           <div className="flex items-center gap-1.5">
             <ImeInput
               autoFocus

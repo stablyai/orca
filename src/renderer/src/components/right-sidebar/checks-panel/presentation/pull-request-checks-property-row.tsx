@@ -10,6 +10,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SkeletonBar } from '@/components/ui/skeleton-bar'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -20,7 +21,7 @@ import { appStoreActions } from '@/store/actions'
 import { classifyCheckOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
 import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
 import { CHECK_COLOR, CHECK_ICON, checkPresentationKey } from './check-presentation'
-import { CheckRunTime } from './check-run-time'
+import { CheckTimeTip, checkWord, hasCheckTimeLine } from './check-row-time-tip'
 import { useChecksListState } from '../refresh/use-checks-list-state'
 import { callSidebarGitHub } from '../review-data/use-pull-request-sidebar-details'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
@@ -30,7 +31,8 @@ const SPIN = 'animate-spin motion-reduce:animate-none'
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
 const VISIBLE_ROWS = 8
 const ROW_CLS = '-mx-1.5 flex h-6 items-center gap-1.5 rounded-md px-1.5 hover:bg-accent/60'
-const EXT_BTN = `inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground can-hover:opacity-0 group-hover/chk:opacity-100 focus-visible:opacity-100 ${FOCUS}`
+const EXT_BTN = `inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:text-foreground ${FOCUS}`
+const EXT_HOVER_ONLY = 'can-hover:opacity-0 group-hover/chk:opacity-100 focus-visible:opacity-100'
 const isFail = (c: PRCheckDetail) =>
   classifyCheckOutcome(c) === 'failed' && c.conclusion?.toLowerCase() !== 'cancelled'
 
@@ -233,47 +235,70 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
           {shown.map((row) => {
             const k = checkPresentationKey(row.check)
             const RIcon = CHECK_ICON[k] ?? CircleDashed
+            const failedRow = isFail(row.check)
+            const rank = checkRank(row.check)
+            const word = checkWord(row.check, rank, t)
+            // Whether a line exists never depends on the clock; the open tooltip reads the time.
+            const hasTip = hasCheckTimeLine(row.check, rank, t)
             const onRow = (e: React.MouseEvent) =>
               row.key === '__pipeline__'
                 ? row.check.url && openAppHttpLink(row.check.url, { event: e })
                 : openEditor(row)
             return (
-              <div key={row.key} className={cn('group/chk', ROW_CLS)}>
-                <button
-                  type="button"
-                  className={`flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded text-left ${FOCUS}`}
-                  onClick={onRow}
-                >
-                  <RIcon
-                    className={cn(
-                      'size-3.5 shrink-0',
-                      CHECK_COLOR[k] ?? 'text-muted-foreground',
-                      k === 'pending' && SPIN
+              <Tooltip key={row.key}>
+                <TooltipTrigger asChild>
+                  <div className={cn('group/chk', ROW_CLS)}>
+                    <button
+                      type="button"
+                      className={`flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 rounded text-left ${FOCUS}`}
+                      onClick={onRow}
+                    >
+                      <RIcon
+                        className={cn(
+                          'size-3.5 shrink-0',
+                          CHECK_COLOR[k] ?? 'text-muted-foreground',
+                          k === 'pending' && SPIN
+                        )}
+                      />
+                      <span
+                        className={cn(
+                          'min-w-0 flex-1 truncate text-foreground',
+                          failedRow && 'font-medium'
+                        )}
+                      >
+                        {row.check.name}
+                      </span>
+                      {word && (
+                        <span
+                          className={cn(
+                            'shrink-0 text-right',
+                            failedRow ? CHECK_COLOR[k] : 'text-muted-foreground'
+                          )}
+                        >
+                          {word}
+                        </span>
+                      )}
+                    </button>
+                    {row.check.url ? (
+                      <button
+                        type="button"
+                        aria-label={openLbl}
+                        className={cn(EXT_BTN, !failedRow && EXT_HOVER_ONLY)}
+                        onClick={(e) => openAppHttpLink(row.check.url!, { event: e })}
+                      >
+                        <ExternalLink className="size-3" />
+                      </button>
+                    ) : (
+                      <span className="size-5 shrink-0" />
                     )}
-                  />
-                  <span
-                    className={cn(
-                      'min-w-0 flex-1 truncate text-foreground',
-                      isFail(row.check) && 'font-medium'
-                    )}
-                  >
-                    {row.check.name}
-                  </span>
-                  <CheckRunTime check={row.check} variant="grid" />
-                </button>
-                {row.check.url ? (
-                  <button
-                    type="button"
-                    aria-label={openLbl}
-                    className={EXT_BTN}
-                    onClick={(e) => openAppHttpLink(row.check.url!, { event: e })}
-                  >
-                    <ExternalLink className="size-3" />
-                  </button>
-                ) : (
-                  <span className="size-5 shrink-0" />
+                  </div>
+                </TooltipTrigger>
+                {hasTip && (
+                  <TooltipContent side="left" sideOffset={4}>
+                    <CheckTimeTip check={row.check} rank={rank} />
+                  </TooltipContent>
                 )}
-              </div>
+              </Tooltip>
             )
           })}
           {hiddenCount > 0 && (

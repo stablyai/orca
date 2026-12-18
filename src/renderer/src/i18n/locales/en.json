@@ -35868,7 +35868,16 @@
     "reviewerTeam": "Team",
     "reviewerLocked": "{{value0}} already reviewed",
     "resolveConflicts": "Resolve conflicts",
-    "fixChecks": "Fix checks"
+    "fixChecks": "Fix checks",
+    "checkFailed": "Failed",
+    "checkRunning": "Running",
+    "checkCancelled": "Cancelled",
+    "checkSkipped": "Skipped",
+    "checkPassed": "Passed",
+    "checkRunningTime": "Running for {{duration}}",
+    "checkFinishedTime": "{{status}} after {{duration}} · finished {{age}}",
+    "checkFinishedAge": "{{status}} · finished {{age}}",
+    "checkFinishedAfter": "{{status}} after {{duration}}"
   },
   "projectSetup": {
     "absolutePath": "Project path must be an absolute path",

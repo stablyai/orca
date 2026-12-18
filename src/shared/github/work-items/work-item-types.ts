@@ -46,6 +46,8 @@ export type GitHubWorkItem = {
   updatedAt: string
   /** Cross-repo lists merge on it; older hosts omit it. */
   createdAt?: string
+  /** PR-only; older hosts and list reads omit it. */
+  mergedAt?: string
   author: string | null
   // Use API avatars for GHE logins absent on github.com (#8784). gh-pr-view omits them; UI falls back through login URL to initials.
   authorAvatarUrl?: string

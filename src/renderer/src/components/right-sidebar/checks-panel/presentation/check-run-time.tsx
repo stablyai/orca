@@ -31,7 +31,7 @@ function parseTime(value: string | undefined): number | null {
   return Number.isFinite(ms) ? ms : null
 }
 
-function formatAge(ageMs: number, t: Translate = translate, intlLocale?: string): string {
+export function formatAge(ageMs: number, t: Translate = translate, intlLocale?: string): string {
   // A provider clock slightly ahead of ours must not read as a future run.
   if (ageMs < MINUTE_MS) {
     return t('auto.components.right.sidebar.checks.panel.runTime.justNow', 'just now')
@@ -45,7 +45,7 @@ function formatAge(ageMs: number, t: Translate = translate, intlLocale?: string)
   return formatUiNarrowRelativeTime(-Math.floor(ageMs / DAY_MS), 'day', intlLocale)
 }
 
-function formatRunDuration(durationMs: number, intlLocale?: string): string {
+export function formatRunDuration(durationMs: number, intlLocale?: string): string {
   const totalSeconds = Math.floor(durationMs / 1000)
   const hours = Math.floor(totalSeconds / 3600)
   const minutes = Math.floor((totalSeconds % 3600) / 60)
@@ -67,6 +67,17 @@ function formatRunDuration(durationMs: number, intlLocale?: string): string {
       .join(' ')
   }
   return formatUiNarrowDuration(seconds, 'second', intlLocale)
+}
+
+/** How long a finished check ran; null while it runs or when either time is missing. */
+export function checkRunDurationMs(
+  check: Pick<PRCheckDetail, 'status' | 'startedAt' | 'completedAt'>
+): number | null {
+  const startedMs = parseTime(check.startedAt)
+  const completedMs = parseTime(check.completedAt)
+  return check.status === 'completed' && startedMs !== null && completedMs !== null
+    ? completedMs - startedMs
+    : null
 }
 
 export function getCheckRunTimeFacts(
@@ -111,10 +122,7 @@ export function getCheckRunTimeFacts(
       )
     )
   }
-  const durationMs =
-    whenMs !== null && !running && startedMs !== null && completedMs !== null
-      ? completedMs - startedMs
-      : null
+  const durationMs = checkRunDurationMs(check)
   const fixedText = [
     notLatestCommitSha
       ? t('auto.components.right.sidebar.checks.panel.runTime.notLatestCommit', 'Earlier commit')
@@ -142,7 +150,7 @@ export function formatCheckRunAge(
     : formatAge(nowMs - facts.whenMs, t, intlLocale)
 }
 
-function formatElapsed(elapsedMs: number, intlLocale?: string): string {
+export function formatElapsed(elapsedMs: number, intlLocale?: string): string {
   if (elapsedMs < MINUTE_MS) {
     return `<${formatUiNarrowDuration(1, 'minute', intlLocale)}`
   }
@@ -151,20 +159,13 @@ function formatElapsed(elapsedMs: number, intlLocale?: string): string {
 }
 
 /** The check's age from the shared 30s clock the panel already ticks on, so rows add no timer. */
-function useCheckRunNow(enabled: boolean): number {
+export function useCheckRunNow(enabled: boolean): number {
   // An idle shared clock still holds its last tick until its subscription effect runs; never paint that.
   const [mountedAt] = useState(() => Date.now())
   return Math.max(useNow(30_000, enabled), mountedAt)
 }
 
-export function CheckRunTime({
-  check,
-  variant = 'row'
-}: {
-  check: PRCheckDetail
-  /** `grid`: property-grid rows are always narrow, so the age always shows and the duration only with room. */
-  variant?: 'row' | 'grid'
-}): React.JSX.Element | null {
+export function CheckRunTime({ check }: { check: PRCheckDetail }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const { status, startedAt, completedAt, notLatestCommitSha } = check
@@ -186,16 +187,9 @@ export function CheckRunTime({
     <Tooltip>
       <TooltipTrigger asChild>
         {/* Rows narrower than this keep only the icon, name and link; wider ones give up the duration before the age. */}
-        <span
-          className={cn(
-            'min-w-0 items-center overflow-hidden whitespace-nowrap text-muted-foreground tabular-nums',
-            variant === 'grid' ? 'flex text-2xs' : 'hidden text-[11px] @[19rem]:flex'
-          )}
-        >
+        <span className="hidden min-w-0 items-center overflow-hidden text-[11px] whitespace-nowrap text-muted-foreground tabular-nums @[19rem]:flex">
           {facts.fixedText && (
-            <span
-              className={cn('min-w-0 truncate', variant === 'grid' && 'hidden @[17rem]:inline')}
-            >
+            <span className="min-w-0 truncate">
               {facts.fixedText}
               {age ? ' ·\u00a0' : null}
             </span>
