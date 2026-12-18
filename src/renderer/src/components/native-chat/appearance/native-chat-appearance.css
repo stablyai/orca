@@ -61,8 +61,8 @@
   background-color: transparent;
 }
 
-/* The opaque cover used to hide the terminal and its banners (layers below its z-10); overlays
-   above it stay. Opacity, not visibility, so the covered terminal can still take focus handoffs. */
+/* NativeChatPaneCover hides .xterm-container via display: none after focus handoff; keep opacity: 0
+   so banners and unopened fixture panes stay hidden behind translucent chat backdrops. */
 :root:is([data-theme-background], [data-window-material])
   [data-terminal-chat-pane]
   .pane:has(> .native-chat-pane-shell)

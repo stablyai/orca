@@ -140,7 +140,12 @@ export function observeWebglCanvasGeometry(
       target.boxHiddenDeadline = nextHasBox ? null : Date.now() + hiddenReleaseDelayMs
     }
     const devicePixels = entry?.devicePixelContentBoxSize?.[0]
-    if (devicePixels && (devicePixels.inlineSize > 0 || devicePixels.blockSize > 0)) {
+    if (
+      target.hasBox &&
+      devicePixels &&
+      devicePixels.inlineSize > 0 &&
+      devicePixels.blockSize > 0
+    ) {
       target.lastDevicePixelSize = {
         width: devicePixels.inlineSize,
         height: devicePixels.blockSize

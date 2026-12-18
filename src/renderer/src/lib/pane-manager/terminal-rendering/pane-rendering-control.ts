@@ -7,7 +7,6 @@ import '../pane-layout/pane-tree-ops'
 import { safeFit } from '../terminal-fit/pane-fit'
 import {
   attachWebgl,
-  clearTerminalWebglAttachBackoff,
   disposeWebgl,
   isPaneAwaitingWebglAddon,
   isPaneWebglContextLost,
@@ -16,18 +15,8 @@ import {
   resetWebglTextureAtlas,
   shouldUseTerminalWebgl
 } from './pane-webgl-renderer'
-import {
-  getTerminalWebglAutoDecision,
-  isWindowsRendererHost,
-  noteWindowsWebglContextLoss
-} from './terminal-webgl-auto-policy'
 import { presentPaneViewport } from './pane-viewport-present'
 import { clearDomPrewarmOwnership } from './pane-webgl-prewarm'
-import {
-  clearPaneWebglContextLossForRetry,
-  rebuildAttachedWebgl,
-  reattachWebglIfNeeded
-} from './pane-webgl-reattach'
 import {
   expireHiddenWebglPrewarm,
   maxRetainedHiddenWebglContexts,
@@ -38,10 +27,12 @@ import {
 } from './terminal-webgl-hidden-retention'
 import {
   isHiddenDomRendererDetached,
-  restoreDomRendererIfMissing,
   setPaneHiddenDomPreserved
 } from './terminal-hidden-dom-renderer'
 import { setWebglPaneSuspended } from './terminal-webgl-hidden-canvas-release'
+import { hasChatCoverDeferral, resumeOrDeferPaneRendering } from './pane-chat-cover-resume'
+
+export { fitRevealedLayoutPane, restoreWebglAfterChatCover } from './pane-chat-cover-resume'
 
 export function setPaneGpuRenderingState(
   panes: Map<number, ManagedPaneInternal>,
@@ -223,7 +214,7 @@ export function canLightResumePaneRendering(
   forEachPane: (visit: (pane: ManagedPaneInternal) => boolean | void) => boolean
 ): boolean {
   return !forEachPane((pane) => {
-    if (pane.webglRebuildDeferred) {
+    if (pane.webglRebuildDeferred || hasChatCoverDeferral(pane.terminal)) {
       return true
     }
     if (pane.webglAddon) {
@@ -247,6 +238,9 @@ export function resumeLightTabPaneRendering(
 ): void {
   releaseHiddenWebglRetention(retentionOwner)
   for (const pane of panes) {
+    if (hasChatCoverDeferral(pane.terminal)) {
+      continue
+    }
     setPaneHiddenDomPreserved(pane, false)
     pane.webglAttachmentDeferred = false
     setWebglPaneSuspended(pane.terminal, false)
@@ -262,35 +256,7 @@ export function resumePaneRendering(
     releaseHiddenWebglRetention(retentionOwner)
   }
   for (const pane of panes) {
-    setPaneHiddenDomPreserved(pane, false)
-    clearTerminalWebglAttachBackoff(pane)
-    // Restore blink before constructing WebGL so its first frame samples the right option.
-    resumeTerminalCursorBlink(pane.terminal)
-    const rebuildDeferred = pane.webglRebuildDeferred === true
-    pane.webglAttachmentDeferred = false
-    setWebglPaneSuspended(pane.terminal, false)
-    // Reveal can retry before the next resume, so both paths share the bounded loss policy.
-    clearPaneWebglContextLossForRetry(pane)
-    pane.webglRebuildDeferred = false
-    if (pane.webglAddon && isPaneWebglContextLost(pane)) {
-      noteWindowsWebglContextLoss()
-      disposeWebgl(pane)
-    } else if (
-      pane.webglAddon &&
-      pane.terminalGpuAcceleration === 'auto' &&
-      isWindowsRendererHost() &&
-      !getTerminalWebglAutoDecision().allowWebgl
-    ) {
-      disposeWebgl(pane, { refreshDimensions: true })
-    }
-    if (rebuildDeferred && pane.webglAddon) {
-      rebuildAttachedWebgl(pane)
-      continue
-    }
-    reattachWebglIfNeeded(pane)
-    if (!pane.webglAddon) {
-      restoreDomRendererIfMissing(pane.terminal)
-    }
+    resumeOrDeferPaneRendering(pane)
   }
 }
 

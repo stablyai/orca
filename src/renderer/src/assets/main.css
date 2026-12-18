@@ -50,6 +50,9 @@
   --text-settings-heading--line-height: 1.4;
   --text-chat-code: 0.75rem;
   --text-chat-code--line-height: calc(1 / 0.75);
+  /* One-day stepped spin matches .agent-working-spinner (12 steps/s, avoids per-second animationiteration wakeups). */
+  --animate-spin: agent-spinner-rotate 86400s steps(1036800, end) infinite;
+  --animate-pulse: pulse 2s steps(12, end) infinite;
 }
 
 @theme inline {
@@ -3937,7 +3940,12 @@ html.native-shell body > .status-bar-change-notice-card {
 
 /* Offscreen subtrees pause their loops; spinners drop their animation instead so reveal re-anchors phase. */
 [data-animation-offscreen],
-[data-animation-offscreen] * {
+[data-animation-offscreen]::before,
+[data-animation-offscreen]::after,
+[data-animation-offscreen] *,
+[data-animation-offscreen] .palette-skeleton-bar::after,
+.orca-contextual-tour-target-rings[data-animation-offscreen]::before,
+[data-animation-offscreen] [data-composer-field-skeleton-bar]::after {
   animation-play-state: paused;
 }
 

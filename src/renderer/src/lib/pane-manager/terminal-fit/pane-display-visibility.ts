@@ -1,7 +1,12 @@
 import type { ManagedPane, ManagedPaneInternal } from '../pane-manager-types'
 
 export function isManagedPaneDisplayNone(pane: ManagedPane): boolean {
-  const element = (pane as ManagedPaneInternal).xtermContainer ?? pane.container
+  const element =
+    (pane as ManagedPaneInternal).xtermContainer ??
+    (typeof pane.container.querySelector === 'function'
+      ? pane.container.querySelector<HTMLElement>(':scope > .xterm-container')
+      : null) ??
+    pane.container
   return isElementDisplayNone(element)
 }
 

@@ -19,6 +19,7 @@ import { auditPaneWeightParity } from '../../render-health/terminal-render-desyn
 import { flushDeferredPaneMetricOptionsIfMeasurable } from '@/lib/pane-manager/terminal-fit/pane-fit-measurability'
 import { repairPaneWebglCanvasDpr } from '@/lib/pane-manager/terminal-rendering/terminal-canvas-dpr-repair'
 import { presentPaneViewport } from '@/lib/pane-manager/terminal-rendering/pane-viewport-present'
+import { paneIsCoveredByNativeChat } from '../../chat/native-chat-covered-pane'
 import { getWindowVisibilityState } from './stale-document-visibility-state'
 
 const VISIBLE_RESUME_FLUSH_CHARS = 256 * 1024
@@ -78,6 +79,9 @@ export function resumeTerminalVisibility({
       manager.resumeRendering('light')
       let cellMetricsChanged = false
       for (const pane of manager.getPanes()) {
+        if (paneIsCoveredByNativeChat(pane)) {
+          continue
+        }
         if (flushDeferredPaneMetricOptionsIfMeasurable(pane)) {
           cellMetricsChanged = true
         }
@@ -169,6 +173,9 @@ export function recoverVisibleTerminalWindowWake({
   // Display wake can leave visible xterm rendering stale without triggering hidden-state resume.
   syncTerminalViewportIntents(manager)
   for (const pane of manager.getPanes()) {
+    if (paneIsCoveredByNativeChat(pane)) {
+      continue
+    }
     // Undock/monitor moves can change DPR without box changes the addon detects; repair on wake/refocus too.
     repairPaneWebglCanvasDpr(pane, 'wake')
     requestTerminalBacklogRecovery(pane.terminal)
@@ -211,6 +218,9 @@ function resumeTerminalVisibilityHeavy(manager: PaneManager, shouldFocus: boolea
   // Unchanged grid can still have stale backing-store DPR; repair before final shared-atlas presentation.
   let repairedDpr = false
   for (const pane of manager.getPanes()) {
+    if (paneIsCoveredByNativeChat(pane)) {
+      continue
+    }
     if (repairPaneWebglCanvasDpr(pane) === 'repaired') {
       repairedDpr = true
     }
