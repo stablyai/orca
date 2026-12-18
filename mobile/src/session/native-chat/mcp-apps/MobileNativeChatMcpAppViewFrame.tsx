@@ -144,7 +144,15 @@ export function MobileNativeChatMcpAppViewFrame(
         callTool: (...args) => latest.current.props.handlers.callTool(...args),
         readResource: (uri) => latest.current.props.handlers.readResource(uri),
         message: (text) => latest.current.props.handlers.message(text),
-        openLink: (url) => latest.current.props.handlers.openLink(url),
+        openLink: (url) => {
+          const { props } = latest.current
+          if (props.displayMode === 'fullscreen') {
+            // A modal dialog would leave the link-choice sheet outside it inert.
+            boxRef.current?.close()
+            props.onClose()
+          }
+          return props.handlers.openLink(url)
+        },
         requestDisplayMode: (mode) => latest.current.props.handlers.requestDisplayMode(mode),
         sizeChanged: ({ height }) => {
           if (

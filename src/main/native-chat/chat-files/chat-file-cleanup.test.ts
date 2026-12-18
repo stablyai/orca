@@ -37,6 +37,8 @@ import {
   nativeChatScratchFolderName,
   nativeChatScratchRootFor
 } from '../conversation-files/native-chat-scratch-folder'
+import { agentSessionAttachmentStoreRoot } from '../agent-session-attachments/agent-session-attachment-references'
+import { mcpAppCallDirectoryName, mcpAppOutcomeRoot } from '../mcp-apps/mcp-app-call-directories'
 import { createChatFileCleanup, type ChatFileCleanupRecord } from './chat-file-cleanup'
 
 const tempRoots: string[] = []
@@ -118,6 +120,41 @@ function seedAgySlot(stateDir: string, sessionId: string, canonicalDir: string):
 }
 
 describe('chat-file-cleanup', () => {
+  it('removes forgotten app receipts and sweeps only unowned calls after restart', async () => {
+    const stateDirectory = makeTempDir('orca-cleanup-calls-')
+    const root = mcpAppOutcomeRoot(agentSessionAttachmentStoreRoot(stateDirectory))
+    const seed = (sessionId: string, letter: string) => {
+      const dir = join(root, mcpAppCallDirectoryName(sessionId, letter.repeat(64)))
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'receipt'), 'pending')
+      return dir
+    }
+    const first = seed('delete', 'a')
+    const second = seed('delete', 'b')
+    const orphan = seed('orphan', 'c')
+    const live = seed('live', 'd')
+    const cleanup = createChatFileCleanup({
+      stateDirectory,
+      listHeldSessionIds: () => ['live'],
+      listRecords: () => [],
+      getRecord: () => null,
+      hasLiveChild: () => false,
+      serialize: (_id, task) => task(),
+      deleteSessionCheckpoints: async () => {},
+      logger: silentLogger
+    })
+    await cleanup.chatForgotten(makeRecord('delete', 'codex'))
+    expect([first, second, orphan, live].map((dir) => existsSync(dir))).toEqual([
+      false,
+      false,
+      true,
+      true
+    ])
+    await cleanup.sweep()
+    expect(existsSync(orphan)).toBe(false)
+    expect(existsSync(live)).toBe(true)
+  })
+
   it('strips secrets and bin/ at rest for closed Antigravity chats while keeping conversations, brain, and live/kept chats', async () => {
     const stateDir = makeTempDir('orca-cleanup-close-')
     const canonicalDir = makeTempDir('orca-cleanup-canon-')

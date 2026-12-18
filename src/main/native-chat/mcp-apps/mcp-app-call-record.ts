@@ -1,6 +1,12 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, readdir, rename, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { bestEffortFsyncDirectory } from '../../../shared/secure-storage/secure-file-async-write'
+import {
+  mcpAppCallDirectoryName,
+  mcpAppOutcomeRoot,
+  updateMcpAppCalls
+} from './mcp-app-call-directories'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
@@ -12,13 +18,11 @@ const pendingCall = lazyZodSchema(() =>
     attemptId: z.string().uuid().optional()
   })
 )
-export type PendingCall = z.infer<typeof pendingCall>
+export type PendingCall = z.infer<typeof pendingCall> & { legacy?: boolean }
+export type McpAppCallKey = { sessionId: string; view: string }
 
 const unavailable = () => new Error('Cannot verify stored tool calls. Check the host storage.')
 const MAX_PENDING = 4096
-
-// Serialize only disk admission, never the provider work, so concurrent views respect the cap.
-let writing = Promise.resolve()
 
 async function files(directory: string): Promise<string[]> {
   try {
@@ -31,18 +35,21 @@ async function files(directory: string): Promise<string[]> {
   }
 }
 
-export function mcpAppCallRecord(key: string) {
+export function mcpAppCallRecord({ sessionId, view }: McpAppCallKey) {
   const store = getAgentSessionAttachmentStore()
   if (!store) {
     throw unavailable()
   }
   // Non-upload directories are outside the attachment sweep. No call arguments or results on disk.
-  const root = join(store.rootDir, 'mcp-app-outcomes')
-  const id = createHash('sha256').update(key).digest('hex')
+  const storeRoot = store.rootDir
+  const root = mcpAppOutcomeRoot(storeRoot)
+  const hash = createHash('sha256').update(view).digest('hex')
+  const legacyDirectory = join(root, hash)
+  const id = mcpAppCallDirectoryName(sessionId, hash)
   const directory = join(root, id)
 
-  async function read(): Promise<PendingCall | null> {
-    const entries = await files(directory)
+  async function readAt(folder: string): Promise<PendingCall | null> {
+    const entries = await files(folder)
     const name = entries[0]
     if (!name) {
       return null
@@ -51,9 +58,9 @@ export function mcpAppCallRecord(key: string) {
       throw unavailable()
     }
     try {
-      const saved = pendingCall.parse(JSON.parse(await readFile(join(directory, name), 'utf8')))
+      const saved = pendingCall.parse(JSON.parse(await readFile(join(folder, name), 'utf8')))
       if (saved.receipt === name) {
-        return saved
+        return { ...saved, legacy: folder === legacyDirectory }
       }
     } catch {
       throw unavailable()
@@ -90,10 +97,19 @@ export function mcpAppCallRecord(key: string) {
     const file = join(stage, call.receipt)
     try {
       await mkdir(root, { recursive: true, mode: 0o700 })
+      await bestEffortFsyncDirectory(storeRoot)
       await mkdir(stage, { mode: 0o700 })
       try {
         await writeFile(file, JSON.stringify(call), { mode: 0o600, flush: true, flag: 'wx' })
         await rename(stage, directory)
+        try {
+          await bestEffortFsyncDirectory(directory)
+          await bestEffortFsyncDirectory(root)
+        } catch (error) {
+          await unlink(join(directory, call.receipt)).catch(() => {})
+          await rmdir(directory).catch(() => {})
+          throw error
+        }
       } catch (error) {
         await unlink(file).catch(() => {})
         await rmdir(stage).catch(() => {})
@@ -105,18 +121,24 @@ export function mcpAppCallRecord(key: string) {
   }
 
   return {
-    read,
-    hold(call: PendingCall) {
-      const next = writing.then(() => persist(pendingCall.parse(call)))
-      writing = next.catch(() => {})
-      return next
+    async read() {
+      return (await readAt(directory)) ?? readAt(legacyDirectory)
     },
-    async release(call: PendingCall) {
+    hold(call: PendingCall) {
+      return updateMcpAppCalls(() => persist(pendingCall.parse(call)))
+    },
+    release(call: PendingCall) {
       // A late acknowledgement can only remove its own file.
-      await unlink(join(directory, call.receipt)).catch(() => {
-        throw unavailable()
+      const folder = call.legacy ? legacyDirectory : directory
+      return updateMcpAppCalls(async () => {
+        await unlink(join(folder, call.receipt)).catch(() => {
+          throw unavailable()
+        })
+        await rmdir(folder).catch(() => {})
+        await bestEffortFsyncDirectory(root).catch(() => {
+          throw unavailable()
+        })
       })
-      await rmdir(directory).catch(() => {})
     }
   }
 }

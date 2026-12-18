@@ -1,4 +1,3 @@
-import { invokeMcpAppTool } from '../../../native-chat/mcp-apps/mcp-app-tool-outcome'
 import { McpAppPreviews } from '../../../native-chat/mcp-apps/mcp-app-previews'
 import {
   readMcpAppToolResult,
@@ -157,13 +156,28 @@ export class ClaudeMcpAppCapture {
 function liveMcp(
   sessions: ReadonlyMap<string, ClaudeSession>,
   sessionId: string
-): ClaudeMcpAppSource {
+): ClaudeMcpAppSource & { check: () => void } {
   const session = sessions.get(sessionId)
   const mcp = session?.connection.closed ? undefined : session?.connection.mcp
   if (!session || !mcp) {
     throw new Error('Claude is not running in this chat. Send a message to start it again.')
   }
-  return { mcp, capabilities: session.capabilities }
+  const { connection } = session
+  return {
+    mcp,
+    capabilities: session.capabilities,
+    check: () => {
+      if (
+        sessions.get(sessionId) !== session ||
+        session.connection !== connection ||
+        connection.closed ||
+        connection.mcp !== mcp ||
+        !claudeSupportsMcpApps(session.capabilities, CLAUDE_MCP_APP_CALL_CAPABILITIES)
+      ) {
+        throw new Error('The Claude session has changed.')
+      }
+    }
+  }
 }
 
 /** An app reaches only its own server, through the Claude process that ran its tool. */
@@ -171,8 +185,8 @@ export function createClaudeMcpApps(
   sessions: ReadonlyMap<string, ClaudeSession>
 ): StructuredAgentSessionMcpApps {
   return {
-    callTool: async (sessionId, call, check) => {
-      const { mcp, capabilities } = liveMcp(sessions, sessionId)
+    prepareToolCall: async (sessionId, call) => {
+      const { mcp, capabilities, check } = liveMcp(sessions, sessionId)
       if (!claudeSupportsMcpApps(capabilities, CLAUDE_MCP_APP_CALL_CAPABILITIES)) {
         throw new Error(
           'This Claude Code version cannot run tools for apps. Update it to use this.'
@@ -184,8 +198,7 @@ export function createClaudeMcpApps(
       if (entry?.server !== call.server || entry.tool !== call.tool || !entry.callableByApp) {
         throw new Error(`The app cannot call ${call.tool}.`)
       }
-      check()
-      return invokeMcpAppTool(() => mcp.callTool(qualified, call.arguments))
+      return { check, invoke: () => mcp.callTool(qualified, call.arguments) }
     },
     readResource: (sessionId, read) =>
       liveMcp(sessions, sessionId).mcp.readResource(read.server, read.uri)

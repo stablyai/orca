@@ -1,4 +1,5 @@
-import { mcpAppCallRecord, type PendingCall } from './mcp-app-call-record'
+import type { PreparedMcpAppTool } from '../agent-session-wire/providers/structured-agent-session-adapter'
+import { mcpAppCallRecord, type McpAppCallKey, type PendingCall } from './mcp-app-call-record'
 import { randomUUID } from 'node:crypto'
 import {
   readMcpAppToolResult,
@@ -41,8 +42,8 @@ export function reserveMcpAppAdmission(view: string) {
   }
 }
 
-function requireSettled(key: string) {
-  if (running.has(key)) {
+function requireSettled(key: McpAppCallKey) {
+  if (running.has(key.view)) {
     throw new Error('A tool call from this view is still running.')
   }
 }
@@ -51,7 +52,7 @@ function unknown(call: PendingCall, cause?: unknown) {
   return new McpAppToolOutcomeUnknown(cause, call.receipt, call.tool, call.attemptId)
 }
 
-export async function acknowledgeMcpAppCall(key: string, receipt: string) {
+export async function acknowledgeMcpAppCall(key: McpAppCallKey, receipt: string) {
   requireSettled(key)
   const record = mcpAppCallRecord(key)
   const call = await record.read()
@@ -63,7 +64,7 @@ export async function acknowledgeMcpAppCall(key: string, receipt: string) {
   }
 }
 
-export async function checkMcpAppCall(key: string) {
+export async function checkMcpAppCall(key: McpAppCallKey) {
   requireSettled(key)
   const call = await mcpAppCallRecord(key).read()
   if (call) {
@@ -72,32 +73,36 @@ export async function checkMcpAppCall(key: string) {
 }
 
 export async function runMcpAppCall(
-  key: string,
+  key: McpAppCallKey,
   tool: string,
-  invoke: () => Promise<McpAppToolResult>,
+  prepare: () => Promise<PreparedMcpAppTool>,
+  check: () => void,
   acknowledgesDelivery = true,
   attemptId?: string
 ): Promise<{ result: McpAppToolResult; receipt?: string }> {
   requireSettled(key)
   const record = mcpAppCallRecord(key)
-  running.add(key)
+  running.add(key.view)
   try {
     const prior = await record.read()
     if (prior) {
       throw unknown(prior)
     }
+    const prepared = await prepare()
+    check()
+    prepared.check()
     const call = { receipt: randomUUID(), tool, attemptId }
     await record.hold(call)
-    let result: McpAppToolResult
     try {
-      result = await invoke()
+      check()
+      prepared.check()
     } catch (error) {
-      if (error instanceof McpAppToolOutcomeUnknown) {
-        throw unknown(call, error)
-      }
-      await record.release(call)
+      await record.release(call).catch(() => {})
       throw error
     }
+    const result = await invokeMcpAppTool(prepared.invoke).catch((error: unknown) => {
+      throw unknown(call, error)
+    })
     if (!acknowledgesDelivery) {
       await record.release(call).catch((error: unknown) => {
         throw unknown(call, error)
@@ -106,7 +111,7 @@ export async function runMcpAppCall(
     }
     return { result, receipt: call.receipt }
   } finally {
-    running.delete(key)
+    running.delete(key.view)
   }
 }
 

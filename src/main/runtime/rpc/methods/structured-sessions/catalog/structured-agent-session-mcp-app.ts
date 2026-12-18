@@ -165,21 +165,23 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
       const { sessionId, itemId, viewId } = params
       const reply = await answer(async () => {
         // Receipts settle an existing effect even while new provider actions are paused.
-        const viewKey = (legacyRow?: string) =>
-          JSON.stringify([sessionId, itemId, viewId, legacyRow])
+        const viewKey = (legacyRow?: string) => ({
+          sessionId,
+          view: JSON.stringify([sessionId, itemId, viewId, legacyRow])
+        })
         if ('acknowledge' in params || 'inspectOutcome' in params) {
           const app = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
           requireStructuredSessionHost(ctx, sessionId)
           if (params.legacyRow !== undefined && params.legacyRow !== app.legacyRow) {
             return notAnApp()
           }
-          using _inspection = reserveMcpAppAdmission(viewKey())
+          using _inspection = reserveMcpAppAdmission(viewKey().view)
           await ('inspectOutcome' in params
             ? checkMcpAppCall(viewKey(app.legacyRow))
             : acknowledgeMcpAppCall(viewKey(app.legacyRow), params.acknowledge))
           return { result: { content: [] }, receipt: undefined }
         }
-        using _admission = reserveMcpAppAdmission(viewKey())
+        using _admission = reserveMcpAppAdmission(viewKey().view)
         using action = guardMcpAppAction(sessionId, itemId, viewId)
         const { app, agent, legacyRow } = await actionableApp(
           ctx,
@@ -199,19 +201,19 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           viewKey(legacyRow),
           name,
           () =>
-            agent.callTool(
-              sessionId,
-              {
-                server: app.server,
-                tool: name,
-                arguments: args,
-                ...(confirmed ? { confirmed } : {})
-              },
-              () => {
-                action.check()
-                requireStructuredSessionHost(ctx, sessionId)
-              }
-            ),
+            agent.prepareToolCall(sessionId, {
+              server: app.server,
+              tool: name,
+              arguments: args,
+              ...(confirmed ? { confirmed } : {})
+            }),
+          () => {
+            action.check()
+            const host = requireStructuredSessionHost(ctx, sessionId)
+            if (host.deps.store.deletedChats.hasSession(sessionId)) {
+              notAnApp()
+            }
+          },
           mobile || params.acknowledgesDelivery === true,
           params.attemptId
         )

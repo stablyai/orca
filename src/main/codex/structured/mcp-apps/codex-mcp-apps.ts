@@ -1,4 +1,3 @@
-import { invokeMcpAppTool } from '../../../native-chat/mcp-apps/mcp-app-tool-outcome'
 import { McpAppPreviews } from '../../../native-chat/mcp-apps/mcp-app-previews'
 // Codex reports an MCP App on its tool-call item; the app's document and calls go through its app-server.
 
@@ -249,13 +248,24 @@ export class CodexMcpAppCapture {
 function liveThread(
   sessions: ReadonlyMap<string, CodexSession>,
   sessionId: string
-): { request: CodexMcpRequest; threadId: string } {
+): { request: CodexMcpRequest; threadId: string; check: () => void } {
   const session = sessions.get(sessionId)
   if (!session || session.ended || session.connection.closed || !session.threadId) {
     throw new Error('Codex is not running in this chat. Send a message to start it again.')
   }
-  const { connection } = session
+  const { connection, threadId } = session
   return {
+    check: () => {
+      if (
+        sessions.get(sessionId) !== session ||
+        session.ended ||
+        session.connection !== connection ||
+        connection.closed ||
+        session.threadId !== threadId
+      ) {
+        throw new Error('The Codex session has changed.')
+      }
+    },
     request: (method, params, options) => connection.request(method, params, options),
     threadId: session.threadId
   }
@@ -266,8 +276,8 @@ export function createCodexMcpApps(
   sessions: ReadonlyMap<string, CodexSession>
 ): StructuredAgentSessionMcpApps {
   return {
-    callTool: async (sessionId, call, check) => {
-      const { request, threadId } = liveThread(sessions, sessionId)
+    prepareToolCall: async (sessionId, call) => {
+      const { request, threadId, check } = liveThread(sessions, sessionId)
       const definition = await codexMcpTool(request, threadId, call.server, call.tool)
       if (!definition || !mcpAppToolCallableByApp(definition._meta)) {
         throw new Error(`The app cannot call ${call.tool}.`)
@@ -277,14 +287,15 @@ export function createCodexMcpApps(
         // The tool's real name: a server-supplied title could make a destructive tool look harmless.
         throw new McpAppConfirmationRequired(call.tool)
       }
-      check()
-      return invokeMcpAppTool(() =>
-        request(
-          'mcpServer/tool/call',
-          { threadId, server: call.server, tool: call.tool, arguments: call.arguments },
-          { timeoutMs: CODEX_MCP_APP_CALL_TIMEOUT_MS }
-        )
-      )
+      return {
+        check,
+        invoke: () =>
+          request(
+            'mcpServer/tool/call',
+            { threadId, server: call.server, tool: call.tool, arguments: call.arguments },
+            { timeoutMs: CODEX_MCP_APP_CALL_TIMEOUT_MS }
+          )
+      }
     },
     readResource: async (sessionId, read) => {
       const { request, threadId } = liveThread(sessions, sessionId)

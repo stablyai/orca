@@ -50,13 +50,22 @@ export function deviceStoreRows(
     const name = bytesToHex(sha256(key))
     const uri = joinUri(hostUri, name.slice(0, BUCKET_HEX_CHARS), name)
     // The sweep cannot recover a key from its hash. Mark retention without exposing the key.
-    return table === 'draft' && key.startsWith('draft:mcp-outcome:')
+    return isOutcome(table, key)
       ? { hostId, table, key, uri: uri + RETAINED_DRAFT_SUFFIX, legacyUri: uri }
       : { hostId, table, key, uri }
   })
 }
 
-// Null for absence; a file that fails its tag is torn or moved, so it is deleted and reads as a miss.
+function isOutcome(table: DeviceStoreTable, key: string) {
+  return table === 'draft' && key.startsWith('draft:mcp-outcome:')
+}
+
+// A damaged outcome still needs acknowledgement. Its opaque nonce changes if the file changes.
+function unreadableOutcome(bytes: Uint8Array) {
+  return { value: bytesToHex(sha256(bytes)), bytes: bytes.byteLength }
+}
+
+// Ordinary rows with failed tags are deleted and read as misses.
 // Drafts prefer a decrypting .tmp: it is always newer, since a crash fell between its write and the move.
 export async function readDeviceStoreRow(
   fs: GenerationFileSystem,
@@ -72,6 +81,10 @@ export async function readDeviceStoreRow(
         await fs.delete(row.uri)
         await fs.moveFile(tmpUri, row.uri)
         return { value, bytes: tmpBytes.byteLength }
+      }
+      if (isOutcome(row.table, row.key) && !(await fs.fileExists(row.uri))) {
+        await fs.moveFile(tmpUri, row.uri)
+        return unreadableOutcome(tmpBytes)
       }
       await fs.delete(tmpUri)
     }
@@ -90,6 +103,9 @@ export async function readDeviceStoreRow(
   }
   const value = await openDeviceStoreValue(cryptoKey, row, bytes)
   if (value === null) {
+    if (isOutcome(row.table, row.key)) {
+      return unreadableOutcome(bytes)
+    }
     await fs.delete(row.uri)
     return null
   }

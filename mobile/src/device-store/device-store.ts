@@ -202,9 +202,11 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
             const current = await readDeviceStoreRow(fs, cryptoKey, row)
             if (row.legacyUri) {
               forgetIndexedFile(index, row.legacyUri)
-              if (current) {
-                recordIndexedFile(index, row.uri, current.bytes, Date.now())
-              }
+            }
+            if (current) {
+              recordIndexedFile(index, row.uri, current.bytes, Date.now())
+            } else {
+              forgetIndexedFile(index, row.uri)
             }
             if ((current?.value ?? null) !== ops[0]!.expectedValue) {
               return UNAVAILABLE

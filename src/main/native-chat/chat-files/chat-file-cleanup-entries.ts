@@ -4,6 +4,12 @@
 import type { Dirent } from 'node:fs'
 import { lstat, readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { agentSessionAttachmentStoreRoot } from '../agent-session-attachments/agent-session-attachment-references'
+import {
+  mcpAppCallOwner,
+  mcpAppOutcomeRoot,
+  updateMcpAppCalls
+} from '../mcp-apps/mcp-app-call-directories'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { antigravitySessionSlotsRoot } from '../../antigravity/antigravity-session-store'
@@ -69,10 +75,33 @@ export function createOrcaDataChatFileEntries(deps: {
   const remove = deps.remove ?? defaultRemove
   const { stateDirectory } = deps
   const scratchRoot = nativeChatScratchRootFor(stateDirectory)
+  const outcomesRoot = mcpAppOutcomeRoot(agentSessionAttachmentStoreRoot(stateDirectory))
+  const outcomes = () =>
+    mapDirentsYielding(outcomesRoot, (entry) => {
+      const folderName = entry.isDirectory() && mcpAppCallOwner(entry.name)
+      if (!folderName) {
+        return null
+      }
+      const path = join(outcomesRoot, entry.name)
+      return { path, folderName, remove: () => updateMcpAppCalls(() => remove(path)) }
+    })
   const agyRoot = antigravitySessionSlotsRoot(stateDirectory)
   const instructionsRoot = join(stateDirectory, 'acp-instructions')
 
   return [
+    {
+      name: 'mcp-app-outcomes',
+      removeForChat: (record) =>
+        updateMcpAppCalls(async () => {
+          const owner = nativeChatScratchFolderName(record.sessionId)
+          for (const candidate of await outcomes()) {
+            if (candidate.folderName === owner) {
+              await remove(candidate.path)
+            }
+          }
+        }),
+      listCandidates: outcomes
+    },
     {
       name: 'chat-scratch',
       removeForChat: async (record) => {
