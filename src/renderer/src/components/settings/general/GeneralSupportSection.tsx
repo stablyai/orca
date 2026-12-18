@@ -24,7 +24,7 @@ type SupportState =
 export function GeneralSupportStarAction(): React.JSX.Element | null {
   const t = useTranslate()
   const searchingForSupport = useAppStoreKey(
-    'settingsSearchQuery',
+    'settingsSearchInputQuery',
     (query) =>
       Boolean(query.trim()) && matchesSettingsSearch(query, getGeneralSupportSearchEntries())
   )
