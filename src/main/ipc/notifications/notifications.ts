@@ -1,5 +1,6 @@
 import { Notification, ipcMain, powerMonitor } from 'electron'
 import { readDesktopAwayState } from '../../notifications/desktop-away-state'
+import { readMobilePushDeliveryModeOverride } from '../../runtime/push/mobile-push-delivery-policy'
 import { closeDesktopNotification } from '../../notifications/desktop-notification'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
@@ -40,6 +41,10 @@ let stopSettledPromptEvents: (() => void) | undefined
 export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntimeService): void {
   ipcMain.removeHandler('notifications:getDesktopAwayState')
   ipcMain.handle('notifications:getDesktopAwayState', () => readDesktopAwayState(powerMonitor))
+  ipcMain.removeHandler('notifications:getMobilePushModeOverride')
+  ipcMain.handle('notifications:getMobilePushModeOverride', () =>
+    readMobilePushDeliveryModeOverride()
+  )
 
   for (const channel of NOTIFICATION_PERMISSION_IPC_CHANNELS) {
     ipcMain.removeHandler(channel)

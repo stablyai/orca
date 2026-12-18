@@ -1,22 +1,50 @@
 import { createHash } from 'node:crypto'
 import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
 import type { PushSendNotification } from './push-gateway-client'
+import {
+  isMobilePushMode,
+  type MobilePushMode
+} from '../../../shared/notifications/notification-settings-types'
 
-export type MobilePushDeliveryMode = 'full' | 'redacted' | 'disabled'
+export type MobilePushDeliveryMode = MobilePushMode
 
-export function readMobilePushDeliveryMode(): MobilePushDeliveryMode {
-  const value = process.env.ORCA_MOBILE_PUSH_MODE?.trim().toLowerCase()
-  if (!value || value === 'full') {
-    return 'full'
+/** The host environment's mode, or null when Settings decides; an unrecognized value disables push. */
+export function readMobilePushDeliveryModeOverride(
+  env: NodeJS.ProcessEnv = process.env
+): MobilePushDeliveryMode | null {
+  const value = env.ORCA_MOBILE_PUSH_MODE?.trim().toLowerCase()
+  if (!value) {
+    return null
   }
-  if (value === 'redacted') {
-    return 'redacted'
-  }
-  if (value === 'disabled') {
-    return 'disabled'
+  if (isMobilePushMode(value)) {
+    return value
   }
   console.warn('[push] Invalid ORCA_MOBILE_PUSH_MODE; push delivery disabled')
   return 'disabled'
+}
+
+export function resolveMobilePushDeliveryMode(
+  override: MobilePushDeliveryMode | null,
+  saved: unknown
+): MobilePushDeliveryMode {
+  return override ?? (isMobilePushMode(saved) ? saved : 'full')
+}
+
+const MOBILE_PUSH_MODE_PRIVACY_RANK: Record<MobilePushDeliveryMode, number> = {
+  full: 0,
+  redacted: 1,
+  disabled: 2
+}
+
+/** A payload built under one mode may still go out only if the mode has not since become more private. */
+export function mobilePushPayloadStillAllowed(
+  builtUnder: MobilePushDeliveryMode,
+  current: MobilePushDeliveryMode
+): boolean {
+  return (
+    current !== 'disabled' &&
+    MOBILE_PUSH_MODE_PRIVACY_RANK[current] <= MOBILE_PUSH_MODE_PRIVACY_RANK[builtUnder]
+  )
 }
 
 export const REDACTED_MOBILE_PUSH_NOTIFICATION_ID_PREFIX = 'redacted:'

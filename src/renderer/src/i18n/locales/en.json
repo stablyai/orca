@@ -2618,6 +2618,22 @@
       "planChanged": "The uninstall plan changed. Review it and confirm again."
     },
     "notifications": {
+      "mobilePushMode": {
+        "label": "Phone push content",
+        "description": "What this computer sends to paired phones. Redacted sends a generic alert without project names, paths or agent output. Off sends no pushes.",
+        "envOverride": "Set by ORCA_MOBILE_PUSH_MODE on this computer. Remove the variable and restart Orca to choose here.",
+        "full": "Full",
+        "redacted": "Redacted",
+        "disabled": "Off",
+        "search": {
+          "description": "Send full, redacted or no phone push notifications from this computer.",
+          "push": "push",
+          "phone": "phone",
+          "mobile": "mobile",
+          "privacy": "privacy",
+          "redacted": "redacted"
+        }
+      },
       "dockUnreadBadge": {
         "label": "Unread count on Dock icon",
         "description": "Count workspaces with unread activity. Off by default.",

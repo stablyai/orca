@@ -99,7 +99,7 @@ describe('PushDispatcher', () => {
     const dispatcher = new PushDispatcher({
       client,
       registry: { listDevices: () => devices, setPushRegistration: () => true },
-      deliveryMode: 'redacted'
+      readDeliveryMode: () => 'redacted'
     })
     dispatcher.start()
     const notificationId = 'agent:repo-1%3A%3A%2FUsers%2Falice%2Fsecret-repo:pane-1:1767225600000'
@@ -166,7 +166,7 @@ describe('PushDispatcher', () => {
     const dispatcher = new PushDispatcher({
       client,
       registry: { listDevices: () => devices, setPushRegistration: () => true },
-      deliveryMode: 'redacted'
+      readDeliveryMode: () => 'redacted'
     })
     dispatcher.start()
 
@@ -271,5 +271,65 @@ describe('PushDispatcher', () => {
     retry!()
     expect(await covered).toEqual(['digest'])
     expect(sends).toBe(2)
+  })
+
+  it('drops a pending full-content retry once Settings switches to redacted, and sends redacted next', async () => {
+    const devices = [
+      {
+        deviceId: 'phone',
+        pushRegistration: {
+          registrationId: 'reg',
+          filter: { onlyWhenDesktopAway: false },
+          expiresAt: NOW + 60_000
+        }
+      }
+    ]
+    const sent: PushSendNotification[] = []
+    const client: Pick<PushGatewayClient, 'send'> = {
+      send: async ({ registrationIds, notification }) => {
+        sent.push(notification)
+        return sent.length === 1
+          ? { ok: false, reason: 'unreachable' }
+          : {
+              ok: true,
+              results: registrationIds.map((registrationId) => ({
+                registrationId,
+                status: 'queued'
+              }))
+            }
+      }
+    }
+    let mode: 'full' | 'redacted' = 'full'
+    let retry: (() => void) | undefined
+    const dispatcher = new PushDispatcher({
+      client,
+      registry: { listDevices: () => devices, setPushRegistration: () => true },
+      readDeliveryMode: () => mode,
+      scheduleRetry: (run) => {
+        retry = run
+      }
+    })
+    dispatcher.start()
+    const event = {
+      type: 'notification' as const,
+      source: 'agent-task-complete' as const,
+      title: 'secret-repo',
+      body: 'Agent finished',
+      worktreeId: 'repo::/Users/alice/secret-repo',
+      desktopAway: true,
+      notificationSeq: 1,
+      notificationEpoch: 'epoch'
+    }
+    dispatcher.enqueue(event)
+    await vi.waitFor(() => expect(retry).toBeDefined())
+    mode = 'redacted'
+    retry!()
+    await Promise.resolve()
+    expect(sent).toHaveLength(1)
+
+    dispatcher.enqueue({ ...event, notificationSeq: 2 })
+    expect(sent).toHaveLength(2)
+    expect(sent[1]).toMatchObject({ title: 'Orca' })
+    expect(JSON.stringify(sent[1])).not.toContain('secret-repo')
   })
 })

@@ -11,6 +11,7 @@ import type {
   LocalNetworkConnectionTestResult
 } from '../../../shared/app-lifecycle/permissions/developer-permissions-types'
 import type {
+  MobilePushMode,
   NotificationAttentionAcknowledgement,
   NotificationDeliveryProbeResult,
   NotificationDismissResult,
@@ -25,6 +26,8 @@ import type { AgentJournalCursor } from '../../../shared/agent-session/journal/a
 
 export type NotificationsApi = {
   getDesktopAwayState: () => Promise<boolean | undefined>
+  /** `ORCA_MOBILE_PUSH_MODE` on this desktop's host process; null when Settings decides. */
+  getMobilePushModeOverride?: () => Promise<MobilePushMode | null>
   dispatch: (args: NotificationDispatchRequest) => Promise<NotificationDispatchResult>
   acknowledgeAttention: (
     acknowledgement: NotificationAttentionAcknowledgement,

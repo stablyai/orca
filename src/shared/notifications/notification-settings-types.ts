@@ -13,6 +13,13 @@ import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outc
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { NotificationSourceId } from './notification-source'
 
+/** What this host's phone pushes carry: full text, generic text, or nothing. */
+export type MobilePushMode = 'full' | 'redacted' | 'disabled'
+
+export function isMobilePushMode(value: unknown): value is MobilePushMode {
+  return value === 'full' || value === 'redacted' || value === 'disabled'
+}
+
 export type NotificationSettings = {
   enabled: boolean
   /** An agent finished its turn; permission and question prompts use agentNeedsInput. */
@@ -41,6 +48,8 @@ export type NotificationSettings = {
   notifyHiddenWorkspaces: boolean
   /** macOS Dock unread-workspace count. Local only. */
   dockUnreadBadge: boolean
+  /** Phone push content this host sends; `ORCA_MOBILE_PUSH_MODE` overrides it. Absent means full. */
+  mobilePushMode?: MobilePushMode
 }
 
 /** The switches a host applies to its own phone pushes; sounds and per-source mutes stay with each client. */

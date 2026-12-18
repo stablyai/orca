@@ -14,6 +14,7 @@ import { NotificationSettingToggle } from './NotificationSettingToggle'
 import { NotificationHostToggles } from './NotificationHostToggles'
 import { NotificationSoundSection } from './NotificationSoundSection'
 import { PerfNoticeToggles } from './PerfNoticeToggles'
+import { MobilePushModeSetting } from './MobilePushModeSetting'
 import { sendNotificationSettingsTestNotification } from '@/components/notifications/notification-test-delivery'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -238,6 +239,13 @@ export function NotificationsPane({
             }
           />
         ) : null}
+
+        {isWebClientLocation() ? null : (
+          <MobilePushModeSetting
+            value={notificationSettings.mobilePushMode}
+            onChange={(mobilePushMode) => void updateNotificationSettings({ mobilePushMode })}
+          />
+        )}
 
         <NotificationSoundSection
           notificationSettings={notificationSettings}
