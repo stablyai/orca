@@ -920,8 +920,14 @@
       },
       "cookieWarning": {
         "undecryptable": "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
+        "undecryptable_one": "{{count}} cookie couldn't be decrypted. Try closing the browser or importing a cookie file.",
+        "undecryptable_other": "{{count}} cookies couldn't be decrypted. Try closing the browser or importing a cookie file.",
         "partitionSkipped": "{{count}} cookies had unreadable site partitions.",
-        "writeRejected": "{{count}} cookies couldn't be written to the session."
+        "partitionSkipped_one": "{{count}} cookie had an unreadable site partition.",
+        "partitionSkipped_other": "{{count}} cookies had unreadable site partitions.",
+        "writeRejected": "{{count}} cookies couldn't be written to the session.",
+        "writeRejected_one": "{{count}} cookie couldn't be written to the session.",
+        "writeRejected_other": "{{count}} cookies couldn't be written to the session."
       },
       "actionShort": "Import",
       "completeSubtitle": "Summary for {{browser}}",
@@ -936,9 +942,17 @@
       "canceled": "Import was canceled.",
       "closeBrowserFirst": "Make sure {{browser}} is fully closed",
       "cookiesAppBound": "{{count}} cookies use app-bound encryption and couldn't be decrypted.",
+      "cookiesAppBound_one": "{{count}} cookie uses app-bound encryption and couldn't be decrypted.",
+      "cookiesAppBound_other": "{{count}} cookies use app-bound encryption and couldn't be decrypted.",
       "cookiesKeyringUnavailable": "{{count}} cookies couldn't be decrypted because the system keyring was unavailable.",
+      "cookiesKeyringUnavailable_one": "{{count}} cookie couldn't be decrypted because the system keyring was unavailable.",
+      "cookiesKeyringUnavailable_other": "{{count}} cookies couldn't be decrypted because the system keyring was unavailable.",
       "cookiesPartitionSkipped": "{{count}} cookies had unreadable site partitions and were skipped.",
+      "cookiesPartitionSkipped_one": "{{count}} cookie had an unreadable site partition and was skipped.",
+      "cookiesPartitionSkipped_other": "{{count}} cookies had unreadable site partitions and were skipped.",
       "cookiesUndecryptable": "{{count}} cookies couldn't be decrypted. Make sure the browser is fully closed.",
+      "cookiesUndecryptable_one": "{{count}} cookie couldn't be decrypted. Make sure the browser is fully closed.",
+      "cookiesUndecryptable_other": "{{count}} cookies couldn't be decrypted. Make sure the browser is fully closed.",
       "extensions": {
         "cantImportFromBrowser": "Extensions can't be imported from {{browser}}.",
         "couldNotReadList": "Could not read {{browser}}'s extension list.",
@@ -956,6 +970,8 @@
       "passwordsFailed": "Passwords couldn't be imported.",
       "passwordsFailedShort": "Passwords couldn't be imported",
       "passwordsUndecryptableCsvHint": "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
+      "passwordsUndecryptableCsvHint_one": "{{count}} saved password couldn't be decrypted. Export a CSV from {{browser}} to import it.",
+      "passwordsUndecryptableCsvHint_other": "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
       "passwordsUnsupportedBrowser": "Passwords can't be imported directly from {{browser}}.",
       "sites": {
         "label": "Sites",
