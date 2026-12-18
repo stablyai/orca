@@ -10,6 +10,7 @@ import {
   independentAgentModelCatalog,
   usesModelSpecificAcpEfforts
 } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { aliasQoderCnModels } from '../../../../../../../shared/agent-session/options/model-catalog/qoder-cn-model-alias'
 import type { StructuredAgentId } from '../../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type {
@@ -169,13 +170,15 @@ function mergeLiveActiveCatalog(
     }
   }
   if (entry.catalog.origin !== 'unknown') {
-    const existingIds = new Set(entry.catalog.models.map((row) => row.id))
-    const extras = liveModel.kind.choices
+    const { choices } = liveModel.kind
+    const base = aliasQoderCnModels(entry.agent, entry.catalog.models, choices, buildLiveOption)
+    const existingIds = new Set(base.map((row) => row.id))
+    const extras = choices
       .filter((choice) => choice.value.length > 0 && !existingIds.has(choice.value))
       .map(buildLiveOption)
-    return extras.length === 0
+    return base === entry.catalog.models && extras.length === 0
       ? entry
-      : { ...entry, catalog: { ...entry.catalog, models: [...entry.catalog.models, ...extras] } }
+      : { ...entry, catalog: { ...entry.catalog, models: [...base, ...extras] } }
   }
   return {
     ...entry,

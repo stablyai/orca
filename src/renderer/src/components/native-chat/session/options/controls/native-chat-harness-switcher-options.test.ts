@@ -203,6 +203,89 @@ describe('buildHarnessSwitcherChatEntries', () => {
     expect(models[0]?.efforts).toEqual([{ value: 'high', label: 'high' }])
     expect(models[1]?.label).toBe('GPT-6.3 Astra')
   })
+
+  it('replaces bare qoder-cn probe rows with matching live ACP choices instead of duplicating them', () => {
+    const qoderEntry: AgentPickerEntry = {
+      agent: 'qoder-cn',
+      label: 'Qoder CN',
+      rows: [],
+      surfaces: ['chat'],
+      defaultSurface: 'chat',
+      terminal: {},
+      structured: {},
+      catalog: {
+        origin: 'probe',
+        fetchedAt: 100,
+        models: [
+          { id: 'Auto', label: 'Auto', isDefault: true, efforts: [], effortsKnown: false },
+          {
+            id: 'DeepSeek-Flash',
+            label: 'DeepSeek-Flash',
+            isDefault: false,
+            efforts: [],
+            effortsKnown: false
+          },
+          {
+            id: 'ProbeOnly',
+            label: 'ProbeOnly',
+            isDefault: false,
+            efforts: [],
+            effortsKnown: false
+          }
+        ]
+      },
+      catalogRead: 'settled'
+    }
+    const liveQoderModel: SessionOptionDescriptor = {
+      id: 'model',
+      category: 'model',
+      label: 'Model',
+      transport: 'agent-session',
+      settable: true,
+      valueSource: 'reported',
+      kind: {
+        type: 'select',
+        currentValue: 'dfmodel',
+        choices: [
+          { value: 'auto', label: 'Auto (default)' },
+          { value: 'dfmodel', label: 'DeepSeek-Flash' },
+          { value: 'liveonly', label: 'Live-Only' }
+        ]
+      }
+    }
+
+    const [active] = buildHarnessSwitcherChatEntries(
+      [qoderEntry],
+      'qoder-cn',
+      'qoder-cn',
+      'high',
+      liveQoderModel,
+      [liveEffort]
+    )
+    const models = active ? agentPickerModels(active, 'chat') : []
+    expect(models.map((item) => item.id)).toEqual(['auto', 'dfmodel', 'ProbeOnly', 'liveonly'])
+    expect(models[0]?.isDefault).toBe(true)
+    expect(models[1]?.efforts.map((choice) => choice.value)).toEqual(['medium', 'high'])
+    expect(models[2]?.label).toBe('ProbeOnly')
+    expect(models[3]?.label).toBe('Live-Only')
+
+    const nonQoder = { ...qoderEntry, agent: 'pi' as const }
+    const [piActive] = buildHarnessSwitcherChatEntries(
+      [nonQoder],
+      'pi',
+      'pi',
+      undefined,
+      liveQoderModel
+    )
+    expect(agentPickerModels(piActive!, 'chat').map((item) => item.id)).toEqual([
+      'Auto',
+      'DeepSeek-Flash',
+      'ProbeOnly',
+      'auto',
+      'dfmodel',
+      'liveonly'
+    ])
+  })
 })
 
 describe('liveHarnessPick', () => {
