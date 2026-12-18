@@ -366,6 +366,7 @@
         "datadog": "Search logs, metrics and monitors",
         "gitlab": "Read and update issues and merge requests",
         "granola": "Search meeting notes and transcripts",
+        "ibkr": "Analyze global markets and manage your portfolio",
         "intercom": "Search conversations, contacts and articles",
         "neon": "Run SQL and manage Postgres branches",
         "netlify": "Deploy sites and check their builds",

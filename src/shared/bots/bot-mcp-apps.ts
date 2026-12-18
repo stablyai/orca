@@ -308,5 +308,13 @@ export const BOT_MCP_APPS: readonly BotMcpApp[] = [
     signIn: 'browser',
     category: 'sales',
     composio: ['intercom']
+  },
+  {
+    id: 'ibkr',
+    name: 'Interactive Brokers',
+    line: 'Analyze global markets and manage your portfolio',
+    url: 'https://api.ibkr.com/v1/api/mcp-public',
+    signIn: 'browser',
+    category: 'sales'
   }
 ]
