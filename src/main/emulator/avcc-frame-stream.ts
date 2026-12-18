@@ -60,7 +60,13 @@ export class AvccFrameStream {
           this.fail(errorMessage(error))
         }
       })
-      response.on('error', (error) => this.fail(error.message))
+      response.on('error', (error) =>
+        this.fail(
+          error.message === 'aborted'
+            ? 'The device stream disconnected. Reconnect to continue.'
+            : error.message
+        )
+      )
       response.on('close', () => this.fail('Simulator video stream closed.'))
     })
     this.request = request

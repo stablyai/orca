@@ -49,6 +49,10 @@ function otherBackendError(backend: EmulatorBackendKind | undefined): EmulatorEr
 }
 
 export class RuntimeEmulatorAttach {
+  private readonly matchingStarts = new Map<
+    string | undefined,
+    { key: string; result: Promise<Result> }
+  >()
   private choiceGeneration = 0
   private readonly pendingByWorkspace = new Map<string | undefined, symbol>()
   constructor(
@@ -69,6 +73,30 @@ export class RuntimeEmulatorAttach {
   async attach(
     params: RuntimeEmulatorAttachParams,
     { showsHostWindow = true }: { showsHostWindow?: boolean } = {}
+  ): Promise<Result> {
+    if (!params.userInitiated) {
+      return this.open(params, showsHostWindow)
+    }
+    const workspace = params.worktree
+    const key = JSON.stringify([params.device, params.backend, params.focus, showsHostWindow])
+    const pending = this.matchingStarts.get(workspace)
+    if (params.device && pending?.key === key) {
+      return pending.result
+    }
+    const result = this.open(params, showsHostWindow)
+    this.matchingStarts.set(workspace, { key, result })
+    try {
+      return await result
+    } finally {
+      if (this.matchingStarts.get(workspace)?.result === result) {
+        this.matchingStarts.delete(workspace)
+      }
+    }
+  }
+
+  private async open(
+    params: RuntimeEmulatorAttachParams,
+    showsHostWindow: boolean
   ): Promise<Result> {
     const notify = (worktreeId: string, info: EmulatorSessionInfo, focus?: boolean): void =>
       showsHostWindow
