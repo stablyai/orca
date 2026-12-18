@@ -52,6 +52,11 @@ export function ArtifactDetailDrawer({
             <ArtifactDetailBody
               key={item.artifact.slug}
               item={item}
+              title={
+                <SheetTitle className="truncate text-base font-semibold">
+                  {artifactName(item)}
+                </SheetTitle>
+              }
               deleting={deleting}
               deleteDisabled={deleteDisabled}
               onClose={onClose}
@@ -66,12 +71,14 @@ export function ArtifactDetailDrawer({
 
 function ArtifactDetailBody({
   item,
+  title,
   deleting,
   deleteDisabled,
   onClose,
   onDelete
 }: {
   item: ArtifactListItem
+  title: React.ReactNode
   deleting: boolean
   deleteDisabled: boolean
   onClose: () => void
@@ -84,9 +91,7 @@ function ArtifactDetailBody({
         deleting={deleting}
         deleteDisabled={deleteDisabled}
         item={item}
-        title={
-          <SheetTitle className="truncate text-base font-semibold">{artifactName(item)}</SheetTitle>
-        }
+        title={title}
         zoomControls={<ArtifactZoomControls zoom={zoom} onZoomChange={setZoom} />}
         onClose={onClose}
         onDelete={onDelete}
