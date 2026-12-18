@@ -6,6 +6,7 @@ import SyncDatabase from '../../sqlite/sync-database'
 import { readClaudeDesktopSessionStates } from './claude-desktop-session-records'
 import { codexHomeOfRollout, readCodexThreadStates } from './codex-thread-state'
 import { readCodexThreadStates as readInWorker } from '../../foreign-sqlite-readers/readers/codex-thread-states'
+import type { CodexThreadStatesQuery } from '../../foreign-sqlite-readers/codex-thread-states-result'
 import { parseClaudeSessionContent } from '../scanners/claude/session-scanner-primary-parsers'
 import { withProviderAppStates } from './provider-app-session-state'
 
@@ -46,19 +47,21 @@ describe('provider app session state', () => {
     })
   })
 
-  it('reads exec and archived threads from the newest Codex state database', async () => {
+  it('reads exec and archived threads from the one Codex state database, and unknown with two', async () => {
     const home = tempDir()
-    writeFileSync(join(home, 'state_4.sqlite'), '')
     const dbPath = join(home, 'state_5.sqlite')
     const db = new SyncDatabase(dbPath)
-    db.exec('CREATE TABLE threads (id TEXT PRIMARY KEY, source TEXT, archived INTEGER)')
-    const insert = db.prepare('INSERT INTO threads VALUES (?, ?, ?)')
-    insert.run('app', 'vscode', 0)
-    insert.run('headless', 'exec', 0)
-    insert.run('old', 'cli', 1)
+    // No thread_source column: Codex databases from before that migration.
+    db.exec(
+      'CREATE TABLE threads (id TEXT PRIMARY KEY, source TEXT, archived INTEGER, cwd TEXT, title TEXT, name TEXT, updated_at_ms INTEGER, is_pinned INTEGER)'
+    )
+    const insert = db.prepare('INSERT INTO threads VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+    insert.run('app', 'vscode', 0, '/repo', 'first line\nmore', null, 2, 0)
+    insert.run('headless', 'exec', 0, '/repo', 'job', null, 3, 0)
+    insert.run('old', 'cli', 1, '/repo', 'old', 'Old chat', 1, 0)
     db.close()
     const asked: string[][] = []
-    const worker = async (query: { dbPath: string; threadIds: string[] }) => {
+    const worker = async (query: CodexThreadStatesQuery) => {
       asked.push(query.threadIds)
       return readInWorker(query)
     }
@@ -69,11 +72,18 @@ describe('provider app session state', () => {
       headless: { automation: true, archived: false },
       old: { automation: false, archived: true }
     })
+    expect(
+      readInWorker({ codexHome: home, sqliteHomeEnv: null, threadIds: [], appThreads: true })
+        .appThreads
+    ).toEqual([{ id: 'app', cwd: '/repo', title: 'first line', updatedAtMs: 2, pinned: false }])
     const archive = new SyncDatabase(dbPath)
     archive.exec("UPDATE threads SET archived = 1 WHERE id = 'app'")
     archive.close()
     expect((await readCodexThreadStates(home, ids, worker)).get('app')?.archived).toBe(true)
     expect(asked).toEqual([ids, ['gone']])
+    // After a downgrade the older database may be the live one, so neither is trusted.
+    writeFileSync(join(home, 'state_4.sqlite'), '')
+    expect((await readCodexThreadStates(home, ids, worker)).size).toBe(0)
     expect((await readCodexThreadStates(tempDir(), ['app'], worker)).size).toBe(0)
   })
 

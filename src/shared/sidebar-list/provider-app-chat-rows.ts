@@ -10,7 +10,8 @@ import type { ProviderAppChatRow, Row } from './row-types'
 /** Sidebar slot for one app chat row: a single 28px line. */
 export const PROVIDER_APP_CHAT_ROW_HEIGHT = 28
 
-export type ProviderAppChatEntry = { chat: ProviderAppChat; depth: number }
+/** `repo` is the local registration that owns the folder, which a header for the same id may not carry. */
+export type ProviderAppChatEntry = { chat: ProviderAppChat; depth: number; repo: Repo }
 
 /** A folder in one spelling for every OS: forward slashes, no trailing slash, case-folded on Windows. */
 function comparablePath(path: string): string {
@@ -30,42 +31,59 @@ export function groupProviderAppChatsByRepo(
       repoByPath.set(comparablePath(repo.path), repo)
     }
   }
-  const chatsByRepo = new Map<string, ProviderAppChat[]>()
+  const chatsByRepo = new Map<string, { repo: Repo; chats: ProviderAppChat[] }>()
   for (const chat of chats) {
     const owner = repoByPath.get(comparablePath(chat.folder))
     if (owner) {
-      const list = chatsByRepo.get(owner.id) ?? []
-      list.push(chat)
-      chatsByRepo.set(owner.id, list)
+      const group = chatsByRepo.get(owner.id) ?? { repo: owner, chats: [] }
+      group.chats.push(chat)
+      chatsByRepo.set(owner.id, group)
     }
   }
   const entriesByRepo = new Map<string, ProviderAppChatEntry[]>()
-  for (const [repoId, list] of chatsByRepo) {
-    entriesByRepo.set(repoId, orderAsApp(list))
+  for (const [repoId, group] of chatsByRepo) {
+    entriesByRepo.set(
+      repoId,
+      orderAsApp(group.chats).map((entry) => ({ ...entry, repo: group.repo }))
+    )
   }
   return entriesByRepo
 }
 
-// Pinned first, then most recent; a chat started from another sits under it, as the Claude app nests it.
-function orderAsApp(chats: ProviderAppChat[]): ProviderAppChatEntry[] {
+const chatKey = (chat: ProviderAppChat): string => `${chat.agent}:${chat.appChatId}`
+
+// Pinned first, then most recent; a chat started from another sits under it, at any depth, as the Claude app nests it.
+function orderAsApp(chats: ProviderAppChat[]): { chat: ProviderAppChat; depth: number }[] {
   const byRecency = [...chats].sort(
     (a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt
   )
-  const listed = new Set(byRecency.map((chat) => `${chat.agent}:${chat.appChatId}`))
+  const listed = new Set(byRecency.map(chatKey))
   const children = new Map<string, ProviderAppChat[]>()
   const roots: ProviderAppChat[] = []
   for (const chat of byRecency) {
     const parentKey = chat.parentAppChatId ? `${chat.agent}:${chat.parentAppChatId}` : null
-    if (parentKey && listed.has(parentKey)) {
+    if (parentKey && listed.has(parentKey) && parentKey !== chatKey(chat)) {
       children.set(parentKey, [...(children.get(parentKey) ?? []), chat])
     } else {
       roots.push(chat)
     }
   }
-  return roots.flatMap((root) => [
-    { chat: root, depth: 0 },
-    ...(children.get(`${root.agent}:${root.appChatId}`) ?? []).map((chat) => ({ chat, depth: 1 }))
-  ])
+  const ordered: { chat: ProviderAppChat; depth: number }[] = []
+  const emitted = new Set<string>()
+  const visit = (chat: ProviderAppChat, depth: number): void => {
+    if (emitted.has(chatKey(chat))) {
+      return
+    }
+    emitted.add(chatKey(chat))
+    ordered.push({ chat, depth })
+    for (const child of children.get(chatKey(chat)) ?? []) {
+      visit(child, depth + 1)
+    }
+  }
+  roots.forEach((root) => visit(root, 0))
+  // Records whose parent links form a loop have no root; list them rather than drop them.
+  byRecency.forEach((chat) => visit(chat, 0))
+  return ordered
 }
 
 /** Appends each expanded project's app chats after its workspaces. */
@@ -86,12 +104,12 @@ export function withProviderAppChatRows(
       const repo = row.repo
       const entries = repo ? entriesByRepo.get(repo.id) : undefined
       if (repo && entries && row.icon.kind === 'project' && !collapsedGroups.has(row.key)) {
-        pending = entries.map(({ chat, depth }) => ({
+        pending = entries.map((entry) => ({
           type: 'provider-app-chat',
-          key: `app-chat:${row.key}:${chat.agent}:${chat.appChatId}`,
-          repo,
-          chat,
-          depth
+          key: `app-chat:${row.key}:${chatKey(entry.chat)}`,
+          repo: entry.repo,
+          chat: entry.chat,
+          depth: entry.depth
         }))
       }
     }

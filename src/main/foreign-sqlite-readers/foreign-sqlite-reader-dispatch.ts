@@ -97,7 +97,8 @@ export function handleForeignSqliteReaderRequest(
           id,
           ok: true,
           value: readCodexThreadStates({
-            dbPath: request.dbPath,
+            codexHome: request.codexHome,
+            sqliteHomeEnv: request.sqliteHomeEnv,
             threadIds: request.threadIds,
             appThreads: request.appThreads === true
           })

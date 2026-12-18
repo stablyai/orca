@@ -1,5 +1,6 @@
-import { readdir } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname } from 'node:path'
+import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { isBackfillDistroBlocked } from '../../codex/history/index/codex-backfill-wsl-gate'
 import type { AiVaultSessionProviderApp } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import type {
   CodexThreadStatesQuery,
@@ -7,12 +8,11 @@ import type {
 } from '../../foreign-sqlite-readers/codex-thread-states-result'
 import { readCodexThreadStatesInWorker } from '../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
 
-const STATE_DB_FILE = /^state_(\d+)\.sqlite$/
 const SESSION_DIRS = new Set(['sessions', 'archived_sessions'])
-const AUTOMATION_CACHE_MAX_DATABASES = 16
+const AUTOMATION_CACHE_MAX_HOMES = 16
 
 // A thread's source never changes, so later reads ask the worker only for new ids and archived ones.
-const automationByDatabase = new Map<string, Map<string, boolean>>()
+const automationByHome = new Map<string, Map<string, boolean>>()
 
 /** The Codex home a rollout lives under, live or archived. */
 export function codexHomeOfRollout(rolloutPath: string): string | null {
@@ -26,18 +26,16 @@ export function codexHomeOfRollout(rolloutPath: string): string | null {
   return null
 }
 
-/** Codex's own thread state database, newest schema version first. */
-export async function codexStateDatabasePath(codexHome: string): Promise<string | null> {
-  const names = await readdir(codexHome).catch(() => [])
-  let best: { version: number; name: string } | null = null
-  for (const name of names) {
-    const match = STATE_DB_FILE.exec(name)
-    const version = match ? Number(match[1]) : Number.NaN
-    if (Number.isFinite(version) && (!best || version > best.version)) {
-      best = { version, name }
-    }
+/** Where the worker finds a home's state database; null while its WSL distro is stopped, as a read would start it. */
+export async function codexStateLocation(
+  codexHome: string
+): Promise<Pick<CodexThreadStatesQuery, 'codexHome' | 'sqliteHomeEnv'> | null> {
+  const wsl = parseWslUncPath(codexHome) !== null
+  if (wsl && (await isBackfillDistroBlocked(codexHome))) {
+    return null
   }
-  return best ? join(codexHome, best.name) : null
+  // Host CODEX_SQLITE_HOME is not forwarded into WSL guests.
+  return { codexHome, sqliteHomeEnv: wsl ? null : (process.env.CODEX_SQLITE_HOME ?? null) }
 }
 
 /** Thread id -> Codex's view of it, for the ids asked; empty when the database is unreadable. */
@@ -48,13 +46,13 @@ export async function readCodexThreadStates(
     readCodexThreadStatesInWorker(query)
 ): Promise<Map<string, AiVaultSessionProviderApp>> {
   const states = new Map<string, AiVaultSessionProviderApp>()
-  const dbPath = threadIds.length === 0 ? null : await codexStateDatabasePath(codexHome)
-  if (!dbPath) {
+  const location = threadIds.length === 0 ? null : await codexStateLocation(codexHome)
+  if (!location) {
     return states
   }
-  const automation = automationCacheFor(dbPath)
+  const automation = automationCacheFor(codexHome)
   const read = await readInWorker({
-    dbPath,
+    ...location,
     threadIds: threadIds.filter((id) => !automation.has(id))
   })
   if (!read.ok) {
@@ -73,14 +71,14 @@ export async function readCodexThreadStates(
   return states
 }
 
-function automationCacheFor(dbPath: string): Map<string, boolean> {
-  let cache = automationByDatabase.get(dbPath)
+function automationCacheFor(codexHome: string): Map<string, boolean> {
+  let cache = automationByHome.get(codexHome)
   if (!cache) {
-    if (automationByDatabase.size >= AUTOMATION_CACHE_MAX_DATABASES) {
-      automationByDatabase.clear()
+    if (automationByHome.size >= AUTOMATION_CACHE_MAX_HOMES) {
+      automationByHome.clear()
     }
     cache = new Map()
-    automationByDatabase.set(dbPath, cache)
+    automationByHome.set(codexHome, cache)
   }
   return cache
 }

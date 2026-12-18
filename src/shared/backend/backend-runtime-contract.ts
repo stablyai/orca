@@ -58,6 +58,7 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   'aiVault:prepareSessionResume',
   'aiVault:prepareSessionHandoff',
   'aiVault:listSubagentSessions',
+  'aiVault:listProviderAppChats',
   'aiVault:getFirstUserPrompt',
   'aiVault:deleteSession',
   'aiVault:searchSessions',

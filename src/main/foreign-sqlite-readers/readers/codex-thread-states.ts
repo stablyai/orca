@@ -1,5 +1,9 @@
 import SyncDatabase from '../../sqlite/sync-database'
 import {
+  findCodexStateDbPaths,
+  resolveCodexSqliteHome
+} from '../../codex/history/index/codex-state-db'
+import {
   codexThreadStatesUnreadable,
   type CodexAppThreadRow,
   type CodexThreadStatesQuery,
@@ -8,13 +12,20 @@ import {
 
 const OPEN_TIMEOUT_MS = 250
 const ID_CHUNK = 500
-const APP_THREAD_COLUMNS = ['cwd', 'title', 'name', 'updated_at_ms', 'is_pinned', 'thread_source']
+const APP_THREAD_COLUMNS = ['cwd', 'title', 'name', 'updated_at_ms', 'is_pinned']
 // `vscode` is the Codex app and IDE extension, `cli` the interactive TUI; `exec` and subagents never show.
 const APP_THREAD_SOURCES = "('vscode', 'cli')"
 
 /** Open only in a worker. `source = 'exec'` marks `codex exec` and SDK runs; Codex's own app never uses it. */
 export function readCodexThreadStates(query: CodexThreadStatesQuery): CodexThreadStatesRead {
-  const db = new SyncDatabase(query.dbPath, {
+  const dbPaths = findCodexStateDbPaths(
+    resolveCodexSqliteHome(query.codexHome, query.sqliteHomeEnv)
+  )
+  // After a CLI downgrade an older database may be the active one; unknown beats a stale answer.
+  if (dbPaths.length !== 1) {
+    return codexThreadStatesUnreadable()
+  }
+  const db = new SyncDatabase(dbPaths[0].path, {
     readonly: true,
     fileMustExist: true,
     timeout: OPEN_TIMEOUT_MS
@@ -60,11 +71,14 @@ function readCodexAppThreads(db: SyncDatabase, columns: ReadonlySet<unknown>): C
   if (!APP_THREAD_COLUMNS.every((column) => columns.has(column))) {
     return []
   }
+  // Databases from before Codex added thread_source have no subagent marker there.
+  const notSubagent = columns.has('thread_source')
+    ? "AND (thread_source IS NULL OR thread_source != 'subagent')"
+    : ''
   const rows = db
     .prepare(
       `SELECT id, cwd, title, name, updated_at_ms, is_pinned FROM threads
-       WHERE archived = 0 AND source IN ${APP_THREAD_SOURCES}
-         AND (thread_source IS NULL OR thread_source != 'subagent')`
+       WHERE archived = 0 AND source IN ${APP_THREAD_SOURCES} ${notSubagent}`
     )
     .all()
   return rows.flatMap((row) =>

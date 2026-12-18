@@ -29,14 +29,17 @@ export function useProviderAppChatsByRepo(
       return
     }
     let disposed = false
+    // Overlapping focus refreshes can answer out of order; only the newest one may write.
+    let latestRequest = 0
     const load = (): void => {
       if (document.visibilityState !== 'visible') {
         return
       }
+      const request = ++latestRequest
       void window.api.aiVault
         .listProviderAppChats?.()
         .then((list) => {
-          if (!disposed) {
+          if (!disposed && request === latestRequest) {
             setChats((current) => (sameChats(current, list.chats) ? current : list.chats))
           }
         })

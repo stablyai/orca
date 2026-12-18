@@ -34,11 +34,17 @@ export function createCodexThreadStatesReader(
   return {
     read: (query) =>
       lane.read(
-        JSON.stringify([query.dbPath, query.threadIds, query.appThreads === true]),
+        JSON.stringify([
+          query.codexHome,
+          query.sqliteHomeEnv,
+          query.threadIds,
+          query.appThreads === true
+        ]),
         (id) => ({
           id,
           kind: 'codexThreadStates',
-          dbPath: query.dbPath,
+          codexHome: query.codexHome,
+          sqliteHomeEnv: query.sqliteHomeEnv,
           threadIds: query.threadIds,
           appThreads: query.appThreads === true
         })

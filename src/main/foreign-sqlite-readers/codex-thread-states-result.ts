@@ -2,7 +2,9 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
 export type CodexThreadStatesQuery = {
-  dbPath: string
+  codexHome: string
+  /** Main's CODEX_SQLITE_HOME (null for a WSL home); the worker's env is a spawn-time copy. */
+  sqliteHomeEnv: string | null
   /** Threads whose source is still unknown to the caller; archived ids always come back in full. */
   threadIds: string[]
   /** Also list every thread Codex's own app shows (live, user-started, not a subagent). */

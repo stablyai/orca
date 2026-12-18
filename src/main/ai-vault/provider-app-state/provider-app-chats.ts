@@ -10,7 +10,7 @@ import {
   readClaudeDesktopSessionRecords,
   type ClaudeDesktopSessionRecord
 } from './claude-desktop-session-records'
-import { codexStateDatabasePath } from './codex-thread-state'
+import { codexStateLocation } from './codex-thread-state'
 
 const WINDOWS_LONG_PATH_PREFIX = '\\\\?\\'
 
@@ -56,10 +56,10 @@ export async function listProviderAppChats(
 }
 
 async function readCodexAppThreads(codexHome: string): Promise<CodexAppThreadRow[]> {
-  const dbPath = await codexStateDatabasePath(codexHome)
-  if (!dbPath) {
+  const location = await codexStateLocation(codexHome)
+  if (!location) {
     return []
   }
-  const read = await readCodexThreadStatesInWorker({ dbPath, threadIds: [], appThreads: true })
+  const read = await readCodexThreadStatesInWorker({ ...location, threadIds: [], appThreads: true })
   return read.ok ? (read.appThreads ?? []) : []
 }
