@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
+import { claimMenuTerminalCreate } from '@/components/terminal-pane/input/focus/terminal-menu-handoff'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
@@ -90,6 +91,7 @@ export function useTabAgentMenuLaunch({
         requestId: createNonSecureContextUuid(),
         focusIntent,
         ...(claudeAccountId ? { claudeAccountId } : {}),
+        ...(onFocusHostTerminal ? { autoFocus: false } : {}),
         ...(row.kind === 'chat' || row.kind === 'cli'
           ? {
               requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
@@ -144,6 +146,13 @@ export function useTabAgentMenuLaunch({
         onFocusChat?.(result.surface.tabId)
       } else if (result.surface.kind !== 'local-terminal') {
         onFocusHostTerminal?.()
+        if (onFocusHostTerminal && result.terminalCompletion) {
+          const settle = claimMenuTerminalCreate(worktreeId)
+          void result.terminalCompletion.then(
+            ({ outcome, tabId }) => settle?.(outcome.status === 'created' ? (tabId ?? null) : null),
+            () => settle?.(null)
+          )
+        }
       } else if (deferred && !afterDeferredLaunch) {
         // Why: after the account prompt the menu has closed, so a queued focus runs only if flushed.
         focusTerminalTabSurface(result.surface.tabId)
