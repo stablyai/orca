@@ -4,6 +4,11 @@ import type { HostCatalogEntry, HostProfile, StoredHostProfile } from './host-pr
 
 import { getNextHostNameFromHosts } from './host-names'
 import { mergeHostNameIdentity, withPersonalName } from './host-name-identity'
+import {
+  mergePairedHostProfile,
+  withHostEndpointEdits,
+  type HostEndpointEdits
+} from './host-endpoints'
 import * as hostListLoads from './host-list-load-sharing'
 import { loadHostListSnapshotData } from './host-list-snapshot-loader'
 import { writeHostDeviceToken } from '../host-credentials/host-device-token-store'
@@ -164,11 +169,14 @@ export async function savePairedHost(
       let next: StoredHostProfile[]
       if (index !== -1) {
         updatedExistingHost = true
+        // Pairing just proved this address reachable: keep the saved primary and add the new route.
         // Deduplicate same-key rows only during authoritative save while preserving host identity.
         next = hosts
           .filter(({ id }) => !duplicateHostIds.has(id))
           .map((candidate) =>
-            candidate.id === stored.id ? mergeHostNameIdentity(stored, candidate) : candidate
+            candidate.id === stored.id
+              ? mergeHostNameIdentity(mergePairedHostProfile(stored, candidate), candidate)
+              : candidate
           )
       } else {
         next = [...hosts.filter(({ id }) => !duplicateHostIds.has(id)), stored]
@@ -278,7 +286,7 @@ export async function retryPendingHostCredentialCleanup(): Promise<{
 // Commit name/endpoint atomically; personalName:null clears the phone override in favor of the reported name.
 export async function updateHostNameAndEndpoint(
   hostId: string,
-  updates: { personalName?: string | null; endpoint?: string }
+  updates: HostEndpointEdits & { personalName?: string | null }
 ): Promise<void> {
   await mutateStoredHosts((hosts) => {
     const index = hosts.findIndex((host) => host.id === hostId)
@@ -286,11 +294,7 @@ export async function updateHostNameAndEndpoint(
       throw new Error('Host not found')
     }
     const current = hosts[index]!
-    let updated: StoredHostProfile =
-      updates.endpoint === undefined
-        ? current
-        : // A typed endpoint is the user's, even if it matches the saved one; the desktop never rewrites it.
-          { ...current, endpoint: updates.endpoint, directEndpointOrigin: 'manual' }
+    let updated = withHostEndpointEdits(current, updates)
     if (updates.personalName !== undefined) {
       updated = withPersonalName(updated, updates.personalName, hosts)
     }

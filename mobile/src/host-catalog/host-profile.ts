@@ -4,9 +4,10 @@ import {
   type MobileRelayEndpoint
 } from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { NODE_PLATFORM_NAMES } from '../transport/connection/mobile-runtime-host-platform'
-import { salvagedOptional } from '../../../src/shared/validation/zod-salvage'
+import { salvagedOptional, salvagingArray } from '../../../src/shared/validation/zod-salvage'
 import type { HostMachine } from '../../../src/shared/execution-host/host-machine-line'
 import { HostMachineSchema } from '../transport/hosts/host-status-reply-schema'
+import { HostEndpointSchema, type HostEndpoint } from './host-endpoints'
 
 export type HostProfile = {
   id: string
@@ -19,6 +20,8 @@ export type HostProfile = {
   lastKnownHostPlatform?: NodeJS.Platform
   lastKnownHostMachine?: HostMachine
   endpoint: string
+  /** Every address this host answers at, `endpoint` first; absent on rows saved before lists existed. */
+  endpoints?: HostEndpoint[]
   /**
    * Who chose `endpoint`: 'host' once the desktop lists it as one of its own addresses, so it may follow
    * the desktop when that address goes away; 'manual' after Edit Host, never rewritten. Absent means not
@@ -56,12 +59,15 @@ const directEndpointOriginField = salvagedOptional(
   'directEndpointOrigin',
   z.enum(['host', 'manual'])
 ).optional()
+// Drop only an unusable route, never the host that still has `endpoint`.
+const hostEndpointsField = salvagingArray(HostEndpointSchema).optional()
 
 export const HostProfileSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
   ...hostNameIdentityFields,
   endpoint: z.string().min(1),
+  endpoints: hostEndpointsField,
   directEndpointOrigin: directEndpointOriginField,
   deviceToken: z.string().min(1),
   publicKeyB64: z.string().min(1),
@@ -75,6 +81,7 @@ export const StoredHostProfileSchema = z.object({
   name: z.string().min(1),
   ...hostNameIdentityFields,
   endpoint: z.string().min(1),
+  endpoints: hostEndpointsField,
   directEndpointOrigin: directEndpointOriginField,
   publicKeyB64: z.string().min(1),
   lastConnected: z.number().finite()

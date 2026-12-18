@@ -15,6 +15,8 @@ import {
 } from '../../host-descriptors/direct-pairing-installations'
 import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
 import { createUndialableDirectClient, skipsDirectEndpoint } from './undialable-direct-endpoint'
+import { hostEndpoints } from '../../host-catalog/host-endpoints'
+import { HostEndpointFallback } from './host-endpoint-fallback'
 import { readvertiseOnPageChange } from './mobile-runtime-capability-negotiation'
 import { watchHostDeviceKeyMigration } from '../../pairing/mobile-host-device-key-migration'
 import { prepareMobileDeviceKeyAuthSession } from '../encryption/mobile-device-key-auth-session'
@@ -51,8 +53,35 @@ export function openHostLogicalClient(
 
   setHostReachesOffLan(host.id, host.relay !== undefined || isTailscaleEndpoint(host.endpoint))
   const endpointLifecycle = startMobileEndpointLifecycle(logical, host, onLog)
+  const endpoints = hostEndpoints(host)
+  const endpointFallback =
+    endpoints.length > 1
+      ? new HostEndpointFallback({
+          logical,
+          hostId: host.id,
+          endpoints,
+          activeEndpoint: host.endpoint,
+          hasRelay: host.relay !== undefined,
+          openDirect: (endpoint) =>
+            connect(endpoint, host.deviceToken, host.publicKeyB64, {
+              onLog,
+              hostId: host.id,
+              prepareDeviceKeyAuth: (allowDeviceKey) =>
+                prepareMobileDeviceKeyAuthSession({
+                  hostId: host.id,
+                  allowDeviceKey,
+                  deviceToken: host.deviceToken
+                })
+            }),
+          isForeground: () => AppState.currentState === 'active',
+          onSelected: (endpoint) =>
+            setHostReachesOffLan(host.id, host.relay !== undefined || isTailscaleEndpoint(endpoint))
+        })
+      : null
+  endpointFallback?.start()
   let wasBackgrounded = AppState.currentState === 'background'
   endpointLifecycle.setForeground(AppState.currentState === 'active', false)
+  endpointFallback?.setForeground(AppState.currentState === 'active')
   const appStateSubscription = AppState.addEventListener('change', (state) => {
     if (state === 'background') {
       wasBackgrounded = true
@@ -63,6 +92,7 @@ export function openHostLogicalClient(
       wasBackgrounded = false
     }
     endpointLifecycle.setForeground(active, fromBackground)
+    endpointFallback?.setForeground(active)
   })
   // A definite revocation (K6): cached screens go at once and stay gone until the desktop accepts this
   // phone again; drafts stay until the host is removed.
@@ -83,6 +113,7 @@ export function openHostLogicalClient(
     stopDeviceKeyMigration()
     stopPageCapabilities()
     appStateSubscription.remove()
+    endpointFallback?.stop()
     endpointLifecycle.stop()
     closeLogical()
   }
@@ -92,6 +123,7 @@ export function openHostLogicalClient(
   logical.notifyForeground = (reason = 'focus') => {
     // Foreground nudges probe/replace; re-entering setForeground would suspend healthy relays.
     endpointLifecycle.nudge(reason)
+    endpointFallback?.nudge(reason)
     notifyLogicalForeground(reason)
   }
   return logical
