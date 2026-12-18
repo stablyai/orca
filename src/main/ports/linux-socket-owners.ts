@@ -1,10 +1,8 @@
 import { readdir, readlink } from 'node:fs/promises'
-import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { nativeSocketListing, type SocketListing } from './linux-native-socket-listing'
-import { MAX_QUEUED_CALLS, runPortScanCommand } from './port-scan-command-client'
+import { runPortScanCommand } from './port-scan-command-client'
 
 const LISTING_RETRY_SCANS = 9
-const listings = new PrioritySemaphore(1)
 let scansUntilListingRetry = 0
 
 /** Map listening socket inodes to the pid a full /proc walk keeps: the last holder in /proc's listing order. */
@@ -30,23 +28,13 @@ export async function resolveLinuxSocketOwners(
     scansUntilListingRetry -= 1
     return walkProcSocketOwners(pids, inodes)
   }
-  // Start timeouts at dispatch so a stalled spawn cannot expire all queued scans together.
-  let parsed: SocketListing | null = null
-  if (listings.pendingCount < MAX_QUEUED_CALLS) {
-    const release = await listings.acquire(0)
-    try {
-      const wanted = [...inodes]
-      parsed =
-        (await nativeSocketListing(wanted, inodes)) ??
-        parseSocketHolderListing(
-          (await runPortScanCommand('/bin/ls', [], undefined, wanted)).stdout
-        )
-    } catch {
-      // A failed or expired listing leaves the exact walk available.
-    } finally {
-      release()
-    }
+  const wanted = [...inodes]
+  const native = await nativeSocketListing(wanted, inodes)
+  if (native) {
+    return pickLastHolders(native.holders, pids, inodes)
   }
+  const listing = await runPortScanCommand('/bin/ls', [], undefined, wanted).catch(() => null)
+  const parsed = listing ? parseSocketHolderListing(listing.stdout) : null
   if (!parsed || parsed.seen === 0) {
     scansUntilListingRetry = LISTING_RETRY_SCANS
     return walkProcSocketOwners(pids, inodes)

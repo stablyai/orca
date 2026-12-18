@@ -15,15 +15,15 @@ The denominator is desktop sessions with at least one outcome other than `disabl
 
 Linux can launch a one-shot helper for ordinary socket discovery when the existing process worker is already running. Stop and allow-list checks always read the descriptor links directly. They bypass this optimization and send no event.
 
-| Outcome       | What to check                                                                                                               |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `ready`       | The helper returned a valid listing. Check owner accuracy separately.                                                       |
-| `disabled`    | Check the launch environment.                                                                                               |
-| `unavailable` | A cold process worker is expected. If this persists after the worker starts, check the packaged binary and discovery paths. |
-| `capacity`    | Check the 4,096 inode or holder limits and the 64 KiB input limit.                                                          |
-| `failure`     | Check process startup, an older binary, pipe errors, truncated output or unexpected exits.                                  |
-| `timeout`     | Check discovery and scan latency under the same workload. The native attempt gets 1.2 seconds plus process cleanup time.    |
-| `invalid`     | Check the response format, inode membership and socket counts.                                                              |
+| Outcome       | What to check                                                                                                                             |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `ready`       | The helper returned a valid listing. Check owner accuracy separately.                                                                     |
+| `disabled`    | Check the launch environment.                                                                                                             |
+| `unavailable` | Check for a cold process worker, missing binary or no readable socket descriptors.                                                        |
+| `capacity`    | Check the 4,096 inode or holder limits, 64 KiB input limit, or contention. At most three callers can wait up to 250 ms for a native slot. |
+| `failure`     | Check process startup, an older binary, pipe errors, truncated output or unexpected exits.                                                |
+| `timeout`     | Check discovery and scan latency under the same workload. The native attempt gets 1.2 seconds plus process cleanup time.                  |
+| `invalid`     | Check the response format, inode membership and socket counts.                                                                            |
 
 The dashboard groups `failure`, `timeout` and `invalid` as faults. After a fault, that process skips further native attempts until restart. Fallback includes faults, `unavailable` and `capacity`. Check the existing port worker and exact walk separately to confirm recovery. A fallback event alone cannot tell you whether a scan failed.
 

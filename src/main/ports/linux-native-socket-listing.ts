@@ -1,5 +1,6 @@
 import { dirname, isAbsolute } from 'node:path'
 import { isMainThread } from 'node:worker_threads'
+import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { awaitWithinDeadline } from '../../shared/concurrency/promise-timeout-fallback'
 import { runProcessSpecOnPosixWorkerStrict } from '../git/command-runner/process-capture/strict-posix-worker-run'
 import { recordSidecarWorker, type SidecarWorkerOutcome } from '../sidecar-worker/telemetry'
@@ -9,6 +10,10 @@ export type SocketListing = { holders: { pid: number; inode: number }[]; seen: n
 
 const MAX_HOLDERS = 4096
 const NATIVE_BUDGET_MS = 1200
+// Leave room in the port worker queue if a stalled attempt sends its waiters to fallback.
+const MAX_NATIVE_WAITERS = 3
+const QUEUE_WAIT_MS = 250
+const listings = new PrioritySemaphore(1)
 let failed = false
 
 function isListing(input: unknown, wanted: Set<number>): input is SocketListing {
@@ -21,7 +26,6 @@ function isListing(input: unknown, wanted: Set<number>): input is SocketListing 
     'seen' in input &&
     typeof input.seen === 'number' &&
     Number.isSafeInteger(input.seen) &&
-    input.seen > 0 &&
     input.seen >= input.holders.length &&
     input.holders.every(
       (row) => Number.isSafeInteger(row?.pid) && row.pid > 0 && wanted.has(row.inode)
@@ -67,7 +71,19 @@ export async function nativeSocketListing(
   if (input.length > 64 * 1024) {
     return fallback('capacity')
   }
+  if (listings.pendingCount >= MAX_NATIVE_WAITERS) {
+    return fallback('capacity')
+  }
+  let release: () => void
   try {
+    release = await listings.acquire(0, AbortSignal.timeout(QUEUE_WAIT_MS))
+  } catch {
+    return fallback('capacity')
+  }
+  try {
+    if (failed) {
+      return
+    }
     const end = performance.now() + NATIVE_BUDGET_MS
     const probe = await awaitWithinDeadline(findSidecar(), end, () => performance.now())
     if (!probe.ok) {
@@ -104,9 +120,14 @@ export async function nativeSocketListing(
     if (!isListing(listing, wanted)) {
       return fallback('invalid')
     }
+    if (listing.seen === 0) {
+      return fallback('unavailable')
+    }
     recordSidecarWorker('socket-holders', 'ready')
     return listing
   } catch (error) {
     return fallback(error instanceof SyntaxError ? 'invalid' : 'failure')
+  } finally {
+    release()
   }
 }
