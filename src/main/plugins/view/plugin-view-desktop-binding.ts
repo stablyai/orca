@@ -1,4 +1,11 @@
 import { app, nativeImage, type BrowserWindow } from 'electron'
+import { posix, win32 } from 'node:path'
+import { relativePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { appWindowByKey, isAppWindowRendererCrashed } from '../../window/app-window-registry'
+import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
+import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { setPluginViewForRpc } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 import type { PluginService } from '../plugin-service'
 import {
@@ -17,7 +24,8 @@ const HOST_ACTION_TIMEOUT_MS = 10_000
 export function bindPluginDesktopViews(
   serveMode: boolean,
   service: PluginService,
-  getMainWindow: () => BrowserWindow | null
+  getMainWindow: () => BrowserWindow | null,
+  runtime: OrcaRuntimeService
 ): void {
   setPluginFrameGuestLogSink((pluginKey) => service.captureLog(pluginKey))
   if (serveMode) {
@@ -25,19 +33,52 @@ export function bindPluginDesktopViews(
     setPluginHostRendererRequest(null)
     return
   }
-  // editor.open and commands.run go to the main window; panel.toast goes to the calling panel's
-  // window, and never falls back when that window is gone.
-  setPluginHostRendererRequest((body, target) => {
-    const window =
-      body.kind === 'panel-toast'
-        ? pluginCallerWindow(target?.callerWebContentsId)
-        : getMainWindow()
-    if (!window || (body.kind === 'panel-toast' && !isPluginShotWindowShown(window))) {
-      return null
+  const ownership = runtime.windowOwnership
+  function contents(key: string = MAIN_WINDOW_KEY, reveal = false) {
+    const entry = appWindowByKey(key)
+    if (!entry || entry.trust !== 'full' || isAppWindowRendererCrashed(entry)) {
+      throw new Error('Orca cannot reach the owning window.')
     }
-    return !window.isDestroyed()
-      ? requestPluginViewFromRenderer(window.webContents, body, HOST_ACTION_TIMEOUT_MS)
-      : null
+    if (reveal && key !== MAIN_WINDOW_KEY) {
+      safelyRevealWindow(entry.window)
+    }
+    return entry.window.webContents
+  }
+  setPluginHostRendererRequest(async (body, target) => {
+    // panel.toast stays with the calling panel's window; never fall back when it is gone.
+    if (body.kind === 'panel-toast') {
+      const window = pluginCallerWindow(target?.callerWebContentsId)
+      if (!window || !isPluginShotWindowShown(window)) {
+        throw new Error('the window that made this call is not available')
+      }
+      return requestPluginViewFromRenderer(window.webContents, body, HOST_ACTION_TIMEOUT_MS)
+    }
+    let key: string = MAIN_WINDOW_KEY
+    if (ownership.hasNonMainOwners()) {
+      if (body.kind === 'open-folder-workspace') {
+        key = ownership.ownerOf(
+          runtime.resolveWorkspaceIdentity(folderWorkspaceKey(body.folderWorkspaceId))
+        )
+      } else if (body.kind === 'open-file') {
+        const target = runtime.peekPublishedWorkspaceFileTarget({
+          workspaceId: body.worktreeId,
+          relativePath: body.relativePath
+        })
+        if (!target) {
+          throw new Error('Orca cannot resolve the workspace for this file.')
+        }
+        const { worktree, executionHostId } = target
+        const path = worktree.path.includes('\\') && !worktree.path.includes('/') ? win32 : posix
+        const filePath = path.join(worktree.path, ...body.relativePath.split(/[\\/]/))
+        const ws = runtime.resolveWorkspaceIdentity(worktree.id, executionHostId)
+        key = ownership.groups.ownerOfFile(ws, { filePath })
+      }
+    }
+    return requestPluginViewFromRenderer(
+      contents(key, body.kind === 'open-folder-workspace'),
+      body,
+      HOST_ACTION_TIMEOUT_MS
+    )
   })
   setPluginViewForRpc(async () => {
     const [{ createPluginViewDesktop }, { isPluginShotWindowShown }, { listPluginsForClients }] =
@@ -47,6 +88,28 @@ export function bindPluginDesktopViews(
         import('../discovery/plugin-client-list')
       ])
     return createPluginViewDesktop({
+      editorContents: async (filePath, alias) => {
+        if (!ownership.hasNonMainOwners()) {
+          return contents()
+        }
+        const target = runtime.peekPublishedWorkspaceFileTarget({
+          absolutePath: filePath,
+          executionHostId: 'local',
+          alias
+        })
+        if (target === null) {
+          return contents()
+        }
+        if (target === undefined) {
+          throw new Error('Orca cannot resolve the workspace for this file.')
+        }
+        const ws = runtime.resolveWorkspaceIdentity(target.worktree.id, target.executionHostId)
+        const path =
+          alias && relativePathInsideRoot(target.worktree.path, filePath) === null
+            ? alias
+            : filePath
+        return contents(ownership.groups.ownerOfFile(ws, { filePath: path }), true)
+      },
       rendererContents: () => {
         const window = getMainWindow()
         return window && !window.isDestroyed() ? window.webContents : null

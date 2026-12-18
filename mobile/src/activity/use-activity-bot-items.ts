@@ -1,0 +1,79 @@
+import { useQueries, useQueryClient, type QueryObserverResult } from '@tanstack/react-query'
+import { useCallback, useMemo } from 'react'
+import type { BotItem } from '../../../src/shared/bots/bot-items'
+import type { HomeBotRow } from '../home/bots/home-bot-rows'
+import { homeBotsQuery } from '../home/bots/home-bots-query'
+import { hostObserverOptions } from '../query/host-query'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { activityBotItemsQuery, type ActivityBotItemsInput } from './activity-bot-items-query'
+import { activityAskingBots, type ActivityBotRow } from './activity-entries'
+
+const NO_ITEMS: readonly BotItem[] = []
+
+const itemsTarget = (bot: ActivityBotRow) => ({ exec: bot.executionHost })
+const itemsInput = (bot: ActivityBotRow): ActivityBotItemsInput => ({
+  botId: bot.bot.id,
+  count: bot.itemsNeedingYou ?? 0
+})
+const combineItems = (results: QueryObserverResult<readonly BotItem[]>[]) => ({
+  data: results.map((result) => result.data),
+  pending: results.some((result) => result.isPending),
+  failed: results.some((result) => result.isError)
+})
+
+/** The asking bots and each one's Needs you items. Only a bot whose computer counts an item is read,
+ *  and only while `subscribed`; a moved count re-reads. */
+export function useActivityBotItems(
+  botRows: readonly HomeBotRow[],
+  clients: readonly { hostId: string; client: RpcClient }[],
+  subscribed: boolean,
+  hostFilter: string | null
+) {
+  const queryClient = useQueryClient()
+  const askingBots = useMemo(
+    () =>
+      activityAskingBots(botRows).filter(
+        (bot) => hostFilter === null || bot.pairedHostId === hostFilter
+      ),
+    [botRows, hostFilter]
+  )
+  const itemBots = useMemo(
+    () => askingBots.filter((bot) => (bot.itemsNeedingYou ?? 0) > 0),
+    [askingBots]
+  )
+  const queries = useMemo(() => {
+    const byHost = new Map(clients.map((entry) => [entry.hostId, entry.client]))
+    return itemBots.map((bot) =>
+      hostObserverOptions(
+        activityBotItemsQuery,
+        byHost.get(bot.pairedHostId) ?? null,
+        bot.pairedHostId,
+        itemsTarget(bot),
+        itemsInput(bot)
+      )
+    )
+  }, [itemBots, clients])
+  const {
+    data: results,
+    pending,
+    failed
+  } = useQueries({ queries, combine: combineItems, subscribed })
+  const itemsByBot = useMemo(
+    () => new Map(itemBots.map((bot, at) => [bot.key, results[at] ?? NO_ITEMS])),
+    [itemBots, results]
+  )
+  const refetch = useCallback(
+    () =>
+      queryClient.refetchQueries(
+        {
+          queryKey: hostFilter === null ? ['orca'] : ['orca', hostFilter],
+          predicate: ({ queryKey }) =>
+            queryKey[2] === homeBotsQuery.family || queryKey[2] === activityBotItemsQuery.family,
+          type: 'active'
+        },
+        { cancelRefetch: false }
+      ),
+    [queryClient, hostFilter]
+  )
+  return { askingBots, itemsByBot, refetch, pending, failed }
+}

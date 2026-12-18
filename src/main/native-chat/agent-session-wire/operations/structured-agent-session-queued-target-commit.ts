@@ -177,7 +177,8 @@ export function createHostSwitchHandoverHooks(
       const mode = queuedPickPermissionMode(
         target.agent,
         target.permissionMode,
-        record.permissionMode
+        record,
+        ctx.deps.configuredPermissionMode
       )
       const flightKey = `${sessionId}:${target.agent}:${mode ?? ''}`
       const existing = lookups.get(sessionId)
@@ -227,7 +228,8 @@ export function createHostSwitchHandoverHooks(
         const recheckedMode = queuedPickPermissionMode(
           rechecked.agent,
           rechecked.permissionMode,
-          latest.permissionMode
+          latest,
+          ctx.deps.configuredPermissionMode
         )
         if (rechecked.agent !== target.agent || recheckedMode !== mode) {
           lookups.delete(sessionId)
@@ -252,7 +254,8 @@ export function createHostSwitchHandoverHooks(
         permissionMode: queuedPickPermissionMode(
           target.agent,
           target.permissionMode,
-          latest.permissionMode
+          latest,
+          ctx.deps.configuredPermissionMode
         ),
         clientMessageId: submission.clientMessageId,
         ...(derived ? { source: 'default-follow' as const } : {})
