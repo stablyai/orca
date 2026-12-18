@@ -38,7 +38,7 @@ export type PromptQueueRecord = {
   items: PromptQueueItemRecord[]
   paused: TerminalPromptQueuePauseReason | null
   waiting: TerminalPromptQueueWaitReason | null
-  editing: { itemId: string; subscriberId?: string } | null
+  editing: { itemId: string; subscriberId: string } | null
 }
 
 /** Only these may be sent, edited, moved or deleted; every other state belongs to the host. */
@@ -140,13 +140,15 @@ export function applyPromptQueueOp(
       if (!item) {
         return 'not-found'
       }
-      if (!EDITABLE.has(item.state) || (queue.editing && queue.editing.itemId !== op.itemId)) {
+      // One editor at a time: another client can neither take the edit over nor open a second one.
+      if (
+        !EDITABLE.has(item.state) ||
+        (queue.editing &&
+          (queue.editing.itemId !== op.itemId || queue.editing.subscriberId !== op.subscriberId))
+      ) {
         return 'locked'
       }
-      queue.editing = {
-        itemId: op.itemId,
-        ...(op.subscriberId ? { subscriberId: op.subscriberId } : {})
-      }
+      queue.editing = { itemId: op.itemId, subscriberId: op.subscriberId }
       return null
     }
     case 'save-edit': {
@@ -154,7 +156,7 @@ export function applyPromptQueueOp(
       if (!item) {
         return 'not-found'
       }
-      if (!EDITABLE.has(item.state)) {
+      if (!EDITABLE.has(item.state) || editedByOther(queue, op.itemId, op.subscriberId)) {
         return 'locked'
       }
       const invalid = validateQueuedText(op.text)
@@ -168,7 +170,10 @@ export function applyPromptQueueOp(
       return null
     }
     case 'cancel-edit': {
-      if (queue.editing?.itemId === op.itemId) {
+      if (
+        queue.editing?.itemId === op.itemId &&
+        !editedByOther(queue, op.itemId, op.subscriberId)
+      ) {
         queue.editing = null
       }
       return null
@@ -210,6 +215,10 @@ export function applyPromptQueueOp(
       return null
     }
   }
+}
+
+function editedByOther(queue: PromptQueueRecord, itemId: string, subscriberId: string): boolean {
+  return queue.editing?.itemId === itemId && queue.editing.subscriberId !== subscriberId
 }
 
 /** Every pending item queued for another session can never be sent: the session it named is gone. */

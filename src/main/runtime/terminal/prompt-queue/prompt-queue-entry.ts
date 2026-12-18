@@ -41,7 +41,6 @@ export type Flight = {
   baseline: TurnBaseline | null
   enteredAt: number | null
   enterOutputSequence: number | null
-  turnStartedAt: number | null
 }
 
 export type QueueEntry = {

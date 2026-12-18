@@ -31,6 +31,17 @@ export async function advancePromptQueueFlight(
   const target = host.resolvePane(entry.record.paneKey)
   const session = target ? host.readSession(target) : ({ kind: 'disconnected' } as const)
   if (
+    target?.ptyId === flight.target.ptyId &&
+    session.kind === 'no-agent' &&
+    !session.shellInFront &&
+    session.agentEpoch === flight.binding.agentEpoch
+  ) {
+    // Recognition can drop for a read while the agent runs on; only an exit, a shell or a new epoch ends it.
+    setQueueWaiting(driver, entry, 'agent-unrecognized')
+    await sleepQueue(entry, RECHECK_MS)
+    return 'again'
+  }
+  if (
     !target ||
     target.ptyId !== flight.target.ptyId ||
     session.kind !== 'agent' ||
@@ -52,7 +63,6 @@ export async function advancePromptQueueFlight(
   if (flight.phase === 'submitted') {
     if (flight.baseline && turnStartedSince(flight.baseline, host.readActivity(target))) {
       flight.phase = 'turn'
-      flight.turnStartedAt = host.now()
       return 'again'
     }
     return judgePromptQueueCommand(driver, entry, flight, target)
@@ -85,10 +95,8 @@ export async function advancePromptQueueFlight(
     await sleepQueue(entry, TUI_IDLE_QUIESCENCE_MS - quietFor + 50)
     return 'again'
   }
-  const interrupted = host.readTurnInterrupted(
-    target,
-    flight.turnStartedAt ?? flight.enteredAt ?? 0
-  )
+  // From Enter, not from when the queue noticed the turn: an Esc can land before that.
+  const interrupted = host.readTurnInterrupted(target, flight.enteredAt ?? 0)
   finishFlight(driver, entry, flight)
   if (interrupted === true) {
     pauseQueue(driver, entry, 'stopped')
@@ -137,7 +145,6 @@ async function judgePromptQueueCommand(
   if (blocker?.kind === 'busy') {
     // Not busy before Enter, busy after it: the agent took this one as a turn.
     flight.phase = 'turn'
-    flight.turnStartedAt = host.now()
     return 'again'
   }
   const ready = await waitForReady(driver, entry, target)
@@ -156,7 +163,6 @@ async function judgePromptQueueCommand(
   }
   if (flight.baseline && turnStartedSince(flight.baseline, host.readActivity(target))) {
     flight.phase = 'turn'
-    flight.turnStartedAt = host.now()
     return 'again'
   }
   finishFlight(driver, entry, flight)

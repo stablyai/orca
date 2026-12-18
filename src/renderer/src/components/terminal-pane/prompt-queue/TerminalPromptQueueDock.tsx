@@ -17,6 +17,7 @@ import type {
 } from '../../../../../shared/terminal/prompt-queue/terminal-prompt-queue-contract'
 import {
   promptQueueSubscriberId,
+  readPromptQueuePaneUi,
   updatePromptQueue,
   updatePromptQueuePaneUi,
   usePromptQueuePaneUi,
@@ -68,18 +69,32 @@ function DockBody({
   const ref = useReservePaneBottomSpace()
   const composeRef = useRef<HTMLTextAreaElement>(null)
   const editRef = useRef<HTMLTextAreaElement>(null)
+  const submitting = useRef(false)
   const [notice, setNotice] = useState<string | null>(null)
   const keybindings = useAppStoreKey('keybindings')
   const toggleKeys = useShortcutKeyDetails('terminal.togglePromptQueue')
   const items = snapshot?.items ?? []
   const pendingCount = items.filter((item) => item.state !== 'orphaned').length
   const firstPendingId = items.find((item) => item.state === 'pending')?.id
+  // Another client can remove the item this window edits, or its session can end; keep the text.
+  const editGone =
+    ui.edit !== null &&
+    !items.some((item) => item.id === ui.edit?.itemId && item.state === 'pending')
 
   useEffect(() => {
     if (ui.open) {
       ;(editRef.current ?? composeRef.current)?.focus()
     }
   }, [ui.open])
+
+  useEffect(() => {
+    if (!editGone) {
+      return
+    }
+    const { edit, draft } = readPromptQueuePaneUi(paneKey)
+    updatePromptQueuePaneUi(paneKey, { edit: null, draft: draft || (edit?.text ?? '') })
+    setNotice(promptQueueRefusal(t, 'not-found'))
+  }, [editGone, paneKey, t])
 
   const run = async (op: TerminalPromptQueueOp): Promise<boolean> => {
     try {
@@ -115,10 +130,16 @@ function DockBody({
 
   const enqueue = async (): Promise<void> => {
     const text = ui.draft
-    if (!text.trim()) {
+    // One submission at a time, so a double click cannot queue the same text twice.
+    if (!text.trim() || submitting.current) {
       return
     }
-    if (await run({ kind: 'enqueue', text })) {
+    submitting.current = true
+    // `run` settles without throwing, so the guard always lifts here.
+    const ok = await run({ kind: 'enqueue', text })
+    submitting.current = false
+    // Text typed while the request was out is a new draft, not this one.
+    if (ok && readPromptQueuePaneUi(paneKey).draft === text) {
       updatePromptQueuePaneUi(paneKey, { draft: '' })
     }
   }
@@ -137,9 +158,10 @@ function DockBody({
     if (!edit) {
       return
     }
+    const subscriberId = promptQueueSubscriberId()
     const ok = save
-      ? await run({ kind: 'save-edit', itemId: edit.itemId, text: edit.text })
-      : await run({ kind: 'cancel-edit', itemId: edit.itemId })
+      ? await run({ kind: 'save-edit', itemId: edit.itemId, text: edit.text, subscriberId })
+      : await run({ kind: 'cancel-edit', itemId: edit.itemId, subscriberId })
     if (ok || !save) {
       updatePromptQueuePaneUi(paneKey, { edit: null })
       composeRef.current?.focus()
@@ -157,7 +179,7 @@ function DockBody({
       data-terminal-prompt-queue=""
       onKeyDown={onDockKeyDown}
     >
-      <div className="flex h-8 items-center gap-1.5 px-1.5 text-xs">
+      <div className="flex h-8 shrink-0 items-center gap-1.5 px-1.5 text-xs">
         <Button
           type="button"
           variant="ghost"
@@ -197,7 +219,7 @@ function DockBody({
         ) : null}
       </div>
       {ui.open ? (
-        <div className="border-t border-border/60 px-2 pt-1 pb-2">
+        <div className="scrollbar-sleek min-h-0 overflow-y-auto border-t border-border/60 px-2 pt-1 pb-2">
           {items.length > 0 ? (
             <ol className="scrollbar-sleek max-h-48 overflow-y-auto">
               {items.map((item, index) => (
