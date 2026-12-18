@@ -23,7 +23,7 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { radii, spacing } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { MobileArtifact } from './artifact-list'
-import { useArtifactLibrary } from './use-artifact-library'
+import { ArtifactAvailabilityError, useArtifactLibrary } from './use-artifact-library'
 import type { ArtifactOffer } from './use-artifact-hosts'
 import { ArtifactViewer } from './ArtifactViewer'
 
@@ -200,15 +200,20 @@ function ArtifactLibrary({
               : t('artifacts.error', 'Couldn’t load artifacts')
           }
           message={
-            unavailable === 'disabled'
-              ? t('artifacts.disabled', 'Artifact sharing is off on this computer.')
-              : unavailable === 'unconfigured'
-                ? t('artifacts.unconfigured', 'Artifacts aren’t configured on this computer.')
-                : unavailable === 'reconnect-required'
-                  ? t('artifacts.signInHint', 'Sign in to Orca on {{host}}, then try again.', {
-                      host: host.name
-                    })
-                  : undefined
+            query.error instanceof ArtifactAvailabilityError
+              ? t(
+                  'artifacts.checkFailed',
+                  'Couldn’t check artifact sharing. Try again to check this computer.'
+                )
+              : unavailable === 'disabled'
+                ? t('artifacts.disabled', 'Artifact sharing is off on this computer.')
+                : unavailable === 'unconfigured'
+                  ? t('artifacts.unconfigured', 'Artifacts aren’t configured on this computer.')
+                  : unavailable === 'reconnect-required'
+                    ? t('artifacts.signInHint', 'Sign in to Orca on {{host}}, then try again.', {
+                        host: host.name
+                      })
+                    : undefined
           }
           action={{ label: retry, onPress: refresh }}
         />

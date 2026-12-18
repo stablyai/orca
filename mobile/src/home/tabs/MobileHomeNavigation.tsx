@@ -29,12 +29,20 @@ export function MobileHomeNavigation(props: {
   const router = useRouter()
   const order = useHomeTabOrder()
   const [moreOpen, setMoreOpen] = useState(false)
-  const afterMore = useRef<{ id: 'tasks' | 'settings' | 'artifacts'; hostIds: string } | null>(null)
+  const afterMore = useRef<{
+    id: 'tasks' | 'settings' | 'artifacts'
+    hostIds: string
+    offer: ArtifactOffer
+  } | null>(null)
   const openTasks = useOpenMobileTasks()
   const tasksPicker = useConnectedHostPicker(connectedHosts)
   const artifactsInBar = order.indexOf('artifacts') < HOME_BAR_SLOTS
   const artifactRequest = useRef(0)
   const artifacts = useArtifactHosts(connectedHosts, moreOpen)
+  const currentOffer = useRef(artifacts.offer)
+  useLayoutEffect(() => {
+    currentOffer.current = artifacts.offer
+  }, [artifacts.offer])
   const artifactPicker = useConnectedHostPicker(connectedHosts)
   const [library, setLibrary] = useState<{
     id: string
@@ -51,7 +59,9 @@ export function MobileHomeNavigation(props: {
         t('home.more.artifactsNeedsComputer', 'Connect a computer with Artifacts to see them')
       )
     }
-    if (offer.hosts.length === 0) {
+    if (!offer.allCurrent()) {
+      Alert.alert(t('home.more.hostsChanged', 'Connected computers changed. Try again.'))
+    } else if (offer.hosts.length === 0) {
       unavailable()
     } else {
       artifactPicker.pickHost((id) => {
@@ -105,7 +115,7 @@ export function MobileHomeNavigation(props: {
     (id: HomeBarItemId | 'settings') => {
       if (id === 'settings' || id === 'tasks' || id === 'artifacts') {
         // A picker, alert or screen follows, and iOS can't present it over the sheet.
-        afterMore.current = { id, hostIds }
+        afterMore.current = { id, hostIds, offer: currentOffer.current }
       } else {
         onSelect(id)
       }
@@ -143,6 +153,8 @@ export function MobileHomeNavigation(props: {
           afterMore.current = null
           if (next && next.id !== 'settings' && next.hostIds !== hostIds) {
             Alert.alert(t('home.more.hostsChanged', 'Connected computers changed. Try again.'))
+          } else if (next?.id === 'artifacts' && next.offer.hosts.length > 0) {
+            showArtifacts(next.offer)
           } else if (next) {
             open(next.id)
           }

@@ -4,6 +4,8 @@ import { runRpcOperation } from '../transport/rpc/rpc-operation'
 import { artifactList } from './artifact-list'
 import { checkArtifactAvailability, type ArtifactOffer } from './use-artifact-hosts'
 
+export class ArtifactAvailabilityError extends Error {}
+
 export function useArtifactLibrary(
   hostId: string,
   visible: boolean,
@@ -26,7 +28,7 @@ export function useArtifactLibrary(
         throw new Error('Disconnected')
       }
       if (!isCurrent(hostId, client)) {
-        const session = await checkArtifactAvailability(client)
+        const session = await checkArtifactAvailability(client).catch(() => null)
         if (
           !session ||
           signal.aborted ||
@@ -34,7 +36,10 @@ export function useArtifactLibrary(
           session.connectedAt !== client.getLastConnectedAt() ||
           session.generation !== client.getGeneration?.()
         ) {
-          throw new Error('Artifacts unavailable')
+          throw new ArtifactAvailabilityError('Artifacts unavailable')
+        }
+        if (!session.enabled) {
+          return { status: 'disabled' } as const
         }
       }
       return runRpcOperation(client, artifactList, pageParam ? { cursor: pageParam } : {}, {

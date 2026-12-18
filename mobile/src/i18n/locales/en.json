@@ -10219,6 +10219,7 @@
     }
   },
   "artifacts": {
+    "checkFailed": "Couldn’t check artifact sharing. Try again to check this computer.",
     "openError": "Couldn’t open the link",
     "back": "Back to artifacts",
     "phone": "Use phone layout",

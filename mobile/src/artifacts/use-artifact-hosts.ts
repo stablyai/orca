@@ -21,11 +21,12 @@ export async function checkArtifactAvailability(client: RpcClient) {
     failWhenDisconnected: true,
     timeoutMs: 5000
   })
-  return reply.accepted && reply.value ? { connectedAt, generation } : null
+  return reply.accepted ? { connectedAt, generation, enabled: reply.value } : null
 }
 
 export type ArtifactOffer = {
   hosts: HostProfile[]
+  allCurrent: () => boolean
   isCurrent: (id: string, expected?: RpcClient) => boolean
 }
 
@@ -61,25 +62,40 @@ export function useArtifactHosts(
       }
     }))
   })
-  const available = (replies: typeof results): ArtifactOffer => ({
-    hosts: hosts.filter((_, index) => replies[index]?.isSuccess && replies[index].data != null),
-    // A profile can reconnect while another computer is answering or the picker is open.
-    isCurrent: (id, expected) => {
-      const session = replies[hosts.findIndex((host) => host.id === id)]?.data
-      const client = getClients().get(id)
+  const available = (replies: typeof results): ArtifactOffer => {
+    if (!replies.some((reply) => reply.data?.enabled)) {
+      return { hosts: [], allCurrent: () => true, isCurrent: () => false }
+    }
+    const sessions = new Map(
+      hosts.map(({ id }, index) => [id, replies[index]?.isSuccess ? replies[index].data : null])
+    )
+    const matches = (id: string, client: RpcClient | undefined) => {
+      const session = sessions.get(id)
       return (
-        session != null &&
-        (!expected || expected === client) &&
+        session?.enabled === true &&
         client?.getState() === 'connected' &&
         session.clientId === context.getClientId(id) &&
         session.connectedAt === client.getLastConnectedAt() &&
         session.generation === client.getGeneration?.()
       )
     }
-  })
+    const live = getClients()
+    const eligible = hosts.filter(({ id }) => matches(id, live.get(id)))
+    return {
+      hosts: eligible,
+      allCurrent: () => {
+        const latest = getClients()
+        return eligible.every(({ id }) => matches(id, latest.get(id)))
+      },
+      isCurrent: (id, expected) => {
+        const client = getClients().get(id)
+        return (!expected || expected === client) && matches(id, client)
+      }
+    }
+  }
   return {
     // Wait for all computers before choosing one.
-    offer: available(open && results.some((result) => result.isFetching) ? [] : results),
+    offer: available(!open || results.some((result) => result.isFetching) ? [] : results),
     refresh: async () =>
       available(
         await Promise.all(results.map((result) => result.refetch({ cancelRefetch: false })))
