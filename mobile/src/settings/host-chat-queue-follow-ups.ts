@@ -12,7 +12,7 @@ import { hostReadClient } from '../query/host-read-client'
 import { invalidateHostSettingsCache } from '../query/host-settings-query'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 
-/** `unconfirmed`: the reply was lost or an error, so the row shows what the computer reports now. */
+/** `unconfirmed`: the reply was lost, an error, or held another value; the row shows what the computer reports now. */
 export type HostChatQueueWriteOutcome = 'saved' | 'failed' | 'unconfirmed' | 'unreadable'
 
 type QueueFollowUpsPreference = ReturnType<typeof mobileNativeChatHostPreference>
@@ -141,7 +141,8 @@ export function useHostChatQueueFollowUps(
           // A cached pre-write read must not answer a reread while the change stream is down.
           invalidateHostSettingsCache(client)
           if (settle(writeAnswer, verdict.value)) {
-            return 'saved'
+            // Another editor's value may have replaced this pick before the host replied.
+            return preference.getReportedSnapshot() === next ? 'saved' : 'unconfirmed'
           }
           // A declined answer (another connection) is unconfirmed until the computer reports again.
           setPick(null)

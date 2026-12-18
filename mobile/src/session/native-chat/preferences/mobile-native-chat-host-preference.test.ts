@@ -131,11 +131,14 @@ it('does not settle a write with a read sent before it, even one landing after t
   expect(reportedAfterWrite()).toBe(true)
 })
 
-it('holds a reconnect read until the write in flight replies, so the host has applied it', () => {
+it('holds a reconnect read until the last write in flight replies, so the host has applied it', () => {
   const { preference, reads } = setup()
-  const endWrite = preference.beginWrite()
+  const endFirst = preference.beginWrite()
+  const endSecond = preference.beginWrite()
   reconnect()
   expect(reads).toHaveLength(1)
-  endWrite()
+  endFirst()
+  expect(reads).toHaveLength(1)
+  endSecond()
   expect(reads).toHaveLength(2)
 })

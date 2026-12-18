@@ -159,8 +159,10 @@ class MobileNativeChatHostPreference {
         ended = true
         this.pendingWrites -= 1
         const read = this.pendingWrites === 0 ? this.readAfterWrites : null
-        this.readAfterWrites = null
-        read?.()
+        if (read) {
+          this.readAfterWrites = null
+          read()
+        }
         this.notifyUnverified()
       }
     }

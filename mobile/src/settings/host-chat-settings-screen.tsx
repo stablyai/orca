@@ -210,6 +210,8 @@ export default function HostChatSettingsScreen({
         if (client.getGeneration?.() === writeGeneration) {
           answers.landNow()
           showSettings(client, verdict.value, epoch)
+          // Another editor's value may have replaced this pick before the host replied.
+          setWriteNotice((notice) => (verdict.value[key] === value ? notice : 'unconfirmed'))
           return
         }
       } catch {
