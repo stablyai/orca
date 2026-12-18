@@ -28529,6 +28529,7 @@
   "fileSearch": {
     "failed": "Search failed. Try again.",
     "filters": {
+      "textOnlyNote": "Filters and match options apply to Text results, not Files.",
       "toggle": "Toggle search details",
       "active": "{{count}} active",
       "includeSummary": "Include: {{patterns}}",

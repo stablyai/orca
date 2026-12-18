@@ -28411,6 +28411,7 @@
   "fileSearch": {
     "failed": "搜索失败，再试一次",
     "filters": {
+      "textOnlyNote": "筛选器和匹配选项仅适用于文本结果，不适用于文件。",
       "toggle": "切换搜索详情",
       "active": "{{count}} 个已启用",
       "includeSummary": "包含：{{patterns}}",

@@ -28488,6 +28488,7 @@
   "fileSearch": {
     "failed": "搜尋失敗。再試一次。",
     "filters": {
+      "textOnlyNote": "篩選條件與比對選項僅適用於文字結果，不適用於檔案。",
       "toggle": "顯示或隱藏搜尋詳細設定",
       "active": "已啟用 {{count}} 個",
       "includeSummary": "包含：{{patterns}}",

@@ -29010,6 +29010,7 @@
   "fileSearch": {
     "failed": "A busca falhou. Tente novamente.",
     "filters": {
+      "textOnlyNote": "Filtros e opções de correspondência se aplicam aos resultados de Texto, não aos de Arquivos.",
       "toggle": "Alternar detalhes da busca",
       "active": "Filtros ativos: {{count}}",
       "includeSummary": "Incluir: {{patterns}}",

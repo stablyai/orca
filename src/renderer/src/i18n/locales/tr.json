@@ -28469,6 +28469,7 @@
   "fileSearch": {
     "failed": "Arama başarısız oldu. Tekrar deneyin.",
     "filters": {
+      "textOnlyNote": "Filtreler ve eşleştirme seçenekleri Metin sonuçlarına uygulanır, Dosyalar’a uygulanmaz.",
       "toggle": "Arama ayrıntılarını aç/kapat",
       "active": "{{count}} etkin",
       "includeSummary": "Dahil et: {{patterns}}",
