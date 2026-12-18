@@ -6,7 +6,11 @@ import {
   openCodeCollapsesPaste
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import type { AgentPromptActivity } from './agent-prompt-submission-verification'
-import { agentPromptSettledWithin, type HeldAgentPrompt } from './held-agent-prompt'
+import {
+  agentPromptSettledWithin,
+  dispatchHeldPromptRetry,
+  type HeldAgentPrompt
+} from './held-agent-prompt'
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import {
@@ -61,9 +65,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
     return Promise.resolve(0)
   }
 
-  /** Arms, before a typed mailbox notice's Enter, the same held-prompt retry a send gets: at most one
-   *  more Enter while the composer shows exactly the notice. Resolves true when it still waits there
-   *  or the screen can't be read; null when the agent is busy, whose queued notice starts no turn to confirm it by. */
+  /** Allow one retry while the composer still holds exactly this notice. */
   protected armMailNoticeSubmitCheck(
     handle: string,
     ptyId: string,
@@ -187,10 +189,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
             1 + resubmits
           )
         if (!blind && !(await holdsPrompt())) {
-          // Gone after a gated retry means it was taken; before one, the burst may still be read.
-          // dsh and Pi paint their draft at once and OpenCode once a file stat resolves; gated retries
-          // and Copilot require two consecutive gone reads so a single mid-repaint frame does not abort
-          // the retry budget.
+          // Require two misses after a retry to tolerate a single mid-repaint frame.
           if (
             readsDshDraft ||
             openCode ||
@@ -203,7 +202,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         }
         consecutiveGoneReads = 0
         await options.beforeWrite?.(ptyId)
-        // Recheck after yielding: read the screen before the synchronous deadline/turn checks to avoid stale writes.
+        const draftSequence = blind ? undefined : held.readActivity().outputSequence
         if (!blind) {
           if (!(await holdsPrompt())) {
             if (readsDshDraft || openCode || agent === 'pi' || ++consecutiveGoneReads >= 2) {
@@ -222,14 +221,15 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         if (await agentPromptSettledWithin(held, 0, options.signal)) {
           return resubmits
         }
-        held.assertWritable?.()
-        const canRetry = () => {
-          held.assertWritable?.()
-          return !options.signal?.aborted && (held.canSubmit?.() ?? true)
-        }
-        const { inputKind } = options
-        const sent = this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, inputKind, canRetry)
-        if (!(await sent)) {
+        const sent = await dispatchHeldPromptRetry(
+          held,
+          options.signal,
+          blind && !gated ? Date.now() + recheckMs : deadline,
+          draftSequence,
+          holdsPrompt,
+          (guard) => this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind, guard)
+        )
+        if (!sent) {
           return resubmits
         }
         resubmits += 1

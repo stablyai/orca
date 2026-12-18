@@ -17,19 +17,14 @@ import {
   isPersonWorkspaceKey
 } from '../../shared/workspace/identity/person-workspace-key'
 import { getDaemonProvider } from '../daemon/providers/lifecycle/daemon-provider-state'
-import { collectSessionInfos } from './local-pty-boot-inventory'
+import { reconcileBootInventory, bootRows } from './local-pty-boot-inventory'
 import type { SessionInfo } from '../daemon/protocol/daemon-session-info'
 import { isFolderWorkspaceIdForRepo } from '../ipc/worktrees/folder-workspace-model'
 import type { Store } from '../persistence/loading-store/store'
 import { readAllWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
 import { getLocalProjectWorktreeGitOptions } from '../workspaces/execution-host/project-runtime-git-options'
 import { listLocalRepoWorktreeGraphStrict } from '../workspaces/catalog/repo-worktrees'
-import {
-  listRegisteredPtys,
-  registerPty,
-  unregisterPty,
-  type PtyRegistration
-} from './pty-registry'
+import { listRegisteredPtys, type PtyRegistration } from './pty-registry'
 import { getVerifiedLocalFolderWorkspaceKeys } from './verified-local-folder-workspaces'
 import { errorMessage } from '../../shared/errors/error-message'
 
@@ -42,8 +37,6 @@ type LocalRepoCatalog = {
 export const LOCAL_PTY_REGISTRY_BOOT_HYDRATION_DEADLINE_MS = 5_000
 export const LOCAL_PTY_REGISTRY_GIT_ENUMERATION_CONCURRENCY = 4
 
-// Only boot rows are provisional. A live registration replaces the object, even for a reused ID.
-const bootRows = new WeakSet<PtyRegistration>()
 let hasHydrated = false
 let hydrationInFlight: Promise<void> | null = null
 
@@ -103,27 +96,14 @@ async function hydrateLocalPtyRegistry(
   const verifiedFolderWorktreeIds = getVerifiedFolderWorktreeIds(store, repoCatalog)
   const liveGitWorktreeIdsByKey = new Map<string, string | null>()
   const resolvedRepoIds = new Set<string>()
-  const relist = async (onLive?: () => void) => {
-    for (const prior of listRegisteredPtys()) {
-      if (bootRows.has(prior) && (prior.pid !== null || prior.restoredPaneKey)) {
-        const pending = { ...prior, pid: null, restoredPaneKey: undefined }
-        bootRows.add(pending)
-        registerPty(pending)
-      }
-    }
-    const listing = await collectSessionInfos(provider, signal, registerVerified, onLive)
-    throwIfSignalAborted(signal)
-    if (listing.complete && provider === getDaemonProvider()) {
-      const ids = new Set(listing.sessions.map((info) => info.sessionId))
-      for (const prior of listRegisteredPtys()) {
-        if (bootRows.has(prior) && !ids.has(prior.ptyId)) {
-          unregisterPty(prior.ptyId)
-        }
-      }
-      registerVerified(listing.sessions)
-    }
-    return listing
-  }
+  const exited = new Map<string, SessionInfo>()
+  const relist = (onLive?: () => void) =>
+    reconcileBootInventory(provider, signal, verifiedRow, exited, onLive)
+  const verifiedLocalFolderKeys = getVerifiedLocalFolderWorkspaceKeys({
+    folderWorkspaces: store.getFolderWorkspaces(),
+    projectGroups: store.getProjectGroups(),
+    repos: store.getRepos()
+  })
   let inventory = await relist(onLiveSessions)
   let complete = inventory.complete
 
@@ -199,59 +179,41 @@ async function hydrateLocalPtyRegistry(
     complete = complete && inventory.complete
   }
 
+  if (inventory.complete && provider === getDaemonProvider()) {
+    for (const row of listRegisteredPtys()) {
+      if (bootRows.has(row) && row.worktreeId) {
+        onHydratedPty?.(row.ptyId, row.worktreeId)
+      }
+    }
+  }
   return complete && provider === getDaemonProvider()
 
-  function registerVerified(sessions: SessionInfo[]): void {
-    throwIfSignalAborted(signal)
-    if (provider !== getDaemonProvider()) {
-      return
+  function verifiedRow(info: SessionInfo): PtyRegistration | undefined {
+    const { worktreeId } = parsePtySessionId(info.sessionId)
+    if (!worktreeId || !isVerifiedLocalWorktree(worktreeId)) {
+      return undefined
     }
-    const registered = new Map(listRegisteredPtys().map((pty) => [pty.ptyId, pty]))
-    const verifiedLocalFolderKeys = getVerifiedLocalFolderWorkspaceKeys({
-      folderWorkspaces: store.getFolderWorkspaces(),
-      projectGroups: store.getProjectGroups(),
-      repos: store.getRepos()
-    })
-    for (const info of sessions) {
-      throwIfSignalAborted(signal)
-      const prior = registered.get(info.sessionId)
-      if (prior && !bootRows.has(prior)) {
-        continue
-      }
-      const { worktreeId } = parsePtySessionId(info.sessionId)
-      if (!worktreeId || !isVerifiedLocalWorktree(worktreeId)) {
-        continue
-      }
-      const row: PtyRegistration = {
-        ptyId: info.sessionId,
-        worktreeId,
-        sessionId: info.sessionId,
-        // Unmounted, so no pane owns it yet: pane-matching consumers keep seeing null.
-        paneKey: null,
-        // Lets the Resource Manager name the row by its tab and classify it before the pane mounts.
-        ...(info.paneKey && parsePaneKey(info.paneKey) ? { restoredPaneKey: info.paneKey } : {}),
-        pid:
-          typeof info.pid === 'number' && Number.isFinite(info.pid) && info.pid > 0
-            ? info.pid
-            : null
-      }
-      registered.set(info.sessionId, row)
-      bootRows.add(row)
-      registerPty(row)
-      if (!prior) {
-        onHydratedPty?.(info.sessionId, worktreeId)
-      }
+    return {
+      ptyId: info.sessionId,
+      worktreeId,
+      sessionId: info.sessionId,
+      // Unmounted, so no pane owns it yet: pane-matching consumers keep seeing null.
+      paneKey: null,
+      // Lets the Resource Manager name the row by its tab and classify it before the pane mounts.
+      ...(info.paneKey && parsePaneKey(info.paneKey) ? { restoredPaneKey: info.paneKey } : {}),
+      pid:
+        typeof info.pid === 'number' && Number.isFinite(info.pid) && info.pid > 0 ? info.pid : null
     }
-    function isVerifiedLocalWorktree(worktreeId: string): boolean {
-      if (isPersonWorkspaceKey(worktreeId)) {
-        const home = homeOfPersonWorkspace(worktreeId)
-        return home !== null && verifiedLocalFolderKeys.has(home)
-      }
-      if (verifiedLocalFolderKeys.has(worktreeId) || verifiedFolderWorktreeIds.has(worktreeId)) {
-        return true
-      }
-      return typeof liveGitWorktreeIdsByKey.get(worktreeIdentityKey(worktreeId)) === 'string'
+  }
+  function isVerifiedLocalWorktree(worktreeId: string): boolean {
+    if (isPersonWorkspaceKey(worktreeId)) {
+      const home = homeOfPersonWorkspace(worktreeId)
+      return home !== null && verifiedLocalFolderKeys.has(home)
     }
+    if (verifiedLocalFolderKeys.has(worktreeId) || verifiedFolderWorktreeIds.has(worktreeId)) {
+      return true
+    }
+    return typeof liveGitWorktreeIdsByKey.get(worktreeIdentityKey(worktreeId)) === 'string'
   }
 }
 

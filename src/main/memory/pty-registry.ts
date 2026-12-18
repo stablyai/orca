@@ -13,6 +13,17 @@ export type PtyRegistration = {
 }
 
 const registry = new Map<string, PtyRegistration>()
+const removalObservers = new Set<Set<string>>()
+
+export function trackPtyRemovals() {
+  const removed = new Set<string>()
+  removalObservers.add(removed)
+  return { removed, dispose: () => removalObservers.delete(removed) }
+}
+
+export function registeredPty(ptyId: string): PtyRegistration | undefined {
+  return registry.get(ptyId)
+}
 // Kept on mutation so a per-tick "anything to sample?" check stays O(1).
 let registeredWithPid = 0
 
@@ -24,6 +35,9 @@ export function registerPty(entry: PtyRegistration): void {
 }
 
 export function unregisterPty(ptyId: string): void {
+  for (const removed of removalObservers) {
+    removed.add(ptyId)
+  }
   const existing = registry.get(ptyId)
   if (existing && registry.delete(ptyId) && existing.pid != null) {
     registeredWithPid -= 1

@@ -1,5 +1,6 @@
 import {
   type AgentPromptActivity,
+  agentPromptEffectAccepted,
   isAgentPromptStalledError,
   verifyAgentPromptSubmission
 } from './agent-prompt-submission-verification'
@@ -33,5 +34,45 @@ export async function agentPromptSettledWithin(
     return true
   } catch (error) {
     return !isAgentPromptStalledError(error)
+  }
+}
+
+export async function dispatchHeldPromptRetry(
+  held: HeldAgentPrompt,
+  signal: AbortSignal | undefined,
+  deadline: number,
+  draftSequence: number | undefined,
+  holdsPrompt: () => Promise<boolean>,
+  write: (canDispatch: () => boolean) => boolean | Promise<boolean> | undefined
+): Promise<boolean> {
+  const { baseline } = held
+  for (;;) {
+    let refresh = false
+    const canDispatch = () => {
+      held.assertWritable?.()
+      const current = held.readActivity()
+      if (
+        signal?.aborted ||
+        Date.now() >= deadline ||
+        current.generation !== baseline.generation ||
+        current.status === 'permission' ||
+        current.permissionSequence !== baseline.permissionSequence ||
+        (current.status === 'working' && baseline.status !== 'working') ||
+        agentPromptEffectAccepted(baseline, current, undefined, true, false) ||
+        held.canSubmit?.() === false
+      ) {
+        return false
+      }
+      refresh = draftSequence !== undefined && draftSequence !== current.outputSequence
+      return !refresh
+    }
+    const sent = canDispatch() && (await write(canDispatch))
+    if (!refresh) {
+      return sent === true
+    }
+    draftSequence = held.readActivity().outputSequence
+    if (!(await holdsPrompt())) {
+      return false
+    }
   }
 }

@@ -11,6 +11,12 @@ export function stubWriteSettlement(accepted: boolean): WriteSettlement {
 
 export function settledWriteStub(
   write: (id: string, data: string) => boolean | void = () => true
-): (id: string, data: string) => Promise<WriteSettlement> {
-  return async (id, data) => stubWriteSettlement(write(id, data) !== false)
+): (
+  id: string,
+  data: string,
+  kind?: string,
+  canDispatch?: () => boolean
+) => Promise<WriteSettlement> {
+  return async (id, data, _kind, canDispatch) =>
+    stubWriteSettlement((canDispatch?.() ?? true) && write(id, data) !== false)
 }

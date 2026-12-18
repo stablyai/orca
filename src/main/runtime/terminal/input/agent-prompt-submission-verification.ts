@@ -161,7 +161,7 @@ export async function verifyAgentPromptSubmission(
   throw new Error(AGENT_PROMPT_STALLED_ERROR)
 }
 
-function agentPromptEffectAccepted(
+export function agentPromptEffectAccepted(
   baseline: AgentPromptActivity,
   current: AgentPromptActivity,
   acceptTurnStart?: (evidence: AgentPromptTurnStartEvidence) => boolean,

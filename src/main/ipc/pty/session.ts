@@ -82,7 +82,7 @@ export type PtyIpcSession = {
   >
   syntheticKillExitPtyIds: Map<
     string,
-    { cleanupTimer: NodeJS.Timeout; incarnationId: string | undefined }
+    { cleanupTimer: NodeJS.Timeout; incarnationId: string | undefined; generation: number }
   >
   retiredRejectedPtyIds: Map<string, NodeJS.Timeout>
   pendingSerializeRequests: Map<

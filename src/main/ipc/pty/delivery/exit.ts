@@ -1,6 +1,6 @@
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { isCurrentPtyExit, ptyIncarnationById } from '../provider/ownership-state'
-import { resolvePtyExecutionHost } from '../provider/registry'
+import { localProviderGeneration, resolvePtyExecutionHost } from '../provider/registry'
 import {
   interactiveOutputCharsByPty,
   lastInputAtByPty,
@@ -33,7 +33,11 @@ export function rememberSyntheticKillExit(
     session.syntheticKillExitPtyIds.delete(id)
   }, SYNTHETIC_KILL_EXIT_DUPLICATE_WINDOW_MS)
   cleanupTimer.unref?.()
-  session.syntheticKillExitPtyIds.set(id, { cleanupTimer, incarnationId })
+  session.syntheticKillExitPtyIds.set(id, {
+    cleanupTimer,
+    incarnationId,
+    generation: localProviderGeneration
+  })
 }
 
 export function rememberRetiredRejectedPty(session: PtyIpcSession, id: string): void {
@@ -54,7 +58,11 @@ export function consumeSyntheticKillExit(
   incarnationId?: string
 ): boolean {
   const pending = session.syntheticKillExitPtyIds.get(id)
-  if (!pending || pending.incarnationId !== incarnationId) {
+  if (
+    !pending ||
+    pending.generation !== localProviderGeneration ||
+    pending.incarnationId !== incarnationId
+  ) {
     return false
   }
   clearTimeout(pending.cleanupTimer)

@@ -163,6 +163,8 @@ export type IPtyProvider = {
   hasPty?: (id: string) => boolean
   /** Read-only input availability, including retained unattached PTYs; null means unobserved. */
   getPtyAvailability?: (id: string) => boolean | null
+  /** Verify a routed control still points to the incarnation listed just before dispatch. */
+  matchesPtyRoute?: (id: string, incarnationId: string) => boolean
   /** Exact provider readback: false only when the provider answered that the PTY is absent. */
   probePtyLiveness?: (id: string) => Promise<boolean | null>
   write(id: string, data: string): boolean | void
@@ -198,6 +200,9 @@ export type IPtyProvider = {
     opts: {
       immediate?: boolean
       keepHistory?: boolean
+      validateOwner?: () => void
+      /** An acknowledged request alone does not certify that a process exited. */
+      onExitConfirmed?: () => void
       deadlineMs?: number
       expectedIncarnationId?: PtyIncarnationId
       /** Require the host-attested creator and current authenticated client to match before destructive ownership-based stops.

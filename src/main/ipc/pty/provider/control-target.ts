@@ -1,4 +1,6 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import type { Store } from '../../../persistence/loading-store/store'
+import { savedPtyBinding } from './restored-shutdown'
 import { ptyIncarnationById, ptyOwnership } from './ownership-state'
 import {
   localProviderGeneration,
@@ -7,16 +9,28 @@ import {
 } from './registry'
 
 // Only a restored, unbound local ID can cross the fallback-to-daemon startup handoff.
-export function capturePtyControlTarget(id: string, startup?: Promise<void>): () => boolean {
+export function capturePtyControlTarget(
+  id: string,
+  startup?: Promise<void>,
+  store?: Store
+): () => boolean {
   const incarnation = ptyIncarnationById.get(id)
   const host = resolvePtyExecutionHost(id)
   const owned = ptyOwnership.has(id)
   const generation = localProviderGeneration
-  return () =>
-    incarnation === ptyIncarnationById.get(id) &&
-    host === resolvePtyExecutionHost(id) &&
-    owned === ptyOwnership.has(id) &&
-    (host !== LOCAL_EXECUTION_HOST_ID ||
-      generation === localProviderGeneration ||
-      (startup !== undefined && !owned && startupFallbackGeneration === generation))
+  const saved = savedPtyBinding(id, store)
+  return () => {
+    const live = savedPtyBinding(id, store)
+    return (
+      saved?.worktreeId === live?.worktreeId &&
+      saved?.paneKey === live?.paneKey &&
+      saved?.incarnationId === live?.incarnationId &&
+      incarnation === ptyIncarnationById.get(id) &&
+      host === resolvePtyExecutionHost(id) &&
+      owned === ptyOwnership.has(id) &&
+      (host !== LOCAL_EXECUTION_HOST_ID ||
+        generation === localProviderGeneration ||
+        (startup !== undefined && !owned && startupFallbackGeneration === generation))
+    )
+  }
 }

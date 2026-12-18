@@ -27,14 +27,14 @@ export function writePtyFromRuntimeController(
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  options: { waitForSettlement: true }
+  options: { waitForSettlement: true; canDispatch?: () => boolean }
 ): WriteSettlement | Promise<WriteSettlement>
 export function writePtyFromRuntimeController(
   deps: RuntimeWriteDeps,
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  options?: { waitForSettlement: true } | (() => boolean)
+  options?: { waitForSettlement: true; canDispatch?: () => boolean } | (() => boolean)
 ): boolean | Promise<boolean> | WriteSettlement | Promise<WriteSettlement> {
   const settle = typeof options === 'object' && options.waitForSettlement
   const provider = tryGetProviderForPty(ptyId)
@@ -51,6 +51,9 @@ export function writePtyFromRuntimeController(
     // Refuse unsupported settlement before effects; fire-and-forget acceptance cannot clear durable mailbox reservations.
     if (!provider.writeWithSettlement) {
       return writeRefused('provider_cannot_settle')
+    }
+    if (typeof options === 'object' && options.canDispatch && !options.canDispatch()) {
+      return writeRefused('transport_rejected_before_handoff')
     }
     deps.runtime?.terminalRunFacts?.recordInput(ptyId, inputKind, data)
     try {

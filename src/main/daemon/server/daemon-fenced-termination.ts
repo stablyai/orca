@@ -37,6 +37,7 @@ export async function terminateResolvedDaemonSession(
 export async function handleDaemonFencedTermination(
   payload: {
     sessionId: string
+    immediate?: boolean
     expectedIncarnationId?: string
     requireNoAgentOwner?: boolean
     requireUnattached?: boolean
@@ -110,7 +111,11 @@ export async function handleDaemonFencedTermination(
         ...deps.host.fencedTerminationState,
         idleEvidence: { shellPids: idleShellPids, onCommitting: clearPendingInput }
       })
-    : beginTerminalHostFencedTermination(request, deps.host.fencedTerminationState)
+    : beginTerminalHostFencedTermination(
+        request,
+        deps.host.fencedTerminationState,
+        payload.immediate
+      )
   if (!termination.accepted) {
     return termination.result
   }

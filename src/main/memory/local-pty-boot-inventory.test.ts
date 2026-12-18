@@ -9,7 +9,9 @@ import { getLocalPtyProvider, setLocalPtyProvider } from '../ipc/pty/provider/re
 import type { Store } from '../persistence/loading-store/store'
 import type { SessionInfo } from '../daemon/protocol/daemon-session-info'
 import { hydrateLocalPtyRegistryAtBoot } from './hydrate-local-pty-registry'
-import { getRegisteredPtyPid, registerPty, unregisterPty } from './pty-registry'
+import { WindowOwnershipService } from '../runtime/window-ownership/window-ownership'
+import { workspaceIdentityOf } from '../../shared/window-ownership/window-claims'
+import { getRegisteredPtyPid, registeredPty, registerPty, unregisterPty } from './pty-registry'
 import { collectSessionInfos } from './local-pty-boot-inventory'
 
 it('keeps live rows but withholds absence proof when one daemon never answers', async () => {
@@ -63,11 +65,13 @@ it('withholds incomplete PIDs and reconciles only boot rows on retry', async () 
   })
   const provider = new DaemonPtyRouter({ current, legacy: [legacy] })
   const worktreeId = 'folder:project'
+  const owners = new WindowOwnershipService()
+  const exited = 'folder:project@@exited'
   const duplicate = 'folder:project@@duplicate'
   const live = 'folder:project@@live'
   const recovered = 'folder:project@@recovered'
   const rows = (pid: number, incarnationId: string): SessionInfo[] =>
-    [duplicate, live, recovered].map((sessionId) => ({
+    [duplicate, live, recovered, exited].map((sessionId) => ({
       sessionId,
       pid,
       incarnationId,
@@ -80,7 +84,6 @@ it('withholds incomplete PIDs and reconciles only boot rows on retry', async () 
       createdAt: 1
     }))
   const pending = Promise.withResolvers<SessionInfo[]>()
-  const registered = Promise.withResolvers<void>()
   legacy.listSessions = async () => rows(31, 'legacy')
   current.listSessions = () => pending.promise
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only local folder verification reads the store.
@@ -93,17 +96,30 @@ it('withholds incomplete PIDs and reconciles only boot rows on retry', async () 
   replaceDaemonProvider(provider)
   vi.useFakeTimers()
   try {
-    const hydration = hydrateLocalPtyRegistryAtBoot(store, () => registered.resolve())
-    await registered.promise
+    const bind = (id: string, workspace: string) =>
+      owners.bindPty(id, workspaceIdentityOf('local', workspace))
+    const hydration = hydrateLocalPtyRegistryAtBoot(store, bind)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(registeredPty(recovered)?.pid).toBeNull()
+    expect(owners.hasPtyBinding(recovered)).toBe(false)
     registerPty({ ptyId: live, worktreeId, pid: 99, sessionId: live, paneKey: 'live' })
     expect(getRegisteredPtyPid(recovered)).toBeNull()
     await vi.runAllTimersAsync()
     await hydration
     expect(getRegisteredPtyPid(recovered)).toBeNull()
-    legacy.listSessions = async () =>
-      rows(31, 'legacy').filter((info) => info.sessionId !== recovered)
+    const delayed = Promise.withResolvers<SessionInfo[]>()
+    legacy.listSessions = () => delayed.promise
     pending.resolve(rows(30, 'current'))
-    await hydrateLocalPtyRegistryAtBoot(store)
+    const retry = hydrateLocalPtyRegistryAtBoot(store, bind)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(registeredPty(exited)?.pid).toBeNull()
+    unregisterPty(exited)
+    delayed.resolve(rows(31, 'legacy').filter((info) => info.sessionId === duplicate))
+    await retry
+    expect(registeredPty(exited)).toBeUndefined()
+    expect(owners.hasPtyBinding(exited)).toBe(false)
+    expect(owners.hasPtyBinding(duplicate)).toBe(false)
+    expect(owners.hasPtyBinding(recovered)).toBe(true)
     expect(getRegisteredPtyPid(recovered)).toBe(30)
     expect(getRegisteredPtyPid(duplicate)).toBeNull()
     expect(getRegisteredPtyPid(live)).toBe(99)
@@ -111,6 +127,7 @@ it('withholds incomplete PIDs and reconciles only boot rows on retry', async () 
     vi.useRealTimers()
     clearDaemonProvider()
     setLocalPtyProvider(previous)
+    unregisterPty(exited)
     unregisterPty(duplicate)
     unregisterPty(live)
     unregisterPty(recovered)

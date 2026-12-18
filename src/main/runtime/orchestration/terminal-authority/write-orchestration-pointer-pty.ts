@@ -38,8 +38,13 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
 
   protected orchestrationPointerPty(): OrchestrationPointerPty {
     return {
-      writePty: (ptyId, data) =>
-        writeOrchestrationPointerWithSettlement({ ptyId, data, controller: this.ptyController }),
+      writePty: (ptyId, data, canDispatch) =>
+        writeOrchestrationPointerWithSettlement({
+          ptyId,
+          data,
+          canDispatch,
+          controller: this.ptyController
+        }),
       getWindowsPointerEnterDelayMs: (ptyId, pointer) =>
         this.getWindowsPointerEnterDelayMs(ptyId, pointer),
       preparePtyScreenBeforeEnter: (ptyId, options) =>

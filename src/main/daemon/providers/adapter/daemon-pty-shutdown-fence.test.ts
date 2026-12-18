@@ -61,3 +61,21 @@ it.each([50, 74])(
     }
   }
 )
+
+it('refuses a graceful fenced close on a force-only daemon', async () => {
+  const adapter = new ReconnectingAdapter({
+    socketPath: 'unused',
+    tokenPath: 'unused',
+    protocolVersion: 74
+  })
+  const daemon = adapter.simulateDaemon()
+  adapter.connected.resolve()
+  try {
+    await expect(
+      adapter.shutdown(id, { immediate: false, expectedIncarnationId: 'A' })
+    ).rejects.toThrow('owner could not be verified')
+    expect(daemon.live()).toBe('A')
+  } finally {
+    adapter.dispose()
+  }
+})

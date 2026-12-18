@@ -140,7 +140,11 @@ function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTe
     run: (controller: PtySessionController) => Promise<T>,
     refused: T
   ): Promise<T> {
-    const current = capturePtyControlTarget(id, startup.getLocalPtyProviderStartupPromise())
+    const current = capturePtyControlTarget(
+      id,
+      startup.getLocalPtyProviderStartupPromise(),
+      args.store
+    )
     const { controller } = await load()
     return current() ? run(controller) : refused
   }

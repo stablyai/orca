@@ -89,9 +89,10 @@ export function installPtyProviderController(
       }
       return writePtyFromRuntimeController(deps, ptyId, data, inputKind, canDispatch)
     },
-    writeWithSettlement: (ptyId, data, inputKind) => {
+    writeWithSettlement: (ptyId, data, inputKind, canDispatch) => {
       return writePtyFromRuntimeController(deps, ptyId, data, inputKind, {
-        waitForSettlement: true
+        waitForSettlement: true,
+        canDispatch
       })
     },
     probePtyLiveness: (ptyId) => probePtyLivenessFromRuntimeController(deps, ptyId),

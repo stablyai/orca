@@ -2,36 +2,42 @@ import { TerminalSessionOwnerUnverifiedError } from '../../../daemon/protocol/da
 import type { Store } from '../../../persistence/loading-store/store'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { indexPersistedPtySurfaceBindings } from '../../../runtime/terminal/identity/runtime-worktree-binding-index'
-import { ptyIncarnationById } from './ownership-state'
+import { ptyIncarnationById, ptyOwnership } from './ownership-state'
 
-export function savedPtyIncarnation(id: string, store?: Store): string | undefined {
-  return (
-    ptyIncarnationById.get(id) ??
-    indexPersistedPtySurfaceBindings(store?.getWorkspaceSession?.()).get(id)?.incarnationId
-  )
+export function hasAttachedPtyIdentity(id: string): boolean {
+  return ptyOwnership.has(id) && !!ptyIncarnationById.get(id)
+}
+
+export function savedPtyBinding(id: string, store?: Store) {
+  if (store && !hasAttachedPtyIdentity(id)) {
+    return indexPersistedPtySurfaceBindings(store.getWorkspaceSession?.()).get(id)
+  }
+  return undefined
 }
 
 export async function resolveRestoredPtyIncarnation(
   provider: IPtyProvider,
   id: string,
   store?: Store,
-  deadlineMs?: number
+  deadlineMs?: number,
+  routedOnly = false
 ): Promise<string> {
-  const expected = savedPtyIncarnation(id, store)
+  const saved = savedPtyBinding(id, store)?.incarnationId
+  const expected = ptyIncarnationById.get(id) ?? saved
   let rows
   try {
-    rows = await provider.listProcesses({ ptyIds: [id], includeUnrouted: true, deadlineMs })
+    rows = await provider.listProcesses({ ptyIds: [id], includeUnrouted: !routedOnly, deadlineMs })
   } catch {
     // A failed inventory, even "Session not found", is not proof of a successful shutdown.
     throw new TerminalSessionOwnerUnverifiedError(id)
   }
-  const owners = rows.filter(
-    (row) => row.id === id && (!expected || row.incarnationId === expected)
-  )
+  const candidates = rows.filter((row) => row.id === id)
+  const owners = expected ? candidates.filter((row) => row.incarnationId === expected) : candidates
   if (
     owners.length !== 1 ||
     !owners[0].incarnationId ||
-    expected !== savedPtyIncarnation(id, store)
+    (saved && saved !== expected) ||
+    (routedOnly && (candidates.length !== 1 || owners[0].routed === false))
   ) {
     throw new TerminalSessionOwnerUnverifiedError(id)
   }

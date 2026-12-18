@@ -1,3 +1,4 @@
+import { supersedePtyStop } from '../stop/pty-stop-attempt'
 import { OrcaRuntimeWithOnPtyExit } from '../lifecycle/pty-exit-lifecycle'
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -37,6 +38,7 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
 
   /** Record stop intent before killing: provider exit codes cannot distinguish operator closes from agent death (STA-4603). */
   markPtyStopRequested(ptyId: string): void {
+    supersedePtyStop(this, ptyId)
     this.stopRequestedPtyIds.add(ptyId)
   }
 

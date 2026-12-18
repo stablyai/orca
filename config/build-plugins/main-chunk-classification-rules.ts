@@ -147,6 +147,7 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/linear/accounts/linear-account-client.ts',
   '/src/main/jira/client.ts',
   '/src/main/ipc/pty/ipc/pty-management.ts',
+  '/src/main/ipc/pty/ipc/session-inventory.ts',
   '/src/main/ipc/ephemeral-vm/ephemeral-vm.ts',
   '/src/main/ipc/crash-reporting/crash-reporting.ts',
   '/src/main/ipc/rate-limits.ts',

@@ -6,6 +6,7 @@ import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { FinalCheckpointWaitExpiredError } from './daemon-pty-lifecycle-errors'
 import { DaemonPtySessionAccess } from './daemon-pty-session-access'
 import { isPtyFencedTerminationOutcome } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
+import { GRACEFUL_FENCED_TERMINATION_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { supportsDaemonFencedTermination } from '../../protocol/daemon-fenced-kill-request'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { remainingDaemonRequestTimeoutMs } from '../../launch/daemon-request-deadline'
@@ -40,7 +41,9 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionAccess {
   async shutdown(id: string, opts: Parameters<IPtyProvider['shutdown']>[1]): Promise<void> {
     if (
       opts.expectedIncarnationId !== undefined &&
-      (!opts.expectedIncarnationId || !supportsDaemonFencedTermination(this.protocolVersion))
+      (!opts.expectedIncarnationId ||
+        !supportsDaemonFencedTermination(this.protocolVersion) ||
+        (!opts.immediate && this.protocolVersion < GRACEFUL_FENCED_TERMINATION_PROTOCOL_VERSION))
     ) {
       throw new TerminalSessionOwnerUnverifiedError(id)
     }
@@ -80,6 +83,7 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionAccess {
     }
     // Connect lazily, sharing one deadline with checkpoint waits and kill; durable writes themselves remain unbounded.
     await this.ensureConnected(opts.deadlineMs)
+    opts.validateOwner?.()
     assertOwner()
     // Sleep may precede the first periodic checkpoint; persist the screen before killing.
     if (opts.keepHistory) {
@@ -152,6 +156,8 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionAccess {
       }
     }
     try {
+      opts.validateOwner?.()
+      assertOwner()
       const result = await this.client.request<unknown>(
         'kill',
         {
@@ -161,8 +167,11 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionAccess {
         },
         remainingDaemonRequestTimeoutMs(opts.deadlineMs)
       )
-      if (expected && (!isPtyFencedTerminationOutcome(result) || result.outcome === 'refused')) {
-        throw new TerminalSessionOwnerUnverifiedError(id)
+      if (expected) {
+        if (!isPtyFencedTerminationOutcome(result) || result.outcome === 'refused') {
+          throw new TerminalSessionOwnerUnverifiedError(id)
+        }
+        opts.onExitConfirmed?.()
       }
     } catch (error) {
       // Gone is known for a session this adapter lost, or (after a relaunch forgot that) one whose

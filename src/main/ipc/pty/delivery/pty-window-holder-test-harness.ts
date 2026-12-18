@@ -145,6 +145,8 @@ export function createFakeProvider() {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests invoke only the provider methods implemented below.
   const provider = {
     hasPty: vi.fn(() => true),
+    listProcesses: async (opts?: { ptyIds?: string[] }) =>
+      (opts?.ptyIds ?? []).map((id) => ({ id, incarnationId: `inc-${id}`, title: '', cwd: '' })),
     onData: vi.fn(() => () => {}),
     onExit: vi.fn(() => () => {}),
     write: vi.fn((id: string, data: string) => {

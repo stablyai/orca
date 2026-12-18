@@ -28,7 +28,9 @@ export function publishSyntheticExit(
   }
   if (
     evidence instanceof PtyExitProof &&
-    (evidence.source === 'exit-observed' || evidence.source === 'absent')
+    (evidence.source === 'exit-observed' ||
+      evidence.source === 'absent' ||
+      evidence.source === 'stop-confirmed')
   ) {
     deps.runtime?.onPtyExit(ptyId, code, incarnationId, { hostExitConfirmed: true })
   } else {

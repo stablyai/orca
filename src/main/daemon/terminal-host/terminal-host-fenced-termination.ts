@@ -2,6 +2,8 @@ import type {
   PtyFencedTerminationRequest,
   PtyFencedTerminationOutcome
 } from '../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
+import { beforeDeadline, monotonicNow } from '../../../shared/concurrency/deadline-settle-notifier'
+import { IMMEDIATE_KILL_PHYSICAL_EXIT_TIMEOUT_MS } from '../sessions/immediate-kill-reply-budget'
 import type { Session } from '../sessions/session'
 import {
   IdlePtyTeardownRefusal,
@@ -53,9 +55,13 @@ export function checkTerminalHostFencedTermination(
 export function beginTerminalHostFencedTermination(
   request: PtyFencedTerminationRequest,
   deps: FencedTerminationState & {
-    kill: (id: string, options: { immediate: true; idleGuard?: PosixIdlePtyGuard }) => Promise<void>
+    kill: (
+      id: string,
+      options: { immediate: boolean; idleGuard?: PosixIdlePtyGuard }
+    ) => Promise<void>
     idleEvidence?: FencedPosixIdleEvidence
-  }
+  },
+  immediate = true
 ): FencedTermination {
   const checked = checkTerminalHostFencedTermination(request, deps)
   if ('refusal' in checked) {
@@ -84,10 +90,19 @@ export function beginTerminalHostFencedTermination(
     }
     // kill reserves the exact Session synchronously, before its first OS probe.
     const completion = deps
-      .kill(request.id, idleGuard ? { immediate: true, idleGuard } : { immediate: true })
-      .then((): PtyFencedTerminationOutcome =>
-        session.isAlive ? { outcome: 'refused', reason: 'unverifiable' } : { outcome: 'ended' }
-      )
+      .kill(request.id, idleGuard ? { immediate: true, idleGuard } : { immediate })
+      .then(async (): Promise<PtyFencedTerminationOutcome> => {
+        // A graceful signal is accepted before the shell finishes its exit traps.
+        if (!immediate && session.isAlive) {
+          await beforeDeadline(
+            session.physicalCompletion,
+            monotonicNow() + IMMEDIATE_KILL_PHYSICAL_EXIT_TIMEOUT_MS
+          )
+        }
+        return session.isAlive
+          ? { outcome: 'refused', reason: 'unverifiable' }
+          : { outcome: 'ended' }
+      })
       .catch((error: unknown): PtyFencedTerminationOutcome => ({
         outcome: 'refused',
         reason: error instanceof IdlePtyTeardownRefusal ? error.reason : 'unverifiable'

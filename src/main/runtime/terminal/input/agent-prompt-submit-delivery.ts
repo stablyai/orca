@@ -133,8 +133,20 @@ export async function deliverPastedAgentPromptSubmit(args: {
           continue
         }
         renderGate = args.rearmRenderGate()
-        const pasted = args.writePaste(canDispatch)
+        let refreshComposer = false
+        const pasted = args.writePaste(() => {
+          if (!canDispatch()) {
+            return false
+          }
+          refreshComposer =
+            args.classifyAntigravityComposer(baseline, submitGuard.screen) !== 'empty'
+          return !refreshComposer
+        })
         if (!(typeof pasted === 'boolean' ? pasted : await pasted)) {
+          if (refreshComposer) {
+            skipWait = true
+            continue
+          }
           if (withheldFor) {
             return { baseline, pastedAt, pasteWrites, enteredAt: 0, renderWait, withheldFor }
           }

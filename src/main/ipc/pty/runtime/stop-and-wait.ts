@@ -1,7 +1,7 @@
-import { resolveRestoredPtyIncarnation } from '../provider/restored-shutdown'
+import { shutdownPtyTarget } from '../provider/shutdown-detect'
+import { beginPtyStop } from '../../../runtime/terminal/stop/pty-stop-attempt'
 import { capturePtyControlTarget } from '../provider/control-target'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
-import { ptyOwnership, ptyIncarnationById } from '../provider/ownership-state'
 import {
   getProviderForPty,
   getPtySshConnectionId,
@@ -11,11 +11,9 @@ import {
   KEEP_HISTORY_STOP_POLL_MS,
   KEEP_HISTORY_STOP_SETTLE_MS
 } from '../delivery/visibility-state'
-import { isPtyAlreadyGoneError, delay } from '../provider/liveness'
+import { delay } from '../provider/liveness'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
-import { publishSyntheticExit } from './synthetic-exit'
 import { errorMessage } from '../../../../shared/errors/error-message'
-import { PtyExitProof } from '../../../pty/process-retirement/pty-exit-proof'
 import {
   OBSERVED_EXIT_RECORD_WAIT_MS,
   retireUnreachableSshPty,
@@ -29,8 +27,8 @@ export async function stopAndWaitPtyFromRuntimeController(
   opts?: { keepHistory?: boolean; deadlineMs?: number }
 ): Promise<boolean> {
   const startupPromise = deps.getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(ptyId))
-  const current = capturePtyControlTarget(ptyId, startupPromise)
-  deps.runtime?.markPtyStopRequested?.(ptyId)
+  const current = capturePtyControlTarget(ptyId, startupPromise, deps.store)
+  const settle = beginPtyStop(deps.runtime, ptyId)
   const relay = stopLegacyRelayPtyAndWait(deps, ptyId, current, opts)
   let stopped = false
   try {
@@ -38,10 +36,7 @@ export async function stopAndWaitPtyFromRuntimeController(
     return stopped
   } finally {
     // A final relay stop remains owed until the relay proves it.
-    if (!stopped && (!relay || opts?.keepHistory) && current()) {
-      // Refused, failed or thrown: the process may run on, so it must not read as closing.
-      deps.runtime?.clearPtyStopRequest?.(ptyId)
-    }
+    settle(stopped || (!!relay && !opts?.keepHistory))
   }
 }
 
@@ -52,7 +47,7 @@ async function stopAndWaitPty(
   startupPromise: Promise<void> | undefined,
   opts?: { keepHistory?: boolean; deadlineMs?: number }
 ): Promise<boolean> {
-  const { runtime, store, finishPtyShutdown } = deps
+  const { runtime } = deps
   const connectionId = getPtySshConnectionId(ptyId)
   // Share one absolute teardown deadline across sequential awaits and RPC leaves.
   const deadlineMs = opts?.deadlineMs
@@ -87,58 +82,36 @@ async function stopAndWaitPty(
     }
     return false
   }
-  let stoppingIncarnationId = ptyIncarnationById.get(ptyId)
-  const retiring = capturePtyControlTarget(ptyId)
-  let providerExitObserved = false
+  let result
   try {
-    if (!ptyOwnership.has(ptyId)) {
-      stoppingIncarnationId = await resolveRestoredPtyIncarnation(
-        provider,
-        ptyId,
-        store,
+    result = await shutdownPtyTarget(
+      deps,
+      provider,
+      ptyId,
+      connectionId,
+      {
+        immediate: true,
+        keepHistory: opts?.keepHistory ?? false,
         deadlineMs
-      )
-      if (!retiring()) {
-        return false
+      },
+      async (observed) => {
+        const stopped = await verifyPtyStopped(provider, ptyId, opts, observed)
+        if (!stopped && current()) {
+          runtime?.markPtyLivenessLive?.(ptyId)
+        }
+        return stopped
       }
-    }
-    providerExitObserved = await deps.shutdownProviderAndDetectExit(provider, ptyId, {
-      immediate: true,
-      expectedIncarnationId: stoppingIncarnationId,
-      keepHistory: opts?.keepHistory ?? false,
-      deadlineMs
-    })
+    )
   } catch (err) {
-    if (!isPtyAlreadyGoneError(err)) {
-      console.warn(`[pty] Failed to stop PTY ${ptyId}: ${errorMessage(err)}`)
-      return false
-    }
-  }
-  try {
-    if (!(await verifyPtyStopped(provider, ptyId, opts, providerExitObserved))) {
-      if (current()) {
-        runtime?.markPtyLivenessLive?.(ptyId)
-      }
-      return false
-    }
-  } catch (err) {
-    console.warn(`[pty] Failed to verify PTY ${ptyId} stopped: ${errorMessage(err)}`)
+    console.warn(`[pty] Failed to stop PTY ${ptyId}: ${errorMessage(err)}`)
     return false
   }
-  const proof = PtyExitProof.from(
-    providerExitObserved ? 'exit-observed' : 'absent',
-    stoppingIncarnationId
-  )
-  const incarnationId = retiring() ? finishPtyShutdown(ptyId, connectionId, store, proof) : null
-  if (!providerExitObserved) {
-    // Fresh owning-provider absence proves exit even if its event was missed.
-    publishSyntheticExit(deps, ptyId, 0, incarnationId, proof)
-  } else {
+  if (result === 'observed') {
     // SSH exit records follow output drain; wait before returning a verdict consumers can read.
     const waitUntil = Math.min(deadlineMs ?? Infinity, Date.now() + OBSERVED_EXIT_RECORD_WAIT_MS)
     await runtime?.waitForPtyExitRecord?.(ptyId, waitUntil - Date.now())
   }
-  return true
+  return result !== 'failed'
 }
 
 async function isProviderPtyLive(

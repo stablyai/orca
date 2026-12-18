@@ -1,3 +1,4 @@
+import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimePtyController } from '../../runtime/terminal/lifecycle/runtime-pty-controller-contract'
 import {
@@ -27,13 +28,14 @@ import { disposePtyIpc } from './register-handlers'
 const original = getLocalPtyProvider()
 export const id = 'local-lazy'
 
-export async function attach(options?: PtyIpcSessionOptions) {
+export async function attach(options?: PtyIpcSessionOptions, store?: Store) {
   const main = new FakeWindow()
   const popout = new FakeWindow()
   const ipc = new FakeIpcSurface()
   const fake = createFakeProvider()
   const { provider } = fake
   const exits: number[] = []
+  const stops = new Set<string>()
   const firstExit = Promise.withResolvers<number>()
   const listeners = new Set<Parameters<typeof provider.onExit>[0]>()
   provider.onExit = (listener) => {
@@ -54,6 +56,9 @@ export async function attach(options?: PtyIpcSessionOptions) {
       controller = value
     },
     getTerminalAttention: () => ({}),
+    ptyRecordOf: () => undefined,
+    markPtyStopRequested: (ptyId: string) => stops.add(ptyId),
+    clearPtyStopRequest: (ptyId: string) => stops.delete(ptyId),
     onPtyExit(_id: string, code: number) {
       exits.push(code)
       firstExit.resolve(code)
@@ -66,7 +71,7 @@ export async function attach(options?: PtyIpcSessionOptions) {
     isResizeSuppressed: () => false,
     onExternalPtyResize() {}
   } as unknown as OrcaRuntimeService
-  await createDesktopPtyIpc(() => null).attachWindow(main.asDelivery(), { runtime, options })
+  await createDesktopPtyIpc(() => null).attachWindow(main.asDelivery(), { runtime, options, store })
   const write = (window: FakeWindow, data: string) =>
     ipc.invokeFrom(window.webContents, 'pty:writeAccepted', driveWrite(id, data))
   return {
@@ -76,6 +81,7 @@ export async function attach(options?: PtyIpcSessionOptions) {
     write,
     controller,
     exits,
+    stops,
     firstExit: firstExit.promise,
     listeners,
     ...fake

@@ -94,7 +94,10 @@ export function createPtyProviderListeners(session: PtyIpcSession): PtyProviderL
           clearProviderPtyState(payload.id, { exitProven: true })
           ptyOwnership.delete(payload.id)
           if (syntheticExit) {
-            session.runtime?.markPtyStopRequested(payload.id)
+            if (session.runtime?.getPtyLivenessVerdict?.(payload.id)?.status !== 'unverifiable') {
+              return
+            }
+            session.runtime.markPtyStopRequested(payload.id)
           }
           session.runtime?.onPtyExit(payload.id, payload.code, payload.incarnationId, {
             providerExitObserved: true,

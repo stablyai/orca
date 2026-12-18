@@ -23,6 +23,10 @@ export abstract class RoutedPtyOperations<T extends IPtyProvider> {
   getPtyAvailability = (id: string): boolean | null =>
     this.providerFor(id).getPtyAvailability?.(id) ?? null
 
+  matchesPtyRoute = (id: string, incarnationId: string): boolean =>
+    this.resolver.getRouteIncarnation(id) === incarnationId &&
+    this.resolver.getVerifiedRoute(id) === this.providerFor(id)
+
   supportsFencedTermination = (id: string, requireIdle?: true): boolean =>
     this.resolver.getVerifiedRoute(id)?.supportsFencedTermination?.(id, requireIdle) === true
 
@@ -43,6 +47,7 @@ export abstract class RoutedPtyOperations<T extends IPtyProvider> {
     ) {
       throw new TerminalSessionOwnerUnverifiedError(id)
     }
+    opts.validateOwner?.()
     return this.shutdownOwner(id, opts, owner.provider)
   }
 
