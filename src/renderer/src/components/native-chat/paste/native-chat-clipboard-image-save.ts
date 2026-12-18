@@ -3,7 +3,10 @@ import { seedCommittedAttachmentImageBlob } from '@/components/editor/document-i
 import { translate } from '@/i18n/i18n'
 import { setNativeChatPasteFailure } from '../composer/controls/native-chat-composer-notice'
 import { nativeChatLocalAttachmentUnsupportedNotice } from '../attachments/intake/native-chat-attachment-notices'
-import { prepareNativeChatSessionAttachmentUpload } from '../attachments/uploads/native-chat-session-attachment-upload'
+import {
+  nativeChatPasteHostAsleep,
+  prepareNativeChatSessionAttachmentUpload
+} from '../attachments/uploads/native-chat-session-attachment-upload'
 import type { NativeChatAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
 import { assertClipboardImageByteLengthWithinLimit } from '../../../../../shared/clipboard/clipboard-image'
 
@@ -57,7 +60,11 @@ async function clipboardImageSaveArgs(
       }
     }
   }
-  const prepared = await prepareNativeChatSessionAttachmentUpload(owner)
+  const asleep = owner.kind === 'runtime-session' && nativeChatPasteHostAsleep(owner.environmentId)
+  const prepared = await prepareNativeChatSessionAttachmentUpload(
+    owner,
+    asleep ? { wake: true } : {}
+  )
   if (!prepared.ok) {
     return { ...prepared, cause: 'serverTooOld' }
   }
