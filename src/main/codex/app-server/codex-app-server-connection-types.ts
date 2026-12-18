@@ -70,6 +70,8 @@ export type CodexAppServerConnection = {
   readonly launchAccount?: CodexLaunchAccountBinding
   /** A pooled server may resolve relative environment paths outside the chat's workspace. */
   readonly sharedServerCwd?: string
+  /** After Codex confirms unsubscribe, this empty source no longer belongs to the chat. */
+  releaseDispatchParent?: (threadId: string) => void
   /** Present when the terminal daemon runs this app-server for the chat. */
   readonly relay?: {
     /** Stable per-app-server daemon relay id, preserved across Orca restarts while the server lives. */

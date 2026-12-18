@@ -1,4 +1,5 @@
 import { basename, dirname, resolve } from 'node:path'
+import { monotonicNow } from '../../../../shared/concurrency/deadline-settle-notifier'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
 import {
   throwIfSignalAborted,
@@ -6,7 +7,11 @@ import {
 } from '../../../../shared/concurrency/abort-signal-reason'
 import { codexRefusedThreadServer } from '../../../bots/bot-tools-codex-conflicts'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
-import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
+import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
+import {
+  CodexAppServerTimeoutError,
+  isCodexAppServerRequestError
+} from '../../app-server/codex-app-server-request-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { readCodexThreadId } from '../../app-server/codex-structured-thread-facts'
@@ -53,6 +58,33 @@ async function cleanParent(request: Request, threadId: string): Promise<boolean>
 const idleParents = new Map<string, string>()
 const starts = new Map<string, Promise<void>>()
 
+// Only admission is timed here. Once admitted, the startup signal and individual
+// requests own their deadlines. An expired waiter must never touch the cached ID.
+function queueStart(
+  key: string,
+  timeoutMs: number | null | undefined,
+  signal: AbortSignal | undefined,
+  open: () => Promise<unknown>
+): Promise<unknown> {
+  const ms = timeoutMs === undefined ? DEFAULT_CODEX_REQUEST_TIMEOUT_MS : timeoutMs
+  // The normal session startup already bounds the whole operation with its signal.
+  if (signal || ms === null || !starts.has(key)) {
+    return waitForPromiseWithSignal(runKeyedSerializedOperation(starts, key, open), signal)
+  }
+  const until = monotonicNow() + ms
+  const admission = new AbortController()
+  const timeout = new CodexAppServerTimeoutError(`Codex dispatch queue exceeded ${ms}ms`)
+  const timer = setTimeout(() => admission.abort(timeout), ms)
+  const work = runKeyedSerializedOperation(starts, key, async () => {
+    clearTimeout(timer)
+    if (admission.signal.aborted || monotonicNow() >= until) {
+      throw timeout
+    }
+    return open()
+  })
+  return waitForPromiseWithSignal(work, admission.signal)
+}
+
 async function dispatchParent(
   home: string,
   saved: string | undefined,
@@ -95,7 +127,7 @@ async function dispatchParent(
 }
 
 export async function openAttachedDispatch(
-  connection: Pick<CodexAppServerConnection, 'request'>,
+  connection: Pick<CodexAppServerConnection, 'request' | 'releaseDispatchParent'>,
   home: string | null | undefined,
   settings: Record<string, unknown>,
   timeoutMs: number | null | undefined,
@@ -106,10 +138,31 @@ export async function openAttachedDispatch(
     return connection.request(method, params, { timeoutMs })
   }
   // An aborted start can still own a subscription on a shared server.
-  const unsubscribe = (threadId: string) =>
-    connection.request('thread/unsubscribe', { threadId }, { timeoutMs: UNSUBSCRIBE_TIMEOUT_MS })
+  let reusable = true
+  const unsubscribe = async (threadId: string): Promise<void> => {
+    try {
+      const reply = await connection.request(
+        'thread/unsubscribe',
+        { threadId },
+        { timeoutMs: UNSUBSCRIBE_TIMEOUT_MS }
+      )
+      const status = readRecord(reply).status
+      if (status !== 'unsubscribed' && status !== 'notLoaded' && status !== 'notSubscribed') {
+        throw new Error('Unconfirmed unsubscribe')
+      }
+      connection.releaseDispatchParent?.(threadId)
+    } catch (error) {
+      // Keep the claim for lease cleanup. A verified source can still serve this
+      // fork, but another chat must not borrow it while cleanup is uncertain.
+      reusable = false
+      console.warn(
+        '[codex] Dispatch parent unsubscribe unconfirmed',
+        error instanceof Error ? error.name : 'unknown'
+      )
+    }
+  }
   const key = resolve(home || getSystemCodexHomePath())
-  const work = runKeyedSerializedOperation(starts, key, async () => {
+  return queueStart(key, timeoutMs, signal, async () => {
     throwIfSignalAborted(signal)
     const saved = idleParents.get(key)
     idleParents.delete(key)
@@ -133,20 +186,27 @@ export async function openAttachedDispatch(
       )
     } catch (error) {
       // An explicit MCP configuration refusal opened nothing. Keep the source for the retry.
-      if (!signal?.aborted && codexRefusedThreadServer(error, readRecord(settings.config))) {
+      if (
+        reusable &&
+        !signal?.aborted &&
+        codexRefusedThreadServer(error, readRecord(settings.config))
+      ) {
         idleParents.set(key, threadId)
       }
       throw error
     }
     throwIfSignalAborted(signal)
+    const childId = readCodexThreadId(result)
     if (
-      !readCodexThreadId(result) ||
+      !childId?.trim() ||
+      childId === threadId ||
       readRecord(readRecord(result).thread).attachedToThreadId !== threadId
     ) {
       throw new Error('Codex did not attach the worker to its dispatch parent')
     }
-    idleParents.set(key, threadId)
+    if (reusable) {
+      idleParents.set(key, threadId)
+    }
     return result
   })
-  return waitForPromiseWithSignal(work, signal)
 }

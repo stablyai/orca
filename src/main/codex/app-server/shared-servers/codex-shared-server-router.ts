@@ -150,11 +150,15 @@ export class CodexSharedServerRouter {
     return this.retired.has(threadId)
   }
 
-  /** Drops one thread this chat claimed but no longer wants (a resume its caller gave up on). */
-  unclaim(threadId: string, lease: CodexSharedServerLease): void {
+  /** A failed resume can be claimed later. A confirmed unsubscribe also retires late frames. */
+  unclaim(threadId: string, lease: CodexSharedServerLease, retire = false): void {
     if (this.owners.get(threadId) === lease) {
       this.owners.delete(threadId)
       lease.threads.delete(threadId)
+      if (retire) {
+        lease.liveThreads.delete(threadId)
+        this.retire(threadId)
+      }
     }
   }
 

@@ -2,6 +2,11 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, it, onTestFinished, vi } from 'vitest'
+import { CodexSharedServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
+import {
+  fakeCodex,
+  launch as sharedLaunch
+} from '../../app-server/shared-servers/codex-shared-server-pool-fixture'
 import { codexSharedServerSpec } from '../../app-server/shared-servers/codex-shared-server-key'
 import { withOrcaChatOriginator } from '../launch/codex-dispatch-launch'
 import { openCodexThread } from './codex-structured-thread-open'
@@ -37,8 +42,7 @@ async function dispatchFixture(during?: (method: string) => void | Promise<void>
         case 'thread/turns/list':
           return { data: [] }
         case 'thread/unsubscribe':
-          subscriptions.delete(id)
-          return {}
+          return { status: subscriptions.delete(id) ? 'unsubscribed' : 'notLoaded' }
         case 'thread/inject_items':
           return {}
         case 'thread/fork':
@@ -184,6 +188,120 @@ it('cancels a queued start without opening a thread or blocking another home', a
   expect(children).toHaveLength(3)
 })
 
+it('expires a queued start without sending late requests or evicting the idle source', async () => {
+  const gate = Promise.withResolvers<void>()
+  const entered = Promise.withResolvers<void>()
+  const { launch, connection, children } = await dispatchFixture(async (method) => {
+    if (method === 'thread/fork') {
+      entered.resolve()
+      await gate.promise
+    }
+  })
+  const bot = { ...launch, botChat: true }
+  const first = openCodexThread(connection, bot, 1000)
+  await entered.promise
+  vi.useFakeTimers()
+  try {
+    const expired = openCodexThread(connection, bot, 50)
+    const check = expect(expired).rejects.toMatchObject({ name: 'CodexAppServerTimeoutError' })
+    await vi.advanceTimersByTimeAsync(50)
+    await check
+  } finally {
+    vi.useRealTimers()
+    gate.resolve()
+  }
+  const active = await first
+  const last = await openCodexThread(connection, bot, 1000)
+  expect(children).toEqual([active.thread?.attachedToThreadId, last.thread?.attachedToThreadId])
+  expect(last.thread?.attachedToThreadId).toBe(active.thread?.attachedToThreadId)
+})
+
+it('never replaces a setup error with a second error during source cleanup', async () => {
+  const { launch, connection, children } = await dispatchFixture((method) => {
+    if (method === 'thread/inject_items' || method === 'thread/unsubscribe') {
+      throw new Error(method)
+    }
+  })
+  await expect(openCodexThread(connection, { ...launch, botChat: true }, 1000)).rejects.toThrow(
+    'thread/inject_items'
+  )
+  expect(children).toEqual([])
+})
+
+it.each([false, true])(
+  'releases only confirmed source subscriptions on a shared server (failed unsubscribe: %s)',
+  async (failOnce) => {
+    const { launch, connection, subscriptions } = await dispatchFixture()
+    const { connect } = fakeCodex()
+    const cleanup: string[] = []
+    let selfFork = false
+    const pool = new CodexSharedServerPool(
+      async (spec, handlers) => {
+        const server = await connect(spec, handlers)
+        return {
+          ...server,
+          async request(method, args, options) {
+            if (selfFork && method === 'thread/fork') {
+              const result = { thread: { id: args?.threadId, attachedToThreadId: args?.threadId } }
+              options?.onReply?.(result)
+              return result
+            }
+            if (method === 'thread/unsubscribe') {
+              cleanup.push(String(args?.threadId))
+              if (failOnce && cleanup.length === 1) {
+                throw new Error('unsubscribe timed out')
+              }
+            }
+            if (
+              [
+                'thread/start',
+                'thread/read',
+                'thread/turns/list',
+                'thread/inject_items',
+                'thread/unsubscribe',
+                'thread/fork'
+              ].includes(method)
+            ) {
+              const result = await connection.request(method, args)
+              options?.onReply?.(result)
+              return result
+            }
+            return server.request(method, args, options)
+          }
+        }
+      },
+      async () => true,
+      () => undefined
+    )
+    const spec = sharedLaunch(launch.cwd)
+    const lease = (sessionId: string) =>
+      pool.open(spec, {}, { sessionId, skillRoots: [], codexVersion: 'codex-cli 0.178.0' })
+    const creator = await lease('creator')
+    const peer = await lease('peer')
+    expect(creator.pid).toBe(peer.pid)
+    const bot = { ...launch, botChat: true }
+    const first = await openCodexThread(creator, bot, 1000)
+    const second = await openCodexThread(peer, bot, 1000)
+    const parent = String(first.thread?.attachedToThreadId)
+    expect(subscriptions.has(parent)).toBe(failOnce)
+    expect(second.thread?.attachedToThreadId === parent).toBe(!failOnce)
+    await creator.close()
+    expect(creator.closeResult?.tree).toBe('exited')
+    expect(subscriptions.size).toBe(0)
+    expect(cleanup.filter((id) => id === parent)).toHaveLength(failOnce ? 2 : 1)
+    expect(cleanup).toContain(first.threadId)
+    expect(cleanup).not.toContain(second.threadId)
+    expect(peer.closed).toBe(false)
+    // A bogus reply must not add the retired source back to the borrowing chat.
+    selfFork = true
+    await expect(openCodexThread(peer, bot, 1000)).rejects.toThrow('did not attach')
+    peer.markOutdated?.()
+    await peer.close()
+    expect(cleanup).toContain(second.threadId)
+    expect(cleanup.filter((id) => id === second.thread?.attachedToThreadId)).toHaveLength(1)
+  }
+)
+
 it('never reuses a source after an uncertain fork, including a late reply', async () => {
   const { launch, connection, children } = await dispatchFixture()
   const bot = { ...launch, botChat: true }
@@ -249,6 +367,7 @@ it('cleans up a cancelled start when the parent arrives late and never forks it'
 })
 
 it.each([
+  { id: '1', attachedToThreadId: '1' },
   { id: 'child', attachedToThreadId: 'other' },
   { id: '', attachedToThreadId: '1' }
 ])('discards the parent after a malformed fork reply %o', async (thread) => {

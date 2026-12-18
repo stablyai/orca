@@ -125,7 +125,13 @@ export async function sendCodexLeaseRequest(
       // Claimed before the reply's continuation, so frames Codex sent first reach this chat first.
       onReply: (result) => {
         const threadId = opensThread ? codexOpenedThreadId(result) : null
-        if (threadId) {
+        // A malformed attached fork did not open its source. Do not claim or
+        // abandon it as a child before the caller can reject the reply.
+        const selfFork =
+          method === 'thread/fork' &&
+          params?.attachToSource === true &&
+          threadId === params.threadId
+        if (threadId && !selfFork) {
           if (owner.open && !callerGone) {
             owner.claim(threadId, true)
             if (method === 'thread/resume') {
