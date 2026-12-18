@@ -1,5 +1,6 @@
 import { getOmpModelCommandSourceLines } from './omp-model-command-source'
 import { getPiPrefillHandlerSourceLines } from '../prefill-extension-source'
+import { getOmpSideChatHandlerSourceLines } from './omp-side-chat-source'
 import { getAgentStatusInputRedactionSourceLines } from './agent-status-input-redaction-source'
 import { getPiAgentStatusToolHandlersSourceLines } from './agent-status-tool-handlers-source'
 import type { PiAgentKind } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
@@ -169,7 +170,9 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind): string[] 
     ...getAgentStatusSessionBoundaryHandlerSourceLines(kind),
     ...getOmpModelCommandSourceLines(),
     ...sessionStartHandler,
-    ...(kind === 'omp' ? getPiPrefillHandlerSourceLines('omp', true) : []),
+    ...(kind === 'omp'
+      ? [...getPiPrefillHandlerSourceLines('omp', true), ...getOmpSideChatHandlerSourceLines()]
+      : []),
     `  onStatus('before_agent_start', (event${ctxParam}) => {`,
     ...captureSessionMetadata,
     "    post('before_agent_start', { prompt: event.prompt ?? '' })",

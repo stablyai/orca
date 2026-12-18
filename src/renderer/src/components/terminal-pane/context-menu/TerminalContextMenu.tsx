@@ -12,6 +12,7 @@ import type { KeybindingOverrides } from '../../../../../shared/keybindings/type
 import type { TerminalQuickCommandMenuHost } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
 import type { TerminalPaneAgentIdCopy } from './terminal-pane-context-menu-types'
 import { TerminalContextMenuItems } from './TerminalContextMenuItems'
+import type { SideChatMenuActions } from '../side-chat/side-chat-actions'
 
 export type TerminalContextMenuProps = {
   open: boolean
@@ -47,6 +48,7 @@ export type TerminalContextMenuProps = {
   canResumeInNewNativeChat: boolean
   onResumeInNewNativeChat: () => void
   onCopyAgentSessionContext: () => void
+  sideChat?: SideChatMenuActions
   quickCommandHosts: TerminalQuickCommandMenuHost[]
   quickCommandHostLoadFailed: boolean
   quickCommandHostOwnershipPending: boolean

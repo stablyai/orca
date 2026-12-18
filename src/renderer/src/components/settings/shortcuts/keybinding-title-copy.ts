@@ -156,6 +156,8 @@ const STATIC_TITLE_COPY = {
   'botItem.next': () => translate('keybindings.title.botItemNext', 'Next item'),
   'terminal.toggleNativeChat': () =>
     translate('keybindings.title.terminalToggleNativeChat', 'Switch between Chat UI and terminal'),
+  'terminal.toggleSideChat': () =>
+    translate('keybindings.title.terminalToggleSideChat', 'Open or switch to side chat'),
   'sidebar.childWorkspaces.toggle': () =>
     translate('keybindings.title.8788e3be3a', 'Toggle child workspaces'),
   'terminal.clearPaneTitle': () => translate('keybindings.title.d286d1ab85', 'Clear pane title'),

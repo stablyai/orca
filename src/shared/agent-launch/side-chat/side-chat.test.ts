@@ -1,0 +1,72 @@
+import { execFileSync } from 'node:child_process'
+import { describe, expect, it } from 'vitest'
+import { getAgentForkArgv, getAgentResumeArgv } from '../startup/agent-resume-argv'
+import { resumeRecordFromStatus } from '../../agent-session/lifecycle/resume/agent-resume-record-from-status'
+import { buildClaudeSideChatSettings } from './claude-side-chat'
+import { buildSideChatStartup } from './side-chat-startup'
+
+// Resuming, hibernating or forking a side chat would bring back a fork the user discarded.
+describe('side chat sessions are never resumed, hibernated or forked', () => {
+  it.each([
+    ['claude', { key: 'session_id', id: '05ca51de-0d3b-8c5e-8f6a-1b2c3d4e5f60' }],
+    [
+      'omp',
+      {
+        key: 'session_id',
+        id: '01a1c5b5',
+        transcriptPath: '/home/u/.omp/agent/sessions/p/.orca-side-chats/side-1/s.jsonl'
+      }
+    ]
+  ] as const)('%s', (agentType, providerSession) => {
+    expect(getAgentResumeArgv(agentType, providerSession)).toBeNull()
+    expect(getAgentForkArgv(agentType, providerSession)).toBeNull()
+    expect(
+      resumeRecordFromStatus({
+        entry: {
+          paneKey: 'tab:leaf',
+          agentType,
+          state: 'done',
+          prompt: 'why?',
+          updatedAt: 1,
+          providerSession
+        },
+        worktreeId: 'wt',
+        capturedAt: 1
+      })
+    ).toBeNull()
+  })
+})
+
+it.skipIf(process.platform === 'win32')(
+  "Claude's side chat writes no transcript and its boundary hook prints JSON Claude can parse",
+  () => {
+    const settings = JSON.parse(buildClaudeSideChatSettings())
+    expect(settings.env).toEqual({ CLAUDE_CODE_SKIP_PROMPT_HISTORY: '1' })
+    const [hook] = settings.hooks.SessionStart
+    expect(hook.matcher).toBe('fork')
+    const output = execFileSync('sh', ['-c', hook.hooks[0].command], { encoding: 'utf8' })
+    expect(JSON.parse(output).hookSpecificOutput).toMatchObject({
+      hookEventName: 'SessionStart',
+      additionalContext: expect.stringContaining('Side conversation boundary.')
+    })
+  }
+)
+
+// OMP takes the profile only from the flag, so a named-profile parent would fork into the default store.
+it('forks a named-profile omp parent under that profile', () => {
+  const parentPath = '/home/u/.omp/profiles/work/agent/sessions/p/s.jsonl'
+  const startup = buildSideChatStartup({
+    parent: {
+      agentType: 'omp',
+      providerSession: { key: 'session_id', id: '01a1c093', transcriptPath: parentPath },
+      model: 'anthropic/claude',
+      prompt: 'fix the build'
+    },
+    sideChatId: 'side-1',
+    host: { platform: 'linux', liveShell: undefined },
+    settings: null
+  })
+  expect(startup?.command).toBe(
+    `omp '--profile' 'work' '--fork' '${parentPath}' '--session-dir' '/home/u/.omp/profiles/work/agent/sessions/p/.orca-side-chats/side-1'`
+  )
+})

@@ -2,6 +2,8 @@ import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import {
   CLOSE_TERMINAL_PANE_EVENT,
   SET_TERMINAL_PANE_TITLE_EVENT,
+  TOGGLE_SIDE_CHAT_EVENT,
+  type ToggleSideChatDetail,
   type CloseTerminalPaneDetail,
   type SetTerminalPaneTitleDetail
 } from '@/constants/terminal'
@@ -25,12 +27,15 @@ import {
   resolvePaneMoveTargetGroup
 } from '../layout/detach/terminal-pane-move-request-routing'
 import { createTabWindowEventRouter } from './terminal-tab-window-event-router'
+import { toggleSideChatInTab } from '../side-chat/side-chat-actions'
 
 const registerSetPaneTitleHandler = createTabWindowEventRouter<SetTerminalPaneTitleDetail>(
   SET_TERMINAL_PANE_TITLE_EVENT
 )
 const registerClosePaneHandler =
   createTabWindowEventRouter<CloseTerminalPaneDetail>(CLOSE_TERMINAL_PANE_EVENT)
+const registerToggleSideChatHandler =
+  createTabWindowEventRouter<ToggleSideChatDetail>(TOGGLE_SIDE_CHAT_EVENT)
 
 export function installTerminalPaneMountEvents(args: {
   manager: PaneManager
@@ -148,8 +153,16 @@ export function installTerminalPaneMountEvents(args: {
     }
   })
 
+  const unregisterToggleSideChatHandler = registerToggleSideChatHandler(deps.tabId, () => {
+    const manager = deps.managerRef.current
+    if (manager) {
+      toggleSideChatInTab({ manager, tabId: deps.tabId, worktreeId: deps.worktreeId })
+    }
+  })
+
   return () => {
     unregisterSetPaneTitleHandler()
+    unregisterToggleSideChatHandler()
     unregisterPaneMoveHandler()
     unregisterTerminalPaneSplitRequestHandler()
     unregisterClosePaneHandler()

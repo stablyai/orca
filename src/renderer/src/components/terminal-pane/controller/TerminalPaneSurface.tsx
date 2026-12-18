@@ -262,6 +262,7 @@ export function TerminalPaneSurface({
             canResumeInNewNativeChat={contextMenuCanResumeInChat}
             onResumeInNewNativeChat={handleContextMenuResumeInChat}
             onCopyAgentSessionContext={() => void contextMenu.onCopyAgentSessionContext()}
+            sideChat={contextMenu.sideChat}
             quickCommandHosts={visibleQuickCommandHosts}
             quickCommandHostLoadFailed={quickCommandHostLoadFailed}
             quickCommandHostOwnershipPending={quickCommandHostOwnershipPending}

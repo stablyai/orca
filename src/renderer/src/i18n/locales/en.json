@@ -26962,6 +26962,20 @@
       "web": {
         "pairFromTerminal": "To pair a phone with this server, open a terminal and run `orca pair --mobile`."
       }
+    },
+    "sideChat": {
+      "title": "Side chat · from main",
+      "mainWorking": "main working",
+      "mainNeedsApproval": "main needs approval",
+      "mainNeedsInput": "main needs input",
+      "mainInterrupted": "main interrupted",
+      "mainFinished": "main finished",
+      "nested": "A side chat cannot open another side chat. Return to the main chat first.",
+      "notStarted": "Side chat is available once this conversation has started. Send a message first, then try again.",
+      "unavailable": "This conversation cannot open a side chat.",
+      "open": "Open Side Chat",
+      "askSelection": "Ask in Side Chat",
+      "returnToMain": "Back to Main Chat"
     }
   },
   "dashboardPopout": {
@@ -29822,7 +29836,8 @@
       "pageSearch": "Search this page",
       "editorNavigateBack": "Navigate back",
       "editorNavigateForward": "Navigate forward",
-      "editorGoToSymbolInWorkspace": "Go to symbol in workspace"
+      "editorGoToSymbolInWorkspace": "Go to symbol in workspace",
+      "terminalToggleSideChat": "Open or switch to side chat"
     },
     "group": {
       "global": "Global",

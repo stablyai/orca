@@ -54,6 +54,10 @@ export function buildAgentResumeStartupPlan(args: {
   fork?: boolean
   /** Claude only: the session this pane's fork opened from, replayed so a transcript-less fork can reopen it (#72389). */
   forkParentSessionId?: string | null
+  /** Fork selector for agents whose copy the CLI makes outside FORK_ARGV (omp side chats). */
+  forkArgv?: readonly string[]
+  /** Extra provider args appended after the fork selector. */
+  forkArgs?: readonly string[]
   /** OS that runs the agent when `platform` only picks quoting; null when unreported. */
   agentHostPlatform?: NodeJS.Platform | null
   /** Claude only: the folder this one launch runs in, over the pane's selected account. */
@@ -61,10 +65,13 @@ export function buildAgentResumeStartupPlan(args: {
   /** The shell typing the launch line, by name (`zsh`, `fish`); unset when unknown. */
   typedLineShell?: string
 }): AgentStartupPlan | null {
-  const sessionArgv = (session: AgentProviderSessionMetadata): string[] | null =>
-    args.fork
-      ? getAgentForkArgv(args.agent, session)
-      : getAgentResumeArgv(args.agent, session, args.ompResumeFilePath)
+  const sessionArgv = (session: AgentProviderSessionMetadata): string[] | null => {
+    if (!args.fork) {
+      return getAgentResumeArgv(args.agent, session, args.ompResumeFilePath)
+    }
+    const forkArgv = args.forkArgv ?? getAgentForkArgv(args.agent, session)
+    return forkArgv && [...forkArgv, ...(args.forkArgs ?? [])]
+  }
   const resumeArgv = sessionArgv(args.providerSession)
   if (!resumeArgv) {
     return null
