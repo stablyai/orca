@@ -1,9 +1,9 @@
-import { createConnection } from 'node:net'
+import { createConnection, type Socket } from 'node:net'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { UnixSocketTransport } from './unix-socket-transport'
+import { HELD_STREAM_CAP, UnixSocketTransport } from './unix-socket-transport'
 
 let cleanup: (() => Promise<void>) | null = null
 afterEach(async () => {
@@ -59,6 +59,37 @@ it('streams a CLI subscription and aborts it only when its socket closes', async
   expect(aborted).toBe(false)
   socket.destroy()
   await vi.waitFor(() => expect(aborted).toBe(true))
+})
+
+it('refuses a stream over the cap, still serves short calls, and frees a slot on close', async () => {
+  const endpoint = await startTransport(() => {}, ['{"frame":1}'])
+  const open = (message: object) =>
+    new Promise<{ socket: Socket; line: string }>((resolve, reject) => {
+      const socket = createConnection(endpoint)
+      socket.setEncoding('utf8')
+      socket.once('error', reject)
+      socket.once('data', (chunk: string) => resolve({ socket, line: chunk.trim() }))
+      socket.write(`${JSON.stringify(message)}\n`)
+    })
+  const stream = { id: 'a', method: 'terminal.subscribe', stream: true }
+  const held = await Promise.all(Array.from({ length: HELD_STREAM_CAP }, () => open(stream)))
+  const over = await open(stream)
+  expect(JSON.parse(over.line)).toMatchObject({
+    id: 'a',
+    ok: false,
+    error: { code: 'runtime_busy' }
+  })
+  const short = await open({ id: 'b', method: 'status.get' })
+  expect(short.line).toBe('{"frame":1}')
+  held[0].socket.destroy()
+  await vi.waitFor(async () => {
+    const next = await open(stream)
+    held.push(next)
+    expect(next.line).toBe('{"frame":1}')
+  })
+  for (const { socket } of [...held, over, short]) {
+    socket.destroy()
+  }
 })
 
 it.each([

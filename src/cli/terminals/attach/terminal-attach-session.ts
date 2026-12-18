@@ -49,10 +49,10 @@ const DETACH_FLUSH_LIMIT_MS = 1_000
 const CTRL_C = '\u0003'
 // An attached program leaving its alternate screen must not leave ours, or the rest lands in the user's own screen and scrollback.
 // oxlint-disable-next-line no-control-regex -- matches the ESC that starts the mode change
-const ALT_SCREEN_LEAVE_RE = /\u001b\[\?(?:1049|1047|47)l/g
-// A leave split across frames: the start that ends one frame, never a whole leave.
+const ALT_SCREEN_LEAVE_RE = /\u001b\[\?(?:[0-9]+;)*(?:1049|1047|47)(?:;[0-9]+)*l/g
+// A leave split across frames: the private-mode start that ends one frame, never a whole leave.
 // oxlint-disable-next-line no-control-regex -- matches the ESC that starts the mode change
-const ALT_SCREEN_LEAVE_START_RE = /\u001b(?:\[(?:\?(?:1(?:0(?:4[79]?)?)?|47?)?)?)?$/
+const ALT_SCREEN_LEAVE_START_RE = /\u001b(?:\[(?:\?[0-9;]{0,64})?)?$/
 
 /** Mirrors one terminal into this one until detach, process exit, a lost link or an error. */
 export async function runTerminalAttach(

@@ -49,6 +49,10 @@ it('keeps a paste end marker and a reply fragment whole across the flush delay, 
   expect(scanner.scan('1~\u001c').parts).toEqual([keys('\u001b[201~')])
   expect(scanner.scan('\u001b[113;2u').detach).toBe(true)
 
+  const colon = new AttachInputScanner()
+  expect(colon.scan('\u001c\u001b[113;2:')).toEqual({ parts: [], detach: false })
+  expect(colon.scan('1u')).toEqual({ parts: [], detach: true })
+
   const split = new AttachInputScanner()
   expect(split.scan('\u001b[1;4').parts).toEqual([])
   expect(split.scan('', true).parts).toEqual([])

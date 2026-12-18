@@ -13,7 +13,7 @@ const PASTE_END = '\u001b[201~'
 // A read can stop inside a CSI, OSC, DCS or APC sequence; the rest may arrive with the next read.
 /* oxlint-disable no-control-regex -- the grammar matches ESC/BEL by definition */
 const UNFINISHED_SEQUENCE_RE = new RegExp(
-  '^\\u001b(?:\\[[?>=]?[0-9;]*\\$?|\\][0-9]*(?:;[^\\u0007\\u001b]*)?\\u001b?|[P_][^\\u001b]*\\u001b?)?$'
+  '^\\u001b(?:\\[[?>=]?[0-9;:]*\\$?|\\][0-9]*(?:;[^\\u0007\\u001b]*)?\\u001b?|[P_][^\\u001b]*\\u001b?)?$'
 )
 /* oxlint-enable no-control-regex */
 const MAX_HELD = 512

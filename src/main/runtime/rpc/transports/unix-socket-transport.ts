@@ -17,8 +17,10 @@ const STREAM_OVER_PREFIX_RE =
   /^\{"id":"(?:[^"\\]|\\.)*","ok":(?:false,|true,"result":\{"type":"end"\})/
 import { AGENT_WAIT_LONG_POLL_CAP } from '../server/runtime-rpc-long-poll'
 
-// 32 baseline connections (16 shared long polls + 16 short RPCs) plus the separate agent-wait pool.
-export const MAX_RUNTIME_RPC_CONNECTIONS = 32 + AGENT_WAIT_LONG_POLL_CAP
+// Held CLI streams get their own bounded pool, so they cannot take the short RPCs' connections.
+export const HELD_STREAM_CAP = 32
+// 32 baseline connections (16 shared long polls + 16 short RPCs) plus the agent-wait and held-stream pools.
+export const MAX_RUNTIME_RPC_CONNECTIONS = 32 + AGENT_WAIT_LONG_POLL_CAP + HELD_STREAM_CAP
 const DEFAULT_KEEPALIVE_INTERVAL_MS = 10_000
 
 export type UnixSocketTransportOptions = {
@@ -44,6 +46,7 @@ export class UnixSocketTransport implements RpcTransport {
   private server: Server | null = null
   private messageHandler: MessageHandler | null = null
   private readonly activeSockets = new Set<Socket>()
+  private heldStreams = 0
   private nextConnectionSeq = 0
 
   constructor({ endpoint, kind, keepaliveIntervalMs, allowStreaming }: UnixSocketTransportOptions) {
@@ -186,6 +189,14 @@ export class UnixSocketTransport implements RpcTransport {
     const heldUntilClose = opt !== null && LOCAL_RUNTIME_STREAMING_METHODS.has(opt.method)
     const streaming =
       heldUntilClose || (this.allowStreaming && opt?.method === 'browser.screencast')
+    if (heldUntilClose && this.heldStreams >= HELD_STREAM_CAP) {
+      const error = {
+        code: 'runtime_busy',
+        message: 'Too many attached streams are open; detach one and retry.'
+      }
+      socket.write(`${JSON.stringify({ id: opt?.id, ok: false, error })}\n`)
+      return
+    }
     let replied = false
     let keepaliveTimer: NodeJS.Timeout | null = null
     // Each dispatch owns abort/timer cleanup; socket close runs all without affecting already-completed siblings.
@@ -196,6 +207,9 @@ export class UnixSocketTransport implements RpcTransport {
         return
       }
       cleanedUp = true
+      if (heldUntilClose) {
+        this.heldStreams -= 1
+      }
       if (keepaliveTimer) {
         clearInterval(keepaliveTimer)
         keepaliveTimer = null
@@ -205,6 +219,9 @@ export class UnixSocketTransport implements RpcTransport {
       }
       inflight.delete(abortDispatch)
       rearmIdleTimer()
+    }
+    if (heldUntilClose) {
+      this.heldStreams += 1
     }
     const abortDispatch = (): void => cleanupDispatch(true)
     inflight.add(abortDispatch)
