@@ -26,7 +26,7 @@ export class WslMoveProjectFencedError extends Error {
       !hostDistro
         ? 'This project is moving to its WSL host. Try again when the move finishes.'
         : action === 'edit'
-          ? `This project now runs on its ${hostDistro} WSL host, so make this change there. Its copy on this computer stays read-only.`
+          ? `This project now runs on its ${hostDistro} WSL host, so make this change there. Its copy on this computer stays read-only. From the CLI, target that host.`
           : `This project now runs on its ${hostDistro} WSL host, so its terminals open there. Use it on this computer again to open one here.`
     )
     this.name = 'WslMoveProjectFencedError'

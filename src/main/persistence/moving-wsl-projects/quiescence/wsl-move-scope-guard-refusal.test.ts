@@ -32,6 +32,8 @@ describe('refusing an edit to a moving or moved project', () => {
 
   // A retry never succeeds once the WSL host owns the project.
   it('names the WSL host instead of a retry once the move committed', () => {
-    expect(seed('retained')).toThrow(/now runs on its Ubuntu WSL host, so make this change there/)
+    expect(seed('retained')).toThrow(
+      'This project now runs on its Ubuntu WSL host, so make this change there. Its copy on this computer stays read-only. From the CLI, target that host.'
+    )
   })
 })
