@@ -14,7 +14,11 @@ import { SettingsNote } from '../../settings/settings-screen-frame'
 import { radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { mobileCrashStore, submitMobileCrashReport } from './mobile-crash-capture'
+import {
+  importNativeCrashes,
+  mobileCrashStore,
+  submitMobileCrashReport
+} from './mobile-crash-capture'
 import {
   formatMobileCrashReportText,
   isContainedMobileCrash,
@@ -62,6 +66,7 @@ export function MobileCrashReportPrompt() {
   }, [])
 
   useEffect(() => {
+    importNativeCrashes()
     askNext()
     return mobileCrashStore.subscribe(askNext)
   }, [askNext])

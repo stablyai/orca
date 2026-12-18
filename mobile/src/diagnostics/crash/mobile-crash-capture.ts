@@ -1,6 +1,7 @@
 import Constants from 'expo-constants'
 import { File, Paths } from 'expo-file-system'
 import { Platform } from 'react-native'
+import { OrcaCrashCapture } from '../../../modules/orca-crash-capture/src'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { postMobileFeedback, type MobileFeedbackPostResult } from '../mobile-feedback-post'
 import { crashMessageLine, crashRouteLabel } from './crash-message-line'
@@ -10,7 +11,7 @@ import {
   type MobileCrashEnvironment,
   type MobileCrashReport
 } from './mobile-crash-report'
-import { createMobileCrashStore } from './mobile-crash-store'
+import { createMobileCrashStore, isRecord } from './mobile-crash-store'
 
 function environment(): MobileCrashEnvironment {
   const platform = Platform.OS === 'ios' ? 'ios' : 'android'
@@ -108,6 +109,43 @@ export function recordPageCrash(
     })
   } catch (failure) {
     console.warn('[crash-report] could not record a page crash', failure)
+  }
+}
+
+function text(value: unknown): string | undefined {
+  return typeof value === 'string' && value !== '' ? value : undefined
+}
+
+/** Saves what native code recorded about crashes outside JS; once, at launch. */
+export function importNativeCrashes(): void {
+  try {
+    const entries: unknown = JSON.parse(OrcaCrashCapture?.takeNativeCrashes() ?? '[]')
+    if (!Array.isArray(entries)) {
+      return
+    }
+    for (const entry of entries.slice(0, 5).filter(isRecord)) {
+      // iOS reports the abort (signal 6) that ends a fatal JS error; the JS report already has its frames.
+      if (
+        Platform.OS === 'ios' &&
+        /\bsignal 6\b/.test(text(entry.name) ?? '') &&
+        mobileCrashStore.takeNativeEcho()
+      ) {
+        continue
+      }
+      mobileCrashStore.record({
+        source: 'mobile-native',
+        processType: Platform.OS,
+        reason: entry.kind === 'anr' ? 'not-responding' : 'native-crash',
+        details: {
+          error_name: text(entry.name) ?? 'unknown',
+          error_message: crashMessageLine(entry.message, text(entry.name)),
+          native_stack: text(entry.stack),
+          thread: text(entry.thread)
+        }
+      })
+    }
+  } catch (failure) {
+    console.warn('[crash-report] could not read native crashes', failure)
   }
 }
 
