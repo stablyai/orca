@@ -159,26 +159,11 @@ export async function refreshCookiesInRuntimeProfile(
     : (result ?? browserCookieImportFailure('noRefreshSource'))
 }
 
-export async function listRuntimeCookieSourceSites(params: {
-  browserFamily: string
-  browserProfile?: string
-}) {
-  const m =
-    await import('../../../browser/cookies/sources/source-sites/browser-cookie-source-sites-client')
-  return m.listCookieImportSourceSitesInWorker(params)
-}
-export async function readRuntimeCookieRefreshSource(params: { profileId: string }) {
-  const m = await import('../../../browser/cookies/refresh/browser-cookie-refresh-targets')
-  return { source: (await m.browserCookieRefreshSource({ profileId: params.profileId })) ?? null }
-}
 export function setDefaultRuntimeBrowserProfile(profileId: string | null) {
   const p = browserSessionRegistry.setDefaultProfile(profileId)
   if (!p) {
     throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
   }
-  return {
-    defaultProfileId: browserSessionRegistry.getDefaultProfileId(),
-    profileId: p.id,
-    profileLabel: p.label
-  }
+  const defaultProfileId = browserSessionRegistry.getDefaultProfileId()
+  return { defaultProfileId, profileId: p.id, profileLabel: p.label }
 }

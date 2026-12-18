@@ -42,22 +42,20 @@ export function persistDefaultBrowserProfileOnHost(
         )
         return 'persisted'
       } catch (error) {
-        return hasRuntimeRpcErrorCode(error, 'method_not_found')
-          ? 'unsupported'
-          : hasRuntimeRpcErrorCode(error, 'invalid_argument')
-            ? 'invalid_profile'
-            : 'failed'
+        if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+          return 'unsupported'
+        }
+        return hasRuntimeRpcErrorCode(error, 'invalid_argument') ? 'invalid_profile' : 'failed'
       }
     }
     const setLocal = window.api.browser?.sessionSetDefaultProfile
     if (typeof setLocal !== 'function') {
       return 'unsupported'
     }
-    try {
-      return (await setLocal({ profileId: normalized })) ? 'persisted' : 'invalid_profile'
-    } catch {
-      return 'failed'
-    }
+    return setLocal({ profileId: normalized }).then(
+      (ok) => (ok ? 'persisted' : 'invalid_profile'),
+      () => 'failed'
+    )
   })
 }
 

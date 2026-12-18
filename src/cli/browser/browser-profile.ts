@@ -115,12 +115,12 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
     const setTab = (id: string) =>
       client.call<BrowserTabSetProfileResult>('browser.tabSetProfile', { ...target, profileId: id })
     const result = await setTab(profileId).catch((e) => {
-      const retry =
+      if (
         profileId !== 'default' &&
         e instanceof RuntimeClientError &&
         e.code === 'invalid_argument' &&
         e.message.includes('use the Default profile')
-      if (retry) {
+      ) {
         return setTab('default')
       }
       throw e

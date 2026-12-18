@@ -66,8 +66,7 @@ export function createBrowserProfileListActions(
       if (getDefaultBrowserProfileEpoch(pHost) === epoch) {
         setDefaultBrowserProfileSynced(pHost, false)
       }
-      await forgetDefaultProfileUnless(pHost, has)
-      return
+      return forgetDefaultProfileUnless(pHost, has)
     }
     if (getDefaultBrowserProfileEpoch(pHost) !== epoch) {
       return
@@ -88,8 +87,8 @@ export function createBrowserProfileListActions(
       migratingDefaultProfileHosts.add(pHost)
       try {
         const res = await persistDefaultBrowserProfileOnHost(pHost, saved, epoch)
-        const removed = isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)
-        if ((res === 'persisted' || res === 'invalid_profile') && !removed) {
+        const active = !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)
+        if ((res === 'persisted' || res === 'invalid_profile') && active) {
           setDefaultBrowserProfileSynced(pHost, true)
           if (getDefaultBrowserProfileEpoch(pHost) === epoch) {
             bumpDefaultBrowserProfileEpoch(pHost)
@@ -166,9 +165,7 @@ export function createBrowserProfileListActions(
       try {
         const [localProfiles, hostDefaultProfileId] = await Promise.all([
           window.api.browser.sessionListProfiles(),
-          typeof window.api.browser.sessionGetDefaultProfile === 'function'
-            ? window.api.browser.sessionGetDefaultProfile()
-            : Promise.resolve(undefined)
+          window.api.browser.sessionGetDefaultProfile?.()
         ])
         // An SSH host's pages use this computer's profiles in their own jars; badges describe those jars.
         const sshSources =

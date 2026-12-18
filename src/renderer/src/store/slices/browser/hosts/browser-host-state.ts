@@ -204,12 +204,10 @@ function syncedHosts(): Set<ExecutionHostId> {
     try {
       raw = JSON.parse(window.localStorage?.getItem(SYNCED_HOSTS_KEY) ?? '[]')
     } catch {}
-    syncedDefaultProfileHosts = new Set(
-      (Array.isArray(raw) ? raw : []).flatMap((e) => {
-        const id = typeof e === 'string' ? parseExecutionHostId(e)?.id : undefined
-        return id ? [id] : []
-      })
-    )
+    const parsed = Array.isArray(raw)
+      ? raw.map((e) => (typeof e === 'string' ? parseExecutionHostId(e)?.id : undefined))
+      : []
+    syncedDefaultProfileHosts = new Set(parsed.filter((id): id is ExecutionHostId => Boolean(id)))
   }
   return syncedDefaultProfileHosts
 }

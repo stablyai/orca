@@ -44,7 +44,7 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
             const engine = (commands ??= provider.factory(host))
             return explainMissingEngineTab(host, () => callBrowserCommand(engine, name, args))
           }
-          const getEngineDefaultProfileId = (): Promise<string | null> =>
+          const getDefaultProfile = () =>
             engineAvailable() && provider?.getEngineDefaultProfileId
               ? provider.getEngineDefaultProfileId()
               : Promise.resolve(null)
@@ -55,7 +55,7 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
               forward,
               engineAvailable,
               engineCanStream,
-              getEngineDefaultProfileId
+              getDefaultProfile
             ) ?? ((...args: unknown[]) => forward(args))
           )
         }

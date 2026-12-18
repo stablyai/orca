@@ -105,19 +105,17 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
     }
   )
 
-  ipc.handle(
-    'browser:session:setDefaultProfile',
-    (event, args: { profileId: string | null }): { defaultProfileId: string | null } | null => {
-      if (
-        !isTrustedBrowserRenderer(event.sender) ||
-        (args?.profileId !== null && typeof args?.profileId !== 'string')
-      ) {
-        return null
-      }
-      const profile = browserSessionRegistry.setDefaultProfile(args.profileId)
-      return profile ? { defaultProfileId: browserSessionRegistry.getDefaultProfileId() } : null
+  ipc.handle('browser:session:setDefaultProfile', (event, args: { profileId: string | null }) => {
+    if (
+      !isTrustedBrowserRenderer(event.sender) ||
+      (args?.profileId !== null && typeof args?.profileId !== 'string')
+    ) {
+      return null
     }
-  )
+    return browserSessionRegistry.setDefaultProfile(args.profileId)
+      ? { defaultProfileId: browserSessionRegistry.getDefaultProfileId() }
+      : null
+  })
 
   ipc.handle(
     'browser:session:importCookies',

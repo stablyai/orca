@@ -71,18 +71,18 @@ export function setDefaultBrowserSessionProfile(
   ctx: BrowserSessionProfileLifecycleContext,
   profileId: string | null
 ): BrowserSessionProfile | null {
-  const normalized = !profileId || profileId === 'default' ? null : profileId
+  const next = !profileId || profileId === 'default' ? null : profileId
   ctx.hydrateProfiles()
-  const target = ctx.profiles.get(normalized ?? 'default') ?? null
-  if (!target || ctx.getDefaultProfileId() === normalized) {
+  const target = ctx.profiles.get(next ?? 'default') ?? null
+  if (!target || ctx.getDefaultProfileId() === next) {
     return target
   }
   try {
     ctx.persistMeta((cur) => {
-      if (normalized !== null && !cur.profiles.some((e) => e?.id === normalized)) {
+      if (next !== null && !cur.profiles.some((e) => e?.id === next)) {
         throw new Error('browser_profile_deleted')
       }
-      return { defaultProfileId: normalized }
+      return { defaultProfileId: next }
     })
   } catch (error) {
     if (error instanceof Error && error.message === 'browser_profile_deleted') {
@@ -90,7 +90,7 @@ export function setDefaultBrowserSessionProfile(
     }
     throw error
   }
-  ctx.setDefaultProfileId(normalized)
+  ctx.setDefaultProfileId(next)
   ctx.onProfilesChanged()
   return target
 }

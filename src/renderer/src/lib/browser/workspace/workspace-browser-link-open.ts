@@ -65,11 +65,9 @@ export function workspaceBrowserLinkDestination(
   const state = useAppStore.getState()
   const sessionHostId = runtimeId ? toRuntimeExecutionHostId(runtimeId) : profileHostId
   const session = resolveBrowserLinkSession(state, request.workspaceId, sessionHostId)
-  // Desktop-hosted links on orcad (lacks BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY) land in Default.
+  // Desktop-hosted links on orcad (no client profile-switch capability) land in Default.
   const statuses = runtimeId ? readRuntimeStatuses() : undefined
-  const caps = runtimeId
-    ? runtimeHostStatusEntry(statuses!, runtimeId)?.status?.capabilities
-    : undefined
+  const caps = runtimeId ? runtimeHostStatusEntry(statuses!, runtimeId)?.status?.capabilities : null
   const defaultOnly =
     Boolean(
       runtimeId && caps && !caps.includes(BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY)
@@ -95,12 +93,13 @@ export function resolveRuntimeBrowserLinkProfileId(
   if (!destination) {
     return undefined
   }
-  const repoProfileId = getRepoBrowserProfileId(state, worktreeId, destination.profileHostId)
-  return repoProfileId !== undefined
-    ? (repoProfileId ?? 'default')
-    : hasSyncedDefaultBrowserProfile(destination.profileHostId)
-      ? undefined
-      : destination.sessionProfileId
+  const repoId = getRepoBrowserProfileId(state, worktreeId, destination.profileHostId)
+  if (repoId !== undefined) {
+    return repoId ?? 'default'
+  }
+  return hasSyncedDefaultBrowserProfile(destination.profileHostId)
+    ? undefined
+    : destination.sessionProfileId
 }
 
 export async function openClientWorkspaceBrowserLink(
