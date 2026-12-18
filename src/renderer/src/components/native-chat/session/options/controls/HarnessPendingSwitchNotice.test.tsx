@@ -59,7 +59,6 @@ it('hides the pending-switch footer and pill hint before any turn exists, and sh
       <NativeChatSessionOptionPickers
         surface={SURFACE}
         snapshot={SNAPSHOT}
-        isWorking={false}
         harnessSwitch={hidden}
       />
     </TooltipProvider>
@@ -73,12 +72,7 @@ it('hides the pending-switch footer and pill hint before any turn exists, and sh
   rerender(
     <TooltipProvider>
       <HarnessPendingSwitchNotice harnessSwitch={shown} onNotePick={() => {}} />
-      <NativeChatSessionOptionPickers
-        surface={SURFACE}
-        snapshot={SNAPSHOT}
-        isWorking={false}
-        harnessSwitch={shown}
-      />
+      <NativeChatSessionOptionPickers surface={SURFACE} snapshot={SNAPSHOT} harnessSwitch={shown} />
     </TooltipProvider>
   )
   expect(screen.getByText('Switches to Codex for your next message')).toBeTruthy()

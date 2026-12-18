@@ -36,18 +36,6 @@ export function SessionOptionCaption({ children }: { children: string }): React.
   return <Text style={styles.caption}>{children}</Text>
 }
 
-export function SessionOptionLockCaption(): React.JSX.Element {
-  const t = useMobileTranslation()
-  return (
-    <SessionOptionCaption>
-      {t(
-        'chat.sessionOptionPickers.settingsLocked',
-        'Model settings unlock when this turn finishes.'
-      )}
-    </SessionOptionCaption>
-  )
-}
-
 /** One target for the chat's options: the model's name (or a value), with Full access's shield. */
 export function ModelPill({
   primary,
