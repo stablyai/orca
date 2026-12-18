@@ -30,7 +30,8 @@ const EXTENSION_CANDIDATES_BY_FAMILY: Record<LanguageFamilyId, readonly string[]
   csharp: ['.cs', ''],
   ruby: ['.rb', ''],
   php: ['.php', ''],
-  bash: ['.sh', '.bash', '']
+  bash: ['.sh', '.bash', ''],
+  solidity: ['.sol', '']
 }
 
 const ES_SUFFIX_SUBSTITUTIONS: Record<string, readonly string[]> = {

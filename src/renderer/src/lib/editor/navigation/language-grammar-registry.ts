@@ -9,7 +9,8 @@ import {
   CSHARP_DEFINITIONS,
   RUBY_DEFINITIONS,
   PHP_DEFINITIONS,
-  BASH_DEFINITIONS
+  BASH_DEFINITIONS,
+  SOLIDITY_DEFINITIONS
 } from './language-definition-queries'
 
 export type TreeSitterGrammarId =
@@ -25,6 +26,7 @@ export type TreeSitterGrammarId =
   | 'ruby'
   | 'php'
   | 'bash'
+  | 'solidity'
 
 export type LanguageFamilyId =
   | 'ecmascript'
@@ -37,6 +39,7 @@ export type LanguageFamilyId =
   | 'ruby'
   | 'php'
   | 'bash'
+  | 'solidity'
 
 export type GrammarSpec = {
   id: TreeSitterGrammarId
@@ -144,6 +147,14 @@ export const GRAMMAR_SPECS: readonly GrammarSpec[] = [
     extensions: ['.sh', '.bash', '.zsh'],
     loadWasmUrl: () => import('@vscode/tree-sitter-wasm/wasm/tree-sitter-bash.wasm?url'),
     definitionQuery: BASH_DEFINITIONS
+  },
+  {
+    id: 'solidity',
+    family: 'solidity',
+    monacoLanguageIds: ['sol'],
+    extensions: ['.sol'],
+    loadWasmUrl: () => import('tree-sitter-solidity/tree-sitter-solidity.wasm?url'),
+    definitionQuery: SOLIDITY_DEFINITIONS
   }
 ]
 

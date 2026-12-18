@@ -43,7 +43,7 @@ function positionInsideHighlight(
   )
 }
 
-/** Registers AST-based Document Highlights (all 12 languages) and Linked JSX/TSX Tag Editing. */
+/** Registers AST-based Document Highlights (all 13 languages) and Linked JSX/TSX Tag Editing. */
 export function registerAstEditorFeatures(monaco: typeof Monaco): Monaco.IDisposable[] {
   const languages = [...SUPPORTED_NAVIGATION_MONACO_LANGUAGES]
 

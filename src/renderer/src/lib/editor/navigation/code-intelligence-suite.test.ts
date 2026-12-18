@@ -395,7 +395,7 @@ describe('POSIX literal backslash in navigation paths', () => {
   })
 })
 
-describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
+describe('Document Symbols (Cmd+Shift+O) across all 13 grammars', () => {
   const SAMPLES: Record<TreeSitterGrammarId, { code: string; expectedNames: string[] }> = {
     typescript: {
       code: `export interface Config { id: string }\nexport const runTask = () => { const localTmp = 1; return localTmp }\nexport const MAX_ITEMS = 10\n`,
@@ -444,10 +444,30 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
     bash: {
       code: `deploy() {\n  echo ok\n}\n`,
       expectedNames: ['deploy']
+    },
+    solidity: {
+      code: `library Math { function add(uint a, uint b) internal pure returns (uint c) { uint tmp = a; c = tmp + b; } }\ninterface IVault { function deposit() external; }\nabstract contract Base { event Moved(uint amount); error Denied(); modifier onlyOwner() { _; } }\ncontract Vault is Base { struct Pos { uint size; } enum Side { Long, Short } uint public total; constructor() {} function deposit() public {} }\ntype Price is uint256;\nuint constant LIMIT = 1;\nfunction free() pure returns (uint) { return 1; }\n`,
+      expectedNames: [
+        'Math',
+        'add',
+        'IVault',
+        'Base',
+        'Moved',
+        'Denied',
+        'onlyOwner',
+        'Vault',
+        'Pos',
+        'Side',
+        'total',
+        'deposit',
+        'Price',
+        'LIMIT',
+        'free'
+      ]
     }
   }
 
-  it('extracts enclosing ranges across all 12 grammars, excludes local variables, and skips minified blobs', async () => {
+  it('extracts enclosing ranges across all 13 grammars, excludes local variables, and skips minified blobs', async () => {
     for (const spec of GRAMMAR_SPECS) {
       const sample = SAMPLES[spec.id]
       const symbols = await findAllDefinitionsInText(spec.id, sample.code)
@@ -487,6 +507,25 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
     const phpSymbols = await findAllDefinitionsInText('php', SAMPLES.php.code)
     expect(phpSymbols.find((s) => s.name === 'App\\Sub')?.kind).toBe('module')
     expect(phpSymbols.find((s) => s.name === '$name')?.kind).toBe('property')
+
+    const solSymbols = new Map(
+      (await findAllDefinitionsInText('solidity', SAMPLES.solidity.code)).map((s) => [
+        s.name,
+        s.kind
+      ])
+    )
+    expect(solSymbols.get('Math')).toBe('module')
+    expect(solSymbols.get('Vault')).toBe('class')
+    expect(solSymbols.get('IVault')).toBe('interface')
+    expect(solSymbols.get('Pos')).toBe('struct')
+    expect(solSymbols.get('Side')).toBe('enum')
+    expect(solSymbols.get('Price')).toBe('type')
+    expect(solSymbols.get('Denied')).toBe('type')
+    expect(solSymbols.get('total')).toBe('property')
+    expect(solSymbols.get('LIMIT')).toBe('constant')
+    expect(solSymbols.get('onlyOwner')).toBe('method')
+    expect(solSymbols.get('free')).toBe('function')
+    expect(solSymbols.has('tmp')).toBe(false)
 
     const rbSymbols = await findAllDefinitionsInText('ruby', SAMPLES.ruby.code)
     expect(rbSymbols.find((s) => s.name === 'DEFAULT_TIMEOUT')?.kind).toBe('constant')
