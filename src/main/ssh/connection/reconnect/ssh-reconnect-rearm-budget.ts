@@ -1,7 +1,8 @@
 /** When one outage's re-arms of a given-up SSH reconnect ladder may start, counted from the last
- *  re-arm (or from when the outage was first seen given up): six ladders over about two hours.
- *  After that, as before, only wake, network return or the user's Connect redials the host. */
-const SSH_REARM_DELAYS_MS = [60_000, 120_000, 300_000, 600_000, 1_800_000, 3_600_000]
+ *  re-arm (or from when the outage was first seen given up): five ladders in the first 48 minutes. */
+const SSH_REARM_DELAYS_MS = [60_000, 120_000, 300_000, 600_000, 1_800_000]
+/** Then one an hour until SSH connects, so a host back after a long outage reconnects on its own. */
+const SSH_REARM_REPEAT_MS = 3_600_000
 
 /** SSH target id → re-arms spent in its current outage, and when the last one (or the outage) began. */
 const rearmsByTarget = new Map<string, { spent: number; at: number }>()
@@ -10,8 +11,7 @@ const rearmsByTarget = new Map<string, { spent: number; at: number }>()
 export function isSshRearmDue(targetId: string, now: number): boolean {
   const outage = rearmsByTarget.get(targetId) ?? { spent: 0, at: now }
   rearmsByTarget.set(targetId, outage)
-  const delayMs = SSH_REARM_DELAYS_MS[outage.spent]
-  return delayMs !== undefined && now - outage.at >= delayMs
+  return now - outage.at >= (SSH_REARM_DELAYS_MS[outage.spent] ?? SSH_REARM_REPEAT_MS)
 }
 
 export function recordSshRearm(targetId: string, now: number): void {

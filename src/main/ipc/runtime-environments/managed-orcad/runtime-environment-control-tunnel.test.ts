@@ -50,12 +50,12 @@ async function redialFor(hours: number): Promise<void> {
   }
 }
 
-it('re-arms an SSH reconnect ladder that gave up only a bounded number of times per outage', async () => {
+it('re-arms an SSH reconnect ladder that gave up at widening spacing, then hourly', async () => {
   vi.useFakeTimers({ now: 0 })
   await redialFor(24)
-  // SSH redials stop after a while, and the hook never starts a fresh sign-in of its own.
-  expect(ssh.rearms.length).toBeGreaterThan(0)
-  expect(ssh.rearms.filter((at) => at > 3 * HOUR_MS)).toEqual([])
+  // Not once per redial, still within the hour after a long outage, and never a fresh sign-in.
+  const minutesApart = ssh.rearms.map((at, i) => (at - (i === 0 ? 0 : ssh.rearms[i - 1])) / 60_000)
+  expect(minutesApart).toEqual([1, 2, 5, 10, 30, ...Array<number>(23).fill(60)])
   expect(resolveManagedRuntimeEnvironment).not.toHaveBeenCalled()
 
   // SSH connecting between two redials, unseen by either, still gives the next outage re-arms.

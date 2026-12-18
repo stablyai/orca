@@ -11,8 +11,8 @@ import { resolveManagedRuntimeEnvironment } from './runtime-environment-managed-
 /**
  * Before a control socket dials a server reached over an SSH tunnel: over a live SSH connection,
  * rebuild a forward left from before a reconnect; once SSH's reconnect ladder has given up, re-arm
- * it a bounded number of times. A verified server's status owner stops probing, so until wake or
- * network return nothing else would do either.
+ * it, at most hourly once the outage is long. A verified server's status owner stops probing, so
+ * until wake or network return nothing else would do either.
  */
 export async function reopenSshTunnelBeforeControlDial(
   userDataPath: string,
