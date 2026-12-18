@@ -3,6 +3,7 @@ import type { GitDiffEncodingOptions } from '../../../shared/git/diff/git-diff-e
 import type {
   GitBranchCompareResult,
   GitCommitCompareResult,
+  GitCommitDiffArgs,
   GitDiffResult
 } from '../../../shared/git/diff/git-diff-compare-types'
 import type { GitMutationInFlight } from '../../../shared/git/commands/git-mutation-in-flight'
@@ -108,6 +109,8 @@ export type GitInspectionApi = {
   commitCompare: (args: {
     worktreePath: string
     commitId: string
+    /** A nested repo inside the worktree that owns the commit. */
+    repoSubpath?: string
     connectionId?: string
   }) => Promise<GitCommitCompareResult>
   upstreamStatus: (args: {
@@ -130,16 +133,14 @@ export type GitInspectionApi = {
     connectionId?: string
     wakeWslDistro?: boolean
   }) => Promise<GitDiffResult>
-  commitDiff: (args: {
-    worktreePath: string
-    commitOid: string
-    parentOid?: string | null
-    filePath: string
-    encoding?: GitDiffEncodingOptions
-    oldPath?: string
-    connectionId?: string
-    wakeWslDistro?: boolean
-  }) => Promise<GitDiffResult>
+  commitDiff: (
+    args: GitCommitDiffArgs & {
+      worktreePath: string
+      encoding?: GitDiffEncodingOptions
+      connectionId?: string
+      wakeWslDistro?: boolean
+    }
+  ) => Promise<GitDiffResult>
   discoverCommitMessageModels: (args: {
     agentId: string
     worktreePath?: string

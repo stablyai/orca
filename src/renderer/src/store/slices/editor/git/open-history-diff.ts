@@ -5,7 +5,8 @@ import {
 } from '../tabs/editor-open-target-group'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
-import { joinGitFilePath } from '@/lib/path'
+import { joinGitFilePath, nestedRepoRootPath } from '@/lib/path'
+import { worktreeRelativeRepoPath } from '../../../../../../shared/git/nested-repo/nested-repo-paths'
 import type { OpenFile } from '../types/open-file'
 import { withDiffContentReloadRequest } from '../file-ids/editor-file-ids'
 import { editorOpenOwner, qualifyEditorContentId } from './editor-open-owner'
@@ -148,10 +149,12 @@ export function createOpenHistoryDiff(
             ...buildEditorActiveResult(s, placementId, id)
           }
         }
+        const { repoSubpath } = commitCompare
         const newFile: OpenFile = {
           id,
-          filePath: joinGitFilePath(worktreePath, entry.path),
-          relativePath: entry.path,
+          filePath: joinGitFilePath(nestedRepoRootPath(worktreePath, repoSubpath), entry.path),
+          // Worktree-relative so notes key like the file's own; the loader strips it back for git.
+          relativePath: worktreeRelativeRepoPath(repoSubpath, entry.path),
           worktreeId,
           language,
           isDirty: false,

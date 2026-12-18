@@ -111,7 +111,9 @@ export const GitCommitCompare = lazyZodSchema(() =>
     commitId: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : ''))
-      .pipe(FullGitObjectId)
+      .pipe(FullGitObjectId),
+    // A nested repo that owns the commit; the serving side checks it stays in the worktree.
+    repoSubpath: z.string().optional()
   })
 )
 
@@ -181,7 +183,8 @@ export const GitCommitDiff = lazyZodSchema(() =>
     commitOid: FullGitObjectId,
     parentOid: FullGitObjectId.nullable().optional(),
     encoding: GitDiffEncoding.optional(),
-    oldPath: z.string().optional()
+    oldPath: z.string().optional(),
+    repoSubpath: z.string().optional()
   })
 )
 

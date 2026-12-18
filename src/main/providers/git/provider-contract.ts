@@ -5,6 +5,7 @@ import type {
 import type {
   GitBranchCompareResult,
   GitCommitCompareResult,
+  GitCommitDiffArgs,
   GitDiffResult
 } from '../../../shared/git/diff/git-diff-compare-types'
 import type {
@@ -117,7 +118,11 @@ export type IGitProvider = {
     baseRef: string,
     options?: { admissionTier?: GitAdmissionTier }
   ): Promise<GitBranchCompareResult>
-  getCommitCompare(worktreePath: string, commitId: string): Promise<GitCommitCompareResult>
+  getCommitCompare(
+    worktreePath: string,
+    commitId: string,
+    repoSubpath?: string
+  ): Promise<GitCommitCompareResult>
   getUpstreamStatus(
     worktreePath: string,
     pushTarget?: GitPushTarget,
@@ -150,10 +155,7 @@ export type IGitProvider = {
     baseRef: string,
     options?: { includePatch?: boolean; filePath?: string; oldPath?: string; headOid?: string }
   ): Promise<GitDiffResult[]>
-  getCommitDiff(
-    worktreePath: string,
-    args: { commitOid: string; parentOid?: string | null; filePath: string; oldPath?: string }
-  ): Promise<GitDiffResult>
+  getCommitDiff(worktreePath: string, args: GitCommitDiffArgs): Promise<GitDiffResult>
   listWorktrees(repoPath: string, options?: { signal?: AbortSignal }): Promise<GitWorktreeInfo[]>
   addWorktree(
     repoPath: string,

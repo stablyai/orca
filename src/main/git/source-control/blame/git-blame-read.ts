@@ -12,6 +12,8 @@ import { readGitBlobAtOidPath } from '../diffs/git-blob-read'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import { GitBlameResultCache } from './git-blame-result-cache'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
+import { realpathAcrossWslDriveMount } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { containedRelativePath } from '../nested-repo/resolve-nested-repo-path'
 
 const UNAVAILABLE: GitBlameResult = { kind: 'unavailable' }
 
@@ -36,17 +38,18 @@ export async function getBlame(
   }
   // Unshallowing keeps HEAD but changes blame, so shallowness is part of the baseline identity.
   const baseline = head.shallow ? `${head.oid}+shallow` : head.oid
+  const repoSubpath = await resolveRepoSubpath(worktreePath, fileDir, head.prefix)
   if (baseline === knownHeadOid) {
-    return { kind: 'unchanged' }
+    return { kind: 'unchanged', repoSubpath }
   }
   const fileName = basename(filePath)
   const repoPath = `${head.prefix}${fileName}`
   const key = `${head.commonDir}\0${baseline}\0${repoPath}`
   const cached = blameCache.get(key)
   if (cached) {
-    return cached
+    return withRepoSubpath(cached, repoSubpath)
   }
-  return blameReadDedupe.run(key, async () => {
+  const result = await blameReadDedupe.run(key, async () => {
     const result = await readBlame(fileDir, fileName, repoPath, head.oid, options)
     if (result.kind === 'ready') {
       result.headOid = baseline
@@ -56,6 +59,39 @@ export async function getBlame(
     }
     return result
   })
+  return withRepoSubpath(result, repoSubpath)
+}
+
+// Worktrees sharing a repo share cache entries, but each sees the repo at its own subpath.
+function withRepoSubpath(result: GitBlameResult, repoSubpath: string | null): GitBlameResult {
+  return result.kind === 'ready' ? { ...result, repoSubpath } : result
+}
+
+/**
+ * The owning repo's root relative to the worktree, '/'-separated. Git reports the prefix from the
+ * physical directory, so the root is found there too: an in-tree symlink may lead into a nested
+ * repo. Null (the commit can't open) when the root is outside the worktree or can't be resolved.
+ */
+async function resolveRepoSubpath(
+  worktreePath: string,
+  fileDir: string,
+  prefix: string
+): Promise<string | null> {
+  try {
+    const [realDir, realRoot] = await Promise.all([
+      realpathAcrossWslDriveMount(fileDir),
+      realpathAcrossWslDriveMount(worktreePath)
+    ])
+    let repoRoot = realDir
+    for (const segment of prefix.split('/')) {
+      if (segment) {
+        repoRoot = dirname(repoRoot)
+      }
+    }
+    return await containedRelativePath(realRoot, repoRoot)
+  } catch {
+    return null
+  }
 }
 
 async function resolveHead(

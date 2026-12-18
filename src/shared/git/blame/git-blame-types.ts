@@ -20,6 +20,15 @@ export type GitBlameResult =
       ranges: number[]
       /** The HEAD blob, the baseline unsaved and uncommitted edits are mapped against. */
       headText: string
+      /**
+       * The owning repo's root relative to the blamed worktree path, '/'-separated; '' at the root.
+       * Null when that root is outside the worktree, so its commits can't open. Older hosts omit it.
+       */
+      repoSubpath?: string | null
     }
-  /** `unchanged`: HEAD still matches the caller's `knownHeadOid`, so nothing is resent. */
-  | { kind: 'untracked' | 'too-large' | 'unavailable' | 'unchanged' }
+  /**
+   * HEAD still matches the caller's `knownHeadOid`, so the blame isn't resent; repo ownership is,
+   * since a retargeted link or a failed lookup can change it without moving HEAD.
+   */
+  | { kind: 'unchanged'; repoSubpath?: string | null }
+  | { kind: 'untracked' | 'too-large' | 'unavailable' }

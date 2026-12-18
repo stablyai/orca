@@ -6,6 +6,7 @@ import { useCallback, useMemo } from 'react'
 import type { Virtualizer } from '@tanstack/react-virtual'
 import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { worktreeRelativeRepoPath } from '../../../../../../shared/git/nested-repo/nested-repo-paths'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
 import { DiffSectionItem } from '../../diff/sections/DiffSectionItem'
@@ -101,22 +102,32 @@ export function CombinedDiffSectionList({
       }),
     [canOpenWorkspaceFileBrowserForPath, file.filePath, isCommitMode]
   )
+  // Notes are worktree-relative; a nested repo's commit sections are relative to that repo.
+  const repoSubpath = isCommitMode ? file.commitCompare?.repoSubpath : undefined
   const renderHeaderTrailingContent = useCallback(
     (section: DiffSection) => {
-      const fileNoteCount = getCommentCount(section.path)
+      const notePath = worktreeRelativeRepoPath(repoSubpath, section.path)
+      const fileNoteCount = getCommentCount(notePath)
       return fileNoteCount > 0 ? (
         <DiffNotesSendMenu
           owner={commentOwner}
           worktreeId={file.worktreeId}
           groupId={activeGroupId ?? file.worktreeId}
           comments={diffCommentsForWorktree}
-          filePath={section.path}
+          filePath={notePath}
           showFileScope
           triggerClassName="p-0.5 can-hover:opacity-0 group-hover:opacity-100"
         />
       ) : null
     },
-    [activeGroupId, commentOwner, diffCommentsForWorktree, file.worktreeId, getCommentCount]
+    [
+      activeGroupId,
+      commentOwner,
+      diffCommentsForWorktree,
+      file.worktreeId,
+      getCommentCount,
+      repoSubpath
+    ]
   )
 
   return (
@@ -155,6 +166,7 @@ export function CombinedDiffSectionList({
                   isDark={isDark}
                   sectionHeight={sectionHeights[virtualItem.index]}
                   worktreeId={file.worktreeId}
+                  repoSubpath={repoSubpath}
                   noteSource={file}
                   newModelLineEnding={newModelLineEnding}
                   loadSection={loadSection}

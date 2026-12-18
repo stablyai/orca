@@ -10,6 +10,7 @@ import { editorOpenOwner, qualifyEditorContentId } from './editor-open-owner'
 import { toBranchCompareSnapshot, toCommitCompareSnapshot } from './git-status-reconciliation'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
 import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import { nestedRepoKey } from '../../../../../../shared/git/nested-repo/nested-repo-paths'
 
 function hasCombinableBranchCompare(
   summary: GitBranchCompareSummary | null | undefined
@@ -211,9 +212,10 @@ export function createOpenCombinedDiff(
 
     openCommitAllDiffs: (worktreeId, worktreePath, compare, entries, subject, message, options) => {
       const contentOwner = editorOpenOwner(get(), worktreeId, options)
-      const commitCompare = toCommitCompareSnapshot(compare, subject, message)
+      const repoSubpath = options?.repoSubpath
+      const commitCompare = toCommitCompareSnapshot(compare, subject, message, repoSubpath)
       const id = qualifyEditorContentId(
-        `${worktreeId}::all-diffs::commit::${commitCompare.commitOid}`,
+        `${worktreeId}::all-diffs::commit::${nestedRepoKey(repoSubpath, commitCompare.commitOid)}`,
         contentOwner.runtimeEnvironmentId,
         contentOwner.operationProvenance?.generation.route.executionHostId ?? undefined
       )

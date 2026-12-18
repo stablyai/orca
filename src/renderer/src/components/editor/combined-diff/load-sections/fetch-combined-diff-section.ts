@@ -73,7 +73,8 @@ export function fetchCombinedDiffSection({
             commitOid: commitCompare.commitOid,
             parentOid: commitCompare.parentOid,
             filePath: entry.path,
-            oldPath: entry.oldPath
+            oldPath: entry.oldPath,
+            repoSubpath: commitCompare.repoSubpath
           },
           readOptions
         )

@@ -62,7 +62,7 @@ export function registerGitRemoteCompareHandlers(
     'git:commitCompare',
     async (
       _event,
-      args: { worktreePath: string; commitId: string; connectionId?: string }
+      args: { worktreePath: string; commitId: string; repoSubpath?: string; connectionId?: string }
     ): Promise<GitCommitCompareResult> => {
       const commitId = validateFullGitObjectId(args.commitId, 'commitId')
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
@@ -72,7 +72,7 @@ export function registerGitRemoteCompareHandlers(
         args.worktreePath,
         worktreePath
       )
-      return getCommitCompare(worktreePath, commitId, gitOptions)
+      return getCommitCompare(worktreePath, commitId, gitOptions, args.repoSubpath)
     }
   )
 }

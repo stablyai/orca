@@ -1,7 +1,7 @@
 import { GitCommitHorizontal } from 'lucide-react'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { getRuntimeGitCommitCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
@@ -15,24 +15,24 @@ import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-c
 
 async function openBlamedCommit(blame: FocusedLineBlame, failureMessage: string): Promise<void> {
   const git = blame.git
-  if (blame.line.kind !== 'commit' || !git?.worktreeId) {
+  if (blame.line.kind !== 'commit' || !git?.worktreeId || blame.repoSubpath === null) {
     return
   }
   const { commit } = blame.line
   try {
-    const result = await getRuntimeGitCommitCompare(git, commit.oid)
+    const result = await getRuntimeGitCommitCompare(git, commit.oid, blame.repoSubpath ?? undefined)
     if (result.summary.status !== 'ready') {
       throw new Error(result.summary.errorMessage ?? failureMessage)
     }
-    useAppStore
-      .getState()
-      .openCommitAllDiffs(
-        git.worktreeId,
-        git.worktreePath,
-        result.summary,
-        result.entries,
-        commit.summary
-      )
+    appStoreActions.openCommitAllDiffs(
+      git.worktreeId,
+      git.worktreePath,
+      result.summary,
+      result.entries,
+      commit.summary,
+      undefined,
+      blame.repoSubpath ? { repoSubpath: blame.repoSubpath } : undefined
+    )
   } catch (error) {
     toast.error(readGitCommandFailureMessage(error) ?? failureMessage)
   }
@@ -55,7 +55,9 @@ export function GitBlameStatusSegment(): React.JSX.Element | null {
   }
   const summary = formatLineBlameSummary(blame.line)
   const details = blame.line.kind === 'commit' ? formatBlameCommitDetails(blame.line.commit) : null
-  const canOpen = details !== null && !blame.stale && blame.git?.worktreeId != null
+  // A null repoSubpath: the blamed repo is outside the worktree, so its commit can't open here.
+  const canOpen =
+    details !== null && !blame.stale && blame.git?.worktreeId != null && blame.repoSubpath !== null
   const failureMessage = t('editor.gitBlame.openCommitFailed', 'Failed to load commit diff')
 
   return (

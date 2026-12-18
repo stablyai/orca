@@ -7,6 +7,7 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { loadCommitChanges } from './branch-change-entries'
+import { resolveNestedRepoPath } from '../nested-repo/resolve-nested-repo-path'
 
 function isSafeCommitRef(ref: string): boolean {
   return (
@@ -18,10 +19,12 @@ function isSafeCommitRef(ref: string): boolean {
   )
 }
 
+/** `repoSubpath`: a nested repo inside the worktree that owns the commit, e.g. a blamed submodule. */
 export async function getCommitCompare(
-  worktreePath: string,
+  worktreeRoot: string,
   commitId: string,
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  repoSubpath?: string
 ): Promise<GitCommitCompareResult> {
   const invalidResult = (): GitCommitCompareResult => ({
     summary: {
@@ -36,6 +39,10 @@ export async function getCommitCompare(
     entries: []
   })
   if (!isSafeCommitRef(commitId)) {
+    return invalidResult()
+  }
+  const worktreePath = await resolveNestedRepoPath(worktreeRoot, repoSubpath)
+  if (!worktreePath) {
     return invalidResult()
   }
 

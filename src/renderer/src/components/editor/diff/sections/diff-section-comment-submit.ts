@@ -16,6 +16,7 @@ export async function submitDiffSectionComment({
   onAddLineComment,
   target,
   section,
+  notePath = section.path,
   worktreeId
 }: {
   owner: DiffCommentOwner | null
@@ -31,6 +32,8 @@ export async function submitDiffSectionComment({
   ) => Promise<boolean>
   target: DiffSectionCommentTarget
   section: DiffSection
+  /** The worktree-relative path the note is saved under; differs from section.path in a nested repo. */
+  notePath?: string
   worktreeId?: string
 }): Promise<boolean> {
   if (onAddLineComment) {
@@ -46,7 +49,7 @@ export async function submitDiffSectionComment({
   // Close only after persistence succeeds; rollback must leave the draft available for retry.
   const result = await addDiffComment(owner, {
     worktreeId,
-    filePath: section.path,
+    filePath: notePath,
     source: 'diff',
     startLine: target.startLine,
     lineNumber: target.lineNumber,

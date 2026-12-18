@@ -27,6 +27,7 @@ import {
 } from '../../../../../shared/git/diff/git-diff-encoding'
 import { findTaskFolderGitMemberForPath } from '../../../../../shared/project/task-folder/task-folder-git-member-path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { repoRelativePath } from '../../../../../shared/git/nested-repo/nested-repo-paths'
 
 const inFlightDiffReads = new Map<string, InFlightContentRead<DiffContent>>()
 
@@ -153,8 +154,9 @@ export function useEditorPanelDiffContentLoader({
                         {
                           commitOid: commitCompare.commitOid,
                           parentOid: commitCompare.parentOid,
-                          filePath: file.relativePath,
-                          oldPath: file.branchOldPath
+                          filePath: repoRelativePath(commitCompare.repoSubpath, file.relativePath),
+                          oldPath: file.branchOldPath,
+                          repoSubpath: commitCompare.repoSubpath
                         },
                         readOptions
                       )

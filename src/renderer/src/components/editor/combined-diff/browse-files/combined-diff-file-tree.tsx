@@ -26,6 +26,7 @@ import {
   type CombinedDiffTreeNode
 } from './combined-diff-file-tree-model'
 import { useCombinedDiffTreeViews } from './use-combined-diff-tree-views'
+import { nestedRepoRootPath } from '@/lib/path'
 
 const EMPTY_UNCOMMITTED_TREE_GROUPS: CombinedDiffTreeGroup[] = []
 const EMPTY_TREE_ROOTS: CombinedDiffTreeNode[] = []
@@ -33,6 +34,8 @@ const EMPTY_TREE_ROOTS: CombinedDiffTreeNode[] = []
 type CombinedDiffFileTreeProps = {
   mode: CombinedDiffFileTreeMode
   worktreePath: string
+  /** A nested repo whose commit this is; entry paths are relative to it, so drags resolve from it. */
+  repoSubpath?: string
   sourceWorkspaceId?: string
   entries: readonly CombinedDiffFileTreeEntry[]
   sectionIndexByKey: ReadonlyMap<string, number>
@@ -67,7 +70,8 @@ export function CombinedDiffFileTree(props: CombinedDiffFileTreeProps): React.JS
 
 function CombinedDiffFileTreePanel({
   mode,
-  worktreePath,
+  worktreePath: worktreeRootPath,
+  repoSubpath,
   sourceWorkspaceId,
   entries,
   sectionIndexByKey,
@@ -81,6 +85,7 @@ function CombinedDiffFileTreePanel({
   treeState: CombinedDiffFileTreeState
   setTreeState: React.Dispatch<React.SetStateAction<CombinedDiffFileTreeState>>
 }): React.JSX.Element {
+  const worktreePath = nestedRepoRootPath(worktreeRootPath, repoSubpath)
   const t = useTranslate()
   const filterFilesLabel = t(
     'auto.components.editor.CombinedDiffFileTree.4cc7b83ffe',

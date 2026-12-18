@@ -87,6 +87,11 @@ export function joinGitFilePath(worktreePath: string, gitRelativePath: string): 
   return joinWslUncGitPath(worktreePath, gitRelativePath) ?? joinPath(worktreePath, gitRelativePath)
 }
 
+/** The root of the nested repo `repoSubpath` names inside a worktree; the worktree when absent. */
+export function nestedRepoRootPath(worktreePath: string, repoSubpath: string | undefined): string {
+  return repoSubpath ? joinGitFilePath(worktreePath, repoSubpath) : worktreePath
+}
+
 /** Join an editor tab's relative path, which can have backslash folders on Windows; git paths use `joinGitFilePath`. */
 export function joinHostRelativeFilePath(worktreePath: string, relativePath: string): string {
   return joinGitFilePath(
