@@ -3134,7 +3134,8 @@
       "bots": "Bots",
       "chooseComputer": "{{desktop}}, elegir otro escritorio",
       "more": "Más",
-      "activity": "Actividad"
+      "activity": "Actividad",
+      "sessions": "Sesiones"
     },
     "usage": {
       "active": "Activa",
@@ -7389,16 +7390,10 @@
       "workers_many": "{{count}} workers",
       "workers_one": "{{count}} worker",
       "workers_other": "{{count}} workers",
-      "noMatches": "Ningún agente coincide con «{{query}}»",
-      "emptyTitle": "No hay agentes en ejecución",
-      "emptyBody": "Inicia un agente en cualquier espacio de trabajo y aparecerá aquí.",
       "unread": "Sin leer",
       "hideWorkers": "Ocultar {{workers}}",
       "showWorkers": "Mostrar {{workers}}",
-      "pairComputer": "Empareja un equipo para ver aquí sus agentes.",
       "noComputerTitle": "Ningún equipo conectado",
-      "noComputerBody": "Los agentes aparecen aquí cuando se conecta un equipo.",
-      "loading": "Cargando agentes…",
       "showMore": "Mostrar {{shown}} más",
       "remaining": "{{left}} restantes",
       "showMoreWorkspaces_one": "Mostrar {{count}} espacio de trabajo más",
@@ -7439,9 +7434,6 @@
       "markAllRead": "Marcar todo como leído",
       "clearFinished": "Quitar agentes terminados",
       "more": "Más"
-    },
-    "search": {
-      "placeholder": "Buscar agentes"
     },
     "sections": {
       "needsYou": "Requieren tu atención",
@@ -10407,5 +10399,29 @@
     "filter": {
       "unread": "Sin leer"
     }
+  },
+  "homeSessions": {
+    "search": "Buscar sesiones",
+    "noMatches": "Ninguna sesión coincide con “{{query}}”",
+    "emptyTitle": "Aún no hay sesiones",
+    "pairComputer": "Empareja un equipo para ver sus sesiones aquí.",
+    "loading": "Cargando sesiones…",
+    "noComputerBody": "Las sesiones aparecen aquí cuando se conecta un equipo.",
+    "emptyBody": "Inicia un agente y su sesión aparecerá aquí.",
+    "segments": {
+      "workspaces": "Espacios de trabajo"
+    }
+  },
+  "homeWorkspaces": {
+    "groupByComputer": "Equipo",
+    "noMatches": "Ningún espacio de trabajo coincide con “{{query}}”",
+    "emptyTitle": "No hay espacios de trabajo",
+    "pairComputer": "Empareja un equipo para ver sus espacios de trabajo aquí.",
+    "loading": "Cargando espacios de trabajo…",
+    "noComputerBody": "Los espacios de trabajo aparecen aquí cuando se conecta un equipo.",
+    "filteredTitle": "Ningún espacio de trabajo coincide con estos filtros",
+    "clearFilters": "Borrar filtros",
+    "emptyBody": "Crea un espacio de trabajo y aparecerá aquí.",
+    "search": "Buscar espacios de trabajo"
   }
 }

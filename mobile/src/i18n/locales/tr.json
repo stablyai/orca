@@ -3054,7 +3054,8 @@
       "bots": "Botlar",
       "chooseComputer": "{{desktop}}, başka bir masaüstü seçin",
       "more": "Diğer",
-      "activity": "Etkinlik"
+      "activity": "Etkinlik",
+      "sessions": "Oturumlar"
     },
     "usage": {
       "active": "Etkin",
@@ -9835,16 +9836,10 @@
       "actions": "{{title}} için işlemler",
       "workers_one": "{{count}} alt ajan",
       "workers_other": "{{count}} alt ajan",
-      "noMatches": "“{{query}}” ile eşleşen ajan yok",
-      "emptyTitle": "Çalışan ajan yok",
-      "emptyBody": "Herhangi bir çalışma alanında başlattığınız ajan burada görünür.",
       "unread": "Okunmadı",
       "hideWorkers": "Gizle: {{workers}}",
       "showWorkers": "Göster: {{workers}}",
-      "pairComputer": "Ajanlarını burada görmek için bir bilgisayar eşleştirin.",
       "noComputerTitle": "Bağlı bilgisayar yok",
-      "noComputerBody": "Bir bilgisayar bağlandığında ajanları burada görünür.",
-      "loading": "Ajanlar yükleniyor…",
       "showMore": "{{shown}} tane daha göster",
       "remaining": "{{left}} kaldı",
       "showMoreWorkspaces_one": "{{count}} çalışma alanı daha göster",
@@ -9881,9 +9876,6 @@
       "markAllRead": "Tümünü okundu işaretle",
       "clearFinished": "Tamamlananları temizle",
       "more": "Daha fazla"
-    },
-    "search": {
-      "placeholder": "Ajanlarda ara"
     },
     "sections": {
       "needsYou": "Sizi bekliyor",
@@ -10194,5 +10186,29 @@
     "filter": {
       "unread": "Okunmamış"
     }
+  },
+  "homeSessions": {
+    "search": "Oturumlarda ara",
+    "noMatches": "“{{query}}” ile eşleşen oturum yok",
+    "emptyTitle": "Henüz oturum yok",
+    "pairComputer": "Oturumlarını burada görmek için bir bilgisayar eşleştirin.",
+    "loading": "Oturumlar yükleniyor…",
+    "noComputerBody": "Bir bilgisayar bağlandığında oturumlar burada görünür.",
+    "emptyBody": "Bir ajan başlatın, oturumu burada görünür.",
+    "segments": {
+      "workspaces": "Çalışma alanları"
+    }
+  },
+  "homeWorkspaces": {
+    "groupByComputer": "Bilgisayar",
+    "noMatches": "“{{query}}” ile eşleşen çalışma alanı yok",
+    "emptyTitle": "Çalışma alanı yok",
+    "pairComputer": "Çalışma alanlarını burada görmek için bir bilgisayar eşleştirin.",
+    "loading": "Çalışma alanları yükleniyor…",
+    "noComputerBody": "Bir bilgisayar bağlandığında çalışma alanları burada görünür.",
+    "filteredTitle": "Bu filtrelerle eşleşen çalışma alanı yok",
+    "clearFilters": "Filtreleri temizle",
+    "emptyBody": "Bir çalışma alanı oluşturun, burada görünür.",
+    "search": "Çalışma alanlarında ara"
   }
 }
