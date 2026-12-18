@@ -1,7 +1,6 @@
 // Session and terminal target resolution for Antigravity Swarm RPCs and live watchers.
 
 import { z } from 'zod'
-import { isLocalHookConnectionId } from '../../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { BotShareMethodAccess } from '../../../../../shared/bots/bot-share-rpc-methods'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type {
@@ -113,7 +112,8 @@ export async function resolveTerminalTarget(
   if (!agyRow) {
     return { ok: true, located: null }
   }
-  if (agyRow.connectionId !== undefined && !isLocalHookConnectionId(agyRow.connectionId)) {
+  // Match locateSessionSwarm: reject remote and WSL panes until guest brain dirs are mapped.
+  if (agyRow.connectionId !== null && agyRow.connectionId !== undefined) {
     return { ok: false, error: 'unsupported_location' }
   }
   const recordedConvId = agyRow.providerSession?.id

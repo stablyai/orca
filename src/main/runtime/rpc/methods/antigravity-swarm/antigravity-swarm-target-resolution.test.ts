@@ -23,7 +23,7 @@ function makeRow(overrides: {
 }
 
 describe('resolveTerminalTarget ownership and locality', () => {
-  it('rejects missing hook rows, forged conversation IDs, and remote SSH panes, while allowing local and wsl: panes', async () => {
+  it('rejects missing hook rows, forged conversation IDs, and remote/WSL panes, while allowing local panes', async () => {
     const ownedId = '11111111-1111-1111-1111-111111111111'
     const victimId = '22222222-2222-2222-2222-222222222222'
     const spy = vi.spyOn(agentHookServer, 'getStatusSnapshotForPane')
@@ -52,12 +52,23 @@ describe('resolveTerminalTarget ownership and locality', () => {
         error: 'unsupported_location'
       })
 
-      // WSL-relay connectionId is treated as local (not unsupported_location).
+      // WSL-relay connectionId is rejected until guest brain dirs are mapped (matches session targets).
       spy.mockReturnValueOnce([
         makeRow({ paneKey: 'pane-wsl', connectionId: 'wsl:Ubuntu', convId: ownedId })
       ])
-      const wslRes = await resolveTerminalTarget('pane-wsl', ownedId)
-      expect(wslRes.ok).toBe(true)
+      expect(await resolveTerminalTarget('pane-wsl', ownedId)).toEqual({
+        ok: false,
+        error: 'unsupported_location'
+      })
+
+      // Local pane (connectionId: null) passes locality and resolves against host brain dirs.
+      spy.mockReturnValueOnce([
+        makeRow({ paneKey: 'pane-local', connectionId: null, convId: ownedId })
+      ])
+      expect(await resolveTerminalTarget('pane-local', ownedId)).toEqual({
+        ok: true,
+        located: null
+      })
     } finally {
       spy.mockRestore()
     }

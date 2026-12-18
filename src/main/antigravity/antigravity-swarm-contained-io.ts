@@ -176,6 +176,10 @@ export async function readContainedBoundedFile(
   }
 }
 
+function formatSwarmFrameEtag(stat: Stats): string {
+  return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}`
+}
+
 /**
  * Validates and opens an allowlisted screenshot frame inside `realpath(brainDir)`, returning the
  * verified handle directly so callers read bytes without reopening the path.
@@ -208,7 +212,7 @@ export async function openValidatedSwarmFrame(
     realPath: opened.realPath,
     mimeType,
     size: opened.stat.size,
-    etag: `${opened.stat.dev}:${opened.stat.ino}:${opened.stat.size}:${opened.stat.mtimeMs}`
+    etag: formatSwarmFrameEtag(opened.stat)
   }
 }
 
@@ -238,6 +242,10 @@ export async function readSwarmFrameChunk(
         break
       }
       readTotal += bytesRead
+    }
+    const afterStat = await opened.handle.stat()
+    if (formatSwarmFrameEtag(afterStat) !== opened.etag) {
+      return { ok: false, error: 'not_found' }
     }
     return {
       ok: true,
