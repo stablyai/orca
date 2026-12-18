@@ -229,6 +229,21 @@ The app checks who installed it at runtime (`modules/orca-play-store-presence`).
 Play Store, it shows no GitHub update card and no "Check for updates" row. Otherwise it checks
 GitHub for `android-v` releases. The retired `com.stably.orca.mobile` app checks `mobile-android-v`.
 
+## Crash Reports
+
+The app saves a report when its JS dies (`src/diagnostics/crash`), when a screen's error boundary or a desktop-served page faults, and when native code crashes (`modules/orca-crash-capture`). The user is asked about each crash, once for one that repeats on the same build; **Send report** posts the text to `orca.dev/v1/feedback` as a `crash`, which lands in the crashes Slack channel.
+
+Frames in a report name minified scripts. To read them:
+
+```bash
+pnpm mobile:symbolicate report.txt                 # downloads the maps for the report's build with gh
+pnpm mobile:symbolicate report.txt --maps <dir>    # or use maps already on disk
+```
+
+Maps are release assets: `orca-mobile-page-sourcemaps-v<desktop>.zip` on the desktop release for page crashes (the report's `Desktop version` and `Page build`), and `orca-mobile-<platform>-sourcemaps-<version>-<build>.zip` on the `android-v*` or `mobile-ios-symbols-v*` release for the app's own JS. The Android zip also holds R8's `mapping.txt` for Kotlin frames (`retrace mapping.txt`), the iOS zip the dSYMs for native frames (`atos`).
+
+To force a crash on any build, tap the version line in **Settings → About** seven times.
+
 ## Protocol Version Compatibility
 
 Mobile and desktop talk over a versioned protocol. Because mobile updates lag desktop by 24-48h via the App Store, both sides exchange version numbers on `status.get` so a genuinely incompatible combo can hard-block instead of silently misbehaving.
