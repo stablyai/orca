@@ -38,6 +38,7 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
   let session: ScrcpyStreamSession | null = null
   const hostClipboard = androidHostClipboard()
   let released: Promise<void> | undefined
+  const hasEnded = () => released !== undefined
   const lease = await lockAndroidStream(serial, () =>
     scrcpyVideoRegistry.stop(serial, 'Another Orca instance took ownership of this Android stream.')
   )
@@ -54,7 +55,7 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
   )
   try {
     const scid = await lease.prepareForward(runner, sdk.adb)
-    if (released) {
+    if (hasEnded()) {
       throw new Error('The Android stream ended before startup. Reconnect to the device.')
     }
     session = await ScrcpyStreamSession.start(
@@ -92,7 +93,7 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
     await released
     throw error
   }
-  if (released) {
+  if (hasEnded()) {
     session.close()
     await released
     throw new Error('The Android stream ended during startup. Reconnect to the device.')
