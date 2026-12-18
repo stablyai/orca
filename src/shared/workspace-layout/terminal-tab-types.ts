@@ -61,6 +61,8 @@ export type TerminalTab = {
   isPinned?: boolean
   /** Host-persisted view preference converges paired clients; older saved tabs default to terminal. */
   viewMode?: 'terminal' | 'chat'
+  /** The host's viewMode as last seen, so a paired client adopts a switch made on another client. */
+  hostViewMode?: 'terminal' | 'chat'
   sortOrder: number
   createdAt: number
   /** Bumped on shutdown so TerminalPane remounts with a fresh PTY. */

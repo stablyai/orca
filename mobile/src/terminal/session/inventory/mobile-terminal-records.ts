@@ -41,6 +41,7 @@ export type MobileTerminalSessionTab = Partial<
   appliedSessionOptions?: RuntimeMobileSessionTerminalTab['appliedSessionOptions']
   terminalTheme?: RuntimeMobileTerminalTheme
   unread?: true
+  viewMode?: 'terminal' | 'chat'
   isActive: boolean
 }
 
@@ -160,6 +161,7 @@ function mobileSessionTabEqual(
         a.aiVaultTitle?.title === b.aiVaultTitle?.title &&
         a.generatedTitle === b.generatedTitle &&
         a.unread === b.unread &&
+        a.viewMode === b.viewMode &&
         JSON.stringify([a.agentStatus, a.nativeChatIdentity, a.appliedSessionOptions]) ===
           JSON.stringify([b.agentStatus, b.nativeChatIdentity, b.appliedSessionOptions]) &&
         mobileTerminalThemesEqual(a.terminalTheme, b.terminalTheme)

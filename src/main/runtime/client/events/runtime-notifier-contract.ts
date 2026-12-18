@@ -2,6 +2,7 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { EmulatorSessionInfo } from '../../../emulator/emulator-types'
 import type { StartupDraftNotPastedEvent } from '../../../../shared/agent-launch/contracts/startup-draft-not-pasted'
 import type { SleepingMailChange } from '../../../../shared/workspace/lifecycle/sleeping-mail-change'
+import type { TabViewModeChange } from '../../../../shared/workspace-layout/tab-view-mode-change'
 import type { BotChangeScope } from '../../../../shared/bots/bot-change-scope'
 import type { WorkspaceMetadataSet } from '../../../../shared/worktree/metadata/workspace-metadata-set'
 import type { WorkspaceCleanupRunFinishedEvent } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
@@ -158,6 +159,8 @@ export type RuntimeNotifier = {
     worktreeId: string,
     options?: { recordInteraction: false }
   ): void
+  /** A phone's or paired desktop's Chat/terminal switch; false when the window could not be reached. */
+  setTabViewMode?(change: TabViewModeChange): boolean
   /** False when the window could not be reached; absent on notifiers that predate pane titles. */
   setPaneTitle?(tabId: string, leafId: string, title: string | null, worktreeId: string): boolean
   focusTerminal(tabId: string, worktreeId: string, leafId?: string | null): boolean | void

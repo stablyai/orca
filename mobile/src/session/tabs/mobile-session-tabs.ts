@@ -61,6 +61,7 @@ export type MobileSessionTab =
           | 'unread'
           | 'unreadAt'
           | 'isPinned'
+          | 'viewMode'
         >
       > & {
         status?: RuntimeMobileSessionTerminalClientTab['status']

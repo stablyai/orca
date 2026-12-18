@@ -1,6 +1,6 @@
 import { readListedHostBots, subscribeHostBots } from '../bots/host-bot-store'
 import { botHomeWorktreeId, hostBotsKey } from '../bots/host-bots-read'
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import Constants from 'expo-constants'
 import type { MobileSessionItemLink } from './mobile-session-item-target'
 import { readRuntimeStatusProbe } from '../transport/connection/runtime-status-probe'
@@ -14,6 +14,7 @@ import {
 } from '../navigation/workspace-execution-host'
 import { sessionTabPaneKey } from '../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
 import { useMobileNativeChatController } from './native-chat/use-mobile-native-chat-controller'
+import { hostSessionViewsByTabId } from './session-view-host-sync'
 import { useMobileNativeChatReadability } from './native-chat/transcript/viewport/use-mobile-native-chat-readability'
 import { useMobileNativeChatInputLease } from './native-chat/composer/field/use-mobile-native-chat-input-lease'
 import { useMobileNativeChatSendError } from './native-chat/composer/delivery/use-mobile-native-chat-send-error'
@@ -41,9 +42,11 @@ export function useMobileSessionNativeChatDictation(
     deviceTokenRef,
     activeHandleRef,
     activeSessionTab,
+    sessionTabs,
     showToast,
     resetLiveInputFocus
   } = scope
+  const hostViews = useMemo(() => hostSessionViewsByTabId(sessionTabs), [sessionTabs])
   const handleSelectTerminalView = useCallback((tabId: string) => {
     const t = scope.sessionTabsRef.current.find((entry) => entry.id === tabId)
     const fb = tabId === scope.activeSessionTabIdRef.current ? activeHandleRef.current : null
@@ -87,6 +90,7 @@ export function useMobileSessionNativeChatDictation(
     worktreeId,
     activeSessionTab,
     activeSessionTabId,
+    hostViews,
     activeHandleRef,
     deviceTokenRef,
     nativeChatTranscriptIsLocalReadable,

@@ -19,6 +19,7 @@ import { requestTerminalPaneMoveFromRenderer } from '../renderer-relays/terminal
 import { revealTerminalPaneInWindow } from '../renderer-relays/terminal-pane-reveal-relay'
 import { revealTerminalSessionInHoldingWindow } from '../renderer-relays/terminal-session-reveal-relay'
 import { requestTerminalTabCloseFromRenderer } from '../renderer-relays/terminal-tab-close-request-relay'
+import { emulatorWindowNotices } from './emulator-window-notices'
 import {
   createRuntimeNotifierTargets,
   type ProcessRuntimeNotifierState
@@ -224,9 +225,9 @@ export function ensureProcessRuntimeNotifier(
         'runtime:clientHostedBrowserRowsChanged',
         event
       ),
-
     renameTerminal: (tabId, title, _worktreeId, options) =>
       targets.sendToTabOwner(tabId, 'ui:renameTerminal', { tabId, title, ...options }),
+    setTabViewMode: (change) => targets.sendToTabOwner(change.tabId, 'ui:setTabViewMode', change),
     setPaneTitle: (tabId, leafId, title) =>
       targets.sendToTabOwner(tabId, 'ui:setPaneTitle', { tabId, leafId, title }),
     closeTerminal: (tabId) =>
@@ -263,20 +264,7 @@ export function ensureProcessRuntimeNotifier(
         browserPageId,
         hasRemoteViewers
       }),
-    emulatorAutoAttach: (worktreeId, info, openTab) =>
-      targets.sendToWorktreeOwner(worktreeId, 'ui:emulatorAutoAttach', {
-        worktreeId,
-        info,
-        ...(openTab === false ? { openTab } : {})
-      }),
-    emulatorPaneFocus: (worktreeId) =>
-      targets.sendToWorktreeOwner(worktreeId, 'emulator:pane-focus', { worktreeId }),
-    emulatorSessionEnded: (worktreeId, deviceUdid, deviceStopped) =>
-      targets.sendToWorktreeOwner(worktreeId, 'emulator:session-ended', {
-        worktreeId,
-        deviceUdid,
-        deviceStopped
-      }),
+    ...emulatorWindowNotices(targets),
     applyAgentPaneActivity: (change) => {
       const mainWin = targets.resolveLiveWindow(MAIN_WINDOW_KEY)
       return mainWin
