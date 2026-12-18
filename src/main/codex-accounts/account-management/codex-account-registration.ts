@@ -45,6 +45,7 @@ type CodexAccountRegistrationDependencies = {
   managedHomePaths: CodexManagedHomePath
   managedHomes: CodexManagedHomeLifecycle
   login: (managedHomePath: string) => Promise<void>
+  onAccountReauthenticated?: (account: { accountId: string; codexHome: string }) => void
 }
 
 const REAUTH_STAGING_DIR_NAME = '.orca-reauth-login'
@@ -159,6 +160,10 @@ export class CodexAccountRegistration {
       this.dependencies.runtimeHome.clearLastWrittenAuthJson(accountId)
       this.dependencies.runtimeHome.syncForCurrentSelection(accountTarget)
     } finally {
+      this.dependencies.onAccountReauthenticated?.({
+        accountId: account.id,
+        codexHome: managedHomePath
+      })
       // Reauthentication can change identity, so refresh quota without reusing the old account cache.
       this.startQuotaRefresh(undefined, accountTarget)
     }

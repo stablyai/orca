@@ -34,6 +34,8 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
   readonly leases = new Set<CodexSharedServerLease>()
   /** Not offered to new chats; stops once its last chat leaves. */
   draining = false
+  /** In-memory auth is stale (notSignedIn or reauth); sibling leases recycle before their next turn. */
+  authRetired = false
   initializeResult: unknown
   private hasExited = false
   private reaping: Promise<void> | null = null

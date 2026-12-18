@@ -66,12 +66,28 @@ export function createProviderAccountServices(
   }, onAntigravityChatAuthChanged)
   setAntigravityAccountSwitchingEnabled(accountSwitchingEnabled)
   const codexRuntimeHome = new CodexRuntimeHomeService(store)
-  const codexAccounts = new CodexAccountService(
-    store,
-    rateLimits,
-    codexRuntimeHome,
-    options.codexAccountLifecycle
-  )
+  const codexAccounts = new CodexAccountService(store, rateLimits, codexRuntimeHome, {
+    ...options.codexAccountLifecycle,
+    // Reauthenticating a managed Codex account rewrites auth.json in place; recycle stale app-servers.
+    onAccountReauthenticated: (account) => {
+      options.codexAccountLifecycle?.onAccountReauthenticated?.(account)
+      void Promise.all([
+        import('../../codex/structured/launch/codex-auth-retirement'),
+        import('../../native-chat/agent-session-wire/host/structured-agent-session-account-switch')
+      ])
+        .then(([{ retireCodexAuthForHome }, { releaseIdleChatsOnOtherAccount }]) => {
+          retireCodexAuthForHome(account.codexHome, account.accountId)
+          return releaseIdleChatsOnOtherAccount(
+            getStructuredAgentSessionHost(),
+            'codex',
+            () => true
+          )
+        })
+        .catch((error: unknown) => {
+          console.warn('[accounts] Failed to recycle Codex chats after reauthentication:', error)
+        })
+    }
+  })
   const claudeRuntimeAuth = new ClaudeRuntimeAuthService(store)
   const claudeAccounts = new ClaudeAccountService(store, rateLimits, claudeRuntimeAuth)
   // Chats' agents (a bot's too) keep the account they launched with: idle ones restart on the new one.

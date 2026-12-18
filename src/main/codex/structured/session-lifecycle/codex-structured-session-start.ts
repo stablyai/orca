@@ -29,10 +29,7 @@ import * as codexBotTools from '../launch/codex-bot-tools-fit'
 import { prepareCodexThreadLaunch } from '../launch/codex-background-compaction'
 import { withCodexReadOnlyMcpOff } from '../prompts/codex-structured-read-only'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
-import {
-  restoredCodexSessionOptions,
-  reportedCodexSessionOptions
-} from '../catalog/codex-structured-session-options'
+import * as codexSessionOptions from '../catalog/codex-structured-session-options'
 import { CodexSkillReport } from '../catalog/codex-structured-skill-report'
 import { codexMessageInputOptions } from '../../../../shared/agent-session/options/codex-message-compiler'
 import { codexAcquireCatalogAccess } from '../catalog/codex-structured-acquire-catalog'
@@ -43,6 +40,7 @@ import {
 } from '../catalog/codex-structured-service-tier'
 import { readCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
 import * as codexFreshness from '../launch/codex-launched-cli-freshness'
+import { runWhileSettlingKeptCodexSession } from '../launch/codex-auth-retirement'
 import {
   assertCodexConnectionOpen,
   codexSessionLifecycle,
@@ -217,7 +215,7 @@ export async function openCodexStructuredSession(
     codexHome: launch.codexHome,
     launchedCli,
     connection,
-    ...codexSessionLifecycle(input.fence, generation),
+    ...codexSessionLifecycle(input.fence, generation, attempt.auth ?? { epoch: 0 }),
     threadId: opened.threadId,
     historyMode: opened.historyMode,
     permissions: {
@@ -235,7 +233,7 @@ export async function openCodexStructuredSession(
     ),
     abortedTurnIds: new Set(),
     prompts: attempt.window.prompts,
-    options: restoredCodexSessionOptions(input.options),
+    options: codexSessionOptions.restoredCodexSessionOptions(input.options),
     reportedOptions: reportedCodexThreadOptions(opened),
     nativeDefaults: serviceTier ? { serviceTier } : {},
     appliedTurnOptions: {
@@ -273,7 +271,7 @@ export async function openCodexStructuredSession(
     kept.spawns,
     start.subagentExecutions
   )
-  kept.settleUnrebuilt?.()
+  runWhileSettlingKeptCodexSession(session, kept.settleUnrebuilt)
   connection.relay?.releaseOutput()
   current()
   acquisitions.deleteIfCurrent(sessionId, attempt)
@@ -302,6 +300,6 @@ export async function openCodexStructuredSession(
       linkId: deps.mintLinkId?.(),
       observedAt: deps.now?.() ?? Date.now()
     }),
-    reportedOptions: reportedCodexSessionOptions(session)
+    reportedOptions: codexSessionOptions.reportedCodexSessionOptions(session)
   }
 }
