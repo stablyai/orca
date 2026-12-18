@@ -333,7 +333,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 </NativeChatContextClearFade>
               </NativeChatWorkerChipHost>
             </NativeChatDockTranscript>
-            <NativeChatVoiceCallScope controller={controller} transport={transport}>
+            <NativeChatVoiceCallScope pane={activeProps} {...{ controller, transport }}>
               <NativeChatUsageLimitActionsProvider {...usageProviderProps}>
                 {subagents.dock}
                 <NativeChatPairedServerAskStack {...pairedAsks} />

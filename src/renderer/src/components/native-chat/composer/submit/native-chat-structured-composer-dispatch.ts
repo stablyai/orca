@@ -1,3 +1,4 @@
+import { requestNativeChatVoiceCallForCommand } from '../../voice-call/native-chat-voice-call-events'
 import {
   agentSessionInteractionCommand,
   parseAgentSessionInteractionCommand,
@@ -107,6 +108,9 @@ export async function dispatchNativeChatStructuredComposerText(
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {
   const prompt = nativeChatStructuredPrompt(draftText, attachments)
+  if (requestNativeChatVoiceCallForCommand(transport.sessionId, prompt)) {
+    return { accepted: true, error: null, revealsTranscript: false }
+  }
   const { interactionModeCommand, ...sendIntent } = intent
   if (!interactionModeCommand) {
     const pickedModeSkill =

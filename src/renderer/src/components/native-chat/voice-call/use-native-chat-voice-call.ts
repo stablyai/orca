@@ -21,6 +21,13 @@ import { createSystemVoiceCallSpeaker } from './voice-call-speaker'
 import { trimForSpeech, voiceCallChatLanguage, voiceCallReplyText } from './voice-call-spoken-text'
 import { useVoiceCallListener } from './use-voice-call-listener'
 import { waitUntil } from './voice-call-wait'
+import {
+  hangUpNativeChatCliVoiceCall,
+  startNativeChatCliVoiceCall,
+  toggleNativeChatCliVoiceCallMute,
+  useNativeChatCliVoiceCallPhase,
+  type NativeChatCliVoiceCallTarget
+} from './native-chat-cli-voice-call'
 
 export type NativeChatVoiceCallPhase = 'connecting' | 'listening' | 'thinking' | 'speaking'
 
@@ -69,7 +76,9 @@ function showModelSetupToast(): void {
 /** A hands-free voice loop with the chat: listen, send, wait for the turn, read the reply aloud. */
 export function useNativeChatVoiceCall(
   sessionId: string,
-  turn: ChatTurnState
+  turn: ChatTurnState,
+  /** Set for Claude chats: the call is Claude Code's own `/voice call`, in a terminal copy. */
+  cliTarget: NativeChatCliVoiceCallTarget | null = null
 ): NativeChatVoiceCall {
   const voice = useAppStoreKey('settings', (settings) => settings?.voice)
   const settingsLoaded = useAppStoreKey('settings', (settings) => settings != null)
@@ -77,6 +86,7 @@ export function useNativeChatVoiceCall(
   const [muted, setMuted] = useState(false)
   const mutedRef = useRef(false)
   const callRef = useRef<AbortController | null>(null)
+  const cliPhase = useNativeChatCliVoiceCallPhase(sessionId)
   const turnRef = useRef(turn)
   const [speaker] = useState(createSystemVoiceCallSpeaker)
   const hangUpRef = useRef<() => void>(() => undefined)
@@ -181,6 +191,11 @@ export function useNativeChatVoiceCall(
       if (callRef.current) {
         return
       }
+      if (cliTarget && startNativeChatCliVoiceCall(cliTarget)) {
+        mutedRef.current = false
+        setMuted(false)
+        return
+      }
       if (!voice?.sttModel) {
         showDictationNoModelToast()
         return
@@ -212,16 +227,23 @@ export function useNativeChatVoiceCall(
           }
         })
     },
-    [voice, runCall, hangUp]
+    [voice, runCall, hangUp, cliTarget]
   )
 
   const toggleMute = useCallback(() => {
+    toggleNativeChatCliVoiceCallMute(sessionId)
     mutedRef.current = !mutedRef.current
     setMuted(mutedRef.current)
-  }, [])
+  }, [sessionId])
 
   // Leaving the chat, or the pane switching to another chat, ends the call and frees the mic.
+  // A terminal call is not ended here: showing its terminal remounts the chat.
   useEffect(() => hangUp, [sessionId, hangUp])
+
+  const hangUpCall = useCallback(() => {
+    hangUpNativeChatCliVoiceCall(sessionId)
+    hangUp()
+  }, [sessionId, hangUp])
 
   useEffect(() => {
     // The request is held module-wide, so taking it both checks the chat and claims it. Before
@@ -240,10 +262,18 @@ export function useNativeChatVoiceCall(
     return () => document.removeEventListener(NATIVE_CHAT_VOICE_CALL_START_EVENT, onRequest)
   }, [sessionId, start, settingsLoaded])
 
-  const available = voice?.enabled === true && Boolean(voice.sttModel)
+  const available = cliTarget !== null || (voice?.enabled === true && Boolean(voice.sttModel))
   const { heard } = listener
   return useMemo(
-    () => ({ phase, heard, muted, available, start, hangUp, toggleMute }),
-    [phase, heard, muted, available, start, hangUp, toggleMute]
+    () => ({
+      phase: cliPhase ?? phase,
+      heard,
+      muted,
+      available,
+      start,
+      hangUp: hangUpCall,
+      toggleMute
+    }),
+    [cliPhase, phase, heard, muted, available, start, hangUpCall, toggleMute]
   )
 }

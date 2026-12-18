@@ -14,6 +14,17 @@ export function requestNativeChatVoiceCall(detail: NativeChatVoiceCallStartDetai
   )
 }
 
+const VOICE_CALL_COMMAND = /^\/(voice|call)(\s+call)?$/i
+
+/** `/voice` and `/call` start the chat's call: the agent behind a chat cannot take them. */
+export function requestNativeChatVoiceCallForCommand(sessionId: string, text: string): boolean {
+  if (!VOICE_CALL_COMMAND.test(text.trim())) {
+    return false
+  }
+  requestNativeChatVoiceCall({ sessionId })
+  return true
+}
+
 /** The unexpired request for this chat, removed so a second pane on the same chat leaves it alone. */
 export function takeNativeChatVoiceCallRequest(
   sessionId: string
