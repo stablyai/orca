@@ -4,6 +4,28 @@ import { getDefaultSourceControlAiSettings } from './settings/source-control-ai-
 import type { CommitMessageAiModelCapability } from './generation/commit-message-ai-types'
 import type { SourceControlAiSettings } from './settings/source-control-ai-settings-types'
 
+it('rejects a saved Codex rewrite without changing the dictation agent', () => {
+  const sourceControlAi = getDefaultSourceControlAiSettings()
+  sourceControlAi.actions = {
+    ...sourceControlAi.actions,
+    promptRewrite: { agentId: 'codex' },
+    dictationCleanup: { agentId: 'codex' }
+  }
+  const settings = { sourceControlAi }
+  expect(
+    resolveSourceControlAiForOperation({ settings, operation: 'promptRewrite' })
+  ).toMatchObject({
+    ok: false,
+    errorCode: 'promptRewriteSetup'
+  })
+  expect(
+    resolveSourceControlAiForOperation({ settings, operation: 'dictationCleanup' })
+  ).toMatchObject({
+    ok: true,
+    value: { params: { agentId: 'codex' } }
+  })
+})
+
 // A ChatGPT-account Codex listing: no gpt-5.5 or gpt-5.4-mini, which the built-in rows still carry.
 const ACCOUNT_LISTING: CommitMessageAiModelCapability[] = [
   { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },

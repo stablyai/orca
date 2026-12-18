@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import {
   canRewritePrompt,
-  cleanPromptRewriteOutput,
   type PromptRewriteRequest,
   type PromptRewriteResult
 } from '../../../shared/native-chat/input/composer/prompt-rewrite'
@@ -35,7 +34,6 @@ export async function rewritePrompt(
   const setup = { status: 'failed', ...textGenerationFailure('promptRewriteSetup') } as const
   if (
     !agent ||
-    (agent !== 'custom' && agent !== 'claude') ||
     request.agent !== agent ||
     (agent !== 'custom' && !isTuiAgentEnabled(agent, settings.disabledTuiAgents))
   ) {
@@ -82,7 +80,7 @@ Draft = ${JSON.stringify(request.text)}`
         ? { status: 'canceled' }
         : { status: 'failed', error: result.error, ...textGenerationFailureCodeFields(result) }
     }
-    const text = cleanPromptRewriteOutput(result.rawOutput)
+    const text = result.rawOutput
     return canRewritePrompt(text) ? { status: 'ready', text } : { status: 'invalid' }
   } finally {
     signal.removeEventListener('abort', cancel)

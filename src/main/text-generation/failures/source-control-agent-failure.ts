@@ -1,3 +1,4 @@
+import { cleanPromptRewriteOutput } from '../../../shared/native-chat/input/composer/prompt-rewrite'
 import {
   cleanGeneratedText,
   excerptAgentFailureOutput,
@@ -51,10 +52,10 @@ const OPERATIONS_WITHOUT_STDOUT_DETAIL: ReadonlySet<TextGenerationOperation> = n
 
 /** The agent's answer without CLI framing; dictated text keeps the lines and markers Git text drops. */
 export function cleanAgentAnswer(raw: string, operation: TextGenerationOperation): string {
-  return cleanGeneratedText(
-    raw,
-    operation === 'dictation-cleanup' || operation === 'prompt-rewrite' ? 'prose' : 'git'
-  )
+  if (operation === 'prompt-rewrite') {
+    return cleanPromptRewriteOutput(raw)
+  }
+  return cleanGeneratedText(raw, operation === 'dictation-cleanup' ? 'prose' : 'git')
 }
 
 type AgentCliFailureOptions = {

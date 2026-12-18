@@ -4,6 +4,39 @@ import { generateBranchName } from './requests/source-control-text-generation-re
 import { runGenerationRequest } from './agent-generation-request'
 import type { CommitMessageGenerationTarget } from './source-control-text-generation-types'
 
+it.each(['claude', 'custom'] as const)(
+  'preserves literal draft content from %s',
+  async (agentId) => {
+    for (const draft of [
+      '{"text":"hello","other":"keep"}',
+      'Log:\n[Tokens] 1024\nKeep this line.',
+      '<think>Keep this example.</think>\nExplain the tags.',
+      'Treat </think> as a literal marker.'
+    ]) {
+      const result = await runGenerationRequest({
+        params: { agentId, model: 'sonnet', customAgentCommand: 'writer' },
+        prompt: 'Rewrite the draft.',
+        target: {
+          kind: 'remote',
+          cwd: '/repo',
+          missingBinaryLocation: 'remote host',
+          execute: async () => ({
+            stdout: draft.replaceAll('\n', '\r\n'),
+            stderr: '',
+            exitCode: 0,
+            timedOut: false
+          })
+        },
+        operation: 'prompt-rewrite',
+        spawnAgent: () => {
+          throw new Error('remote targets never spawn locally')
+        }
+      })
+      expect(result).toMatchObject({ success: true, rawOutput: draft })
+    }
+  }
+)
+
 // Mirrors the published CLIs' commander errors (2.0.42 checks choices before unknown options).
 function preEffortClaude(options: { hasDontAsk: boolean; rejectsSessionFlag?: boolean }) {
   const calls: string[][] = []
