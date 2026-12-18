@@ -271,6 +271,26 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
     isConnected: () => connected,
     getPtyId: () => ptyId,
     getPtyIncarnationId: () => (connected ? incarnationId : null),
+    async resolvePtyIncarnationId(expected) {
+      if (!connected || destroyed || !ptyId || incarnationId) {
+        return
+      }
+      const generation = lifecycleGeneration
+      const result = await window.api.pty
+        .inspectProcess(ptyId, { expectedIncarnationId: expected })
+        .catch(() => null)
+      const evidence = result?.foregroundProcessEvidence
+      if (
+        generation === lifecycleGeneration &&
+        connected &&
+        !destroyed &&
+        evidence?.verdict === 'live' &&
+        evidence.ptyId === ptyId &&
+        evidence.ptyIncarnationId === expected
+      ) {
+        incarnationId = expected
+      }
+    },
     getConnectionId: () => connectionId ?? null,
     getExecutionHostId: () => getConnectionExecutionHostId(connectionId),
     getRuntimeEnvironmentId: () => null,

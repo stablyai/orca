@@ -31,15 +31,27 @@ export function captureMountedLeafBinding(getTransport: () => PtyTransport | und
   const host = transport?.getExecutionHostId?.()
   return {
     ptyId,
-    isCurrent: () => {
+    closeIfCurrent(stillSplit: () => boolean, close: () => void) {
       const current = getTransport()
-      // A reconnect may replace the transport. The same PTY ID can also refer to a new process.
-      return (
-        (current === transport || Boolean(ptyId && incarnation)) &&
+      const sameRoute = () =>
+        stillSplit() &&
+        getTransport() === current &&
         (current?.getPtyId() ?? null) === ptyId &&
-        current?.getPtyIncarnationId?.() === incarnation &&
         current?.getExecutionHostId?.() === host
-      )
+      if (!sameRoute()) {
+        return
+      }
+      const active = current?.getPtyIncarnationId?.()
+      if (active === incarnation && (current === transport || (ptyId && incarnation))) {
+        close()
+      } else if (ptyId && incarnation && current && !active) {
+        // A detached IPC pane can reattach by ID alone. The same ID may now belong to a new process.
+        void current.resolvePtyIncarnationId?.(incarnation).then(() => {
+          if (sameRoute() && current.getPtyIncarnationId?.() === incarnation) {
+            close()
+          }
+        })
+      }
     }
   }
 }

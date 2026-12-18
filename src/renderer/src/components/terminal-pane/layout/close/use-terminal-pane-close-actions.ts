@@ -106,14 +106,14 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
     ]
   )
   const executeClosePane = useCallback(
-    (paneId: number, reason: TerminalTabCloseIntent, stillSplit?: () => boolean) => {
+    (paneId: number, reason: TerminalTabCloseIntent, guardClose?: (close: () => void) => void) => {
       const manager = managerRef.current
       if (!manager) {
         return
       }
       // A session cleanup can only close the leaf it identified, including after main replies.
       const closeTab = (): void => {
-        if (!stillSplit) {
+        if (!guardClose) {
           onCloseTab(reason)
         }
       }
@@ -122,8 +122,11 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
         return
       }
       const closeHere = (id: number, committedLeafId?: string): void => {
-        if (!stillSplit || stillSplit()) {
-          closePaneLocally(id, committedLeafId, reason)
+        const close = () => closePaneLocally(id, committedLeafId, reason)
+        if (guardClose) {
+          guardClose(close)
+        } else {
+          close()
         }
       }
       const leafId = manager.getLeafId(paneId)
@@ -256,12 +259,11 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
         managerRef.current === manager &&
         manager.getPanes().length > 1 &&
         manager.getLeafId(paneId) === leafId &&
-        binding.isCurrent() &&
         canClose(worktreeId, binding.ptyId)
       if (!stillSplit()) {
         return false
       }
-      executeClosePane(paneId, 'user', stillSplit)
+      executeClosePane(paneId, 'user', (close) => binding.closeIfCurrent(stillSplit, close))
       return true
     },
     [executeClosePane, managerRef, paneTransportsRef, worktreeId]

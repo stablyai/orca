@@ -290,6 +290,7 @@ export type PtyTransport = {
   notifyErrorSurfaceDismissed?: () => void
   getPtyId: () => string | null
   getPtyIncarnationId?: () => string | null
+  resolvePtyIncarnationId?: (expected: string) => Promise<void>
   /** A connect (spawn or reattach) is still awaiting its PTY id. */
   isConnectPending?: () => boolean
   getConnectionId?: () => string | null | undefined
