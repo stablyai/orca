@@ -145,21 +145,28 @@ export type ActiveStickyIndexes = {
 
 // Why: a scroll-driven animation (main.css) pushes the pinned header out on the compositor, with no per-scroll JS or React render.
 export function getStickyHeaderRowProps(
+  item: Pick<VirtualItem, 'start' | 'size'>,
   pinned: boolean,
-  start: number,
   push: StickyPushRange | null
-): { style?: CSSProperties; 'data-worktree-sticky-push'?: '' } {
+): Record<`data-worktree-virtual-row-${'start' | 'size'}`, number> & {
+  style?: CSSProperties
+  'data-worktree-sticky-push'?: ''
+} {
+  const slot = {
+    'data-worktree-virtual-row-start': item.start,
+    'data-worktree-virtual-row-size': item.size
+  }
   if (!pinned) {
-    return { style: { transform: getVirtualRowTransform(start) } }
+    return { ...slot, style: { transform: getVirtualRowTransform(item.start) } }
   }
   if (!push) {
-    return {}
+    return slot
   }
   const style: CSSProperties & Record<`--${string}`, string> = {
     '--worktree-sticky-push-range': `${push.start}px ${push.end}px`,
     '--worktree-sticky-push': `${push.start - push.end}px`
   }
-  return { style, 'data-worktree-sticky-push': '' }
+  return { ...slot, style, 'data-worktree-sticky-push': '' }
 }
 
 function getHostStickyIndexes(rows: readonly RenderRow[], sticky: readonly number[]): number[] {

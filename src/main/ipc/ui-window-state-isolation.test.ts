@@ -57,6 +57,13 @@ vi.mock('electron', () => ({
   }
 }))
 
+// Guests exist only once the browser hub has loaded.
+vi.mock('../browser/hub/browser-hub-loader', async () => {
+  const { browserSiteDisplayController } =
+    await import('../browser/site-settings/display/browser-site-display-controller')
+  return { getLoadedBrowserHub: () => ({ browserSiteDisplayController }) }
+})
+
 vi.mock('../menu/app-menu-rebuild-scheduler', () => ({
   scheduleRebuildAppMenu: () => {
     mocks.rebuildAppMenuCalls += 1
@@ -375,13 +382,9 @@ describe('multi-window per-window UI state isolation and restore', () => {
     expect(initialB.collapsedGroups).toEqual([])
     expect(initialB.botChatFolds).toEqual({})
     expect(initialB.botSidebarView).toEqual({
+      ...DEFAULT_BOT_SIDEBAR_VIEW,
       sortBy: 'recent',
       hidePausedBots: true,
-      hideSleepingBots: false,
-      hideSharedBots: false,
-      hidePoppedOutBots: false,
-      compactRows: false,
-      hideBotChats: true,
       hideSleepingWorkers: true
     })
 

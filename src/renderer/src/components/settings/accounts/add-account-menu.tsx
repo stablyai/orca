@@ -1,4 +1,5 @@
-import { Link, X } from 'lucide-react'
+import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
+import { X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { AccountRowActionButton } from './provider-account-list'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -6,7 +7,8 @@ import {
   signInClaudeAccountOnHost,
   signInCodexAccountOnHost
 } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
-import { DropdownMenuItem } from '../../ui/dropdown-menu'
+import { SignInMenuRow } from './sign-in/sign-in-menu-row'
+import { copySignInLink } from './sign-in/copy-sign-in-link'
 import { AddAccountDropdown } from './add-account-dropdown'
 import { canOfferClaudeSignInLink, withCopiedClaudeLink } from './claude/claude-sign-in-link-menu'
 import {
@@ -15,6 +17,27 @@ import {
   trackAccountAddition
 } from './sign-in/account-add-cancel-target'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
+
+async function addLocalCodex(
+  target: Parameters<typeof window.api.codexAccounts.add>[0],
+  copyLink: boolean
+) {
+  const api = window.api.codexAccounts
+  if (!copyLink) {
+    return api.add(target)
+  }
+  const unsubscribe = api.onPendingLoginUrlChanged((url) => {
+    if (url) {
+      unsubscribe()
+      void copySignInLink(url)
+    }
+  })
+  try {
+    return await api.add({ ...target, copyLink })
+  } finally {
+    unsubscribe()
+  }
+}
 
 export function AddAccountMenu({
   model,
@@ -41,13 +64,13 @@ export function AddAccountMenu({
       )
     )
   }
-  const addCodex = () => {
+  const addCodex = (copyLink: boolean) => {
     reveal('accounts-codex')
     void runCodexAccountAction('adding', () =>
       trackAccountAddition('codex', accountOwner, () =>
         accountOwner.kind === 'environment'
           ? signInCodexAccountOnHost(accountOwner)
-          : window.api.codexAccounts.add(target)
+          : addLocalCodex(target, copyLink)
       )
     )
   }
@@ -67,10 +90,12 @@ export function AddAccountMenu({
       />
     )
   }
+  const add = provider === 'claude' ? addClaude : addCodex
   const copy =
-    provider === 'claude' &&
     accountOwner.kind === 'local' &&
-    canOfferClaudeSignInLink(accountRuntime.runtime)
+    (provider === 'claude'
+      ? canOfferClaudeSignInLink(accountRuntime.runtime)
+      : accountRuntime.runtime === 'wsl' || !isWindowsUserAgent())
   const disabledReason = unavailable
     ? model.wslCapabilitiesLoading
       ? t('accounts.directory.checkWsl', 'Checking WSL availability…')
@@ -86,35 +111,24 @@ export function AddAccountMenu({
       disabledReason={disabledReason}
       pending={pending}
     >
-      {(accountOwner.kind === 'environment' || provider === 'codex') && (
+      {accountOwner.kind === 'environment' && (
         <p className="w-64 max-w-full px-2 py-1.5 text-xs text-muted-foreground">
-          {accountOwner.kind === 'environment'
-            ? t(
-                'accounts.remoteScopeAccountsAddHere',
-                'Showing accounts managed by {{value0}}. New accounts sign in there; you finish in this device’s browser.',
-                { value0: model.accountRuntimeSentenceLabel }
-              )
-            : t(
-                'auto.components.settings.AccountsPane.340d6f7a85',
-                'Each account keeps its own local sign-in context in Orca. Account auth stays on this device.'
-              )}
+          {t(
+            'accounts.remoteScopeAccountsAddHere',
+            'Accounts are saved on {{value0}}. Finish signing in with this device’s browser.',
+            { value0: model.accountRuntimeSentenceLabel }
+          )}
         </p>
       )}
-      {provider === 'codex' ? (
-        <DropdownMenuItem onSelect={addCodex}>
-          {t('accounts.directory.signInCodex', 'Sign in with Codex')}
-        </DropdownMenuItem>
-      ) : (
-        <DropdownMenuItem onSelect={() => addClaude(false)}>
-          {t('accounts.directory.signInClaude', 'Sign in with Claude')}
-        </DropdownMenuItem>
-      )}
-      {copy && (
-        <DropdownMenuItem onSelect={() => addClaude(true)}>
-          <Link />
-          {t('accounts.directory.copyClaude', 'Copy Claude sign-in link')}
-        </DropdownMenuItem>
-      )}
+      <SignInMenuRow
+        label={
+          provider === 'codex'
+            ? t('accounts.directory.signInCodex', 'Sign in with Codex')
+            : t('accounts.directory.signInClaude', 'Sign in with Claude')
+        }
+        onSignIn={() => add(false)}
+        onCopy={copy ? () => add(true) : undefined}
+      />
     </AddAccountDropdown>
   )
 }

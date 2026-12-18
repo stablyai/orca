@@ -24,7 +24,7 @@ import type { AgentSessionStoreState } from '../../runtime/agent-session/records
 import { isReadableAgentSessionStoreOperation } from '../../runtime/agent-session/records/agent-session-store-row-rules'
 import { JournalSqlScope } from './journal-sql-scope'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
-import { readJournalSqlUsageLimitStopWithdrawal } from './journal-sql-status-cuts'
+import { readJournalSqlUsageLimitStopWithdrawal } from './journal-sql-signed-out-continue'
 import {
   attributeAgentSessionRuntimeRecord,
   type AgentSessionRuntimeFacts

@@ -19,6 +19,21 @@ import { eventRecordOf } from './bot-items-rows'
 import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
 import { readOwnerStatusTargets } from './bot-items-view-rows'
 import type { BotItemListQuery } from './bot-items-reads'
+import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
+import {
+  ackSlackIntent,
+  hasItemSlackIntentsTable,
+  readDirtySlackIntents,
+  readItemSlackIntents,
+  reconcileSlackIntents,
+  retireBotSlackIntents,
+  syncSlackIntentsForAction
+} from './bot-item-slack-intents'
+import {
+  readDirtySlackIntentsPage,
+  readOpenSlackIntents,
+  retireSlackIntents
+} from './bot-item-slack-drain-sql'
 
 export { BotItemError }
 
@@ -32,12 +47,41 @@ export class BotItemsStore extends BotItemsOwner {
   private readonly prWatches = new BotPrWatchTables(this.db, this.readOnly, (write) =>
     this.transaction(write)
   )
+  private slackIntentsTable: boolean | null = null
+
+  constructor(
+    db: SyncDatabase,
+    readOnly: boolean,
+    canMutateSchema = !readOnly,
+    private slackIntentsEnabled = BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
+  ) {
+    super(db, readOnly, canMutateSchema)
+  }
+
+  /** Updates the live host toggle for creating new Slack item-question intents without reopening. */
+  setSlackIntentsEnabled(enabled: boolean): void {
+    this.slackIntentsEnabled = enabled
+  }
+
+  private hasSlackIntents = (): boolean =>
+    (this.slackIntentsTable ??= hasItemSlackIntentsTable(this.db))
+
+  protected override beforeActionCommit(actionId: number | null): void {
+    if (actionId !== null && this.hasSlackIntents()) {
+      syncSlackIntentsForAction(this.db, actionId, this.slackIntentsEnabled)
+    }
+  }
 
   /** The file lives in the profile folder, which exists before any runtime reads it. */
-  static open(path: string): BotItemsStore {
-    const db = new SyncDatabase(path)
-    db.pragma('journal_mode = WAL')
-    db.pragma('busy_timeout = 5000')
+  static open(path: string, options?: { slackIntentsEnabled?: boolean }): BotItemsStore {
+    const db = new SyncDatabase(path, { timeout: 5000 })
+    db.exec(`
+      PRAGMA auto_vacuum = INCREMENTAL;
+      PRAGMA journal_mode = WAL;
+      PRAGMA synchronous = NORMAL;
+      PRAGMA journal_size_limit = 8388608;
+      PRAGMA temp_store = MEMORY;
+    `)
     const access = migrateBotItems(db)
     if (access === 'current') {
       ensureKeptWaitingAsks(db)
@@ -50,11 +94,17 @@ export class BotItemsStore extends BotItemsOwner {
         ON item_events(item_uid, created_at) WHERE kind = 'status';
         CREATE INDEX IF NOT EXISTS idx_items_owner_chat
         ON items(owner_bot_id, chat_id)`)
+      db.exec('PRAGMA analysis_limit = 400; PRAGMA optimize = 0x10002;')
     }
     if (path !== ':memory:') {
       hardenSqliteDatabaseFiles(path)
     }
-    return new BotItemsStore(db, access === 'read-only', access === 'current')
+    return new BotItemsStore(
+      db,
+      access === 'read-only',
+      access === 'current',
+      options?.slackIntentsEnabled
+    )
   }
 
   /** Resolves owner-status targets in one worker call without reading descriptions or events. */
@@ -76,7 +126,9 @@ export class BotItemsStore extends BotItemsOwner {
   owedCommentAttachmentUploads(root: string): string[] {
     const uploads = new Set<string>()
     const rows = this.db
-      .prepare(`SELECT * FROM item_events WHERE ${OWED_ATTACHMENT_COMMENTS} ORDER BY id`)
+      .prepare(
+        `SELECT ${this.columns.event} FROM item_events WHERE ${OWED_ATTACHMENT_COMMENTS} ORDER BY id`
+      )
       .iterate()
     for (const row of rows) {
       const body = ownerCommentAttachmentBody(eventRecordOf(row))
@@ -101,6 +153,39 @@ export class BotItemsStore extends BotItemsOwner {
   ) => this.prWatches.markTerminal(prSubject, reason, eventKey, now)
   prWatchSync = (scope: BotPrWatchSyncScope, now = Date.now()) => this.prWatches.sync(scope, now)
   prWatchForgetBot = (botId: string) => this.prWatches.forgetBot(botId)
+
+  slackIntentsDirty = (limit = 100) =>
+    this.hasSlackIntents() ? readDirtySlackIntents(this.db, limit) : []
+  slackIntentsDirtyPage = (
+    accountId: string,
+    hostId: string,
+    afterUid = '',
+    afterCycle = 0,
+    limit = 100
+  ) =>
+    this.hasSlackIntents()
+      ? readDirtySlackIntentsPage(this.db, accountId, hostId, afterUid, afterCycle, limit)
+      : []
+  slackIntentsOpen = (limit = 200, afterUid = '', afterCycle = 0) =>
+    this.hasSlackIntents() ? readOpenSlackIntents(this.db, limit, afterUid, afterCycle) : []
+  slackIntentsForItem = (uid: string) =>
+    this.hasSlackIntents() ? readItemSlackIntents(this.db, uid) : []
+  ackSlackIntent = (uid: string, cycle: number, revision: number) =>
+    !this.readOnly &&
+    this.hasSlackIntents() &&
+    this.transaction(() => ackSlackIntent(this.db, uid, cycle, revision))
+  retireSlackIntents = (
+    target: Parameters<typeof retireSlackIntents>[1],
+    reason?: Parameters<typeof retireSlackIntents>[2],
+    now = Date.now()
+  ) =>
+    !this.readOnly && this.hasSlackIntents()
+      ? this.transaction(() => retireSlackIntents(this.db, target, reason, now))
+      : 0
+  reconcileSlackIntents = (now = Date.now()) =>
+    !this.readOnly && this.hasSlackIntents()
+      ? this.transaction(() => reconcileSlackIntents(this.db, this.slackIntentsEnabled, now))
+      : { reconciledEvents: 0, retiredStale: 0 }
 
   /** Atomically releases a deleted bot's holds, owed mail, open items, and PR watches. */
   forgetBot(
@@ -129,6 +214,10 @@ export class BotItemsStore extends BotItemsOwner {
       this.db.prepare(`DELETE FROM active_item_links WHERE ${byOwner}`).run(botId)
       if (hasKeptWaitingAsks(this.db)) {
         this.db.prepare(`DELETE FROM item_waiting_asks WHERE ${byOwner}`).run(botId)
+      }
+      if (this.hasSlackIntents()) {
+        reconcileSlackIntents(this.db, this.slackIntentsEnabled, now)
+        retireBotSlackIntents(this.db, botId, 'canceled', now)
       }
       return { closedItems, clearedOwedMail, deletedPrWatches: this.prWatches.deleteBotRows(botId) }
     })

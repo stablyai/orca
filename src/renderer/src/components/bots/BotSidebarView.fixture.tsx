@@ -115,7 +115,11 @@ function Sidebar(): React.JSX.Element {
         </SidebarBotsSplit>
         <SidebarHeader collapsible onWorkspaceBoardMenuOpenChange={() => {}} />
         <SidebarProjectsListSlot botsShown collapsed={projectsCollapsed}>
-          <WorktreeList scrollOffsetRef={scrollOffsetRef} scrollAnchorRef={scrollAnchorRef} />
+          <WorktreeList
+            visible
+            scrollOffsetRef={scrollOffsetRef}
+            scrollAnchorRef={scrollAnchorRef}
+          />
         </SidebarProjectsListSlot>
       </div>
     </ConfirmationDialogProvider>

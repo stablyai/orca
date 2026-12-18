@@ -1,3 +1,4 @@
+import { refuseLiveInput } from '../providers/structured-agent-session-dispatch-input'
 import type {
   StructuredAgentSessionProviderChild,
   StructuredAgentSessionHostSession
@@ -17,6 +18,27 @@ import type { AgentJournalSubmission } from '../../../../shared/agent-session/jo
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
+
+/** A settled restart send needs no account check and no journal read on the next restart. */
+export function settleRestartSelection(
+  session: Pick<StructuredAgentSessionHostSession, 'restartSelection'> | undefined,
+  messageId: string
+): void {
+  if (session?.restartSelection?.messageId === messageId) {
+    delete session.restartSelection
+  }
+}
+
+/** Readiness refused this send before handover; its rejection is final. */
+export async function rejectUnreadyInput(
+  session: StructuredAgentSessionHostSession,
+  clientMessageId: string,
+  fence: number,
+  outcome: NonNullable<StructuredAgentSessionInputNotAdmitted['outcome']>
+): Promise<void> {
+  await session.journal.resolveDispatch({ clientMessageId, fence, ...outcome })
+  settleRestartSelection(session, clientMessageId)
+}
 
 /** Queue conversion and provider handoff use the same live child acceptance rule. */
 export function structuredAgentSessionChildAcceptsInput(input: {
@@ -64,12 +86,15 @@ export async function assertStructuredAgentSessionInputReady(input: {
   sessionId: string
   session: StructuredAgentSessionHostSession
   binding: StructuredAgentSessionProviderChild
-  next: AgentJournalSubmission
+  next: AgentJournalSubmission & { liveTurnId?: string }
   disposed: boolean
   signal?: AbortSignal
 }): Promise<void> {
   const { deps, sessionId, session, binding, next, disposed, signal } = input
   const work = await deps.currentWork(sessionId)
+  if (next.liveTurnId !== undefined && work?.activeTurnId() !== next.liveTurnId) {
+    refuseLiveInput()
+  }
   const waits = await structuredAutomaticMailWaits(session.journal, next, work)
   const stopping = await deps.stopping(sessionId)
   const current = deps.sessions.get(sessionId) === session && session.child === binding
@@ -102,6 +127,22 @@ export async function assertStructuredAgentSessionInputReady(input: {
       state: 'rejected',
       ...words,
       rejection: { ...words.rejection, neverReachedAgent: true }
+    })
+  }
+  const selection = session.restartSelection
+  if (
+    selection?.messageId === next.clientMessageId &&
+    !selection.current(
+      binding.accountTarget ?? binding.accountKey,
+      deps.record(sessionId)?.launchedAccount?.accountId === 'auth:gemini-api-key'
+    )
+  ) {
+    throw new StructuredAgentSessionInputNotAdmitted({
+      state: 'rejected',
+      ...agentSessionFailureWords(
+        agentSessionFailureFact('accountSwitchInProgress', { neverReachedAgent: true }),
+        { surface: 'rejection' }
+      )
     })
   }
   if (waits) {
