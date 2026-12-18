@@ -11,6 +11,7 @@ import {
   exactTopLevelLines,
   nativeChatMountedDirectives,
   withLegacyNativeChatIdeasAsList,
+  withoutMountedNativeChatVisualDirectiveLines,
   withoutNativeChatVisualDirectiveLines
 } from '../../../../../../shared/native-chat/visuals/native-chat-visual-markdown'
 import { remarkNativeChatVisuals } from './native-chat-visual-markdown-syntax'
@@ -65,7 +66,7 @@ function assertRendererParity(renderer: ReturnType<typeof createRenderer>, sourc
     source
   ).toEqual(mountedNodes.map((node) => node.hookId ?? { file: node.file, title: node.title }))
 
-  const stripped = withoutNativeChatVisualDirectiveLines(source)
+  const stripped = withoutMountedNativeChatVisualDirectiveLines(source)
   const expectedKept = source
     .split(/\r\n?|\n/)
     .filter((line, index) => !expectedLines.has(index + 1) && line.trim().length > 0)
@@ -111,11 +112,12 @@ it('shares eight mounts across webhooks and visuals and leaves the ninth directi
     '::orca-visual{file="eight.html"}',
     '::orca-visual{file="nine.html"}'
   ].join('\n')
+  expect(withoutNativeChatVisualDirectiveLines(source)).toBe('Summary')
   assertRendererParity(createRenderer(), source)
   const files = new Set<string>()
   collectNativeChatVisualFiles(source, files)
   expect([...files]).toEqual(['one.html', 'two.html', 'eight.html'])
-  expect(withoutNativeChatVisualDirectiveLines(source)).toBe(
+  expect(withoutMountedNativeChatVisualDirectiveLines(source)).toBe(
     'Summary\n::orca-visual{file="nine.html"}'
   )
 })

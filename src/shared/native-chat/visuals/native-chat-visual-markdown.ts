@@ -70,17 +70,16 @@ function topLevelLines<T>(
   return lines
 }
 
+function topLevelDirectives(text: string, limit: number): Map<number, NativeChatDirective> {
+  return topLevelLines(text, 'nativeChatVisual', parseNativeChatDirectiveLine, limit)
+}
+
 /** One-based physical lines, with webhook and visual mounts sharing the renderer's limit. */
 export function nativeChatMountedDirectives(text: string): Map<number, NativeChatDirective> {
   if (!DIRECTIVE_MARKERS.some((marker) => text.includes(marker))) {
     return new Map()
   }
-  return topLevelLines(
-    text,
-    'nativeChatVisual',
-    parseNativeChatDirectiveLine,
-    NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE
-  )
+  return topLevelDirectives(text, NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE)
 }
 
 export function withLegacyNativeChatIdeasAsList(text: string): string {
@@ -99,11 +98,20 @@ export function withLegacyNativeChatIdeasAsList(text: string): string {
 }
 
 export function withoutNativeChatVisualDirectiveLines(text: string): string {
+  return withoutDirectiveLines(text, Infinity)
+}
+
+/** Copy and Find keep overflow directives that the transcript displays literally. */
+export function withoutMountedNativeChatVisualDirectiveLines(text: string): string {
+  return withoutDirectiveLines(text, NATIVE_CHAT_VISUAL_MAX_PER_MESSAGE)
+}
+
+function withoutDirectiveLines(text: string, limit: number): string {
   if (!DIRECTIVE_MARKERS.some((marker) => text.includes(marker))) {
     return text
   }
-  const mounted = nativeChatMountedDirectives(withLegacyNativeChatIdeasAsList(text))
-  return stripMountedDirectiveLines(text, new Set(mounted.keys()))
+  const directives = topLevelDirectives(withLegacyNativeChatIdeasAsList(text), limit)
+  return stripDirectiveLines(text, new Set(directives.keys()))
 }
 
 /** Markdown separates blocks with a blank line, but previews keep only a single newline. */
@@ -115,27 +123,30 @@ export function withoutNativeChatVisualDirectiveLinesInBlocks(chunks: readonly s
   if (!DIRECTIVE_MARKERS.some((marker) => displayText.includes(marker))) {
     return displayText
   }
-  const mounted = nativeChatMountedDirectives(withLegacyNativeChatIdeasAsList(chunks.join('\n\n')))
-  if (!mounted.size) {
+  const directives = topLevelDirectives(
+    withLegacyNativeChatIdeasAsList(chunks.join('\n\n')),
+    Infinity
+  )
+  if (!directives.size) {
     return displayText
   }
   const displayLines = new Set<number>()
   let start = 1
   for (const [index, chunk] of chunks.entries()) {
     const rows = chunk.split(/\r\n?|\n/).length
-    for (const line of mounted.keys()) {
-      if (line >= start && line < start + rows) {
+    for (let line = start; line < start + rows; line++) {
+      if (directives.has(line)) {
         displayLines.add(line - index)
       }
     }
     // A final CR pairs with the first LF of either separator.
     start += rows + (chunk.endsWith('\r') ? 0 : 1)
   }
-  return stripMountedDirectiveLines(displayText, displayLines)
+  return stripDirectiveLines(displayText, displayLines)
 }
 
-function stripMountedDirectiveLines(text: string, mounted: ReadonlySet<number>): string {
-  if (!mounted.size) {
+function stripDirectiveLines(text: string, directives: ReadonlySet<number>): string {
+  if (!directives.size) {
     return text
   }
   const kept: string[] = []
@@ -147,7 +158,7 @@ function stripMountedDirectiveLines(text: string, mounted: ReadonlySet<number>):
       skipBlank = false
       continue
     }
-    if (mounted.has(i / 2 + 1)) {
+    if (directives.has(i / 2 + 1)) {
       // Drop one blank neighbour only if removal would leave a double gap.
       skipBlank = !kept.at(-1)?.trim()
       continue
