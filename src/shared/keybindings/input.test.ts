@@ -37,6 +37,40 @@ it('records and matches a non-Latin Alt+letter by its physical key', () => {
   )
 })
 
+it('zooms in with the = key on layouts where it needs Shift', () => {
+  // JIS '=' is Shift+Minus and German '=' is Shift+Digit0; Shift is how the layout spells the key.
+  expect(
+    keybindingMatchesAction(
+      'zoom.in',
+      { key: '=', code: 'Minus', meta: true, shift: true },
+      'darwin'
+    )
+  ).toBe(true)
+  expect(
+    keybindingMatchesAction(
+      'zoom.in',
+      { key: '=', code: 'Digit0', control: true, shift: true },
+      'linux'
+    )
+  ).toBe(true)
+  // JIS '+' is Shift+Semicolon and keeps matching through the dedicated binding.
+  expect(
+    keybindingMatchesAction(
+      'zoom.in',
+      { key: '+', code: 'Semicolon', meta: true, shift: true },
+      'darwin'
+    )
+  ).toBe(true)
+  // US Shift+Minus types '_', which is not the Mod+Equal chord.
+  expect(
+    keybindingMatchesAction(
+      'zoom.in',
+      { key: '_', code: 'Minus', meta: true, shift: true },
+      'darwin'
+    )
+  ).toBe(false)
+})
+
 it('records and matches macOS Shift+digit chords whose key is the shifted symbol', () => {
   const shiftedTwo = { key: '@', code: 'Digit2', control: true, shift: true }
   const focusList = { key: ')', code: 'Digit0', meta: true, shift: true }

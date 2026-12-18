@@ -27,8 +27,8 @@ export function platformModifiers(
   }
 }
 
-// Why: '+' and '_' need Shift on US keyboards but not on others (German '+', AZERTY '_'), so Shift is how the layout spells them.
-const SHIFT_AGNOSTIC_KEY_TOKENS = new Set(['Plus', 'Underscore'])
+// Why: '+' and '_' need Shift on US keyboards but not on others (German '+', AZERTY '_'); '=' needs Shift on JIS and German. Shift is how the layout spells them.
+const SHIFT_AGNOSTIC_KEY_TOKENS = new Set(['Plus', 'Underscore', 'Equal'])
 
 export function isShiftAgnosticKeyToken(key: string): boolean {
   return SHIFT_AGNOSTIC_KEY_TOKENS.has(key)
