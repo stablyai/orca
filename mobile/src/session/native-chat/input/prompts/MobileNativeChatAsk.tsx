@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native'
-import { Check, MessageCircleQuestion } from 'lucide-react-native'
+import { Keyboard, ScrollView, Text, View } from 'react-native'
+import { MessageCircleQuestion } from 'lucide-react-native'
 import type {
   NativeChatAnswerSendHooks,
   NativeChatAnswerSource,
@@ -16,7 +16,6 @@ import {
   askUnansweredRequired,
   toggleAskOption
 } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-card-rules'
-import { pressedStyle } from '../../../../theme/mobile-theme'
 import { triggerSelection } from '../../../../platform/haptics/haptics'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -32,6 +31,7 @@ import {
   type MobileNativeChatAskDrafts
 } from './use-mobile-native-chat-ask-answers'
 import { MobileNativeChatAskOptionRow } from './MobileNativeChatAskOptionRow'
+import { MobileNativeChatAskTabs } from './MobileNativeChatAskTabs'
 import { MobileNativeChatOptionPreviewSheet } from '../session-options/MobileNativeChatOptionPreviewSheet'
 import {
   mobileNativeChatAskStylesSheet as stylesSheet,
@@ -106,9 +106,7 @@ export function MobileNativeChatAsk({
   const [index, setIndex] = useState(0)
   const questionKey = questionKeys?.[index] ?? String(index)
   const { scrollRef, inputRef, revealReply, onReplyLayout, scrollProps } =
-    useMobileNativeChatReplyScroll(
-    askDictation?.activeQuestionKey === questionKey
-  )
+    useMobileNativeChatReplyScroll(askDictation?.activeQuestionKey === questionKey)
   const [viewedOption, setViewedOption] = useState<number | null>(null)
   // Which footer control started the in-flight operation, so its busy state lands there.
   const [busyControl, setBusyControl] = useState<'confirm' | 'cancel'>('confirm')
@@ -292,39 +290,13 @@ export function MobileNativeChatAsk({
     <View style={styles.card}>
       <ScrollView {...scrollProps} persistentScrollbar keyboardShouldPersistTaps="always">
         {total > 1 ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.tabs}
-            contentContainerStyle={styles.tabsContent}
-            keyboardShouldPersistTaps="always"
-          >
-            {prompt.questions.map((qq, i) => (
-              <Pressable
-                // oxlint-disable-next-line react-doctor/no-array-index-as-key -- Questions are positional: selections are index-addressed and a prompt never reorders them.
-                key={i}
-                style={({ pressed }) => [
-                  styles.tab,
-                  i === index && styles.tabActive,
-                  pressed && pressedStyle
-                ]}
-                disabled={submitting || micLive}
-                onPress={() => {
-                  showStep(() => i)
-                }}
-              >
-                <Text
-                  style={[styles.tabText, i === index && styles.tabTextActive]}
-                  numberOfLines={1}
-                >
-                  {qq.header || t('chat.ask.step', 'Step {{step}}', { step: i + 1 })}
-                </Text>
-                {isAnswered(i) ? (
-                  <Check size={11} color={colors.statusGreen} strokeWidth={3} />
-                ) : null}
-              </Pressable>
-            ))}
-          </ScrollView>
+          <MobileNativeChatAskTabs
+            questions={prompt.questions}
+            index={index}
+            disabled={submitting || micLive}
+            isAnswered={(i) => isAnswered(i)}
+            onSelect={(i) => showStep(() => i)}
+          />
         ) : null}
 
         <View style={styles.questionContent}>
