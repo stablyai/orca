@@ -281,10 +281,13 @@ export async function getGiteaPullRequestForBranch(
       PULL_REQUEST_PAGE_LIMIT,
       MAX_PULL_REQUEST_PAGES
     )
-    // A comment can sort a hidden merged PR ahead of the branch's open PR.
-    for (const raw of pullRequests) {
+    const matches = pullRequests.filter((raw) => matchesBranch(raw, branchName))
+    // A recent comment can put a merged PR with an incomplete commit list ahead of the open PR.
+    if (linkedPRNumber == null) {
+      matches.sort((a, b) => Number(b.state === 'open') - Number(a.state === 'open'))
+    }
+    for (const raw of matches) {
       if (
-        matchesBranch(raw, branchName) &&
         !(await isHiddenGiteaBranchPullRequest({
           raw,
           repo,

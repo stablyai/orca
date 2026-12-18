@@ -48,11 +48,10 @@ async function readPullRequestCommitIds(
       }
     }
     if (commits.length < COMMITS_PAGE_LIMIT) {
-      break
+      return ids
     }
   }
-  // Past the cap the set only proves membership; a HEAD outside it still needs the rebase proof.
-  return ids
+  throw new Error('Incomplete Gitea pull request commit list')
 }
 
 /** A merged PR from an earlier use of a reused branch name is history, not this branch's review. */

@@ -28,6 +28,11 @@ import {
 const OLD_HEAD = 'a'.repeat(40)
 const OLD_EARLIER_COMMIT = 'b'.repeat(40)
 const NEW_HEAD = 'c'.repeat(40)
+const LONG_MERGED_COMMITS = [
+  ...Array.from({ length: 500 }, (_, i) => i.toString(16).padStart(40, '0')),
+  OLD_EARLIER_COMMIT,
+  OLD_HEAD
+]
 
 type ListedPullRequest = {
   number: number
@@ -61,7 +66,9 @@ function serve(listed: ListedPullRequest[], commits: string[]): string[] {
     }
     if (url.pathname.endsWith('/commits')) {
       commitsRequests.push(url.pathname)
-      return Response.json(commits.map((sha) => ({ sha })))
+      const page = Number(url.searchParams.get('page'))
+      const limit = Number(url.searchParams.get('limit'))
+      return Response.json(commits.slice((page - 1) * limit, page * limit).map((sha) => ({ sha })))
     }
     return Response.json({ state: 'success', statuses: [] })
   })
@@ -107,6 +114,16 @@ it('keeps a merged PR while the checkout HEAD is one of its commits', async () =
   })
 })
 
+it('keeps a merged PR when HEAD is beyond the commit scan limit', async () => {
+  serve([{ number: 17, head: { ref: 'feature', sha: OLD_HEAD } }], LONG_MERGED_COMMITS)
+  readHead.mockResolvedValue(OLD_EARLIER_COMMIT)
+
+  expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toMatchObject({
+    number: 17,
+    state: 'merged'
+  })
+})
+
 it('ignores a reused-branch merged PR whose listed head is the live branch tip', async () => {
   // Forgejo and older Gitea list the branch's live tip while the head branch exists.
   serve([{ number: 10, head: { ref: 'feature', sha: NEW_HEAD } }], [OLD_EARLIER_COMMIT, OLD_HEAD])
@@ -146,13 +163,13 @@ it('reads a merged PR commit list once while the live branch tip moves', async (
   expect([...firstRequests, ...secondRequests]).toHaveLength(1)
 })
 
-it('returns the open PR when a hidden merged PR on the reused branch sorts first', async () => {
+it('returns the open PR when a large merged PR on the reused branch sorts first', async () => {
   serve(
     [
       { number: 13, head: { ref: 'feature', sha: OLD_HEAD } },
       { number: 14, merged: false, head: { ref: 'feature', sha: NEW_HEAD } }
     ],
-    [OLD_EARLIER_COMMIT, OLD_HEAD]
+    LONG_MERGED_COMMITS
   )
   readHead.mockResolvedValue(NEW_HEAD)
 
