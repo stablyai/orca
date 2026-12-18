@@ -119,8 +119,8 @@ export function ownAgentsByPane(
 
 const NO_REPO_HOSTS: ReadonlyMap<string, ExecutionHostId> = new Map()
 
-/** One paired computer's bots' own workers' counts by home worktree id, from Home's worktree read:
- *  its own rows only, so a relayed server's bot, and a worker on a server, count none here. */
+/** One paired computer's bots' own workers' counts by home worktree id, from Home's worktree read.
+ *  Passes lineage stores so stamped and cross-machine workers match the phone's Bots list. */
 export function workersByHome(info: HostWorktreeInfo | undefined, ownInstallationId?: string) {
   const rows = info?.rows ?? []
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, NO_REPO_HOSTS)
@@ -133,9 +133,9 @@ export function workersByHome(info: HostWorktreeInfo | undefined, ownInstallatio
     hostOf,
     new Map([[LOCAL_EXECUTION_HOST_ID, info?.workspaceLineage ?? {}]])
   )
-  return (homeWorktreeId: string, others?: BotOthersWork, botId?: string) => {
+  return (homeWorktreeId: string, bot: PhoneBot, others?: BotOthersWork) => {
     const home = homes.get(homeWorktreeId)
-    return home && hostBotWorkerCounts(home, lineageOf(), others, botId)
+    return home && hostBotWorkerCounts(home, bot.folderWorkspaceId, lineageOf(), bot.id, others)
   }
 }
 

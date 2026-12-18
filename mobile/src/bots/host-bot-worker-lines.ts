@@ -1,10 +1,7 @@
 import type { BotSidebarView } from '../../../src/shared/bots/bot-sidebar-view'
 import { getBotWorkerWorktrees } from '../../../src/shared/bots/bot-homes'
 import type { WorkspaceLineage } from '../../../src/shared/worktree/lineage-types'
-import {
-  parseWorkspaceKey,
-  workspaceKeyOfRow
-} from '../../../src/shared/workspace/identity/workspace-scope'
+import { workspaceKeyOfRow } from '../../../src/shared/workspace/identity/workspace-scope'
 import type { Worktree as HostWorktree } from '../../../src/shared/worktree/types'
 import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { isWorktreeActive } from '../worktree/workspace-list/workspace-row-filtering'
@@ -104,26 +101,24 @@ function resolveHostBotLineage(
   }
 }
 
-function getMobileBotWorkerWorktrees(homeRow: Worktree, lineage: HostBotLineage, botId?: string) {
+function getMobileBotWorkerWorktrees(
+  homeRow: Worktree,
+  homeId: string,
+  lineage: HostBotLineage,
+  botId: string
+) {
   const agentHostId = lineage.hostOf(homeRow)
-  const scope = parseWorkspaceKey(homeRow.worktreeId)
-  const home = {
-    id: scope?.type === 'folder' ? scope.folderWorkspaceId : homeRow.worktreeId,
-    executionHostId: agentHostId
-  }
   return getBotWorkerWorktrees(
-    home,
+    { id: homeId, executionHostId: agentHostId },
     lineage.childrenByParentIdentity,
-    botId
-      ? {
-          rows: lineage.stampedRows,
-          owner: {
-            botId,
-            hostId: agentHostId,
-            installationId: lineage.installationIdByHost.get(agentHostId)
-          }
-        }
-      : undefined
+    {
+      rows: lineage.stampedRows,
+      owner: {
+        botId,
+        hostId: agentHostId,
+        installationId: lineage.installationIdByHost.get(agentHostId)
+      }
+    }
   )
 }
 
@@ -131,13 +126,14 @@ function getMobileBotWorkerWorktrees(homeRow: Worktree, lineage: HostBotLineage,
  *  its worker lines (Home). */
 export function hostBotWorkerCounts(
   homeRow: Worktree,
+  homeId: string,
   lineage: HostBotLineage,
+  botId: string,
   /** Other people's work (`botStatusWorkers`), which its status leaves out. */
-  others?: BotOthersWork,
-  botId?: string
+  others?: BotOthersWork
 ): BotWorkspaceLiveCounts {
   const agentHostId = lineage.hostOf(homeRow)
-  const { childWorktrees } = getMobileBotWorkerWorktrees(homeRow, lineage, botId)
+  const { childWorktrees } = getMobileBotWorkerWorktrees(homeRow, homeId, lineage, botId)
   const place = (worker: HostWorktree) => ({ id: worker.id, hostId: worker.hostId })
   const scope = botOthersWorkScope(others)
   return countLiveBotWorkspaces(
@@ -149,17 +145,13 @@ export function hostBotWorkerCounts(
 }
 
 /** One worker's workspace by its id, and its lines: its own first, then its children's. */
-export type HostBotWorkerBranch = {
-  id: string
-  hostId?: ExecutionHostId
-  botOwner?: Worktree['botOwner']
-  lines: WorkspaceListItem[]
-}
+export type HostBotWorkerBranch = { id: string; lines: WorkspaceListItem[] }
 
 /** A bot's worker lines under its row, each worker followed by its own children. */
 export function hostBotWorkerLines(args: {
   listing: { view: BotSidebarView }
-  botId?: string
+  botId: string
+  homeId: string
   homeRow: Worktree
   lineage: HostBotLineage
   drawRow: (row: Worktree) => WorkspaceListItem
@@ -181,6 +173,7 @@ export function hostBotWorkerLines(args: {
   const { rowByIdentity, hostOf } = lineage
   const { childWorktrees, lineageChildrenByParentIdentity } = getMobileBotWorkerWorktrees(
     args.homeRow,
+    args.homeId,
     lineage,
     args.botId
   )
@@ -248,17 +241,6 @@ export function hostBotWorkerLines(args: {
     ),
     allLines: byRoot.flatMap(({ lines }) => lines),
     lines: shown.flatMap(({ lines }) => lines),
-    branches: shown.flatMap(({ root, lines }) =>
-      root
-        ? [
-            {
-              id: root.worktreeId,
-              ...(root.hostId ? { hostId: root.hostId } : {}),
-              ...(root.botOwner ? { botOwner: root.botOwner } : {}),
-              lines
-            }
-          ]
-        : []
-    )
+    branches: shown.flatMap(({ root, lines }) => (root ? [{ id: root.worktreeId, lines }] : []))
   }
 }

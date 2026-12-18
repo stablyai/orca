@@ -113,6 +113,7 @@ export function drawHostBotEntries(
     const { statusWorkers, allLines, lines, branches } = hostBotWorkerLines({
       listing,
       botId: bot.id,
+      homeId: home.id,
       homeRow: home.row,
       lineage: lineageOf(),
       drawRow: shown,

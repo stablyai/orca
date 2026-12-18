@@ -271,7 +271,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
             homes.get(homeAgentsKey(entry.executionHost, home)) ?? NO_AGENTS,
             input.now,
             {
-              workers: workersOf?.(home, ownWork?.othersWork?.[bot.id], bot.id),
+              workers: workersOf?.(home, bot, ownWork?.othersWork?.[bot.id]),
               access,
               ...(ownWork
                 ? { own: { chats: ownWork.chats[bot.id], others: ownWork.othersWork?.[bot.id] } }
