@@ -18,7 +18,7 @@ import { SharingUnavailableOnHostError } from '../../../../shared/remote-runtime
 import { SKILL_SHARE_NAME_TAKEN_ERROR } from '../../../../shared/skills/sharing/skill-sharing-contract'
 import { selectDiscoveredSkills } from '../../../skills/sharing/agent-skill-selection'
 import { SkillSharePreparationService } from '../../../skills/sharing/skill-share-preparation'
-import { ensureActiveOrcaProfile } from '../../../orca-profiles/profile-index-store'
+import { readActiveProfileCloud } from '../../../orca-profiles/profile-index-store'
 import { RuntimeSkillInstallQueries } from './runtime-skill-install-queries'
 import type {
   RuntimeSkillCommandSurface,
@@ -52,8 +52,8 @@ export class RuntimeSkillCommands
     this.requireCloud()
     assertAgentSkillSharingAllowed(() => isAgentSkillSharingEnabled(this.host.getSettings()))
   }
-  private activeCloudAccount(): string {
-    const cloud = ensureActiveOrcaProfile(this.userDataPath()).profile.cloud
+  private async activeCloudAccount(): Promise<string> {
+    const cloud = await readActiveProfileCloud(this.userDataPath())
     return JSON.stringify([cloud?.userId, cloud?.cloudProfileId, cloud?.activeOrgId ?? ''])
   }
   private requireCloud(): SkillCloudService {
@@ -79,10 +79,10 @@ export class RuntimeSkillCommands
       const selected = selectDiscoveredSkills(discoveredSkills, request.skillSelectors)
       const cloud = this.requireCloud()
       // Each cloud call signs in on its own; a share must not finish under another account.
-      const account = this.activeCloudAccount()
-      const assertWritable = (): void => {
+      const account = await this.activeCloudAccount()
+      const assertWritable = async (): Promise<void> => {
         this.assertAgentSkillSharingAllowed()
-        if (this.activeCloudAccount() !== account) {
+        if ((await this.activeCloudAccount()) !== account) {
           throw new Error('The signed-in Orca account changed during the skill request.')
         }
       }
@@ -91,12 +91,12 @@ export class RuntimeSkillCommands
         {
           findOwnedPackageId: (name, input) => cloud.findOwnedPackageId(name, input),
           // Upload can outlast a switch or account change, so each public write rechecks.
-          publishVersion: (input) => {
-            assertWritable()
+          publishVersion: async (input) => {
+            await assertWritable()
             return cloud.publishVersion(input)
           },
-          createShare: (packageId, input) => {
-            assertWritable()
+          createShare: async (packageId, input) => {
+            await assertWritable()
             return cloud.createShare(packageId, input)
           }
         },
@@ -143,7 +143,7 @@ export class RuntimeSkillCommands
         if (signal?.aborted) {
           throw signal.reason ?? new Error('skill-share-cancelled')
         }
-        assertWritable()
+        await assertWritable()
         const published = await preparations.publish({
           preparationId,
           releaseNotes: request.releaseNotes
