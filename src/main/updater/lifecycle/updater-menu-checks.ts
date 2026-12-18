@@ -33,6 +33,7 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
       this.sendStatus({
         state: 'error',
         ...updaterCodedMessage('teamUpdatePolicy'),
+        retryable: false,
         userInitiated: true
       })
       return
@@ -46,6 +47,8 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
       this.sendStatus({
         state: 'error',
         ...updaterCodedMessage('teamUpdatePolicy'),
+        // An allowed update already on offer can still be downloaded.
+        retryable: this.hasInstallableDownloadedVersion(),
         userInitiated: true
       })
       return

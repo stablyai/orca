@@ -149,11 +149,25 @@ describe('updater off/team-disable cancellation and rollout-flags polling', () =
     updater.downloadUpdate()
     expect(updater.getUpdateStatus()).toMatchObject(refused)
 
+    const managed = policy
+    updater.checkForUpdatesFromMenu({ includePerfPrerelease: true })
+    expect(updater.getUpdateStatus()).toMatchObject({ ...refused, userInitiated: true })
+    policy = { orgIds: ['org-1'], disableUpdates: true }
+    updater.checkForUpdatesFromMenu()
+    expect(updater.getUpdateStatus()).toMatchObject({ ...refused, userInitiated: true })
+    policy = managed
+
     autoUpdater.checkForUpdates.mockClear()
     await vi.advanceTimersByTimeAsync(60 * 60 * 1000)
     expect(autoUpdater.checkForUpdates).toHaveBeenCalledOnce()
     await offerUpdate()
     expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.1.0' })
+
+    // Refusing another build must not block retrying the allowed offer.
+    updater.checkForUpdatesFromMenu({ includePerfPrerelease: true })
+    expect(updater.getUpdateStatus()).toMatchObject({ ...refused, retryable: true })
+    updater.downloadUpdate()
+    expect(updater.getUpdateStatus()).toMatchObject({ state: 'downloading', version: '1.1.0' })
   })
 
   it('keeps polling nudge.json for rollout flags when updates are off without launching checks', async () => {
