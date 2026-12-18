@@ -1,3 +1,4 @@
+import { parseLinuxProcessState } from '../../../../shared/linux-process-state'
 import {
   parseLinuxStartTicks,
   readBootIdentity
@@ -114,7 +115,15 @@ async function probeLinuxProcess(
   if (commandLine === undefined) {
     return unknown('command_line_unavailable', ['process_command_line'])
   }
-  if (!commandLineMatchesDaemon(commandLine, endpoint.socketPath, endpoint.tokenPath)) {
+  if (
+    !commandLineMatchesDaemon(
+      commandLine,
+      endpoint.socketPath,
+      endpoint.tokenPath,
+      exactIncarnation.launchSocketPath,
+      exactIncarnation.launchTokenPath
+    )
+  ) {
     return unknown('command_line_mismatch', ['process_command_line'])
   }
   if (expectedTicks && expectedBootId) {
@@ -161,7 +170,15 @@ async function probeMacosProcess(
       ['process_command_line', 'process_signal']
     )
   }
-  if (!commandLineMatchesDaemon(commandLine, endpoint.socketPath, endpoint.tokenPath)) {
+  if (
+    !commandLineMatchesDaemon(
+      commandLine,
+      endpoint.socketPath,
+      endpoint.tokenPath,
+      exactIncarnation.launchSocketPath,
+      exactIncarnation.launchTokenPath
+    )
+  ) {
     return unknown('command_line_mismatch', ['process_command_line'])
   }
   const startedAtMs = await (dependencies.readProcessStartedAtMs ?? readMacosProcessStartedAtMs)(
@@ -220,22 +237,15 @@ async function probeWindowsProcess(
   return present(
     'windows_identity_match',
     identity.commandLine &&
-      commandLineMatchesDaemon(identity.commandLine, endpoint.socketPath, endpoint.tokenPath)
+      commandLineMatchesDaemon(
+        identity.commandLine,
+        endpoint.socketPath,
+        endpoint.tokenPath,
+        exactIncarnation.launchSocketPath,
+        exactIncarnation.launchTokenPath
+      )
       ? ['windows_cim', 'process_command_line', 'endpoint_identity']
       : ['windows_cim', 'endpoint_identity']
-  )
-}
-
-export function parseLinuxProcessState(statLine: string): string | null {
-  const commandEnd = statLine.lastIndexOf(')')
-  if (commandEnd === -1) {
-    return null
-  }
-  return (
-    statLine
-      .slice(commandEnd + 1)
-      .trim()
-      .split(/\s+/, 1)[0] ?? null
   )
 }
 

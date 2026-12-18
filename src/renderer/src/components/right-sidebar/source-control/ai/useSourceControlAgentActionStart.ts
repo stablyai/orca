@@ -20,6 +20,7 @@ import {
   type RunSourceControlAgentActionStartArgs
 } from './runSourceControlAgentActionStart'
 import { buildSourceControlAgentConnectionErrorPlan } from './source-control-agent-action-dialog-support'
+import { runWithFinally } from '@/lib/run-with-finally'
 
 type UseSourceControlAgentActionStartArgs = {
   open: boolean
@@ -43,8 +44,6 @@ type UseSourceControlAgentActionStartArgs = {
   initialCwd?: string
   promptDelivery: 'auto-submit' | 'draft' | 'submit-after-ready'
   launchPlatform?: NodeJS.Platform
-  /** SSH uses plain orca; omit the local Linux orca-ide rename in its preview. */
-  isRemote?: boolean
   launchSource: LaunchSource
   recoveryContext?: RuntimeGitContext | null
   connectionUnavailable: boolean
@@ -101,7 +100,6 @@ export function useSourceControlAgentActionStart({
   initialCwd,
   promptDelivery,
   launchPlatform,
-  isRemote,
   launchSource,
   recoveryContext,
   connectionUnavailable,
@@ -140,7 +138,6 @@ export function useSourceControlAgentActionStart({
       submitted: SelectedSourceControlActionRecipe
     ): SourceControlAgentActionDeliveryPlanState =>
       buildSourceControlAgentDeliveryPlan({
-        settings: useAppStore.getState().settings,
         agentLaunchPreferences,
         selectedAgent,
         commandInput,
@@ -154,8 +151,9 @@ export function useSourceControlAgentActionStart({
             : undefined,
         detectedAgents: currentDetectedAgents,
         connectionUnavailable,
-        launchPlatform,
-        isRemote
+        worktreeId,
+        repoId,
+        launchPlatform
       }),
     [
       agentLaunchPreferences,
@@ -163,8 +161,9 @@ export function useSourceControlAgentActionStart({
       commandInput,
       connectionUnavailable,
       selectedAgent,
-      launchPlatform,
-      isRemote
+      worktreeId,
+      repoId,
+      launchPlatform
     ]
   )
 
@@ -182,57 +181,60 @@ export function useSourceControlAgentActionStart({
       const attempt = { controller: new AbortController(), accepted: false }
       attemptRef.current = attempt
       setPhase('preparing')
-      try {
-        const submitted = prepareRecipe ? prepareRecipe(selectedAgent) : recipe
-        const nextPlan = buildPlan(nextAgents, submitted)
-        if (nextPlan.status === 'error') {
-          setDeliveryPlan(nextPlan)
-          return false
-        }
-        setDeliveryPlan(nextPlan)
-        return await runSourceControlAgentActionStart({
-          selectedAgent,
-          trimmedCommandInput,
-          launchChoice,
-          recipe: submitted,
-          saveTargetValue: saveLaunchRecipe ? saveTargetValue : 'none',
-          actionId,
-          repoId,
-          agentLaunchPreferences,
-          repo,
-          worktreeId,
-          groupId,
-          placementWorkspaceId,
-          initialCwd,
-          promptDelivery,
-          launchPlatform,
-          launchSource,
-          recoveryContext,
-          signal: attempt.controller.signal,
-          onCreateAccepted: () => {
-            if (attemptRef.current === attempt) {
-              attempt.accepted = true
-              setPhase('accepted')
-            }
-          },
-          onStart,
-          onSaveAgentDefault,
-          onLaunchAccepted,
-          onLaunchAborted,
-          onLaunched,
-          onClose: () => {
-            if (attemptRef.current === attempt && !attempt.controller.signal.aborted) {
-              resetDeliveryPlan()
-              onClose()
-            }
+      return runWithFinally(
+        async () => {
+          const submitted = prepareRecipe ? prepareRecipe(selectedAgent) : recipe
+          const nextPlan = buildPlan(nextAgents, submitted)
+          if (nextPlan.status === 'error') {
+            setDeliveryPlan(nextPlan)
+            return false
           }
-        })
-      } finally {
-        if (attemptRef.current === attempt) {
-          attemptRef.current = null
-          setPhase('idle')
+          setDeliveryPlan(nextPlan)
+          return await runSourceControlAgentActionStart({
+            selectedAgent,
+            trimmedCommandInput,
+            launchChoice,
+            recipe: submitted,
+            saveTargetValue: saveLaunchRecipe ? saveTargetValue : 'none',
+            actionId,
+            repoId,
+            agentLaunchPreferences,
+            repo,
+            worktreeId,
+            groupId,
+            placementWorkspaceId,
+            initialCwd,
+            promptDelivery,
+            launchPlatform,
+            launchSource,
+            recoveryContext,
+            signal: attempt.controller.signal,
+            onCreateAccepted: () => {
+              if (attemptRef.current === attempt) {
+                attempt.accepted = true
+                setPhase('accepted')
+              }
+            },
+            onStart,
+            onSaveAgentDefault,
+            onLaunchAccepted,
+            onLaunchAborted,
+            onLaunched,
+            onClose: () => {
+              if (attemptRef.current === attempt && !attempt.controller.signal.aborted) {
+                resetDeliveryPlan()
+                onClose()
+              }
+            }
+          })
+        },
+        () => {
+          if (attemptRef.current === attempt) {
+            attemptRef.current = null
+            setPhase('idle')
+          }
         }
-      }
+      )
     },
     [
       actionId,

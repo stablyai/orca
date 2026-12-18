@@ -24,13 +24,13 @@ export function resolveWatcherProcessEntryPath(
 }
 
 export function resolveWatcherProcessEntryPathWithoutApp(
-  cwd: string,
+  bundleDir: string,
   resourcesPath: string | undefined,
   pathExists: (candidate: string) => boolean = existsSync
 ): string {
   return resolveForkedChildEntryPathWithoutApp(
     WATCHER_ENTRY_FILENAME,
-    cwd,
+    bundleDir,
     resourcesPath,
     pathExists
   )

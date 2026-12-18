@@ -1,4 +1,6 @@
+import { mobileTaskFilePath } from '../../../files/session-documents/mobile-task-file-path'
 import { buildMobileDiffLines } from '../diff-state/mobile-diff-lines'
+import { playableMobileFileMedia } from '../../../files/media/mobile-file-media'
 import { mobileDiffImageDataUri } from '../../../files/session-documents/mobile-diff-image-preview'
 import {
   highlightMobileDiffLines,
@@ -180,7 +182,8 @@ export async function loadMobileDiffReviewDiff(
     if (pending.reply.error?.code === 'diff_too_large') {
       return { kind: 'too-large', itemKey: input.itemKey }
     }
-    if (input.deleted) {
+    // A fixed comparison returns its deleted side, so a refusal there is a failed read.
+    if (input.deleted && input.scope !== 'commit' && input.scope !== 'branch') {
       return { kind: 'deleted', itemKey: input.itemKey }
     }
   }
@@ -201,9 +204,21 @@ export async function loadMobileDiffReviewDiff(
     const dataUri = mobileDiffImageDataUri(
       provenDeleted ? { ...result, modifiedDeleted: true } : result
     )
-    return dataUri
-      ? { kind: 'image', itemKey: input.itemKey, dataUri }
-      : { kind: 'binary', itemKey: input.itemKey }
+    if (dataUri) {
+      return { kind: 'image', itemKey: input.itemKey, dataUri }
+    }
+    if (
+      !input.deleted &&
+      result.modifiedDeleted !== true &&
+      (input.scope === 'unstaged' || input.scope === 'staged')
+    ) {
+      const media = playableMobileFileMedia(worktreeId, input.filePath)
+      if (media) {
+        media.relativePath = await mobileTaskFilePath(client, worktreeId, input.filePath)
+        return { kind: 'media', itemKey: input.itemKey, media }
+      }
+    }
+    return { kind: 'binary', itemKey: input.itemKey }
   }
   if (result.kind === 'too-large') {
     return { kind: 'too-large', itemKey: input.itemKey, byteLength: result.byteLength }

@@ -1,6 +1,7 @@
 // Every word the card and the Webhooks row show about a hook. Host outcomes use the run history's own labels.
 import type { IntegrationCardStatusTone } from '@/components/integrations/presentation/integration-card-shell'
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import { botResultsPlace } from '../../../../../shared/automation-bot-target'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import type { WebhookAdapterId } from '../../../../../shared/connector-webhook-contract'
@@ -35,8 +36,11 @@ export function webhookResultsTo(resultsTo: AutomationBotResultsTo): string {
 }
 
 /** “Investigate Sentry alert” · results to Chat */
-export function webhookStarts(summary: WebhookSummary): string {
-  return `“${summary.automationName}” · ${webhookResultsTo(summary.resultsTo)}`
+export function webhookStarts(summary: WebhookSummary, t: Translate = translate): string {
+  return t('bots.webhooks.startsAutomation', '“{{automation}}” · {{results}}', {
+    automation: summary.automationName,
+    results: webhookResultsTo(summary.resultsTo)
+  })
 }
 
 function ago(at: number, now: number): string {

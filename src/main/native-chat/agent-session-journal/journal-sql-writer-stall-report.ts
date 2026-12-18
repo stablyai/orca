@@ -10,7 +10,6 @@ type Window = {
   slow: number
   maxRoundTripMs: number
   maxWaitMs: number
-  maxGateMs: number
   maxRunMs: number
   maxDepth: number
   maxBatch: number
@@ -41,7 +40,6 @@ export class JournalSqlWriterStallReport {
     }
     if (timing) {
       window.maxWaitMs = Math.max(window.maxWaitMs, timing.waitMs)
-      window.maxGateMs = Math.max(window.maxGateMs, timing.gateMs)
       if (timing.runMs > window.maxRunMs) {
         window.maxRunMs = timing.runMs
         window.slowestRunOp = timing.op
@@ -71,7 +69,6 @@ export class JournalSqlWriterStallReport {
         'journal_writer.slow': window.slow,
         'journal_writer.max_round_trip_ms': Math.round(window.maxRoundTripMs),
         'journal_writer.max_wait_ms': Math.round(window.maxWaitMs),
-        'journal_writer.max_gate_ms': Math.round(window.maxGateMs),
         'journal_writer.max_run_ms': Math.round(window.maxRunMs),
         'journal_writer.slowest_run_op': window.slowestRunOp,
         'journal_writer.max_depth': window.maxDepth,
@@ -88,7 +85,6 @@ export class JournalSqlWriterStallReport {
       slow: 0,
       maxRoundTripMs: 0,
       maxWaitMs: 0,
-      maxGateMs: 0,
       maxRunMs: 0,
       maxDepth: 0,
       maxBatch: 0,

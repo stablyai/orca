@@ -1,5 +1,10 @@
-import { normalizeAgentSessionConversationName } from '../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import {
+  isAgentSessionProviderConversationTitle,
+  normalizeAgentSessionConversationName,
+  type AgentSessionProviderConversationTitle
+} from '../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionProviderHandleChainHead } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 
 /** Names are durable metadata, not ownership; normalize without contending on the writer fence. */
 export function setAgentSessionRecordConversationName(
@@ -26,25 +31,55 @@ export function setAgentSessionRecordConversationName(
  *  still bears as `name`, handing it back to automatic naming. */
 export type AgentSessionUserNameWrite = 'rename' | 'legacy-alias' | 'release'
 
+export type AgentSessionUserNameExpectation = {
+  expectedName?: string | null
+  expectedNameSource?: 'user' | null
+}
+
+export type SetAgentSessionUserName = (
+  sessionId: string,
+  name: string,
+  write: AgentSessionUserNameWrite,
+  onApplied?: (record: AgentSessionRecord) => void,
+  expectation?: AgentSessionUserNameExpectation
+) => Promise<{ name: string | null; applied: boolean; changed?: boolean } | null>
+
+export type SetAgentSessionStoreUserName = (
+  sessionId: string,
+  name: string,
+  write: AgentSessionUserNameWrite,
+  expectation?: AgentSessionUserNameExpectation
+) => Promise<{ record: AgentSessionRecord; applied: boolean; changed: boolean }>
+
 export function setAgentSessionRecordUserName(
   record: AgentSessionRecord,
   name: string,
   write: AgentSessionUserNameWrite,
-  now: number
-): { record: AgentSessionRecord; applied: boolean } {
+  now: number,
+  expectation?: AgentSessionUserNameExpectation
+): { record: AgentSessionRecord; applied: boolean; changed: boolean } {
   const normalized = normalizeAgentSessionConversationName(name)
   if (write === 'release') {
     const released = releaseAgentSessionRecordUserName(record, name, now)
-    return { record: released, applied: released !== record }
+    return { record: released, applied: released !== record, changed: released !== record }
   }
   if (
     normalized === null ||
     (write === 'legacy-alias' && record.conversationNameSource === 'user')
   ) {
-    return { record, applied: false }
+    return { record, applied: false, changed: false }
   }
   if (record.conversationName === normalized && record.conversationNameSource === 'user') {
-    return { record, applied: true }
+    return { record, applied: true, changed: false }
+  }
+  if (
+    record.conversationNameSource === 'user' &&
+    ((expectation?.expectedName !== undefined &&
+      (record.conversationName ?? null) !== expectation.expectedName) ||
+      (expectation?.expectedNameSource !== undefined &&
+        record.conversationNameSource !== expectation.expectedNameSource))
+  ) {
+    return { record, applied: false, changed: false }
   }
   return {
     record: {
@@ -53,8 +88,40 @@ export function setAgentSessionRecordUserName(
       conversationNameSource: 'user',
       updatedAt: now
     },
-    applied: true
+    applied: true,
+    changed: true
   }
+}
+
+/** Provider-reported metadata, like names: normalize without contending on the writer fence. */
+export function setAgentSessionRecordProviderConversationTitle(
+  record: AgentSessionRecord,
+  value: AgentSessionProviderConversationTitle | null,
+  now: number,
+  expectedProvider?: string
+): AgentSessionRecord {
+  const title = value ? normalizeAgentSessionConversationName(value.title) : null
+  const nextValue = value && title ? { providerSessionId: value.providerSessionId, title } : null
+  const head = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
+  if (
+    nextValue &&
+    (!isAgentSessionProviderConversationTitle(nextValue) ||
+      head?.nativeId !== nextValue.providerSessionId ||
+      (expectedProvider !== undefined && record.provider !== expectedProvider))
+  ) {
+    return record
+  }
+  const cur = record.providerConversationTitle
+  if (cur?.providerSessionId === nextValue?.providerSessionId && cur?.title === nextValue?.title) {
+    return record
+  }
+  const next = { ...record, updatedAt: now }
+  if (nextValue === null) {
+    delete next.providerConversationTitle
+    return next
+  }
+  next.providerConversationTitle = nextValue
+  return next
 }
 
 /** Only while the chat still bears `name`, so a rename the user made since stays. */
@@ -75,15 +142,18 @@ export async function setAgentSessionRecordUserNameThrough(
     apply: (record: AgentSessionRecord) => AgentSessionRecord
   ) => Promise<AgentSessionRecord>,
   name: string,
-  write: AgentSessionUserNameWrite
-): Promise<{ record: AgentSessionRecord; applied: boolean }> {
+  write: AgentSessionUserNameWrite,
+  expectation?: AgentSessionUserNameExpectation
+): Promise<{ record: AgentSessionRecord; applied: boolean; changed: boolean }> {
   let applied = false
+  let changed = false
   const record = await mutate((current) => {
-    const result = setAgentSessionRecordUserName(current, name, write, Date.now())
+    const result = setAgentSessionRecordUserName(current, name, write, Date.now(), expectation)
     applied = result.applied
+    changed = result.changed
     return result.record
   })
-  return { record, applied }
+  return { record, applied, changed }
 }
 
 /** Automatic naming's write: applies only while the name is still `expected` and the user has not
@@ -94,14 +164,14 @@ export async function compareAndSetAgentSessionRecordName(
     apply: (record: AgentSessionRecord) => AgentSessionRecord
   ) => Promise<AgentSessionRecord>,
   name: string | null,
-  expected: string | null,
+  expected: string | null | undefined,
   contextId: string | null = null
 ): Promise<AgentSessionRecord | null> {
   let matched = false
   const record = await mutate((current) => {
     matched =
       current.conversationNameSource !== 'user' &&
-      (current.conversationName ?? null) === expected &&
+      (expected === undefined || (current.conversationName ?? null) === expected) &&
       (current.providerContextBoundary?.operationId ?? null) === contextId
     return matched ? setAgentSessionRecordConversationName(current, name, Date.now()) : current
   })
@@ -111,6 +181,6 @@ export async function compareAndSetAgentSessionRecordName(
 export type CompareAndSetConversationName = (
   sessionId: string,
   name: string | null,
-  expected: string | null,
+  expected?: string | null,
   contextId?: string | null
 ) => Promise<AgentSessionRecord | null>

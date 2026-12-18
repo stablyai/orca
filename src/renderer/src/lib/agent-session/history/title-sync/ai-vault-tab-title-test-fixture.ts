@@ -1,5 +1,8 @@
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import type { AiVaultSessionTitlesResult } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+import type {
+  AiVaultSessionTitle,
+  AiVaultSessionTitlesResult
+} from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
@@ -19,12 +22,15 @@ function terminalTab(worktreeId: string, aiVaultTitle?: TerminalTab['aiVaultTitl
   }
 }
 
-export function titleResult(agent: 'claude' | 'codex', title: string): AiVaultSessionTitlesResult {
+export function titleResult(
+  agent: AiVaultSessionTitle['agent'],
+  title: string
+): AiVaultSessionTitlesResult {
   return { titles: [{ agent, sessionId: `${agent}-session`, title }] }
 }
 
 export function makeState(args: {
-  agent?: 'claude' | 'codex'
+  agent?: AiVaultSessionTitle['agent']
   aiVaultTitle?: TerminalTab['aiVaultTitle']
   executionHostId: 'local' | 'ssh:dev-box' | 'runtime:server-1'
   sleeping?: boolean
@@ -35,7 +41,7 @@ export function makeState(args: {
   const tab = terminalTab(args.worktreeId, args.aiVaultTitle)
   const listeners = new Set<(state: AppState, previous: AppState) => void>()
   const providerSession = {
-    key: 'session_id' as const,
+    key: agent === 'antigravity' ? ('conversation_id' as const) : ('session_id' as const),
     id: `${agent}-session`,
     transcriptPath: `/sessions/${agent}.jsonl`
   }

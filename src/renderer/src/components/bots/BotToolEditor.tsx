@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -71,6 +71,7 @@ export function BotToolEditor({
   )
   const [source, setSource] = useState('')
   const [manual, setManual] = useState(Boolean(saved ?? initial))
+  const [touched, setTouched] = useState(false)
   const [pending, setPending] = useState(false)
   const [expanded, setExpanded] = useState(Boolean(saved ?? initial))
   const [busy, setBusy] = useState(false)
@@ -79,6 +80,19 @@ export function BotToolEditor({
   // A paste naming several servers, and the names left checked.
   const [found, setFound] = useState<BotToolServer[] | null>(null)
   const [checked, setChecked] = useState<ReadonlySet<string>>(new Set())
+  const detailsRef = useRef<HTMLDivElement>(null)
+
+  // Prefilled catalog entries (e.g. GitHub token header) focus the empty secret input instead of the paste box.
+  useEffect(() => {
+    if (!initial || saved) {
+      return
+    }
+    const emptySecret = detailsRef.current?.querySelector<HTMLInputElement>(
+      'input[data-secret-value][value=""]'
+    )
+    emptySecret?.focus()
+  }, [initial, saved])
+
   // A name already taken (before, or by an earlier try of this paste) is never added again.
   const picked =
     found?.filter((server) => checked.has(server.name) && !taken.has(server.name)) ?? []
@@ -89,6 +103,13 @@ export function BotToolEditor({
       ? t('settings.mcpServers.custom.noneChecked', 'Check a server to add.')
       : null
     : botToolDraftError(draft, context.platform, t, saved)
+  const hasDraftContent = Boolean(
+    draft.name || draft.url || draft.command || draft.headers.length > 0 || draft.env.length > 0
+  )
+  // Don't show a red alert on a fresh prefilled catalog form before the user types or clicks Add,
+  // but do show validation errors right away after a paste or manual edit.
+  const showInvalid = Boolean(invalid) && (touched || (!initial && hasDraftContent))
+
   const apply = (text: string) => {
     setPending(false)
     setManual(false)
@@ -101,7 +122,12 @@ export function BotToolEditor({
         setChecked(new Set(servers.map((server) => server.name)))
         setDraft(emptyBotToolDraft())
       } else {
-        setDraft(servers[0] ? draftFromServer(servers[0]) : emptyBotToolDraft())
+        const nextDraft = servers[0] ? draftFromServer(servers[0]) : emptyBotToolDraft()
+        setDraft(nextDraft)
+        if (servers[0] && botToolDraftError(nextDraft, context.platform, t, saved)) {
+          setExpanded(true)
+          setTouched(true)
+        }
       }
       setPasteError(null)
     } catch (caught) {
@@ -122,12 +148,17 @@ export function BotToolEditor({
       apply(text)
     }
   }
+  const canSubmitUntouchedInitial = Boolean(initial) && !touched && !many
   return (
     <form
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault()
-        if (busy || pending || pasteError || invalid || collision) {
+        if (busy || pending || pasteError || collision) {
+          return
+        }
+        if (invalid) {
+          setTouched(true)
           return
         }
         setBusy(true)
@@ -170,7 +201,7 @@ export function BotToolEditor({
             {words ? (
               <ImeTextarea
                 id="bot-tool-source"
-                autoFocus
+                autoFocus={!initial}
                 rows={1}
                 spellCheck={false}
                 value={source}
@@ -183,7 +214,7 @@ export function BotToolEditor({
             ) : (
               <Input
                 id="bot-tool-source"
-                autoFocus
+                autoFocus={!initial}
                 value={source}
                 aria-invalid={Boolean(pasteError)}
                 placeholder={t('settings.bots.tools.sourcePlaceholder', 'https://… or npx …')}
@@ -260,7 +291,7 @@ export function BotToolEditor({
           </Button>
         </div>
         {expanded && !many ? (
-          <div id="bot-tool-details">
+          <div id="bot-tool-details" ref={detailsRef}>
             <BotToolDetailsFields
               forBot={!words}
               draft={draft}
@@ -268,6 +299,7 @@ export function BotToolEditor({
               onChange={(next) => {
                 setDraft(next)
                 setManual(true)
+                setTouched(true)
                 if (!pending) {
                   setSource('')
                 }
@@ -295,6 +327,7 @@ export function BotToolEditor({
               onClick={() => {
                 setDraft({ ...draft, name: freeBotToolName(draft.name, taken) })
                 setManual(true)
+                setTouched(true)
                 setExpanded(true)
               }}
             >
@@ -304,7 +337,7 @@ export function BotToolEditor({
             </Button>
           </div>
         ) : null}
-        {pasteError || error || (manual && invalid) ? (
+        {pasteError || error || showInvalid ? (
           <p className="text-xs text-destructive" role="alert">
             {pasteError ?? error ?? invalid}
           </p>
@@ -331,7 +364,13 @@ export function BotToolEditor({
         <Button
           type="submit"
           size="sm"
-          disabled={busy || pending || Boolean(pasteError) || Boolean(invalid) || collision}
+          disabled={
+            busy ||
+            pending ||
+            Boolean(pasteError) ||
+            collision ||
+            (Boolean(invalid) && !canSubmitUntouchedInitial)
+          }
         >
           {busy
             ? t('settings.bots.tools.details.saving', 'Saving…')
@@ -339,7 +378,8 @@ export function BotToolEditor({
               ? t('settings.bots.tools.details.save', 'Save changes')
               : many
                 ? t('settings.mcpServers.custom.addMany', 'Add {{count}} servers', {
-                    count: picked.length
+                    count: picked.length,
+                    defaultValue_one: 'Add {{count}} server'
                   })
                 : t('settings.bots.tools.addButton', 'Add')}
         </Button>

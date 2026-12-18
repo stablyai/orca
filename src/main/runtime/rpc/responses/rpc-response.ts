@@ -1,4 +1,5 @@
 import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
+import { HostCopyError } from '../../../../shared/host-copy/host-copy-error'
 import { BranchSwitchCollisionError } from '../../../git/worktrees/checkout/branch-switch-target'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { BotSessionRefusedError } from '../../../bots/bot-session-refused-error'
@@ -19,6 +20,7 @@ import {
   type AgentSessionRefusalError
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { RpcEnvelopeMeta, RpcFailure, RpcSuccess } from '../core'
+import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { RUNTIME_PASSTHROUGH_CODES } from '../runtime-passthrough-codes'
 import { CONNECTOR_ACT_ERROR_CODES } from '../../../../shared/connector-action-contract'
 import { BOTS_DISABLED_CODE } from '../../../../shared/bots-switch'
@@ -29,6 +31,7 @@ import { computerUseErrorRecoveryData } from '../../../../shared/computer/comput
 import { COMPUTER_ERROR_CODES } from '../../../../shared/computer/computer-use-runtime-types'
 import { TerminalSplitOutcomeError } from '../../../../shared/workspace-layout/terminal-topology/terminal-split-outcome'
 import { WslHostWindowsDriveRefusalError } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+import { StructuredSessionTeardownRefusedError } from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { wslDistroHoldRpcFailure } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { LINEAR_ERROR_CODES } from '../../../../shared/linear/agent-access'
 import { ARTIFACT_SHARING_DISABLED_CODE } from '../../../../shared/artifacts/artifact-sharing-gate'
@@ -61,6 +64,8 @@ import {
   parseTerminalSpawnDeferral,
   TERMINAL_SPAWN_DEFERRED_CODE
 } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import { ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE } from '../../../../shared/agent-launch/startup/host-account-launch-env'
+import { withReleasedPaneOwnerCode } from '../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 
 export function successResponse(id: string, meta: RpcEnvelopeMeta, result: unknown): RpcSuccess {
   return { id, ok: true, result, _meta: meta }
@@ -89,6 +94,7 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   WORKTREE_CREATE_COLLISION_CODE,
   WORKTREE_CREATE_EXACT_NAME_TAKEN_CODE,
   AGENT_LAUNCH_SURFACE_UNAVAILABLE_CODE,
+  ACCOUNTS_MANAGED_BY_DESKTOP_ERROR_CODE,
   'worktree_id_requires_full_path',
   // A workspace selector's choices ride in data; a plain Error('selector_ambiguous') keeps the bare code.
   'selector_ambiguous',
@@ -110,6 +116,8 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'terminal_unsupported_for_agent_session',
   'recipient_ambiguous',
   'recipient_run_mismatch',
+  'recipient_unreachable',
+  'recipient_busy',
   'dispatch_inactive',
   // Names the send that reaches the sender instead.
   'bot_reply_not_yours',
@@ -181,14 +189,18 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
 ])
 
 export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknown): RpcFailure {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = withReleasedPaneOwnerCode(error instanceof Error ? error.message : String(error))
   if (isAgentSessionRefusalError(error)) {
     return agentSessionRefusalErrorResponse(id, meta, error)
   }
   if (error instanceof BotItemError) {
     return errorResponse(id, meta, error.code, message, error.data)
   }
-  if (error instanceof AgentConversationRefusal || error instanceof McpServersError) {
+  if (error instanceof AgentConversationRefusal) {
+    // Each is refused before anything is sent, so a retry would not change the outcome.
+    return errorResponse(id, meta, error.code, message, { effectsApplied: false })
+  }
+  if (error instanceof McpServersError) {
     return errorResponse(id, meta, error.code, message)
   }
   // A recipe workspace removal keeps its environment's own code (archive hook, PTY stop, selector).
@@ -203,8 +215,10 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     error instanceof TerminalSplitOutcomeError ||
     error instanceof SparsePresetValidationError ||
     error instanceof WslHostWindowsDriveRefusalError ||
+    error instanceof StructuredSessionTeardownRefusedError ||
     error instanceof BotSessionRefusedError ||
-    error instanceof BotFailureError
+    error instanceof BotFailureError ||
+    error instanceof HostCopyError
   ) {
     // Keep the existing RPC code while preserving structured details.
     return errorResponse(id, meta, 'runtime_error', message, error.data)
@@ -216,27 +230,16 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
     COMPUTER_PASSTHROUGH_CODES.has((error as { code: string }).code)
   ) {
     const code = (error as { code: string }).code
-    return errorResponse(id, meta, code, message, computerUseErrorRecoveryData(code, message))
+    const recovery = computerUseErrorRecoveryData(code, message)
+    const own = orchestrationErrorData(error)
+    return errorResponse(id, meta, code, message, own ? { ...recovery, ...own } : recovery)
   }
   if (
     error instanceof Error &&
     'code' in error &&
     typeof (error as { code: unknown }).code === 'string' &&
-    (error as { code: string }).code.startsWith('LINEAGE_')
-  ) {
-    return errorResponse(
-      id,
-      meta,
-      (error as { code: string }).code,
-      message,
-      (error as { data?: unknown }).data
-    )
-  }
-  if (
-    error instanceof Error &&
-    'code' in error &&
-    typeof (error as { code: unknown }).code === 'string' &&
-    (LINEAR_PASSTHROUGH_CODES.has((error as { code: string }).code) ||
+    ((error as { code: string }).code.startsWith('LINEAGE_') ||
+      LINEAR_PASSTHROUGH_CODES.has((error as { code: string }).code) ||
       STRUCTURED_RUNTIME_PASSTHROUGH_CODES.has((error as { code: string }).code))
   ) {
     return errorResponse(
@@ -273,7 +276,19 @@ export function mapRuntimeError(id: string, meta: RpcEnvelopeMeta, error: unknow
   if (message === 'invalid_terminal_send') {
     return errorResponse(id, meta, 'invalid_argument', 'Missing terminal send payload')
   }
-  return errorResponse(id, meta, 'runtime_error', formatTerminalStartFailure(error) ?? message)
+  return errorResponse(
+    id,
+    meta,
+    'runtime_error',
+    formatTerminalStartFailure(error) ?? message,
+    orchestrationErrorData(error)
+  )
+}
+
+/** An orchestration refusal keeps its own data, effectsApplied above all, whatever code it maps to. */
+function orchestrationErrorData(error: unknown): object | undefined {
+  const data = error instanceof OrchestrationError ? error.data : undefined
+  return data && typeof data === 'object' && !Array.isArray(data) ? data : undefined
 }
 
 /** Map agent-session refusals before generic code passthrough; preserve released clients' exact code/message and add ignored details only in data. */

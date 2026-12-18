@@ -19,9 +19,9 @@ import type {
 import { getRepoSlugCached, sameSlug } from '../source-search/smart-workspace-repo-slug'
 import type { useWorkItemSourceSearch } from '../source-search/use-work-item-source-search'
 import type { useSmartWorkspaceFieldFocusControls } from './use-smart-workspace-field-focus-controls'
-import { useAppStore } from '@/store/index'
 import type { useWorkItemSourcePresentation } from '../source-search/use-work-item-source-presentation'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { appStoreActions } from '@/store/actions'
 
 type Foundation = ReturnType<typeof useWorkItemSourceSearch> &
   SmartWorkspaceNameFieldProps &
@@ -71,7 +71,7 @@ export function useSmartWorkspaceNameFieldActions(
     allowCrossRepoProjectAdd,
     repoSlugCacheRef
   } = foundation
-  const addRepo = useAppStore((s) => s.addRepo)
+  const addRepo = appStoreActions.addRepo
   const { selectJiraAccount, activeEmojiShortcode } = presentation
 
   const handleSelect = useCallback(

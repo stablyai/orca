@@ -10,7 +10,7 @@ import type {
 } from '../../shared/agent-usage/analytics/opencode-usage-types'
 import type { OpenCodeUsageDailyAggregate, OpenCodeUsageSession } from './types'
 
-function addCost(left: number | null, right: number | null): number | null {
+export function addCost(left: number | null, right: number | null): number | null {
   if (left === null && right === null) {
     return null
   }

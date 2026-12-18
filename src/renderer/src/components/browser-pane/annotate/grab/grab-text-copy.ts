@@ -1,7 +1,41 @@
 import type { BrowserGrabPayload } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import { formatGrabPayloadsForClipboard } from '../../../../../../shared/browser/annotations/browser-element-clipboard'
 import type { ShowGrabToast } from '../../describe-page/browser-page-types'
 import { formatGrabPayloadAsText } from './GrabConfirmationSheet'
-import { copiedGrabToastMessage, copyFailedGrabToastMessage } from './grab-toast-messages'
+import {
+  copiedElementsGrabToastMessage,
+  copiedGrabToastMessage,
+  copyFailedGrabToastMessage
+} from './grab-toast-messages'
+
+/** Copies one or more picked elements' text; Copied shows only once the clipboard has it. */
+export function copyGrabPayloadsText(
+  payloads: readonly BrowserGrabPayload[],
+  showGrabToast: ShowGrabToast,
+  copiedMessage?: string,
+  onCopied?: () => void
+): void {
+  if (payloads.length === 0) {
+    return
+  }
+  const anchor = payloads.at(-1)!
+  const message =
+    copiedMessage ??
+    (payloads.length === 1
+      ? copiedGrabToastMessage()
+      : copiedElementsGrabToastMessage(payloads.length))
+  const text =
+    payloads.length === 1
+      ? formatGrabPayloadAsText(payloads[0])
+      : formatGrabPayloadsForClipboard(payloads)
+  void window.api.ui.writeClipboardText(text).then(
+    () => {
+      onCopied?.()
+      showGrabToast(message, 'success', anchor, true)
+    },
+    () => showGrabToast(copyFailedGrabToastMessage(), 'error', anchor)
+  )
+}
 
 /** Copies a pick's text; Copied shows only once the clipboard has it. */
 export function copyGrabPayloadText(
@@ -9,8 +43,5 @@ export function copyGrabPayloadText(
   showGrabToast: ShowGrabToast,
   copiedMessage: string = copiedGrabToastMessage()
 ): void {
-  void window.api.ui.writeClipboardText(formatGrabPayloadAsText(payload)).then(
-    () => showGrabToast(copiedMessage, 'success', payload, true),
-    () => showGrabToast(copyFailedGrabToastMessage(), 'error', payload)
-  )
+  copyGrabPayloadsText([payload], showGrabToast, copiedMessage)
 }

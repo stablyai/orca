@@ -15,6 +15,10 @@ export function WorkspaceSpaceManagerToolbar({
   model: WorkspaceSpaceManagerModel
 }): React.JSX.Element {
   const t = useTranslate()
+  const filterLabel = t(
+    'auto.components.status.bar.WorkspaceSpaceManagerPanel.6f8f6a6b04',
+    'Filter workspaces'
+  )
   const {
     allVisibleSelected,
     deleteSelected,
@@ -87,10 +91,8 @@ export function WorkspaceSpaceManagerToolbar({
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={t(
-                'auto.components.status.bar.WorkspaceSpaceManagerPanel.6f8f6a6b04',
-                'Filter workspaces'
-              )}
+              aria-label={filterLabel}
+              placeholder={filterLabel}
               className="h-8"
             />
           </div>
@@ -99,7 +101,11 @@ export function WorkspaceSpaceManagerToolbar({
             value={sortKey}
             onValueChange={(value) => selectSortKey(value as WorkspaceSpaceSortKey)}
           >
-            <SelectTrigger size="sm" className="w-28">
+            <SelectTrigger
+              size="sm"
+              className="w-28"
+              aria-label={t('components.workspace.cleanup.browse.sortBy', 'Sort by')}
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

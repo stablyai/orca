@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { buildFontFamily } from '../../../../../shared/styles/monospace-font-family'
@@ -23,28 +24,33 @@ function weightsRenderAlike(fontFamily: string, first: number, second: number): 
   const canvas = document.createElement('canvas')
   canvas.width = 640
   canvas.height = 48
-  const context = canvas.getContext('2d', { willReadFrequently: true })
-  if (!context) {
-    return false
-  }
-  const rasterize = (weight: number): Uint8ClampedArray | null => {
-    context.clearRect(0, 0, canvas.width, canvas.height)
-    context.font = '1px serif'
-    const rejected = context.font
-    context.font = `${weight} 32px ${fontFamily}`
-    // An unparsable family leaves the sentinel font, which would compare equal and hide the notice.
-    if (context.font === rejected) {
-      return null
+  try {
+    const context = canvas.getContext('2d', { willReadFrequently: true })
+    if (!context) {
+      return false
     }
-    context.fillText(PROBE_TEXT, 0, 36)
-    return context.getImageData(0, 0, canvas.width, canvas.height).data
+    const rasterize = (weight: number): Uint8ClampedArray | null => {
+      context.clearRect(0, 0, canvas.width, canvas.height)
+      context.font = '1px serif'
+      const rejected = context.font
+      context.font = `${weight} 32px ${fontFamily}`
+      // An unparsable family leaves the sentinel font, which would compare equal and hide the notice.
+      if (context.font === rejected) {
+        return null
+      }
+      context.fillText(PROBE_TEXT, 0, 36)
+      return context.getImageData(0, 0, canvas.width, canvas.height).data
+    }
+    const firstPixels = rasterize(first)
+    const secondPixels = rasterize(second)
+    if (!firstPixels || !secondPixels) {
+      return false
+    }
+    return firstPixels.every((value, index) => value === secondPixels[index])
+  } finally {
+    canvas.width = 0
+    canvas.height = 0
   }
-  const firstPixels = rasterize(first)
-  const secondPixels = rasterize(second)
-  if (!firstPixels || !secondPixels) {
-    return false
-  }
-  return firstPixels.every((value, index) => value === secondPixels[index])
 }
 
 function finishNotice(): void {
@@ -58,9 +64,14 @@ function finishNotice(): void {
 function TerminalFontWeightChoice(): React.JSX.Element {
   const t = useTranslate()
   const switchId = useId()
-  const weight = useAppStore((s) => s.settings?.terminalFontWeight ?? WINDOWS_TERMINAL_FONT_WEIGHT)
-  const fontFamily = useAppStore((s) => buildFontFamily(s.settings?.terminalFontFamily ?? ''))
-  const fontSize = useAppStore((s) => s.settings?.terminalFontSize)
+  const weight = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalFontWeight ?? WINDOWS_TERMINAL_FONT_WEIGHT
+  )
+  const fontFamily = useAppStoreKey('settings', (settings) =>
+    buildFontFamily(settings?.terminalFontFamily ?? '')
+  )
+  const fontSize = useAppStoreKey('settings', (settings) => settings?.terminalFontSize)
   return (
     // Sonner treats a drag that starts outside a button as a swipe; keep it from dismissing mid-choice.
     <div className="mt-2 space-y-2" onPointerDown={(event) => event.stopPropagation()}>
@@ -97,14 +108,17 @@ function TerminalFontWeightChoice(): React.JSX.Element {
 /** One persistent choice for Windows profiles moved off the old 500 default; it returns until Okay or close. */
 export function useWindowsTerminalFontWeightNotice(persistedUIReady: boolean): void {
   // The probe measures this client's fonts, so only the Windows desktop may settle the notice.
-  const noticePending = useAppStore(
-    (s) =>
+  const noticePending = useAppStoreKey(
+    'settings',
+    (settings) =>
       persistedUIReady &&
       isWindowsDesktopClient() &&
-      s.settings?.terminalFontWeightWindowsRegular === 'notice-pending'
+      settings?.terminalFontWeightWindowsRegular === 'notice-pending'
   )
-  const weightChosenElsewhere = useAppStore(
-    (s) => noticePending && !CHOICE_WEIGHTS.includes(s.settings?.terminalFontWeight ?? Number.NaN)
+  const weightChosenElsewhere = useAppStoreKey(
+    'settings',
+    (settings) =>
+      noticePending && !CHOICE_WEIGHTS.includes(settings?.terminalFontWeight ?? Number.NaN)
   )
 
   // A weight set in Settings supersedes the choice offered here.

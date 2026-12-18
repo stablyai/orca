@@ -4,6 +4,7 @@ import { RemoteBrowserInputQueue } from './remote-browser-input-queue'
 const sent = vi.hoisted((): string[] => [])
 const sentEnables = vi.hoisted((): unknown[] => [])
 const sentPages = vi.hoisted((): string[] => [])
+const navigateResolvers = vi.hoisted((): ((value: unknown) => void)[] => [])
 
 // Waits end only when their call is aborted; the host refuses a cancel from a retired request; an
 // enable for 'waits-for-page' stays pending, like one held until its remote page loads.
@@ -28,6 +29,11 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
         options.signal?.addEventListener('abort', () => reject(new Error('aborted')), {
           once: true
         })
+      })
+    }
+    if (method === 'browser.grab.navigate') {
+      return new Promise((resolve) => {
+        navigateResolvers.push(resolve)
       })
     }
     return Promise.resolve(method === 'browser.grab.cancel' ? { cancelled: false } : null)
@@ -142,4 +148,48 @@ it('a cancel that overtakes its delayed enable, and its retry, both reach the pa
   // The picker's retry once the superseded enable settles.
   await tools.cancelGrab({ browserPageId: 'tab', requestId: 'r' })
   expect(sentPages).toEqual(['browser.grab.cancel@page-1', 'browser.grab.cancel@page-1'])
+})
+
+it('keeps at most one remote DOM navigate queued on the serial input queue and retires unsent navigates on cancel', async () => {
+  const inputQueue = new RemoteBrowserInputQueue()
+  const tools = transport(inputQueue)
+  sent.length = 0
+  navigateResolvers.length = 0
+
+  const first = tools.navigateGrabSelection!({ browserPageId: 'page', direction: 'up' })
+  const second = tools.navigateGrabSelection!({ browserPageId: 'page', direction: 'up' })
+  const third = tools.navigateGrabSelection!({ browserPageId: 'page', direction: 'down' })
+
+  await expect(second).resolves.toEqual({ ok: false, reason: 'Navigation in progress' })
+  await expect(third).resolves.toEqual({ ok: false, reason: 'Navigation in progress' })
+
+  // A normal page input enqueued after the rapid navigate burst only waits on the single in-flight navigate.
+  let subsequentInputRan = false
+  const subsequentInput = inputQueue.enqueue(async () => {
+    subsequentInputRan = true
+  })
+
+  await vi.waitFor(() => expect(navigateResolvers).toHaveLength(1))
+  expect(sent.filter((m) => m === 'browser.grab.navigate')).toHaveLength(1)
+  expect(subsequentInputRan).toBe(false)
+
+  navigateResolvers.shift()!({ ok: true, payload: null })
+  await first
+  await subsequentInput
+  expect(subsequentInputRan).toBe(true)
+
+  // After the in-flight navigate settles, a new navigate is accepted — and retired if cancel runs before it sends.
+  let releaseEarlierInput: () => void = () => {}
+  void inputQueue.enqueue(
+    () =>
+      new Promise<void>((resolve) => {
+        releaseEarlierInput = resolve
+      })
+  )
+  sent.length = 0
+  const queued = tools.navigateGrabSelection!({ browserPageId: 'page', direction: 'left' })
+  await tools.cancelGrab({ browserPageId: 'page' })
+  releaseEarlierInput()
+  await expect(queued).resolves.toEqual({ ok: false, reason: 'Cancelled' })
+  expect(sent.filter((m) => m === 'browser.grab.navigate')).toHaveLength(0)
 })

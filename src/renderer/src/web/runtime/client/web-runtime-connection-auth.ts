@@ -24,6 +24,7 @@ import {
 } from '../security/web-runtime-credential-source'
 import { migrateWebRuntimeToDeviceKey } from '../security/web-runtime-device-key-migration'
 import { WebTokenFraming } from '../security/web-token-framing'
+import { pairedRuntimeConnectionToken } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 
 const UNSUPPORTED_HELLO_CLOSE_CODE = 4001
 
@@ -33,7 +34,6 @@ export type WebRuntimeConnectionLifecycle = {
   credential?: WebRuntimeCredentialSource
   // Why: only the primary socket registers a key; helper sockets reuse it once active.
   allowKeyMigration?: boolean
-  crewAttempt?: true
   assertCurrent?: () => void
 }
 
@@ -57,16 +57,14 @@ export class WebRuntimeConnectionAuth {
   ) {
     // Why: an invalid host key fails construction, not the first connect.
     WEB_PAIRED_E2EE_PRIMITIVES.publicKeyFromBase64(connection.hostPublicKeyB64)
-    const deviceToken = connection.credential.deviceToken
+    const deviceToken = pairedRuntimeConnectionToken(connection)
     this.retryLater = options.retryLater
     // Absent: the pairing token over legacy framing, as before device keys.
     this.credential = options.credential ?? tokenOnlyCredentialSource(deviceToken)
     this.allowKeyMigration = options.allowKeyMigration === true
     this.tokenFraming = new WebTokenFraming(
       connection.hostPublicKeyB64,
-      this.credential.tryV2Token === true &&
-        options.reconnect !== false &&
-        options.crewAttempt !== true
+      this.credential.tryV2Token === true && options.reconnect !== false
     )
   }
 
@@ -181,46 +179,19 @@ export async function handleRejectedWebRuntimeAuth(
     auth,
     lifecycle,
     getSocket,
-    isClosed,
-    failSetup,
-    failAuth,
-    close
+    failAuth
   }: {
     auth: WebRuntimeConnectionAuth
     lifecycle: WebRuntimeConnectionLifecycle
     getSocket: () => WebSocket | null
-    isClosed: () => boolean
-    failSetup: (error: unknown) => void
     failAuth: (error: WebRuntimeClientError) => void
-    close: () => void
   }
 ): Promise<void> {
   const socket = getSocket()
-  let outcome: Awaited<ReturnType<WebRuntimeConnectionAuth['rejected']>>
-  try {
-    lifecycle.assertCurrent?.()
-    outcome = await auth.rejected(reply)
-    if (lifecycle.crewAttempt && getSocket() === socket && !isClosed()) {
-      lifecycle.assertCurrent?.()
-    }
-  } catch (error) {
-    if (!lifecycle.crewAttempt) {
-      throw error
-    }
-    if (getSocket() === socket && !isClosed()) {
-      failSetup(error)
-    }
-    return
-  }
-  if (lifecycle.crewAttempt && (getSocket() !== socket || isClosed())) {
-    return
-  }
+  lifecycle.assertCurrent?.()
+  const outcome = await auth.rejected(reply)
   if (outcome.kind === 'failed') {
     failAuth(outcome.error)
   }
-  if (lifecycle.crewAttempt) {
-    close()
-  } else {
-    socket?.close()
-  }
+  socket?.close()
 }

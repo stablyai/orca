@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest'
 import { Terminal } from '@xterm/headless'
 import { SerializeAddon } from '@xterm/addon-serialize'
 import { HeadlessEmulator } from '../headless-emulator'
+import { ColdRestorePayloadCache } from '../../history/restoration/cold-restore-payload-cache'
+import { SessionOutputPlane } from '../../sessions/session-output-plane'
+import { buildFreshShellViewportSequence } from '../../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
 import {
   readSavedCursorRegister,
   serializeWithAbsoluteCursor
@@ -274,4 +277,105 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
     )
     expect(trimmedText(restored)).toEqual(['', '', '', 'KEEP', '', '', '', '0123456789'])
   })
+})
+
+it('selects the matching history source after a failed sleep', () => {
+  const cache = new ColdRestorePayloadCache()
+  const payload = { cols: 10, rows: 5, cwd: '/fixture', scrollback: 'old prompt\r\nlater output' }
+  const originalPosition = '\x1b[2;1H'
+  cache.set('shell', payload)
+  expect(
+    cache.resolveSpawn('shell', { isNew: false, historySeedShellPosition: originalPosition }, true)
+  ).toEqual({ kind: 'live' })
+  expect(cache.get('shell')).toBeUndefined()
+
+  cache.set('shell', payload)
+  expect(cache.resolveSpawn('shell', { isNew: false, historySeeded: false }, true)).toBeNull()
+  expect(cache.get('shell')).toBeUndefined()
+
+  cache.set('shell', payload)
+  const replacementPosition = '\x1b[3;1H'
+  const cold = cache.resolveSpawn(
+    'shell',
+    { isNew: true, historySeedShellPosition: replacementPosition },
+    true
+  )
+  expect(cold).toEqual({
+    kind: 'cold',
+    payload: { ...payload, shellPositionAnsi: replacementPosition }
+  })
+  expect(cache.resolveSpawn('shell', { isNew: false }, false)).toEqual(cold)
+})
+
+describe('cold history prompt placement', () => {
+  it.each([
+    {
+      name: 'one recovered row in a taller pane',
+      recovered: 'old> \x1b[5;1H',
+      rows: 8,
+      inline: true,
+      expected: ['old>', 'new>']
+    },
+    {
+      name: 'content below the saved cursor in a shorter pane',
+      recovered: 'one\r\ntwo\r\nthree\x1b[H',
+      rows: 2,
+      expected: ['one', 'two', 'three', 'new>']
+    },
+    {
+      name: 'a full recovered viewport',
+      recovered: 'one\r\ntwo\r\nthree\r\nfour\r\nfive\x1b[H',
+      rows: 5,
+      expected: ['one', 'two', 'three', 'four', 'five', 'new>']
+    },
+    {
+      name: 'a recovered background-only row',
+      recovered: 'old>\r\n\x1b[41m\x1b[2K\x1b[0m\x1b[H',
+      rows: 5,
+      styled: true,
+      expected: ['old>', '', 'new>']
+    },
+    {
+      name: 'a blank soft-wrapped row followed by a wider pane',
+      recovered: '1234567890 ',
+      rows: 5,
+      cols: 20,
+      expected: ['1234567890', 'new>']
+    }
+  ])(
+    'places the replacement prompt after $name',
+    async ({ recovered, rows, cols, inline, styled, expected }) => {
+      const seed = buildFreshShellViewportSequence(5, false)
+      const output = new SessionOutputPlane({
+        cols: 10,
+        rows: 5,
+        historySeedChunks: inline ? [recovered + seed] : [recovered, seed],
+        historySeedAfterContent: true
+      })
+      try {
+        expect(output.historySeeded).toBe(true)
+        output.emit({ data: 'new> ', rawStartSeq: 0, rawEndSeq: 5, transformed: false })
+        await output.flushParsedWrites()
+        const snapshot = output.getSnapshot()!
+        const restored = await replay(snapshot.snapshotAnsi)
+        try {
+          restored.resize(cols ?? 10, rows)
+          const buffer = restored.buffer.active
+          const promptRow = buffer.baseY + buffer.cursorY
+          const lines = Array.from({ length: promptRow + 1 }, (_, i) =>
+            buffer.getLine(i)?.translateToString(true).trimEnd()
+          )
+          expect(lines).toEqual(expected)
+          expect(buffer.cursorX).toBe(5)
+          if (styled) {
+            expect(cellAt(restored, 1, 0).getBgColor()).toBe(1)
+          }
+        } finally {
+          restored.dispose()
+        }
+      } finally {
+        output.disposeEmulator()
+      }
+    }
+  )
 })

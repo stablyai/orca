@@ -70,6 +70,13 @@ export const createIssueActions = (
                 sourceContext: options?.sourceContext,
                 ownerRepo: options?.ownerRepo
               })
+        if (issue === null && options?.background === true) {
+          // Retain the last shown issue without refreshing fetchedAt so explicit reads still revalidate.
+          const existing = get().issueCache[cacheKey]?.data ?? null
+          if (existing !== null) {
+            return existing
+          }
+        }
         set((s) => ({
           issueCache: withBoundedCacheEntry(s.issueCache, cacheKey, {
             data: issue,
@@ -83,6 +90,12 @@ export const createIssueActions = (
           return get().issueCache[cacheKey]?.data ?? null
         }
         console.error('Failed to fetch issue:', err)
+        if (options?.background === true) {
+          const existing = get().issueCache[cacheKey]?.data ?? null
+          if (existing !== null) {
+            return existing
+          }
+        }
         set((s) => ({
           issueCache: withBoundedCacheEntry(s.issueCache, cacheKey, {
             data: null,

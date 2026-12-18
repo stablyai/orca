@@ -10,7 +10,8 @@ import {
 } from '../../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-set'
 import type { StructuredAgentSessionRestartResume } from '../../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
 
-type OfferRuntime = Pick<OrcaRuntimeService, 'terminalWorkerRestartOffers'>
+type OfferRuntime = Pick<OrcaRuntimeService, 'terminalWorkerRestartOffers'> &
+  Partial<Pick<OrcaRuntimeService, 'projectVisibleStructuredAgentSessionTabs'>>
 type OfferHost = Pick<StructuredAgentSessionHost, 'restartResume'>
 
 /** The ids that name workers rather than chats, and of those the offers this client may act on. */
@@ -73,6 +74,13 @@ export async function continueRestartOffers(
       : Promise.resolve(none),
     runtime.terminalWorkerRestartOffers.continue(workers)
   ])
+  const resumedChatIds = new Set([
+    ...answer.resumed.flatMap((row) => (row.outcome === 'resumed' ? [row.sessionId] : [])),
+    ...answer.continued.flatMap((row) => (row.outcome === 'continued' ? [row.sessionId] : []))
+  ])
+  if (resumedChatIds.size > 0) {
+    runtime.projectVisibleStructuredAgentSessionTabs?.(resumedChatIds)
+  }
   return {
     ...answer,
     continued: [...answer.continued, ...resumedWorkers],

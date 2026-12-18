@@ -761,9 +761,7 @@ describe('session cookie snapshot with a cookie launch could not restore', () =>
     await elapse(30_000)
 
     expect(io.cdpReads).toBe(1)
-    const persisted = JSON.parse(readFileSync(snapshotFile(), 'utf8'))
-    const saved: CdpCookie[] = JSON.parse(Buffer.from(persisted.cookies, 'base64').toString('utf8'))
-    expect(saved.map((cookie) => [cookie.value, cookie.partitionKey?.topLevelSite])).toEqual([
+    expect(storedCookies().map((c) => [c.value, c.partitionKey?.topLevelSite])).toEqual([
       ['newer', undefined],
       ['sid-value', 'https://a.example']
     ])
@@ -786,11 +784,11 @@ describe('session cookie snapshot with a cookie launch could not restore', () =>
     expect(storedCookies().map((cookie) => cookie.name)).toEqual(['other'])
   })
 
-  it('an opaque-partition twin keeps its saved value at quit when the unpartitioned one changes', async () => {
-    const opaque: CdpCookie = { ...sessionCookie('sid', 'example.com'), partitionKeyOpaque: true }
-    await saveSnapshot([sessionCookie('sid', 'example.com'), opaque])
+  it('unrestored twins keep their saved values at quit when only a partitionless live row exists', async () => {
+    const partitionKey = { topLevelSite: 'https://a.example', hasCrossSiteAncestor: false }
+    const saved = sessionCookie('sid', 'example.com')
+    await saveSnapshot([saved, { ...saved, partitionKey }])
     const { jar, restore } = await launch({ unrestorable: ['sid'] })
-
     await jar.cookies.set({
       url: 'https://example.com/',
       name: 'sid',
@@ -799,10 +797,9 @@ describe('session cookie snapshot with a cookie launch could not restore', () =>
     })
     await settle()
     await restore.flushBrowserSessionCookiesOnQuit()
-
-    expect(storedCookies().map((cookie) => [cookie.value, cookie.partitionKeyOpaque])).toEqual([
-      ['newer', undefined],
-      ['sid-value', true]
+    expect(storedCookies().map((c) => [c.value, c.partitionKey?.topLevelSite])).toEqual([
+      ['sid-value', undefined],
+      ['sid-value', 'https://a.example']
     ])
   })
 
@@ -880,7 +877,8 @@ describe('a cookie clear, quit and retirement at the real callers', () => {
   it('a later retirement that left the file answers a clear with its own receipt', async () => {
     const { retire, snapshots } = await signedIn()
     retire.forgetBrowserSessionCookies('default')
-    await settleUntil(() => !existsSync(snapshotFile()))
+    await lastTrackers?.pendingSnapshotRemoval(snapshotFile())
+    expect(existsSync(snapshotFile())).toBe(false)
     // The file is back (written outside this jar's tracking), and its next retirement can't remove it.
     await snapshots.writeSessionCookieSnapshot(snapshotFile(), [sessionCookie('SID', 'google.com')])
     io.rmFailures = 1

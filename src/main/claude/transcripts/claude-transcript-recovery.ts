@@ -4,6 +4,7 @@ import { spawnClaudeConversationWorker } from './claude-rewind-transcript'
 export async function recoverClaudeTranscript(input: {
   filePath: string
   signal: AbortSignal
+  beforeChunk?: (rows: readonly Record<string, unknown>[]) => void | Promise<void>
   restore: (row: Record<string, unknown>) => void | Promise<void>
   yieldTurn: () => Promise<void>
 }): Promise<void> {
@@ -27,6 +28,8 @@ export async function recoverClaudeTranscript(input: {
           }
           const rows = message.rows
           void (async () => {
+            input.signal.throwIfAborted()
+            await input.beforeChunk?.(rows)
             for (const row of rows) {
               input.signal.throwIfAborted()
               await input.restore(row)
