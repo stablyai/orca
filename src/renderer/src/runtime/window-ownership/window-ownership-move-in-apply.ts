@@ -7,6 +7,7 @@ import {
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { AppState } from '@/store/types'
+import { isFrameDrawnServerWorkspace } from '../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import type { MovedInRuntimeWorkspace } from './window-ownership-move-in-detection'
 
 type RehydrationStore = {
@@ -42,7 +43,7 @@ function hydrateScopedWorkspaces(
   })
 }
 
-function mergeNonClobberingMainOwnedState(
+function mergeNonClobberingFrameDrawnState(
   store: RehydrationStore,
   workspaceKeys: readonly string[],
   allStillOwned: readonly string[],
@@ -226,19 +227,31 @@ export function createBoundedTimerPool(): BoundedTimerPool {
   }
 }
 
-/** Apply moved-in session state for either a runtime partition (full scoped hydration) or a main-owned partition (local/ssh). */
+/** Apply moved-in session state: mirrored workspaces hydrate in full; workspaces layout frames draw only merge what the frames lack. */
 export function applyMovedInSessionRehydration(params: {
   readonly store: RehydrationStore
-  readonly isRuntimePartition: boolean
+  /** The paired server of a runtime partition, or null for a main-owned (local/ssh) partition. */
+  readonly runtimeEnvironmentId: string | null
   readonly snapshot: WindowOwnershipSnapshot
   readonly entries: readonly MovedInRuntimeWorkspace[]
   readonly stillOwned: readonly string[]
   readonly session: WorkspaceSessionState
 }): void {
-  const { store, isRuntimePartition, snapshot, entries, stillOwned, session } = params
+  const { store, runtimeEnvironmentId, snapshot, entries, stillOwned, session } = params
   const state = store.getState()
-  if (isRuntimePartition) {
-    hydrateScopedWorkspaces(state, stillOwned, session)
+  if (runtimeEnvironmentId !== null) {
+    // The server's layout frames are a frame-drawn workspace's only source of tabs (the session
+    // skips its client-hosted browser tabs), so only mirrored workspaces hydrate from the session.
+    const frameDrawn = stillOwned.filter((ws) =>
+      isFrameDrawnServerWorkspace(runtimeEnvironmentId, ws)
+    )
+    const mirrored = stillOwned.filter((ws) => !frameDrawn.includes(ws))
+    if (mirrored.length > 0) {
+      hydrateScopedWorkspaces(state, mirrored, session)
+    }
+    if (frameDrawn.length > 0) {
+      mergeNonClobberingFrameDrawnState(store, frameDrawn, stillOwned, session)
+    }
     return
   }
   // On main-owned partitions (local/ssh), layout frames own structure and live PTYs. Only run
@@ -264,5 +277,5 @@ export function applyMovedInSessionRehydration(params: {
   if (unvisitedNonSplit.length > 0) {
     hydrateScopedWorkspaces(state, unvisitedNonSplit, session)
   }
-  mergeNonClobberingMainOwnedState(store, activeOrLiveOrSplit, stillOwned, session)
+  mergeNonClobberingFrameDrawnState(store, activeOrLiveOrSplit, stillOwned, session)
 }
