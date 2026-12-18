@@ -30,7 +30,7 @@ export function TerminalPaneAppearanceSection({
         )}
         description={t(
           'auto.components.settings.TerminalAppearanceSection.db632cb50e',
-          'Opacity applied to panes that are not currently active.'
+          'Dim panes that don’t have focus.'
         )}
         keywords={searchKeywords(
           [
@@ -70,7 +70,7 @@ export function TerminalPaneAppearanceSection({
         )}
         description={t(
           'auto.components.settings.TerminalAppearanceSection.a14a427ae4',
-          'Thickness of the pane divider line.'
+          'Width of the line between panes.'
         )}
         keywords={searchKeywords(
           [

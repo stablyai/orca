@@ -3,15 +3,14 @@ import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 import { rereadMarkdownNode, shiftMarkdownPositions } from './markdown-block-tree'
 import type { MarkdownBlock, MarkdownBlockSplit } from './markdown-top-level-blocks'
 
-function hasNestedBlockInOpenItem(item: ListItem | undefined): boolean {
-  // A bare list marker or unfinished fence opener can still become paragraph text.
-  return (
-    item?.children.some((node) => {
-      if (node.type === 'list') {
-        return node.children.length > 1 || node.children[0]?.children.length > 0
-      }
-      return node.type === 'code' && node.position?.start.line !== node.position?.end.line
-    }) ?? false
+function hasOtherBlocks(item: ListItem | undefined, allowLists: boolean): boolean {
+  if (!item) {
+    return false
+  }
+  return item.children.some((node) =>
+    allowLists && node.type === 'list'
+      ? node.children.some((child) => hasOtherBlocks(child, true))
+      : node.type !== 'paragraph'
   )
 }
 
@@ -39,30 +38,39 @@ export function appendToTightList(
   // Chat preserves typed ordinals once two numbers differ. Reparse a second item to detect that change.
   const previousItem = list.children.at(-2)
   const open = previousItem?.position?.start
-  if (!open?.offset || open.column !== 1 || open.line !== list.children.length - 1) {
+  if (!previousItem || !open?.offset || open.column !== 1) {
     return
   }
-  // Avoid retrying a known unsupported tail on every reveal.
-  if (
-    previousItem?.children.some((node) => node.type !== 'paragraph') ||
-    hasNestedBlockInOpenItem(list.children.at(-1))
-  ) {
-    return
-  }
-
   const tail = source.slice(last.start + open.offset)
   if (!/^(?:[-*+]|[0-9]{1,9}[.)]) /.test(tail) || /[\r\0<$]|\n\n/.test(tail)) {
     return
   }
-  // Keep the original path when a definition or escaped math could affect earlier links.
-  const allowLinks = !tail.includes(']:') && !tail.includes('\\(') && !tail.includes('\\[')
-  if (!allowLinks && (last.text.includes('](') || /\[(?![ xX]\] )/.test(tail))) {
+  // Keep the flat list path for definitions and escaped math.
+  const allowLinksAndLists = !tail.includes(']:') && !tail.includes('\\(') && !tail.includes('\\[')
+  if (
+    !allowLinksAndLists &&
+    (open.line !== list.children.length - 1 ||
+      last.text.includes('](') ||
+      /\[(?![ xX]\] )/.test(tail))
+  ) {
+    return
+  }
+  // Avoid retrying an unsupported block on every append.
+  if (
+    hasOtherBlocks(previousItem, allowLinksAndLists) ||
+    hasOtherBlocks(list.children.at(-1), allowLinksAndLists)
+  ) {
+    return
+  }
+  // A tail that opens on a repeated number parses without the typed ordinals kept here.
+  const typed = previousItem.data?.hProperties?.value
+  if (typed !== undefined && typed === list.children.at(-1)?.data?.hProperties?.value) {
     return
   }
   const text = base > 0 ? ownRetainedString(source.slice(last.start)) : source.slice(last.start)
   const items: ListItem[] = []
   for (const item of list.children.slice(0, -2)) {
-    const saved = rereadMarkdownNode(item, text, allowLinks)
+    const saved = rereadMarkdownNode(item, text, allowLinksAndLists ? 'list' : 'flatList')
     if (!saved) {
       return
     }
@@ -75,9 +83,9 @@ export function appendToTightList(
     parsed?.type !== 'list' ||
     parsed.ordered !== list.ordered ||
     parsed.spread ||
-    parsed.children[0]?.data?.hProperties?.value !== previousItem?.data?.hProperties?.value ||
+    parsed.children[0]?.data?.hProperties?.value !== previousItem.data?.hProperties?.value ||
     parsed.position?.end.offset === undefined ||
-    parsed.children.some((item) => item.children.some((node) => node.type !== 'paragraph'))
+    parsed.children.some((item) => hasOtherBlocks(item, allowLinksAndLists))
   ) {
     return
   }

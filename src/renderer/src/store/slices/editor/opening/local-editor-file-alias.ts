@@ -13,7 +13,14 @@ type FileToOpen = Omit<OpenFile, 'id' | 'isDirty'>
 export type EditorFileAliasIndex = Map<string, Map<string, OpenFile[]>>
 
 const aliasesByOpenFiles = new WeakMap<OpenFile[], EditorFileAliasIndex>()
-const normalizedPaths = new WeakMap<OpenFile, string>()
+const aliasKeys = new WeakMap<OpenFile, string>()
+
+// Why case too: APFS is case-insensitive by default, so Readme.md and README.md (Git keeps the old
+// case after a case-only rename) reach one file.
+// Lowering first sends ẞ via ß to ss: APFS opens Straße.md, STRAẞE.md and STRASSE.md as one file.
+function aliasKey(filePath: string): string {
+  return filePath.normalize('NFC').toLowerCase().toUpperCase().toLowerCase().normalize('NFC')
+}
 
 export function usesLocalMacFileIdentity(): boolean {
   return !isPairedWebClientWindow() && getRendererAppPlatform() === 'darwin'
@@ -27,21 +34,21 @@ export function indexEditorFileAlias(index: EditorFileAliasIndex, file: OpenFile
   ) {
     return
   }
-  let path = normalizedPaths.get(file)
-  if (path === undefined) {
-    path = file.filePath.normalize('NFC')
-    normalizedPaths.set(file, path)
+  let key = aliasKeys.get(file)
+  if (key === undefined) {
+    key = aliasKey(file.filePath)
+    aliasKeys.set(file, key)
   }
   let workspace = index.get(file.worktreeId)
   if (!workspace) {
     workspace = new Map()
     index.set(file.worktreeId, workspace)
   }
-  const files = workspace.get(path)
+  const files = workspace.get(key)
   if (files) {
     files.push(file)
   } else {
-    workspace.set(path, [file])
+    workspace.set(key, [file])
   }
 }
 
@@ -88,7 +95,7 @@ export function editorFileAliasCandidates(
   const bucket = aliasesByOpenFiles
     .get(state.openFiles)
     ?.get(file.worktreeId)
-    ?.get(file.filePath.normalize('NFC'))
+    ?.get(aliasKey(file.filePath))
   if (
     !bucket ||
     bucket.some((open) => open.filePath === file.filePath) ||

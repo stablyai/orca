@@ -183,6 +183,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
       const attachGeneration = advancePtyLifecycle()
       try {
         attachIpcPty(options, {
+          getCellSize: opts.getCellSize,
           handlers,
           outputProcessor,
           isDestroyed: () => destroyed || lifecycleGeneration !== attachGeneration,
@@ -258,7 +259,7 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
       if (!connected || !ptyId) {
         return false
       }
-      window.api.pty.resize(ptyId, cols, rows)
+      window.api.pty.resize(ptyId, cols, rows, opts.getCellSize?.())
       if (meta?.claim) {
         window.api.pty.claimViewport(ptyId, cols, rows)
       }
