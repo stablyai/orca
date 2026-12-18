@@ -18,7 +18,10 @@ import {
 } from './emulator-pane-types'
 import { markSimulatorDeviceShutdown } from '../devices/emulator-device-state'
 import { useEmulatorPaneControls } from './use-emulator-pane-controls'
-import { useEmulatorPaneSessionEvents } from './use-emulator-pane-session-events'
+import {
+  useEmulatorPaneSessionEvents,
+  useEmulatorStreamLost
+} from './use-emulator-pane-session-events'
 import {
   consumePrelaunchedSimulatorSession,
   isManualSimulatorLaunchPending
@@ -131,11 +134,7 @@ export function useEmulatorPaneSession({
     [devices, resetVisualOrientation, selectedUdid, session, setDevices, tabId]
   )
 
-  // Unlike iOS MJPEG, a dead Android stream never reconnects itself; show it disconnected so Connect restarts it.
-  const markStreamLost = useCallback(() => {
-    liveTargetRef.current = null
-    setSession((s) => s && { ...s, attached: false })
-  }, [])
+  const markStreamLost = useEmulatorStreamLost(worktreeId, liveTargetRef, setSession, setError)
 
   const attach = useCallback(
     async (deviceTarget?: string, automatic = false) => {

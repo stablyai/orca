@@ -1,4 +1,6 @@
-import { useEffect } from 'react'
+import { releaseEmulatorStream } from '@/lib/simulator/runtime/emulator-runtime-attach'
+import { emulatorDisconnectedText } from './emulator-pane-error-copy'
+import { useEffect, useCallback, type RefObject, type Dispatch, type SetStateAction } from 'react'
 import type { EmulatorPaneSession, SimulatorDeviceRow } from './emulator-pane-types'
 
 /** The pane's own Shut down, or main's word that a CLI shutdown or kill ended the session. */
@@ -56,4 +58,21 @@ export function useEmulatorPaneSessionEvents({
     window.addEventListener(EMULATOR_SESSION_ENDED_EVENT, onShutdown)
     return () => window.removeEventListener(EMULATOR_SESSION_ENDED_EVENT, onShutdown)
   }, [clearSessionAfterShutdown, worktreeId])
+}
+
+export function useEmulatorStreamLost(
+  worktreeId: string,
+  liveTargetRef: RefObject<string | null>,
+  setSession: Dispatch<SetStateAction<EmulatorPaneSession | null>>,
+  setError: Dispatch<SetStateAction<string | null>>
+) {
+  return useCallback(
+    (message?: string) => {
+      releaseEmulatorStream(worktreeId)
+      setError(message || emulatorDisconnectedText())
+      liveTargetRef.current = null
+      setSession((s) => s && { ...s, attached: false })
+    },
+    [worktreeId, liveTargetRef, setError, setSession]
+  )
 }

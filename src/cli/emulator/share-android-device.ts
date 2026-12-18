@@ -21,8 +21,16 @@ export async function shareAndroidDevice(
   process.once('SIGINT', cancel)
   process.once('SIGTERM', cancel)
   try {
-    await shareAndroidVideoSource(connection, streamUrl, name, stop.signal, () =>
-      console.log('Sharing with authorized desktops on the selected hub. Press Ctrl+C to stop.')
+    await shareAndroidVideoSource(
+      connection,
+      streamUrl,
+      name,
+      stop.signal,
+      () =>
+        console.log(
+          'Paired desktops can control the device and install APKs. Press Ctrl+C to stop.'
+        ),
+      (id, part) => local.call('emulator.androidApkUpload', { device, id, part })
     )
   } finally {
     process.off('SIGINT', cancel)

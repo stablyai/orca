@@ -1,5 +1,8 @@
+import { receiveAndroidApk } from '../../../../emulator/android/receive-android-apk'
 import { scrcpyVideoRegistry } from '../../../../emulator/scrcpy-video-registry'
 import {
+  AndroidApkUploadParams,
+  AndroidApkReceiptParams,
   SharedAndroidDeviceParams,
   PublishAndroidDeviceParams,
   SharedAndroidButtonParams
@@ -8,6 +11,33 @@ import { defineMethod, defineStreamingMethod } from '../../core'
 import { sharedAndroidDevices } from '../../../../emulator/android/shared-android-devices'
 
 export const SHARED_ANDROID_METHODS = [
+  defineMethod({
+    name: 'emulator.androidApkUpload',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: AndroidApkUploadParams,
+    handler: async ({ device, id, part }, context) => {
+      const owner = context.pairedDeviceId ?? 'host'
+      await (device.startsWith('shared-android:')
+        ? sharedAndroidDevices.get(device).upload(id, part, owner)
+        : receiveAndroidApk(device, owner, id, part))
+      return { ok: true }
+    }
+  }),
+  defineMethod({
+    name: 'emulator.androidApkReceipt',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: AndroidApkReceiptParams,
+    handler: ({ device, request, error }, context) => {
+      const share = sharedAndroidDevices.get(device)
+      if (share.owner !== context.pairedDeviceId) {
+        throw new Error('Only the device host can acknowledge an install.')
+      }
+      share.acknowledge(request, error)
+      return { ok: true }
+    }
+  }),
   defineMethod({
     name: 'emulator.androidShareSource',
     permission: 'host-admin',
@@ -25,7 +55,7 @@ export const SHARED_ANDROID_METHODS = [
     permission: 'host-admin',
     share: 'not-shared',
     params: PublishAndroidDeviceParams,
-    handler: async ({ name, ownerHost }, context, emit) => {
+    handler: async ({ name, ownerHost, apkInstall }, context, emit) => {
       const { pairedDeviceId, connectionId, sendBinary, registerBinaryMessageHandler, signal } =
         context
       if (
@@ -49,7 +79,8 @@ export const SHARED_ANDROID_METHODS = [
             finish()
           }
         },
-        ownerHost
+        ownerHost,
+        apkInstall
       )
       const unregister = registerBinaryMessageHandler((bytes) => {
         try {
@@ -67,6 +98,7 @@ export const SHARED_ANDROID_METHODS = [
         }
       } finally {
         signal?.removeEventListener('abort', finish)
+        context.runtime.cleanupSubscription(device.id)
         unregister()
         device.close()
       }

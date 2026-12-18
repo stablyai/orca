@@ -29,3 +29,30 @@ it('routes input by share identity and revokes existing viewers when the owner l
     other.close()
   }
 })
+
+it('settles only the current install receipt and rejects a pending install when the publisher leaves', async () => {
+  const hub = new SharedAndroidDevices()
+  const requests: string[] = []
+  const publisher = hub.publish(
+    'owner',
+    'Android',
+    (message) => requests.push(JSON.parse(message).apk.request),
+    'host',
+    true
+  )
+  const device = hub.get(publisher.id)
+  try {
+    const start = device.upload('transfer', { action: 'start', size: 1 }, 'viewer')
+    device.acknowledge('stale')
+    expect(() => device.upload('other', { action: 'start', size: 1 }, 'viewer')).toThrow(
+      'in progress'
+    )
+    device.acknowledge(requests[0])
+    await start
+    const install = device.upload('transfer', { action: 'install' }, 'viewer')
+    publisher.close()
+    await expect(install).rejects.toThrow('no longer shared')
+  } finally {
+    publisher.close()
+  }
+})

@@ -477,6 +477,8 @@ import {
   ConnectorWakeReplyPlace
 } from './connectors/connector-params'
 import {
+  AndroidApkReceiptParams,
+  AndroidApkUploadParams,
   AttachParams as AttachParamsOfEmulatorParams,
   AxParams,
   ButtonParams,
@@ -1854,6 +1856,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'desktopBrowserBridge.resultChunk': DesktopBrowserBridgeResultChunkParams,
   'desktopBrowserBridge.setUnroutedStatus': DesktopBrowserBridgeSetUnroutedStatusParams,
   'diagnostics.memory': DiagnosticsMemoryParams,
+  'emulator.androidApkReceipt': AndroidApkReceiptParams,
+  'emulator.androidApkUpload': AndroidApkUploadParams,
   'emulator.androidShareSource': SharedAndroidDeviceParams,
   'emulator.attach': AttachParamsOfEmulatorParams,
   'emulator.availability': EmulatorAvailabilityParams,

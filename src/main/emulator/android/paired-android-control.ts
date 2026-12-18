@@ -1,4 +1,4 @@
-import { WebSocketServer } from 'ws'
+import { WebSocketServer, type WebSocket } from 'ws'
 import type { Server } from 'node:http'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -33,13 +33,25 @@ export function servePairedAndroidControl(
     maxPayload: 512 * 1024,
     perMessageDeflate: false
   })
+  const awaitingPong = new WeakSet<WebSocket>()
+  const timer = setInterval(() => {
+    for (const ws of sockets.clients) {
+      if (awaitingPong.has(ws)) {
+        ws.terminate()
+      } else {
+        awaitingPong.add(ws)
+        ws.ping()
+      }
+    }
+  }, 20_000).unref()
   server.on('upgrade', (req, socket, head) => {
-    if (req.url !== path || req.headers.origin) {
+    if (req.url !== path || req.headers.origin || sockets.clients.size >= 8) {
       socket.destroy()
       return
     }
     sockets.handleUpgrade(req, socket, head, (ws) => {
       let held: Extract<z.infer<typeof input>, { type: string }> | undefined
+      ws.on('pong', () => awaitingPong.delete(ws))
       ws.on('error', () => ws.terminate())
       ws.on('close', () => {
         const point = held
@@ -87,6 +99,7 @@ export function servePairedAndroidControl(
     })
   })
   return () => {
+    clearInterval(timer)
     for (const ws of sockets.clients) {
       ws.terminate()
     }

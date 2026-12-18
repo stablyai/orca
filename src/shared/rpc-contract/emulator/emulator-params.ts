@@ -1,3 +1,4 @@
+import { AndroidApkPart } from '../../emulator/android-apk-transfer'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -199,9 +200,17 @@ export const SharedAndroidDeviceParams = lazyZodSchema(() => z.object({ device: 
 export const PublishAndroidDeviceParams = lazyZodSchema(() =>
   z.object({
     name: z.string().trim().min(1).max(96),
+    apkInstall: z.boolean().optional(),
     ownerHost: z.string().trim().min(1).max(253).optional()
   })
 )
 export const SharedAndroidButtonParams = lazyZodSchema(() =>
   z.object({ device: z.string(), key: z.literal('home') })
+)
+
+export const AndroidApkUploadParams = lazyZodSchema(() =>
+  z.object({ device: z.string().min(1), id: z.uuid(), part: AndroidApkPart })
+)
+export const AndroidApkReceiptParams = lazyZodSchema(() =>
+  z.object({ device: z.string(), request: z.uuid(), error: z.string().max(1024).optional() })
 )

@@ -37,15 +37,21 @@ export class AvccFrameStream {
         response.destroy()
         return
       }
+      request.setTimeout(0)
       if (response.statusCode !== 200) {
         response.resume()
-        this.fail(`Simulator video stream returned HTTP ${response.statusCode}.`)
+        this.fail(
+          response.statusCode === 503
+            ? 'This device has reached its viewer limit. Close another viewer and reconnect.'
+            : `Simulator video stream returned HTTP ${response.statusCode}.`
+        )
         return
       }
+      const stall = response.headers['x-orca-heartbeat'] === '1' ? 45_000 : this.stallMs
       response.on('data', (chunk: Buffer) => {
         // serve-sim sends nothing until capture starts; the renderer's first-frame timeout covers that wait.
-        if (this.lastDataAt === 0 && this.stallMs > 0) {
-          this.watchForStall(response.socket)
+        if (this.lastDataAt === 0 && stall > 0) {
+          this.watchForStall(response.socket, stall)
         }
         this.lastDataAt = Date.now()
         try {
@@ -59,6 +65,10 @@ export class AvccFrameStream {
     })
     this.request = request
     request.on('error', (error) => this.fail(error.message))
+    const onConnectTimeout = () =>
+      this.fail('The device host did not respond. Check its connection and reconnect.')
+    request.setTimeout(20_000, onConnectTimeout)
+    request.once('response', () => request.off('timeout', onConnectTimeout))
     request.end()
   }
 
@@ -68,11 +78,11 @@ export class AvccFrameStream {
     this.request = null
   }
 
-  private watchForStall(socket: Socket): void {
-    socket.setTimeout(this.stallMs)
+  private watchForStall(socket: Socket, stall: number): void {
+    socket.setTimeout(stall)
     socket.on('timeout', () => {
       const idleSince = this.lastDataAt
-      const late = Date.now() - idleSince > 1.5 * this.stallMs
+      const late = Date.now() - idleSince > 1.5 * stall
       // Overdue timers run before queued socket data is read; sleep makes them overdue with none queued.
       setImmediate(() => {
         if (!late && this.lastDataAt === idleSince) {
@@ -80,7 +90,7 @@ export class AvccFrameStream {
           return
         }
         this.lastDataAt = Date.now()
-        socket.setTimeout(this.stallMs)
+        socket.setTimeout(stall)
       })
     })
   }

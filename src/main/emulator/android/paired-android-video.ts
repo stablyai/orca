@@ -1,6 +1,6 @@
 import { servePairedAndroidControl } from './paired-android-control'
 import { randomUUID } from 'node:crypto'
-import { createServer } from 'node:http'
+import { createServer, type ServerResponse } from 'node:http'
 import type { ScrcpyVideoRegistry } from '../scrcpy-video-registry'
 
 /** An attach-scoped URL for an owner's existing scrcpy stream. ADB stays on the device host. */
@@ -10,12 +10,23 @@ export async function listenForPairedAndroidVideo(
   relayInput?: (input: string) => void
 ) {
   const path = `/${randomUUID()}/stream.scrcpy`
+  const viewers = new Set<ServerResponse>()
   const server = createServer((req, res) => {
     if (req.method !== 'GET' || req.url !== path || req.headers.origin) {
       res.writeHead(404).end()
       return
     }
-    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' })
+    if (viewers.size >= 8) {
+      res.writeHead(503).end('This Android device already has eight viewers.')
+      return
+    }
+    req.socket.setKeepAlive(true, 15_000)
+    viewers.add(res)
+    res.writeHead(200, {
+      'Content-Type': 'application/octet-stream',
+      'Cache-Control': 'no-store',
+      'X-Orca-Heartbeat': '1'
+    })
     res.flushHeaders()
     const unsubscribe = registry.subscribe(device, (event) => {
       if (event.type === 'end' || res.writableLength > 4 * 1024 * 1024) {
@@ -31,7 +42,10 @@ export async function listenForPairedAndroidVideo(
         res.uncork()
       }
     })
-    res.once('close', unsubscribe)
+    res.once('close', () => {
+      viewers.delete(res)
+      unsubscribe()
+    })
   })
   const control = registry.control(device)
   if (!control && !relayInput) {
@@ -44,12 +58,28 @@ export async function listenForPairedAndroidVideo(
     relayInput
   )
   await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
+    server.once('error', (error) => {
+      closeControl()
+      reject(error)
+    })
     server.listen(0, '127.0.0.1', resolve)
   })
+  // Tag 4 is a preview packet ignored by the H.264 parser. Sleeping phones emit no frames.
+  const heartbeat = Buffer.from([0, 0, 0, 2, 4, 0])
+  const timer = setInterval(() => {
+    for (const viewer of viewers) {
+      if (viewer.writableNeedDrain) {
+        viewer.destroy()
+      } else {
+        viewer.write(heartbeat)
+      }
+    }
+  }, 15_000).unref()
   server.unref()
   const address = server.address()
   if (!address || typeof address === 'string') {
+    clearInterval(timer)
+    closeControl()
     server.close()
     throw new Error('The Android video listener has no TCP address.')
   }
@@ -58,6 +88,7 @@ export async function listenForPairedAndroidVideo(
     port,
     url: `http://127.0.0.1:${port}${path}`,
     close() {
+      clearInterval(timer)
       closeControl()
       server.close()
       server.closeAllConnections()

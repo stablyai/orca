@@ -81,6 +81,7 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   private readonly streams: AndroidStreamController
   private readonly input: AndroidDeviceInput
   // A second launch of a booting AVD exits on its lock, so concurrent attaches share one boot.
+  private readonly launchedAvds = new Set<string>()
   private readonly bootsInFlight = new Map<string, Promise<string>>()
 
   constructor(options: AndroidEmulatorBackendOptions = {}) {
@@ -183,14 +184,24 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     _options: { helperPid?: number; includeOrphaned?: boolean } = {}
   ): Promise<void> {
     // Only live handles establish ownership; scrcpy socket names are shared with other tools.
-    this.streams.stop(deviceId)
+    await this.streams.stop(deviceId)
   }
 
-  async shutdownDevice(deviceId: string): Promise<void> {
+  async shutdownDevice(
+    deviceId: string,
+    options?: { onlyIfBootedByOrca?: boolean }
+  ): Promise<void> {
     const sdk = this.requireSdk()
     const serial = await this.resolveDeviceId(deviceId)
     this.input.forgetScreenSize(serial)
+    if (
+      !/^emulator-\d+$/.test(serial) ||
+      (options?.onlyIfBootedByOrca && !this.launchedAvds.has(serial))
+    ) {
+      return
+    }
     ensureAdbOk(await this.runner(sdk.adb, emuKillArgs(serial)), 'adb emulator shutdown')
+    this.launchedAvds.delete(serial)
   }
 
   async isSessionReusable(info: EmulatorSessionInfo): Promise<boolean> {
@@ -290,7 +301,11 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     const boot = bootAndroidDevice(this.runner, this.requireSdk(), deviceOrName, {
       bootTimeoutMs: this.bootTimeoutMs,
       pollIntervalMs: this.pollIntervalMs,
-      sleep: this.sleep
+      sleep: this.sleep,
+      onLaunch: (serial, child) => {
+        this.launchedAvds.add(serial)
+        child.once('exit', () => this.launchedAvds.delete(serial))
+      }
     }).finally(() => this.bootsInFlight.delete(deviceOrName))
     this.bootsInFlight.set(deviceOrName, boot)
     return boot

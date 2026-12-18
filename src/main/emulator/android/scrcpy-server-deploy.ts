@@ -1,7 +1,14 @@
+import { randomBytes } from 'node:crypto'
+
 // Command options are coupled to SCRCPY_SERVER_VERSION; update protocol handling with the pinned server.
 
 export const SCRCPY_SERVER_VERSION = '2.4'
 export const SCRCPY_DEVICE_JAR_PATH = '/data/local/tmp/scrcpy-server.jar'
+
+export function newScid(): string {
+  // scrcpy expects a signed 32-bit scid formatted as eight hex digits.
+  return (randomBytes(4).readUInt32BE(0) & 0x7fffffff).toString(16).padStart(8, '0')
+}
 
 export function pushScrcpyServerArgs(
   serial: string,

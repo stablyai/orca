@@ -14,7 +14,7 @@ type StreamSize = {
 type EmulatorScreenStreamContentProps = {
   deviceId?: string
   loading: boolean
-  onStreamError: () => void
+  onStreamError: (message?: string) => void
   onStreamSize: (size: StreamSize) => void
   previewUrl?: string
   screenAspectRatio?: number
@@ -72,7 +72,7 @@ export function EmulatorScreenStreamContent({
 
   useEffect(() => {
     if (mediaError) {
-      onStreamError()
+      onStreamError(mediaError)
     }
   }, [mediaError, onStreamError])
 
@@ -108,7 +108,7 @@ export function EmulatorScreenStreamContent({
         className={mediaClassName}
         draggable={false}
         style={mediaStyle}
-        onError={onStreamError}
+        onError={() => onStreamError()}
         onLoad={(event) => {
           const { naturalWidth, naturalHeight } = event.currentTarget
           if (naturalWidth <= 0 || naturalHeight <= 0) {

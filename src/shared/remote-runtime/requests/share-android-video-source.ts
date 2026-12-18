@@ -1,3 +1,6 @@
+import { AndroidApkUploadParams } from '../../rpc-contract/emulator/emulator-params'
+import type { AndroidApkPart } from '../../emulator/android-apk-transfer'
+import { sendRemoteRuntimeRequestOnSocket } from './remote-runtime-request-socket'
 import { hostname } from 'node:os'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import WebSocket from 'ws'
@@ -8,7 +11,8 @@ export async function shareAndroidVideoSource(
   streamUrl: string,
   name: string,
   signal: AbortSignal,
-  ready: () => void
+  ready: () => void,
+  upload: (id: string, part: AndroidApkPart) => Promise<unknown>
 ) {
   const url = new URL(streamUrl)
   if (
@@ -28,24 +32,60 @@ export async function shareAndroidVideoSource(
   control.on('error', cancel)
   control.on('close', cancel)
   let subscription: Awaited<ReturnType<typeof subscribeRemoteRuntimeTransport>> | undefined
+  let activeUpload: string | undefined
+  let failure: Error | undefined
+  async function receive(bytes: Uint8Array) {
+    const message = Buffer.from(bytes).toString()
+    const parsed = JSON.parse(message)
+    if (!parsed.apk) {
+      if (control.readyState === WebSocket.OPEN) {
+        control.send(message)
+      }
+      return
+    }
+    const { device, id, part } = AndroidApkUploadParams.parse(parsed.apk)
+    const { request } = parsed.apk
+    let error: string | undefined
+    try {
+      if (part.action === 'start') {
+        await upload(id, part)
+        activeUpload = id
+      } else {
+        if (activeUpload !== id) {
+          throw new Error('APK upload expired. Drop the file again.')
+        }
+        await upload(id, part)
+        if (part.action !== 'write') {
+          activeUpload = undefined
+        }
+      }
+    } catch (cause) {
+      error = String(cause instanceof Error ? cause.message : cause).slice(0, 1024)
+    }
+    const params = { device, request, error }
+    const ack = await (subscription?.sendRequest?.('emulator.androidApkReceipt', params, 15_000) ??
+      sendRemoteRuntimeRequestOnSocket(connection, 'emulator.androidApkReceipt', params, 15_000))
+    if (!ack.ok) {
+      throw new Error(ack.error.message)
+    }
+  }
   try {
     subscription = await subscribeRemoteRuntimeTransport(
       connection,
       'emulator.shareAndroid',
-      { name, ownerHost: hostname().slice(0, 253) },
+      { name, apkInstall: true, ownerHost: hostname().slice(0, 253) },
       15000,
       {
         onResponse: (response) => {
           if (response.ok) {
             ready()
           } else {
+            failure = new Error(response.error.message)
             cancel()
           }
         },
         onBinary: (bytes) => {
-          if (control.readyState === WebSocket.OPEN) {
-            control.send(Buffer.from(bytes).toString())
-          }
+          void receive(bytes).catch(cancel)
         },
         onClose: cancel,
         onError: cancel
@@ -62,11 +102,17 @@ export async function shareAndroidVideoSource(
       }
     }
   } catch (error) {
+    if (failure) {
+      throw failure
+    }
     if (!stop.signal.aborted) {
       throw error
     }
   } finally {
     cancel()
+    if (activeUpload) {
+      await upload(activeUpload, { action: 'cancel' }).catch(() => {})
+    }
     subscription?.close()
     control.terminate()
     signal.removeEventListener('abort', cancel)

@@ -49,7 +49,7 @@ type EmulatorDeviceFrameProps = {
   isActive: boolean
   onTap: (x: number, y: number) => void
   onGesture: (points: EmulatorGesturePoint[]) => void
-  onStreamLost?: () => void
+  onStreamLost?: (message?: string) => void
 }
 
 const MAX_GESTURE_SAMPLES = 32
@@ -89,7 +89,8 @@ export function EmulatorDeviceFrame({
     setStreamError(false)
     setStreamSize(null)
   }
-  const canInteract = isLive && !loading && !streamError
+  const windowVisibleForStream = useEmulatorStreamWindowVisible()
+  const canInteract = isActive && windowVisibleForStream && isLive && !loading && !streamError
   const scrcpyDeviceId = previewUrl?.endsWith('/stream.scrcpy')
     ? (deviceId ?? null)
     : scrcpyDeviceIdFromStreamUrl(previewUrl)
@@ -315,13 +316,15 @@ export function EmulatorDeviceFrame({
     )
   }, [])
 
-  const handleStreamError = useCallback(() => {
-    setStreamError(true)
-    onStreamLost?.()
-  }, [onStreamLost])
+  const handleStreamError = useCallback(
+    (message?: string) => {
+      setStreamError(true)
+      onStreamLost?.(message)
+    },
+    [onStreamLost]
+  )
 
   // Park inactive tabs and hidden windows to avoid frame IPC/decode churn, including over SSH, without detaching sessions.
-  const windowVisibleForStream = useEmulatorStreamWindowVisible()
   const showStream = isActive && isLive && windowVisibleForStream && Boolean(previewUrl)
   const streamAspectRatio = streamSize ? streamSize.width / streamSize.height : 9 / 19
   // Physical orientation follows successful rotate requests even if portrait-locked apps keep portrait pixels.

@@ -1,3 +1,6 @@
+import { receiveAndroidApk } from '../../emulator/android/receive-android-apk'
+import { randomUUID } from 'node:crypto'
+import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import { app, BrowserWindow, dialog } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
@@ -44,7 +47,7 @@ export function registerDeviceSharing(ipc: IpcHandleRegistrar) {
       }),
       detail: translateMain(
         'emulator.share.audience',
-        'Other desktops paired with this server can view the screen and control the device until you stop sharing.'
+        'Other desktops paired with this server can view the screen, control the device and install APKs until you stop sharing.'
       ),
       buttons: [
         translateMain('emulator.share.cancel', 'Cancel'),
@@ -63,19 +66,24 @@ export function registerDeviceSharing(ipc: IpcHandleRegistrar) {
     const stop = new AbortController()
     shares.set(device, { environment, stop })
     const cancel = () => stop.abort()
-    event.sender.once('destroyed', cancel)
+    const lifetime = abortWhenRendererGone(event.sender)
+    lifetime.signal.addEventListener('abort', cancel, { once: true })
+    app.once('before-quit', cancel)
+    const shareId = randomUUID()
     await new Promise<void>((resolve, reject) => {
       void shareAndroidVideoSource(
         pairedRuntimeConnectionFromOffer(offer),
         source,
         name.trim(),
         stop.signal,
-        resolve
+        resolve,
+        (id, part) => receiveAndroidApk(device, shareId, id, part)
       )
         .then(() => reject(new Error('The device share ended.')), reject)
         .finally(() => {
           shares.delete(device)
-          event.sender.removeListener('destroyed', cancel)
+          app.off('before-quit', cancel)
+          lifetime.dispose()
         })
     })
     return environment

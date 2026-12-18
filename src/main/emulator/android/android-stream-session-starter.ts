@@ -1,5 +1,8 @@
 import type { EmulatorSessionInfo } from '../emulator-types'
 import { scrcpyVideoRegistry } from '../scrcpy-video-registry'
+import { lockAndroidStream } from './android-stream-lock'
+import { installAndroidApk } from './android-capability-operations'
+import { androidApkTransfers } from './android-apk-transfers'
 import { androidHostClipboard } from './android-host-clipboard'
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
@@ -34,8 +37,21 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
 }) => {
   let session: ScrcpyStreamSession | null = null
   const hostClipboard = androidHostClipboard()
+  let ended = false
+  const unlock = await lockAndroidStream(serial, () =>
+    scrcpyVideoRegistry.stop(serial, 'Another Orca instance took ownership of this Android stream.')
+  )
   // Register before startup so early config/keyframes enter the replay cache.
-  scrcpyVideoRegistry.register(serial, () => session?.close())
+  scrcpyVideoRegistry.register(
+    serial,
+    () => {
+      ended = true
+      void unlock().catch(() => {})
+      void androidApkTransfers.cancel(serial).catch(() => {})
+      session?.close()
+    },
+    (path) => installAndroidApk(runner, sdk, serial, path, { reinstall: true })
+  )
   try {
     session = await ScrcpyStreamSession.start(
       {
@@ -55,7 +71,7 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
             pts: frame.pts.toString(),
             bytes: toArrayBuffer(frame.data)
           }),
-        onError: () => scrcpyVideoRegistry.stop(serial),
+        onError: (message) => scrcpyVideoRegistry.stop(serial, message),
         onClose: () => scrcpyVideoRegistry.stop(serial),
         onClipboard: (text) => {
           // An agent driving a device nobody has open must not replace the person's clipboard.
@@ -70,21 +86,15 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
     scrcpyVideoRegistry.stop(serial)
     throw error
   }
+  if (ended) {
+    session.close()
+    throw new Error('The Android stream ended during startup. Reconnect to the device.')
+  }
   scrcpyVideoRegistry.attachControl(serial, session)
 
-  let closed = false
   return {
     info: androidStreamSessionInfo(serial),
-    handle: {
-      close: () => {
-        if (closed) {
-          return
-        }
-        closed = true
-        session?.close()
-        scrcpyVideoRegistry.stop(serial)
-      }
-    }
+    handle: { close: () => session?.close() }
   }
 }
 

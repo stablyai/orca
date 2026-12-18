@@ -30699,10 +30699,17 @@
     }
   },
   "emulator": {
+    "apk": {
+      "invalid": "Drop one APK file, up to 512 MiB.",
+      "busy": "Wait for the current APK install to finish.",
+      "upload": "Uploading {{file}}…",
+      "install": "Installing {{file}}…",
+      "done": "Installed {{file}}."
+    },
     "share": {
       "group": "Shared devices",
       "confirm": "Share this device through {{hub}}?",
-      "audience": "Other desktops paired with this server can view the screen and control the device until you stop sharing.",
+      "audience": "Other desktops paired with this server can view the screen, control the device and install APKs until you stop sharing.",
       "cancel": "Cancel",
       "hosted": "Hosted on {{host}}",
       "relayed": "Hosted on {{host}} · shared through {{hub}}",
@@ -30767,6 +30774,7 @@
       "scrcpyServerInvalid": "Downloaded scrcpy server was invalid or truncated."
     },
     "pane": {
+      "disconnected": "The device host disconnected. Reconnect to continue.",
       "listDevicesFailed": "Could not list emulator devices.",
       "noDevices": "No emulator devices found. Add an iOS Simulator in Xcode, or an Android Virtual Device in Android Studio.",
       "startFailed": "Could not start the emulator. Make sure Xcode (iOS) or Android Studio (Android) is set up, then try another device.",

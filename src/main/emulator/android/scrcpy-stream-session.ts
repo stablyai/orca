@@ -1,13 +1,13 @@
 import type { ChildProcess } from 'node:child_process'
+import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import { spawnProcess } from '@orca/process-host'
 import { connect, type Socket } from 'node:net'
-import { randomBytes } from 'node:crypto'
 import { RelayFrameBuffer } from '../../../shared/remote-runtime/relay/relay-frame-buffer'
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
 import { ensureAdbOk } from './android-adb-result'
 import {
-  SCRCPY_DEVICE_JAR_PATH,
+  newScid,
   pushScrcpyServerArgs,
   scrcpyForwardArgs,
   scrcpyRemoveForwardArgs,
@@ -59,11 +59,6 @@ export type ScrcpyControlTarget = {
 // `am get-config` names the keyboard type (`-qwerty-`, or `-nokeys-` without a hardware keyboard).
 const UHID_KEYBOARD_PROBE = 'test -r /dev/uhid -a -w /dev/uhid && am get-config'
 
-function newScid(): string {
-  // scrcpy expects a signed 32-bit scid formatted as eight hex digits.
-  return (randomBytes(4).readUInt32BE(0) & 0x7fffffff).toString(16).padStart(8, '0')
-}
-
 export class ScrcpyStreamSession implements ScrcpyControlTarget {
   private server: ChildProcess | null = null
   private videoSocket: Socket | null = null
@@ -102,8 +97,19 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
     try {
       await session.deploy()
       session.spawnServer()
-      session.connectSockets()
-      await session.ready
+      session.openVideoSocket(0)
+      const timeout = setTimeout(
+        () =>
+          session.fail(
+            'Android did not finish starting the video stream. Reconnect to the device.'
+          ),
+        20_000
+      )
+      try {
+        await session.ready
+      } finally {
+        clearTimeout(timeout)
+      }
     } catch (error) {
       session.close()
       throw error
@@ -118,7 +124,7 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
     // configuration and restart activities that don't handle it. Output, not exit status, decides,
     // since adb shell before Android 7 always exits 0.
     const [push, uhid] = await Promise.all([
-      runner(sdk.adb, pushScrcpyServerArgs(serial, localJarPath, SCRCPY_DEVICE_JAR_PATH)),
+      runner(sdk.adb, pushScrcpyServerArgs(serial, localJarPath)),
       runner(sdk.adb, ['-s', serial, 'shell', UHID_KEYBOARD_PROBE])
         .then((result) => /-qwerty-/.test(result.stdout))
         .catch(() => false)
@@ -147,15 +153,12 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
       args: startScrcpyServerArgs(serial, { scid: this.scid, maxSize, clipboardAutosync }),
       stdio: ['ignore', 'pipe', 'pipe']
     })
-    let serverLog = ''
-    const capture = (chunk: Buffer): void => {
-      serverLog += chunk.toString()
-    }
-    this.server.stdout?.on('data', capture)
-    this.server.stderr?.on('data', capture)
+    const log = createOutputSink(4096, 'tail')
+    this.server.stdout?.on('data', log.write)
+    this.server.stderr?.on('data', log.write)
     this.server.on('error', (error) => this.fail(error.message))
     this.server.on('exit', (code) => {
-      emulatorProbe('scrcpy.server.exit', { code, log: serverLog.slice(0, 1000).trim() })
+      emulatorProbe('scrcpy.server.exit', { code, log: log.text().slice(-1000).trim() })
       if (!this.metaSeen) {
         this.fail('scrcpy server exited before the video stream started')
         return
@@ -164,16 +167,13 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
     })
   }
 
-  private connectSockets(): void {
-    this.openVideoSocket(0)
-  }
-
   // adb can accept TCP before scrcpy is ready; require its dummy byte before connecting control.
   private openVideoSocket(attempt: number): void {
     if (this.closed) {
       return
     }
     const socket = connect(this.port, '127.0.0.1')
+    this.videoSocket = socket
     // error and close can both fire; settle once to avoid duplicate retry chains.
     let settled = false
     const retry = (): void => {
@@ -197,6 +197,9 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
       socket.setTimeout(0)
       emulatorProbe('scrcpy.video.connected', { attempt, bytes: chunk.length })
       this.videoSocket = socket
+      socket.once('close', () =>
+        this.fail('The Android video socket disconnected. Reconnect to the device.')
+      )
       socket.on('data', (next: Buffer) => this.handleVideoChunk(next))
       socket.on('error', (error) => this.fail(error.message))
       this.handleVideoChunk(chunk)
@@ -221,6 +224,7 @@ export class ScrcpyStreamSession implements ScrcpyControlTarget {
     socket.on('close', () => {
       if (this.controlSocket === socket) {
         this.controlSocket = null
+        this.fail('The Android control socket disconnected. Reconnect to the device.')
       }
     })
     // Reading also keeps unused device messages (UHID keyboard LED reports) from backing up.

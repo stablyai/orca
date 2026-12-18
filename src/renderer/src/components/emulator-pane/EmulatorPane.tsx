@@ -1,3 +1,5 @@
+import { useAndroidApkDrop } from './devices/use-android-apk-drop'
+import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { emulatorOpeningMessage } from './session/emulator-opening-message'
@@ -57,6 +59,9 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     isLive && !deviceId?.startsWith('shared-android:') ? (previewUrl ?? null) : null,
     streamKey
   )
+  const android =
+    !!scrcpyDeviceIdFromStreamUrl(previewUrl) || previewUrl?.endsWith('/stream.scrcpy')
+  const drop = useAndroidApkDrop(worktreeId, isLive && android ? deviceId : undefined)
   const visibleError = error ?? inputError
   const serverLabel = useMemo(() => emulatorServerLabel(worktreeId), [worktreeId])
   // A server workspace's stream forward closed (the server disconnected): offer Connect again.
@@ -72,6 +77,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
 
   return (
     <div
+      ref={drop}
       data-emulator-pane
       className="flex h-full min-h-0 flex-col bg-background text-sm text-foreground"
     >
@@ -94,7 +100,9 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             void callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.sharedAndroidButton', {
               device: deviceId,
               key: 'home'
-            })
+            }).catch((error: unknown) =>
+              toast.error(error instanceof Error ? error.message : String(error))
+            )
           } else {
             void sendButton('home')
           }

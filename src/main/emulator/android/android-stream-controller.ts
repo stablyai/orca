@@ -54,7 +54,11 @@ export class AndroidStreamController {
     return info
   }
 
-  stop(serial: string): void {
+  async stop(serial: string): Promise<void> {
+    const pending = this.starts.get(serial)
+    if (pending) {
+      await pending.catch(() => {})
+    }
     const handle = this.handles.get(serial)
     if (handle) {
       handle.close()

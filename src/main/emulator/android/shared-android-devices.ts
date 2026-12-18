@@ -1,3 +1,4 @@
+import type { AndroidApkPart } from '../../../shared/emulator/android-apk-transfer'
 import { randomUUID } from 'node:crypto'
 import { ScrcpyVideoRegistry } from '../scrcpy-video-registry'
 import { listenForPairedAndroidVideo } from './paired-android-video'
@@ -11,6 +12,8 @@ type SharedDevice = {
   url?: string
   open(): Promise<string>
   send(input: string): void
+  upload(id: string, part: AndroidApkPart, viewer: string): Promise<void>
+  acknowledge(request: string, error?: string): void
 }
 
 export class SharedAndroidDevices {
@@ -40,7 +43,13 @@ export class SharedAndroidDevices {
     return device
   }
 
-  publish(owner: string, name: string, send: (input: string) => void, ownerHost?: string) {
+  publish(
+    owner: string,
+    name: string,
+    send: (input: string) => void,
+    ownerHost?: string,
+    apkInstall = false
+  ) {
     if ([...this.devices.values()].filter((d) => d.owner === owner).length >= 8) {
       throw new Error('Close an existing device share first.')
     }
@@ -49,12 +58,58 @@ export class SharedAndroidDevices {
     frames.register(id, () => {})
     let endpoint: ReturnType<typeof listenForPairedAndroidVideo> | undefined
     const parser = new AvccFrameParser((frame) => frames.pushFrame(id, { ...frame, pts: '0' }))
+    let current: { viewer: string; id: string; ownerId: string } | undefined
+    let pending: { request: string; settle(error?: string): void } | undefined
     const entry: SharedDevice = {
       id,
       owner,
       ownerHost,
       name,
       send,
+      upload(transfer, part, viewer) {
+        if (!apkInstall) {
+          throw new Error(
+            'Update Orca on the device host and share the Android device again to install APKs.'
+          )
+        }
+        if (pending) {
+          throw new Error('Another APK request is in progress on this device.')
+        }
+        const session =
+          part.action === 'start' ? { viewer, id: transfer, ownerId: randomUUID() } : current
+        if (!session || session.viewer !== viewer || session.id !== transfer) {
+          throw new Error('This APK transfer is no longer active. Drop the file again.')
+        }
+        const request = randomUUID()
+        return new Promise<void>((resolve, reject) => {
+          const settle = (error?: string) => {
+            clearTimeout(timer)
+            pending = undefined
+            if (error) {
+              reject(new Error(error))
+            } else {
+              current = part.action === 'start' || part.action === 'write' ? session : undefined
+              resolve()
+            }
+          }
+          const timer = setTimeout(
+            () =>
+              settle('The device host did not acknowledge the APK request. Check its connection.'),
+            90_000
+          ).unref()
+          pending = { request, settle }
+          try {
+            send(JSON.stringify({ apk: { request, device: entry.id, id: session.ownerId, part } }))
+          } catch (error) {
+            settle(error instanceof Error ? error.message : 'The device host disconnected.')
+          }
+        })
+      },
+      acknowledge(request, error) {
+        if (pending?.request === request) {
+          pending.settle(error)
+        }
+      },
       open: async () => {
         endpoint ??= listenForPairedAndroidVideo(frames, id, send).catch((error) => {
           endpoint = undefined
@@ -73,6 +128,7 @@ export class SharedAndroidDevices {
       id,
       push: (bytes: Uint8Array) => parser.push(bytes),
       close: () => {
+        pending?.settle('The Android device is no longer shared.')
         this.devices.delete(id)
         frames.stop(id)
         void endpoint?.then(

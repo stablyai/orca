@@ -20,12 +20,14 @@ export type ScrcpyVideoEvent =
   | { type: 'meta'; meta: ScrcpyVideoMeta }
   | { type: 'frame'; frame: ScrcpyVideoFrameMessage }
   // The scrcpy session is gone; subscribers must restart it rather than wait for frames.
-  | { type: 'end' }
+  | { type: 'end'; message?: string }
 
 export type ScrcpyVideoSubscriber = (event: ScrcpyVideoEvent) => void
 
 type RegistryEntry = {
   paired?: Promise<{ url: string; port: number; close(): void }>
+  installer?: (path: string) => Promise<void>
+  idleTimer?: NodeJS.Timeout
   pairedPort?: number
   meta?: ScrcpyVideoMeta
   config?: ScrcpyVideoFrameMessage
@@ -39,8 +41,8 @@ type RegistryEntry = {
 export class ScrcpyVideoRegistry {
   private readonly entries = new Map<string, RegistryEntry>()
 
-  register(deviceId: string, close: () => void): void {
-    this.entries.set(deviceId, { subscribers: new Set(), gop: [], gopBytes: 0, close })
+  register(deviceId: string, close: () => void, installer?: (path: string) => Promise<void>): void {
+    this.entries.set(deviceId, { subscribers: new Set(), gop: [], gopBytes: 0, close, installer })
   }
 
   attachControl(deviceId: string, control: ScrcpyControlTarget): void {
@@ -48,6 +50,10 @@ export class ScrcpyVideoRegistry {
     if (entry) {
       entry.control = control
     }
+  }
+
+  installer(deviceId: string) {
+    return this.entries.get(deviceId)?.installer
   }
 
   control(deviceId: string): ScrcpyControlTarget | null {
@@ -105,8 +111,24 @@ export class ScrcpyVideoRegistry {
     for (const frame of entry.gop) {
       subscriber({ type: 'frame', frame })
     }
+    clearTimeout(entry.idleTimer)
     entry.subscribers.add(subscriber)
-    return () => entry.subscribers.delete(subscriber)
+    return () => {
+      entry.subscribers.delete(subscriber)
+      this.expireUnwatched(deviceId, entry)
+    }
+  }
+
+  private expireUnwatched(deviceId: string, entry: RegistryEntry) {
+    if (!entry.paired || entry.subscribers.size || this.entries.get(deviceId) !== entry) {
+      return
+    }
+    clearTimeout(entry.idleTimer)
+    entry.idleTimer = setTimeout(() => {
+      if (this.entries.get(deviceId) === entry && !entry.subscribers.size) {
+        this.stop(deviceId)
+      }
+    }, 60_000).unref()
   }
 
   async pairedUrl(deviceId: string): Promise<string> {
@@ -123,6 +145,7 @@ export class ScrcpyVideoRegistry {
       throw new Error('The Android video stream ended.')
     }
     entry.pairedPort = server.port
+    this.expireUnwatched(deviceId, entry)
     return server.url
   }
 
@@ -130,11 +153,12 @@ export class ScrcpyVideoRegistry {
     return this.entries.get(deviceId)?.pairedPort
   }
 
-  stop(deviceId: string): void {
+  stop(deviceId: string, message?: string): void {
     const entry = this.entries.get(deviceId)
     if (!entry) {
       return
     }
+    clearTimeout(entry.idleTimer)
     this.entries.delete(deviceId)
     void entry.paired?.then(
       (server) => server.close(),
@@ -142,7 +166,7 @@ export class ScrcpyVideoRegistry {
     )
     entry.close()
     for (const subscriber of entry.subscribers) {
-      subscriber({ type: 'end' })
+      subscriber({ type: 'end', message })
     }
     entry.subscribers.clear()
   }

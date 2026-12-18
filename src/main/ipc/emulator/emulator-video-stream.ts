@@ -111,7 +111,8 @@ export function registerEmulatorVideoStreamHandlers(
             // Shares the MJPEG error channel; the renderer matches it by stream id.
             owner.send('emulator:frameStreamError', {
               streamId,
-              message: 'The Android video stream ended.'
+              message:
+                videoEvent.message ?? 'The Android video stream ended. Reconnect to the device.'
             })
           } else if (videoEvent.type === 'meta') {
             owner.send('emulator:videoStreamMeta', {
