@@ -5,16 +5,21 @@
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
+import { pairingEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { teammateViewKeyOf } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 import {
   runtimeCompatibilityChecks,
   subscribeRuntimeCompatibilityStatus
 } from '../../rpc/compatibility/runtime-compatibility-cache'
 import { sharedBotHostFor } from '../shared-bot-hosts/shared-bot-host-catalog'
 
-/** Whether an environment is a view: its calls run as one more of a teammate's devices. */
-export function isTeammateViewEnvironment(environmentId: string): boolean {
-  return isTeammateViewOwner(environmentId)
+/** The registration to pin for a request. Main authorizes a view per call without a catalog row. */
+export function runtimeEnvironmentPairingId(environmentId: string): string | null {
+  return teammateViewKeyOf(environmentId) ? null : pairingEnvironmentId(environmentId)
+}
+
+function isTeammateViewEnvironment(environmentId: string): boolean {
+  return runtimeEnvironmentPairingId(environmentId) === null
 }
 
 /** Whether calls on `target` run as a teammate's device: a shared agent's host, or the owner's view

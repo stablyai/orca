@@ -7,6 +7,7 @@ import {
 import type { PlannedSecondaryRestoreWindow, WindowRestorePlan } from './window-list-types'
 
 export type RestoreSecondaryWindowsOptions = {
+  readonly prepareRestore?: () => void | Promise<unknown>
   readonly onComplete?: (result: SequencedWindowRestoreResult) => void | Promise<void>
 }
 
@@ -14,6 +15,7 @@ export type PendingInterruptedRestore = {
   readonly primaryWindow: BrowserWindow
   readonly remainingSecondaries: readonly PlannedSecondaryRestoreWindow[] | null
   readonly hasPrunedKeys: boolean
+  readonly prepareRestore?: () => void | Promise<unknown>
   readonly onComplete?: (result: SequencedWindowRestoreResult) => void | Promise<void>
 }
 
@@ -114,17 +116,18 @@ async function executeWindowListRestoreAttempt(
   host: WindowListRestoreRunnerHost,
   attempt: PendingInterruptedRestore
 ): Promise<SequencedWindowRestoreResult> {
-  const { primaryWindow, onComplete } = attempt
+  const { primaryWindow, prepareRestore, onComplete } = attempt
   let secondaries = attempt.remainingSecondaries
   let hasPrunedKeys = attempt.hasPrunedKeys
 
   if (secondaries === null) {
-    await host.awaitStartupLoad()
+    await Promise.all([host.awaitStartupLoad(), prepareRestore?.()])
     if (host.isFrozenForQuit()) {
       host.setInterruptedRestore({
         primaryWindow,
         remainingSecondaries: null,
         hasPrunedKeys: false,
+        prepareRestore,
         onComplete
       })
       return { restoredKeys: [], failedKeys: [], skippedKeys: [], aborted: true }

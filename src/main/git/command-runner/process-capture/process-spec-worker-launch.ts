@@ -12,7 +12,8 @@ import {
   isAbandonedWorkerChildError,
   spawnProcessOnWorkerThread,
   spawnWorkerReadyNow,
-  type WorkerThreadChildProcess
+  type WorkerThreadChildProcess,
+  type WorkerThreadChildProcessHost
 } from '../../../worker-thread-child-process/worker-thread-child-process'
 import {
   killAbandonedWorkerChildTree,
@@ -64,10 +65,11 @@ export function isSupportedPosixWorkerSpec(spec: ProcessSpec): boolean {
  * Uses spawnWorkerReadyNow() so a cold or broken worker falls back to main rather than rejecting early callers. */
 export function launchPlainProcessSpecOnPosixWorker(
   spec: ProcessSpec,
-  outputCapture: 'head' | 'tail' = 'head'
+  outputCapture: 'head' | 'tail' = 'head',
+  host?: WorkerThreadChildProcessHost
 ): LaunchedProcess | null {
-  return isSupportedPosixWorkerSpec(spec) && spawnWorkerReadyNow()
-    ? launchProcessSpecOnWorker(spec, undefined, () => {}, true, outputCapture)
+  return isSupportedPosixWorkerSpec(spec) && spawnWorkerReadyNow(host)
+    ? launchProcessSpecOnWorker(spec, undefined, () => {}, true, outputCapture, host)
     : null
 }
 
@@ -145,7 +147,8 @@ function launchProcessSpecOnWorker(
   onWorkerLost: (() => void) | undefined,
   onTerminated: () => void,
   lifetimeEndsOnLoss: boolean,
-  outputCapture: 'head' | 'tail'
+  outputCapture: 'head' | 'tail',
+  host?: WorkerThreadChildProcessHost
 ): LaunchedProcess | null {
   if (!isPlainPiped(spec)) {
     return null
@@ -153,13 +156,16 @@ function launchProcessSpecOnWorker(
   const ownedPosixGroup = process.platform !== 'win32' && spec.terminationBarrier === true
   const args = [...(spec.args ?? [])]
   const startedAt = performance.now()
-  const child = spawnProcessOnWorkerThread({
-    program: spec.program,
-    args,
-    cwd: spec.cwd,
-    ...(spec.env !== undefined ? { env: spec.env } : {}),
-    ...(ownedPosixGroup ? { terminationBarrier: true as const } : {})
-  })
+  const child = spawnProcessOnWorkerThread(
+    {
+      program: spec.program,
+      args,
+      cwd: spec.cwd,
+      ...(spec.env !== undefined ? { env: spec.env } : {}),
+      ...(ownedPosixGroup ? { terminationBarrier: true as const } : {})
+    },
+    host
+  )
   recordSubprocessSpawn(spec.program, args, performance.now() - startedAt)
   // Only discard past the cap for head-captured streams with no full-stream observer.
   if (outputCapture === 'head') {

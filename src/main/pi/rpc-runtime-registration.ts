@@ -36,6 +36,12 @@ function createPiRpcAdapter(context: StructuredAgentAdapterContext): StructuredA
     ...(deps.piManagedExtensionsEnabled
       ? { managedExtensionsEnabled: deps.piManagedExtensionsEnabled }
       : {}),
+    ...(deps.nativeChatBackgroundCompaction
+      ? {
+          backgroundCompaction: deps.nativeChatBackgroundCompaction,
+          copyUnsupportedModels: new Set<string>()
+        }
+      : {}),
     keptWork: async (sessionId) => {
       const work = await context.host()?.currentWork(sessionId)
       const turn = work?.activeTurn()
