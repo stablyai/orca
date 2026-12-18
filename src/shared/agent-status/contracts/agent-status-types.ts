@@ -52,6 +52,15 @@ export type AgentStatusOrchestrationContext = {
   attention?: OrchestrationFleetAttention
 }
 
+/** True while a worker's Dispatch has not been runtime-confirmed settled (omitted status fails closed). */
+export function hasUnsettledOrchestrationDispatch(
+  orchestration: Pick<AgentStatusOrchestrationContext, 'dispatchStatus'> | null | undefined
+): boolean {
+  return orchestration
+    ? !['completed', 'failed', 'circuit_broken'].includes(orchestration.dispatchStatus ?? '')
+    : false
+}
+
 export type AgentStatusEntry = {
   paneSleep?: { ptyId: string; incarnationId?: string }
   /** Renderer-local status-feed confirmation for children; absent on hook rows. */

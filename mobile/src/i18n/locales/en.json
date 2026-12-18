@@ -3944,7 +3944,8 @@
       "tryAgain": "Try again.",
       "unavailable": "{{agent}} chats aren't available on this computer.",
       "uncheckable": "Orca couldn't check what's running in this terminal. Try again.",
-      "unconfirmed": "Orca couldn't confirm the chat opened. Check your tabs before trying again."
+      "unconfirmed": "Orca couldn't confirm the chat opened. Check your tabs before trying again.",
+      "workerTaskOpen": "This terminal still has an open worker task. Try again after that task ends."
     },
     "textSizeSheet": {
       "chatTitle": "Chat text",

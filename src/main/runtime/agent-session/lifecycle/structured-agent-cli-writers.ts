@@ -14,6 +14,8 @@ export type CliWriterHost = {
   /** Resolves the host PTY a pane key names now, so a row under an older key still matches its
    *  pane. One resolver serves one synchronous read, sharing its look at the terminals. */
   ptyResolver?: () => (paneKey: string) => string | null
+  /** Whether a terminal pane currently holds an open orchestration worker Dispatch. */
+  hasActiveWorkerDispatch?: () => (paneKey: string) => boolean
 }
 
 /** Only a live holder in the execution host's status store blocks continuation. `closingPaneKeys`
@@ -22,9 +24,25 @@ export async function assertCliConversationWritersExited(
   host: CliWriterHost,
   agent: StructuredAgentId,
   providerSessionId: string,
-  closingPaneKeys: readonly string[] = []
+  closingPaneKeys: readonly string[] = [],
+  sourcePaneKey?: string
 ): Promise<void> {
   const closing = new Set(closingPaneKeys)
+  const isActiveWorker = host.hasActiveWorkerDispatch?.()
+  if (isActiveWorker) {
+    for (const paneKey of closing) {
+      if (isActiveWorker(paneKey)) {
+        throw agentSessionRefusalError('agent_session_operation_invalid', {
+          reason: 'workerTaskOpen'
+        })
+      }
+    }
+    if (sourcePaneKey && isActiveWorker(sourcePaneKey)) {
+      throw agentSessionRefusalError('agent_session_operation_invalid', {
+        reason: 'workerTaskOpen'
+      })
+    }
+  }
   // Only a closing pane needs resolving: with none, no row can be left out.
   const ptyOf = closing.size > 0 ? host.ptyResolver?.() : undefined
   const closingPtyIds = new Set<string>()
@@ -38,18 +56,24 @@ export async function assertCliConversationWritersExited(
     closing.has(row.paneKey) ||
     (closingPtyIds.size > 0 && closingPtyIds.has(ptyOf?.(row.paneKey) ?? ''))
   // Chosen in one synchronous pass, so pane identity is read at one instant, before any probe waits.
-  const candidates = host.rows().flatMap((row) => {
+  const candidates: CliWriterObservation[] = []
+  for (const row of host.rows()) {
     if (row.structuredHost || !namesCliConversation(row, agent, providerSessionId)) {
-      return []
+      continue
+    }
+    if (isActiveWorker?.(row.paneKey)) {
+      throw agentSessionRefusalError('agent_session_operation_invalid', {
+        reason: 'workerTaskOpen'
+      })
     }
     const observation = host.observation(row)
     // No recorded process admits. A tmux or shared server outlives the pane it started in, so
     // closing that pane frees nothing.
     if (!observation || (observation.topology === 'pane-owned' && closes(row))) {
-      return []
+      continue
     }
-    return [observation]
-  })
+    candidates.push(observation)
+  }
   let held = false
   // A few probes at a time: the caller's bounded wait (3 s on this machine) must not run out on one
   // slow probe after another, nor may a check start every probe at once. None starts once one
