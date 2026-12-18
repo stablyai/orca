@@ -3,9 +3,12 @@
  * worktree, '/'-separated; '' or absent is the worktree's own repo.
  */
 
-/** `key` scoped to the nested repo, so the same oid or path in two repos stays distinct. */
+/**
+ * `key` scoped to the nested repo, so the same oid or path in two repos stays distinct. Root keys
+ * never start with `@` and the encoded subpath holds no `:`, so no root key can collide with it.
+ */
 export function nestedRepoKey(repoSubpath: string | undefined, key: string): string {
-  return repoSubpath ? `${repoSubpath}::${key}` : key
+  return repoSubpath ? `@${encodeURIComponent(repoSubpath)}::${key}` : key
 }
 
 /** A repo-relative git path as a worktree-relative path. */

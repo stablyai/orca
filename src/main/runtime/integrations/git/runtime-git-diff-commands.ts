@@ -106,8 +106,11 @@ export class RuntimeGitDiffCommands {
   ): Promise<GitDiffResult> {
     // repoSubpath stays raw (normalizing rewrites a POSIX `\`); getCommitDiff validates it.
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    const relativePath = normalizeRuntimeRelativePath(args.filePath)
-    const oldRelativePath = args.oldPath ? normalizeRuntimeRelativePath(args.oldPath) : undefined
+    // The root keeps a POSIX name's literal `\` instead of reading it as a separator.
+    const relativePath = normalizeRuntimeRelativePath(args.filePath, target.worktree.path)
+    const oldRelativePath = args.oldPath
+      ? normalizeRuntimeRelativePath(args.oldPath, target.worktree.path)
+      : undefined
     return assertGitDiffWithinTransportBudget(
       await requireRuntimeGitProvider(target, {
         diffContent: { ...encoding, maxContentBytes }
