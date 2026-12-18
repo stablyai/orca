@@ -143,6 +143,23 @@ describe('TspSurfaceDocument ops', () => {
     ])
   })
 
+  it('holds commands until a view subscribes: the latest reveal and the last scrolls, in order', () => {
+    const doc = seeded()
+    const scrolls: unknown[] = Array.from({ length: 20 }, () => ['scroll', 'main', 'line-down'])
+    doc.applyFrame([['reveal', 't', 'start'], ['scroll', 'main', 'page-up'], ...scrolls], 6)
+    doc.applyFrame([['reveal', 't', 'end']], 7)
+    const commands: TspViewCommand[] = []
+    const unsubscribe = doc.subscribeCommands((command) => commands.push(command))
+    expect(commands).toEqual([
+      ...Array.from({ length: 16 }, () => ({ type: 'scroll', id: 'main', by: 'line-down' })),
+      { type: 'reveal', id: 't', where: 'end' }
+    ])
+    unsubscribe()
+    const later: TspViewCommand[] = []
+    doc.subscribeCommands((command) => later.push(command))
+    expect(later).toEqual([])
+  })
+
   it('ignores unknown ops', () => {
     expect(seeded().applyFrame([['sparkle', 't']], 6)).toEqual({ ok: true })
   })

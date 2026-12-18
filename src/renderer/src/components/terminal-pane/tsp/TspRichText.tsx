@@ -1,6 +1,6 @@
 import type { TspSpan } from '../../../../../shared/tsp/tsp-prop-readers'
 import { cn } from '@/lib/class-names'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { useTspRenderContext } from './tsp-render-context'
 import { tspSpanTokenClasses } from './tsp-tone-classes'
 import { tspWithContentKeys } from './tsp-content-keys'
 import { TspGlyphText, tspHasPrivateUseGlyph } from './tsp-named-icon'
@@ -13,6 +13,7 @@ export function TspRichText({
   spans: readonly TspSpan[]
   className?: string
 }): React.JSX.Element {
+  const { openLink } = useTspRenderContext()
   return (
     <span className={cn('whitespace-pre-wrap break-words', className)}>
       {tspWithContentKeys(spans, (span) => span.t).map(({ item: span, key }) => {
@@ -37,8 +38,10 @@ export function TspRichText({
               target="_blank"
               rel="noreferrer"
               onClick={(event) => {
+                // The link is the click's target, not the clickable node around it.
+                event.stopPropagation()
                 // Web links follow Orca's link setting; other schemes keep the default handling.
-                if (openAppHttpLink(href, { event }) !== 'none') {
+                if (openLink(href, event)) {
                   event.preventDefault()
                 }
               }}

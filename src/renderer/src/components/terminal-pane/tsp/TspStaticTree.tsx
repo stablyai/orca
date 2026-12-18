@@ -7,9 +7,11 @@ import type {
   TspInteractionEvent
 } from '../../../../../shared/tsp/tsp-document-contract'
 import { stampTspAgeOrigins } from '../../../../../shared/tsp/tsp-age-origins'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { TspElementMap } from './tsp-element-types'
 import { TspNodeView } from './TspNodeView'
 import { TspRenderContext, type TspRenderContextValue } from './tsp-render-context'
+import type { TspOpenLink } from './tsp-pane-link-open'
 
 export type TspFixtureNode = {
   id: string
@@ -20,6 +22,10 @@ export type TspFixtureNode = {
 
 const SURFACE_ID = 's:1'
 const noSubscription = (): (() => void) => () => {}
+
+/** Fixtures have no pane, so their links open in the active workspace. */
+export const openTspFixtureLink: TspOpenLink = (url, event) =>
+  openAppHttpLink(url, { event }) !== 'none'
 
 function flatten(
   node: TspFixtureNode,
@@ -72,7 +78,14 @@ export function createStaticTspContext(
     subscribeBlobs: noSubscription,
     dispatch: (_surfaceId, event) => options.onEvent?.(event)
   }
-  return { session, surfaceId: SURFACE_ID, document, readOnly: options.readOnly ?? false, elements }
+  return {
+    session,
+    surfaceId: SURFACE_ID,
+    document,
+    readOnly: options.readOnly ?? false,
+    openLink: openTspFixtureLink,
+    elements
+  }
 }
 
 export function TspStaticTree({

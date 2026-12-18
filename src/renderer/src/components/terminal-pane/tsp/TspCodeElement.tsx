@@ -177,7 +177,16 @@ function WrappedNumberedRun({
           <pre className={WRAPPED_PRE_CLASS}>
             <code>
               {highlighted?.[index] ? (
-                <NativeChatHighlightedLine line={highlighted[index]} />
+                <>
+                  <NativeChatHighlightedLine line={highlighted[index]} />
+                  {/* The highlighter caps its input, so the last tokenized line may end early. */}
+                  {line.slice(
+                    highlighted[index].tokens.reduce(
+                      (length, token) => length + token.content.length,
+                      0
+                    )
+                  )}
+                </>
               ) : (
                 line
               )}
@@ -325,7 +334,8 @@ function TspCodeElement({ node }: { node: TspDocNode }): React.JSX.Element {
             className="mt-1 px-3 font-sans text-xs text-chat-foreground-faint hover:text-chat-foreground-strong"
           >
             {t('components.terminal-pane.tsp.moreLines', '{{count}} more lines', {
-              count: lines.length - shown.length
+              count: lines.length - shown.length,
+              defaultValue_one: '{{count}} more line'
             })}
           </button>
         ) : null}

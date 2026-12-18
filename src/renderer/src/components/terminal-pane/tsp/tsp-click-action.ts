@@ -7,8 +7,7 @@ import {
   readText,
   spansToPlainText
 } from '../../../../../shared/tsp/tsp-prop-readers'
-import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { useTspDispatch } from './tsp-render-context'
+import { useTspDispatch, useTspRenderContext } from './tsp-render-context'
 
 export type TspPointerAction = 'click' | 'dblclick' | 'outside'
 
@@ -17,11 +16,15 @@ export function readTspNodeAction(node: TspDocNode, which: TspPointerAction): st
   return actions ? readString(actions, which) : undefined
 }
 
-/** Runs `act` for `node`: `copy` and `open` stay in the host, the rest go to the program. */
+/** Runs `act` for `node`: `copy` and `open` stay in the host, the rest go to the program; nothing runs once the surface is closed. */
 export function useTspRunAction(node: TspDocNode): (act: string) => void {
   const dispatch = useTspDispatch()
+  const { readOnly, openLink } = useTspRenderContext()
   return useCallback(
     (act: string) => {
+      if (readOnly) {
+        return
+      }
       if (act === 'copy') {
         const text = spansToPlainText(readText(node.props, 'text'))
         void navigator.clipboard?.writeText(text || spansToPlainText(readText(node.props, 'spans')))
@@ -29,7 +32,7 @@ export function useTspRunAction(node: TspDocNode): (act: string) => void {
       }
       const href = readString(node.props, 'href')
       if (act === 'open' && href) {
-        openAppHttpLink(href)
+        openLink(href)
         return
       }
       // A custom act written `a=b` travels as act `a`, value `b`.
@@ -45,7 +48,7 @@ export function useTspRunAction(node: TspDocNode): (act: string) => void {
       }
       dispatch({ ev: 'action', id: node.id, act })
     },
-    [dispatch, node]
+    [dispatch, node, openLink, readOnly]
   )
 }
 

@@ -9,7 +9,7 @@ import {
   DEFAULT_TERMINAL_THEME_DARK,
   DEFAULT_TERMINAL_THEME_LIGHT
 } from '../../../../../shared/terminal-themes/terminal-theme-selection'
-import { settleCarriageControls } from './tsp-carriage-controls'
+import { settleCarriageSegments } from './tsp-carriage-controls'
 
 const ANSI_PALETTE_KEYS = [
   'black',
@@ -41,7 +41,7 @@ export const TspAnsiText = memo(function TspAnsiText({
   text: string
 }): React.JSX.Element {
   const palette = ANSI_PALETTES[useDocumentDarkTheme() ? 'dark' : 'light']
-  const segments = useMemo(() => parseAnsiSegments(settleCarriageControls(text)), [text])
+  const segments = useMemo(() => settleCarriageSegments(parseAnsiSegments(text)), [text])
   const resolve = (color: AnsiColor | undefined): string | undefined =>
     typeof color === 'number' ? palette[color] : color
   return (

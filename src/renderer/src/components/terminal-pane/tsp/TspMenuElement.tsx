@@ -154,10 +154,6 @@ export function TspMenuElement({ node }: { node: TspDocNode }): React.JSX.Elemen
   const restoreFocus = useRef<HTMLElement | null>(null)
   const onOpenChange = useCallback(
     (next: boolean) => {
-      if (next) {
-        restoreFocus.current =
-          document.activeElement instanceof HTMLElement ? document.activeElement : null
-      }
       setOpen(next)
       dispatch({ ev: 'toggle', id: node.id, open: next })
     },
@@ -216,7 +212,12 @@ export function TspMenuElement({ node }: { node: TspDocNode }): React.JSX.Elemen
             : 'default'
         }
         // Opening leaves keys in the terminal; once the pointer highlights a row the menu takes them (arrows, Enter, Escape) until it closes and focus returns.
-        onOpenAutoFocus={(event) => event.preventDefault()}
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          // Runs on every open, the program's `open` included: remember where keys went before.
+          restoreFocus.current =
+            document.activeElement instanceof HTMLElement ? document.activeElement : null
+        }}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           restoreFocus.current?.focus()

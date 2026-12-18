@@ -26993,7 +26993,8 @@
           "foldLine": "… [line {{line}}]",
           "foldLines": "… [lines {{from}}-{{to}}]"
         },
-        "moreLines": "{{count}} more lines",
+        "moreLines_one": "{{count}} more line",
+        "moreLines_other": "{{count}} more lines",
         "menu": {
           "more": "More"
         },

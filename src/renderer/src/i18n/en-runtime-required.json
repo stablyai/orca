@@ -3230,6 +3230,12 @@
         }
       }
     },
+    "terminal-pane": {
+      "tsp": {
+        "moreLines_one": "{{count}} more line",
+        "moreLines_other": "{{count}} more lines"
+      }
+    },
     "workspace": {
       "cleanup": {
         "browse": {

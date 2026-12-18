@@ -17,6 +17,8 @@ import type { TerminalPaneController } from '../controller/use-terminal-pane-con
 import { readTspCoverSurface, useTspPaneSession } from './tsp-pane-host-registry'
 import { useTspCoverFocusPolicy } from './tsp-cover-focus-policy'
 import { TspSurfaceView } from './TspSurfaceView'
+import { resolveTerminalHttpLinkSourceOwner } from '../links/http/terminal-http-link-source-owner'
+import { openTspPaneLink, type TspOpenLink } from './tsp-pane-link-open'
 
 const IS_MAC = typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac')
 
@@ -34,11 +36,13 @@ function useTspCoverSurface(session: TspHostSession): TspSurfaceSnapshot | undef
 export function TspPaneCover({
   pane,
   session,
-  surface
+  surface,
+  openLink
 }: {
   pane: CoverPane
   session: TspHostSession
   surface: TspSurfaceSnapshot
+  openLink: TspOpenLink
 }): React.JSX.Element {
   const coverRef = useRef<HTMLDivElement>(null)
   const appearance = useNativeChatStoreAppearanceStyle()
@@ -70,7 +74,7 @@ export function TspPaneCover({
       data-native-chat-scheme={appearance.colorScheme}
     >
       <SyntaxColorSchemeContext.Provider value={syntaxColorScheme}>
-        <TspSurfaceView session={session} surface={surface} />
+        <TspSurfaceView session={session} surface={surface} openLink={openLink} />
       </SyntaxColorSchemeContext.Provider>
     </div>
   )
@@ -78,25 +82,47 @@ export function TspPaneCover({
 
 function TspPaneCoverPortal({
   pane,
-  session
+  session,
+  openLink
 }: {
   pane: ManagedPane
   session: TspHostSession
+  openLink: TspOpenLink
 }): React.JSX.Element | null {
   const surface = useTspCoverSurface(session)
   if (!surface) {
     return null
   }
   return createPortal(
-    <TspPaneCover pane={pane} session={session} surface={surface} />,
+    <TspPaneCover pane={pane} session={session} surface={surface} openLink={openLink} />,
     pane.container,
     `tsp-cover-${pane.id}`
   )
 }
 
-function TspPaneSessionPortal({ pane }: { pane: ManagedPane }): React.JSX.Element | null {
+function TspPaneSessionPortal({
+  pane,
+  controller
+}: {
+  pane: ManagedPane
+  controller: TerminalPaneController
+}): React.JSX.Element | null {
   const session = useTspPaneSession(pane.terminal)
-  return session ? <TspPaneCoverPortal key={pane.id} pane={pane} session={session} /> : null
+  const { worktreeId, tabId, paneTransportsRef, requestOpenLinksInAppPreference } = controller
+  // Same workspace and PTY owner the pane's OSC 8 links route with, so a remote pane's links stay on its host.
+  const openLink = useCallback<TspOpenLink>(
+    (url, event) =>
+      openTspPaneLink(url, event, {
+        worktreeId,
+        tabId,
+        sourceOwner: resolveTerminalHttpLinkSourceOwner(paneTransportsRef.current.get(pane.id)),
+        requestOpenLinksInAppPreference
+      }),
+    [worktreeId, tabId, paneTransportsRef, requestOpenLinksInAppPreference, pane.id]
+  )
+  return session ? (
+    <TspPaneCoverPortal key={pane.id} pane={pane} session={session} openLink={openLink} />
+  ) : null
 }
 
 /** One cover per pane whose program opened a TSP surface; native chat panes keep their own cover. */
@@ -110,7 +136,9 @@ export function TerminalPaneTspPortals({
   return (
     <>
       {managedPanes.map((pane) =>
-        pane.id === chatPaneId ? null : <TspPaneSessionPortal key={pane.id} pane={pane} />
+        pane.id === chatPaneId ? null : (
+          <TspPaneSessionPortal key={pane.id} pane={pane} controller={controller} />
+        )
       )}
     </>
   )

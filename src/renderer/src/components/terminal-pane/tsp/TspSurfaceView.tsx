@@ -15,6 +15,7 @@ import {
 } from './tsp-render-context'
 import { TSP_ELEMENTS } from './tsp-element-registry'
 import { TspFollowBottom, runTspViewCommand } from './tsp-pane-scroll'
+import type { TspOpenLink } from './tsp-pane-link-open'
 
 /** Region nodes' own kind and props are ignored: draw only their children. */
 function TspRegionChildren({ id }: { id: string | undefined }): React.JSX.Element | null {
@@ -117,10 +118,12 @@ function TspSurfaceLayout({ surfaceId }: { surfaceId: string }): React.JSX.Eleme
 
 export function TspSurfaceView({
   session,
-  surface
+  surface,
+  openLink
 }: {
   session: TspHostSessionView
   surface: TspSurfaceSnapshot
+  openLink: TspOpenLink
 }): React.JSX.Element | null {
   const document = session.getDocument(surface.id)
   const value = useMemo<TspRenderContextValue | null>(
@@ -131,10 +134,11 @@ export function TspSurfaceView({
             surfaceId: surface.id,
             document,
             readOnly: surface.closed,
+            openLink,
             elements: TSP_ELEMENTS
           }
         : null,
-    [session, surface.id, surface.closed, document]
+    [session, surface.id, surface.closed, document, openLink]
   )
   if (!value) {
     return null

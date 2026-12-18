@@ -15,13 +15,16 @@ import type {
 import { readRecord } from '../../../../../shared/tsp/tsp-prop-readers'
 import { useNow } from '@/lib/window-activity/use-now'
 import type { TspElementMap } from './tsp-element-types'
+import type { TspOpenLink } from './tsp-pane-link-open'
 
 export type TspRenderContextValue = {
   readonly session: TspHostSessionView
   readonly surfaceId: string
   readonly document: TspDocumentView
-  /** A closed surface stays drawn but sends nothing. */
+  /** A closed surface stays drawn but sends nothing and runs no program-supplied action. */
   readonly readOnly: boolean
+  /** Opens web links from the pane that drew the surface. */
+  readonly openLink: TspOpenLink
   /** Kind → component; injected so element modules can render children without importing the registry. */
   readonly elements: TspElementMap
 }
