@@ -665,12 +665,18 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     expect(itemsStore.openInChats(bot.id, [oldHome], 10).total).toBe(1)
     expect(itemsStore.openInChats(bot.id, [newHome], 10).total).toBe(0)
     const notified: [string, string][] = []
+    const published: string[] = []
     const result = await handOverBotChatToHome(
       asRuntime({
         bots: { list: () => [bot] },
         getExistingOrchestrationDb: () => db!,
         getOrchestrationDb: () => db!,
-        botItems: { existingStore: async () => asyncItemsRemote(itemsStore!) },
+        botItems: {
+          existingStore: async () => asyncItemsRemote(itemsStore!),
+          changed: (items: { uid: string }[]) => {
+            published.push(...items.map((item) => item.uid))
+          }
+        },
         listAutomations: () => [],
         notifyMessageArrived: (to: string, type: string) => notified.push([to, type])
       }),
@@ -689,6 +695,7 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       added.uid
     ])
     expect(itemsStore.get(added.uid)?.chatId).toBe(newHome)
+    expect(published).toEqual([added.uid])
     expect(notified).toEqual([[formatOrcaSessionAddress(newHome), 'status']])
   })
 })

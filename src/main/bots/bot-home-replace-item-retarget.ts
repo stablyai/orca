@@ -31,8 +31,13 @@ export async function retargetOpenItemsAfterHomeReplace(
   const listed = await itemsStore
     .openInChats(bot.id, [toChatId], NOTICE_ITEM_LIMIT)
     .catch(() => null)
+  const items = listed?.items ?? []
+  // Desktop item lists otherwise keep the pre-retarget chat_id until the next write notify.
+  if (items.length > 0) {
+    rt.botItems?.changed?.(items)
+  }
   return {
-    items: listed?.items ?? [],
+    items,
     totalItems: listed?.total ?? moved
   }
 }
