@@ -44,6 +44,8 @@ function agentEntryOf(
   // An agent blocked on you is a to-do: it stays until it is answered, read or not.
   const todo = isActivityInboxToDo(thread)
   const running = kind === null && isRunningActivityState(thread.currentAgentState)
+  // Unread comes only from events, so a pane with none has nothing to mark unread.
+  const liveOnly = kind === null && !running && thread.events.length === 0
   return {
     hidden: false,
     entry: {
@@ -56,6 +58,7 @@ function agentEntryOf(
       read: running || !thread.unread,
       ...(todo ? { todo: true as const } : {}),
       ...(running ? { running: true as const } : {}),
+      ...(liveOnly ? { liveOnly: true as const } : {}),
       bot
     }
   }
