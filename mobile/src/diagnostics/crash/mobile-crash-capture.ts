@@ -37,8 +37,9 @@ function environment(): MobileCrashEnvironment {
 }
 
 // Written twice: a write that fails halfway leaves one whole copy, the new one or the one before it.
+// In the cache directory, which no iCloud or Android backup copies: a report leaves the phone only when sent.
 const reportFiles = (): File[] =>
-  ['crash-reports.json', 'crash-reports.copy.json'].map((name) => new File(Paths.document, name))
+  ['crash-reports.json', 'crash-reports.copy.json'].map((name) => new File(Paths.cache, name))
 
 function wholeFile(file: File): string | null {
   try {
