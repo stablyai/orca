@@ -150,7 +150,7 @@ export function AccountUsageSummary({
   const headline = limits && getUsageHeadlineSection(limits, t)
   if (!headline || !limits || !Number.isFinite(headline.window.usedPercent)) {
     if (limits && usedSections(limits, t).length > 0) {
-      return <AccountUsageNotChecked />
+      return <AccountUsageNotChecked provider={limits.provider} />
     }
     if (limits && isClaudeAccountNotChecked(limits)) {
       return (

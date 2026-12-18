@@ -235,12 +235,13 @@ export function providerDiagnostic(
 
 export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
   kind: TKind,
-  extra: Omit<AgentSessionFailureFact, 'kind'> = {}
+  extra: Omit<AgentSessionFailureFact, 'kind' | 'usageLimit'> & { usageLimit?: unknown } = {}
 ): AgentSessionFailureFact & { kind: TKind } {
   // Re-bounded here, so no writer can store more than the cap however it built the detail.
   const detail = extra.detail
     ? providerDiagnostic(extra.detail.text, extra.detail.audience)
     : undefined
+  const usageLimit = readAgentSessionUsageLimit(extra.usageLimit)
   return {
     kind,
     ...(extra.account ? { account: extra.account } : {}),
@@ -248,7 +249,7 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ...(extra.refusal ? { refusal: extra.refusal } : {}),
     ...(extra.attachment ? { attachment: extra.attachment } : {}),
     ...(extra.retry ? { retry: extra.retry } : {}),
-    ...(extra.usageLimit ? { usageLimit: extra.usageLimit } : {}),
+    ...(usageLimit ? { usageLimit } : {}),
     ...(extra.argumentProblem ? { argumentProblem: extra.argumentProblem } : {}),
     ...(extra.neverReachedAgent ? { neverReachedAgent: true as const } : {}),
     ...(extra.startFinal ? { startFinal: true as const } : {}),
@@ -316,7 +317,6 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
   const refusal = readAgentSessionRefusalReference(value.refusal)
   const attachment = readAttachmentProblem(value.attachment)
   const retry = readProviderRetry(value.retry)
-  const usageLimit = readAgentSessionUsageLimit(value.usageLimit)
   const argumentProblem = readAgentSessionArgumentProblem(value.argumentProblem)
   const requestTimeout = readAgentSessionRequestTimeout(value.requestTimeout)
   const agentSwitch = readAgentSwitchFailure(value.agentSwitch)
@@ -328,7 +328,7 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
     ...(refusal ? { refusal } : {}),
     ...(attachment ? { attachment } : {}),
     ...(retry ? { retry } : {}),
-    ...(usageLimit ? { usageLimit } : {}),
+    usageLimit: value.usageLimit,
     ...(argumentProblem ? { argumentProblem } : {}),
     ...(value.neverReachedAgent === true ? { neverReachedAgent: true as const } : {}),
     ...(value.startFinal === true ? { startFinal: true as const } : {}),

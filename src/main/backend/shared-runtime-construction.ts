@@ -13,7 +13,7 @@ import {
   AgentStatusObservedPaneIdentities,
   type AgentStatusObservedPaneIdentityCapture
 } from '../runtime/terminal/identity/agent-status-observed-pane-identity'
-import { skillPackageDownloadOrigins } from '../skills/runtime-transfer/skill-client-mediated-transfer'
+import { skillPackageDownloadOrigins } from '../skills/runtime-transfer/skill-package-download-origins'
 import type {
   RuntimeAccountsHostPort,
   RuntimeDesktopHostPorts,

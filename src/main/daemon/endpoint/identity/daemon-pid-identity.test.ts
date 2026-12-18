@@ -1,3 +1,4 @@
+import { parseDaemonPidOwner } from './daemon-pid-file-parse'
 import { describe, expect, it } from 'vitest'
 import { commandLineMatchesDaemon } from './daemon-pid-identity'
 
@@ -109,4 +110,11 @@ describe('commandLineMatchesDaemon', () => {
       )
     ).toBe(false)
   })
+})
+
+it('never treats ambiguous numeric notation as a legacy daemon owner', () => {
+  for (const token of ['1e3', '0x10', '010', '+10', '10.0', '0', '-1', '9007199254740992']) {
+    expect(parseDaemonPidOwner(token)).toBeNull()
+  }
+  expect(parseDaemonPidOwner('123\n')?.pid).toBe(123)
 })

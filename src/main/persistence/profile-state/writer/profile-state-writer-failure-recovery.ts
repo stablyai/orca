@@ -6,8 +6,8 @@ import {
   profileStateWriterFailureOutcome
 } from './profile-state-writer-errors'
 import { ProfileStateWriteWorkerClient } from './profile-state-writer-worker-client'
+import type { ProfileStateWriterConnectionOptions } from './profile-state-writer-request'
 import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
-import type { ProfileStateWorkerAuthorityOptions } from '../profile-state-worker-authority'
 import {
   reportTerminalReopenFailure,
   type ProfileStateWriterReopenPolicy
@@ -15,7 +15,7 @@ import {
 
 export function createProfileStateWriter(
   initialization: ProfileStateWriterInitialization,
-  options: ProfileStateWorkerAuthorityOptions,
+  options: ProfileStateWriterConnectionOptions,
   reportInitializationFailure: boolean,
   onIndeterminateFailure: (writer: ProfileStateWriteWorkerClient, error: Error) => void
 ): ProfileStateWriteWorkerClient {
@@ -96,61 +96,50 @@ export function createWorkerMaintenanceHandle(args: {
   }
 }
 
-export function forgetFailedProfileStateReopen(args: {
-  writer: ProfileStateWriteWorkerClient
-  error: unknown
-  reopenPolicy: ProfileStateWriterReopenPolicy
-  onFailure?: (error: Error) => void
-  isCurrent: () => boolean
-  clearWriter: () => void
-}): void {
-  if (!args.isCurrent()) {
-    return
-  }
-  if (!isMissingWorkerBundleError(args.error) && !args.reopenPolicy.recordFailure(args.error)) {
-    reportTerminalReopenFailure(args.onFailure, args.reopenPolicy.terminalFailure(args.error))
-    return
-  }
-  args.clearWriter()
-  void args.writer.abort().catch(() => {})
-}
-
 export async function reopenProfileStateWorker(args: {
   getInitialization: () => ProfileStateWriterInitialization
   reopenPolicy: ProfileStateWriterReopenPolicy
   onFailure?: (error: Error) => void
+  firstStart: boolean
+  setTerminalFailure: (error: Error) => void
   createWorker: (init: ProfileStateWriterInitialization) => ProfileStateWriteWorkerClient
   getState: () => {
     writer: ProfileStateWriteWorkerClient | null
     stoppedFailure: Error | undefined
-    closing: Promise<void> | undefined
   }
   setWriter: (writer: ProfileStateWriteWorkerClient | null) => void
   recordIdleReopen: () => void
 }): Promise<ProfileStateWriteWorkerClient> {
-  const { writer: existing, stoppedFailure, closing } = args.getState()
+  const { writer: existing, stoppedFailure } = args.getState()
+  if (stoppedFailure) {
+    throw stoppedFailure
+  }
   if (existing) {
     await existing.ready
     return existing
   }
-  if (stoppedFailure || closing) {
-    throw stoppedFailure ?? closedProfileStateWriterError()
-  }
   args.reopenPolicy.admit()
   const writer = args.createWorker(args.getInitialization())
   args.setWriter(writer)
-  args.reopenPolicy.recordAttempt()
+  if (!args.firstStart) {
+    args.reopenPolicy.recordAttempt()
+  }
   try {
     await writer.ready
   } catch (error) {
-    forgetFailedProfileStateReopen({
-      writer,
-      error,
-      reopenPolicy: args.reopenPolicy,
-      onFailure: args.onFailure,
-      isCurrent: () => args.getState().writer === writer,
-      clearWriter: () => args.setWriter(null)
-    })
+    if (args.getState().writer === writer) {
+      if (
+        isMissingWorkerBundleError(error) ||
+        args.reopenPolicy.recordFailure(error, args.firstStart)
+      ) {
+        args.setWriter(null)
+        await writer.abort()
+      } else {
+        // Keep the faulted writer for close and reject edits before notifying listeners.
+        args.setTerminalFailure(error instanceof Error ? error : new Error(String(error)))
+        reportTerminalReopenFailure(args.onFailure, args.reopenPolicy.terminalFailure(error))
+      }
+    }
     throw error
   }
   args.reopenPolicy.recordSuccess()
