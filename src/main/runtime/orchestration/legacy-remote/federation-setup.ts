@@ -33,11 +33,16 @@ export function beginFederatedReadinessStage(
   args: FederationSetupStageArgs,
   created: boolean
 ): boolean {
-  recordCreatedFederatedTerminalCustody(runtime, args, created)
   if (persistFederatedSetupSpawnFailure(args)) {
+    try {
+      recordCreatedFederatedTerminalCustody(runtime, args, created)
+    } catch {
+      // Setup spawn failure already persisted residuals; preserve that failure reason.
+    }
     return false
   }
   persistFederatedReadinessStage(args)
+  recordCreatedFederatedTerminalCustody(runtime, args, created)
   return true
 }
 
