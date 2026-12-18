@@ -1,10 +1,17 @@
 import { randomUUID } from 'node:crypto'
 import { readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { constants, copyFile, mkdir, readdir, stat, symlink } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
+import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { updateClaudeGlobalConfig } from '../../../claude/configuration/claude-folder-trust-file'
 import { resolveClaudeGlobalConfigFileAsync } from '../../../claude/configuration/claude-folder-trust-file-async'
 import { publishFileWithoutOverwrite } from '../../../filesystem/atomic-file-publication'
+import {
+  isLinkedDirectory,
+  lstatIfPresent as lstatIfPresentAsync,
+  removeDirectoryLink
+} from '../../../filesystem/merged-directory-link'
 import { CLAUDE_PROFILE_HISTORY_DIRS, mergeClaudeProfileDirectory } from './claude-profile-history'
 import { readClaudeProfileObject, resolveClaudeDefaultHome } from '../claude-profile-paths'
 import { lstatIfPresent } from './claude-profile-prompt-history'
@@ -175,6 +182,54 @@ async function copyState(source: string, target: string): Promise<ClaudeProfileS
   return outcome === 'updated' ? 'merged' : 'unchanged'
 }
 
+// Claude stores account-specific plugin data alongside shared installations.
+async function sharePluginInstallations(
+  source: string,
+  target: string,
+  platform: NodeJS.Platform,
+  report: ClaudeProfileReport
+): Promise<ClaudeProfileSurfaceOutcome> {
+  // Detach only the old whole-directory link to the default home.
+  if ((await lstatIfPresentAsync(target))?.isSymbolicLink()) {
+    if (!(await isLinkedDirectory(target, source))) {
+      return 'user-owned'
+    }
+    await removeDirectoryLink(target)
+  }
+  await mkdir(target, { recursive: true, mode: 0o700 })
+  for (const name of await readdir(source)) {
+    if (name.toLowerCase() === 'store') {
+      continue
+    }
+    const from = join(source, name)
+    const to = join(target, name)
+    await runClaudeProfileSurface(report, join('plugins', name), async () => {
+      const entry = await stat(from)
+      if (!entry.isFile() && !entry.isDirectory()) {
+        return 'absent'
+      }
+      try {
+        if (entry.isDirectory()) {
+          await symlink(from, to, platform === 'win32' ? 'junction' : 'dir')
+        } else if (platform === 'win32') {
+          // File symlinks can require elevation. Never replace a profile's own registry.
+          await copyFile(from, to, constants.COPYFILE_EXCL)
+          return 'synced'
+        } else {
+          await symlink(from, to)
+        }
+        return 'linked'
+      } catch (error) {
+        if (errnoCodeOrUnknown(error) === 'EEXIST') {
+          return 'unchanged'
+        }
+        throw error
+      }
+    })
+  }
+  return 'synced'
+}
+
 /** Call after ownership checks on the execution host; preserve account-bound state and credentials. */
 export async function provisionClaudeProfile(args: {
   profileHome: string
@@ -205,8 +260,11 @@ export async function provisionClaudeProfile(args: {
       // Share linked entries according to their target type.
       const entry = statSync(source, { throwIfNoEntry: false })
       if (entry?.isDirectory()) {
+        if (name.toLowerCase() === 'plugins') {
+          return sharePluginInstallations(source, target, platform, report)
+        }
         const outcome = linkClaudeProfileDirectory(source, target, platform)
-        // Why: a pane's `claude` can run before setup and create e.g. plugins/installed_plugins.json.
+        // A pane's Claude can create folders before setup.
         return outcome === 'user-owned' && args.firstSetup && lstatIfPresent(target)?.isDirectory()
           ? mergeClaudeProfileDirectory(args.profileHome, defaultHome, name, platform, report)
           : outcome
