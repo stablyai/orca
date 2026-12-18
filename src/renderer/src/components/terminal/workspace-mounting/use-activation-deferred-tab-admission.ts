@@ -8,7 +8,10 @@ import {
 } from './activation-deferred-tab-admission'
 import { revealActivationDeferredTabs } from './background-terminal-worktree-mount'
 import type { TerminalColdActivationController } from './terminal-cold-activation'
-import { shouldDeferHiddenRestoredTab } from './unbound-restored-terminal-tab'
+import {
+  isUnboundRestoredTerminalTab,
+  shouldDeferHiddenRestoredTab
+} from './unbound-restored-terminal-tab'
 
 /** Warm one deferred tab per idle effect pass after reveal; mount revision schedules the next pass without blocking the switch frame. */
 export function useActivationDeferredTabAdmission(
@@ -20,7 +23,8 @@ export function useActivationDeferredTabAdmission(
     backgroundMountRevision,
     backgroundMountTabIdsByWorktreeRef,
     renderedActiveWorktreeId,
-    setBackgroundMountRevision
+    setBackgroundMountRevision,
+    terminalProviderSnapshotCapabilityRevision
   } = controller
   // Track peak deferral size so draining cannot make over-cap plans eligible; recheck growth because startup hydration initially exposes an empty plan.
   const admissionRef = useRef<{ worktreeId: string; maxDeferredTabCount: number } | null>(null)
@@ -53,11 +57,15 @@ export function useActivationDeferredTabAdmission(
       const warmableTabIds = tabs
         .filter((tab) => !shouldDeferHiddenRestoredTab(tab, state))
         .map((tab) => tab.id)
-      const nextTabId = pickNextActivationDeferredTabId(
-        warmableTabIds,
-        activationDeferredMountTabIdsByWorktreeRef.current.get(worktreeId)
-      )
+      const deferred = activationDeferredMountTabIdsByWorktreeRef.current.get(worktreeId)
+      const nextTabId = pickNextActivationDeferredTabId(warmableTabIds, deferred)
       if (!nextTabId) {
+        // A pending probe can still release a live tab. Its capability revision retries admission.
+        if (
+          tabs.some((tab) => deferred?.has(tab.id) && !isUnboundRestoredTerminalTab(tab, state))
+        ) {
+          return
+        }
         const restriction = backgroundMountTabIdsByWorktreeRef.current.get(worktreeId)
         // Only unbound tabs remain; base drained here, so the hidden overlays it gated mount again.
         if (restriction && markActivationAdmissionDrained(restriction)) {
@@ -81,6 +89,7 @@ export function useActivationDeferredTabAdmission(
     backgroundMountRevision,
     backgroundMountTabIdsByWorktreeRef,
     renderedActiveWorktreeId,
-    setBackgroundMountRevision
+    setBackgroundMountRevision,
+    terminalProviderSnapshotCapabilityRevision
   ])
 }
