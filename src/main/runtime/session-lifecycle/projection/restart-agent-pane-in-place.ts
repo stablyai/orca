@@ -5,16 +5,18 @@ import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/s
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { replacedPaneBindingState } from '../../../persistence/loading-store/terminal-bindings/replaced-pane-binding'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeSleepResumeRecorder } from '../../terminal/stop/worktree-sleep-resume-records'
-import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { paneRestartLaunchConfig } from '../../../../shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import type { AgentSessionResumeClaim } from './agent-session-resume-claims'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { personWorkspacePartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
-import type { AgentPaneRestartRefusal, AgentPaneRestartResult } from './restart-agent-pane-types'
+import type {
+  AgentPaneRestartRefusal,
+  AgentPaneRestartResult,
+  AgentPaneRestartSession
+} from './restart-agent-pane-types'
 
 export type { AgentPaneRestartRefusal, AgentPaneRestartResult }
 
@@ -32,17 +34,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
    *  move. A null `providerSession` starts the agent afresh. */
   async restartAgentPaneInPlace(
     ptyId: string,
-    session: {
-      agent: TuiAgent
-      providerSession: AgentProviderSessionMetadata | null
-      followupPrompt?: string
-      followupBeforePaste?: (ptyId: string) => Promise<string | undefined>
-      assertBeforeCreate?: () => void
-      assertBeforeFollowup?: () => void
-      alreadyAtRest?: boolean
-      useSelectedAccount?: true
-      claudeResumeFolder?: ClaudeResumeFolder
-    },
+    session: AgentPaneRestartSession,
     stillCurrent: () => boolean | Promise<boolean> = () => true,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
   ): Promise<AgentPaneRestartResult> {
@@ -80,7 +72,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             ? this.resolveMobileSessionResumeCommand(workspace, {
                 ...session,
                 providerSession,
-                launchConfig: pty.launchConfig ?? undefined
+                launchConfig: paneRestartLaunchConfig(session, pty.launchConfig)
               })
             : this.resolveMobileSessionTerminalCommand(workspace, { agent: session.agent })
         )
@@ -110,16 +102,15 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       if (await liveElsewhere()) {
         return refuse('busy')
       }
-      const wasActive =
-        this.mobileSessionTabsByWorktree
-          .get(pty.worktreeId)
-          ?.tabs.some(
-            (t) =>
-              t.type === 'terminal' &&
-              t.parentTabId === tabId &&
-              t.leafId === pane.leafId &&
-              t.isActive
-          ) === true
+      const shownTab = this.mobileSessionTabsByWorktree
+        .get(pty.worktreeId)
+        ?.tabs.find(
+          (tab) =>
+            tab.type === 'terminal' && tab.parentTabId === tabId && tab.leafId === pane.leafId
+        )
+      const wasActive = shownTab?.isActive === true
+      // A chat stays a chat: the new terminal keeps the pane's view.
+      const viewMode = shownTab?.type === 'terminal' ? shownTab.viewMode : undefined
       // Before stillCurrent (the last awaited check) and the stop, whose exit clears the hook rows:
       // a failed replacement still resumes from it.
       const resumeRecord = await this.sleepResumeRecords
@@ -224,6 +215,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             launchRuntime: resume.launchRuntime,
             ...(resumed ? { resumeProviderSession: resumed.providerSession } : {}),
             spawnIntent: 'user-resume',
+            ...(viewMode ? { viewMode } : {}),
             presentation: 'background',
             identity: { tabId, leafId: pane.leafId },
             ...(seedCapture.historySeed ? { historySeed: seedCapture.historySeed } : {}),

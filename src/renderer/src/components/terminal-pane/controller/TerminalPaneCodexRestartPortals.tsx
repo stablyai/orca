@@ -6,6 +6,7 @@ import { ClaudeOldTerminalBanner } from '../provider-notices/claude-account-shel
 import { ClaudeDiffPanelNoticeBanner } from '../provider-notices/claude-diff-panel/ClaudeDiffPanelNoticeBanner'
 import { NewerDaemonHoldBanner } from '../session-restore/newer-daemon/NewerDaemonHoldBanner'
 import { WorkerAutoCloseBanner } from '../worker-lifetime/WorkerAutoCloseBanner'
+import { TerminalAgentExitBanner } from '../agent-exit/TerminalAgentExitBanner'
 import { WslDistroStoppedHoldCard } from '../session-restore/wsl-distro/WslDistroStoppedHoldCard'
 import type { TerminalPaneController } from './use-terminal-pane-controller'
 
@@ -16,6 +17,7 @@ export function TerminalPaneCodexRestartPortals({
 }): React.JSX.Element {
   const {
     activePane,
+    chatPane,
     isActive,
     isVisible,
     managedPanes,
@@ -81,6 +83,14 @@ export function TerminalPaneCodexRestartPortals({
               leafId={pane.leafId}
               container={pane.container}
             />
+            {pane.leafId === chatPane?.leafId ? null : (
+              // A chat over this pane shows its own exit notice.
+              <TerminalAgentExitBanner
+                key={`agent-exit-${pane.id}`}
+                tabId={tabId}
+                leafId={pane.leafId}
+              />
+            )}
             <WorkerAutoCloseBanner
               key={`worker-auto-close-${pane.id}`}
               tabId={tabId}

@@ -1,5 +1,5 @@
 import { uniqueSourceArgValue } from '../choices/agent-choice-args'
-import { getAgentResumeLaunchModelArgs } from './agent-resume-argv'
+import { findSessionModelArgs, getAgentResumeLaunchModelArgs } from './agent-resume-argv'
 import {
   removeOverriddenAgentSessionArgs,
   resolveAgentSessionOptionLaunch
@@ -73,7 +73,7 @@ export type ResolvedAgentLaunchCommand =
   | {
       ok: true
       command: string
-      resumeLaunch: { agentCommand: string; agentArgs?: string }
+      resumeLaunch: { agentCommand: string; agentArgs?: string; launchModelArgs?: string }
       appliedSessionOptions: Record<string, SessionOptionValue>
       startupEnv?: Readonly<Record<string, string>>
     }
@@ -181,6 +181,9 @@ export function resolveAgentLaunchCommand(args: {
     ...(resolvedOptions.permissionArgs ?? [])
   ]
   const resumeArgs = render(insertBeforeTerminator(args.agent, keptTokens, resumeOptionArgs))
+  // Kept apart from the resume recipe, which leaves most agents' model out: only a pane restart puts it back.
+  const launchModelArgs =
+    args.agent === 'antigravity' ? '' : render(findSessionModelArgs(resolvedOptions.args, true))
   return {
     ok: true,
     command: withArgs(render(launchTokens), launchHead),
@@ -191,7 +194,8 @@ export function resolveAgentLaunchCommand(args: {
       resolvedOptions.permissionArgs ||
       resumeOptionArgs.length > 0
         ? { agentArgs: resumeArgs }
-        : {})
+        : {}),
+      ...(launchModelArgs ? { launchModelArgs } : {})
     },
     appliedSessionOptions: resolvedOptions.appliedValues,
     ...(args.suppressStartupUpdatePrompt && STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent]

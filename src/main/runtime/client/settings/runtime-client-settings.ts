@@ -58,15 +58,14 @@ export type RuntimeSharingServicePresence = {
   skills(): boolean
 }
 
+type SettingsStore = Pick<RuntimeStore, 'getSettings' | 'updateSettings' | 'runDurableMutation'>
+
 export class RuntimeClientSettingsController {
   private reconciliationGeneration = 0
   private reconciliationTail: Promise<void> = Promise.resolve()
 
   constructor(
-    private readonly store: Pick<
-      RuntimeStore,
-      'getSettings' | 'updateSettings' | 'runDurableMutation'
-    > | null,
+    private readonly store: SettingsStore | null,
     private readonly notifyReposChanged: (() => void) | undefined = undefined,
     private readonly sharingServices: RuntimeSharingServicePresence | undefined = undefined,
     private readonly isHeadless: () => boolean = () => false
@@ -105,6 +104,8 @@ export class RuntimeClientSettingsController {
         settings.terminalScrollbackRows
       ),
       terminalWordSeparator: settings.terminalWordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR,
+      // Phones offer an exited agent back only while this desktop does; absence from older hosts means on.
+      terminalAgentExitResumePrompt: settings.terminalAgentExitResumePrompt !== false,
       defaultTaskSource: settings.defaultTaskSource ?? 'github',
       defaultTaskViewPreset: settings.defaultTaskViewPreset ?? 'issues',
       visibleTaskProviders: settings.visibleTaskProviders ?? [...TASK_PROVIDERS],
