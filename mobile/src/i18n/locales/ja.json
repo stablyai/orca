@@ -10171,14 +10171,10 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}} さんが {{bot}} に質問しようとしています",
-      "state": "アクセス申請"
+      "title": "{{person}} さんが {{bot}} に質問しようとしています"
     },
     "options": {
       "clearRead": "既読をクリア"
-    },
-    "sections": {
-      "updates": "更新情報"
     },
     "empty": {
       "itemsFailed": "一部の bot アイテムを読み込めませんでした",
@@ -10191,8 +10187,7 @@
       "body": "対応が必要な Agent、完了したターン、bot からの依頼がここに表示されます。"
     },
     "filter": {
-      "unread": "未読",
-      "all": "すべて"
+      "unread": "未読"
     }
   }
 }

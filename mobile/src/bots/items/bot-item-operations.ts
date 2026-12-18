@@ -52,6 +52,16 @@ const itemsOpened = bindDeferredRpcOperation(
   })
 )
 
+const itemsMark = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bots.items.owner.mark',
+    method: 'bots.items.owner.mark',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('bot-items-marked', z.unknown())
+  })
+)
+
 const itemComment = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'bots.items.owner.comment',
@@ -170,6 +180,21 @@ export async function markBotItemsOpened(client: RpcClient, botId: string): Prom
     return reply?.success ? (reply.data.seenEventId ?? null) : null
   } catch {
     return null
+  }
+}
+
+/** Clears an item from every device's Activity through `event`; a host that doesn't take it from phones refuses. */
+export async function clearBotItemOnHost(
+  client: RpcClient,
+  params: { botId: string; uid: string; event: number }
+): Promise<void> {
+  try {
+    await itemsMark.request(client, {
+      botId: params.botId,
+      marks: { [params.uid]: { cleared: params.event } }
+    })
+  } catch {
+    // This phone's own copy of the clear stands.
   }
 }
 

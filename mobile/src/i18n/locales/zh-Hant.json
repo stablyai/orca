@@ -10193,14 +10193,10 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}} 想向 {{bot}} 提問",
-      "state": "存取要求"
+      "title": "{{person}} 想向 {{bot}} 提問"
     },
     "options": {
       "clearRead": "清除已讀"
-    },
-    "sections": {
-      "updates": "最新動態"
     },
     "empty": {
       "itemsFailed": "無法載入部分 bot 項目",
@@ -10213,8 +10209,7 @@
       "body": "需要你處理的代理程式、已完成的回合和 bot 傳來的請求會顯示在這裡。"
     },
     "filter": {
-      "unread": "未讀",
-      "all": "全部"
+      "unread": "未讀"
     }
   }
 }

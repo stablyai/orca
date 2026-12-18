@@ -10171,14 +10171,10 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}} 想向 {{bot}} 提问",
-      "state": "访问申请"
+      "title": "{{person}} 想向 {{bot}} 提问"
     },
     "options": {
       "clearRead": "清除已读"
-    },
-    "sections": {
-      "updates": "最新动态"
     },
     "empty": {
       "itemsFailed": "部分 bot 事项加载失败",
@@ -10191,8 +10187,7 @@
       "body": "需要你的智能体、已完成的轮次和 bot 发来的请求会显示在这里。"
     },
     "filter": {
-      "unread": "未读",
-      "all": "全部"
+      "unread": "未读"
     }
   }
 }

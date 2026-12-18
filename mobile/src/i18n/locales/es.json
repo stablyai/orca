@@ -10388,14 +10388,10 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}} quiere preguntar a {{bot}}",
-      "state": "Solicitud de acceso"
+      "title": "{{person}} quiere preguntar a {{bot}}"
     },
     "options": {
       "clearRead": "Borrar lo leído"
-    },
-    "sections": {
-      "updates": "Actualizaciones"
     },
     "empty": {
       "itemsFailed": "No se pudieron cargar algunos elementos de bots",
@@ -10408,8 +10404,7 @@
       "body": "Aquí aparecen los agentes que requieren tu atención, los turnos finalizados y las solicitudes de los bots."
     },
     "filter": {
-      "unread": "Sin leer",
-      "all": "Todo"
+      "unread": "Sin leer"
     }
   }
 }

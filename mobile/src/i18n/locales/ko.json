@@ -10193,14 +10193,10 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}}님이 {{bot}}에게 질문하려고 합니다",
-      "state": "접근 권한 요청"
+      "title": "{{person}}님이 {{bot}}에게 질문하려고 합니다"
     },
     "options": {
       "clearRead": "읽은 항목 지우기"
-    },
-    "sections": {
-      "updates": "업데이트"
     },
     "empty": {
       "itemsFailed": "일부 bot 항목을 불러오지 못했습니다",
@@ -10213,8 +10209,7 @@
       "body": "확인이 필요한 에이전트, 완료된 턴, bot의 요청이 여기에 표시됩니다."
     },
     "filter": {
-      "unread": "읽지 않음",
-      "all": "전체"
+      "unread": "읽지 않음"
     }
   }
 }
