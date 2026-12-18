@@ -88,11 +88,12 @@ export async function countWorkItemsForQuery(
       }
     }
   }
-  if (repositoryRateLimitGuard(ownerRepo, 'search', ghOptions).blocked) {
-    return 0
-  }
-  const { stdout } = await withGitHubOperationSlot(() =>
-    ghExecFileAsync(
+  return await withGitHubOperationSlot(async () => {
+    // Checked once the slot is held so searches spent while queued still count.
+    if (repositoryRateLimitGuard(ownerRepo, 'search', ghOptions).blocked) {
+      return 0
+    }
+    const { stdout } = await ghExecFileAsync(
       [
         'api',
         '--cache',
@@ -103,10 +104,10 @@ export async function countWorkItemsForQuery(
       ],
       ghOptions
     )
-  )
-  // Overcount cached hits conservatively until the next budget probe.
-  noteRepositoryRateLimitSpend(ownerRepo, 'search', 1, ghOptions)
-  return Number.parseInt(stdout.trim(), 10) || 0
+    // Overcount cached hits conservatively until the next budget probe.
+    noteRepositoryRateLimitSpend(ownerRepo, 'search', 1, ghOptions)
+    return Number.parseInt(stdout.trim(), 10) || 0
+  })
 }
 
 // Cache decorative totals to conserve the 30/minute search budget.
