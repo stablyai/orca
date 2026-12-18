@@ -3563,6 +3563,13 @@
       "name": "Notificaciones del escritorio",
       "silentName": "Notificaciones silenciosas de Orca"
     },
+    "watchPrompt": {
+      "approve": "Aprobar",
+      "deny": "Denegar",
+      "placeholder": "Mensaje",
+      "reply": "Responder",
+      "send": "Enviar"
+    },
     "notificationDeliverySection": {
       "onlyWhenAgentNeedsInput": "Solo cuando un agente me necesite",
       "pauseFooter": "Las alertas se pausan tras 7 días sin abrir esta app.",
@@ -3571,6 +3578,12 @@
       "needsMeHint": "Solo permisos y preguntas",
       "notWhileViewing": "No para el espacio de trabajo que estoy viendo",
       "sound": "Sonido de notificación"
+    },
+    "reply": {
+      "failed": "Respuesta no enviada",
+      "unconfirmed": "Entrega sin confirmar. Revisa el chat antes de reenviar.",
+      "refused": "El equipo rechazó la respuesta. Revisa el chat.",
+      "unreachable": "No se pudo conectar con el equipo. Tu respuesta se guardó."
     }
   },
   "onboarding": {

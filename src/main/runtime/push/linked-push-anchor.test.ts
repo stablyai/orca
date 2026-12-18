@@ -38,7 +38,9 @@ function createService(registry: DeviceRegistry) {
       return true
     }),
     send: vi.fn(),
-    currentClockSkewMs: vi.fn(async () => null)
+    currentClockSkewMs: vi.fn(async () => null),
+    // Construction probes the reply category. False leaves reply fields off this anchor test.
+    readReplyCategory: vi.fn(async () => false)
   }
   const service = DesktopPushService.create({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only the push service dependencies exercised here.

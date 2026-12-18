@@ -23,6 +23,7 @@ export type ObservedAgentStatusPaneIdentity =
       kind: 'observed'
       terminalHandle: string
       processIncarnation: string
+      statusRow?: Pick<AgentStatusIpcPayload, 'connectionId' | 'receivedAt' | 'observation'>
       /** The orchestration dispatch that owned the pane then, not whichever owns it now. */
       dispatchId: string | null
     }
