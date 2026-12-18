@@ -23633,7 +23633,13 @@
           "triedSearchWeb": "Web'de aramayı denedi",
           "task": "Görev",
           "scheduling": "Planlanıyor",
-          "scheduled": "Planlandı"
+          "scheduled": "Planlandı",
+          "checkingSubagents": "Alt ajanlar kontrol ediliyor",
+          "checkedSubagents": "Alt ajanlar kontrol edildi",
+          "stoppingSubagent": "Bir alt ajan durduruluyor",
+          "stoppedSubagent": "Bir alt ajan durduruldu",
+          "stoppingSubagents": "Tüm alt ajanlar durduruluyor",
+          "stoppedSubagents": "Tüm alt ajanlar durduruldu"
         },
         "runBrowserOne": "Tarayıcıyı kullandı",
         "runPlanOne": "Plan güncellendi",

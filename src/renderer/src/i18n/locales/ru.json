@@ -24411,7 +24411,13 @@
           "triedSearchWeb": "Попытка поиска в интернете",
           "task": "Задача",
           "scheduling": "Планирование",
-          "scheduled": "Запланировано"
+          "scheduled": "Запланировано",
+          "checkingSubagents": "Проверка дочерних агентов",
+          "checkedSubagents": "Дочерние агенты проверены",
+          "stoppingSubagent": "Остановка дочернего агента",
+          "stoppedSubagent": "Дочерний агент остановлен",
+          "stoppingSubagents": "Остановка всех дочерних агентов",
+          "stoppedSubagents": "Все дочерние агенты остановлены"
         },
         "runBrowserOne": "Использовал браузер",
         "runPlanOne": "План обновлён",

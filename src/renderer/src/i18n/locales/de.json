@@ -23645,7 +23645,13 @@
           "triedSearchWeb": "Websuche versucht",
           "task": "Aufgabe",
           "scheduling": "Wird geplant",
-          "scheduled": "Geplant"
+          "scheduled": "Geplant",
+          "checkingSubagents": "Prüfe Unteragenten",
+          "checkedSubagents": "Unteragenten geprüft",
+          "stoppingSubagent": "Stoppe einen Unteragenten",
+          "stoppedSubagent": "Einen Unteragenten gestoppt",
+          "stoppingSubagents": "Stoppe alle Unteragenten",
+          "stoppedSubagents": "Alle Unteragenten gestoppt"
         },
         "runBrowserOne": "Browser verwendet",
         "runPlanOne": "Plan aktualisiert",

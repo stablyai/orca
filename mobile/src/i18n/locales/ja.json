@@ -548,7 +548,13 @@
       "scheduling": "スケジュール中",
       "scheduled": "スケジュール済み",
       "opensDetails": "詳細を開く",
-      "loadedSkill": "スキル「{{value0}}」を読み込みました"
+      "loadedSkill": "スキル「{{value0}}」を読み込みました",
+      "checkingSubagents": "サブ Agent を確認中",
+      "checkedSubagents": "サブ Agent を確認しました",
+      "stoppingSubagent": "サブ Agent を停止中",
+      "stoppedSubagent": "サブ Agent を停止しました",
+      "stoppingSubagents": "すべてのサブ Agent を停止中",
+      "stoppedSubagents": "すべてのサブ Agent を停止しました"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "メッセージ全文を再取得",

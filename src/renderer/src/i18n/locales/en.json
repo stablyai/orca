@@ -23670,7 +23670,13 @@
           "triedSearchWeb": "Tried to search the web",
           "task": "Task",
           "scheduling": "Scheduling",
-          "scheduled": "Scheduled"
+          "scheduled": "Scheduled",
+          "checkingSubagents": "Checking on subagents",
+          "checkedSubagents": "Checked on subagents",
+          "stoppingSubagent": "Stopping a subagent",
+          "stoppedSubagent": "Stopped a subagent",
+          "stoppingSubagents": "Stopping all subagents",
+          "stoppedSubagents": "Stopped all subagents"
         },
         "runBrowserOne": "Used the browser",
         "runPlanOne": "Updated the plan",

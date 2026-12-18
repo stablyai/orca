@@ -22717,7 +22717,13 @@
           "triedSearchWeb": "Intentó buscar en la web",
           "task": "Tarea",
           "scheduling": "Programando",
-          "scheduled": "Programado"
+          "scheduled": "Programado",
+          "checkingSubagents": "Revisando subagentes",
+          "checkedSubagents": "Subagentes revisados",
+          "stoppingSubagent": "Deteniendo un subagente",
+          "stoppedSubagent": "Subagente detenido",
+          "stoppingSubagents": "Deteniendo todos los subagentes",
+          "stoppedSubagents": "Todos los subagentes detenidos"
         },
         "runBrowserOne": "Se usó el navegador",
         "runPlanOne": "Se actualizó el plan",

@@ -23648,7 +23648,13 @@
           "triedSearchWeb": "嘗試搜尋網頁",
           "task": "任務",
           "scheduling": "正在排程",
-          "scheduled": "已排程"
+          "scheduled": "已排程",
+          "checkingSubagents": "正在查看子代理程式",
+          "checkedSubagents": "已查看子代理程式",
+          "stoppingSubagent": "正在停止一個子代理程式",
+          "stoppedSubagent": "已停止一個子代理程式",
+          "stoppingSubagents": "正在停止所有子代理程式",
+          "stoppedSubagents": "已停止所有子代理程式"
         },
         "runBrowserOne": "已使用瀏覽器",
         "runPlanOne": "已更新計畫",

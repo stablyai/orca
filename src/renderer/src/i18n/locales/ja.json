@@ -22472,7 +22472,13 @@
           "triedSearchWeb": "ウェブ検索を試行",
           "task": "タスク",
           "scheduling": "スケジュール中",
-          "scheduled": "スケジュール済み"
+          "scheduled": "スケジュール済み",
+          "checkingSubagents": "サブ Agent を確認中",
+          "checkedSubagents": "サブ Agent を確認しました",
+          "stoppingSubagent": "サブ Agent を停止中",
+          "stoppedSubagent": "サブ Agent を停止しました",
+          "stoppingSubagents": "すべてのサブ Agent を停止中",
+          "stoppedSubagents": "すべてのサブ Agent を停止しました"
         },
         "runBrowserOne": "ブラウザを使用しました",
         "runPlanOne": "計画を更新しました",
