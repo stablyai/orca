@@ -35858,7 +35858,17 @@
     "noDescription": "No description",
     "couldNotLoadDetails": "Couldn't load details",
     "couldNotLoadDescription": "Couldn't load description",
-    "retry": "Retry"
+    "retry": "Retry",
+    "statusLabel": "Status",
+    "statusDraft": "Draft",
+    "statusClosed": "Closed",
+    "statusMerged": "Merged",
+    "reopenReview": "Reopen {{review}}",
+    "statusChangeFailed": "Couldn't change status",
+    "statusRefreshFailed": "Couldn't refresh status",
+    "writePermissionDenied": "You don't have permission to change this {{review}}.",
+    "writeUnreachable": "Can't reach {{host}}.",
+    "writeFailureDetails": "Details"
   },
   "projectSetup": {
     "absolutePath": "Project path must be an absolute path",

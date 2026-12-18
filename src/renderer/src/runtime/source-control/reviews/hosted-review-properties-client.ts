@@ -13,6 +13,9 @@ import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentCapabilityProof } from '../../rpc/compatibility/runtime-capability-proof'
 import { forgeCredentialTarget } from '../forge/forge-credential-target'
 
+/** The owner's server predates the method; callers keep their older working actions. */
+export class HostedReviewUpdateRequiredError extends Error {}
+
 async function callHostedReview<TResult>(
   repo: Repo,
   method: string,
@@ -38,7 +41,7 @@ async function callHostedReview<TResult>(
     { background }
   )
   if (!proof.supported) {
-    throw new Error(updateRequired)
+    throw new HostedReviewUpdateRequiredError(updateRequired)
   }
   return callRuntimeRpc<TResult>(target, method, params, {
     timeoutMs,

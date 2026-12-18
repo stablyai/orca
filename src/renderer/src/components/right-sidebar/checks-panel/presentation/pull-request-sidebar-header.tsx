@@ -5,7 +5,6 @@ import {
   Copy,
   Ellipsis,
   ExternalLink,
-  GitPullRequestClosed,
   Link,
   LoaderCircle,
   Pencil,
@@ -63,15 +62,13 @@ export function PullRequestSidebarHeader(props: {
   titleInputRef: React.RefObject<HTMLInputElement | null>
   author?: string | null
   authorAvatarUrl?: string | null
-  isClosingReview?: boolean
-  onCloseReview?: () => void
   onBack?: () => void
   hideLinkActions?: boolean
   inlineActions?: React.ReactNode
   overflowAction?: PullRequestHeaderOverflowAction | null
   actionError?: string | null
 }): React.JSX.Element {
-  const { review, model, titleInputRef, onCloseReview } = props
+  const { review, model, titleInputRef } = props
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const now = useNow(60_000)
@@ -224,23 +221,6 @@ export function PullRequestSidebarHeader(props: {
                   disabled={review.provider !== 'github' && model.linkedGitLabMR === null}
                   onSelect={model.handleUnlinkReview}
                 />
-              </>
-            )}
-            {onCloseReview && (review.state === 'open' || review.state === 'draft') && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  variant="destructive"
-                  disabled={Boolean(props.isClosingReview)}
-                  onSelect={onCloseReview}
-                >
-                  <GitPullRequestClosed />
-                  {t(
-                    'auto.components.right.sidebar.HostedReviewActions.closeReview',
-                    'Close {{review}}',
-                    { review: shortLabel }
-                  )}
-                </DropdownMenuItem>
               </>
             )}
           </DropdownMenuContent>

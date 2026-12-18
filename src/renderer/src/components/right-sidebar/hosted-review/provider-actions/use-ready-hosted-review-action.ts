@@ -8,6 +8,7 @@ import { markGitHubHostedReviewReadyForReview } from './hosted-review-github-act
 import { markGitLabHostedReviewReadyForReview } from './hosted-review-gitlab-actions'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import type { HostedReviewWriteLock } from './use-hosted-review-write-lock'
 
 export function useReadyHostedReviewAction({
   reviewNumber,
@@ -18,7 +19,8 @@ export function useReadyHostedReviewAction({
   shortLabel,
   reviewLabel,
   onRefreshReview,
-  setActionError
+  setActionError,
+  lock
 }: {
   reviewNumber: number
   gitlabProject?: GitLabProjectRef
@@ -27,15 +29,16 @@ export function useReadyHostedReviewAction({
   isGitLab: boolean
   shortLabel: string
   reviewLabel: string
-  onRefreshReview: () => Promise<void>
+  onRefreshReview: () => Promise<boolean | void>
   setActionError: (message: string | null) => void
+  lock: HostedReviewWriteLock
 }): {
   readying: boolean
   handleMarkReadyForReview: () => Promise<void>
 } {
   const [readying, setReadying] = useState(false)
   const handleMarkReadyForReview = useCallback(async () => {
-    if (readying) {
+    if (readying || !lock.take()) {
       return
     }
     setReadying(true)
@@ -78,10 +81,12 @@ export function useReadyHostedReviewAction({
     } finally {
       setReadying(false)
       await onRefreshReview().catch(() => {})
+      lock.release()
     }
   }, [
     githubPR?.prRepo,
     gitlabProject,
+    lock,
     isGitLab,
     onRefreshReview,
     readying,

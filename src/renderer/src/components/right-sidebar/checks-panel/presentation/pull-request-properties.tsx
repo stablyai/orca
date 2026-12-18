@@ -31,6 +31,7 @@ type Props = {
   coldChecks: boolean
   unresolvedCommentCount: number
   onReviewersChanged: () => void
+  statusRow?: React.ReactNode
 }
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
 // The whole branch line, stats included, is one face, size and color.
@@ -279,6 +280,7 @@ export function PullRequestProperties(p: Props): React.JSX.Element {
           )}
         </div>
       )}
+      {p.statusRow}
       {showChecks && <ChecksPropertyRow {...{ model, coldChecks }} />}
       <ReviewersPropertyRow {...p} />
     </div>
