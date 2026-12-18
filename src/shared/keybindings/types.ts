@@ -62,6 +62,7 @@ export type KeybindingActionId =
   | 'zoom.reset'
   | 'worktree.history.back'
   | 'worktree.history.forward'
+  | 'worktree.switchRecent'
   | 'tab.newTerminal'
   | 'tab.newAgent'
   | AgentTabActionId
