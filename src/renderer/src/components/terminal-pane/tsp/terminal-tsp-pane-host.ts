@@ -1,7 +1,7 @@
 // One pane's TSP host: answers omp's hello in parse order (before DA1) and owns the pane's TspHostSession.
 import type { IDisposable, IParser, Terminal } from '@xterm/xterm'
 import { TspHostSession } from '../../../../../shared/tsp/tsp-host-session'
-import { isTspHelloQuery, type TspReplyEncoding } from '../../../../../shared/tsp/tsp-apc-codec'
+import type { TspReplyEncoding } from '../../../../../shared/tsp/tsp-apc-codec'
 import { guardParserHandler } from '../emulation/terminal-parser-handler-guard'
 import { terminalThemeColorSchemeReport } from '../appearance/terminal-view-attributes-publisher'
 import { TSP_ADVERTISED_KINDS } from './tsp-element-registry'
@@ -87,6 +87,7 @@ export class TerminalTspPaneHost {
           hour12: readHour12()
         }
       },
+      admitProgram: () => deps.isEnabled(),
       replyEncoding: deps.replyEncoding
     })
     this.session = session
@@ -189,17 +190,10 @@ export class TerminalTspPaneHost {
     if (!this.deps.canReply()) {
       return true
     }
-    // The setting gates new programs only: one already answered keeps its session until it resets.
+    // The setting gates new programs only (the session refuses their decoded hello); one already answered keeps its session until it resets.
     const session = this.session
-    if (!this.deps.isEnabled()) {
-      // A hello marks a new program even in a pane whose previous program never reset: drop that one's surfaces, answer nothing.
-      if (isTspHelloQuery(data)) {
-        session.reset()
-        return true
-      }
-      if (session.getProgram() === null && !session.hasLiveSurface()) {
-        return true
-      }
+    if (!this.deps.isEnabled() && session.getProgram() === null && !session.hasLiveSurface()) {
+      return true
     }
     return session.handleApc(data)
   }

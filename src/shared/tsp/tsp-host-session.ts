@@ -46,6 +46,8 @@ export type TspHostSessionOptions = {
   features: readonly string[]
   term: { name: string; version?: string }
   getHelloContext(): TspHelloContext
+  /** Checked on each decoded `hello`; false resets the session (dropping a predecessor's surfaces) and leaves the new program unanswered. */
+  admitProgram?(): boolean
   replyEncoding: TspReplyEncoding
   now?: () => number
 }
@@ -231,6 +233,9 @@ export class TspHostSession implements TspHostSessionView {
       if (!query.v.includes(TSP_VERSION)) {
         return
       }
+      if (this.#options.admitProgram?.() === false) {
+        return this.reset()
+      }
       this.#setProgram({ app: query.app, version: query.ver, features: query.features })
       const { term, kinds, features } = this.#options
       const context = this.#options.getHelloContext()
@@ -312,9 +317,7 @@ export class TspHostSession implements TspHostSessionView {
       return
     }
     this.#blobs.put(message.params.mime ?? 'application/octet-stream', bytes)
-    for (const listener of this.#blobListeners) {
-      listener()
-    }
+    this.#blobListeners.forEach((listener) => listener())
   }
 
   /** Terminal-originated reports go out only while a listening surface is open. */
@@ -326,9 +329,7 @@ export class TspHostSession implements TspHostSessionView {
 
   #setProgram(program: TspProgramInfo | null): void {
     this.#program = program
-    for (const listener of this.#programListeners) {
-      listener()
-    }
+    this.#programListeners.forEach((listener) => listener())
   }
 
   #event(event: TspEvent): void {

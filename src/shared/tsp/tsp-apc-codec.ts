@@ -75,20 +75,6 @@ export function parseXtermTspApc(data: string): TspRawMessage | null {
   return splitTspPayload(data.slice(XTERM_APC_PREFIX.length))
 }
 
-/** A `hello` query: programs send one only when they start, so it marks a new program. */
-export function isTspHelloQuery(data: string): boolean {
-  const message = parseXtermTspApc(data)
-  if (message?.verb !== 'q' || !message.body.includes('"hello"')) {
-    return false
-  }
-  try {
-    const body: unknown = JSON.parse(message.body)
-    return typeof body === 'object' && body !== null && 'q' in body && body.q === 'hello'
-  } catch {
-    return false
-  }
-}
-
 export type TspChunkResult = {
   /** The whole message once complete (unchunked messages pass straight through). */
   readonly message: TspRawMessage | null
