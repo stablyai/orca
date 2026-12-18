@@ -10,6 +10,8 @@ import type {
 export type OmpUsageMetric = {
   estimatedCostUsd: number | null
   cacheWriteInputTokens: number
+  /** Calls without a recorded cost, so a known subtotal can be flagged as partial. */
+  unpricedEventCount: number
 }
 
 export type OmpUsageLocationBreakdown = UsageLocationBreakdown<OmpUsageMetric>

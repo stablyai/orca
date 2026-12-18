@@ -2,7 +2,7 @@ import type { UsageProvider } from '../usage/provider-lifecycle/usage-provider-c
 import { scanOmpUsageFilesViaWorker } from '../usage/scan-worker/usage-scan-worker-spawn'
 import type { OmpUsageDailyAggregate, OmpUsageSession } from './types'
 
-export const OMP_USAGE_SCHEMA_VERSION = 1
+export const OMP_USAGE_SCHEMA_VERSION = 2
 
 export const ompUsageProvider = {
   id: 'omp',

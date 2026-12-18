@@ -43,12 +43,14 @@ export function buildOmpUsageSummary(
   const totals = emptyTotals()
   let events = 0
   let estimatedCostUsd: number | null = null
+  let unpricedEvents = 0
   const byModel = new Map<string, number>()
   const byProject = new Map<string, number>()
   for (const row of filteredDaily) {
     addTotals(totals, row)
     events += row.eventCount
     estimatedCostUsd = addOmpCost(estimatedCostUsd, row.estimatedCostUsd)
+    unpricedEvents += row.unpricedEventCount
     const model = row.model ?? 'Unknown model'
     byModel.set(model, (byModel.get(model) ?? 0) + row.totalTokens)
     byProject.set(row.projectLabel, (byProject.get(row.projectLabel) ?? 0) + row.totalTokens)
@@ -60,6 +62,7 @@ export function buildOmpUsageSummary(
     events,
     ...totals,
     estimatedCostUsd,
+    unpricedEvents,
     topModel: highestUsageKey(byModel),
     topProject: highestUsageKey(byProject),
     hasAnyOmpData: filteredSessions.length > 0 || filteredDaily.length > 0

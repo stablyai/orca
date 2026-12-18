@@ -27,14 +27,16 @@ export const ompUsageAggregation = createUsageEventAggregation<
   OmpUsageMetric
 >({
   metric: {
-    empty: () => ({ estimatedCostUsd: null, cacheWriteInputTokens: 0 }),
+    empty: () => ({ estimatedCostUsd: null, cacheWriteInputTokens: 0, unpricedEventCount: 0 }),
     fromEvent: (event) => ({
       estimatedCostUsd: event.estimatedCostUsd,
-      cacheWriteInputTokens: event.cacheWriteInputTokens
+      cacheWriteInputTokens: event.cacheWriteInputTokens,
+      unpricedEventCount: event.estimatedCostUsd === null ? 1 : 0
     }),
     fold: (target, source) => {
       target.estimatedCostUsd = addOmpCost(target.estimatedCostUsd, source.estimatedCostUsd)
       target.cacheWriteInputTokens += source.cacheWriteInputTokens
+      target.unpricedEventCount += source.unpricedEventCount
     }
   },
   cloneSessionForMerge: (session) => ({
@@ -175,17 +177,30 @@ export async function scanOmpUsageFiles(
       processedFiles.push(previous)
       continue
     }
+    const claimed: string[] = []
+    const claim = claimFor(log.path)
     try {
       processedFiles.push(
         await parseOmpUsageFile({
           info: log,
           sessionId: log.sessionId,
           resolveWorktree,
-          claimEventKey: claimFor(log.path)
+          claimEventKey: (eventKey) => {
+            const owned = claim(eventKey)
+            if (owned) {
+              claimed.push(eventKey)
+            }
+            return owned
+          }
         })
       )
     } catch {
-      // Retry vanished or unreadable logs on the next scan.
+      // Release claims so later fork copies still count events this unreadable log dropped.
+      for (const eventKey of claimed) {
+        if (eventOwnerByKey.get(eventKey) === log.path) {
+          eventOwnerByKey.delete(eventKey)
+        }
+      }
     }
     onFilesScanned?.(1)
     parsedCount++

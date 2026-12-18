@@ -193,9 +193,8 @@ export function createOmpProvider(
     outputTokens: summary?.outputTokens ?? 0,
     cacheTokens: summary?.cachedInputTokens ?? 0,
     reasoningTokens: summary?.reasoningOutputTokens ?? 0,
-    // OMP records each call's cost itself, so nothing is left unpriced by Orca.
     estimatedCostUsd: summary?.estimatedCostUsd ?? null,
-    hasPartialCost: false,
+    hasPartialCost: (summary?.unpricedEvents ?? 0) > 0,
     topModel: summary?.topModel ?? null,
     topProject: summary?.topProject ?? null,
     activeDays: countActiveDays(dailyActiveDays)

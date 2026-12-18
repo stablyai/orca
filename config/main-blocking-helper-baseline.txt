@@ -751,6 +751,8 @@
 4 src/main/observability/bundle.ts
 4 src/main/observability/index.ts
 4 src/main/observability/local-file-sink.ts
+1 src/main/omp-usage/omp-usage-provider.ts # OMP scan dispatch to the shared usage worker, same as muse-usage-provider.ts
+1 src/main/omp-usage/store.ts # usage cache split via the shared worker, same as muse-usage/store.ts
 2 src/main/omp/omp-transcript-import.ts
 2 src/main/opencode-usage/store.ts # scanOpenCodeUsageDatabasesViaWorker moved here from the deleted opencode-usage-provider.ts; net-neutral, matches claude-usage/store.ts
 1 src/main/opencode/model-launch/opencode-launch-capabilities.ts

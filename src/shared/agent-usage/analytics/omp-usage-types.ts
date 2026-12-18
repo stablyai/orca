@@ -23,6 +23,8 @@ export type OmpUsageSummary = {
   reasoningOutputTokens: number
   totalTokens: number
   estimatedCostUsd: number | null
+  /** Calls whose log recorded no cost; nonzero means estimatedCostUsd is a partial subtotal. */
+  unpricedEvents: number
   topModel: string | null
   topProject: string | null
   hasAnyOmpData: boolean
