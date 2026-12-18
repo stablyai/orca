@@ -490,6 +490,7 @@
     "hostStatus": {
       "continuedOutside": "Außerhalb dieses Chats fortgesetzt.",
       "continuedOutsideRewound": "Außerhalb dieses Chats fortgesetzt. Die obigen früheren Antworten sind nicht mehr im Verlauf dieser Unterhaltung enthalten.",
+      "continuedInNewHome": "In einem neuen Home-Chat fortgesetzt.",
       "antigravityOutdated": "Deine Antigravity CLI ist älter als 1.5.15. Ein Hintergrund-Subagent kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach deiner nächsten Nachricht angezeigt. Führe \"agy update\" aus und starte dann einen neuen Chat.",
       "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starte einen neuen Chat, um die neue Version zu verwenden.",
       "historyItemTooLarge": "Dieser Teil des Chats war zu groß für die Anzeige.",
@@ -530,6 +531,10 @@
     "nativeChatProse": {
       "attachedImage": "Angehängtes Bild",
       "openImageHint": "Öffnet das Bild in voller Größe",
+      "imageUnavailable": "Bild konnte nicht geladen werden",
+      "imageRetry": "Bild konnte nicht geladen werden · Zum Wiederholen tippen",
+      "imageLoading": "Bild wird geladen…",
+      "retryImageHint": "Versucht erneut, das Bild zu laden",
       "pastedImage": "Eingefügtes Bild",
       "imageCount": "{{count}} Bilder"
     },
@@ -565,7 +570,8 @@
       "task": "Aufgabe",
       "scheduling": "Wird geplant",
       "scheduled": "Geplant",
-      "opensDetails": "Öffnet Details"
+      "opensDetails": "Öffnet Details",
+      "loadedSkill": "Skill „{{value0}}“ geladen"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Ganze Nachricht erneut laden",
@@ -596,6 +602,10 @@
       "accountSwitch": "Dieser Durchgang wird mit {{from}} abgeschlossen. Deine nächste Nachricht verwendet {{to}}.",
       "antigravityNativeAccountChanged": "Das native Antigravity-Konto hat sich geändert. Wähle das Konto unter „Konten“ erneut aus, bevor du agy startest.",
       "accountNotMoved": "Dieser Chat konnte nicht zu {{to}} wechseln: {{reason}}",
+      "accountSwitchFromUnknown": "Dieser Durchgang wird mit dem bisherigen Konto abgeschlossen. Deine nächste Nachricht verwendet {{to}}.",
+      "accountSwitchToUnknown": "Dieser Durchgang wird mit {{from}} abgeschlossen. Deine nächste Nachricht verwendet das ausgewählte Konto.",
+      "accountSwitchBothUnknown": "Dieser Durchgang wird mit dem bisherigen Konto abgeschlossen. Deine nächste Nachricht verwendet das ausgewählte Konto.",
+      "accountNotMovedToUnknown": "Dieser Chat konnte nicht zum ausgewählten Konto wechseln: {{reason}}",
       "modelFallback": "Claude hat das Modell gewechselt: {{from}} → {{to}}.",
       "signIn": "Anmelden",
       "signInHint": "Öffnet ein Terminal auf dem Computer, auf dem dieser Chat läuft",
@@ -699,6 +709,8 @@
       "editInChatBox": "Deine Bearbeitung befindet sich im Eingabefeld.",
       "queueChangedMove": "Diese Warteschlange hat sich geändert. Versuche erneut, die Nachricht zu verschieben.",
       "reconnectToEdit": "Zum Bearbeiten erneut verbinden.",
+      "couldNotSend": "Senden fehlgeschlagen",
+      "couldNotSendRetryAfterTurn": "Senden fehlgeschlagen · Nach diesem Durchgang erneut versuchen",
       "sendFailedWaitForAgent": "Senden fehlgeschlagen – tippe auf „Senden“, um es erneut zu versuchen, sobald der Agent fertig ist",
       "stoppedBeforeSent": "Vor dem Senden gestoppt"
     },
@@ -955,7 +967,22 @@
       "windowWeeklyModel": "Wöchentliche Modellnutzung",
       "switchAccount": "Konto wechseln",
       "accounts": "Konten",
-      "accountUnavailable": "Dieser Chat kann nicht zu einem anderen Konto wechseln. Stattdessen an einen anderen Agenten übergeben."
+      "accountUnavailable": "Dieser Chat kann nicht zu einem anderen Konto wechseln. Stattdessen an einen anderen Agenten übergeben.",
+      "title": "Nutzungslimit",
+      "titleSession": "Sitzungslimit",
+      "titleWeekly": "Wochenlimit",
+      "titleWeeklyModel": "Wochenlimit für das Modell",
+      "titleCredits": "Limit für zusätzliche Nutzung",
+      "metaReset": "Zurückgesetzt",
+      "metaResets": "Zurücksetzung: {{time}}",
+      "metaLimitedAccount": "{{account}} · {{time}}",
+      "autoContinue": "Automatisch fortsetzen",
+      "autoContinueAt": "Automatische Fortsetzung: {{time}}",
+      "autoContinueFailed": "Die Einstellung für die automatische Fortsetzung konnte nicht geändert werden. Versuche es erneut.",
+      "providerAccounts": "{{agent}}-Konto",
+      "providerAccountsNote": "Ändert das Konto für alle Chats mit {{agent}} auf diesem Computer.",
+      "accountOutUntil": "Limit erreicht bis {{time}}",
+      "accountPercentUsed": "{{value}} % verbraucht"
     },
     "useImageUpload": {
       "attachFailed": "Anhängen fehlgeschlagen",
@@ -1012,7 +1039,10 @@
         "message": "Nachricht",
         "handedOff": "Übergeben",
         "task": "Aufgabe"
-      }
+      },
+      "agentWorker": "{{agent}}-Worker",
+      "openChat": "Chat öffnen",
+      "openWorker": "Worker öffnen"
     },
     "newChat": {
       "busy": "Ein anderer Chat oder ein Terminal wird geöffnet. Warte kurz und starte dann den {{agent}}-Chat erneut.",
@@ -1641,7 +1671,9 @@
       "planUpdated": "Plan aktualisiert",
       "tool": "1 Werkzeug",
       "tools": "{{value0}} Werkzeuge",
-      "failed": "{{value0}} fehlgeschlagen"
+      "failed": "{{value0}} fehlgeschlagen",
+      "worker": "1 Worker",
+      "workers": "{{value0}} Worker"
     },
     "toolSheet": {
       "failed": "Fehlgeschlagen",
@@ -1657,7 +1689,36 @@
       "copyAnswer": "Antwort kopieren",
       "headOnly": "Nur der Anfang wird angezeigt. Zum Laden des Rests erneut öffnen.",
       "asked": "Gefragt",
-      "answer": "Antwort"
+      "answer": "Antwort",
+      "taskResult": "Hintergrundaufgabe"
+    },
+    "liveRail": {
+      "title": "Läuft gerade",
+      "failedSection": "Fehlgeschlagen",
+      "planSection": "Plan",
+      "planProgress": "{{value0}} von {{value1}} erledigt",
+      "tasksSection": "Im Hintergrund",
+      "workersSection": "Worker",
+      "stopAll": "Alle stoppen",
+      "asks": "Antwort erforderlich: {{value0}}",
+      "working": "Arbeitet",
+      "failed": "Fehlgeschlagen",
+      "failedCount": "{{count}} fehlgeschlagen",
+      "needsYou": "Eingabe erforderlich",
+      "needYouCount": "Eingabe erforderlich: {{count}}",
+      "running": "Läuft",
+      "commandCount_one": "{{count}} Befehl",
+      "commandCount_other": "{{count}} Befehle",
+      "taskCount_one": "{{count}} Aufgabe",
+      "taskCount_other": "{{count}} Aufgaben",
+      "workerCount_one": "{{count}} Worker",
+      "workerCount_other": "{{count}} Worker"
+    },
+    "liveLine": {
+      "waitingOnCommands_one": "Warten auf {{count}} Befehl",
+      "waitingOnCommands_other": "Warten auf {{count}} Befehle",
+      "waitingOnTasks_one": "Warten auf {{count}} Hintergrundaufgabe",
+      "waitingOnTasks_other": "Warten auf {{count}} Hintergrundaufgaben"
     }
   },
   "common": {
@@ -1984,7 +2045,9 @@
       "noProjectsYet": "Noch keine Projekte"
     },
     "newWorktreeModal": {
-      "remoteRepository": "Entferntes Repository"
+      "remoteRepository": "Entferntes Repository",
+      "agentDetectionFailed": "Installierte Agenten konnten nicht überprüft werden",
+      "agentDetectionPending": "Installierte Agenten werden überprüft…"
     },
     "newWorktreeModalDrawers": {
       "agent": "Agent",
@@ -2861,6 +2924,10 @@
       "emptyFile": "Leere Datei",
       "imageLabel": "Bild: {{title}}"
     },
+    "filePreviewShare": {
+      "preparing": "Datei wird zum Teilen vorbereitet…",
+      "retry": "Erneut teilen"
+    },
     "filePreviewEditableSource": {
       "editorLabel": "Editor für {{title}}"
     },
@@ -3014,7 +3081,9 @@
       "usage": "Nutzung",
       "agents": "Agenten",
       "bots": "Bots",
-      "chooseComputer": "{{desktop}}, anderen Desktop auswählen"
+      "chooseComputer": "{{desktop}}, anderen Desktop auswählen",
+      "more": "Mehr",
+      "activity": "Aktivität"
     },
     "usage": {
       "active": "Aktiv",
@@ -3083,6 +3152,10 @@
       "title": "Starten",
       "sideChatWith": "Nebenchat mit",
       "allBots": "Alle Bots"
+    },
+    "more": {
+      "tasksNeedsComputer": "Verbinde einen Computer, um seine Aufgaben zu sehen",
+      "settings": "Einstellungen"
     }
   },
   "hooks": {
@@ -3172,6 +3245,8 @@
       "terminals_other": "{{count}} Terminals",
       "upToDate": "Aktuell",
       "alreadyCurrent": "Orca ist aktuell",
+      "olderThanClient": "Älter als diese App",
+      "olderThanHost": "Älter als {{host}}",
       "serverUpdateAnyway": "{{server}} trotzdem aktualisieren?",
       "updateAnyway": "Trotzdem aktualisieren",
       "notNow": "Jetzt nicht",
@@ -8111,6 +8186,7 @@
         "copyLink": "Link kopieren",
         "copyPath": "Pfad kopieren",
         "fileOutside": "{{path}} liegt nicht im Ordner dieses Bots",
+        "fileInOtherWorkspace": "{{path}} liegt nicht im Ordner dieses Bots. Öffne die Datei unter „Dateien“ im zugehörigen Arbeitsbereich.",
         "automation": "Automatisierung",
         "automationOn": "Weckt den Agenten für diesen Eintrag",
         "watchingPr": "Beobachtet PR #{{number}}"
@@ -10140,5 +10216,31 @@
     "summary": "Repos {{repos}} · Änderungen {{files}}",
     "unavailable": "Keine Checkouts verfügbar",
     "clean": "Keine Änderungen"
+  },
+  "activity": {
+    "access": {
+      "title": "{{person}} möchte {{bot}} eine Frage stellen",
+      "state": "Zugriffsanfrage"
+    },
+    "options": {
+      "clearRead": "Gelesene entfernen"
+    },
+    "sections": {
+      "updates": "Updates"
+    },
+    "empty": {
+      "itemsFailed": "Einige Bot-Einträge konnten nicht geladen werden",
+      "retry": "Erneut versuchen",
+      "caughtUp": "Alles auf dem neuesten Stand",
+      "pairComputer": "Kopple einen Computer, um seine Aktivitäten hier zu sehen.",
+      "loading": "Aktivität wird geladen…",
+      "noComputerBody": "Sobald ein Computer verbunden ist, siehst du hier seine Aktivitäten.",
+      "noUnread": "Keine ungelesenen Einträge",
+      "body": "Hier siehst du Agenten, die deine Aufmerksamkeit brauchen, abgeschlossene Durchgänge und Anfragen von Bots."
+    },
+    "filter": {
+      "unread": "Ungelesen",
+      "all": "Alle"
+    }
   }
 }

@@ -7,11 +7,12 @@ import {
 } from '../../../src/shared/settings/paused-accounts'
 import { hostAcceptsSettingWrite } from '../../../src/shared/settings/host-owned-settings'
 import { defineHostQuery } from '../query/host-query'
+import { connectionHostSettingsRead } from '../query/host-settings-query'
 import { settingsSignal } from '../query/settings-query-signal'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 
-const readOrder = bindDeferredRpcOperation(
+const rawReadOrder = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'settings.mobile-provider-account-order',
     method: 'settings.get',
@@ -32,6 +33,7 @@ const readOrder = bindDeferredRpcOperation(
     )
   })
 )
+const readOrder = connectionHostSettingsRead(rawReadOrder, 'in-flight')
 
 /** The host's saved account order and the switching state the desktop shows beside it, read-only here but the order. */
 export type AccountOrderState = {

@@ -70,6 +70,9 @@ export const PAIRED_DESKTOP_METHODS = [
   // Removing a saved login asks the person to confirm on the phone first.
   'accounts.removeClaude',
   'accounts.removeCodex',
+  // The paired desktop owns the cloud session. Phones may only read the library.
+  'artifacts.mobileAvailability',
+  'artifacts.mobileList',
   'accounts.renameClaude',
   'accounts.renameCodex',
   'accounts.selectClaude',
