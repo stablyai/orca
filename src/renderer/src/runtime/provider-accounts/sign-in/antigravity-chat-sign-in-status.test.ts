@@ -371,3 +371,40 @@ it('clears a Start error on a new host flow and drops Cancel errors once their f
   })
   release()
 })
+
+it('retains a Start failure recorded before the first status snapshot when that snapshot reports an old flow', async () => {
+  const host: RuntimeClientTarget = { kind: 'environment', environmentId: 'cold-start-host' }
+  const release = observeAntigravityChatSignIn(host)
+  const emit = (payload: Record<string, unknown>) =>
+    streamHandlers.get('cold-start-host')?.onEvent({ runtimeId: 'rt-cold', ...payload })
+
+  callMock.mockRejectedValueOnce(new Error('The last Antigravity sign-in is still stopping.'))
+  await startAntigravityChatSignIn(host, 'changeAccount')
+  expect(readAntigravityChatSignIn(host)).toMatchObject({
+    error: 'The last Antigravity sign-in is still stopping.',
+    retryIntent: 'changeAccount'
+  })
+
+  // First snapshot arrives carrying the previous flow: keep the Start rejection and retryIntent.
+  emit({
+    revision: 1,
+    auth: 'signedIn',
+    flow: { flowId: 'old-flow', phase: 'failed', error: 'previous error' }
+  })
+  expect(readAntigravityChatSignIn(host)).toMatchObject({
+    error: 'The last Antigravity sign-in is still stopping.',
+    retryIntent: 'changeAccount'
+  })
+
+  // A subsequent genuinely newer flow clears the latched Start rejection.
+  emit({
+    revision: 2,
+    auth: 'signedIn',
+    flow: { flowId: 'new-flow', phase: 'starting', intent: 'signIn' }
+  })
+  expect(readAntigravityChatSignIn(host)).toMatchObject({
+    error: null,
+    flow: { flowId: 'new-flow', phase: 'starting' }
+  })
+  release()
+})

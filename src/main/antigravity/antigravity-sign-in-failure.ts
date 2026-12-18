@@ -224,7 +224,7 @@ export function agyLoginFailure(
     }
   } else {
     const detail = agyPostLinkFailureDetail(output, options?.truncated)
-    if (options?.proxyFallbackReason && (!detail || NETWORK_FAILURE_DETAIL_PATTERN.test(detail))) {
+    if (options?.proxyFallbackReason && detail && NETWORK_FAILURE_DETAIL_PATTERN.test(detail)) {
       return options.proxyFallbackReason
     }
     if (detail) {

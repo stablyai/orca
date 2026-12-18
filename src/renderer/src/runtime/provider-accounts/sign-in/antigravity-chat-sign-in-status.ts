@@ -211,12 +211,13 @@ export async function startAntigravityChatSignIn(
     }
   } catch (cause) {
     if (ticket === local.starts) {
+      const currentObserved = observed(owner)
       note(local, {
         attempt: null,
         failedIntent: intent,
         error: message(cause),
         errorSource: 'start',
-        errorFlow: observed(owner)?.flow?.flowId ?? null
+        errorFlow: currentObserved ? (currentObserved.flow?.flowId ?? null) : undefined
       })
     }
   }

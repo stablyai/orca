@@ -79,21 +79,27 @@ export function reconcileSignInNotes(
     return changed ? { ...notes, ...next } : notes
   }
   const nextFlowId = effectiveState.flow?.flowId ?? null
-  const differentNonNullFlow = nextFlowId !== null && nextFlowId !== (notes.errorFlow ?? null)
-  if (notes.error !== null) {
-    const cancelSettled =
-      notes.errorSource === 'cancel' &&
-      (nextFlowId !== (notes.errorFlow ?? null) || !isSignInFlowRunning(effectiveState.flow))
-    if (cancelSettled || (notes.errorSource !== 'cancel' && differentNonNullFlow)) {
-      next.error = null
-      next.errorSource = null
-      next.errorFlow = null
+  if (notes.errorSource === 'start' && notes.errorFlow === undefined) {
+    // Latch the first observed flow after an unknown-state Start failure so it doesn't look newer.
+    next.errorFlow = nextFlowId
+    changed = true
+  } else {
+    const differentNonNullFlow = nextFlowId !== null && nextFlowId !== (notes.errorFlow ?? null)
+    if (notes.error !== null) {
+      const cancelSettled =
+        notes.errorSource === 'cancel' &&
+        (nextFlowId !== (notes.errorFlow ?? null) || !isSignInFlowRunning(effectiveState.flow))
+      if (cancelSettled || (notes.errorSource !== 'cancel' && differentNonNullFlow)) {
+        next.error = null
+        next.errorSource = null
+        next.errorFlow = null
+        changed = true
+      }
+    }
+    if (notes.failedIntent && differentNonNullFlow) {
+      next.failedIntent = null
       changed = true
     }
-  }
-  if (notes.failedIntent && differentNonNullFlow) {
-    next.failedIntent = null
-    changed = true
   }
   return changed ? { ...notes, ...next } : notes
 }

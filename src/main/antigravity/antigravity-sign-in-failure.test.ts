@@ -238,6 +238,12 @@ it('surfaces the redacted reason agy gives for a failed sign-in after the link',
   expect(
     agyLoginFailure(MISE_SHIM_ERROR, { beforeLink: true, proxyFallbackReason: proxyReason })
   ).not.toBe(proxyReason)
+  expect(
+    agyLoginFailure(`${link}\npanic: runtime error\n`, {
+      beforeLink: false,
+      proxyFallbackReason: proxyReason
+    })
+  ).toBe(SIGN_IN_FAILED)
 })
 
 it('extracts Google account verification challenge URLs while keeping logs redacted', () => {
