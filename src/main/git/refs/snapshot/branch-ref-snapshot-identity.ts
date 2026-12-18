@@ -1,6 +1,9 @@
 import { realpath, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { resolveGitCommonDirectory } from '../../../../shared/git/metadata/git-common-directory'
+import {
+  resolveGitAdminDirectories,
+  resolveGitCommonDirectory
+} from '../../../../shared/git/metadata/git-common-directory'
 import {
   resolveGitPathValue,
   resolveWorktreeHostPath
@@ -66,7 +69,18 @@ export async function resolveBranchSnapshotIdentity(
   const runtime = distro ? `wsl:${distro.toLowerCase()}` : 'host'
   // Up to three touches each: the tripwire runs before every one.
   const adminRead = { ...readRoute, beforeTouch: unlessStopped }
-  let commonDir = await touch(() => resolveGitCommonDirectory(hostRoot, adminRead))
+  // A linked checkout can name an admin directory containing an embedded newline.
+  const member = git.requireCheckoutRoot
+    ? await touch(() =>
+        resolveGitAdminDirectories(hostRoot, {
+          ...adminRead,
+          parseMarker: (raw) => (raw.startsWith('gitdir: ') ? raw.slice('gitdir: '.length) : null)
+        })
+      )
+    : null
+  let commonDir = git.requireCheckoutRoot
+    ? member?.commonDir
+    : await touch(() => resolveGitCommonDirectory(hostRoot, adminRead))
   if (git.requireCheckoutRoot && (!commonDir || commonDir === hostRoot)) {
     return null
   }
@@ -82,7 +96,7 @@ export async function resolveBranchSnapshotIdentity(
   const foundRoot = hostRoot
   const physicalCommonDir = await touch(() => realpath(foundCommonDir))
   const commonStat = await touch(() => stat(physicalCommonDir, { bigint: true }))
-  const checkoutGitDir = await touch(() => resolveGitDir(foundRoot, readRoute))
+  const checkoutGitDir = member?.gitDir ?? (await touch(() => resolveGitDir(foundRoot, readRoute)))
   const gitDir = await touch(() => stat(checkoutGitDir)).then(
     (entry) => (entry.isDirectory() ? checkoutGitDir : foundCommonDir),
     () => foundCommonDir
@@ -130,29 +144,32 @@ export async function verifyMemberCheckout(
   { cwd, git, gitDir, commonDir }: BranchSnapshotIdentity,
   unlessStopped: () => void
 ): Promise<void> {
-  unlessStopped()
-  const { stdout } = await gitExecFileAsync(
-    [
-      '-c',
-      'core.fsmonitor=false',
-      'rev-parse',
-      '--show-prefix',
-      '--git-dir',
-      '--git-common-dir',
-      '--is-inside-work-tree'
-    ],
-    {
-      ...snapshotCommandOptions(cwd, git),
-      preferWslDirectGit: true,
-      timeout: 5000,
-      maxBuffer: 64 * 1024
-    }
+  const revParse = async (...fields: string[]): Promise<string> => {
+    unlessStopped()
+    const { stdout } = await gitExecFileAsync(
+      ['-c', 'core.fsmonitor=false', 'rev-parse', ...fields],
+      {
+        ...snapshotCommandOptions(cwd, git),
+        preferWslDirectGit: true,
+        timeout: 5000,
+        maxBuffer: 64 * 1024
+      }
+    )
+    return stdout.replace(/\r?\n$/, '')
+  }
+  const output = await revParse(
+    '--show-prefix',
+    '--is-inside-work-tree',
+    '--git-dir',
+    '--git-common-dir'
   )
-  const lines = stdout.replace(/\r?\n$/, '').split(/\r?\n/)
-  const [prefix, discoveredGit, discoveredCommon, inside] = lines
-  if (lines.length !== 4 || prefix !== '' || inside !== 'true') {
+  const [prefix, inside, ...paths] = output.split(/\r?\n/)
+  if (prefix !== '' || inside !== 'true' || paths.length < 2) {
     throw new Error('The project member must be a checkout root')
   }
+  // rev-parse has no NUL separator for path fields. Only ambiguous output needs extra calls.
+  const [discoveredGit, discoveredCommon] =
+    paths.length === 2 ? paths : [await revParse('--git-dir'), await revParse('--git-common-dir')]
   const root = resolveWorktreeHostPath(cwd, git) ?? cwd
   for (const [reported, expected] of [
     [discoveredGit, gitDir],

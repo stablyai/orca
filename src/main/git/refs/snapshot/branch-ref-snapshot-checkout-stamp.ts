@@ -22,7 +22,8 @@ export async function readCheckoutStamp(
   // Bound a changing link chain even if each new target is distinct.
   let linksLeft = 40 * paths.size
   for (const leaf of paths) {
-    for (let path = leaf; path !== dirname(path) && !entries.has(path); path = dirname(path)) {
+    // Include the filesystem root to detect renames of its immediate children.
+    for (let path = leaf; !entries.has(path); path = dirname(path)) {
       beforeTouch()
       const info = await lstat(path, { bigint: true }).catch((error: unknown) => {
         if (path === pointer && gitDir === commonDir && getErrorCode(error) === 'ENOENT') {
@@ -82,7 +83,7 @@ export function compareCheckoutStamps(
     if (entry.modified !== next.modified) {
       // A rename also changes the parent. Ignore isolated writes in shared ancestors.
       const parent = dirname(path)
-      confirm ||= before.get(parent)?.modified !== after.get(parent)?.modified
+      confirm ||= parent !== path && before.get(parent)?.modified !== after.get(parent)?.modified
     } else if (entry.changed !== next.changed) {
       return 'changed'
     }

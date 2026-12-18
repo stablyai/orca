@@ -81,10 +81,6 @@ export function ComposerMemberBaseBranchesSection({
     if (!resolvedProject?.members) {
       return { gitMembers: [], anchor: undefined }
     }
-    const folderAnchor = anchorRepo ? isFolderRepo(anchorRepo) : false
-    if (!folderAnchor && resolvedProject.members.length <= 1) {
-      return { gitMembers: [], anchor: undefined }
-    }
     const members = resolvedProject.members.filter((member) => member.kind === 'git')
     const anchorPath = anchorRepo && normalizeRuntimePathForComparison(anchorRepo.path)
     const anchor =
@@ -112,6 +108,8 @@ export function ComposerMemberBaseBranchesSection({
     !isWebClientLocation() &&
     !!anchorRepo &&
     getRepoExecutionHostId(anchorRepo) === LOCAL_EXECUTION_HOST_ID
+  const singleGitProject =
+    !!anchorRepo && !isFolderRepo(anchorRepo) && resolvedProject?.members?.length === 1
   const selectable = local && gitMembers.some((member) => member !== anchor)
   const key =
     local && activeProjectId && gitMembers.length
@@ -129,7 +127,15 @@ export function ComposerMemberBaseBranchesSection({
     }
     const memberIds = gitMembers.map((member) => member.id)
     if (emptyDraft) {
-      setComposerMemberDraft(activeProjectId, readMemberPreferences(key, memberIds, anchor?.id))
+      const saved = readMemberPreferences(
+        key,
+        memberIds,
+        anchor?.id,
+        singleGitProject ? 'native' : 'all'
+      )
+      if (saved.selectedGitMemberIds) {
+        setComposerMemberDraft(activeProjectId, saved)
+      }
     } else if (getComposerMemberDraft(activeProjectId) === drafts) {
       const current = reconcileMemberDraft(drafts, memberIds, anchor?.id)
       if (current !== drafts) {
@@ -141,9 +147,9 @@ export function ComposerMemberBaseBranchesSection({
       }
       saveMemberPreferences(key, { ...current, expanded })
     }
-  }, [activeProjectId, anchor, drafts, emptyDraft, expanded, gitMembers, key])
+  }, [activeProjectId, anchor, drafts, emptyDraft, expanded, gitMembers, key, singleGitProject])
 
-  if (!activeProjectId || gitMembers.length === 0) {
+  if (!activeProjectId || gitMembers.length === 0 || (singleGitProject && (!local || emptyDraft))) {
     return null
   }
 

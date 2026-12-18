@@ -35,3 +35,18 @@ it('keeps an empty selection when only one unselected repository remains', () =>
   saveMemberPreferences(key, restored)
   expect(readMemberPreferences(key, ['api', 'web']).selectedGitMemberIds).toEqual([])
 })
+
+it('keeps the native single-repo default but restores the anchor of a former multi-repo project', () => {
+  const readSingle = () => readMemberPreferences(key, ['root'], 'root', 'native')
+  expect(readSingle().selectedGitMemberIds).toBeUndefined()
+  saveMemberPreferences(key, {
+    expanded: true,
+    selectedGitMemberIds: ['root', 'other'],
+    memberBaseBranches: { root: 'develop', other: 'main' }
+  })
+  expect(readSingle()).toEqual({
+    expanded: true,
+    selectedGitMemberIds: ['root'],
+    memberBaseBranches: { root: 'develop' }
+  })
+})

@@ -84,6 +84,23 @@ it('checks Git ownership even for cached branches of a linked member checkout', 
   }
 })
 
+it.skipIf(process.platform === 'win32')(
+  'reads a linked checkout with a newline in its administrative paths',
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-member-path-'))
+    try {
+      const source = join(root, 'with\nnewline', 'repo')
+      const member = join(root, 'member')
+      init(source, 'main')
+      execFileSync('git', ['-C', source, 'worktree', 'add', '-q', '-b', 'topic', member])
+      const refs = await searchBranchRefSnapshot(member, '', 10, { requireCheckoutRoot: true })
+      expect(refs.map((ref) => ref.refName).sort()).toEqual(['refs/heads/main', 'refs/heads/topic'])
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+)
+
 it('does not let inherited Git paths veto or redirect a member lookup', async () => {
   const parent = await mkdtemp(join(tmpdir(), 'orca-member-env-'))
   const child = join(parent, 'child')

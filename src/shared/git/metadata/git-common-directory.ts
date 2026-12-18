@@ -47,6 +47,14 @@ export async function readGitAdminFile(
 export async function resolveGitCommonDirectory(
   repoPath: string,
   options: GitAdminReadOptions = {},
+  reader?: GitCommonDirectoryReader
+): Promise<string | null> {
+  return (await resolveGitAdminDirectories(repoPath, options, reader))?.commonDir ?? null
+}
+
+export async function resolveGitAdminDirectories(
+  repoPath: string,
+  options: GitAdminReadOptions & { parseMarker?: GitCommonDirectoryReader['parseMarker'] } = {},
   reader: GitCommonDirectoryReader = {
     statPath: async (file) => {
       options.beforeTouch?.()
@@ -58,10 +66,10 @@ export async function resolveGitCommonDirectory(
     },
     join: path.join,
     resolvePath: (base, pointer) => resolveGitMetadataPath(base, pointer, options),
-    parseMarker: parseGitdirMarkerPayload,
+    parseMarker: options.parseMarker ?? parseGitdirMarkerPayload,
     isMissing: isMissingGitAdminEntry
   }
-): Promise<string | null> {
+): Promise<{ gitDir: string; commonDir: string } | null> {
   const dotGit = reader.join(repoPath, '.git')
   let metadata: GitLayoutStat | undefined
   let gitDir: string | null = null
@@ -87,5 +95,6 @@ export async function resolveGitCommonDirectory(
     return null
   }
   const commonDir = (await reader.readPath(reader.join(gitDir, 'commondir')))?.trim()
-  return commonDir ? reader.resolvePath(gitDir, commonDir) : gitDir
+  const resolved = commonDir ? reader.resolvePath(gitDir, commonDir) : gitDir
+  return resolved === null ? null : { gitDir, commonDir: resolved }
 }

@@ -31,9 +31,14 @@ export function reconcileMemberDraft(
 export function readMemberPreferences(
   key: string,
   memberIds: readonly string[],
-  requiredId?: string
+  requiredId?: string,
+  initialSelection: 'all' | 'native' = 'all'
 ): Preferences {
-  const defaults = { expanded: false, selectedGitMemberIds: [...memberIds] }
+  // A single Git project only needs a member draft if it previously had a saved selection.
+  const defaults =
+    initialSelection === 'native'
+      ? { expanded: false }
+      : { expanded: false, selectedGitMemberIds: [...memberIds] }
   try {
     const raw = localStorage.getItem(key)
     if (!raw) {
