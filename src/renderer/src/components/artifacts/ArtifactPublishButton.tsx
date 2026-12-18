@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { ArrowRight, Loader2, Share2 } from 'lucide-react'
+import { ArtifactAssetReview } from './ArtifactAssetReview'
+import { withPublicBase } from './artifact-public-base'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -62,8 +64,9 @@ export function ArtifactPublishButton({
   } | null>(null)
   // Only for the source it was read from: a surface that moved on to another file drops it.
   const held = heldFor?.sourceKey === sourceKey && open ? heldFor.prepared : null
-  const setHeld = (prepared: PreparedArtifactRequest | null): void =>
+  const setHeld = (prepared: PreparedArtifactRequest | null): void => {
     setHeldFor(prepared ? { sourceKey, prepared } : null)
+  }
   const [lookupRevision, setLookupRevision] = useState(0)
   const [linkLookup, setLinkLookup] = useState<PublishedLinkLookup | null>(null)
   const lookupSequence = useRef(0)
@@ -147,16 +150,24 @@ export function ArtifactPublishButton({
     }
   }, [busy, open, setOpen])
 
-  const publish = async (): Promise<void> => {
+  const publish = async (base = ''): Promise<void> => {
     if (blocked || !signedIn || !sharingEnabled) {
       return
     }
     setPublishing(true)
     try {
       const confirmed = held
+      const offset = confirmed?.assetReview?.headOffset
       setHeld(null)
       const result = confirmed
-        ? await publishArtifactFromSurface(async () => confirmed.request)
+        ? await publishArtifactFromSurface(async () =>
+            offset !== undefined && base
+              ? {
+                  ...confirmed.request,
+                  content: withPublicBase(confirmed.request.content, offset, base)
+                }
+              : confirmed.request
+          )
         : await publishArtifactFromSurface(createRequest, setHeld)
       if (result) {
         if (lookupKey) {
@@ -351,19 +362,11 @@ export function ArtifactPublishButton({
               </Button>
             </div>
           ) : held ? (
-            <div className="space-y-2">
-              <p className="text-xs leading-5 text-muted-foreground">{held.notice}</p>
-              <Button
-                type="button"
-                size="sm"
-                className="w-full"
-                disabled={!signedIn || !sharingEnabled || busy}
-                onClick={() => void publish()}
-              >
-                {publishing ? <Loader2 className="animate-spin" /> : <Share2 />}
-                {t('auto.components.artifacts.ArtifactPublishButton.shareAnyway', 'Share anyway')}
-              </Button>
-            </div>
+            <ArtifactAssetReview
+              held={held}
+              disabled={!signedIn || !sharingEnabled || busy}
+              onConfirm={(url) => void publish(url)}
+            />
           ) : publishedLink ? (
             <ArtifactPublishedLinkPanel
               key={publishedLink}

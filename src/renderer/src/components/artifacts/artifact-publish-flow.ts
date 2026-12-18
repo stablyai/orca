@@ -48,7 +48,11 @@ export function validateArtifactPublishRequest(
 }
 
 /** A request the sharer should hear about first: `notice` says what the shared copy leaves out. */
-export type PreparedArtifactRequest = { request: ArtifactWriteRequest; notice: string }
+export type PreparedArtifactRequest = {
+  request: ArtifactWriteRequest
+  notice: string
+  assetReview?: { headOffset?: number }
+}
 
 export type ArtifactRequestSource = () => Promise<ArtifactWriteRequest | PreparedArtifactRequest>
 
@@ -61,8 +65,11 @@ export async function publishArtifactFromSurface(
     // Why first and once: the click captures what is shared; a sign-in or retry must not re-read it.
     const created = await createRequest()
     const request = validateArtifactPublishRequest('notice' in created ? created.request : created)
+    if ('notice' in created && created.assetReview && !hold) {
+      return null
+    }
     if ('notice' in created && hold) {
-      hold({ request, notice: created.notice })
+      hold({ ...created, request })
       return null
     }
     if (!(await ensureArtifactAccountConnected())) {
