@@ -1733,7 +1733,20 @@
       "reasoningEffort": "Reasoning effort",
       "search": {
         "duration": "duration"
-      }
+      },
+      "dshDesktopProfileReserved": "Profile \"desktop\" is reserved by DeepSeek Harness Desktop. Use \"acp\", \"web\", or a custom profile.",
+      "dshInvalidProfileName": "Profile name cannot contain path separators or \".\" / \"..\".",
+      "dshMultipleProfiles": "Arguments specify --profile more than once. Saving a profile below keeps one.",
+      "dshMissingProfileValue": "Arguments contain --profile without a profile name.",
+      "dshMissingPatchValue": "Arguments contain --patch without a file path.",
+      "dshUnclosedQuote": "Close the quote in Arguments before editing profile or patch overlays.",
+      "dshProfileLabel": "DSH profile",
+      "dshPatchOverlaysLabel": "Patch overlays",
+      "dshPatchPlaceholder": "~/.dsh/providers.yml",
+      "dshRemovePatch": "Remove patch overlay {{path}}",
+      "dshAddPatchInput": "Add patch overlay file path",
+      "dshAddPatchButton": "Add",
+      "dshProfilePatchHint": "Choose a DeepSeek Harness profile (default: acp) and Cordis --patch YAML/JSON files for third-party providers or plugins."
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "symlink",

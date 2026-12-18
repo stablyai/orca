@@ -75,6 +75,7 @@ export type AgentCatalogRowProps = {
   /** Update for the user's own CLI, shown while a newer release is out. */
   cliUpdate?: React.ReactNode
   launchChoiceEditor?: (permissionControlRef: React.Ref<HTMLDivElement>) => React.ReactNode
+  launchOverlay?: { editor?: React.ReactNode; argsDisabled?: boolean }
 }
 
 export type AgentCatalogRowViewProps = AgentCatalogRowProps & {
@@ -102,6 +103,7 @@ export function AgentCatalogRow({
   environmentNames,
   environmentEditor,
   launchChoiceEditor,
+  launchOverlay,
   permission,
   permissionChoice,
   launchArgs = argsOverride,
@@ -311,6 +313,7 @@ export function AgentCatalogRow({
             />
           )}
           {!isDetected && launchChoiceEditor?.(permissionRef)}
+          {!isDetected && launchOverlay?.editor}
           {!isDetected && (
             <div>
               <AgentCommandOverrideInput
@@ -345,6 +348,7 @@ export function AgentCatalogRow({
                     key={agentId}
                     defaultArgs={defaultArgs}
                     argsOverride={argsOverride}
+                    disabled={launchOverlay?.argsDisabled}
                     onSaveArgs={onSaveArgs}
                     choiceChips={
                       permissionChoice?.flag && !permissionChoice.argsSetPermission
@@ -374,6 +378,7 @@ export function AgentCatalogRow({
                   />
                 )}
               </div>
+              {launchOverlay?.editor}
               {environmentEditor ?? (
                 <div className="mt-2">
                   <AgentDefaultEnvInput
