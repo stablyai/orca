@@ -1,3 +1,4 @@
+import { botAutomationPrecheckEnv } from './bot-automation-precheck-env'
 import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
 import { isDeepStrictEqual } from 'node:util'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -272,11 +273,16 @@ export async function runAutomationRequestPrecheck(
   if (!target.ok) {
     return failedPrecheckResult(automation.precheck, Date.now(), target.error)
   }
+  const botEnv =
+    automation.bot && 'bot' in target
+      ? botAutomationPrecheckEnv(target.bot, automation.bot)
+      : undefined
   return await runAutomationPrecheck({
     precheck: automation.precheck,
     target:
       automation.executionTargetType === 'ssh'
         ? { type: 'ssh', cwd: target.cwd, connectionId: automation.executionTargetId }
-        : { type: 'local', cwd: target.cwd }
+        : { type: 'local', cwd: target.cwd },
+    ...(botEnv && automation.executionTargetType !== 'ssh' ? { env: botEnv } : {})
   })
 }

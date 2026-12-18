@@ -266,3 +266,25 @@ it('keeps UTF-8 characters that SSH packets split', async () => {
     stderr: 'Résumé'
   })
 })
+
+it('merges caller env into a local precheck spawn', async () => {
+  let seenEnv: NodeJS.ProcessEnv | undefined
+  vi.mocked(spawn).mockImplementationOnce(((_command: string, options: SpawnOptions) => {
+    seenEnv = options.env
+    const child = realSpawn(process.execPath, ['-e', 'process.exit(0)'], {
+      ...options,
+      shell: false
+    })
+    return child
+  }) as typeof spawn)
+
+  await expect(
+    runAutomationPrecheck({
+      precheck: { command: 'true', timeoutSeconds: 30 },
+      target: { type: 'local', cwd: process.cwd() },
+      env: { ORCA_AGENT_SESSION_ID: 'precheck-bot-session' }
+    })
+  ).resolves.toMatchObject({ exitCode: 0, timedOut: false, error: null })
+
+  expect(seenEnv?.ORCA_AGENT_SESSION_ID).toBe('precheck-bot-session')
+})
