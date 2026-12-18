@@ -30,23 +30,24 @@ it('reuses a status only while the connection it was read on is opening', async 
   const first = await sendHostStatusRead(client)
   expect(calls).toBe(1)
 
-  vi.setSystemTime(1_200)
+  vi.advanceTimersByTime(200)
   await expect(sendHostStatusRead(client)).resolves.toBe(first)
   expect(calls).toBe(1)
 
   // A later mount or tap asks for what the desktop says now.
-  vi.setSystemTime(60_000)
+  vi.advanceTimersByTime(60_000)
   await sendHostStatusRead(client)
   expect(calls).toBe(2)
 
   // A new connection may be a restarted desktop: nothing read before it stands.
-  connectedAt = 70_000
-  vi.setSystemTime(70_050)
+  connectedAt = Date.now()
+  vi.advanceTimersByTime(50)
   await sendHostStatusRead(client)
   expect(calls).toBe(3)
 
-  // A phone clock stepped back must not make the connection look new for longer.
-  vi.setSystemTime(65_000)
+  // A phone clock stepped back to just after the connect must not make an old answer stand.
+  vi.advanceTimersByTime(60_000)
+  vi.setSystemTime(connectedAt + 500)
   await sendHostStatusRead(client)
   expect(calls).toBe(4)
 })
