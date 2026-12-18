@@ -77,7 +77,7 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
   const { setFilterRepoIds: setWorkspaceFilterRepoIds } = appStoreActions
   const allRepos = useUserManagedRepos()
   const projectHostSetupProjection = useProjectHostSetupProjection()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const groupingSettings = useMemo(() => getProjectGroupingSettings(settings), [settings])
   const repos = useMemo(
     () => (includeHidden ? allRepos : withoutHiddenRepos(allRepos)),

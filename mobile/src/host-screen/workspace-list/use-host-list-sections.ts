@@ -176,12 +176,9 @@ function useFeedHostListSections({
     [served, state.desktopRepos, state.hostProjectGroups]
   )
   const isSearching = state.search.trim().length > 0
+  const catalogRepos = served?.repos ?? state.desktopRepos
   // Filter rows follow the list's own project grouping, so one row selects every host copy.
-  const uniqueRepos = useFilterRepos(
-    served?.repos ?? state.desktopRepos,
-    displayWorktrees,
-    catalog.projectGrouping
-  )
+  const uniqueRepos = useFilterRepos(catalogRepos, displayWorktrees, catalog.projectGrouping)
   const view = useMemo(
     () =>
       buildHostFeedView({
