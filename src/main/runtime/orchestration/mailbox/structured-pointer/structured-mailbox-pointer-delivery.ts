@@ -46,11 +46,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   private readonly admission: StructuredMailCardAdmission<TWaiter>
   private readonly passive = new StructuredMailPassiveWait({
     canJoinTurn: async (id) =>
-      this.deps.host.canJoinTurn
-        ? this.deps.host.canJoinTurn(id)
-        : this.deps.host.idle
-          ? !(await this.deps.host.idle(id))
-          : true
+      this.deps.host.canJoinTurn?.(id) ??
+      (this.deps.host.idle ? !(await this.deps.host.idle(id)) : true)
   })
   readonly retryEscalation = retryStructuredEscalation({
     getAdmission: () => this.admission,
@@ -309,7 +306,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         return
       }
       const idle = await this.hold.idleNow(mailboxHandle, selectedFor, batch.length, hold.idle)
-      if (await this.passive.waits(db, mailboxHandle, target.sessionId, batch)) {
+      const passiveMode = await this.passive.waits(db, mailboxHandle, target.sessionId, batch)
+      if (passiveMode === 'park') {
         // Redriven when waking mail arrives or the chat starts a turn that can take it mid-turn.
         this.parkIfStillOwned(mailboxHandle, target.sessionId, currentReservedTypes)
         return
@@ -321,6 +319,8 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       }
       // Parked first, so a send that throws is retried on this session's next journal edge.
       this.parking.park(mailboxHandle, selectedFor, currentReservedTypes)
+      // Only what a card carried is offered: the rest stays unread for the next pass.
+      const attempted = ({ id }: { id: string }) => offered.add(`${id}:${selectedFor}`)
       const step = await admitStructuredMailBatch(
         this.admission,
         db,
@@ -330,8 +330,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         senderSnapshot,
         async () => (await this.deps.host.idle?.(selectedFor)) === true,
         () => this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId === selectedFor,
-        // Only what a card carried is offered: the rest stays unread for the next pass.
-        { idleNow: idle, attempted: ({ id }) => offered.add(`${id}:${selectedFor}`) }
+        { idleNow: idle, passiveOnly: passiveMode === 'join', attempted }
       )
       if (step === 'park') {
         // An edge during the send may have taken the entry; the refusal still waits for the next one.
@@ -347,11 +346,11 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   private parkIfStillOwned(mailbox: string, sid: string, reserved?: ReadonlySet<string>): void {
     if (this.deps.resolveStructuredTarget(mailbox)?.sessionId === sid) {
       this.parking.park(mailbox, sid, reserved)
-    } else {
-      this.passive.end(mailbox)
-      this.parking.unpark(mailbox)
-      this.deliverForHandle(mailbox)
+      return
     }
+    this.passive.end(mailbox)
+    this.parking.unpark(mailbox)
+    this.deliverForHandle(mailbox)
   }
 
   private redeliver(mailboxHandle: string): void {

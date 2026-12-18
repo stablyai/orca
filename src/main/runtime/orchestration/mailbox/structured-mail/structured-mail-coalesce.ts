@@ -99,28 +99,28 @@ export class StructuredMailPassiveWait {
   }
 
   /** Passive-only mail parks unless the chat has a genuinely running turn that can take mail
-   *  mid-turn. Waking mail never parks, and takes any parked passive mail with it. */
+   *  mid-turn (`join`). Waking mail never parks (`send`), and takes any parked passive mail with it. */
   async waits(
     db: OrchestrationDb,
     mailboxHandle: string,
     sessionId: string,
     batch: readonly PassiveMailFields[]
-  ): Promise<boolean> {
+  ): Promise<'park' | 'join' | 'send'> {
     if (!isPassiveBatch(db, mailboxHandle, batch)) {
       this.end(mailboxHandle)
-      return false
+      return 'send'
     }
     if (await this.deps.canJoinTurn(sessionId).catch(() => false)) {
       this.end(mailboxHandle)
-      return false
+      return 'join'
     }
     const scan = scanUnread(db, mailboxHandle, 0)
     if (scan.action) {
       this.end(mailboxHandle)
-      return false
+      return 'send'
     }
     this.waiting.set(mailboxHandle, { through: scan.through })
-    return true
+    return 'park'
   }
 
   end(mailboxHandle: string): void {

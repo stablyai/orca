@@ -71,7 +71,11 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
   /** Whether the chat still owns the mailbox: a takeover leaves the rest to the next pass. */
   owned: () => boolean,
   /** The chat's state as the pass read it, for a batch it can change; false means `holdMode`. */
-  { idleNow, attempted }: { idleNow?: boolean; attempted: (message: MessageRow) => void }
+  {
+    idleNow,
+    passiveOnly,
+    attempted
+  }: { idleNow?: boolean; passiveOnly?: boolean; attempted: (message: MessageRow) => void }
 ): Promise<StructuredMailAdmitStep> {
   const holdMode = idleNow === false
   // A working chat's batch ends with its first card, queued: reads past what it can carry are wasted.
@@ -92,7 +96,7 @@ export async function admitStructuredMailBatch<TWaiter extends OrchestrationMess
       members,
       senderSnapshot,
       admissionCache,
-      { fitPrefix: holdMode, attempted }
+      { fitPrefix: holdMode, passiveOnly, attempted }
     )
   }
   const queuedEnds = () => foldsWhileWorking(mailboxHandle) && admissionCache.queued === true

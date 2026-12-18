@@ -31,8 +31,7 @@ import { isAgentSessionContextClear } from '../../../../../shared/agent-session/
 import { mailJoinsStructuredTurn } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-wiring'
 
 /** Names the dispatch a nudge belongs to on the operation row it writes. */
-export const structuredPointerCallerKey = (dispatchId: string): string =>
-  `trusted-local:orchestration:${dispatchId}`
+export const structuredPointerCallerKey = (id: string) => `trusted-local:orchestration:${id}`
 
 /** Scope direct mail by session; preserve existing Dispatch key shape so in-flight nudges still replay. */
 export const structuredSessionPointerCallerKey = (sessionId: string): string =>
@@ -125,16 +124,13 @@ function usageLimitContinueOff(
 }
 
 /** Whether a session's admit facts allow starting or joining a turn cleanly. */
-function readyAdmit(admit: ChatMailAdmitFacts | null, turnRunning: boolean): boolean {
-  return (
-    admit?.attached === true &&
-    admit.turnRunning === turnRunning &&
-    admit.fenced &&
-    admit.refusal === null &&
-    !admit.behindPrompt &&
-    admit.failedTurn === undefined
-  )
-}
+const readyAdmit = (a: ChatMailAdmitFacts | null, turnRunning: boolean): boolean =>
+  a?.attached === true &&
+  a.turnRunning === turnRunning &&
+  a.fenced &&
+  a.refusal === null &&
+  !a.behindPrompt &&
+  a.failedTurn === undefined
 
 export function createStructuredMailboxPointerHost(
   owner?: StructuredMailOwner
@@ -266,27 +262,34 @@ export function createStructuredMailboxPointerHost(
       if (!host) {
         return { kind: 'unattached' }
       }
+      const { sessionId, mailboxHandle, passiveOnly } = input
       let outcome: StructuredSessionTurnOutcome
       try {
         outcome = await sendAgentTurn({
           kind: 'structured-session',
           host,
-          sessionId: input.sessionId,
+          sessionId,
           callerKey: input.dispatchId
             ? structuredPointerCallerKey(input.dispatchId)
-            : structuredSessionPointerCallerKey(input.sessionId),
+            : structuredSessionPointerCallerKey(sessionId),
           turn: {
             body: input.body,
             // A person's message: queued behind running work or a question, one handed over per turn.
             delivery: 'queue',
             operationId: input.operationId,
             expectedRuntimeFence: input.expectedRuntimeFence,
-            beforeRun: () => {
-              const running =
-                host.agentRunning(input.sessionId) && !host.reads.agentStarting(input.sessionId)
-              const block = running
-                ? null
-                : mailStartBlock(host, input.sessionId, input.mailboxHandle)
+            beforeRun: async () => {
+              const running = host.agentRunning(sessionId) && !host.reads.agentStarting(sessionId)
+              if (passiveOnly) {
+                const work =
+                  running && mailJoinsStructuredTurn(host.deps, sessionId)
+                    ? await host.currentWork(sessionId).catch(() => null)
+                    : null
+                if (!work?.activeTurnId() || work.hasActionablePrompt()) {
+                  throw new StructuredMailNoRunningAgentError(true)
+                }
+              }
+              const block = running ? null : mailStartBlock(host, sessionId, mailboxHandle)
               if (block) {
                 throw new StructuredMailNoRunningAgentError(block === 'launchFolderMissing')
               }

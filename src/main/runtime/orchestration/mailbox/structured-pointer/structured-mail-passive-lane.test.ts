@@ -127,8 +127,19 @@ describe('structured mail passive lane', () => {
   let db: OrchestrationDb
   let chat: PassiveTestChat
 
-  const send = (subject: string, type: MessageType = 'status', body = subject) =>
-    db.insertMessage({ from: 'orca_session_id:peer', to: MAILBOX, subject, body, type }).id
+  const send = (
+    subject: string,
+    type: MessageType = 'status',
+    extra?: Partial<Parameters<OrchestrationDb['insertMessage']>[0]>
+  ) =>
+    db.insertMessage({
+      from: 'orca_session_id:peer',
+      to: MAILBOX,
+      subject,
+      body: subject,
+      type,
+      ...extra
+    }).id
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
@@ -179,79 +190,21 @@ describe('structured mail passive lane', () => {
     ['handoff', MAILBOX, () => send('h', 'handoff')],
     ['worker_done', MAILBOX, () => send('done', 'worker_done')],
     ['escalation', MAILBOX, () => send('blocked', 'escalation')],
-    [
-      'question reply',
-      MAILBOX,
-      () =>
-        db.insertMessage({
-          from: 'orca_session_id:peer',
-          to: MAILBOX,
-          subject: 're: q',
-          body: 'answer',
-          type: 'status',
-          replyTo: 'msg_q'
-        }).id
-    ],
-    [
-      'threaded status',
-      MAILBOX,
-      () =>
-        db.insertMessage({
-          from: 'orca_session_id:peer',
-          to: MAILBOX,
-          subject: 'thread',
-          body: 'update',
-          type: 'status',
-          threadId: 'thread_1'
-        }).id
-    ],
-    [
-      'high-priority status',
-      MAILBOX,
-      () =>
-        db.insertMessage({
-          from: 'orca_session_id:peer',
-          to: MAILBOX,
-          subject: 'urgent',
-          body: 'now',
-          type: 'status',
-          priority: 'high'
-        }).id
-    ],
+    ['question reply', MAILBOX, () => send('re: q', 'status', { replyTo: 'msg_q' })],
+    ['threaded status', MAILBOX, () => send('thread', 'status', { threadId: 'thread_1' })],
+    ['high-priority status', MAILBOX, () => send('urgent', 'status', { priority: 'high' })],
     [
       'orca:items notice',
       MAILBOX,
       () =>
-        db.insertMessage({
-          from: BOT_ITEM_MAIL_SENDER,
-          to: MAILBOX,
-          subject: 'item changed',
-          orcaAuthored: 'item-mail'
-        }).id
+        send('item changed', 'status', { from: BOT_ITEM_MAIL_SENDER, orcaAuthored: 'item-mail' })
     ],
-    [
-      'orca:system notice',
-      MAILBOX,
-      () =>
-        db.insertMessage({
-          from: 'orca:system',
-          to: MAILBOX,
-          subject: 'notice',
-          body: 'info',
-          type: 'status'
-        }).id
-    ],
+    ['orca:system notice', MAILBOX, () => send('notice', 'status', { from: 'orca:system' })],
     [
       'coordinator steering status on dispatch:*',
       'dispatch:ctx_steer',
       () =>
-        db.insertMessage({
-          from: 'orca_session_id:coordinator',
-          to: 'dispatch:ctx_steer',
-          subject: 'steer',
-          body: 'keep going',
-          type: 'status'
-        }).id
+        send('steer', 'status', { from: 'orca_session_id:coordinator', to: 'dispatch:ctx_steer' })
     ]
   ])('waking mail (%s) starts an idle chat immediately', async (_kind, mailbox, insert) => {
     const delivery = createLane(db, chat, mailbox)
@@ -521,6 +474,7 @@ describe('structured mail passive lane', () => {
         }
       })
 
+      let onBeforeSend: (() => Promise<void>) | undefined
       const delivery = new OrchestrationStructuredMailboxPointerDelivery({
         getDb: () => db,
         getMessageWaiters: () => undefined,
@@ -529,6 +483,11 @@ describe('structured mail passive lane', () => {
         mailboxEnded: () => false,
         unresolvedCustody: () => 'elsewhere',
         getCliCommand: () => 'orca',
+        reportItem: async () => {
+          await onBeforeSend?.()
+          onBeforeSend = undefined
+          return null
+        },
         senderSnapshot: () => ({ name: 'peer', agent: null }),
         host: createStructuredMailboxPointerHost()
       })
@@ -558,14 +517,17 @@ describe('structured mail passive lane', () => {
         turnId: 'failed-turn',
         ordinal: 1
       }
+      const approval = {
+        kind: 'approval' as const,
+        title: 'Run command?',
+        detail: null,
+        options: [{ id: 'yes', label: 'Allow' }]
+      }
       const events = rig.providerEvents()
       events.appendItem(
         approvalId,
         {
-          kind: 'approval',
-          title: 'Run command?',
-          detail: null,
-          options: [{ id: 'yes', label: 'Allow' }],
+          ...approval,
           resolution: {
             state: 'pending',
             selectedOptionId: null,
@@ -586,10 +548,7 @@ describe('structured mail passive lane', () => {
       events.appendItem(
         approvalId,
         {
-          kind: 'approval',
-          title: 'Run command?',
-          detail: null,
-          options: [{ id: 'yes', label: 'Allow' }],
+          ...approval,
           resolution: {
             state: 'resolved',
             selectedOptionId: 'yes',
@@ -621,6 +580,38 @@ describe('structured mail passive lane', () => {
       expect(rig.dispatch).toHaveBeenCalledTimes(2)
       expect(await rig.drafts()).toEqual([])
       expect(db.getMessageById(third)?.read).toBe(0)
+
+      // 5. TOCTOU race: turn ends between canJoinTurn and beforeRun -> stays unread/parked, joins next turn.
+      rig.adapter.steeringMode = () => 'inject'
+      onBeforeSend = async () => {
+        acpLane?.apply([
+          {
+            type: 'turn.end',
+            turn: 'owner-turn',
+            state: 'completed',
+            outcome: 'success',
+            at: Date.now() + 3
+          }
+        ])
+        await sink.written?.()
+      }
+      await new Promise<void>((resolve) => delivery.deliverForHandle(MAILBOX, undefined, resolve))
+      expect(rig.dispatch).toHaveBeenCalledTimes(2)
+      expect(await rig.drafts()).toEqual([])
+      expect(db.getMessageById(third)?.read).toBe(0)
+      expect(db.getMessageById(third)?.delivered_at).toBeNull()
+      expect(db.getStructuredMailSendsForMessages([third])).toEqual([])
+
+      await rig.settleAccepted(await rig.workingSend(), 'owner-msg-2')
+      acpLane.apply([{ type: 'turn.open', turn: 'owner-turn-2', at: Date.now() + 4 }])
+      await sink.written?.()
+      await eventually(() => expect(rig.dispatch).toHaveBeenCalledTimes(4))
+      const resumed = rig.dispatch.mock.calls[3]![0]
+      expect(
+        orchestrationMailNotice(resumed.body.from)?.messages.map(({ messageId }) => messageId)
+      ).toEqual([third])
+      await rig.settleAccepted(resumed.clientMessageId, 'mail-msg-2')
+      await eventually(() => expect(db.getMessageById(third)?.read).toBe(1))
     } finally {
       acpLane?.dispose()
       setStructuredAgentSessionHost(null)
