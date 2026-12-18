@@ -14,6 +14,7 @@ import { MobileSessionActiveContent } from './MobileSessionActiveContent'
 import { MobileSessionCommandDock } from './MobileSessionCommandDock'
 import { MobileSessionConnectionBanner } from './MobileSessionConnectionBanner'
 import {
+  SessionRowReservesSideStrip,
   sideStripMargin,
   sideStripPadding,
   useSessionSideStripInset
@@ -108,10 +109,12 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
         ) : null}
         <MobileDictationLiveContext.Provider value={dictationLive}>
           <MobileSessionDockOverlapContext.Provider value={dockOverlap}>
-            <MobileSessionActiveContent
-              controller={controller}
-              onTerminalHeightChange={setTerminalHeight}
-            />
+            <SessionRowReservesSideStrip.Provider value={strip.row !== null}>
+              <MobileSessionActiveContent
+                controller={controller}
+                onTerminalHeightChange={setTerminalHeight}
+              />
+            </SessionRowReservesSideStrip.Provider>
           </MobileSessionDockOverlapContext.Provider>
           {/* Why: translate instead of resize so keyboard toggles don't trigger a server-side PTY viewport change. */}
           <View style={sideStripMargin(strip.main)}>
