@@ -46,3 +46,58 @@ export const ready = defineFixture({
     </div>
   )
 })
+
+async function clickZoomIn(times: number): Promise<void> {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const button = document.querySelector<HTMLButtonElement>('button[aria-label="Zoom in"]')
+    if (button) {
+      for (let click = 0; click < times; click += 1) {
+        button.click()
+        await new Promise((resolve) => setTimeout(resolve, 30))
+      }
+      return
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+}
+
+export const zoomedIn = defineFixture({
+  width: 640,
+  setup: stubVisualRead,
+  render: ready.render,
+  interact: () => clickZoomIn(3)
+})
+
+function pointer(type: string, x: number, y: number): PointerEvent {
+  return new PointerEvent(type, {
+    bubbles: true,
+    pointerId: 1,
+    pointerType: 'mouse',
+    isPrimary: true,
+    button: 0,
+    buttons: type === 'pointerup' ? 0 : 1,
+    clientX: x,
+    clientY: y
+  })
+}
+
+export const zoomedAndDragged = defineFixture({
+  width: 640,
+  setup: stubVisualRead,
+  render: ready.render,
+  interact: async (frame) => {
+    await clickZoomIn(3)
+    await new Promise((resolve) => setTimeout(resolve, 250))
+    const overlay = frame.querySelector<HTMLElement>('.cursor-grab')
+    if (!overlay) {
+      return
+    }
+    const rect = overlay.getBoundingClientRect()
+    const x = rect.left + rect.width / 2
+    const y = rect.top + rect.height / 2
+    overlay.dispatchEvent(pointer('pointerdown', x, y))
+    overlay.dispatchEvent(pointer('pointermove', x - 240, y - 120))
+    overlay.dispatchEvent(pointer('pointerup', x - 240, y - 120))
+    await new Promise((resolve) => setTimeout(resolve, 250))
+  }
+})

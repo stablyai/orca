@@ -13,6 +13,7 @@ export function ArtifactDetailHeader({
   deleteDisabled,
   item,
   title,
+  zoomControls,
   onClose,
   onDelete
 }: {
@@ -20,6 +21,7 @@ export function ArtifactDetailHeader({
   deleteDisabled: boolean
   item: ArtifactListItem
   title: ReactNode
+  zoomControls?: ReactNode
   onClose: () => void
   onDelete: (target: ArtifactListItem) => void
 }): React.JSX.Element {
@@ -61,6 +63,7 @@ export function ArtifactDetailHeader({
         </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">
+        {zoomControls}
         <ArtifactActions
           deleting={deleting}
           deleteDisabled={deleteDisabled}

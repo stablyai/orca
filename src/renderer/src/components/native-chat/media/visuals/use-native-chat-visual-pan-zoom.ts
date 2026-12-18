@@ -1,0 +1,131 @@
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { getPinchZoomFactor } from '../../../editor/viewer-viewport/image-viewer-zoom'
+import { clampArtifactZoom } from '../../../artifacts/artifact-zoom'
+
+type Point = { x: number; y: number }
+
+/** The page offset that puts `focus` (unscaled page coordinates) at the viewport center, kept inside the page. */
+function offsetFor(focus: Point | null, zoom: number, width: number, height: number): Point {
+  if (zoom <= 1) {
+    return { x: 0, y: 0 }
+  }
+  const center = focus ?? { x: width / 2, y: height / 2 }
+  return {
+    x: Math.min(0, Math.max(width - width * zoom, width / 2 - center.x * zoom)),
+    y: Math.min(0, Math.max(height - height * zoom, height / 2 - center.y * zoom))
+  }
+}
+
+function focusFor(offset: Point, zoom: number, width: number, height: number): Point {
+  return { x: (width / 2 - offset.x) / zoom, y: (height / 2 - offset.y) / zoom }
+}
+
+/** Pan and zoom a page inside a fixed box: drag pans, Ctrl+wheel or pinch zooms at the pointer. */
+export function useNativeChatVisualPanZoom({
+  zoom,
+  onZoomChange,
+  height
+}: {
+  zoom: number
+  onZoomChange?: (zoom: number) => void
+  height: number
+}): {
+  viewportRef: RefObject<HTMLDivElement | null>
+  overlayRef: RefObject<HTMLDivElement | null>
+  offset: Point
+  dragging: boolean
+  onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void
+  onPointerMove: (event: React.PointerEvent<HTMLDivElement>) => void
+  onPointerUp: (event: React.PointerEvent<HTMLDivElement>) => void
+} {
+  const viewportRef = useRef<HTMLDivElement | null>(null)
+  const overlayRef = useRef<HTMLDivElement | null>(null)
+  const [width, setWidth] = useState(0)
+  // Stored as a page point so button zooms keep the same spot centered without adjusting state.
+  const [focus, setFocus] = useState<Point | null>(null)
+  const [dragging, setDragging] = useState(false)
+  const offset = offsetFor(focus, zoom, width, height)
+  const dragRef = useRef<{ pointerId: number; start: Point; offset: Point } | null>(null)
+  const latestRef = useRef({ zoom, offset, width, height, onZoomChange })
+  useLayoutEffect(() => {
+    latestRef.current = { zoom, offset, width, height, onZoomChange }
+  })
+
+  useEffect(() => {
+    const viewport = viewportRef.current
+    if (!viewport) {
+      return
+    }
+    const observer = new ResizeObserver(() => setWidth(viewport.clientWidth))
+    observer.observe(viewport)
+    return () => observer.disconnect()
+  }, [])
+
+  // Non-passive so Ctrl+wheel zooms the visual instead of the whole window.
+  const overlayActive = zoom > 1
+  useEffect(() => {
+    const overlay = overlayRef.current
+    if (!overlay || !overlayActive) {
+      return
+    }
+    const onWheel = (event: WheelEvent): void => {
+      if (!event.ctrlKey) {
+        return
+      }
+      event.preventDefault()
+      const latest = latestRef.current
+      const rect = overlay.getBoundingClientRect()
+      const anchor = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+      const next = clampArtifactZoom(
+        latest.zoom * getPinchZoomFactor(event.deltaY, event.deltaMode)
+      )
+      // Keep the page point under the pointer where it is.
+      const page = {
+        x: (anchor.x - latest.offset.x) / latest.zoom,
+        y: (anchor.y - latest.offset.y) / latest.zoom
+      }
+      const nextOffset = { x: anchor.x - page.x * next, y: anchor.y - page.y * next }
+      setFocus(focusFor(nextOffset, next, latest.width, latest.height))
+      latest.onZoomChange?.(next)
+    }
+    overlay.addEventListener('wheel', onWheel, { passive: false })
+    return () => overlay.removeEventListener('wheel', onWheel)
+  }, [overlayActive])
+
+  return {
+    viewportRef,
+    overlayRef,
+    offset,
+    dragging,
+    onPointerDown: (event) => {
+      if (event.button !== 0) {
+        return
+      }
+      event.currentTarget.setPointerCapture(event.pointerId)
+      dragRef.current = {
+        pointerId: event.pointerId,
+        start: { x: event.clientX, y: event.clientY },
+        offset
+      }
+      setDragging(true)
+    },
+    onPointerMove: (event) => {
+      const drag = dragRef.current
+      if (!drag || drag.pointerId !== event.pointerId) {
+        return
+      }
+      const moved = {
+        x: drag.offset.x + event.clientX - drag.start.x,
+        y: drag.offset.y + event.clientY - drag.start.y
+      }
+      const clamped = offsetFor(focusFor(moved, zoom, width, height), zoom, width, height)
+      setFocus(focusFor(clamped, zoom, width, height))
+    },
+    onPointerUp: (event) => {
+      if (dragRef.current?.pointerId === event.pointerId) {
+        dragRef.current = null
+        setDragging(false)
+      }
+    }
+  }
+}

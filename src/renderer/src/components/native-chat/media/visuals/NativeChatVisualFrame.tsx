@@ -15,6 +15,7 @@ import { createNativeChatVisualHeightGovernor } from '../../../../../../shared/n
 import type { ReaderGesture } from '../../viewport/scroll/native-chat-autoscroll'
 import { useNativeChatVisualTheme } from './use-native-chat-visual-theme'
 import { useWebviewDragPassthroughActive } from '../../../browser-pane/host-guest/drag/use-webview-drag-passthrough-active'
+import { useNativeChatVisualPanZoom } from './use-native-chat-visual-pan-zoom'
 
 /** Height reserved before a visual reports its own, so the reply below does not jump far. */
 export const NATIVE_CHAT_VISUAL_RESERVED_HEIGHT = 160
@@ -41,10 +42,15 @@ export function NativeChatVisualFrame({
   title,
   themeScope,
   onRetired,
-  onReaderGesture
+  onReaderGesture,
+  zoom = 1,
+  onZoomChange
 }: {
   document: NativeChatVisualDocument
   title: string
+  /** Magnifies without reflow inside a fixed box; above 100% the page is dragged to pan. */
+  zoom?: number
+  onZoomChange?: (zoom: number) => void
   /** An element already mounted where the frame sits, so the first paint wears that scope's theme. */
   themeScope: RefObject<Element | null>
   onRetired: () => void
@@ -198,8 +204,15 @@ export function NativeChatVisualFrame({
     }
   }, [built.channel, theme])
 
+  const { viewportRef, overlayRef, offset, dragging, onPointerDown, onPointerMove, onPointerUp } =
+    useNativeChatVisualPanZoom({ zoom, onZoomChange, height })
+
   return (
-    <div className="w-full" style={{ height }}>
+    <div
+      ref={viewportRef}
+      className="relative w-full overflow-hidden transition-[height] duration-150 ease-out"
+      style={{ height: height * Math.min(zoom, 1) }}
+    >
       <iframe
         key={built.channel}
         ref={frameRef}
@@ -209,8 +222,13 @@ export function NativeChatVisualFrame({
         // Never allow-same-origin: the opaque origin keeps the page away from Orca's own.
         sandbox="allow-scripts"
         referrerPolicy="no-referrer"
-        className="block size-full border-0 bg-transparent"
+        className="block w-full border-0 bg-transparent"
         style={{
+          height,
+          transform:
+            zoom === 1 ? undefined : `translate(${offset.x}px, ${offset.y}px) scale(${zoom})`,
+          transformOrigin: '0 0',
+          transition: dragging ? undefined : 'transform 150ms ease-out',
           colorScheme: theme.colorScheme,
           pointerEvents: dragPassthrough ? 'none' : undefined
         }}
@@ -238,6 +256,19 @@ export function NativeChatVisualFrame({
           )
         }}
       />
+      {zoom > 1 ? (
+        // Above the page while zoomed: the frame would otherwise swallow the drag and the pinch.
+        <div
+          ref={overlayRef}
+          className="absolute inset-0 cursor-grab touch-none active:cursor-grabbing"
+          style={{ pointerEvents: dragPassthrough ? 'none' : undefined }}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onDoubleClick={() => onZoomChange?.(1)}
+        />
+      ) : null}
     </div>
   )
 }

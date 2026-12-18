@@ -5,6 +5,7 @@ import { useContext, useEffect, useRef, useState } from 'react'
 import { SquareArrowOutUpRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishButton'
+import { ArtifactZoomControls } from '@/components/artifacts/ArtifactZoomControls'
 import {
   ArtifactPublishPreparationError,
   type PreparedArtifactRequest
@@ -108,6 +109,7 @@ export function NativeChatInlineVisual({
   const [retired, setRetired] = useState(false)
   // Share's popover is portalled, so hover and focus-within can't keep the toolbar shown.
   const [shareOpen, setShareOpen] = useState(false)
+  const [zoom, setZoom] = useState(1)
   const isVisible = useNativeChatPaneVisible()
   const forwardGesture = useContext(NativeChatForwardedGestureContext)
   const state = useNativeChatVisualDocument(
@@ -148,6 +150,7 @@ export function NativeChatInlineVisual({
             <span className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">
               {label}
             </span>
+            <ArtifactZoomControls zoom={zoom} onZoomChange={setZoom} size="icon-xs" />
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -178,6 +181,8 @@ export function NativeChatInlineVisual({
             themeScope={boxRef}
             onRetired={() => setRetired(true)}
             onReaderGesture={forwardGesture ?? undefined}
+            zoom={zoom}
+            onZoomChange={setZoom}
           />
         </>
       ) : (

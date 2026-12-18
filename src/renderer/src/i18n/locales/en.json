@@ -22379,6 +22379,12 @@
           "clear": "Clear",
           "selected_one": "{{count}} selected",
           "selected_other": "{{count}} selected"
+        },
+        "ArtifactZoomControls": {
+          "zoomOut": "Zoom out",
+          "zoomIn": "Zoom in",
+          "reset": "Reset zoom",
+          "group": "Zoom"
         }
       },
       "native": {

@@ -25,7 +25,8 @@ function attachArtifactWebview({
   shareUrl,
   onLoadStarted,
   onLoadStopped,
-  onLoadFailed
+  onLoadFailed,
+  onDomReady
 }: {
   container: HTMLDivElement
   partition: string
@@ -33,6 +34,7 @@ function attachArtifactWebview({
   onLoadStarted: () => void
   onLoadStopped: () => void
   onLoadFailed: (event: Electron.DidFailLoadEvent) => void
+  onDomReady: (webview: Electron.WebviewTag) => void
 }): () => void {
   const webview = document.createElement('webview') as Electron.WebviewTag
   webview.setAttribute('partition', partition)
@@ -49,6 +51,8 @@ function attachArtifactWebview({
   webview.addEventListener('did-start-loading', onLoadStarted)
   webview.addEventListener('did-stop-loading', onLoadStopped)
   webview.addEventListener('did-fail-load', onLoadFailed)
+  const handleDomReady = (): void => onDomReady(webview)
+  webview.addEventListener('dom-ready', handleDomReady)
   container.appendChild(webview)
   webview.setAttribute('src', artifactPreviewUrl(shareUrl))
 
@@ -56,15 +60,30 @@ function attachArtifactWebview({
     webview.removeEventListener('did-start-loading', onLoadStarted)
     webview.removeEventListener('did-stop-loading', onLoadStopped)
     webview.removeEventListener('did-fail-load', onLoadFailed)
+    webview.removeEventListener('dom-ready', handleDomReady)
     moveFocusToRendererBeforeWebviewDetach(webview)
     webview.remove()
   }
 }
 
-export function ArtifactPreview({ shareUrl }: { shareUrl: string }): React.JSX.Element {
+export function ArtifactPreview({
+  shareUrl,
+  zoom = 1
+}: {
+  shareUrl: string
+  zoom?: number
+}): React.JSX.Element {
   const t = useTranslate()
   const containerRef = useRef<HTMLDivElement>(null)
   const [state, setState] = useState<PreviewState>('loading')
+  // Set only after dom-ready: Electron throws on setZoomFactor before the guest attaches.
+  const readyWebviewRef = useRef<Electron.WebviewTag | null>(null)
+  const zoomRef = useRef(zoom)
+
+  useEffect(() => {
+    zoomRef.current = zoom
+    readyWebviewRef.current?.setZoomFactor(zoom)
+  }, [zoom])
 
   useEffect(() => {
     let disposed = false
@@ -92,6 +111,10 @@ export function ArtifactPreview({ shareUrl }: { shareUrl: string }): React.JSX.E
       if (!loadFailed) {
         setState('ready')
       }
+    }
+    const onDomReady = (webview: Electron.WebviewTag): void => {
+      readyWebviewRef.current = webview
+      webview.setZoomFactor(zoomRef.current)
     }
     const onLoadFailed = (event: Electron.DidFailLoadEvent): void => {
       if (!event.isMainFrame || event.errorCode === -3) {
@@ -121,7 +144,8 @@ export function ArtifactPreview({ shareUrl }: { shareUrl: string }): React.JSX.E
           shareUrl,
           onLoadStarted,
           onLoadStopped,
-          onLoadFailed
+          onLoadFailed,
+          onDomReady
         })
         startLoadTimeout()
       })
@@ -135,6 +159,7 @@ export function ArtifactPreview({ shareUrl }: { shareUrl: string }): React.JSX.E
     return () => {
       disposed = true
       clearLoadTimeout()
+      readyWebviewRef.current = null
       detachPreview?.()
     }
   }, [shareUrl])

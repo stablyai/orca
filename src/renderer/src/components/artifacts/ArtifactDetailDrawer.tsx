@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import * as VisuallyHidden from 'radix-ui/visually-hidden'
 import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
@@ -5,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { artifactName } from './artifact-display-labels'
 import { ArtifactDetailHeader } from './ArtifactDetailHeader'
 import { ArtifactPreview } from './ArtifactPreview'
+import { ArtifactZoomControls } from './ArtifactZoomControls'
 
 export function ArtifactDetailDrawer({
   item,
@@ -23,6 +25,10 @@ export function ArtifactDetailDrawer({
   onDelete: (item: ArtifactListItem) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  // Each artifact opens at actual size.
+  const [zoom, setZoom] = useState({ slug: '', value: 1 })
+  const slug = item?.artifact.slug ?? ''
+  const zoomValue = zoom.slug === slug ? zoom.value : 1
   return (
     <Sheet open={item !== null} onOpenChange={(open) => !open && onClose()}>
       <SheetContent
@@ -55,10 +61,16 @@ export function ArtifactDetailDrawer({
                   {artifactName(item)}
                 </SheetTitle>
               }
+              zoomControls={
+                <ArtifactZoomControls
+                  zoom={zoomValue}
+                  onZoomChange={(value) => setZoom({ slug, value })}
+                />
+              }
               onClose={onClose}
               onDelete={onDelete}
             />
-            <ArtifactPreview shareUrl={item.shareUrl} />
+            <ArtifactPreview shareUrl={item.shareUrl} zoom={zoomValue} />
           </div>
         ) : null}
       </SheetContent>
