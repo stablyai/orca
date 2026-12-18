@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFile, readdir, writeFile } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import { MERGE_PENDING_SUFFIX, lstatIfPresent } from '../../../filesystem/merged-directory-link'
@@ -16,12 +16,6 @@ const SUFFIX = MERGE_PENDING_SUFFIX.replaceAll('.', '\\.')
 function folderTag(folder: string, platform: NodeJS.Platform): string {
   const canonical = canonicalClaudeProfilePath(folder, platform)
   return createHash('sha256').update(canonical).digest('hex').slice(0, 8)
-}
-
-// The tag set-aside names carried before the manifest; such copies have no manifest entry.
-function legacyFolderTag(folder: string, platform: NodeJS.Platform): string {
-  const path = platform === 'win32' ? resolve(folder).toLowerCase() : resolve(folder)
-  return createHash('sha256').update(path).digest('hex').slice(0, 8)
 }
 
 type SetAsideManifest = Record<string, string>
@@ -122,18 +116,15 @@ async function bringBack(
   report: ClaudeProfileReport
 ): Promise<void> {
   const manifest = await readManifest(home)
-  const tags = new Set([folderTag(destination, platform), legacyFolderTag(destination, platform)])
-  // A recorded folder decides; a short tag alone only for copies set aside before the manifest.
-  const waitsHere = (stamp: string, tag: string): boolean =>
-    manifest[stamp] === undefined
-      ? tags.has(tag)
-      : sameClaudeProfilePath(manifest[stamp], destination, platform)
+  // Only the recorded folder decides; the short tag in the name is a label.
+  const waitsHere = (stamp: string): boolean =>
+    manifest[stamp] !== undefined && sameClaudeProfilePath(manifest[stamp], destination, platform)
   const entries = (await readdir(home)).sort()
   for (const name of CLAUDE_PROFILE_HISTORY_DIRS) {
     const kept = new RegExp(`^${name}\\.(\\d+)\\.([0-9a-f]{8})${SUFFIX}$`)
     for (const entry of entries) {
       const match = kept.exec(entry)
-      if (!match || !waitsHere(match[1], match[2])) {
+      if (!match || !waitsHere(match[1])) {
         continue
       }
       const pending = join(home, `${name}${MERGE_PENDING_SUFFIX}`)
@@ -147,7 +138,7 @@ async function bringBack(
   const prompts = new RegExp(`^history\\.jsonl\\.(\\d+)\\.([0-9a-f]{8})${SUFFIX}(?:-(\\d+))?$`)
   const keptPrompts = entries
     .map((entry) => ({ entry, match: prompts.exec(entry) }))
-    .filter((item) => item.match !== null && waitsHere(item.match[1], item.match[2]))
+    .filter((item) => item.match !== null && waitsHere(item.match[1]))
     .sort(
       (left, right) =>
         Number(left.match![1]) - Number(right.match![1]) ||

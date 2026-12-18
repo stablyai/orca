@@ -187,7 +187,7 @@ function stripWindowsDevicePrefix(path: string): string {
   return path.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\\?\\/, '')
 }
 
-/** Windows paths compare without case and without the `\\?\` prefix junctions can report. */
+/** One form per folder: Windows paths lose case and the `\\?\` prefix junctions can report. */
 export function canonicalClaudeProfilePath(
   path: string,
   platform: NodeJS.Platform = process.platform
@@ -198,6 +198,7 @@ export function canonicalClaudeProfilePath(
   return win32.resolve(stripWindowsDevicePrefix(path)).toLowerCase()
 }
 
+/** Whether two paths name the same folder, in the canonical form above. */
 export function sameClaudeProfilePath(
   left: string,
   right: string,
