@@ -1,6 +1,9 @@
 // A conversation's native chat (structured session): its deliveries, prompts, turns and Stop.
 import { randomUUID } from 'node:crypto'
-import { isConversationReport } from './external-conversation-turn-opener'
+import {
+  openerAnswerDeliveryId,
+  opensConversationReport
+} from './external-conversation-turn-opener'
 import {
   endedTurn,
   endedTurnAttribution,
@@ -9,18 +12,16 @@ import {
 export type { EndedChatTurn } from './external-conversation-ended-turn'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionMutationEnvelope } from '../../shared/agent-session/agent-session-wire'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { isNativeChatAgent } from '../../shared/agent-launch/permissions/agent-chat-permission-support'
 import {
   findLinkForSession,
   sameConversation,
   type ExternalConversationLinkStore
 } from './external-conversation-links'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
-import {
-  structuredAgentSessionPaneKey,
-  structuredAgentSessionTabId
-} from '../../shared/agent-session/view/structured-agent-session-projection'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   getStructuredAgentSessionHost,
@@ -29,6 +30,13 @@ import {
 import type { StructuredAgentTurnHost } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import { refusalOf } from './external-conversation-chain'
 import { refused, type Delivery } from './external-conversation-types'
+/** The pane key a chat's status row is published under: its conversation's. */
+export { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
+
+export type ConversationSwitchRecord = Pick<
+  AgentSessionRecord,
+  'provider' | 'providerSwitchedAtFence' | 'stagedTargetSelection'
+>
 
 /** What the seam reads of the native-chat host. */
 export type ConversationChat = StructuredAgentTurnHost &
@@ -42,7 +50,12 @@ export type ConversationChat = StructuredAgentTurnHost &
     | 'publishedWork'
     | 'conversation'
   > & {
-    deps: { store: { getConversation(sessionId: string): { currentFence: number } | null } }
+    deps: {
+      store: {
+        getConversation(sessionId: string): { currentFence: number; provider?: string } | null
+        getRecord?(sessionId: string): ConversationSwitchRecord | null
+      }
+    }
   }
 
 /** The native-chat host is installed lazily and can be replaced, so readers follow it. */
@@ -70,9 +83,27 @@ export function currentChat(chats: ConversationChatHost | undefined): Conversati
   return chats?.current() ?? null
 }
 
+/** Live provider of a linked chat, falling back to the agent recorded on its link. */
+export function liveLinkAgent(
+  agentOf: ((sessionId: string) => string | undefined) | undefined,
+  link: Pick<ExternalConversationLink, 'sessionId' | 'agent'>
+): ExternalConversationLink['agent'] {
+  const live = agentOf?.(link.sessionId)
+  return live && isNativeChatAgent(live) ? live : link.agent
+}
+
+/** Live provider of a session on `chats`, or undefined when absent. */
+export function sessionProviderOf(
+  chats: ConversationChatHost | undefined,
+  sessionId: string
+): string | undefined {
+  return chats?.current()?.deps?.store?.getConversation(sessionId)?.provider
+}
+
 /** A chat's prompt raised or turn ended, as its host's own feed reports it. */
 export type ChatNews =
-  | { kind: 'prompt'; sessionId: string }
+  // promptId: the prompt whose attention hold ended; absent when news only asks for a re-read.
+  | { kind: 'prompt'; sessionId: string; promptId?: string }
   | { kind: 'closed'; sessionId: string }
   | {
       kind: 'turn-ended'
@@ -80,8 +111,9 @@ export type ChatNews =
       outcome: AgentJournalTurnOutcome
       /** Read in full from the journal, only for linked chats; the status row keeps a short preview. */
       readTurn: () => Promise<EndedChatTurn>
-      /** Only whom the turn acts for (its opener and the deliveries it answered), read by index. */
-      readAttribution?: () => Promise<Pick<EndedChatTurn, 'opener' | 'stamps'>>
+      /** Only whom the turn acts for (its opener, the deliveries it answered and who typed what it
+       *  took), read by index. */
+      readAttribution?: () => Promise<Pick<EndedChatTurn, 'opener' | 'stamps' | 'typedByAnother'>>
       at: number
     }
 
@@ -101,7 +133,11 @@ export function watchChatNews(
       onClosed: (sessionId) => listener({ kind: 'closed', sessionId }),
       emit: (event) => {
         if (event.type === 'prompt') {
-          listener({ kind: 'prompt', sessionId: event.prompt.sessionId })
+          listener({
+            kind: 'prompt',
+            sessionId: event.prompt.sessionId,
+            promptId: event.prompt.promptId
+          })
         } else if (event.type === 'completion') {
           const { sessionId, outcome, completedAt } = event.completion
           listener({
@@ -137,10 +173,21 @@ export function watchChatNews(
  *  read from its journal, so it holds across watches and restarts. */
 export function runningTurnOpenedByConversationReport(
   chats: ConversationChatHost | undefined,
-  sessionId: string
+  sessionId: string,
+  link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'bot'> | undefined
 ): boolean {
   const opener = currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener
-  return opener ? isConversationReport(opener.body) : false
+  return Boolean(opener && link && opensConversationReport(opener.body, link))
+}
+
+/** The single connector delivery the chat's running turn answers, if any. */
+export function runningTurnAnswerDeliveryId(
+  chats: ConversationChatHost | undefined,
+  sessionId: string,
+  link: Pick<ExternalConversationLink, 'source' | 'externalId'> | undefined
+): string | undefined {
+  const opener = currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener
+  return opener && link ? openerAnswerDeliveryId(opener.body, link) : undefined
 }
 
 /** Whether a chat's running turn is its conversation's (conversationOwnsTurn): a delivery it took
@@ -160,13 +207,13 @@ export function chatTurnFacts(
   }
   return {
     delivered: (sessionId: string) => pending(sessionId) || claimed(sessionId),
-    reported: (sessionId: string) => runningTurnOpenedByConversationReport(chats, sessionId)
+    reported: (sessionId: string) =>
+      runningTurnOpenedByConversationReport(
+        chats,
+        sessionId,
+        findLinkForSession(store, sessionId)?.link
+      )
   }
-}
-
-/** The pane key the chat's status row is published under. */
-export function chatPaneKey(sessionId: string): string {
-  return structuredAgentSessionPaneKey(structuredAgentSessionTabId(sessionId), sessionId)
 }
 
 export function callerFor(link: Pick<ExternalConversationLink, 'sessionId'>): {

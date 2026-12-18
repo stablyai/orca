@@ -8,21 +8,24 @@ import {
   ContextMenuItem,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PER_REPO_FETCH_LIMIT } from '../../../../../shared/work-items/work-item-pagination'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { cn } from '@/lib/class-names'
 import { SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME } from './sidebar-nav-controls'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
 import { useTranslate } from '@/i18n/use-translate'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
-import { getTaskPresetQuery } from '../../../../../shared/work-items/task-preset-query'
+import { getGitHubLandingQuery } from '../../../../../shared/work-items/task-github-search'
 import {
   normalizeVisibleTaskProviders,
   restoreAvailableDefaultTaskProvider,
   resolveVisibleTaskProvider
 } from '../../../../../shared/work-items/task-providers'
 import { localPreflightContextKey } from '../../../runtime/hosts/preflight/local-preflight-context-key'
+import { appStoreActions } from '@/store/actions'
 
 function HideTaskSidebarMenu({ onHide }: { onHide: () => void }): React.JSX.Element {
   const t = useTranslate()
@@ -46,40 +49,58 @@ function TaskProviderShortcut({
   children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="rounded p-0.5 text-muted-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-worktree-sidebar-ring"
-      aria-label={label}
-    >
-      {children}
-    </button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          onClick={onOpen}
+          className="rounded p-0.5 text-muted-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-worktree-sidebar-ring"
+          aria-label={label}
+        >
+          {children}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
 export function SidebarTaskNavButton(): React.JSX.Element | null {
   const t = useTranslate()
-  const openTaskPage = useAppStore((s) => s.openTaskPage)
-  const updateSettings = useAppStore((s) => s.updateSettings)
-  const activeView = useAppStore((s) => s.activeView)
-  const repos = useAppStore((s) => s.repos)
+  const openTaskPage = appStoreActions.openTaskPage
+  const updateSettings = appStoreActions.updateSettings
+  const activeView = useAppStoreKey('activeView')
+  const repos = useAppStoreKey('repos')
   const repoMap = useRepoMap()
-  const showTasksButton = useAppStore((s) => s.settings?.showTasksButton !== false)
-  const rawVisibleTaskProviders = useAppStore((s) => s.settings?.visibleTaskProviders)
-  const defaultTaskSource = useAppStore((s) => s.settings?.defaultTaskSource ?? 'github')
-  const preflightStatus = useAppStore((s) => s.preflightStatus)
-  const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
-  const preflightStatusContextKey = useAppStore((s) => s.preflightStatusContextKey)
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
+  const showTasksButton = useAppStoreKey(
+    'settings',
+    (settings) => settings?.showTasksButton !== false
+  )
+  const rawVisibleTaskProviders = useAppStoreKey(
+    'settings',
+    (settings) => settings?.visibleTaskProviders
+  )
+  const defaultTaskSource = useAppStoreKey(
+    'settings',
+    (settings) => settings?.defaultTaskSource ?? 'github'
+  )
+  const preflightStatus = useAppStoreKey('preflightStatus')
+  const preflightStatusChecked = useAppStoreKey('preflightStatusChecked')
+  const preflightStatusContextKey = useAppStoreKey('preflightStatusContextKey')
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const expectedPreflightContextKey = useAppStore((s) =>
     localPreflightContextKey(getLocalPreflightContext(s))
   )
-  const linearStatus = useAppStore((s) => s.linearStatus)
-  const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
-  const checkLinearConnection = useAppStore((s) => s.checkLinearConnection)
-  const prefetchWorkItems = useAppStore((s) => s.prefetchWorkItems)
-  const activeRepoId = useAppStore((s) => s.activeRepoId)
-  const defaultTaskViewPreset = useAppStore((s) => s.settings?.defaultTaskViewPreset ?? 'all')
+  const linearStatus = useAppStoreKey('linearStatus')
+  const linearStatusChecked = useAppStoreKey('linearStatusChecked')
+  const checkLinearConnection = appStoreActions.checkLinearConnection
+  const prefetchWorkItems = appStoreActions.prefetchWorkItems
+  const activeRepoId = useAppStoreKey('activeRepoId')
+  const landingTaskQuery = useAppStoreFields(['taskResumeState', 'settings'], (s) =>
+    getGitHubLandingQuery(s.taskResumeState, s.settings?.defaultTaskViewPreset)
+  )
   const preferredVisibleTaskProviders = React.useMemo(
     () => normalizeVisibleTaskProviders(rawVisibleTaskProviders),
     [rawVisibleTaskProviders]
@@ -131,21 +152,9 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
     const activeGitRepo = activeRepo && isGitRepoKind(activeRepo) ? activeRepo : null
     const firstGitRepo = activeGitRepo ?? repos.find((r) => isGitRepoKind(r))
     if (firstGitRepo?.path) {
-      prefetchWorkItems(
-        firstGitRepo.id,
-        firstGitRepo.path,
-        PER_REPO_FETCH_LIMIT,
-        getTaskPresetQuery(defaultTaskViewPreset)
-      )
+      prefetchWorkItems(firstGitRepo.id, firstGitRepo.path, PER_REPO_FETCH_LIMIT, landingTaskQuery)
     }
-  }, [
-    activeRepoId,
-    defaultTaskViewPreset,
-    prefetchWorkItems,
-    repoMap,
-    repos,
-    resolvedDefaultTaskSource
-  ])
+  }, [activeRepoId, landingTaskQuery, prefetchWorkItems, repoMap, repos, resolvedDefaultTaskSource])
 
   const hideTasksButton = React.useCallback(() => {
     void updateSettings({ showTasksButton: false })

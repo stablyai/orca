@@ -77,7 +77,11 @@ export function assertBuildStepsAllowed(manifest) {
 }
 
 // Reject retired delete policy: its implementation is gone, and accepting it ships maps mismatched to bundle.
-export const SOURCEMAP_POLICIES = new Set(['include'])
+export const SOURCEMAP_POLICIES = new Set(['include', 'strip-url'])
+
+export function stripSourceMappingUrlComment(source) {
+  return source.replace(/\r?\n\/\/# sourceMappingURL=[^\r\n]+(\r?\n)?$/, (_, eol = '') => eol)
+}
 
 /** An unrecognised policy is a manifest bug, not a default to fall through to. */
 export function assertSourcemapPolicy(manifest) {
@@ -256,30 +260,34 @@ function assertToolchain(upstreamRoot, manifest) {
 function assertPristineSourceMatches(pristineDir, upstreamRoot, packageEntry) {
   const stampFile = packageEntry.versionStampFile
   const sourceRoot = path.join(pristineDir, 'src')
+  if (!existsSync(sourceRoot)) {
+    return
+  }
+  const sourceDir = packageEntry.sourceDir ?? packageEntry.packageDir
   const drifted = listFilesRelative(sourceRoot)
     .map((relative) => path.join('src', relative))
     .filter((relative) => relative !== stampFile)
     .filter(
       (relative) =>
-        !sameBytes(
-          path.join(pristineDir, relative),
-          path.join(upstreamRoot, packageEntry.packageDir, relative)
-        )
+        !sameBytes(path.join(pristineDir, relative), path.join(upstreamRoot, sourceDir, relative))
     )
   if (drifted.length > 0) {
     throw new Error(
-      `Published src/ does not match ${packageEntry.packageDir} at the pinned commit: ${drifted.join(', ')}`
+      `Published src/ does not match ${sourceDir} at the pinned commit: ${drifted.join(', ')}`
     )
   }
 }
 
 function buildPackage(upstreamRoot, packageEntry, manifest) {
   const packageRoot = path.join(upstreamRoot, packageEntry.packageDir)
-  for (const directory of ['lib', 'out', 'out-esbuild']) {
-    rmSync(path.join(packageRoot, directory), { recursive: true, force: true })
+  const sourceRoot = path.join(upstreamRoot, packageEntry.sourceDir ?? packageEntry.packageDir)
+  for (const root of new Set([packageRoot, sourceRoot])) {
+    for (const directory of ['lib', 'lib-headless', 'out', 'out-esbuild']) {
+      rmSync(path.join(root, directory), { recursive: true, force: true })
+    }
   }
   if (packageEntry.versionStampFile) {
-    const stampPath = path.join(packageRoot, packageEntry.versionStampFile)
+    const stampPath = path.join(sourceRoot, packageEntry.versionStampFile)
     writeFileSync(
       stampPath,
       stampVersionSource(readFileSync(stampPath, 'utf8'), packageEntry.version)
@@ -318,7 +326,7 @@ function toPosix(value) {
   return value.split(path.sep).join('/')
 }
 
-function overlayBuildOutput(pristineDir, upstreamRoot, packageEntry, destination) {
+function overlayBuildOutput(pristineDir, upstreamRoot, packageEntry, destination, sourcemapPolicy) {
   rmSync(destination, { recursive: true, force: true })
   cpSync(pristineDir, destination, { recursive: true })
   const packageRoot = path.join(upstreamRoot, packageEntry.packageDir)
@@ -331,7 +339,19 @@ function overlayBuildOutput(pristineDir, upstreamRoot, packageEntry, destination
     if (!existsSync(built)) {
       throw new Error(`Published file has no build-tree counterpart: ${relative}`)
     }
-    copyFileSync(built, path.join(destination, relative))
+    const posixRelative = toPosix(relative)
+    const isGenerated = packageEntry.generatedPaths.some((prefix) =>
+      posixRelative.startsWith(prefix)
+    )
+    if (sourcemapPolicy === 'strip-url' && isGenerated && posixRelative.endsWith('.map')) {
+      continue
+    }
+    const destPath = path.join(destination, relative)
+    if (sourcemapPolicy === 'strip-url' && isGenerated && /\.m?js$/.test(posixRelative)) {
+      writeFileSync(destPath, stripSourceMappingUrlComment(readFileSync(built, 'utf8')))
+      continue
+    }
+    copyFileSync(built, destPath)
   }
 }
 
@@ -377,13 +397,13 @@ function regeneratePackage(packageEntry, manifest, context) {
   assertReproducesPristineBundles(pristineDir, upstreamRoot, packageEntry)
 
   run('git', ['reset', '--quiet', '--hard', manifest.upstream.commit], { cwd: upstreamRoot })
-  const packageDir = toPosix(packageEntry.packageDir)
+  const sourceDir = toPosix(packageEntry.sourceDir ?? packageEntry.packageDir)
   run(
     'git',
     [
       'apply',
       '--whitespace=nowarn',
-      ...(packageDir === '.' ? [] : [`--directory=${packageDir}`]),
+      ...(sourceDir === '.' ? [] : [`--directory=${sourceDir}`]),
       path.join(repoRoot, packageEntry.sourcePatch)
     ],
     { cwd: upstreamRoot }
@@ -391,16 +411,22 @@ function regeneratePackage(packageEntry, manifest, context) {
   buildPackage(upstreamRoot, packageEntry, manifest)
 
   const patchedDir = path.join(workDir, 'patched', packageEntry.name.replace(/[@/]/g, '_'))
-  overlayBuildOutput(pristineDir, upstreamRoot, packageEntry, patchedDir)
+  overlayBuildOutput(
+    pristineDir,
+    upstreamRoot,
+    packageEntry,
+    patchedDir,
+    assertSourcemapPolicy(manifest)
+  )
 
   // Leave checkout at pinned commit plus source patch, without publish-time stamp, so git diff remains the source patch alone.
   if (packageEntry.versionStampFile) {
     run('git', ['checkout', '--', packageEntry.versionStampFile], {
-      cwd: path.join(upstreamRoot, packageEntry.packageDir)
+      cwd: path.join(upstreamRoot, sourceDir)
     })
   }
 
-  const source = diffCheckoutSource(path.join(upstreamRoot, packageEntry.packageDir))
+  const source = diffCheckoutSource(path.join(upstreamRoot, sourceDir))
   if (source.trim().length === 0) {
     throw new Error(
       `${packageEntry.name}: applying ${packageEntry.sourcePatch} left the checkout unchanged. ` +
@@ -409,7 +435,9 @@ function regeneratePackage(packageEntry, manifest, context) {
     )
   }
   const patch = diffFolders(pristineDir, patchedDir)
-  assertSourceDerivationsAgree(source, patch)
+  if (existsSync(path.join(pristineDir, 'src'))) {
+    assertSourceDerivationsAgree(source, patch)
+  }
   return { patch, source }
 }
 

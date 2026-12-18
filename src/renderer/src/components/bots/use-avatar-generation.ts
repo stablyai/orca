@@ -3,12 +3,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Bot } from '../../../../shared/bot-types'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   AvatarGenerationFailure,
   AvatarImageAgent,
   AvatarImageAgentStatus
 } from '../../../../shared/avatar-generation/avatar-generation-contract'
-import { describesRealPerson } from '../../../../shared/avatar-generation/avatar-generation-prompt'
 import { pickAvatarAgent } from '../../../../shared/avatar-generation/avatar-generation-agent-choice'
 import { refreshAvatarCapability, useAvatarCapability } from './avatar-generation-capability-store'
 import {
@@ -61,7 +61,7 @@ export function useAvatarGeneration(
   { owner, onFailed }: AvatarGenerationOptions = {}
 ): {
   agents: readonly AvatarImageAgentStatus[]
-  /** null while no capable agent was found. */
+  /** null while no ready capable agent was found. */
   agent: AvatarImageAgent | null
   selectAgent: (agent: AvatarImageAgent) => void
   run: AvatarGenerationRun
@@ -80,9 +80,9 @@ export function useAvatarGeneration(
   choiceKey: string
 } {
   const agents = useAvatarCapability() ?? NO_AGENTS
-  const remembered = useAppStore((store) => store.settings?.avatarGenerationAgent)
+  const remembered = useAppStoreKey('settings', (settings) => settings?.avatarGenerationAgent)
   const [chosen, setChosen] = useState<AvatarImageAgent | null>(null)
-  const agent = pickAvatarAgent(agents, chosen ?? remembered)
+  const agent = pickAvatarAgent(agents, chosen, remembered)
   const [run, setRun] = useState<AvatarGenerationRun>({ kind: 'idle' })
   const [result, setResult] = useState<GeneratedAvatar | null>(null)
   const current = useRef<string | null>(null)
@@ -107,6 +107,9 @@ export function useAvatarGeneration(
   }, [])
 
   const selectAgent = (next: AvatarImageAgent): void => {
+    if (!agents.some((entry) => entry.agent === next && entry.status === 'ready')) {
+      return
+    }
     setChosen(next)
     rememberAgent(next)
     if (run.kind === 'error') {
@@ -119,10 +122,7 @@ export function useAvatarGeneration(
     if (!text || !agent || avatarRequestPending(current.current)) {
       return
     }
-    if (describesRealPerson(text)) {
-      setRun({ kind: 'error', failure: 'real-person' })
-      return
-    }
+    const runAgent = agent
     latest.current.onStart?.()
     let id: string | null = null
     const ours = (): boolean => id !== null && current.current === id
@@ -142,6 +142,9 @@ export function useAvatarGeneration(
       failed: (failure, failedAgent) => {
         if (ours()) {
           current.current = null
+          if (failure === 'signed-out' && failedAgent) {
+            setChosen((now) => (now === failedAgent ? null : now))
+          }
           setRun({ kind: 'error', failure, agent: failedAgent })
           latest.current.onFailed?.()
         }
@@ -177,8 +180,7 @@ export function useAvatarGeneration(
       return
     }
     current.current = id
-    rememberAgent(agent)
-    setRun({ kind: 'running', agent })
+    setRun({ kind: 'running', agent: runAgent })
   }
 
   const cancel = (): void => {

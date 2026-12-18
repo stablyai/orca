@@ -23,6 +23,7 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
     visibleTerminalHandlesRef,
     terminalPaneViewportsRef,
     terminalRefs,
+    terminalUnsubsRef,
     terminalFrameRef,
     viewportRef,
     viewportMeasuredRef,
@@ -125,6 +126,10 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
             }
             viewportRef.current = dims
             viewportMeasuredRef.current = true
+            // An unsubscribed handle will carry these dims on its first subscribe; avoid spuriously refitting it.
+            if (terminalUnsubsRef && !terminalUnsubsRef.current.has(handle)) {
+              return
+            }
             // Why: prefer in-place updateViewport over resubscribe to keep the mobile subscriber record alive. See docs/mobile-presence-lock.md.
             const rpc = clientRef.current
             const deviceToken = deviceTokenRef.current
@@ -233,7 +238,7 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
       invalidateViewports()
       scheduleViewportRefit({ heightOriginated: true })
     },
-    [viewportMeasuredRef, scheduleViewportRefit]
+    [invalidateViewports, scheduleViewportRefit]
   )
   // Notify imperatively so layout churn cannot rerender the whole session.
   const notifyTerminalFrameHeight = useCallback(
@@ -258,7 +263,7 @@ export function useTerminalViewportRefit(options: TerminalViewportRefitOptions) 
       invalidateViewports()
       scheduleViewportRefit()
     },
-    [activeHandleRef, viewportMeasuredRef, scheduleViewportRefit]
+    [activeHandleRef, invalidateViewports, scheduleViewportRefit]
   )
 
   useEffect(() => {

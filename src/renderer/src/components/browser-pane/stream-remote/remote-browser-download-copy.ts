@@ -2,6 +2,7 @@ import type { MouseEvent as ReactMouseEvent } from 'react'
 import { toast } from 'sonner'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
@@ -25,13 +26,21 @@ type DownloadCopyOffer = {
 /** The server's finish toast, with Save to this computer while the server holds the copy. */
 export function offerRemoteBrowserDownloadCopy(offer: DownloadCopyOffer): void {
   const { toastId, target, copyId, savedOnServer } = offer
+  // Why: a relayed WSL host's page is rendered by its paired machine, whose process holds the copy
+  // offer; the pin and the release name that machine, never the host.
+  const machine: DownloadCopyOffer['target'] = {
+    kind: 'environment',
+    environmentId:
+      parseRelayedWslHostEnvironmentId(target.environmentId)?.pairedEnvironmentId ??
+      target.environmentId
+  }
   // A copy id names a file only on the pairing that sent it; a re-paired host must not answer for it.
   const expectedEnvironmentPairingRevision = captureRuntimeEnvironmentRequestRevision(
-    target.environmentId
+    machine.environmentId
   )
   const release = (): void => {
     void callRuntimeRpc(
-      target,
+      machine,
       'browser.releaseDownloadCopy',
       { copyId },
       { suppressFeatureInteraction: true, background: true, expectedEnvironmentPairingRevision }
@@ -83,7 +92,6 @@ async function copyHere(
   { toastId, target, copyId, filename }: DownloadCopyOffer,
   expectedEnvironmentPairingRevision: number | undefined
 ): Promise<void> {
-  let canceled = false
   toast.loading(
     translate('browser.serverPage.download.copying', 'Downloading {{filename}} to this computer…', {
       filename
@@ -95,7 +103,7 @@ async function copyHere(
         label: translate('auto.components.browser.pane.BrowserPane.fa6ea61de3', 'Cancel'),
         onClick: (event: ReactMouseEvent) => {
           event.preventDefault()
-          canceled = true
+          // Main refuses it once the file is being moved into Downloads; the copy then ends as usual.
           void window.api.browser.cancelServerDownloadCopy({ copyId })
         }
       }
@@ -103,7 +111,7 @@ async function copyHere(
   )
   try {
     // Main writes each slice straight to disk; no bytes pass through this window.
-    const { destinationPath } = await window.api.browser.copyServerDownload({
+    const result = await window.api.browser.copyServerDownload({
       environmentId: target.environmentId,
       copyId,
       filename,
@@ -111,6 +119,12 @@ async function copyHere(
         ? {}
         : { expectedEnvironmentPairingRevision })
     })
+    if (result.canceled) {
+      // The server's copy stays; nothing was left here.
+      toast.dismiss(toastId)
+      return
+    }
+    const { destinationPath } = result
     toast.success(
       translate('browser.serverPage.download.copied', 'Saved to {{path}}', {
         path: destinationPath
@@ -129,11 +143,6 @@ async function copyHere(
       }
     )
   } catch (error) {
-    if (canceled) {
-      // The server's copy stays; nothing was left here.
-      toast.dismiss(toastId)
-      return
-    }
     toast.error(
       translate(
         'browser.serverPage.download.copyFailed',

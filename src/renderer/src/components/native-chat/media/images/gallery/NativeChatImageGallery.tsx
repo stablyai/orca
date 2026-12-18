@@ -20,6 +20,7 @@ import {
   captureNativeChatGallery,
   type NativeChatGalleryEntry
 } from './native-chat-image-gallery-capture'
+import { joinSentences } from '../../../../../../../shared/text/sentence-joining'
 import { NativeChatImageGalleryDialog } from './NativeChatImageGalleryDialog'
 
 const FENCE_ACCESS = chatImageAccess()
@@ -34,6 +35,7 @@ type GallerySession = {
   opener: Element
   root: Element
   fence: string
+  direction?: 'previous' | 'next'
   closedBy?: NativeChatGalleryCloseReason
 }
 
@@ -71,7 +73,7 @@ function stepAnnouncement(
       : position === count
         ? t('components.native-chat.imageGallery.lastImage', 'Last image.')
         : ''
-  return end ? `${step} ${end}` : step
+  return joinSentences([step, end])
 }
 
 /** A subagent view over this list makes it inert without changing the tab's visibility. */
@@ -162,7 +164,11 @@ export function NativeChatImageGallery({
   })
 
   // Liveness reads only the list's own message ids, never producer records, so it is current here.
-  const live = session?.entries.map((entry) => loadedMessageIds.has(entry.messageId)) ?? []
+  const entries = session?.entries
+  const live = useMemo(
+    () => entries?.map((entry) => loadedMessageIds.has(entry.messageId)) ?? [],
+    [entries, loadedMessageIds]
+  )
   const previous = session && session.index > 0 ? live.lastIndexOf(true, session.index - 1) : -1
   const next = session ? live.indexOf(true, session.index + 1) : -1
 
@@ -211,15 +217,40 @@ export function NativeChatImageGallery({
               setSession({
                 ...session,
                 index: to,
+                direction,
                 announcement: stepAnnouncement(t, live, to, session.entries[to].image.title)
               })
             }
           }}
+          onBlocked={() => {
+            // A changed local file can fail validation after this gallery was captured.
+            const preferPrevious = session.direction === 'previous'
+            const to = preferPrevious && previous >= 0 ? previous : next >= 0 ? next : previous
+            if (to < 0) {
+              close('image')
+              return
+            }
+            const remaining = session.entries.filter((_, at) => at !== session.index)
+            const index = to > session.index ? to - 1 : to
+            setSession({
+              ...session,
+              entries: remaining,
+              index,
+              announcement: stepAnnouncement(
+                t,
+                live.filter((_, at) => at !== session.index),
+                index,
+                remaining[index].image.title
+              )
+            })
+          }}
           canStep={{ previous: previous >= 0, next: next >= 0 }}
           onClose={close}
           onCloseAutoFocus={(event) => {
-            event.preventDefault()
-            restoreFocus(session)
+            if (!event.defaultPrevented) {
+              event.preventDefault()
+              restoreFocus(session)
+            }
             setSession(null)
           }}
         />

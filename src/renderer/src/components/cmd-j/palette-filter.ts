@@ -1,7 +1,13 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { indexExecutionHostsById } from '../../../../shared/execution-host/managed-orcad-execution-host'
 import type { Worktree } from '../../../../shared/worktree/types'
+import type { SidebarHostOption } from '../sidebar/worktree-list/controls/sidebar-host-options'
 import { getVisibleWorkspaceHostIdSet } from '../sidebar/worktree-list/listing/visible-worktree-host-scope'
-import { resolveWorktreeFilterHostId, type PaletteFilterModel } from './palette-filter-options'
+import {
+  resolveWorktreeFilterHostId,
+  type PaletteFilterModel,
+  type PaletteSettingsFilterIndex
+} from './palette-filter-options'
 
 export type PaletteFilterField = 'host' | 'repository'
 
@@ -12,6 +18,35 @@ export type PaletteFilterState = {
 }
 
 export const EMPTY_PALETTE_FILTER: PaletteFilterState = { hostIds: [], repoIds: [] }
+
+export type PaletteFilterSelection =
+  | PaletteFilterState
+  | { hostId: ExecutionHostId }
+  | { sidebar: PaletteFilterState }
+
+export function resolvePaletteFilterSelection(
+  selection: PaletteFilterSelection,
+  hostOptions: readonly Pick<SidebarHostOption, 'id' | 'mergedIntoHostId'>[],
+  pickerHosts: readonly Pick<PaletteFilterModel['hosts'][number], 'id'>[]
+): PaletteFilterState | ExecutionHostId {
+  if ('hostIds' in selection) {
+    return selection
+  }
+  if (pickerHosts.length <= 1) {
+    return EMPTY_PALETTE_FILTER
+  }
+  if ('sidebar' in selection) {
+    return selection.sidebar
+  }
+  const row = indexExecutionHostsById(hostOptions).get(selection.hostId)
+  return row && pickerHosts.some((host) => host.id === row.id) ? row.id : EMPTY_PALETTE_FILTER
+}
+
+export function paletteFilterForResolvedSelection(
+  selection: PaletteFilterState | ExecutionHostId
+): PaletteFilterState {
+  return typeof selection === 'string' ? { hostIds: [selection], repoIds: [] } : selection
+}
 
 export function isPaletteFilterActive(filter: PaletteFilterState): boolean {
   return filter.hostIds.length > 0 || filter.repoIds.length > 0
@@ -106,6 +141,42 @@ export type PaletteFilterPredicate = {
   matchesGroupHostId: (hostId: ExecutionHostId) => boolean
 }
 
+/** Selected host ids plus their merged-host aliases, sorted so callers can key memos on them. */
+export function expandPaletteFilterHostIds(
+  hostIds: readonly string[],
+  equivalentHostIdsById: PaletteFilterModel['equivalentHostIdsById']
+): string[] {
+  return sortedUnique(
+    hostIds.flatMap((hostId) => [hostId, ...(equivalentHostIdsById?.get(hostId) ?? [])])
+  )
+}
+
+/** `selectedHostIds` must already include merged-host aliases. */
+function buildRepoIdMatcher(
+  selectedHostIds: ReadonlySet<string> | null,
+  selectedRepoIds: ReadonlySet<string> | null,
+  { hostIdsByRepoId, defaultHostId }: Pick<PaletteFilterModel, 'hostIdsByRepoId' | 'defaultHostId'>
+): (repoId: string) => boolean {
+  return (repoId) => {
+    if (selectedRepoIds && !selectedRepoIds.has(repoId)) {
+      return false
+    }
+    if (!selectedHostIds) {
+      return true
+    }
+    const repoHostIds = hostIdsByRepoId.get(repoId)
+    if (!repoHostIds) {
+      return selectedHostIds.has(defaultHostId)
+    }
+    for (const hostId of repoHostIds) {
+      if (selectedHostIds.has(hostId)) {
+        return true
+      }
+    }
+    return false
+  }
+}
+
 /** Return null for inactive filtering so callers can skip per-row predicate calls. */
 export function buildPaletteFilterPredicate(
   filter: PaletteFilterState,
@@ -118,37 +189,15 @@ export function buildPaletteFilterPredicate(
   // Why expand: a merged host row matches workspaces owned by either of its ids.
   const selectedHostIds =
     filter.hostIds.length > 0
-      ? new Set(
-          filter.hostIds.flatMap((hostId) => [
-            hostId,
-            ...(model.equivalentHostIdsById?.get(hostId) ?? [])
-          ])
-        )
+      ? new Set(expandPaletteFilterHostIds(filter.hostIds, model.equivalentHostIdsById))
       : null
   const selectedRepoIds = filter.repoIds.length > 0 ? new Set(filter.repoIds) : null
-  const repoMatchesSelectedHost = (repoId: string): boolean => {
-    if (!selectedHostIds) {
-      return true
-    }
-    const repoHostIds = model.hostIdsByRepoId.get(repoId)
-    if (!repoHostIds) {
-      return selectedHostIds.has(model.defaultHostId)
-    }
-    for (const hostId of repoHostIds) {
-      if (selectedHostIds.has(hostId)) {
-        return true
-      }
-    }
-    return false
-  }
+  const matchesRepoId = buildRepoIdMatcher(selectedHostIds, selectedRepoIds, model)
 
   return {
     matchesProjectRowKey: (rowKey) => {
       const rowRepoIds = model.repoIdsByProjectKey.get(rowKey) ?? []
-      return rowRepoIds.some(
-        (repoId) =>
-          (!selectedRepoIds || selectedRepoIds.has(repoId)) && repoMatchesSelectedHost(repoId)
-      )
+      return rowRepoIds.some(matchesRepoId)
     },
     matchesWorktree: (worktree) => {
       if (selectedRepoIds && !selectedRepoIds.has(worktree.repoId)) {
@@ -166,4 +215,39 @@ export function buildPaletteFilterPredicate(
     matchesGroupHostId: (hostId) =>
       selectedRepoIds === null && (!selectedHostIds || selectedHostIds.has(hostId))
   }
+}
+
+/** A per-project Settings page matches when any host setup of its project does; null when inactive.
+ *  `filter.hostIds` must already include merged-host aliases (see expandPaletteFilterHostIds). */
+export function buildPaletteSettingsFilterPredicate(
+  filter: PaletteFilterState,
+  index: PaletteSettingsFilterIndex
+): ((representativeRepoId: string) => boolean) | null {
+  if (!isPaletteFilterActive(filter)) {
+    return null
+  }
+  const matchesRepoId = buildRepoIdMatcher(
+    filter.hostIds.length > 0 ? new Set(filter.hostIds) : null,
+    filter.repoIds.length > 0 ? new Set(filter.repoIds) : null,
+    index
+  )
+  return (representativeRepoId) =>
+    (index.projectRepoIdsByRepoId.get(representativeRepoId) ?? [representativeRepoId]).some(
+      matchesRepoId
+    )
+}
+
+/** Project Settings rows follow the chip like their project's setups; global Settings stay searchable. */
+export function filterPaletteSettingsResults<T extends { sectionId: string }>(
+  results: readonly T[],
+  matchesProjectSettingsRepoId: ((representativeRepoId: string) => boolean) | null
+): readonly T[] {
+  if (!matchesProjectSettingsRepoId) {
+    return results
+  }
+  return results.filter(
+    (result) =>
+      !result.sectionId.startsWith('repo-') ||
+      matchesProjectSettingsRepoId(result.sectionId.slice('repo-'.length))
+  )
 }

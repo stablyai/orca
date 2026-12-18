@@ -3,10 +3,19 @@ import {
   crossSiteFrameTargets,
   forgetFrameSession,
   frameSessionFor,
+  isCrossSiteFrameTarget,
+  onForgetGuestFrameSessions,
   sendFrameSessionInput,
   settle,
+  type CrossSiteFrameTargets,
   type GuestSessionCdpSender
 } from './guest-frame-input-sessions'
+import {
+  flushCrossSiteFrameWheelIfNeeded,
+  invalidateWheelRouteCache,
+  resolveCachedWheelRoute,
+  type PointerRoute
+} from './cross-site-frame-wheel-flush'
 import { assertExpectedPageUrlForStep } from './browser-expected-page-url'
 import { cdpPointerButtonMask, normalizeCdpPointerButton } from './cdp-pointer-targets'
 import { assertRemoteCliPageAccess } from '../../routing/input-ownership/remote-cli-page-admission'
@@ -28,13 +37,6 @@ import {
 // Why: Chromium can't hit-test out-of-process frames on offscreen pages, so page-level CDP mouse
 // input over a cross-site frame lands in its parent. Send it to the frame's own session instead.
 
-/** Level i is the frame `frameIds[i]`, reached through `sessions[i]` and mapped by `frames[i]`, outermost first. */
-type PointerRoute = {
-  frameIds: readonly string[]
-  sessions: readonly string[]
-  frames: readonly FrameMapping[]
-}
-
 const PAGE_ROUTE: PointerRoute = { frameIds: [], sessions: [], frames: [] }
 // Same bound as focused-frame key routing; deeper frames fall back to their parent.
 const MAX_FRAME_DEPTH = 6
@@ -43,6 +45,10 @@ const pressedRouteByGuest = new WeakMap<WebContents, PointerRoute>()
 const hoveredRouteByGuest = new WeakMap<WebContents, PointerRoute>()
 // Off every frame, so a frame the pointer left clears its hover as Chromium's mouse leave does.
 const OFF_FRAME_POINT = { x: -1, y: -1 }
+
+onForgetGuestFrameSessions((webContents) => {
+  hoveredRouteByGuest.delete(webContents)
+})
 
 /** The route's frames through current sessions, cut at the first frame that is gone. */
 async function reattachRoute(
@@ -94,16 +100,48 @@ async function remapCapturedRoute(
   return { ...route, frames }
 }
 
+function hasNoCrossSiteChildFrames(webContents: WebContents): boolean {
+  const mainFrame = webContents.mainFrame
+  const frames = mainFrame?.framesInSubtree
+  if (!Array.isArray(frames)) {
+    return false
+  }
+  if (frames.length <= 1) {
+    return true
+  }
+  const mainProcessId = mainFrame.processId
+  if (
+    typeof mainProcessId === 'number' &&
+    mainProcessId > 0 &&
+    frames.every((frame) => frame.processId === mainProcessId)
+  ) {
+    return true
+  }
+  const mainOrigin = mainFrame.origin
+  if (!mainOrigin || mainOrigin === 'null') {
+    return false
+  }
+  return frames.every((frame) => frame.origin === mainOrigin)
+}
+
 async function resolvePointerRoute(
   webContents: WebContents,
   send: GuestSessionCdpSender,
   point: Point,
   { pressing }: { pressing: boolean }
 ): Promise<PointerRoute> {
-  // A press reads a fresh frame list; moves and wheels reuse it for a second, as key routing does.
-  let crossSite = await crossSiteFrameTargets(webContents, send, { refresh: pressing })
-  if (crossSite.size === 0 || !(await pageHostsCrossSiteFrame(send, crossSite))) {
+  // Synchronous main-process frame-tree check skips 3 renderer-blocking CDP hit-test calls when no cross-site iframes exist.
+  if (hasNoCrossSiteChildFrames(webContents)) {
     return PAGE_ROUTE
+  }
+  let known: CrossSiteFrameTargets | null = null
+  if (!pressing) {
+    // Moves and wheels skip the hit test on a page that hosted no cross-site frame a second ago; a
+    // press hit-tests anyway, so a frame that loaded since then still gets the click.
+    known = await crossSiteFrameTargets(webContents, send, { refresh: false })
+    if (known.size === 0 || !(await pageHostsCrossSiteFrame(send, known))) {
+      return PAGE_ROUTE
+    }
   }
   let route = PAGE_ROUTE
   for (let depth = 0; depth < MAX_FRAME_DEPTH; depth += 1) {
@@ -116,12 +154,12 @@ async function resolvePointerRoute(
     if (!frame) {
       return route
     }
-    if (!crossSite.has(frame.frameId)) {
-      // A frame that just loaded may be missing from the cached target list.
-      crossSite = await crossSiteFrameTargets(webContents, send, { refresh: true })
-      if (!crossSite.has(frame.frameId)) {
-        return route
-      }
+    // The gate's list still answers if this event's probes outlasted its cache lifetime.
+    if (
+      !known?.has(frame.frameId) &&
+      !(await isCrossSiteFrameTarget(webContents, send, frame.frameId))
+    ) {
+      return route
     }
     const sessionId = await frameSessionFor(webContents, send, frame.frameId)
     if (!sessionId) {
@@ -205,35 +243,56 @@ async function sendToRoute(
   for (const frameSessionId of route.sessions) {
     await coverFrameSessionWithFileChooserInterception(webContents, frameSessionId)
   }
-  await moveHover(webContents, sendInput, route, point)
+  // Visible tabs handle hover natively via page-level mouseMoved, so only offscreen tabs track it here.
+  if (webContents.isOffscreen?.() !== false) {
+    await moveHover(webContents, sendInput, route, point)
+  }
   const sessionId = route.sessions.at(-1)
   if (!sessionId) {
     return await sendInput('Input.dispatchMouseEvent', params)
   }
-  return await sendFrameSessionInput(
-    webContents,
-    sendInput,
-    sessionId,
-    'Input.dispatchMouseEvent',
-    {
-      ...params,
-      // Off the page (a leave, or cleanup's cancelling release) stays off the frame too.
-      ...(point.x < 0 || point.y < 0 ? OFF_FRAME_POINT : toFrame(route.frames, point))
-    }
-  )
+  const at = point.x < 0 || point.y < 0 ? OFF_FRAME_POINT : toFrame(route.frames, point)
+  const frameParams = {
+    ...params,
+    // Off the page (a leave, or cleanup's cancelling release) stays off the frame too.
+    ...at
+  }
+  // Wheels do not take focus, so send them directly without enabling focus emulation on the frame.
+  const result =
+    params.type === 'mouseWheel'
+      ? await sendInput('Input.dispatchMouseEvent', frameParams, sessionId)
+      : await sendFrameSessionInput(
+          webContents,
+          sendInput,
+          sessionId,
+          'Input.dispatchMouseEvent',
+          frameParams
+        )
+  await flushCrossSiteFrameWheelIfNeeded(webContents, sendInput, sessionId, params, at)
+  return result
 }
 
-/** Page-level Input.dispatchMouseEvent for an offscreen page, delivered to the frame under the pointer. */
+/** Page-level Input.dispatchMouseEvent routed into the cross-site frame under the pointer. */
 export async function sendOffscreenPagePointerInput(
   webContents: WebContents,
   send: GuestSessionCdpSender,
-  params: Record<string, unknown>
+  params: Record<string, unknown>,
+  options: { readDeviceMetricsEpoch?: () => number } = {}
 ): Promise<unknown> {
   const { type, x, y } = params
-  if (typeof x !== 'number' || typeof y !== 'number') {
+  if (
+    typeof x !== 'number' ||
+    typeof y !== 'number' ||
+    !Number.isFinite(x) ||
+    !Number.isFinite(y)
+  ) {
     return await send('Input.dispatchMouseEvent', params)
   }
   const point = { x, y }
+  const readEpoch = options.readDeviceMetricsEpoch ?? (() => 0)
+  if (type !== 'mouseWheel') {
+    invalidateWheelRouteCache(webContents)
+  }
   const pressed = pressedRouteByGuest.get(webContents)
   const captured =
     pressed &&
@@ -244,7 +303,11 @@ export async function sendOffscreenPagePointerInput(
       : null
   let route = captured
     ? await remapCapturedRoute(webContents, send, captured)
-    : await resolvePointerRoute(webContents, send, point, { pressing: type === 'mousePressed' })
+    : type === 'mouseWheel'
+      ? await resolveCachedWheelRoute(webContents, point, readEpoch, () =>
+          resolvePointerRoute(webContents, send, point, { pressing: false })
+        )
+      : await resolvePointerRoute(webContents, send, point, { pressing: type === 'mousePressed' })
   let result: unknown
   try {
     result = await sendToRoute(webContents, send, route, params, point)
@@ -258,6 +321,7 @@ export async function sendOffscreenPagePointerInput(
       forgetFrameSession(webContents, dead)
     }
     hoveredRouteByGuest.delete(webContents)
+    invalidateWheelRouteCache(webContents)
     // A captured drag reattaches to its own frames rather than whatever is under the pointer now.
     route = captured
       ? await remapCapturedRoute(

@@ -12,7 +12,8 @@ export function launchConfigsEqual(
   if (
     a.agentCommand !== b.agentCommand ||
     a.agentArgs !== b.agentArgs ||
-    a.ompResumeFilePath !== b.ompResumeFilePath
+    a.ompResumeFilePath !== b.ompResumeFilePath ||
+    a.forkParentSessionId !== b.forkParentSessionId
   ) {
     return false
   }
@@ -38,6 +39,7 @@ export function sleepingRecordsEquivalentIgnoringCaptureTime(
     existing.state === next.state &&
     existing.updatedAt === next.updatedAt &&
     existing.terminalTitle === next.terminalTitle &&
+    existing.terminalHandle === next.terminalHandle &&
     existing.lastAssistantMessage === next.lastAssistantMessage &&
     agentMainAgentVerdict(existing) === agentMainAgentVerdict(next) &&
     existing.origin === next.origin &&

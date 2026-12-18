@@ -1,5 +1,5 @@
 import React from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
@@ -13,7 +13,7 @@ import {
 } from '../../../../shared/repository/appearance/repo-badge-color'
 import { RepoIconGlyph } from './repo-icon'
 
-type RepoMarkRepo = Pick<
+export type RepoMarkRepo = Pick<
   Repo,
   'id' | 'badgeColor' | 'repoIcon' | 'addedAt' | 'executionHostId' | 'connectionId' | 'displayName'
 >
@@ -31,7 +31,7 @@ function appearancesFor(repos: readonly Repo[]): Map<string, RepoMarkAppearance>
 }
 
 export function useRepoMarkAppearance(repo: RepoMarkRepo): RepoMarkAppearance {
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   return (
     appearancesFor(repos).get(repoMarkKey(repo)) ??
     // A repo not in the catalog yet (e.g. mid-add) resolves on its own.
@@ -44,7 +44,7 @@ export function useRepoMarkAppearance(repo: RepoMarkRepo): RepoMarkAppearance {
 
 /** What Auto would pick for this project right now, so the Auto swatch can preview it. */
 export function useRepoAutoMarkColor(repo: RepoMarkRepo): string {
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   const key = repoMarkKey(repo)
   return React.useMemo(() => {
     const asAuto = repos.map((candidate) =>

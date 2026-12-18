@@ -3,7 +3,7 @@ import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/view
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { nativeChatHostOutageKind } from '@/components/native-chat/host-access/native-chat-host-outage-latch'
 import { botHostTarget } from '@/lib/bot-hosts'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { runtimeHostContactFromSnapshot } from '../../../../shared/remote-runtime/host-status/runtime-host-contact'
 import type { RuntimeEnvironmentStatus } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
@@ -41,7 +41,8 @@ export function useBotHostOutage(hostId: ExecutionHostId): BotHostOutage | null 
   const refused = useRuntimeHostStatusSelector(environmentId, (entry) =>
     environmentId === null ? false : hostDown(entry)?.refused === true
   )
-  const distroStopped = useAppStore(
+  const distroStopped = useAppStoreFields(
+    ['wslHostStatuses'],
     (state) =>
       environmentId !== null && state.wslHostStatuses[environmentId]?.state === 'distro-stopped'
   )

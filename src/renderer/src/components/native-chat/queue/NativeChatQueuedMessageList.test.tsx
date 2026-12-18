@@ -334,11 +334,11 @@ it('opens a list the person had folded in one activation once the dock folds it 
   renderQueue(controller([card(1), card(2)]))
   const fold = screen.getByRole('button', { name: /^(Queued|[0-9]+ queued)/i })
   fireEvent.click(fold)
-  expect(document.querySelector('ul')!.hidden).toBe(true)
+  expect(document.querySelector('ul')!.closest('[hidden]')).not.toBeNull()
   const root = document.querySelector('[data-native-chat-root]')!
   await act(async () => root.setAttribute('data-native-chat-dock-fit', 'queue'))
   fireEvent.click(fold)
-  expect(document.querySelector('ul')!.hidden).toBe(false)
+  expect(document.querySelector('ul')!.closest('[hidden]')).toBeNull()
   expect(fold.getAttribute('aria-expanded')).toBe('true')
 })
 
@@ -387,4 +387,59 @@ it('names a later send failure in a folded header when an unconfirmed card comes
   )
   fireEvent.click(screen.getByRole('button', { name: /^(Queued|[0-9]+ queued)/i }))
   expect(screen.getByRole('button', { name: /2 queued.*couldn't send/i })).toBeTruthy()
+})
+
+// The row's targets sit flush, so none may shrink under 24px: not the chevron, and not any of them at the
+// smallest text size, where the chat's spacing unit makes a size-6 button about 20.6px (CSS the test DOM does not run).
+it('keeps every control in a queued row a 24px target', () => {
+  vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(400)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(100)
+  renderQueue(
+    controller(
+      [
+        card(1, {
+          hold: 'paused',
+          pausedReason: QUEUED_MESSAGE_PAUSED_SEND_FAILED,
+          images: [{ type: 'image-ref', path: '/tmp/mock.png', alt: 'Mock' }]
+        }),
+        card(2)
+      ],
+      { isWorking: true }
+    )
+  )
+  for (const row of screen.getAllByRole('listitem')) {
+    const targets = [
+      ...within(row).getAllByRole('button'),
+      ...within(row).queryAllByRole('img', { name: /image/i })
+    ]
+    expect(
+      targets.map((target) => target.getAttribute('aria-label') ?? target.textContent)
+    ).toEqual(expect.arrayContaining(['Show full message', 'Delete']))
+    for (const target of targets) {
+      expect(target.classList.contains('min-w-[24px]')).toBe(true)
+      expect(target.classList.contains('min-h-[24px]')).toBe(true)
+      expect([...target.classList].some((name) => /^w-\d/.test(name))).toBe(false)
+    }
+  }
+})
+
+it('hides the queued-card switch badge before any turn exists and shows it once a turn exists', () => {
+  const queue = controller([card(1, { switchesTo: 'codex', targetsOtherAgent: true })])
+  const { rerender: update } = render(
+    <TooltipProvider>
+      <NativeChatQueuedMessageList controller={queue} chatWorktreeId={null} hideSwitchBadge />
+    </TooltipProvider>
+  )
+  expect(screen.queryByText('Switches to Codex')).toBeNull()
+
+  update(
+    <TooltipProvider>
+      <NativeChatQueuedMessageList
+        controller={queue}
+        chatWorktreeId={null}
+        hideSwitchBadge={false}
+      />
+    </TooltipProvider>
+  )
+  expect(screen.getByText('Switches to Codex')).toBeTruthy()
 })

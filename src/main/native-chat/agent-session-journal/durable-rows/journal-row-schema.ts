@@ -2,6 +2,7 @@ import type { JournalInputContext, JournalInputLineage } from '../input-order/jo
 import type { JournalItemEcho } from '../projection/journal-item-echo'
 import type { AgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type * as journalTypes from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_JOURNAL_SCHEMA_VERSION } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
@@ -14,6 +15,7 @@ import {
 import { isJournalTag } from '../../../../shared/agent-session/journal/agent-session-journal-open-union'
 import type { StructuredAgentSessionStopCause } from '../../agent-session-wire/termination/structured-agent-session-stop-cause'
 import { dropUnusableRowAnnotations } from './journal-row-unusable-annotations'
+import { isUsageLimitContinuationRow } from './journal-usage-limit-continuation-row'
 import { journalRowDeclaresMore } from './journal-storage-row-schema'
 import {
   journalQueueRowContent,
@@ -128,9 +130,11 @@ export type JournalSubmissionRow = JournalRowBase & {
   queuedMessageId?: string
   /** client means explicit user send; host includes automatic queue drain and orchestration. */
   origin?: JournalSubmissionOrigin
+  usageLimitContinuation?: { turnItemId: string; resetsAt: number; resetFromSwitch: true }
   source?: { kind: string }
   /** Apply accepted execution choices at handover; ignore unknown legacy option keys. */
   options?: AgentSessionExecutionOptions
+  targetSelection?: StructuredAgentSessionTargetSelection
 }
 
 export type JournalSubmissionOrigin = 'client' | 'host'
@@ -254,7 +258,6 @@ function isJournalRow(record: Record<string, unknown>): record is JournalRow {
   return journalRowContent(record) === 'readable'
 }
 
-// Future content outranks adjacent corruption so unsupported history is never discarded.
 function combinedContent(...verdicts: AgentJournalContentVerdict[]): AgentJournalContentVerdict {
   if (verdicts.includes('unreadable')) {
     return 'unreadable'
@@ -266,7 +269,6 @@ function fieldsContent(hold: boolean): AgentJournalContentVerdict {
   return hold ? 'readable' : 'malformed'
 }
 
-// Exhaustive kind keys make missing checks a compile error.
 const ROW_CONTENT_CHECK_BY_KIND: Record<
   JournalRow['kind'],
   (record: Record<string, unknown>) => AgentJournalContentVerdict
@@ -286,7 +288,9 @@ const ROW_CONTENT_CHECK_BY_KIND: Record<
         typeof record.clientMessageId === 'string' &&
           record.clientMessageId.length > 0 &&
           typeof record.payloadFingerprint === 'string' &&
-          isPlainObject(record.providerHandle)
+          isPlainObject(record.providerHandle) &&
+          (record.usageLimitContinuation === undefined ||
+            isUsageLimitContinuationRow(record.usageLimitContinuation))
       ),
       readAgentJournalMessageBody(record.body)
     ),
@@ -341,15 +345,11 @@ const MUTATION_CONTENT_CHECK_BY_KIND: Record<
 }
 export const KNOWN_MUTATION_KINDS = new Map(Object.entries(MUTATION_CONTENT_CHECK_BY_KIND))
 
-// Unknown mutation kinds require no fields specific to known mutations.
 function lifecycleMutationContent(value: unknown): AgentJournalContentVerdict {
   if (!isPlainObject(value)) {
     return 'malformed'
   }
   const { kind } = value
   const contentCheck = typeof kind === 'string' ? KNOWN_MUTATION_KINDS.get(kind) : undefined
-  if (contentCheck) {
-    return contentCheck(value)
-  }
-  return isJournalTag(kind) ? 'unreadable' : 'malformed'
+  return contentCheck ? contentCheck(value) : isJournalTag(kind) ? 'unreadable' : 'malformed'
 }

@@ -25,7 +25,7 @@ function at(day: Date, hour: number): number {
   return time.getTime()
 }
 
-/** Later today, Tomorrow 9 AM and Monday 9 AM (next Monday on a Monday), from `now` local time. */
+/** Later today, Tomorrow 9 AM and Monday 9 AM (next week on a Monday, none on a Sunday), local time. */
 export function botItemSnoozePresets(now: number): BotItemSnoozePreset[] {
   const today = new Date(now)
   const later: BotItemSnoozePreset =
@@ -40,10 +40,12 @@ export function botItemSnoozePresets(now: number): BotItemSnoozePreset[] {
   tomorrow.setDate(today.getDate() + 1)
   const monday = new Date(today)
   monday.setDate(today.getDate() + ((8 - today.getDay()) % 7 || 7))
+  const tomorrowAt = at(tomorrow, MORNING_HOUR)
+  const mondayAt = at(monday, MORNING_HOUR)
   return [
     later,
-    { id: 'tomorrow', at: at(tomorrow, MORNING_HOUR) },
-    { id: 'monday', at: at(monday, MORNING_HOUR) }
+    { id: 'tomorrow', at: tomorrowAt },
+    ...(mondayAt === tomorrowAt ? [] : [{ id: 'monday' as const, at: mondayAt }])
   ]
 }
 
@@ -102,17 +104,27 @@ export function botItemSnoozeDayRange(now: number): { first: Date; last: Date } 
   return { first, last }
 }
 
+const SNOOZE_TIME_TODAY: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' }
+const SNOOZE_TIME_WEEK: Intl.DateTimeFormatOptions = {
+  weekday: 'short',
+  hour: 'numeric',
+  minute: '2-digit'
+}
+const SNOOZE_TIME_DATE: Intl.DateTimeFormatOptions = {
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit'
+}
+
 /** How a wake time reads: "6:00 PM" today, "Thu 9:00 AM" within the week, else "Nov 30, 9:00 AM". */
 export function botItemSnoozeTimeFormat(until: number, now: number): Intl.DateTimeFormatOptions {
-  const time = { hour: 'numeric', minute: '2-digit' } as const
   const day = new Date(until)
   const today = new Date(now)
   if (day.toDateString() === today.toDateString()) {
-    return time
+    return SNOOZE_TIME_TODAY
   }
-  return until - now < 6 * 24 * 60 * 60_000
-    ? { weekday: 'short', ...time }
-    : { month: 'short', day: 'numeric', ...time }
+  return until - now < 6 * 24 * 60 * 60_000 ? SNOOZE_TIME_WEEK : SNOOZE_TIME_DATE
 }
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string

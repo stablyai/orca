@@ -20,6 +20,11 @@ export function admitCrewWake(
   skips: CrewWakeSkips
 ): boolean {
   if (!relevance) {
+    if (facets.has('assignments') && facets.dispatchIds) {
+      for (const id of facets.dispatchIds) {
+        skips.patch(id)
+      }
+    }
     return true
   }
   const facetList = [...facets]

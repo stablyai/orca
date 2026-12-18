@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import { OrchestrationDb } from '../db/orchestration-db'
 import { acknowledgeWorkerDock, readWorkerDock } from './worker-dock-read'
 import { refreshWorkerDockActivity } from './worker-dock-activity'
 import { subscribeWorkerDock } from './worker-dock-stream'
 
 // The strip's current-work rule: live work always; failures only while recent, unacknowledged,
-// not stopped by the owner and not replaced by a retry; unresolved or unverified rows age out.
-const session = '22222222-2222-4222-8222-222222222222'
+// not stopped by the owner, not replaced by a retry or follow-up and not on a completed task; unresolved or
+// unverified rows age out.
+const session = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
 const party = `orca_session_id:${session}`
 const NOW = Date.parse('2026-11-23T12:00:00Z')
 const HOUR = 60 * 60_000
@@ -23,16 +25,14 @@ afterEach(() => {
 function task() {
   return db.createTask({ runId: 'run_legacy_local', spec: 'Verify journal writes' }).id
 }
-function dispatch(taskId = task()) {
+function dispatch(taskId = task(), followUpOf?: string) {
   const { dispatch: created } = db.createStartingWorkerDispatch({
-    creator: { kind: 'system' },
+    creator: { kind: 'session', orcaSessionId: session },
     maxDepth: 10,
     taskId,
+    followUpOf,
     startOptions: { agent: 'codex' }
   })
-  db.db
-    .prepare('UPDATE dispatch_contexts SET creator_orca_session_id = ? WHERE id = ?')
-    .run(session, created.id)
   return created.id
 }
 /** Moves a dispatch to a lifecycle state last changed `ago` ms before now. */
@@ -69,7 +69,7 @@ it('shows a failure from the last four hours and drops an older one', () => {
   settle(stopped, 'stopped', 2 * HOUR)
   const abandoned = dispatch()
   settle(abandoned, 'abandoned', HOUR)
-  expect(new Set(current())).toEqual(new Set([recent, stopped]))
+  expect(new Set(current())).toEqual(new Set([recent]))
 })
 
 it('drops an acknowledged failure', () => {
@@ -84,17 +84,6 @@ it('drops an acknowledged failure', () => {
   expect(current()).toEqual([])
 })
 
-it('drops a failure the owner stopped', () => {
-  const stopped = dispatch()
-  settle(stopped, 'stopped', HOUR)
-  expect(current()).toEqual([stopped])
-  db.db
-    .prepare(`INSERT INTO worker_dock_owner_stops(request_id, source, dispatch_id, confirmed, settlement)
-      VALUES('stop-1', ?, ?, 1, ?)`)
-    .run(session, stopped, settlementOf(stopped))
-  expect(current()).toEqual([])
-})
-
 it('drops a failure a later dispatch of the same task replaced', () => {
   const shared = task()
   const first = dispatch(shared)
@@ -105,6 +94,66 @@ it('drops a failure a later dispatch of the same task replaced', () => {
   const other = dispatch()
   settle(other, 'failed', 2 * HOUR)
   expect(new Set(current())).toEqual(new Set([retry, other]))
+})
+
+it('streams only the current attempt as a failed worker is followed up on new tasks', async () => {
+  const firstTask = task()
+  const first = dispatch(firstTask)
+  db.settleWorkerReport({
+    taskId: firstTask,
+    dispatchId: first,
+    outcome: 'failed',
+    result: 'Failed'
+  })
+  const emit = vi.fn<(snapshot: ReturnType<typeof readWorkerDock>) => void>()
+  const unsubscribe = subscribeWorkerDock(db, party, emit, undefined, true, true)
+  const rows = () => emit.mock.lastCall?.[0].rows.map((row) => [row.dispatchId, row.state])
+  try {
+    expect(rows()).toEqual([[first, 'failed']])
+
+    const nextTask = task()
+    const next = dispatch(nextTask, first)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(rows()).toEqual([[next, 'starting']])
+
+    db.markWorkerDispatchReady(next)
+    expect(current()).toEqual([next])
+
+    db.settleWorkerReport({
+      taskId: nextTask,
+      dispatchId: next,
+      outcome: 'failed',
+      result: 'Failed again'
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(rows()).toEqual([[next, 'failed']])
+
+    const lastTask = task()
+    const last = dispatch(lastTask, next)
+    db.settleWorkerReport({
+      taskId: lastTask,
+      dispatchId: last,
+      outcome: 'succeeded',
+      result: 'Done'
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(rows()).toEqual([])
+    expect(current()).toEqual([])
+    expect(db.getTask(firstTask)?.status).toBe('failed')
+    expect(db.getTask(nextTask)?.status).toBe('failed')
+  } finally {
+    unsubscribe()
+  }
+})
+
+it('keeps a failure hidden once its follow-up is stopped or unresolved', () => {
+  const first = dispatch()
+  settle(first, 'failed', 2 * HOUR)
+  const next = dispatch(task(), first)
+  settle(next, 'start_unknown', 30 * 60_000)
+  expect(current()).toEqual([next])
+  settle(next, 'stopped', HOUR)
+  expect(current()).toEqual([])
 })
 
 it('shows at most four failures, newest first', () => {
@@ -150,6 +199,41 @@ it('re-reads when a shown failure ages out, with no write to wake it', async () 
   try {
     expect(emit.mock.lastCall?.[0].identities.map((row) => row.dispatchId)).toEqual([failed])
     await vi.advanceTimersByTimeAsync(6 * 60_000)
+    expect(emit.mock.lastCall?.[0].identities).toEqual([])
+  } finally {
+    unsubscribe()
+  }
+})
+
+it('drops a failure once its task is completed, and re-reads when it is', async () => {
+  const done = task()
+  const failed = dispatch(done)
+  settle(failed, 'failed', HOUR)
+  const emit = vi.fn<(snapshot: ReturnType<typeof readWorkerDock>) => void>()
+  const unsubscribe = subscribeWorkerDock(db, party, emit, undefined, true, true)
+  try {
+    expect(emit.mock.lastCall?.[0].identities.map((row) => row.dispatchId)).toEqual([failed])
+    // The work finished another way, e.g. `task-update --status completed`.
+    db.updateTaskStatus(done, 'completed', 'finished by a follow-up')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(emit.mock.lastCall?.[0].identities).toEqual([])
+    expect(current()).toEqual([])
+  } finally {
+    unsubscribe()
+  }
+})
+
+it('re-reads when a task completes whose failed dispatch was already settled', async () => {
+  const done = task()
+  const failed = dispatch(done)
+  settle(failed, 'failed', HOUR)
+  db.db.prepare("UPDATE dispatch_contexts SET status = 'failed' WHERE id = ?").run(failed)
+  const emit = vi.fn<(snapshot: ReturnType<typeof readWorkerDock>) => void>()
+  const unsubscribe = subscribeWorkerDock(db, party, emit, undefined, true, true)
+  try {
+    expect(emit.mock.lastCall?.[0].identities.map((row) => row.dispatchId)).toEqual([failed])
+    db.updateTaskStatus(done, 'completed', 'finished by a new task')
+    await vi.advanceTimersByTimeAsync(0)
     expect(emit.mock.lastCall?.[0].identities).toEqual([])
   } finally {
     unsubscribe()

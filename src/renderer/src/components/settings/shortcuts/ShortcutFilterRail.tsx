@@ -18,6 +18,7 @@ export type ShortcutRowModel = {
   groupTitle: string
   effective: readonly string[]
   modified: boolean
+  clearOnly: boolean
   warnings: readonly string[]
   terminalStatus?: ShortcutTerminalStatus
 }
@@ -109,6 +110,7 @@ export function matchesShortcutLocalSearch(
 }
 
 export function ShortcutFilterRail({
+  searchInputRef,
   query,
   onQueryChange,
   filter,
@@ -117,6 +119,7 @@ export function ShortcutFilterRail({
   visibleCount,
   totalCount
 }: {
+  searchInputRef: React.Ref<HTMLInputElement>
   query: string
   onQueryChange: (value: string) => void
   filter: ShortcutFilter
@@ -133,7 +136,7 @@ export function ShortcutFilterRail({
   }))
 
   return (
-    <aside className="flex min-h-0 flex-col gap-5 xl:h-full">
+    <aside className="flex min-h-0 flex-col gap-5 @min-[720px]/shortcuts:h-full">
       <div className="shrink-0 space-y-2">
         <div className="flex items-center justify-between gap-3">
           <label htmlFor="shortcut-filter-search" className="text-xs font-medium">
@@ -146,6 +149,7 @@ export function ShortcutFilterRail({
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
+            ref={searchInputRef}
             id="shortcut-filter-search"
             value={query}
             onChange={(event) => onQueryChange(event.target.value)}
@@ -183,7 +187,7 @@ export function ShortcutFilterRail({
         <p className="text-[11px] font-semibold tracking-[0.05em] text-muted-foreground uppercase">
           {t('auto.components.settings.ShortcutFilterRail.28b63545bf', 'Status')}
         </p>
-        <div className="grid gap-1">
+        <div className="grid gap-1 @min-[310px]/shortcuts:@max-[720px]/shortcuts:grid-cols-2">
           {filters.map((option) => (
             <button
               key={option.id}

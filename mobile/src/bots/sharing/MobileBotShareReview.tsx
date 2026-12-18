@@ -8,14 +8,15 @@ import { toolHost } from '../../../../src/shared/bots/bot-share-review-files'
 import { textLineCount } from '../../../../src/shared/bots/bot-text-scan'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { SettingsSection } from '../../settings/settings-screen-frame'
-import { colors, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-import { MobileBotAvatar } from '../MobileBotAvatar'
-import { botShareCheckSummary, botShareFlagLabel } from './bot-share-copy'
+import { spacing, type } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { BOT_HERO_FACE } from '../MobileBotAvatar'
+import { MobileBotShareHero } from './MobileBotShareHero'
+import { botShareCheckSummary, botShareFlagLabel, botShareLines } from './bot-share-copy'
 import type { PhoneShareReview } from './bot-share-receive-operations'
 import { reviewAvatar } from './bot-share-review-avatar'
 import { ShareTickRow } from './MobileBotShareParts'
@@ -85,7 +86,7 @@ export const flagOf = (
     : null
 
 export function FlagMark({ flag }: { flag: 'secret' | 'warning' | null }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   if (!flag) {
     return null
   }
@@ -105,22 +106,21 @@ export function MobileBotShareReviewOverview(props: {
   } | null
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const intlLocale = intlLocaleFor(useMobileUiLocale())
+  const styles = useThemedStyles(stylesSheet)
   const { ctx, choosing } = props
   const { review, spots } = ctx
   const { bot } = review
   const list = (name: ReviewList) => () => ctx.open({ kind: 'list', list: name })
   const soul = review.files.find((file) => file.path === 'SOUL.md')
-  const soulLines = t('bots.share.lines', '{{count}} lines', {
-    count: soul?.text ? textLineCount(soul.text) : 0
-  })
+  const soulLines = botShareLines(soul?.text ? textLineCount(soul.text) : 0, t)
   const automations = bot.schedules.length + bot.eventSuggestions.length
   const accounts = reviewAccounts(review)
   const none = t('bots.share.review.none', 'None')
   const count = (value: number) => (value > 0 ? String(value) : none)
   const [first] = spots
   const secret = spots.some((spot) => spot.flag.kind === 'secret')
-  const date = new Intl.DateTimeFormat(getUiIntlLocale(), {
+  const date = new Intl.DateTimeFormat(intlLocale, {
     month: 'short',
     day: 'numeric',
     year: 'numeric'
@@ -141,23 +141,20 @@ export function MobileBotShareReviewOverview(props: {
   )
   return (
     <>
-      <View style={styles.hero}>
-        <MobileBotAvatar avatar={reviewAvatar(review)} size={64} />
-        <Text style={styles.name} numberOfLines={2}>
-          {bot.name}
-        </Text>
-        {bot.purpose ? (
-          <Text style={styles.purpose} numberOfLines={3}>
-            {bot.purpose}
-          </Text>
-        ) : null}
+      <MobileBotShareHero
+        avatar={reviewAvatar(review)}
+        faceSize={BOT_HERO_FACE}
+        name={bot.name}
+        purpose={bot.purpose || null}
+        purposeLines={3}
+      >
         <Text style={styles.byline}>
           {t('bots.share.review.byline', '{{who}} · {{date}} · Not reviewed', {
             who: review.publisher ?? t('bots.share.review.someone', 'Someone'),
             date
           })}
         </Text>
-      </View>
+      </MobileBotShareHero>
       <SettingsSection>
         {first ? (
           <ListRow
@@ -166,16 +163,18 @@ export function MobileBotShareReviewOverview(props: {
             subtitle={
               spots.length === 1
                 ? t('bots.share.review.flagIn', '{{flag}} in {{where}}', {
-                    flag: botShareFlagLabel(first.flag.kind),
+                    flag: botShareFlagLabel(first.flag.kind, t),
                     where: first.part?.startsWith('skill:')
                       ? first.part.slice('skill:'.length)
                       : first.where
                   })
-                : botShareCheckSummary(spots)
+                : botShareCheckSummary(spots, t)
             }
             subtitleLines={1}
             accessibilityLabel={`${t('bots.share.safetyCheck', 'Safety check')}, ${
-              spots.length === 1 ? botShareFlagLabel(first.flag.kind) : botShareCheckSummary(spots)
+              spots.length === 1
+                ? botShareFlagLabel(first.flag.kind, t)
+                : botShareCheckSummary(spots, t)
             }`}
             accessory={<FlagMark flag={secret ? 'secret' : 'warning'} />}
             navigates
@@ -298,22 +297,8 @@ export function ReviewToolTicks(props: {
   )
 }
 
-const styles = themedStyleSheet(() => ({
-  hero: {
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.sm
-  },
-  name: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    marginTop: spacing.sm,
-    textAlign: 'center'
-  },
-  purpose: { fontSize: 14, lineHeight: 19, color: colors.textSecondary, textAlign: 'center' },
-  byline: { fontSize: 13, color: colors.textMuted, textAlign: 'center' },
+const stylesSheet = themedStyleSheet((colors) => ({
+  byline: { ...type.footnote, color: colors.textMuted, textAlign: 'center' },
   foot: { gap: spacing.sm, paddingTop: spacing.lg, paddingBottom: spacing.md },
-  hint: { fontSize: 13, color: colors.textMuted, textAlign: 'center' }
+  hint: { ...type.footnote, color: colors.textMuted, textAlign: 'center' }
 }))

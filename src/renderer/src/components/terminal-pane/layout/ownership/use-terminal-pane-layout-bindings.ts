@@ -52,11 +52,18 @@ export function useTerminalPaneLayoutBindings(controller: TerminalPaneLayoutCont
       }
 
       if (ptyId) {
+        // Why: a new split is selected before its shell binds, so persistence kept a bound sibling.
+        const isManagerActiveLeaf = managerRef.current?.getActivePane()?.leafId === leafId
         setTabLayout(tabId, {
           ...layoutWithoutPtyBindings,
+          ...(isManagerActiveLeaf ? { activeLeafId: leafId } : {}),
           ptyIdsByLeafId: { ...existingBindings, [leafId]: ptyId }
         })
         notifyQueuedRestartPaneBound(tabId, ptyId)
+        return
+      }
+      // Why: main's close frame already dropped this leaf; rewriting the layout would be a no-op save.
+      if (!Object.hasOwn(existingBindings, leafId) && !repairActiveLeafOnClear) {
         return
       }
       const nextBindings = { ...existingBindings }
@@ -78,7 +85,7 @@ export function useTerminalPaneLayoutBindings(controller: TerminalPaneLayoutCont
       }
       setTabLayout(tabId, nextLayout)
     },
-    [setTabLayout, tabId, paneTransportsRef]
+    [setTabLayout, tabId, paneTransportsRef, managerRef]
   )
   const writePanePtyLayoutBinding = useCallback(
     (paneId: number, ptyId: string | null, repairActiveLeafOnClear: boolean): void => {
@@ -141,6 +148,7 @@ export function useTerminalPaneLayoutBindings(controller: TerminalPaneLayoutCont
     restoreExpandedLayout,
     refreshPaneSizes,
     syncExpandedLayout,
+    restructureWhileUnzoomed,
     toggleExpandPane
   } = useExpandCollapseActions({
     expandedPaneIdRef,
@@ -165,6 +173,7 @@ export function useTerminalPaneLayoutBindings(controller: TerminalPaneLayoutCont
     restoreExpandedLayout,
     refreshPaneSizes,
     syncExpandedLayout,
+    restructureWhileUnzoomed,
     toggleExpandPane
   }
 }

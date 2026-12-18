@@ -1,18 +1,30 @@
-// The sheet's motion as plain numbers, free of any animation library, so Animated and Reanimated
-// callers (and their test mocks) share one source.
+// The app's motion as plain numbers, free of any animation library, so Animated, Reanimated and
+// page (WAAPI) callers, and their test mocks, share one source. Page push lives in push-motion.ts,
+// role durations in motion-roles.ts, drag release rules in gesture-release-motion.ts.
+// No ease-in and no library default curves anywhere: those start slow, at the moment people watch.
+import { SHEET_CURVE } from './content-resize-motion'
 
-// iOS's sheet curve: a quick start that settles gently, so a sheet arrives without a hard stop.
-export const SHEET_CURVE = [0.32, 0.72, 0, 1] as const
-/** Content that grows or shrinks inside a sheet eases on the same curve. */
-export const SHEET_HEIGHT_DURATION_MS = 320
+export { CONTENT_RESIZE_MS, REDUCED_MOTION_FADE_MS, SHEET_CURVE } from './content-resize-motion'
+
+export type MotionCurve = readonly [number, number, number, number]
+
+/** Strong ease-out: entrances, exits, press, menus, toasts, fades. */
+export const EASE_OUT = [0.23, 1, 0.32, 1] as const
+
+export function cubicBezierCss(curve: MotionCurve): string {
+  return `cubic-bezier(${curve.join(', ')})`
+}
+export const EASE_OUT_CSS = cubicBezierCss(EASE_OUT)
+export const SHEET_CURVE_CSS = cubicBezierCss(SHEET_CURVE)
+
+export const SHEET_PRESENT_MS = 480
+export const SHEET_DISMISS_MS = 300
+
 /**
- * Critically damped, so a released sheet or panel settles without a bounce. Reanimated 4 defaults
- * mass to 4, which turned the old `{ damping, stiffness }` pair into a wobble.
+ * Critically damped, so a released sheet, row or panel settles without a bounce. Reanimated 4
+ * defaults mass to 4, which turned the old `{ damping, stiffness }` pair into a wobble. Pass the
+ * release velocity with it.
  */
 export const SETTLE_SPRING = { dampingRatio: 1, duration: 350 } as const
-/**
- * Reduce Motion swaps every slide (sheets, the side panel, page pushes, in-sheet pages) for a
- * cross-fade in place, like iOS; a swipe-away still follows the finger and then fades.
- */
-export const REDUCED_MOTION_FADE_MS = 200
+
 export const REDUCED_MOTION_DISMISS_FADE_MS = 150

@@ -12,8 +12,9 @@ import {
 } from '../../../shared/plugins/images/plugin-image-url'
 import { pluginInstalledHostImages } from '../media/plugin-manifest-images'
 import { markCommandReplacementOwners } from '../commands/plugin-command-replacement-owners'
-import type { PluginService } from '../plugin-service'
+import type { PluginListProjectionContext } from './plugin-list-projection-context'
 import { listPluginVmRecipeCommands } from '../../../shared/plugins/artifacts/plugin-vm-recipe-artifact'
+import { pluginMcpServerListing } from '../../../shared/plugins/contributions/plugin-mcp-server-contribution'
 import {
   isOfficialMarketplaceGitSource,
   isOfficialOrganizationGitSource,
@@ -87,6 +88,14 @@ const devChangeCountOf = (plugin: DiscoveredPlugin) =>
 
 const withImages = (images: PluginHostImages | undefined) => (images ? { images } : {})
 
+/** Sent only when an html panel asked to keep its page while hidden (`whenHidden: "keep"`);
+ *  a components panel ignores it. */
+export function projectPluginPanelRetention(
+  panel: Pick<PluginPanelContribution, 'whenHidden' | 'ui'>
+): Pick<PluginHostPanel, 'retainWhenHidden'> {
+  return panel.whenHidden === 'keep' && panel.ui !== 'components' ? { retainWhenHidden: true } : {}
+}
+
 /** A name stays in `icon`; a path icon goes to `iconPath` so older clients never see an object. */
 export function projectPluginPanelIcon(
   icon: PluginPanelContribution['icon']
@@ -99,7 +108,7 @@ export function projectPluginPanelIcon(
 }
 
 export async function buildPluginList(
-  service: PluginService,
+  service: PluginListProjectionContext,
   lock: PluginLockfile,
   discovered: readonly DiscoveredPlugin[] = service.getDiscovered()
 ): Promise<PluginHostListEntry[]> {
@@ -220,7 +229,8 @@ export async function buildPluginList(
           id: panel.id,
           title: panel.title,
           ...projectPluginPanelIcon(panel.icon),
-          tabKey: pluginPanelTabKey(plugin.pluginKey, panel.id)
+          tabKey: pluginPanelTabKey(plugin.pluginKey, panel.id),
+          ...projectPluginPanelRetention(panel)
         })),
         customEditors: plugin.manifest.contributes.customEditors.map((editor, index) => ({
           id: editor.id,
@@ -263,6 +273,7 @@ export async function buildPluginList(
         statusBarItems: plugin.manifest.contributes.statusBarItems,
         hooks: plugin.manifest.contributes.hooks.map((hook) => hook.event),
         hasWorker: Boolean(plugin.manifest.main),
+        mcpServers: plugin.manifest.contributes.mcpServers.map(pluginMcpServerListing),
         vmRecipes: service.contentPacks.vmRecipes.preview(plugin.pluginKey).map(({ recipe }) => ({
           id: recipe.id,
           name: recipe.name,

@@ -1,9 +1,11 @@
 import { EventEmitter } from 'node:events'
+import { deferBrowserPageAttach, waitForBrowserPageRestore } from './browser-page-attach'
 import { describe, expect, it, vi } from 'vitest'
 import {
   admitBrowserPageAttach,
   associateBrowserPageAttach,
   claimBrowserPageFirstLoad,
+  closeBrowserMemoryPage,
   prepareBrowserPageAttach,
   startBrowserPageAttach
 } from './browser-page-memory'
@@ -55,7 +57,42 @@ function openTab(pageId: string, url: string, outcome: Outcome = 'loads') {
   return { guest, loads }
 }
 
+it('only resumes the same pending attachment after a shared cookie restore', async () => {
+  const restore = Promise.withResolvers<void>()
+  const prepare = (id: string) => {
+    const marker = prepareBrowserPageAttach(id, RENDERER_ID, PARTITION, 'https://example.com/')
+    deferBrowserPageAttach(marker, restore.promise)
+    return waitForBrowserPageRestore(marker, RENDERER_ID)
+  }
+  const unchanged = prepare('unchanged')
+  const replaced = prepare('replaced')
+  const closed = prepare('closed')
+  prepareBrowserPageAttach('replaced', RENDERER_ID, PARTITION, 'https://other.example/')
+  closeBrowserMemoryPage('closed')
+  try {
+    expect(await Promise.all([replaced, closed])).toEqual([false, false])
+    restore.resolve()
+    expect(await unchanged).toBe(true)
+  } finally {
+    closeBrowserMemoryPage('unchanged')
+    closeBrowserMemoryPage('replaced')
+  }
+})
+
 describe('claimBrowserPageFirstLoad', () => {
+  it('matches the exact private first-load target without accepting another bearer', async () => {
+    const url = 'https://kagi.com/search?token=first-load-secret&q=one'
+    const { guest, loads } = openTab('page-private', url)
+    expect(
+      claimBrowserPageFirstLoad('page-private', 'https://kagi.com/search?token=other&q=one')
+    ).toBeNull()
+    const claimed = claimBrowserPageFirstLoad('page-private', url)
+    expect(claimed?.guest).toBe(guest)
+    await claimed?.load
+    expect(claimBrowserPageFirstLoad('page-private', url)).toBeNull()
+    expect(loads).toEqual([url])
+  })
+
   it('hands a created tab its own first load once, so its URL is requested once', async () => {
     const url = 'https://example.com/callback?code=1'
     const { guest, loads } = openTab('page-once', url)

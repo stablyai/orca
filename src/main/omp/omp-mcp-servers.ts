@@ -43,7 +43,12 @@ async function readJsonObject(path: string): Promise<Record<string, unknown>> {
 async function readOmpSettings(agentDir: string): Promise<Record<string, unknown> | null> {
   for (const name of ['config.yml', 'config.yaml']) {
     try {
-      return record(parseYaml(await readFile(join(agentDir, name), 'utf8')))
+      return record(
+        parseYaml(await readFile(join(agentDir, name), 'utf8'), {
+          maxAliasCount: 50,
+          logLevel: 'error'
+        })
+      )
     } catch (error) {
       if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
         return null
@@ -54,7 +59,7 @@ async function readOmpSettings(agentDir: string): Promise<Record<string, unknown
 }
 
 /** OMP takes a named profile's folder, under its own home, over PI_CODING_AGENT_DIR. */
-function ompAgentDir(env: Readonly<Record<string, string>>): string | undefined {
+export function ompAgentDir(env: Readonly<Record<string, string>>): string | undefined {
   const profile = normalizedOmpProfile(env.OMP_PROFILE ?? env.PI_PROFILE)
   return profile
     ? join(
@@ -147,8 +152,11 @@ export const readOmpMcpServers: AcpOwnMcpServersLoader = async ({ cwd, env, vers
     return []
   }
   const disabledExtensions = new Set(strings(settings.disabledExtensions))
+  const mcpSettings = record(settings.mcp)
   const projectEnabled =
-    (record(settings.mcp).enableProjectConfig ?? settings['mcp.enableProjectConfig']) !== false
+    (mcpSettings.enableProjectConfig ?? settings['mcp.enableProjectConfig']) !== false
+  const allowedServerList = strings(mcpSettings.allowedServers ?? settings['mcp.allowedServers'])
+  const allowedServers = allowedServerList.length > 0 ? new Set(allowedServerList) : null
   const disabled = new Set(strings(user.disabledServers))
   const forced = new Set(strings(user.enabledServers))
   // OMP points PI_CODING_AGENT_DIR at a named profile's folder before it reads these files.
@@ -158,7 +166,11 @@ export const readOmpMcpServers: AcpOwnMcpServersLoader = async ({ cwd, env, vers
   // OMP's order: project files before user files, and the first entry of a name owns it.
   for (const file of [...(projectEnabled ? project : []), user, userDot]) {
     for (const [name, raw] of Object.entries(record(file.mcpServers))) {
-      if (claimed.has(name) || disabledExtensions.has(`mcp:${name}`)) {
+      if (
+        (allowedServers && !allowedServers.has(name)) ||
+        claimed.has(name) ||
+        disabledExtensions.has(`mcp:${name}`)
+      ) {
         continue
       }
       claimed.add(name)

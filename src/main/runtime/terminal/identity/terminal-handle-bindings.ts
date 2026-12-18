@@ -1,14 +1,17 @@
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import { OrcaRuntimeWithBuildPtyTerminalSummary } from '../query/pty-terminal-summary'
-import type { PtyIncarnationHandleRecord } from './terminal-handle-records'
+import {
+  buildLeafTerminalHandleRecord,
+  type PtyIncarnationHandleRecord
+} from './terminal-handle-records'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord
 } from '../records/runtime-terminal-state-records'
 import { randomUUID } from 'node:crypto'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
 import type { TerminalHandleAccess } from '../../agent-senders/runtime-agent-sender-associations'
-import { readIssuedTerminalHandles } from './terminal-issued-handle-reader'
+import { readIssuedTerminalHandlesFromIdentity } from './terminal-issued-handle-reader'
 
 export abstract class OrcaRuntimeWithBindPtyIncarnationHandle extends OrcaRuntimeWithBuildPtyTerminalSummary {
   protected bindPtyIncarnationHandle(
@@ -22,16 +25,16 @@ export abstract class OrcaRuntimeWithBindPtyIncarnationHandle extends OrcaRuntim
       }
       this.terminalIdentity.setIncarnationLeaf(retained, leafKey)
     }
-    this.terminalIdentity.setHandle(retained.handle, {
-      handle: retained.handle,
-      runtimeId: this.runtimeId,
-      rendererGraphEpoch: this.rendererGraphEpoch,
-      worktreeId: leaf.worktreeId,
-      tabId: leaf.tabId,
-      leafId: leaf.leafId,
-      ptyId: leaf.ptyId,
-      ptyGeneration: leaf.ptyGeneration
-    })
+    this.terminalIdentity.setHandle(
+      retained.handle,
+      buildLeafTerminalHandleRecord(
+        retained.handle,
+        this.runtimeId,
+        this.rendererGraphEpoch,
+        leaf,
+        this.handles.get(retained.handle)
+      )
+    )
     this.terminalIdentity.bindLeaf(leafKey, retained.handle)
   }
 
@@ -41,6 +44,10 @@ export abstract class OrcaRuntimeWithBindPtyIncarnationHandle extends OrcaRuntim
       return
     }
     this.terminalIdentity.removeIncarnation(ptyId)
+    // A successor that took the handle over (a slept agent's resume) keeps it; only the alias goes.
+    if (this.handlesMovedOnFrom(retained.handle, ptyId)) {
+      return
+    }
     if (this.handleByLeafKey.get(retained.leafKey) === retained.handle) {
       this.terminalIdentity.unbindLeaf(retained.leafKey)
     }
@@ -94,16 +101,16 @@ export abstract class OrcaRuntimeWithBindPtyIncarnationHandle extends OrcaRuntim
       return null
     }
     const leafKey = this.getLeafKey(leaf.tabId, leaf.leafId)
-    this.terminalIdentity.setHandle(preAllocated, {
-      handle: preAllocated,
-      runtimeId: this.runtimeId,
-      rendererGraphEpoch: this.rendererGraphEpoch,
-      worktreeId: leaf.worktreeId,
-      tabId: leaf.tabId,
-      leafId: leaf.leafId,
-      ptyId: leaf.ptyId,
-      ptyGeneration: leaf.ptyGeneration
-    })
+    this.terminalIdentity.setHandle(
+      preAllocated,
+      buildLeafTerminalHandleRecord(
+        preAllocated,
+        this.runtimeId,
+        this.rendererGraphEpoch,
+        leaf,
+        this.handles.get(preAllocated)
+      )
+    )
     this.terminalIdentity.bindLeaf(leafKey, preAllocated)
     return preAllocated
   }
@@ -112,15 +119,14 @@ export abstract class OrcaRuntimeWithBindPtyIncarnationHandle extends OrcaRuntim
     return {
       issueLeafHandle: (leaf) => this.issueHandle(leaf),
       issuePtyHandle: (pty) => this.issuePtyHandle(pty),
-      ...readIssuedTerminalHandles({
-        leafHandle: (leaf) => this.handleByLeafKey.get(this.getLeafKey(leaf.tabId, leaf.leafId)),
-        ptyHandles: () => this.handleByPtyId,
-        incarnations: () => this.handleByPtyIncarnation,
-        ptys: () => this.ptysById,
-        handles: () => this.handles,
-        runtimeId: () => this.runtimeId,
-        rendererGraphEpoch: () => this.rendererGraphEpoch
-      })
+      terminalBindingRevision: () => this.terminalIdentity.bindingRevision,
+      // Lazy: runtime-service-state initializes agentProjections before this subclass initializes terminalIdentity.
+      ...readIssuedTerminalHandlesFromIdentity(
+        () => this.terminalIdentity,
+        (tabId, leafId) => this.getLeafKey(tabId, leafId),
+        () => this.runtimeId,
+        () => startedMainTerminalSurfaces(this)?.surfaces()
+      )
     }
   }
 
@@ -130,7 +136,7 @@ export abstract class OrcaRuntimeWithBindPtyIncarnationHandle extends OrcaRuntim
   ): string {
     const handle = this.issuePtyHandleRecord(pty, context)
     // An unbound terminal retains its issued pane stamp for recovery, including after replacement.
-    const record = ORCA_LAYOUT_OWNER_IS_MAIN ? this.handles.get(handle) : undefined
+    const record = this.handles.get(handle)
     const issuedForPaneKey = record && (context ? context.paneOf(pty) : this.paneOfPty(pty)).paneKey
     if (record && issuedForPaneKey && record.issuedForPaneKey !== issuedForPaneKey) {
       this.terminalIdentity.setHandle(handle, { ...record, issuedForPaneKey })
@@ -162,6 +168,11 @@ export abstract class OrcaRuntimeWithBindPtyIncarnationHandle extends OrcaRuntim
         existingRecord.ptyId === pty.ptyId
       ) {
         this.setPtyHandle(pty.ptyId, existingHandle)
+        return existingHandle
+      }
+      // A stopped process whose successor took over its handle (a slept agent's resume) answers to
+      // that handle; re-issuing it would point the handle back at the stopped process.
+      if (this.answersToSuccessor(pty, existingHandle)) {
         return existingHandle
       }
     }
@@ -207,8 +218,12 @@ export abstract class OrcaRuntimeWithBindPtyIncarnationHandle extends OrcaRuntim
   }
 
   protected refreshWritableFlags(): void {
-    for (const leaf of this.leaves.values()) {
-      leaf.writable = this.graphStatus === 'ready' && leaf.connected && leaf.ptyId !== null
+    const ready = this.graphStatus === 'ready'
+    const groups = this.leavesByPtyId.values()
+    for (const group of groups) {
+      for (const leaf of group) {
+        leaf.writable = ready && leaf.connected && leaf.ptyId !== null
+      }
     }
   }
 
@@ -280,6 +295,11 @@ export abstract class OrcaRuntimeWithBindPtyIncarnationHandle extends OrcaRuntim
       }
     }
 
+    // An Agent-slept pane keeps its name across graph epochs and restarts.
+    const sleptHandle = this.sleptLeafHandle(leaf)
+    if (sleptHandle) {
+      return sleptHandle
+    }
     const preAllocatedHandle = this.adoptPreAllocatedHandle(leaf)
     if (preAllocatedHandle) {
       return preAllocatedHandle
@@ -294,16 +314,10 @@ export abstract class OrcaRuntimeWithBindPtyIncarnationHandle extends OrcaRuntim
     }
     const handle = `term_${randomUUID()}`
     this.terminalIdentity.addSynthetic(handle)
-    this.terminalIdentity.setHandle(handle, {
+    this.terminalIdentity.setHandle(
       handle,
-      runtimeId: this.runtimeId,
-      rendererGraphEpoch: this.rendererGraphEpoch,
-      worktreeId: leaf.worktreeId,
-      tabId: leaf.tabId,
-      leafId: leaf.leafId,
-      ptyId: leaf.ptyId,
-      ptyGeneration: leaf.ptyGeneration
-    })
+      buildLeafTerminalHandleRecord(handle, this.runtimeId, this.rendererGraphEpoch, leaf)
+    )
     this.terminalIdentity.bindLeaf(leafKey, handle)
     if (leaf.ptyId) {
       this.terminalIdentity.setIncarnation(leaf.ptyId, { handle, incarnationId, leafKey })

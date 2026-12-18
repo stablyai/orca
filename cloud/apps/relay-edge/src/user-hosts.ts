@@ -17,14 +17,22 @@ const HOSTS_DDL = `CREATE TABLE IF NOT EXISTS user_hosts (
 export type IndexedHost = { relayHostId: string; firstSeen: number; lastSeen: number }
 
 export class UserHosts extends DurableObject<Env> {
+  private tablePresent: boolean | null = null
+
   // An index nobody wrote to has no table: reads answer before any schema is created.
   private hasTable(): boolean {
-    return this.ctx.storage.sql.exec(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user_hosts'`).toArray().length > 0
+    if (this.tablePresent !== null) { return this.tablePresent }
+    this.tablePresent =
+      this.ctx.storage.sql.exec(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'user_hosts'`).toArray().length > 0
+    return this.tablePresent
   }
 
   // Idempotent: a repeat keeps first_seen and moves last_seen forward.
   async add(relayHostId: string, now = Date.now()): Promise<void> {
-    this.ctx.storage.sql.exec(HOSTS_DDL)
+    if (this.tablePresent !== true) {
+      this.ctx.storage.sql.exec(HOSTS_DDL)
+      this.tablePresent = true
+    }
     this.ctx.storage.sql.exec(
       `INSERT INTO user_hosts (relay_host_id, first_seen, last_seen) VALUES (?, ?, ?)
        ON CONFLICT (relay_host_id) DO UPDATE SET last_seen = MAX(last_seen, excluded.last_seen)`,
@@ -51,6 +59,7 @@ export class UserHosts extends DurableObject<Env> {
   // Every byte of the index goes (its recorded admin jtis too).
   async erase(): Promise<void> {
     await this.ctx.storage.deleteAll()
+    this.tablePresent = false
   }
 
   // ---------------- signed admin ops (the Worker verified the request) ----------------

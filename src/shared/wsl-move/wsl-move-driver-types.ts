@@ -4,7 +4,11 @@
  * progress. Every call refuses with `wsl_move_unavailable` while the internal WSL hosts gate is off.
  */
 import type { WslMoveBrowserCookieFreshPartitionReason } from './wsl-move-browser-cookie-copy'
-import type { WslMoveCutoverPhase } from './wsl-move-cutover'
+import type {
+  WslMoveCutoverPhase,
+  WslMoveFocusBeforePause,
+  WslMoveInitiator
+} from './wsl-move-cutover'
 import type { WslMappedDrive } from './wsl-mapped-drive-paths'
 
 /** Which projects of a distro to move; omitted ids mean every project in the distro. */
@@ -96,8 +100,12 @@ export type WslMovePreview =
       browserLoginsNotCarried?: WslMoveBrowserCookieFreshPartitionReason
       /** Drive letters mapped into the distro that this preview read; the start sends them back. */
       mappedDrives?: WslMappedDrive[]
+      /** What the move would carry, counted from the export the move itself sends. */
+      counts?: WslMoveScopeCounts
     }
   | WslMoveRefusal
+
+export type WslMoveScopeCounts = { workspaces: number; terminals: number; chats: number }
 
 export type WslMoveRefusal = {
   outcome: 'refused'
@@ -105,7 +113,7 @@ export type WslMoveRefusal = {
   /** User-facing, for `wsl_move_manifest_too_large`. */
   message?: string
   blockers?: WslMoveBlocker[]
-  /** User-facing, for `wsl_move_export_incomplete`. */
+  /** User-facing, for `wsl_move_export_incomplete`, and the workspaces `wsl_move_pause_failed` left awake. */
   reasons?: string[]
   detail?: string
   /** With `wsl_move_nothing_new`: the projects that can't move, and why. */
@@ -132,6 +140,8 @@ export type WslMoveResult =
       browserLoginsNotCopiedReason?: string
       /** Previewed projects this start left: their drive letter points elsewhere now. */
       droppedForMappedDrives?: WslMoveDroppedProject[]
+      /** Projects that touch the distro but this move left on this computer, with the reason. */
+      refused?: WslMoveRefusedProject[]
     }
   | WslMoveRefusal
   | {
@@ -145,7 +155,16 @@ export type WslMoveResult =
       outcome: 'waiting-for-host'
       migrationId: string
       detail: string
+      /** As for `moved`: what this move left on this computer. */
+      refused?: WslMoveRefusedProject[]
     }
+
+/** A project that touches the distro but a move leaves on this computer, with the reason. */
+export type WslMoveRefusedProject = {
+  kind: 'repo' | 'folder-workspace'
+  id: string
+  reason: string
+}
 
 /** The dialog's stepper; `phase` is the journal's, once the move has one. */
 export type WslMoveProgressStep =
@@ -169,6 +188,13 @@ export type WslMoveProgressEvent = {
    * its progress (it reloaded mid-move, or the move started elsewhere) can show the result too.
    */
   result?: WslMoveResult
+  /**
+   * With a refused or reset `result` of a run that paused: the window focus its pause cleared,
+   * for the window to give back while nothing else is selected.
+   */
+  focusBeforePause?: WslMoveFocusBeforePause
+  /** `auto`: Orca's own move (Stage 2), which never opens the move dialog. */
+  initiator?: WslMoveInitiator
 }
 
 /** A committed move whose host steps are not all confirmed yet, for the sidebar/settings notice. */

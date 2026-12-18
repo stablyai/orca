@@ -15,9 +15,14 @@ export function legacyCopyAsideNames(managedHome: string, stem: string): Rollout
   const names: RolloutName[] = []
   for (let attempt = 1; attempt <= LEGACY_SESSION_COPY_MAX_ASIDES; attempt += 1) {
     // Every number: a cleanup that stopped partway may have left a gap below a later one.
-    names.push({ path: `${base}.${attempt}`, root: sessions })
+    names.push({
+      path: `${base}.${attempt}`,
+      root: sessions,
+      home: managedHome,
+      isLegacyCopy: true
+    })
   }
-  names.push({ path: `${base}.probe`, root: sessions })
+  names.push({ path: `${base}.probe`, root: sessions, home: managedHome, isLegacyCopy: true })
   return names
 }
 

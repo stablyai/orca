@@ -2,33 +2,35 @@ import { Activity, MessageCircleQuestion } from 'lucide-react-native'
 import { Animated, View, type ViewStyle } from 'react-native'
 import { agentStateLabel, type AgentDotState } from '../../worktree/agent-lineage/agent-row-display'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { colors, radii } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
-import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
+import { radii, type MobilePalette } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useWorkingRingRotation } from '../../components/motion/use-working-motion'
+import { useAgentRowVisible, useAgentSpinnerActive } from './agent-spinner-visibility'
 
 export const AGENT_FAILURE_COLOR = '#ef4444'
 
-const dotColors = (): Record<
+const dotColors = (
+  colors: MobilePalette
+): Record<
   Exclude<
     AgentDotState,
     'working' | 'monitoring' | 'blocked' | 'waiting' | 'permission' | 'unverifiable'
   >,
   string
 > => ({
-  done: '#10b981',
+  done: colors.agentDone,
   interrupted: colors.textMuted,
   failed: AGENT_FAILURE_COLOR,
   unconfirmed: colors.statusAmber,
   idle: 'rgba(115,115,115,0.4)'
 })
-export const AGENT_WORKING_COLOR = '#eab308'
 /** The dot's box, so rows can line text up past it. */
 export const AGENT_STATE_DOT_SIZE = 10
 
 export function AgentQuestionIcon({ size }: { size: number }) {
-  useMobileColorScheme()
+  const colors = useMobileColors()
   return (
     <MessageCircleQuestion
       size={size}
@@ -39,19 +41,51 @@ export function AgentQuestionIcon({ size }: { size: number }) {
   )
 }
 
-/** Spins only while mounted, so idle rows hold no loop; Reduce Motion closes the gap, as desktop does. */
-export function WorkingRing({ color, style }: { color: string; style: ViewStyle }) {
+// Match desktop AgentWorkingSpinner: a 2pt border on a 7–10pt ring leaves almost no hole and reads as a blob.
+function workingRingStrokeWidth(size: number): number {
+  if (size >= 16) {
+    return 2
+  }
+  return size >= 12 ? 1.75 : 1.5
+}
+
+/** Polished working mark matching desktop AgentWorkingSpinner: a bright leading arc over a faint
+ *  circular track. Spins only while mounted, visible, and active; Reduce Motion fills the ring. */
+export function WorkingRing({
+  size,
+  style,
+  paused = false,
+  visibilityKey,
+  strokeWidth = workingRingStrokeWidth(size)
+}: {
+  size: number
+  style?: ViewStyle
+  paused?: boolean
+  visibilityKey?: string
+  strokeWidth?: number
+}) {
+  const colors = useMobileColors()
+  const contextActive = useAgentSpinnerActive()
+  const rowVisible = useAgentRowVisible(visibilityKey)
   // Unknown counts as reduced, the same as LoadingSpinner.
-  const still = useReducedMotionEnabled() !== false
-  const ring = useWorkingRingRotation(!still)
+  const reduced = useReduceMotion()
+  const animate = !reduced && !paused && contextActive && rowVisible
+  const ring = useWorkingRingRotation(animate)
   return (
     <Animated.View
       ref={ring.ref}
-      // One object, sides after the shorthand: react-native-web lets a later borderColor repaint the gap.
+      // One object, sides after the shorthand: react-native-web lets a later borderColor repaint the arc.
       style={[
         style,
-        { borderColor: color, borderTopColor: still ? color : 'transparent' },
-        still ? undefined : ring.style
+        {
+          width: size,
+          height: size,
+          borderRadius: radii.pill,
+          borderWidth: strokeWidth,
+          borderColor: reduced ? colors.agentWorking : colors.agentWorkingTrack,
+          borderTopColor: colors.agentWorking
+        },
+        reduced ? undefined : ring.style
       ]}
     />
   )
@@ -61,13 +95,21 @@ export function WorkingRing({ color, style }: { color: string; style: ViewStyle 
  *  mark rather than a state claim. */
 export function AgentStateDot({
   state,
+  size = AGENT_STATE_DOT_SIZE,
+  ringStrokeWidth,
   decorative = false
 }: {
   state: AgentDotState
+  size?: number
+  /** Overrides the working ring's size-based stroke. */
+  ringStrokeWidth?: number
   decorative?: boolean
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const wrapperStyle =
+    size === AGENT_STATE_DOT_SIZE ? styles.wrapper : [styles.wrapper, { width: size, height: size }]
   const hidden = decorative
     ? {
         'aria-hidden': true,
@@ -78,8 +120,8 @@ export function AgentStateDot({
 
   if (state === 'working') {
     return (
-      <View style={styles.wrapper}>
-        <WorkingRing color={AGENT_WORKING_COLOR} style={styles.spinner} />
+      <View {...hidden} style={wrapperStyle}>
+        <WorkingRing size={size} strokeWidth={ringStrokeWidth} />
       </View>
     )
   }
@@ -89,28 +131,35 @@ export function AgentStateDot({
       <View
         {...hidden}
         accessible={!decorative}
-        style={styles.wrapper}
+        style={wrapperStyle}
         accessibilityLabel={
           decorative
             ? undefined
             : t('components.agentStateDot.monitoring', 'Monitoring background tasks')
         }
       >
-        <Activity size={10} color={AGENT_WORKING_COLOR} />
+        <Activity size={size} color={colors.agentWorking} />
       </View>
     )
   }
 
   if (state === 'unverifiable') {
+    const dashedSize = Math.max(8, size - 2)
     return (
       <View
         {...hidden}
-        style={styles.wrapper}
+        style={wrapperStyle}
         accessibilityLabel={
           decorative ? undefined : t('components.agentStateDot.unverifiable', 'No recent update')
         }
       >
-        <View style={styles.dashedRing} />
+        <View
+          style={
+            dashedSize === 8
+              ? styles.dashedRing
+              : [styles.dashedRing, { width: dashedSize, height: dashedSize }]
+          }
+        />
       </View>
     )
   }
@@ -120,22 +169,29 @@ export function AgentStateDot({
       <View
         {...hidden}
         accessible={!decorative}
-        style={styles.wrapper}
-        accessibilityLabel={decorative ? undefined : agentStateLabel(state)}
+        style={wrapperStyle}
+        accessibilityLabel={decorative ? undefined : agentStateLabel(state, t)}
       >
-        <AgentQuestionIcon size={AGENT_STATE_DOT_SIZE} />
+        <AgentQuestionIcon size={size} />
       </View>
     )
   }
 
+  const dotSize = Math.round(size * 0.6)
   return (
-    <View style={styles.wrapper}>
-      <View style={[styles.dot, { backgroundColor: dotColors()[state] }]} />
+    <View {...hidden} style={wrapperStyle}>
+      <View
+        style={[
+          styles.dot,
+          dotSize === 6 ? undefined : { width: dotSize, height: dotSize },
+          { backgroundColor: dotColors(colors)[state] }
+        ]}
+      />
     </View>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   wrapper: {
     width: AGENT_STATE_DOT_SIZE,
     height: AGENT_STATE_DOT_SIZE,
@@ -150,11 +206,5 @@ const styles = themedStyleSheet(() => ({
     borderWidth: 1.5,
     borderStyle: 'dashed',
     borderColor: colors.statusAmber
-  },
-  spinner: {
-    width: 6,
-    height: 6,
-    borderRadius: radii.pill,
-    borderWidth: 1.5
   }
 }))

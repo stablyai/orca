@@ -106,12 +106,54 @@ export function isFocusRoutedCdpInput(method: string): boolean {
   return method === 'Input.imeSetComposition'
 }
 
+// Focus emulation persists for the lifetime of an attached debugger session; cache per guest to avoid a CDP roundtrip per press.
+const focusEmulatedGuests = new WeakSet<WebContents>()
+const focusDetachEpochByGuest = new WeakMap<WebContents, number>()
+
+function isGuestDebuggerAttached(guest: WebContents): boolean {
+  return !guest.isDestroyed?.() && guest.debugger?.isAttached?.() === true
+}
+
+function watchFocusEmulationDetach(guest: WebContents): boolean {
+  if (focusDetachEpochByGuest.has(guest)) {
+    return true
+  }
+  if (typeof guest.debugger?.on !== 'function') {
+    return false
+  }
+  focusDetachEpochByGuest.set(guest, 0)
+  guest.debugger.on('detach', () => {
+    focusDetachEpochByGuest.set(guest, (focusDetachEpochByGuest.get(guest) ?? 0) + 1)
+    focusEmulatedGuests.delete(guest)
+  })
+  return true
+}
+
 export function enablePageFocusEmulation(
-  send: (method: string, params: Record<string, unknown>) => Promise<unknown>
+  send: (method: string, params: Record<string, unknown>) => Promise<unknown>,
+  guest?: WebContents
 ): Promise<void> {
+  if (guest && focusEmulatedGuests.has(guest)) {
+    if (isGuestDebuggerAttached(guest)) {
+      return Promise.resolve()
+    }
+    focusEmulatedGuests.delete(guest)
+  }
+  const canWatch = guest && !guest.isDestroyed?.() ? watchFocusEmulationDetach(guest) : false
+  const epoch = guest ? (focusDetachEpochByGuest.get(guest) ?? 0) : 0
   // Suppress blur so restoring user focus does not close page menus; failure is tolerable.
   return send('Emulation.setFocusEmulationEnabled', { enabled: true }).then(
-    () => undefined,
+    () => {
+      if (
+        guest &&
+        canWatch &&
+        isGuestDebuggerAttached(guest) &&
+        (focusDetachEpochByGuest.get(guest) ?? 0) === epoch
+      ) {
+        focusEmulatedGuests.add(guest)
+      }
+      return undefined
+    },
     () => undefined
   )
 }

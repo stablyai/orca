@@ -11,13 +11,16 @@ export const CONNECTOR_PATHS = {
   replies: '/v1/connector/replies',
   // POST one shared verb a bot takes in a source (action-messages.ts), or asks what it can take.
   actions: '/v1/connector/actions',
+  // POST host-only sync of a bot item's Slack question card cycle (item-ask-messages.ts).
+  itemAsks: '/v1/connector/item-asks',
   // DELETE `${slackGrants}/<team id>` forgets one.
   slackGrants: '/v1/connector/slack/grants',
   // `${bots}/<bot id>/shares/<share id>`: PUT `…/offer` answers a teammate's accept; PUT and DELETE
   // `…/devices/<device id>` install and remove a teammate's phone's share credential (share-messages.ts).
   // `${bots}/<bot id>/slack`: GET its Slack state, DELETE its install. POST `…/slack/apps` creates
   // or resumes its Slack app and answers the link that installs it. GET `…/slack/members?q=` lists
-  // the installed app's workspace's full members whose names match, for the bot's Who can ask.
+  // the installed app's workspace's full members whose names match, for the bot's Who can ask;
+  // `&includeBots=1` also lists the workspace's other Orca bots as apps (automation from= lookups).
   // POST `…/posts` posts as the bot. PUT `…/avatar` sets the bot's picture, which its app's icon follows.
   // POST `…/linear/comments` comments on a Linear issue as the bot.
   bots: '/v1/connector/bots',
@@ -36,14 +39,20 @@ export const CONNECTOR_PATHS = {
   // POST `${slack}/connect` and `…/connect/redeem`: Sign in with Slack links the person there
   // (connect-messages.ts).
   slack: '/v1/connector/slack',
+  // POST `${discord}/connect` and `…/connect/redeem` (connect-messages.ts) link a Discord user;
+  // POST `…/install` starts a server install; GET `…/state` and `…/guilds`; POST
+  // `…/guilds/<id>/join`; PUT `…/default-bot` and `…/guilds/<id>/default-bot`; GET
+  // `…/guilds/<id>/people?q=`; DELETE `…/guilds/<id>` disconnects.
+  discord: '/v1/connector/discord',
   // GET lists the account's pending access requests; POST `…/redeem` opens one from its link; POST
   // `…/<request id>/decision` closes one.
   accessRequests: '/v1/connector/access-requests',
-  // GET lists the account's linked people in Slack, GitHub and Linear (ConnectorLinksResponseSchema);
+  // GET lists the account's linked people across sources (ConnectorLinksResponseSchema);
   // DELETE `${links}/<source>/<workspace id>/<user id>` unlinks one of its own: 204, or 404 not_linked.
   links: '/v1/connector/links',
   // A teammate's Orca, for bots shared with its account (share-messages.ts): GET `${shares}/mine`; POST
-  // `…/<share id>/accept` (202 queued); POST and GET `…/<share id>/messages` hold a message and read held states.
+  // `…/<share id>/accept` (202 queued) and `…/<share id>/decline` (200 declined); POST and GET
+  // `…/<share id>/messages` hold a message and read held states.
   // The messages routes also take a phone's `Bearer <share credential>` in place of a connector token.
   shares: '/v1/shares'
 } as const
@@ -68,7 +77,17 @@ export const CONNECTOR_ERROR_CODES = [
   // The bot has no Slack install to read its workspace through.
   'not_installed',
   // A links DELETE named no link of the caller's.
-  'not_linked'
+  'not_linked',
+  // Account is not enabled for Discord under the active rollout switch.
+  'discord_not_allowed',
+  // Active Discord server installs reached the configured cap.
+  'discord_capacity_reached',
+  // Discord API could not be reached or returned a transient failure.
+  'discord_unavailable',
+  // Account is not connected to the named server.
+  'not_connected',
+  // Linked user is not a member of the named workspace or server.
+  'not_a_member'
 ] as const
 export type ConnectorErrorCode = (typeof CONNECTOR_ERROR_CODES)[number]
 
@@ -76,16 +95,16 @@ export type ConnectorErrorCode = (typeof CONNECTOR_ERROR_CODES)[number]
 export const ConnectorErrorResponseSchema = z.object({ error: z.string().min(1) })
 
 // Sources a person links to their Orca account; a source a newer cloud adds is skipped, not refused.
-export const CONNECTOR_LINK_SOURCES = ['slack', 'github', 'linear'] as const
+export const CONNECTOR_LINK_SOURCES = ['slack', 'github', 'linear', 'discord'] as const
 export type ConnectorLinkSource = (typeof CONNECTOR_LINK_SOURCES)[number]
 
 export const ConnectorLinkSchema = z.object({
   source: z.enum(CONNECTOR_LINK_SOURCES),
   workspaceId: z.string().min(1),
-  // '' for GitHub, whose people are not in a workspace.
+  // '' for GitHub and Discord, whose linked people are not scoped to a workspace.
   workspaceName: z.string(),
   userId: z.string().min(1),
-  // The GitHub login, or the person's display name in Slack or Linear.
+  // The GitHub login, or the person's display name in Slack, Linear or Discord.
   name: z.string(),
   linkedAt: z.number().int().nonnegative()
 })

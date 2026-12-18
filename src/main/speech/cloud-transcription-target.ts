@@ -8,9 +8,9 @@ import {
 import {
   canReadOpenAiCompatibleSpeechProvider,
   hasOpenAiCompatibleSpeechProvider,
-  openAiCompatibleTranscriptionUrl,
   readOpenAiCompatibleSpeechProvider
 } from './openai-compatible-speech-provider-store'
+import { openAiCompatibleTranscriptionUrl } from '../../shared/speech/openai-compatible-endpoint'
 
 export const OPENAI_TRANSCRIPTION_URL = 'https://api.openai.com/v1/audio/transcriptions'
 
@@ -25,6 +25,8 @@ export type CloudTranscriptionTarget = {
   apiKey: string
   /** Names the service in errors. */
   label: string
+  /** Only built-in OpenAI gpt-transcribe targets accept `keywords[]`; compatible servers keep their existing form. */
+  supportsKeywords?: boolean
 }
 
 export async function hasCloudSpeechCredentials(provider: SpeechModelProvider): Promise<boolean> {
@@ -63,6 +65,7 @@ export async function resolveCloudTranscriptionTarget(
     url: OPENAI_TRANSCRIPTION_URL,
     model,
     apiKey: await readOpenAiSpeechApiKey(),
-    label: 'OpenAI'
+    label: 'OpenAI',
+    supportsKeywords: /^gpt-(live-)?transcribe/.test(model)
   }
 }

@@ -32,7 +32,6 @@ export async function probeOpenCodeLaunchCapabilities(options: {
   cwd?: string
   wsl?: { distro?: string }
   hostIdentity?: string
-  resolveExecutable?: (executable: string) => Promise<string | null>
 }): Promise<OpenCodeCliCapabilities | null> {
   const executable = getOpenCodeLaunchExecutable(options.command, options.agent)
   if (!executable) {
@@ -83,12 +82,10 @@ export async function probeOpenCodeLaunchCapabilities(options: {
       }
     })
   }
-  const executablePath = options.resolveExecutable
-    ? await options.resolveExecutable(executable)
-    : await resolveCommandOnLocalPath(executable, {
-        env: options.env,
-        cwd: options.cwd
-      })
+  const executablePath = await resolveCommandOnLocalPath(executable, {
+    env: options.env,
+    cwd: options.cwd
+  })
   return executablePath
     ? probeOpenCodeCliVersion({
         executablePath,

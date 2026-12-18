@@ -16,8 +16,9 @@ import {
 } from './agent-session-context-clear'
 
 export type StructuredAgentContextUsage = {
-  usedTokens: number
-  windowTokens: number
+  /** Null, with the window, when the provider states only a percentage. */
+  usedTokens: number | null
+  windowTokens: number | null
   /** Rounded and unclamped, so an over-limit session reads above 100. */
   percentage: number
   /** True when the count comes from the last response rather than a report. */
@@ -63,7 +64,8 @@ export function latestStructuredAgentContextFacts(
 export function selectStructuredAgentContextUsage(
   items: readonly AgentJournalRenderItem[],
   wholeJournal?: AgentSessionContextUsage,
-  minimumSequence = 0
+  minimumSequence = 0,
+  live?: AgentSessionContextUsage | null
 ): StructuredAgentContextUsage | null {
   const clearedSequence = latestAgentSessionContextClearSequence(items)
   const loaded = latestStructuredAgentContextFacts(
@@ -71,22 +73,46 @@ export function selectStructuredAgentContextUsage(
     Math.max(minimumSequence, clearedSequence)
   )
   const fallback = clearedSequence > minimumSequence ? undefined : wholeJournal
-  return summarizeStructuredAgentContextFacts({ ...fallback, ...loaded })
+  const persisted = { ...fallback, ...loaded }
+  return summarizeStructuredAgentContextFacts(mergeLiveContextUsage(persisted, live))
 }
 
 /** Fill missing loaded-window facts from the host's whole-journal answer; a floor from another epoch is ignored. */
 export function selectStructuredAgentSessionContextUsage(
   journalItems: readonly AgentJournalRenderItem[],
   support: AgentSessionOptionsResult['contextUsage'],
-  journalEpoch?: string | null
+  journalEpoch?: string | null,
+  live?: AgentSessionContextUsage | null
 ): StructuredAgentContextUsage | null {
   return selectStructuredAgentContextUsage(
     journalItems,
     support?.current,
     support?.contextFloor && (!journalEpoch || support.contextFloor.epoch === journalEpoch)
       ? support.contextFloor.sequence
-      : 0
+      : 0,
+    live
   )
+}
+
+function mergeLiveContextUsage(
+  persisted: AgentSessionContextUsage,
+  live: AgentSessionContextUsage | null | undefined
+): AgentSessionContextUsage {
+  if (!live) {
+    return persisted
+  }
+  const used =
+    live.used && (!persisted.used || live.used.capturedAt >= persisted.used.capturedAt)
+      ? live.used
+      : persisted.used
+  const window =
+    live.window && (!persisted.window || live.window.capturedAt >= persisted.window.capturedAt)
+      ? live.window
+      : persisted.window
+  return {
+    ...(used ? { used } : {}),
+    ...(window ? { window } : {})
+  }
 }
 
 function summarizeStructuredAgentContextFacts({
@@ -100,6 +126,15 @@ function summarizeStructuredAgentContextFacts({
       percentage: fact.percentage,
       estimated: false,
       categories: fact.categories
+    }
+  }
+  if (fact?.kind === 'percentage') {
+    return {
+      usedTokens: null,
+      windowTokens: null,
+      percentage: Math.round(fact.percentage),
+      estimated: false,
+      categories: []
     }
   }
   // `unknown`, or a kind a newer host writes that this client cannot measure.

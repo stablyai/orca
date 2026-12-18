@@ -254,6 +254,41 @@ describe('HistoryReader', () => {
       }
     })
 
+    it('rejects a failed log-replay continuation instead of restoring the checkpoint alone', async () => {
+      const sessionId = 'continued-log'
+      writeSessionWithCheckpoint(
+        dir,
+        sessionId,
+        makeMeta(),
+        makeCheckpoint({ generation: 1, snapshotAnsi: 'checkpoint base\r\n' })
+      )
+      writeFileSync(
+        join(dir, getHistorySessionDirName(sessionId), 'output.log'),
+        Buffer.concat([
+          encodeLogHeader(1),
+          encodeLogBatch(4, [{ kind: 'output', data: 'logged after checkpoint\r\n' }])
+        ])
+      )
+      let offeredSeq: number | undefined
+
+      await expect(
+        reader.detectColdRestore(sessionId, {
+          continueLogReplay: async (replayed) => {
+            offeredSeq = replayed.lastBatchSeq
+            expect(replayed.emulator.getBufferTailLines(24)).toContain('logged after checkpoint')
+            throw new Error('fold failed')
+          }
+        })
+      ).rejects.toThrow('fold failed')
+      expect(offeredSeq).toBe(4)
+      // The replay slot was released: an undisturbed detection still serializes checkpoint + log.
+      const info = await reader.detectColdRestore(sessionId, {
+        continueLogReplay: async () => false
+      })
+      expect(info?.snapshotAnsi).toContain('logged after checkpoint')
+      expect(info?.pendingOutputSeq).toBe(4)
+    })
+
     it('truncates alt-screen from scrollback.bin fallback', async () => {
       const scrollback = ['normal output\r\n', '\x1b[?1049h', 'vim content here'].join('')
 

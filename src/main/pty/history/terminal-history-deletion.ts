@@ -3,10 +3,11 @@ import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { removeHostTree } from '../../filesystem/host-tree-removal'
 import { deleteFishHistoryFile, resolveFishHistoryDir } from './fish-history-session'
-import { readHistoryMeta } from './terminal-history'
+import { readHistoryMeta, readHistoryMetaAsync } from './terminal-history'
 import {
   getHistoryRoot,
   listWslHistoryRoots,
+  listWslHistoryRootsAsync,
   PENDING_DELETE_DIR_NAME
 } from './terminal-history-paths'
 import { hashWorktreeId } from './terminal-history-id'
@@ -196,26 +197,28 @@ function scheduleHistoryTreeRemoval(dir: string, wslDistro?: string): void {
   let removalSucceeded = false
   let awaitingDistro = false
   const cleanupDistro = wslDistroByTombstone.get(dir)
-  const meta = cleanupDistro ? readHistoryMeta(dir) : null
-  const cleanup =
-    cleanupDistro && meta?.fishSession
-      ? // Missing fish must not block removal of the other history files.
-        deleteWslFishHistoryFile(cleanupDistro, meta.fishSession).catch((err: unknown) => {
-          console.warn(
-            `[pty:history] Failed to delete WSL fish history: ${err instanceof Error ? err.message : String(err)}`
-          )
-          return undefined
-        })
-      : null
-  const removal = (
-    cleanup
-      ? cleanup.then((outcome) => {
-          // meta.json is the only record of the guest-side file; retain it while its distro is stopped.
-          awaitingDistro = outcome === 'distro-stopped'
-          return awaitingDistro ? undefined : removeHostTree(dir)
-        })
-      : removeHostTree(dir)
-  )
+  const removal = (async () => {
+    if (cleanupDistro) {
+      const meta = await readHistoryMetaAsync(dir)
+      if (meta?.fishSession) {
+        // Missing fish must not block removal of the other history files.
+        const outcome = await deleteWslFishHistoryFile(cleanupDistro, meta.fishSession).catch(
+          (err: unknown) => {
+            console.warn(
+              `[pty:history] Failed to delete WSL fish history: ${err instanceof Error ? err.message : String(err)}`
+            )
+            return undefined
+          }
+        )
+        // meta.json is the only record of the guest-side file; retain it while its distro is stopped.
+        awaitingDistro = outcome === 'distro-stopped'
+        if (awaitingDistro) {
+          return
+        }
+      }
+    }
+    await removeHostTree(dir)
+  })()
     .then(() => {
       removalSucceeded = !awaitingDistro
       if (removalSucceeded) {
@@ -274,9 +277,10 @@ export function schedulePendingHistoryTreeRemovals(historyRoot: string): Promise
 }
 
 export async function scheduleAllPendingHistoryTreeRemovals(): Promise<void> {
+  const wslRoots = await listWslHistoryRootsAsync()
   await Promise.all([
     schedulePendingHistoryTreeRemovals(getHistoryRoot()),
-    ...listWslHistoryRoots().map((distroRoot) => schedulePendingHistoryTreeRemovals(distroRoot))
+    ...wslRoots.map((distroRoot) => schedulePendingHistoryTreeRemovals(distroRoot))
   ])
 }
 

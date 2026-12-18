@@ -1,5 +1,6 @@
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeLineageSource } from '../../../../../../shared/sidebar-list/worktree-lineage-range'
+import type { LineageChildRef } from '../../../../../../shared/sidebar-list/row-types'
 import type { DraggedWorktreeCopies } from '../../worktree-list/drag/dragged-worktree-copies'
 import type React from 'react'
 
@@ -29,8 +30,11 @@ export type WorktreeCardProps = {
   selectedWorktrees?: readonly Worktree[]
   hideRepoBadge?: boolean
   hostContextLabel?: string
+  pinnedFolderGroupName?: string
   /** Reuse the normal project badge for a nested child owned by another repo. */
   showProjectName?: boolean
+  /** List-level flag: ungrouped list with 2+ projects shows the project name badge on line 2. */
+  showProjectNameBadge?: boolean
   /** One Compact line whatever the card setting, the project as muted text at its end. */
   compactLine?: boolean
   /** A line under a bot: the bot's computer. A line on another paired server names that server. */
@@ -43,7 +47,7 @@ export type WorktreeCardProps = {
   contentIndent?: number
   flushSurface?: boolean
   lineageChildCount?: number
-  lineageChildWorktreeIds?: readonly string[]
+  lineageChildRefs?: readonly LineageChildRef[]
   lineageCollapsed?: boolean
   /** Workspaces nested under this one; the 2.0 card rolls up their latest time and, when collapsed, their exceptions. */
   lineageDescendantIdentities?: WorktreeLineageSource
@@ -69,6 +73,9 @@ export type WorktreeCardProps = {
   nativeDragEnabled?: boolean
   affiliateListMode?: boolean
   statusPrDisplay?: WorktreeCardPrDisplay | null
+  /** Non-null when this row is a nested marker pointing at another owning window. */
+  windowMarkerLabel?: string | null
+  windowMarkerOwnerKey?: string | null
 }
 
 type DefaultedWorktreeCardProp =

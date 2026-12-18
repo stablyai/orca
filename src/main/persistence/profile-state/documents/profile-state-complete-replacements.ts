@@ -1,6 +1,12 @@
 import type { ProfileStateDomainReplacement } from '../../loading-store/profile-writing/profile-state-authority'
+import type { ProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-model'
+import { isEmptyProfileStateAutomationRunsPatch } from '../automation-runs/profile-state-automation-runs-patch-codec'
 import type { openProfileStateDatabase } from '../database/profile-state-database'
 import { isRecord, parseProfileStateRoot } from './profile-state-document-validation'
+import {
+  prepareProfileStateDomainMutation,
+  validateProfileStateDomainTransaction
+} from './profile-state-domain-write-validation'
 import {
   prepareProfileStateDomainPatches,
   type ProfileStateDomainPatch
@@ -45,10 +51,16 @@ export function buildCompleteDocumentReplacements(
   db: ReturnType<typeof openProfileStateDatabase>['db'],
   replacements: readonly ProfileStateDomainReplacement[],
   /** Present domains sent as patches rather than whole payloads. */
-  patched: readonly { domain: string }[] = []
+  patched: readonly { domain: string }[] = [],
+  /** Keep stored automationRuns when it travels as a per-run patch instead of a whole payload. */
+  keepAutomationRuns = false
 ): ProfileStateDomainReplacement[] {
   const domains = new Set(replacements.map(({ domain }) => domain))
-  const incoming = new Set([...domains, ...patched.map(({ domain }) => domain)])
+  const incoming = new Set([
+    ...domains,
+    ...patched.map(({ domain }) => domain),
+    ...(keepAutomationRuns ? ['automationRuns'] : [])
+  ])
   for (const row of db
     .prepare(`SELECT domain FROM profile_state_documents
       UNION SELECT domain FROM profile_state_automation_runs_meta WHERE presence <> 'document'`)
@@ -64,6 +76,51 @@ export function buildCompleteDocumentReplacements(
       .filter((domain) => !incoming.has(domain))
       .map((domain) => ({ domain, payload: null }))
   ]
+}
+
+export function planCompleteDomainWrite(
+  db: ReturnType<typeof openProfileStateDatabase>['db'],
+  observedRevision: number | undefined,
+  currentRevision: number,
+  replacements: readonly ProfileStateDomainReplacement[],
+  patches: readonly ProfileStateDomainPatch[],
+  automationRunsPatch?: ProfileStateAutomationRunsPatch
+): {
+  complete: ProfileStateDomainReplacement[]
+  changedPatches: ProfileStateDomainPatch[]
+  appliedRunsPatch: ProfileStateAutomationRunsPatch | undefined
+  noop: boolean
+  useEmptyImport: boolean
+} {
+  if (!Array.isArray(replacements) || replacements.length > 0) {
+    validateProfileStateDomainTransaction({ expectedRevision: observedRevision ?? 0, replacements })
+  }
+  const keepAutomationRuns = automationRunsPatch !== undefined
+  if (keepAutomationRuns && replacements.some(({ domain }) => domain === 'automationRuns')) {
+    throw new Error('Profile state automationRuns delta repeats domain: automationRuns')
+  }
+  const appliedRunsPatch =
+    automationRunsPatch && !isEmptyProfileStateAutomationRunsPatch(automationRunsPatch)
+      ? automationRunsPatch
+      : undefined
+  const changedPatches = changedSessionPatches(patches)
+  const complete = buildCompleteDocumentReplacements(db, replacements, patches, keepAutomationRuns)
+  const noop =
+    (patches.length > 0 || keepAutomationRuns) &&
+    complete.length === 0 &&
+    changedPatches.length === 0 &&
+    appliedRunsPatch === undefined
+  const useEmptyImport =
+    !noop &&
+    patches.length === 0 &&
+    !keepAutomationRuns &&
+    (currentRevision === 0 || complete.length === 0)
+  if (useEmptyImport) {
+    for (const replacement of replacements) {
+      prepareProfileStateDomainMutation(replacement)
+    }
+  }
+  return { complete, changedPatches, appliedRunsPatch, noop, useEmptyImport }
 }
 
 function isDomainRow(value: unknown): value is { domain: string } {
