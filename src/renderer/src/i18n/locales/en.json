@@ -16909,13 +16909,13 @@
             "a4ef4e0832": "No workspace selected",
             "5594400d73": "No broken checks to fix.",
             "abf59262fb": "Review and edit the full command input before starting an agent.",
-            "4ede779461": "Resolve Review Conflicts With AI",
+            "4ede779461": "Resolve Review Conflicts",
             "3b203c62f8": "This will permanently remove the comment from the PR.",
             "5788d1059d": "Could not update review thread. Check the GitHub API budget.",
             "07871c0589": "Link another PR",
             "7f4489f370": "Refresh",
             "5c88c6db07": "Open on {{value0}}",
-            "7fad8509fe": "Fix With AI",
+            "7fad8509fe": "Fix",
             "71026ca2cb": "Refreshing…",
             "889cdfba04": "Create {{value0}}",
             "98f4c37b33": "Push & Create {{value0}}",
@@ -16927,7 +16927,7 @@
             "786e3c143f": "Delete",
             "653c105ecc": "More PR actions",
             "f316a8ca2b": "No unresolved comments selected.",
-            "d00ebdc402": "Resolve {{value0}} Comments With AI",
+            "d00ebdc402": "Resolve comments",
             "review": {
               "auto_retry": "Orca will retry at {{time}}.",
               "open_review": "Open Review",
@@ -35795,7 +35795,7 @@
     "loadingPanel": "Loading panel…"
   },
   "pullRequestSidebar": {
-    "addressWithAgent": "Address with AI",
+    "addressWithAgent": "Resolve comments",
     "linkCopied": "Link copied",
     "copyLinkFailed": "Could not copy link",
     "backToList": "Back to pull requests",
