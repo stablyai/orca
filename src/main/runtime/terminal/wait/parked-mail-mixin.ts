@@ -5,7 +5,7 @@ import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
 import { readTerminalWaitText } from './terminal-wait-tail-state'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
-type ParkedProbeTarget = { handle: string; reservedTypes?: ReadonlySet<string> }
+type ParkedProbeMailbox = ReadonlySet<string> | undefined
 
 /** Mail that arrives while a terminal is not taking input. A silent agent sends no next edge, so a
  *  closed gate needs a bounded re-probe; each attempt refreshes the agent's own rest report first. */
@@ -13,7 +13,8 @@ export abstract class OrcaRuntimeWithParkedMailProbe extends OrcaRuntimeWithReso
   private readonly parkedMailProbe = new ParkedMailProbe({
     attempt: (ptyId) => this.probeParkedMailEligibility(ptyId)
   })
-  private readonly parkedProbeTargets = new Map<string, ParkedProbeTarget>()
+  /** Every mailbox waiting on the PTY: a coordinator can own several Runs, each with its own mail. */
+  private readonly parkedProbeTargets = new Map<string, Map<string, ParkedProbeMailbox>>()
 
   protected armParkedMailProbe(
     ptyId: string,
@@ -24,7 +25,9 @@ export abstract class OrcaRuntimeWithParkedMailProbe extends OrcaRuntimeWithReso
     if (!this.getPaneTerminalAgent(ptyId)) {
       return
     }
-    this.parkedProbeTargets.set(ptyId, { handle, reservedTypes })
+    const targets = this.parkedProbeTargets.get(ptyId) ?? new Map<string, ParkedProbeMailbox>()
+    targets.set(handle, reservedTypes)
+    this.parkedProbeTargets.set(ptyId, targets)
     this.parkedMailProbe.arm(ptyId)
   }
 
@@ -35,8 +38,8 @@ export abstract class OrcaRuntimeWithParkedMailProbe extends OrcaRuntimeWithReso
   }
 
   private probeParkedMailEligibility(ptyId: string): boolean {
-    const target = this.parkedProbeTargets.get(ptyId)
-    if (!target) {
+    const targets = this.parkedProbeTargets.get(ptyId)
+    if (!targets) {
       return false
     }
     try {
@@ -48,7 +51,9 @@ export abstract class OrcaRuntimeWithParkedMailProbe extends OrcaRuntimeWithReso
       if (!isMailboxTerminalTakingInput(terminal)) {
         this.adoptFreshHookRestForDelivery(ptyId, terminal.handle)
       }
-      this.deliverPendingMessagesForHandle(target.handle, target.reservedTypes)
+      for (const [handle, reservedTypes] of targets) {
+        this.deliverPendingMessagesForHandle(handle, reservedTypes)
+      }
       const waiting = this.hasDeliverableMailForPty(ptyId)
       if (!waiting) {
         this.parkedProbeTargets.delete(ptyId)
@@ -68,7 +73,8 @@ export abstract class OrcaRuntimeWithParkedMailProbe extends OrcaRuntimeWithReso
     if (!pty?.connected || detectTerminalWaitBlockedReason(readTerminalWaitText(pty)) !== null) {
       return
     }
-    const fresh = this.getFreshExplicitAgentStatusForHandle(handle, ptyId)
+    // The PTY's provider-generation floor rejects a predecessor's row the way other readers do.
+    const fresh = this.getFreshExplicitAgentStatusForPty(handle, ptyId)
     if (fresh?.status !== 'idle' && fresh?.status !== 'working') {
       return
     }

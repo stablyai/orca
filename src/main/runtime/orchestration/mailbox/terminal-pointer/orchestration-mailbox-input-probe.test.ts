@@ -108,6 +108,35 @@ describe('parked mail input probe', () => {
     db.close()
   })
 
+  it('retries every mailbox waiting on the same terminal', async () => {
+    // A coordinator of several Runs: each mailbox's arrival must keep its own probe target.
+    const { db, runtime } = await livePaneWithStaleStatus(() => [doneRow()])
+    const runA = createBoundRun(db, 'Run A')
+    const runB = createBoundRun(db, 'Run B')
+    const msgA = db.insertMessage({
+      from: 'term_sender',
+      to: `run:${runA.id}`,
+      runId: runA.id,
+      subject: 'For Run A',
+      type: 'status'
+    })
+    const msgB = db.insertMessage({
+      from: 'term_sender',
+      to: `run:${runB.id}`,
+      runId: runB.id,
+      subject: 'For Run B',
+      type: 'status'
+    })
+    runtime.deliverPendingMessagesForHandle(`run:${runA.id}`)
+    runtime.deliverPendingMessagesForHandle(`run:${runB.id}`)
+    await vi.advanceTimersByTimeAsync(PARKED_MAIL_PROBE_DELAYS_MS[0])
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(db.getMessageById(msgA.id)?.delivered_at).toEqual(expect.any(String))
+    expect(db.getMessageById(msgB.id)?.delivered_at).toEqual(expect.any(String))
+    db.close()
+  })
+
   it('still refuses when the retained output shows a blocked prompt', async () => {
     const { db, runtime, write } = await livePaneWithStaleStatus(() => [doneRow()])
     runtime.onPtyData(PTY_ID, '\r\n  Permission required\r\n  Allow once  Reject\r\n', 3)
