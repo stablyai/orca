@@ -19,6 +19,7 @@ import type {
   WindowOwnershipWindowPort
 } from '../runtime/window-ownership/window-ownership-ports'
 import { createNoopWindowOwnershipPorts } from '../runtime/window-ownership/window-ownership-validation'
+import { createBackendWindowReadyWaiters } from './backend-window-ready-waiters'
 
 export type BackendWindowHostDeps = {
   readonly runtime: OrcaRuntimeService
@@ -35,7 +36,6 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
   const { runtime, store, registrar, callHost } = deps
   const own = runtime.windowOwnership
   let table = new Map<string, BackendWindowTableRow>()
-  const waiting = new Map<string, Set<(ready: boolean) => void>>()
   let fifo: Promise<void> = Promise.resolve()
   let disposed = false
 
@@ -50,41 +50,13 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     await fifo
     return disposed ? undefined : callHost({ op: 'window', action })
   }
-  const cancelWaiters = (key: string): void => {
-    const set = waiting.get(key)
-    waiting.delete(key)
-    set?.forEach((fn) => fn(false))
-  }
   const isLive = (k: string): boolean => table.get(k)?.crashed === false
-  const waitUntilReady = (key: string, timeoutMs: number): Promise<boolean> => {
-    if (disposed || !isLive(key) || runtime.hasLayoutSubscription(key)) {
-      return Promise.resolve(!disposed && isLive(key))
-    }
-    return new Promise<boolean>((resolve) => {
-      let done = false
-      const finish = (ready: boolean): void => {
-        if (!done) {
-          done = true
-          clearTimeout(timer)
-          unsub()
-          waiting.get(key)?.delete(finish)
-          if (waiting.get(key)?.size === 0) {
-            waiting.delete(key)
-          }
-          resolve(ready)
-        }
-      }
-      const unsub = runtime.onLayoutSubscriptionReady((k) => k === key && finish(isLive(key)))
-      const timer = setTimeout(() => finish(false), timeoutMs)
-      timer.unref?.()
-      const set = waiting.get(key) ?? new Set()
-      set.add(finish)
-      waiting.set(key, set)
-      if (runtime.hasLayoutSubscription(key)) {
-        finish(isLive(key))
-      }
-    })
-  }
+  const { waitUntilReady, cancelWaiters, cancelAll } = createBackendWindowReadyWaiters({
+    isDisposed: () => disposed,
+    isLive,
+    hasLayoutSubscription: (key) => runtime.hasLayoutSubscription(key),
+    onLayoutSubscriptionReady: (listener) => runtime.onLayoutSubscriptionReady(listener)
+  })
   const rehydrate = (
     rendererId: number,
     segs: readonly HeldPtyInputSegment[]
@@ -295,7 +267,7 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
       if (!disposed) {
         disposed = true
         table.clear()
-        Array.from(waiting.keys()).forEach(cancelWaiters)
+        cancelAll()
         registrar.removeHandler?.(BACKEND_WINDOW_HOST_CORE_CHANNEL)
         registrar.removeListener?.('window:visibility', onVisibility)
         const d = createNoopWindowOwnershipPorts()
