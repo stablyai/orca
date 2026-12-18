@@ -52,7 +52,7 @@ function excludedNonHomeRoots(
 export function syncBotLaunchOptions(
   runtime: OrcaRuntimeService,
   botId: string,
-  expectedAgent: Bot['agent'],
+  committed: Pick<Bot, 'agent' | 'launch'>,
   previousSetup?: Pick<Bot, 'agent' | 'launch'>,
   changedBy?: AgentSessionChangeOrigin
 ): Promise<void> {
@@ -60,11 +60,11 @@ export function syncBotLaunchOptions(
     try {
       const host = await requireStructuredHost(runtime).catch(() => null)
       const bot = host ? runtime.bots.list().find((entry) => entry.id === botId) : null
-      if (!host || !bot || bot.agent !== expectedAgent) {
+      if (!host || !bot || bot.agent !== committed.agent) {
         return
       }
       const settings = runtime.requireStore().getSettings()
-      const options = botEffectiveLaunchOptions(settings, bot)
+      const options = botEffectiveLaunchOptions(settings, committed)
       const previousOptions =
         previousSetup?.agent === bot.agent
           ? botEffectiveLaunchOptions(settings, previousSetup)
@@ -101,7 +101,7 @@ export function syncBotLaunchOptions(
           nonHomeRootSet.add(root)
         }
       }
-      const defaultTarget = botDefaultTarget(bot, settings)
+      const defaultTarget = botDefaultTarget(committed, settings)
       const stageTargets = [...ownerHomeIds].flatMap<LaunchOptionsStageTarget>((sessionId) => {
         const rec = skip(sessionId) ? null : store.getRecord(sessionId)
         if (!rec) {
@@ -112,7 +112,7 @@ export function syncBotLaunchOptions(
         }
         return isExternalStagedTarget(rec.stagedTargetSelection) ||
           rec.defaultSwitchDismissedAt !== undefined
-          ? [{ sessionId, targetSelection: null, clearOnlyIfNonComposer: true }]
+          ? [{ sessionId, targetSelection: null }]
           : []
       })
       const excluded =

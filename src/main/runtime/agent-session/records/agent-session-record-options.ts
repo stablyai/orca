@@ -13,7 +13,6 @@ import type { AgentSessionModelOption } from '../../../../shared/agent-session/o
 export type LaunchOptionsStageTarget = {
   sessionId: string
   targetSelection: StructuredAgentSessionTargetSelection | null
-  clearOnlyIfNonComposer?: boolean
 }
 
 export function replaceAgentSessionRecordOptions(

@@ -35,7 +35,6 @@ type StageOpts = {
   now?: () => number
   publish?: () => void
   botSync?: true
-  clearOnlyIfNonComposer?: boolean
 }
 
 export function resolveAdmittedTargetSelection(
@@ -172,10 +171,10 @@ export async function stageTargetOnRecord(
   }
   const ex = rec.stagedTargetSelection
   const clearDim = opts?.botSync && rec.defaultSwitchDismissedAt !== undefined
+  if (opts?.botSync && ex && !ps.isExternalStagedTarget(ex)) {
+    return clearDim ? commit(ex, null) : ok(ex)
+  }
   if (target === null || target.agent === rec.provider) {
-    if (opts?.clearOnlyIfNonComposer && ex && !ps.isExternalStagedTarget(ex)) {
-      return clearDim ? commit(ex, null) : ok(ex)
-    }
     const dim = opts?.botSync
       ? clearDim
         ? null
@@ -187,9 +186,8 @@ export async function stageTargetOnRecord(
   }
   const refusal = refuseUnsupportedTargetPick(deps, rec, target.agent)
   if (refusal) {
-    const clearEx = Boolean(opts?.botSync && ps.isExternalStagedTarget(ex))
-    if (clearEx || clearDim) {
-      await commit(clearEx ? null : (ex ?? null), null)
+    if (opts?.botSync && (ex || clearDim)) {
+      await commit(null, null)
     }
     return fail(refusal)
   }
@@ -226,7 +224,7 @@ export async function stageBotLaunchTargets(
     ctx.deps.logger.warn(m, { scope: 'bot-launch-sync', sessionId, error })
   for (const e of targets ?? []) {
     const publish = () => ctx.publishRecordNotes(e.sessionId)
-    const o = { publish, botSync: true as const, clearOnlyIfNonComposer: e.clearOnlyIfNonComposer }
+    const o = { publish, botSync: true as const }
     await ctx
       .serialize(e.sessionId, async () => {
         const res = await stageTargetOnRecord(ctx, e.sessionId, e.targetSelection, changedBy, o)

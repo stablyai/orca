@@ -339,12 +339,8 @@ describe('bot launch settings apply on the next turn', () => {
 
   it('stages bots.update on owner Home Chat, tracks same-agent model switches, preserves #64993 & composer picks, handles revert, Cancel, and prequeued mail', async () => {
     let clock = 1_800_000_000_000
-    const [sonnet, opus, haiku, sid] = [
-      'claude-sonnet-4-6',
-      'claude-opus-4-6',
-      'claude-haiku-4-5',
-      'owner-home'
-    ]
+    const [sonnet, opus, haiku] = ['claude-sonnet-4-6', 'claude-opus-4-6', 'claude-haiku-4-5']
+    const sid = 'owner-home'
     let saved = makeTestBot({
       id: 'bot-stage',
       agent: 'claude',
@@ -431,9 +427,10 @@ describe('bot launch settings apply on the next turn', () => {
       unavailable: {}
     }
     vi.spyOn(botAgentChoicesModule, 'hostBotAgentChoices').mockResolvedValue(avail)
+    let holdHost: Promise<void> | null = null
     const runtime = {
       bots,
-      ensureStructuredAgentSessionHost: async () => undefined,
+      ensureStructuredAgentSessionHost: async () => void (await holdHost),
       structuredAgentModelCatalog: async () => ({ read }),
       requireStore: () => ({ getSettings: () => settings })
     }
@@ -493,9 +490,15 @@ describe('bot launch settings apply on the next turn', () => {
       )
       await turn('first', 't-0')
       eq([pmc(), (await statusRows(msPres)).length], [undefined, 0])
-      await save({ launch: { model: sonnet } })
-      await save({ launch: { model: haiku } })
-      eq([pmc()?.fromModel, pmc()?.toModel], [opus, haiku])
+      let releaseHost!: () => void
+      holdHost = new Promise<void>((r) => (releaseHost = r))
+      const overlap = save({ launch: { model: sonnet } }, DESKTOP_RPC_CALLER)
+      const cliSave = save({ launch: { model: haiku } })
+      await eventually(() => eq(saved.launch?.model, haiku))
+      releaseHost()
+      await Promise.all([overlap, cliSave])
+      holdHost = null
+      eq([pmc()?.fromModel, pmc()?.toModel, pmc()?.changedBy.via], [opus, haiku, 'cli'])
       await save({ launch: { model: opus } })
       expect(pmc()).toBeUndefined()
       await save({ launch: { model: sonnet } })
@@ -580,15 +583,18 @@ describe('bot launch settings apply on the next turn', () => {
       eq([hsA?.toModel, hsA?.changedBy?.via], [opus, 'cli'])
       await settleLast('t-5c')
       dispatched.length = 0
-      // P2-4 & P2-1: missing caller omits `via`; A -> B -> A revert keeps composer pick C.
+      // Missing caller omits `via`; composer pick C survives A -> B -> A; external replaces external.
       await stagePick({ agent: 'codex' }, false)
       eq(stg()?.changedBy?.via, undefined)
-      await save({ agent: 'codex' })
       await stagePick({ agent: 'gemini' })
+      await save({ agent: 'codex' })
+      eq([stg()?.agent, stg()?.changedBy?.via], ['gemini', 'composer'])
       await save({ agent: 'claude' })
       eq([stg()?.agent, stg()?.changedBy?.via], ['gemini', 'composer'])
       await stagePick(null)
       await save({ agent: 'codex' })
+      await save({ agent: 'gemini' })
+      eq([stg()?.agent, stg()?.changedBy?.via], ['gemini', 'cli'])
       await save({ agent: 'claude' })
       eq(stg(), undefined)
       // P1-2: Cancel survives unrelated bot.updatedAt bump (rename), cleared by setup edit.
