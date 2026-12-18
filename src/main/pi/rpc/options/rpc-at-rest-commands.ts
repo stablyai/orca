@@ -13,7 +13,11 @@ import {
 } from '../../../native-chat/agent-session-wire/options/at-rest-command-catalog'
 import type { ProviderProcessLaunch } from '../../../provider-process/provider-process-launch'
 import { supportsSupervisedProviderChildLocation } from '../../../provider-process/supervised-provider-child-location'
-import { buildPiRpcLaunch, piRpcSessionlessEnvironment } from '../launch/rpc-launch'
+import {
+  buildPiRpcLaunch,
+  piRpcSessionlessEnvironment,
+  piSessionlessToolLimit
+} from '../launch/rpc-launch'
 import { checkPiRpcVersion, resolvePiRpcInvocation } from '../launch/rpc-launch-resolution'
 import {
   connectPiSessionlessProbe,
@@ -97,7 +101,8 @@ export class PiAtRestCommandCatalog extends AtRestCommandCatalog {
               prefixArgs,
               cwd,
               ...piRpcSessionlessEnvironment(env),
-              fullAccess: true
+              fullAccess: true,
+              tools: piSessionlessToolLimit(version, prefixArgs)
             })
             const result = await runAgentModelCatalogSession(
               () =>

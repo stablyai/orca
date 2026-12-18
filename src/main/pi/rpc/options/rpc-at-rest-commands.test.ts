@@ -77,6 +77,8 @@ describe('PiAtRestCommandCatalog', () => {
     expect(launches[0].cwd).toBe(workspace)
     expect(launches[0].args).toContain('--no-session')
     expect(launches[0].args).toEqual(expect.arrayContaining(['--mode', 'rpc']))
+    // get_commands needs no tools, so the probe must not connect configured MCP servers.
+    expect(launches[0].args).toEqual(expect.arrayContaining(['--no-tools', '--no-mcp']))
     // Trust stays Pi's own saved decision; the probe must never grant it.
     expect(launches[0].args).not.toContain('--approve')
     expect(requests).toEqual(['get_commands'])
