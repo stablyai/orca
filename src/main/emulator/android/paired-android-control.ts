@@ -94,7 +94,11 @@ export function servePairedAndroidControl(
       ws.on('message', (data, binary) => {
         try {
           if (binary && relayInput && path.endsWith('/control.simulator')) {
-            const bytes = pairedSimulatorInput(Buffer.from(data as Buffer))
+            if (!Buffer.isBuffer(data)) {
+              ws.close(1003)
+              return
+            }
+            const bytes = pairedSimulatorInput(data)
             relayInput(JSON.stringify({ simulatorInput: Buffer.from(bytes).toString('base64') }))
             return
           }

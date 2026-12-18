@@ -103,3 +103,35 @@ it('admits a replacement viewer after disconnect and expires a paired encoder wi
     registry.stop('android')
   }
 })
+
+it('relays an iOS simulator video packet and touch input through the server', async () => {
+  const hub = new SharedAndroidDevices()
+  const send = vi.fn()
+  const publisher = hub.publish('owner', 'Simulator', send, 'mac', false, 'ios')
+  const stop = new AbortController()
+  try {
+    expect(hub.list()[0]).toMatchObject({ backend: 'ios', ownerHost: 'mac' })
+    const url = await hub.get(publisher.id).open()
+    const packet = Buffer.from([0, 0, 0, 2, 2, 42])
+    publisher.push(packet)
+    const video = await fetch(url, { signal: stop.signal })
+    expect((await video.body?.getReader().read())?.value).toEqual(new Uint8Array(packet))
+    const socket = new WebSocket(
+      url.replace('http:', 'ws:').replace('stream.avcc', 'control.simulator')
+    )
+    await once(socket, 'open')
+    const { encodeServeSimTouchFrame } =
+      await import('../../../shared/emulator/emulator-touch-frame')
+    const touch = Buffer.from(encodeServeSimTouchFrame({ type: 'end', x: 0.5, y: 0.5 }))
+    socket.send(touch)
+    await vi.waitFor(() =>
+      expect(send).toHaveBeenCalledWith(
+        JSON.stringify({ simulatorInput: touch.toString('base64') })
+      )
+    )
+    socket.close()
+  } finally {
+    stop.abort()
+    publisher.close()
+  }
+})

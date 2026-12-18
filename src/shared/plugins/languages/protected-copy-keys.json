@@ -2012,6 +2012,7 @@
     "emulator.share.audience",
     "emulator.share.cancel",
     "emulator.share.confirm",
+    "emulator.share.simulatorAudience",
     "emulator.share.start",
     "fileExplorer.trashFailed.description",
     "fileExplorer.trashFailed.titleRecycleBin",
