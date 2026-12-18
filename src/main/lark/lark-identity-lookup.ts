@@ -136,6 +136,7 @@ export async function completeLarkOwnerPairing(
         ? {
             groupMsgStatus: probe.groupMsgStatus,
             ...(probe.appEnabled !== undefined ? { appEnabled: probe.appEnabled } : {}),
+            ...(probe.canSendReplies !== undefined ? { canSendReplies: probe.canSendReplies } : {}),
             ...(probe.botOpenId ? { botOpenId: probe.botOpenId } : {}),
             ...(probe.botName ? { botName: probe.botName } : {})
           }

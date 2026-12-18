@@ -63,6 +63,7 @@ export type PtyHistorySeed = {
 export type PtySpawnOptions = {
   cols: number
   rows: number
+  cell?: PtyCellSize
   cwd?: string
   /** Exact per-spawn cwd already proven by main; providers validate any other resolved path. */
   prevalidatedCwd?: string

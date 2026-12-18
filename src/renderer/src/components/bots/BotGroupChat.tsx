@@ -258,6 +258,7 @@ export function BotGroupChat({
               forwardedGesture={follow.forwardedGesture}
               showJump={follow.showJump}
               onJump={follow.jumpToLatest}
+              deferToolRunMount
               memoryKey={`bot-group:${roomId}`}
               overlays={<NativeChatSurfaceFindBar surface={surface} isVisible={isVisible} />}
             >

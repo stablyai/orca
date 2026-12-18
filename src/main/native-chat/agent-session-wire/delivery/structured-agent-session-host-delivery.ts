@@ -246,7 +246,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     sessions,
     serialize: input.serialize,
     deliveryOrder,
-    wakeLoop: (sessionId) => void loop.wake(sessionId)
+    loop
   })
   // Queue death-proof revisions without awaiting: the writer may already hold session serialization.
   const stopResettling = deps.store.onDeathEvidence((sessionId) => {

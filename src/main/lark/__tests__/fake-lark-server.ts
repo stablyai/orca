@@ -42,7 +42,8 @@ export class FakeLarkServer {
   readonly ops: RecordedMessageOp[] = []
   readonly reactions: { messageId: string; emojiType: string }[] = []
   readonly deletedReactions: { messageId: string; reactionId: string }[] = []
-  readonly uploads: { fileName: string; fileKey: string }[] = []
+  readonly uploads: { fileName: string; fileKey: string; fileType?: string }[] = []
+  readonly imageUploads: { fileName: string; imageKey: string }[] = []
   readonly resourceRequests: { messageId: string; fileKey: string; type?: string }[] = []
   readonly connectCounts = new Map<string, number>()
   readonly pings: Pbbp2Frame[] = []
@@ -74,6 +75,7 @@ export class FakeLarkServer {
             reactions: this.reactions,
             deletedReactions: this.deletedReactions,
             uploads: this.uploads,
+            imageUploads: this.imageUploads,
             resources: this.resources,
             resourceRequests: this.resourceRequests,
             nextMessageId: (prefix) => `${prefix}_${this.msgCounter++}`,
@@ -96,14 +98,9 @@ export class FakeLarkServer {
   get baseUrl(): string {
     return `http://127.0.0.1:${this.port}`
   }
-
-  registerApp(config: FakeLarkAppConfig): void {
-    this.apps.set(config.appId, config)
-  }
-
-  addResource(messageId: string, fileKey: string, resource: FakeLarkResource): void {
-    this.resources.set(`${messageId}:${fileKey}`, resource)
-  }
+  registerApp = (config: FakeLarkAppConfig): void => void this.apps.set(config.appId, config)
+  addResource = (messageId: string, fileKey: string, resource: FakeLarkResource): void =>
+    void this.resources.set(`${messageId}:${fileKey}`, resource)
 
   async start(): Promise<string> {
     await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve))

@@ -106,11 +106,55 @@ export function handleFakeChatMembers(params: {
   })
 }
 
+export function maybeRejectSendMessage(
+  app: {
+    sendAsBotMissing?: boolean
+    sendErrors?: {
+      msgType?: string
+      httpStatus: number
+      code: number | null
+      msg: string
+      rawBody?: string
+    }[]
+  },
+  msgType: string | undefined,
+  res: ServerResponse,
+  sendJson: (res: ServerResponse, status: number, payload: unknown) => void,
+  checkSendErrors = true
+): boolean {
+  if (app.sendAsBotMissing) {
+    sendJson(res, 400, {
+      code: 99991672,
+      msg: 'Access denied. One of the following scopes is required: [im:message:send_as_bot, im:message].'
+    })
+    return true
+  }
+  if (!checkSendErrors) {
+    return false
+  }
+  const errIdx = app.sendErrors?.findIndex((e) => !e.msgType || e.msgType === msgType) ?? -1
+  if (errIdx === -1) {
+    return false
+  }
+  const err = app.sendErrors!.splice(errIdx, 1)[0]!
+  if (err.rawBody !== undefined) {
+    res.writeHead(err.httpStatus, { 'Content-Type': 'text/html' })
+    res.end(err.rawBody)
+    return true
+  }
+  sendJson(res, err.httpStatus, { code: err.code, msg: err.msg })
+  return true
+}
+
 export function handleFakeHistoryHttp(params: {
   app: {
     appId: string
     groupMsgMissing?: boolean
-    chats?: { chatId: string; members: { openId: string; name: string }[] }[]
+    sendAsBotMissing?: boolean
+    scopes?: { scope_name: string; grant_status: number }[]
+    scopesError?: { httpStatus: number; code: number; msg: string }
+    fileUploadErrors?: { httpStatus: number; code: number; msg: string }[]
+    chats?: { chatId: string; name?: string; members: { openId: string; name: string }[] }[]
     chatMembersPageSize?: number
     chatMembersError?: { httpStatus: number; code: number; msg: string }
     threadMessages?: Record<string, Record<string, unknown>[]>
@@ -119,12 +163,48 @@ export function handleFakeHistoryHttp(params: {
   }
   path: string
   method: string | undefined
+  body?: string
   url: URL
+  uploads?: { fileName: string; fileKey: string }[]
   listMessagesRequests: FakeLarkListMessagesRequest[]
   chatMemberRequests: { appId: string; chatId: string }[]
   res: ServerResponse
   sendJson: (res: ServerResponse, status: number, payload: unknown) => void
 }): boolean {
+  if (params.path === '/open-apis/im/v1/files' && params.method === 'POST') {
+    const err = params.app.fileUploadErrors?.shift()
+    if (err) {
+      params.sendJson(params.res, err.httpStatus, { code: err.code, msg: err.msg })
+      return true
+    }
+    const uploads = params.uploads ?? []
+    const fileKey = `file_v2_${uploads.length + 1}`
+    const nameMatch = /filename="([^"]+)"/.exec(params.body ?? '')
+    uploads.push({ fileName: nameMatch?.[1] ?? 'file', fileKey })
+    params.sendJson(params.res, 200, { code: 0, data: { file_key: fileKey } })
+    return true
+  }
+  if (params.path === '/open-apis/im/v1/chats' && params.method === 'GET') {
+    const items = (params.app.chats ?? []).map((c) => ({
+      chat_id: c.chatId,
+      name: c.name ?? c.chatId
+    }))
+    params.sendJson(params.res, 200, { code: 0, data: { items, has_more: false } })
+    return true
+  }
+  if (params.path === '/open-apis/application/v6/scopes' && params.method === 'GET') {
+    if (params.app.scopesError) {
+      const { httpStatus, code, msg } = params.app.scopesError
+      params.sendJson(params.res, httpStatus, { code, msg })
+      return true
+    }
+    const scopes = params.app.scopes ?? [
+      { scope_name: 'im:message:send_as_bot', grant_status: params.app.sendAsBotMissing ? 2 : 1 },
+      { scope_name: 'im:message.group_msg', grant_status: params.app.groupMsgMissing ? 2 : 1 }
+    ]
+    params.sendJson(params.res, 200, { code: 0, msg: 'success', data: { scopes } })
+    return true
+  }
   const membersMatch = /^\/open-apis\/im\/v1\/chats\/([^/]+)\/members$/.exec(params.path)
   if (membersMatch && params.method === 'GET') {
     handleFakeChatMembers({

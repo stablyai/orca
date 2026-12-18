@@ -1,5 +1,11 @@
 import type { LarkAccessProbeResult, LarkBotInfo } from './lark-rest-client'
-import { isLarkAuthError, isLarkPermissionPendingError, LarkApiError } from './lark-http-transport'
+import {
+  isLarkAuthError,
+  isLarkPermissionPendingError,
+  LarkApiError,
+  type LarkRawRecord
+} from './lark-http-transport'
+import { checkLarkSendAsBotPermission } from './lark-send-permission'
 
 export function classifyProbeError(
   error: unknown,
@@ -18,6 +24,7 @@ export async function probeLarkAccess(client: {
   getBotInfo: () => Promise<LarkBotInfo>
   listChats: (options?: { pageSize?: number }) => Promise<{ items: { chatId: string }[] }>
   listMessages: (input: { containerId: string; pageSize?: number }) => Promise<unknown>
+  authedGet: (path: string) => Promise<LarkRawRecord>
 }): Promise<LarkAccessProbeResult> {
   let info: LarkBotInfo
   try {
@@ -33,19 +40,38 @@ export async function probeLarkAccess(client: {
   if (info.activateStatus !== 2) {
     return { status: 'pending_enable', ...id, groupMsgStatus: 'pending_admin', appEnabled: false }
   }
+  let canSendReplies: boolean | undefined
+  try {
+    canSendReplies = await checkLarkSendAsBotPermission(client)
+  } catch (error) {
+    const failed = classifyProbeError(error, id)
+    if (failed) {
+      return failed
+    }
+  }
+  let result: LarkAccessProbeResult
   try {
     const chat = (await client.listChats({ pageSize: 1 })).items[0]
     if (!chat) {
       // No chat to read from: group messages are untested, not working.
-      return { status: 'connected', ...id, groupMsgStatus: 'unknown', appEnabled: true }
+      result = { status: 'connected', ...id, groupMsgStatus: 'unknown', appEnabled: true }
+    } else {
+      await client.listMessages({ containerId: chat.chatId, pageSize: 1 })
+      result = { status: 'connected', ...id, groupMsgStatus: 'active', appEnabled: true }
     }
-    await client.listMessages({ containerId: chat.chatId, pageSize: 1 })
-    return { status: 'connected', ...id, groupMsgStatus: 'active', appEnabled: true }
   } catch (error) {
     const classified = classifyProbeError(error, id)
-    if (classified?.status === 'pending_admin') {
-      return { ...classified, appEnabled: true }
-    }
-    return classified ?? { status: 'connected', ...id, groupMsgStatus: 'unknown', appEnabled: true }
+    result =
+      classified?.status === 'pending_admin'
+        ? { ...classified, appEnabled: true }
+        : (classified ?? {
+            status: 'connected',
+            ...id,
+            groupMsgStatus: 'unknown',
+            appEnabled: true
+          })
   }
+  return result.status !== 'auth_error' && canSendReplies !== undefined
+    ? { ...result, canSendReplies }
+    : result
 }

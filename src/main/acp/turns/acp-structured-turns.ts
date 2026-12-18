@@ -39,6 +39,8 @@ export class AcpStructuredTurns {
   private stopCancel: Exclude<AcpPromptCancel, 'steer'> | null = null
   private preparingSteers = 0
   private withdrawals = 0
+  /** A prompt ended while a steer was held; reported once nothing waits. */
+  private promptsDone = false
   private readonly compaction = new AcpSideChannelCompaction()
 
   constructor(private readonly deps: AcpStructuredTurnsDeps) {
@@ -88,7 +90,7 @@ export class AcpStructuredTurns {
         this.stopCancel = null
       },
       advanceSteers: () => this.steers.advance(),
-      notifyIdle: () => this.notifyIdle()
+      notifyIdle: (promptsDone) => this.notifyIdle(promptsDone)
     })
     if (deps.dialect?.promptSteers) {
       deps.lane.translator.beforeUpdate = (update) => this.flight.observe(update, false)
@@ -139,6 +141,13 @@ export class AcpStructuredTurns {
       }
     }
     return null
+  }
+
+  /** The running prompt is this command as the person sent it, whatever follows its name. */
+  typed(command: string): boolean {
+    const block = this.flight.active?.send.prompt.find(({ type }) => type === 'text')
+    const text = block?.type === 'text' ? block.text.trimStart() : ''
+    return text.startsWith(command) && !/^[\w-]/.test(text.slice(command.length))
   }
 
   /** Interactive requests wait for the person unless Stop or a cancel-steer cuts them short. */
@@ -319,5 +328,12 @@ export class AcpStructuredTurns {
     }
   }
 
-  private notifyIdle = (): void => this.idleWaiters.wake()
+  private notifyIdle = (promptsDone = false): void => {
+    this.idleWaiters.wake()
+    this.promptsDone ||= promptsDone
+    if (this.promptsDone && !this.running && !this.holdsSteers && !this.ended) {
+      this.promptsDone = false
+      this.deps.onPromptsDone?.()
+    }
+  }
 }

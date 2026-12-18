@@ -19,6 +19,7 @@ import { isMacPlatform } from '@/components/native-chat/pane/routing/native-chat
 import {
   queuedMessageCardLine,
   queuedMessageCardNeedsAttention,
+  queuedMessageCardOffersSend,
   queuedMessageReturnedNotice,
   type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
@@ -59,7 +60,8 @@ export function queuedMessageCardCaption(
   card: QueuedMessageCard,
   agentName?: string,
   statedFailures: readonly AgentSessionFailureFact[] = [],
-  t: Translate = translate
+  t: Translate = translate,
+  agentWorking = false
 ): string | null {
   switch (card.hold) {
     case 'returned': {
@@ -74,6 +76,12 @@ export function queuedMessageCardCaption(
     case 'paused':
       // Localize known pause markers; unknown newer-host markers fall back to a plain pause.
       if (card.pausedReason === QUEUED_MESSAGE_PAUSED_SEND_FAILED) {
+        if (card.automationRun && agentWorking) {
+          return t(
+            'components.native-chat.queuedMessages.couldNotSendRetryAfterTurn',
+            "Couldn't send · retry after this turn"
+          )
+        }
         // Its Send shows only while the agent is idle; the words match what is on the card.
         return card.waitsForAgent
           ? t(
@@ -140,7 +148,7 @@ export function NativeChatQueuedMessageCard({
   drag?: QueuedMessageDragPresentation
 }): React.JSX.Element {
   const t = useTranslate()
-  const caption = queuedMessageCardCaption(card, agentName, statedFailures, t)
+  const caption = queuedMessageCardCaption(card, agentName, statedFailures, t, agentWorking)
   const cardText = queuedMessageCardLine(card, nativeChatImageLabelCopy(t))
   // A reply's card leads with the user's own words; its quote sits under them, muted, and opens
   // in full so the user can check what the agent will read.
@@ -162,6 +170,10 @@ export function NativeChatQueuedMessageCard({
   const typist = useOtherPersonTypist(card.typist)
   const sender = card.from ? (
     <NativeChatAgentMessageSenders from={card.from} chatWorktreeId={chatWorktreeId} queued />
+  ) : card.automationRun ? (
+    <div className="text-xs text-chat-foreground-faint">
+      {t('components.native-chat.queuedMessages.automationSender', 'Automation')}
+    </div>
   ) : card.itemOwner || typist ? (
     <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2">
       {card.itemOwner ? (
@@ -300,7 +312,9 @@ export function NativeChatQueuedMessageCard({
               className={cn(
                 'truncate text-xs',
                 returned ? 'text-destructive' : 'text-muted-foreground',
-                retries && !card.waitsForAgent && 'can-hover:pointer-fine:@max-[400px]:sr-only'
+                retries &&
+                  queuedMessageCardOffersSend(card, agentWorking) &&
+                  'can-hover:pointer-fine:@max-[400px]:sr-only'
               )}
             >
               {attention && drag?.grip ? (
@@ -367,7 +381,7 @@ export function NativeChatQueuedMessageCard({
           ) : null}
           {/* Every row keeps its own Steer at rest, since each sends that one message. A command
               never steers: its Send shows only while the agent is idle. */}
-          {!card.waitsForAgent ? (
+          {queuedMessageCardOffersSend(card, agentWorking) ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
