@@ -1,13 +1,21 @@
 import { homedir } from 'node:os'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import { resolveOmpSessionsDir } from '../ai-vault/scanners/omp/omp-session-root'
 import { directoryTranscriptImport } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { findOmpSessionByCwd } from './omp-session-cwd-lookup'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
 
+function launchHome(launchEnv: NodeJS.ProcessEnv): string {
+  return (
+    readEnvironmentVariable(launchEnv, process.platform === 'win32' ? 'USERPROFILE' : 'HOME') ||
+    homedir()
+  )
+}
+
 function sessionsRoot(accountHomePath: string, launchEnv: NodeJS.ProcessEnv) {
   return resolveOmpSessionsDir({
     env: { ...launchEnv, PI_CODING_AGENT_DIR: accountHomePath },
-    homeDir: (process.platform === 'win32' ? launchEnv.USERPROFILE : launchEnv.HOME) || homedir()
+    homeDir: launchHome(launchEnv)
   })
 }
 
@@ -20,7 +28,7 @@ export const OMP_TRANSCRIPT_IMPORT = directoryTranscriptImport({
       sessionsDir: store,
       sessionId: providerSessionId,
       cwd: workspaceCwd,
-      homeDir: (process.platform === 'win32' ? launchEnv.USERPROFILE : launchEnv.HOME) || homedir(),
+      homeDir: launchHome(launchEnv),
       env: launchEnv,
       strictErrors
     })) ??

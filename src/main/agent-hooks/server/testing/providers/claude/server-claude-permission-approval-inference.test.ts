@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -249,4 +249,114 @@ it('keeps a plugin permission wait when Claude resumes from its dialog', async (
   activity('permission')
   activity('working')
   expect(row()?.state).toBe('waiting')
+})
+
+function writeToolResultTranscript(
+  filePath: string,
+  toolUseId: string,
+  result: { isError: boolean; text: string }
+): void {
+  const entry = {
+    type: 'user',
+    message: {
+      role: 'user',
+      content: [
+        {
+          type: 'tool_result',
+          tool_use_id: toolUseId,
+          is_error: result.isError,
+          content: result.text
+        }
+      ]
+    }
+  }
+  writeFileSync(filePath, `${JSON.stringify(entry)}\n`, 'utf8')
+}
+
+async function waitOnPermissionWithTranscript(transcriptPath: string): Promise<void> {
+  await hook({
+    hook_event_name: 'UserPromptSubmit',
+    prompt: 'clean up',
+    transcript_path: transcriptPath
+  })
+  await hook({
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_input: COMMAND,
+    tool_use_id: 'toolu_rm',
+    transcript_path: transcriptPath
+  })
+  await hook({
+    hook_event_name: 'PermissionRequest',
+    tool_name: 'Bash',
+    tool_input: COMMAND,
+    transcript_path: transcriptPath
+  })
+  expect(row()?.state).toBe('waiting')
+}
+
+const USER_DENIED_TEXT =
+  "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed."
+
+// Real Claude Code Esc/No sequence: OSC 7501 reports working then idle, and writes a user-denied tool_result.
+it('cancels the turn when idle follows a dismissed permission dialog with a user-denied transcript record', async () => {
+  const transcriptPath = join(root, `${SESSION}.jsonl`)
+  await waitOnPermissionWithTranscript(transcriptPath)
+  activity('permission')
+  activity('working')
+  expect(row()?.state).toBe('working')
+
+  writeToolResultTranscript(transcriptPath, 'toolu_rm', { isError: true, text: USER_DENIED_TEXT })
+  activity('idle')
+
+  await vi.waitFor(() => {
+    expect(row()?.state).toBe('done')
+  })
+  expect(row()?.interrupted).toBe(true)
+  expect(row()?.mainAgent?.state).toBe('done')
+  expect(row()?.mainAgent?.outcome).toBe('cancellation')
+})
+
+it('cancels a waiting turn when Claude goes directly from permission to idle with a user-denied record', async () => {
+  const transcriptPath = join(root, `${SESSION}.jsonl`)
+  await waitOnPermissionWithTranscript(transcriptPath)
+  activity('permission')
+  writeToolResultTranscript(transcriptPath, 'toolu_rm', { isError: true, text: USER_DENIED_TEXT })
+  activity('idle')
+
+  await vi.waitFor(() => {
+    expect(row()?.state).toBe('done')
+  })
+  expect(row()?.interrupted).toBe(true)
+  expect(row()?.mainAgent?.outcome).toBe('cancellation')
+})
+
+it('settles only the lead turn when a sibling subagent is still working on direct permission-to-idle denial', async () => {
+  const transcriptPath = join(root, `${SESSION}.jsonl`)
+  await waitOnPermissionWithTranscript(transcriptPath)
+  activity('permission')
+  await hook({
+    hook_event_name: 'SubagentStart',
+    agent_id: 'child-1',
+    agent_type: 'Explore',
+    transcript_path: transcriptPath
+  })
+  expect(row()?.state).toBe('waiting')
+
+  writeToolResultTranscript(transcriptPath, 'toolu_rm', { isError: true, text: USER_DENIED_TEXT })
+  activity('idle')
+
+  await vi.waitFor(() => {
+    expect(row()?.mainAgent?.state).toBe('done')
+  })
+  expect(row()?.mainAgent?.outcome).toBe('cancellation')
+  expect(row()?.state).toBe('working')
+
+  await hook({
+    hook_event_name: 'SubagentStop',
+    agent_id: 'child-1',
+    agent_type: 'Explore',
+    transcript_path: transcriptPath
+  })
+  expect(row()?.state).toBe('done')
 })

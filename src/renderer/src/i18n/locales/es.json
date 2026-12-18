@@ -1527,7 +1527,7 @@
     },
     "general": {
       "about": {
-        "title": "Actualizaciones de Orca",
+        "title": "Actualizaciones",
         "version": "Orca {{version}}"
       },
       "openInMenu": {
@@ -1591,6 +1591,7 @@
           "indentation": "sangría",
           "long_lines": "líneas largas",
           "about": "acerca de",
+          "orcaUpdates": "Actualizaciones de Orca",
           "aboutTitle": "Acerca de",
           "nest": "anidar",
           "nonOrca": "fuera de Orca",
@@ -2334,19 +2335,17 @@
       "bunAotRuntime": {
         "title": "Entorno de ejecución Bun AOT",
         "description": "Descarga un entorno de ejecución nativo para iniciar más rápido y usar menos memoria.",
-        "copy": "Ejecuta los procesos auxiliares en el entorno nativo Bun AOT para iniciar más rápido y usar menos memoria. Desactívalo para volver a Electron; este interruptor experimental se ocultará tras reiniciar.",
+        "copy": "Descarga Bun AOT (~88 MB) para iniciar más rápido los procesos auxiliares y usar menos memoria. Reinicia para aplicar. Desactívalo para volver a Electron.",
         "active": "Activo en esta sesión.",
         "toggleLabel": "Activar o desactivar entorno de ejecución Bun AOT",
         "restartBanner": "Reinicia Orca para aplicar el cambio de entorno de ejecución.",
-        "restartDisableBanner": "Reinicia Orca para volver a Electron. Este interruptor experimental se ocultará tras reiniciar.",
-        "hiddenOnCloseBanner": "Este experimento está pausado para nuevas activaciones y el interruptor se ocultará cuando cierres Ajustes.",
         "restarting": "Reiniciando…",
         "restartNow": "Reiniciar ahora",
         "dialog": {
           "disableTitle": "Reiniciar para restaurar el entorno estándar",
           "readyTitle": "Entorno de ejecución Bun AOT listo",
           "downloadTitle": "Descargando entorno de ejecución Bun AOT",
-          "disableDesc": "Orca volverá al entorno de ejecución auxiliar estándar de Electron al reiniciar. Este experimento está pausado para nuevas activaciones y el interruptor se ocultará tras reiniciar.",
+          "disableDesc": "Orca volverá al entorno de ejecución auxiliar estándar de Electron al reiniciar.",
           "readyDesc": "Reinicia Orca para iniciar los procesos auxiliares en segundo plano con el entorno de ejecución Bun AOT compilado.",
           "downloadDesc": "Descargando el binario auxiliar nativo Bun AOT para tu equipo. Puedes cancelar en cualquier momento para seguir con el entorno estándar."
         },
@@ -2365,6 +2364,17 @@
           "memory": "memoria",
           "performance": "rendimiento",
           "startup": "inicio"
+        }
+      },
+      "slackQuestionCards": {
+        "title": "Tarjetas de preguntas de Slack para Bots",
+        "description": "Cuando un elemento requiere tu respuesta, los bots te envían una pregunta en una tarjeta de Slack.",
+        "kw": {
+          "slack": "slack",
+          "question": "pregunta",
+          "cards": "tarjetas",
+          "bots": "bots",
+          "items": "elementos"
         }
       }
     },
@@ -2951,6 +2961,7 @@
         "nonConnectableDestination": "Este enlace de acceso contiene un destino al que no se puede conectar.",
         "loopback": "Bucle local",
         "tailscale": "Dirección de Tailscale",
+        "vpn": "Dirección de VPN",
         "lan": "Dirección LAN privada",
         "public": "Dirección pública",
         "custom": "Nombre de host personalizado",
@@ -8101,9 +8112,12 @@
           "removeWithChildrenMixed_one": "Quita este espacio de trabajo y {{count}} hijo de Orca. Los worktrees de Git y las ramas fusionadas se eliminan del disco; los espacios de trabajo de carpeta permanecen en el disco.",
           "removeWithChildrenMixed_other": "Quita este espacio de trabajo y {{count}} hijos de Orca. Los worktrees de Git y las ramas fusionadas se eliminan del disco; los espacios de trabajo de carpeta permanecen en el disco.",
           "removeWithChildrenMixed_many": "Quita este espacio de trabajo y {{count}} hijos de Orca. Los worktrees de Git y las ramas fusionadas se eliminan del disco; los espacios de trabajo de carpeta permanecen en el disco.",
-          "removeWithChildrenGit_one": "Elimina este espacio de trabajo y {{count}} hijo del disco. Las ramas fusionadas también se eliminan.",
-          "removeWithChildrenGit_other": "Elimina este espacio de trabajo y {{count}} hijos del disco. Las ramas fusionadas también se eliminan.",
-          "removeWithChildrenGit_many": "Elimina este espacio de trabajo y {{count}} hijos del disco. Las ramas fusionadas también se eliminan.",
+          "alsoDeletesChildren_one": "También elimina {{count}} espacio de trabajo secundario.",
+          "alsoDeletesChildren_many": "También elimina {{count}} espacios de trabajo secundarios.",
+          "alsoDeletesChildren_other": "También elimina {{count}} espacios de trabajo secundarios.",
+          "keepsChildren_one": "Conserva {{count}} espacio de trabajo secundario.",
+          "keepsChildren_many": "Conserva {{count}} espacios de trabajo secundarios.",
+          "keepsChildren_other": "Conserva {{count}} espacios de trabajo secundarios.",
           "removeSingleFolderFromOrca": "Lo quita de Orca. La carpeta en el disco se conserva.",
           "deleteSingleWorktreeAndBranch": "Elimina este espacio de trabajo del disco. Las ramas fusionadas también se eliminan."
         },
@@ -9732,8 +9746,7 @@
           "bd16d363ed": "Cuentas de Codex",
           "4d274a02f0": "Cookie de sesión de OpenCode Go",
           "4d41177f74": "Cookie de sesión de MiniMax",
-          "109431f707": "ID del espacio de trabajo de OpenCode Go",
-          "340d6f7a85": "El inicio de sesión de cada cuenta se mantiene separado y en este dispositivo."
+          "109431f707": "ID del espacio de trabajo de OpenCode Go"
         },
         "AdvancedPane": {
           "40b29e0bf3": "Reiniciar",
@@ -11720,7 +11733,8 @@
                 "dsh": "dsh",
                 "balance": "saldo"
               }
-            }
+            },
+            "claudePolling": "consulta periódica"
           }
         },
         "advanced": {
@@ -15359,6 +15373,7 @@
           "updateFailedLead": "La última actualización no terminó.",
           "unreachableHint": "Comprueba que Orca se esté ejecutando en el servidor y que este equipo pueda acceder a su dirección.",
           "tailscaleTip": "Es una dirección de Tailscale, así que ambos equipos deben haber iniciado sesión en la misma tailnet.",
+          "vpnTip": "Esta dirección pertenece a una VPN, como Tailscale. Ambos equipos deben estar conectados a la misma VPN.",
           "loopbackTip": "Una dirección 127.0.0.1 solo funciona a través de un túnel SSH.",
           "lastSeen": "Visto por última vez {{when}}",
           "retry": "Reintentar",
@@ -22700,7 +22715,13 @@
           "triedSearchWeb": "Intentó buscar en la web",
           "task": "Tarea",
           "scheduling": "Programando",
-          "scheduled": "Programado"
+          "scheduled": "Programado",
+          "checkingSubagents": "Revisando subagentes",
+          "checkedSubagents": "Subagentes revisados",
+          "stoppingSubagent": "Deteniendo un subagente",
+          "stoppedSubagent": "Subagente detenido",
+          "stoppingSubagents": "Deteniendo todos los subagentes",
+          "stoppedSubagents": "Todos los subagentes detenidos"
         },
         "runBrowserOne": "Se usó el navegador",
         "runPlanOne": "Se actualizó el plan",
@@ -23068,6 +23089,8 @@
         "paused": "En pausa",
         "resume": "Reanudar",
         "fromSender": "De",
+        "automationSender": "Automatización",
+        "couldNotSendRetryAfterTurn": "No se pudo enviar · Vuelve a intentarlo después de este turno",
         "pausedSendFailedWaiting": "No se pudo enviar. Cuando el agente termine, pulsa Enviar para reintentar.",
         "save": "Guardar",
         "editChanged": "Este mensaje cambió mientras lo editabas. Tu edición está en el cuadro de chat.",
@@ -25024,7 +25047,13 @@
         "claudeArtifactToolSearchTokens": "tokens",
         "claudeArtifactToolTitle": "Claude Artifacts",
         "continueInTerminalButtonTitle": "Mostrar el botón «Continuar en terminal»",
-        "continueInTerminalButtonSearchCli": "CLI"
+        "continueInTerminalButtonSearchCli": "CLI",
+        "backgroundCompactionToggleLabel": "Activar o desactivar la compactación en segundo plano",
+        "backgroundCompactionTitle": "Compactación en segundo plano",
+        "backgroundCompactionCopy": "Prepara resúmenes del contexto mientras el agente trabaja en Codex, Claude, Pi y OpenCode 2.3.1 o posterior. Los resúmenes preparados de antemano cuentan para el límite de uso aunque el chat termine antes de que se compacte el contexto.",
+        "backgroundCompactionSearchCompact": "compactar",
+        "backgroundCompactionSearchBackground": "segundo plano",
+        "backgroundCompactionSearchContext": "contexto"
       },
       "TerminalInteraction": {
         "copyTrimsGutterDescription": "Elimina solo los espacios iniciales compartidos por todas las líneas seleccionadas.",
@@ -25825,8 +25854,6 @@
       },
       "agentSurface": {
         "chat": {
-          "shortLabel": "Chat",
-          "shortDescription": "Mensajes y diffs con formato",
           "label": "Interfaz de chat",
           "description": "Los agentes responden en un chat, con mensajes y diffs renderizados.",
           "recommended": "Recomendado",
@@ -25834,7 +25861,6 @@
           "noneDetected": "Ninguno de los agentes detectados funciona en la interfaz de chat."
         },
         "terminal": {
-          "shortDescription": "La CLI de cada agente",
           "label": "Terminal",
           "description": "La propia CLI de cada agente, tal como se distribuye. Funciona con cualquier agente de CLI."
         },
@@ -27623,7 +27649,6 @@
       "signIn": "Iniciar sesión",
       "moreSignInOptions": "Más opciones de inicio de sesión",
       "copySignInLink": "Copiar el enlace de inicio de sesión en su lugar",
-      "signInLinkCopied": "Enlace de inicio de sesión copiado. Ábrelo en una ventana privada para iniciar sesión con otra cuenta.",
       "signInLinkCopyFailed": "No se pudo copiar el enlace.",
       "switchSessions": {
         "busy": "Trabajando",
@@ -27792,7 +27817,6 @@
       "busy": "Espera a que termine la actualización de la cuenta.",
       "checkWsl": "Comprobando disponibilidad de WSL…",
       "codexSessions": "Solo las sesiones nuevas de Codex usan la cuenta seleccionada.",
-      "copyClaude": "Copiar enlace de inicio de sesión de Claude",
       "details": "Detalles",
       "done": "Listo",
       "include": "Incluir en el cambio automático",
@@ -33526,7 +33550,8 @@
       "removeAllPrompt_one": "¿Quitar {{count}}?",
       "removeAllPrompt_many": "¿Quitar los {{count}}?",
       "removeAllPrompt_other": "¿Quitar los {{count}}?",
-      "showLess": "Mostrar menos"
+      "showLess": "Mostrar menos",
+      "addSelected": "Agregar {{count}}"
     },
     "automations": {
       "paused": "En pausa",
@@ -33597,6 +33622,9 @@
       "place": "{{connector}} ({{workspace}})",
       "titleOne": "¿Dar a {{person}} acceso a {{name}}?",
       "titleMany": "¿Dar a {{count}} personas acceso a {{name}}?",
+      "titleManyGroups": "¿Dar a {{count}} grupos acceso a {{name}}?",
+      "titleManyRoles": "¿Dar a {{count}} roles acceso a {{name}}?",
+      "titleMixed": "¿Dar acceso a {{name}}?",
       "confirm": "Dar acceso",
       "reject": "Rechazar",
       "confirmWarning": "Actuarán como tú en {{computer}}.",
@@ -33605,9 +33633,15 @@
       "confirmMaySkipApprovals": "Puede actuar sin preguntar antes",
       "confirmApproveOne": "{{person}} puede aprobar sus solicitudes",
       "confirmApproveMany": "Pueden aprobar sus solicitudes de permiso",
+      "confirmApproveOwnerOnly": "Solo tú puedes aprobar las solicitudes del bot",
+      "confirmApproveOnlyOne": "Solo tú y {{person}} podéis aprobar las solicitudes del bot",
+      "confirmApproveOnlyInvited": "Solo tú y las personas invitadas podéis aprobar las solicitudes del bot",
       "confirmGoogle": "Usar tu cuenta de Google",
       "confirmGitHub": "Comentar y hacer push en GitHub como tú",
       "confirmLinear": "Actualizar issues de Linear como tú",
+      "confirmRoleScope": "Quienes tengan alguno de estos roles en {{server}} pueden preguntar a {{name}}, incluso si se añaden más adelante: {{roles}}.",
+      "confirmGroupScopeOne": "Los miembros de {{groups}} pueden preguntar a {{name}} mencionándolo con @ en ese grupo, pero no por mensaje directo.",
+      "confirmGroupScopeMany": "Los miembros de {{groups}} pueden preguntar a {{name}} mencionándolo con @ en esos grupos, pero no por mensaje directo.",
       "whoCanAsk": "Quién puede preguntar a {{name}}",
       "summaryOnlyYou": "Solo tú puedes preguntar a {{name}}.",
       "summaryOne": "Además de ti, {{person}} puede preguntar a {{name}}.",
@@ -33631,6 +33665,8 @@
       "codexOwnSandbox": "Codex usa su sandbox configurado.",
       "codexNoSandbox": "Sin sandbox de Codex.",
       "whoeverAskedApproves": "Si el bot pide aprobación, puede dársela quien hizo la petición original.",
+      "onlyYouApprove": "Si el bot pide aprobación, solo tú puedes darla.",
+      "peopleOrOwnerApprove": "Si el bot pide aprobación, solo tú y las personas invitadas podéis darla.",
       "reachLinear": "Comentar, actualizar y crear issues de Linear como tú",
       "reachSlack": "Publicar en Slack como {{name}}",
       "reachGitHub": "Comentar, revisar y hacer push en GitHub como tú",
@@ -35291,12 +35327,29 @@
         "qrGeneric": "No se pudo conectar con {{service}}.",
         "appAlreadyLinkedHost": "Esta aplicación de {{service}} ya está conectada en {{host}}. Desconéctala allí o usa una aplicación diferente.",
         "appAlreadyLinkedLocal": "Esta aplicación de {{service}} ya está conectada en este equipo. Desconéctala primero o usa una aplicación diferente.",
-        "appAlreadyLinked": "Esta aplicación de {{service}} ya está conectada en otro equipo. Desconéctala allí o usa una aplicación diferente."
+        "appAlreadyLinked": "Esta aplicación de {{service}} ya está conectada en otro equipo. Desconéctala allí o usa una aplicación diferente.",
+        "manualGeneric": "No se pudo conectar con {{service}}. Inténtalo de nuevo.",
+        "apiRefused": "{{service}} rechazó la conexión: {{reason}}",
+        "platformPolicy": "{{service}} bloqueó esta aplicación (política de la plataforma).",
+        "botFeatureDisabled": "Activa la función de bot para esta aplicación en la consola para desarrolladores de {{service}}.",
+        "network": "No se pudo llegar a {{service}} (red o proxy)."
       },
       "whoCanAsk": {
         "peopleIn": "Personas en {{org}}",
         "outsiders": "Al resto de las personas en {{org}} se les indica que solo el propietario o las personas invitadas pueden preguntar.",
-        "notYet": "Vuelve a conectar {{service}} para agregar personas de {{org}}."
+        "notYet": "Vuelve a conectar {{service}} para agregar personas de {{org}}.",
+        "groupTag": "Grupo",
+        "addOneGroup": "Agregar 1 grupo",
+        "addManyGroups": "Agregar {{count}} grupos",
+        "loadFailedWithGroups": "No se pudieron cargar las personas ni los grupos de {{service}}. Vuelve a intentarlo.",
+        "searchInWithGroups": "Buscar grupos o personas en {{org}}",
+        "groupsHeading": "Grupos de {{service}}",
+        "addPeopleOrGroups": "Agregar personas o grupos",
+        "noMatchWithGroups": "Ningún grupo ni persona coincide con «{{query}}»",
+        "noMatchWithGroupsDetail": "Aquí aparecen los grupos a los que pertenece {{name}} y las personas que ha visto en {{org}}.",
+        "outsidersWithGroups": "A las demás personas de {{org}} que no pertenecen a {{groups}} se les indica que solo el propietario y las personas invitadas pueden preguntar.",
+        "groupNoteOne": "Los miembros de {{groups}} pueden preguntar a {{name}} mencionándolo con @ en ese grupo. No pueden enviarle mensajes directos ni aprobar acciones.",
+        "groupNoteMany": "Los miembros de {{groups}} pueden preguntar a {{name}} mencionándolo con @ en esos grupos. No pueden enviarle mensajes directos ni aprobar acciones."
       },
       "connection": {
         "diagnosticsCopied": "Diagnóstico copiado al portapapeles",
@@ -35324,7 +35377,10 @@
         "adminLinkCopied": "Enlace de aprobación del administrador copiado al portapapeles",
         "adminLinkCopyFailed": "No se pudo copiar el enlace de aprobación del administrador",
         "appNotEnabled": "Aplicación no habilitada",
-        "appNotEnabledDetail": "Un administrador de la organización en {{org}} debe habilitar {{name}} antes de que funcionen los mensajes directos o las menciones a <code>@{{name}}</code>."
+        "appNotEnabledDetail": "Un administrador de la organización en {{org}} debe habilitar {{name}} antes de que funcionen los mensajes directos o las menciones a <code>@{{name}}</code>.",
+        "cantSendReplies": "No se pueden enviar respuestas",
+        "cantSendRepliesDetail": "{{name}} no podrá responder en {{service}} hasta que actives el permiso «Send messages as an app» y publiques el cambio.",
+        "openPermissions": "Abrir permisos de {{service}}"
       }
     },
     "toolOauth": {

@@ -50,7 +50,10 @@ export function dictationPillAnchorFor(
       return {
         element: target.root,
         placement: 'above',
-        resolve: () => getDictationComposerElement(scopeKey),
+        // The old composer stays on screen until the one its draft moved to is shown.
+        resolve: () =>
+          getDictationComposerElement(scopeKey) ??
+          getDictationComposerElement(target.scopeKey ?? scopeKey),
         subscribe: subscribeDictationComposerTargets
       }
     }
