@@ -131,7 +131,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
 
   private readonly sessionResumes = new Map<string, PrioritySemaphore>()
 
-  protected enabledResumeSettings(agent: TuiAgent) {
+  private enabledResumeSettings(agent: TuiAgent) {
     if (!this.store) {
       throw new Error('runtime_unavailable')
     }
@@ -144,12 +144,18 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
 
   protected async acquireSessionRegistration(
     claim: AgentSessionExecutionClaim,
-    signal?: AbortSignal
+    signal: AbortSignal | undefined,
+    onWait: () => void
   ) {
     assertClientConnected(signal)
     const key = `${agentSessionClaimKey(claim)}:${claim.worktreeScopeDigest}`
-    const queue = this.sessionResumes.get(key) ?? new PrioritySemaphore(1)
-    this.sessionResumes.set(key, queue)
+    let queue = this.sessionResumes.get(key)
+    if (queue) {
+      onWait()
+    } else {
+      queue = new PrioritySemaphore(1)
+      this.sessionResumes.set(key, queue)
+    }
     const release = await queue.acquire(0, signal).catch((error: unknown) => {
       assertClientConnected(signal)
       throw error
@@ -254,6 +260,10 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
       tabId: request.placement?.tabId,
       leafId: request.placement?.leafId,
       agentSessionClaim: claim,
+      // An enabled request may still reattach if the agent is disabled while waiting.
+      onBeforeProviderSpawn: () => {
+        this.enabledResumeSettings(request.agent)
+      },
       ...(request.spawnIntent ? { spawnIntent: request.spawnIntent } : {}),
       signal: _caller.signal
     })
