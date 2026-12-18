@@ -18,6 +18,7 @@ import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
 type ReattachedAgentReport =
   | (Pick<AgentStatusIpcPayload, 'state' | 'mainAgent' | 'sessionBoundary'> & {
       turnEndedAt?: number
+      hookEventName?: string
     })
   | null
 

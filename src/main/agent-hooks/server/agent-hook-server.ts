@@ -285,6 +285,8 @@ export class AgentHookServer extends AgentHookServerLifecycle {
     | (Pick<ParsedAgentStatusPayload, 'state' | 'mainAgent' | 'sessionBoundary'> & {
         /** Retained across restatements; a session boundary that keeps it is a rest, not a startup. */
         turnEndedAt?: number
+        /** A session start restates the previous row's turn end; its retained turn is not this session's. */
+        hookEventName?: string
       })
     | null
   > {
@@ -312,7 +314,8 @@ export class AgentHookServer extends AgentHookServerLifecycle {
       this.state.lastStatusByPaneKey.get(resolved) === row
       ? {
           ...row.payload,
-          ...(row.turnEndedAt !== undefined ? { turnEndedAt: row.turnEndedAt } : {})
+          ...(row.turnEndedAt !== undefined ? { turnEndedAt: row.turnEndedAt } : {}),
+          ...(row.hookEventName ? { hookEventName: row.hookEventName } : {})
         }
       : null
   }

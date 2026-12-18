@@ -24,12 +24,21 @@ export function hookLeadTurnState(
 export function hookRestoredLeadTurnState(
   row: Pick<AgentStatusIpcPayload, 'state' | 'mainAgent' | 'sessionBoundary'> & {
     turnEndedAt?: number
+    hookEventName?: string
   }
 ): HookTurnState | null {
   return (
     hookLeadTurnState(row) ??
-    (row.state === 'done' && row.sessionBoundary === true && row.turnEndedAt !== undefined
+    (row.state === 'done' &&
+    row.sessionBoundary === true &&
+    row.turnEndedAt !== undefined &&
+    !isSessionStartHookName(row.hookEventName)
       ? 'done'
       : null)
   )
+}
+
+/** A session start restates the row it replaced, including that turn's end; the rest is not this session's. */
+function isSessionStartHookName(name: string | undefined): boolean {
+  return name !== undefined && /^session[_-]?start$/i.test(name)
 }

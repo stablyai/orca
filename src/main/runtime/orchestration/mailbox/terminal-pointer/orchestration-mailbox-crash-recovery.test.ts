@@ -68,7 +68,12 @@ async function reattachedIdleClaude() {
 }
 
 async function reattachedCodex(
-  report: { state: string; sessionBoundary?: boolean; turnEndedAt?: number } | null,
+  report: {
+    state: string
+    sessionBoundary?: boolean
+    turnEndedAt?: number
+    hookEventName?: string
+  } | null,
   retainedText?: string
 ) {
   vi.useFakeTimers()
@@ -251,6 +256,26 @@ describe('orchestration mailbox crash recovery', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     expect(pointerCount(write)).toBe(1)
     expect(db.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    db.close()
+  })
+
+  it('does not adopt a rest a session start carried over from the previous row', async () => {
+    // A real SessionStart restates the row it replaced, turnEndedAt included; that rest is not this session's.
+    const { db, runtime, write } = await reattachedCodex(
+      {
+        state: 'done',
+        sessionBoundary: true,
+        turnEndedAt: Date.now() - 60_000,
+        hookEventName: 'SessionStart'
+      },
+      CODEX_READY_SCREEN
+    )
+    const run = createBoundRun(db, 'Codex session start Run')
+    insertDirectRunMessage(db, run.id, 'While a new session starts')
+    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(pointerCount(write)).toBe(0)
+    expect(runtime.readTerminalMailHold(TERMINAL_HANDLE)?.kind).toBe('unverified')
     db.close()
   })
 
