@@ -35,7 +35,7 @@ export function MobileHomeNavigation(props: {
   const artifactsInBar = order.indexOf('artifacts') < HOME_BAR_SLOTS
   const artifactRequest = useRef(0)
   const artifacts = useArtifactHosts(connectedHosts, moreOpen)
-  const artifactPicker = useConnectedHostPicker(connectedHosts)
+  const artifactPicker = useConnectedHostPicker(artifacts.hosts)
   const [artifactHostId, setArtifactHostId] = useState<string | null>(null)
   const badges = useMemo<HomeTabBadges>(
     () => ({ agents: agentsBadge, bots: botsBadge, activity: activityBadge }),
