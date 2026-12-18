@@ -71,20 +71,26 @@ async function keychainLocked(): Promise<boolean> {
   return lock === 'locked'
 }
 
-async function readGhToken(binary: string): Promise<boolean | undefined> {
+const UNAVAILABLE_GH_TOKEN = 'orca:unavailable'
+
+// Guard both commands against a Keychain lookup without overriding a launcher
+// that supplies the higher-priority GH_TOKEN or GH_ENTERPRISE_TOKEN.
+function missingGhTokenEnv(): Record<string, string> | undefined {
   const cloud = process.env.GH_TOKEN || process.env.GITHUB_TOKEN
   const enterprise = process.env.GH_ENTERPRISE_TOKEN || process.env.GITHUB_ENTERPRISE_TOKEN
-  const deadline = performance.now() + STORED_TOKEN_READ_TIMEOUT_MS
-  const unavailable = 'orca:unavailable'
-  let extraEnv: Record<string, string> | undefined
-  if ((!cloud || !enterprise) && (await keychainLocked())) {
-    // Mask missing families only in this child. A launcher can still set GH_TOKEN
-    // or GH_ENTERPRISE_TOKEN, which gh prefers over the GITHUB_* aliases.
-    extraEnv = {
-      ...(!cloud && { GITHUB_TOKEN: unavailable }),
-      ...(!enterprise && { GITHUB_ENTERPRISE_TOKEN: unavailable })
-    }
+  if (cloud && enterprise) {
+    return undefined
   }
+  return {
+    ...(!cloud && { GITHUB_TOKEN: UNAVAILABLE_GH_TOKEN }),
+    ...(!enterprise && { GITHUB_ENTERPRISE_TOKEN: UNAVAILABLE_GH_TOKEN })
+  }
+}
+
+async function readGhToken(binary: string): Promise<boolean | undefined> {
+  const deadline = performance.now() + STORED_TOKEN_READ_TIMEOUT_MS
+  const missing = missingGhTokenEnv()
+  const extraEnv = missing && (await keychainLocked()) ? missing : undefined
   const timeoutMs = Math.ceil(deadline - performance.now())
   if (timeoutMs <= 0) {
     return undefined
@@ -93,7 +99,7 @@ async function readGhToken(binary: string): Promise<boolean | undefined> {
     binary,
     ['auth', 'token'],
     { timeoutMs, extraEnv },
-    extraEnv ? unavailable : undefined
+    extraEnv ? UNAVAILABLE_GH_TOKEN : undefined
   )
   // A guarded lookup cannot rule out a credential in the locked store.
   return extraEnv && !stored ? undefined : stored
@@ -138,31 +144,50 @@ export async function probeGhAuthentication(
   if (blockedUntil) {
     return rateLimited(blockedUntil)
   }
-  // Skipping status while locked prevents another prompt. A local token alone
-  // cannot verify this retry, and an expired rate-limit deadline must not survive it.
-  if (!probe.wslTarget && previous?.authUnconfirmed && (await keychainLocked())) {
-    return { authenticated: previous.authenticated, authUnconfirmed: true }
-  }
+  const unconfirmed = {
+    authenticated: previousAuthenticated ?? false,
+    authUnconfirmed: true
+  } as const
+  const lockedRetry = !probe.wslTarget && previous?.authUnconfirmed && (await keychainLocked())
+  const binary = probe.binary ?? 'gh'
   try {
-    await (probe.wslTarget
-      ? execCommandInWslOrThrow(probe.wslTarget, `${quotePosixShell('gh')} auth status`)
-      : execLocalPreflightCommandOrThrow(probe.binary ?? 'gh', ['auth', 'status'], {
-          configuredProxy: true,
-          terminationBarrier: true
-        }))
-    if (!probe.wslTarget) {
-      noteRepositoryRateLimitSpend({ host: ghHost }, 'core', 1)
+    if (probe.wslTarget) {
+      await execCommandInWslOrThrow(probe.wslTarget, `${quotePosixShell('gh')} auth status`)
+      return true
     }
+    const options = { configuredProxy: true, terminationBarrier: true }
+    if (lockedRetry) {
+      // auth status enumerates other accounts. Ask gh about its default host
+      // only, and require an authenticated response before confirming a token.
+      const extraEnv = missingGhTokenEnv()
+      if (!(await hasStoredToken(binary, ['auth', 'token'], { extraEnv }, UNAVAILABLE_GH_TOKEN))) {
+        return unconfirmed
+      }
+      const { stdout } = await execLocalPreflightCommandOrThrow(
+        binary,
+        ['api', 'user', '--jq', '.login != null'],
+        { ...options, extraEnv }
+      )
+      if (stdout.trim() !== 'true') {
+        return unconfirmed
+      }
+    } else {
+      await execLocalPreflightCommandOrThrow(binary, ['auth', 'status'], options)
+    }
+    noteRepositoryRateLimitSpend({ host: ghHost }, 'core', 1)
     return true
   } catch (error) {
     if (isTimeout(error)) {
+      if (lockedRetry) {
+        return unconfirmed
+      }
       if (probe.wslTarget) {
         probe.onWslAuthTimeout?.()
         return false
       }
       // gh 2.17+; only an expiring token makes it call out, as auth status does.
-      const stored = await readGhToken(probe.binary ?? 'gh')
-      return stored ?? { authenticated: previousAuthenticated ?? false, authUnconfirmed: true }
+      const stored = await readGhToken(binary)
+      return stored ?? unconfirmed
     }
     // Some nonzero auth results retain success markers; preserve compatibility with partial output.
     const stdout = (error as { stdout?: string }).stdout ?? ''
@@ -174,7 +199,9 @@ export async function probeGhAuthentication(
         getGhRateLimitBlockedUntilMs('core', Date.now(), scope) ?? Date.now() + 1000
       )
     }
-    return output.includes('Logged in') || output.includes('Active account: true')
+    return lockedRetry
+      ? unconfirmed
+      : output.includes('Logged in') || output.includes('Active account: true')
   }
 }
 

@@ -40,7 +40,10 @@ export function useSetupGuideBrowserMilestoneProgress(
     }
     const verify = (): void => {
       attemptedContext.current = contextKey
-      void appStoreActions.refreshPreflightStatus({ force: true })
+      void appStoreActions.refreshPreflightStatus({
+        force: true,
+        retryUnconfirmedGhFor: contextKey
+      })
     }
     if (retryAt !== undefined && retryAt > Date.now()) {
       const timer = setTimeout(verify, retryAt - Date.now())

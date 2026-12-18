@@ -110,6 +110,24 @@ describe('isGhAuthenticated', () => {
     await expect(isGhAuthenticated({ binary: 'gh' }, true)).resolves.toBe(false)
   })
 
+  it('recovers a launcher token during a locked retry only after online verification', async () => {
+    const previous = { authenticated: false, authUnconfirmed: true } as const
+    readLock.mockResolvedValue('locked')
+    let valid = false
+    answer({
+      'auth token': async () => ({ stdout: 'launcher-token\n', stderr: '' }),
+      'api user --jq .login != null': async () => {
+        if (!valid) {
+          throw failed('Bad credentials (HTTP 401)')
+        }
+        return { stdout: 'true\n', stderr: '' }
+      }
+    })
+    await expect(probeGhAuthentication({}, previous)).resolves.toEqual(previous)
+    valid = true
+    await expect(probeGhAuthentication({}, previous)).resolves.toBe(true)
+  })
+
   it('does not certify an invalid local token when a locked retry cannot verify it online', async () => {
     const previous = { authenticated: false, authUnconfirmed: true } as const
     answer({
