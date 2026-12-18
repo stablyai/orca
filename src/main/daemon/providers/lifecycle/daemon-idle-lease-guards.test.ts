@@ -477,6 +477,82 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, [B, X,
       kill10b.mockRestore()
       probe10b.mockRestore()
     }
+
+    // 11) Round 48 (1, 2, 3): Successful adoption of B retains prior incumbent A;
+    //     pid: 0 is rejected by health hello and PID repair; ESRCH in first PID-file read
+    //     carries into targetExited across unrelated PID reuse on [A, B].
+    const r48IncA = { pid: 9_580, startedAtMs: 1_000, launchNonce: 'r48-inc-A' }
+    const r48AdoptedB = { pid: 9_581, startedAtMs: 2_000, launchNonce: 'r48-adopted-B' }
+    await rm(pidPath, { force: true })
+    publishDaemonPidFile(pidPath, r48AdoptedB)
+    const r48Retained: unknown[] = []
+    const adoptedHandle = await prepareDaemonReplacement({
+      runtimeDir: dir,
+      socketPath,
+      tokenPath,
+      entryPath: '/entry',
+      recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
+      attributedReason: null,
+      initialOwner: r48IncA,
+      adoptionIdentity: null,
+      releaseAdoptionClient: () => {},
+      takeAdoptionClient: () => null,
+      preserveDaemon: async () => ({
+        launchNonce: r48AdoptedB.launchNonce,
+        observedIdentity: r48AdoptedB,
+        shutdown: async () => {}
+      }),
+      launchNonce: 'r48-next',
+      onIncumbentReplaced: (id, d) => {
+        if (id && d?.unprovenLiveOwner) {
+          r48Retained.push(id)
+        }
+      }
+    })
+    expect(adoptedHandle?.observedIdentity).toEqual(r48AdoptedB)
+    expect(r48Retained).toEqual([r48IncA])
+
+    await rm(socketPath, { force: true })
+    await rm(pidPath, { force: true })
+    await writeFile(pidPath, JSON.stringify({ pid: 0, startedAtMs: 1_000, launchNonce: 'bad-0' }))
+    const badZeroObs: unknown[] = []
+    await reconcileDaemonPidOwnership(
+      { getDaemonIdentity: () => r48IncA, socketPath, tokenPath, protocolVersion: 74 },
+      pidPath,
+      (o) => void badZeroObs.push(o)
+    )
+    expect(badZeroObs).toEqual([])
+
+    await rm(pidPath, { force: true })
+    publishDaemonPidFile(pidPath, r48IncA)
+    let kill11Calls = 0
+    const kill11 = vi.spyOn(process, 'kill').mockImplementation((pid) => {
+      if (pid === r48IncA.pid && ++kill11Calls === 1) {
+        rmSync(pidPath, { force: true })
+        publishDaemonPidFile(pidPath, r48AdoptedB)
+        throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' })
+      }
+      return true
+    })
+    const probe11 = vi.spyOn(endpointProbe, 'probeSocketConnect').mockResolvedValue('missing')
+    try {
+      const res11 = await waitForShutdownExitOrTakeover(
+        socketPath,
+        pidPath,
+        r48IncA.pid,
+        r48IncA,
+        50,
+        { waitForProcessExit: true }
+      )
+      expect(res11).toEqual({
+        status: 'replaced',
+        targetExited: true,
+        observedLiveOwner: expect.objectContaining(r48AdoptedB)
+      })
+    } finally {
+      kill11.mockRestore()
+      probe11.mockRestore()
+    }
   } finally {
     cleanupRelocatedSocketDir(dir)
     await rm(dir, { recursive: true, force: true })

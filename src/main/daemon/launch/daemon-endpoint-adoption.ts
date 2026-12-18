@@ -208,6 +208,8 @@ export async function reconcileDaemonPidOwnership(
   const record = observed === null ? null : parseDaemonPidFile(observed)
   if (
     record &&
+    Number.isSafeInteger(record.pid) &&
+    record.pid > 0 &&
     !incarnation.sameEndpointIdentity(record, endpointIdentity) &&
     procInspect.inspectProcessLiveness(record.pid).status !== 'exited'
   ) {
@@ -297,23 +299,15 @@ export async function cleanupFailedDaemonAdoption(
   current: AdoptedDaemonAdapter,
   legacy: AdoptedDaemonAdapter[] = []
 ): Promise<void> {
-  const handle = failedSpawner.getHandle()
   const results = await Promise.allSettled([
-    Promise.resolve().then(() => releaseDaemonAdoptionLease(handle)),
+    Promise.resolve().then(() => releaseDaemonAdoptionLease(failedSpawner.getHandle())),
     ...legacy.map((entry) => entry.disconnectOnly()),
-    (async () => {
-      try {
-        // Other clients may connect; only daemon-side shutdownIfIdle can prove cleanup safe.
-        await current.disconnectOnly()
-      } catch (error) {
-        current.dispose()
-        throw error
-      }
-    })()
+    current.disconnectOnly().catch((error) => {
+      current.dispose()
+      throw error
+    })
   ])
-  const failures = results.flatMap((result) =>
-    result.status === 'rejected' ? [result.reason] : []
-  )
+  const failures = results.flatMap((r) => (r.status === 'rejected' ? [r.reason] : []))
   if (failures.length > 0) {
     throw new AggregateError(failures, 'Daemon adoption cleanup failed')
   }

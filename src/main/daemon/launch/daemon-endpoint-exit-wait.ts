@@ -144,7 +144,12 @@ async function confirmPidDeadOrReplaced(
   anyLiveIsReplaced = false,
   onKnownPidExited?: () => void
 ): Promise<{ status: 'exited' | 'replaced' | null; owner?: incarnation.DaemonPidOwner }> {
-  const liveOther = await readDifferentLiveOwnerInPidFile(pidPath, knownPid, target)
+  const liveOther = await readDifferentLiveOwnerInPidFile(
+    pidPath,
+    knownPid,
+    target,
+    onKnownPidExited
+  )
   if (liveOther) {
     return { status: 'replaced', owner: liveOther }
   }

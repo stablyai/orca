@@ -46,6 +46,8 @@ function isDaemonEndpointIdentity(value: unknown): value is DaemonEndpointIdenti
     value !== null &&
     'pid' in value &&
     typeof value.pid === 'number' &&
+    Number.isSafeInteger(value.pid) &&
+    value.pid > 0 &&
     'startedAtMs' in value &&
     typeof value.startedAtMs === 'number' &&
     'launchNonce' in value &&

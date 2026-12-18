@@ -44,16 +44,18 @@ export function isDifferentLiveOwner(
 export async function readDifferentLiveOwnerInPidFile(
   pidPath: string,
   observedPid: number | undefined,
-  target?: incarnation.DaemonPidOwner | null
+  target?: incarnation.DaemonPidOwner | null,
+  onKnownPidExited?: () => void
 ): Promise<incarnation.DaemonPidOwner | null> {
   try {
     const parsed = parseDaemonPidFile(await readFile(pidPath, 'utf8'))
-    if (
-      !parsed ||
-      !Number.isSafeInteger(parsed.pid) ||
-      parsed.pid <= 0 ||
-      procInspect.inspectProcessLiveness(parsed.pid).status === 'exited'
-    ) {
+    if (!parsed || !Number.isSafeInteger(parsed.pid) || parsed.pid <= 0) {
+      return null
+    }
+    if (procInspect.inspectProcessLiveness(parsed.pid).status === 'exited') {
+      if (observedPid !== undefined && parsed.pid === observedPid) {
+        onKnownPidExited?.()
+      }
       return null
     }
     return isDifferentLiveOwner(parsed, observedPid, target) ? parsed : null

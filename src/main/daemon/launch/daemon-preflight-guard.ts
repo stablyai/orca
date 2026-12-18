@@ -127,6 +127,41 @@ export async function leaseOrCleanupLaunchedChild(params: {
   }
 }
 
+export function createProbeOwnerTracker(
+  incumbent: DaemonPidOwner | null | undefined,
+  onIncumbentReplaced?: OnIncumbentReplacedCallback
+) {
+  const owners: DaemonPidOwner[] = []
+  const note = (owner: DaemonPidOwner): void => {
+    if (!owners.some((prev) => sameEndpointIdentity(prev, owner))) {
+      owners.push(owner)
+    }
+    if (!incumbent || !sameEndpointIdentity(incumbent, owner)) {
+      onIncumbentReplaced?.(owner, { unprovenLiveOwner: true })
+    }
+  }
+  return { owners, note }
+}
+
+export function retainDifferingObservedOwners(
+  handle: DaemonProcessHandle,
+  owners: readonly (DaemonPidOwner | null | undefined)[],
+  onIncumbentReplaced?: OnIncumbentReplacedCallback
+): DaemonProcessHandle {
+  const adopted = handle.observedIdentity
+  if (!adopted || !onIncumbentReplaced) {
+    return handle
+  }
+  const seen: DaemonPidOwner[] = [adopted]
+  for (const owner of owners) {
+    if (owner && !seen.some((prev) => sameEndpointIdentity(prev, owner))) {
+      seen.push(owner)
+      onIncumbentReplaced(owner, { unprovenLiveOwner: true })
+    }
+  }
+  return handle
+}
+
 export async function countDaemonSessionsWithGrace(params: {
   countSessions: () => Promise<number | null>
   probeSocket: (timeoutMs: number) => Promise<boolean>

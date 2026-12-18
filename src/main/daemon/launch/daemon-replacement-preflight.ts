@@ -56,15 +56,8 @@ export async function prepareDaemonReplacement(
     )
   }
   const pidPath = getDaemonPidPath(runtimeDir)
-  const observedProbeOwners: incarnation.DaemonPidOwner[] = []
-  const noteProbeOwner = (owner: incarnation.DaemonPidOwner): void => {
-    if (!observedProbeOwners.some((prev) => incarnation.sameEndpointIdentity(prev, owner))) {
-      observedProbeOwners.push(owner)
-    }
-    if (!incumbent || !incarnation.sameEndpointIdentity(incumbent, owner)) {
-      options.onIncumbentReplaced?.(owner, { unprovenLiveOwner: true })
-    }
-  }
+  const { owners: observedProbeOwners, note: noteProbeOwner } =
+    preflightGuard.createProbeOwnerTracker(incumbent, options.onIncumbentReplaced)
   const probeHealth = () => checkDaemonHealth(socketPath, tokenPath, noteProbeOwner)
   const ownershipError = (message: string) =>
     new DaemonEndpointOwnershipError(
@@ -85,17 +78,23 @@ export async function prepareDaemonReplacement(
       onIncumbentReplaced: options.onIncumbentReplaced
     })
   let pidRecord: Awaited<ReturnType<typeof incarnation.readDaemonPidRecordAsync>> = null
+  const retainOthers = (h: DaemonProcessHandle) =>
+    preflightGuard.retainDifferingObservedOwners(
+      h,
+      [...observedProbeOwners, adoptionIdentity, pidRecord, incumbent],
+      options.onIncumbentReplaced
+    )
   const preserveObserved: typeof preserveDaemon = async (mode, connectedClient) => {
     try {
-      return await preserveDaemon(mode, connectedClient)
+      return retainOthers(await preserveDaemon(mode, connectedClient))
     } catch (error) {
-      return wrapPreserveError(error, [
+      const fallback =
         adoptionIdentity ??
-          pidRecord ??
-          incumbent ??
-          options.getKnownOwner?.() ??
-          options.knownOwner
-      ])
+        pidRecord ??
+        incumbent ??
+        options.getKnownOwner?.() ??
+        options.knownOwner
+      return wrapPreserveError(error, [...observedProbeOwners, fallback])
     }
   }
   const reprobeOwner = async (
@@ -105,11 +104,11 @@ export async function prepareDaemonReplacement(
     try {
       const currentHealth = await probeHealth()
       options.signal?.throwIfAborted()
-      return await preserveDaemon(
-        currentHealth === 'healthy' ? undefined : 'degraded-new-pty-fallback'
+      return retainOthers(
+        await preserveDaemon(currentHealth === 'healthy' ? undefined : 'degraded-new-pty-fallback')
       )
     } catch (error) {
-      return wrapPreserveError(error, unprovenOwners)
+      return wrapPreserveError(error, [...observedProbeOwners, ...unprovenOwners])
     }
   }
   const retireIdle = async (reason: DaemonReplaceReason): Promise<DaemonProcessHandle | null> => {
@@ -193,19 +192,20 @@ export async function prepareDaemonReplacement(
     )
   }
   if (health === 'healthy') {
-    if (pidRecord && (await migrateLegacyDaemonScope(pidRecord.pid, options.launchNonce))) {
-      console.warn(
-        `[daemon] Migrated adopted daemon PID ${pidRecord.pid} out of legacy app scope into a durable scope`
-      )
-    } else if (
-      pidRecord &&
-      (await tasksMax.relaxAdoptedDaemonScopeTasksMax(pidRecord.pid, {
-        deadlineMs: recoveryDeadlineMs
-      }))
-    ) {
-      console.warn(
-        `[daemon] Lifted DefaultTasksMax on adopted daemon PID ${pidRecord.pid}'s durable scope`
-      )
+    if (pidRecord) {
+      const migrated = await migrateLegacyDaemonScope(pidRecord.pid, options.launchNonce)
+      const relaxed =
+        !migrated &&
+        (await tasksMax.relaxAdoptedDaemonScopeTasksMax(pidRecord.pid, {
+          deadlineMs: recoveryDeadlineMs
+        }))
+      if (migrated || relaxed) {
+        console.warn(
+          migrated
+            ? `[daemon] Migrated adopted daemon PID ${pidRecord.pid} out of legacy app scope into a durable scope`
+            : `[daemon] Lifted DefaultTasksMax on adopted daemon PID ${pidRecord.pid}'s durable scope`
+        )
+      }
     }
     // Check image loss before path mismatch can preserve it as a normal target for fresh terminals.
     if (inspectDaemonHostImage(pidRecord).verdict === 'severed') {
