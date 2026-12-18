@@ -24,6 +24,7 @@ import { removeTabsAttention } from '../../slices/workspace-attention/subject-at
 import { settleAttentionRemovedBy } from '../../slices/workspace-attention/attention-removal-follow-up'
 
 export function commitTerminalShutdownState({
+  canCommitWorkspace,
   exitGuardPtyIds,
   get,
   keepIdentifiers,
@@ -34,6 +35,7 @@ export function commitTerminalShutdownState({
   tabs,
   worktreeId
 }: {
+  canCommitWorkspace?: () => boolean
   exitGuardPtyIds: readonly string[]
   get: TerminalStoreGet
   keepIdentifiers: boolean
@@ -44,28 +46,9 @@ export function commitTerminalShutdownState({
   tabs: readonly TerminalTab[]
   worktreeId: string
 }): void {
+  const currentWorkspace = canCommitWorkspace?.() !== false
   settleAttentionRemovedBy(set, get, () =>
     set((state) => {
-      const tabsByWorktree = keepIdentifiers
-        ? state.tabsByWorktree
-        : replaceTabBuckets(state.tabsByWorktree, [
-            [
-              worktreeId,
-              (state.tabsByWorktree[worktreeId] ?? []).map((tab, index) =>
-                clearTransientTerminalState(tab, index)
-              )
-            ]
-          ])
-      // Use copy-on-write for already-exited workspaces; churning ptyIdsByTabId invalidates whole-map selectors and every sidebar live-PTY memo.
-      const ptyReplacements: [string, string[]][] = []
-      for (const tab of tabs) {
-        // Why `!== undefined`: an absent key is not an empty array, and the spread this
-        // replaces created the key. Only an already-empty entry can be skipped.
-        const current = state.ptyIdsByTabId[tab.id]
-        if (current === undefined || current.length > 0) {
-          ptyReplacements.push([tab.id, []])
-        }
-      }
       const suppressedPtyExitIds = copyOnWriteRecord(state.suppressedPtyExitIds)
       const pendingPtyShutdownIds = copyOnWriteRecord(state.pendingPtyShutdownIds)
       const pendingPaneAccountRestarts = copyOnWriteRecord(state.pendingPaneAccountRestarts)
@@ -90,6 +73,35 @@ export function commitTerminalShutdownState({
         codexRestartNoticeByPtyId.delete(ptyId)
       }
 
+      const ptyState = {
+        suppressedPtyExitIds: suppressedPtyExitIds.read(),
+        pendingPtyShutdownIds: pendingPtyShutdownIds.read(),
+        pendingPaneAccountRestarts: pendingPaneAccountRestarts.read(),
+        codexRestartNoticeByPtyId: codexRestartNoticeByPtyId.read()
+      }
+      if (!currentWorkspace) {
+        return ptyState
+      }
+      const tabsByWorktree = keepIdentifiers
+        ? state.tabsByWorktree
+        : replaceTabBuckets(state.tabsByWorktree, [
+            [
+              worktreeId,
+              (state.tabsByWorktree[worktreeId] ?? []).map((tab, index) =>
+                clearTransientTerminalState(tab, index)
+              )
+            ]
+          ])
+      // Use copy-on-write for already-exited workspaces; churning ptyIdsByTabId invalidates whole-map selectors and every sidebar live-PTY memo.
+      const ptyReplacements: [string, string[]][] = []
+      for (const tab of tabs) {
+        // Why `!== undefined`: an absent key is not an empty array, and the spread this
+        // replaces created the key. Only an already-empty entry can be skipped.
+        const current = state.ptyIdsByTabId[tab.id]
+        if (current === undefined || current.length > 0) {
+          ptyReplacements.push([tab.id, []])
+        }
+      }
       const titleDeletions: [string, null][] = []
       const pendingIssueCommandSplitByTabId = copyOnWriteRecord(
         state.pendingIssueCommandSplitByTabId
@@ -149,10 +161,7 @@ export function commitTerminalShutdownState({
                 titleDeletions
               )
             : state.runtimePaneTitleAuthoritativeRevisionByTabId,
-        suppressedPtyExitIds: suppressedPtyExitIds.read(),
-        pendingPtyShutdownIds: pendingPtyShutdownIds.read(),
-        pendingPaneAccountRestarts: pendingPaneAccountRestarts.read(),
-        codexRestartNoticeByPtyId: codexRestartNoticeByPtyId.read(),
+        ...ptyState,
         pendingIssueCommandSplitByTabId: pendingIssueCommandSplitByTabId.read(),
         terminalLayoutsByTabId:
           layoutReplacements.length > 0
@@ -175,6 +184,16 @@ export function commitTerminalShutdownState({
     })
   )
 
+  const settleExits = () => {
+    const settledPtyIds = exitGuardPtyIds.filter((ptyId) => !get().isPtyShutdownPending(ptyId))
+    markCommittedPtyShutdowns(settledPtyIds)
+    settleDeferredPtyShutdownExits(settledPtyIds, 'committed')
+    clearCommittedPtyShutdownSettlements(settledPtyIds)
+  }
+  if (!currentWorkspace || canCommitWorkspace?.() === false) {
+    settleExits()
+    return
+  }
   if (keepIdentifiers) {
     set((state) => {
       const base =
@@ -197,6 +216,10 @@ export function commitTerminalShutdownState({
     get().clearSleepingAgentSessionsByWorktree(worktreeId)
   }
 
+  if (canCommitWorkspace?.() === false) {
+    settleExits()
+    return
+  }
   get().dropAgentStatusByWorktree(worktreeId, { shutdownReason })
   const inputStore = terminalInputActivityStoreFor({ getState: get })
   if (inputStore.size > 0 && tabs.length > 0) {
@@ -224,8 +247,5 @@ export function commitTerminalShutdownState({
     })
   }
   get().clearPaneForegroundAgentByWorktree(worktreeId)
-  const settledPtyIds = exitGuardPtyIds.filter((ptyId) => !get().isPtyShutdownPending(ptyId))
-  markCommittedPtyShutdowns(settledPtyIds)
-  settleDeferredPtyShutdownExits(settledPtyIds, 'committed')
-  clearCommittedPtyShutdownSettlements(settledPtyIds)
+  settleExits()
 }

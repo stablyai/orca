@@ -13,6 +13,7 @@ import {
   type HostAuthority,
   type HostAuthorityKey
 } from '../../../../../shared/execution-host/host-authority'
+import type { Worktree } from '../../../../../shared/worktree/types'
 import { resolveOwner, resolveOwnerOfRoute } from './resolve-owner'
 import { resolveUnstampedRecordHost } from './worktree-operation-catalog-route'
 import type {
@@ -48,7 +49,13 @@ function catalogAuthority(owner: HostAuthority) {
   }
 }
 
-export function workspaceOwnerRows(state: WorktreeOperationRouteState, id: string) {
+export type WorkspaceOwnerRow = WorktreeOperationOwnerRecord &
+  Pick<Worktree, 'identity' | 'instanceId'>
+
+export function workspaceOwnerRows(
+  state: WorktreeOperationRouteState,
+  id: string
+): WorkspaceOwnerRow[] {
   return [
     ...findIndexedWorktrees(selectWorktreesByRepo(state), id),
     ...findIndexedDetectedWorktrees(selectDetectedWorktreesByRepo(state), id)
@@ -86,8 +93,14 @@ export function resolveWorkspaceAuthority(
   let repoId: string | undefined
   for (const row of workspaceOwnerRows(state, workspaceId)) {
     const next = worktreeRowAuthority(state, row)
-    if (hostId && !worktreeOwnerMatchesHost(row, hostId) && !next?.hosts.includes(hostId)) {
-      continue
+    if (hostId && !worktreeOwnerMatchesHost(row, hostId)) {
+      // A server repo's connection ID is not a desktop SSH alias for a runtime-stamped row.
+      if (
+        !next?.hosts.includes(hostId) ||
+        (hostId.startsWith('ssh:') && next.runtimeEnvironmentId)
+      ) {
+        continue
+      }
     }
     if (
       !next ||

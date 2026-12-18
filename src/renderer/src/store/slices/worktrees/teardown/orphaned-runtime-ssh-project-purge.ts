@@ -1,46 +1,126 @@
 import {
-  getRepoExecutionHostId,
-  toSshExecutionHostId,
-  type ExecutionHostId
+  getRepoDialableSshTargetId,
+  getSshTargetIdForExecutionHost,
+  toSshExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import {
+  getRepoHostIdentity,
+  getRepoHostIdentityForParts
+} from '../../../../../../shared/repository/repo-host-identity'
+import {
+  selectWorktreesByRepo,
+  selectDetectedWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import type { AppState } from '../../../types'
 
-// Why: an SSH per-workspace-env project's host is the runtime-owned SSH target; once that runtime is destroyed, remove the project or it lingers as a dead, never-connectable one.
+type ProjectCatalog = Pick<AppState, 'repos' | 'projectHostSetups'>
+type Setup = ProjectCatalog['projectHostSetups'][number]
+type Repo = ProjectCatalog['repos'][number]
+
+function setupTarget(setup: Setup): string | null {
+  if (
+    setup.runtimeOwnerEnvironmentId ||
+    (setup.executionHostId && setup.executionHostId !== setup.hostId)
+  ) {
+    return null
+  }
+  return getSshTargetIdForExecutionHost(setup.hostId)
+}
+
+function sameSetup(a: Setup, b: Setup): boolean {
+  return (
+    a.id === b.id &&
+    a.hostId === b.hostId &&
+    a.projectId === b.projectId &&
+    a.repoId === b.repoId &&
+    a.path === b.path &&
+    a.createdAt === b.createdAt &&
+    setupTarget(a) === setupTarget(b)
+  )
+}
+
+function sameRepo(a: Repo, b: Repo): boolean {
+  return (
+    a.id === b.id &&
+    a.path === b.path &&
+    a.addedAt === b.addedAt &&
+    getRepoDialableSshTargetId(a) === getRepoDialableSshTargetId(b)
+  )
+}
+
+export function isRuntimeSshTargetReused(
+  state: AppState,
+  original: ProjectCatalog,
+  worktreeId: string,
+  targetId: string
+): boolean {
+  const hostId = toSshExecutionHostId(targetId)
+  const other = (row: { id: string; hostId?: string }) =>
+    row.id !== worktreeId && row.hostId === hostId
+  return (
+    Object.values(selectWorktreesByRepo(state)).some((rows) => rows.some(other)) ||
+    Object.values(selectDetectedWorktreesByRepo(state)).some(({ worktrees }) =>
+      worktrees.some(other)
+    ) ||
+    state.projectHostSetups.some(
+      (setup) =>
+        setup.hostId === hostId &&
+        !original.projectHostSetups.some((prior) => sameSetup(setup, prior))
+    ) ||
+    state.repos.some(
+      (repo) =>
+        getRepoDialableSshTargetId(repo) === targetId &&
+        !original.repos.some((prior) => sameRepo(repo, prior))
+    )
+  )
+}
+
+// A destroyed VM only authorizes cleanup of its original desktop SSH bindings.
 export async function purgeOrphanedRuntimeSshProjects(
   get: () => AppState,
-  destroyedSshTargetIds: string[]
+  original: ProjectCatalog,
+  destroyedSshTargetIds: string[],
+  canCleanup: (targetId: string) => boolean
 ): Promise<void> {
-  if (destroyedSshTargetIds.length === 0) {
+  if (!destroyedSshTargetIds.length) {
     return
   }
-  // Drop blanks once, before both lookups, so a repo with no connectionId never matches below.
-  const purgeableSshTargetIds = destroyedSshTargetIds.filter((id) => id !== '')
-  const destroyedTargetIds = new Set(purgeableSshTargetIds)
-  const destroyedHostIds = new Set<ExecutionHostId>(
-    purgeableSshTargetIds.map((id) => toSshExecutionHostId(id))
-  )
-  const orphanedSetups = get()
-    .projectHostSetups.filter((setup) => destroyedHostIds.has(setup.hostId))
-    .map((setup) => ({ setupId: setup.id, hostId: setup.hostId }))
-  const purgedRepoIds = new Set<string>()
-  for (const target of orphanedSetups) {
+  const destroyed = new Set(destroyedSshTargetIds)
+  const purged = new Set<string>()
+  for (const setup of original.projectHostSetups) {
+    const targetId = setupTarget(setup)
+    if (
+      !targetId ||
+      !destroyed.has(targetId) ||
+      !canCleanup(targetId) ||
+      !get().projectHostSetups.some((current) => sameSetup(current, setup))
+    ) {
+      continue
+    }
     try {
-      const result = await get().deleteProjectHostSetup(target)
+      const result = await get().deleteProjectHostSetup({ setupId: setup.id, hostId: setup.hostId })
       if (result?.repo) {
-        purgedRepoIds.add(result.repo.id)
+        purged.add(getRepoHostIdentityForParts(result.repo.id, setup.hostId))
       }
     } catch (error) {
       console.error('Failed to purge orphaned per-workspace-env project:', error)
     }
   }
-  // A repo whose only host was the destroyed runtime can outlive its setup (pruned first by a projection refresh); remove it directly so no dead project lingers.
-  const orphanedRepos = get().repos.filter(
-    (repo) => destroyedTargetIds.has(repo.connectionId ?? '') && !purgedRepoIds.has(repo.id)
-  )
-  for (const repo of orphanedRepos) {
+  // A projection refresh can prune the setup before its repo.
+  for (const repo of original.repos) {
+    const targetId = getRepoDialableSshTargetId(repo)
+    if (
+      !targetId ||
+      !destroyed.has(targetId) ||
+      purged.has(getRepoHostIdentity(repo)) ||
+      !canCleanup(targetId) ||
+      !get().repos.some((current) => sameRepo(current, repo))
+    ) {
+      continue
+    }
     try {
       await get().removeProject(repo.id, {
-        hostId: getRepoExecutionHostId(repo),
+        hostId: toSshExecutionHostId(targetId),
         automaticCleanup: true
       })
     } catch (error) {

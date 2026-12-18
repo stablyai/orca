@@ -42,6 +42,7 @@ export function beginNotifiedNavigation(owner: () => boolean) {
   notified = request
   return {
     isCurrent: () => notified === request && current(),
+    settled: request.promise,
     settle: () => {
       if (notified === request) {
         notified = undefined

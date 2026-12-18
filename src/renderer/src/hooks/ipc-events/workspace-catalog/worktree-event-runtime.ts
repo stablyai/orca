@@ -250,15 +250,15 @@ export function createWorktreeEventRuntime(
     }
   }
   const refreshQueue = createWorktreeChangeRefreshQueue(handleWorktreesChanged)
-  let disposed = false
+  const lifetime = new AbortController()
   const worktreeChangeRefreshQueue: WorktreeChangeRefreshQueue = {
     dispose() {
-      disposed = true
+      lifetime.abort()
       refreshQueue.dispose()
       sortOrderBatch.dispose()
     },
     enqueue(event) {
-      if (disposed) {
+      if (lifetime.signal.aborted) {
         return
       }
       const owner = parseExecutionHostId(event.executionHostId)
@@ -276,7 +276,7 @@ export function createWorktreeEventRuntime(
 
   const activateNotifiedWorktree = createNotifiedWorktreeActivator(
     isRuntimeEnvironmentActive,
-    () => disposed
+    lifetime.signal
   )
   return { worktreeChangeRefreshQueue, activateNotifiedWorktree }
 }

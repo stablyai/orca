@@ -15,7 +15,10 @@ import { requestVirtualizedScrollAnchorRecord } from '@/lib/list-interaction/vir
 import { disposeRemovedWorktreeParkedTerminalWatchers } from '../../../../components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import { detachedHeadAutoDerivedDisplayNames } from '../metadata/detached-head-display-name'
 import { applyRemoveWorktreeSuccessState } from './remove-worktree-store-cleanup'
-import { purgeOrphanedRuntimeSshProjects } from './orphaned-runtime-ssh-project-purge'
+import {
+  purgeOrphanedRuntimeSshProjects,
+  isRuntimeSshTargetReused
+} from './orphaned-runtime-ssh-project-purge'
 import { deleteWorkspaceChatDrafts } from './removed-worktree-chat-drafts'
 import {
   flushPurgedWorkspaceEdits,
@@ -29,8 +32,9 @@ type RendererTeardown = {
   set: WorktreeSliceSet
   get: WorktreeSliceGet
   worktreeId: string
-  hostId: ExecutionHostId | undefined
+  hostId: ExecutionHostId
   removedOwner: RemovalOwner
+  projectCatalog: Pick<ReturnType<WorktreeSliceGet>, 'repos' | 'projectHostSetups'>
   sharesHost: (host?: ExecutionHostId) => boolean
   preserveSurvivor: () => boolean
   beforeRemoval: WorktreeStateBeforeRemoval
@@ -42,7 +46,7 @@ type RendererTeardown = {
 export async function tearDownRemovedWorktreeRendererState(args: RendererTeardown): Promise<void> {
   const { set, get, worktreeId, hostId, preserveSurvivor, sharesHost } = args
   // Fence pre-removal listings only while the host still names the removed copy.
-  if (hostId && args.catalogVersion && !sharesHost()) {
+  if (args.catalogVersion && !sharesHost()) {
     const catalogVersion = args.catalogVersion
     set((s) =>
       appliedWorktreeCatalogVersionPatch(
@@ -59,12 +63,13 @@ export async function tearDownRemovedWorktreeRendererState(args: RendererTeardow
 
   // Dispose the relay after terminal shutdown, even if a different host now owns the ID.
   const canCleanup = (sshTargetId?: string) =>
-    !sharesHost() && (!sshTargetId || !sharesHost(toSshExecutionHostId(sshTargetId)))
+    !sharesHost() &&
+    (!sshTargetId ||
+      (!sharesHost(toSshExecutionHostId(sshTargetId)) &&
+        !isRuntimeSshTargetReused(get(), args.projectCatalog, worktreeId, sshTargetId)))
   const runtimeCleanup = !sharesHost()
     ? await cleanupEphemeralVmRuntimesForDeleted({
-        ...(hostId
-          ? { hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: hostId }] }
-          : { workspaceIds: [worktreeId] }),
+        hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: hostId }],
         canCleanup
       })
     : undefined
@@ -74,7 +79,9 @@ export async function tearDownRemovedWorktreeRendererState(args: RendererTeardow
   if (runtimeCleanup) {
     await purgeOrphanedRuntimeSshProjects(
       get,
-      runtimeCleanup.destroyedSshTargetIds.filter(canCleanup)
+      args.projectCatalog,
+      runtimeCleanup.destroyedSshTargetIds,
+      canCleanup
     )
   }
 }
@@ -105,7 +112,8 @@ async function shutdownRemovedWorktreeSurfaces(args: RendererTeardown): Promise<
   await get().shutdownWorktreeTerminals(worktreeId, {
     shutdownReason: 'remove-worktree',
     // The backend removal above already killed the workspace's PTYs.
-    backendOwnsPtyTeardown: true
+    backendOwnsPtyTeardown: true,
+    canCommitWorkspace: () => !preserveSurvivor()
   })
   preserveSurvivor()
 }
@@ -128,6 +136,9 @@ function clearRemovedWorktreeState(args: RendererTeardown): void {
   disposeRemovedWorktreeParkedTerminalWatchers(worktreeId, beforeRemoval.terminalPtyIds)
   // Why: delayed views must commit text the teardown may offer back.
   flushPurgedWorkspaceEdits(get(), [{ id: worktreeId }])
+  if (args.preserveSurvivor()) {
+    return
+  }
   applyRemoveWorktreeSuccessState(
     set,
     worktreeId,
@@ -137,9 +148,7 @@ function clearRemovedWorktreeState(args: RendererTeardown): void {
     args.removedOwner
   )
   retireRemovedWorktreeTerminalNotices(beforeRemoval.terminalNotices)
-  get().removeWorkspaceSpaceWorktrees?.(
-    hostId ? [{ id: worktreeId, executionHostId: hostId }] : [worktreeId]
-  )
+  get().removeWorkspaceSpaceWorktrees?.([{ id: worktreeId, executionHostId: hostId }])
   // Why: PR/commit-message generation records are keyed by worktree; prune to the surviving set so they don't leak.
   const liveWorktreeKeys = new Set(
     get()

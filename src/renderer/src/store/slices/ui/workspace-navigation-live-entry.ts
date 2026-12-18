@@ -1,4 +1,7 @@
-import { canActivateWorktree } from '@/lib/workspace/activation/workspace-navigation-target'
+import {
+  canActivateWorktree,
+  legacyNavigationRow
+} from '@/lib/workspace/activation/workspace-navigation-target'
 import {
   getWorktreeIdFromVisitKey,
   getWorktreeVisitKey
@@ -39,7 +42,8 @@ function visitTarget(state: WorkspaceCatalog, id: string, host?: ExecutionHostId
   }
   const rows = selectWorktreesByRepo(state)
   for (const hostId of host ? [host] : authority.hosts) {
-    const row = findIndexedWorktreeOwnerForHost(rows, id, hostId)
+    const row =
+      findIndexedWorktreeOwnerForHost(rows, id, hostId) ?? legacyNavigationRow(state, id, hostId)
     if (row) {
       return { hostId, row, authorityKey: authority.authorityKey }
     }

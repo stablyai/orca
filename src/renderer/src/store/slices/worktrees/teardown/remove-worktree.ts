@@ -26,12 +26,12 @@ export function createRemoveWorktree(
       get,
       worktreeId,
       requiredExecutionHostId,
-      policy.forgetLocalOnly,
       options?.ignoreWorkspaceCleanupScanSurvivors === true
     )
     if (!start.ok) {
       return { ok: false, error: start.error }
     }
+    const { repos, projectHostSetups } = get()
     const deleteStateKey = getWorktreeDeleteStateKey(get(), worktreeId, requiredExecutionHostId)
     set((s) => ({
       deleteStateByWorktreeId: {
@@ -54,6 +54,7 @@ export function createRemoveWorktree(
         options,
         policy,
         ...start,
+        projectCatalog: { repos, projectHostSetups },
         deleteStateKey
       })
     } catch (err) {

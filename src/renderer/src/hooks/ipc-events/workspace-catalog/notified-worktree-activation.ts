@@ -1,19 +1,22 @@
 import { beginNotifiedNavigation } from '@/lib/workspace/activation/deferred-workspace-navigation'
 import { loadWorktreeActivation } from '@/lib/workspace/activation/lazy-worktree-activation'
 import { workspaceRevealTarget } from '@/lib/workspace/activation/workspace-navigation-target'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { useAppStore } from '@/store/index'
 import type { WorktreeEventRuntime } from './worktree-event-runtime'
 
 export function createNotifiedWorktreeActivator(
   isRuntimeEnvironmentActive: () => boolean,
-  isDisposed: () => boolean
+  lifetime: AbortSignal | (() => boolean)
 ): WorktreeEventRuntime['activateNotifiedWorktree'] {
+  const disposed = typeof lifetime === 'function' ? lifetime : () => lifetime.aborted
+  const signal = typeof lifetime === 'function' ? undefined : lifetime
   return async (
     { repoId, worktreeId, setup, startup, defaultTabs, providesInitialSurface },
     options
   ): Promise<void> => {
     const current = () =>
-      !isDisposed() && !options.target?.signal?.aborted && options.isCurrent?.() !== false
+      !disposed() && !options.target?.signal?.aborted && options.isCurrent?.() !== false
     if (!current()) {
       return
     }
@@ -32,28 +35,54 @@ export function createNotifiedWorktreeActivator(
     if (initial.known && !initial.isLive()) {
       return
     }
-    const { isCurrent, settle } = beginNotifiedNavigation(current)
+    const { isCurrent, settle, settled } = beginNotifiedNavigation(current)
+    const cancellation =
+      signal && initial.signal
+        ? AbortSignal.any([signal, initial.signal])
+        : (signal ?? initial.signal)
+    let discovered = initial.known ? initial : undefined
+    const isEligible = () => isCurrent() && discovered?.isLive() === true
+    let unsubscribe: (() => void) | undefined
+    const stopDiscovery = () => {
+      unsubscribe?.()
+      unsubscribe = undefined
+      cancellation?.removeEventListener('abort', stopDiscovery)
+    }
     try {
-      // Discovery may supply the first publisher. Pin it before waiting on the activation chunk.
-      let discovered: ReturnType<typeof workspaceRevealTarget> | undefined
-      const isEligible = () => isCurrent() && discovered?.known === true && discovered.isLive()
+      if (!discovered) {
+        // A listing can publish long before its lineage refresh settles.
+        unsubscribe = subscribeAppStoreKeys(
+          ['worktreesByRepo', 'detectedWorktreesByRepo', 'repos', 'deleteStateByWorktreeId'],
+          () => {
+            if (!isCurrent()) {
+              stopDiscovery()
+              return
+            }
+            const candidate = capture()
+            if (candidate.known && candidate.isLive()) {
+              discovered = candidate
+              stopDiscovery()
+            }
+          }
+        )
+        cancellation?.addEventListener('abort', stopDiscovery, { once: true })
+        void settled.then(stopDiscovery)
+      }
       const loading = loadWorktreeActivation(isEligible).catch((error: unknown) => {
         if (discovered) {
           throw error
         }
         return null
       })
-      const [loaded, target] = await Promise.all([
+      const [loaded] = await Promise.all([
         loading,
         useAppStore
           .getState()
           .fetchWorktrees(repoId, options.executionHostId ? { executionHostId } : undefined)
-          .then(() => {
-            discovered = initial.known ? initial : capture()
-            return discovered
-          })
+          .finally(stopDiscovery)
       ])
-      if (!isEligible()) {
+      const target = discovered
+      if (!target || !isEligible()) {
         return
       }
       const { activateAndRevealWorktree } = loaded ?? (await loadWorktreeActivation(isEligible))
@@ -76,6 +105,7 @@ export function createNotifiedWorktreeActivator(
         options.onActivated?.(target)
       }
     } finally {
+      stopDiscovery()
       settle()
     }
   }

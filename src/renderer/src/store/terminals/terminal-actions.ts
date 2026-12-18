@@ -185,6 +185,8 @@ export type TerminalActions = {
       sleepingPaneKeys?: string[]
       expectedRuntimePtyIds?: string[]
       backendOwnsPtyTeardown?: boolean
+      /** The checkout can change while its old PTYs are stopping. */
+      canCommitWorkspace?: () => boolean
       /** Main stops these terminals itself: the window only guards and then commits its panes. */
       hostStop?: Promise<HostTerminalStop>
       onAdmitted?: () => void

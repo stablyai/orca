@@ -15,7 +15,8 @@ import {
 import {
   resolveSameIdSurvivingHostId,
   dropConfirmedHostRow,
-  hasConflictingRemovalOwner
+  hasConflictingRemovalOwner,
+  hasReplacementCheckout
 } from './host-qualified-worktree-row-removal'
 import { getWorktreeRemovalHostChangedError } from '../listing/worktree-slice-constants'
 import { keepReplaced } from './worktree-delete-state'
@@ -47,6 +48,7 @@ export type AdmittedWorktreeRemoval = Pick<
   'removalRoute' | 'hostId' | 'removalGenerationGuard' | 'removedOwner' | 'sameIdSurvivingHostId'
 > & {
   worktreeId: string
+  projectCatalog: Pick<ReturnType<WorktreeSliceGet>, 'repos' | 'projectHostSetups'>
   requiredExecutionHostId: Parameters<WorktreeSlice['removeWorktree']>[0]['executionHostId']
   options: Parameters<WorktreeSlice['removeWorktree']>[2]
   policy: ReturnType<typeof resolveWorktreeRemovalPreference>
@@ -71,6 +73,7 @@ export function createCompleteWorktreeRemoval(
     removalGenerationGuard,
     sameIdSurvivingHostId,
     removedOwner,
+    projectCatalog,
     deleteStateKey
   }) => {
     const repoId = getRepoIdFromWorktreeId(worktreeId)
@@ -80,25 +83,31 @@ export function createCompleteWorktreeRemoval(
       repoId,
       hostId,
       policy.forgetLocalOnly,
-      removalRoute?.runtimeEnvironmentId
+      removalRoute.runtimeEnvironmentId
     )
 
     const sharesHost = (host = hostId) =>
-      !!host && hasConflictingRemovalOwner(get(), worktreeId, host, removedOwner)
-    if (sharesHost()) {
-      throw new Error(getWorktreeRemovalHostChangedError())
+      hasConflictingRemovalOwner(get(), worktreeId, host, removedOwner)
+    if (hasReplacementCheckout(get(), worktreeId, removedOwner)) {
+      return keepReplaced(set, deleteStateKey, {})
     }
+    const assertCurrent = () => {
+      if (sharesHost()) {
+        throw new Error(getWorktreeRemovalHostChangedError())
+      }
+      if (!policy.forgetLocalOnly) {
+        removalGenerationGuard.assertCurrent()
+      }
+    }
+    assertCurrent()
     const worktreeBeforeRemoval = findWorktreeOnConfirmedHost(
       get,
       worktreeId,
       requiredExecutionHostId
     )
     let beforeRemoval = captureWorktreeStateBeforeRemoval(get(), worktreeId, hostId)
-    if (!policy.forgetLocalOnly) {
-      removalGenerationGuard?.assertCurrent()
-    }
     // Why: forget-local clears Orca's records via local IPC regardless of host — the remote is gone or unreachable.
-    const target = runtimeTargetForOwnerEnvironment(removalRoute?.runtimeEnvironmentId ?? null)
+    const target = runtimeTargetForOwnerEnvironment(removalRoute.runtimeEnvironmentId)
     const unprovableRemoteRouting = policy.forgetLocalOnly
       ? null
       : refuseUnprovableRemoteHostRouting(get, worktreeId, target.kind)
@@ -116,7 +125,7 @@ export function createCompleteWorktreeRemoval(
         get,
         target,
         options: policy.options,
-        assertCurrent: () => removalGenerationGuard?.assertCurrent()
+        assertCurrent
       })
     } catch (error) {
       if (
@@ -132,7 +141,7 @@ export function createCompleteWorktreeRemoval(
           throw error
         }
         if (currentResolution.kind === 'resolved') {
-          removalGenerationGuard?.assertCurrent()
+          removalGenerationGuard.assertCurrent()
         }
         try {
           removalResult = await window.api.worktrees.forgetLocal({
@@ -159,7 +168,7 @@ export function createCompleteWorktreeRemoval(
       return keepReplaced(set, deleteStateKey, removalResult)
     }
 
-    if (!snapshotPruneHandledByLocalMain) {
+    if (!snapshotPruneHandledByLocalMain && !sharesHost()) {
       await recordRemovedWorktreeSnapshotPrune({
         worktreeId,
         hostId,
@@ -176,9 +185,6 @@ export function createCompleteWorktreeRemoval(
     const preserveSurvivor = () => {
       if (preserved) {
         return true
-      }
-      if (!hostId) {
-        return false
       }
       const survivor = resolveSameIdSurvivingHostId(
         get(),
@@ -199,12 +205,12 @@ export function createCompleteWorktreeRemoval(
       forgetHugeRepoWarningDismissalsForWorktrees([worktreeId])
       forgetWorktreeSleepIntent(worktreeId)
       // Record unreachable forget-local removal to fence in-flight metadata reads; disconnected polls cannot correct resurrection.
-      if (hostId && parseExecutionHostId(hostId)?.kind === 'ssh') {
+      if (parseExecutionHostId(hostId)?.kind === 'ssh') {
         rememberAuthoritativelyRemovedWorktrees(hostId, [worktreeId])
       }
 
       const worktreeDisplayName = worktreeBeforeRemoval?.displayName?.trim()
-      if (worktreeDisplayName && hostId) {
+      if (worktreeDisplayName) {
         try {
           await window.api.automations?.snapshotWorkspaceName?.({
             workspaceId: worktreeId,
@@ -224,6 +230,7 @@ export function createCompleteWorktreeRemoval(
       worktreeId,
       hostId,
       removedOwner,
+      projectCatalog,
       sharesHost,
       preserveSurvivor,
       beforeRemoval,
@@ -239,8 +246,8 @@ export function createCompleteWorktreeRemoval(
       target
     )
     const branchCleanupOptions = {
-      ...(hostId ? { hostId } : {}),
-      ...(removalRoute?.runtimeEnvironmentId
+      hostId,
+      ...(removalRoute.runtimeEnvironmentId
         ? { runtimeEnvironmentId: removalRoute.runtimeEnvironmentId }
         : {})
     }
@@ -252,7 +259,7 @@ export function createCompleteWorktreeRemoval(
       branchCleanupOptions,
       suppressToast: options?.suppressPreservedBranchToast === true
     })
-    if (!preserved) {
+    if (!preserved && !sharesHost()) {
       pruneHostedReviewLinkMutationGenerations([worktreeId])
     }
     archiveHook.warn(removalResult)

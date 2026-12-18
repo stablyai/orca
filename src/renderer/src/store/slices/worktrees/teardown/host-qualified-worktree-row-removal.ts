@@ -3,7 +3,8 @@ import {
   resolveWorkspaceAuthority,
   sameWorkspaceAuthority,
   workspaceOwnerRows,
-  worktreeRowAuthority
+  worktreeRowAuthority,
+  type WorkspaceOwnerRow
 } from '@/lib/workspace/ownership/workspace-catalog-authority'
 import {
   parseExecutionHostId,
@@ -15,7 +16,7 @@ import {
   forgetAuthoritativelyRemovedWorktrees,
   rememberAuthoritativelyRemovedWorktrees
 } from '../listing/authoritative-worktree-removal-memory'
-import type { WorktreeOperationOwnerRecord } from '@/lib/workspace/ownership/worktree-operation-route'
+import { resolveWorktreeOperationRouteForHost } from '@/lib/workspace/ownership/worktree-operation-route'
 import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import { runAsAutomaticDeselection } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
@@ -30,31 +31,74 @@ type RemovalState = ReturnType<WorktreeSliceGet>
 export type RemovalOwner = {
   authority: ReturnType<typeof resolveWorkspaceAuthority>
   hosts: ReadonlySet<ExecutionHostId>
+  instanceId?: string
 }
 
 export function captureRemovalOwner(
   state: RemovalState,
   worktreeId: string,
-  hostId: ExecutionHostId | null | undefined
+  hostId: ExecutionHostId | null | undefined,
+  route = hostId ? resolveWorktreeOperationRouteForHost(state, worktreeId, hostId) : null
 ): RemovalOwner {
   const authority = hostId ? resolveWorkspaceAuthority(state, worktreeId, hostId) : undefined
-  const hosts = new Set(authority?.hosts)
-  if (hostId && authority) {
-    hosts.add(hostId)
+  const hosts = new Set<ExecutionHostId>(hostId ? [hostId] : [])
+  if (
+    !hostId ||
+    !authority?.hosts.includes(hostId) ||
+    !route ||
+    authority.runtimeEnvironmentId !== route.runtimeEnvironmentId
+  ) {
+    return { authority: undefined, hosts }
   }
-  return { authority, hosts }
+  let instanceId: string | undefined
+  for (const row of workspaceOwnerRows(state, worktreeId)) {
+    if (!sameWorkspaceAuthority(authority, worktreeRowAuthority(state, row))) {
+      continue
+    }
+    for (const host of worktreeOwnerHostIds(row)) {
+      if (authority.hosts.includes(host)) {
+        hosts.add(host)
+      }
+    }
+    instanceId ??= row.instanceId || row.identity?.instanceId
+  }
+  return { authority, hosts, instanceId }
+}
+
+function changedOccupant(row: WorkspaceOwnerRow, removed: RemovalOwner): boolean {
+  const { instanceId } = removed
+  return (
+    !!instanceId &&
+    ((!!row.instanceId && row.instanceId !== instanceId) ||
+      (!!row.identity?.instanceId && row.identity.instanceId !== instanceId))
+  )
+}
+
+export function hasReplacementCheckout(
+  state: RemovalState,
+  worktreeId: string,
+  removed: RemovalOwner
+): boolean {
+  return workspaceOwnerRows(state, worktreeId).some(
+    (row) =>
+      changedOccupant(row, removed) &&
+      sameWorkspaceAuthority(removed.authority, worktreeRowAuthority(state, row))
+  )
 }
 
 function survivingRowHost(
   state: RemovalState,
-  row: WorktreeOperationOwnerRecord,
+  row: WorkspaceOwnerRow,
   removed: RemovalOwner
 ): ExecutionHostId | null {
   const current = worktreeRowAuthority(state, row)
-  if (sameWorkspaceAuthority(removed.authority, current)) {
+  if (sameWorkspaceAuthority(removed.authority, current) && !changedOccupant(row, removed)) {
     return null
   }
-  const aliases = current?.hosts ?? worktreeOwnerHostIds(row)
+  const aliases =
+    row.hostId || row.runtimeOwnerEnvironmentId
+      ? worktreeOwnerHostIds(row)
+      : (current?.hosts ?? worktreeOwnerHostIds(row))
   return aliases.find((host) => !removed.hosts.has(host)) ?? aliases[0]
 }
 
@@ -67,7 +111,7 @@ export function hasConflictingRemovalOwner(
   return workspaceOwnerRows(state, worktreeId).some((row) => {
     const current = worktreeRowAuthority(state, row)
     return (
-      !sameWorkspaceAuthority(removed.authority, current) &&
+      (!sameWorkspaceAuthority(removed.authority, current) || changedOccupant(row, removed)) &&
       (current?.hosts.includes(hostId) || worktreeOwnerHostIds(row).includes(hostId))
     )
   })

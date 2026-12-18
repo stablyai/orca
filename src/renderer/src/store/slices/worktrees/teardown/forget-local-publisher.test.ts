@@ -46,3 +46,45 @@ it.each([
     }
   }
 )
+
+it('settles a stopped PTY without clearing a new checkout using the same tab ID', async () => {
+  const store = createTestStore()
+  const id = 'repo::/feature'
+  const original = makeWorktree({ id, repoId: 'repo', hostId: 'ssh:t', instanceId: 'old' })
+  const replacement = { ...original, instanceId: 'new' }
+  const tab = makeTab({ id: 'tab', worktreeId: id, ptyId: 'pty-old' })
+  seedStore(store, {
+    worktreesByRepo: { repo: [original] },
+    tabsByWorktree: { [id]: [tab] },
+    ptyIdsByTabId: { tab: ['pty-old'] },
+    deleteManagedBrowserSessionProfile: async () => {}
+  })
+  vi.stubGlobal('window', {
+    api: {
+      worktrees: { forgetLocal: async () => ({}) },
+      ephemeralVm: { listRuntimes: async () => [] },
+      pty: {
+        kill: async () => {
+          store.setState({
+            worktreesByRepo: { repo: [replacement] },
+            tabsByWorktree: { [id]: [{ ...tab, ptyId: 'pty-new' }] },
+            ptyIdsByTabId: { tab: ['pty-new'] }
+          })
+        }
+      }
+    }
+  })
+  try {
+    const result = await store
+      .getState()
+      .removeWorktree({ id, executionHostId: 'ssh:t' }, false, { mode: 'forget-local' })
+    expect(result.ok).toBe(true)
+    const state = store.getState()
+    expect(state.worktreesByRepo.repo).toEqual([replacement])
+    expect(state.tabsByWorktree[id][0].ptyId).toBe('pty-new')
+    expect(state.ptyIdsByTabId).toEqual({ tab: ['pty-new'] })
+    expect(state.pendingPtyShutdownIds).toEqual({})
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

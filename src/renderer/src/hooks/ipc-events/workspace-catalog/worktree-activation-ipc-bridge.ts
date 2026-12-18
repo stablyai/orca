@@ -7,6 +7,7 @@ import {
 import { workspaceRevealTarget } from '@/lib/workspace/activation/workspace-navigation-target'
 import { selectRevealedTabInWorktree } from '@/runtime/window-ownership/window-ownership-tab-reveal'
 import type { createWorktreeEventRuntime } from './worktree-event-runtime'
+import { isTabOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 
 export function registerWorktreeActivationIpcBridge(
@@ -35,6 +36,10 @@ export function registerWorktreeActivationIpcBridge(
         { worktreeId, executionHostId: host ?? (direct ? undefined : 'local') },
         controller.signal
       )
+      const routedHere = () => isTabOwnedByThisWindow(worktreeId, tabId, target.executionHostId)
+      if (!routedHere()) {
+        return
+      }
       if (
         tabId &&
         active &&
@@ -48,16 +53,19 @@ export function registerWorktreeActivationIpcBridge(
         }
       }
       if (direct) {
-        navigateWithActivation(({ activateAndRevealWorkspace }) => {
-          const activated = activateAndRevealWorkspace(worktreeId, {
-            executionHostId: target.executionHostId,
-            ...(providesInitialSurface ? { providesInitialSurface } : {}),
-            fromOwnerRouting: true
-          })
-          if (tabId && activated !== false) {
-            selectRevealedTabInWorktree(target, tabId)
-          }
-        }, target.isLive)
+        navigateWithActivation(
+          ({ activateAndRevealWorkspace }) => {
+            const activated = activateAndRevealWorkspace(worktreeId, {
+              executionHostId: target.executionHostId,
+              ...(providesInitialSurface ? { providesInitialSurface } : {}),
+              fromOwnerRouting: true
+            })
+            if (tabId && activated !== false) {
+              selectRevealedTabInWorktree(target, tabId)
+            }
+          },
+          () => routedHere() && target.isLive()
+        )
         return
       }
       void worktreeRuntime
@@ -68,6 +76,7 @@ export function registerWorktreeActivationIpcBridge(
             ...(host ? { executionHostId: host } : {}),
             fromOwnerRouting: true,
             target,
+            isCurrent: routedHere,
             onActivated: tabId ? (owner) => selectRevealedTabInWorktree(owner, tabId) : undefined
           }
         )

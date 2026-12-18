@@ -92,12 +92,13 @@ async function requestWorktreeRemoval(
   const snapshotPruneBatch = options?.snapshotPruneBatchId
     ? { snapshotPruneBatchId: options.snapshotPruneBatchId }
     : {}
-  if (forgetLocalOnly) {
-    return window.api.worktrees.forgetLocal({ worktreeId, hostId, ...snapshotPruneBatch })
-  }
   const beforeSend = () => {
     args.assertCurrent()
     options?.assertBeforeDispatch?.()
+  }
+  if (forgetLocalOnly) {
+    beforeSend()
+    return window.api.worktrees.forgetLocal({ worktreeId, hostId, ...snapshotPruneBatch })
   }
   if (target.kind === 'local') {
     beforeSend()

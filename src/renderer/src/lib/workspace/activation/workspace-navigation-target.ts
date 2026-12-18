@@ -6,6 +6,9 @@ import { isTabOwnedByThisWindow } from '../ownership/window-ownership-client'
 import { worktreeOwnerHostIds } from '../ownership/workspace-catalog-owner-index'
 import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
 import type { AppState } from '@/store/types'
+import { getRepoHostSummaries } from '@/store/slices/worktrees/listing/worktree-host-ownership'
+import { findIndexedWorktreeOwnerForHost } from '../ownership/worktree-runtime-owner-index'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectWorkspaceByHostTarget } from '@/store/workspaces/selection/workspace-host-target'
 import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { hostWorktreeTarget } from '../../../../../shared/worktree/host-qualified-identity'
@@ -36,12 +39,40 @@ export function canActivateWorktree(
   )
 }
 
+// Saved rows from before host stamps are indexed as local. Only a sole repo can qualify one.
+export function legacyNavigationRow(
+  state: Pick<AppState, 'worktreesByRepo'> & Partial<Pick<AppState, 'repos'>>,
+  id: string,
+  hostId: ExecutionHostId
+): Worktree | undefined {
+  if (hostId === 'local' || !state.repos) {
+    return
+  }
+  const row = findIndexedWorktreeOwnerForHost(selectWorktreesByRepo(state), id, 'local')
+  if (
+    row &&
+    !row.hostId &&
+    !row.runtimeOwnerEnvironmentId &&
+    getRepoHostSummaries(state.repos).get(row.repoId)?.onlyHostId === hostId
+  ) {
+    return { ...row, hostId }
+  }
+  return undefined
+}
+
+export function knownNavigationWorktree(state: AppState, id: string, hostId?: ExecutionHostId) {
+  return (
+    state.getKnownWorktreeById(id, hostId) ??
+    (hostId ? legacyNavigationRow(state, id, hostId) : undefined)
+  )
+}
+
 function captureOwner(state: AppState, workspaceId: string, requested?: ExecutionHostId) {
   const owner = resolveWorkspaceAuthority(state, workspaceId, requested)
   // Detected-only paired rows can be indexed solely under their runtime.
   const host =
     requested ??
-    owner?.hosts.find((id) => state.getKnownWorktreeById(workspaceId, id)) ??
+    owner?.hosts.find((id) => knownNavigationWorktree(state, workspaceId, id)) ??
     owner?.hosts[0] ??
     'local'
   const matches = (current: AppState, hostId?: ExecutionHostId) =>
@@ -67,7 +98,9 @@ export function workspaceNavigationTarget(
     executionHostId: owner.host,
     isLive: () => {
       const state = get()
-      const row = selectWorkspaceByHostTarget(state, target)
+      const row =
+        selectWorkspaceByHostTarget(state, target) ??
+        legacyNavigationRow(state, worktreeId, owner.host)
       return !!row && owner.isCurrent(state) && canActivateWorktree(state, row)
     }
   }
@@ -82,7 +115,7 @@ export function workspaceRevealTarget(
   const initial = get()
   const owner = captureOwner(initial, worktreeId, executionHostId ?? undefined)
   const { host } = owner
-  const known = !!initial.getKnownWorktreeById(worktreeId, host)
+  const known = !!knownNavigationWorktree(initial, worktreeId, host)
   return {
     worktreeId,
     executionHostId: host,
@@ -101,7 +134,7 @@ export function workspaceRevealTarget(
       if (!owner.isCurrent(state)) {
         return false
       }
-      const row = state.getKnownWorktreeById(worktreeId, host)
+      const row = knownNavigationWorktree(state, worktreeId, host)
       // Only an explicit request for an absent, popped-out tab can bypass the catalog.
       return row
         ? canActivateWorktree(state, row)

@@ -26,6 +26,9 @@ export function createTerminalShutdownActions(
 ): Pick<TerminalSlice, 'shutdownWorktreeTerminals'> {
   return {
     shutdownWorktreeTerminals: async (worktreeId, opts) => {
+      if (opts?.canCommitWorkspace?.() === false) {
+        return
+      }
       const keepIdentifiers = opts?.keepIdentifiers ?? false
       const shutdownReason: AgentStatusWorktreeShutdownReason =
         opts?.shutdownReason ?? (keepIdentifiers ? 'manual-sleep' : 'remove-worktree')
@@ -178,10 +181,11 @@ export function createTerminalShutdownActions(
 
       guards.commitHandlerSnapshots()
       // Main records a sleep's resumes once the terminals stopped (none on removal).
-      if (!hostStop) {
+      if (!hostStop && opts?.canCommitWorkspace?.() !== false) {
         recordPaneSleepThroughLayoutOwner(get(), worktreeId, sleepingAgentSessionRecords)
       }
       commitTerminalShutdownState({
+        canCommitWorkspace: opts?.canCommitWorkspace,
         exitGuardPtyIds,
         get,
         keepIdentifiers,
