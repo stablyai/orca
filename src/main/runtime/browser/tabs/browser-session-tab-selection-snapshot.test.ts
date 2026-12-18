@@ -8,6 +8,7 @@ function createSnapshot(
 ): RuntimeMobileSessionTabsSnapshot {
   return {
     worktree: '/repo/worktree',
+    publicationEpoch: 'epoch-1',
     snapshotVersion: 1,
     activeGroupId: tabGroups[0]?.id ?? null,
     activeTabId: 'source-tab',
