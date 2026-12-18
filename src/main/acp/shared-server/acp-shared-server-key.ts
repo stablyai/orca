@@ -9,6 +9,7 @@ import {
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV,
   ORCA_SHARED_TOOL_PROCESS_PROVIDER_ENV
 } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { withLoopbackNoProxy } from '../../mcp-servers/session-mcp-tools'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
@@ -74,8 +75,12 @@ async function sharedServerCwd(
 ): Promise<string> {
   // Never pin a chat's worktree folder (Windows cannot delete a pinned worktree, and WSL UNC
   // cwds break Windows credential detection). Each session passes its own `cwd` over ACP.
-  const base = launch.env?.HOME?.trim() || launch.env?.USERPROFILE?.trim() || homedir()
-  const candidate = resolveCwd ? await resolveCwd({ cwd: base, env: launch.env ?? {} }) : base
+  const env = launch.env ?? {}
+  const base =
+    readEnvironmentVariable(env, 'HOME')?.trim() ||
+    readEnvironmentVariable(env, 'USERPROFILE')?.trim() ||
+    homedir()
+  const candidate = resolveCwd ? await resolveCwd({ cwd: base, env }) : base
   try {
     if ((await stat(candidate)).isDirectory()) {
       return candidate
@@ -250,10 +255,15 @@ export function acpCredentialStoreKey(
     const a = launch.args[i]!
     dir = /^--?gemini[-_]dir$/.test(a) ? launch.args[i + 1] : /^--?gemini[-_]dir=(.+)$/.exec(a)?.[1]
   }
-  const env = launch.env
+  const env = launch.env ?? {}
   const home =
-    platform === 'win32' ? (env?.USERPROFILE ?? env?.HOME) : (env?.HOME ?? env?.USERPROFILE)
-  const raw = dir ?? env?.GEMINI_HOME ?? home ?? launch.cwd ?? ''
+    platform === 'win32'
+      ? (readEnvironmentVariable(env, 'USERPROFILE', platform) ??
+        readEnvironmentVariable(env, 'HOME', platform))
+      : (readEnvironmentVariable(env, 'HOME', platform) ??
+        readEnvironmentVariable(env, 'USERPROFILE', platform))
+  const raw =
+    dir ?? readEnvironmentVariable(env, 'GEMINI_HOME', platform) ?? home ?? launch.cwd ?? ''
   if (!raw) {
     return ''
   }
