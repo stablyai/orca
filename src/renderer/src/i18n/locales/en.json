@@ -2002,7 +2002,7 @@
         "title": "Tabs"
       },
       "about": {
-        "title": "Orca Updates",
+        "title": "Updates",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Inline Git blame",
@@ -2950,9 +2950,6 @@
       "sharedAgent": "{{agent}} (shared)"
     },
     "about": {
-      "star": {
-        "starred": "Starred"
-      },
       "servers": {
         "readyCount": "{{value0}} ready",
         "updateAll": "Update all",

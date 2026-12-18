@@ -1188,7 +1188,7 @@
         "title": "标签页"
       },
       "about": {
-        "title": "Orca 更新",
+        "title": "更新",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "行内 Git blame",
@@ -1894,9 +1894,6 @@
       "sharedAgent": "{{agent}}（共享）"
     },
     "about": {
-      "star": {
-        "starred": "已加星标"
-      },
       "servers": {
         "readyCount": "{{value0}} 个就绪",
         "updateAll": "全部更新",

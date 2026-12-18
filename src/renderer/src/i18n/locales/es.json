@@ -1527,7 +1527,7 @@
     },
     "general": {
       "about": {
-        "title": "Actualizaciones de Orca",
+        "title": "Actualizaciones",
         "version": "Orca {{version}}"
       },
       "openInMenu": {
@@ -1954,9 +1954,6 @@
       "sharedAgent": "{{agent}} (compartido)"
     },
     "about": {
-      "star": {
-        "starred": "Con estrella"
-      },
       "servers": {
         "readyCount": "{{value0}} listos",
         "updateAll": "Actualizar todo",

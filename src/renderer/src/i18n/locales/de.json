@@ -1800,7 +1800,7 @@
         }
       },
       "about": {
-        "title": "Orca-Updates",
+        "title": "Updates",
         "version": "Orca {{version}}"
       },
       "confirmations": {
@@ -2961,9 +2961,6 @@
       "sharedAgent": "{{agent}} (geteilt)"
     },
     "about": {
-      "star": {
-        "starred": "Stern vergeben"
-      },
       "servers": {
         "readyCount": "{{value0}} bereit",
         "updateAll": "Alle aktualisieren",

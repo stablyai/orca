@@ -2273,7 +2273,7 @@
         "title": "Onglets"
       },
       "about": {
-        "title": "Mises à jour d’Orca",
+        "title": "Mises à jour",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Git blame en ligne",
@@ -2583,9 +2583,6 @@
       "sharedAgent": "{{agent}} (partagé)"
     },
     "about": {
-      "star": {
-        "starred": "Étoile ajoutée"
-      },
       "servers": {
         "readyCount": "{{value0}} prêts",
         "updateAll": "Tout mettre à jour",

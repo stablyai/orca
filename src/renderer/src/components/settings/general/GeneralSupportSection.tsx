@@ -68,20 +68,9 @@ export function GeneralSupportStarAction(): React.JSX.Element | null {
     await window.api.starNag.complete()
   }
 
-  if (starState === 'loading' || starState === 'hidden') {
+  // Once starred, the action has nothing left to offer.
+  if (starState === 'loading' || starState === 'hidden' || starState === 'starred') {
     return null
-  }
-  if (starState === 'starred') {
-    return (
-      <span
-        role="status"
-        aria-live="polite"
-        className="inline-flex h-6 items-center gap-1 px-2 text-xs font-medium text-status-warning-text animate-in fade-in duration-300"
-      >
-        <Star className="size-3 fill-current" aria-hidden="true" />
-        {t('settings.about.star.starred', 'Starred')}
-      </span>
-    )
   }
   const pending = starState === 'starring' || starState === 'opening-github'
   return (

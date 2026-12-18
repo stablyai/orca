@@ -908,7 +908,7 @@
         "title": "タブ"
       },
       "about": {
-        "title": "Orca のアップデート",
+        "title": "アップデート",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Git blame を行内に表示",
@@ -1906,9 +1906,6 @@
       "sharedAgent": "{{agent}}（共有）"
     },
     "about": {
-      "star": {
-        "starred": "スター済み"
-      },
       "servers": {
         "readyCount": "{{value0}} 件準備完了",
         "updateAll": "すべて更新",

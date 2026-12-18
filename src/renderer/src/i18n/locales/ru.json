@@ -2585,7 +2585,7 @@
         "title": "Вкладки"
       },
       "about": {
-        "title": "Обновления Orca",
+        "title": "Обновления",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Встроенный Git blame",
@@ -3164,9 +3164,6 @@
       "sharedAgent": "{{agent}} (общий доступ)"
     },
     "about": {
-      "star": {
-        "starred": "Звезда поставлена"
-      },
       "servers": {
         "readyCount": "Готово: {{value0}}",
         "updateAll": "Обновить все",

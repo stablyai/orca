@@ -2242,7 +2242,7 @@
         }
       },
       "about": {
-        "title": "Orca Güncellemeleri",
+        "title": "Güncellemeler",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Satır içi Git blame",
@@ -2961,9 +2961,6 @@
       "sharedAgent": "{{agent}} (paylaşılan)"
     },
     "about": {
-      "star": {
-        "starred": "Yıldızlandı"
-      },
       "servers": {
         "readyCount": "{{value0}} hazır",
         "updateAll": "Tümünü güncelle",

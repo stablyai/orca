@@ -2903,7 +2903,7 @@
         "title": "分頁"
       },
       "about": {
-        "title": "Orca 更新",
+        "title": "更新",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "行內 Git blame",
@@ -2961,9 +2961,6 @@
       "sharedAgent": "{{agent}}（共用）"
     },
     "about": {
-      "star": {
-        "starred": "已加星號"
-      },
       "servers": {
         "readyCount": "{{value0}} 個就緒",
         "updateAll": "全部更新",
