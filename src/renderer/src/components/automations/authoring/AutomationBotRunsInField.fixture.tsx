@@ -38,7 +38,8 @@ const chat = (
   lastSaid: null,
   home: false,
   self: false,
-  closed
+  closed,
+  ...(closed ? { reason: 'ended' as const } : {})
 })
 const chats: BotChatRow[] = [
   { ...chat('chat-home', null, 2), home: true },

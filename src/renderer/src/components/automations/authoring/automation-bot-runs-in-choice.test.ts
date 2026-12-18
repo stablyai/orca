@@ -25,6 +25,7 @@ const ROWS = [
   row('side-1'),
   row('side-2', { title: null }),
   row('ended', { closed: true, reason: 'ended' }),
+  row('elsewhere', { closed: true, reason: 'other-host' }),
   row('bot-group-member-1')
 ]
 
@@ -72,6 +73,8 @@ describe('Runs in choices', () => {
     const chat = (sessionId: string) => ({ sessionId })
     expect(savedBotChatState(chat('side-1'), ROWS)).toBe('open')
     expect(savedBotChatState(chat('ended'), ROWS)).toBe('closed')
+    // Run on another host or not checkable now: the next run may still reach it.
+    expect(savedBotChatState(chat('elsewhere'), ROWS)).toBe('unknown')
     expect(savedBotChatState(chat('deleted'), ROWS)).toBe('gone')
     expect(savedBotChatState(chat('deleted'), null)).toBe('unknown')
     // An empty list is also what a host whose chat store can't open answers.

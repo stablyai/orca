@@ -59,5 +59,9 @@ export function savedBotChatState(
   if (!row) {
     return 'gone'
   }
-  return row.closed ? 'closed' : 'open'
+  if (!row.closed) {
+    return 'open'
+  }
+  // Only an ended chat is known closed; one run elsewhere or not checkable may take the next run.
+  return row.reason === 'ended' ? 'closed' : 'unknown'
 }
