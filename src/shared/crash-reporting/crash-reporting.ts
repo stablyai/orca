@@ -189,21 +189,34 @@ export function formatCrashReportText(
   notes?: string,
   diagnosticBundle?: CrashReportDiagnosticBundle
 ): string {
-  const lines = [
-    '[Crash Report]',
-    '',
-    `Report ID: ${report.id}`,
-    `Created: ${report.createdAt}`,
-    `Status: ${report.status}`,
-    `Source: ${report.source}`,
-    `Process: ${report.processType}`,
-    `Reason: ${report.reason}`,
-    `Exit code: ${formatCrashReportExitCode(report)}`,
-    `App version: ${report.appVersion}`,
-    `Platform: ${report.platform} ${report.osRelease} ${report.arch}`,
-    `Electron: ${report.electronVersion}`,
-    `Chrome: ${report.chromeVersion}`
-  ]
+  return formatCrashReportTextWithHeader(
+    [
+      `Report ID: ${report.id}`,
+      `Created: ${report.createdAt}`,
+      `Status: ${report.status}`,
+      `Source: ${report.source}`,
+      `Process: ${report.processType}`,
+      `Reason: ${report.reason}`,
+      `Exit code: ${formatCrashReportExitCode(report)}`,
+      `App version: ${report.appVersion}`,
+      `Platform: ${report.platform} ${report.osRelease} ${report.arch}`,
+      `Electron: ${report.electronVersion}`,
+      `Chrome: ${report.chromeVersion}`
+    ],
+    report,
+    notes,
+    diagnosticBundle
+  )
+}
+
+/** The report under a caller's own header lines; Orca Mobile has no Electron or exit code to name. */
+export function formatCrashReportTextWithHeader(
+  header: string[],
+  report: Pick<CrashReportRecord, 'details' | 'breadcrumbs'>,
+  notes?: string,
+  diagnosticBundle?: CrashReportDiagnosticBundle
+): string {
+  const lines = ['[Crash Report]', '', ...header]
 
   appendUserNotesLines(lines, notes)
   appendMinidumpSignatureLines(lines, report.details)

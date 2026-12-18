@@ -1,0 +1,120 @@
+import Constants from 'expo-constants'
+import { File, Paths } from 'expo-file-system'
+import { Platform } from 'react-native'
+import { randomV4Uuid } from '../../platform/random-v4-uuid'
+import { postMobileFeedback, type MobileFeedbackPostResult } from '../mobile-feedback-post'
+import { crashMessageLine, crashRouteLabel } from './crash-message-line'
+import { normalizeCrashStack } from './crash-stack-frames'
+import {
+  formatMobileCrashReportText,
+  type MobileCrashEnvironment,
+  type MobileCrashReport
+} from './mobile-crash-report'
+import { createMobileCrashStore } from './mobile-crash-store'
+
+function environment(): MobileCrashEnvironment {
+  const platform = Platform.OS === 'ios' ? 'ios' : 'android'
+  const constants: object = Platform.constants ?? {}
+  const build =
+    platform === 'ios'
+      ? Constants.expoConfig?.ios?.buildNumber
+      : Constants.expoConfig?.android?.versionCode
+  return {
+    appVersion: Constants.expoConfig?.version ?? 'unknown',
+    appBuild: String(build ?? 'unknown'),
+    platform,
+    osRelease: String(Platform.Version ?? 'unknown'),
+    // The model, never the name its owner gave the phone.
+    device:
+      platform === 'android' && 'Model' in constants && typeof constants.Model === 'string'
+        ? constants.Model
+        : 'interfaceIdiom' in constants && constants.interfaceIdiom === 'pad'
+          ? 'iPad'
+          : platform === 'ios'
+            ? 'iPhone'
+            : 'unknown'
+  }
+}
+
+const reportsFile = (): File => new File(Paths.document, 'crash-reports.json')
+
+export const mobileCrashStore = createMobileCrashStore({
+  file: {
+    read: () => {
+      const file = reportsFile()
+      return file.exists ? file.textSync() : null
+    },
+    write: (text) => {
+      const file = reportsFile()
+      file.create({ intermediates: true, overwrite: true })
+      file.writeSync(text)
+    }
+  },
+  environment,
+  newId: randomV4Uuid
+})
+
+/** What a thrown value says about itself; getters on it may throw. */
+export function crashErrorDetails(error: unknown): Record<string, unknown> {
+  try {
+    if (error instanceof Error) {
+      return {
+        error_name: error.name,
+        error_message: crashMessageLine(error.message),
+        error_stack: normalizeCrashStack(error.stack)
+      }
+    }
+    return { error_name: typeof error, error_message: crashMessageLine(String(error)) }
+  } catch {
+    return { error_name: 'unreadable' }
+  }
+}
+
+/** A screen's error boundary caught it; the app is still running. */
+export function recordNativeScreenCrash(error: unknown, route: string): void {
+  try {
+    mobileCrashStore.record({
+      source: 'mobile-app',
+      processType: 'react-render',
+      reason: 'react-error-boundary',
+      details: { ...crashErrorDetails(error), route: crashRouteLabel(route) }
+    })
+  } catch (failure) {
+    console.warn('[crash-report] could not record a screen crash', failure)
+  }
+}
+
+/** Saves a fatal JS error before React Native's own handler ends the process. */
+export function installFatalJsCrashCapture(): void {
+  const previous = ErrorUtils.getGlobalHandler()
+  ErrorUtils.setGlobalHandler((error, isFatal) => {
+    // A development build shows the error over the app and keeps running.
+    if (isFatal && !__DEV__) {
+      try {
+        mobileCrashStore.record({
+          source: 'mobile-app',
+          processType: 'hermes',
+          reason: 'fatal-js-error',
+          details: crashErrorDetails(error)
+        })
+      } catch {
+        // Nothing may stand between a fatal error and the handler that reports it.
+      }
+    }
+    previous(error, isFatal)
+  })
+}
+
+export async function submitMobileCrashReport(
+  report: MobileCrashReport,
+  notes: string
+): Promise<MobileFeedbackPostResult> {
+  return postMobileFeedback({
+    feedback: formatMobileCrashReportText(report, notes),
+    submissionType: 'crash',
+    appVersion: report.appVersion,
+    platform: report.platform,
+    osRelease: report.osRelease,
+    arch: report.device
+  })
+}
