@@ -8,12 +8,17 @@ import { recordAiVaultServiceExit } from './session-scanner-service-exit'
 /** Holds a faulted child's scans until its exit says whether it ran out of heap, then reruns them once. */
 export class AiVaultServiceOutOfMemoryRecovery {
   private ranOutOfMemory = false
+  private drainingScans = 0
   private readonly awaitingExit = new Set<AiVaultServicePendingCall>()
   // Set from a fault until the dead child says whether it ran out of heap; the next spawn needs that.
   private exitVerdict: PromiseWithResolvers<void> | null = null
 
   get afterOutOfMemory(): boolean {
     return this.ranOutOfMemory
+  }
+
+  get scanDraining(): boolean {
+    return this.drainingScans > 0
   }
 
   get heldCallCount(): number {
@@ -35,16 +40,17 @@ export class AiVaultServiceOutOfMemoryRecovery {
   ): AiVaultServicePendingCall[] {
     // A scan that exhausted the heap would exhaust it again; hold it until the exit says why.
     // Retired children were alive at the fault; one that runs out of heap while retiring is not rerun.
-    const held =
-      this.ranOutOfMemory || retire
-        ? []
-        : active.filter((call) => call.sent && call.request.operation === 'scan')
+    const scans = active.filter((call) => call.sent && call.request.operation === 'scan')
+    // A retiring child has been told to stop, but its scan may still be unwinding.
+    this.drainingScans += scans.length
+    const held = this.ranOutOfMemory || retire ? [] : scans
     for (const call of held) {
       this.awaitingExit.add(call)
     }
     const verdict = retire ? null : Promise.withResolvers<void>()
     this.exitVerdict = verdict ?? this.exitVerdict
     recordAiVaultServiceExit(child, error, (outOfMemory) => {
+      this.drainingScans -= scans.length
       this.ranOutOfMemory ||= outOfMemory
       if (verdict) {
         if (this.exitVerdict === verdict) {

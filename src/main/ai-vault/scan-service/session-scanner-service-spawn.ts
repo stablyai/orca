@@ -136,7 +136,8 @@ function getSharedClient(transient = false): AiVaultScannerServiceClient {
   clients[role] ??= new AiVaultScannerServiceClient({
     processFactory: spawnAiVaultServiceProcess,
     // Isolate cancellation and cache writers without granting a second queue budget.
-    otherPendingCalls: () => clients[transient ? 'history' : 'sidebar']?.pendingCallCount ?? 0,
+    transient,
+    peer: () => clients[transient ? 'history' : 'sidebar'],
     resolveSessionSearchRoots: transient ? undefined : localSessionSearchScanRoots,
     init: () => ({
       sessionParseCache: transient ? null : getSessionParseCachePersistenceOptions(),
