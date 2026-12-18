@@ -27,6 +27,7 @@ export const ConnectorContextItem = lazyZodSchema(() => {
     z.object({ kind: z.literal('earlier'), ...personFields, text: z.string() }),
     z.object({ kind: z.literal('no_access'), ...personFields, text: z.string() }),
     z.object({ kind: z.literal('issue'), text: z.string() }),
+    z.object({ kind: z.literal('forwarded'), text: z.string() }),
     z.object({ kind: z.literal('unreadable') }),
     z.object({
       kind: z.literal('bot'),
