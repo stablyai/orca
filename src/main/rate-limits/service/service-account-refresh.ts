@@ -35,7 +35,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
     await Promise.all([
       this.fetchAll({ force: true }),
       refreshClaude && this.fetchClaudeOnly({ force: true, allowDisabled: true }),
-      refreshCodex && this.fetchCodexOnly({ force: true, allowDisabled: true })
+      refreshCodex && this.fetchCodexOnly({ queue: true, allowDisabled: true })
     ])
     return this.getState()
   }
@@ -136,7 +136,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
   refreshGrok = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.fetchGrokOnly({ force: true }))
   refreshKimi = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.fetchKimiOnly({ force: true, allowDisabled: true }))
+    this.refreshAndRead(this.fetchKimiOnly({ queue: true, allowDisabled: true }))
   refreshCopilot = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.fetchCopilotOnly({ force: true }))
   refreshOpenCodeGo = (): Promise<RateLimitState> =>
@@ -208,8 +208,8 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
       this[p === 'claude' ? 'claudeOnlyFetchQueued' : 'codexOnlyFetchQueued'] = false
     } else if (on && !held) {
       await (p === 'claude'
-        ? this.fetchClaudeOnly({ force: true })
-        : this.fetchCodexOnly({ force: true }))
+        ? this.fetchClaudeOnly({ queue: true })
+        : this.fetchCodexOnly({ queue: true }))
     }
     return this.getState()
   }
@@ -249,7 +249,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
       ...this.state,
       codex: this.withFetchingStatus(targetChanged ? null : this.state.codex, 'codex')
     })
-    await this.fetchCodexOnly({ force: true, allowDisabled: explicit })
+    await this.fetchCodexOnly({ queue: true, allowDisabled: explicit })
     return this.getState()
   }
 
@@ -266,7 +266,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
       : this.getMissingWslCodexHomeResult(codexTarget)
     if (missingWslCodexHome) {
       if (this.isSameCodexTarget(this.codexFetchTarget, codexTarget)) {
-        await this.fetchCodexOnly({ force: true })
+        await this.fetchCodexOnly({ queue: true })
       }
       throw new Error(missingWslCodexHome.error ?? 'Codex home unavailable')
     }
@@ -286,7 +286,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
       return { outcome, state }
     } catch (error) {
       if (this.isSameCodexTarget(this.codexFetchTarget, codexTarget)) {
-        await this.fetchCodexOnly({ force: true })
+        await this.fetchCodexOnly({ queue: true })
       }
       throw error
     }
@@ -332,7 +332,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
       return this.getState()
     }
     this.updateState({ ...this.state, claude: this.withFetchingStatus(previous, 'claude') })
-    await this.fetchClaudeOnly({ force: true, allowDisabled: explicit })
+    await this.fetchClaudeOnly({ queue: true, force: explicit, allowDisabled: explicit })
     return this.getState()
   }
 }

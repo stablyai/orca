@@ -12,7 +12,8 @@ import { RateLimitService } from './rate-limit-service'
 
 const catalog = vi.hoisted((): { distro: string | null } => ({ distro: 'Ubuntu' }))
 vi.mock('../../wsl/discovery/wsl-default-distro', () => ({
-  resolveWslDefaultDistro: async () => catalog.distro
+  resolveWslDefaultDistro: async () => catalog.distro,
+  refreshWslDefaultDistro: async () => (catalog.distro ? 'fresh' : 'invalidated')
 }))
 vi.mock('../../wsl/discovery/distro-catalog', async (original) => ({
   ...(await original<object>()),

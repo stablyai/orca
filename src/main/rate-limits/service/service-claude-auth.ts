@@ -71,7 +71,12 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
     this.resolvedClaudeTarget = next
     const sameRuntime =
       localAccountRuntimeTargetKey(previous) === localAccountRuntimeTargetKey(next)
-    return { sameRuntime, sameAccount: sameRuntime && previous.accountId === next.accountId }
+    const sameAccount = sameRuntime && previous.accountId === next.accountId
+    const queued = this.claudeOnlyFetchQueued
+    if (!sameAccount || (queued && queued.defaultRetry)) {
+      this.claudeOnlyFetchQueued = false
+    }
+    return { sameRuntime, sameAccount }
   }
 
   setClaudeFetchTarget(target?: ClaudeAccountSelectionTarget): void {
@@ -115,14 +120,14 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
     const target = currentClaudeTarget(this.claudeFetchTarget, this.selectedClaudeAccountId)
     if (!previous.wslDistro) {
       this.resolvedClaudeTarget = target
-      const pending = this.pendingClaudeReceipts
-      if (pending) {
-        // A removal can retire part of an unresolved batch without changing the target.
-        const kept = pending.forTarget(target)
-        this.pendingClaudeReceipts = kept
-        if (kept && !kept.lookup && (target.wslDistro || pending.lookup)) {
-          void this.resolvePendingClaudeReceipts(kept, target)
-        }
+      const pending = this.checkingClaudeDefault
+      if (
+        target.wslDistro &&
+        pending &&
+        !pending.checking &&
+        pending.receipts.every(({ source }) => sameClaudeTarget(target, source))
+      ) {
+        this.replayClaudeDefault(pending, target)
       }
       return target
     }
@@ -179,10 +184,11 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
     }
     const target = this.reconcileClaudeTarget()
     const selection = this.claudeFetchTarget
-    if (!matchesClaudeTarget(target, source, !selection.wslDistro)) {
+    if (!matchesClaudeTarget(target, source)) {
       if (
         process.platform === 'win32' &&
-        target.wslDistro &&
+        selection.runtime === 'wsl' &&
+        !selection.wslDistro &&
         matchesClaudeTarget(selection, source, true)
       ) {
         const pending = (this.checkingClaudeDefault ??= new PendingClaudeDefault())
@@ -200,12 +206,8 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
       return
     }
     const pending = (this.pendingClaudeReceipts ??= new PendingClaudeReceipts())
-    const accountId =
-      target.runtime === 'wsl' && !target.wslDistro
-        ? this.selectedClaudeAccountId?.(source)
-        : target.accountId
-    pending.add(event, { ...source, accountId })
-    void this.resolvePendingClaudeReceipts(pending, target)
+    pending.add(event, { ...source, accountId: target.accountId })
+    void this.resolvePendingClaudeReceipts(pending)
   }
 
   // The first report from a different distro may be the only hint of --set-default.
@@ -215,11 +217,21 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
     if (pending.checking || !current()) {
       return
     }
-    if (!(await pending.confirm(current)) || !current()) {
+    pending.checking = true
+    try {
+      if ((await pending.confirm(current)) && current()) {
+        this.replayClaudeDefault(pending, this.reconcileClaudeTarget())
+      }
+    } finally {
+      pending.checking = false
+    }
+  }
+
+  private replayClaudeDefault(pending: PendingClaudeDefault, target: ClaudeUsageTarget): void {
+    if (this.checkingClaudeDefault !== pending || !target.wslDistro) {
       return
     }
     this.checkingClaudeDefault = undefined
-    const target = this.reconcileClaudeTarget()
     for (const { event, source } of pending.receipts) {
       if (sameClaudeTarget(target, source)) {
         this.ingestLiveClaudeRateLimits(event, source)
@@ -227,39 +239,26 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
     }
   }
 
-  private async resolvePendingClaudeReceipts(
-    pending: PendingClaudeReceipts,
-    target: ClaudeUsageTarget
-  ): Promise<void> {
+  private async resolvePendingClaudeReceipts(pending: PendingClaudeReceipts): Promise<void> {
     const resolve = this.claudeAuthPreparationResolver
-    if (
-      !resolve ||
-      !this.isProviderUsageEnabled('claude') ||
-      (pending.lookup && sameClaudeTarget(pending.lookup, target))
-    ) {
+    if (!resolve || pending.checking) {
       return
     }
-    pending.lookup = target
+    pending.checking = true
     try {
       const auth = await resolve(this.claudeFetchTarget)
       if (this.pendingClaudeReceipts !== pending || !this.isProviderUsageEnabled('claude')) {
         return
       }
       this.reconcileClaudeTarget()
-      if (this.pendingClaudeReceipts === pending && pending.lookup === target) {
+      if (this.pendingClaudeReceipts === pending && this.isProviderUsageEnabled('claude')) {
         this.applyClaudeAuthSnapshot(auth)
       }
     } catch (error) {
       console.warn('[rate-limits] Failed to prepare Claude status-line attribution:', error)
     } finally {
       // A failed lookup leaves the receipts for a refresh or the next post.
-      if (this.pendingClaudeReceipts === pending && pending.lookup === target) {
-        pending.lookup = undefined
-        const current = this.reconcileClaudeTarget()
-        if (pending === this.pendingClaudeReceipts && !sameClaudeTarget(target, current)) {
-          void this.resolvePendingClaudeReceipts(pending, current)
-        }
-      }
+      pending.checking = false
     }
   }
 

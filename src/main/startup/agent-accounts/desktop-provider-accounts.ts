@@ -2,6 +2,7 @@ import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../shared/status-bar/status-bar-defaults'
 import { isStatusBarUsageProvider } from '../../../shared/status-bar/status-bar-usage-format'
+import { isClaudeUsageEnabled } from '../../providers/accounts/claude-usage-eligibility'
 import { hasProviderState } from './provider-state-preflight'
 import { ClaudeProfileEnvironment } from '../../claude-accounts/profiles/routing/claude-profile-environment'
 import { ClaudeObservedConfigDirs } from '../../claude-accounts/profiles/routing/claude-observed-config-dirs'
@@ -48,6 +49,9 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
   const earlyExits = new BoundedMap<string, { sequence: number; at: number }>({ maxEntries: 256 })
   const listeners = new Set<Listener>()
   const statusBar = createDesktopStatusBarVisibilitySource()
+  const ui = store.getUI()
+  let visible = ui?.statusBarVisible !== false
+  let items = ui?.statusBarItems
   const setStatusLine = (
     listener: Parameters<typeof agentHookServer.setClaudeStatusLineListener>[0]
   ) => agentHookServer.setClaudeStatusLineListener(listener)
@@ -122,6 +126,19 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
   const coldClaudeSelections: { settings: GlobalSettings; revision: number }[] = []
   let claudeSelectionRevision = 0
 
+  function acceptsClaudeUsage(settings: GlobalSettings): boolean {
+    const shown =
+      statusBar.isAnyVisible(visible) && (items ?? DEFAULT_STATUS_BAR_ITEMS).includes('claude')
+    return isClaudeUsageEnabled(settings, shown)
+  }
+
+  function retireDisabledReceipts(settings?: GlobalSettings): void {
+    if (coldClaudeSelections.length && !acceptsClaudeUsage(settings ?? store.getSettings())) {
+      coldClaudeSelections.length = 0
+      claudeSelectionRevision++
+    }
+  }
+
   function captureSelection(settings: GlobalSettings) {
     const selection = { settings, revision: claudeSelectionRevision }
     coldClaudeSelections.push(selection)
@@ -130,10 +147,11 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
 
   setStatusLine((event) => {
     const source = claudeStatusLineTarget(event.paneKey)
-    if (!source || stopped()) {
+    const settings = store.getSettings()
+    if (!source || stopped() || !acceptsClaudeUsage(settings)) {
       return
     }
-    const selection = coldClaudeSelections.at(-1) ?? captureSelection(store.getSettings())
+    const selection = coldClaudeSelections.at(-1) ?? captureSelection(settings)
     onDemand(({ rateLimits }) => {
       let previous: string | undefined
       for (const entry of coldClaudeSelections) {
@@ -152,6 +170,7 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
   })
   let source = historySource(store.getSettings())
   const stopSettings = observeProviderAccountSettings(store, (updates, settings) => {
+    retireDisabledReceipts(settings)
     const runtimeChanged =
       'localAccountRuntime' in updates ||
       'localAccountWslDistro' in updates ||
@@ -190,14 +209,12 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
       onDemand()
     }
   })
-  const ui = store.getUI()
-  let visible = ui?.statusBarVisible !== false
-  let items = ui?.statusBarItems
   const watchesUsage = () =>
     store.getOnboarding().closedAt !== null &&
     statusBar.isAnyVisible(visible) &&
     (items ?? DEFAULT_STATUS_BAR_ITEMS).some(isStatusBarUsageProvider)
   const checkVisibility = () => {
+    retireDisabledReceipts()
     if (watchesUsage()) {
       onDemand()
     }

@@ -168,23 +168,19 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       // Why null: Copilot has no Orca-managed accounts, so its reading is the target's System default.
       return { reading: isBlocked() ? null : reading, readingAccountId: null }
     }
-    return provider === 'claude'
-      ? this.readClaudeUsageForTarget(
-          normalizeClaudeAccountSelectionTarget(target),
-          signal,
-          isBlocked
-        )
-      : this.readCodexUsageForTarget(
-          normalizeCodexAccountSelectionTarget(target),
-          signal,
-          isBlocked
-        )
+    if (provider === 'claude') {
+      const selection = normalizeClaudeAccountSelectionTarget(target)
+      return this.readClaudeUsageForTarget(selection, signal, isBlocked, explicit)
+    }
+    const selection = normalizeCodexAccountSelectionTarget(target)
+    return this.readCodexUsageForTarget(selection, signal, isBlocked)
   }
 
   private async readClaudeUsageForTarget(
     target: NormalizedClaudeAccountSelectionTarget,
     signal: AbortSignal,
-    isBlocked: () => boolean
+    isBlocked: () => boolean,
+    explicit: boolean
   ): Promise<ProviderRead> {
     // Why null: live statusline data belongs to the desktop's own fetch target, not this read's.
     if (!this.isClaudeOAuthUsageEnabled()) {
@@ -205,6 +201,11 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       return { reading: null }
     }
     const [preparation, { fetchActiveClaudeRateLimits }] = loaded
+    const account = preparation?.readingAccount
+    const held = !explicit && account && this.claudeRetryAfter.get(account)
+    if (held) {
+      return { reading: held, readingAccountId: account.accountId }
+    }
     const reading = await fetchActiveClaudeRateLimits({
       authPreparation: preparation,
       allowPtyFallback: this.shouldAllowClaudePtyFallback(preparation),
@@ -212,10 +213,10 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       networkProxySettings: this.networkProxySettingsResolver?.(),
       signal: combinedSignal
     })
-    if (isBlocked() || !this.isClaudeOAuthUsageEnabled()) {
-      return { reading: null }
-    }
-    return { reading, readingAccountId: preparation?.readingAccount?.accountId }
+    this.claudeRetryAfter.remember(account, reading)
+    return isBlocked() || !this.isClaudeOAuthUsageEnabled()
+      ? { reading: null }
+      : { reading, readingAccountId: account?.accountId }
   }
 
   private async readCodexUsageForTarget(
@@ -260,10 +261,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       networkProxySettings: this.networkProxySettingsResolver?.(),
       signal: combinedSignal
     })
-    if (isBlocked()) {
-      return { reading: null }
-    }
-    return { reading, readingAccountId }
+    return isBlocked() ? { reading: null } : { reading, readingAccountId }
   }
 
   /** A WSL distro's Antigravity reading on its own lane; never switches this desktop's fetch target or publishes state. */

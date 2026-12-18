@@ -116,7 +116,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     }
     this.updateState({ ...this.state, claude: this.claudeUsageWithoutOAuth() })
     if (!this.lastClaudeAuthSnapshot) {
-      void this.fetchClaudeOnly({ force: true })
+      void this.fetchClaudeOnly({ queue: true })
     }
   }
 
@@ -150,6 +150,15 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       this.updateState({ ...this.state, antigravity: nextAntigravity })
     }
     void this.syncAntigravityAccountsSnapshot().catch(() => {})
+  }
+
+  getAccountFetchTargets() {
+    return { claude: this.claudeFetchTarget, codex: this.codexFetchTarget }
+  }
+
+  async refreshLocalUsageTarget(target: LocalAccountRuntimeTarget): Promise<void> {
+    this.setAntigravityFetchTarget(target)
+    await Promise.all([this.fetchKimiOnly({ queue: true }), this.fetchAntigravityOnly()])
   }
 
   setNetworkProxySettingsResolver(resolver: () => NetworkProxySettings): void {
@@ -249,7 +258,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       }
       // Passive terminal usage needs account attribution even without a usage viewer.
       if (this.isProviderUsageEnabled('claude') && !this.isClaudeOAuthUsageEnabled()) {
-        void this.fetchClaudeOnly({ force: true })
+        void this.fetchClaudeOnly({ queue: true })
       }
     }
     this.syncPollTimer()

@@ -86,6 +86,7 @@ function cacheWslDistroList(rawDistros: string[], probeSequence: number): string
   settleForgottenWslDistros(userDistros)
   const previous = wslDefaultDistro
   if (probeSequence > wslDefaultSequence && userDistros.length) {
+    wslDefaultSequence = probeSequence
     wslDefaultDistro = userDistros[0]
   }
   const changed =
@@ -150,12 +151,27 @@ export function listWslDistros(): string[] {
   }
 }
 
-export async function listWslDistrosAsync(): Promise<string[]> {
+export function listWslDistrosAsync(): Promise<string[]> {
+  return readWslDistroList(false)
+}
+
+export async function readListedWslDefault(refresh: boolean) {
+  const before = wslDistroProbeSequence
+  const listed = await readWslDistroList(refresh)
+  return {
+    distro: listed.length ? wslDefaultDistro : null,
+    revision: wslDistroCacheSequence,
+    // A cached list, a joined probe or a removal cannot confirm a new default.
+    fresh: wslDefaultSequence > before && wslDefaultSequence === wslDistroCacheSequence
+  }
+}
+
+async function readWslDistroList(refresh: boolean): Promise<string[]> {
   if (wslInstallationAbsent) {
     return wslDistroCache ?? []
   }
 
-  const recheck = takeForgottenWslDistroRecheck()
+  const recheck = takeForgottenWslDistroRecheck() || refresh
   if (wslDistroCache !== null && wslDistroCache.length > 0 && !recheck) {
     return wslDistroCache
   }

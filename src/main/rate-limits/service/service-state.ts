@@ -17,6 +17,7 @@ import {
   type KimiHomeResolver,
   type ClaudeAuthPreparationResolver,
   type ClaudeFetchOptions,
+  type GatedFetchOptions,
   type OpenCodeGoRateLimitConfig,
   type MiniMaxRateLimitConfig,
   type ClaudeOAuthUsageEnabledResolver,
@@ -103,10 +104,10 @@ export abstract class RateLimitServiceState {
   // A thrown cycle saves no reading to pace the next automatic refresh.
   protected fetchThrewAt = 0
   protected fullFetchQueued: { force: boolean } | null = null
-  protected codexOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
-  protected claudeOnlyFetchQueued: false | 'gated' | 'allow-disabled' | ClaudeFetchOptions = false
+  protected codexOnlyFetchQueued: false | GatedFetchOptions = false
+  protected claudeOnlyFetchQueued: false | ClaudeFetchOptions = false
   protected grokOnlyFetchQueued = false
-  protected kimiOnlyFetchQueued: false | 'gated' | 'allow-disabled' = false
+  protected kimiOnlyFetchQueued: false | GatedFetchOptions = false
   protected cursorOnlyFetchQueued = false
   protected copilotOnlyFetchQueued = false
   protected openCodeGoOnlyFetchQueued = false

@@ -1,3 +1,4 @@
+import { isClaudeUsageEnabled } from './claude-usage-eligibility'
 import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../shared/status-bar/status-bar-defaults'
@@ -38,11 +39,7 @@ export function resolveProviderUsagePolicy(
 
   switch (provider) {
     case 'claude':
-      return isTuiAgentEnabled('claude', disabled) ||
-        isTuiAgentEnabled('claude-agent-teams', disabled) ||
-        (usageSurfaceShown && settings.claudeManagedAccounts.length > 0)
-        ? 'enabled'
-        : 'disabled'
+      return isClaudeUsageEnabled(settings, usageSurfaceShown) ? 'enabled' : 'disabled'
     case 'codex':
       return isTuiAgentEnabled('codex', disabled) ||
         (usageSurfaceShown && settings.codexManagedAccounts.length > 0)

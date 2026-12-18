@@ -29,14 +29,14 @@ import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/ho
 import { keepLiveClaudeOnMissingOAuthScope, mergeFetchAlongsideLive } from './service-live-merge'
 
 export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceClaudeAuth {
-  private readonly claudeRetryAfter = new ClaudeRetryAfter()
+  protected readonly claudeRetryAfter = new ClaudeRetryAfter()
 
   protected settlePendingClaudeLoading(): void {
     if (this.state.claude?.status === 'fetching') {
       const claude = !this.isProviderUsageEnabled('claude')
         ? providerDisabledUsageSnapshot('claude')
         : this.isClaudeOAuthUsageEnabled()
-          ? claudeUsageUnavailable()
+          ? (this.heldClaudeUsage(null) ?? claudeUsageUnavailable())
           : this.claudeUsageWithoutOAuth()
       this.updateState({ ...this.state, claude })
     }
@@ -136,7 +136,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceClaude
   ): boolean {
     return (
       this.isRetryAfterActive(limits) ||
-      this.claudeRetryAfter.active(
+      !!this.claudeRetryAfter.get(
         auth?.readingAccount ?? this.resolvedClaudeTarget,
         this.selectedClaudeAccountId
       )
@@ -147,10 +147,15 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceClaude
     previous: ProviderRateLimits | null,
     auth?: ClaudeRuntimeAuthPreparation
   ): ProviderRateLimits | null {
-    if (!this.isClaudeOAuthUsageEnabled() || !this.isClaudeFetchHeld(previous, auth)) {
+    if (!this.isClaudeOAuthUsageEnabled()) {
       return null
     }
-    return previous?.updatedAt ? previous : claudeUsageUnavailable()
+    const target = auth?.readingAccount ?? this.resolvedClaudeTarget
+    const held = this.claudeRetryAfter.get(target, this.selectedClaudeAccountId)
+    if (this.isRetryAfterActive(previous) || (held && previous?.updatedAt)) {
+      return previous
+    }
+    return held ?? null
   }
 
   protected queueClaudeDefaultRetry(
@@ -188,7 +193,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceClaude
     const account = claudeAuthPreparation?.readingAccount
     const attempted =
       fresh.usageMetadata?.attemptedAccount ?? fresh.usageMetadata?.readingAccount ?? account
-    this.claudeRetryAfter.remember(attempted, fresh.usageMetadata?.retryAtMs)
+    this.claudeRetryAfter.remember(attempted, fresh)
     // The first resolution of an unnamed target doesn't invalidate its generation.
     const discovered =
       !attempted &&

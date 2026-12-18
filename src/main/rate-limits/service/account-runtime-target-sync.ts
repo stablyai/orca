@@ -1,5 +1,4 @@
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { RateLimitService } from './rate-limit-service'
 import { getInitialClaudeRateLimitTarget } from '../providers/claude/claude-rate-limit-target'
 import { getInitialCodexRateLimitTarget } from '../providers/codex/codex-rate-limit-target'
@@ -10,11 +9,10 @@ import {
 
 type AccountRuntimeRateLimitService = Pick<
   RateLimitService,
-  | 'getState'
+  | 'getAccountFetchTargets'
   | 'refreshClaudeForTarget'
   | 'refreshCodexForTarget'
-  | 'refresh'
-  | 'setAntigravityFetchTarget'
+  | 'refreshLocalUsageTarget'
 >
 
 type RuntimeTarget = {
@@ -45,21 +43,20 @@ export function createAccountRuntimeTargetSettingsSync(
       return
     }
 
-    const current = await rateLimits.getState()
-    const refreshes: Promise<RateLimitState>[] = []
-    if (claudePolicyChanged && !isSameTarget(current.claudeTarget, nextSettingsTargets.claude)) {
+    const current = rateLimits.getAccountFetchTargets()
+    const refreshes: Promise<unknown>[] = []
+    if (claudePolicyChanged && !isSameTarget(current.claude, nextSettingsTargets.claude)) {
       refreshes.push(rateLimits.refreshClaudeForTarget(nextSettingsTargets.claude))
     }
-    if (codexPolicyChanged && !isSameTarget(current.codexTarget, nextSettingsTargets.codex)) {
+    if (codexPolicyChanged && !isSameTarget(current.codex, nextSettingsTargets.codex)) {
       refreshes.push(rateLimits.refreshCodexForTarget(nextSettingsTargets.codex))
     }
 
-    await Promise.all(refreshes)
     // Kimi and Antigravity follow the local usage runtime target.
     if (usageTargetChanged) {
-      rateLimits.setAntigravityFetchTarget(nextSettingsTargets.usage)
-      await rateLimits.refresh()
+      refreshes.push(rateLimits.refreshLocalUsageTarget(nextSettingsTargets.usage))
     }
+    await Promise.all(refreshes)
   }
 }
 

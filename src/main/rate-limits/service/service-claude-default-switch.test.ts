@@ -100,27 +100,36 @@ it('settles the original refresh on the new default when it changes during OAuth
   })
 })
 
-it.each(['older read', 'catalog change'])(
-  'keeps a report across a stale default lookup (%s)',
-  async (cause) => {
-    const pending = Promise.withResolvers<registry.LxssRegistry>()
-    vi.mocked(registry.readLxssRegistry).mockReturnValueOnce(pending.promise)
-    if (cause === 'older read') {
-      void resolveWslDefaultDistro({ refresh: true })
-    }
-    defaultId = 'Debian'
-    postDebian()
-    if (cause === 'catalog change') {
-      forgetUnregisteredWslDistro('Fedora')
-    }
-    pending.resolve({ registrations, defaultId: cause === 'older read' ? 'Ubuntu' : defaultId })
-    await new Promise<void>((resolve) => setImmediate(resolve))
-    expect(limits.usageReading('claude')).toMatchObject({
-      session: { usedPercent: 32 },
-      usageMetadata: { readingAccount: { wslDistro: 'Debian' } }
+it.each([
+  ['warm', 'older read'],
+  ['cold', 'older read'],
+  ['cold', 'catalog change'],
+  ['warm', 'catalog change']
+])('keeps a report across a stale %s default lookup (%s)', async (cache, cause) => {
+  if (cache === 'cold') {
+    vi.mocked(registry.readLxssRegistry).mockResolvedValueOnce({
+      registrations: [],
+      defaultId: null
     })
+    await resolveWslDefaultDistro({ refresh: true })
   }
-)
+  const pending = Promise.withResolvers<registry.LxssRegistry>()
+  vi.mocked(registry.readLxssRegistry).mockReturnValueOnce(pending.promise)
+  if (cause === 'older read') {
+    void resolveWslDefaultDistro({ refresh: true })
+  }
+  defaultId = 'Debian'
+  postDebian()
+  if (cause === 'catalog change') {
+    forgetUnregisteredWslDistro(`Fedora-${cache}`)
+  }
+  pending.resolve({ registrations, defaultId: cause === 'older read' ? 'Ubuntu' : defaultId })
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(limits.usageReading('claude')).toMatchObject({
+    session: { usedPercent: 32 },
+    usageMetadata: { readingAccount: { wslDistro: 'Debian' } }
+  })
+})
 
 it('does not publish a pending report after provider usage is disabled', async () => {
   const pending = Promise.withResolvers<registry.LxssRegistry>()

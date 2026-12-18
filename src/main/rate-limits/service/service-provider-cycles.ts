@@ -138,10 +138,10 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     const cancelled = () =>
       claudeSignal.aborted || (!allowDisabled && !this.isProviderUsageEnabled('claude'))
     // Why: automated checks must honor the endpoint's Retry-After even when live display is available.
-    if (!options?.force && this.shouldSkipAutomatedFetch('claude', this.state.claude)) {
+    const oauthEnabled = this.isClaudeOAuthUsageEnabled()
+    if (oauthEnabled && !options?.force && this.isClaudeFetchHeld(this.state.claude)) {
       return
     }
-    const oauthEnabled = this.isClaudeOAuthUsageEnabled()
     const claudeTarget = this.claudeFetchTarget
     // Why: capture before the resolver await so an account switch during it invalidates both the snapshot and the state apply.
     const claudeGeneration = this.claudeFetchGeneration
@@ -159,7 +159,9 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       this.updateState({ ...this.state, claude: this.claudeUsageWithoutOAuth() })
       return
     }
-    if (!options?.force && this.isClaudeFetchHeld(this.state.claude, claudeAuthPreparation)) {
+    const held = () =>
+      !options?.force && this.isClaudeFetchHeld(this.state.claude, claudeAuthPreparation)
+    if (held()) {
       return
     }
     const claudeProvenance = claudeAuthPreparation?.provenance ?? 'system'
@@ -181,8 +183,8 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     }
     const claude = await import('../providers/claude/claude-active-usage-fetch')
       .then(({ fetchActiveClaudeRateLimits }) =>
-        claudeSignal.aborted
-          ? providerDisabledUsageSnapshot('claude')
+        cancelled() || held()
+          ? null
           : fetchActiveClaudeRateLimits({
               authPreparation: claudeAuthPreparation,
               allowPtyFallback: this.shouldAllowClaudePtyFallback(claudeAuthPreparation),
@@ -200,7 +202,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
         status: 'error'
       }))
 
-    if (cancelled()) {
+    if (!claude || cancelled()) {
       return
     }
 

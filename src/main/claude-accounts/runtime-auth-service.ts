@@ -56,12 +56,8 @@ export class ClaudeRuntimeAuthService {
     const effective = this.requestedTarget(target)
     try {
       if (effective.runtime === 'wsl') {
-        const distro =
-          effective.wslDistro?.trim() ||
-          (process.platform === 'win32'
-            ? await resolveWslDefaultDistro()
-            : getDefaultWslDistro({ cachedOnly: true }))
-        if (typeof distro !== 'string' || !distro || !this.wslRouter) {
+        const distro = effective.wslDistro?.trim() || (await this.defaultUsageDistro())
+        if (!distro || !this.wslRouter) {
           throw new Error('WSL distro unavailable for Claude usage.')
         }
         // Background quota polls must not boot stopped distros.
@@ -81,6 +77,13 @@ export class ClaudeRuntimeAuthService {
         usageError: error instanceof Error ? error.message : String(error)
       }
     }
+  }
+
+  private async defaultUsageDistro(): Promise<string | null> {
+    if (process.platform === 'win32' && typeof (await resolveWslDefaultDistro()) !== 'string') {
+      return null
+    }
+    return getDefaultWslDistro({ cachedOnly: true })
   }
 
   async syncForCurrentSelection(target?: ClaudeAccountSelectionTarget): Promise<void> {

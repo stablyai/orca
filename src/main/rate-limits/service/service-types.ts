@@ -26,9 +26,12 @@ export type CodexHomePathResolver = (
   target?: CodexAccountSelectionTarget
 ) => CodexRateLimitHomeResolution | Promise<CodexRateLimitHomeResolution>
 export type KimiHomeResolver = () => Promise<KimiHomeResolution>
-export type ClaudeFetchOptions = {
+export type GatedFetchOptions = {
+  queue?: boolean
   force?: boolean
   allowDisabled?: boolean
+}
+export type ClaudeFetchOptions = GatedFetchOptions & {
   defaultRetry?: { generation: number; providerSignal: AbortSignal }
 }
 export type ClaudeAuthPreparationResolver = (

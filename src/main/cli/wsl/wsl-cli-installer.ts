@@ -1,5 +1,6 @@
 import type { CliInstallStatus } from '../../../shared/cli/cli-install-types'
 import { getDefaultWslDistro } from '../../wsl/discovery/distro-catalog'
+import { filterUserWslDistros } from '../../wsl/discovery/wsl-distro-list-output'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { describeWslProcessFailure } from '../../wsl/execution/wsl-process-failure'
 import { CliInstaller } from '../cli-installer'
@@ -60,7 +61,8 @@ export class WslCliInstaller {
 
   constructor(options: WslCliInstallerOptions = {}) {
     this.platform = options.platform ?? process.platform
-    this.distro = options.distro === undefined ? getDefaultWslDistro() : options.distro
+    const distro = options.distro === undefined ? getDefaultWslDistro() : options.distro?.trim()
+    this.distro = distro ? (filterUserWslDistros([distro])[0] ?? null) : null
     this.hostInstaller = options.hostInstaller ?? new CliInstaller()
     this.wslRunner = options.wslRunner ?? runWslCommand
   }

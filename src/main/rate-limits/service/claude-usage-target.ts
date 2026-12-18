@@ -1,6 +1,10 @@
 import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
-import type { RateLimitRuntimeTarget } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  RateLimitRuntimeTarget,
+  ProviderRateLimits,
+  UsageReadingAccount
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
   getSelectedClaudeAccountIdForTarget,
@@ -41,36 +45,45 @@ function claudeAccountKey(target: RateLimitRuntimeTarget, accountId: string | nu
 
 // The display follows the selected account, but a 429 stays with the login that made the request.
 export class ClaudeRetryAfter {
-  private readonly deadlines = new Map<string, number>()
+  private readonly holds = new Map<string, { deadline: number; reading: ProviderRateLimits }>()
 
-  remember(attempted: ClaudeUsageTarget | undefined, deadline: number | undefined): void {
+  remember(attempted: UsageReadingAccount | undefined, reading: ProviderRateLimits): void {
+    const deadline = reading.usageMetadata?.retryAtMs
     if (!attempted || !deadline || deadline <= Date.now() || !Number.isFinite(deadline)) {
       return
     }
     this.prune()
-    const key = claudeAccountKey(attempted, attempted.accountId ?? null)
-    this.deadlines.set(key, Math.max(deadline, this.deadlines.get(key) ?? 0))
+    const key = claudeAccountKey(attempted, attempted.accountId)
+    if (deadline > (this.holds.get(key)?.deadline ?? 0)) {
+      this.holds.set(key, {
+        deadline,
+        reading: {
+          ...reading,
+          usageMetadata: { ...reading.usageMetadata, attemptedAccount: attempted }
+        }
+      })
+    }
   }
 
   private prune(): void {
     const now = Date.now()
-    for (const [key, deadline] of this.deadlines) {
-      if (deadline <= now) {
-        this.deadlines.delete(key)
+    for (const [key, hold] of this.holds) {
+      if (hold.deadline <= now) {
+        this.holds.delete(key)
       }
     }
   }
 
-  active(
+  get(
     target: ClaudeUsageTarget,
     selected?: (target: RateLimitRuntimeTarget) => string | null
-  ): boolean {
+  ): ProviderRateLimits | undefined {
     this.prune()
-    if (!this.deadlines.size) {
-      return false
+    if (!this.holds.size) {
+      return undefined
     }
     const accountId = target.accountId === undefined ? selected?.(target) : target.accountId
-    return this.deadlines.has(claudeAccountKey(target, accountId ?? null))
+    return this.holds.get(claudeAccountKey(target, accountId ?? null))?.reading
   }
 }
 
@@ -103,7 +116,7 @@ export function matchesClaudeTarget(
 const MAX_PENDING_CLAUDE_RECEIPTS = 64
 
 export class PendingClaudeReceipts {
-  lookup?: ClaudeUsageTarget
+  checking = false
   receipts: { event: ClaudeStatusLineRateLimits; source: ClaudeUsageTarget }[] = []
 
   add(event: ClaudeStatusLineRateLimits, source: ClaudeUsageTarget): void {
@@ -112,54 +125,33 @@ export class PendingClaudeReceipts {
     }
     this.receipts.push({ event, source })
   }
+}
 
+export class PendingClaudeDefault extends PendingClaudeReceipts {
   retain(target: ClaudeUsageTarget): void {
     this.receipts = this.receipts.filter(({ source }) => matchesClaudeTarget(target, source, true))
   }
 
-  forTarget(target: ClaudeUsageTarget): PendingClaudeReceipts | undefined {
-    const count = this.receipts.length
-    this.retain(target)
-    if (!this.receipts.length) {
-      return undefined
-    }
-    if (target.wslDistro || this.receipts.length === count) {
-      return this
-    }
-    // Replacing the batch fences the old lookup across a same-name reimport.
-    const kept = new PendingClaudeReceipts()
-    kept.receipts = this.receipts
-    return kept
-  }
-}
-
-export class PendingClaudeDefault extends PendingClaudeReceipts {
-  checking = false
-
   async confirm(isCurrent: () => boolean): Promise<boolean> {
-    this.checking = true
-    try {
-      // One shared follow-up covers a stale read and any conflicting posts that joined it.
-      for (let attempt = 0; attempt < 2; attempt++) {
-        const last = this.receipts.at(-1)
-        const result = await refreshWslDefaultDistro()
-        if (!isCurrent() || !this.receipts.length) {
-          return false
-        }
-        if (result === 'invalidated') {
-          continue
-        }
-        const distro = getDefaultWslDistro({ cachedOnly: true })?.toLowerCase()
-        if (
-          (result === 'fresh' && last === this.receipts.at(-1)) ||
-          this.receipts.every(({ source }) => source.wslDistro?.toLowerCase() === distro)
-        ) {
-          return true
-        }
+    // One shared follow-up covers a stale read and any conflicting posts that joined it.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const last = this.receipts.at(-1)
+      const result = await refreshWslDefaultDistro(attempt > 0)
+      if (!isCurrent() || !this.receipts.length) {
+        return false
       }
-      return false
-    } finally {
-      this.checking = false
+      if (result === 'invalidated' || (result === 'joined' && attempt === 0)) {
+        continue
+      }
+      const distro = getDefaultWslDistro({ cachedOnly: true })?.toLowerCase()
+      if (
+        distro &&
+        ((result === 'fresh' && last === this.receipts.at(-1)) ||
+          this.receipts.every(({ source }) => source.wslDistro?.toLowerCase() === distro))
+      ) {
+        return true
+      }
     }
+    return false
   }
 }
