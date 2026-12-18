@@ -2,13 +2,17 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ensureGoogleSetupWaitingCard } from './google-setup-chat-cards'
+import {
+  ensureGoogleSetupWaitingCard,
+  rewriteGoogleSetupWaitingCard
+} from './google-setup-chat-cards'
 import { GoogleSetupRuns } from './google-setup-runs'
 
 const state = vi.hoisted(() => ({
   runs: null as GoogleSetupRuns | null,
   appends: [] as string[],
-  failAppend: true
+  failAppend: true,
+  hold: null as null | { release: (ok: boolean) => void }
 }))
 vi.mock('./google-setup-runs', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -19,6 +23,15 @@ vi.mock('../native-chat/agent-session-wire/host/structured-agent-session-registr
   getStructuredAgentSessionHost: () => ({
     captureAgentStartDestination: async (sessionId: string) => ({ sessionId }),
     appendAgentStart: async (destination: { sessionId: string }) => {
+      if (state.hold) {
+        const held = state.hold
+        state.hold = null
+        await new Promise<void>((resolve, reject) =>
+          Object.assign(held, {
+            release: (ok: boolean) => (ok ? resolve() : reject(new Error('late')))
+          })
+        )
+      }
       if (state.failAppend) {
         throw new Error('journal unavailable')
       }
@@ -38,6 +51,7 @@ describe('a Google setup card whose journal append fails afterwards', () => {
     state.runs = runs
     state.appends = []
     state.failAppend = true
+    state.hold = null
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   })
   afterEach(() => {
@@ -61,6 +75,29 @@ describe('a Google setup card whose journal append fails afterwards', () => {
     expect(state.appends).toEqual(['chat-B'])
 
     ensureGoogleSetupWaitingCard('chat-B', runs.get('bot-append-failure'))
+    await settle()
+    expect(state.appends).toEqual(['chat-B'])
+  })
+
+  it('keeps a newer card that landed when an older write fails late', async () => {
+    const run = runs.apply('bot-late-failure', 'bot', {
+      action: 'start',
+      mode: 'guide-browser',
+      home: 'owner'
+    })
+    state.failAppend = false
+    const first = { release: (_ok: boolean): void => undefined }
+    state.hold = first
+    rewriteGoogleSetupWaitingCard('chat-B', run)
+    await settle()
+    // The second write is not held and lands; the first then fails.
+    runs.apply('bot-late-failure', 'bot', { action: 'step', step: 'account', status: 'active' })
+    rewriteGoogleSetupWaitingCard('chat-B', runs.get('bot-late-failure')!)
+    await settle()
+    expect(state.appends).toEqual(['chat-B'])
+    first.release(false)
+    await settle()
+    ensureGoogleSetupWaitingCard('chat-B', runs.get('bot-late-failure'))
     await settle()
     expect(state.appends).toEqual(['chat-B'])
   })

@@ -115,25 +115,26 @@ const rewrittenAt = new Map<string, { runId: string; revision: number; chat: str
 // The chat each bot's run last had a card written in, so a chat that never got one (a Home Chat
 // replaced mid-setup) is told apart from one that did. Not kept across a restart: the first call
 // then writes one copy, and older copies go quiet.
-const cardsIn = new Map<string, { runId: string; chat: string }>()
+const cardsIn = new Map<string, { runId: string; chat: string; write: number }>()
+let writes = 0
 
-function noteCardIn(botId: string, runId: string, chatSessionId: string | undefined): void {
-  if (chatSessionId) {
-    cardsIn.set(botId, { runId, chat: chatSessionId })
-  }
-}
-
-/** Writes a card; one that didn't land is forgotten, so the next call writes it again. */
+/** Writes a card and records it; one that didn't land is forgotten, so the next call writes it
+ *  again. Only the newest write of the bot answers for the record: a late failure of an older one,
+ *  or of one card in a batch, leaves it as it is. */
 function writeCard(
   chatSessionId: string | undefined,
   card: GoogleSetupCardRef,
   botId: string,
   runId: string
 ): void {
-  noteCardIn(botId, runId, chatSessionId)
+  if (!chatSessionId) {
+    return
+  }
+  const write = ++writes
+  cardsIn.set(botId, { runId, chat: chatSessionId, write })
   void writeInChatChecked(chatSessionId, googleSetupCardBody(card), 'google-setup').then(
     (landed) => {
-      if (landed || cardsIn.get(botId)?.chat !== chatSessionId) {
+      if (landed || cardsIn.get(botId)?.write !== write) {
         return
       }
       cardsIn.delete(botId)
