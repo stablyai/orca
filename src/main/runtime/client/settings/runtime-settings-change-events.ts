@@ -10,17 +10,14 @@ export function publishSettingsChanges(
   if (!store?.getSettings || !store.onSettingsChanged) {
     return
   }
-  // Per key, the last value published; a durable write's tentative values must not count as sent.
-  const published = new Map<string, unknown>(Object.entries(store.getSettings()))
+  let previous = new Map<string, unknown>(Object.entries(store.getSettings()))
   store.onSettingsChanged((updates, settings) => {
     const next = new Map<string, unknown>(Object.entries(settings))
     // A writer may resend a value it did not change, as an equal but new object.
     const keys = Object.keys(updates).filter(
-      (key) => !isDeepStrictEqual(published.get(key), next.get(key))
+      (key) => !isDeepStrictEqual(previous.get(key), next.get(key))
     )
-    for (const key of Object.keys(updates)) {
-      published.set(key, next.get(key))
-    }
+    previous = next
     if (keys.length > 0) {
       emit({ type: 'settingsChanged', keys })
     }

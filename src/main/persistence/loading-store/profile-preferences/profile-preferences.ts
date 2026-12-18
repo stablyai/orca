@@ -27,7 +27,6 @@ import { scheduleSave } from '../profile-writing/write-scheduling'
 import {
   recordSwitchWrites,
   createSettingsFlushRollback,
-  settingsFlushKeys,
   type SwitchWrites
 } from './settings-flush-rollback'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
@@ -144,7 +143,7 @@ export class ProfilePreferences {
       }
       const next = this.updateSettings(updates)
       const previousEntries = new Map(Object.entries(previous))
-      const updateKeys = settingsFlushKeys(previous, updates)
+      const updateKeys = new Set(Object.keys(updates))
       changed = Object.entries(next).filter(
         ([key, value]) => updateKeys.has(key) && !Object.is(previousEntries.get(key), value)
       )

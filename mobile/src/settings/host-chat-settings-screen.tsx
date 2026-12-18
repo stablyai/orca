@@ -152,8 +152,6 @@ export default function HostChatSettingsScreen({
         // A write that started after this read already replied with newer settings.
         if (!cancelled && writesAtStart === writesStarted.current) {
           showSettings(verdict.accepted ? (verdict.value ?? {}) : {})
-        }
-        if (!cancelled) {
           setRereadPending(false)
         }
       })
@@ -217,6 +215,7 @@ export default function HostChatSettingsScreen({
           throw new Error('refused')
         }
         showSettings(verdict.value)
+        setRereadPending(false)
         settleCleanupRetry()
       } catch (error) {
         if (isRpcDeliveryUnknown(error)) {

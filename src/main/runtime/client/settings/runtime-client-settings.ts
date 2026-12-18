@@ -66,7 +66,7 @@ export class RuntimeClientSettingsController {
   constructor(
     private readonly store: Pick<
       RuntimeStore,
-      'getSettings' | 'updateSettings' | 'updateSettingsAndFlush' | 'runDurableMutation'
+      'getSettings' | 'updateSettings' | 'flushPendingOrThrowAsync' | 'runDurableMutation'
     > | null,
     private readonly notifyReposChanged: (() => void) | undefined = undefined,
     private readonly sharingServices: RuntimeSharingServicePresence | undefined = undefined,
@@ -188,10 +188,10 @@ export class RuntimeClientSettingsController {
     const beforeSettings = this.store.getSettings()
     // Legacy clients can select an agent or a shell, but cannot select None.
     const patch = buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform)
-    // Flushed so a restart can't revive cleanup, and On and Off share one queue that keeps arrival order.
-    await (touchesHistoryCleanup(updates) && this.store.updateSettingsAndFlush
-      ? this.store.updateSettingsAndFlush(patch, { notifyListeners: true })
-      : this.store.updateSettings(patch, { notifyListeners: true }))
+    // Applied at once so a sweep never runs past an Off, then flushed so a restart can't revive it.
+    this.store.updateSettings(patch, { notifyListeners: true })
+    await (touchesHistoryCleanup(updates) &&
+      this.store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false }))
     const settings = this.store.getSettings()
     trackAutomaticAccountSwitchingSettingUpdate(beforeSettings, settings, updates)
     await getClaudeAgentViewService().reconcile(settings)

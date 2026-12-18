@@ -66,14 +66,16 @@ it.each([
   })
 })
 
-it('applies opposing history cleanup writes in the order they arrive', async () => {
+it('stops cleanup at once when Off arrives behind an earlier durable write', async () => {
   const store = createStore()
   await store.flushPendingOrThrowAsync()
+  store.updateSettings({ deleteOrcaChatsWithWorkspace: true })
   const controller = new RuntimeClientSettingsController(store)
 
-  // An unrelated durable write is in flight, so the Off below waits behind it.
   const earlier = store.updateSettingsAndFlush({ deleteAgentTranscriptsWithWorkspace: true })
   const off = controller.update({ deleteOrcaChatsWithWorkspace: false })
+  // Sweeps read live settings, so Off must hold before the queued write drains.
+  expect(store.getSettings().deleteOrcaChatsWithWorkspace).toBe(false)
   const on = controller.update({ deleteOrcaChatsWithWorkspace: true })
   await Promise.all([earlier, off, on])
 
