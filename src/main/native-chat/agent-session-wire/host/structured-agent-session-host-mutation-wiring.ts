@@ -6,6 +6,7 @@ import {
   changeStructuredAgentSessionThreadGoal
 } from '../operations/structured-agent-session-host-mutations'
 import { setStructuredAgentSessionTargetSelection } from '../operations/structured-agent-session-target-selection'
+import { recreateStructuredAgentSessionProviderSession } from '../operations/structured-agent-session-provider-recreate'
 
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { RemovedStatusSession } from '../observations/structured-agent-session-status-feed-deps'
@@ -179,6 +180,15 @@ export function structuredAgentSessionMutationDelegates(
     ) => changeStructuredAgentSessionThreadGoal(context(), caller, params),
     rewind: (caller: StructuredAgentSessionCaller, params: AgentSessionRewindParams) =>
       rewindStructuredAgentSession(context(), attachContext(), caller, params),
+    /** Opens the chat at rest, then gives its agent a fresh provider session under its lane. */
+    recreateProviderSession: async (sessionId: string) => {
+      const reconcileLeases = (id = sessionId) => attachContext().reconcileLeases(id)
+      const ctx = { ...context(), reconcileLeases }
+      await ctx.conversation(sessionId)
+      return ctx.serialize(sessionId, () =>
+        recreateStructuredAgentSessionProviderSession(ctx, sessionId)
+      )
+    },
     rebindKeptAgent: (sessionId: string) =>
       rebindKeptStructuredAgentSessionAgent(
         context().conversation,

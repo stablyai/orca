@@ -148,6 +148,60 @@ export function commitAgentSessionProviderSwitch(
   }
 }
 
+export type AgentSessionProviderRecreateCommit = {
+  accountHome: AgentSessionAccountHome
+  /** Operation ID of the fresh provider context boundary; also names the handoff's boundary. */
+  boundaryOperationId: string
+  /** Carry the journal's conversation into the fresh session's first ordinary turn. */
+  carryContext: boolean
+  now: number
+}
+
+/** Starts a fresh provider session for the same agent; the dead one is never restorable. */
+export function recreateAgentSessionProviderSession(
+  record: AgentSessionRecord,
+  commit: AgentSessionProviderRecreateCommit
+): AgentSessionRecord {
+  if (record.lease.ownerProcess !== null || record.lease.claimStatus !== 'released') {
+    throw agentSessionRefusalError('agent_session_ownership_unknown', { reason: 'leaseMoved' })
+  }
+  const {
+    providerHandoff: _previousHandoff,
+    launchedAccount: _launchedAccount,
+    acquiredAccount: _acquiredAccount,
+    launchArgs: _launchArgs,
+    providerSwitchDivider: _previousDivider,
+    providerConversationTitle: _previousProviderTitle,
+    ...kept
+  } = withoutAgentSessionInstructionsKey(record)
+  const nextFence = nextAgentSessionFence(record.lease)
+  const provider: StructuredAgentId = record.provider
+  // No previous handle chain: switching away and back must not resume the session that failed.
+  const handoff: AgentSessionProviderHandoff | undefined = commit.carryContext
+    ? {
+        fromProvider: provider,
+        toProvider: provider,
+        switchedAt: commit.now,
+        switchBoundaryOperationId: commit.boundaryOperationId,
+        contextRequired: true
+      }
+    : undefined
+  return {
+    ...kept,
+    providerSwitchedAtFence: nextFence,
+    accountHome: commit.accountHome,
+    providerHandleChain: [],
+    providerContextBoundary: {
+      operationId: commit.boundaryOperationId,
+      afterFence: nextFence,
+      clearedAt: commit.now
+    },
+    lease: { ...record.lease, runtimeFence: nextFence, provenHandleLinkId: null },
+    ...(handoff ? { providerHandoff: handoff } : {}),
+    updatedAt: commit.now
+  }
+}
+
 export function clearAgentSessionProviderHandoff(
   record: AgentSessionRecord,
   now: number
@@ -161,6 +215,7 @@ export function clearAgentSessionProviderHandoff(
 
 export type AgentSessionProviderSwitchCommand =
   | { kind: 'commit-provider-switch'; commit: AgentSessionProviderSwitchCommit }
+  | { kind: 'recreate-provider-session'; commit: AgentSessionProviderRecreateCommit }
   | { kind: 'clear-provider-handoff'; now: number; expectedSwitchFence?: number | null }
   | {
       kind: 'staged-target-selection'
@@ -175,6 +230,9 @@ export function applyAgentSessionProviderSwitchCommand(
 ): AgentSessionRecord {
   if (command.kind === 'commit-provider-switch') {
     return commitAgentSessionProviderSwitch(record, command.commit)
+  }
+  if (command.kind === 'recreate-provider-session') {
+    return recreateAgentSessionProviderSession(record, command.commit)
   }
   if (command.kind === 'clear-provider-handoff') {
     return command.expectedSwitchFence === undefined ||

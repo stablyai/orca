@@ -1,7 +1,10 @@
 import { useMemo } from 'react'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { i18n } from '../../../../i18n/i18n'
-import { agentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  providerDiagnostic
+} from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../../shared/agent-session/failures/agent-session-failure-words'
 import type { NativeChatTextBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import { NativeChatNoticeRow } from './NativeChatNoticeRow'
@@ -11,6 +14,7 @@ import {
   type LookAroundOffNote
 } from '../../../../../../shared/bots/bot-look-around-off-note'
 import { NativeChatHostSetupContext } from '../../host-access/native-chat-host-setup'
+import { NativeChatOrcaStopContext } from './native-chat-orca-stop-context'
 import { AGENT_SESSION_HOST_STATUS_COPY } from '../../../../../../shared/agent-session/view/agent-session-host-status-rows'
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../../../shared/agent-session/journal/agent-session-turn-notice'
 import {
@@ -324,4 +328,45 @@ export const codexModelRerouted = defineFixture({
       </div>
     )
   }
+})
+
+const RECREATE_OFFERED_VIEW = {
+  hostLabel: null,
+  remoteHost: false,
+  continueAvailable: false,
+  offeredTurnItemId: null,
+  continueNow: () => {},
+  usageLimitTurnItemId: null,
+  continueUsageLimit: () => {},
+  sessionRecreate: { rowId: 'failure-row', pending: false, recreate: () => {} }
+}
+
+export const claudeSavedConversationMissing = defineFixture({
+  width: 680,
+  render: () => (
+    <NativeChatOrcaStopContext.Provider value={RECREATE_OFFERED_VIEW}>
+      <div className="native-chat-appearance bg-chat-pane p-4">
+        <NativeChatNoticeRow
+          messageId="failure-row"
+          agentName="Claude"
+          block={{
+            type: 'text',
+            tone: 'error',
+            ...agentSessionFailureWords(
+              agentSessionFailureFact('savedConversationMissing', {
+                detail: providerDiagnostic(
+                  'No conversation found with session ID: 00000000-0000-4000-8000-000000000001',
+                  'log'
+                )
+              }),
+              {
+                agentName: 'Claude',
+                surface: 'row'
+              }
+            )
+          }}
+        />
+      </div>
+    </NativeChatOrcaStopContext.Provider>
+  )
 })

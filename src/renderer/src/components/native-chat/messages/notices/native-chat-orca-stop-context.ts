@@ -1,6 +1,7 @@
 import type { NativeChatUsageLimitCut } from '../../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { NativeChatUsageLimitAutoContinueState } from '../../usage/native-chat-usage-limit-auto-continue-setting'
 import { createContext, useContext } from 'react'
+import type { NativeChatSessionRecreate } from './NativeChatSessionRecreate'
 
 /** Host stop details; only hosts known not to support continuation suppress Continue. */
 export type NativeChatOrcaStopView = {
@@ -28,6 +29,8 @@ export type NativeChatOrcaStopView = {
   onUsageLimitHandOffStarted?: () => void
   usageLimitContinueDisabled?: boolean
   continueUsageLimit: (hadFocus?: boolean) => void
+  /** Recreate session on the failure row whose saved provider session can't be resumed. */
+  sessionRecreate?: NativeChatSessionRecreate
 }
 
 export const NativeChatOrcaStopContext = createContext<NativeChatOrcaStopView>({

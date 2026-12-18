@@ -13,6 +13,7 @@ import { AGENT_SESSION_STOP_RUNTIME_CAPABILITIES } from '../lifecycle/stopping/a
 import { AGENT_SESSION_WORKSPACE_SLEEP_MARK_RUNTIME_CAPABILITY } from '../lifecycle/stopping/agent-session-workspace-sleep'
 import { STRUCTURED_AGENT_SESSION_SURFACE_RUNTIME_CAPABILITIES } from './structured-agent-session-surface-capabilities'
 import { isAgentSessionProviderSwitchReleased } from '../lifecycle/provider-switch/agent-session-provider-switch-release'
+import { AGENT_SESSION_RECREATE_PROVIDER_SESSION_RUNTIME_CAPABILITY } from '../lifecycle/provider-switch/agent-session-provider-recreate'
 import {
   AGENT_SESSION_DELETE_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_DELETE_RUNTIME_CAPABILITY
@@ -266,7 +267,8 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
       ? [
           AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,
           AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY,
-          AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY
+          AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY,
+          AGENT_SESSION_RECREATE_PROVIDER_SESSION_RUNTIME_CAPABILITY
         ]
       : []),
     ...AGENT_SESSION_RESUME_RUNTIME_CAPABILITIES

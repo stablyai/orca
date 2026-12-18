@@ -14,7 +14,10 @@ import {
   RestartResumableParams,
   RestartResumeParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import { ContinueInterruptedParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
+import {
+  ContinueInterruptedParams,
+  RecreateProviderSessionParams
+} from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
 import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { structuredAgentsReadBy } from '../structured-agent-session-policy'
@@ -138,6 +141,18 @@ export const STRUCTURED_AGENT_SESSION_RESTART_RESUME_METHODS = [
       await ensureStructuredHostInstalled(ctx)
       const host = requireStructuredSessionHost(ctx, params.sessionId)
       return host.restartResume.continueInterrupted(params.sessionId, params.turnItemId)
+    }
+  }),
+  defineMethod({
+    // A Claude chat whose saved session can't be resumed continues in a fresh one, carrying Orca's journal.
+    name: 'agentSession.recreateProviderSession',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: RecreateProviderSessionParams,
+    handler: async (params, ctx) => {
+      await ensureStructuredHostInstalled(ctx)
+      const host = requireStructuredSessionHost(ctx, params.sessionId)
+      return host.mutations.recreateProviderSession(params.sessionId)
     }
   }),
   defineMethod({

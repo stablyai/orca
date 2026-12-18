@@ -1,6 +1,6 @@
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { isAgentSessionContextClear } from '../conversation-context/agent-session-context-clear'
-import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../lifecycle/provider-switch/agent-session-provider-switch'
+import { isAgentSessionProviderSessionBoundary } from '../lifecycle/provider-switch/agent-session-provider-recreate'
 import type {
   AgentJournalRenderItem,
   AgentJournalThreadGoal
@@ -34,10 +34,7 @@ export function agentSessionGoalCheckDisplay(
     if (isAgentSessionContextClear(item.body)) {
       return null
     }
-    if (
-      item.body.kind === 'status' &&
-      item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
-    ) {
+    if (isAgentSessionProviderSessionBoundary(item.body)) {
       break
     }
     if (!isRootAgentJournalItem(item)) {

@@ -42,6 +42,7 @@ import { useStructuredAgentSessionHostLabel } from '@/components/native-chat/pan
 import { useNativeChatTargetRestartResuming } from '@/components/native-chat-recovery/offers/native-chat-restart-runtimes'
 import { useNativeChatLaunchResumePending } from '@/components/native-chat-recovery/offers/native-chat-launch-resume-decision'
 import type { NativeChatComposerNoticeContent } from '@/components/native-chat/composer/controls/native-chat-composer-notice'
+import { useNativeChatSessionRecreate } from '@/components/native-chat/messages/notices/NativeChatSessionRecreate'
 import type { NativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/native-chat-structured-composer-transport'
 
 export type NativeChatInterruptedContinuation = {
@@ -209,6 +210,13 @@ export function useNativeChatInterruptedContinuation(input: {
       }
     })
   }, [offered, target, sessionId, reportComposerError, setAttempt])
+  const sessionRecreate = useNativeChatSessionRecreate({
+    target,
+    sessionId,
+    agent,
+    journalItems: input.journalItems,
+    focusComposer
+  })
   const remoteHost = target.kind === 'environment'
   const view = useMemo(
     () => ({
@@ -230,7 +238,8 @@ export function useNativeChatInterruptedContinuation(input: {
       onUsageLimitHandOffStarted:
         usageLimitAutoContinue?.kind === 'scheduled' ? usageLimitAutoContinue.cancel : undefined,
       usageLimitContinueDisabled: usageCapability === 'unknown',
-      continueUsageLimit
+      continueUsageLimit,
+      sessionRecreate
     }),
     [
       hostLabel,
@@ -249,7 +258,8 @@ export function useNativeChatInterruptedContinuation(input: {
       usageLimitContinueAt,
       usageLimitLimitedAccount,
       usageCapability,
-      continueUsageLimit
+      continueUsageLimit,
+      sessionRecreate
     ]
   )
   const failedText = t(

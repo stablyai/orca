@@ -15,6 +15,7 @@ import {
   encodePersistedAgentSessionProviderHandleChain,
   type StructuredAgentId
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { isAgentSessionProviderSessionBoundary } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-recreate'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
@@ -279,12 +280,7 @@ export async function buildStructuredAgentSessionProviderHandoffText(
     items[index] = withContinuedTranscriptHead(items[index], () => excerpt)
   }
   const priorItems = items.filter(
-    (item) =>
-      item.itemId !== currentItemId &&
-      !(
-        item.body.kind === 'status' &&
-        item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION
-      )
+    (item) => item.itemId !== currentItemId && !isAgentSessionProviderSessionBoundary(item.body)
   )
   if (priorItems.length === 0) {
     return null

@@ -25462,6 +25462,15 @@
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "sessionRecreate": {
+        "busy": "Couldn’t start a new session while the agent is still working. Try again when it stops.",
+        "noAccount": "Couldn’t start a new session: no signed-in account was found. Sign in, then try again.",
+        "failed": "Couldn’t start a new session. Try again.",
+        "savedConversationMissing": "Claude couldn't find this chat's saved conversation. Recreate the session to continue with your current sign-in; your next message brings the earlier conversation along.",
+        "historyInOtherAccount": "This chat's history is in another Claude account. Switch back to that account, or recreate the session to continue with your current sign-in; your next message brings the earlier conversation along.",
+        "explanation": "Starts a new session with your current Claude sign-in. Your next message sends the earlier conversation as context.",
+        "recreate": "Recreate session"
       }
     },
     "tab": {

@@ -30,6 +30,10 @@ import {
 import { useNativeChatOrcaStopView } from './native-chat-orca-stop-context'
 import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
 import { NativeChatInterruptedContinueButton } from '../../usage/NativeChatInterruptedContinue'
+import {
+  NativeChatSessionRecreateButton,
+  nativeChatSessionRecreateNoticeText
+} from './NativeChatSessionRecreate'
 import { nativeChatOrcaStopRowText } from '../../../../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
 import { sayNativeChatOrcaStopTranslated } from './native-chat-orca-stop-words-text'
 import { openBotSettings } from '@/components/bots/bot-settings-open'
@@ -253,24 +257,30 @@ export function NativeChatNoticeRow({
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
   const failure = readWholeAgentSessionFailureFact(block.failure)
-  const text = named
-    ? nativeChatOrcaStopRowText(
-        orcaStop.cause,
-        machine,
-        { continueAvailable, remoteHost },
-        sayNativeChatOrcaStopTranslated
-      )
-    : (hostCopyStatusRowText(block, t) ??
-      nativeChatFailureNoticeText({
-        text: block.text,
-        failure,
-        agentName,
-        hostAgentName,
-        hostLabel,
-        remoteHost,
-        wslDistro,
-        t
-      }))
+  const recreateOffered =
+    messageId !== undefined && orcaStopView.sessionRecreate?.rowId === messageId
+  const recreateText =
+    failure && recreateOffered ? nativeChatSessionRecreateNoticeText(failure.kind, t) : null
+  const text = recreateText
+    ? recreateText
+    : named
+      ? nativeChatOrcaStopRowText(
+          orcaStop.cause,
+          machine,
+          { continueAvailable, remoteHost },
+          sayNativeChatOrcaStopTranslated
+        )
+      : (hostCopyStatusRowText(block, t) ??
+        nativeChatFailureNoticeText({
+          text: block.text,
+          failure,
+          agentName,
+          hostAgentName,
+          hostLabel,
+          remoteHost,
+          wslDistro,
+          t
+        }))
   const failureDetail = agentSessionFailureDetailText(failure)
   // The dock's card says the chat's current stop, and a past one leaves only Antigravity's sign-in
   // offer; a current notice the card is not saying (e.g. a /compact's) keeps its full row.
@@ -315,13 +325,25 @@ export function NativeChatNoticeRow({
         tone && toneClass(resolved ? 'notice' : tone)
       )}
     >
-      <div className="flex items-start gap-2">
-        {Icon ? <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> : null}
-        <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{text}</p>
-        {continueOffered ? (
-          <NativeChatInterruptedContinueButton onContinue={orcaStopView.continueNow} />
-        ) : null}
-      </div>
+      {continueOffered || recreateOffered ? (
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2.5">
+          <div className="flex min-w-0 flex-1 basis-60 items-start gap-2">
+            {Icon ? <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> : null}
+            <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{text}</p>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            {continueOffered ? (
+              <NativeChatInterruptedContinueButton onContinue={orcaStopView.continueNow} />
+            ) : null}
+            {recreateOffered ? <NativeChatSessionRecreateButton rowId={messageId} /> : null}
+          </div>
+        </div>
+      ) : (
+        <div className="flex items-start gap-2">
+          {Icon ? <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> : null}
+          <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{text}</p>
+        </div>
+      )}
       <NativeChatSetupButton failureKind={block.failure?.kind} rowId={messageId} />
       {resolved ? null : <NativeChatNoticeAuthRecovery block={block} agentName={agentName} />}
       {details}

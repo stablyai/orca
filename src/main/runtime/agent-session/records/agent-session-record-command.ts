@@ -259,6 +259,7 @@ export function applyAgentSessionRecordCommand(
       next = withEndedPooledRunPart(record, command.workload)
       break
     case 'commit-provider-switch':
+    case 'recreate-provider-session':
     case 'clear-provider-handoff':
     case 'staged-target-selection':
       next = applyAgentSessionProviderSwitchCommand(record, command)
