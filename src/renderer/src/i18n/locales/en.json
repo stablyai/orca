@@ -28432,7 +28432,10 @@
         "about": "About Claude usage checks"
       },
       "organizationSuffix": "Organization ···{{suffix}}",
-      "personalOrganization": "Personal"
+      "personalOrganization": "Personal",
+      "signedInAsOther": "Signed in as {{value0}} instead. Sign in again to use this account",
+      "signedInAsOtherInfo": "Needs attention · Signed in as {{value0}} instead",
+      "signedInAsOtherShort": "Signed in as {{value0}} instead"
     },
     "codex": {
       "signInAgain": "Sign in again",
