@@ -1,6 +1,7 @@
 import { OrcaRuntimeWithResolveExitWaiters } from './terminal-wait-settlements'
 import { ParkedMailProbe } from './parked-mail-probe'
 import { isMailboxTerminalTakingInput } from '../../orchestration/mailbox/routing/mailbox-owner'
+import { mergeDeferredReservedTypes } from '../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
 import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
 import { readTerminalWaitText } from './terminal-wait-tail-state'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
@@ -26,7 +27,10 @@ export abstract class OrcaRuntimeWithParkedMailProbe extends OrcaRuntimeWithReso
       return
     }
     const targets = this.parkedProbeTargets.get(ptyId) ?? new Map<string, ParkedProbeMailbox>()
-    targets.set(handle, reservedTypes)
+    targets.set(
+      handle,
+      mergeDeferredReservedTypes(targets.has(handle), targets.get(handle), reservedTypes)
+    )
     this.parkedProbeTargets.set(ptyId, targets)
     this.parkedMailProbe.arm(ptyId)
   }
@@ -54,7 +58,9 @@ export abstract class OrcaRuntimeWithParkedMailProbe extends OrcaRuntimeWithReso
       for (const [handle, reservedTypes] of targets) {
         this.deliverPendingMessagesForHandle(handle, reservedTypes)
       }
-      const waiting = this.hasDeliverableMailForPty(ptyId)
+      const db = this._orchestrationDb
+      // Ask about the handles this probe armed: hasDeliverableMailForPty infers its own mailbox list.
+      const waiting = [...targets.keys()].some((mailbox) => db.hasUnreadMessages(mailbox))
       if (!waiting) {
         this.parkedProbeTargets.delete(ptyId)
       }

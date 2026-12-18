@@ -1,7 +1,7 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { RestoredAgentStatus } from '../../../agent-hooks/server/restored-agent-status'
 import {
   hookLeadTurnState,
   hookRestoredLeadTurnState,
@@ -15,12 +15,7 @@ import type { RuledScreen } from './screen-input-veto'
 import { detectTerminalWaitBlockedReason } from './terminal-wait-detection'
 import { TUI_IDLE_QUIESCENCE_MS } from './terminal-idle-policy'
 
-type ReattachedAgentReport =
-  | (Pick<AgentStatusIpcPayload, 'state' | 'mainAgent' | 'sessionBoundary'> & {
-      turnEndedAt?: number
-      hookEventName?: string
-    })
-  | null
+type ReattachedAgentReport = RestoredAgentStatus | null
 
 /** The turn a reattached agent's restored report settles. A session-boundary done that kept a
  *  completed turn is its rest; an agent with no trusted-screen rules has no other way back. */

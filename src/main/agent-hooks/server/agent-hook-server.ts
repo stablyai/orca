@@ -7,7 +7,6 @@ import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { cliWriterTopology, type CliWriterObservation } from './cli-writer-observation'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { ParsedAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
 import {
   isSameAgentProcess,
   type AgentProcessVerdict
@@ -16,6 +15,7 @@ import { probeAgentProcessPresence } from '../../../shared/agent-status/process/
 import { readHostAgentProcess } from './windows-hook-agent-process'
 import { followPaneClaudeContinuation } from './server-claude-continuation'
 import { AgentHookServerLifecycle } from './server-lifecycle'
+import type { RestoredAgentStatus } from './restored-agent-status'
 
 export class AgentHookServer extends AgentHookServerLifecycle {
   private readonly presenceChecks = new WeakMap<
@@ -281,15 +281,7 @@ export class AgentHookServer extends AgentHookServerLifecycle {
 
   /** The last report of this pane's local agent, restored from disk or replayed from the offline
    *  spool. A report naming its process counts only while that process runs. */
-  async readRestoredAgentStatus(paneKey: string): Promise<
-    | (Pick<ParsedAgentStatusPayload, 'state' | 'mainAgent' | 'sessionBoundary'> & {
-        /** Retained across restatements; a session boundary that keeps it is a rest, not a startup. */
-        turnEndedAt?: number
-        /** A session start restates the previous row's turn end; its retained turn is not this session's. */
-        hookEventName?: string
-      })
-    | null
-  > {
+  async readRestoredAgentStatus(paneKey: string): Promise<RestoredAgentStatus | null> {
     if (!this.statusHooksEnabled) {
       return null
     }
@@ -315,7 +307,8 @@ export class AgentHookServer extends AgentHookServerLifecycle {
       ? {
           ...row.payload,
           ...(row.turnEndedAt !== undefined ? { turnEndedAt: row.turnEndedAt } : {}),
-          ...(row.hookEventName ? { hookEventName: row.hookEventName } : {})
+          ...(row.hookEventName ? { hookEventName: row.hookEventName } : {}),
+          ...(row.hostTurn ? { hostTurn: row.hostTurn } : {})
         }
       : null
   }

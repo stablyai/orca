@@ -25,6 +25,7 @@ export function hookRestoredLeadTurnState(
   row: Pick<AgentStatusIpcPayload, 'state' | 'mainAgent' | 'sessionBoundary'> & {
     turnEndedAt?: number
     hookEventName?: string
+    hostTurn?: { currentTurnKey: string; completed?: { turnKey: string } }
   }
 ): HookTurnState | null {
   return (
@@ -32,13 +33,26 @@ export function hookRestoredLeadTurnState(
     (row.state === 'done' &&
     row.sessionBoundary === true &&
     row.turnEndedAt !== undefined &&
-    !isSessionStartHookName(row.hookEventName)
+    !isSessionBoundaryEventName(row.hookEventName) &&
+    !carriedTurnEnd(row.hostTurn)
       ? 'done'
       : null)
   )
 }
 
-/** A session start restates the row it replaced, including that turn's end; the rest is not this session's. */
-function isSessionStartHookName(name: string | undefined): boolean {
-  return name !== undefined && /^session[_-]?start$/i.test(name)
+/** A session start or end restates the row it replaced, including that turn's end; the rest is not
+ *  this session's. A normal turn end without a boundary is `hookLeadTurnState`'s job, so spelling
+ *  `agent_end` here only rejects a boundary restatement. */
+function isSessionBoundaryEventName(name: string | undefined): boolean {
+  return name !== undefined && /^(?:on[_-])?session[_-]?(?:start|end)$|^agent[_-]?end$/i.test(name)
+}
+
+/** A carried end has no completed turn for the row's own current turn key. */
+function carriedTurnEnd(
+  hostTurn: { currentTurnKey: string; completed?: { turnKey: string } } | undefined
+): boolean {
+  return (
+    hostTurn !== undefined &&
+    (hostTurn.completed === undefined || hostTurn.completed.turnKey !== hostTurn.currentTurnKey)
+  )
 }
