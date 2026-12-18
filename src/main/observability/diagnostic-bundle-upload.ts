@@ -1,4 +1,5 @@
 import { URL } from 'node:url'
+import { assertDeviceAllows } from '../../shared/orca-profiles/managed-device-policy'
 import { MAX_BUNDLE_BYTES } from './diagnostic-bundle-limits'
 import { postBodyForJson, postJsonForJson } from './diagnostic-upload-http'
 
@@ -34,6 +35,7 @@ type TokenResponse = {
 }
 
 export async function uploadBundle(opts: UploadBundleOptions): Promise<UploadBundleResult> {
+  assertDeviceAllows('disableOrcaCloud')
   const bytes = Buffer.byteLength(opts.payload)
   if (bytes > MAX_BUNDLE_BYTES) {
     throw new Error(`bundle exceeds 4 MiB cap (${bytes} bytes)`)
@@ -86,6 +88,7 @@ export async function uploadBundle(opts: UploadBundleOptions): Promise<UploadBun
 }
 
 export async function deleteBundle(opts: DeleteBundleOptions): Promise<void> {
+  assertDeviceAllows('disableOrcaCloud')
   const endpoint = resolveDeleteEndpoint(opts.tokenEndpoint, opts.ticketId)
   await postJsonForJson(endpoint, {}, TOKEN_REQUEST_TIMEOUT_MS)
 }

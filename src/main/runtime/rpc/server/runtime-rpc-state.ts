@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { isDeviceRestricted } from '../../../../shared/orca-profiles/managed-device-policy'
 import type { RuntimeTransportMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { RpcDispatcher } from '../dispatcher'
@@ -189,7 +190,7 @@ export class RuntimeRpcState {
     this.userDataPath = userDataPath
     this.pid = pid
     this.platform = platform
-    this.enableWebSocket = enableWebSocket
+    this.enableWebSocket = enableWebSocket && !isDeviceRestricted('disableRemoteControl')
     this.candidateFenced = fenceUntilCommitted
     this.wsPort = wsPort
     this.preferPinnedWsPort = preferPinnedWsPort

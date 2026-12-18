@@ -4,6 +4,7 @@ import { listRelayedWslHosts } from '../relayed-wsl/relayed-wsl-host-list'
 import { onRelayedWslHostListStale } from '../relayed-wsl/relayed-wsl-host-connection'
 import { RELAYED_WSL_HOST_LIST_STALE_CHANNEL } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-list-channel'
 import { withTestRelayReach } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
+import { assertDeviceAllows } from '../../../../shared/orca-profiles/managed-device-policy'
 import { clearRelayDialHolds } from '../connections/runtime-environment-relay-link'
 import { BrowserWindow, ipcMain } from 'electron'
 import {
@@ -118,6 +119,8 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
       _event,
       args: { name: string; pairingCode: string }
     ): Promise<{ environment: PublicKnownRuntimeEnvironment }> => {
+      assertDeviceAllows('disableRemoteControl')
+      assertDeviceAllows('disableRemoteWorkspaces')
       // An unverified code must not replace a working pairing.
       const environment = await addEnvironmentFromPairingCode(getUserDataPath(), {
         ...args,

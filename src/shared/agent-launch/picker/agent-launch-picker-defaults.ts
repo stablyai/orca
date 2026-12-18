@@ -1,4 +1,5 @@
 import { isAgentPermissionChoice } from '../permissions/tui-agent-permission-choice'
+import { managedAgentPolicy } from '../../orca-profiles/managed-device-policy'
 import { projectAgentLaunchProfile } from '../choices/agent-launch-profile'
 import { structuredLaunchSeedOptions } from '../../native-chat/input/session-options/native-chat-session-option-defaults'
 import { isAgentChatPermissionChoice } from '../permissions/agent-chat-permission-mode'
@@ -23,9 +24,15 @@ export function agentPickerChoiceSeeds(
   settings: AgentPickerDefaultSettings | null | undefined
 ): Pick<AgentPickerEntry, 'terminal' | 'structured' | 'arguments'> {
   const profile = projectAgentLaunchProfile(agent, settings, { target: 'structured' })
-  const { model, permissionMode, ...options } = structuredLaunchSeedOptions(settings, agent) ?? {}
+  const {
+    model,
+    permissionMode: savedMode,
+    ...options
+  } = structuredLaunchSeedOptions(settings, agent) ?? {}
+  const managed = managedAgentPolicy?.defaultPermissionMode
+  const permissionMode = managed ?? savedMode
   return {
-    terminal: profile.choices,
+    terminal: managed ? { ...profile.choices, permissionMode: managed } : profile.choices,
     structured: {
       ...(model ? { model } : {}),
       options,

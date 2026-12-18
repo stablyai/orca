@@ -4785,6 +4785,7 @@
       "compactAfterAnswer": "Répondez à la question ou à la demande d'approbation de l'agent, puis lancez /compact.",
       "compactAfterRetry": "Réessayez votre message précédent, puis lancez /compact.",
       "compactAfterSending": "Votre message précédent est encore en cours d'envoi. Lancez /compact une fois qu'il est parti.",
+      "automaticQueueDisabled": "La politique de l’appareil empêche l’envoi automatique. Envoyez manuellement chaque message de la file d’attente.",
       "continuationSuperseded": "Cette discussion a évolué. Vérifiez les derniers messages avant de continuer.",
       "conversationCleared": "Cette conversation a été effacée.",
       "goalsUnsupported": "Cet agent ne prend pas en charge les objectifs.",

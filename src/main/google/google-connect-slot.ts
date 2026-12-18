@@ -59,17 +59,20 @@ export function resolveGoogleConnect(): Promise<GoogleConnect | null> {
   return loadingPromise
 }
 
-const accountWrites = new Set<() => void>()
+// A subsequent write can restore the account or default before a local listener reads the files.
+export type GoogleAccountChange = { disconnected: string } | { defaultAccount: string }
+type AccountListener = (change?: GoogleAccountChange) => void
+const accountWrites = new Set<AccountListener>()
 
-/** Called after an account is saved or removed on this host. */
-export function onGoogleAccountWritten(listener: () => void): () => void {
+/** Called after an account is saved, removed or chosen as the default on this host. */
+export function onGoogleAccountWritten(listener: AccountListener): () => void {
   accountWrites.add(listener)
   return () => accountWrites.delete(listener)
 }
 
-export function googleAccountWritten(): void {
+export function googleAccountWritten(change?: GoogleAccountChange): void {
   for (const listener of accountWrites) {
-    listener()
+    listener(change)
   }
 }
 

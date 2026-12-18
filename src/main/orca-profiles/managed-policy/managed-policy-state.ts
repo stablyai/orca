@@ -2,22 +2,27 @@ import type {
   OrcaManagedPolicy,
   OrcaManagedPolicyLoadState
 } from '../../../shared/orca-profiles/orca-managed-policy'
+import {
+  currentManagedPolicy as currentState,
+  installManagedPolicy
+} from '../../../shared/orca-profiles/managed-device-policy'
 import { loadManagedPolicy } from './managed-policy-reader'
 
-let currentState: OrcaManagedPolicyLoadState = { status: 'none' }
-let initialized = false
+let initialization: Promise<OrcaManagedPolicyLoadState> | undefined
 
 export async function initializeManagedPolicy(
   options?: Parameters<typeof loadManagedPolicy>[0]
 ): Promise<OrcaManagedPolicyLoadState> {
-  currentState = await loadManagedPolicy(options)
-  initialized = true
-  if (currentState.status === 'invalid') {
-    console.warn(
-      `[orca-managed-policy] Managed policy from ${currentState.source} is invalid; failing closed: ${currentState.error}`
-    )
-  }
-  return currentState
+  initialization ??= loadManagedPolicy(options).then((state) => {
+    installManagedPolicy(state)
+    if (state.status === 'invalid') {
+      console.warn(
+        `[orca-managed-policy] Managed policy from ${state.source} is invalid; failing closed: ${state.error}`
+      )
+    }
+    return state
+  })
+  return initialization
 }
 
 export function getManagedPolicyState(): OrcaManagedPolicyLoadState {
@@ -28,14 +33,14 @@ export function getActiveManagedPolicy(): OrcaManagedPolicy | undefined {
   return currentState.status === 'active' ? currentState.policy : undefined
 }
 
-/** True whenever an OS managed policy is present (active OR malformed/fail-closed). */
+/** False for a valid dictionary with no effective restrictions. */
 export function isDeviceManaged(): boolean {
   return currentState.status !== 'none'
 }
 
 /**
  * True only when the policy forces sign-in: an active requireSignIn policy, or any
- * malformed policy (fail closed). A telemetry-only policy keeps local profiles usable.
+ * malformed policy (fail closed). Feature restrictions keep local profiles usable.
  */
 export function isSignInRequiredByManagedPolicy(): boolean {
   return (
@@ -44,16 +49,12 @@ export function isSignInRequiredByManagedPolicy(): boolean {
   )
 }
 
-export function isManagedPolicyInitialized(): boolean {
-  return initialized
-}
-
 export function setManagedPolicyStateForTests(state: OrcaManagedPolicyLoadState): void {
-  currentState = state
-  initialized = true
+  installManagedPolicy(state)
+  initialization = Promise.resolve(state)
 }
 
 export function resetManagedPolicyStateForTests(): void {
-  currentState = { status: 'none' }
-  initialized = false
+  installManagedPolicy({ status: 'none' })
+  initialization = undefined
 }

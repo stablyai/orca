@@ -4653,6 +4653,7 @@
       "compactAfterAnswer": "請先回答代理程式的問題或回應核准要求，然後再執行 /compact。",
       "compactAfterRetry": "請先重試你之前的訊息，然後再執行 /compact。",
       "compactAfterSending": "你之前的訊息仍在傳送中。傳送完成後再執行 /compact。",
+      "automaticQueueDisabled": "裝置政策禁止自動傳送。請手動逐一傳送佇列中的訊息。",
       "continuationSuperseded": "此聊天已有後續進展。請先查看最新訊息再繼續。",
       "conversationCleared": "此對話已被清除。",
       "goalsUnsupported": "此代理程式不支援目標。",

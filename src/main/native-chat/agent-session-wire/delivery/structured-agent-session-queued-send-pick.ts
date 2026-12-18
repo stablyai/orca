@@ -1,4 +1,5 @@
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { isDeviceRestricted } from '../../../../shared/orca-profiles/managed-device-policy'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   refuse,
@@ -227,6 +228,16 @@ export async function prepareQueuedSendDispatch(args: {
         refusal: refuseUnclassified(
           'agent_session_operation_invalid',
           'Send this message again once the current turn ends.'
+        )
+      }
+    }
+    if (isDeviceRestricted('disableUnattendedAgents')) {
+      return {
+        kind: 'refused',
+        refusal: refuse(
+          'agent_session_operation_invalid',
+          { reason: 'turnActive' },
+          `${AGENT_SESSION_WRITE_NOTICE_COPY.turnActive} ${AGENT_SESSION_WRITE_NOTICE_COPY.waitForTurn}`
         )
       }
     }

@@ -50,11 +50,11 @@ async function readDevOverrideManagedPolicy(
     try {
       const contents = await readFile(filePath, 'utf-8')
       return parseRawManagedPolicy(JSON.parse(contents), 'dev-override')
-    } catch (error) {
+    } catch {
       return {
         status: 'invalid',
         source: 'dev-override',
-        error: `Could not read ORCA_MANAGED_POLICY_FILE: ${error instanceof Error ? error.message : String(error)}`
+        error: 'Could not read or parse ORCA_MANAGED_POLICY_FILE.'
       }
     }
   }
@@ -70,10 +70,17 @@ function isMissingFileError(error: unknown): boolean {
   )
 }
 
-async function readMacOsManagedPolicy(
+export async function readMacOsManagedPolicy(
   paths: readonly string[] = getMacOsManagedPreferencesPaths(safeUsername())
 ): Promise<OrcaManagedPolicyLoadState> {
-  for (const plistPath of paths) {
+  for (const [index, plistPath] of paths.entries()) {
+    const scope = index === 0 ? 'machine' : 'user'
+    const invalid = (error: string): OrcaManagedPolicyLoadState => ({
+      status: 'invalid',
+      source: 'macos-mdm',
+      scope,
+      error
+    })
     let stats
     try {
       stats = await lstat(plistPath)
@@ -81,11 +88,7 @@ async function readMacOsManagedPolicy(
       if (isMissingFileError(error)) {
         continue
       }
-      return {
-        status: 'invalid',
-        source: 'macos-mdm',
-        error: 'Managed preferences file could not be inspected.'
-      }
+      return invalid('Managed preferences file could not be inspected.')
     }
     if (
       !stats.isFile() ||
@@ -93,11 +96,7 @@ async function readMacOsManagedPolicy(
       stats.uid !== 0 ||
       (stats.mode & 0o022) !== 0
     ) {
-      return {
-        status: 'invalid',
-        source: 'macos-mdm',
-        error: 'Managed preferences file must be a root-owned, non-writable regular file.'
-      }
+      return invalid('Managed preferences file must be a root-owned, non-writable regular file.')
     }
     try {
       const result = await runProcess({
@@ -106,19 +105,14 @@ async function readMacOsManagedPolicy(
         timeoutMs: OS_TOOL_TIMEOUT_MS
       })
       if (result.code !== 0 || result.timedOut || result.outputTruncated) {
-        return {
-          status: 'invalid',
-          source: 'macos-mdm',
-          error: 'Could not parse macOS Managed Preferences plist.'
-        }
+        return invalid('Could not parse macOS Managed Preferences plist.')
       }
-      return parseRawManagedPolicy(JSON.parse(result.stdout), 'macos-mdm')
+      const parsed = parseRawManagedPolicy(JSON.parse(result.stdout), 'macos-mdm')
+      const policy = parsed.status === 'active' ? parsed.policy : parsed
+      policy.scope = scope
+      return parsed
     } catch {
-      return {
-        status: 'invalid',
-        source: 'macos-mdm',
-        error: 'Could not read macOS Managed Preferences plist.'
-      }
+      return invalid('Could not read macOS Managed Preferences plist.')
     }
   }
   return { status: 'none' }

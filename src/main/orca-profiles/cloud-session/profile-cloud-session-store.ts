@@ -2,6 +2,7 @@ import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { isDeviceRestricted } from '../../../shared/orca-profiles/managed-device-policy'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { getSecretStore } from '../../../shared/secure-storage/secret-store'
 import {
@@ -178,6 +179,9 @@ export function readOrcaCloudSession(
   profileId: string,
   userDataPath: string
 ): OrcaCloudSessionReadResult {
+  if (isDeviceRestricted('disableOrcaCloud')) {
+    return { status: 'missing', persistence: 'none' }
+  }
   const cacheKey = orcaCloudSessionKey(profileId, userDataPath)
   retryUnsavedRotation(cacheKey)
   const unsaved = unsavedRotations.get(cacheKey)
@@ -233,6 +237,7 @@ export async function readStoredTeamPolicySession(
   profileId: string,
   userDataPath: string
 ): Promise<OrcaCloudSession | undefined> {
+  // Offline team vetoes still apply; the policy reader never refreshes a credential.
   try {
     const contents = await readFile(getOrcaCloudSessionPath(profileId, userDataPath), 'utf-8')
     const result = decodeStoredOrcaCloudSession(contents)

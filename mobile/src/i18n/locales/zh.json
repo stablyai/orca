@@ -4653,6 +4653,7 @@
       "compactAfterAnswer": "请先回答智能体的问题或审批，然后再运行 /compact",
       "compactAfterRetry": "请先重试你之前的消息，然后再运行 /compact",
       "compactAfterSending": "你之前的消息仍在发送中。发送完成后再运行 /compact",
+      "automaticQueueDisabled": "设备策略禁止自动发送。请手动逐条发送队列中的消息",
       "continuationSuperseded": "此聊天已有后续进展。请查看最新消息后再继续",
       "conversationCleared": "此对话已被清除",
       "goalsUnsupported": "此智能体不支持目标",

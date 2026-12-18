@@ -10,6 +10,7 @@ import {
 import { NODE_PAIRED_E2EE_PRIMITIVES } from './e2ee/node/paired-e2ee-node-primitives'
 import { remoteRuntimeE2EEV2HostLatchStore } from './e2ee/node/remote-runtime-e2ee-v2-host-latch'
 import { RemoteRuntimeClientError } from './remote-runtime-client-error'
+import { assertDeviceAllows } from '../orca-profiles/managed-device-policy'
 import {
   E2EE_V2_AES256GCM_RUNTIME_CAPABILITY,
   E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY
@@ -91,6 +92,8 @@ export function createRemoteRuntimeClientHandshake(
   hostPublicKeyB64: string,
   options: HandshakeOptions = {}
 ): RemoteRuntimeClientHandshake {
+  assertDeviceAllows('disableRemoteControl')
+  assertDeviceAllows('disableRemoteWorkspaces')
   const store = remoteRuntimeE2EEV2HostLatchStore()
   const policy = framingPolicyFor(hostPublicKeyB64, store)
   const latched = store.isLatched(hostPublicKeyB64) === true

@@ -4,6 +4,7 @@ import type {
 } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import type { BrowserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
 import { resolveCookieImportBrowser } from '../sources/resolve-cookie-import-browser'
+import { assertDeviceAllows } from '../../../../shared/orca-profiles/managed-device-policy'
 import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
 import { errorMessage } from '../../../../shared/errors/error-message'
@@ -134,6 +135,7 @@ export async function browserCookieImportSource(request: {
 export async function cookieFileImportSource(
   pickFile: () => Promise<string | null>
 ): Promise<RouteCookieImportSource | BrowserCookieImportFailure> {
+  assertDeviceAllows('disableBrowserDataImport')
   const filePath = await pickFile()
   if (!filePath) {
     return { ok: false, reason: 'canceled' }

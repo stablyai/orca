@@ -13,6 +13,7 @@ import type { PairedDevicesChange } from './pairing/device-registry-store'
 import type { DeviceSelfRpcContext } from '../core'
 import { pairedDeviceTypistOf } from './pairing/paired-device-typist'
 import { botShareGivenName } from '../../../../shared/bots/bot-home-of'
+import { isDeviceRestricted } from '../../../../shared/orca-profiles/managed-device-policy'
 import { viewerDeviceOfView } from '../../../bots/team-share/teammate-view-caller'
 import type {
   DelegatedPhone,
@@ -274,14 +275,18 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
       throw new Error('delegated_device_revoke_failed')
     }
 
-    let devices = registry.upsertDelegatedMobileDevices(parent, wanted, originClientInstanceId)
+    // A device veto withholds credentials; it isn't a request to revoke saved children.
+    const admitted = isDeviceRestricted('disableMobileAccess')
+      ? wanted.filter((phone) => phone.scope === 'runtime')
+      : wanted
+    let devices = registry.upsertDelegatedMobileDevices(parent, admitted, originClientInstanceId)
     // A child removed on disk meanwhile is dropped by the save; one rerun mints it fresh.
-    if (devices.length < wanted.length) {
+    if (devices.length < admitted.length) {
       const current = registry.getDevice(parentDeviceId)
       if (!current || !mayMintDelegatedDevices(current)) {
         throw new Error('delegated_device_parent_unavailable')
       }
-      devices = registry.upsertDelegatedMobileDevices(current, wanted, originClientInstanceId)
+      devices = registry.upsertDelegatedMobileDevices(current, admitted, originClientInstanceId)
     }
     return {
       devices: devices.map((device) => ({

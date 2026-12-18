@@ -1,4 +1,6 @@
 import { modelMenuOptions } from '../../agent-session/options/view/model-menu-options'
+import { managedAgentPolicy } from '../../orca-profiles/managed-device-policy'
+import { deviceAllowsMode } from '../../orca-profiles/managed-agent-launch'
 import { listedModelDescribing } from '../../agent-session/options/model-catalog/structured-agent-session-listed-model'
 import {
   discoveredModel,
@@ -134,10 +136,12 @@ export function agentPickerEntryOptions(
 
 export function agentPickerPermissions(agent: TuiAgent, surface: AgentPickerSurface) {
   const chatModes = agentChatPermissionModes(agent)?.modes
-  return agentPermissionChoices(agent).filter((choice) =>
-    surface === 'chat'
-      ? choice === 'own' || !chatModes || chatModes.some((mode) => mode === choice)
-      : agentPermissionHasTerminalChoice(agent, choice)
+  return agentPermissionChoices(agent).filter(
+    (choice) =>
+      (!managedAgentPolicy || deviceAllowsMode(choice)) &&
+      (surface === 'chat'
+        ? choice === 'own' || !chatModes || chatModes.some((mode) => mode === choice)
+        : agentPermissionHasTerminalChoice(agent, choice))
   )
 }
 

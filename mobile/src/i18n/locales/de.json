@@ -4657,6 +4657,7 @@
       "compactAfterAnswer": "Die Frage oder Genehmigungsanfrage des Agenten beantworten und anschließend /compact ausführen.",
       "compactAfterRetry": "Die vorherige Nachricht erneut senden und anschließend /compact ausführen.",
       "compactAfterSending": "Die vorherige Nachricht wird noch gesendet. Nach dem Senden /compact ausführen.",
+      "automaticQueueDisabled": "Die Geräterichtlinie verhindert den automatischen Versand. Sende jede Nachricht in der Warteschlange manuell.",
       "continuationSuperseded": "Dieser Chat wurde inzwischen fortgesetzt. Vor dem Fortfahren die neuesten Nachrichten prüfen.",
       "conversationCleared": "Diese Unterhaltung wurde geleert.",
       "goalsUnsupported": "Dieser Agent unterstützt keine Ziele.",

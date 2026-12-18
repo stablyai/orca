@@ -34,8 +34,8 @@ type Timer = ReturnType<typeof setTimeout>
 export type GoogleTriggerCheckerDeps = GoogleRuleSources & {
   api(account: string): GoogleApi | Promise<GoogleApi>
   runForEvent(automationId: string, event: AutomationRunEvent): Promise<unknown>
-  readState(): GoogleTriggerState
-  writeState(state: GoogleTriggerState): void
+  readState(): GoogleTriggerState | Promise<GoogleTriggerState>
+  writeState(state: GoogleTriggerState): void | Promise<void>
   now(): number
   tickMs: number
   setTimer?(run: () => void | Promise<void>, ms: number): Timer
@@ -95,7 +95,7 @@ export class GoogleTriggerChecker {
       console.warn(`[google] rules without an account are paused: ${paused}`)
     }
     this.warnedUnreadableDefault = paused !== null
-    const state = this.deps.readState()
+    const state = await this.deps.readState()
     const before = JSON.stringify(state)
     const now = this.deps.now()
     this.trackListeners(state, targets, now)
@@ -124,7 +124,7 @@ export class GoogleTriggerChecker {
       )
     }
     if (JSON.stringify(state) !== before) {
-      this.deps.writeState(state)
+      await this.deps.writeState(state)
     }
   }
 

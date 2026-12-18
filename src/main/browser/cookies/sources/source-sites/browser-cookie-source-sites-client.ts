@@ -1,5 +1,6 @@
 import type { StagedCookieReplay } from '../../staging/browser-session-cookie-replay'
 import type { Worker } from 'node:worker_threads'
+import { assertDeviceAllows } from '../../../../../shared/orca-profiles/managed-device-policy'
 import type { BrowserCookieSourceSitesResult } from '../../../../../shared/browser/cookies/browser-cookie-source-sites'
 import { spawnWorkerThread } from '../../../../worker-threads/worker-thread-spawn'
 import { WorkerThreadRequestQueue } from '../../../../worker-threads/worker-thread-request-queue'
@@ -39,6 +40,7 @@ const queue = new WorkerThreadRequestQueue<
 })
 
 export async function replayStagedCookiesInWorker(replay: StagedCookieReplay): Promise<string[]> {
+  assertDeviceAllows('disableBrowserDataImport')
   try {
     const response = await queue.dispatch(
       (id) => ({ id, kind: 'replay', replay }),
@@ -62,6 +64,7 @@ export function listCookieImportSourceSitesInWorker(request: {
   browserFamily: string
   browserProfile?: string
 }): Promise<BrowserCookieSourceSitesResult> {
+  assertDeviceAllows('disableBrowserDataImport')
   const key = `${request.browserFamily}\0${request.browserProfile ?? ''}`
   const existing = inFlight.get(key)
   if (existing) {

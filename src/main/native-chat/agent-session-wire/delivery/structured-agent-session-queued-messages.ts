@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { QueuedMessageAdmissionUnavailableError } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { createStructuredAgentSessionOperationId } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { isDeviceRestricted } from '../../../../shared/orca-profiles/managed-device-policy'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
@@ -60,6 +61,9 @@ export class StructuredAgentSessionQueuedMessageDrain {
   }
 
   schedule(sessionId: string): void {
+    if (isDeviceRestricted('disableUnattendedAgents')) {
+      return
+    }
     const journal = this.disposed ? undefined : this.deps.sessions.get(sessionId)?.journal
     if (!journal) {
       return

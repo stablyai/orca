@@ -8,6 +8,9 @@ import { InvalidArgumentError } from '../../core'
 import { isTerminalQueryReply } from '../../../../../shared/terminal/protocol/queries/terminal-query-reply'
 import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { z } from 'zod'
+import type { TerminalSend } from '../../../../../shared/rpc-contract/terminal/terminal-unary-params'
+import { managedAgentPolicy } from '../../../../../shared/orca-profiles/managed-device-policy'
 import type { RuntimeTerminalDriverState } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   TERMINAL_INPUT_MAX_BYTES,
@@ -15,6 +18,39 @@ import {
   isTerminalInputTooLargeWithYield
 } from '../../../../../shared/terminal/input/terminal-input'
 import type { TerminalViewportClient } from './terminal-stream-types'
+
+/** A missing binding refuses now; a changed binding refuses after the last asynchronous check. */
+export function managedTerminalSendGuard(
+  runtime: OrcaRuntimeService,
+  params: z.infer<typeof TerminalSend>
+) {
+  if (
+    !managedAgentPolicy ||
+    !(params.requireAgentStatus || params.agentPrompt || params.resolvedLaunchDraft)
+  ) {
+    return undefined
+  }
+  const launch = runtime.managedTerminalLaunch(params.terminal)
+  if (
+    !launch ||
+    (params.requireAgentStatus &&
+      (launch.incarnationId !== params.expectedIncarnationId ||
+        launch.agent !== params.expectedAgent))
+  ) {
+    return false
+  }
+  return (ptyId?: string) => {
+    const current = runtime.managedTerminalLaunch(params.terminal)
+    if (
+      current?.binding !== launch.binding ||
+      current.agent !== launch.agent ||
+      current.mode !== launch.mode ||
+      current.ptyId !== ptyId
+    ) {
+      throw new Error('terminal_guard_not_writable')
+    }
+  }
+}
 
 export function terminalInputSourceForClient(
   client: TerminalViewportClient | undefined,

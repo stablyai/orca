@@ -1,3 +1,4 @@
+import { managedAgentPolicy } from '../../../../shared/orca-profiles/managed-device-policy'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -135,7 +136,7 @@ export function canFirstStartAutoFallBack(
   deps: Pick<StructuredAgentSessionHostDeps, 'store'>,
   sessionId: string
 ): boolean {
-  return firstStartInAuto(deps.store.getRecord(sessionId))
+  return !managedAgentPolicy && firstStartInAuto(deps.store.getRecord(sessionId))
 }
 
 /** Persists Ask before recording the started handle so a failed write never strands Auto. */

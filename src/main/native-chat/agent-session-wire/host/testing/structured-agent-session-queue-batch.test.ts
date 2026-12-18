@@ -7,6 +7,8 @@ import { createCodexDispatchEchoes } from '../../../../codex/structured/turns/co
 import { createCodexTurnOpenWaits } from '../../../../codex/structured/turns/codex-structured-turn-open-wait'
 import { CodexAppServerRequestError } from '../../../../codex/app-server/codex-app-server-request-error'
 import { afterEach, expect, it, vi } from 'vitest'
+import { installManagedPolicy } from '../../../../../shared/orca-profiles/managed-device-policy'
+import { parseRawManagedPolicy } from '../../../../../shared/orca-profiles/orca-managed-policy'
 import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { queueBatchAttempt } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { batchRequest, openBatchTurn } from './structured-agent-session-queue-batch.test-fixture'
@@ -34,6 +36,7 @@ import { leaveUnfinishedWork } from './structured-agent-session-leftover-settlem
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
+  installManagedPolicy({ status: 'none' })
   vi.restoreAllMocks()
   await rig?.dispose()
   rig = undefined
@@ -100,6 +103,79 @@ async function expectPreviousOrcaOpens(id: string) {
 async function liveBatch(liveTurnId = 'running-turn') {
   return { ...(await snapshot()), liveTurnId }
 }
+
+it('keeps a restricted queue paused, replays an earlier no-op and sends only the chosen card', async () => {
+  installManagedPolicy(parseRawManagedPolicy({ disableUnattendedAgents: true }, 'macos-mdm'))
+  const finish = await seedQueue(['first', 'second'].map(hostTestMessage))
+  const current = rig!
+  const noop = hostTestOperationId()
+  const cursor = journal().cursor()
+  expect(await current.resume(noop)).toMatchObject({
+    ok: true,
+    replayed: false,
+    value: { resumed: false }
+  })
+  expect(journal().cursor()).toEqual(cursor)
+  await finish()
+  const paused = journal().cursor()
+  const cards = await current.drafts()
+  expect(await current.resume()).toMatchObject({
+    ok: false,
+    refusal: {
+      code: 'structured_agent_session_unsupported',
+      details: { reason: 'automaticQueueDisabled' }
+    }
+  })
+  expect(await current.resume(noop)).toMatchObject({
+    ok: true,
+    replayed: true,
+    value: { resumed: false }
+  })
+  await current.host.wakeQueuedMessages.andDeliver(SESSION)
+  expect(journal().cursor()).toEqual(paused)
+  expect(await current.queuePause()).toEqual({ reason: 'failed' })
+  expect(await current.drafts()).toEqual(cards)
+  const manual = hostTestOperationId()
+  expect(await current.sendNow(cards[0]!.messageId, manual)).toMatchObject({ ok: true })
+  await eventually(() => expect(current.dispatch.mock.calls[1]?.[0].clientMessageId).toBe(manual))
+  await current.settleAccepted(manual, 'manual')
+  await current.host.wakeQueuedMessages.andDeliver(SESSION)
+  expect(await current.handoff(cards[1]!.messageId)).toBeUndefined()
+  expect(await current.deleteQueued(cards[1]!.messageId)).toMatchObject({
+    value: { deleted: true }
+  })
+})
+
+it('resumes automatic delivery once and replays that receipt even after a policy change', async () => {
+  const finish = await seedQueue([hostTestMessage('first')])
+  await finish()
+  const current = rig!
+  const operation = hostTestOperationId()
+  expect(await current.resume(operation)).toMatchObject({ ok: true, value: { resumed: true } })
+  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(2))
+  expect(await current.queuePause()).toBeNull()
+  expect(await current.drafts()).toEqual([])
+  expect(current.dispatch.mock.calls[1]![0].body.blocks).toEqual([{ type: 'text', text: 'first' }])
+  installManagedPolicy(parseRawManagedPolicy({ disableUnattendedAgents: true }, 'macos-mdm'))
+  expect(await current.resume(operation)).toMatchObject({
+    ok: true,
+    replayed: true,
+    value: { resumed: false }
+  })
+  expect(current.dispatch).toHaveBeenCalledTimes(2)
+})
+
+it('leaves an unpaused restricted queue for an explicit Send all', async () => {
+  installManagedPolicy(parseRawManagedPolicy({ disableUnattendedAgents: true }, 'macos-mdm'))
+  const finish = await seedQueue(['first', 'second'].map(hostTestMessage))
+  await finish('success')
+  await rig!.host.wakeQueuedMessages.andDeliver(SESSION)
+  expect(await rig!.queuePause()).toBeNull()
+  expect(await rig!.drafts()).toHaveLength(2)
+  expect(await sendAll(await snapshot())).toMatchObject({ ok: true })
+  await eventually(() => expect(rig!.dispatch).toHaveBeenCalledTimes(2))
+  expect(await rig!.drafts()).toEqual([])
+})
 
 it('admits all 51 published cards once and preserves byte-for-byte text order', async () => {
   const texts = Array.from({ length: 51 }, (_, index) => `line ${index + 1}`)

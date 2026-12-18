@@ -52,6 +52,11 @@ const SENTENCES: Record<AgentSessionWriteNoticeSentence, () => string> = {
     translate('components.native-chat.writeNotice.outcomeUnknown', COPY.outcomeUnknown),
   sendOutcomeLost: () =>
     translate('components.native-chat.writeNotice.sendOutcomeLost', COPY.sendOutcomeLost),
+  automaticQueueDisabled: () =>
+    translate(
+      'components.native-chat.writeNotice.automaticQueueDisabled',
+      COPY.automaticQueueDisabled
+    ),
   continuationSuperseded: () =>
     translate(
       'components.native-chat.writeNotice.continuationSuperseded',

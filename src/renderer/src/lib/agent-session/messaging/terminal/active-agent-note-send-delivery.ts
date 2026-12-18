@@ -20,82 +20,45 @@ import {
 import type { ActiveAgentNotesSendResult } from './active-agent-note-send-result'
 import {
   ACTIVE_AGENT_SEND_RPC_TIMEOUT_MS,
-  getTerminalAgentSendReadiness,
-  isRuntimeTerminalNotWritable,
-  isRuntimeTerminalUnavailable
+  getTerminalAgentSendReadiness
 } from './active-agent-terminal-send-readiness'
-import { codeForReadinessStatus, runtimeFailureCode } from './active-agent-note-send-diagnostics'
+import { runtimeNoteSendFailure } from './active-agent-note-send-diagnostics'
 
 const ORCA_DESKTOP_TERMINAL_CLIENT = { id: 'orca-desktop', type: 'desktop' as const }
-
-export async function sendPromptWithLegacyCombinedSend(
-  runtimeTarget: Parameters<typeof callRuntimeRpc>[0],
-  terminalHandle: string,
-  prompt: string,
-  submit = true
-): Promise<ActiveAgentNotesSendResult> {
-  try {
-    const { send } = await callRuntimeRpc<{ send: RuntimeTerminalSend }>(
-      runtimeTarget,
-      'terminal.send',
-      {
-        terminal: terminalHandle,
-        text: prompt,
-        enter: submit,
-        client: ORCA_DESKTOP_TERMINAL_CLIENT
-      },
-      { timeoutMs: ACTIVE_AGENT_SEND_RPC_TIMEOUT_MS }
-    )
-    return send.accepted
-      ? { status: 'sent' }
-      : { status: 'not-writable', code: 'terminal-send-refused' }
-  } catch (error) {
-    if (isRuntimeTerminalUnavailable(error)) {
-      return {
-        status: 'no-active-terminal',
-        code: runtimeFailureCode(error) ?? 'runtime-unverifiable'
-      }
-    }
-    if (isRuntimeTerminalNotWritable(error)) {
-      return { status: 'not-writable', code: 'terminal_not_writable' }
-    }
-    throw error
-  }
-}
 
 export async function sendPromptWithGuardedPasteAndEnter(
   runtimeTarget: Parameters<typeof callRuntimeRpc>[0],
   terminal: Pick<RuntimeTerminalSummary, 'handle' | 'executionHostId'>,
   prompt: string,
-  options: { allowLegacyFallback: boolean; submit?: boolean }
+  options: {
+    submit?: boolean
+    expectedAgent?: string
+    expectedIncarnationId?: string
+  }
 ): Promise<ActiveAgentNotesSendResult> {
   const terminalHandle = terminal.handle
-  const initialAgentStatus = await getTerminalAgentSendReadiness(
-    runtimeTarget,
-    terminalHandle,
-    options
-  )
-  if (
-    initialAgentStatus.status !== 'sendable' &&
-    !(initialAgentStatus.status === 'no-agent' && initialAgentStatus.supportsGuardedSend)
-  ) {
-    return {
-      status: initialAgentStatus.status,
-      code: initialAgentStatus.code ?? codeForReadinessStatus(initialAgentStatus.status)
-    }
+  const initialAgentStatus = await getTerminalAgentSendReadiness(runtimeTarget, terminalHandle)
+  if (initialAgentStatus.status !== 'sendable' && initialAgentStatus.status !== 'no-agent') {
+    return initialAgentStatus
   }
 
+  const guarded = {
+    terminal: terminalHandle,
+    requireAgentStatus: 'sendable',
+    client: ORCA_DESKTOP_TERMINAL_CLIENT,
+    ...(options.expectedAgent
+      ? {
+          expectedAgent: options.expectedAgent,
+          expectedIncarnationId: options.expectedIncarnationId
+        }
+      : {})
+  }
   const pastePayload = `${BRACKETED_PASTE_BEGIN}${sanitizeTerminalPasteText(prompt)}${BRACKETED_PASTE_END}`
   try {
     const { send } = await callRuntimeRpc<{ send: RuntimeTerminalSend }>(
       runtimeTarget,
       'terminal.send',
-      {
-        terminal: terminalHandle,
-        text: pastePayload,
-        requireAgentStatus: 'sendable',
-        client: ORCA_DESKTOP_TERMINAL_CLIENT
-      },
+      { ...guarded, text: pastePayload },
       { timeoutMs: ACTIVE_AGENT_SEND_RPC_TIMEOUT_MS }
     )
     if (!send.accepted) {
@@ -111,71 +74,40 @@ export async function sendPromptWithGuardedPasteAndEnter(
       return { status: 'not-writable', code: 'terminal-send-refused' }
     }
   } catch (error) {
-    if (isRuntimeTerminalUnavailable(error)) {
-      return {
-        status: 'no-active-terminal',
-        code: runtimeFailureCode(error) ?? 'runtime-unverifiable'
-      }
-    }
-    if (isRuntimeTerminalNotWritable(error)) {
-      return { status: 'not-writable', code: 'terminal_not_writable' }
-    }
-    throw error
+    return runtimeNoteSendFailure(error)
   }
 
   // Without submit the pasted text waits, editable, in the agent's input (Add to chat).
   if (options.submit === false) {
     return { status: 'sent' }
   }
-  await waitForAgentPasteEnterDelay(
-    resolvePasteIngestHostPlatform(pasteIngestMachine(runtimeTarget, terminal)),
-    getUtf8ByteLength(pastePayload)
-  )
+  // From here on the prompt is already in the terminal, even if the host stops replying.
   try {
-    const submitAgentStatus = await getTerminalAgentSendReadiness(
-      runtimeTarget,
-      terminalHandle,
-      options
+    await waitForAgentPasteEnterDelay(
+      resolvePasteIngestHostPlatform(pasteIngestMachine(runtimeTarget, terminal)),
+      getUtf8ByteLength(pastePayload)
     )
-    if (
-      submitAgentStatus.status !== 'sendable' &&
-      !(submitAgentStatus.status === 'no-agent' && submitAgentStatus.supportsGuardedSend)
-    ) {
+    const submitAgentStatus = await getTerminalAgentSendReadiness(runtimeTarget, terminalHandle)
+    if (submitAgentStatus.status !== 'sendable' && submitAgentStatus.status !== 'no-agent') {
       return {
         status: 'partial-submit-failed',
-        code: submitAgentStatus.code ?? 'submit-readiness-lost'
+        code:
+          submitAgentStatus.status === 'permission'
+            ? 'submit-readiness-lost'
+            : submitAgentStatus.code
       }
     }
-  } catch (error) {
-    if (isRuntimeTerminalUnavailable(error)) {
-      return {
-        status: 'partial-submit-failed',
-        code: runtimeFailureCode(error) ?? 'submit-terminal-unavailable'
-      }
-    }
-    throw error
-  }
-
-  try {
     const { send } = await callRuntimeRpc<{ send: RuntimeTerminalSend }>(
       runtimeTarget,
       'terminal.send',
-      {
-        terminal: terminalHandle,
-        enter: true,
-        requireAgentStatus: 'sendable',
-        client: ORCA_DESKTOP_TERMINAL_CLIENT
-      },
+      { ...guarded, enter: true },
       { timeoutMs: ACTIVE_AGENT_SEND_RPC_TIMEOUT_MS }
     )
     return send.accepted
       ? { status: 'sent' }
       : { status: 'partial-submit-failed', code: 'submit-send-refused' }
-  } catch (error) {
-    if (isRuntimeTerminalUnavailable(error) || isRuntimeTerminalNotWritable(error)) {
-      return { status: 'partial-submit-failed', code: 'submit-send-error' }
-    }
-    throw error
+  } catch {
+    return { status: 'partial-submit-failed', code: 'submit-send-error' }
   }
 }
 

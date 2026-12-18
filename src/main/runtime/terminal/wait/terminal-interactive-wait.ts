@@ -1,4 +1,4 @@
-import { heldLaunchConfig } from '../launch/launch-evidence'
+import { heldLaunchConfig, managedTerminalBinding } from '../launch/launch-evidence'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 import { OrcaRuntimeWithAdoptTerminalOrphansFromInventory } from '../adoption/adopt-terminal-orphans-from-inventory'
@@ -173,12 +173,12 @@ export abstract class OrcaRuntimeWithGetTerminalInteractiveWait extends OrcaRunt
         // A remote worktree is not in the local catalog; project what the stored row knows.
       }
     }
-    return resolveRemoteWorkspaceContext(
-      this.store,
-      this.pairedWorkspaceContexts,
-      worktreeId,
-      hostId
-    )
+    const { store, pairedWorkspaceContexts } = this
+    return resolveRemoteWorkspaceContext(store, pairedWorkspaceContexts, worktreeId, hostId)
+  }
+
+  managedTerminalLaunch(handle: string) {
+    return managedTerminalBinding(this.getLivePtyForHandle(handle)?.pty)
   }
 
   getExactWorkerProviderSession(

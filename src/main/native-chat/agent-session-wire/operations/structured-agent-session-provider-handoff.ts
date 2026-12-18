@@ -1,4 +1,5 @@
 // Budgeted context handoff and option/permission sanitization for in-chat harness switches.
+import { managedAgentPolicy } from '../../../../shared/orca-profiles/managed-device-policy'
 import { readAgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -148,6 +149,9 @@ export function queuedPickApprovalRefusal(
   agent: StructuredAgentId,
   current: { provider: StructuredAgentId; permissionMode?: string }
 ): string | undefined {
+  if (managedAgentPolicy && agent !== current.provider) {
+    return 'Start a new managed session to switch agents.'
+  }
   // An unset mode on an agent that asks runs as Ask, so it counts as asking here too.
   const support = agentChatPermissionModes(current.provider)
   const mode = support
@@ -289,16 +293,11 @@ export async function buildStructuredAgentSessionProviderHandoffText(
   if (priorItems.length === 0) {
     return null
   }
-  const priorSubmissions = context.submissions.filter(
+  const submissions = context.submissions.filter(
     (submission) => submission.clientMessageId !== currentClientMessageId
   )
   const project = (entries: typeof priorItems) =>
-    projectStructuredAgentSessionMessages(
-      entries,
-      [],
-      priorSubmissions,
-      projectSavedChatContextItems
-    )
+    projectStructuredAgentSessionMessages(entries, [], submissions, projectSavedChatContextItems)
   const stateMessages = project(priorItems)
   const excerptItems = priorItems.filter((item) => item.body.kind !== 'status')
   const excerptMessages =

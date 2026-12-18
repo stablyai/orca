@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { AGENT_LAUNCH_SURFACES } from '../../agent-launch/contracts/agent-launch-surface'
+import { MANAGED_PERMISSION_MODES } from '../../orca-profiles/orca-managed-policy'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
 import {
@@ -35,6 +37,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       setup: z.enum(['run', 'skip', 'inherit']).optional(),
       terminal: OptionalString,
       agent: OptionalString,
+      surface: z.enum(AGENT_LAUNCH_SURFACES).optional(),
+      permissionMode: z.enum(MANAGED_PERMISSION_MODES).optional(),
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
       retryOf: OptionalString,

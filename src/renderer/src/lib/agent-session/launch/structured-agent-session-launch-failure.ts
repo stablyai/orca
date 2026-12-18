@@ -121,8 +121,10 @@ export function structuredLaunchFailure(error: unknown): StructuredLaunchFailure
     ...(holds ? { owner: refusal.details?.owner ?? null } : {})
   }
   const message = error instanceof Error ? error.message : undefined
-  return failure.code === 'agent_session_operation_invalid' &&
-    failure.details?.reason === 'notSignedIn' &&
+  return ((failure.code === 'agent_session_operation_invalid' &&
+    failure.details?.reason === 'notSignedIn') ||
+    (failure.code === 'structured_agent_session_unsupported' &&
+      failure.details?.reason === 'devicePolicy')) &&
     message &&
     message !== failure.code
     ? { ...failure, causeText: message }

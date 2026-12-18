@@ -19,6 +19,7 @@ import {
 } from './linked-push-anchor'
 import { sendMobilePushTestNotification } from './push-test-result'
 import { PushGatewayClient } from './push-gateway-client'
+import { isDeviceRestricted } from '../../../shared/orca-profiles/managed-device-policy'
 import { PushRegisterThrottle } from './push-register-throttle'
 import {
   readMobilePushDeliveryMode,
@@ -92,6 +93,9 @@ export class DesktopPushService {
 
   /** Returns null when the mobile runtime never came up, so there is nothing to push for. */
   static create(options: DesktopPushServiceOptions): DesktopPushService | null {
+    if (isDeviceRestricted('disableOrcaCloud') || isDeviceRestricted('disableMobileAccess')) {
+      return null
+    }
     const keypair = options.runtimeRpc.getE2EEKeypair()
     const registry = options.runtimeRpc.getDeviceRegistry()
     if (!keypair || !registry) {

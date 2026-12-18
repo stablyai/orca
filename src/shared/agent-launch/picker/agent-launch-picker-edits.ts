@@ -1,3 +1,4 @@
+import { managedAgentPolicy } from '../../orca-profiles/managed-device-policy'
 import { analyzeAgentChoiceArgs } from '../choices/agent-choice-args'
 import { reconcileAgentChoiceArgsDetailed } from '../choices/agent-choice-reconciliation'
 import { projectAgentLaunchProfile } from '../choices/agent-launch-profile'
@@ -243,8 +244,10 @@ export function applyAgentPickerEdit(
   if ([...keys].some((key) => analysis.opaqueKeys.has(key))) {
     return draft
   }
-  const domain =
-    patch.permissionMode && patch.permissionMode !== 'default'
+  // Managed controls author structured choices, never a replacement command line.
+  const domain = managedAgentPolicy
+    ? draft
+    : patch.permissionMode && patch.permissionMode !== 'default'
       ? editAgentPickerPermission(entry, draft, patch.permissionMode)
       : edit.kind === 'speed' ||
           (edit.kind === 'remove-chip' && (edit.key === 'fastMode' || edit.key === 'serviceTier'))

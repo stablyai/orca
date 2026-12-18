@@ -1,4 +1,5 @@
 import { app, type IpcMainInvokeEvent } from 'electron'
+import { assertDeviceAllows } from '../../../shared/orca-profiles/managed-device-policy'
 import type { Store } from '../../persistence/loading-store/store'
 import { getEphemeralVmRecipeResultConnection } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import {
@@ -91,6 +92,7 @@ export async function handleEphemeralVmProvision(
     | PluginService
     | (() => PluginService | undefined | Promise<PluginService | undefined>)
 ): Promise<EphemeralVmProvisionIpcResult> {
+  assertDeviceAllows('disableRemoteWorkspaces')
   const repo = getRecipeRepo(store, args.repoId)
   if (!repo.ok) {
     return provisionFailure(repo.failure)

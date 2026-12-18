@@ -4,6 +4,7 @@ import type {
 } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { toHostSessionTabId } from '../../../../../../shared/workspace-layout/terminal-surface-id'
 import {
   AGENT_STATUS_STALE_AFTER_MS,
@@ -31,6 +32,8 @@ const ACTIVE_AGENT_TERMINAL_LIST_LIMIT = 200
 export type ActiveTerminalNoteTarget = {
   tabId: string
   leafId: string
+  ptyId?: string | null
+  agent?: string | null
 }
 
 export type ActiveTerminalNoteTargetState = {
@@ -184,9 +187,18 @@ export async function findActiveRuntimeTerminal(
   )
   // Why: paired renderer tabs wrap the host id with `web-terminal-*`.
   const runtimeTabId = toHostSessionTabId(noteTarget.tabId)
+  const remote = noteTarget.ptyId ? parseRemoteRuntimePtyId(noteTarget.ptyId) : null
   return (
     terminals.find(
-      (terminal) => terminal.tabId === runtimeTabId && terminal.leafId === noteTarget.leafId
+      (terminal) =>
+        terminal.tabId === runtimeTabId &&
+        terminal.leafId === noteTarget.leafId &&
+        (noteTarget.ptyId === undefined ||
+          (runtimeTarget.kind === 'environment'
+            ? remote?.handle === terminal.handle &&
+              (remote.environmentId === null ||
+                remote.environmentId === runtimeTarget.environmentId)
+            : terminal.ptyId === noteTarget.ptyId))
     ) ?? null
   )
 }

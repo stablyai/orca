@@ -82,6 +82,7 @@ function causeParts(
     return [cause, 'notDoneSend']
   }
   const saysNotDone =
+    cause === 'automaticQueueDisabled' ||
     (write === 'read-history' && AGENT_SESSION_HISTORY_UNREAD_CAUSES.has(cause)) ||
     (cause === 'questionChanged' && write === 'answer') ||
     (cause === 'cancelNotSaved' && write === 'stop') ||

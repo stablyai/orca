@@ -14,12 +14,15 @@ import {
   deriveStatuslessStructuredAgentSendTargets,
   hookSilentAgentSendRefusal,
   launchAgentMayOwnPane,
-  runningAgentMessageTarget
+  runningAgentMessageTarget,
+  runningAgentSendTargetAgentType
 } from './running-agent-targets'
 import type { RunningAgentSendTarget, RunningAgentTargetState } from './running-agent-targets'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { managedAgentPolicy } from '../../../../../shared/orca-profiles/managed-device-policy'
+import { deviceAllowsAgent } from '../../../../../shared/orca-profiles/managed-agent-launch'
 import type { AgentMessageTarget } from './agent-message-target'
 
 export type NotesSendAgentTargetState = RunningAgentTargetState &
@@ -88,7 +91,9 @@ export function deriveNotesSendAgentTargets(
     }
   }
 
-  return targets
+  return managedAgentPolicy
+    ? targets.filter(({ agentType }) => agentType && deviceAllowsAgent(agentType))
+    : targets
 }
 
 function toNotesSendAgentTarget(
@@ -99,24 +104,11 @@ function toNotesSendAgentTarget(
     paneKey: target.paneKey,
     tabId: target.tabId,
     messageTarget: runningAgentMessageTarget(target),
-    agentType:
-      target.kind === 'terminal'
-        ? resolveNotesTargetAgentType(target.entry.agentType, target.tab.launchAgent)
-        : target.agentType,
+    agentType: runningAgentSendTargetAgentType(target),
     tabTitle: target.kind === 'terminal' ? target.tab.title : (title ?? target.title),
     status: target.status,
     ...(target.disabledReason ? { disabledReason: target.disabledReason } : {})
   }
-}
-
-function resolveNotesTargetAgentType(
-  entryAgentType: AgentType | null | undefined,
-  launchAgent: AgentType | null | undefined
-): AgentType | null | undefined {
-  if (entryAgentType && entryAgentType !== 'unknown') {
-    return entryAgentType
-  }
-  return launchAgent ?? entryAgentType
 }
 
 function deriveTitleHintAgentTarget(
@@ -153,7 +145,13 @@ function deriveTitleHintAgentTarget(
   return {
     paneKey: makePaneKey(tab.id, leafId),
     tabId: tab.id,
-    messageTarget: { kind: 'terminal', tabId: tab.id, leafId },
+    messageTarget: {
+      kind: 'terminal',
+      tabId: tab.id,
+      leafId,
+      ptyId,
+      agent: agentType
+    },
     agentType,
     tabTitle: tab.title,
     status: disabledReason ? 'disabled' : 'eligible',
@@ -193,14 +191,14 @@ function mergeLaunchAgentTitleTarget(
     }
 
     // Sleep/resume can leave stale hook status; prefer fresh live-title evidence on the same launch-owned pane.
-    targets[samePaneIndex] = {
-      ...target,
-      agentType:
-        existing.agentType && existing.agentType !== 'unknown'
-          ? existing.agentType
-          : target.agentType,
-      tabTitle: existing.tabTitle || target.tabTitle
+    if (existing.agentType && existing.agentType !== 'unknown') {
+      target.agentType = existing.agentType
+      if (target.messageTarget.kind === 'terminal') {
+        target.messageTarget.agent = existing.agentType
+      }
     }
+    target.tabTitle = existing.tabTitle || target.tabTitle
+    targets[samePaneIndex] = target
     return
   }
 

@@ -7,6 +7,7 @@ import {
   YOLO_TUI_AGENT_ENV
 } from './tui-agent-permissions'
 import type { TuiAgent } from '../catalog/tui-agent'
+import type { AgentLaunchSurface } from '../contracts/agent-launch-surface'
 
 /** Persisted values must remain stable; own adds no permission flag and uses the agent’s config, while other choices share chat modes. */
 export type AgentPermissionChoice = 'own' | AgentChatPermissionMode
@@ -86,11 +87,21 @@ export function agentPermissionHasTerminalChoice(
   )
 }
 
+export function supportsLaunchPermissionMode(
+  agent: TuiAgent,
+  surface: AgentLaunchSurface,
+  mode: AgentChatPermissionMode
+): boolean {
+  return surface === 'terminal'
+    ? agentPermissionHasTerminalChoice(agent, mode)
+    : agentChatPermissionModes(agent)?.modes.includes(mode) === true
+}
+
 function supportsChoice(agent: TuiAgent, choice: AgentPermissionChoice): boolean {
   return (
     choice === 'own' ||
-    agentPermissionHasTerminalChoice(agent, choice) ||
-    agentChatPermissionModes(agent)?.modes.includes(choice) === true
+    supportsLaunchPermissionMode(agent, 'terminal', choice) ||
+    supportsLaunchPermissionMode(agent, 'chat', choice)
   )
 }
 

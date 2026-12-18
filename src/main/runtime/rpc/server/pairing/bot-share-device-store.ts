@@ -2,6 +2,7 @@
 // that bot's chats only. Kept apart from the device registry, which reads an unknown scope as a phone,
 // so an older build never sees these rows and refuses them.
 import { randomUUID } from 'node:crypto'
+import { isDeviceRestricted } from '../../../../../shared/orca-profiles/managed-device-policy'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -187,6 +188,8 @@ export class BotShareDeviceStore {
    *  leftover row (a revoke that failed or raced an accept) refuses every frame and reconnect. */
   private signsIn(device: BotShareDevice): boolean {
     return (
+      !isDeviceRestricted('disableBots') &&
+      (device.scope !== 'mobile' || !isDeviceRestricted('disableMobileAccess')) &&
       (device.parentDeviceId === undefined || this.get(device.parentDeviceId) !== null) &&
       this.granted(device)
     )

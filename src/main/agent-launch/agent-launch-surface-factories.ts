@@ -1,4 +1,10 @@
 import type { RuntimeTerminalCreate } from '../../shared/terminal/runtime/runtime-terminal-create-contract'
+import { managedAgentPolicy } from '../../shared/orca-profiles/managed-device-policy'
+import {
+  hasLaunchOverrides,
+  managedPermissionMode,
+  requestedPermissionMode
+} from '../../shared/orca-profiles/managed-agent-launch'
 /**
  * The factories `executeAgentLaunch` is handed: how a surface and a workspace are BUILT once the
  * executor has decided which. Separate from the executor because they are the contract each caller
@@ -16,6 +22,10 @@ import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import type { SetupTrustMismatch } from '../../shared/worktree/create-types'
 import type { AgentLaunchParams } from '../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { toAgentLaunchPreferences } from '../../shared/agent-launch/choices/agent-launch-preferences'
+import {
+  readLaunchPermissionChoice,
+  supportsLaunchPermissionMode
+} from '../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import {
   isStructuredOnlyWorkerLaunchPreferences,
   structuredOnlyModelLaunchRefusal
@@ -159,6 +169,34 @@ export function assertTerminalLaunchAdmissible(
   intent: AgentLaunchIntent | AgentLaunchParams,
   mode: AgentLaunchMode
 ): void {
+  const selected =
+    mode === 'terminal'
+      ? terminalLaunchOptions(intent)
+      : (intent.chatOptions ?? intent.sessionOptions)
+  if (managedAgentPolicy) {
+    const requested = requestedPermissionMode(intent.sessionOptions, intent.chatOptions)
+    if (
+      hasLaunchOverrides(intent) ||
+      requestedPermissionMode(selected) !== requested ||
+      (intent.surface && (intent.surface === 'chat') !== (mode === 'structured'))
+    ) {
+      throw new Error(
+        'Managed agents require a new launch without overrides or conflicting choices.'
+      )
+    }
+    managedPermissionMode(intent.agent, requested, 'root')
+  }
+  const permission = readLaunchPermissionChoice(selected)
+  const surface = mode === 'terminal' ? 'terminal' : 'chat'
+  if (
+    (permission === 'ask' || permission === 'auto') &&
+    !supportsLaunchPermissionMode(intent.agent, surface, permission)
+  ) {
+    throw new OrchestrationError(
+      'capability_unsupported',
+      `${intent.agent} does not support ${permission} permission mode on ${surface}.`
+    )
+  }
   if (
     mode === 'terminal' &&
     isStructuredOnlyWorkerLaunchPreferences(intent.agent) &&

@@ -3,6 +3,7 @@ import type {
   SkillCloudOptions
 } from '../../../shared/skills/sharing/skill-cloud-contract'
 import { ensureActiveOrcaProfile } from '../../orca-profiles/profile-index-store'
+import { assertDeviceAllows } from '../../../shared/orca-profiles/managed-device-policy'
 import { getOrcaCloudAuthConfig } from '../../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import { runWithFreshOrcaCloudSession } from '../../orca-profiles/cloud-session/profile-cloud-session-refresh'
 import {
@@ -15,6 +16,7 @@ export async function runSkillCloudOperation<T>(input: {
   options: SkillCloudOptions
   operation(token: string, apiUrl: string): Promise<T>
 }): Promise<SkillCloudOperation<T>> {
+  assertDeviceAllows('disableOrcaCloud')
   const apiUrl = resolveArtifactCloudApiUrl(input.options.apiUrl)
   const active = ensureActiveOrcaProfile(input.userDataPath)
   const stamp = {

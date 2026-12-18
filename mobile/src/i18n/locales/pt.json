@@ -4785,6 +4785,7 @@
       "compactAfterAnswer": "Responda à pergunta ou ao pedido de aprovação do agente e execute /compact.",
       "compactAfterRetry": "Tente enviar sua mensagem anterior novamente e execute /compact.",
       "compactAfterSending": "Sua mensagem anterior ainda está sendo enviada. Execute /compact após o envio.",
+      "automaticQueueDisabled": "A política do dispositivo impede o envio automático. Envie manualmente cada mensagem da fila.",
       "continuationSuperseded": "Este chat avançou. Confira as mensagens mais recentes antes de continuar.",
       "conversationCleared": "Esta conversa foi limpa.",
       "goalsUnsupported": "Este agente não aceita objetivos.",

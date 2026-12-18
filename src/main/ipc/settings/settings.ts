@@ -1,6 +1,7 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { managedAgentPolicy } from '../../../shared/orca-profiles/managed-device-policy'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import {
   isPerfNoticeOff,
@@ -83,7 +84,8 @@ export function registerSettingsHandlers(
   }
   ipcMain.handle('settings:get', async () => {
     await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
-    return readSettledSettings()
+    const settings = await readSettledSettings()
+    return managedAgentPolicy ? { ...settings, managedAgentPolicy } : settings
   })
 
   ipcMain.handle(

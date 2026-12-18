@@ -1,4 +1,5 @@
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import { isDeviceRestricted } from '../../shared/orca-profiles/managed-device-policy'
 import { isTeamFeatureBlocked } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import {
   isAgentRpcCaller,
@@ -142,6 +143,9 @@ export function assertTeamAllowsBrowserRpc(
 ): void {
   if (!method.startsWith('browser.')) {
     return
+  }
+  if (isDeviceRestricted('disableEmbeddedBrowser')) {
+    throw new BrowserError('browser_use_disabled', 'Browsing is disabled by device policy.')
   }
   if (COOKIE_IMPORT_RPC_METHODS.has(method) && isTeamBrowserCookieImportBlocked()) {
     throw new BrowserError(

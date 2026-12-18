@@ -55,6 +55,14 @@ function detectHostAgentsForHint(runtime: OrcaRuntimeService): Promise<string[] 
 const TERMINAL_WITH_AGENT_REFUSAL =
   '--terminal continues the agent already running there, in its current conversation. To start fresh, use --worktree or --agent without --terminal.'
 
+export function refuseWorkerSurfaceSelection(serverName: string): never {
+  throw new OrchestrationError(
+    'incompatible_runtime',
+    `Connected server ${serverName} cannot select a worker surface or permission mode. Update or restart Orca on ${serverName}.`,
+    { effectsApplied: false }
+  )
+}
+
 export function validateFederatedWorkerStartPlacement(
   params: WorkerStartInput,
   createsWorktree: boolean

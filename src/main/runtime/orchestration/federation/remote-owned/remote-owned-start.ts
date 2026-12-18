@@ -6,11 +6,13 @@ import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orche
 import {
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
-  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_SURFACE_PERMISSION_RUNTIME_CAPABILITY as SURFACE_PERMISSION
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import type { RpcContext } from '../../../rpc/core'
+import { workerStartParent } from '../../../rpc/methods/orchestration/worker/start/worker-chat-permission'
+import { refuseWorkerSurfaceSelection } from '../../../rpc/methods/orchestration/worker/start/launch/worker-start-validation'
 import { prepareWorkerStart } from '../../../rpc/methods/orchestration/worker/worker-start-method'
 import type { WorkerStartInput } from '../../../rpc/methods/orchestration/worker/start/worker-start-input'
 import {
@@ -51,10 +53,7 @@ import {
 } from './remote-owned-answers'
 
 type StartParams = z.infer<typeof WorkerStartParams>
-type StartContext = Pick<
-  RpcContext,
-  'runtime' | 'orchestrationCompatibilityEvidence' | 'orchestrationCaller'
->
+type StartContext = Parameters<typeof prepareWorkerStart>[1]
 
 /** Whether the server runs the workers placed on it as its own; an older one keeps today's remote attachments. */
 export async function serverOwnsPlacedWorkers(
@@ -116,11 +115,18 @@ export async function startRemoteOwnedWorker(
       { effectsApplied: false }
     )
   }
+  workerStartParent(startParams, ctx, false)
+  const server = await runtime.resolveOrchestrationWorkerServer(startParams.on!)
+  if (
+    (startParams.surface || startParams.permissionMode) &&
+    !(await serverSupports(runtime, server, SURFACE_PERMISSION))
+  ) {
+    refuseWorkerSurfaceSelection(server.name)
+  }
   const db = runtime.getOrchestrationDb()
   const attemptHere = attemptHereRetriedOnServer(db, startParams.retryOf)
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     await prepareWorkerStart(startParams, ctx)
-  const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
   const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
     serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
   )

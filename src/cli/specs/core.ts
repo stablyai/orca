@@ -30,6 +30,12 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
   },
   ...SERVE_COMMAND_SPECS,
   {
+    path: ['policy', 'status'],
+    summary: 'Inspect this device’s managed restrictions without connecting to Orca',
+    usage: 'orca policy status [--json]',
+    allowedFlags: ['json']
+  },
+  {
     path: ['status'],
     summary: 'Show app/runtime/graph readiness',
     usage: 'orca status [--json]',

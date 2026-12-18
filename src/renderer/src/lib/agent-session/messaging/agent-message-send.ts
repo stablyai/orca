@@ -1,4 +1,6 @@
 import type { ActiveAgentNotesSendResult } from './terminal/active-agent-note-send-result'
+import { managedAgentPolicy } from '../../../../../shared/orca-profiles/managed-device-policy'
+import { deviceAllowsAgent } from '../../../../../shared/orca-profiles/managed-agent-launch'
 import type { AgentMessageTarget } from './agent-message-target'
 import { sendNotesToActiveAgentSession } from './terminal/active-agent-note-send'
 import { relaunchFailedStructuredAgentSessionWithMessage } from '../launch/structured-agent-session-launch-message'
@@ -20,11 +22,16 @@ export async function sendMessageToAgent(args: {
   if (!prompt) {
     return { status: 'empty', code: 'empty' }
   }
+  if (managedAgentPolicy && (!target.agent || !deviceAllowsAgent(target.agent))) {
+    return target.kind === 'terminal' && !target.agent
+      ? { status: 'no-active-terminal', code: 'no-inventory-match' }
+      : { status: 'not-writable', code: 'session-send-refused' }
+  }
   if (target.kind === 'terminal') {
     return sendNotesToActiveAgentSession({
       worktreeId,
       prompt,
-      noteTarget: { tabId: target.tabId, leafId: target.leafId },
+      noteTarget: target,
       ...(submit ? {} : { submit: false })
     })
   }
@@ -38,12 +45,16 @@ export async function sendMessageToAgent(args: {
       candidate.contentType === 'agent-session' && candidate.entityId === target.sessionId
   )
   const runtime = tab ? structuredAgentSessionTargetForTab(state, tab) : null
-  if (!runtime) {
+  if (
+    !runtime ||
+    (managedAgentPolicy && (tab?.id !== target.tabId || tab?.agentSessionAgent !== target.agent))
+  ) {
     return { status: 'not-writable', code: 'session-send-refused' }
   }
   const lifecycle = getStructuredAgentSessionLaunchLifecycle(worktreeId, target.sessionId)
   // A chat still starting takes no send yet: the notes wait, as its composer would.
   if (
+    (managedAgentPolicy && lifecycle === 'failed') ||
     lifecycle === 'pending' ||
     (lifecycle === 'visibility-unknown' &&
       !structuredAgentSessionLaunchHasRetainedInput(worktreeId, target.sessionId))

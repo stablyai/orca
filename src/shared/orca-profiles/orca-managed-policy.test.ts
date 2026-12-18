@@ -43,7 +43,7 @@ describe('parseRawManagedPolicy', () => {
   })
 
   it('returns none when requireSignIn is false and no allowedOrgIds are set', () => {
-    expect(parseRawManagedPolicy({ requireSignIn: false }, 'linux-etc')).toEqual({ status: 'none' })
+    expect(parseRawManagedPolicy({ requireSignIn: false }, 'linux-etc').status).toBe('none')
   })
 
   it('supports telemetry-only managed policy without forcing sign-in', () => {
@@ -62,6 +62,17 @@ describe('parseRawManagedPolicy', () => {
   })
 
   it('fails closed on contradictory or malformed policies', () => {
+    for (const policy of [
+      { disableOrcaCloud: true, requireSignIn: true },
+      { disableOrcaCloud: true, allowedOrgIds: ['org_acme'] },
+      { disableBots: true, DisableBots: false },
+      { requireSignIn: true, RequireSignIn: true },
+      { disableRemoteControl: 'false' },
+      { disableTelemetry: 'true' },
+      { disableBrowserDataImport: null }
+    ]) {
+      expect(parseRawManagedPolicy(policy, 'linux-etc').status).toBe('invalid')
+    }
     expect(
       parseRawManagedPolicy({ requireSignIn: false, allowedOrgIds: ['org_acme'] }, 'macos-mdm')
         .status
@@ -73,6 +84,36 @@ describe('parseRawManagedPolicy', () => {
       parseRawManagedPolicy({ requireSignIn: true, offlineGraceHours: 0 }, 'macos-mdm').status
     ).toBe('invalid')
     expect(parseRawManagedPolicy('not-an-object', 'linux-etc').status).toBe('invalid')
+  })
+
+  it('activates the agent group alone and never treats a partial group as unmanaged', () => {
+    const group = {
+      allowedAgents: ['claude', 'codex'],
+      allowedPermissionModes: ['auto', 'ask'],
+      defaultPermissionMode: 'ask'
+    }
+    expect(parseRawManagedPolicy(group, 'macos-mdm')).toMatchObject({
+      status: 'active',
+      policy: { agentPolicy: group, requireSignIn: false }
+    })
+    expect(parseRawManagedPolicy({ AllowedAgents: [] }, 'windows-registry')).toMatchObject({
+      status: 'active',
+      policy: { agentPolicy: { allowedAgents: [], allowedPermissionModes: [] } }
+    })
+    for (const policy of [
+      { allowedAgents: ['claude'] },
+      { allowedPermissionModes: ['ask'] },
+      { defaultPermissionMode: 'ask' },
+      { ...group, allowedAgents: [] },
+      { ...group, allowedAgents: 'codex' },
+      { ...group, allowedAgents: ['claude', 'other'] },
+      { ...group, allowedPermissionModes: [] },
+      { ...group, allowedPermissionModes: ['ask', 'own'] },
+      { ...group, allowedPermissionModes: ['auto'] },
+      { ...group, defaultPermissionMode: null }
+    ]) {
+      expect(parseRawManagedPolicy(policy, 'macos-mdm').status).toBe('invalid')
+    }
   })
 
   it('codes policy-value errors and keeps their English for RPC refusals', () => {
@@ -101,7 +142,7 @@ describe('parseRawManagedPolicy', () => {
         },
         'linux-etc'
       )
-    ).toEqual({ status: 'none' })
+    ).toEqual({ status: 'none', source: 'linux-etc' })
 
     expect(
       parseRawManagedPolicy(

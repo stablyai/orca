@@ -5,13 +5,24 @@ import {
 import {
   hasTypedAgentPermission,
   resolveAgentPermission,
+  supportsLaunchPermissionMode,
   type AgentPermissionSettings
 } from '../../../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
+import type { WorkerStartInput } from './worker-start-input'
+import { managedAgentPolicy } from '../../../../../../../shared/orca-profiles/managed-device-policy'
 import {
   agentChatPermissionModes,
   savedChatPermissionMode
 } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import {
+  managedChatMatches,
+  managedPermissionMode,
+  assertManagedAgentSettings,
+  deviceAllowsMode
+} from '../../../../../../../shared/orca-profiles/managed-agent-launch'
 import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   sessionCallerOf,
@@ -21,6 +32,116 @@ import {
 export type CoordinatorChatPermission = {
   agent: string
   mode: AgentChatPermissionChoice
+  binding?: string
+}
+
+type WorkerPermissionContext = {
+  runtime: OrcaRuntimeService
+  orchestrationCaller?: OrchestrationEntryCaller
+}
+
+export function workerStartParent(
+  params: WorkerStartInput,
+  { runtime, orchestrationCaller }: WorkerPermissionContext,
+  followUp: boolean
+): CoordinatorChatPermission | undefined {
+  if (params.on || params.terminal) {
+    if (managedAgentPolicy || (params.terminal && (params.surface || params.permissionMode))) {
+      throw new OrchestrationError(
+        'invalid_argument',
+        'Select a new local worker, not a reused or remote terminal.',
+        { effectsApplied: false }
+      )
+    }
+    return undefined
+  }
+  if (!managedAgentPolicy) {
+    return snapshotCoordinatorChatPermission(orchestrationCaller)
+  }
+  const parent = managedWorkerParent(runtime, params.from, orchestrationCaller)
+  if (!parent || followUp) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'A managed worker requires a recorded local parent and a fresh launch.',
+      { effectsApplied: false }
+    )
+  }
+  return parent
+}
+
+export function workerDispatchPermission(
+  args: {
+    runtime: OrcaRuntimeService
+    params: WorkerStartInput
+    callerSession?: OrchestrationEntryCaller
+    parentPermission?: CoordinatorChatPermission
+  },
+  agent: TuiAgent | undefined,
+  surface: 'structured' | 'terminal'
+) {
+  const { runtime, params, callerSession, parentPermission } = args
+  if (!managedAgentPolicy) {
+    const requested = params.permissionMode
+    if (requested) {
+      const target = surface === 'structured' ? 'chat' : 'terminal'
+      if (!agent || !supportsLaunchPermissionMode(agent, target, requested)) {
+        throw new OrchestrationError(
+          'invalid_argument',
+          'The selected worker cannot apply this permission mode.',
+          { effectsApplied: false }
+        )
+      }
+      const ceiling = parentPermission?.mode
+      if (ceiling && ceiling !== 'own' && accessRank(requested) > accessRank(ceiling)) {
+        throw new OrchestrationError(
+          'invalid_argument',
+          'A worker cannot exceed its coordinator’s permission mode.',
+          { effectsApplied: false }
+        )
+      }
+    }
+    return requested
+  }
+  const parent = managedWorkerParent(runtime, params.from, callerSession)
+  if (
+    !agent ||
+    agent !== params.agent ||
+    !parent ||
+    !parentPermission ||
+    parent.binding !== parentPermission.binding ||
+    parent.agent !== parentPermission.agent ||
+    parent.mode !== parentPermission.mode ||
+    (params.surface && (params.surface === 'chat') !== (surface === 'structured'))
+  ) {
+    throw new Error('Cannot verify the selected managed worker and its immediate parent.')
+  }
+  assertManagedAgentSettings(agent, runtime.requireStore().getSettings())
+  return managedPermissionMode(agent, params.permissionMode, parent)
+}
+
+function managedWorkerParent(
+  runtime: Pick<OrcaRuntimeService, 'managedTerminalLaunch'>,
+  from: string,
+  caller: OrchestrationEntryCaller | undefined
+): CoordinatorChatPermission | undefined {
+  if (!caller) {
+    return runtime.managedTerminalLaunch(from)
+  }
+  const session = sessionCallerOf(caller)
+  const record = session && getStructuredAgentSessionHost()?.deps.store.getRecord(session.sessionId)
+  if (
+    !record ||
+    record.location.workspaceId !== session.workspaceId ||
+    !managedChatMatches(record) ||
+    !deviceAllowsMode(record.permissionMode)
+  ) {
+    return undefined
+  }
+  return {
+    agent: record.provider,
+    mode: record.permissionMode,
+    binding: `${session.sessionId}:${record.lease.runtimeFence}`
+  }
 }
 
 export function snapshotCoordinatorChatPermission(

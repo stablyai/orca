@@ -15,6 +15,7 @@ import {
   persistWorkerReadinessStage
 } from './readiness/worker-setup-gate'
 import { failWorkerStartWithReceipt } from './worker-start-receipt'
+import { workerDispatchPermission } from './worker-chat-permission'
 import {
   assertExplicitWorkerUsable,
   explicitWorkerWorkspace
@@ -73,10 +74,9 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
-  let resolvedWorktree: { id: string; repoId: string } | undefined =
-    await refuseUnmatchedWorkerSelector(targetLabel, () =>
-      resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
-    )
+  const resolvedWorktree = await refuseUnmatchedWorkerSelector(targetLabel, () =>
+    resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
+  )
   if (terminal) {
     await assertExplicitWorkerUsable({
       runtime,
@@ -99,6 +99,10 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
   })
   let { mode } = preflight
   const { launch, warning: retryLaunchWarning } = preflight
+  const permissionMode = workerDispatchPermission(args, agent, mode.mode)
+  if (permissionMode) {
+    launch.preferences = { ...launch.preferences, mode: permissionMode }
+  }
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }

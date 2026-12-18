@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react'
+import { AgentLaunchSetupPermission } from './AgentLaunchSetupPermission'
 import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
 import { AgentPickerModelRow } from './AgentPickerModelRow'
@@ -385,19 +386,18 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
         </>
       ) : (
         <>
-          {installed && !searching && optionRows.length > 0 ? (
-            <div className="shrink-0 px-2.5 py-1.5">
+          {installed && !searching ? (
+            <div className="flex shrink-0 flex-col gap-3 px-2.5 py-1.5 empty:hidden">
               <AgentLaunchSetupOptionBar
-                {...{ entry, optionRows, currentModel }}
-                onEdit={editDraft}
+                {...{ entry, optionRows, currentModel, onEdit: editDraft }}
               />
+              <AgentLaunchSetupPermission {...{ entry, draft, disabled, onEdit: editDraft }} />
             </div>
           ) : null}
           <AgentLaunchSetupFooter
             ref={footer}
-            entry={entry}
+            {...{ entry, disabled }}
             terminalBlocked={props.terminalBlocked}
-            disabled={disabled}
             onLaunch={(surface, prompt) => {
               const current = getDraft()
               return current

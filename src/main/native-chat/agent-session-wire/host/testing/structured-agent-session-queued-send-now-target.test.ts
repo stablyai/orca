@@ -1,4 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { installManagedPolicy } from '../../../../../shared/orca-profiles/managed-device-policy'
+import { parseRawManagedPolicy } from '../../../../../shared/orca-profiles/orca-managed-policy'
+import { openBatchTurn } from './structured-agent-session-queue-batch.test-fixture'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { queueBatchCompatibility } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import {
@@ -7,7 +10,9 @@ import {
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_NOW as NOW,
-  HOST_TEST_SESSION as SESSION
+  HOST_TEST_SESSION as SESSION,
+  hostTestMessage,
+  hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { stageTarget } from './structured-agent-session-staged-target.test-fixture'
@@ -20,6 +25,7 @@ vi.mock(
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
+  installManagedPolicy({ status: 'none' })
   gate.released = true
   await rig?.dispose()
   rig = undefined
@@ -120,6 +126,102 @@ it('retries a held pick on its own agent, switching first', async () => {
   expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
   expect(await dividers(current)).toHaveLength(1)
   expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe('gpt-6.2-sol')
+})
+
+it.each(['model', 'effort', 'other agent', 'starting child'])(
+  'refuses a restricted deferred Send (%s) without consuming the card or ending the turn',
+  async (reason) => {
+    installManagedPolicy(parseRawManagedPolicy({ disableUnattendedAgents: true }, 'macos-mdm'))
+    const current = await createQueuedMessageTestRig({
+      agent: reason === 'other agent' ? 'claude' : undefined,
+      restartable: true,
+      reportsModel: 'gpt-6.2-sol',
+      reportsEffort: 'low',
+      hostDeps: {
+        isProviderSwitchReleased: () => true,
+        resolveSwitchAccountHome: async () => codexHome
+      }
+    })
+    rig = current
+    const finish = await openBatchTurn(current)
+    const { id, result } = current.send('Save this for later', 'queue-if-active', {
+      ...(reason === 'model' && { carried: { model: 'gpt-6.3-luna' } }),
+      ...(reason === 'effort' && { carried: { effort: 'high' } }),
+      ...(reason === 'other agent' && { targetSelection: { agent: 'codex' } })
+    })
+    expect(await result).toMatchObject({ ok: true, value: { queued: { messageId: id } } })
+    const child = current.host.collaboratorsForTests().sessions.get(SESSION)!.child!
+    if (reason === 'starting child') {
+      child.phase = 'starting'
+    }
+    const before = await card(current, id)
+    expect(before).toMatchObject({ deliveryMode: 'queue', state: 'waiting' })
+    const press = hostTestOperationId()
+    expect(await current.sendNow(id, press)).toMatchObject({
+      ok: false,
+      refusal: { code: 'agent_session_operation_invalid', details: { reason: 'turnActive' } }
+    })
+    expect(await card(current, id)).toEqual(before)
+    expect(await current.submission(press)).toBeUndefined()
+    expect(await current.queuePause()).toBeNull()
+    expect(current.interruptTurn).not.toHaveBeenCalled()
+    expect(current.cancelTurn).not.toHaveBeenCalled()
+
+    child.phase = 'ready'
+    await finish('success')
+    await current.host.wakeQueuedMessages.andDeliver(SESSION)
+    expect(await current.handoff(id)).toBeUndefined()
+    expect(await current.sendNow(id)).toMatchObject({ ok: true, value: { submission: {} } })
+    await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(2))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+    if (reason === 'model') {
+      expect(current.dispatch.mock.calls[1]![0].executionOptions?.model).toBe('gpt-6.3-luna')
+    }
+  }
+)
+
+it('still steers an immediately deliverable restricted card once, including on replay', async () => {
+  installManagedPolicy(parseRawManagedPolicy({ disableUnattendedAgents: true }, 'macos-mdm'))
+  const current = (rig = await createQueuedMessageTestRig())
+  const finish = await openBatchTurn(current)
+  const { id, result } = current.send('Steer now', 'queue-if-active')
+  expect(await result).toMatchObject({ ok: true, value: { queued: { messageId: id } } })
+  const press = hostTestOperationId()
+  const sent = { ok: true, value: { clientMessageId: press, submission: { queuedMessageId: id } } }
+  expect(await current.sendNow(id, press)).toMatchObject({ ...sent, replayed: false })
+  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(2))
+  expect((await current.host.currentWork(SESSION))?.activeTurnId()).toBe('running-turn')
+  expect(await current.sendNow(id, press)).toMatchObject({ ...sent, replayed: true })
+  await current.settleAccepted(press, 'steer')
+  const draft = hostTestOperationId()
+  await current.journal().queuedMessages.insert({
+    messageId: draft,
+    body: hostTestMessage('Unattended draft'),
+    unattended: true,
+    deliveryMode: 'queue'
+  })
+  await finish('success')
+  await current.host.wakeQueuedMessages.andDeliver(SESSION)
+  expect(await current.handoff(draft)).toBeUndefined()
+  expect(current.dispatch).toHaveBeenCalledTimes(2)
+})
+
+it('defers an unrestricted model change and delivers it once the turn ends', async () => {
+  const current = (rig = await createQueuedMessageTestRig({ reportsModel: 'gpt-6.2-sol' }))
+  const finish = await openBatchTurn(current)
+  const { id, result } = current.send('New model', 'queue-if-active', {
+    carried: { model: 'gpt-6.3-luna' }
+  })
+  expect(await result).toMatchObject({ ok: true, value: { queued: { messageId: id } } })
+  expect(await current.sendNow(id)).toMatchObject({
+    ok: true,
+    value: { queued: { messageId: id } }
+  })
+  expect(await card(current, id)).toMatchObject({ deliveryMode: 'steer' })
+  expect(await current.handoff(id)).toBeUndefined()
+  await finish('success')
+  await eventually(() => expect(current.dispatch).toHaveBeenCalledTimes(2))
+  expect(current.dispatch.mock.calls[1]![0].executionOptions?.model).toBe('gpt-6.3-luna')
 })
 
 it('never steers a pick into the running turn; it switches once the turn ends', async () => {

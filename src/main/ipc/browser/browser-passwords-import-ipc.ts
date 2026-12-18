@@ -1,4 +1,5 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron'
+import { isDeviceRestricted } from '../../../shared/orca-profiles/managed-device-policy'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { readFile, stat } from 'node:fs/promises'
 import type { BrowserPasswordImportResult } from '../../../shared/browser/passwords/browser-passwords-types'
@@ -18,6 +19,13 @@ export function registerBrowserPasswordsImportHandlers(ipc: IpcHandleRegistrar =
   handleBrowserPasswordsChannel(
     'browserPasswords:importCsv',
     async (event, raw): Promise<BrowserPasswordImportResult> => {
+      if (isDeviceRestricted('disableBrowserDataImport')) {
+        return {
+          ok: false,
+          reason: 'unavailable',
+          message: 'Password import is blocked by device policy.'
+        }
+      }
       if (isTeamBrowserPasswordImportBlocked()) {
         return {
           ok: false,
@@ -75,6 +83,13 @@ export function registerBrowserPasswordsImportHandlers(ipc: IpcHandleRegistrar =
   handleBrowserPasswordsChannel(
     'browserPasswords:importFromBrowser',
     async (event, raw): Promise<BrowserPasswordImportResult> => {
+      if (isDeviceRestricted('disableBrowserDataImport')) {
+        return {
+          ok: false,
+          reason: 'unavailable',
+          message: 'Password import is blocked by device policy.'
+        }
+      }
       if (isTeamBrowserPasswordImportBlocked()) {
         return {
           ok: false,

@@ -1,11 +1,12 @@
 import { isTestRelayRuntimeDevice } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
+import { isDeviceRestricted } from '../../../../shared/orca-profiles/managed-device-policy'
 import type { DeviceRegistry } from '../../rpc/server/pairing/device-registry'
 import type { RelayDeviceBinding, RelayRevokeOutbox } from '../pairing/relay-revoke-outbox'
 
 type RelayDemandLedgerOptions = {
   deviceRegistry: DeviceRegistry
   // Teammates reach a shared bot through Relay alone, so their devices keep it up like phones.
-  botShareDevices?: () => readonly { relayBinding?: RelayDeviceBinding }[]
+  botShareDevices?: () => readonly { scope?: string; relayBinding?: RelayDeviceBinding }[]
   revokeOutbox: RelayRevokeOutbox
   relayHostId: string
   now?: () => number
@@ -59,11 +60,15 @@ export class RelayDemandLedger {
 
   /** Phones and teammates' share devices: what reaches this host through Relay. */
   private relayClients(): readonly { relayBinding?: RelayDeviceBinding }[] {
+    const mobile = !isDeviceRestricted('disableMobileAccess')
+    const shares = isDeviceRestricted('disableBots') ? [] : (this.options.botShareDevices?.() ?? [])
     return [
       ...this.options.deviceRegistry
         .listDevices()
-        .filter((device) => device.scope === 'mobile' || isTestRelayRuntimeDevice(device)),
-      ...(this.options.botShareDevices?.() ?? [])
+        .filter(
+          (device) => (mobile && device.scope === 'mobile') || isTestRelayRuntimeDevice(device)
+        ),
+      ...(mobile ? shares : shares.filter((device) => device.scope !== 'mobile'))
     ]
   }
 

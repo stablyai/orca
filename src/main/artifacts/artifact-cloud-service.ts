@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { assertDeviceAllows } from '../../shared/orca-profiles/managed-device-policy'
 import type {
   ArtifactCloudOperation,
   ArtifactCloudOptions,
@@ -221,6 +222,7 @@ export class ArtifactCloudService {
     options: ArtifactCloudOptions,
     operation: (token: string, apiUrl: string, auth: ArtifactAuthContext) => Promise<T>
   ): Promise<ArtifactCloudOperation<T>> {
+    assertDeviceAllows('disableOrcaCloud')
     const apiUrl = resolveArtifactCloudApiUrl(options.apiUrl)
     const active = ensureActiveOrcaProfile(this.userDataPath)
     prepareArtifactCloudUse(active.profile, this.userDataPath)

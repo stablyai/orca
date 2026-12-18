@@ -1,7 +1,12 @@
-import { chmod, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  devicePolicyStatus,
+  installManagedPolicy
+} from '../../../shared/orca-profiles/managed-device-policy'
+import { parseRawManagedPolicy } from '../../../shared/orca-profiles/orca-managed-policy'
 import {
   getMacOsManagedPreferencesPaths,
   hasWindowsSubkey,
@@ -10,9 +15,18 @@ import {
 import {
   loadManagedPolicy,
   readLinuxManagedPolicyFromPath,
+  readMacOsManagedPolicy,
   readWindowsManagedPolicy,
   type WindowsRegQueryResult
 } from './managed-policy-reader'
+
+const { chmod, mkdtemp, rm, symlink, writeFile } = fs
+const plutil = vi.hoisted(() => vi.fn())
+vi.mock('@orca/process-host', () => ({ runProcess: plutil }))
+vi.mock('node:fs/promises', async (original) => {
+  const actual = await original<typeof fs>()
+  return { ...actual, lstat: vi.fn(actual.lstat) }
+})
 
 const tempDirs: string[] = []
 
@@ -88,6 +102,44 @@ describe('managed-policy-paths', () => {
     expect(getMacOsManagedPreferencesPaths('../root')).toEqual([
       '/Library/Managed Preferences/com.stablyai.orca.plist'
     ])
+  })
+})
+
+describe('policy status scope', () => {
+  afterEach(() => installManagedPolicy({ status: 'none' }))
+
+  it.each([
+    ['machine', '{"disableEmbeddedBrowser":true}', 'valid'],
+    ['user', '{"disableEmbeddedBrowser":true}', 'valid'],
+    ['user', '{}', 'valid'],
+    ['machine', '{"disableEmbeddedBrowser":"invalid"}', 'invalid'],
+    ['user', 'not a plist', 'invalid']
+  ])('reports %s scope for %s without disclosing the account', async (scope, stdout, status) => {
+    const stats = await fs.lstat(__filename)
+    stats.uid = 0
+    stats.mode = 0o100644
+    const inspect = vi.mocked(fs.lstat)
+    if (scope === 'user') {
+      inspect.mockRejectedValueOnce(Object.assign(new Error('missing'), { code: 'ENOENT' }))
+    }
+    inspect.mockResolvedValueOnce(stats)
+    plutil.mockResolvedValueOnce({ code: 0, stdout, timedOut: false })
+    const paths = getMacOsManagedPreferencesPaths('alice')
+    installManagedPolicy(await readMacOsManagedPolicy(paths))
+    const report = devicePolicyStatus('candidate')
+    expect(report).toMatchObject({ status, scope, source: 'macos-mdm' })
+    expect(JSON.stringify(report)).not.toMatch(/alice|\/Library\/Managed Preferences\/|\.plist/)
+  })
+
+  it('distinguishes machine policy from absent and development sources', async () => {
+    installManagedPolicy(await readMacOsManagedPolicy([]))
+    expect(devicePolicyStatus(null)).not.toHaveProperty('scope')
+    installManagedPolicy(parseRawManagedPolicy({ requireSignIn: true }, 'dev-override'))
+    expect(devicePolicyStatus(null)).not.toHaveProperty('scope')
+    for (const source of ['windows-registry', 'linux-etc'] as const) {
+      installManagedPolicy(parseRawManagedPolicy({ requireSignIn: true }, source))
+      expect(devicePolicyStatus(null)).toMatchObject({ scope: 'machine', source })
+    }
   })
 })
 

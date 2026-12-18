@@ -1,6 +1,9 @@
 // One scheduler tick: each automation whose time came, a wait at its deadline or expiry included.
 import type { Automation } from '../../shared/automations/automation-definition'
-import type { ReadonlyAutomationRun } from '../../shared/automations/history/automation-run'
+import {
+  isFinalAutomationRunStatus,
+  type ReadonlyAutomationRun
+} from '../../shared/automations/history/automation-run'
 import {
   onceClaimed,
   onceDueAt,
@@ -12,6 +15,53 @@ import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch
 import { recordUnevaluableAutomation } from './dispatch/dispatch-refusal'
 import { runScheduledOccurrence, type AutomationTriggerRunContext } from './automation-trigger-runs'
 
+type WaitContext = Pick<AutomationTriggerRunContext, 'store' | 'once' | 'inLane'>
+
+function waitRunReader(store: WaitContext['store'], automations: readonly Automation[]) {
+  const ids = automations.filter((entry) => entry.once).map((entry) => entry.id)
+  const runs = ids.length > 0 ? store.listAutomationRunsByAutomation?.(ids) : undefined
+  return (id: string) => (runs ? (runs.get(id) ?? []) : store.listAutomationRuns(id))
+}
+
+/** Restricted restarts can retire completed waits, but must never evaluate deadlines or retries. */
+export async function finalizeFinishedWaits(
+  ctx: WaitContext,
+  isActive: () => boolean
+): Promise<void> {
+  if (!ctx.once || !isActive()) {
+    return
+  }
+  const automations = ctx.store.listAutomations()
+  const readRuns = waitRunReader(ctx.store, automations)
+  for (const automation of automations) {
+    if (!isActive()) {
+      return
+    }
+    if (automation.once) {
+      await removeFinishedWait(ctx, automation.id, isActive, readRuns(automation.id))
+    }
+  }
+}
+
+export async function finalizeFinishedWait(
+  ctx: WaitContext,
+  automationId: string,
+  isActive: () => boolean
+): Promise<void> {
+  if (
+    ctx.once &&
+    isActive() &&
+    ctx.store.listAutomations().some((a) => a.id === automationId && a.once)
+  ) {
+    await removeFinishedWait(
+      ctx,
+      automationId,
+      isActive,
+      ctx.store.listAutomationRuns(automationId)
+    )
+  }
+}
+
 /** Runs what is due, in list order; a malformed one never stops the rest. */
 export async function runDueAutomations(input: {
   ctx: AutomationTriggerRunContext
@@ -22,23 +72,13 @@ export async function runDueAutomations(input: {
 }): Promise<void> {
   const { ctx, now } = input
   const automations = ctx.store.listAutomations()
-  const waitIds = automations
-    .filter((automation) => automation.once)
-    .map((automation) => automation.id)
-  const waitRuns =
-    waitIds.length > 0 && ctx.store.listAutomationRunsByAutomation
-      ? ctx.store.listAutomationRunsByAutomation(waitIds)
-      : null
+  const readRuns = waitRunReader(ctx.store, automations)
   for (const automation of automations) {
     if (!input.isActive()) {
       break
     }
-    const onceRuns = automation.once
-      ? waitRuns
-        ? (waitRuns.get(automation.id) ?? [])
-        : ctx.store.listAutomationRuns(automation.id)
-      : undefined
-    if (automation.once && (await removeFinishedWait(ctx, automation.id, onceRuns))) {
+    const onceRuns = automation.once ? readRuns(automation.id) : undefined
+    if (onceRuns && (await removeFinishedWait(ctx, automation.id, input.isActive, onceRuns))) {
       continue
     }
     const retryDue = onceRuns !== undefined && onceStartRetryState(onceRuns, now).kind === 'retry'
@@ -85,25 +125,34 @@ function hasInFlightLaunch(runs: readonly Pick<ReadonlyAutomationRun, 'status'>[
   return runs.some((run) => run.status === 'pending' || run.status === 'dispatching')
 }
 
+// A manual run cannot claim the wait, but deleting it would also delete that run.
+function waitCanEnd(runs: readonly ReadonlyAutomationRun[]): boolean {
+  return runs.every((run) => isFinalAutomationRunStatus(run.status)) && onceRunFinished(runs)
+}
+
 /** A wait goes once its one run has finished, however it ended; true when it went. */
 async function removeFinishedWait(
-  ctx: AutomationTriggerRunContext,
+  ctx: WaitContext,
   automationId: string,
-  prefetchedRuns?: readonly ReadonlyAutomationRun[]
+  isActive: () => boolean,
+  runs: readonly ReadonlyAutomationRun[]
 ): Promise<boolean> {
-  const runs = prefetchedRuns ?? ctx.store.listAutomationRuns(automationId)
-  if (!ctx.once || hasInFlightLaunch(runs) || !onceRunFinished(runs)) {
+  const { once, store } = ctx
+  if (!once || !waitCanEnd(runs)) {
     return false
   }
   try {
     return await ctx.inLane(automationId, async () => {
-      if (!ctx.store.listAutomations().some((entry) => entry.id === automationId)) {
+      if (
+        !isActive() ||
+        !store.listAutomations().some((entry) => entry.id === automationId && entry.once)
+      ) {
         return true
       }
-      if (!onceRunFinished(ctx.store.listAutomationRuns(automationId))) {
+      if (!waitCanEnd(store.listAutomationRuns(automationId))) {
         return false
       }
-      await ctx.once?.remove(automationId)
+      await once.remove(automationId)
       return true
     })
   } catch (error) {

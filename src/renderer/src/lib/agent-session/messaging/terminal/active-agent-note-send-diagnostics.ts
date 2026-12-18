@@ -5,7 +5,7 @@ import type {
 } from './active-agent-note-send-result'
 import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 
-export const TERMINAL_RUNTIME_FAILURE_CODES = [
+const TERMINAL_RUNTIME_FAILURE_CODES = [
   'terminal_handle_stale',
   'terminal_exited',
   'terminal_gone',
@@ -29,27 +29,23 @@ export function reportNoteSendFailure(
   return { ...result, code }
 }
 
-export function codeForReadinessStatus(
-  status: 'no-active-terminal' | 'no-agent' | 'permission' | 'status-unavailable'
-): ActiveAgentNotesSendFailureCode {
-  switch (status) {
-    case 'no-active-terminal':
-      return 'no-inventory-match'
-    case 'no-agent':
-      return 'no-agent'
-    case 'permission':
-      return 'agent-permission'
-    case 'status-unavailable':
-      return 'status-unavailable'
+export type RuntimeNoteSendFailure =
+  | { status: 'no-active-terminal'; code: (typeof TERMINAL_RUNTIME_FAILURE_CODES)[number] }
+  | { status: 'not-writable'; code: 'terminal_not_writable' }
+  | { status: 'status-unavailable'; code: 'runtime-timeout' | 'runtime-unverifiable' }
+
+export function runtimeNoteSendFailure(error: unknown): RuntimeNoteSendFailure {
+  const code = TERMINAL_RUNTIME_FAILURE_CODES.find((token) => hasRuntimeRpcErrorCode(error, token))
+  if (code) {
+    return { status: 'no-active-terminal', code }
   }
-}
-
-export function runtimeFailureCode(error: unknown): ActiveAgentNotesSendFailureCode | null {
-  return TERMINAL_RUNTIME_FAILURE_CODES.find((code) => hasRuntimeRpcErrorCode(error, code)) ?? null
-}
-
-export function runtimeFailureFallbackCode(error: unknown): ActiveAgentNotesSendFailureCode {
-  return isTimeoutError(error) ? 'runtime-timeout' : 'runtime-unverifiable'
+  if (hasRuntimeRpcErrorCode(error, 'terminal_not_writable')) {
+    return { status: 'not-writable', code: 'terminal_not_writable' }
+  }
+  return {
+    status: 'status-unavailable',
+    code: isTimeoutError(error) ? 'runtime-timeout' : 'runtime-unverifiable'
+  }
 }
 
 function isTimeoutError(error: unknown): boolean {

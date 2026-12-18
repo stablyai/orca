@@ -311,12 +311,7 @@ export function resumeStructuredAgentQueue(
       binding: { at: 'last', kinds: ['tombstone'], answer: 'journal-row' },
       unwritten: () => ({ kind: 'no-op', outcome: { kind: 'queue-resume', resumed: false } })
     },
-    run: async (ctx) => ({
-      ok: true,
-      value: {
-        resumed: await resumeStructuredQueue(ctx.journal, ctx.fence, ctx.operationReceipt)
-      }
-    }),
+    run: resumeStructuredQueue,
     // Replay must not lift a newer pause.
     replay: () => ({ resumed: false })
   }

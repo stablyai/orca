@@ -29,6 +29,7 @@ export const WORKER_START_VOCABULARY: AgentLaunchModeVocabulary = {
 /** Keep worktree/model/effort visible as considered inputs even though they no longer force terminal mode. */
 type WorkerStartModePlacement = {
   agent?: string
+  surface?: 'chat' | 'terminal'
   on?: string
   terminal?: string
   worktree?: string
@@ -44,6 +45,7 @@ export function decideWorkerStartMode(args: {
 }): WorkerStartModeReceipt {
   return decideAgentLaunchMode({
     placement: args.params,
+    surface: args.params.surface,
     settings: args.settings,
     chatLineage: args.chatLineage,
     vocabulary: WORKER_START_VOCABULARY

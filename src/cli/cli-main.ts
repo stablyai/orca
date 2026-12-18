@@ -10,7 +10,8 @@ import {
 } from './arguments/args'
 import { specPaths } from './discovery/command-spec'
 import { readOrcaCliVersion } from './cli-version'
-import { dispatch } from './dispatch/dispatch'
+import { initializeManagedPolicy } from '../main/orca-profiles/managed-policy/managed-policy-state'
+import { assertCliDeviceAccess, dispatch, LOCAL_COMMANDS } from './dispatch/dispatch'
 import {
   resolveEnvironmentSelectorForStore,
   resolveHostFlagEnvironmentId
@@ -63,6 +64,13 @@ export async function runCliMain(
     process.stdout.write(`${version}\n`)
     return
   }
+  // The standalone executable has no Electron app to attest a development build.
+  const policy = await initializeManagedPolicy({ packaged: true })
+  const teamShim = argv[0] === 'agent-teams-tmux' || argv[0] === 'claude-teams'
+  if (policy.status === 'invalid' && teamShim) {
+    process.exitCode = 1
+    return
+  }
   if (argv[0] === 'agent-teams-tmux') {
     configureExecutable?.(['agent-teams-tmux'])
     await runAgentTeamsTmuxShim(argv.slice(1))
@@ -113,6 +121,18 @@ export async function runCliMain(
   try {
     // Report invalid commands before runtime lookup can mask them with connection errors.
     validateCommandAndFlags(COMMAND_SPECS, parsed)
+    const commandKey = parsed.commandPath.join(' ')
+    const local = LOCAL_COMMANDS[commandKey]
+    if (local) {
+      return local(json)
+    }
+    if (
+      policy.status === 'invalid' &&
+      !['status', 'diagnostics', 'profile'].includes(parsed.commandPath[0])
+    ) {
+      throw new RuntimeClientError('unauthorized', policy.error)
+    }
+    assertCliDeviceAccess(commandKey, parsed.flags)
     if (isInertAntigravityMcpConnect(parsed.commandPath, parsed.flags, process.env)) {
       const { serveNoTools } = await import('../main/mcp-servers/agent-files/mcp-connect-bridge.js')
       await serveNoTools(readOrcaCliVersion() ?? '0.0.0')
@@ -270,13 +290,7 @@ async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {
   try {
     // Forward Claude Code arguments verbatim so new flags work without Orca changes.
     const client = new (await loadRuntimeClientClass())(undefined, undefined, null, null)
-    await dispatch(['claude-teams'], {
-      flags: new Map(),
-      client,
-      cwd,
-      json: false,
-      rawArgs: argv
-    })
+    await dispatch(['claude-teams'], { flags: new Map(), client, cwd, json: false, rawArgs: argv })
   } catch (error) {
     reportCliError(error, false, { commandPath: ['claude-teams'] })
     process.exitCode = 1

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { assertDeviceAllows } from '../../../shared/orca-profiles/managed-device-policy'
 import type { BrowserWindow } from 'electron'
 import '../../../shared/orca-profiles/constants'
 import { mapSettledWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
@@ -68,6 +69,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
   }
 
   private assertCanCreate(browserPageId: string): void {
+    assertDeviceAllows('disableEmbeddedBrowser')
     if (this.shutdownStarted) {
       throw new Error('Offscreen browser backend is shutting down')
     }
@@ -150,12 +152,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
 
     const freed = this.freedPages.get(browserPageId)
     this.freedPages.delete(browserPageId)
-    startOffscreenPageLoad({
-      win,
-      requestedUrl: params.url,
-      freed,
-      requestedUrlByWindow
-    })
+    startOffscreenPageLoad({ win, requestedUrl: params.url, freed, requestedUrlByWindow })
 
     return { browserPageId }
   }

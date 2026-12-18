@@ -1,4 +1,5 @@
 import { stat } from 'node:fs/promises'
+import { isDeviceRestricted } from '../../../../shared/orca-profiles/managed-device-policy'
 import { basename, join } from 'node:path'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { placeUnshownLiveTerminalsBestEffort } from '../../terminal/adoption/unshown-live-terminal-placement'
@@ -171,7 +172,12 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
     const hasConnectedNetworkDevice =
       this.deviceRegistry
         ?.listDevices()
-        .some((device) => device.lastSeenAt > 0 && device.pairingReach === 'network') ?? false
+        .some(
+          (device) =>
+            device.lastSeenAt > 0 &&
+            device.pairingReach === 'network' &&
+            (device.scope !== 'mobile' || !isDeviceRestricted('disableMobileAccess'))
+        ) ?? false
     return hasConnectedNetworkDevice ? WS_BIND_HOST_ALL_INTERFACES : WS_BIND_HOST_LOOPBACK
   }
 

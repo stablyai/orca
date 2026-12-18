@@ -4657,6 +4657,7 @@
       "compactAfterAnswer": "Ajanın sorusuna veya onay isteğine yanıt verin, ardından /compact komutunu çalıştırın.",
       "compactAfterRetry": "Önceki mesajınızı yeniden göndermeyi deneyin, ardından /compact komutunu çalıştırın.",
       "compactAfterSending": "Önceki mesajınız hâlâ gönderiliyor. Gönderildikten sonra /compact komutunu çalıştırın.",
+      "automaticQueueDisabled": "Cihaz politikası otomatik gönderimi engelliyor. Kuyruktaki her mesajı elle gönderin.",
       "continuationSuperseded": "Bu sohbet ilerledi. Devam etmeden önce son mesajları kontrol edin.",
       "conversationCleared": "Bu konuşma temizlendi.",
       "goalsUnsupported": "Bu ajan hedefleri desteklemiyor.",

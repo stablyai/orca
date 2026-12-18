@@ -85,6 +85,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     "--restore-window     Bring the target window forward and use foreground input; takes over the user's screen, so ask the user first",
   session: '--session <id>        Snapshot namespace for a related computer-use workflow',
   setup: '--setup run|skip|inherit Setup policy for repo-defined setup hooks',
+  'permission-mode': '--permission-mode ask|auto Request a permission mode for a new agent',
   surface:
     '--surface chat|terminal Start the agent as a chat or in a terminal, instead of your setting',
   shell: '--shell <shell>        Windows shell the terminal itself runs as',

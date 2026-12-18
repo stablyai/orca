@@ -1,6 +1,8 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { installAgentPolicy } from '../../../../../shared/orca-profiles/managed-device-policy'
+import type { ManagedAgentPolicy } from '../../../../../shared/orca-profiles/orca-managed-policy'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { WorktreeVisibilityDefaults } from '../../../../../shared/repository/repo-types'
 import {
@@ -92,7 +94,9 @@ export async function fetchSettingsWithOwnerHydration(args: {
   const settleOwnerHydration = registerPendingOwnerWorktreeVisibilityDefaultsHydration(args.get)
   let ownerHydrationStarted = false
   try {
-    const localSettings = (await window.api.settings.get()) as GlobalSettings
+    const localSettings: GlobalSettings & { managedAgentPolicy?: ManagedAgentPolicy } =
+      await window.api.settings.get()
+    installAgentPolicy(localSettings.managedAgentPolicy)
     if (!shouldPublishSettings()) {
       return
     }

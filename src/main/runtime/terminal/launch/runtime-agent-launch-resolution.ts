@@ -1,3 +1,4 @@
+import { managedAgentPolicy } from '../../../../shared/orca-profiles/managed-device-policy'
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 import { createHash } from 'node:crypto'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -16,6 +17,44 @@ import {
 } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { recognizeAgentLaunchCommand } from '../../../../shared/agent-launch/startup/agent-command-line-intent'
+import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
+import { detectInstalledAgentsWithShellPathHydration } from '../../../preflight/installed-agent-detection'
+import type { TerminalCreateOptions } from './terminal-create-options'
+
+export function assertManagedTerminalOptions(
+  plannedAgent: TuiAgent | null,
+  opts: TerminalCreateOptions
+): void {
+  if (
+    managedAgentPolicy &&
+    (plannedAgent || opts.launchAgent) &&
+    (opts.accountEnv || (plannedAgent && opts.shellOverride))
+  ) {
+    throw new Error('Managed agents cannot use caller-supplied environment or shell overrides.')
+  }
+}
+
+export async function requireManagedTerminalAgent(
+  agent: TuiAgent,
+  runtime: AgentLaunchRuntime | Error
+): Promise<void> {
+  if (!managedAgentPolicy) {
+    return
+  }
+  if (runtime instanceof Error) {
+    throw runtime
+  }
+  const installed = await detectInstalledAgentsWithShellPathHydration(
+    {
+      wslDistro: runtime.pty.terminalWindowsWslDistro,
+      wslDefault: process.platform === 'win32' && runtime.platform === 'linux'
+    },
+    { onlyTuiAgent: agent }
+  )
+  if (!installed.includes(agent)) {
+    throw new Error('Selected agent is not installed on this host.')
+  }
+}
 
 export function mergeTerminalEnvDeletionKeys(
   first: readonly string[] | undefined,

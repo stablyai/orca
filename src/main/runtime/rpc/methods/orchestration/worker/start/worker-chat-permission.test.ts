@@ -47,7 +47,7 @@ type Case = {
   launched?: AgentChatPermissionChoice
   requiresAcquisition?: boolean
   global: 'ask' | 'full-access'
-  expected: AgentChatPermissionChoice | undefined
+  expected: AgentChatPermissionChoice | 'refused' | undefined
   coordinator?: 'claude' | 'unsupported'
   worker?: 'claude' | 'codex' | 'pi'
   caller?: 'terminal' | 'missing-record' | 'peer' | 'peer-lineage' | 'peer-retry' | 'peer-follow-up'
@@ -55,9 +55,28 @@ type Case = {
   followUp?: boolean
   actsFor?: BotRequestAsker[]
   selection?: { model: string; effort: string }
+  requested?: 'ask' | 'auto'
 }
 
 it.each<Case>([
+  {
+    name: 'an Ask coordinator cannot request Auto',
+    coordinator: 'claude',
+    worker: 'claude',
+    saved: 'ask',
+    global: 'full-access',
+    requested: 'auto',
+    expected: 'refused'
+  },
+  {
+    name: 'an Auto coordinator explicitly selecting Auto over a global Ask default',
+    coordinator: 'claude',
+    worker: 'claude',
+    saved: 'auto',
+    global: 'ask',
+    requested: 'auto',
+    expected: 'auto'
+  },
   ...(['full-access', 'ask'] as const).map((mode): Case => ({
     name: `Codex with explicit settings under ${mode}`,
     worker: 'codex',
@@ -383,9 +402,24 @@ it.each<Case>([
   const placed = peer ? { worktree: `id:${WORKSPACE}` } : {}
   try {
     const started = startWorker(
-      { from, spec: 'Do work', agent, ...scenario.selection, ...claimed, ...placed },
+      {
+        from,
+        spec: 'Do work',
+        agent,
+        permissionMode: scenario.requested,
+        ...scenario.selection,
+        ...claimed,
+        ...placed
+      },
       ctx
     )
+    if (scenario.expected === 'refused') {
+      await expect(started).rejects.toMatchObject({
+        code: 'invalid_argument',
+        data: { effectsApplied: false }
+      })
+      return
+    }
     if (scenario.switchAfterStart) {
       record.permissionMode = 'ask'
     }
@@ -446,7 +480,7 @@ it.each<Case>([
   }
 })
 
-it('takes no permission override on worker-start', () => {
+it('does not accept the untyped permission field on worker-start', () => {
   const parsed = WorkerStartParams.safeParse({
     from: 'term_coord',
     spec: 'Do work',

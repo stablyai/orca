@@ -1,5 +1,6 @@
 // The connector and what moves with it, on any host: the desktop app, Electron `orca serve` and orcad.
 import { BotAvatarSync } from './bot-avatar-sync'
+import { isDeviceRestricted } from '../../shared/orca-profiles/managed-device-policy'
 import { refreshLinearLoginsIfPresent } from './connector-linear-refresh'
 import { withBotsCloudClient } from './bots-cloud-client'
 import { createConnectorCloud } from './connector-cloud-install'
@@ -58,16 +59,39 @@ export function installConnectorHost({
   isFenced
 }: ConnectorHostOptions): ConnectorHost {
   const account = () => connectorAccount(userDataPath)
-  // The connector's own account sends a share's invite email too, so every host kind emails it.
-  const authConfig = getOrcaCloudAuthConfig()
-  runtime.botCloudAuth = authConfig.configured
-    ? connectorAccountCloudCall(authConfig.config, userDataPath)
-    : null
   const gitHubInstallations = new ConnectorGitHubInstallations({
     account,
     fetchState: () =>
       withBotsCloudClient(runtime.getConnectorCloud(), (client) => client.githubState())
   })
+  const stops: (() => void)[] = []
+  // Linear refresh is independent of bots, including when the host wakes.
+  let stopped = false
+  const isLinearRefreshActive = () => !stopped && !isFenced()
+  const refreshLinearLogins = () => {
+    void refreshLinearLoginsIfPresent(isLinearRefreshActive).catch((error: unknown) =>
+      console.warn('[linear] login refresh failed', error)
+    )
+  }
+  const linearRefreshTimer = setTimeout(refreshLinearLogins, LINEAR_LOGIN_REFRESH_DELAY_MS)
+  linearRefreshTimer.unref?.()
+  stops.push(() => clearTimeout(linearRefreshTimer))
+  const host: ConnectorHost = {
+    gitHubInstallations,
+    refreshLinearLogins,
+    stop: () => {
+      stopped = true
+      stops.splice(0).forEach((stop) => stop())
+    }
+  }
+  if (isDeviceRestricted('disableBots')) {
+    return host
+  }
+  // The connector's own account sends a share's invite email too, so every host kind emails it.
+  const authConfig = getOrcaCloudAuthConfig()
+  runtime.botCloudAuth = authConfig.configured
+    ? connectorAccountCloudCall(authConfig.config, userDataPath)
+    : null
   const google = new ConnectorBotGoogle({
     bots: () => store.getBots(),
     accounts: () => getGoogleConnect()?.accounts() ?? null
@@ -126,7 +150,6 @@ export function installConnectorHost({
       onHelloAnswered: () => avatars.changed()
     })
   )
-  const stops: (() => void)[] = []
   // Only a host with Orca Cloud makes webhooks, as it alone hosts the connector.
   const connector = runtime.getConnectorCloud()
   if (connector) {
@@ -201,7 +224,6 @@ export function installConnectorHost({
   runtime.connectorGitHubInstallations = gitHubInstallations
   stops.push(accessWatch.start())
   if (imessageConnectorOn()) {
-    let stopped = false
     void import('../imessage/imessage-host')
       .then(({ installIMessageHost }) => {
         if (!stopped && !isFenced() && imessageConnectorOn()) {
@@ -216,7 +238,6 @@ export function installConnectorHost({
       })
       .catch(() => {})
     stops.push(() => {
-      stopped = true
       runtime.imessageHost?.stop()
       runtime.imessageHost = null
     })
@@ -271,24 +292,5 @@ export function installConnectorHost({
     runtime.larkHostLifecycle = null
     larkInstall.stop()
   })
-  // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
-  // Skip importing the Linear OAuth stack when no Linear workspace/token file exists on disk.
-  let stopped = false
-  const isLinearRefreshActive = () => !stopped && !isFenced()
-  const refreshLinearLogins = () => {
-    void refreshLinearLoginsIfPresent(isLinearRefreshActive).catch((error: unknown) =>
-      console.warn('[linear] login refresh failed', error)
-    )
-  }
-  const linearRefreshTimer = setTimeout(refreshLinearLogins, LINEAR_LOGIN_REFRESH_DELAY_MS)
-  linearRefreshTimer.unref?.()
-  stops.push(() => clearTimeout(linearRefreshTimer))
-  return {
-    gitHubInstallations,
-    refreshLinearLogins,
-    stop: () => {
-      stopped = true
-      stops.splice(0).forEach((stop) => stop())
-    }
-  }
+  return host
 }

@@ -1,4 +1,4 @@
-/** Chat defaults may fall back; explicit chat is refused only conclusively before launch effects. */
+import { managedAgentPolicy } from '../../shared/orca-profiles/managed-device-policy'
 
 import { requestsCwdOutsideWorkspaceRoot } from '../../shared/shell/launch/terminal-startup-cwd'
 import type { AgentLaunchModeReceipt } from '../../shared/agent-launch/contracts/agent-launch-intent'
@@ -214,7 +214,8 @@ export function downgradeAgentLaunchModeForHost(
   }
   const preference = chatPreferenceOf(receipt)
   if (support === null) {
-    return downgraded(BLOCKER_REASON['runtime-capability-unknown'], vocabulary, preference)
+    const reason = BLOCKER_REASON['runtime-capability-unknown']
+    return unavailableLaunchMode(reason, vocabulary, preference, context, false)
   }
   if (support.chatToolIdentityGap) {
     const reason = 'chat_cannot_run_orca_commands'
@@ -284,6 +285,12 @@ function unavailableLaunchMode(
   conclusive = true,
   detailOverride?: string
 ): AgentLaunchModeReceipt {
+  if (managedAgentPolicy) {
+    throw new AgentLaunchSurfaceUnavailableError(
+      `Chat unavailable: ${detailOverride ?? DOWNGRADE_DETAIL[reason]}. Device policy prevents switching to a terminal.`,
+      reason
+    )
+  }
   if (preference === 'requested' && conclusive && context?.phase === 'before-effects') {
     throw new AgentLaunchSurfaceUnavailableError(
       `${formatAgentTypeLabel(context.agent)} can't open as a chat here because ${detailOverride ?? DOWNGRADE_DETAIL[reason]}. Start it in a terminal instead.`,

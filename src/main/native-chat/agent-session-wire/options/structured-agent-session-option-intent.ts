@@ -2,6 +2,7 @@ import {
   IN_PROCESS_OPTIONS_READER,
   type StructuredAgentSessionOptionsReader
 } from './structured-agent-session-resting-options'
+import { managedAgentPolicy } from '../../../../shared/orca-profiles/managed-device-policy'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
@@ -104,6 +105,16 @@ export async function recordStructuredAgentSessionOptionIntent(
   }
   let options: Readonly<Record<string, string>>
   if (input.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
+    if (managedAgentPolicy) {
+      return {
+        ok: false,
+        refusal: refuse(
+          'agent_session_operation_invalid',
+          { reason: 'optionRejected' },
+          'Start a new managed session to change permission mode.'
+        )
+      }
+    }
     if (
       input.value === 'auto' &&
       deps.adapter?.permissionModePickRefused?.(sessionId, 'auto') === true

@@ -7,6 +7,7 @@ import type {
   EphemeralVmRecipeStartArgs
 } from './ephemeral-vm-recipe-runner'
 import { runRecipeCommand, type ProcessRunResult } from './ephemeral-vm-recipe-process'
+import { assertDeviceAllows } from '../../orca-profiles/managed-device-policy'
 import { getEphemeralVmRecipeResultSchemaVersion } from './ephemeral-vm-recipe-checkout-mode'
 import {
   ephemeralVmExitFailure,
@@ -35,6 +36,7 @@ export function runRecipeStep(
   context: EphemeralVmRecipeContext,
   stdin?: string
 ): Promise<ProcessRunResult> {
+  assertDeviceAllows('disableRemoteWorkspaces')
   return runRecipeCommand({
     command,
     repoPath: args.repoPath,

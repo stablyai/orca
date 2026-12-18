@@ -1,3 +1,4 @@
+import { managedAgentPolicy } from '../../../../../../shared/orca-profiles/managed-device-policy'
 import type { z } from 'zod'
 import type { ApprovalAnswerParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-approval-answer-params'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -43,6 +44,13 @@ export function workerApprovalAccess({
     )
   }
   const reason = params.reason?.trim() || null
+  if (managedAgentPolicy && !person) {
+    throw new OrchestrationError(
+      'approval_requires_person',
+      'Only the developer can answer this managed prompt.',
+      { effectsApplied: false }
+    )
+  }
   const coordinatorAllowed =
     ctx.runtime.coordinatorApprovalsEnabled() ||
     (!isAgentRpcCaller(ctx.caller) &&
