@@ -214,13 +214,28 @@ const agentLaunchParams = lazyZodSchema(() =>
     workspaceId,
     agent: pluginAgentSchema,
     /** Sent to the agent as its first message. */
-    prompt: z.string().min(1).max(TEXT_MAX).optional()
+    prompt: z.string().min(1).max(TEXT_MAX).optional(),
+    /** Follow the user's Chat/CLI default instead of forcing a terminal (host API 1.11). */
+    followDefaultSurface: z.boolean().optional()
   })
 )
 const agentLaunchResult = lazyZodSchema(() =>
   z.object({
-    /** The agent's terminal, as `terminal.read` and `terminal.sendText` take it. */
-    terminalId
+    /** The launched agent's handle: a terminal handle, or a chat session handle when `sessionKind` is `chat`. */
+    terminalId,
+    /** Present with `followDefaultSurface`: the surface the host actually opened. */
+    sessionKind: z.enum(['chat', 'terminal']).optional(),
+    /** Present with `followDefaultSurface` for a structured chat. */
+    sessionId: z.string().optional(),
+    /** Present with `followDefaultSurface`: why this surface opened, including fallback detail. */
+    receipt: z
+      .object({
+        mode: z.enum(['structured', 'terminal']),
+        preferred: z.enum(['structured', 'terminal']),
+        reason: z.string(),
+        detail: z.string()
+      })
+      .optional()
   })
 )
 
@@ -323,8 +338,9 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'agent.launch': spec({
     summary:
-      "Starts an agent's CLI in a new terminal of a workspace, in the background, and returns as soon as it starts; a `prompt` is sent once the agent is ready.",
+      "Starts an agent's CLI in a new terminal of a workspace, in the background, and returns as soon as it starts; a `prompt` is sent once the agent is ready. `followDefaultSurface` (host API 1.11) instead opens the user's Chat or CLI default and reports the session kind and receipt.",
     since: 3,
+    paramsSince: { followDefaultSurface: 11 },
     scope: 'any-workspace',
     capability: 'agent:launch',
     mutation: true,

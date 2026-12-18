@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isAgentLaunchResult } from '../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
 import { PLUGIN_TERMINAL_READ_MAX_LINES } from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
@@ -142,6 +143,7 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
   }),
   'agent.launch': bind(api['agent.launch'], async (params, ctx) => {
     const prompt = params.prompt?.trim() ? params.prompt : undefined
+    const followDefault = params.followDefaultSurface === true
     const published = Promise.withResolvers<unknown>()
     const launch = effect(
       ctx,
@@ -149,8 +151,8 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
       {
         target: { kind: 'existing', worktree: workspaceSelector(params.workspaceId) },
         agent: params.agent,
-        // A terminal, so `terminal.read` and `terminal.sendText` reach the agent the call returns.
-        surface: 'terminal',
+        // A terminal keeps `terminal.read` and `terminal.sendText` working for legacy plugins.
+        ...(followDefault ? {} : { surface: 'terminal' }),
         ...(prompt ? { prompt: { text: prompt, delivery: 'submit' } } : {}),
         presentation: 'background',
         launchSource: 'plugin'
@@ -158,9 +160,43 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
       published.resolve
     )
     // The prompt can outlive the host call while the agent's composer opens.
-    const { handle: terminalId } = agentLaunchAnswer.parse(
-      await Promise.race([published.promise, launch])
-    ).outcome
+    const answer = await Promise.race([published.promise, launch])
+    if (followDefault) {
+      if (!isAgentLaunchResult(answer)) {
+        throw new PluginHostCallError('action_failed', 'agent.launch: unrecognized launch answer')
+      }
+      const { outcome, receipt } = answer
+      const sessionKind: 'chat' | 'terminal' = outcome.kind === 'structured' ? 'chat' : 'terminal'
+      ctx.scope.assertActive()
+      if (outcome.kind === 'terminal' && !ctx.scope.signal?.aborted) {
+        recordPluginOpenedTerminal(ctx.pluginId, outcome.handle)
+      }
+      if (prompt) {
+        const logUndelivered = (detail = '') =>
+          ctx.scope.log?.(`agent.launch: the prompt did not reach ${outcome.handle}${detail}`)
+        void launch.then(
+          (result) => {
+            const expected = outcome.kind === 'structured' ? 'journaled' : 'handed-to-terminal'
+            if (!isAgentLaunchResult(result) || result.prompt?.outcome !== expected) {
+              logUndelivered()
+            }
+          },
+          (error: unknown) => logUndelivered(`: ${failureDetail(error)}`)
+        )
+      }
+      return {
+        terminalId: outcome.handle,
+        sessionKind,
+        ...(outcome.kind === 'structured' ? { sessionId: outcome.sessionId } : {}),
+        receipt: {
+          mode: receipt.mode,
+          preferred: receipt.preferred,
+          reason: receipt.reason,
+          detail: receipt.detail
+        }
+      }
+    }
+    const { handle: terminalId } = agentLaunchAnswer.parse(answer).outcome
     // A plugin that lost approval, or a worker that cancelled, while the call ran gains no close
     // rights from it.
     ctx.scope.assertActive()
