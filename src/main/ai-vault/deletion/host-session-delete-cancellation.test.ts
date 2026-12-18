@@ -23,7 +23,11 @@ it('invalidates an already deleted transcript when the next safety check aborts'
   writeFileSync(second, '{}\n')
   const previousDeps = getRemoteAiVaultSessionDeleteDeps()
   const invalidated: string[] = []
+  const notifications: string[][] = []
   configureRemoteAiVaultSessionDelete({
+    onLocalSessionDeleted: () => {
+      notifications.push([...invalidated])
+    },
     removePath: removeAiVaultSessionPathPermanently,
     invalidateBackgroundCache: async (paths) => {
       invalidated.push(...paths)
@@ -49,6 +53,7 @@ it('invalidates an already deleted transcript when the next safety check aborts'
     expect(existsSync(first)).toBe(false)
     expect(existsSync(second)).toBe(true)
     expect(invalidated).toEqual([first])
+    expect(notifications).toEqual([[first]])
   } finally {
     configureRemoteAiVaultSessionDelete(previousDeps)
     vi.unstubAllEnvs()
@@ -71,7 +76,7 @@ it('signals the desktop only after a paired deletion succeeds and its cache is i
       invalidateBackgroundCache: async () => {
         events.push('invalidated')
       },
-      onRemoteDelete: () => {
+      onLocalSessionDeleted: () => {
         events.push('notify')
       }
     })

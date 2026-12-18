@@ -15,14 +15,13 @@ import {
 } from './session-scanner-service-idle-policy'
 import * as lifecycle from './session-scanner-service-child-lifecycle'
 
+type PendingCall = state.AiVaultServicePendingCall
+
 export class AiVaultScannerServiceClient {
   private child: ChildProcess | null = null
   private readyWaiter: state.AiVaultServiceReadyWaiter | null = null
-  private readonly active = new Map<
-    state.AiVaultServicePendingCall['lane'],
-    state.AiVaultServicePendingCall
-  >()
-  private readonly queue: state.AiVaultServicePendingCall[] = []
+  private readonly active = new Map<PendingCall['lane'], PendingCall>()
+  private readonly queue: PendingCall[] = []
   private readonly invalidations = new state.AiVaultServiceInvalidations()
   private readonly deferredInvalidations = new AiVaultServiceDeferredInvalidations()
   private nextId = 1
@@ -35,6 +34,10 @@ export class AiVaultScannerServiceClient {
   private readonly stopForwardingWslNotes = forwardWslDistroNotesToChild(() => this.child)
 
   constructor(private readonly options: state.AiVaultServiceClientOptions) {}
+
+  get pendingCallCount(): number {
+    return this.queue.length + this.active.size + this.outOfMemory.heldCallCount
+  }
 
   request<T>(
     body: AiVaultServiceRequestBody,
@@ -58,7 +61,8 @@ export class AiVaultScannerServiceClient {
     if (body.operation === 'searchReconcile' || body.operation === 'searchClear') {
       this.sessionSearch.markUnsettled()
     }
-    if (this.queue.length + this.active.size >= state.AI_VAULT_SERVICE_MAX_CALLS) {
+    const total = this.pendingCallCount + (this.options.otherPendingCalls?.() ?? 0)
+    if (total >= state.AI_VAULT_SERVICE_MAX_CALLS) {
       return Promise.reject(new Error('AI Vault service queue is full.'))
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callers choose T as the result value of the operation they send.

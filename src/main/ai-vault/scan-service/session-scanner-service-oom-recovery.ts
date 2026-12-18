@@ -16,6 +16,10 @@ export class AiVaultServiceOutOfMemoryRecovery {
     return this.ranOutOfMemory
   }
 
+  get heldCallCount(): number {
+    return this.awaitingExit.size
+  }
+
   get pendingVerdict(): Promise<void> | null {
     return this.exitVerdict?.promise ?? null
   }

@@ -206,12 +206,12 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
     getAdditionalCodexHomePaths: services.getAdditionalCodexHomePaths,
     getFolderWorkspacePathsById
   })
-  const onRemoteDelete = (): void => {
+  const onLocalSessionDeleted = (): void => {
     if (hasLiveDesktopRenderer()) {
       hostSend(null, 'aiVault:localSessionDeleted', [])
     }
   }
-  configureRemoteAiVaultSessionDelete({ removePath, onRemoteDelete })
+  configureRemoteAiVaultSessionDelete({ removePath, onLocalSessionDeleted })
   registerLazyBackendIpcGroup(registrar, channelsByPrefix('aiVault:'), async (ipc) => {
     const [vault, search, del, scanner, searchCall] = await Promise.all([
       import('../ipc/ai-vault/ai-vault'),
@@ -232,7 +232,7 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
       {
         getUserDataPath: () => userDataPath,
         removePath,
-        onRemoteDelete,
+        onLocalSessionDeleted,
         broadcastScanProgress: (update) => {
           if (hasLiveDesktopRenderer()) {
             hostSend(null, 'aiVault:scanProgress', [update])

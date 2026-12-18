@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setActiveSink } from '../../observability/tracer'
+import { AI_VAULT_SERVICE_MAX_CALLS } from './session-scanner-service-client-state'
 import { AiVaultScannerServiceClient } from './session-scanner-service-client'
 import {
   AI_VAULT_SERVICE_PROTOCOL_VERSION,
@@ -9,8 +10,12 @@ import { FakeChild, fakeProcess } from './session-scanner-service-fake-child.tes
 
 const TIMEOUT = 'AI Vault service timed out after 15000ms.'
 
-function startClient(children: FakeChild[]): AiVaultScannerServiceClient {
+function startClient(
+  children: FakeChild[],
+  otherPendingCalls?: () => number
+): AiVaultScannerServiceClient {
   return new AiVaultScannerServiceClient({
+    otherPendingCalls,
     processFactory: () => {
       const child = new FakeChild()
       children.push(child)
@@ -75,6 +80,48 @@ async function sendSlowRequest(
 afterEach(() => {
   setActiveSink(null)
   vi.useRealTimers()
+})
+
+it('shares one admission limit across isolated scanners and releases cancelled calls', async () => {
+  vi.useFakeTimers()
+  const children: FakeChild[] = []
+  const history = startClient(children)
+  const sidebar = startClient([], () => history.pendingCallCount)
+  const pending = new AbortController()
+  try {
+    const queued = Array.from({ length: AI_VAULT_SERVICE_MAX_CALLS }, () =>
+      history
+        .request({ type: 'request', operation: 'scan', options: {} }, pending.signal)
+        .catch((error: Error) => error.name)
+    )
+    async function expectFull(): Promise<void> {
+      const overflow = new AbortController()
+      const rejected = sidebar.request(TITLES, overflow.signal)
+      overflow.abort()
+      await expect(rejected).rejects.toThrow('queue is full')
+    }
+    await vi.advanceTimersByTimeAsync(0)
+    await expectFull()
+    const child = children[0]!
+    child.emit('disconnect')
+    // The sent scan still owns its slot while the worker's exit reason is unknown.
+    await expectFull()
+    child.stderr.emit('data', 'FATAL ERROR: Reached heap limit\n')
+    child.emit('close')
+    await expectFull()
+    pending.abort()
+    await expect(Promise.all(queued)).resolves.toEqual(
+      Array(AI_VAULT_SERVICE_MAX_CALLS).fill('AbortError')
+    )
+    const admitted = new AbortController()
+    const next = sidebar.request(TITLES, admitted.signal)
+    admitted.abort()
+    await expect(next).rejects.toMatchObject({ name: 'AbortError' })
+  } finally {
+    pending.abort()
+    history.dispose()
+    sidebar.dispose()
+  }
 })
 
 describe('AiVaultScannerServiceClient request deadlines', () => {

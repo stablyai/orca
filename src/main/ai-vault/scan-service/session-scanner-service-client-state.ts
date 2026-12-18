@@ -28,6 +28,7 @@ export const AI_VAULT_SERVICE_RETIRE_TIMEOUT_MS =
 export type AiVaultServiceProcessFactory = (options: { afterOutOfMemory: boolean }) => ChildProcess
 export type AiVaultServiceClientOptions = {
   processFactory: AiVaultServiceProcessFactory
+  otherPendingCalls?: () => number
   /** Resolve current consent on every spawn. */
   init: () => Omit<AiVaultServiceInit, 'type' | 'protocol'>
   resolveSessionSearchRoots?: () => Promise<SessionSearchScanRoots>

@@ -38,7 +38,7 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
     getAdditionalCodexHomePaths: options.getAdditionalCodexHomePaths,
     getFolderWorkspacePathsById: options.getFolderWorkspacePathsById
   })
-  const onRemoteDelete = (): void => {
+  const onLocalSessionDeleted = (): void => {
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed()) {
         window.webContents.send('aiVault:localSessionDeleted')
@@ -46,7 +46,7 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
     }
   }
   configureRemoteAiVaultSessionDelete({
-    onRemoteDelete,
+    onLocalSessionDeleted,
     removePath: (removal) => shell.trashItem(removal.path)
   })
 
@@ -95,7 +95,7 @@ export function registerLazyAiVaultHandlers(options: LazyAiVaultHandlerOptions):
       {
         getUserDataPath: () => app.getPath('userData'),
         removePath: (removal) => shell.trashItem(removal.path),
-        onRemoteDelete,
+        onLocalSessionDeleted,
         broadcastScanProgress: (update) => {
           for (const window of BrowserWindow.getAllWindows()) {
             if (!window.isDestroyed()) {
