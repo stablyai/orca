@@ -46,9 +46,10 @@ export function EmulatorDevicePicker({
     await onOpenPicker?.()
   })
   useEffect(() => {
-    if (open) {
-      return installWindowVisibilityTimeoutPoller({ run: refresh, getDelayMs: () => 5000 })
+    if (!open) {
+      return undefined
     }
+    return installWindowVisibilityTimeoutPoller({ run: () => refresh(), getDelayMs: () => 5000 })
   }, [open])
   const shared = devices.filter((device) => device.runtime === 'shared' || device.environmentId)
   const groups = groupEmulatorDevices(

@@ -27,7 +27,7 @@ export class SharedAndroidDevices {
       state: 'booted' as const,
       detail: 'shared',
       ownerHost,
-      isAvailable: true
+      isAvailable: true as const
     }))
   }
 

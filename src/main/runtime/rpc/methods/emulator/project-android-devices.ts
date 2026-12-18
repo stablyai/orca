@@ -61,6 +61,7 @@ export const PROJECT_ANDROID_METHODS = [
         throw new Error('Device access requests require a paired desktop.')
       }
       const key = JSON.stringify([peer, project.workspace])
+      const known = recentWorkspaces.has(key)
       recentWorkspaces.delete(key)
       recentWorkspaces.set(key, { ...project, peer })
       if (recentWorkspaces.size > 128) {
@@ -68,6 +69,17 @@ export const PROJECT_ANDROID_METHODS = [
         if (oldest) {
           recentWorkspaces.delete(oldest)
         }
+      }
+      if (!known) {
+        context.runtime.dispatchOwnerNotice(
+          {
+            id: `android-device-access-${peer}`,
+            title: 'Android device access requested',
+            body: 'A paired workspace requested access. Review the request in Settings → Mobile Emulator.',
+            phone: false
+          },
+          context.runtime.requireStore().getSettings().notifications
+        )
       }
       return { requested: true }
     }
