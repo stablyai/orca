@@ -5,7 +5,7 @@ import type { FileWithMtime } from '../session-scanner-types'
 const REPRESENTATIVE_FILE_LIMIT = 3
 
 type FileStamp = Pick<FileWithMtime, 'path' | 'mtimeMs' | 'sizeBytes'>
-export type SampleFile = FileStamp & { cwd?: string | null }
+export type SampleFile = FileStamp & { cwd?: string | null; unreadable?: boolean }
 type ProjectDirSample = { cwd: string; files: SampleFile[] }
 export const projectDirCwdCache = new BoundedMap<string, ProjectDirSample>({ maxEntries: 2048 })
 

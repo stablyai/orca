@@ -60,11 +60,19 @@ export async function cachedProjectDirCwd(
 ): Promise<string | null> {
   const cached = projectDirCwdCache.get(projectDir)
   if (cached) {
+    for (const file of cached.files) {
+      delete file.unreadable
+    }
     return cached.cwd
   }
   const files = await newestTranscriptsInDir(projectDir, issues, agent, signal)
   for (const file of files) {
     const cwd = await readFirstCwd(file.path, issues, agent, signal)
+    if (cwd === undefined) {
+      // A failed representative already reported an issue. Retry it on the next scan.
+      file.unreadable = true
+      continue
+    }
     file.cwd = cwd
     if (!cwd) {
       continue
@@ -142,7 +150,7 @@ export async function hasMixedProjectCwds(
     return false
   }
   for (const file of sample.files) {
-    if (file.cwd === undefined) {
+    if (!file.unreadable && file.cwd === undefined) {
       file.cwd = await readFirstCwd(file.path, issues, agent, signal, MIXED_CWD_PROBE_BYTES)
     }
     if (file.cwd && file.cwd !== sample.cwd) {
@@ -194,7 +202,7 @@ async function readFirstCwd(
   agent: AiVaultAgent,
   signal?: AbortSignal,
   byteLimit?: number
-): Promise<string | null> {
+): Promise<string | null | undefined> {
   const end = byteLimit === undefined ? undefined : byteLimit - 1
   const input = openTranscriptReadStream(filePath, { encoding: 'utf-8', end }, 'scan', signal)
   const lines = createInterface({ input, crlfDelay: Infinity })
@@ -214,7 +222,8 @@ async function readFirstCwd(
   } catch (err) {
     throwIfAiVaultScanCancelled(signal)
     recordRefusal(issues, filePath, err, agent)
-    return null
+    // A read failure can clear without the file changing. Only a successful probe can cache a miss.
+    return undefined
   } finally {
     // readline.close() leaves its input open; destroy the stream after early exits and read failures.
     lines.close()
@@ -247,7 +256,7 @@ export async function collectBucketFiles(args: {
     try {
       let collected = args.collected
       if (args.inScope) {
-        const cwd = await readFirstCwd(path, args.issues, args.agent, args.signal)
+        const cwd = (await readFirstCwd(path, args.issues, args.agent, args.signal)) ?? null
         if (cwd === null && args.unknown) {
           collected = args.unknown
         } else if (!args.inScope(cwd, path)) {
