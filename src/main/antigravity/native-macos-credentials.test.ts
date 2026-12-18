@@ -3,6 +3,7 @@ import { runProcess } from '@topo/process-host'
 import {
   AntigravityKeychainAccessError,
   readAntigravityMacOSCredentialPresence,
+  readAntigravityMacOSCredentialPresenceDetail,
   readAntigravityMacOSCredentialRevision,
   writeAntigravityMacOSCredential
 } from './native-macos-credentials'
@@ -73,7 +74,10 @@ it('reports a locked macOS keychain as locked even when the item attribute looku
   // Locked keychain: find-generic-password without -w still exits 0, so lock status must be checked.
   answer({ code: 0, stdout: attributes('20261127235448') })
   answer({ code: 0, stdout: 'locked\n' })
-  expect(await readAntigravityMacOSCredentialPresence()).toBe('locked')
+  expect(await readAntigravityMacOSCredentialPresenceDetail()).toEqual({
+    presence: 'locked',
+    modifiedAtMs: Date.UTC(2026, 10, 27, 23, 54, 48)
+  })
 
   // Unlocked keychain: reports present and inspects the exact keychain returned by security(1).
   answer({ code: 0, stdout: attributes('20261127235448') })

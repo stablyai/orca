@@ -9,8 +9,8 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { stylesSheet } from './mobile-native-chat-message-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
-/** A reply's copy and ⋯ (its time, fork and the rest); your own message and older replies show nothing
- *  (long-press opens their menu), and screen readers get a "More actions" button there instead. */
+/** A settled reply's copy and ⋯ (its time, fork and the rest); your own message and interim or live
+ *  replies show nothing (long-press opens their menu), and screen readers get a "More actions" button. */
 export function MobileNativeChatMessageMeta({
   message,
   rewindable,

@@ -17,6 +17,7 @@ function createService(start: () => number, isStarted: () => boolean = () => tru
     linuxAssertion: assertion,
     logger: { debug: vi.fn(), warn: vi.fn() },
     macosAssertion: assertion,
+    windowsAssertion: assertion,
     platform: 'win32',
     powerMonitor: null
   })
@@ -70,7 +71,6 @@ describe('AgentAwakeService', () => {
       service.observeStatusFreshness(working)
     }
     expect(start).toHaveBeenCalledTimes(1)
-    expect(start).toHaveBeenCalledWith('prevent-app-suspension')
     service.dispose()
   })
 

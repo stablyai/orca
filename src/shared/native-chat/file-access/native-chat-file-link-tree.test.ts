@@ -104,3 +104,48 @@ it('strips the folder name once and never from paths that leave the folder', () 
     expect(asked.filter((path) => !/^(?:\.\/)?improve-onboarding\//.test(path))).toEqual([])
   }
 })
+
+it('links $ file paths in prose and inline code only when host-confirmed', () => {
+  const tree = {
+    type: 'paragraph',
+    children: [
+      { type: 'text', value: 'Edit src/routes/$postId.tsx:12:5, $HOME/b.ts and $50/mo or ' },
+      { type: 'inlineCode', value: '$postId.tsx:12:5' },
+      { type: 'text', value: ' ' },
+      { type: 'inlineCode', value: 'src/routes/$postId.tsx' },
+      { type: 'text', value: ' ' },
+      { type: 'inlineCode', value: '$50.00' },
+      { type: 'text', value: ' ' },
+      { type: 'inlineCode', value: '$HOME' }
+    ]
+  }
+  const existing = new Set(['src/routes/$postId.tsx', '$postId.tsx'])
+  linkNativeChatFilePaths(tree, (link) => existing.has(link.pathText))
+  expect(tree.children).toEqual([
+    { type: 'text', value: 'Edit ' },
+    {
+      type: 'link',
+      url: createNativeChatFileHref('src/routes/$postId.tsx:12:5'),
+      data: { nativeChatDetectedPath: true },
+      children: [{ type: 'text', value: 'src/routes/$postId.tsx:12:5' }]
+    },
+    { type: 'text', value: ', $HOME/b.ts and $50/mo or ' },
+    {
+      type: 'link',
+      url: createNativeChatFileHref('$postId.tsx:12:5'),
+      data: { nativeChatDetectedPath: true },
+      children: [{ type: 'inlineCode', value: '$postId.tsx:12:5' }]
+    },
+    { type: 'text', value: ' ' },
+    {
+      type: 'link',
+      url: createNativeChatFileHref('src/routes/$postId.tsx'),
+      data: { nativeChatDetectedPath: true },
+      children: [{ type: 'inlineCode', value: 'src/routes/$postId.tsx' }]
+    },
+    { type: 'text', value: ' ' },
+    { type: 'inlineCode', value: '$50.00' },
+    { type: 'text', value: ' ' },
+    { type: 'inlineCode', value: '$HOME' }
+  ])
+})

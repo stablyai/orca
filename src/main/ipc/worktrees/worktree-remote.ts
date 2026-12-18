@@ -44,7 +44,7 @@ import type {
   Worktree,
   WorktreeHeadIdentity
 } from '../../../shared/worktree/types'
-import { getPRForBranch } from '../../github/client/lookup/get-pr-for-branch'
+import { getLocalGitHubPrForBranch } from '../../github/client/lookup/local-worktree-branch-pr'
 import { isGitHubHostAuthenticated } from '../../github/repositories/github-enterprise-repository'
 import { addWorktree } from '../../git/worktrees/creation/worktree-add'
 import { addSparseWorktree } from '../../git/worktrees/creation/worktree-sparse-add'
@@ -75,7 +75,6 @@ import {
   resolveExactLocalBranchRef
 } from '../../git/worktrees/creation/worktree-base-ref-probe'
 import { resolveWorktreeCreateBase } from '../../workspaces/creation/worktree-create-base'
-import { getHostedReviewForBranch } from '../../source-control/hosted-review'
 import type { ForgeProviderId } from '../../source-control/forge-provider'
 import { validateGitPushTarget } from '../../git/remotes/push-target-validation'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
@@ -584,20 +583,6 @@ async function resolveCreateBranchName(
   return branchNameOverride
 }
 
-function hasLocalGitOptions(gitOptions: { wslDistro?: string }): boolean {
-  return Object.keys(gitOptions).length > 0
-}
-
-function getLocalGitHubPrForBranch(
-  repoPath: string,
-  branchName: string,
-  gitOptions: { wslDistro?: string }
-): ReturnType<typeof getPRForBranch> {
-  return hasLocalGitOptions(gitOptions)
-    ? getPRForBranch(repoPath, branchName, null, null, null, { localGitExecOptions: gitOptions })
-    : getPRForBranch(repoPath, branchName)
-}
-
 type SelectedReviewBranchInput = Pick<
   CreateWorktreeArgs,
   | 'branchNameOverride'
@@ -648,7 +633,7 @@ function isSelectedReviewBranchOverride(
 }
 
 function isMatchingSelectedGitHubPr(
-  existingPR: Awaited<ReturnType<typeof getPRForBranch>>,
+  existingPR: Awaited<ReturnType<typeof getLocalGitHubPrForBranch>>,
   args: SelectedReviewBranchInput,
   branchName: string
 ): boolean {
@@ -696,6 +681,7 @@ async function getSelectedHostedReviewForBranch(
   if (!selectedReview) {
     return null
   }
+  const { getHostedReviewForBranch } = await import('../../source-control/hosted-review')
   const review = await getHostedReviewForBranch({
     repoPath: repo.path,
     executionHostId: getStoredRepoExecutionHostId(repo),
@@ -1313,7 +1299,7 @@ async function performLocalWorktreeCreate(
   let selectedExistingLocalBranchName: string | null = null
   let selectedReuseBranchName: string | null = null
   let lastBranchConflictKind: 'local' | 'remote' | null = null
-  let lastExistingPR: Awaited<ReturnType<typeof getPRForBranch>> | null = null
+  let lastExistingPR: Awaited<ReturnType<typeof getLocalGitHubPrForBranch>> | null = null
   let lastExistingReviewNumber: number | null = null
   const shouldRetireGeneratedName =
     args.nameWasGenerated === true && isGeneratedWorktreeCreateName(sanitizedName)
@@ -1543,7 +1529,12 @@ async function performLocalWorktreeCreate(
                 lastExistingPR = await getLocalGitHubPrForBranch(
                   repo.path,
                   branchName,
-                  localWorktreeGitOptions
+                  localWorktreeGitOptions,
+                  {
+                    number: selectedReview.number,
+                    request: args,
+                    preference: repo.issueSourcePreference
+                  }
                 )
               } catch {
                 lookupFailed = true

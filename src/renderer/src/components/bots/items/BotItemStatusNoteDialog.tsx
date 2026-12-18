@@ -1,5 +1,5 @@
 // Waiting asks what it waits on; every other move, Cancel too, happens at once.
-import { useState } from 'react'
+import { createContext, useContext, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -20,11 +20,25 @@ import {
  *  edited). */
 type BotItemNoting = { items: readonly BotItem[]; text?: string }
 
+type NoteDraftState = [BotItemNoting | null, (value: BotItemNoting | null) => void]
+const NoteDraft = createContext<NoteDraftState | null>(null)
+
+/** Reassignment replaces the owner-scoped read while the same item's draft stays open. */
+export function BotItemStatusNoteScope({
+  children
+}: {
+  children: React.ReactNode
+}): React.JSX.Element {
+  const draft = useState<BotItemNoting | null>(null)
+  return <NoteDraft value={draft}>{children}</NoteDraft>
+}
+
 /** A move to any status: Waiting asks what it waits on first, in the returned dialog. */
 export function useBotItemStatusNotes(
   move: (items: readonly BotItem[], to: BotItemStatus, note?: string) => void
 ): { move: (items: readonly BotItem[], to: BotItemStatus) => void; dialog: React.JSX.Element } {
-  const [noting, setNoting] = useState<BotItemNoting | null>(null)
+  const local = useState<BotItemNoting | null>(null)
+  const [noting, setNoting] = useContext(NoteDraft) ?? local
   return {
     move: (items, to) => {
       if (to !== 'waiting') {
@@ -39,6 +53,7 @@ export function useBotItemStatusNotes(
     dialog: (
       <BotItemStatusNoteDialog
         noting={noting}
+        onChange={(text) => noting && setNoting({ ...noting, text })}
         onDone={({ items }, note) => {
           setNoting(null)
           move(items, 'waiting', note)
@@ -51,28 +66,28 @@ export function useBotItemStatusNotes(
 
 function BotItemStatusNoteDialog({
   noting,
+  onChange,
   onDone,
   onClose
 }: {
   /** Null while closed. */
   noting: BotItemNoting | null
+  onChange: (text: string) => void
   onDone: (noting: BotItemNoting, note: string) => void
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const [note, setNote] = useState('')
-  // Each opening starts from its own line, never what an earlier one left; closing keeps its words.
+  // Keep the last note visible while the dialog closes.
   const [shown, setShown] = useState<BotItemNoting | null>(null)
   if (noting !== null && noting !== shown) {
     setShown(noting)
-    setNote(noting.text ?? '')
   }
+  const note = shown?.text ?? ''
   const count = shown?.items.length ?? 0
   const title = shown?.items[0]?.title ?? ''
   const submit = (): void => {
     if (noting && note.trim()) {
       onDone(noting, note.trim())
-      setNote('')
     }
   }
   return (
@@ -96,7 +111,7 @@ function BotItemStatusNoteDialog({
             value={note}
             maxLength={BOT_ITEM_LIMITS.wait}
             placeholder={t('bots.items.wait.placeholder', 'Waiting on')}
-            onChange={(event) => setNote(event.target.value)}
+            onChange={(event) => onChange(event.target.value)}
           />
         </form>
         <DialogFooter>

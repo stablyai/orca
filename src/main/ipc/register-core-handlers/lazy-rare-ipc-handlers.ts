@@ -21,6 +21,7 @@ export const PET_IPC_CHANNELS = [
 
 export const TOPO_UNINSTALL_IPC_CHANNELS = [
   'topoUninstall:getPlan',
+  'topoUninstall:commitPlan',
   'topoUninstall:runStep',
   'topoUninstall:finish'
 ] as const

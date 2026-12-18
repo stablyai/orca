@@ -38,6 +38,8 @@ export type SettingsNavigationBuildOptions = {
   promptCacheTimerEnabled?: boolean
   /** Desktop client viewing local accounts, where ZCode CLI setup is rendered. */
   showZcodeCliSetup?: boolean
+  /** Desktop client viewing local notifications, where NotificationsPane replaces ServerNotificationsPane. */
+  showLocalNotifications?: boolean
   /** Update delay row is shown in General › Topo Updates. */
   showUpdateDelay?: boolean
   /** At least one paired remote server has an update entry in General › Topo Updates. */

@@ -2,22 +2,16 @@ import { randomUUID } from 'node:crypto'
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { topodStandaloneExecutable } from '../../../shared/remote-runtime/topod-distribution/topod-standalone-executable'
-import {
-  pinnedNodeRuntimeAsset,
-  type NodeRuntimeTarget
-} from '../../../shared/node-runtime/node-runtime-pin'
+import { pinnedNodeRuntimeAsset } from '../../../shared/node-runtime/node-runtime-pin'
 import { ensureRemoteTopodNodeRuntime } from './topod-remote-node-runtime'
 import { recordedRemoteNodeRuntimeProbeCommand } from './topod-remote-node-runtime-recorded-probe'
-import { cachedTopodSlotInstalled } from './topod-remote-install-cached-probe'
 import {
-  execCommand,
   isSshCommandExitError,
   isUnconfirmedSshCommandTermination
 } from '../../ssh/remote-exec/remote-exec-command'
 import type { TopodHostTransport } from './topod-host-transport'
-import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { TOPOD_INSTALL_MODEL, TOPOD_STANDALONE_INSTALL_MODEL } from './remote-install-model'
-import { acquireInstallLock, type InstallLockWait } from './remote-install-lock'
+import type { InstallLockWait } from './remote-install-lock'
 import { INSTALL_LOCK_FENCE_EXIT_CODE } from './remote-install-lock-holder-commands'
 import { LOCAL_INSTALL_OWNER_PREFIX } from './remote-install-local-gate'
 import type { InstallLockHolder } from './remote-install-lock-holder'
@@ -26,44 +20,30 @@ import { TOPOD_FENCE_OWNER_FILENAME } from '../activation/topod-activation-fence
 import { forgetHeldTopodFence, rememberHeldTopodFence } from '../activation/topod-held-fence-tokens'
 import { exitedOwnLockProof } from '../activation/topod-exited-own-lock'
 import { topodWindowsBaseDir } from './topod-remote-windows-node'
-import { uploadRemoteInstallDirectory, writeRemoteInstallFile } from './remote-install-transfers'
 import {
-  executablePermissionsCommand,
-  sweepReusedLocalInstall,
-  type TopodLocalInstallOptions
-} from './topod-install-artifacts'
+  TopodInstallHolderLostError,
+  TopodInstallTakenOverError,
+  publishRemoteTopodInstall
+} from './topod-remote-stage-install'
+import {
+  acquireInstallLockOrReuse,
+  checkCachedSlotReuseBeforeLock,
+  checkCompleteSlotReuseBeforeLock,
+  releaseInstallLockAfterAttempt,
+  sweepLockedReusedSlotInstall,
+  type InstallTopodBundleOptions
+} from './topod-remote-stage-reuse'
+export { TopodInstallHolderLostError, TopodInstallTakenOverError }
 import {
   fenceLocalInstall,
   publishLocalTopodInstall,
   referenceLocalNodeRuntime
 } from './topod-local-install'
 import { combineInstallSignals } from './remote-install-transport'
-import {
-  abandonInstall,
-  finalizeInstall,
-  isRemoteInstallComplete
-} from './remote-versioned-install'
+import { isRemoteInstallComplete } from './remote-versioned-install'
 
 export async function installTopodBundle(
-  options: {
-    conn: TopodHostTransport
-    host: RemoteHostPlatform
-    localTopodDir: string
-    target: NodeRuntimeTarget
-    /** Lazily acquire verified runtime bytes only if the host needs them. */
-    nodeRuntimeArchive: () => Promise<string>
-    /** Offline archive location named when downloads fail. */
-    nodeRuntimeOfflineArchivePath?: string
-    /** Per-source connect budget for the host's own download fallback. */
-    nodeRuntimeHostConnectTimeoutSeconds?: number
-    /** WSL opt-in: reuse a matching stat signature previously hashed to this pin. */
-    recordedNodeRuntimeProbe?: boolean
-    /** WSL opt-in: wait through to stale takeover instead of giving up at the step timeout. */
-    localWslHost?: boolean
-    /** Another holder keeps the install lock: called at each recheck, then with null once taken. */
-    onInstallLockWait?: (wait: InstallLockWait | null) => void
-    signal?: AbortSignal
-  } & TopodLocalInstallOptions,
+  options: InstallTopodBundleOptions,
   fullVersion: string,
   remoteDir: string
 ): Promise<'uploaded' | 'reused'> {
@@ -75,15 +55,16 @@ export async function installTopodBundle(
     () => true,
     () => false
   )
-  if (
-    !cleanupConn &&
-    !isStandaloneSlot &&
-    options.recordedNodeRuntimeProbe &&
-    !options.requiredArtifacts &&
-    (await cachedTopodSlotInstalled(options, remoteDir))
-  ) {
+  const cachedReuse = await checkCachedSlotReuseBeforeLock(
+    options,
+    remoteDir,
+    isStandaloneSlot,
+    operationSignal
+  )
+  if (cachedReuse === 'reused') {
     return 'reused'
   }
+  let reuseOnlySweep = cachedReuse === 'sweep-only'
   const localNodeDigest =
     cleanupConn && !isStandaloneSlot
       ? (options.expectedNodeSha256 ?? pinnedNodeRuntimeAsset(options.target).executableSha256)
@@ -105,9 +86,11 @@ export async function installTopodBundle(
         ? { posixProbeCommand: recordedRemoteNodeRuntimeProbeCommand }
         : {})
     })
-  if (!isStandaloneSlot && !localNodeDigest) {
+  let nodeEnsured = false
+  if (!reuseOnlySweep && !isStandaloneSlot && !localNodeDigest) {
     // Existing Node slot bytes are unusable without their referenced runtime.
     await ensureNode()
+    nodeEnsured = true
   }
   const slotModel = isStandaloneSlot ? TOPOD_STANDALONE_INSTALL_MODEL : TOPOD_INSTALL_MODEL
   const requiredArtifacts = options.requiredArtifacts
@@ -117,16 +100,19 @@ export async function installTopodBundle(
         ...slotModel,
         requiredArtifacts: (host) => slotModel.requiredArtifacts(host, options.target)
       }
-  if (
-    !localNodeDigest &&
-    (await isRemoteInstallComplete(options.conn, installModel, remoteDir, options.host, {
+  if (!reuseOnlySweep && !localNodeDigest) {
+    const preLockReuse = await checkCompleteSlotReuseBeforeLock({
+      conn: options.conn,
+      host: options.host,
+      remoteDir,
+      installModel,
+      isLocalSlot: Boolean(cleanupConn),
       signal: operationSignal
-    }))
-  ) {
-    if (cleanupConn) {
-      await sweepReusedLocalInstall(options.conn, options.host, remoteDir, operationSignal)
+    })
+    if (preLockReuse === 'reused') {
+      return 'reused'
     }
-    return 'reused'
+    reuseOnlySweep = preLockReuse === 'sweep-only'
   }
   // Persist the token so a relaunch can prove ownership of an interrupted upload lock.
   const token = `${cleanupConn ? LOCAL_INSTALL_OWNER_PREFIX : ''}${randomUUID()}`
@@ -161,12 +147,29 @@ export async function installTopodBundle(
   let releaseGate: string | undefined
   let holderLost: AbortSignal | undefined
   let takenOver = false
+  let promotionStarted = false
+  let remotePosixStaged = false
   try {
     const localFence = cleanupConn
       ? await fenceLocalInstall(conn, options.host, remoteDir, owner, signal)
       : undefined
-    await acquireInstallLock(conn, remoteDir, options.host, lockOptions)
-    preserveInstallLock = false
+    const acquired = await acquireInstallLockOrReuse({
+      conn,
+      probeConn: options.conn,
+      remoteDir,
+      host: options.host,
+      installModel,
+      lockOptions,
+      reuseOnlySweep,
+      signal: operationSignal,
+      onLockState: (preserve) => {
+        preserveInstallLock = preserve && !cleanupConn
+      }
+    })
+    if (acquired === 'reused') {
+      return 'reused'
+    }
+    reuseOnlySweep = acquired === 'acquired-for-sweep'
     if (waited) {
       options.onInstallLockWait?.(null)
     }
@@ -197,10 +200,23 @@ export async function installTopodBundle(
         signal
       })
     ) {
-      if (localFence) {
-        await sweepReusedLocalInstall(options.conn, options.host, remoteDir, signal)
-      }
+      remotePosixStaged = !localFence && options.host.os !== 'win32'
+      await sweepLockedReusedSlotInstall(
+        localFence ? options.conn : conn,
+        options.host,
+        remoteDir,
+        installModel.installCompleteFilename,
+        Boolean(localFence),
+        owner,
+        signal
+      )
       return 'reused'
+    }
+    // Slot is incomplete under the lock; ensure Node runtime if the cached-slot fast path skipped it before publishing.
+    reuseOnlySweep = false
+    if (!nodeEnsured && !isStandaloneSlot && !localNodeDigest) {
+      await ensureNode()
+      nodeEnsured = true
     }
     if (localFence) {
       await publishLocalTopodInstall({
@@ -218,37 +234,43 @@ export async function installTopodBundle(
       })
       return 'uploaded'
     }
-    await uploadRemoteInstallDirectory(conn, options.localTopodDir, remoteDir, options.host, {
+    remotePosixStaged = options.host.os !== 'win32'
+    await publishRemoteTopodInstall({
+      conn,
+      host: options.host,
+      localTopodDir: options.localTopodDir,
+      remoteDir,
+      target: options.target,
+      installModel,
+      fullVersion,
+      owner,
+      isStandaloneSlot,
+      skipExecutableChmod: options.skipExecutableChmod,
+      onPromotionStart: () => {
+        promotionStarted = true
+      },
       signal
     })
-    if (options.host.os !== 'win32' && !options.skipExecutableChmod) {
-      await execCommand(
-        conn,
-        executablePermissionsCommand(options.host, remoteDir, options.target, isStandaloneSlot),
-        {
-          wrapCommand: options.host.commandDialect !== 'powershell',
-          signal
-        }
-      )
-    }
-    await writeRemoteInstallFile(
-      conn,
-      options.host,
-      joinRemotePath(options.host, remoteDir, TOPOD_INSTALL_MODEL.versionFilename),
-      fullVersion,
-      { signal }
-    )
-    await finalizeInstall(conn, remoteDir, options.host, { signal, releaseLock: false })
     return 'uploaded'
   } catch (error) {
     preserveInstallLock ||= isUnconfirmedSshCommandTermination(error)
     if (
-      (releaseGate !== undefined || cleanupConn !== undefined) &&
+      (releaseGate !== undefined || cleanupConn !== undefined || remotePosixStaged) &&
       isSshCommandExitError(error) &&
       error.exitCode === INSTALL_LOCK_FENCE_EXIT_CODE
     ) {
       takenOver = true
       throw new TopodInstallTakenOverError(error)
+    }
+    if (
+      reuseOnlySweep &&
+      !options.signal?.aborted &&
+      !isUnconfirmedSshCommandTermination(error) &&
+      (await isRemoteInstallComplete(options.conn, installModel, remoteDir, options.host, {
+        signal: operationSignal
+      }).catch(() => false))
+    ) {
+      return 'reused'
     }
     // Transports replace an abort's reason with a generic cancel; name the real one, but keep a
     // more specific failure (such as the distro being terminated).
@@ -262,51 +284,25 @@ export async function installTopodBundle(
     throw error
   } finally {
     try {
-      if (takenOver) {
-        // The lock is the successor's now; nothing of ours is left to remove.
+      if (
+        await releaseInstallLockAfterAttempt({
+          conn: options.conn,
+          cleanupConn,
+          remoteDir,
+          host: options.host,
+          owner,
+          releaseGate,
+          holder,
+          takenOver,
+          preserveInstallLock,
+          promotionStarted
+        })
+      ) {
         forgetHeldTopodFence(token)
-      } else if (!preserveInstallLock) {
-        // The gate waits on the holder's lock too, so release the holder first.
-        holder?.release()
-        // Retain ownership proof if interrupted cleanup cannot confirm lock removal.
-        // Token-checked: a cleanup that runs after a takeover leaves the successor's lock alone.
-        if (
-          await abandonInstall(
-            cleanupConn ?? options.conn,
-            remoteDir,
-            options.host,
-            owner,
-            releaseGate
-          )
-        ) {
-          forgetHeldTopodFence(token)
-        }
       }
     } finally {
       // A lock left behind is reclaimable once its last fenced command ends.
       holder?.release()
     }
-  }
-}
-
-/** A fenced install command found another Topo window now owns the install lock. */
-export class TopodInstallTakenOverError extends Error {
-  constructor(cause: unknown) {
-    super(
-      'Another Topo window took over installing the Topo server in this distro, so this window stopped its own install. Try connecting again.',
-      { cause }
-    )
-    this.name = 'TopodInstallTakenOverError'
-  }
-}
-
-/** The guest process holding this install's lock exited mid-install. */
-export class TopodInstallHolderLostError extends Error {
-  constructor(cause: unknown) {
-    super(
-      'Topo lost track of its own install in this distro, so it stopped. Try connecting again.',
-      { cause }
-    )
-    this.name = 'TopodInstallHolderLostError'
   }
 }

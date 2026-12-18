@@ -67,6 +67,7 @@ export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']
     return worktreeIds?.length === 0 ? null : { ...event, ...(worktreeIds ? { worktreeIds } : {}) }
   },
   pullRequestChanged: byWorkspace((event) => event.worktreeId),
+  terminalAgentAttention: byWorkspace((event) => event.worktreeId),
   // Only their own list's reach them (the event bus's `tabLists`), naming the Home they address.
   worktreeTerminalSleepState: (event, sets) => {
     const wired = { ...event, worktreeId: toWireWorkspaceId(event.worktreeId) }

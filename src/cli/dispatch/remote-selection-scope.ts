@@ -15,8 +15,13 @@ export function ignoresRemoteSelection(
     commandPath[0] === 'serve' ||
     // Only `--new-window` acts on the local desktop window manager; plain `topo open --environment` reports remote status.
     (commandPath[0] === 'open' && flags?.get('new-window') === true) ||
-    // `agent hooks` configures this machine; launch and the ID commands act on the selected host.
-    (commandPath[0] === 'agent' && commandPath[1] === 'hooks') ||
+    // `agent hooks` configures this machine; `status` targets a remote host only when explicitly asked.
+    (commandPath[0] === 'agent' &&
+      commandPath[1] === 'hooks' &&
+      !(
+        commandPath[2] === 'status' &&
+        (flags?.has('environment') === true || flags?.has('pairing-code') === true)
+      )) ||
     // The bridge reaches the Topo its entry pins; an agent's inherited selection must not reroute it.
     (commandPath[0] === 'mcp' && commandPath[1] !== 'list') ||
     commandPath[0] === 'vm' ||

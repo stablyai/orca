@@ -2,7 +2,10 @@ import { readFile, readlink } from 'node:fs/promises'
 import { windowsSystem32Binary } from '@topo/process-host/windows-system-binary'
 import { LSOF_NONBLOCKING_ARGS } from '../../shared/process-observation/lsof-nonblocking-args'
 import { getProcessOutputFields } from '../../shared/process-observation/process-output-field-scanner'
-import { readWindowsProcessTable } from '../windows/windows-process-table'
+import {
+  readWindowsProcessTable,
+  readWindowsProcessTableFresh
+} from '../windows/windows-process-table'
 import { runPortScanCommand } from './port-scan-command-client'
 import { parseDarwinNetstatListeners } from './darwin-netstat-listeners'
 import { loadDarwinProcessMetadata } from './darwin-process-metadata'
@@ -135,7 +138,9 @@ async function scanDarwinLsofPorts(
         // Socket identity distinguishes PID reuse on the same port for metadata caching.
         'pcnd'
       ],
-      'attribution'
+      'attribution',
+      undefined,
+      options.deadline
     )
     const ports = parseLsofListeningOutput(stdout)
     if (shouldSkipMetadataCommands(spawnMs, options)) {
@@ -146,7 +151,7 @@ async function scanDarwinLsofPorts(
     if (pidsNeedingMetadata.size === 0) {
       return { ports: hydrated, metadataAvailable: true }
     }
-    const metadata = await loadDarwinProcessMetadata(pidsNeedingMetadata)
+    const metadata = await loadDarwinProcessMetadata(pidsNeedingMetadata, options.deadline)
     return {
       ports: hydrated.map((port) => ({ ...metadata.get(port.pid ?? -1), ...port })),
       metadataAvailable: true
@@ -163,15 +168,20 @@ async function scanWindowsNetstatPorts(
   options: WorkspacePortScanOptions
 ): Promise<PlatformListeningPortScan> {
   // Why: `-p tcp` omits IPv6 sockets and netstat accepts one protocol, so list all and filter TCP rows.
-  const { stdout, spawnMs } = await runPortScanCommand(windowsSystem32Binary('netstat.exe'), [
-    '-ano'
-  ])
+  const { stdout, spawnMs } = await runPortScanCommand(
+    windowsSystem32Binary('netstat.exe'),
+    ['-ano'],
+    undefined,
+    undefined,
+    options.deadline
+  )
   const ports = parseNetstatListeningOutput(stdout)
   if (shouldSkipMetadataCommands(spawnMs, options)) {
     return { ports, metadataAvailable: false }
   }
   const metadata = await loadWindowsProcessMetadata(
-    new Set(ports.flatMap((p) => (p.pid ? [p.pid] : [])))
+    new Set(ports.flatMap((p) => (p.pid ? [p.pid] : []))),
+    options.requireMetadata
   )
   return {
     ports: ports.map((port) => ({ ...metadata.get(port.pid ?? -1), ...port })),
@@ -205,6 +215,7 @@ async function scanLinuxProcPorts(
     rawPorts.push({
       host: socket.host,
       port: socket.port,
+      socketId: String(socket.inode),
       pid,
       ...metadata.get(pid ?? -1)
     })
@@ -238,7 +249,8 @@ async function loadLinuxProcessMetadata(pid: number): Promise<ProcessMetadata> {
 }
 
 async function loadWindowsProcessMetadata(
-  pids: Set<number>
+  pids: Set<number>,
+  requireFresh = false
 ): Promise<Map<number, ProcessMetadata>> {
   const result = new Map<number, ProcessMetadata>()
   if (pids.size === 0) {
@@ -246,10 +258,12 @@ async function loadWindowsProcessMetadata(
   }
   try {
     // Native snapshots avoid ~700ms PowerShell startup, visible conhost windows and Group Policy failures.
-    for (const row of await readWindowsProcessTable()) {
+    const readTable = requireFresh ? readWindowsProcessTableFresh : readWindowsProcessTable
+    for (const row of await readTable()) {
       if (pids.has(row.pid)) {
         result.set(row.pid, {
           processName: row.name,
+          creationTimeMs: row.creationTimeMs,
           commandLine: row.command || undefined
         })
       }

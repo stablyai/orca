@@ -91,7 +91,7 @@ const signInLaunch = vi.hoisted(() => {
 vi.mock('../../../../acp/launch/acp-launch-command', async (original) => ({
   ...(await original<object>()),
   acpHostBackendInput: async () => ({
-    command: '/usr/local/bin/agy',
+    command: process.execPath,
     env: signInLaunch.env,
     envToDelete: []
   })

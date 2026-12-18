@@ -8,6 +8,7 @@ import {
   isAntigravityHostAccountHome,
   readyAntigravityHostAcpVersion
 } from '../../../../antigravity/antigravity-host-acp'
+import { antigravityLaunchSettingsSignature } from '../../../../antigravity/antigravity-host-acp-version'
 import { isAntigravityAgyTopoAccountHome } from '../../../../antigravity/antigravity-agy-topo-home'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -39,11 +40,19 @@ const LAUNCH_HOME_WAIT_MS = 1_000
 /** The agy new chats on this host would run, found where launches look; bare when absent. */
 async function hostAgyInput(runtime: TopoRuntimeService) {
   const settings = runtime.requireStore().getSettings()
+  const started = antigravityLaunchSettingsSignature(settings)
   const env = await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
   // Someone is looking (a chat or Settings), so agy may be started once to answer.
-  return acpHostBackendInput(ANTIGRAVITY_LAUNCH_SPEC, env, getProfileUserDataPath(), settings, {
-    startsProgram: true
-  })
+  const input = await acpHostBackendInput(
+    ANTIGRAVITY_LAUNCH_SPEC,
+    env,
+    getProfileUserDataPath(),
+    settings,
+    { startsProgram: true }
+  )
+  return antigravityLaunchSettingsSignature(runtime.requireStore().getSettings()) === started
+    ? input
+    : null
 }
 
 /** Where new chats on this host run, and agy's own sign-in for those on its home. */
@@ -58,7 +67,19 @@ async function hostChatRoute(
     return { agy: false as const, topoHome }
   }
   const agy = input === undefined ? await hostAgyInput(runtime) : input
-  return { agy: agy ? await antigravityAgySignIn(agy) : ('unknown' as const), topoHome }
+  const isCurrent = () =>
+    Boolean(
+      agy &&
+      antigravityLaunchSettingsSignature(runtime.requireStore().getSettings()) ===
+        antigravityLaunchSettingsSignature(agy.settings)
+    )
+  return {
+    agy:
+      agy && isCurrent()
+        ? await antigravityAgySignIn(agy, undefined, isCurrent)
+        : ('unknown' as const),
+    topoHome
+  }
 }
 
 /** Asks agy's sign-in for Google-account chats without waiting, so every surface that subscribes
@@ -125,7 +146,8 @@ export async function withAntigravityChatBackend(
     CHAT_BACKEND_WAIT_MS,
     null
   )
-  const installed = input ? { agyInstalled: isAbsolute(input.command) } : {}
+  const installed =
+    input && !input.commandResolutionError ? { agyInstalled: isAbsolute(input.command) } : {}
   // A cold agy check takes seconds; the rows don't wait for it, and a later refresh shows it.
   const [route, adc] = await Promise.all([
     withTimeout(
@@ -142,12 +164,19 @@ export async function withAntigravityChatBackend(
       false
     )
   ])
+  const stillCurrent =
+    !input ||
+    antigravityLaunchSettingsSignature(runtime.requireStore().getSettings()) ===
+      antigravityLaunchSettingsSignature(input.settings)
+  if (!stillCurrent) {
+    return state
+  }
   const withAdc: AntigravityAccountState = adc ? { ...state, agyAdcAuth: true } : state
   if (route === null) {
     return { ...withAdc, ...installed }
   }
   const agy = route.topoHome ? false : route.agy
-  const version = agy === 'signedIn' ? readyAntigravityHostAcpVersion() : null
+  const version = agy === 'signedIn' ? readyAntigravityHostAcpVersion(input ?? undefined) : null
   return {
     ...withAdc,
     ...installed,

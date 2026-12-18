@@ -1,0 +1,22 @@
+{
+  "name": "@topo/windows-power",
+  "version": "1.0.0",
+  "private": true,
+  "description": "In-process Windows power requests that keep the computer awake for Topo",
+  "license": "MIT",
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "binding.gyp",
+    "src"
+  ],
+  "os": [
+    "win32"
+  ],
+  "main": "index.js",
+  "types": "index.d.ts",
+  "dependencies": {
+    "node-addon-api": "^8.9.2"
+  },
+  "gypfile": false
+}

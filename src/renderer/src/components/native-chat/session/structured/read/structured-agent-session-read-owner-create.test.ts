@@ -5,6 +5,7 @@ import type { RuntimeClientTarget } from '../../../../../../../shared/remote-run
 import type { AppState } from '@/store/types'
 import { MAX_RETAINED_OWN_ITEMS } from '../../../../../../../shared/agent-session/view/structured-agent-session-item-retention'
 import { NATIVE_CHAT_INITIAL_LIMIT } from '../../../viewport/history/native-chat-pagination'
+import { buildCompactWarmReadSnapshot } from './structured-agent-session-warm-snapshot'
 import { getStructuredAgentSessionReadOwner } from './structured-agent-session-read-owner'
 import { resetStructuredAgentSessionReadOwnersForTests } from './structured-agent-session-read-owner-registry'
 import type { startStructuredAgentSessionReadTransport } from './structured-agent-session-read-transport'
@@ -57,7 +58,7 @@ function makeItems(count: number): AgentJournalRenderItem[] {
   })
 }
 
-function loadDeepOwner(sessionId: string) {
+function loadDeepOwner(sessionId: string, working?: boolean) {
   const owner = getStructuredAgentSessionReadOwner(sessionId, TARGET)
   const deactivate = owner.activate(EFFECTS)
   const oldest = { epoch: 'epoch-1', sequence: 1 }
@@ -72,6 +73,7 @@ function loadDeepOwner(sessionId: string) {
       fence: 1,
       direction: 'tail',
       items: makeItems(DEEP_COUNT),
+      working,
       removedItemIds: [],
       submissions: [],
       window: { oldest, newest, nextCursor: newest },
@@ -124,6 +126,45 @@ describe('structured read owner parked history retention', () => {
     unparkedRelease(false)
     second.deactivate()
     expect(second.owner.getSnapshot().state.items.length).toBe(NATIVE_CHAT_INITIAL_LIMIT)
+  })
+
+  it.each([
+    { working: false, rows: 75 },
+    { working: undefined, rows: 300 }
+  ])('keeps the $rows-row initial window until the bookmark clears', ({ working, rows }) => {
+    const { owner, deactivate } = loadDeepOwner('bookmark', working)
+    owner.retainHistory()(true)
+    deactivate()
+
+    const retry = owner.activate({ ...EFFECTS, hasReadingPosition: () => true })
+    owner.retainHistory()()
+    owner.trimHistory()
+    retry()
+    expect(owner.createWarmSnapshot?.()?.state.items).toHaveLength(rows)
+
+    const restored = owner.activate({ ...EFFECTS, hasReadingPosition: () => false })
+    restored()
+    expect(owner.createWarmSnapshot?.()?.state.items).toHaveLength(40)
+  })
+
+  it('falls back to cold hydration when a provider frame shortens a paged legacy bookmark', () => {
+    const { owner, deactivate } = loadDeepOwner('legacy-bookmark')
+    const snapshot = owner.getSnapshot()
+    const items = makeItems(300)
+    items[0]!.body = {
+      kind: 'status',
+      text: '',
+      providerFrame: {
+        provider: 'codex',
+        kind: 'notification',
+        payload: { head: '', byteLength: 0, digest: '', truncated: false }
+      }
+    }
+    const state = { ...snapshot.state, items, hasOlder: true }
+    expect(
+      buildCompactWarmReadSnapshot({ ...snapshot, state, preserveInitialPage: true })
+    ).toBeNull()
+    deactivate()
   })
 
   it('ignores duplicate release calls so a stale release cannot re-park or corrupt reader count', () => {

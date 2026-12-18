@@ -29,6 +29,9 @@ import {
 import { WindowOwnershipService } from './window-ownership'
 import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import type { BrowserOwnerWindowTarget } from '../browser/commands/browser-command-contracts'
+import { resolveBrowserTargetOwnerWindowKey } from './browser-target-window-owner'
+import { applyPureClientRemoteLayoutCommand } from './runtime-pure-client-layout-command'
 import type {
   RuntimeLayoutApplyRun,
   WindowLayoutCommand
@@ -222,27 +225,12 @@ export abstract class TopoRuntimeWithWindowOwnership extends TopoRuntimeWithClos
   ): Promise<LayoutApplyReply> {
     return (
       this.splitWorkspaces.route(command, run) ??
-      this.applyPureClientRemoteCommand(command) ??
+      applyPureClientRemoteLayoutCommand(
+        this.remoteServerLayouts,
+        (key) => this.resolveWorkspaceIdentity(key),
+        command
+      ) ??
       this.applyRoutedLayoutCommand(command, this.splitWorkspaces.withOwnerPlacement(command, run))
-    )
-  }
-
-  // Only S4 window group commands route via desktop main for split pure-client workspaces; other desktop-main
-  // callers (titles, launch tabs, restored placement) stay untouched here until PR 4 freezes runtime:* partitions.
-  private applyPureClientRemoteCommand(
-    command: WindowLayoutCommand
-  ): Promise<LayoutApplyReply> | null {
-    if (
-      command.type !== 'splitGroup' &&
-      command.type !== 'createEmptyGroup' &&
-      command.type !== 'moveTab' &&
-      command.type !== 'moveTabs'
-    ) {
-      return null
-    }
-    return this.remoteServerLayouts.applyDirect(
-      this.resolveWorkspaceIdentity(command.workspace),
-      command
     )
   }
 
@@ -301,6 +289,9 @@ export abstract class TopoRuntimeWithWindowOwnership extends TopoRuntimeWithClos
   override ownerWindowKeyForWorkspaceKey(workspaceKey: string): string {
     return this.windowOwnership.ownerOf(this.resolveWorkspaceIdentity(workspaceKey))
   }
+
+  override ownerWindowKeyForBrowserTarget = (target: BrowserOwnerWindowTarget): string | null =>
+    resolveBrowserTargetOwnerWindowKey(this, target, this.store)
 
   override focusLaunchedChatInHostWindow(
     worktreeId: string,

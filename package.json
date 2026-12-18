@@ -351,6 +351,8 @@
     "lint-staged": "^16.4.0",
     "lucide-react": "^0.577.0",
     "marked": "^17.0.1",
+    "mdast-util-gfm": "^3.1.0",
+    "micromark-extension-gfm": "^3.0.0",
     "mime-types": "3.0.2",
     "monaco-editor": "^0.55.1",
     "monaco-vim": "^0.4.4",
@@ -407,6 +409,7 @@
   },
   "optionalDependencies": {
     "@topo/windows-notifications": "workspace:*",
+    "@topo/windows-power": "workspace:*",
     "@topo/windows-registry": "workspace:*",
     "@topo/windows-security": "workspace:*",
     "@transcribe-cpp/darwin-arm64-metal": "0.6.0",

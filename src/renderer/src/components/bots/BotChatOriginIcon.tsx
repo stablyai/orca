@@ -1,25 +1,23 @@
 // A bot chat's row glyphs, the same in the Activity panel and the sidebar; never the bot's picture.
+import type { ComponentType } from 'react'
 import { CalendarClock, House, MessageSquare } from 'lucide-react'
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
-import { GitHubIcon } from '../icons/GitHubIcon'
-import { LinearIcon } from '../icons/LinearIcon'
+import type { BotChatOrigin, BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
+import { CONNECTOR_SOURCE_ICONS } from '../native-chat/NativeChatConnectorAskerTag'
 import { usageLimitStopTip } from './BotUsageLimitMark'
 import type { BotUsageLimitStop } from './use-bot-usage-limit-stops'
-import { SlackIcon } from '../icons/SlackIcon'
 
-const ORIGIN_ICONS = {
+const ORIGIN_ICONS: Record<BotChatOrigin, ComponentType<{ className?: string }>> = {
   home: House,
-  slack: SlackIcon,
-  linear: LinearIcon,
-  github: GitHubIcon,
+  ...CONNECTOR_SOURCE_ICONS,
   automation: CalendarClock,
   side: MessageSquare
-} as const
+}
 
 type ChatKind = Pick<BotChatTreeChat, 'origin' | 'homeOf'>
 
@@ -37,6 +35,13 @@ function useChatKindLabel({ origin, homeOf }: ChatKind): string {
       return t('bots.chats.kindLinear', 'Linear issue')
     case 'github':
       return t('bots.chats.kindGithub', 'GitHub thread')
+    case 'discord':
+    case 'telegram':
+    case 'lark':
+    case 'imessage':
+      return t('bots.chats.kindConnector', '{{source}} chat', {
+        source: CONNECTOR_SOURCE_NAMES[origin]
+      })
     case 'automation':
       return t('bots.chats.kindAutomation', 'Automation run')
     case 'side':

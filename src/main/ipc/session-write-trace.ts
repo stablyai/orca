@@ -22,6 +22,7 @@ import { isFrozenTopodSourceSessionPartition } from '../persistence/migrating-to
 import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { refusesWindowWrites } from '../persistence/window-session-write'
 import type { TopoRuntimeService } from '../runtime/topo-runtime'
+import { applyRemoteDesktopOverlayPatch } from '../runtime/workspace-layout/remote-server-overlay-drafts'
 
 export function isSessionPartitionFenced(
   store: Store,
@@ -245,11 +246,14 @@ export function registerSessionReadAndFlushHandlers(
           return
         }
         await runtime.remoteServerLayouts?.partitions.ready()
-        runtime.remoteServerLayouts?.partitions.applyDesktopOverlayPatch(
-          environmentId,
-          sender.windowKey,
-          patch
-        )
+        if (runtime.remoteServerLayouts) {
+          applyRemoteDesktopOverlayPatch(
+            runtime.remoteServerLayouts,
+            environmentId,
+            sender.windowKey,
+            patch
+          )
+        }
       }
     }
   )

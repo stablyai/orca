@@ -5,6 +5,7 @@ import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
 import { classifyMainBuildModule, type MainChunkGraphSets } from './main-chunk-classification'
 import {
+  AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES,
   BACKEND_READY_BOOT_ROOT_SUFFIXES,
   DESKTOP_BOOT_ROOT_SUFFIXES,
   DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES,
@@ -57,7 +58,7 @@ export const MAX_PRE_WHEN_READY_CHUNKS = 27
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
 // Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks.
 export const MAX_TOTAL_MAIN_CHUNKS =
-  49 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
+  50 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -161,6 +162,9 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         // Core plugin runtime startup stays isolated from marketplace/skills/capture/misc lazy domains.
         mainPluginStartupStaticIds: staticClosureForSuffixes(PLUGIN_STARTUP_ROOT_SUFFIXES),
         mainPluginCatalogStaticIds: staticClosureForSuffixes(PLUGIN_CATALOG_ROOT_SUFFIXES),
+        agentSessionStartupRpcIds: staticClosureForSuffixes(
+          AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES
+        ),
         workerCoreIds: reachableFor(LIGHTWEIGHT_CORE_ENTRY_NAMES),
         lightweightWorkerIds: reachableFor(LIGHTWEIGHT_WORKER_ENTRY_NAMES),
         watchdogWorkerIds: reachableFor(WATCHDOG_WORKER_ENTRY_NAMES),

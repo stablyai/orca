@@ -1,71 +1,282 @@
 import type { MutableRefObject } from 'react'
-import { issueBrowserGuestNavigation } from '../metadata/browser-guest-metadata-cache'
-import { takeKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
+import {
+  browserPageAttachFailureReason,
+  type BrowserPageAttachFailureReason
+} from '../../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import * as guestMetadata from '../metadata/browser-guest-metadata-cache'
+import type { BrowserPageGuestRecovery } from '../recovery/browser-page-guest-recovery'
+import { webviewRegistry } from '../webview-registry'
+import {
+  discardKagiPrivateInitialNavigation,
+  prepareKagiPrivateInitialNavigation
+} from '@/lib/kagi-private-initial-navigation'
+import { normalizeBrowserGuestSrc } from '../../../../../../shared/browser/extensions/browser-extension-url'
 import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
 
-/**
- * Attaches a new tab's page once main answers, which it does when the page's profile has started
- * its extensions: until then there is no guest, so nothing can make a request an extension loading
- * would drop, and Stop and Reload have nothing to act on (at most 5 s). An address entered
- * meanwhile is the one the page opens with.
- */
-export function startBrowserPageDeferredAttach({
-  webview,
-  browserTabId,
-  initialUrl,
-  lastKnownWebviewUrlRef,
-  onFailed
-}: {
+type AttachFailure = {
+  webContentsId?: number
+  partition: string
+  reason?: BrowserPageAttachFailureReason
+  requestedUrl?: string
+  retry?: boolean
+  failureRevision?: number
+}
+export const failedBrowserPageAttachments = new Map<string, AttachFailure>()
+const issuedMarkers = new WeakMap<Electron.WebviewTag, { marker: string; requestedUrl?: string }>()
+const attachHandlersByWebview = new WeakMap<
+  Electron.WebviewTag,
+  { failAttach: (failure: AttachFailure) => void; setRestoring: (loading: boolean) => void }
+>()
+let attachFailedSubscriptionInstalled = false
+
+export function markBrowserPageExplicitAttachRetry(id: string, webview: Electron.WebviewTag): void {
+  const failure = failedBrowserPageAttachments.get(id)
+  if (failure && failure.partition === webview.getAttribute('partition')) {
+    failure.retry = true
+    failure.requestedUrl = webview.dataset.topoAttachRequestedUrl ?? failure.requestedUrl
+  }
+}
+
+function notifyWebviewAttachFailure(
+  pageId: string,
+  webview: Electron.WebviewTag,
+  reason?: BrowserPageAttachFailureReason,
+  requestedUrl?: string,
+  webContentsId?: number
+): void {
+  if (webviewRegistry.get(pageId) !== webview) {
+    return
+  }
+  pendingAttaches.delete(webview)
+  const failure = {
+    webContentsId,
+    partition: webview.getAttribute('partition') ?? '',
+    reason,
+    requestedUrl: webview.dataset.topoAttachRequestedUrl ?? requestedUrl
+  }
+  delete webview.dataset.topoAttachWaiting
+  delete webview.dataset.topoAttachRequestedUrl
+  delete webview.dataset.topoAttachPending
+  delete webview.dataset.topoAttachMarker
+  failedBrowserPageAttachments.set(pageId, failure)
+  if (webview.isConnected) {
+    attachHandlersByWebview.get(webview)?.failAttach(failure)
+  }
+}
+
+function ensureMainAttachFailedSubscription(): void {
+  const subscribe = globalThis.window?.api?.browser?.onPageAttachFailed
+  if (attachFailedSubscriptionInstalled || typeof subscribe !== 'function') {
+    return
+  }
+  attachFailedSubscriptionInstalled = true
+  subscribe(({ browserPageId, attachToken, webContentsId, reason }) => {
+    const webview = webviewRegistry.get(browserPageId)
+    const issued = webview && issuedMarkers.get(webview)
+    if (!webview || issued?.marker !== `data:text/html,topo-browser-attach-${attachToken}`) {
+      return
+    }
+    // The marker still identifies a guest whose ID isn't readable during attach.
+    const liveId = webview.isConnected ? guestMetadata.readBrowserGuestId(webview) : null
+    if (webContentsId !== undefined && liveId !== null && liveId !== webContentsId) {
+      return
+    }
+    issuedMarkers.delete(webview)
+    // After marker issuance the address bar writes directly to src, even while main holds the load.
+    const { src } = webview
+    const url = src && src !== issued.marker ? redactKagiSessionToken(src) : null
+    const requestedUrl = (url && normalizeBrowserGuestSrc(url)) || issued.requestedUrl
+    notifyWebviewAttachFailure(browserPageId, webview, reason, requestedUrl, webContentsId)
+  })
+}
+
+export function observeBrowserPageAttachRecovery(
+  pageId: string,
+  webview: Electron.WebviewTag,
+  recovered: () => void
+): (() => void) | undefined {
+  const failure = failedBrowserPageAttachments.get(pageId)
+  if (failure?.webContentsId === undefined) {
+    return
+  }
+  return guestMetadata.subscribeBrowserGuestMetadata(pageId, webview, (state) => {
+    if (
+      !state ||
+      state.webContentsId !== failure.webContentsId ||
+      state.loading ||
+      state.revision === failure.failureRevision ||
+      webviewRegistry.get(pageId) !== webview ||
+      failedBrowserPageAttachments.get(pageId) !== failure ||
+      failure.partition !== webview.getAttribute('partition') ||
+      failure.retry
+    ) {
+      return
+    }
+    const settled = state.kind === 'stop' || state.kind === 'snapshot'
+    if (state.errorPage || state.loadError || state.hasCertificateFailure) {
+      // Both Retry controls need the recovery error. Rebinding replays this same revision.
+      failure.failureRevision = state.revision
+      attachHandlersByWebview.get(webview)?.failAttach(failure)
+    } else if (settled && state.navigationRevision && state.url) {
+      failedBrowserPageAttachments.delete(pageId)
+      delete webview.dataset.topoAttachWaiting
+      recovered()
+    }
+  })
+}
+
+export function bindBrowserPageDeferredAttachHandlers(
+  webview: Electron.WebviewTag,
+  recovery: BrowserPageGuestRecovery,
+  setRestoring: (loading: boolean) => void
+): { failAttach: (failure: AttachFailure) => void; unbind: () => void } {
+  ensureMainAttachFailedSubscription()
+  let observer: MutationObserver | undefined
+  const failAttach = ({ reason }: AttachFailure): void => {
+    // Queue address-bar URLs like a pending attach, but keep the Retry action available.
+    webview.dataset.topoAttachWaiting = 'failed'
+    observer ??= new MutationObserver(() => {
+      if (webview.dataset.topoAttachRequestedUrl) {
+        recovery.retryRecovery()
+      }
+    })
+    observer.observe(webview, { attributeFilter: ['data-topo-attach-requested-url'] })
+    recovery.failAttach(reason)
+  }
+  const handlers = { failAttach, setRestoring }
+  attachHandlersByWebview.set(webview, handlers)
+  if (webview.dataset.topoAttachWaiting === 'restoring') {
+    setRestoring(true)
+  }
+  return {
+    failAttach,
+    unbind: () => {
+      observer?.disconnect()
+      if (attachHandlersByWebview.get(webview) === handlers) {
+        attachHandlersByWebview.delete(webview)
+      }
+    }
+  }
+}
+
+type DeferredAttach = {
   webview: Electron.WebviewTag
   browserTabId: string
   initialUrl: string
+  readModelUrl: () => string
   lastKnownWebviewUrlRef: MutableRefObject<string | null>
-  onFailed: () => void
-}): void {
-  webview.dataset.topoAttachWaiting = 'true'
-  const prepare = (url: string, first: boolean): Promise<string> =>
-    window.api.browser.preparePageAttach({
-      browserPageId: browserTabId,
-      partition: webview.getAttribute('partition') ?? '',
-      url,
-      ...(first ? {} : { waited: true })
-    })
-  // The first answer ends the page's one wait, so a newer address entered meanwhile opens at once.
-  const prepareLatest = async (): Promise<string> => {
-    let marker = await prepare(initialUrl, true)
-    while (webview.dataset.topoAttachRequestedUrl && webview.isConnected) {
-      const requestedUrl = webview.dataset.topoAttachRequestedUrl
-      delete webview.dataset.topoAttachRequestedUrl
-      lastKnownWebviewUrlRef.current = redactKagiSessionToken(requestedUrl)
-      marker = await prepare(
-        takeKagiPrivateInitialNavigation(browserTabId, requestedUrl, requestedUrl),
-        false
-      )
-    }
-    delete webview.dataset.topoAttachRequestedUrl
-    return marker
+  requestedUrl?: string
+  retry?: boolean
+}
+const pendingAttaches = new WeakMap<Electron.WebviewTag, DeferredAttach>()
+
+export function stopDeferredAttach(webview: Electron.WebviewTag): boolean {
+  const pending = pendingAttaches.get(webview)
+  if (!pending) {
+    return false
   }
-  void prepareLatest()
-    .then((marker) => {
-      delete webview.dataset.topoAttachWaiting
-      // Why not the component's ref: a workspace switch remounts this tab onto the same webview.
-      if (webview.isConnected) {
-        issueBrowserGuestNavigation(webview, () => {
-          webview.src = marker
-        })
-      } else {
-        webview.dataset.topoAttachMarker = marker
-      }
-    })
-    .catch(() => {
-      delete webview.dataset.topoAttachWaiting
-      onFailed()
-    })
+  webview.dataset.topoAttachWaiting = 'stopped'
+  delete webview.dataset.topoAttachRequestedUrl
+  delete webview.dataset.topoAttachPending
+  discardKagiPrivateInitialNavigation(pending.browserTabId)
+  attachHandlersByWebview.get(webview)?.setRestoring(false)
+  return true
 }
 
-/** Still waiting for its profile's extensions: no page to drive or validate yet. */
+export function restartStoppedAttach(webview: Electron.WebviewTag, url: string): boolean {
+  const pending = pendingAttaches.get(webview)
+  if (!pending || webview.dataset.topoAttachWaiting !== 'stopped') {
+    return false
+  }
+  const requestedUrl = normalizeBrowserGuestSrc(url) === pending.initialUrl ? undefined : url
+  startBrowserPageDeferredAttach({ ...pending, requestedUrl, retry: true })
+  return true
+}
+
+/** A parked webview keeps waiting for its profile, using the latest address when it attaches. */
+export function startBrowserPageDeferredAttach(args: DeferredAttach): void {
+  const { webview, browserTabId, initialUrl, readModelUrl, lastKnownWebviewUrlRef, retry } = args
+  let { requestedUrl } = args
+  pendingAttaches.set(webview, args)
+  ensureMainAttachFailedSubscription()
+  webview.dataset.topoAttachPending = 'true'
+  webview.dataset.topoAttachWaiting = 'true'
+  const partition = webview.getAttribute('partition') ?? ''
+  const current = (): boolean =>
+    pendingAttaches.get(webview) === args &&
+    webview.dataset.topoAttachWaiting !== 'stopped' &&
+    webviewRegistry.get(browserTabId) === webview &&
+    webview.getAttribute('partition') === partition
+  const prepareLatest = async (): Promise<void> => {
+    let first = true
+    while (current()) {
+      const request = prepareKagiPrivateInitialNavigation(
+        browserTabId,
+        requestedUrl ?? readModelUrl(),
+        requestedUrl ?? initialUrl,
+        partition
+      )
+      const marker = await window.api.browser.preparePageAttach({
+        browserPageId: browserTabId,
+        partition,
+        url: request.url,
+        requested: Boolean(requestedUrl),
+        ...(first ? (retry ? { retry: true } : {}) : { waited: true })
+      })
+      if (!current()) {
+        return
+      }
+      const pending = typeof marker !== 'string'
+      if (pending) {
+        webview.dataset.topoAttachWaiting = 'restoring'
+        attachHandlersByWebview.get(webview)?.setRestoring(true)
+        const ready = await window.api.browser.waitForPageRestore(marker.pendingRestore)
+        if (!current()) {
+          return
+        }
+        if (!ready) {
+          notifyWebviewAttachFailure(browserTabId, webview, undefined, requestedUrl)
+          return
+        }
+      } else {
+        request.consume?.()
+      }
+      const queued = webview.dataset.topoAttachRequestedUrl
+      const latest = queued ?? normalizeBrowserGuestSrc(readModelUrl())
+      if (latest && (queued || latest !== (requestedUrl ?? initialUrl))) {
+        requestedUrl = latest
+        delete webview.dataset.topoAttachRequestedUrl
+        lastKnownWebviewUrlRef.current = redactKagiSessionToken(requestedUrl)
+      } else if (!pending) {
+        issuedMarkers.set(webview, { marker, requestedUrl })
+        delete webview.dataset.topoAttachWaiting
+        if (webview.isConnected) {
+          guestMetadata.issueBrowserGuestNavigation(webview, () => {
+            webview.src = marker
+          })
+        } else {
+          webview.dataset.topoAttachMarker = marker
+        }
+        pendingAttaches.delete(webview)
+        return
+      }
+      // A pending marker never ran extension setup, so only skip that wait after a real marker.
+      first = pending
+    }
+  }
+  void prepareLatest().catch((error: unknown) => {
+    if (!current()) {
+      return
+    }
+    const reason = browserPageAttachFailureReason(error)
+    notifyWebviewAttachFailure(browserTabId, webview, reason, requestedUrl)
+  })
+}
+
+/** No guest to drive or validate until its session and extensions are ready. */
 export function isBrowserPageAttachWaiting(webview: Electron.WebviewTag): boolean {
-  return webview.dataset.topoAttachWaiting !== undefined
+  const waiting = webview.dataset.topoAttachWaiting
+  return waiting === 'true' || waiting === 'restoring' || waiting === 'stopped'
 }
 
 /** A tab remounted after its wait ended while it was out of the document attaches now. */
@@ -73,9 +284,29 @@ export function resumeParkedBrowserPageAttach(webview: Electron.WebviewTag): voi
   const marker = webview.dataset.topoAttachMarker
   delete webview.dataset.topoAttachMarker
   if (marker) {
-    issueBrowserGuestNavigation(webview, () => {
+    guestMetadata.issueBrowserGuestNavigation(webview, () => {
       webview.src = marker
     })
+  }
+}
+
+/** Handles non-initial remounts: replays parked markers or settles/recovers an active guest. */
+export function resumeMountedBrowserPageAttach(args: {
+  webview: Electron.WebviewTag
+  isPaintable: boolean
+  isRendererRecoveryPending: boolean
+  onRecoverRenderer: () => void
+  onValidateAfterResume: () => void
+}): void {
+  if (args.webview.dataset.topoAttachMarker) {
+    resumeParkedBrowserPageAttach(args.webview)
+  } else if (args.isPaintable && !isBrowserPageAttachWaiting(args.webview)) {
+    settleParkedBrowserPageAttach(args.webview)
+    if (args.isRendererRecoveryPending) {
+      args.onRecoverRenderer()
+    } else {
+      args.onValidateAfterResume()
+    }
   }
 }
 

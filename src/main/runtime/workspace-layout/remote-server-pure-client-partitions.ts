@@ -41,7 +41,7 @@ const runtimeEnvIdOf = (hostId: string | null | undefined): string | null => {
 export class RemoteServerPureClientPartitions {
   private readonly lastSeen = new RemoteServerLastSeenStore()
   private readonly overlay = new RemoteServerDesktopOverlayStore()
-  private readonly activePureEnvs = new Set<string>()
+  readonly activePureEnvs = new Set<string>()
   private readonly handoverSettledEnvs = new Set<string>()
   private readonly settledWindowsByEnv = new Map<string, Set<string>>()
   private readonly verifiedNonPureEnvs = new Set<string>()
@@ -200,7 +200,8 @@ export class RemoteServerPureClientPartitions {
   applyDesktopOverlayPatch(
     envId: string,
     windowKey: string,
-    patch: PureClientDesktopOverlayPatch
+    patch: PureClientDesktopOverlayPatch,
+    preserveRemovedBrowserTab?: (browserTabId: string) => boolean
   ): boolean {
     if (
       this.verifiedNonPureEnvs.has(envId) ||
@@ -211,10 +212,9 @@ export class RemoteServerPureClientPartitions {
     if (this.isKnownPureOrFrozen(envId)) {
       this.ensureOverlayMigrated(envId)
     }
-    const liveKeys = this.hooks.getLiveWindowKeys?.() ?? []
-    const liveSet = liveKeys.length > 0 ? new Set(liveKeys) : null
-    const isLive = liveSet ? (key: string) => liveSet.has(key) : undefined
-    return this.overlay.applyPatch(envId, windowKey, patch, isLive)
+    const liveSet = new Set(this.hooks.getLiveWindowKeys?.() ?? [])
+    const isLive = liveSet.size > 0 ? (key: string) => liveSet.has(key) : undefined
+    return this.overlay.applyPatch(envId, windowKey, patch, isLive, preserveRemovedBrowserTab)
   }
 
   readLastSeenSession = (

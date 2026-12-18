@@ -203,7 +203,7 @@ export function ToolRun({
   const latestCall = live ? calls.at(-1) : undefined
   const latestWords =
     (latestCall ? mobileNativeChatStepDescription(latestCall.input) : null) ??
-    (latestCallLabel ? mobileNativeChatTidyCommand(latestCallLabel) : null)
+    (latestCallLabel ? mobileNativeChatTidyCommand(latestCallLabel) || null : null)
   const failed = header.failedCallCount > 0
   const fallbackLabel =
     header.fallbackLabel === 'result'
@@ -230,11 +230,24 @@ export function ToolRun({
     />
   )
   if (flat) {
+    const interruptedCopy =
+      header.interruptedCallCount > 0
+        ? nativeChatToolActivityCopy(t, { value0: header.interruptedCallCount })
+        : null
     // Its steps sit on the transcript's own columns, one per line, in the order they ran.
     return (
       <View testID={mobileNativeChatMemberId('run')}>
         {viewedImages ? <View style={styles.viewedImages}>{viewedImages}</View> : null}
         {members}
+        {interruptedCopy ? (
+          <Text
+            style={[styles.lineMeta, styles.flatInterrupted, type.meta]}
+            numberOfLines={1}
+            accessibilityLabel={interruptedCopy.interruptedCallsLabel}
+          >
+            {interruptedCopy.interruptedCount}
+          </Text>
+        ) : null}
       </View>
     )
   }

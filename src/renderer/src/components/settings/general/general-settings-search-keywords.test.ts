@@ -13,6 +13,7 @@ import {
 } from '../agents/launch/zcode-cli-setup-search'
 import { getFloatingWorkspaceSearchEntries } from '../floating-workspaces/floating-workspace-search'
 import { getInputPaneSearchEntries } from '../input/input-search'
+import { isLocalNotificationsPaneVisible } from '../notifications/notifications-search'
 import { buildSettingsNavigationMetadata } from '../navigation/useSettingsNavigationMetadata'
 import { matchesSettingsSearch } from '../search/settings-search'
 import {
@@ -361,5 +362,42 @@ describe('Remaining settings search keywords and gates across locales', () => {
     expect(matchesSettingsSearch('GLM mit ZCode verwenden', defaultRemoteAccountsEntries)).toBe(
       false
     )
+  })
+
+  it('excludes local-only notification search entries on remote host scopes', async () => {
+    await setRendererUiLanguage('en')
+    const localHost = { kind: 'local' as const }
+    const remoteHost = { kind: 'environment' as const, environmentId: 'remote-ssh' }
+
+    const remoteNotificationsEntries =
+      buildSettingsNavigationMetadata({
+        isMac: true,
+        isWindows: false,
+        isWebClient: false,
+        repos: [],
+        showLocalNotifications: isLocalNotificationsPaneVisible({
+          isWebClient: false,
+          pickedHost: remoteHost,
+          defaultHost: localHost
+        })
+      }).find((section) => section.id === 'notifications')?.searchEntries ?? []
+
+    expect(matchesSettingsSearch('hidden workspaces', remoteNotificationsEntries)).toBe(false)
+    expect(matchesSettingsSearch('Terminal bell', remoteNotificationsEntries)).toBe(true)
+
+    const localNotificationsEntries =
+      buildSettingsNavigationMetadata({
+        isMac: true,
+        isWindows: false,
+        isWebClient: false,
+        repos: [],
+        showLocalNotifications: isLocalNotificationsPaneVisible({
+          isWebClient: false,
+          pickedHost: localHost,
+          defaultHost: remoteHost
+        })
+      }).find((section) => section.id === 'notifications')?.searchEntries ?? []
+
+    expect(matchesSettingsSearch('hidden workspaces', localNotificationsEntries)).toBe(true)
   })
 })

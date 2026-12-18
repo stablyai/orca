@@ -1,6 +1,5 @@
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { ManagedServerUpdateDeps } from './managed-server-update-check'
-import { autoUpdateManagedTopodEnvironment } from '../../managed-server/lifecycle/topod-managed-auto-update'
 import { requireManagedTopodTargetStore } from '../../managed-server/lifecycle/topod-managed-runtime-context'
 import {
   topodUpdateFailedThisLaunch,
@@ -11,12 +10,16 @@ export function managedServerUpdateDeps(userDataPath: string): ManagedServerUpda
   const registry = requireManagedTopodTargetStore()
   const appVersion = getAppEnvironment().getVersion()
   return {
-    autoUpdate: async (environmentId, options) =>
-      await autoUpdateManagedTopodEnvironment(userDataPath, {
+    // Only managed topod hosts update; keep the deploy/install stack out of eager main.
+    autoUpdate: async (environmentId, options) => {
+      const { autoUpdateManagedTopodEnvironment } =
+        await import('../../managed-server/lifecycle/topod-managed-auto-update')
+      return await autoUpdateManagedTopodEnvironment(userDataPath, {
         environmentId,
         appVersion,
         ...options
-      }),
+      })
+    },
     // Re-read the store: caller snapshots may predate an overlapping check's failure.
     recordedUpdateFailure: (target) => {
       const failure = (registry.getTarget(target.id) ?? target).managedServerUpdateFailure

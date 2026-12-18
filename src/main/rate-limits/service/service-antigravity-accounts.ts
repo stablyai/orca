@@ -46,14 +46,17 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     nameGeneration = this.displayNames.capture(),
     readGeneration?: number
   ): void {
+    if (readGeneration !== undefined && readGeneration !== this.antigravitySnapshotGeneration) {
+      return
+    }
     const push = readGeneration === undefined
     const next = this.displayNames.reconcile(accounts, targetKey, nameGeneration)
-    const changed = push && !readingFetch.sameAntigravityAccountList(this.antigravityAccounts, next)
-    if (!push || changed) {
-      this.antigravityAccounts = next
-      this.recordAntigravityReadings(next, readGeneration)
+    if (push && readingFetch.sameAntigravityAccountList(this.antigravityAccounts, next)) {
+      return
     }
-    if (changed) {
+    this.antigravityAccounts = next
+    this.recordAntigravityReadings(next, readGeneration)
+    if (push) {
       this.pushToRenderer()
     }
   }
@@ -221,7 +224,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     })
     const raw = await readingFetch.fetchAntigravityReadingForTarget({
       signal: antigravitySignal,
-      beforeHostUsage: readingFetch.beforeHostUsage(read),
+      beforeUsage: readingFetch.beforeUsage(read),
       target,
       targetKey,
       networkProxySettings: this.networkProxySettingsResolver?.(),
@@ -264,12 +267,12 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     const nameGeneration = this.displayNames.capture()
     const snapshotGen = this.antigravitySnapshotGeneration
     try {
-      const { accounts, login, readDirect } = await recorder.readSnapshot(target, signal)
+      const snap = await recorder.readSnapshot(target, signal)
       if (!isStillValid()) {
         return null
       }
-      this.publishReconciledAccounts(accounts, targetKey, nameGeneration, snapshotGen)
-      return { target, targetKey, signal, isStillValid, login, readDirect, recorder, snapshotGen }
+      this.publishReconciledAccounts(snap.accounts, targetKey, nameGeneration, snapshotGen)
+      return { ...snap, target, targetKey, signal, isStillValid, recorder, snapshotGen }
     } catch {
       return null
     }
@@ -280,17 +283,14 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     limits: ProviderRateLimits,
     options?: readingFetch.AntigravityFetchOptions
   ): Promise<ProviderRateLimits | null> {
-    if (!read?.login) {
+    if (!read) {
       return limits
     }
     const { signal, isStillValid, targetKey, snapshotGen } = read
     const nameGeneration = this.displayNames.capture()
-    let finish
-    try {
-      finish = await read.recorder.finish(read.target, read.login, limits, signal)
-    } catch {
-      return isStillValid() ? limits : null
-    }
+    const finish = await readingFetch
+      .finishAccountRead(read, read.target, limits, signal)
+      .catch(() => null)
     if (!isStillValid()) {
       return null
     }

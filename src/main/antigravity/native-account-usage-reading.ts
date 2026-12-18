@@ -65,6 +65,7 @@ export type AntigravityUsageReadDeps = {
   withVaultWrite?: <T>(operation: () => Promise<T>) => Promise<T>
   backend: {
     read(signal?: AbortSignal): Promise<AntigravityNativeCredential | null>
+    readForUsage?(signal?: AbortSignal): Promise<AntigravityNativeCredential | null>
     readWithoutPrompt?(): Promise<AntigravityQuietRead>
   }
   logins: AntigravityLoginReader
@@ -150,7 +151,8 @@ export async function resolvePromptFreeLogin(
       subjectKnown: Boolean(known?.subject)
     }
   }
-  const credential = await deps.backend.read(signal).catch(() => null)
+  const readCredential = deps.backend.readForUsage ?? deps.backend.read
+  const credential = await readCredential.call(deps.backend, signal).catch(() => null)
   return credentialLogin(credential)
 }
 

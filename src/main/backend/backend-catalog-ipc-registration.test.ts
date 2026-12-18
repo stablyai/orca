@@ -1,3 +1,10 @@
+import {
+  onMainWindowBecameVisible,
+  onMainWindowHidden
+} from '../window/visibility/main-window-visibility'
+import { hasLiveFullWindowOrFallback } from '../host/full-window-broadcast-port'
+import { notifyWatchedWorktreeCatalogChanged } from '../ipc/worktrees/listing/watched-worktree-catalog-notification'
+import { notifyWorktreeGitStatusMetadataChanged } from '../ipc/worktrees/worktree-remote'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -43,6 +50,7 @@ it('shares one catalog between desktop and runtime mutations and broadcasts each
   const events: unknown[] = []
   const dispose = registerBackendCatalogIpcHandlers({
     registrar: {
+      ...host.registrar,
       handle(channel, listener) {
         registered.add(channel)
         host.registrar.handle(channel, listener)
@@ -50,7 +58,8 @@ it('shares one catalog between desktop and runtime mutations and broadcasts each
     },
     runtime,
     store,
-    hasLiveDesktopRenderer: () => host.syntheticSenderCount() > 0,
+    userDataPath: testState.dir,
+    rewatchMountedPaths: () => {},
     hostSend: async (sender, channel, args) => {
       events.push([sender, channel, args])
     }
@@ -60,7 +69,7 @@ it('shares one catalog between desktop and runtime mutations and broadcasts each
     ...args: unknown[]
   ) => host.invoke({ channel, args, senderId: 41 }, new AbortController().signal)
   try {
-    expect(registered.size).toBe(55)
+    expect(registered.size).toBe(84)
     expect(registered).toEqual(new Set(BACKEND_CATALOG_IPC_INVOKE_CHANNELS))
     await invoke('projectGroups:create', { name: 'Desktop' })
     await runtime.createProjectGroup({ name: 'Remote' })
@@ -129,7 +138,7 @@ it('shares one catalog between desktop and runtime mutations and broadcasts each
     expect(await pending).toMatchObject({ stopped: true })
     expect(progress).toHaveLength(1)
   } finally {
-    dispose()
+    await dispose()
     host.dispose()
     await closeTestStores()
     await rm(testState.dir, { recursive: true, force: true })
@@ -180,5 +189,87 @@ it('refreshes the first backend Git environment after the Windows profile loads'
   } finally {
     factory.mockRestore()
     vi.unstubAllEnvs()
+  }
+})
+
+it('attributes folder creation to its sender and releases watcher signals on shutdown', async () => {
+  testState.dir = await mkdtemp(join(tmpdir(), 'backend-worktrees-'))
+  const store = createStore()
+  store.addRepo(makeRepo({ id: 'folder', path: testState.dir, kind: 'folder' }))
+  const runtime = new TopoRuntimeService(store)
+  const events: unknown[] = []
+  const host = createBackendCoreIpcHost({
+    sendToRenderer: (id, channel, args) => events.push([id, channel, ...args])
+  })
+  const dispose = registerBackendCatalogIpcHandlers({
+    registrar: host.registrar,
+    store,
+    runtime,
+    userDataPath: testState.dir,
+    rewatchMountedPaths: () => {},
+    hostSend: async (id, channel, args) => {
+      events.push([id, channel, ...args])
+    }
+  })
+  const signal = new AbortController().signal
+  const visibility = (live: boolean, visible: boolean) =>
+    host.notify({
+      channel: 'window:visibility',
+      senderId: 0,
+      args: [{ live, visible, focused: false, battery: false }]
+    })
+  const transitions: string[] = []
+  const offShow = onMainWindowBecameVisible(() => transitions.push('show'))
+  const offHide = onMainWindowHidden(() => transitions.push('hide'))
+  try {
+    visibility(true, true)
+    visibility(true, true)
+    visibility(true, false)
+    expect(hasLiveFullWindowOrFallback(null)).toBe(true)
+    const created = await host.invoke(
+      {
+        channel: 'worktrees:create',
+        senderId: 17,
+        senderWindow: { kind: 'project', windowKey: 'project-17' },
+        args: [{ repoId: 'folder', name: 'Proof', windowKey: 'forged' }]
+      },
+      signal
+    )
+    expect(created).toMatchObject({ ownerWindowKey: 'main', worktree: { displayName: 'Proof' } })
+    expect(events).toEqual([
+      [null, 'worktrees:changed', { repoId: 'folder' }],
+      [17, 'ownership:createdElsewhere', expect.objectContaining({ windowKey: 'main' })]
+    ])
+    events.length = 0
+    runtime.notifyWorktreesChanged('folder')
+    notifyWatchedWorktreeCatalogChanged(null, 'folder')
+    notifyWorktreeGitStatusMetadataChanged(null, 'folder')
+    expect(events).toEqual([
+      [null, 'worktrees:changed', { repoId: 'folder' }],
+      [null, 'worktrees:changed', { repoId: 'folder' }],
+      [null, 'worktrees:gitStatusMetadataChanged', { repoId: 'folder' }]
+    ])
+    visibility(false, false)
+    expect(hasLiveFullWindowOrFallback(null)).toBe(false)
+    visibility(true, true)
+    await dispose()
+    visibility(true, false)
+    expect(transitions).toEqual(['show', 'hide', 'show'])
+    await expect(
+      host.invoke(
+        { channel: 'worktrees:listRetiredNames', senderId: 17, args: [{ repoId: 'folder' }] },
+        signal
+      )
+    ).rejects.toThrow('not registered')
+    events.length = 0
+    runtime.notifyWorktreesChanged('folder')
+    expect(events).toEqual([])
+  } finally {
+    offShow()
+    offHide()
+    await dispose()
+    host.dispose()
+    await closeTestStores()
+    await rm(testState.dir, { recursive: true, force: true })
   }
 })

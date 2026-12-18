@@ -1,6 +1,8 @@
 import { EventEmitter } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as ExtensionPageStart from '../extensions/profile-sessions/browser-extension-page-start'
+import { BrowserSessionLazyInitializer } from '../sessions/profiles/browser-session-lazy-init'
+import { BrowserSessionProfileMap } from '../sessions/profiles/browser-session-profile-map'
 import { OffscreenPageIdleClock, probeOffscreenPageIdleFree } from './offscreen-page-idle-freeing'
 import { installBrowserGuestUnloadPolicy } from '../guest-lifecycle/navigation/browser-guest-unload-policy'
 
@@ -91,11 +93,16 @@ vi.mock('../guest-lifecycle/manager/registration/browser-guest-discard-protectio
   refreshBrowserGuestDiscardProtection: async () => true,
   noteBrowserGuestFormData: () => {}
 }))
+vi.mock('../sessions/partition-policies/browser-session-partition-policies', () => ({}))
 vi.mock('../sessions/profiles/browser-session-registry', () => ({
   browserSessionRegistry: {
     getDefaultProfile: vi.fn(() => ({ id: 'default', partition: 'persist:topo-browser' })),
     getProfile: vi.fn((id: string) => ({ id, partition: `persist:topo-browser-${id}` })),
-    attachExtensions: vi.fn()
+    attachExtensions: vi.fn(),
+    beginCookieClear: vi.fn(),
+    pendingCookieClear: vi.fn(),
+    needsSessionInitialization: vi.fn(),
+    ensureSessionInitialized: vi.fn()
   }
 }))
 vi.mock('../extensions/profile-sessions/browser-extension-page-start', async (importActual) => ({
@@ -104,9 +111,25 @@ vi.mock('../extensions/profile-sessions/browser-extension-page-start', async (im
 }))
 
 import { OffscreenBrowserBackend } from './offscreen-browser-backend'
+import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 
 describe('OffscreenBrowserBackend lifecycle', () => {
   beforeEach(() => {
+    const sessions = new BrowserSessionLazyInitializer(new BrowserSessionProfileMap())
+    sessions.markCreated('persist:topo-browser')
+    sessions.markCreated('persist:topo-browser-work')
+    vi.mocked(browserSessionRegistry.beginCookieClear).mockImplementation(
+      sessions.beginCookieClear.bind(sessions)
+    )
+    vi.mocked(browserSessionRegistry.pendingCookieClear).mockImplementation(
+      sessions.pendingCookieClear.bind(sessions)
+    )
+    vi.mocked(browserSessionRegistry.needsSessionInitialization).mockImplementation(
+      sessions.needsInitialization.bind(sessions)
+    )
+    vi.mocked(browserSessionRegistry.ensureSessionInitialized).mockImplementation(
+      sessions.ensureInitialized.bind(sessions)
+    )
     mocks.windows.length = 0
     mocks.finishLoads = true
     mocks.failLoads = false
@@ -205,10 +228,101 @@ describe('OffscreenBrowserBackend lifecycle', () => {
     await backend.destroyAll()
   })
 
+  it('leaves the page id reusable after failed setup and keeps the original guest on a failed switch', async () => {
+    const browserManager = {
+      registerOffscreenGuest: () => true,
+      unregisterGuest: () => {},
+      getWorktreeIdForTab: () => 'wt'
+    }
+    const backend = new OffscreenBrowserBackend(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the guest lifecycle methods are used here.
+      browserManager as never
+    )
+    const tab = { browserPageId: 'setup', url: 'https://example.com/' }
+    const setup = Promise.withResolvers<boolean>()
+    vi.mocked(browserSessionRegistry.attachExtensions).mockReturnValueOnce(setup.promise)
+    const create = backend.createTab(tab)
+    const joined = backend.createTab(tab)
+    expect(backend.ownsTab('setup')).toBe(false)
+    setup.reject(new Error('extension setup failed'))
+    await expect(Promise.all([create, joined])).rejects.toThrow('extension setup failed')
+    expect(mocks.windows).toHaveLength(0)
+
+    await backend.createTab(tab)
+    const original = backend.getWebContentsId('setup')
+    mocks.extensionsReady = Promise.reject(new Error('extension startup failed'))
+    await expect(backend.setTabProfile('setup', 'work')).rejects.toThrow('extension startup failed')
+    expect(backend.getWebContentsId('setup')).toBe(original)
+    await backend.destroyAll()
+  })
+
+  it('holds creation and profile handoff across cookie clears and releases a cancelled create', async () => {
+    const browserManager = {
+      registerOffscreenGuest: () => true,
+      unregisterGuest: () => {},
+      getWorktreeIdForTab: () => 'wt'
+    }
+    const backend = new OffscreenBrowserBackend(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the guest lifecycle methods are used here.
+      browserManager as never
+    )
+    const tab = { browserPageId: 'held', url: 'https://example.com/' }
+    const release = browserSessionRegistry.beginCookieClear('persist:topo-browser')
+    const create = backend.createTab(tab)
+    const cancelled = backend.createTab({ ...tab, browserPageId: 'cancelled' })
+    const closed = expect(cancelled).rejects.toThrow('was closed')
+    await backend.closeTab('cancelled')
+    await closed
+    expect(mocks.windows).toHaveLength(0)
+    release?.()
+    await create
+    expect(backend.getWebContentsId('held')).toBe(1)
+
+    const startup = Promise.withResolvers<void>()
+    mocks.extensionsReady = startup.promise
+    const switching = backend.setTabProfile('held', 'work')
+    const releaseSwitch = browserSessionRegistry.beginCookieClear('persist:topo-browser-work')
+    startup.resolve()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(backend.getWebContentsId('held')).toBe(1)
+    const restarted = Promise.withResolvers<void>()
+    vi.mocked(browserSessionRegistry.attachExtensions).mockImplementationOnce(async () => {
+      mocks.extensionsReady = restarted.promise
+      return true
+    })
+    releaseSwitch?.()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(backend.getWebContentsId('held')).toBe(1)
+    restarted.resolve()
+    await switching
+    expect(backend.getWebContentsId('held')).toBe(2)
+    await backend.destroyAll()
+  })
+
+  it('destroys a guest closed after registration but before create settles', async () => {
+    const registered = Promise.withResolvers<void>()
+    const browserManager = {
+      registerOffscreenGuest: () => {
+        registered.resolve()
+        return true
+      },
+      unregisterGuest: () => {}
+    }
+    const backend = new OffscreenBrowserBackend(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only guest registration and removal are used.
+      browserManager as never
+    )
+    const create = backend.createTab({ browserPageId: 'closing', url: 'about:blank' })
+    await registered.promise
+    await backend.closeTab('closing')
+    await create
+    expect(backend.ownsTab('closing')).toBe(false)
+    expect(mocks.windows[0].isDestroyed()).toBe(true)
+  })
+
   it('keeps the submitted address only until the first load settles', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    let startExtensions = (): void => {}
-    mocks.extensionsReady = new Promise<void>((resolve) => (startExtensions = resolve))
+    mocks.finishLoads = false
     const browserManager = {
       registerOffscreenGuest: () => true,
       unregisterGuest: () => {},
@@ -221,11 +335,11 @@ describe('OffscreenBrowserBackend lifecycle', () => {
     const privateUrl = 'https://kagi.com/search?token=offscreen-secret&q=one'
     await backend.createTab({ browserPageId: 'private-page', url: privateUrl, worktreeId: 'wt' })
 
-    // Switched while extensions still hold the first load: the new page opens the same address.
-    await backend.setTabProfile('private-page', 'work')
+    // Switched before the first load committed: the new page opens the same address.
+    mocks.loadedUrls.length = 0
     mocks.failLoads = true
-    startExtensions()
-    await vi.waitFor(() => expect(mocks.loadedUrls).toEqual([privateUrl]))
+    await backend.setTabProfile('private-page', 'work')
+    expect(mocks.loadedUrls).toEqual([privateUrl])
 
     // That load failed with no committed URL; once it settles, a later switch must not resend the bearer.
     await new Promise((resolve) => setTimeout(resolve, 0))

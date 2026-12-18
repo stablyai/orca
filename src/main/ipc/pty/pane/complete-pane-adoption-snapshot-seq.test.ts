@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { TopoRuntimeService } from '../../../runtime/topo-runtime'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { clearProviderPtyState } from '../provider/state-cleanup'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../provider/registry'
 import { createRuntimePtySpawnState } from '../runtime/spawn-state'
 import type { PtyRuntimeControllerDeps } from '../runtime/controller-deps'
 import { executePtySpawn } from '../spawn/spawn-execute'
@@ -111,6 +112,7 @@ describe('continued attach snapshotSeq during live output', () => {
 
   it('executePtySpawn records offset + providerSequence.value during live reattach without kitty flags', async () => {
     const runtime = createRuntime()
+    const previous = getLocalPtyProvider()
     const ptyId = 'pty-spawn-live-seq'
     const offset = 10
     const daemonSnapshotSeq = 25
@@ -141,6 +143,7 @@ describe('continued attach snapshotSeq during live output', () => {
         worktreeId: WORKTREE_ID,
         sessionId: ptyId
       })
+      setLocalPtyProvider(provider)
       ctx.provider = provider
       ctx.spawnOptions = { cols: GRID.cols, rows: GRID.rows, sessionId: ptyId }
 
@@ -149,6 +152,7 @@ describe('continued attach snapshotSeq during live output', () => {
       expect(runtime.getPtyOutputSequence(ptyId)).toBe(offset + 30)
       expect(ctx.provedSnapshotSeq).toBe(offset + daemonSnapshotSeq)
     } finally {
+      setLocalPtyProvider(previous)
       clearProviderPtyState(ptyId, { exitProven: true })
       await runtime.onPtyExit(ptyId, 0)
     }

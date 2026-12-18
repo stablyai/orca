@@ -19,6 +19,7 @@ import {
   exchangeTopoCloudAuthCode,
   revokeTopoCloudSession
 } from './profile-cloud-client'
+import { cloudSignInFailure } from './profile-cloud-request-error'
 import { beginTopoCloudPkceFlow, type TopoCloudBrowserReturn } from './profile-cloud-pkce'
 import { topoCloudCallbackOutcomeOf } from './profile-cloud-callback-page'
 import {
@@ -151,7 +152,7 @@ export async function connectCurrentTopoProfile(
     return finish({
       status: 'failed',
       auth: getCurrentTopoProfileAuthStatus(userDataPath),
-      error: message
+      ...cloudSignInFailure(error, message)
     })
   } finally {
     endTopoCloudSignInProgress(attempt)

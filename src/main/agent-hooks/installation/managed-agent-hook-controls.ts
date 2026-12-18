@@ -24,6 +24,10 @@ import {
   type ManagedAgentHookInstaller,
   type ManagedAgentHookInstallOptions
 } from './managed-agent-hook-registry'
+import {
+  clearManagedAgentHookOutcomes,
+  recordManagedAgentHookOutcomes
+} from './managed-agent-hook-status-report'
 
 type ManagedHookSettings =
   | (Partial<
@@ -155,11 +159,13 @@ export async function installManagedAgentHooks(
     })
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
-    return installers.map(([agent]) =>
+    const skipped = installers.map(([agent]) =>
       disabled.has(agent)
         ? skippedStatus(agent, 'agent_disabled', 'Agent is disabled in Settings.')
         : skippedStatus(agent, 'cli_presence_unknown', detail)
     )
+    recordManagedAgentHookOutcomes(skipped)
+    return skipped
   }
 
   const { shouldContinue } = options
@@ -204,12 +210,14 @@ export async function installManagedAgentHooks(
       })
     )
   }
+  recordManagedAgentHookOutcomes(results)
   return results
 }
 
 export async function removeManagedAgentHooks(
   options: RemoveOptions = {}
 ): Promise<AgentHookInstallStatus[]> {
+  clearManagedAgentHookOutcomes(options.agents)
   const allowed = options.agents ? new Set(options.agents) : null
   const results: AgentHookInstallStatus[] = []
   for (const [agent, remove] of MANAGED_AGENT_HOOK_REMOVERS) {

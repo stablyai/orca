@@ -21,6 +21,7 @@ function nativeRuntimeModules(platform = process.platform) {
     ...(platform === 'win32'
       ? [
           '@topo/windows-notifications',
+          '@topo/windows-power',
           '@topo/windows-registry',
           '@topo/windows-security',
           '@vscode/windows-process-tree'

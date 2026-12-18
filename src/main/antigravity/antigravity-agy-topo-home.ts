@@ -16,7 +16,7 @@ import {
 } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { hostFolderAccountBinding, type AcpAccountBinding } from '../acp/launch/acp-account-binding'
-import { AcpListingRefused } from '../acp/discovery/acp-listing-account'
+import { AcpListingRefused } from '../acp/discovery/acp-listing-refused'
 import { AgentSessionAcquisitionRefusal } from '../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   providerDiagnostic,
@@ -137,7 +137,7 @@ function topoHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
   const folder = hostFolderAccountBinding(VARIABLE, folderName, [ANTIGRAVITY_ACP_HOME])
   return {
     ...folder,
-    prepare: async (env, config, assertCurrent, purpose = 'chat', envToDelete) => {
+    prepare: async (env, config, assertCurrent, purpose = 'chat', envToDelete, invocation) => {
       const auth = resolveAntigravityChatAuthConfig(config)
       const home = env[VARIABLE]
       if (!home) {
@@ -209,7 +209,7 @@ function topoHomeAccount(folderName: string, role: 'chat' | 'naming' = 'chat'): 
       // account like terminals; naming runs have their own home and leave agy's login alone.
       const login =
         role === 'chat' && isGoogle(auth.method)
-          ? await restoreSelectedAntigravityAccount(env, envToDelete)
+          ? await restoreSelectedAntigravityAccount(env, envToDelete, invocation)
           : undefined
       const copied = await copyAgyLoginIntoTopoHome(
         home,

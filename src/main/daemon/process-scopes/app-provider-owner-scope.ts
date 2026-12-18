@@ -1,5 +1,8 @@
+import { readDaemonPidRecordAsync } from '../endpoint/identity/daemon-endpoint-incarnation'
 import { access, stat } from 'node:fs/promises'
 import { join, posix } from 'node:path'
+import { runProcess } from '@topo/process-host'
+import type { ProcessResult } from '@topo/process-host/process-spec'
 import { DAEMON_SCOPE_UNIT_PREFIX } from './daemon-cgroup-scope'
 import {
   findSystemFirstExecutableAsync,
@@ -8,6 +11,8 @@ import {
   terminalSliceName,
   type TerminalScopeRuntime
 } from './terminal-scopes'
+
+const STANDALONE_SCOPE_PROBE_TIMEOUT_MS = 1_500
 
 /** Top-level and unbound: an agent the app launched must not stop when the daemon does. */
 export const APP_PROVIDER_SLICE = 'orca_agents.slice'
@@ -116,5 +121,139 @@ export async function resolveAppProviderOwnerScope(
     noExpandEnvironment,
     managerRuntimeDir,
     launchId
+  }
+}
+
+export type StandaloneAppProviderScopeDeps = {
+  platform?: NodeJS.Platform
+  env?: NodeJS.ProcessEnv
+  uid?: number
+  pid?: number
+  canonicalRuntimeDir?: string | null
+  pathExists?: (path: string) => Promise<boolean>
+  findExecutable?: (name: string) => Promise<string | null>
+  supportsNoExpandEnvironment?: (systemdRun: string) => Promise<boolean | null>
+  resolveManagerRuntimeDir?: (
+    env: NodeJS.ProcessEnv,
+    canonicalDir: string | null
+  ) => Promise<string | null>
+  runScopeProbe?: (
+    systemdRun: string,
+    args: string[],
+    env: NodeJS.ProcessEnv
+  ) => Promise<Pick<ProcessResult, 'code' | 'timedOut'>>
+}
+
+/**
+ * Resolves the unbound app-side provider scope without waiting for `topod` to launch,
+ * verifying via an async transient scope probe that the user manager accepts scopes.
+ */
+export async function resolveStandaloneAppProviderOwnerScope(
+  deps: StandaloneAppProviderScopeDeps = {}
+): Promise<ProviderOwnerScopeRuntime | null> {
+  if ((deps.platform ?? process.platform) !== 'linux') {
+    return null
+  }
+  const uid = deps.uid ?? process.getuid?.()
+  if (uid === undefined) {
+    return null
+  }
+  const checkExists = deps.pathExists ?? pathExistsAsync
+  const managerRoot = `/sys/fs/cgroup/user.slice/user-${uid}.slice/user@${uid}.service`
+  const [unifiedCgroup, hasManagerRoot] = await Promise.all([
+    checkExists('/sys/fs/cgroup/cgroup.controllers'),
+    checkExists(managerRoot)
+  ])
+  if (!unifiedCgroup || !hasManagerRoot) {
+    return null
+  }
+  const env = deps.env ?? process.env
+  const find =
+    deps.findExecutable ?? ((name: string) => findSystemFirstExecutableAsync(name, env.PATH))
+  const canonicalDir =
+    deps.canonicalRuntimeDir !== undefined ? deps.canonicalRuntimeDir : `/run/user/${uid}`
+  const resolveRuntimeDir = deps.resolveManagerRuntimeDir ?? resolveManagerRuntimeDirAsync
+  const [systemdRun, envBinary, trueBinary, managerRuntimeDir] = await Promise.all([
+    find('systemd-run'),
+    find('env'),
+    find('true'),
+    resolveRuntimeDir(env, canonicalDir)
+  ])
+  if (!systemdRun || !envBinary || !trueBinary || !managerRuntimeDir) {
+    return null
+  }
+  const noExpandEnvironment = deps.supportsNoExpandEnvironment
+    ? await deps.supportsNoExpandEnvironment(systemdRun)
+    : (await probeNoExpandEnvironmentAsync(systemdRun, undefined, env)).supported
+  if (noExpandEnvironment === null) {
+    return null
+  }
+  const pid = deps.pid ?? process.pid
+  const probeEnv: NodeJS.ProcessEnv = { ...env, XDG_RUNTIME_DIR: managerRuntimeDir }
+  delete probeEnv.DBUS_SESSION_BUS_ADDRESS
+  const probeArgs = [
+    '--user',
+    '--scope',
+    '--quiet',
+    '--collect',
+    ...(noExpandEnvironment ? ['--expand-environment=no'] : []),
+    `--slice=${APP_PROVIDER_SLICE}`,
+    `--unit=topo_provider_probe_${pid}.scope`,
+    '--',
+    trueBinary
+  ]
+  try {
+    const probe = deps.runScopeProbe
+      ? await deps.runScopeProbe(systemdRun, probeArgs, probeEnv)
+      : await runProcess({
+          program: systemdRun,
+          args: probeArgs,
+          env: probeEnv,
+          stdio: 'ignore',
+          timeoutMs: STANDALONE_SCOPE_PROBE_TIMEOUT_MS
+        })
+    if (probe.code !== 0 || probe.timedOut) {
+      return null
+    }
+  } catch {
+    return null
+  }
+  return {
+    slice: APP_PROVIDER_SLICE,
+    systemdRun,
+    envBinary,
+    noExpandEnvironment,
+    managerRuntimeDir,
+    launchId: `app_${pid}`
+  }
+}
+
+let cachedAppProviderScope: ProviderOwnerScopeRuntime | null = null
+let standaloneScopeProbeInFlight: Promise<ProviderOwnerScopeRuntime | null> | null = null
+
+export function getCachedAppProviderOwnerScope(): ProviderOwnerScopeRuntime | null {
+  return cachedAppProviderScope
+}
+
+/** Populate the cached app-side provider scope asynchronously; a failed standalone probe never clobbers a valid daemon scope. */
+export async function initializeAppProviderOwnerScope(pidPath: string | null): Promise<void> {
+  if (pidPath) {
+    const daemonBacked = await resolveAppProviderOwnerScope({
+      readDaemonScopeUnit: async () => (await readDaemonPidRecordAsync(pidPath))?.cgroupUnit ?? null
+    })
+    if (daemonBacked) {
+      cachedAppProviderScope = daemonBacked
+      return
+    }
+  }
+  if (cachedAppProviderScope) {
+    return
+  }
+  standaloneScopeProbeInFlight ??= resolveStandaloneAppProviderOwnerScope().finally(() => {
+    standaloneScopeProbeInFlight = null
+  })
+  const standalone = await standaloneScopeProbeInFlight
+  if (standalone && !cachedAppProviderScope) {
+    cachedAppProviderScope = standalone
   }
 }

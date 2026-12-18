@@ -19,7 +19,7 @@ export function slackThreadOfRef(messageRef: string | undefined): string | null 
 type Asker = Parameters<typeof askedInThread>[0]
 
 /** Whether a person who can ask the bot wrote it, in the Slack channel thread `conversation` names:
- *  never another app, nor an Topo bot writing for someone. */
+ *  never another app, nor a Topo bot writing for someone. */
 export function askedInThread(
   asker: {
     role: string

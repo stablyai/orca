@@ -59,6 +59,12 @@ async function guestHome(liveBefore: string | null, shims: Record<string, string
         child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
           stdout += chunk
         })
+        // A rejected target can exit before reading stdin. Use its exit code like the WSL channel.
+        child.stdin.on('error', (error: NodeJS.ErrnoException) => {
+          if (error.code !== 'EPIPE') {
+            reject(error)
+          }
+        })
         child.on('error', reject)
         child.on('close', (code) => resolve({ code, stdout, timedOut: false }))
         child.stdin.end(stdin ?? spec.input ?? '')

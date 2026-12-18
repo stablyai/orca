@@ -28,11 +28,44 @@ function extractLogicalPathFromUri(uri: string): string {
   return safeDecode(uri)
 }
 
+type Validation = ReturnType<JSONWorker['doValidation']>
+
 /** Monaco applies one JSON diagnostics setting to every model; JSONC models get VS Code's JSONC severities. */
 export class JsoncAwareJSONWorker extends JSONWorker {
-  override async doValidation(
-    uri: string
-  ): Promise<{ code?: number | string; severity?: number; message?: string }[]> {
+  private readonly manifests = new Map<string, { latest: Validation; pending: number }>()
+
+  // Monaco publishes each result by URI, even if a newer validation finished first.
+  override async doValidation(uri: string): Validation {
+    const request = this.validateDocument(uri)
+    if (!this._languageSettings.topoManifests?.[uri]) {
+      return request
+    }
+    const group = this.manifests.get(uri) ?? { latest: request, pending: 0 }
+    if (group.pending) {
+      // One transient resolution failure would otherwise reject every overlapping validation.
+      const latest: Validation = request.catch(() =>
+        group.latest === latest ? this.validateDocument(uri) : group.latest
+      )
+      group.latest = latest
+    }
+    group.pending++
+    this.manifests.set(uri, group)
+    try {
+      for (;;) {
+        const latest = group.latest
+        const diagnostics = await latest
+        if (latest === group.latest) {
+          return diagnostics
+        }
+      }
+    } finally {
+      if (--group.pending === 0) {
+        this.manifests.delete(uri)
+      }
+    }
+  }
+
+  private async validateDocument(uri: string): Validation {
     const isDiff = DIFF_MODEL_URI.test(uri)
     const isJsonc = JSONC_MODEL_PATH.test(extractLogicalPathFromUri(uri))
     if (!isJsonc && !isDiff) {

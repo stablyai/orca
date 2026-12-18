@@ -16,11 +16,12 @@ import {
   DialogHeader,
   DialogTitle
 } from '../ui/dialog'
+import { DaemonActionDialog, useDaemonActions, type DaemonActionsApi } from './useDaemonActions'
 import { macFolderAccessFolderName } from './mac-folder-access-folder-name'
 
 const FILES_AND_FOLDERS_PANE = { id: 'files-and-folders' } as const
 
-type RestartState = 'idle' | 'busy' | 'done' | 'failed'
+type RestartState = 'idle' | 'busy' | 'done' | 'failed' | 'stale'
 /** 'probed': the reset ran and a fresh probe answered; the verdict itself is on the mismatch. */
 type ResetState = 'idle' | 'busy' | 'probed' | 'failed'
 
@@ -121,6 +122,14 @@ function FixSteps({
           }
         />
       </ol>
+      {restartState === 'stale' ? (
+        <p className="text-sm text-muted-foreground">
+          {t(
+            'components.shared.useDaemonActions.serviceChanged',
+            'The terminal service changed. Review the restart again.'
+          )}
+        </p>
+      ) : null}
       {restartState === 'failed' ? (
         <p className="text-sm text-destructive">
           {t(
@@ -239,8 +248,10 @@ function FixFooter({
 
 /** Grant access before restarting; focus-time probes detect when the first step succeeds. */
 function FolderAccessFix({
-  mismatch
+  mismatch,
+  setPending
 }: {
+  setPending: DaemonActionsApi['setPending']
   mismatch: PtyManagementFolderAccessMismatch
 }): React.JSX.Element {
   const t = useTranslate()
@@ -248,6 +259,7 @@ function FolderAccessFix({
   const applyVerdict = useMacFolderAccessFixStore((s) => s.applyVerdict)
   const retireNotice = useMacFolderAccessFixStore((s) => s.retireNotice)
   const [restartState, setRestartState] = useState<RestartState>('idle')
+  const [adoptedNonce, setAdoptedNonce] = useState<string>()
   const [resetState, setResetState] = useState<ResetState>('idle')
   const mountedRef = useMountedRef()
   const { cwdClass, daemonScope } = mismatch
@@ -283,12 +295,31 @@ function FolderAccessFix({
     track('daemon_folder_access_notice', { action: 'restart_clicked', cwd_class: cwdClass })
     setRestartState('busy')
     try {
-      const { success } = await window.api.pty.management.restart()
+      const result = await window.api.pty.management.restart(adoptedNonce)
+      if (!result.success && result.reason === 'relay-failed') {
+        setPending({ adoptedNonce: result.relayNonce, relay: 'review' })
+        retireNotice(daemonScope)
+        if (mountedRef.current) {
+          close()
+        }
+        return
+      }
       if (!mountedRef.current) {
         return
       }
-      setRestartState(success ? 'done' : 'failed')
-      if (success) {
+      if (!result.success && result.reason === 'stale') {
+        setAdoptedNonce(undefined)
+        setRestartState('stale')
+        return
+      }
+      if (!result.success && result.reason === 'confirmation-required') {
+        setAdoptedNonce(result.adoptedNonce)
+        setRestartState('idle')
+        return
+      }
+      setRestartState(result.success ? 'done' : 'failed')
+      if (result.success) {
+        setAdoptedNonce(undefined)
         // The replaced daemon will never be polled again; retire its toast without counting dismissal.
         retireNotice(daemonScope)
       }
@@ -297,7 +328,7 @@ function FolderAccessFix({
         setRestartState('failed')
       }
     }
-  }, [cwdClass, daemonScope, mountedRef, retireNotice])
+  }, [adoptedNonce, close, cwdClass, daemonScope, mountedRef, retireNotice, setPending])
 
   const folder = macFolderAccessFolderName(cwdClass, t)
   const busy = restartState === 'busy' || resetState === 'busy'
@@ -333,10 +364,15 @@ function FolderAccessFix({
             )}
           </DialogTitle>
           <DialogDescription>
-            {t(
-              'auto.components.shared.MacFolderAccessFixDialog.lead',
-              'macOS is blocking Topo’s terminal service from this folder.'
-            )}
+            {adoptedNonce
+              ? t(
+                  'components.shared.useDaemonActions.adoptedDescription',
+                  'Topo connected to an existing terminal service. Restarting it will end its terminals and agents, including those with no open tab. Unsaved work will be lost.'
+                )
+              : t(
+                  'auto.components.shared.MacFolderAccessFixDialog.lead',
+                  'macOS is blocking Topo’s terminal service from this folder.'
+                )}
           </DialogDescription>
         </DialogHeader>
         <FixSteps
@@ -365,8 +401,14 @@ function FolderAccessFix({
 export function MacFolderAccessFixDialog(): React.JSX.Element | null {
   const mismatch = useMacFolderAccessFixStore((s) => s.mismatch)
   const openScope = useMacFolderAccessFixStore((s) => s.openScope)
+  const relayActions = useDaemonActions()
+  if (relayActions.pending) {
+    return <DaemonActionDialog api={relayActions} />
+  }
   if (!mismatch || !openScope) {
     return null
   }
-  return <FolderAccessFix mismatch={mismatch} />
+  return (
+    <FolderAccessFix key={openScope} mismatch={mismatch} setPending={relayActions.setPending} />
+  )
 }

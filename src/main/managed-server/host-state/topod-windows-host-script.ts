@@ -102,10 +102,13 @@ function topodState(dir, record) {
 }
 
 function readiness(dir) {
-  const buffer = readHead(path.join(dir, ${text(TOPOD_READINESS_FILENAME)}), ${TOPOD_READINESS_MAX_BYTES})
-  if (buffer.length > ${TOPOD_READINESS_MAX_BYTES}) return null
-  const line = buffer.toString('utf8').split('\\n').find((candidate) => candidate.trim().startsWith('{'))
-  try { return line ? JSON.parse(line) : null } catch { return null }
+  const head = readHead(path.join(dir, ${text(TOPOD_READINESS_FILENAME)}), ${TOPOD_READINESS_MAX_BYTES}).subarray(0, ${TOPOD_READINESS_MAX_BYTES})
+  for (const line of head.toString('utf8').split('\\n')) {
+    const trimmed = line.trim()
+    if (!trimmed.startsWith('{')) continue
+    try { const parsed = JSON.parse(trimmed); if (parsed?.type === 'topo_server_ready') return parsed } catch {}
+  }
+  return null
 }
 
 // A launch creates the readiness file first, so a slot with neither it nor a process record

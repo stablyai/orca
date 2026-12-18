@@ -105,10 +105,15 @@ export function MobileRelayMintFailureNotice({
                 )
               : failure.code === 'relay_clock_skew' && failure.clockOffsetMs !== undefined
                 ? relayClockSkewMessage(failure.clockOffsetMs, t)
-                : t(
-                    'auto.components.mobile.MobileRelayMintFailureNotice.body',
-                    'Retry, or use LAN to pair over Tailscale or the same Wi‑Fi.'
-                  )
+                : failure.code === 'relay_tls_untrusted'
+                  ? t(
+                      'auto.components.mobile.MobileRelayMintFailureNotice.certificateBody',
+                      'Topo couldn’t verify the server’s certificate. Try another network or use LAN to pair over Tailscale or the same Wi‑Fi.'
+                    )
+                  : t(
+                      'auto.components.mobile.MobileRelayMintFailureNotice.body',
+                      'Retry, or use LAN to pair over Tailscale or the same Wi‑Fi.'
+                    )
 
   return (
     <div

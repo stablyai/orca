@@ -161,6 +161,8 @@
       "quitDuringMoveDescription": "A project is moving to its WSL host. Quit anyway? The move will be undone at next launch.",
       "quitDuringMoveConfirm": "Quit anyway"
     },
+    "loadingActivity": "Loading activity…",
+    "loadingBots": "Loading bots…",
     "startupWorktreeRefresh": {
       "loading": "Loading workspaces…"
     },
@@ -475,7 +477,9 @@
     },
     "guestRecovery": {
       "title": "Browser page stopped",
-      "failed": "The browser page stopped unexpectedly. Retry to restore it."
+      "failed": "The browser page stopped unexpectedly. Retry to restore it.",
+      "keyringUnavailable": "Unlock your keyring and restart Topo with --password-store=gnome-libsecret for GNOME Keyring or --password-store=kwallet6 for KWallet.",
+      "keychainUnavailable": "Set up and unlock your system keychain, then restart Topo from a signed-in desktop session."
     },
     "claimedDownload": {
       "saved": "Saved to {{place}}"
@@ -1226,7 +1230,8 @@
           "maximum": "maximum",
           "pty": "pty",
           "capacity": "capacity"
-        }
+        },
+        "deferred": "Changing this limit starts the terminal daemon."
       },
       "wordSeparators": {
         "description": "These characters, including spaces, separate words when you double-click.",
@@ -1235,6 +1240,9 @@
       "fontSize": {
         "decrease": "Decrease font size",
         "increase": "Increase font size"
+      },
+      "manageSessions": {
+        "degraded": "New local shells will end when you quit Topo. Restart the daemon to restore persistent terminals."
       }
     },
     "appearance": {
@@ -2679,8 +2687,10 @@
         "otherBuildUsesHooks": "{{otherBuild}} still uses these hooks.",
         "otherBuildUsesScripts": "{{otherBuild}} still uses them.",
         "stillInstalledUnits": "Still installed: {{units}}",
-        "stillUsedByAgents": "Still used by {{names}}."
-      }
+        "stillUsedByAgents": "Still used by {{names}}.",
+        "unverifiedDaemon": "Topo could not verify the process ID. Stop the terminal background process manually."
+      },
+      "planChanged": "The uninstall plan changed. Review it and confirm again."
     },
     "notifications": {
       "dockUnreadBadge": {
@@ -3409,17 +3419,19 @@
       "bunAotRuntime": {
         "title": "Bun AOT runtime",
         "description": "Download a native runtime for faster startup and lower memory use.",
-        "copy": "Download Bun AOT (~88 MB) to start background helpers faster and use less memory. Restart to apply. Turn off to switch back to Electron.",
+        "copy": "Run background helpers on the native Bun AOT runtime for faster startup and lower memory use. Turn off to switch back to Electron; this experimental switch will be hidden after restart.",
         "active": "Active in this session.",
         "toggleLabel": "Toggle Bun AOT runtime",
         "restartBanner": "Restart Topo to apply the runtime change.",
+        "restartDisableBanner": "Restart Topo to switch back to Electron. This experimental switch will be hidden after restart.",
+        "hiddenOnCloseBanner": "This experimental switch is paused for new opt-ins and will be hidden after you close Settings.",
         "restarting": "Restarting…",
         "restartNow": "Restart now",
         "dialog": {
           "disableTitle": "Restart to restore standard runtime",
           "readyTitle": "Bun AOT runtime ready",
           "downloadTitle": "Downloading Bun AOT runtime",
-          "disableDesc": "Topo will switch back to the standard Electron helper runtime on restart.",
+          "disableDesc": "Topo will switch back to the standard Electron helper runtime on restart. This experimental switch is paused for new opt-ins and will be hidden after restart.",
           "readyDesc": "Restart Topo to launch background helpers with the compiled Bun AOT runtime.",
           "downloadDesc": "Fetching the native Bun AOT helper binary for your machine. You can cancel anytime to stay on the standard runtime."
         },
@@ -8076,7 +8088,7 @@
             "noUsageData": "No usage data",
             "detailed": "Detailed",
             "compact": "Compact",
-            "notChecked": "Not checked",
+            "notChecked": "No reading yet",
             "modelWeeklyLimit": "{{model}} weekly limit: {{usage}}",
             "resetsIn": "Resets in {{duration}}",
             "resetsNow": "Resets now",
@@ -19461,6 +19473,7 @@
           "notEntitledTitle": "Topo Relay isn’t included with this Topo account.",
           "signInTitle": "Topo Relay needs a Topo account.",
           "signInBody": "Sign in under Settings > Topo Account to use Topo Relay, or use LAN to pair over Tailscale or the same Wi‑Fi.",
+          "certificateBody": "Topo couldn’t verify the server’s certificate. Try another network or use LAN to pair over Tailscale or the same Wi‑Fi.",
           "rateLimitedBody": "Topo Relay is busy. Wait a minute and retry, or use LAN to pair over Tailscale or the same Wi‑Fi."
         },
         "relayClockSkewMessage": {
@@ -24155,7 +24168,10 @@
         "mentionChecking": "Checking the bot's chat…",
         "clearingHold": "Clearing this chat…",
         "sendingPreviousMessage": "Sending your previous message…",
-        "sendTemporarilyBlocked": "Can't send right now — wait for the current action to finish"
+        "sendTemporarilyBlocked": "Can't send right now — wait for the current action to finish",
+        "uploadNotSent": "Not sent: can't reach {{host}}.",
+        "uploadHostUnreachable": "Can't reach {{host}}.",
+        "uploadIncomplete": "{{name}} didn't finish uploading. {{reason}}"
       },
       "tool": {
         "exitCode": "exit {{value0}}",
@@ -24960,7 +24976,17 @@
         "renameSessionTerminal": "Rename the session in Terminal",
         "timelineTerminal": "Browse the session timeline in Terminal",
         "exportTerminal": "Export the session in Terminal",
-        "buildSwitch": "Switch to Build mode"
+        "buildSwitch": "Switch to Build mode",
+        "antigravityBoost": "Invoke the Boost multi-agent orchestrator for complex tasks.",
+        "antigravityBrowser": "Invoke a browser agent for web tasks.",
+        "antigravityCompact": "Compact the conversation now (summarize history to free up the context window).",
+        "antigravityGoal": "Run until the specified goal is completely finished.",
+        "antigravityGrillMe": "Interview me to align on a plan.",
+        "antigravityLearn": "Reflect on recent successes or corrections to capture reusable skills or rules.",
+        "antigravityPlan": "Plan carefully before executing a task.",
+        "antigravitySchedule": "Run an instruction on a recurring schedule or as a one-time timer.",
+        "antigravityTeamwork": "Invoke a team of agents to autonomously tackle large projects.",
+        "antigravityUsage": "Show session token usage and account quota"
       },
       "transcript": {
         "imageFallback": "Image"
@@ -27421,6 +27447,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "Couldn’t restart the terminal service.",
+        "serviceChanged": "The terminal service changed. Review the restart again.",
+        "relayDone": "Agent relay restart complete.",
+        "relayExpired": "The relay restart request expired. The terminal service has already restarted.",
+        "relayFailed": "Terminal service restarted, but the agent relay didn’t restart.",
+        "relayTitle": "Restart the agent relay?",
+        "relayRetryFailed": "Couldn’t reach the agent relay. Try again.",
+        "relayReview": "Check the relay again without restarting your terminals. Topo will ask before stopping any running agents.",
+        "relayConfirm": "Restarting the relay will stop its running agents. Unsaved work will be lost. Your terminals will stay open.",
+        "checkRelay": "Check relay",
+        "restartRelay": "Restart relay",
+        "checkingRelay": "Checking…",
+        "adoptedTitle": "Restart the running terminal service?",
+        "adoptedDescription": "Topo connected to an existing terminal service. Restarting it will end its terminals and agents, including those with no open tab. Unsaved work will be lost.",
         "killAllSessionsDescription": "Ends every terminal session and its agents, including ones with no open tab. Unsaved work is lost.",
         "someSessionsUnchecked": "Some sessions couldn’t be checked."
       }
@@ -28656,6 +28695,7 @@
   "common": {
     "new": "New",
     "search": "Search",
+    "loading": "Loading…",
     "retry": "Retry",
     "cancel": "Cancel",
     "unassigned": "Unassigned",
@@ -29252,6 +29292,7 @@
       "remove": "Remove…"
     },
     "usageRead": {
+      "updatesOnRun": "Updates the next time {{agent}} runs.",
       "reading": "Reading usage…",
       "failed": "Topo couldn't read this account's usage",
       "signInHold": "Sign in to this account again to read its usage",
@@ -31421,7 +31462,10 @@
         "issuePermissionDenied": "You don't have permission to edit this issue. Check your GitLab token scopes.",
         "jobLogPermissionDenied": "You don't have permission to read this job's log. Check your GitLab token scopes.",
         "jobProjectNotFound": "Could not find this job's GitLab project.",
-        "jobLogFailed": "Failed to load the job log: {{detail}}"
+        "jobLogFailed": "Failed to load the job log: {{detail}}",
+        "issueSearchUpdateRequired": "Searching issues requires a newer Topo server. Update the server and try again.",
+        "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Topo server. Update the server and try again.",
+        "readyForReviewUpdateRequired": "Marking a merge request ready requires a newer Topo server. Update the server and try again."
       }
     },
     "startPoint": {
@@ -32987,6 +33031,7 @@
       "pickTwo": "Pick 2 or more bots",
       "sameComputer": "Bots in a group must be on the same computer.",
       "pairedComputersOnly": "Groups can add bots only from paired computers.",
+      "relayedWslUnsupported": "Bots on another computer's WSL host can only be in a group with bots on that same host.",
       "needsLocalBot": "This group needs at least one bot on this computer.",
       "pickLocalBot": "Pick a bot on this computer",
       "thisComputer": "This computer",
@@ -34590,7 +34635,8 @@
         "label": "Filter by person",
         "you": "You",
         "everyone": "Everyone"
-      }
+      },
+      "kindConnector": "{{source}} chat"
     },
     "cloudSignIn": {
       "automationScheduledOnly": "Runs on its schedule only: its events are paused while signed out of Topo",
@@ -35086,6 +35132,7 @@
       "groupNameTaken": "{{name}} is already in this group. Members need different names so mentions stay unambiguous.",
       "groupPostFromHost": "To post in a group with bots on other computers, use {{host}}.",
       "groupPeerTooOld": "Update Topo on {{host}} to add its bots to a group.",
+      "groupRelayedWslHost": "Bots on another computer's WSL host can only be in a group with bots on that same host.",
       "attachmentUnreadable": "{{name}} can't be read.",
       "attachmentTooLarge": "{{name}} is over {{maxMb}} MB.",
       "attachmentUploading": "{{name}} is still uploading.",
@@ -35507,7 +35554,7 @@
       },
       "manual": {
         "devConsole": "Open {{service}} Developer Console",
-        "step1Tail": "and click <strong>Create Custom App</strong> named <strong>{{name}}</strong>.",
+        "step1Tail": "and click <strong>Create Custom App</strong> named <strong>{{name}}</strong>, or use an existing app.",
         "step2": "In <strong>Add Features</strong>, enable <strong>Bot</strong>. In <strong>Permissions & Scopes</strong>, batch-import this permissions JSON:",
         "copyPermissions": "Copy permissions JSON",
         "step3": "In <strong>Credentials & Basic Info</strong>, paste <strong>App ID</strong> and <strong>App Secret</strong> below, then click <strong>Connect</strong>.",
@@ -36724,6 +36771,7 @@
     "antigravityKeychainUnanswered": "The keychain didn't answer. Unlock it and try again.",
     "antigravityKeychainDenied": "Topo was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts.",
     "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
+    "topoAccountCertificateFailed": "Topo couldn’t verify the sign-in server’s certificate ({{code}}). Check your network or proxy settings.",
     "topoAccountOrgPolicyInvalid": "This device has an invalid organization policy ({{error}}). Contact your IT administrator.",
     "topoAccountOrgNotApproved": "This device is managed by your organization. Sign in with an account belonging to an approved organization.",
     "gitAmInProgress": "Finish or abort the git am in progress before committing.",
@@ -36768,5 +36816,14 @@
   "rightSidebar": {
     "loadingNamedPanel": "Loading {{panel}}…",
     "loadingPanel": "Loading panel…"
+  },
+  "projectSetup": {
+    "absolutePath": "Project path must be an absolute path",
+    "folderAlreadyLinked": "This folder is already linked to another project.",
+    "folderRequired": "A folder project must link to a folder on the selected host.",
+    "ambiguousSourceFolder": "Cannot identify a unique source folder. Select the project again.",
+    "destinationLinkUnconfirmed": "Could not confirm the folder link on the destination host.",
+    "sourceLinkUnconfirmed": "The destination was added, but the source link could not be confirmed. Reconnect the source and retry this setup.",
+    "folderLinkUpdateRequired": "Update Topo on this host to link folder projects."
   }
 }

@@ -22,8 +22,10 @@ import { topodLivenessProbeCommand, parseTopodLiveness } from './topod-remote-la
 import {
   TOPOD_LAUNCH_MACHINE_COMMAND,
   TOPOD_PID_FILENAME,
-  TOPOD_PID_MACHINE_FILENAME
+  TOPOD_PID_MACHINE_FILENAME,
+  TOPOD_READINESS_FILENAME
 } from './topod-remote-host-support'
+import { TOPOD_STOP_REQUEST_FILENAME } from '../../../shared/remote-runtime/topod-lifecycle/topod-stop-request'
 import {
   listRemoteInstallBaseDirsCommand,
   MAX_REMOTE_INSTALL_GC_LISTING_ENTRIES
@@ -454,6 +456,67 @@ describeOnPosix('liveness and stop commands, run for real', () => {
     }
   )
 
+  it('stops a corroborated slot whose readiness has extra stdout lines and unconsumed stop requests', async () => {
+    const serverEntry = join(versionDir, 'topod-server.js')
+    writeFileSync(
+      serverEntry,
+      'process.on("SIGTERM", () => process.exit(0)); setTimeout(() => {}, 30000)\n'
+    )
+    const child = spawn(process.execPath, [serverEntry, '--json'], { stdio: 'ignore' })
+    try {
+      const readyLine = JSON.stringify({
+        type: 'topo_server_ready',
+        runtimeId: 'rt-stop-fallback',
+        boundEndpoint: 'ws://127.0.0.1:6768',
+        health: { pid: child.pid, stopRequests: 1 }
+      })
+      writeFileSync(join(versionDir, TOPOD_PID_FILENAME), String(child.pid))
+      writeFileSync(
+        join(versionDir, TOPOD_READINESS_FILENAME),
+        `banner line\n{"other":true}\n${readyLine}\n${'x'.repeat(300_000)}\n`
+      )
+      const exited = new Promise<number | null>((resolve) =>
+        child.once('exit', (code) => resolve(code))
+      )
+      expect(
+        parseTopodStopOutcome(
+          sh(stopTopodCommand(host, versionDir, { waitSeconds: 6, nodePath: process.execPath }))
+        )
+      ).toBe('stopped')
+      expect(await exited).toBe(0)
+      expect(existsSync(join(versionDir, TOPOD_STOP_REQUEST_FILENAME))).toBe(false)
+    } finally {
+      child.kill('SIGKILL')
+    }
+  })
+
+  it('refuses fallback SIGTERM when the recorded PID belongs to an unrelated process', async () => {
+    const unrelated = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], {
+      stdio: 'ignore'
+    })
+    try {
+      const readyLine = JSON.stringify({
+        type: 'topo_server_ready',
+        runtimeId: 'rt-recycled',
+        boundEndpoint: 'ws://127.0.0.1:6768',
+        health: { pid: unrelated.pid, stopRequests: 1 }
+      })
+      writeFileSync(join(versionDir, TOPOD_PID_FILENAME), String(unrelated.pid))
+      writeFileSync(join(versionDir, TOPOD_READINESS_FILENAME), `${readyLine}\n`)
+      expect(
+        parseTopodStopOutcome(
+          sh(stopTopodCommand(host, versionDir, { waitSeconds: 2, nodePath: process.execPath }))
+        )
+      ).toBe('still-running')
+      // Unrelated process must still be alive, and the stop request is kept in case a slow topod is polling it.
+      expect(unrelated.exitCode).toBeNull()
+      expect(() => process.kill(unrelated.pid!, 0)).not.toThrow()
+      expect(existsSync(join(versionDir, TOPOD_STOP_REQUEST_FILENAME))).toBe(true)
+    } finally {
+      unrelated.kill('SIGKILL')
+    }
+  })
+
   // kill -0 alone would keep exited zombies live, blocking stop completion and GC.
 })
 
@@ -552,13 +615,22 @@ describeOnPosix('commands on a distro without awk or ps (#65477)', () => {
   it.runIf(process.platform === 'linux')(
     'sees a launch exit during the readiness wait',
     async () => {
-      const parent = spawn('/bin/sh', ['-c', 'sleep 0 & echo $!; exec sleep 30'], {
-        stdio: ['ignore', 'pipe', 'ignore']
-      })
+      // Hold the child on stdin until exec replaces the shell that might otherwise reap it.
+      const parent = spawn(
+        '/bin/sh',
+        ['-c', 'exec 3<&0; read -r release <&3 & echo $!; exec sleep 30'],
+        {
+          stdio: ['pipe', 'pipe', 'ignore']
+        }
+      )
       try {
         const zombie = await new Promise<string>((resolve) =>
           parent.stdout.once('data', (data: Buffer) => resolve(data.toString().trim()))
         )
+        await expect
+          .poll(() => readFileSync(`/proc/${parent.pid}/comm`, 'utf8').trim())
+          .toBe('sleep')
+        parent.stdin.end()
         await expect
           .poll(() => readFileSync(`/proc/${zombie}/stat`, 'utf8').split(') ').at(-1)?.[0])
           .toBe('Z')
@@ -572,6 +644,7 @@ describeOnPosix('commands on a distro without awk or ps (#65477)', () => {
           expect(topodLaunchExitedDuringWait(host, output)).toBe(true)
         }
       } finally {
+        parent.stdin.destroy()
         parent.kill('SIGKILL')
       }
     }

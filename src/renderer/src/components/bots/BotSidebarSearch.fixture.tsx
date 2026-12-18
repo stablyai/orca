@@ -376,9 +376,9 @@ function capped(
 }
 
 function ProjectWorkspaces(): React.JSX.Element {
-  const scrollOffsetRef = useRef(0)
-  const scrollAnchorRef = useRef<VirtualizedScrollAnchor>(null)
-  return <WorktreeList scrollOffsetRef={scrollOffsetRef} scrollAnchorRef={scrollAnchorRef} />
+  const offset = useRef(0)
+  const anchor = useRef<VirtualizedScrollAnchor>(null)
+  return <WorktreeList visible scrollOffsetRef={offset} scrollAnchorRef={anchor} />
 }
 
 /** Opened over a long list that overflows the split: the list starts under the field, not behind it. */

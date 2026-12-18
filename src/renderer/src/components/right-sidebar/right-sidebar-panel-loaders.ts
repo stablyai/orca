@@ -1,3 +1,4 @@
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
 
 export const rightSidebarPanelLoaders = {
@@ -16,6 +17,8 @@ export const rightSidebarPanelLoaders = {
   botPeople: () => import('../bots/people/BotPeoplePanel')
 } as const
 
+export const FileExplorer = lazyWithPreload(rightSidebarPanelLoaders.explorer)
+
 /** Start loading the active panel chunk in parallel with the right sidebar shell to avoid a 2-stage waterfall. */
 export function preloadRightSidebarPanel(
   tab: ActiveRightSidebarTab,
@@ -24,7 +27,7 @@ export function preloadRightSidebarPanel(
   const ignore = (): void => undefined
   switch (tab) {
     case 'explorer':
-      void rightSidebarPanelLoaders.explorer().catch(ignore)
+      FileExplorer.preload()
       break
     case 'source-control':
       void (

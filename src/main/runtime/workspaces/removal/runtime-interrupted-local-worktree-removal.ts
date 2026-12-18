@@ -46,11 +46,9 @@ import { recordWorktreeTrashPath } from '../../../workspaces/removal/worktree-re
 import {
   removeWorktreeTrashPath,
   renameDirectoryToWorktreeTrash
-} from '../../../workspaces/removal/worktree-trash'
-import {
-  cleanupRemovedWorktreePushTarget,
-  type RuntimeLocalWorktreeRemovalFinishArgs
-} from './runtime-registered-local-worktree-removal'
+} from '../../../workspaces/removal/worktree-trash-rename'
+import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
+import type { RuntimeLocalWorktreeRemovalFinishArgs } from './runtime-registered-local-worktree-removal'
 import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-removal-finish'
 
 type InterruptedWorktreeRemovalHost = {

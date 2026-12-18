@@ -34,6 +34,7 @@ import {
 } from './secondary-window-initial-bounds'
 import { seedMovedBotsFoldState } from './bot-fold-carryover-sync'
 import { installSecondaryWindowQuitCloseLifecycle } from './secondary-window-quit-close'
+import { watchBrowserWindowReadiness } from '../../browser/guest-lifecycle/browser-main-window-readiness'
 
 export function seedAndResolveNewSecondaryWindowBounds(params: {
   readonly kind: SecondaryAppWindowKind
@@ -226,6 +227,7 @@ export function createSecondaryFullWindowOpener(deps: {
       getKeybindings
     })
     installCloseInterceptor(params.windowKey, win)
+    watchBrowserWindowReadiness(win)
     return win
   }
 }

@@ -68,6 +68,8 @@ export type TopoUninstallSimpleEntry = {
 
 /** What would change, and after a step runs, what did. Steps with nothing to do are null or empty. */
 export type TopoUninstallPlan = {
+  /** Main retains the approved daemon identities for this preview. */
+  readonly planId?: string
   installKind: TopoUninstallInstallKind
   agents: TopoUninstallAgentEntry[]
   cliCommand: (TopoUninstallSimpleEntry & { commandName: string }) | null
@@ -83,6 +85,10 @@ export type TopoUninstallPlan = {
   /** The command that deletes the app when the OS needs one (Homebrew, apt, dnf). */
   removeAppCommand: string | null
 }
+
+export type TopoUninstallCommitPlanResult =
+  | { status: 'committed'; plan: TopoUninstallPlan }
+  | { status: 'reconfirm'; plan: TopoUninstallPlan }
 
 export type TopoUninstallRunStepArgs = {
   step: TopoUninstallStep

@@ -272,7 +272,7 @@ describe('Lark multi-app prompt replay', () => {
     ).toHaveLength(1)
   })
 
-  it('posts an Topo-raised group masked note once and skips it on later app connections', async () => {
+  it('posts a Topo-raised group masked note once and skips it on later app connections', async () => {
     const { service, server, stateStore, fake, sendOps, replyOps } = await createHarness()
     stateStore.upsertThread({
       appId: APP_ALPHA,

@@ -28,6 +28,7 @@ import { BotRowContextMenuContent } from './BotRowContextMenu'
 import { BotPreviewWorkingRing } from './bot-preview-indicators'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import type { useBotPreviewFacts } from './BotCollapsedPreview'
+import { appStoreActions } from '@/store/actions'
 
 type Fact = ReturnType<typeof useBotPreviewFacts>[number]
 
@@ -69,7 +70,7 @@ export function BotSidebarGrid({
   activeWorkspaceId,
   activeGroupId,
   onOpenBot,
-  onRenameBot,
+  onRenameInList,
   onManageMembers,
   onDeleteGroup
 }: {
@@ -79,9 +80,10 @@ export function BotSidebarGrid({
   activeWorkspaceId: string | null
   activeGroupId: string | null | undefined
   onOpenBot: () => void
-  onRenameBot: (entryKey: string) => void
+  /** Rename edits inline on the list row, so the grid switches back to the list first. */
+  onRenameInList: (entryKey: string) => void
   onManageMembers: (group: BotGroup) => void
-  onDeleteGroup: (group: BotGroup) => void
+  onDeleteGroup: (group: BotGroup) => unknown
 }): React.JSX.Element {
   const t = useTranslate()
   const factByKey = new Map(facts.map((fact) => [botSidebarEntryKey(fact.bot), fact]))
@@ -126,7 +128,10 @@ export function BotSidebarGrid({
                   {t('bots.groups.manageMembersMenu', 'Manage members…')}
                 </ContextMenuItem>
                 <ContextMenuSeparator />
-                <ContextMenuItem variant="destructive" onSelect={() => onDeleteGroup(entry.group)}>
+                <ContextMenuItem
+                  variant="destructive"
+                  onSelect={() => void onDeleteGroup(entry.group)}
+                >
                   <Trash2 className="size-3.5" />
                   {t('bots.groups.deleteGroupMenu', 'Delete group…')}
                 </ContextMenuItem>
@@ -174,7 +179,10 @@ export function BotSidebarGrid({
             <BotRowContextMenuContent
               bot={entry.bot}
               home={entry.home}
-              onRename={() => onRenameBot(entry.id)}
+              onRename={() => {
+                appStoreActions.setBotSidebarView({ layout: 'list' })
+                onRenameInList(entry.id)
+              }}
             />
           </ContextMenu>
         )

@@ -8,6 +8,7 @@ import type { Worktree } from '../../../../../../shared/worktree/types'
 export const mockStore: { state: Record<string, unknown> } = { state: {} }
 
 export type WorktreeListComponent = React.ComponentType<{
+  visible: boolean
   scrollOffsetRef: React.RefObject<number>
   scrollAnchorRef: React.RefObject<unknown>
 }>
@@ -25,6 +26,7 @@ export async function renderWorktreeListMarkup(): Promise<string> {
       ConfirmationDialogContext.Provider,
       { value: async () => false },
       React.createElement(WorktreeList!, {
+        visible: true,
         scrollOffsetRef: { current: 0 },
         scrollAnchorRef: { current: null }
       })

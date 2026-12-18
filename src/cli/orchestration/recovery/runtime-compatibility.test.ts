@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   resolveCompatibilityCliCommand,
-  resolvePackagedWindowsCompatibilityCommand
+  resolvePackagedWindowsCompatibilityCommand,
+  withInvokedCliCommandInNextStep
 } from './runtime-compatibility'
 
 afterEach(() => {
@@ -44,4 +45,40 @@ describe('resolveCompatibilityCliCommand', () => {
     vi.stubEnv('TOPO_CLI_COMMAND', '/home/alice/topo/out/topo-dev')
     expect(resolveCompatibilityCliCommand()).toBe('topo-dev')
   })
+})
+
+describe('withInvokedCliCommandInNextStep', () => {
+  it.runIf(process.platform === 'linux')(
+    'rewrites executable commands without corrupting quoted selectors',
+    () => {
+      vi.stubEnv('TOPO_CLI_COMMAND', 'topo-ide')
+      expect(
+        withInvokedCliCommandInNextStep(
+          "Run `topo computer get-app-state --app <app> --json --environment 'topo dev'` to see what the app shows now."
+        )
+      ).toBe(
+        "Run `topo-ide computer get-app-state --app <app> --json --environment 'topo dev'` to see what the app shows now."
+      )
+      expect(
+        withInvokedCliCommandInNextStep(
+          "Run `topo computer get-app-state --app <app> --json --environment 'run topo dev'` to see what the app shows now."
+        )
+      ).toBe(
+        "Run `topo-ide computer get-app-state --app <app> --json --environment 'run topo dev'` to see what the app shows now."
+      )
+      expect(
+        withInvokedCliCommandInNextStep(
+          "topo status --environment 'it'\\''$ topo `topo dev`' --json"
+        )
+      ).toBe("topo-ide status --environment 'it'\\''$ topo `topo dev`' --json")
+      expect(
+        withInvokedCliCommandInNextStep(
+          "Do not re-run 'topo open' to recover, or check 'topo status --json'."
+        )
+      ).toBe("Do not re-run 'topo-ide open' to recover, or check 'topo-ide status --json'.")
+      expect(withInvokedCliCommandInNextStep('Element "a`b" not found. Run `topo snapshot`.')).toBe(
+        'Element "a`b" not found. Run `topo-ide snapshot`.'
+      )
+    }
+  )
 })

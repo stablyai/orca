@@ -109,6 +109,11 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
     return entry?.slot.webContents
   }
 
+  windowKeyOfSender(sender: Electron.WebContents): string | null {
+    const entry = this.bySender.get(sender.id)
+    return entry?.slot.webContents === sender ? entry.binding.windowKey : null
+  }
+
   resolveFullTrustWindowOfSender(
     sender: Pick<Electron.WebContents, 'id' | 'isDestroyed'>
   ): PtyRendererDelivery | null {

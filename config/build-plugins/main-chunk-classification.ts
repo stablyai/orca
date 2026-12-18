@@ -1,3 +1,4 @@
+import { PACKED_BACKEND_AGENT_SESSION_CHUNK } from './main-chunk-classification-rules'
 import {
   classifyMainLazyChunk,
   classifyPackedBackendLazyChunk,
@@ -14,6 +15,7 @@ export type MainChunkGraphSets = {
   mainDeferredStartupStaticIds: Set<string>
   mainPluginStartupStaticIds: Set<string>
   mainPluginCatalogStaticIds: Set<string>
+  agentSessionStartupRpcIds: Set<string>
   workerCoreIds: Set<string>
   lightweightWorkerIds: Set<string>
   watchdogWorkerIds: Set<string>
@@ -200,6 +202,9 @@ export function classifyMainBuildModule(
     }
     if (sets.mainPluginStartupStaticIds.has(id) || sets.mainPluginCatalogStaticIds.has(id)) {
       return 'packed-backend-plugin-startup'
+    }
+    if (sets.agentSessionStartupRpcIds.has(id)) {
+      return PACKED_BACKEND_AGENT_SESSION_CHUNK
     }
     return sharedCount === 1 ? 'packed-backend-runtime' : classifyPackedBackendLazyChunk(id)
   }

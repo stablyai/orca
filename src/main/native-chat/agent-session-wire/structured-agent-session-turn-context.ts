@@ -48,6 +48,13 @@ export type StructuredAgentSessionTurnContext = {
   /** What this person's message alone needs said, such as who the bots it names are; rides with
    *  it whatever the turn, attachments too. Null adds nothing. */
   mentions?: (sessionId: string, message: AgentJournalMessageItem) => Promise<string | null>
+  /** Runs ahead of handover (including prompt commands and steers) so bounded pre-turn
+   *  housekeeping finishes before the provider sees the prompt; null when nothing is pending. */
+  beforeHandover?: (
+    sessionId: string,
+    signal?: AbortSignal,
+    keepDirty?: boolean
+  ) => Promise<void> | null
   /** A person's message started a turn, whether or not it carries the plan (attachments don't). */
   handedOver?: (sessionId: string, message: AgentJournalMessageItem) => void
   /** A turn in this conversation ended, whoever started it; `readItems` reads its journal. */

@@ -7,6 +7,7 @@ import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-wind
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { noteRemoteAgentOrchestrationChanged } from '@/runtime/agent-orchestration/remote-agent-orchestration'
 import { noteRemoteActivityMarksChanged } from '@/runtime/activity-marks/activity-mark-host-reads'
+import { wakeSessionMirrorsForAgentAttention } from '@/runtime/web-session-tabs-sync/subscriptions/session-mirror-attention-wake'
 import { relistOnRelayHostsChanged } from './relayed-wsl-host-client-events'
 
 /** Routes a server's events that renderer pages and catalogs follow: window events, change notes,
@@ -42,6 +43,10 @@ export function emitRuntimeClientWindowEvent(
   }
   if (event.type === 'activityMarksChanged') {
     noteRemoteActivityMarksChanged(environmentId)
+    return true
+  }
+  if (event.type === 'terminalAgentAttention') {
+    wakeSessionMirrorsForAgentAttention(environmentId)
     return true
   }
   if (event.type === 'workspaceCleanupRunFinished') {

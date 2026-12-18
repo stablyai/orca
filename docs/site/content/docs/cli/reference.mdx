@@ -337,6 +337,8 @@ topo file open-changed --mode both --worktree active --json
 
 Paths are relative to the selected worktree; a leading `./` resolves from the current directory locally. `--line` and `--column` are 1-based; a column requires a line. Positions are applied when you select the file, or immediately with `--focus`. Markdown switches to source view for positioning. Older hosts open the file without positioning. `open-changed` reads git status and opens changed files in edit, diff, or both modes. Tabs open without changing what you are looking at; pass `--focus` to be brought to them.
 
+`topo file open` checks where symlinks and Windows junctions lead. Even if the link is in your worktree, the host refuses a target outside its allowed directories. If you trust that file, select it yourself in the desktop app on that host.
+
 ## Built-in browser
 
 Browser commands control Topo's embedded browser tab for the selected worktree. They do not control Chrome, Safari, or the Topo desktop UI. A chat agent's untargeted commands use its chat workspace when Topo can resolve it, even if the agent runs outside that folder. If the workspace cannot be resolved, pass `--worktree` or run from the intended workspace folder; commands acting on an existing page can instead use `--page` with an ID from `topo tab list --json`.

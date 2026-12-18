@@ -542,7 +542,8 @@
       "triedSearchWeb": "Tentou buscar na web",
       "task": "Tarefa",
       "scheduling": "Agendando",
-      "scheduled": "Agendado"
+      "scheduled": "Agendado",
+      "opensDetails": "Abre os detalhes"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Tentar carregar mensagem completa",
@@ -1432,7 +1433,9 @@
     },
     "eventRow": {
       "running": "Em execução",
-      "failed": "Falhou"
+      "failed": "Falhou",
+      "failedValue": "falhou",
+      "doneValue": "concluído"
     },
     "workerApproval": {
       "allowFor": "Permitir {{tool}} para {{worker}}?",
@@ -1556,7 +1559,8 @@
       "openOnComputer": "Este tipo de arquivo não pode ser pré-visualizado no telefone. Abra {{name}} no seu computador.",
       "hostUpdateFeature": "A pré-visualização de anexos precisa de uma versão mais recente.",
       "loading": "Carregando anexo…",
-      "markdownTruncated": "Exibindo os primeiros {{loaded}} de {{total}}. Toque em Código-fonte para ver o restante."
+      "markdownTruncated": "Exibindo os primeiros {{loaded}} de {{total}}. Toque em Código-fonte para ver o restante.",
+      "changed": "O anexo foi alterado enquanto era carregado."
     },
     "fileAttachment": {
       "attachFailed": "Não foi possível anexar esse arquivo",
@@ -1607,6 +1611,46 @@
       "serverUnsupported": "Este servidor ainda não pode trocar de agente",
       "hostUnreachable": "Não é possível alcançar {{host}}",
       "loadFailed": "Não foi possível carregar os agentes"
+    },
+    "turnSummary": {
+      "fileEdited": "1 arquivo editado",
+      "filesEdited": "{{value0}} arquivos editados",
+      "fileRead": "1 arquivo lido",
+      "filesRead": "{{value0}} arquivos lidos",
+      "search": "1 busca",
+      "searches": "{{value0}} buscas",
+      "folderListed": "1 pasta listada",
+      "foldersListed": "{{value0}} pastas listadas",
+      "command": "1 comando",
+      "commands": "{{value0}} comandos",
+      "webSearch": "1 busca na web",
+      "webSearches": "{{value0}} buscas na web",
+      "browserStep": "1 etapa do navegador",
+      "browserSteps": "{{value0}} etapas do navegador",
+      "integrationCall": "1 chamada de integração",
+      "integrationCalls": "{{value0}} chamadas de integração",
+      "agent": "1 agente",
+      "agents": "{{value0}} agentes",
+      "planUpdated": "plano atualizado",
+      "tool": "1 ferramenta",
+      "tools": "{{value0}} ferramentas",
+      "failed": "{{value0}} com falha"
+    },
+    "toolSheet": {
+      "failed": "Falhou",
+      "done": "Concluído",
+      "stopped": "Parado",
+      "exitCode": "saída {{value0}}",
+      "copyFailed": "Falha ao copiar",
+      "copyCommand": "Copiar comando",
+      "copyOutput": "Copiar saída",
+      "command": "Comando",
+      "output": "Saída",
+      "openFile": "Abrir arquivo",
+      "copyAnswer": "Copiar resposta",
+      "headOnly": "Mostrando apenas o início. Reabra para carregar o restante.",
+      "asked": "Pedido",
+      "answer": "Resposta"
     }
   },
   "common": {
@@ -2142,7 +2186,18 @@
         "mcpManage": "Gerenciar servidores MCP",
         "model": "Escolher o modelo",
         "effort": "Escolher o esforço de raciocínio",
-        "planSwitch": "Mudar para o modo Plan"
+        "planSwitch": "Mudar para o modo Plan",
+        "buildSwitch": "Mudar para o modo Build",
+        "antigravityBoost": "Acionar o orquestrador multiagente Boost para tarefas complexas",
+        "antigravityBrowser": "Acionar um agente de navegador para tarefas na web",
+        "antigravityCompact": "Compactar a conversa agora (resumir o histórico para liberar a janela de contexto)",
+        "antigravityGoal": "Executar até concluir totalmente o objetivo especificado",
+        "antigravityGrillMe": "Fazer perguntas para alinhar um plano",
+        "antigravityLearn": "Analisar acertos ou correções recentes para registrar skills ou regras reutilizáveis",
+        "antigravityPlan": "Planejar com cuidado antes de executar uma tarefa",
+        "antigravitySchedule": "Executar uma instrução em um agendamento recorrente ou como temporizador único",
+        "antigravityTeamwork": "Acionar uma equipe de agentes para conduzir projetos grandes com autonomia",
+        "antigravityUsage": "Mostrar o uso de tokens da sessão e a cota da conta"
       },
       "composer": {
         "clearDescription": "Limpar contexto da conversa",
@@ -2205,7 +2260,36 @@
       "slackMirror": {
         "retry": "Tentar novamente",
         "switch": "Publicar este chat no Slack",
-        "delete": "Excluir do Slack"
+        "delete": "Excluir do Slack",
+        "channel": "Também publica na thread de {{channel}}",
+        "detailChannel": "Suas mensagens e as respostas de {{bot}}. Todos em {{channel}} podem vê-las. Chamadas de ferramentas e workers ficam no Topo.",
+        "detailExternal": "Suas mensagens e as respostas de {{bot}}. Todos em {{channel}} podem vê-las, inclusive pessoas de fora do seu workspace. Chamadas de ferramentas e workers ficam no Topo.",
+        "detailFallback": "Publica como {{bot}} com o seu nome. Atualize no Slack para publicar como você.",
+        "detailOwnDm": "Suas mensagens e as respostas de {{bot}}. Somente você vê esta DM. Chamadas de ferramentas e workers ficam no Topo.",
+        "detailRemoved": "{{bot}} foi removido do canal.",
+        "detailRemovedFrom": "{{bot}} foi removido de {{channel}}.",
+        "detailSomeonesDm": "Suas mensagens e as respostas de {{bot}}. A pessoa desta DM as vê. Chamadas de ferramentas e workers ficam no Topo.",
+        "detailTheirDm": "Suas mensagens e as respostas de {{bot}}. {{name}} as vê na própria DM. Chamadas de ferramentas e workers ficam no Topo.",
+        "detailThread": "Suas mensagens e as respostas de {{bot}}. Todos no canal podem vê-las. Chamadas de ferramentas e workers ficam no Topo.",
+        "detailUnavailable": "Esta thread do Slack foi excluída ou o canal dela foi arquivado.",
+        "failed": "Não publicado no Slack",
+        "failedEmpty": "Não publicado no Slack · nada para publicar",
+        "failedFile": "Não publicado no Slack · arquivo grande demais",
+        "failedTooLong": "Não publicado no Slack · mensagem longa demais",
+        "headingChannel": "Thread do Slack em {{channel}}",
+        "headingDm": "DM do Slack",
+        "headingThread": "Thread do Slack",
+        "off": "Somente no Topo",
+        "offNotInChannel": "Somente no Topo · fora do canal",
+        "offUnavailable": "Somente no Topo · thread indisponível",
+        "ownDm": "Também publica na sua DM com {{bot}}",
+        "posting": "Publicando no Slack…",
+        "shortChannel": "Thread de {{channel}}",
+        "shortDm": "DM do Slack",
+        "shortThread": "Thread do Slack",
+        "someonesDm": "Também publica em uma DM com {{bot}}",
+        "theirDm": "Também publica na DM de {{name}} com {{bot}}",
+        "thread": "Também publica na thread do Slack"
       },
       "dismissDeliveryNotice": "Dispensar",
       "typedBy": {
@@ -2775,7 +2859,8 @@
       "loading": "Carregando mídia…",
       "updateRequired": "Atualize o Topo Mobile para reproduzir mídia neste espaço de trabalho",
       "unsupportedCodec": "Não foi possível reproduzir este arquivo de mídia. O codec pode não ser compatível com este dispositivo.",
-      "needsNewerTopo": "A pré-visualização de mídia requer uma versão mais recente."
+      "needsNewerTopo": "A pré-visualização de mídia requer uma versão mais recente.",
+      "changed": "O arquivo foi alterado durante o download. Tente a pré-visualização novamente"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "Não foi possível verificar a conexão SSH. Reconecte o host e tente novamente."
@@ -5022,7 +5107,27 @@
         "yesterday": "Ontem",
         "undoAction": "Desfazer",
         "nothingToUndo": "Nada para desfazer: essas linhas mudaram desde então.",
-        "empty": "Nenhuma mudança ainda."
+        "empty": "Nenhuma mudança ainda.",
+        "aChat": "Um chat",
+        "added": "Adicionado: {{fact}}",
+        "addedMany": "Adicionou {{count}} linhas",
+        "bot": "Esquecer, de {{chat}}",
+        "changedMany": "Alterou {{count}} linhas",
+        "chat": "Chat “{{title}}”",
+        "chatFrom": "{{chat}} · de {{source}}",
+        "edited": "Editado: {{fact}}",
+        "forgot": "Esqueceu: {{fact}}",
+        "forgotMany": "Esqueceu {{count}} linhas",
+        "kept": "Topo · {{chat}} sobrescreveu",
+        "keptMany": "Manteve {{count}} linhas que outros chats sobrescreveram",
+        "keptOne": "Manteve uma linha que outro chat sobrescreveu",
+        "owner": "Você, em Configurações",
+        "secret": "{{author}} · Não pode ser desfeito: continha um segredo",
+        "tidied_one": "Arrumou {{count}} linha",
+        "tidied_other": "Arrumou {{count}} linhas",
+        "tidied_many": "Arrumou {{count}} linhas",
+        "tidyUp": "Arrumação · Desfazer restaura todas as alterações dela no MEMORY.md",
+        "undo": "Desfazer"
       },
       "githubStatus": {
         "notInstalled": "Topo não instalado",
@@ -6329,6 +6434,10 @@
       "update": "O Topo precisa do iOS {{version}} ou mais recente. Atualize-o em Ajustes > Geral > Atualização de Software.",
       "cannotUpdate": "O Topo precisa do iOS {{version}} ou mais recente, que este dispositivo não pode instalar.",
       "noUpdateOffered": "Se nenhuma atualização for oferecida, o Topo não poderá ser executado neste dispositivo."
+    },
+    "shellTooOld": {
+      "title": "Atualize o Topo para abrir este espaço de trabalho",
+      "body": "Esta versão do app não consegue abrir o espaço de trabalho que baixou."
     }
   },
   "workspace": {
@@ -7325,7 +7434,11 @@
       "peerNeedsNewerTopo": "Adicionar os bots dele a um grupo requer uma versão mais recente.",
       "stoppedBeforeReply": "Interrompido antes de responder",
       "noReply": "Encerrado sem resposta",
-      "continuedInNextMessage": "Continuou com a sua próxima mensagem"
+      "continuedInNextMessage": "Continuou com a sua próxima mensagem",
+      "allBotsCount": "Todos os bots · {{count}}",
+      "correctMention": "Corrigir menção",
+      "mentionedCount": "{{count}} mencionados",
+      "unavailableBot": "Bot indisponível"
     },
     "templates": {
       "title": "Modelos de bots",
@@ -7853,7 +7966,8 @@
         "needsYou": "Só o que precisa de você",
         "label": "Filtrar itens",
         "clear": "Limpar filtro",
-        "clearAll": "Limpar filtros"
+        "clearAll": "Limpar filtros",
+        "owner": "Proprietário"
       },
       "tab": "Itens",
       "field": {
@@ -7898,7 +8012,9 @@
         "startedAfterActor": "iniciou:",
         "answeredSummary": "{{summary}} · {{count}} perguntas",
         "expandAnsweredAsk": "Mostrar pergunta respondida: {{summary}}",
-        "expandPreviousAsk": "Mostrar pergunta anterior: {{summary}}"
+        "expandPreviousAsk": "Mostrar pergunta anterior: {{summary}}",
+        "anotherAgent": "Outro agente",
+        "you": "Você"
       },
       "comment": {
         "offline": "{{host}} está offline. Seu comentário fica guardado; Comentar volta a funcionar quando ele voltar.",
@@ -8000,7 +8116,11 @@
         "until": "Adiado até {{when}}",
         "pickTitle": "Adiar até",
         "pickDay": "Adiar até que dia?",
-        "pickHour": "A que horas?"
+        "pickHour": "A que horas?",
+        "later": "Mais tarde hoje",
+        "monday": "Segunda-feira",
+        "week": "Em uma semana",
+        "inHours": "Em {{count}} horas"
       },
       "readFailedTitle": "Não foi possível carregar os itens",
       "readFailedClosedPage": "Não foi possível ler mais itens fechados.",
@@ -8758,6 +8878,7 @@
       "groupNameTaken": "{{name}} já está neste grupo. Os membros precisam de nomes diferentes para que as menções não fiquem ambíguas.",
       "groupPostFromHost": "Para publicar em um grupo com bots em outros computadores, use {{host}}.",
       "groupPeerTooOld": "Atualize o Topo em {{host}} para adicionar os bots dele a um grupo.",
+      "groupRelayedWslHost": "Bots no host WSL de outro computador só podem estar em um grupo com bots desse mesmo host.",
       "attachmentUnreadable": "Não é possível ler {{name}}.",
       "attachmentTooLarge": "{{name}} passa de {{maxMb}} MB.",
       "attachmentUploading": "{{name}} ainda está sendo enviado.",

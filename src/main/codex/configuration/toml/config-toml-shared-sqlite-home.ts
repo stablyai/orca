@@ -81,14 +81,21 @@ export function hasCodexSqliteHomeConfig(config: string): boolean {
 }
 
 /** Where a home's config puts Codex's databases, from a single-line string value. */
-export function readCodexConfiguredSqliteHome(config: string): string | null {
+export function readCodexConfiguredSqliteHome(
+  config: string,
+  options?: { strict?: boolean }
+): string | null {
   const line = findTopLevelSqliteHomeLine(config)
   if (!line) {
     return null
   }
   const key = parseTomlSingleLineStringValue(line, 0)
   const eq = line.indexOf('=', key ? key.end : 0)
-  return (eq !== -1 && parseTomlSingleLineStringValue(line, eq + 1)?.value) || null
+  const value = eq === -1 ? null : parseTomlSingleLineStringValue(line, eq + 1)
+  if (!value || (options?.strict && !/^\s*(?:#|$)/.test(line.slice(value.end)))) {
+    return null
+  }
+  return value.value || null
 }
 
 /** Points Codex's databases at `sqliteHome` unless the user's own config sets one; null removes Topo's line. */

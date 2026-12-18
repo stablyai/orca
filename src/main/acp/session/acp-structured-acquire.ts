@@ -2,7 +2,7 @@
 
 import { initializeAcpStructuredSession } from './start/acp-structured-handshake'
 import { acpLaunchAccountProof } from './start/acp-launch-account-proof'
-import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { acpLocalPidProbe } from './acp-structured-location-support'
 import { AgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type {
   AgentSessionAcquisition,
@@ -22,6 +22,7 @@ import { acpLaneChildWorkDelivery } from '../journal/acp-lane-child-work-deliver
 import { NO_ACP_CHILD_STOPS } from '../turns/acp-structured-child-stop'
 import { prepareAcpStructuredLaunch } from '../launch/acp-structured-launch-preparation'
 import { AcpSessionLaneSlot } from './acp-session-lane-slot'
+import { notifyAcpAuthObserved } from '../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { disposeAcpPermissionMode } from '../options/acp-deferred-permission-mode'
@@ -198,6 +199,7 @@ export async function acquireAcpStructuredSession(input: {
       },
       providerSessionId,
       dialect: spec.dialect,
+      probeLocalPid: acpLocalPidProbe(spec.dialect, acquire.launch?.location),
       now,
       childStops: () => session?.childStops ?? NO_ACP_CHILD_STOPS,
       ...acpLaneChildWorkDelivery(deps, sessionId, events),
@@ -256,39 +258,44 @@ export async function acquireAcpStructuredSession(input: {
     ended: false,
     exitObservedAt: null,
     releaseSpawnWindow,
-    open: (signal, openOptions) =>
-      initializeAcpStructuredSession({
-        acquire: run,
-        signal,
-        allowAutoFallback: openOptions?.allowAutoFallback,
-        deps,
-        generation,
-        launch: spawnedLaunch,
-        connection,
-        options,
-        prompts,
-        child,
-        abandoned: () => signal.aborted,
-        lanes: {
-          create: makeLane,
-          clear: () => slot.clear(),
-          finishLoad: () => slot.finishLoad(),
-          setReadingPaused: (paused) => slot.setReadingPaused(paused)
-        },
-        onSettled: input.onSettled,
-        onSessionLost: (error) => input.onConnectionLost(child, error),
-        poisoned: input.poisoned,
-        onCancelTimeout: (reason) => input.recycleAfterCancelTimeout(sessionId, reason)
-      })
-        .catch((error: unknown) => {
-          if (childState.acpStartupFailure(child, error)) {
-            spec.onAuthObserved?.(false, launch)
-          }
-          throw error
+    open: (signal, openOptions) => {
+      const authSnapshot = spawnedLaunch.authSnapshot ?? spec.captureAuthSnapshot?.(spawnedLaunch)
+      const observedLaunch = authSnapshot ? { ...spawnedLaunch, authSnapshot } : spawnedLaunch
+      return (
+        initializeAcpStructuredSession({
+          acquire: run,
+          signal,
+          allowAutoFallback: openOptions?.allowAutoFallback,
+          deps,
+          generation,
+          launch: observedLaunch,
+          connection,
+          options,
+          prompts,
+          child,
+          abandoned: () => signal.aborted,
+          lanes: {
+            create: makeLane,
+            clear: () => slot.clear(),
+            finishLoad: () => slot.finishLoad(),
+            setReadingPaused: (paused) => slot.setReadingPaused(paused)
+          },
+          onSettled: input.onSettled,
+          onSessionLost: (error) => input.onConnectionLost(child, error),
+          poisoned: input.poisoned,
+          onCancelTimeout: (reason) => input.recycleAfterCancelTimeout(sessionId, reason)
         })
-        // Before the first turn, so no tool of this session runs without its identity.
-        .then((opened) => sharedTools?.publishFor(opened) ?? opened)
-        .then((opened) => carryOnKeptAcpAgent(opened, child, deps, signal)),
+          .catch((error: unknown) => {
+            if (childState.acpStartupFailure(child, error)) {
+              notifyAcpAuthObserved(spec, false, observedLaunch, authSnapshot)
+            }
+            throw error
+          })
+          // Before the first turn, so no tool of this session runs without its identity.
+          .then((opened) => sharedTools?.publishFor(opened) ?? opened)
+          .then((opened) => carryOnKeptAcpAgent(opened, child, deps, signal))
+      )
+    },
     dispose: () => {
       disposeAcpPermissionMode(child)
       child.historyCatchUp?.abort()

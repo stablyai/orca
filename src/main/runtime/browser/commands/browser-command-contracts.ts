@@ -19,6 +19,7 @@ export type BrowserCommandTargetParams = {
 
 export type ResolvedBrowserCommandTarget = {
   worktreeId?: string
+  hostId?: ExecutionHostId
   browserPageId?: string
 }
 
@@ -36,6 +37,13 @@ export type ReadBrowserWorkspace = () =>
   | BrowserWorkspace
   | undefined
   | Promise<BrowserWorkspace | undefined>
+
+export type BrowserOwnerWindowTarget = {
+  worktreeId?: string
+  hostId?: ExecutionHostId
+  tabId?: string
+  browserPageId?: string
+}
 
 export type RuntimeBrowserCommandHost = {
   getRuntimeId(): string
@@ -65,6 +73,8 @@ export type RuntimeBrowserCommandHost = {
   getRuntimeBrowserPageRegistry(): RuntimeBrowserPageRegistry
   getAuthoritativeWindowId(): number
   getAvailableAuthoritativeWindowId(): number | null
+  /** The window key that owns this workspace, tab, or browser page; null if unknown or headless. */
+  ownerWindowKeyForBrowserTarget?(target: BrowserOwnerWindowTarget): string | null
   /** Headless offscreen backend, or null where unsupported. */
   getOffscreenBrowserBackend(): BrowserBackend | null
   // Update snapshot focus or paired clients snap back to a terminal.

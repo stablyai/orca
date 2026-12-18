@@ -148,9 +148,10 @@ export const attemptIdentity = (cut: HostUsageLimitCut & SwitchReset) =>
 /** Completes a running root turn as a usage-limit failure if its usage-limit status row already committed. */
 export async function repairRunningUsageLimitTurn(
   journal: AgentSessionJournal,
-  fence: number
+  fence: number,
+  root?: Awaited<ReturnType<AgentSessionJournal['reads']['runningTurn']>>
 ): Promise<boolean> {
-  const running = await journal.reads.runningTurn({ root: true })
+  const running = root === undefined ? await journal.reads.runningTurn({ root: true }) : root
   const turn = readAgentJournalTurn(running?.item.body)
   if (!running || turn?.state !== 'running') {
     return false

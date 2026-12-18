@@ -2,7 +2,7 @@
 // of the shared bot that show less to them: the one place that decides it, so no handler hides details
 // its own way.
 import { botAccountDisplayName, type BotHomeOf } from '../../../shared/bots/bot-home-of'
-import { getTopoServerSignIn } from '../../topo-profiles/topo-server-sign-in'
+import { getTopoServerSignIn } from '../../topo-profiles/topo-server-sign-in-slot'
 import type { Bot } from '../../../shared/bot-types'
 import { botRosterFields, type BotRosterEntry } from '../../../shared/bot-roster'
 import type { BotShareScopedMethod } from '../../../shared/bots/bot-share-rpc-methods'

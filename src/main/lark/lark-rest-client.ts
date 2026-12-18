@@ -246,6 +246,13 @@ export class LarkRestClient {
     )
   }
 
+  async getChat(chatId: string): Promise<LarkChatSummary | null> {
+    const res = await this.transport.authedJson('GET', `/open-apis/im/v1/chats/${enc(chatId)}`)
+    const data = asLarkRecord(res.data)
+    const name = asLarkString(data?.name)?.trim()
+    return name ? { chatId, name, avatar: asLarkString(data?.avatar) } : null
+  }
+
   async listChats(
     options: { pageSize?: number; pageToken?: string } = {}
   ): Promise<PageResult<LarkChatSummary>> {

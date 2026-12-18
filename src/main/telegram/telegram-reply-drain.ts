@@ -17,7 +17,7 @@ import {
 import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { deliverTelegramAnswer, telegramReplyAccount } from './telegram-bridge-delivery'
-import type { TurnSlot } from './telegram-bridge-slots'
+import type { TelegramTurnSlots, TurnSlot } from './telegram-bridge-slots'
 import type { TelegramStateStore } from './telegram-state-store'
 
 const PAGE_ROWS = 50
@@ -79,6 +79,7 @@ export type DrainTelegramOutboxParams = {
   stateStore: TelegramStateStore
   getBot: () => Bot | null
   finishSlot: (id: string, count: number) => Promise<TurnSlot | undefined>
+  clearAckReactions?: (deliveryIds: readonly string[]) => Promise<void>
   progress: TelegramAnswerProgress
   onRetryAfter?: (delayMs: number) => void
   now: () => number
@@ -92,8 +93,9 @@ export async function handleTelegramTurnEndReply(input: {
   target: TelegramConversationTarget
   bot: Bot | null
   event: Extract<ConversationEvent, { kind: 'turn-ended' }>
-}): Promise<void> {
-  const { client, stateStore, replyJournal, target, bot, event } = input
+  slots?: Pick<TelegramTurnSlots, 'clearAckForTurnEnd'>
+}): Promise<boolean> {
+  const { client, stateStore, replyJournal, target, bot, event, slots } = input
   const { externalId } = event.conversation
   const ownedReply = localOwnedTurnReplyProse(event)
   if (ownedReply) {
@@ -103,16 +105,23 @@ export async function handleTelegramTurnEndReply(input: {
       event
     ).catch(() => false)
     if (!queued && client) {
-      await deliverTelegramAnswer({
+      const delivered = await deliverTelegramAnswer({
         client,
         stateStore,
         externalId,
         target,
         markdown: ownedReply,
         botName: bot?.name ?? 'Topo'
-      }).catch(() => undefined)
+      }).then(
+        () => true,
+        () => false
+      )
+      if (delivered) {
+        await slots?.clearAckForTurnEnd(target.telegramBotId, externalId, event.answerDeliveryId)
+      }
+      return delivered
     }
-    return
+    return false
   }
   if (
     client &&
@@ -129,6 +138,7 @@ export async function handleTelegramTurnEndReply(input: {
       botName: bot.name
     }).catch(() => undefined)
   }
+  return false
 }
 
 /** Reads every page; false when a failure stopped it (a retry is then scheduled). */
@@ -181,6 +191,7 @@ async function drainAnswer(
     progress.slot ??= slot
     fresh.forEach((r) => progress.rows.add(r.deliveryId))
   }
+  const clearAcks = () => p.clearAckReactions?.(group.map((r) => r.deliveryId))
   const ack = () =>
     p.journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
   try {
@@ -213,6 +224,7 @@ async function drainAnswer(
       })
     }
     progress.posted = true
+    await clearAcks()
     await ack()
     return 'done'
   } catch (error) {
@@ -223,6 +235,7 @@ async function drainAnswer(
       return 'next'
     }
     if (isPermanentSendFailure(error)) {
+      await clearAcks()
       await ack().catch(() => p.onRetryAfter?.(15_000))
       return 'next'
     }

@@ -48,7 +48,7 @@ export type GhDeviceLoginDeps = {
   findGh: () => Promise<string | null>
   spawnLogin: (binary: string, args: string[], env: NodeJS.ProcessEnv) => GhLoginProcess
   run: (binary: string, args: string[], env: NodeJS.ProcessEnv) => Promise<string>
-  env: () => NodeJS.ProcessEnv
+  env: () => NodeJS.ProcessEnv | Promise<NodeJS.ProcessEnv>
   onSignedIn: () => void
 }
 
@@ -62,7 +62,7 @@ const defaultDeps: GhDeviceLoginDeps = {
   run: async (binary, args, env) =>
     (await execLocalPreflightCommandOrThrow(binary, args, { env, timeoutMs: FOLLOW_UP_TIMEOUT_MS }))
       .stdout,
-  env: () => ({ ...(buildLocalPreflightEnv() ?? process.env) }),
+  env: async () => ({ ...((await buildLocalPreflightEnv()) ?? process.env) }),
   onSignedIn: () => {
     resetGhLoginCache()
     _resetPreflightCache()
@@ -86,7 +86,7 @@ export async function runGhDeviceLogin(
   if (!binary) {
     throw new Error('GitHub CLI (gh) is not installed on this host. Install it, then try again.')
   }
-  const env = loginEnv(deps.env())
+  const env = loginEnv(await deps.env())
   await new Promise<void>((resolve, reject) => {
     const child = deps.spawnLogin(
       binary,

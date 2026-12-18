@@ -64,7 +64,8 @@ it.each(['orchestration.partyOpen', 'orchestration.partyLocation'])(
     })
     expect(await method.handler(params, ctx)).toEqual({
       location: null,
-      pairedServer: 'env_server'
+      pairedServer: 'env_server',
+      pairedServerFingerprint: 'fp_server'
     })
     expect(callServer).not.toHaveBeenCalled()
   }

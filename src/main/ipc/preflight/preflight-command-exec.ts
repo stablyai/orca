@@ -63,7 +63,7 @@ export async function execLocalPreflightCommandOrThrow(
     configuredProxy?: boolean
   } = {}
 ): Promise<PreflightCommandResult> {
-  const defaultEnv = options.env ?? buildLocalPreflightEnv()
+  const defaultEnv = options.env ?? (await buildLocalPreflightEnv())
   const baseEnv = options.extraEnv
     ? { ...(defaultEnv ?? process.env), ...options.extraEnv }
     : defaultEnv
@@ -174,7 +174,7 @@ async function probeRunnableLocalCommand(
   command: string,
   terminationBarrier: boolean
 ): Promise<LocalCommandProbe> {
-  const env = buildLocalPreflightEnv()
+  const env = await buildLocalPreflightEnv()
   const explicit = command.includes('/') || (process.platform === 'win32' && command.includes('\\'))
   // An explicit path is the user's selection, even when it cannot run.
   const candidates = explicit ? [] : await localProbeCandidates(command, env)
@@ -246,7 +246,7 @@ export async function isCommandOnPath(
 ): Promise<boolean> {
   if (!wslTarget) {
     // Filesystem PATH lookup avoids privilege-gated per-agent where/which spawns (#9297).
-    return isCommandOnLocalPath(command, { env: buildLocalPreflightEnv() })
+    return isCommandOnLocalPath(command, { env: await buildLocalPreflightEnv() })
   }
   try {
     // Require an executable, excluding shell aliases and functions.

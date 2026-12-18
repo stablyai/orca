@@ -1,10 +1,13 @@
-import { Text, View } from 'react-native'
+import { useState } from 'react'
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import type { NativeChatBackgroundTaskBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { nativeChatBackgroundTaskRun } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-background-task-run'
-import { CircleAlert } from 'lucide-react-native'
+import { ChevronRight, CircleAlert } from 'lucide-react-native'
+import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { LoadingSpinner } from '../../../../components/feedback/LoadingSpinner'
+import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
-import { spacing, typography } from '../../../../theme/mobile-theme'
+import { pressedStyle, radii, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileBackgroundTaskSay } from '../../input/tasks/mobile-background-task-copy'
@@ -35,6 +38,7 @@ export function MobileNativeChatBackgroundTaskRun({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const [sheet, setSheet] = useState<'closed' | 'open' | 'closing'>('closed')
   const row = nativeChatBackgroundTaskRun(block, mobileBackgroundTaskSay(t))
   const meta = chatMetaType(fontScale)
   const working = row.dotState === 'working'
@@ -42,12 +46,29 @@ export function MobileNativeChatBackgroundTaskRun({
   // The task's name, or for want of one its command cut to what it runs, in the code face.
   const command = mobileNativeChatLooksLikeCommand(row.label)
   const label = command ? mobileNativeChatTidyCommand(row.label) : row.label
-  // Only a failure says more than its line: the output's last line, where the error usually is.
+  const fullCommand = command && row.label.trim() !== label.trim() ? row.label : null
+  // Only a failure says more than its line inline; any outcome, output, or path opens in its sheet.
   const failure = failed ? (row.commandOutputLastLine ?? row.sentence) : null
+  const hasDetail =
+    row.sentence !== null ||
+    row.commandOutput !== null ||
+    row.output !== null ||
+    fullCommand !== null
   const glyphSize = scaledTranscriptGlyphSize(fontScale, EVENT_GLYPH_SIZE)
+  const sheetSubtitle = row.status
+    ? row.status.charAt(0).toLocaleUpperCase() + row.status.slice(1)
+    : undefined
   return (
     <View testID="background-task-run">
-      <View style={styles.header}>
+      <Pressable
+        style={({ pressed }) => [styles.header, hasDetail && pressed && pressedStyle]}
+        onPress={hasDetail ? () => setSheet('open') : undefined}
+        disabled={!hasDetail}
+        accessibilityRole={hasDetail ? 'button' : undefined}
+        accessibilityHint={
+          hasDetail ? t('chat.nativeChatToolLine.opensDetails', 'Opens its details') : undefined
+        }
+      >
         <View style={styles.glyphSlot}>
           {working ? (
             <LoadingSpinner
@@ -66,26 +87,31 @@ export function MobileNativeChatBackgroundTaskRun({
           )}
         </View>
         <Text
-          selectable={INLINE_TEXT_SELECTION}
+          selectable={!hasDetail && INLINE_TEXT_SELECTION}
           style={[styles.label, chatRowType(fontScale), command && styles.command]}
           numberOfLines={1}
         >
           {label}
         </Text>
-        <Text
-          selectable={INLINE_TEXT_SELECTION}
-          style={[styles.status, meta, failed && styles.failed]}
-          numberOfLines={1}
-        >
-          {failed ? t('chat.eventRow.failedValue', 'failed') : row.status}
-          {working && block.startedAt !== undefined ? (
-            <>
-              {' · '}
-              <MobileNativeChatElapsed startedAt={block.startedAt} settledAt={null} counting />
-            </>
+        <View style={styles.trailing}>
+          <Text
+            selectable={!hasDetail && INLINE_TEXT_SELECTION}
+            style={[styles.status, meta, failed && styles.failed]}
+            numberOfLines={1}
+          >
+            {failed ? t('chat.eventRow.failedValue', 'failed') : row.status}
+            {working && block.startedAt !== undefined ? (
+              <>
+                {' · '}
+                <MobileNativeChatElapsed startedAt={block.startedAt} settledAt={null} counting />
+              </>
+            ) : null}
+          </Text>
+          {hasDetail ? (
+            <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
           ) : null}
-        </Text>
-      </View>
+        </View>
+      </Pressable>
       {failure ? (
         <Text
           selectable={INLINE_TEXT_SELECTION}
@@ -94,6 +120,52 @@ export function MobileNativeChatBackgroundTaskRun({
         >
           {failure}
         </Text>
+      ) : null}
+      {hasDetail && sheet !== 'closed' ? (
+        <BottomDrawer
+          visible={sheet === 'open'}
+          onClose={() => setSheet('closing')}
+          onAfterClose={() => setSheet((current) => (current === 'closing' ? 'closed' : current))}
+        >
+          <SheetHeader title={label} subtitle={sheetSubtitle} onClose={() => setSheet('closing')} />
+          <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetBody}>
+            {fullCommand ? (
+              <>
+                <Text style={[styles.sheetSection, chatRowType(fontScale)]}>
+                  {t('chat.toolSheet.command', 'Command')}
+                </Text>
+                <View style={styles.codeBox}>
+                  <Text selectable style={[styles.codeText, meta]}>
+                    {fullCommand}
+                  </Text>
+                </View>
+              </>
+            ) : null}
+            {row.sentence ? (
+              <Text selectable style={[styles.sheetText, failed && styles.failed]}>
+                {row.sentence}
+              </Text>
+            ) : null}
+            {row.commandOutput ? (
+              <>
+                <Text style={[styles.sheetSection, chatRowType(fontScale)]}>
+                  {t('chat.toolSheet.output', 'Output')}
+                </Text>
+                <View style={styles.codeBox}>
+                  <Text selectable style={[styles.codeText, meta, failed && styles.failed]}>
+                    {row.commandOutput}
+                  </Text>
+                </View>
+              </>
+            ) : null}
+            {row.output ? (
+              <Text selectable style={[styles.outputPath, meta]}>
+                {row.output}
+              </Text>
+            ) : null}
+            <View style={styles.sheetEnd} />
+          </ScrollView>
+        </BottomDrawer>
       ) : null}
     </View>
   )
@@ -120,8 +192,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontFamily: typography.monoFamily,
     color: colors.textSecondary
   },
-  status: {
+  trailing: {
     marginLeft: 'auto',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 0,
+    paddingLeft: spacing.sm
+  },
+  status: {
     flexShrink: 0,
     color: colors.textMuted
   },
@@ -135,5 +214,38 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   output: {
     fontFamily: typography.monoFamily
+  },
+  sheetScroll: {
+    maxHeight: 480
+  },
+  sheetBody: {
+    paddingHorizontal: spacing.lg,
+    gap: spacing.sm
+  },
+  sheetSection: {
+    color: colors.textMuted,
+    marginTop: spacing.xs
+  },
+  sheetText: {
+    ...type.body,
+    color: colors.textPrimary
+  },
+  codeBox: {
+    borderRadius: radii.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.borderSubtle,
+    backgroundColor: colors.chatPanel,
+    padding: spacing.sm
+  },
+  codeText: {
+    color: colors.textPrimary,
+    fontFamily: typography.monoFamily
+  },
+  outputPath: {
+    color: colors.textMuted,
+    fontFamily: typography.monoFamily
+  },
+  sheetEnd: {
+    height: spacing.lg
   }
 }))

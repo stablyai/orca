@@ -1,8 +1,8 @@
 import { buildFreshShellAfterHistorySequence } from '../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
-import './xterm-env-polyfill'
-import { Terminal, type ITerminalOptions } from '@xterm/headless'
-import { SerializeAddon } from '@xterm/addon-serialize'
+import type { ITerminalOptions, Terminal } from '@xterm/headless'
+import type { SerializeAddon } from '@xterm/addon-serialize'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
+import { loadXtermHeadless, loadXtermSerialize } from './headless-xterm-lazy'
 import { activateTopoTerminalUnicodeProvider } from '../../../shared/terminal/appearance/terminal-unicode-provider'
 import { advancePreScannedPartialEscapeTail } from '../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import { CONPTY_DA1_RESPONSE } from '../../../shared/terminal/protocol/queries/conpty-device-attributes'
@@ -87,7 +87,7 @@ export class HeadlessEmulator {
       wslDistro: opts.wslDistro,
       uncHost: opts.uncHost
     })
-    this.terminal = new Terminal({
+    this.terminal = new (loadXtermHeadless().Terminal)({
       cols: opts.cols,
       rows: opts.rows,
       scrollback: opts.scrollback ?? DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT,
@@ -114,7 +114,7 @@ export class HeadlessEmulator {
 
   protected get serializer(): SerializeAddon {
     if (!this._serializer) {
-      this._serializer = new SerializeAddon()
+      this._serializer = new (loadXtermSerialize().SerializeAddon)()
       this.terminal.loadAddon(this._serializer)
     }
     return this._serializer

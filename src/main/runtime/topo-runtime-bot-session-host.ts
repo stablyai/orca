@@ -7,7 +7,7 @@ import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
 import { botLinkedSkillsFolder } from '../bots/bot-skill-projects'
 import { mergeBotEffectiveSkillRepoIds } from '../bots/bot-project-runtime-env'
-import { botStructuredSessionWiring, type WiredBot } from '../bots/bot-structured-session-wiring'
+import type { botStructuredSessionWiring, WiredBot } from '../bots/bot-structured-session-wiring'
 import { botChatJournal } from '../bots/bot-chat-reads'
 import { noteBotHomePermissionPicked } from '../bots/bot-home-permission-sync'
 import type { RuntimeStore } from './construction/runtime-store-contract'
@@ -52,7 +52,6 @@ export abstract class TopoRuntimeWithBotSessionHost extends TopoRuntimeWithBots 
     return this.store?.getBots?.() ?? []
   }
 
-  /** The structured host's bot side: their sessions' tools and memory, Look around, and the queued-message gate. */
   private observeBotVersions(sessionId: string, by: BotVersionAuthor): void {
     const bot = botOfSession(this.bots, sessionId)
     if (bot) {
@@ -60,11 +59,16 @@ export abstract class TopoRuntimeWithBotSessionHost extends TopoRuntimeWithBots 
     }
   }
 
-  protected botStructuredSessionHostDeps(store: () => RuntimeStore) {
+  /** The structured host's bot side: their sessions' tools and memory, Look around, and the queued-message gate.
+   *  The lazily loaded host bootstrap passes `wire`, keeping the bot wiring off the boot bundle. */
+  protected botStructuredSessionHostDeps(
+    store: () => RuntimeStore,
+    wire: typeof botStructuredSessionWiring
+  ) {
     return {
       owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
         this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
-      ...botStructuredSessionWiring({
+      ...wire({
         store,
         botsAtInstall: this.store?.getBots?.() ?? [],
         bots: this.bots,

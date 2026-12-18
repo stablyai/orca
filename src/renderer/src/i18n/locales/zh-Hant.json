@@ -1224,7 +1224,8 @@
           "maximum": "最大值",
           "pty": "pty",
           "capacity": "容量"
-        }
+        },
+        "deferred": "變更此上限會啟動終端機常駐程式。"
       },
       "wordSeparators": {
         "description": "按兩下時，以這些字元（包括空格）分隔字詞。",
@@ -1233,6 +1234,9 @@
       "fontSize": {
         "decrease": "減小字型大小",
         "increase": "增大字型大小"
+      },
+      "manageSessions": {
+        "degraded": "結束 Topo 時，新開啟的本機 Shell 工作階段也會結束。請重新啟動常駐程式，讓終端機工作階段在結束 Topo 後仍能繼續執行。"
       }
     },
     "appearance": {
@@ -2445,8 +2449,10 @@
         "otherBuildUsesHooks": "{{otherBuild}} 仍在使用這些鉤子。",
         "otherBuildUsesScripts": "{{otherBuild}} 仍在使用它們。",
         "stillInstalledUnits": "仍處於安裝狀態：{{units}}",
-        "stillUsedByAgents": "{{names}} 仍在使用。"
-      }
+        "stillUsedByAgents": "{{names}} 仍在使用。",
+        "unverifiedDaemon": "Topo 無法驗證行程 ID。請手動停止終端機背景行程。"
+      },
+      "planChanged": "解除安裝計畫已變更。請檢閱並再次確認。"
     },
     "notifications": {
       "perfNotices": {
@@ -3312,17 +3318,19 @@
       "bunAotRuntime": {
         "title": "Bun AOT 執行環境",
         "description": "下載原生執行環境，加快啟動並減少記憶體用量。",
-        "copy": "下載 Bun AOT（約 88 MB），加快背景輔助程式啟動並減少記憶體用量。重新啟動後生效。關閉可切回 Electron。",
+        "copy": "在原生 Bun AOT 執行環境中執行背景輔助程式，以加快啟動並減少記憶體用量。關閉可切回 Electron；重新啟動後此實驗性開關將會隱藏。",
         "active": "已在目前工作階段啟用。",
         "toggleLabel": "切換 Bun AOT 執行環境",
         "restartBanner": "重新啟動 Topo 以套用執行環境變更。",
+        "restartDisableBanner": "重新啟動 Topo 以切回 Electron。重新啟動後此實驗性開關將會隱藏。",
+        "hiddenOnCloseBanner": "此實驗已暫停新使用者開啟，關閉設定後該開關將會隱藏。",
         "restarting": "正在重新啟動…",
         "restartNow": "立即重新啟動",
         "dialog": {
           "disableTitle": "重新啟動以還原標準執行環境",
           "readyTitle": "Bun AOT 執行環境已就緒",
           "downloadTitle": "正在下載 Bun AOT 執行環境",
-          "disableDesc": "Topo 會在重新啟動時切回標準 Electron 輔助執行環境。",
+          "disableDesc": "Topo 會在重新啟動時切回標準 Electron 輔助執行環境。此實驗已暫停新使用者開啟，重新啟動後此開關將會隱藏。",
           "readyDesc": "重新啟動 Topo，以使用預先編譯的 Bun AOT 執行環境啟動背景輔助程式。",
           "downloadDesc": "正在為你的電腦擷取原生 Bun AOT 輔助二進位檔。你隨時可以取消以繼續使用標準執行環境。"
         },
@@ -3490,6 +3498,12 @@
     },
     "tasksHeader": "任務",
     "taskCreate": "建立工作區",
+    "retrySettings": "重新搜尋設定",
+    "retryTasks": "重新搜尋任務",
+    "settingsSearchFailed": "無法搜尋設定",
+    "settingsSearchTimedOut": "搜尋設定逾時",
+    "waitForSettings": "繼續等待設定搜尋結果",
+    "waitAgain": "繼續等待",
     "taskSearchLoading": "正在搜尋任務…",
     "taskSearchFailed": "部分任務來源無法搜尋",
     "taskSearchRetry": "重試",
@@ -5841,6 +5855,9 @@
         "closeAsCompleted": "標記為已完成並關閉",
         "closeAsNotPlanned": "標記為不計畫處理並關閉",
         "closeAsDuplicate": "標記為重複議題並關閉",
+        "issueStateCompleted": "已完成",
+        "issueStateNotPlanned": "不予處理",
+        "issueStateDuplicate": "重複",
         "duplicateIssueMissing": "請輸入此存放庫中的議題編號。",
         "duplicateIssueNotInteger": "請使用整數議題編號。",
         "duplicateIssueNotPositive": "請使用正數議題編號。",
@@ -6096,7 +6113,7 @@
               "e42c5bae67": "GitHub 表示此 PR 可以合併，且檢查已通過",
               "cbf0113af6": "GitHub 表示此 PR 可以合併",
               "autoMergeOn": "自動合併已開啟",
-              "viewerMergeDenied": "您的 GitHub 帳戶無法合併到此存放庫"
+              "viewerMergeDenied": "你的 GitHub 帳戶無法合併到此存放庫"
             }
           }
         },
@@ -7196,7 +7213,9 @@
                   "097a982ee0": "正在載入檔案...",
                   "90eb94dc48": "輸入 http:// 或 https:// URL。",
                   "queryTooLarge": "搜尋文字過長。",
-                  "absolutePathRemoteBlocked": "絕對路徑需要本機工作區。"
+                  "absolutePathRemoteBlocked": "絕對路徑需要本機工作區。",
+                  "checkingDomain": "正在檢查網域…",
+                  "domainLookupFailed": "無法驗證網域。請輸入以 http:// 或 https:// 開頭的網址。"
                 }
               },
               "menu": {
@@ -7733,7 +7752,7 @@
             "noUsageData": "無用量資料",
             "detailed": "詳細",
             "compact": "精簡",
-            "notChecked": "未檢查",
+            "notChecked": "尚無用量資料",
             "modelWeeklyLimit": "{{model}} 每週上限：{{usage}}",
             "resetsIn": "{{duration}}後重設",
             "resetsNow": "現在重設",
@@ -16361,7 +16380,11 @@
           "sourceFailedBody": "已安裝的外掛仍可正常運作。",
           "sources": "來源…",
           "sourceStaleBody": "顯示的是 {{value0}} 的副本。",
-          "shownOf": "{{value0}} / {{value1}}"
+          "shownOf": "{{value0}} / {{value1}}",
+          "namedSourceFailedTitle": "無法載入 {{value0}}。",
+          "namedSourceStaleTitle": "無法重新整理 {{value0}}。",
+          "results": "結果",
+          "allPlugins": "所有外掛"
         },
         "PluginManagerRows": {
           "requiredByTeam": "由你的團隊要求",
@@ -17185,6 +17208,7 @@
             "createPrIntentPushing": "正在推送提交…",
             "createPrIntentFastForwarding": "正在更新分支…",
             "createPrIntentRemoteFailed": "無法更新遠端分支。請重試建立 PR。",
+            "createPrIntentAutostashConflict": "你未提交的變更與更新後的分支發生衝突。請解決衝突後，再按一次「建立 PR」。",
             "createPrIntentGeneratingDetails": "正在產生審查詳情…",
             "createPrIntentBranchChangedDuringDetails": "產生審查詳情時分支已變更。請重試建立 PR。",
             "createPrIntentCreatingReview": "正在建立審查…",
@@ -17313,7 +17337,8 @@
             "clearNotesFromWorkspace_one": "清除此工作區中的 {{count}} 則筆記？",
             "clearNotesFromFile_one": "清除 {{path}} 中的 {{count}} 則筆記？",
             "generateCommitFailed": "無法產生提交訊息",
-            "loadCommitsFailed": "無法載入提交記錄"
+            "loadCommitsFailed": "無法載入提交記錄",
+            "pullAutostashConflict": "已拉取。你未提交的變更無法完整套用，已保留在儲藏中。"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "無法啟動選定的代理程式。",
@@ -17680,7 +17705,14 @@
             "aiVaultSessionHistory": "代理程式",
             "folderWorkspaces": "已附加的工作樹",
             "parentPrChecks": "PR 檢查",
-            "creatingWorkspace": "工作區就緒後即可使用"
+            "creatingWorkspace": "工作區就緒後即可使用",
+            "explorer": "檔案總管",
+            "sourceControl": "原始碼控制",
+            "checks": "檢查項",
+            "ports": "連接埠",
+            "vault": "AI Vault",
+            "workspaces": "工作區",
+            "prChecks": "PR 檢查"
           },
           "right": {
             "panel": {
@@ -18904,6 +18936,7 @@
           "reconnectTitle": "你的 Topo 帳戶工作階段已過期。",
           "reconnectBody": "再次登入使用 Topo Relay，或使用 LAN 透過 Tailscale 或相同 Wi-Fi 進行配對。",
           "notEntitledTitle": "此 Topo 帳戶不包含 Topo Relay。",
+          "certificateBody": "Topo 無法驗證伺服器憑證。請嘗試其他網路，或選擇 LAN，透過 Tailscale 或相同的 Wi-Fi 進行配對。",
           "rateLimitedBody": "Topo Relay 正忙。請等待一分鐘再重試，或使用 LAN 透過 Tailscale 或同一 Wi‑Fi 配對。",
           "signInTitle": "Topo Relay 需要 Topo 帳戶。",
           "signInBody": "若要使用 Topo Relay，請到「設定 > Topo 帳戶」登入，或使用區域網路透過 Tailscale 或同一個 Wi‑Fi 配對。"
@@ -20469,7 +20502,10 @@
           },
           "diffCommentZoneCard": {
             "noteAlreadySent": "筆記已傳送"
-          }
+          },
+          "displacedFailedSubmit": "無法儲存第 {{line}} 行的留言",
+          "restoreDraft": "還原",
+          "discardDraft": "捨棄"
         }
       },
       "dictation": {
@@ -22093,6 +22129,14 @@
         "dismiss": "知道了"
       },
       "LinuxPackageInstallRecoveryCard": {
+        "title": "手動安裝更新",
+        "body": "請先結束 Topo，再於終端機中執行安裝命令。",
+        "bodyCommandUnavailable": "請先結束 Topo，再安裝套件。",
+        "copyCommand": "複製命令",
+        "showPackage": "顯示套件",
+        "download": "下載",
+        "downloadManually": "手動下載",
+        "checking": "正在檢查…",
         "53c4b8e148": "沒有可用的身分驗證代理程式回應需要特殊權限的安裝要求。",
         "aa57fa4f80": "命令已複製。請結束 Topo，在系統終端機執行命令以安裝 {{value0}}，然後重新開啟 Topo。",
         "b7e7c5bc95": "Topo 在建立此命令時，會依發布中繼資料檢查下載檔案。系統套件本身未經簽章驗證；此後 Topo 也無法保證檔案未變更。"
@@ -22526,10 +22570,25 @@
         },
         "PluginCatalogHighlights": {
           "justNow": "剛剛",
-          "added": "{{value0}}新增"
+          "added": "{{value0}}新增",
+          "seeAll": "查看全部",
+          "popular": "熱門",
+          "topThemes": "熱門主題",
+          "seeAllLabel": "查看全部：{{value0}}",
+          "popularDetail": "安裝次數最多的工具",
+          "topThemesDetail": "主題和圖示",
+          "newThisWeek": "本週新增"
         },
         "PluginsPage": {
           "close": "關閉外掛"
+        },
+        "PluginBrowseAll": {
+          "sortLabel": "排序外掛",
+          "sortPopular": "安裝次數最多",
+          "sortNewest": "最新",
+          "sortName": "名稱",
+          "showMore": "顯示更多 · 還有 {{value0}} 個",
+          "showEverything": "所有外掛"
         }
       },
       "agent-workspace-trust-decision": {
@@ -23472,6 +23531,11 @@
         "codeLanguagePick": "程式碼區塊語言",
         "retryUpload": "重試上傳",
         "uploadFailed": "上傳失敗",
+        "uploadTooLarge": "{{name}} 太大（上限為 {{limit}}）",
+        "uploadMissing": "找不到 {{name}}",
+        "uploadUnreadable": "無法讀取 {{name}}",
+        "uploadOldHost": "{{host}} 無法接收檔案。請更新該主機上的 Topo。",
+        "uploadMoreNotAttached": "另有 {{count}} 個檔案未附加",
         "uploadingLabel": "上傳中",
         "waitingForUpload": "正在等待上傳完成…",
         "pasteSaving": "正在儲存貼上的文字…",
@@ -23479,7 +23543,10 @@
         "mentionChecking": "正在檢查機器人的聊天…",
         "clearingHold": "正在清除此聊天…",
         "sendingPreviousMessage": "正在傳送你的上一則訊息…",
-        "sendTemporarilyBlocked": "暫時無法傳送，請等目前的操作完成"
+        "sendTemporarilyBlocked": "暫時無法傳送，請等目前的操作完成",
+        "uploadNotSent": "未傳送：無法連線至 {{host}}。",
+        "uploadHostUnreachable": "無法連線至 {{host}}。",
+        "uploadIncomplete": "{{name}} 未完成上傳。{{reason}}"
       },
       "tool": {
         "exitCode": "結束碼 {{value0}}",
@@ -24284,7 +24351,17 @@
         "renameSessionTerminal": "在終端機中重新命名工作階段",
         "timelineTerminal": "在終端機中瀏覽工作階段時間軸",
         "exportTerminal": "在終端機中匯出工作階段",
-        "buildSwitch": "切換至建置模式"
+        "buildSwitch": "切換至建置模式",
+        "antigravityBoost": "呼叫 Boost 多代理程式編排器處理複雜任務",
+        "antigravityBrowser": "呼叫瀏覽器代理程式執行網頁任務",
+        "antigravityCompact": "立即壓縮對話（摘要歷史記錄以釋放上下文視窗）",
+        "antigravityGoal": "持續執行直至指定目標完全達成",
+        "antigravityGrillMe": "透過提問訪談對齊計畫",
+        "antigravityLearn": "回顧近期的成功或修正以整理成可重複使用的技能或規則",
+        "antigravityPlan": "執行任務前先仔細規劃",
+        "antigravitySchedule": "依定期排程或一次性計時器執行指令",
+        "antigravityTeamwork": "呼叫多代理程式團隊自主處理大型專案",
+        "antigravityUsage": "顯示工作階段 token 用量與帳戶配額"
       },
       "transcript": {
         "imageFallback": "圖片"
@@ -24988,6 +25065,8 @@
         "titleCanContinueNow": "{{agent}} 現在可以繼續",
         "turnOnAutoContinue": "重設時自動繼續",
         "titleLimitHit": "{{agent}} 已達上限",
+        "titleModelLimitHit": "{{model}} 已達用量上限",
+        "titleUnnamedModelLimitHit": "模型已達用量上限",
         "titleIsBack": "{{agent}} 已恢復",
         "backAt": "{{time}} 恢復",
         "backOn": "{{time}} 恢復",
@@ -25143,6 +25222,8 @@
         "videoUnavailable": "此影片無法在此播放。",
         "zoomIn": "放大",
         "annotateTooLarge": "這張圖片太大，無法繪製備註（超過 3300 萬像素）。",
+        "imageChanged": "圖片已變更。請先清除備註，再新增備註。",
+        "imageChangedDraft": "圖片已變更。請捨棄這則備註以查看新圖片。",
         "imageNotReady": "圖片尚未準備好。",
         "closeNoMessageBox": "沒有可加入備註的訊息框。",
         "closeNoImages": "此聊天不接受圖片。",
@@ -26469,12 +26550,12 @@
         "keepOpen": "保持開啟",
         "badge": "工作者",
         "bannerRunning": "完成後 {{minutes}} 分鐘關閉",
-        "bannerFinished": "已完成 · {{countdown}}後關閉",
-        "bannerFinishedShort": "{{countdown}}後關閉",
+        "bannerFinished": "已完成 · {{countdown}} 後關閉",
+        "bannerFinishedShort": "{{countdown}} 後關閉",
         "bannerFinishedStatus": "工作者已完成 · 即將關閉",
         "boundRunning": "會隨 {{worker}} 一併關閉",
-        "boundFinished": "{{worker}} 已完成 · {{countdown}}後關閉",
-        "boundFinishedShort": "{{worker}} · {{countdown}}後關閉",
+        "boundFinished": "{{worker}} 已完成 · {{countdown}} 後關閉",
+        "boundFinishedShort": "{{worker}} · {{countdown}} 後關閉",
         "boundFallbackName": "其工作者"
       }
     },
@@ -26557,6 +26638,21 @@
         "agent": {
           "folderBody": "建立此工作區時會自動開啟。"
         }
+      },
+      "appRail": {
+        "activity": {
+          "title": "隨時掌握哪些代理程式需要你回應",
+          "body": "代理程式的提問、執行完成通知和機器人的請求都會集中在同一個收件匣。藍點表示有待處理的項目。"
+        },
+        "pages": {
+          "title": "按一下就能前往任何頁面",
+          "body": "「任務」、「自動化」、「技能」等頁面都移到導覽列了。按一下 ••• 就能選擇要顯示哪些頁面。"
+        },
+        "hide": {
+          "title": "需要更多空間？把導覽列收起來",
+          "body": "按一下導覽列邊緣的把手即可切換自動隱藏。導覽結束後，將游標移到視窗左緣就能叫出隱藏的導覽列。",
+          "action": "完成"
+        }
       }
     },
     "dictation": {
@@ -26631,6 +26727,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "無法重新啟動終端機服務。",
+        "serviceChanged": "終端機服務已變更。請再次確認是否要重新啟動。",
+        "relayDone": "代理程式中繼服務已重新啟動。",
+        "relayExpired": "重新啟動中繼服務的要求已過期。終端機服務已重新啟動。",
+        "relayFailed": "終端機服務已重新啟動，但代理程式中繼服務未能重新啟動。",
+        "relayTitle": "要重新啟動代理程式中繼服務嗎？",
+        "relayRetryFailed": "無法連線至代理程式中繼服務。請再試一次。",
+        "relayReview": "無須重新啟動終端機即可再次檢查中繼服務。停止任何執行中的代理程式前，Topo 都會先請你確認。",
+        "relayConfirm": "重新啟動中繼服務會停止透過該服務執行的代理程式。未儲存的工作將會遺失。終端機會保持開啟。",
+        "checkRelay": "檢查中繼服務",
+        "restartRelay": "重新啟動中繼服務",
+        "checkingRelay": "正在檢查…",
+        "adoptedTitle": "要重新啟動執行中的終端機服務嗎？",
+        "adoptedDescription": "Topo 已連線至現有的終端機服務。重新啟動這項服務會結束其所有終端機和代理程式，包括沒有開啟分頁的終端機和代理程式。未儲存的工作將會遺失。",
         "killAllSessionsDescription": "結束所有終端機工作階段及其代理程式，包括沒有開啟分頁的工作階段。未儲存的工作將會遺失。",
         "someSessionsUnchecked": "部分工作階段無法檢查。"
       }
@@ -28011,7 +28120,14 @@
       "addExpired": "請先重新登入已過期的帳戶。",
       "addInstall": "請在此主機上安裝 agy CLI 以新增帳戶。",
       "addPlatform": "請在終端機中使用 agy 在此主機上登入。",
-      "addWsl": "請在 WSL 終端機中使用 agy 登入以新增帳戶。"
+      "addWsl": "請在 WSL 終端機中使用 agy 登入以新增帳戶。",
+      "replaceKeyMenu": "更換金鑰…",
+      "editSettingsMenu": "編輯設定…",
+      "useGoogleInstead": "改用 Google 帳戶",
+      "chatsUseKey": "新聊天會使用此金鑰",
+      "chatsUseLogin": "新聊天會使用此登入身分",
+      "terminalUses": "終端機中的 agy 會使用此帳戶",
+      "chatsUseActive": "新聊天會使用目前的帳戶"
     },
     "claude": {
       "added": "已新增帳戶。選擇它即可將其用於你下次啟動的 Claude。",
@@ -28138,7 +28254,6 @@
       }
     },
     "remoteCodexAddFailed": "無法在 {{value0}} 上新增 Codex 帳戶。",
-    "remoteScopeAccountsAddHere": "帳戶儲存在 {{value0}} 上。請使用此裝置的瀏覽器完成登入。",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "目前還無法從這裡將此主機的 WSL 帳戶切回系統預設。",
       "claudeWslLanesNotReset": "目前還無法從這裡將 WSL 的 Claude 帳戶切回系統預設。",
@@ -28172,6 +28287,8 @@
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} 用量已用完。你只儲存了一個 {{agent}} 帳戶，因此沒有可切換的其他帳戶。",
       "allCoolingDown": "所有已儲存的 {{agent}} 帳戶用量皆已用完。任一帳戶重設後，此對話會繼續。",
+      "allCoolingDownModel": "所有已儲存的 {{agent}} 帳戶都已達到 {{model}} 的用量上限。任一帳戶的用量重設後，此聊天就會繼續。",
+      "allCoolingDownUnnamedModel": "所有已儲存的 {{agent}} 帳戶都已達到此模型的用量上限。任一帳戶的用量重設後，此聊天就會繼續。",
       "allPaused": "{{agent}} 用量已用完，且你的其他帳戶已暫停。請在設定中恢復其中一個帳戶以進行切換。",
       "notSignedIn": "{{agent}} 用量已用完。請先重新登入你的其他帳戶，Topo 才能切換。",
       "couldNotCheck": "無法檢查其他 {{agent}} 帳戶，因此此對話維持使用目前帳戶。",
@@ -28182,13 +28299,25 @@
     },
     "pause": {
       "pause": "自動切換時略過此帳戶",
-      "resume": "允許自動切換至此帳戶"
+      "resume": "允許自動切換至此帳戶",
+      "badge": "已暫停",
+      "badgeTooltip": "自動切換時會略過此帳戶"
     },
     "rowMenu": {
       "moreActions": "更多操作",
       "moreActionsFor": "{{label}} 的更多操作",
       "remove": "移除…"
     },
+    "usageRead": {
+      "updatesOnRun": "下次執行 {{agent}} 時更新。",
+      "reading": "正在讀取用量…",
+      "failed": "Topo 無法讀取此帳號的用量",
+      "signInHold": "請重新登入此帳號以讀取其用量",
+      "unsupportedSignIn": "僅 Google 登入會顯示用量",
+      "oldAgy": "請更新 agy 以讀取此帳號的用量",
+      "notReadInactive": "此帳號處於使用中狀態時更新"
+    },
+    "remoteScopeAccountsAddHere": "帳戶儲存在 {{value0}} 上。請使用此裝置的瀏覽器完成登入。",
     "directory": {
       "active": "使用中",
       "addProvider": "新增 {{provider}} 帳戶",
@@ -29453,8 +29582,8 @@
     "hint": "若要在 WSL 中執行代理程式，請改在對應的 WSL 主機上新增該專案。",
     "addedTitle": "{{name}} 在 Windows 上執行",
     "pinnedBody": "Topo 不再於 WSL 中執行儲存在 Windows 磁碟機上的專案，因此此專案的 Git、終端機和代理程式都會在 Windows 上執行。若也要在 {{distro}} 中執行代理程式，請一併將該資料夾新增至 {{distro}}。",
-    "leaveProject": "無法再次選取 WSL；您可以改在對應的 WSL 主機上新增該專案。",
-    "leaveDefault": "無法再次選取 WSL；您可以改在對應的 WSL 主機上新增專案。使用預設值的專案也會離開 WSL。"
+    "leaveProject": "無法再次選取 WSL；你可以改在對應的 WSL 主機上新增該專案。",
+    "leaveDefault": "無法再次選取 WSL；你可以改在對應的 WSL 主機上新增專案。使用預設值的專案也會離開 WSL。"
   },
   "wslDriveUnc": {
     "label": "位置",
@@ -30196,7 +30325,10 @@
         "issuePermissionDenied": "你沒有權限編輯此議題。請檢查 GitLab 權杖範圍。",
         "jobLogPermissionDenied": "你沒有權限讀取此作業的日誌。請檢查 GitLab 權杖範圍。",
         "jobProjectNotFound": "找不到此作業的 GitLab 專案。",
-        "jobLogFailed": "無法載入作業日誌：{{detail}}"
+        "jobLogFailed": "無法載入作業日誌：{{detail}}",
+        "issueSearchUpdateRequired": "搜尋議題需要較新版本的 Topo 伺服器。請更新伺服器後再試一次。",
+        "mrInvolvementUpdateRequired": "篩選你參與的合併請求需要較新版本的 Topo 伺服器。請更新伺服器後再試一次。",
+        "readyForReviewUpdateRequired": "將合併請求標記為可供審查需要較新版本的 Topo 伺服器。請更新伺服器後再試一次。"
       }
     },
     "startPoint": {
@@ -30629,7 +30761,8 @@
       "needYou_one": "{{count}} 個需要你",
       "addAnotherServer": "新增另一個伺服器",
       "telegram": "在 Telegram 群組、論壇主題與私訊中與機器人聊天。",
-      "lark": "在 Feishu 或 Lark 群組與私訊中與機器人聊天。"
+      "lark": "在 Feishu 或 Lark 群組與私訊中與機器人聊天。",
+      "title": "連接器"
     },
     "files": {
       "tab": "檔案"
@@ -31482,6 +31615,7 @@
       "fromTemplate": "範本",
       "purposeLabel": "身分",
       "purposePlaceholder": "它是誰，負責做什麼",
+      "usePicture": "使用",
       "pasteHint": "使用 {{shortcut}} 貼上圖片",
       "changePicture": "更換圖片",
       "hostNeedsServer": "需要 Topo 伺服器",
@@ -32455,7 +32589,8 @@
       },
       "connect": {
         "linked": "Slack 已連結。"
-      }
+      },
+      "setupTitle": "設定 Slack"
     },
     "automations": {
       "paused": "已暫停",
@@ -32936,6 +33071,7 @@
       "pickTwo": "請選擇 2 個以上的機器人",
       "sameComputer": "群組中的機器人必須在同一台電腦上。",
       "pairedComputersOnly": "群組只能加入來自已配對電腦的機器人。",
+      "relayedWslUnsupported": "另一台電腦的 WSL 主機上的機器人只能與同一主機上的機器人組成群組。",
       "needsLocalBot": "此群組至少需要一個在此電腦上執行的機器人。",
       "pickLocalBot": "選擇這台電腦上的機器人",
       "thisComputer": "本機",
@@ -33630,6 +33766,7 @@
       "groupNameTaken": "{{name}} 已在這個群組中。成員需要不同的名稱，提及才不會混淆。",
       "groupPostFromHost": "要在包含其他電腦上機器人的群組中發文，請使用 {{host}}。",
       "groupPeerTooOld": "請更新 {{host}} 上的 Topo，才能把它的機器人加入群組。",
+      "groupRelayedWslHost": "另一台電腦的 WSL 主機上的機器人只能與同一主機上的機器人組成群組。",
       "attachmentUnreadable": "無法讀取 {{name}}。",
       "attachmentTooLarge": "{{name}} 超過 {{maxMb}} MB。",
       "attachmentUploading": "{{name}} 仍在上傳。",
@@ -34111,7 +34248,8 @@
         "title": "要登出 Discord 帳戶 @{{username}} 嗎？",
         "one": "目前由 {{bots}} 在 Discord 回覆。登出後，要再次以 @{{username}} 登入才會恢復回覆。",
         "many": "目前由 {{bots}} 在 Discord 回覆。登出後，它們都會暫停回覆，直到你再次以 @{{username}} 登入。"
-      }
+      },
+      "setupTitle": "設定 Discord"
     },
     "connectorBrowser": {
       "openIn": "開啟方式…",
@@ -34136,7 +34274,8 @@
       "shareButton": "分享",
       "viewing": "正在檢視 {{name}} 的工作區",
       "back": "返回",
-      "backTip": "返回（Esc）"
+      "backTip": "返回（Esc）",
+      "title": "人員"
     },
     "offline": "離線",
     "telegram": {
@@ -34220,7 +34359,8 @@
         "noMatchDetail": "{{name}} 在 Telegram 中見過的人員會顯示於此。請對方先在共同群組或私訊中傳送一則訊息。",
         "outsiders": "其他人會收到禮貌的回覆，請他們向你詢問。",
         "notYet": "請重新連線 Telegram 以新增人員。"
-      }
+      },
+      "setupTitle": "設定 Telegram"
     },
     "lark": {
       "setup": {
@@ -34269,7 +34409,7 @@
       },
       "manual": {
         "devConsole": "開啟 {{service}} 開發者後台",
-        "step1Tail": "並點選 <strong>Create Custom App</strong>，命名為 <strong>{{name}}</strong>。",
+        "step1Tail": "並點選 <strong>Create Custom App</strong>，命名為 <strong>{{name}}</strong>，或使用現有的應用程式。",
         "step2": "在 <strong>Add Features</strong> 中啟用 <strong>Bot</strong>。在 <strong>Permissions & Scopes</strong> 中批次匯入這份權限 JSON：",
         "copyPermissions": "複製權限 JSON",
         "step3": "在 <strong>Credentials & Basic Info</strong> 中，將 <strong>App ID</strong> 與 <strong>App Secret</strong> 貼到下方，然後點選「<strong>連線</strong>」。",
@@ -34972,7 +35112,33 @@
     "activityNew": "新活動",
     "autoHide": "自動隱藏導覽列",
     "keepOpen": "保持導覽列開啟",
-    "hide": "隱藏導覽列"
+    "hide": "隱藏導覽列",
+    "intro": {
+      "notNow": "稍後再說",
+      "eyebrow": "Topo 新功能",
+      "title": "認識「應用程式導覽列」",
+      "body": "按一下就能前往任何頁面。代理程式需要你回應時，「活動」收件匣會立即通知你。",
+      "preview": "預覽",
+      "heroActivity": "活動",
+      "heroNeedYou": "有 2 項需要你處理",
+      "heroRow1Title": "Claude 需要你回應",
+      "heroRow1Detail": "要核准遷移計畫嗎？",
+      "heroRow2Title": "發布機器人",
+      "heroRow2Detail": "為 PR 選擇審查者",
+      "heroRow3Title": "Codex 已完成",
+      "heroRow3Detail": "42 項測試全數通過",
+      "previewRegion": "應用程式導覽列預覽",
+      "previewTitle": "你正在預覽「應用程式導覽列」",
+      "previewBody": "選擇「保留」即可儲存你的導覽列設定。",
+      "goBack": "返回",
+      "keep": "保留",
+      "keepFailed": "無法儲存「應用程式導覽列」的設定。請再試一次。",
+      "keptTitle": "已開啟「應用程式導覽列」和「活動中心」",
+      "keptDescription": "你可以隨時到「設定 › 實驗性」調整或關閉這兩項功能。",
+      "openSettings": "開啟設定",
+      "declinedTitle": "「應用程式導覽列」維持關閉",
+      "declinedDescription": "你可以隨時到「設定 › 實驗性」開啟「應用程式導覽列」。"
+    }
   },
   "chats": {
     "delete": {
@@ -35372,6 +35538,7 @@
     "antigravityKeychainUnanswered": "鑰匙圈沒有回應。請解鎖後再試一次。",
     "antigravityKeychainDenied": "Topo 被拒絕存取鑰匙圈中 agy 的登入資訊。系統詢問時請允許存取，以顯示或切換帳戶。",
     "antigravityMultipleSignInRequests": "Antigravity 發出了多個 Google 登入要求。",
+    "topoAccountCertificateFailed": "Topo 無法驗證登入伺服器的憑證（{{code}}）。請檢查網路或代理伺服器設定。",
     "topoAccountOrgPolicyInvalid": "此裝置的組織原則無效（{{error}}）。請聯絡你的 IT 管理員。",
     "topoAccountOrgNotApproved": "此裝置由你的組織管理。請使用屬於已核准組織的帳戶登入。",
     "gitAmInProgress": "請先完成或中止進行中的 git am，再提交。",
@@ -35412,5 +35579,18 @@
       "hostAsleep": "{{host}} 已休眠。喚醒後，這些轉送將恢復正常：在其上開啟終端機即可喚醒。",
       "hostNeedsUpdate": "需要先在 {{machine}} 上更新 {{host}}，這些轉送才能正常運作。"
     }
+  },
+  "rightSidebar": {
+    "loadingNamedPanel": "正在載入「{{panel}}」…",
+    "loadingPanel": "正在載入面板…"
+  },
+  "projectSetup": {
+    "absolutePath": "專案路徑必須是絕對路徑",
+    "folderAlreadyLinked": "這個資料夾已連結到其他專案。",
+    "folderRequired": "資料夾專案必須連結到所選主機上的資料夾。",
+    "ambiguousSourceFolder": "無法確定哪個資料夾是來源。請重新選取專案。",
+    "destinationLinkUnconfirmed": "無法確認目標主機上的資料夾連結。",
+    "sourceLinkUnconfirmed": "已新增目標資料夾，但無法確認來源資料夾的連結。請重新連線至來源主機，再試一次這項設定。",
+    "folderLinkUpdateRequired": "請先更新這台主機上的 Topo，才能連結資料夾專案。"
   }
 }

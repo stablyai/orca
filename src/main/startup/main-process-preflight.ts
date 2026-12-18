@@ -41,8 +41,7 @@ import {
   startMainThreadChurnProbe
 } from '../diagnostics/main-thread-churn-probe'
 import { setSpawnObserver } from '@topo/process-host/spawn-observer'
-import { setDefaultProcessLauncher } from '@topo/process-host'
-import { launchPlainProcessSpecOnPosixWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
+import { installMainProcessLaunchers } from './main-process-launchers'
 import { reserveServeStdoutForReadiness } from '../server/serve-stdout-boundary'
 import { createServeDesktopActivationGate } from './serve-launch/serve-desktop-activation'
 import {
@@ -240,10 +239,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
       .catch(() => {})
     startMainThreadChurnProbe({ extraStats: () => readDiffCacheStats?.() ?? {} })
   }
-  // posix_spawn blocks its caller; under memory/disk pressure a launch on main froze the window for minutes.
-  if (process.platform !== 'win32' && process.env.TOPO_CHILD_PROCESS_WORKER_DISABLED !== '1') {
-    setDefaultProcessLauncher(launchPlainProcessSpecOnPosixWorker)
-  }
+  installMainProcessLaunchers()
   // Lock after userData override so dev/packaged namespaces differ; concurrent dev copies also need separate profiles to avoid store corruption (#1326, #1312).
   const bypass = shouldBypassSingleInstanceLock({ isDev, isServeMode: state.isServeMode })
   const skip = shouldSkipSingleInstanceLock({ isDev, isServeMode: state.isServeMode })

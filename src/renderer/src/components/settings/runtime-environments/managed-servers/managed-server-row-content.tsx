@@ -101,11 +101,27 @@ export function ManagedServerDetailLines({
   )
 }
 
-// Updates stay in the row menu; only recovery takes the row's action slot.
+// Recovery takes the row's primary slot ahead of Connect/Retry.
 export function managedServerHasPrimaryAction(lifecycle: ManagedServerLifecycle): boolean {
   const { recovery } = lifecycle
   return (
     recovery !== null && (recovery.operation === 'decommission' || !lifecycle.confirmingRestore)
+  )
+}
+
+// SSH-managed hosts are excluded from Update all, so healthy outdated rows expose Update inline.
+export function managedServerHasUpdateAction(lifecycle: ManagedServerLifecycle): boolean {
+  const { status, statusError, recovery } = lifecycle
+  return (
+    recovery === null &&
+    statusError === null &&
+    status !== null &&
+    status.migration === null &&
+    !lifecycle.confirmingForceUpdate &&
+    !lifecycle.confirmingStop &&
+    !lifecycle.confirmingForget &&
+    !lifecycle.confirmingRestore &&
+    Boolean(status.availableUpdate || status.deferredUpdate)
   )
 }
 
@@ -133,6 +149,30 @@ export function ManagedServerPrimaryAction({
       {cancelStop
         ? t('auto.components.settings.managedServers.row.cancelStop', 'Cancel stop')
         : t('auto.components.settings.managedServers.row.recover', 'Recover')}
+    </Button>
+  )
+}
+
+export function ManagedServerUpdateAction({
+  lifecycle
+}: {
+  lifecycle: ManagedServerLifecycle
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const { busy, run } = lifecycle
+  if (!managedServerHasUpdateAction(lifecycle)) {
+    return null
+  }
+  return (
+    <Button
+      type="button"
+      size="xs"
+      variant="ghost"
+      disabled={busy !== null}
+      onClick={() => void run('update')}
+    >
+      {busy === 'update' || busy === 'forceUpdate' ? <LoadingSpinner className="size-3" /> : null}
+      {t('auto.components.settings.RuntimeEnvironmentsPane.updateServer', 'Update')}
     </Button>
   )
 }

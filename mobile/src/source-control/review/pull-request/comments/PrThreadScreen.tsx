@@ -73,6 +73,7 @@ export function PrThreadScreen({
     )
   }
   const root = getPRCommentGroupRoot(thread)
+  const hunk = root.side === 'LEFT' ? root.originalDiffHunk : root.diffHunk
   const replies = thread.kind === 'thread' ? thread.replies : []
   const messages = [root, ...replies]
   const location = prCommentLocation(root)
@@ -151,8 +152,8 @@ export function PrThreadScreen({
             }
           />
         ) : null}
-        {root.diffHunk && root.line ? (
-          <PrThreadCode lines={threadDiffLines(root.diffHunk, root.line, root.startLine)} />
+        {hunk && root.line ? (
+          <PrThreadCode lines={threadDiffLines(hunk, root.line, root.startLine, root.side)} />
         ) : null}
         {messages.map((comment) => (
           <View key={comment.id} style={styles.message}>

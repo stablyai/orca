@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import { UsageCacheSnapshotWriter } from '../cache/usage-cache-snapshot-writer'
+import type { UsageCacheSnapshotWriter } from '../cache/usage-cache-snapshot-writer'
 import type {
   UsageFolderWorkspaceRef,
   UsageProjectGroupHostRef,
@@ -20,7 +20,7 @@ const PERSIST_DEBOUNCE_MS = 250
 /** Remembers every worktree Topo has had, so removing one keeps its sessions in the Topo usage scope. */
 export class UsageWorktreeHistory implements UsageWorktreeSource {
   private readonly displayNames = new Map<string, string>()
-  private readonly writer: UsageCacheSnapshotWriter
+  private writerLoad: Promise<UsageCacheSnapshotWriter> | null = null
   private readonly loaded: Promise<void>
   private readonly unsubscribe: () => void
   private persistTimer: ReturnType<typeof setTimeout> | null = null
@@ -30,9 +30,8 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
 
   constructor(
     private readonly store: HistoryStore,
-    file: string
+    private readonly file: string
   ) {
-    this.writer = new UsageCacheSnapshotWriter('[usage-worktree-history]', () => file)
     const allMeta = store.getAllWorktreeMeta()
     for (const worktreeId in allMeta) {
       if (Object.hasOwn(allMeta, worktreeId)) {
@@ -100,9 +99,9 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
     while (this.dirty) {
       this.dirty = false
       this.writeNow()
-      await this.writer.flush()
+      await this.flushWriter()
     }
-    await this.writer.flush()
+    await this.flushWriter()
   }
 
   dispose(): void {
@@ -157,9 +156,29 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
       return
     }
     // Serialized when the write runs, so writes queued behind a slow disk hold no snapshot.
-    void this.writer
-      .write(() => JSON.stringify({ schemaVersion: 1, worktrees: [...this.displayNames] }))
+    void this.writer()
+      .then((writer) =>
+        writer.write(() => JSON.stringify({ schemaVersion: 1, worktrees: [...this.displayNames] }))
+      )
       .catch(() => {})
+  }
+
+  // Lazy: the writer lives in the usage service's chunk, which idle startup never otherwise loads.
+  private writer(): Promise<UsageCacheSnapshotWriter> {
+    return (this.writerLoad ??= import('../cache/usage-cache-snapshot-writer').then(
+      ({ UsageCacheSnapshotWriter }) =>
+        new UsageCacheSnapshotWriter('[usage-worktree-history]', () => this.file)
+    ))
+  }
+
+  /** Never rejects; queued failures are already logged. */
+  private flushWriter(): Promise<void> {
+    return (
+      this.writerLoad?.then(
+        (writer) => writer.flush(),
+        () => {}
+      ) ?? Promise.resolve()
+    )
   }
 }
 

@@ -77,7 +77,10 @@ export function MobileNativeChatTurnStatus({
   const elapsedSeconds = useElapsedSeconds(startedAt, !settled)
   // A failed or stopped turn keeps saying so; one that went through says what it did.
   const said =
-    summary && summary.clauses.length > 0 && workedSeconds != null && !UNFINISHED.has(verdict ?? '')
+    summary &&
+    (summary.clauses.length > 0 || summary.failed > 0) &&
+    workedSeconds != null &&
+    !UNFINISHED.has(verdict ?? '')
       ? mobileNativeChatTurnSummaryWords(summary, t)
       : null
   const label =
@@ -103,8 +106,11 @@ export function MobileNativeChatTurnStatus({
   const labelScale = bot?.showName ? chatMetaType(fontScale) : chatRowType(fontScale)
   // The failure never truncates away: the summary's words shrink before it does.
   const failure = said?.failed ? (
-    <Text style={[styles.failed, labelScale]} numberOfLines={1}>
-      {` · ${said.failed}`}
+    <Text
+      style={[styles.failed, bot?.showName && !words && styles.labelBesideName, labelScale]}
+      numberOfLines={1}
+    >
+      {words ? ` · ${said.failed}` : said.failed}
     </Text>
   ) : null
   const spinner =
@@ -148,7 +154,7 @@ export function MobileNativeChatTurnStatus({
         accessibilityState={{ expanded }}
         accessibilityLabel={[
           bot?.name,
-          label,
+          words || null,
           said?.failed,
           durationWords,
           nativeChatTurnStatusCopy(t).toggleDetails
@@ -162,12 +168,14 @@ export function MobileNativeChatTurnStatus({
             {bot.name}
           </Text>
         ) : null}
-        <Text
-          style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
-          numberOfLines={1}
-        >
-          {words}
-        </Text>
+        {words ? (
+          <Text
+            style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
+            numberOfLines={1}
+          >
+            {words}
+          </Text>
+        ) : null}
         {failure}
         {duration}
         <View style={[!duration && styles.rowEnd, expanded && styles.caretOpen]}>
@@ -190,12 +198,14 @@ export function MobileNativeChatTurnStatus({
           {bot.name}
         </Text>
       ) : null}
-      <Text
-        style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
-        numberOfLines={1}
-      >
-        {words}
-      </Text>
+      {words ? (
+        <Text
+          style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
+          numberOfLines={1}
+        >
+          {words}
+        </Text>
+      ) : null}
       {failure}
       {duration}
       {trailing ? <View style={styles.trailing}>{trailing}</View> : null}

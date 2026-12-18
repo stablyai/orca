@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Archive, Bot as BotIcon, FolderX, Terminal } from 'lucide-react'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import {
@@ -10,7 +10,6 @@ import {
 } from '@/lib/bot-catalog-snapshot'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useBotHostDown } from '@/lib/bot-host-views'
-import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import {
   resolveTabWindowSidebarScope,
   type RememberedTabWindowSource,
@@ -32,9 +31,10 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import { createHostScopedRepoOf } from '../../../../../shared/sidebar-list/feed/sidebar-feed-index'
+import { SidebarLoadingStatus } from '../SidebarLoadingStatus'
 import { ScopedWindowSidebarList } from './ScopedWindowSidebarList'
 
-const SidebarBotsSection = lazyWithRetry(() =>
+const SidebarBotsSection = lazyWithPreload(() =>
   import('@/components/bots/SidebarBotsSection').then((module) => ({
     default: module.SidebarBotsSection
   }))
@@ -121,29 +121,13 @@ export function ScopedWindowSidebarHost({
 /** Routes a popped-out tab window's sidebar to its source bot, workspace, floating terminal, or unavailable fallback. */
 export function TabWindowSidebarHost({
   onOpenBot,
-  worktreeScrollOffsetRef,
-  worktreeScrollAnchorRef,
-  workspaceBoardOpen,
-  onWorktreeCardClick,
-  onWorkspaceBoardMenuOpenChange,
-  onWorkspaceBoardDragPreviewStart,
-  onWorkspaceBoardDragPreviewCommit,
-  onWorkspaceBoardDragPreviewCancel,
-  projectsCollapseTarget,
-  onProjectsCollapseTargetChange
+  ...listProps
 }: {
   onOpenBot: () => void
-  worktreeScrollOffsetRef: React.RefObject<number>
-  worktreeScrollAnchorRef: React.RefObject<VirtualizedScrollAnchor>
-  workspaceBoardOpen: boolean
-  onWorktreeCardClick: () => void
-  onWorkspaceBoardMenuOpenChange: (open: boolean) => void
-  onWorkspaceBoardDragPreviewStart: () => void
-  onWorkspaceBoardDragPreviewCommit: () => void
-  onWorkspaceBoardDragPreviewCancel: () => void
-  projectsCollapseTarget: HTMLDivElement | null
-  onProjectsCollapseTargetChange: React.Ref<HTMLDivElement>
-}): React.JSX.Element {
+} & Omit<
+  React.ComponentProps<typeof ScopedWindowSidebarList>,
+  'projectRepoId'
+>): React.JSX.Element {
   const snapshot = useWindowOwnershipSnapshot()
   const tabRef = useMemo(() => currentWindowWorkspaceRef(snapshot), [snapshot])
   const botsEnabled = useBotsEnabled()
@@ -257,14 +241,13 @@ export function TabWindowSidebarHost({
 
   if (scope.kind === 'bot' && botScopedClaims) {
     return (
-      <React.Suspense fallback={null}>
-        <SidebarBotsSection
-          onOpenBot={onOpenBot}
-          windowScoped
-          tabScoped
-          scopedClaims={botScopedClaims}
-        />
-      </React.Suspense>
+      <SidebarBotsSection.WithFallback
+        fallback={<SidebarLoadingStatus section="bots" />}
+        onOpenBot={onOpenBot}
+        windowScoped
+        tabScoped
+        scopedClaims={botScopedClaims}
+      />
     )
   }
 
@@ -272,18 +255,5 @@ export function TabWindowSidebarHost({
     return <TabWindowFallbackSidebar scope={scope} />
   }
 
-  return (
-    <ScopedWindowSidebarList
-      worktreeScrollOffsetRef={worktreeScrollOffsetRef}
-      worktreeScrollAnchorRef={worktreeScrollAnchorRef}
-      workspaceBoardOpen={workspaceBoardOpen}
-      onWorktreeCardClick={onWorktreeCardClick}
-      onWorkspaceBoardMenuOpenChange={onWorkspaceBoardMenuOpenChange}
-      onWorkspaceBoardDragPreviewStart={onWorkspaceBoardDragPreviewStart}
-      onWorkspaceBoardDragPreviewCommit={onWorkspaceBoardDragPreviewCommit}
-      onWorkspaceBoardDragPreviewCancel={onWorkspaceBoardDragPreviewCancel}
-      projectsCollapseTarget={projectsCollapseTarget}
-      onProjectsCollapseTargetChange={onProjectsCollapseTargetChange}
-    />
-  )
+  return <ScopedWindowSidebarList {...listProps} />
 }

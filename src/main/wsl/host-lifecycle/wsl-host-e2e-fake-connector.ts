@@ -11,7 +11,7 @@ import type {
   WslTopodConnectIntent,
   WslTopodConnectionStatus
 } from '../topod/wsl-topod-connection-status'
-import { defaultWslTopodEnvironmentId } from '../topod/wsl-topod-deploy'
+import { defaultWslTopodEnvironmentId } from '../topod/wsl-topod-environment-id'
 import {
   stopWslHostServer,
   wslHostRuntimeStopSteps,

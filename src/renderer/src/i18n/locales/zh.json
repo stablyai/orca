@@ -172,7 +172,8 @@
           "maximum": "最大值",
           "pty": "pty",
           "capacity": "容量"
-        }
+        },
+        "deferred": "更改此上限会启动终端守护进程"
       },
       "wordSeparators": {
         "description": "双击时，这些字符（包括空格）用于分隔单词。",
@@ -181,6 +182,9 @@
       "fontSize": {
         "decrease": "减小字体大小",
         "increase": "增大字体大小"
+      },
+      "manageSessions": {
+        "degraded": "退出 Topo 时，新建的本地 Shell 会话将结束。请重启守护进程，让终端会话在退出 Topo 后仍能继续运行。"
       }
     },
     "appearance": {
@@ -987,7 +991,18 @@
       "backgroundService": {
         "unitsNotFound": "无法再次找到计划移除的服务单元；未将其报告为已移除",
         "directoryChanged": "服务单元目录自计划以来已更改（{{expectedDirectory}} -> {{actualDirectory}}）；未移除任何内容"
-      }
+      },
+      "detail": {
+        "commandStillRegistered": "该命令仍处于注册状态。",
+        "disableHooksFailed": "无法关闭智能体状态钩子：{{detail}}",
+        "hooksStillPresent": "此文件中仍包含 Topo 钩子。",
+        "otherBuildUsesHooks": "{{otherBuild}} 仍在使用这些钩子。",
+        "otherBuildUsesScripts": "{{otherBuild}} 仍在使用它们。",
+        "stillInstalledUnits": "仍已安装：{{units}}",
+        "stillUsedByAgents": "仍被 {{names}} 使用。",
+        "unverifiedDaemon": "Topo 无法验证进程 ID。请手动停止终端后台进程。"
+      },
+      "planChanged": "卸载计划已更改。请检查并再次确认。"
     },
     "notifications": {
       "perfNotices": {
@@ -2224,17 +2239,19 @@
       "bunAotRuntime": {
         "title": "Bun AOT 运行时",
         "description": "下载原生运行时以加快启动并降低内存占用。",
-        "copy": "下载 Bun AOT（约 88 MB）以加快后台辅助进程启动并降低内存占用。重启后生效。关闭可切回 Electron。",
+        "copy": "在原生 Bun AOT 运行时中运行后台辅助进程，以加快启动并降低内存占用。关闭可切回 Electron；重启后此实验性开关将被隐藏。",
         "active": "已在当前会话中生效。",
         "toggleLabel": "切换 Bun AOT 运行时",
         "restartBanner": "重启 Topo 以应用运行时更改。",
+        "restartDisableBanner": "重启 Topo 以切回 Electron。重启后此实验性开关将被隐藏。",
+        "hiddenOnCloseBanner": "此实验已暂停新用户开启，关闭设置后该开关将被隐藏。",
         "restarting": "正在重启…",
         "restartNow": "立即重启",
         "dialog": {
           "disableTitle": "重启以恢复标准运行时",
           "readyTitle": "Bun AOT 运行时已就绪",
           "downloadTitle": "正在下载 Bun AOT 运行时",
-          "disableDesc": "Topo 将在重启后切回标准 Electron 辅助运行时。",
+          "disableDesc": "Topo 将在重启后切回标准 Electron 辅助运行时。此实验已暂停新用户开启，重启后该开关将被隐藏。",
           "readyDesc": "重启 Topo 以使用预编译的 Bun AOT 运行时启动后台辅助进程。",
           "downloadDesc": "正在为你的电脑获取原生 Bun AOT 辅助程序二进制文件。你可以随时取消并继续使用标准运行时。"
         },
@@ -6505,7 +6522,7 @@
             "noUsageData": "无使用数据",
             "detailed": "详细",
             "compact": "精简",
-            "notChecked": "未检查",
+            "notChecked": "暂无用量数据",
             "modelWeeklyLimit": "{{model}} 每周上限：{{usage}}",
             "resetsIn": "{{duration}}后重置",
             "resetsNow": "现在重置",
@@ -17601,6 +17618,7 @@
           "reconnectTitle": "你的 Topo 账户会话已过期",
           "reconnectBody": "请重新登录以使用 Topo Relay，或通过 Tailscale 或同一 Wi‑Fi 使用局域网配对",
           "notEntitledTitle": "此 Topo 账户不包含 Topo Relay",
+          "certificateBody": "Topo 无法验证服务器证书。请尝试其他网络，或选择 LAN，通过 Tailscale 或同一 Wi‑Fi 配对。",
           "rateLimitedBody": "Topo Relay 正忙，请等待一分钟再重试，或使用 LAN 通过 Tailscale 或同一 Wi‑Fi 配对",
           "signInTitle": "Topo Relay 需要 Topo 账户。",
           "signInBody": "请在「设置 > Topo 账户」中登录以使用 Topo Relay，或使用局域网通过 Tailscale 或同一 Wi-Fi 进行配对。"
@@ -21921,7 +21939,10 @@
         "mentionChecking": "正在检查机器人的聊天…",
         "clearingHold": "正在清空此聊天…",
         "sendingPreviousMessage": "正在发送上一条消息…",
-        "sendTemporarilyBlocked": "暂时无法发送，请等待当前操作完成"
+        "sendTemporarilyBlocked": "暂时无法发送，请等待当前操作完成",
+        "uploadNotSent": "未发送：无法连接到 {{host}}。",
+        "uploadHostUnreachable": "无法连接到 {{host}}。",
+        "uploadIncomplete": "{{name}} 未完成上传。{{reason}}"
       },
       "tool": {
         "result": "结果",
@@ -22801,7 +22822,18 @@
         "forkSessionTerminal": "在终端中派生会话",
         "renameSessionTerminal": "在终端中重命名会话",
         "timelineTerminal": "在终端中浏览会话时间线",
-        "exportTerminal": "在终端中导出会话"
+        "exportTerminal": "在终端中导出会话",
+        "buildSwitch": "切换到构建模式",
+        "antigravityBoost": "调用 Boost 多智能体编排器处理复杂任务",
+        "antigravityBrowser": "调用浏览器智能体执行网页任务",
+        "antigravityCompact": "立即压缩对话（总结历史以释放上下文窗口）",
+        "antigravityGoal": "持续运行直至指定目标完全达成",
+        "antigravityGrillMe": "通过提问访谈对齐计划",
+        "antigravityLearn": "回顾近期的成功或纠正以沉淀可复用技能或规则",
+        "antigravityPlan": "执行任务前先仔细规划",
+        "antigravitySchedule": "按定期计划或一次性计时器执行指令",
+        "antigravityTeamwork": "调用多智能体团队自主处理大型项目",
+        "antigravityUsage": "显示会话 Token 用量与账户配额"
       },
       "transcript": {
         "imageFallback": "图片"
@@ -25291,6 +25323,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "无法重新启动终端服务",
+        "serviceChanged": "终端服务已更改。请重新确认是否重启。",
+        "relayDone": "智能体中继已重启。",
+        "relayExpired": "中继重启请求已过期。终端服务已经重启。",
+        "relayFailed": "终端服务已重启，但智能体中继未能重启。",
+        "relayTitle": "要重启智能体中继吗？",
+        "relayRetryFailed": "无法连接到智能体中继。请重试。",
+        "relayReview": "无需重启终端即可再次检查中继。停止任何正在运行的智能体前，Topo 都会先请你确认。",
+        "relayConfirm": "重启中继会停止通过该中继运行的智能体。未保存的工作将会丢失。终端将保持打开状态。",
+        "checkRelay": "检查中继",
+        "restartRelay": "重启中继",
+        "checkingRelay": "正在检查…",
+        "adoptedTitle": "要重启正在运行的终端服务吗？",
+        "adoptedDescription": "Topo 已连接到现有的终端服务。重启该服务会终止其所有终端和智能体，包括没有打开标签页的终端和智能体。未保存的工作将会丢失。",
         "killAllSessionsDescription": "结束所有终端会话及其智能体，包括没有打开标签页的会话。未保存的工作将会丢失",
         "someSessionsUnchecked": "无法检查部分会话。"
       }
@@ -27580,7 +27625,6 @@
       }
     },
     "remoteCodexAddFailed": "无法在 {{value0}} 上添加 Codex 账户。",
-    "remoteScopeAccountsAddHere": "账户保存在 {{value0}} 上。请使用此设备的浏览器完成登录。",
     "rename": {
       "action": "重命名",
       "unsupportedHost": "请更新 {{host}} 上的 Topo 以在那里更改此设置",
@@ -27631,6 +27675,16 @@
       "moreActionsFor": "{{label}} 的更多操作",
       "remove": "移除…"
     },
+    "usageRead": {
+      "updatesOnRun": "下次运行 {{agent}} 时更新。",
+      "reading": "正在读取用量…",
+      "failed": "Topo 无法读取此账号的用量",
+      "signInHold": "请重新登录此账号以读取其用量",
+      "unsupportedSignIn": "仅 Google 登录会显示用量",
+      "oldAgy": "请更新 agy 以读取此账号的用量",
+      "notReadInactive": "此账号处于活跃状态时更新"
+    },
+    "remoteScopeAccountsAddHere": "账户保存在 {{value0}} 上。请使用此设备的浏览器完成登录。",
     "directory": {
       "active": "当前使用",
       "addProvider": "添加 {{provider}} 账户",
@@ -29822,7 +29876,10 @@
         "issuePermissionDenied": "你没有权限编辑此议题。请检查 GitLab 令牌范围",
         "jobLogPermissionDenied": "你没有权限读取此作业的日志。请检查 GitLab 令牌范围",
         "jobProjectNotFound": "找不到此作业的 GitLab 项目",
-        "jobLogFailed": "加载作业日志失败：{{detail}}"
+        "jobLogFailed": "加载作业日志失败：{{detail}}",
+        "issueSearchUpdateRequired": "搜索议题需要更新版本的 Topo 服务器，请更新服务器后重试",
+        "mrInvolvementUpdateRequired": "按你的参与筛选合并请求需要更新版本的 Topo 服务器，请更新服务器后重试",
+        "readyForReviewUpdateRequired": "将合并请求标记为就绪需要更新版本的 Topo 服务器，请更新服务器后重试"
       }
     },
     "startPoint": {
@@ -32371,6 +32428,7 @@
       "pickTwo": "请至少选择 2 个 bot",
       "sameComputer": "群组中的 bots 必须位于同一台电脑上",
       "pairedComputersOnly": "群组只能添加来自已配对电脑的 bots",
+      "relayedWslUnsupported": "另一台电脑的 WSL 主机上的机器人只能与同一主机上的机器人组成群组",
       "needsLocalBot": "此群组至少需要一个位于这台电脑上的 bot",
       "thisComputer": "这台电脑",
       "remoteNeedsChat": "请先与 {{name}} 打开一次聊天，然后再将它添加到群组",
@@ -33572,6 +33630,7 @@
       "groupNameTaken": "{{name}} 已在这个群组中。成员需要不同的名称，提及才不会混淆",
       "groupPostFromHost": "要在包含其他电脑上机器人的群组中发帖，请使用 {{host}}",
       "groupPeerTooOld": "请更新 {{host}} 上的 Topo，才能把它的机器人加入群组",
+      "groupRelayedWslHost": "另一台电脑的 WSL 主机上的机器人只能与同一主机上的机器人组成群组",
       "attachmentUnreadable": "无法读取 {{name}}",
       "attachmentTooLarge": "{{name}} 超过 {{maxMb}} MB",
       "attachmentUploading": "{{name}} 仍在上传",
@@ -33953,7 +34012,7 @@
       },
       "manual": {
         "devConsole": "打开 {{service}} 开发者后台",
-        "step1Tail": "，点击<strong>创建企业自建应用</strong>，命名为 <strong>{{name}}</strong>。",
+        "step1Tail": "，点击<strong>创建企业自建应用</strong>并命名为 <strong>{{name}}</strong>，或使用已有应用。",
         "step2": "在<strong>添加应用能力</strong>中启用<strong>机器人</strong>。在<strong>权限管理</strong>中批量导入以下权限 JSON：",
         "copyPermissions": "复制权限 JSON",
         "step3": "在<strong>凭证与基础信息</strong>中复制 <strong>App ID</strong> 和 <strong>App Secret</strong> 粘贴到下方，然后点击<strong>连接</strong>。",
@@ -34942,6 +35001,7 @@
     "antigravityKeychainUnanswered": "钥匙串未响应。请解锁后重试。",
     "antigravityKeychainDenied": "Topo 被拒绝访问钥匙串中 agy 的登录信息。系统提示时请允许访问，以便显示或切换账户。",
     "antigravityMultipleSignInRequests": "Antigravity 发起了多个 Google 登录请求。",
+    "topoAccountCertificateFailed": "Topo 无法验证登录服务器的证书（{{code}}）。请检查网络或代理设置。",
     "topoAccountOrgPolicyInvalid": "此设备的组织策略无效（{{error}}）。请联系你的 IT 管理员。",
     "topoAccountOrgNotApproved": "此设备由你的组织管理。请使用属于已批准组织的账户登录。",
     "gitAmInProgress": "提交前请先完成或中止正在进行的 git am。",
@@ -34982,5 +35042,14 @@
       "hostAsleep": "{{host}} 已休眠。唤醒后，这些转发将恢复正常：在其上打开终端即可唤醒。",
       "hostNeedsUpdate": "需要先在 {{machine}} 上更新 {{host}}，这些转发才能正常工作。"
     }
+  },
+  "projectSetup": {
+    "absolutePath": "项目路径必须为绝对路径",
+    "folderAlreadyLinked": "此文件夹已关联到其他项目",
+    "folderRequired": "文件夹项目必须关联到所选主机上的文件夹",
+    "ambiguousSourceFolder": "无法确定唯一的源文件夹，请重新选择项目",
+    "destinationLinkUnconfirmed": "无法确认目标主机上的文件夹关联",
+    "sourceLinkUnconfirmed": "已添加目标，但无法确认源的关联。请重新连接源后重试此设置",
+    "folderLinkUpdateRequired": "请更新此主机上的 Topo 以关联文件夹项目"
   }
 }

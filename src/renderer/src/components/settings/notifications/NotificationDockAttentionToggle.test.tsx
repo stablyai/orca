@@ -63,7 +63,7 @@ describe('NotificationDockAttentionToggle', () => {
 
 describe('notifications settings search', () => {
   it.each(['dock', 'bounce'])('finds the dock attention toggle by "%s"', (query) => {
-    const entries = getNotificationsPaneSearchEntries()
+    const entries = getNotificationsPaneSearchEntries({ includeLocalNotifications: true })
     expect(matchesSettingsSearch(query, entries)).toBe(true)
   })
 })

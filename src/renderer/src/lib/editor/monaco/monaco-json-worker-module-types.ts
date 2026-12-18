@@ -1,7 +1,9 @@
 // Monaco's JSON worker internals that jsonc-aware-json-worker-class.ts and json-schema-host-boundary.ts extend. Keep this file a script so the declarations stay ambient.
 declare module 'monaco-editor/esm/vs/language/json/jsonWorker.js' {
+  import type { ManifestSchemas } from '@/lib/editor/monaco/json-manifest-schema'
   type JsonSeverityLevel = 'error' | 'warning' | 'ignore'
   type JsonLanguageSettings = {
+    topoManifests?: Record<string, ManifestSchemas>
     validate?: boolean
     comments?: JsonSeverityLevel
     trailingCommas?: JsonSeverityLevel
@@ -36,8 +38,9 @@ declare module 'monaco-editor/esm/vs/language/json/jsonWorker.js' {
 }
 
 declare module 'monaco-editor/esm/external/vscode-json-languageservice/lib/esm/services/jsonSchemaService.js' {
+  import type { ManifestDocument } from '@/lib/editor/monaco/json-manifest-schema'
   export class JSONSchemaService {
-    getSchemaFromProperty(resource: string, document: unknown): string | undefined
+    getSchemaFromProperty(resource: string, document: ManifestDocument): string | undefined
     loadSchema(url: string): PromiseLike<{ schema: unknown; errors: string[] }>
   }
 }

@@ -7,7 +7,19 @@ import type { NativeChatForkSurface } from './use-native-chat-fork'
 import type { NativeChatForkOutcome } from './native-chat-fork-launch'
 import { useNativeChatSideChatCommand } from '../../composer/pickers/use-native-chat-side-chat-command'
 import { nativeChatComposerSendState } from '../../composer/submit/native-chat-composer-send-state'
-import { updateNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
+import {
+  readNativeChatComposerDraft,
+  setNativeChatComposerDraftSkillOrigin,
+  updateNativeChatComposerDraft
+} from '../../drafts/native-chat-composer-draft-store'
+import { parseStoredNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
+import {
+  promptHasSkillAtOffset,
+  resolveStoredNativeChatSkillOrigin
+} from '../../composer/pickers/native-chat-picked-skill-origin'
+import { useNativeChatPickerState } from '../../composer/pickers/use-native-chat-picker-state'
+import { useNativeChatDraft } from '../../drafts/use-native-chat-draft'
+import { projectNativeChatPastedText } from '../../paste/native-chat-composer-pasted-text-references'
 import { structuredAgentSessionDraftScopeKey } from '../../drafts/native-chat-draft-scope'
 import {
   NativeChatViewTabContext,
@@ -264,4 +276,223 @@ it('keeps the sent side question going out when the chat view is released and re
   } finally {
     releaseNativeChatViewTabs([tab.tabId])
   }
+})
+
+it('persists quote-prefixed skill origin across separator edits and restart, and checks document skill pills at command offset', () => {
+  const scope = structuredAgentSessionDraftScopeKey('skill-origin-restore')
+  const quoted = '> excerpt\n\n/btw question'
+  updateNativeChatComposerDraft(scope, { text: quoted }, 'immediate')
+  setNativeChatComposerDraftSkillOrigin(scope, '/btw')
+  expect(readNativeChatComposerDraft(scope).skillOrigin).toBe('/btw')
+
+  // Deleting and restoring the blank separator line keeps the picked skill origin intact.
+  updateNativeChatComposerDraft(scope, { text: '> excerpt\n/btw question' }, 'immediate')
+  expect(readNativeChatComposerDraft(scope).skillOrigin).toBe('/btw')
+  updateNativeChatComposerDraft(scope, { text: quoted }, 'immediate')
+  expect(readNativeChatComposerDraft(scope).skillOrigin).toBe('/btw')
+
+  // Restoring the stored record after a restart retains skillOrigin.
+  const restored = parseStoredNativeChatComposerDraft({
+    ...readNativeChatComposerDraft(scope),
+    savedAt: 1
+  })
+  expect(restored?.skillOrigin).toBe('/btw')
+
+  // Editing the /btw token itself drops skillOrigin.
+  updateNativeChatComposerDraft(scope, { text: '> excerpt\n\n/bt question' }, 'immediate')
+  expect(readNativeChatComposerDraft(scope).skillOrigin).toBeUndefined()
+
+  // Document pills distinguish a picked command-position skill from a mid-question skill.
+  const pickedAtCommand = {
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: '> excerpt' }] },
+      { type: 'paragraph' },
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'nativeChatSkill', attrs: { token: '/btw', path: '/skills/btw/SKILL.md' } },
+          { type: 'text', text: ' question' }
+        ]
+      }
+    ]
+  }
+  const pickedMidQuestion = {
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: '> excerpt' }] },
+      { type: 'paragraph' },
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'text', text: '/btw Explain ' },
+          { type: 'nativeChatSkill', attrs: { token: '/btw', path: '/skills/btw/SKILL.md' } }
+        ]
+      }
+    ]
+  }
+  expect(promptHasSkillAtOffset(pickedAtCommand, 11, '/btw')).toBe(true)
+  expect(promptHasSkillAtOffset(pickedMidQuestion, 11, '/btw')).toBe(false)
+
+  // Hook-level restart check: fresh picker state (null ref) keeps a restored picked /btw skill out of side chat.
+  const openSideChat = vi.fn(async () => ({ started: true }))
+  const sideChat: NativeChatSideChat = {
+    notReadyReason: null,
+    opening: false,
+    finishedForkItemId: 'reply-1',
+    reportForkPoint: () => {},
+    open: openSideChat
+  }
+  const renderRestored = (draftScopeKey: string, draft: string, persistSkillOrigin = true) =>
+    renderHook(() => {
+      const picker = useNativeChatPickerState({
+        agent: 'claude',
+        terminalTabId: 'tab-restart',
+        draftScopeKey,
+        draft,
+        caret: draft.length,
+        agentCommands: [{ name: 'btw' }],
+        recalledFromHistory: false,
+        disabled: false,
+        isComposing: () => false,
+        persistSkillOrigin,
+        textareaRef: { current: null },
+        setDraft: () => {},
+        setCaret: () => {},
+        setActiveSuggestion: () => {}
+      })
+      const command = useNativeChatSideChatCommand({
+        structuredTransport: {
+          sessionId: 'skill-origin-restore',
+          onError: () => {},
+          capturePresentation: () => () => true,
+          sideChat
+        },
+        picker,
+        editor: { setCaret: () => {} }
+      })
+      return { picker, command }
+    })
+
+  // 1. Restored draft with persisted skillOrigin (no document pill) stays chat, not side chat.
+  updateNativeChatComposerDraft(scope, { text: quoted, document: undefined }, 'immediate')
+  setNativeChatComposerDraftSkillOrigin(scope, '/btw')
+  const withOrigin = renderRestored(scope, quoted)
+  expect(withOrigin.result.current.command.matchesDraft(quoted)).toBe(false)
+  expect(withOrigin.result.current.command.consume(quoted)).toBe(false)
+  expect(openSideChat).not.toHaveBeenCalled()
+  withOrigin.unmount()
+
+  // 2. Pre-change restored draft with only a document skill pill (no skillOrigin) agrees across picker & classification.
+  updateNativeChatComposerDraft(
+    scope,
+    { text: quoted, document: pickedAtCommand, skillOrigin: undefined },
+    'immediate'
+  )
+  expect(resolveStoredNativeChatSkillOrigin(scope, quoted)).toBe('/btw')
+  const withPillOnly = renderRestored(scope, quoted)
+  expect(withPillOnly.result.current.command.matchesDraft(quoted)).toBe(false)
+  expect(withPillOnly.result.current.command.consume(quoted)).toBe(false)
+  expect(openSideChat).not.toHaveBeenCalled()
+  withPillOnly.unmount()
+
+  // 2b. Paste-projected draft text still resolves persisted skill origin for classification.
+  const pasteId = '11111111-1111-4111-8111-111111111111'
+  const withPaste = `/btw [Pasted text](topo-paste:${pasteId})`
+  const pastedTextFiles = { [pasteId]: '/tmp/paste.txt' }
+  updateNativeChatComposerDraft(
+    scope,
+    { text: withPaste, pastedTextFiles, document: undefined, skillOrigin: '/btw' },
+    'immediate'
+  )
+  const projected = projectNativeChatPastedText(withPaste, pastedTextFiles)
+  expect(projected).not.toBe(withPaste)
+  expect(resolveStoredNativeChatSkillOrigin(scope, projected)).toBe('/btw')
+  const withPasteHook = renderRestored(scope, withPaste)
+  expect(withPasteHook.result.current.picker.classifySend(projected)).toBe('chat')
+  withPasteHook.unmount()
+
+  // 2c. Real completeItem + useNativeChatDraft persists skillOrigin synchronously, and non-matching ref still falls back to pill for both isPickedSkill and classifySend.
+  const liveScope = structuredAgentSessionDraftScopeKey('live-pick-origin')
+  updateNativeChatComposerDraft(liveScope, { text: '> excerpt\n\n/bt' }, 'immediate')
+  const live = renderHook(() => {
+    const { draft, setDraft } = useNativeChatDraft(liveScope, () => false)
+    const picker = useNativeChatPickerState({
+      agent: 'claude',
+      terminalTabId: 'tab-live',
+      draftScopeKey: liveScope,
+      draft,
+      caret: draft.length,
+      agentCommands: [{ name: 'btw' }, { name: 'review' }],
+      recalledFromHistory: false,
+      disabled: false,
+      isComposing: () => false,
+      textareaRef: { current: null },
+      setDraft,
+      setCaret: () => {},
+      setActiveSuggestion: () => {}
+    })
+    return { draft, picker }
+  })
+  act(() =>
+    live.result.current.picker.completeItem({
+      kind: 'skill',
+      id: 'skill:btw',
+      name: 'btw',
+      token: '/btw',
+      description: null,
+      path: '/skills/btw/SKILL.md',
+      sources: []
+    })
+  )
+  expect(readNativeChatComposerDraft(liveScope).text).toBe('> excerpt\n\n/btw ')
+  expect(readNativeChatComposerDraft(liveScope).skillOrigin).toBe('/btw')
+  // Simulate undo to a different leading skill pill while skillOriginRef still holds '/btw'.
+  const reviewDraft = '/review '
+  updateNativeChatComposerDraft(
+    liveScope,
+    {
+      text: reviewDraft,
+      document: {
+        type: 'doc',
+        content: [
+          {
+            type: 'paragraph',
+            content: [
+              {
+                type: 'nativeChatSkill',
+                attrs: { token: '/review', path: '/skills/review/SKILL.md' }
+              },
+              { type: 'text', text: ' ' }
+            ]
+          }
+        ]
+      }
+    },
+    'immediate'
+  )
+  expect(live.result.current.picker.isPickedSkill(reviewDraft)).toBe(true)
+  expect(live.result.current.picker.classifySend(reviewDraft)).toBe('chat')
+  live.unmount()
+
+  // 3. Edit sessions (persistSkillOrigin: false) cannot clear the main draft's persisted skillOrigin.
+  updateNativeChatComposerDraft(scope, { text: quoted, skillOrigin: '/btw' }, 'immediate')
+  const editMode = renderRestored(scope, quoted, false)
+  act(() => editMode.result.current.picker.clearSkillOrigin())
+  expect(readNativeChatComposerDraft(scope).skillOrigin).toBe('/btw')
+  editMode.unmount()
+
+  // 4. Genuinely typed quote + /btw (neither skillOrigin nor command-position pill) opens side chat.
+  updateNativeChatComposerDraft(
+    scope,
+    { text: quoted, document: undefined, skillOrigin: undefined },
+    'immediate'
+  )
+  const typed = renderRestored(scope, quoted)
+  expect(typed.result.current.command.matchesDraft(quoted)).toBe(true)
+  act(() => {
+    expect(typed.result.current.command.consume(quoted)).toBe(true)
+  })
+  expect(openSideChat).toHaveBeenCalledWith('> excerpt\n\nquestion')
+  typed.unmount()
 })

@@ -4,6 +4,7 @@ import {
   registerManagedServerActions,
   type ManagedServerActions
 } from '../../runtime/hosts/management/managed-server-actions-registry'
+import { registerManagedHostAgentHookStatusReader } from '../../runtime/hosts/management/managed-host-agent-hook-status-registry'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import { clearPublishedManagedServer } from '../ssh/ssh-renderer-broadcast'
 
@@ -141,6 +142,11 @@ export function registerLazyRuntimeEnvironmentHandlers(
 
   // CLI runtime RPC uses managedServer actions even before any desktop maintenance IPC fires.
   registerManagedServerActions(createLazyManagedServerActions(options))
+  registerManagedHostAgentHookStatusReader(async () => {
+    const { readManagedHostAgentHookStatuses } =
+      await import('./managed-topod/managed-host-agent-hook-status')
+    return readManagedHostAgentHookStatuses(getUserDataPath)
+  })
   registerLazyIpcHandleGroup(
     [
       'runtimeEnvironments:updateTopod',

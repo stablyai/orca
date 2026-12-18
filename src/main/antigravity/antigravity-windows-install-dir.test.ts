@@ -72,14 +72,22 @@ describe('Windows agy install directory discovery', () => {
 
     expect(
       hostSpec.installDirectories({ env: { LOCALAPPDATA: 'relative\\path' }, homePath: root })
-    ).toEqual([join(defaultLocal, 'agy', 'bin'), join(root, '.local', 'bin')])
+    ).toEqual([
+      join(defaultLocal, 'agy', 'bin'),
+      join(root, '.gemini', 'bin'),
+      join(root, '.local', 'bin')
+    ])
 
     expect(
       hostSpec.installDirectories({ env: { LOCALAPPDATA: defaultLocal }, homePath: root })
-    ).toEqual([join(defaultLocal, 'agy', 'bin'), join(root, '.local', 'bin')])
+    ).toEqual([
+      join(defaultLocal, 'agy', 'bin'),
+      join(root, '.gemini', 'bin'),
+      join(root, '.local', 'bin')
+    ])
   })
 
-  it('keeps only ~/.local/bin on non-Windows hosts', () => {
+  it('keeps only ~/.gemini/bin and ~/.local/bin on non-Windows hosts', () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
     const home = '/home/tester'
     expect(
@@ -87,6 +95,6 @@ describe('Windows agy install directory discovery', () => {
         env: { LOCALAPPDATA: '/ignored' },
         homePath: home
       })
-    ).toEqual([join(home, '.local', 'bin')])
+    ).toEqual([join(home, '.gemini', 'bin'), join(home, '.local', 'bin')])
   })
 })

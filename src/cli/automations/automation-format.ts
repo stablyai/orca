@@ -24,6 +24,7 @@ import {
 import { formatLocalTime } from '../output/local-time'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
+import { ruleWarnings, type RuleWarnings } from './automation-rule-omissions'
 import { formatAutomationResultsTo } from './automation-results-to'
 import {
   formatAutomationRunAcknowledgement,
@@ -40,17 +41,15 @@ import {
 const columnField = (value: string): string =>
   terminalSafeLine(value).replaceAll(/\s+/g, ' ').trim()
 
-export type AutomationListPayload = {
+export type AutomationListPayload = RuleWarnings & {
   automations: Automation[]
   /** Present only when the authority qualifies its rows; an older host sends none. */
   items?: AutomationListItem[]
-  /** Added by the CLI: why a bot automation's event rules never fire, by automation id. */
-  wontFire?: Record<string, string>
   /** Waits whose one run has started; an older host sends none. */
   firedWaits?: string[]
 }
 
-export type AutomationShowPayload = {
+export type AutomationShowPayload = RuleWarnings & {
   automation: Automation
   /** Present only when the authority can project an owner; an older host sends none. */
   owner?: AutomationOwnerPrecondition
@@ -168,7 +167,7 @@ export function formatAutomationList(result: AutomationListPayload): string {
           : 'disabled'
       const item = hosts.get(automation.id)
       const host = item ? `\nhost: ${formatListItemSelector(item)}` : ''
-      const wontFire = result.wontFire?.[automation.id]
+      const wontFire = ruleWarnings(result, automation).join('\n')
       const inChat = formatRunsInChat(automation)
       return `${automation.id}  ${columnField(automation.name)}  ${automation.agentId}  ${status}\n${formatWhen(automation)}${inChat ? `\n${inChat}` : ''}${wontFire ? `\n${wontFire}` : ''}${host}`
     })
@@ -195,6 +194,7 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
     ...(automation.bot ? [formatBotAgent(automation.bot)] : []),
     ...(automation.extraAgentArgs ? [`extraAgentArgs: ${automation.extraAgentArgs}`] : []),
     `enabled: ${automation.enabled}`,
+    ...ruleWarnings(result, automation),
     ...(automation.bot
       ? [
           formatRunsInChat(automation) ?? `runs in: ${automation.bot.runsIn}`,

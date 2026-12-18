@@ -24,6 +24,7 @@ function fakeClient(opts: { failChat?: string } = {}) {
   const replies: { messageId: string; replyInThread: boolean }[] = []
   const client = {
     addReaction: vi.fn(async () => ({ reactionId: 'r' })),
+    deleteReaction: vi.fn(async () => {}),
     sendMessage: vi.fn(async (input: { receiveId: string }) => {
       if (opts.failChat && input.receiveId === opts.failChat) {
         throw new LarkApiError({

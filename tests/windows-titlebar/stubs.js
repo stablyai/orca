@@ -42,7 +42,8 @@ export {
   empty as useBotNeedsYouCount,
   empty as useBotNow,
   passthrough as ConfirmationDialogProvider,
-  passthrough as LinkRoutingPreferenceDialogProvider
+  passthrough as LinkRoutingPreferenceDialogProvider,
+  passthrough as LazyBackgroundService
 }
 export function startNativeChatDraftLoad() {}
 export function installActiveWorktreeRemovalSuccessor() {}

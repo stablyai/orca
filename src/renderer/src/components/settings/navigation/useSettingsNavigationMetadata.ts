@@ -35,6 +35,7 @@ import { isTopoAccountSelfDeleteAvailable } from '../../../../../shared/topo-pro
 import { getTopoCloudTeamCapabilities } from '../../../../../shared/topo-profiles/topo-cloud-team-policy'
 import { isUpdateDelaySettingVisible } from '../updates/updates-search'
 import { isZcodeCliSetupVisible } from '../agents/launch/zcode-cli-setup-search'
+import { isLocalNotificationsPaneVisible } from '../notifications/notifications-search'
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
 import { isWorkspaceBoardAvailable } from '../../../../../shared/settings/workspace-board-availability'
 import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/keybindings/floating-workspace-shortcuts-selector'
@@ -110,6 +111,11 @@ export function useSettingsNavigationMetadata(
       runtimeEnvironments: fieldValue
     })
   )
+  const showLocalNotifications = isLocalNotificationsPaneVisible({
+    isWebClient,
+    pickedHost,
+    defaultHost: runtimeTarget
+  })
   const showUpdateDelay = useAppStoreFields(['settings', 'topoProfileAuthStatus'], (state) =>
     isUpdateDelaySettingVisible(
       state.settings,
@@ -163,6 +169,7 @@ export function useSettingsNavigationMetadata(
               defaultWorktreeHostAvailable,
               promptCacheTimerEnabled,
               showZcodeCliSetup,
+              showLocalNotifications,
               showUpdateDelay,
               showRemoteServerUpdates,
               repos,
@@ -203,6 +210,7 @@ export function useSettingsNavigationMetadata(
       defaultWorktreeHostAvailable,
       promptCacheTimerEnabled,
       showZcodeCliSetup,
+      showLocalNotifications,
       showUpdateDelay,
       showRemoteServerUpdates,
       repos,

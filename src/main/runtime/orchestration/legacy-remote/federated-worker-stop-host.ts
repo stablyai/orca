@@ -2,7 +2,10 @@ import type { TopoRuntimeService } from '../../topo-runtime'
 import type { WorkerStopReceipt } from '../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
 import { archiveWorkerOutputBeforeStop } from '../../rpc/methods/orchestration/worker/stop/worker-stop-archive'
 import { describeUnconfirmedAgentStop } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import { inspectRemoteAttachment } from './federation-attachment-observation'
+import {
+  inspectRemoteAttachment,
+  observeRemoteAttachmentLiveness
+} from './federation-attachment-observation'
 import { closeStoppedWorkerTerminals } from '../../rpc/methods/orchestration/worker/release/worker-bound-terminal-close'
 
 /** Close the exact attached worker this host runs for its home. */
@@ -22,6 +25,18 @@ export async function stopRemoteAttachment(
   }
   const observation = await inspectRemoteAttachment(runtime, params.dispatchId)
   if (!observation.exact || !observation.terminal) {
+    // After a host restart, process-table proof of exit settles stop without touching any other terminal (#49602).
+    const liveness = await observeRemoteAttachmentLiveness(runtime, params.dispatchId)
+    if (liveness.terminal === null && liveness.exact && liveness.status === 'exited') {
+      const attachment = db.settleRemoteAttachmentStop(params.dispatchId)
+      await closeStoppedWorkerTerminals(runtime, db, params.dispatchId)
+      return {
+        dispatchId: params.dispatchId,
+        state: attachment.state,
+        alreadySettled: false,
+        processAction: 'none'
+      }
+    }
     const attachment = db.markRemoteAttachmentStopUnknown(
       params.dispatchId,
       `The recorded worker process is ${observation.status}; no terminal was closed.`

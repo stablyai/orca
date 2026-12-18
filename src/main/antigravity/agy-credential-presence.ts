@@ -1,9 +1,12 @@
 // Whether agy may hold a login here, read without a prompt, so Topo never starts agy where its
 // keyring lookup could raise an unlock dialog.
 
-import { stat } from 'node:fs/promises'
+import { lstat, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { readAntigravityKeyringFallback } from './native-credential-backend'
+import {
+  isKeyringFallbackActiveAt,
+  readAntigravityKeyringFallback
+} from './native-credential-backend'
 import {
   antigravityUsesFileStoreAsync,
   reconcileAbandonedAntigravityCredentialSwitch
@@ -14,7 +17,8 @@ import {
 } from './native-file-credential-switch-wait'
 import {
   macosCredentialTargetForSlot,
-  readAntigravityMacOSCredentialPresence
+  readAntigravityMacOSCredentialPresence,
+  readAntigravityMacOSCredentialPresenceDetail
 } from './native-macos-credentials'
 import {
   AntigravityKeyringToolMissingError,
@@ -24,7 +28,12 @@ import {
   hasAntigravityWindowsCredential,
   windowsCredentialTargetForSlot
 } from './native-windows-credentials'
-import { antigravityTokenFileForSlot, resolveActiveAntigravitySlot } from './native-credential-slot'
+import {
+  antigravityTokenFileForSlot,
+  antigravityUnifiedSessionFlagPath,
+  resolveActiveAntigravitySlot,
+  type AntigravityCredentialSlot
+} from './native-credential-slot'
 import { publishStrandedAgyLoginFromSlots } from './agy-stranded-login'
 import { getProfileUserDataPath } from '../topo-profiles/profile-storage-paths'
 
@@ -66,6 +75,95 @@ const exists = (path: string): Promise<boolean> =>
     () => false
   )
 
+export const KEYRING_MARKER = join('cache', 'antigravity-keyring-unavailable')
+
+type KeyringLockProbe = { locked: boolean; modifiedAtMs: number | null }
+const keyringLockedInFlight = new Map<AntigravityCredentialSlot, Promise<KeyringLockProbe>>()
+
+function probeMacOSKeychainLockForSlot(slot: AntigravityCredentialSlot): Promise<KeyringLockProbe> {
+  const existing = keyringLockedInFlight.get(slot)
+  if (existing) {
+    return existing
+  }
+  const probe: Promise<KeyringLockProbe> = readAntigravityMacOSCredentialPresenceDetail(
+    macosCredentialTargetForSlot(slot)
+  )
+    .then(({ presence, modifiedAtMs }) => ({
+      locked: presence === 'locked' || presence === 'timeout',
+      modifiedAtMs
+    }))
+    .catch((): KeyringLockProbe => ({ locked: false, modifiedAtMs: null }))
+    .finally(() => {
+      if (keyringLockedInFlight.get(slot) === probe) {
+        keyringLockedInFlight.delete(slot)
+      }
+    })
+  keyringLockedInFlight.set(slot, probe)
+  return probe
+}
+
+/** A chat's agy records its timeout in its own app-data folder. Keep that deadline on macOS only
+ *  while the copied file login can cover the locked keychain and the keychain item did not change. */
+export async function keepAgySessionKeyringFallback(
+  input: {
+    userHome: string
+    canonicalAppDataDir: string
+    platform?: NodeJS.Platform
+    isGoogleLogin: boolean
+    env?: NodeJS.ProcessEnv
+  },
+  slotDir: string
+): Promise<boolean> {
+  const { userHome, canonicalAppDataDir, platform = process.platform, env = process.env } = input
+  if (platform !== 'darwin' || !input.isGoogleLogin) {
+    return false
+  }
+  const marker = await lstat(join(slotDir, KEYRING_MARKER)).catch(() => null)
+  if (!marker?.isFile()) {
+    return false
+  }
+  const now = Date.now()
+  if (
+    !isKeyringFallbackActiveAt(marker.mtimeMs, now) ||
+    (await antigravityUsesFileStoreAsync(env, platform))
+  ) {
+    return false
+  }
+  const canonical = await lstat(join(canonicalAppDataDir, KEYRING_MARKER)).catch(() => null)
+  if (
+    canonical?.isFile() &&
+    isKeyringFallbackActiveAt(canonical.mtimeMs, now) &&
+    Math.round(canonical.mtimeMs) >= Math.round(marker.mtimeMs)
+  ) {
+    return false
+  }
+  const slot = await resolveActiveAntigravitySlot({
+    userHome,
+    keyringBypassed: false,
+    env,
+    platform
+  })
+  if (slot === 'unreadable') {
+    return false
+  }
+  const flag = await lstat(
+    antigravityUnifiedSessionFlagPath({ userHome, keyringBypassed: false })
+  ).catch(() => null)
+  if (slot === 'unified' ? !flag?.isFile() || flag.mtimeMs > marker.mtimeMs : flag !== null) {
+    return false
+  }
+  const name = antigravityTokenFileForSlot(slot)
+  const [source, copy] = await Promise.all([
+    lstat(join(userHome, '.gemini', 'antigravity-cli', name)).catch(() => null),
+    lstat(join(slotDir, name)).catch(() => null)
+  ])
+  if (!copy?.isFile() || !source?.isFile() || source.mtimeMs > marker.mtimeMs) {
+    return false
+  }
+  const probe = await probeMacOSKeychainLockForSlot(slot)
+  return probe.locked && probe.modifiedAtMs !== null && probe.modifiedAtMs + 1000 <= marker.mtimeMs
+}
+
 export async function agyCredentialPresence(
   homePath: string,
   options: AgyCredentialPresenceOptions = {}
@@ -91,9 +189,9 @@ export async function agyCredentialPresence(
   if (slot === 'unreadable') {
     return 'locked'
   }
-  const keyringFallback = await readAntigravityKeyringFallback(homePath)
-  // After a keyring timeout agy may use either store, so the ACP readiness probe decides.
-  if (trustKeyringFallbackMarker && keyringFallback) {
+  const keyringFallback = keyringBypassed ? null : await readAntigravityKeyringFallback(homePath)
+  // While the fallback window is active agy reads only its token file; after expiry check the keyring again.
+  if (trustKeyringFallbackMarker && keyringFallback === 'active') {
     return 'present'
   }
   const tokenPath = join(homePath, '.gemini', 'antigravity-cli', antigravityTokenFileForSlot(slot))

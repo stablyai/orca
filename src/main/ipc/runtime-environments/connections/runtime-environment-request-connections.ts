@@ -199,15 +199,10 @@ export function subscribeRemoteRuntimeSharedControlRequest<TResult>(
     onError: (error: { code: string; message: string }) => void
     onClose?: () => void
   },
-  signal?: AbortSignal
+  ...streamArgs: [signal?: AbortSignal, stream?: { idlePassive: true }]
 ): Promise<RemoteRuntimeSharedSubscription> {
-  return getSharedControlConnection(environmentId, pairedConnection).subscribe(
-    method,
-    params,
-    timeoutMs,
-    callbacks,
-    signal
-  )
+  const connection = getSharedControlConnection(environmentId, pairedConnection)
+  return connection.subscribe(method, params, timeoutMs, callbacks, ...streamArgs)
 }
 
 export function closeRemoteRuntimeSharedControlConnection(environmentId: string): void {

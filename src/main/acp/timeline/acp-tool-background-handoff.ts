@@ -218,7 +218,8 @@ export class AcpToolBackgroundHandoff {
       return undefined
     }
     const normalized = dialect.normalizeToolUpdate?.(raw) ?? raw
-    const rawRunningId = dialect.toolReceiptRunning?.(normalized)
+    const rawRunning = dialect.toolReceiptRunning?.(normalized)
+    const rawRunningId = rawRunning ? rawRunning.taskId : false
     const aliasedTo = rawRunningId ? this.alias(rawRunningId) : undefined
     const runningId =
       rawRunningId &&
@@ -226,6 +227,7 @@ export class AcpToolBackgroundHandoff {
       !(rawRunningId !== normalized.toolCallId && isKnownTask?.(rawRunningId))
         ? rawRunningId
         : false
+    const runningPid = runningId && rawRunning ? rawRunning.pid : undefined
     if ((normalized.status !== 'completed' && normalized.status !== 'failed') || runningId) {
       if (latched && runningId) {
         return latched.update
@@ -258,7 +260,8 @@ export class AcpToolBackgroundHandoff {
       return {
         taskId: normalized.toolCallId,
         state: 'working',
-        ...(runningId ? { wakePinned: true as const } : {})
+        ...(runningId ? { wakePinned: true as const } : {}),
+        ...(runningPid === undefined ? {} : { pid: runningPid })
       }
     }
     const settled = settledBackgroundTaskUpdate(normalized, at, readOutput)

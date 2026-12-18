@@ -45,6 +45,34 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
+it('does not migrate a legacy journal after its startup probe has been retired', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'topo-journal-probe-'))
+  profile.directory = root
+  try {
+    openJournalDatabase(journalDatabasePath(root)).db.close()
+    const open = () =>
+      startupOpen.startLocalAgentSessionRecordStoreOpen(
+        {
+          ...startupOpen.localAgentSessionRecordStoreLocation([], () => []),
+          writerPath: journalSqlWorkerPath(),
+          readerPath: journalSqlReaderPath()
+        },
+        Promise.resolve()
+      ).opened
+    const pending = open()
+    await retireAgentSessionRecordStore(async (opened) => opened?.journalDatabase.close())
+    await expect(pending).resolves.toBe(false)
+    expect(existsSync(journalDomainDatabasePath(root))).toBe(false)
+
+    // A subsequent owner can still migrate this empty journal without installing a chat host.
+    await expect(open()).resolves.toBe(false)
+    expect(existsSync(journalDomainDatabasePath(root))).toBe(true)
+  } finally {
+    await retireAgentSessionRecordStore(async (opened) => opened?.journalDatabase.close())
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 it('reaches old-history retirement at serving on empty profiles through both hosts, unless shutting down', async () => {
   vi.stubEnv('TOPO_APP_VERSION', '1.0.1')
   const location = startupOpen.localAgentSessionRecordStoreLocation

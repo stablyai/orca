@@ -19,7 +19,7 @@ import {
   AtomicNoReplaceUnsupportedError,
   copyCodexRolloutWithoutOverwrite
 } from '../rollouts/codex-rollout-copy'
-import { resolveCodexSessionBackfillPaths } from '../backfill/codex-session-backfill'
+import { resolveCodexSessionBackfillPaths } from '../backfill/codex-session-backfill-paths'
 import { codexDatedRolloutRelativePath } from './codex-session-resume-home'
 import { linkCodexRolloutUnlessHeld } from '../rollouts/codex-rollout-deletion-guard'
 import {

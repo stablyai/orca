@@ -16,13 +16,15 @@ import {
   getCachedBrowserExtensionEnabledIds,
   loadBrowserSessionMeta,
   persistBrowserSessionMeta,
-  type BrowserSessionMeta
+  type BrowserSessionMeta,
+  type BrowserSessionMetaUpdate
 } from './browser-session-meta-store'
 import { isValidPersistedBrowserSessionProfile } from './browser-session-persisted-profile-validation'
+import { retryPartialCookieRestore } from './browser-session-lazy-init-state'
 import { BrowserSessionProfileMap } from './browser-session-profile-map'
 import {
   BrowserSessionLazyInitializer,
-  type EnsureBrowserSessionInitOptions
+  type EnsureBrowserSessionInitOptions as InitOptions
 } from './browser-session-lazy-init'
 import {
   clearBrowserProfileCookies,
@@ -99,16 +101,12 @@ class BrowserSessionRegistry {
     )
   }
 
-  private persistMeta(updates: Partial<BrowserSessionMeta>): void {
-    persistBrowserSessionMeta(() => this.metadataPath, this.defaultPartition, updates)
+  private persistMeta(updates: BrowserSessionMetaUpdate, strict = false): void {
+    persistBrowserSessionMeta(() => this.metadataPath, this.defaultPartition, updates, { strict })
   }
 
-  private persistProfiles(): void {
-    this.persistMeta({ profiles: [...this.profiles.values()].filter((p) => p.id !== 'default') })
-  }
-
-  private loadPersistedMeta(): BrowserSessionMeta {
-    return loadBrowserSessionMeta(() => this.metadataPath, this.defaultPartition)
+  private loadPersistedMeta(strict = false): BrowserSessionMeta {
+    return loadBrowserSessionMeta(() => this.metadataPath, this.defaultPartition, { strict })
   }
 
   // Restore persisted profile metadata without eagerly materializing Chromium StoragePartitions.
@@ -136,49 +134,56 @@ class BrowserSessionRegistry {
     return this.lazyInit.needsInitialization(partition)
   }
 
-  ensureSessionInitialized(
-    partition: string,
-    options?: EnsureBrowserSessionInitOptions
-  ): Promise<void> {
-    return this.lazyInit.ensureInitialized(partition, options)
+  pendingCookieClear = (partition: string): Promise<void> | undefined =>
+    this.lazyInit.pendingCookieClear(partition)
+
+  beginCookieClear(partition: string): (() => void) | null {
+    return this.lazyInit.beginCookieClear(partition)
+  }
+
+  ensureSessionInitialized(partition: string, options?: InitOptions): Promise<void> {
+    const ready = this.lazyInit.ensureInitialized(partition, options)
+    return retryPartialCookieRestore(this.lazyInit, partition, ready, options)
   }
 
   whenSessionInitializing(partition: string): Promise<void> | null {
-    return this.lazyInit.whenInitializing(partition)
+    const pending = this.lazyInit.whenInitializing(partition)
+    return pending && retryPartialCookieRestore(this.lazyInit, partition, pending)
   }
 
-  /**
-   * Starts a profile's extensions when it gets a page or Settings acts on them, never at launch, and
-   * they stop once it has none. A local profile, or an SSH or This-device page's session running a
-   * local profile's extensions; never a doc preview.
-   */
-  attachExtensions(profileId: string): void {
+  /** Extensions start on demand for local profiles, including those used by routed pages. */
+  attachExtensions(profileId: string): Promise<boolean> {
+    const ready = this.attachProfileExtensions(profileId)
+    // Background reattaches have no waiter. Page readiness still needs the original rejection.
+    void ready.catch((error) => console.warn('[browser-session] Extension attach failed:', error))
+    return ready
+  }
+
+  private async attachProfileExtensions(profileId: string): Promise<boolean> {
     const localProfile = this.profiles.get(profileId)
     const profile = localProfile ?? routeSessionProfile(profileId)
-    if (
-      !profile ||
-      !isBrowserExtensionSupportEnabled() ||
-      getBrowserExtensionSessionForProfile(profileId)
-    ) {
-      return
+    if (!profile || !isBrowserExtensionSupportEnabled()) {
+      return false
     }
-    if (localProfile) {
-      void this.ensureSessionInitialized(profile.partition).catch((error: unknown) => {
-        console.warn('[browser-session] Deferred session init failed on extension attach:', error)
-      })
-      if (this.isPartitionDeferred(profile.partition)) {
-        return
+    if (localProfile && this.needsSessionInitialization(profile.partition)) {
+      await this.ensureSessionInitialized(profile.partition)
+      if (
+        this.getProfile(profileId)?.partition !== profile.partition ||
+        !isBrowserExtensionSupportEnabled()
+      ) {
+        return false
       }
     }
-    const sess = attachBrowserExtensionsToProfileSession(
-      profile,
-      this.getEnabledExtensionIds(profileId)
-    )
-    if (sess) {
-      trackAttachedBrowserExtensionSessionIdle(profileId, sess, () =>
-        this.attachExtensions(profileId)
-      )
+    if (getBrowserExtensionSessionForProfile(profileId)) {
+      return true
     }
+    const enabled = this.getEnabledExtensionIds(profileId)
+    const sess = attachBrowserExtensionsToProfileSession(profile, enabled)
+    if (sess) {
+      const reattach = () => this.attachExtensions(profileId)
+      trackAttachedBrowserExtensionSessionIdle(profileId, sess, reattach)
+    }
+    return !!sess
   }
 
   /** A remote page's session uses its local profile's list. */
@@ -189,11 +194,9 @@ class BrowserSessionRegistry {
   }
 
   updateEnabledExtensionIds(update: ExtensionIdListUpdate): void {
-    this.persistMeta({
-      enabledExtensionIdsByProfileId: update(
-        this.loadPersistedMeta().enabledExtensionIdsByProfileId
-      )
-    })
+    this.persistMeta((meta) => ({
+      enabledExtensionIdsByProfileId: update(meta.enabledExtensionIdsByProfileId)
+    }))
   }
 
   getPinnedExtensionIds(profileId: string): string[] {
@@ -201,18 +204,22 @@ class BrowserSessionRegistry {
   }
 
   updatePinnedExtensionIds(update: ExtensionIdListUpdate): void {
-    this.persistMeta({
-      pinnedExtensionIdsByProfileId: update(this.loadPersistedMeta().pinnedExtensionIdsByProfileId)
-    })
+    this.persistMeta((meta) => ({
+      pinnedExtensionIdsByProfileId: update(meta.pinnedExtensionIdsByProfileId)
+    }))
   }
 
   private lifecycleContext(): BrowserSessionProfileLifecycleContext {
     return {
       profiles: this.profiles,
       lazyInit: this.lazyInit,
-      loadPersistedMeta: () => this.loadPersistedMeta(),
-      persistMeta: (updates) => this.persistMeta(updates),
-      persistProfiles: () => this.persistProfiles(),
+      hydrateProfiles: () => {
+        const meta = this.loadPersistedMeta(true)
+        this.resetDefaultProfile(meta.defaultSource)
+        this.hydrateFromPersisted(meta.profiles)
+      },
+      persistMeta: (updates) => this.persistMeta(updates, true),
+      clearPendingCookieImport: (partition) => this.clearPendingCookieImport(partition),
       onProfilesChanged: () => this.onProfilesChanged?.(),
       defaultPartition: this.defaultPartition,
       activeTopoProfileId: this.activeTopoProfileId
@@ -328,7 +335,7 @@ class BrowserSessionRegistry {
 
   /** Clears every cookie in one profile's own jar; false for an unknown profile or a failed clear. */
   clearProfileSessionCookies(profileId: string): Promise<boolean> {
-    return clearBrowserProfileCookies(this.lifecycleContext(), profileId)
+    return clearBrowserProfileCookies(this.lifecycleContext(), profileId).catch(() => false)
   }
 
   /** False when it rejected an entry: a profile on disk the registry lacks, not a deleted one. */

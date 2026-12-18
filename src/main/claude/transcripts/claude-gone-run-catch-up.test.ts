@@ -1,9 +1,11 @@
+import { SqlJournalAppends } from '../../native-chat/agent-session-journal/journal-sql-appends'
 import { EventEmitter } from 'node:events'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as sessionFileResolver from '../../native-chat/session-file-resolver'
+import { findClaudeSessionFile } from '../../native-chat/transcript-discovery/session-file-resolver-claude-probe'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
@@ -32,6 +34,7 @@ import * as readerSpawn from '../../native-chat/agent-session-journal/journal-sq
 import { createDeferredStructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentRegistration } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 
+vi.mock('node:fs/promises', { spy: true })
 // A Claude run kept by the terminal host while Topo was closed, then ended before Topo came back.
 // Its transcript decides the turn: finished there, it is not cut, offered or resumed.
 
@@ -105,7 +108,9 @@ afterEach(async () => {
 
 async function relaunchAfter(
   transcript: Record<string, unknown>[],
-  options: { leafUuid?: string | null; savePartialReply?: boolean; transcriptHome?: string } = {}
+  options: { leafUuid?: string | null; savePartialReply?: boolean; transcriptHome?: string } = {},
+  background?: true | typeof catchUpClaudeGoneRun,
+  newerHelper = false
 ) {
   const { leafUuid = 'a0', savePartialReply = true, transcriptHome } = options
   const root = await mkdtemp(join(tmpdir(), 'topo-claude-gone-run-'))
@@ -166,6 +171,13 @@ async function relaunchAfter(
       { fence: 1, turnScope: { kind: 'turn', turnItemId: turn.itemId } }
     )
   }
+  if (newerHelper) {
+    await live.appendItem(
+      { provider: 'topo', clientMessageId: 'new-helper' },
+      { kind: 'turn', turnId: 'helper', state: 'running', startedAt: NOW + 4_000 },
+      { ...appendOptions, agentId: 'helper' }
+    )
+  }
   await live.close()
 
   const store = {
@@ -179,14 +191,17 @@ async function relaunchAfter(
       agent === 'claude'
         ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: open reads only the adapter's gone-run catch-up.
           ({
-            adapter: { catchUpGoneRun: catchUpClaudeGoneRun }
+            adapter: {
+              catchUpGoneRun: typeof background === 'function' ? background : catchUpClaudeGoneRun
+            }
           } as unknown as StructuredAgentRegistration)
         : null
   }
   const journal = (
     await openStructuredAgentSessionConversationJournal(
       { journalDatabase, logger, agents, store },
-      view
+      view,
+      { skipStaleOnIncomplete: !!background }
     )
   ).session.journal
   closers.push(() => journal.close())
@@ -236,6 +251,11 @@ it('a turn Claude finished in its transcript after Topo quit settles as finished
   // The rest of the reply lands once, after the part saved live.
   expect(relaunched.replies.filter((text) => text.includes('600'))).toHaveLength(1)
   expect(relaunched.replies.filter((text) => text.startsWith('1\n'))).toHaveLength(1)
+})
+
+it('settles the root even when a newer helper is running', async () => {
+  const transcript = [...before, asked, firstPart, lastPart, turnEnded('d1', 'a2', 7)]
+  expect((await relaunchAfter(transcript, {}, undefined, true)).state).toBe('completed')
 })
 
 it('a turn Claude died in mid-reply still imports what it wrote and is cut and offered', async () => {
@@ -343,6 +363,41 @@ it('probes known homes before enumerating profiles and discovers fallbacks async
   expect(miss.state).toBe('completed')
   expect(syncHomes).not.toHaveBeenCalled()
   expect(asyncHomes).toHaveBeenCalledTimes(1)
+  const cwd = '/abcdefghij'.repeat(30)
+  const projects = join(fallbackHome, 'projects')
+  const hashed = join(projects, `${cwd.replaceAll('/', '-').slice(0, 200)}-abcd1234`)
+  await rename(join(projects, '-workspace'), hashed)
+  const resolved = await findClaudeSessionFile(projects, PROVIDER, { cwd, strictErrors: true })
+  expect(resolved).toBe(join(hashed, `${PROVIDER}.jsonl`))
+  vi.mocked(lstat).mockRejectedValueOnce(Object.assign(new Error('denied'), { code: 'EACCES' }))
+  expect((await relaunchAfter(finished, {}, true)).state).toBe('running')
+  const lookup = vi.spyOn(sessionFileResolver, 'resolveSessionFilePath').mockResolvedValue(null)
+  asyncHomes.mockRejectedValueOnce(new Error('roster unavailable'))
+  expect((await relaunchAfter([], {}, true)).state).toBe('running')
+  expect((await relaunchAfter([], {}, true)).state).toBe('interrupted')
+  expect(asyncHomes).toHaveBeenLastCalledWith({ strictErrors: true })
+  expect(lookup.mock.calls.every(([, , options]) => options?.strictErrors)).toBe(true)
+})
+
+it('admits no terminal append when retirement races the exact turn read', async () => {
+  const retired = new AbortController()
+  const assertCurrent = () => retired.signal.throwIfAborted()
+  using append = vi.spyOn(SqlJournalAppends.prototype, 'appendLifecycleBatch')
+  const transcript = [...before, asked, firstPart, lastPart, turnEnded('d1', 'a2', 7)]
+  const catchUp: typeof catchUpClaudeGoneRun = async (input) => {
+    const { item } = input.journal.reads
+    using _read = vi.spyOn(input.journal.reads, 'item').mockImplementationOnce(async (id) => {
+      const held = await item(id)
+      retired.abort()
+      return held
+    })
+    return await catchUpClaudeGoneRun({ ...input, assertCurrent })
+  }
+  const opened = await relaunchAfter(transcript, {}, catchUp)
+  expect(retired.signal.aborted).toBe(true)
+  expect(opened.state).toBe('running')
+  const writes = append.mock.calls.map(([batch]) => batch.settlementId)
+  expect(writes.some((id) => id.startsWith('claude-transcript-turn-end:'))).toBe(false)
 })
 
 it('a task-notification provider cycle after an interrupted user turn does not falsely complete the user turn', async () => {

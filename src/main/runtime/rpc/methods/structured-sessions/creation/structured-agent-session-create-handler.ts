@@ -1,4 +1,5 @@
 import { structuredAgentRuntimeMetadata } from '../../../../agent-session/installation/structured-agent-runtime-metadata'
+import { isHostShuttingDown } from '../../../../../startup/quit/host-shutdown-state'
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 import {
   callerTabPerson,
@@ -256,7 +257,10 @@ export async function handleStructuredAgentSessionCreateSupport(
         : undefined
     ])
   }
-  // Optional: older clients ignore it, and a client seeds its picker with what create will use.
+  // Capability probes also come from Settings. Only a handoff signals launch intent.
+  if (support.supported && params.resumeFrom && !isHostShuttingDown()) {
+    void ctx.runtime.openAgentSessionRecordStore().catch(() => {})
+  }
   const seedOptions = support.supported
     ? ctx.runtime.structuredAgentSessionLaunchSeedOptions(params.agent)
     : undefined

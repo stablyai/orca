@@ -25,6 +25,11 @@ import type * as acpProtocol from '../generated/acp-protocol.generated'
 import type { AcpAuthErrorClassifier } from './acp-auth-error-classifier'
 import type { AcpConversationBackend } from './acp-conversation-backend-contract'
 
+type AcpAuthObservedLaunch = Pick<AcpStructuredLaunch, 'antigravityChatAuth'> &
+  Partial<Pick<AcpStructuredLaunch, 'command' | 'env' | 'envToDelete' | 'defaultEnv'>> & {
+    prefixArgs?: readonly string[]
+  }
+
 export type AcpSessionCompactionRun = {
   launch: Pick<AcpStructuredLaunch, 'command' | 'prefixArgs' | 'env' | 'envToDelete'>
   /** The session's folder on the agent's host. */
@@ -187,18 +192,12 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   signIn?: Omit<AcpSignInWatch, 'link'>
   /** Captures the auth/config snapshot at launch or discovery start so late completions cannot
    *  vouch for a config edited while the probe or handshake was in flight. */
-  captureAuthSnapshot?(
-    launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'> &
-      Partial<Pick<AcpStructuredLaunch, 'env' | 'envToDelete'>>
-  ): Promise<string> | undefined
+  captureAuthSnapshot?(launch: AcpAuthObservedLaunch): Promise<string> | undefined
   /** Called when a session handshake or catalog probe proves this launch is signed in, or when
    *  opening a session fails with `notSignedIn`. */
   onAuthObserved?(
     signedIn: boolean,
-    launch: Pick<AcpStructuredLaunch, 'antigravityChatAuth'> &
-      Partial<Pick<AcpStructuredLaunch, 'env' | 'envToDelete'>> & {
-        authSnapshot?: Promise<string>
-      }
+    launch: AcpAuthObservedLaunch & { authSnapshot?: Promise<string> }
   ): void
   classifyAuthError?: AcpAuthErrorClassifier
   /** Launches read the account type Topo's Chat saves (its key, gcloud project and settings),
@@ -376,14 +375,17 @@ export type AcpOwnMcpServersLoader = (input: {
   version: string | null
 }) => Promise<acpProtocol.McpServer[]>
 
-export type ManagedCopySettings = Partial<
-  Pick<GlobalSettings, 'antigravityServerAutoUpdateEnabled'>
->
+export type ManagedCopySettings = { antigravityServerAutoUpdateEnabled?: boolean }
 
 /** What the host backend weighs: the host program a launch would run, and this host's facts. */
 export type AcpHostBackendInput = {
   /** Absolute when the host program resolves; otherwise the bare name nothing answered for. */
   command: string
+  prefixArgs?: readonly string[]
+  /** True when `command` came from an explicit `agentCmdOverrides` setting rather than stock lookup. */
+  explicitCommand?: boolean
+  /** Preserved when an explicit Command override failed to resolve, so callers don't report missing install. */
+  commandResolutionError?: Error
   env: Record<string, string>
   envToDelete: string[]
   homePath: string
@@ -436,7 +438,11 @@ export type AcpHostBackend = {
 }
 
 /** The settings a host backend weighs; a change to any of them can change its answers. */
-export const ACP_HOST_BACKEND_SETTING_KEYS = ['antigravityChatAuth'] as const
+export const ACP_HOST_BACKEND_SETTING_KEYS = [
+  'antigravityChatAuth',
+  'agentCmdOverrides',
+  'agentDefaultEnv'
+] as const
 export type AcpHostBackendSettings = Partial<
   Pick<GlobalSettings, (typeof ACP_HOST_BACKEND_SETTING_KEYS)[number]>
 >

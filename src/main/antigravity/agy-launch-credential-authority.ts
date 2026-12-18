@@ -4,8 +4,8 @@
 // login no saved account names.
 // Only a provable difference counts: a launch wrongly called foreign stops following switches.
 
-import { realpath as realpathAsync } from 'node:fs/promises'
-import { posix, win32 } from 'node:path'
+import { open, realpath as realpathAsync } from 'node:fs/promises'
+import { isAbsolute, posix, win32 } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
   antigravityUsesFileStoreAsync,
@@ -98,7 +98,10 @@ async function sameHome(
 }
 
 type HostCredentialAuthority = {
+  command?: string
+  explicitCommand?: boolean
   envToDelete?: readonly string[]
+  prefixArgs?: readonly string[]
   platform?: NodeJS.Platform
   hostEnv?: NodeJS.ProcessEnv
   hostHome?: () => string
@@ -106,11 +109,41 @@ type HostCredentialAuthority = {
   realpath?: (path: string) => Promise<string>
 }
 
+export async function isScriptWrapperCommand(
+  command: string | undefined,
+  platform: NodeJS.Platform = process.platform
+): Promise<boolean> {
+  if (!command) {
+    return false
+  }
+  if (platform === 'win32') {
+    const ext = win32.extname(command).toLowerCase()
+    return ext.length > 0 && ext !== '.exe'
+  }
+  if (!isAbsolute(command)) {
+    return false
+  }
+  let handle: Awaited<ReturnType<typeof open>> | null = null
+  try {
+    handle = await open(command, 'r')
+    const header = Buffer.alloc(2)
+    const { bytesRead } = await handle.read(header, 0, 2, 0)
+    return bytesRead === 2 && header[0] === 0x23 && header[1] === 0x21
+  } catch {
+    return true
+  } finally {
+    await handle?.close().catch(() => undefined)
+  }
+}
+
 /** Whether a launch with `env` provably reads another agy login than the host's own. */
 export async function agyLaunchIsForeign(
   env: NodeJS.ProcessEnv,
   {
+    command,
+    explicitCommand = false,
     envToDelete = [],
+    prefixArgs = [],
     platform = process.platform,
     hostEnv = process.env,
     hostHome = () => getAppEnvironment().getPath('home'),
@@ -119,9 +152,11 @@ export async function agyLaunchIsForeign(
   }: HostCredentialAuthority = {}
 ): Promise<boolean> {
   if (
+    prefixArgs.length > 0 ||
     envToDelete.some((key) =>
       ['HOME', 'USERPROFILE'].includes(platform === 'win32' ? key.toUpperCase() : key)
-    )
+    ) ||
+    (explicitCommand && (await isScriptWrapperCommand(command, platform)))
   ) {
     return true
   }

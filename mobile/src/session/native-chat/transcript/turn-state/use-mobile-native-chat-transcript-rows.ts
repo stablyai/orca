@@ -1,8 +1,6 @@
 import { useMemo } from 'react'
 import {
   mobileNativeChatOutlivesTurn,
-  mobileNativeChatLaunchesDetachedAgents,
-  mobileNativeChatReportsFinishedWork,
   mobileNativeChatTurnSummaries,
   type MobileNativeChatTurnSummary
 } from './mobile-native-chat-turn-summary'
@@ -52,7 +50,7 @@ function mobileNativeChatTurnFold({
   expandedTurnKeys: ReadonlySet<string>
   botAnswers: boolean
 }): NativeChatTurnFold {
-  const fold = nativeChatTurnFold({
+  return nativeChatTurnFold({
     rows: rows.map((message, index) => {
       const row = nativeChatTurnFoldRow(
         message,
@@ -65,23 +63,6 @@ function mobileNativeChatTurnFold({
     settledTurnKeys,
     expandedTurnKeys
   })
-  // A settled turn's finished background work is told by the step that started it, open or folded.
-  const detachedTurns = new Set(
-    rows.flatMap((message, index) =>
-      mobileNativeChatLaunchesDetachedAgents(message) ? [turnKeys[index]] : []
-    )
-  )
-  const reports = rows.flatMap((message, index) => {
-    const turnKey = turnKeys[index]
-    return turnKey !== undefined &&
-      settledTurnKeys.has(turnKey) &&
-      mobileNativeChatReportsFinishedWork(message, detachedTurns.has(turnKey))
-      ? [index]
-      : []
-  })
-  return reports.length === 0
-    ? fold
-    : { ...fold, foldedRows: new Set([...fold.foldedRows, ...reports]) }
 }
 
 // Invisible thoughts neither join nor split work runs; visible thoughts stay inside the run.
@@ -174,6 +155,7 @@ const NO_TURN_BARS: MobileNativeChatTurnBars = {
 }
 const NO_RECEIPTS: ReadonlyMap<string, NativeChatResolvedPrompt> = new Map()
 const NO_WORK_RUNS: MobileNativeChatWorkRuns = { heads: new Map(), joined: new Set() }
+const NO_SETTLED_TURNS: ReadonlySet<string> = new Set()
 
 // Fold/frontier/work-run projection applies only to structured turn rows.
 export function useMobileNativeChatTranscriptRows({
@@ -187,7 +169,7 @@ export function useMobileNativeChatTranscriptRows({
   liveReasoningId,
   turnDiffs,
   turnBars: { bars, quiet, active, activeTurnKey } = NO_TURN_BARS,
-  latestReplyIndex
+  replyActionIndices
 }: TranscriptRows & {
   enabled: boolean
   /** Bot answers that are only the quiet marker, which the list leaves out. */
@@ -200,8 +182,8 @@ export function useMobileNativeChatTranscriptRows({
   liveReasoningId: string | undefined
   /** Where turn bars draw, and the rows and bars quiet turns hide. */
   turnBars?: MobileNativeChatTurnBars
-  /** The reply that draws copy and ⋯, or -1. */
-  latestReplyIndex: number
+  /** Settled replies that draw copy and ⋯. */
+  replyActionIndices: ReadonlySet<number>
 }): {
   fold: NativeChatTurnFold
   trailingRunIndex: number
@@ -214,6 +196,17 @@ export function useMobileNativeChatTranscriptRows({
   turnSummaries: ReadonlyMap<string, MobileNativeChatTurnSummary>
 } {
   const botAnswers = quiet !== null
+  const settledTurnKeys = useMemo(
+    () =>
+      enabled
+        ? new Set(
+            Object.entries(completedByTurn).flatMap(([turnKey, status]) =>
+              status.workedSeconds != null ? [turnKey] : []
+            )
+          )
+        : NO_SETTLED_TURNS,
+    [completedByTurn, enabled]
+  )
   const fold = useMemo(
     () =>
       enabled
@@ -221,16 +214,12 @@ export function useMobileNativeChatTranscriptRows({
             rows,
             turnKeys,
             receipts,
-            settledTurnKeys: new Set(
-              Object.entries(completedByTurn).flatMap(([turnKey, status]) =>
-                status.workedSeconds != null ? [turnKey] : []
-              )
-            ),
+            settledTurnKeys,
             expandedTurnKeys,
             botAnswers
           })
         : NATIVE_CHAT_EMPTY_TURN_FOLD,
-    [botAnswers, completedByTurn, enabled, expandedTurnKeys, receipts, rows, turnKeys]
+    [botAnswers, enabled, expandedTurnKeys, receipts, rows, settledTurnKeys, turnKeys]
   )
   // The turn owns liveness: its frontier stays live between calls, while earlier runs are settled.
   const trailingRunIndex = useMemo(
@@ -283,7 +272,7 @@ export function useMobileNativeChatTranscriptRows({
           diff: turnDiffs.get(message.id) !== undefined,
           receipt,
           workRun: workRuns.heads.get(index),
-          actions: index === latestReplyIndex,
+          actions: replyActionIndices.has(index),
           liveReasoning: message.id === liveReasoningId
         }
       },
@@ -291,10 +280,10 @@ export function useMobileNativeChatTranscriptRows({
     )
   }, [
     fold,
-    latestReplyIndex,
     liveReasoningId,
     quiet,
     receipts,
+    replyActionIndices,
     rows,
     turnDiffs,
     turnKeys,
@@ -303,8 +292,8 @@ export function useMobileNativeChatTranscriptRows({
     workRuns
   ])
   const turnSummaries = useMemo(
-    () => mobileNativeChatTurnSummaries(rows, turnKeys),
-    [rows, turnKeys]
+    () => mobileNativeChatTurnSummaries(rows, turnKeys, settledTurnKeys),
+    [rows, settledTurnKeys, turnKeys]
   )
   return { fold, trailingRunIndex, workRuns, rowGaps, turnLines, turnSummaries }
 }

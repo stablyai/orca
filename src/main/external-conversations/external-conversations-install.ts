@@ -7,7 +7,7 @@ import {
 import { setConnectorClaimSource } from '../native-chat/agent-session-wire/recovery/structured-agent-session-connector-claims'
 import type { AgentTransitionDetector } from '../agent-hooks/observations/agent-transition-detector'
 import type { RuntimeWorktreeLifecycleEvent } from '../runtime/workspaces/lifecycle/worktree-lifecycle-event'
-import { isRefOf } from '../../shared/connector-place-names'
+import { createRuntimePlaceNamer, type LarkPlaceNameResolver } from './external-conversation-place'
 import type { ConnectorRefResolver } from '../connector-cloud/connector-ref-resolution'
 import type { Bot } from '../../shared/bot-types'
 import {
@@ -82,7 +82,7 @@ export function installExternalConversations(
     telegramHost?: {
       repliesFilled(): void
     } | null
-    larkHost?: { repliesFilled(): void } | null
+    larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
   }
 ): {
   current(): ExternalConversationSeam | null
@@ -166,12 +166,7 @@ export function installExternalConversations(
       askerImages: connectorTurnImages({
         cloud: () => runtime.getConnectorCloud?.() ?? null
       }),
-      // An older cloud without refs names no channel; the row then shows Slack's name.
-      nameChannel: async (botId, channelId) => {
-        const resolve = runtime.getConnectorCloud?.()?.refResolver()
-        const label = resolve ? (await resolve(botId, 'slack', 'place', channelId)).label : null
-        return label && !isRefOf('slack', label) ? label : null
-      },
+      namePlace: createRuntimePlaceNamer(runtime),
       // Keyed by the chat's /clear root, as it was recorded.
       actsForOf: (sessionId) => {
         const recorded = readBotConversationActsFor(
@@ -218,7 +213,7 @@ function connectorReplyOutbox(
   runtime: {
     getConnectorCloud?: () => { repliesFilled(): void } | null
     telegramHost?: { repliesFilled(): void } | null
-    larkHost?: { repliesFilled(): void } | null
+    larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
     structuredAgentSessionLaunchContinuation?: { continued: Promise<unknown> }
   },
   signal: AbortSignal

@@ -7,6 +7,7 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import type { RuntimeAccountController } from '../../agent-session/environment/runtime-account-controller'
 import type { BrowserNetworkExecutionHost } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import type { BrowserSessionTabSelectionOptions } from '../../browser/tabs/browser-tab-create-publication'
+import type { BrowserOwnerWindowTarget } from '../../browser/commands/browser-command-contracts'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { PtyLivenessVerdict } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type {
@@ -100,6 +101,9 @@ export abstract class TopoRuntimeWithTerminalDrivers extends TopoRuntimeWithFitO
   protected abstract resolveEmulatorWorkspaceId(selector: string): Promise<string>
   protected abstract resolveEmulatorCleanupWorkspaceId(selector: string): Promise<string>
   ownerWindowKeyForWorkspaceKey(_workspaceKey: string): string | null {
+    return null
+  }
+  ownerWindowKeyForBrowserTarget(_target: BrowserOwnerWindowTarget): string | null {
     return null
   }
   abstract requireStore(): RuntimeStore
@@ -216,6 +220,7 @@ export abstract class TopoRuntimeWithTerminalDrivers extends TopoRuntimeWithFitO
         this.resolveBrowserNetworkExecutionHostForWorktree(worktree),
       getAuthoritativeWindowId: () => this.getAuthoritativeWindowId(),
       getAvailableAuthoritativeWindowId: () => this.getAvailableAuthoritativeWindowId(),
+      ownerWindowKeyForBrowserTarget: (target) => this.ownerWindowKeyForBrowserTarget(target),
       getOffscreenBrowserBackend: () => this.offscreenBrowserBackend,
       markHeadlessBrowserSessionTabActive: this.markHeadlessBrowserSessionTabActive.bind(this),
       notifyHeadlessBrowserSessionTabsChanged: (worktreeId) =>

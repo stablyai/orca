@@ -27,7 +27,6 @@ import {
   isWslMoveSourceHost
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { listAndRecordWslMovedProjects } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-projects'
-import { withoutRemovedWslMovedProjects } from '../wsl/wsl-move-new-host-wiring'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   forgetHostRepoCatalogRepo,
@@ -63,6 +62,11 @@ export function registerRepoCatalogHandlers(
       repos: store.getRepos(),
       folderWorkspaces: store.getFolderWorkspaces()
     }))
+    // No moved projects leaves nothing to filter; skip loading the WSL move wiring.
+    if (moved.length === 0) {
+      return moved
+    }
+    const { withoutRemovedWslMovedProjects } = await import('../wsl/wsl-move-new-host-wiring')
     return withoutRemovedWslMovedProjects(moved, userDataPath)
   })
 

@@ -1,11 +1,9 @@
 import { isValidAppVersion } from '../../app-lifecycle/identity/app-version'
 import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../host-catalog/remote-server-update'
-import {
-  getTopodSshDeployment,
-  type PublicKnownRuntimeEnvironment
-} from '../host-catalog/runtime-environments'
+import type { PublicKnownRuntimeEnvironment } from '../host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 import type { UpdateCheckOptions } from '../../updater/update-status-types'
+import { checkingRemoteServerUpdateEntry } from './remote-server-update-checking-entry'
 import {
   DEFAULT_REMOTE_SERVER_UPDATE_TIMING,
   describeRemoteServerUpdateError,
@@ -35,25 +33,7 @@ export type {
   RemoteServerUpdateTransport
 } from './remote-server-update-entry'
 export { DEFAULT_REMOTE_SERVER_UPDATE_TIMING } from './remote-server-update-entry'
-
-export function checkingRemoteServerUpdateEntry(
-  environment: PublicKnownRuntimeEnvironment
-): RemoteServerUpdateEntry {
-  return {
-    environmentId: environment.id,
-    name: environment.name,
-    phase: 'checking',
-    currentVersion: null,
-    targetVersion: null,
-    progress: null,
-    runtimeId: null,
-    liveTabCount: 0,
-    liveLeafCount: 0,
-    support: null,
-    error: null,
-    managedOverSsh: Boolean(getTopodSshDeployment(environment))
-  }
-}
+export { checkingRemoteServerUpdateEntry }
 
 export async function inspectRemoteServerUpdate(
   environment: PublicKnownRuntimeEnvironment,

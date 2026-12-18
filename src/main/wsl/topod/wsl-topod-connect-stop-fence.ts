@@ -18,6 +18,8 @@ export type WslConnectStopFence = {
   assertNotStopped(): void
   /** Watches an adopted holder through the process table (no wsl.exe); its exit counts as a stop. */
   watchAdoptedHolder(readState: () => Promise<'live' | 'exited' | 'unverifiable'>): void
+  /** Runs `release` when the fence is disposed. */
+  onDispose(release: () => void): void
   dispose(): void
 }
 
@@ -33,6 +35,7 @@ export function openWslConnectStopFence(
     }
   })
   let poll: ReturnType<typeof setInterval> | null = null
+  const releases: (() => void)[] = []
   return {
     assertNotStopped: () => {
       if (stopped) {
@@ -54,7 +57,13 @@ export function openWslConnectStopFence(
       }, ADOPTED_HOLDER_POLL_MS)
       poll.unref?.()
     },
+    onDispose: (release) => {
+      releases.push(release)
+    },
     dispose: () => {
+      for (const release of releases.splice(0)) {
+        release()
+      }
       unsubscribe()
       if (poll) {
         clearInterval(poll)
@@ -63,11 +72,18 @@ export function openWslConnectStopFence(
   }
 }
 
-/** Every command or upload through `transport` checks the fence before it spawns in the distro. */
+/**
+ * Every command or upload through `transport` checks the fence before it starts. A WSL transport
+ * also re-checks at each wsl.exe spawn: a command can wait (a cold loop self-test) between its
+ * entry check and the spawn that would boot a distro stopped meanwhile.
+ */
 export function fenceTransportOnStop<T extends TopodHostTransport>(
   transport: T,
   fence: WslConnectStopFence
 ): T {
+  if ('gateSpawns' in transport && typeof transport.gateSpawns === 'function') {
+    fence.onDispose(transport.gateSpawns(fence.assertNotStopped))
+  }
   const guarded =
     <A extends unknown[], R>(run: (...args: A) => Promise<R>) =>
     async (...args: A): Promise<R> => {

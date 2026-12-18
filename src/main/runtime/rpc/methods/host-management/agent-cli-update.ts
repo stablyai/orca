@@ -18,28 +18,12 @@ import {
 } from '../../../../agent-cli-update/agent-cli-update-service'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
-import { isPersonCaller } from '../orchestration/access/worker-approval-access'
+import { isConsentDesktop } from './agent-cli-consent-desktop'
 import { agentCliConsentOwner } from '../../../host-runtime-capabilities'
 import {
   prepareAgentCliConsent,
   readAgentCliConsent
 } from '../../../../agent-cli-update/agent-cli-consent'
-
-export function isConsentDesktop(context: RpcContext) {
-  const { callerScope, caller, clientKind, plugin, orchestrationCaller } = context
-  return !(
-    plugin ||
-    clientKind === 'mobile' ||
-    orchestrationCaller !== undefined ||
-    !isPersonCaller(context) ||
-    !(
-      (callerScope?.kind === 'owner' && caller?.kind === 'desktop') ||
-      (callerScope?.kind === 'runtime-paired' &&
-        !callerScope.browser &&
-        caller?.kind === 'paired-device')
-    )
-  )
-}
 
 function consentOwner(context: RpcContext) {
   if (!isConsentDesktop(context)) {

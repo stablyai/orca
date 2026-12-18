@@ -13,6 +13,9 @@ import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { getDaemonHistoryDir } from '../../daemon/launch/daemon-launch-paths'
 import {
   countInProcessFallbackTerminals,
+  ensureDaemonPtyProviderInitialized,
+  getDaemonProvider,
+  isDeferredDaemonInitPending,
   listLiveDaemonSessions
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { HistoryReader } from '../../daemon/history/restoration/history-reader'
@@ -210,6 +213,9 @@ export function createWslMoveDriverDeps(
           mappedDrives
         ),
       proveExited: async (scope) => {
+        if (!getDaemonProvider() && isDeferredDaemonInitPending()) {
+          await ensureDaemonPtyProviderInitialized()
+        }
         const fallback = await countInProcessFallbackTerminals()
         return proveWslMoveTerminalsExited(
           {

@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,6 +9,7 @@ import { DaemonServer } from '../server/daemon-server'
 import { DaemonClient } from '../transport/client/daemon-client'
 import * as rustDaemonTelemetry from '../../telemetry/rust-native-daemon-telemetry'
 import { inspectProcessLiveness } from '../endpoint/identity/daemon-process-inspection'
+import { getProcessStartedAtMs } from '../endpoint/identity/daemon-process-start-time'
 import * as daemonEndpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { DaemonConnectionLostError, DaemonRequestTimeoutError } from '../protocol/daemon-errors'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
@@ -16,6 +18,8 @@ import {
   holdDaemonAdoptionLease,
   releaseDaemonAdoptionLease
 } from './daemon-endpoint-adoption'
+import * as health from '../health/daemon-health'
+import { createOutOfProcessLauncher } from './daemon-out-of-process-launcher'
 import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import {
   getDaemonPidPath,
@@ -41,6 +45,130 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
     }
   })
 
+  it('never signals an unapproved, unresponsive generation during discovery or relaunch', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'topo-restart-owner-'))
+    tempDirs.push(dir)
+    const socketPath = getDaemonSocketPath(dir)
+    const tokenPath = getDaemonTokenPath(dir)
+    const pidPath = getDaemonPidPath(dir)
+    const child = spawn(
+      process.execPath,
+      ['-e', 'process.stdin.resume()', 'daemon-entry', socketPath, tokenPath],
+      { windowsHide: true }
+    )
+    try {
+      const owner = { pid: child.pid!, startedAtMs: null, launchNonce: 'successor' }
+      const approved = {
+        pid: process.pid,
+        startedAtMs: 1_700_000_000_000,
+        launchNonce: 'predecessor'
+      }
+      publishDaemonPidFile(pidPath, owner)
+      const launch = createOutOfProcessLauncher(dir)
+      for (const approval of [null, approved]) {
+        await expect(
+          launch(socketPath, tokenPath, pidPath, undefined, undefined, approval)
+        ).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+        expect(inspectProcessLiveness(owner.pid).status).toBe('live')
+      }
+    } finally {
+      child.kill()
+    }
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'recovers a hung hello only for the matching app launch, PID record and OS process',
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'topo-hung-'))
+      tempDirs.push(dir)
+      const socket = getDaemonSocketPath(dir)
+      const token = getDaemonTokenPath(dir)
+      // Only the first control hello answers, with a replacement identity despite the owned record.
+      const script = `
+        let answered = false
+        require('node:net').createServer(s => s.once('data', () => {
+          if (answered) return
+          answered = true
+          const daemonIdentity = { pid: process.pid, startedAtMs: 1, launchNonce: 'replacement' }
+          s.write(JSON.stringify({ ok: true, daemonIdentity }) + '\\n')
+        })).listen(process.argv[2], () => console.log('ready'))
+      `
+      const child = spawn(
+        process.execPath,
+        ['-e', script, 'daemon-entry', socket, token, '--launch-nonce', 'owned'],
+        { windowsHide: true }
+      )
+      const connect = vi
+        .spyOn(DaemonClient.prototype, 'ensureConnected')
+        .mockImplementation(function (this: DaemonClient) {
+          return this.ensureConnectedWithin(100)
+        })
+      try {
+        await once(child.stdout, 'data')
+        const pid = child.pid!
+        const owner = { pid, startedAtMs: getProcessStartedAtMs(pid)!, launchNonce: 'owned' }
+        const cleanup = (expected: typeof owner, ownedLaunchNonce?: string) =>
+          cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, expected, { ownedLaunchNonce })
+        await writeFile(getDaemonPidPath(dir), JSON.stringify(owner))
+        await expect(cleanup(owner, 'owned')).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+        expect(inspectProcessLiveness(pid).status).toBe('live')
+        for (const wrong of [
+          { ...owner, launchNonce: 'other' },
+          { ...owner, startedAtMs: owner.startedAtMs - 60_000 }
+        ]) {
+          await writeFile(getDaemonPidPath(dir), JSON.stringify(wrong))
+          await expect(cleanup(wrong, wrong.launchNonce)).rejects.toBeInstanceOf(
+            DaemonEndpointOwnershipError
+          )
+        }
+        await writeFile(getDaemonPidPath(dir), JSON.stringify(owner))
+        await expect(cleanup(owner)).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+        expect(inspectProcessLiveness(pid).status).toBe('live')
+        await expect(cleanup(owner, 'owned')).resolves.toMatchObject({ cleaned: true })
+        expect(inspectProcessLiveness(pid).status).toBe('exited')
+      } finally {
+        connect.mockRestore()
+        child.kill()
+      }
+    }
+  )
+
+  it('preserves an apparently idle daemon when another client still holds it', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'topo-idle-client-'))
+    tempDirs.push(dir)
+    const socketPath = getDaemonSocketPath(dir)
+    const tokenPath = getDaemonTokenPath(dir)
+    const pidPath = getDaemonPidPath(dir)
+    const owner = { pid: process.pid, startedAtMs: 1_700_000_000_000, launchNonce: 'held' }
+    const server = new DaemonServer({
+      socketPath,
+      tokenPath,
+      pidPath,
+      ...owner,
+      publishEndpointOwnership: () => publishDaemonPidFile(pidPath, owner),
+      spawnSubprocess: (opts) => createPtySubprocess(opts),
+      ptySpawnHealthCheck: async () => {}
+    })
+    const observer = new DaemonClient({ socketPath, tokenPath })
+    const resolver = vi
+      .spyOn(health, 'getMacDaemonSystemResolverHealth')
+      .mockResolvedValue('unhealthy')
+    try {
+      await server.start()
+      await observer.ensureConnected()
+      const handle = await createOutOfProcessLauncher(dir)(socketPath, tokenPath, pidPath)
+      handle.releaseAdoptionLease?.()
+      expect(handle.adopted).toBe(true)
+      await expect(observer.request('listSessions', undefined)).resolves.toMatchObject({
+        sessions: []
+      })
+    } finally {
+      resolver.mockRestore()
+      observer.disconnect()
+      await server.shutdown()
+    }
+  })
+
   it('retires an idle daemon via the connected adoption client, retries past trailing probes, and guards live PIDs', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'topo-idle-cleanup-'))
     tempDirs.push(dir)
@@ -49,6 +177,13 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
     const pidPath = getDaemonPidPath(dir, PROTOCOL_VERSION)
     const exitedChild = spawnSync(process.execPath, ['-e', ''])
     const exitedPid = exitedChild.pid!
+    const incumbent = (pid: number) => ({
+      incumbentIdentity: {
+        pid,
+        startedAtMs: 1_700_000_000_000,
+        launchNonce: 'original'
+      }
+    })
     expect(exitedPid).toBeGreaterThan(0)
     const server = new DaemonServer({
       socketPath,
@@ -95,7 +230,7 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
           return null
         }
       })
-      expect(await wrongIncumbentAttempt({ incumbentPid: exitedPid })).toEqual({
+      expect(await wrongIncumbentAttempt(incumbent(exitedPid))).toEqual({
         status: 'declined'
       })
       expect(unexpectedStagedLaunches).toBe(0)
@@ -168,8 +303,8 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
       })
       const trackSpy = vi.spyOn(rustDaemonTelemetry, 'trackRustNativeDaemonLaunch')
       try {
-        expect(await attempt({ incumbentPid: exitedPid })).toEqual({ status: 'declined' })
-        expect(await attempt({ incumbentPid: process.pid })).toEqual({ status: 'declined' })
+        expect(await attempt(incumbent(exitedPid))).toEqual({ status: 'declined' })
+        expect(await attempt(incumbent(process.pid))).toEqual({ status: 'declined' })
         if (process.platform !== 'linux') {
           expect(trackSpy).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -233,13 +368,13 @@ describe('Idle stale-daemon cleanup and exited-incumbent handover safety', () =>
         }
 
         // Exited incumbent reports incumbent-exited without handover_failed telemetry (including on Linux without pty-host-v1.pid).
-        expect(await attempt({ incumbentPid: exitedPid })).toEqual({ status: 'incumbent-exited' })
+        expect(await attempt(incumbent(exitedPid))).toEqual({ status: 'incumbent-exited' })
         expect(trackSpy).not.toHaveBeenCalled()
 
         // Incumbent still draining disposeResources (~150ms) before exiting must be waited out and reported as incumbent-exited.
         const drainingChild = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 150)'])
         try {
-          expect(await attempt({ incumbentPid: drainingChild.pid! })).toEqual({
+          expect(await attempt(incumbent(drainingChild.pid!))).toEqual({
             status: 'incumbent-exited'
           })
           expect(trackSpy).not.toHaveBeenCalled()

@@ -781,6 +781,7 @@
     "agentCliUpdate.subscribe",
     "agentHooks.getClaudeSideloadPolicy",
     "agentHooks.prepareCodexForWslPane",
+    "agentHooks.status",
     "agentSession.restartContinue",
     "agentSession.restartLaunchSettled",
     "agentSession.restartResumable",

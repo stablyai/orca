@@ -1,9 +1,10 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { rememberManagedAgentRelease } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import { parseCodexInitializeVersion } from './codex-cli-freshness-probes'
+import { classifyStaticCodexExecutable } from './codex-cli-static-executable'
 import { CodexCliFreshnessTracker } from './codex-launched-cli-freshness'
 import {
   chat,
@@ -233,5 +234,486 @@ describe('CodexCliFreshnessTracker', () => {
       await tracker.isOutdated(shimPinned),
       await tracker.isOutdated(shimUpgraded)
     ]).toEqual([true, true, false, true, false, true, false, true])
+  })
+
+  it('scopes version probes by cwd/env for unrecognized PATH wrapper scripts and native launchers while deduplicating static installs', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'topo-codex-wrapper-'))
+    cleanups.push(() => rm(root, { recursive: true, force: true }))
+    const binDir = join(root, 'usr-local-bin')
+    const nativeDir = join(root, 'opt-codex')
+    const corpDir = join(root, 'opt-corp')
+    const pnpmShimDir = join(root, 'pnpm-native-shim')
+    const npmPkgDir = join(root, 'lib', 'node_modules', '@openai', 'codex')
+    const wsPinned = join(root, 'ws-pinned')
+    const wsUpgraded = join(root, 'ws-upgraded')
+    await Promise.all([
+      mkdir(binDir, { recursive: true }),
+      mkdir(nativeDir, { recursive: true }),
+      mkdir(corpDir, { recursive: true }),
+      mkdir(pnpmShimDir, { recursive: true }),
+      mkdir(join(npmPkgDir, 'bin'), { recursive: true }),
+      mkdir(wsPinned, { recursive: true }),
+      mkdir(wsUpgraded, { recursive: true })
+    ])
+    const nativeMagic =
+      process.platform === 'win32'
+        ? Buffer.from([0x4d, 0x5a, 0x00, 0x00])
+        : process.platform === 'darwin'
+          ? Buffer.from([0xcf, 0xfa, 0xed, 0xfe])
+          : Buffer.from([0x7f, 0x45, 0x4c, 0x46])
+    const nativeBin = join(nativeDir, process.platform === 'win32' ? 'codex.exe' : 'codex')
+    const tripleNativeBin = join(
+      nativeDir,
+      process.platform === 'win32'
+        ? 'codex-x86_64-pc-windows-msvc.exe'
+        : 'codex-x86_64-unknown-linux-musl'
+    )
+    const nixWrappedBin = join(nativeDir, '.codex-wrapped')
+    const corpLauncher = join(
+      corpDir,
+      process.platform === 'win32' ? 'codex-launcher.exe' : 'codex-launcher'
+    )
+    // `pnpm shim add @openai/codex` hard-links pnpm as `codex[.exe]` with a sibling target sidecar.
+    const pnpmNativeShim = join(pnpmShimDir, process.platform === 'win32' ? 'codex.exe' : 'codex')
+    await Promise.all([
+      writeFile(nativeBin, Buffer.concat([nativeMagic, Buffer.from('codex-native-v1')]), {
+        mode: 0o755
+      }),
+      writeFile(tripleNativeBin, Buffer.concat([nativeMagic, Buffer.from('codex-triple-v1')]), {
+        mode: 0o755
+      }),
+      writeFile(nixWrappedBin, Buffer.concat([nativeMagic, Buffer.from('codex-nix-v1')]), {
+        mode: 0o755
+      }),
+      writeFile(corpLauncher, Buffer.concat([nativeMagic, Buffer.from('corp-launcher-v1')]), {
+        mode: 0o755
+      }),
+      writeFile(pnpmNativeShim, Buffer.concat([nativeMagic, Buffer.from('pnpm-hardlink-shim')]), {
+        mode: 0o755
+      }),
+      writeFile(join(pnpmShimDir, '.pnpm-shim-v1-codex-target'), '{"package":"@openai/codex"}\n')
+    ])
+
+    // Unrecognized PATH launcher (no customCommand, not under shims/) that dispatches by cwd
+    // and falls back to an absolute native binary.
+    const wrapperBin = join(binDir, process.platform === 'win32' ? 'codex.cmd' : 'codex')
+    const wrapperScript =
+      process.platform === 'win32'
+        ? `@echo off\r\nif exist "%CD%\\node_modules\\.bin\\codex.cmd" (\r\n  "%CD%\\node_modules\\.bin\\codex.cmd" %*\r\n  exit /b %ERRORLEVEL%\r\n)\r\n"${nativeBin}" %*\r\n`
+        : `#!/bin/sh\nif [ -x ./node_modules/.bin/codex ]; then\n  exec ./node_modules/.bin/codex "$@"\nfi\nexec "${nativeBin}" "$@"\n`
+    await writeFile(wrapperBin, wrapperScript, { mode: 0o755 })
+
+    // Static installs: official @openai/codex npm package, npm .cmd shim, real pnpm 12 shim (>4KB),
+    // distro exec wrapper with comments/literal export, and Nix wrapProgram wrapper.
+    const npmEntry = join(npmPkgDir, 'bin', 'codex.js')
+    await Promise.all([
+      writeFile(npmEntry, '#!/usr/bin/env node\n', { mode: 0o755 }),
+      writeFile(join(npmPkgDir, 'package.json'), '{"name":"@openai/codex","version":"0.167.0"}\n')
+    ])
+    const staticCmdShim = join(root, 'lib', 'codex.cmd')
+    await writeFile(
+      staticCmdShim,
+      `@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\nIF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n  SET PATHEXT=%PATHEXT:;.JS;=;%\r\n)\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%" "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*\r\n`,
+      { mode: 0o755 }
+    )
+    const staticPosixExec = join(binDir, 'codex-distro')
+    await writeFile(
+      staticPosixExec,
+      `#!/bin/sh\n# comment with ; & < > and \`backticks\` must not disqualify static exec\nexport CODEX_TELEMETRY=0\nexec "${nativeBin}" -c check_for_update_on_startup=false "$@"\n`,
+      { mode: 0o755 }
+    )
+    const staticNixExec = join(binDir, 'codex-nix')
+    await writeFile(
+      staticNixExec,
+      `#! /nix/store/abc123-bash-5.2/bin/bash -e\nexport CODEX_MANAGED='1'\nexec -a "$0" "${nixWrappedBin}" "$@"\n`,
+      { mode: 0o755 }
+    )
+    const staticPnpm12Shim = join(root, 'lib', 'codex-pnpm12')
+    const longNodePath = `/opt/pnpm/store/${'x'.repeat(2400)}/node_modules`
+    await writeFile(
+      staticPnpm12Shim,
+      [
+        '#!/bin/sh',
+        'caller_path_set=${PATH+set}',
+        'caller_path=${PATH-}',
+        'helper_path=',
+        'rest=$caller_path:',
+        'while [ -n "$rest" ]; do',
+        '  dir=${rest%%:*}',
+        '  rest=${rest#*:}',
+        '  case "$dir" in',
+        '    */node_modules/*|*/node_modules) ;;',
+        '    /*) helper_path=${helper_path:+$helper_path:}$dir ;;',
+        '  esac',
+        'done',
+        'PATH=${helper_path:-/}',
+        'run_helper() {',
+        '  if command -p -v "$1" >/dev/null 2>&1 || ! command -v "$1" >/dev/null 2>&1; then command -p "$@"; else command "$@"; fi',
+        '}',
+        'link="$0"',
+        'case "$link" in',
+        '  */*|*\\\\*) ;;',
+        '  *) link="./$link" ;;',
+        'esac',
+        'hops=0',
+        'while [ -L "$link" ] && [ "$hops" -lt 40 ]; do',
+        '  hops=$((hops+1))',
+        '  target=$(run_helper readlink "$link")',
+        '  case "$target" in',
+        '    /*) link="$target" ;;',
+        '    *)  link="${link%/*}/$target" ;;',
+        '  esac',
+        'done',
+        "basedir=$(run_helper printf '%s\\n' \"$link\" | run_helper sed -e 's,\\\\,/,g')",
+        'basedir="${basedir%/*}"',
+        'basedir_abs=$(CDPATH= cd -P -- "$basedir" && pwd -P) || exit $?',
+        'basedir="$basedir_abs"',
+        'basedir_win="$basedir"',
+        'exe=""',
+        'msys=""',
+        'case `run_helper uname -a` in',
+        '  *CYGWIN*|*MINGW*|*MSYS*)',
+        '    if converted=$(command -p cygpath -w "$basedir" 2>/dev/null) && [ -n "$converted" ]; then',
+        '      basedir_win="$converted"',
+        '    elif command -v cygpath > /dev/null 2>&1; then',
+        '      basedir_win=`cygpath -w "$basedir"`',
+        '    fi',
+        '    exe=".exe"',
+        '    msys="true"',
+        '  ;;',
+        'esac',
+        'if [ -n "$caller_path_set" ]; then PATH=$caller_path; else unset PATH; fi',
+        'if [ -z "$NODE_PATH" ]; then',
+        `  export NODE_PATH='${longNodePath}':"$basedir_abs"/'../.pnpm/node_modules'`,
+        'else',
+        `  export NODE_PATH='${longNodePath}':"$basedir_abs"/'../.pnpm/node_modules':"$NODE_PATH"`,
+        'fi',
+        'if [ -n "$exe" ] && [ -x "$basedir/node.exe" ]; then',
+        '  exec "$basedir/node.exe"  "$basedir_win"/\'node_modules/@openai/codex/bin/codex.js\' "$@"',
+        'elif [ -x "$basedir/node" ]; then',
+        '  exec "$basedir/node"  "$basedir_abs"/\'node_modules/@openai/codex/bin/codex.js\' "$@"',
+        'else',
+        '  exec node  "$basedir_abs"/\'node_modules/@openai/codex/bin/codex.js\' "$@"',
+        'fi',
+        '# cmd-shim-target=node_modules/@openai/codex/bin/codex.js',
+        ''
+      ].join('\n'),
+      { mode: 0o755 }
+    )
+    // Additional pnpm 9.15 / 11.29 / 12.14 / 12.29 shim shapes (legacy CYGWIN and # cmd-shim-target=).
+    const staticPnpm915Shim = join(root, 'lib', 'codex-pnpm915')
+    const staticPnpm1129Shim = join(root, 'lib', 'codex-pnpm1129')
+    const staticPnpm1214Shim = join(root, 'lib', 'codex-pnpm1214')
+    const staticPnpm1229Shim = join(root, 'lib', 'codex-pnpm1229')
+    await Promise.all([
+      writeFile(
+        staticPnpm915Shim,
+        [
+          '#!/bin/sh',
+          'basedir=$(dirname "$(echo "$0" | sed -e \'s,\\\\,/,g\')")',
+          'case `uname` in',
+          '    *CYGWIN*) basedir=`cygpath -w "$basedir"`;;',
+          'esac',
+          'if [ -x "$basedir/node" ]; then',
+          '  exec "$basedir/node"  "$basedir/node_modules/@openai/codex/bin/codex.js" "$@"',
+          'else',
+          '  exec node  "$basedir/node_modules/@openai/codex/bin/codex.js" "$@"',
+          'fi',
+          ''
+        ].join('\n'),
+        { mode: 0o755 }
+      ),
+      writeFile(
+        staticPnpm1129Shim,
+        [
+          '#!/bin/sh',
+          'run_helper() {',
+          '  cmd=$1; shift',
+          '  if command -p -v "$cmd" >/dev/null 2>&1; then command -p "$cmd" "$@"; else command "$cmd" "$@"; fi',
+          '}',
+          'link="$0"',
+          "basedir=$(run_helper printf '%s\\n' \"$link\" | run_helper sed -e 's,\\\\,/,g')",
+          'basedir="${basedir%/*}"',
+          'exec node  "$basedir/node_modules/@openai/codex/bin/codex.js" "$@"',
+          '# cmd-shim-target=node_modules/@openai/codex/bin/codex.js',
+          ''
+        ].join('\n'),
+        { mode: 0o755 }
+      ),
+      writeFile(
+        staticPnpm1214Shim,
+        [
+          '#!/bin/sh',
+          'caller_path_set=${PATH+set}',
+          'caller_path=${PATH-}',
+          'helper_path=',
+          'rest=$caller_path:',
+          'while [ -n "$rest" ]; do',
+          '  dir=${rest%%:*}',
+          '  rest=${rest#*:}',
+          '  case "$dir" in',
+          '    */node_modules/*|*/node_modules) ;;',
+          '    /*) helper_path=${helper_path:+$helper_path:}$dir ;;',
+          '  esac',
+          'done',
+          'PATH=${helper_path:-/}',
+          'run_helper() {',
+          '  if command -p -v "$1" >/dev/null 2>&1 || ! command -v "$1" >/dev/null 2>&1; then command -p "$@"; else command "$@"; fi',
+          '}',
+          'link="$0"',
+          "basedir=$(run_helper printf '%s\\n' \"$link\" | run_helper sed -e 's,\\\\,/,g')",
+          'basedir="${basedir%/*}"',
+          'basedir_abs=$(CDPATH= cd -P -- "$basedir" && pwd -P) || exit $?',
+          'basedir="$basedir_abs"',
+          'basedir_win="$basedir"',
+          'if [ -n "$caller_path_set" ]; then PATH=$caller_path; else unset PATH; fi',
+          'if [ -x "$basedir/node" ]; then',
+          '  exec "$basedir/node"  "$basedir_abs/node_modules/@openai/codex/bin/codex.js" "$@"',
+          'else',
+          '  exec node  "$basedir_abs/node_modules/@openai/codex/bin/codex.js" "$@"',
+          'fi',
+          '# cmd-shim-target=node_modules/@openai/codex/bin/codex.js',
+          ''
+        ].join('\n'),
+        { mode: 0o755 }
+      ),
+      writeFile(
+        staticPnpm1229Shim,
+        [
+          '#!/bin/sh',
+          'run_helper() { command -p "$@" 2>/dev/null || command "$@"; }',
+          'basedir_abs=$(CDPATH= cd -P -- "$(dirname "$0")" && pwd -P) || exit $?',
+          'os_tag=$(run_helper uname -s 2>/dev/null || true)',
+          'if [ -x "$basedir_abs/node" ]; then',
+          '  exec "$basedir_abs/node"  "$basedir_abs"/\'node_modules/@openai/codex/bin/codex.js\' "$@"',
+          'else',
+          '  exec node  "$basedir_abs"/\'node_modules/@openai/codex/bin/codex.js\' "$@"',
+          'fi',
+          '# cmd-shim-target=node_modules/@openai/codex/bin/codex.js',
+          ''
+        ].join('\n'),
+        { mode: 0o755 }
+      )
+    ])
+
+    // Foreign interpreter / foreign shebang / foreign native codex-launcher / pnpm native shim /
+    // pnpm context-aware shim must all stay cwd-sensitive.
+    const fakeNode = join(nativeDir, process.platform === 'win32' ? 'node.exe' : 'node')
+    const customJs = join(nativeDir, 'dispatch.js')
+    const nodeExecWrapper = join(binDir, 'codex-node-wrapper')
+    const foreignShebangWrapper = join(binDir, 'codex-foreign-shebang')
+    const corpExecWrapper = join(binDir, 'codex-corp-exec')
+    const pnpmNativeShimExec = join(binDir, 'codex-pnpm-native-exec')
+    const pnpmContextAwareShim = join(root, 'lib', 'codex-pnpm-context')
+    const envBasedirMarkedShim = join(root, 'lib', 'codex-env-basedir-marked')
+    const unboundBasedirAbsShim = join(root, 'lib', 'codex-unbound-basedir-abs')
+    const nativeLauncherLink = join(
+      binDir,
+      process.platform === 'win32' ? 'codex-link.exe' : 'codex-link'
+    )
+    await Promise.all([
+      writeFile(fakeNode, Buffer.concat([nativeMagic, Buffer.from('node-runtime')]), {
+        mode: 0o755
+      }),
+      writeFile(customJs, 'console.log("dispatch")\n', { mode: 0o644 }),
+      writeFile(nodeExecWrapper, `#!/bin/sh\nexec "${fakeNode}" "${customJs}" "$@"\n`, {
+        mode: 0o755
+      }),
+      writeFile(foreignShebangWrapper, `#!/opt/corp/dispatch\nexec "${nativeBin}" "$@"\n`, {
+        mode: 0o755
+      }),
+      writeFile(corpExecWrapper, `#!/bin/sh\nexec "${corpLauncher}" "$@"\n`, {
+        mode: 0o755
+      }),
+      writeFile(pnpmNativeShimExec, `#!/bin/sh\nexec "${pnpmNativeShim}" "$@"\n`, {
+        mode: 0o755
+      }),
+      writeFile(
+        pnpmContextAwareShim,
+        [
+          '#!/bin/sh',
+          '# pnpm-shim-style=context-aware',
+          'exec node  "$basedir_abs"/\'node_modules/@openai/codex/bin/codex.js\' "$@"',
+          '# cmd-shim-target=node_modules/@openai/codex/bin/codex.js',
+          ''
+        ].join('\n'),
+        { mode: 0o755 }
+      ),
+      writeFile(
+        envBasedirMarkedShim,
+        [
+          '#!/bin/sh',
+          '# cmd-shim-target=x',
+          'basedir="$TOOL_ROOT"',
+          'exec node  "$basedir/node_modules/@openai/codex/bin/codex.js" "$@"',
+          ''
+        ].join('\n'),
+        { mode: 0o755 }
+      ),
+      writeFile(
+        unboundBasedirAbsShim,
+        [
+          '#!/bin/sh',
+          'basedir_abs=$(CDPATH= cd -P -- "$basedir" && pwd -P) || exit $?',
+          'exec node  "$basedir_abs/node_modules/@openai/codex/bin/codex.js" "$@"',
+          ''
+        ].join('\n'),
+        { mode: 0o755 }
+      )
+    ])
+    let hasNativeLauncherLink = false
+    try {
+      await symlink(corpLauncher, nativeLauncherLink)
+      hasNativeLauncherLink = true
+    } catch {
+      // Symlinks may require elevated privileges on Windows; test directly against corpLauncher below.
+    }
+    const nativeLauncherCmd = hasNativeLauncherLink ? nativeLauncherLink : corpLauncher
+    const cwdSensitiveCmds = new Set([
+      wrapperBin,
+      nodeExecWrapper,
+      foreignShebangWrapper,
+      corpExecWrapper,
+      pnpmNativeShim,
+      pnpmNativeShimExec,
+      pnpmContextAwareShim,
+      envBasedirMarkedShim,
+      unboundBasedirAbsShim,
+      nativeLauncherCmd
+    ])
+
+    let clock = 10_000
+    let wsDelayedVersion = '0.167.0'
+    const wsDelayed = join(root, 'ws-delayed')
+    await mkdir(wsDelayed, { recursive: true })
+    const tracker = new CodexCliFreshnessTracker({
+      now: () => clock,
+      probeVersion: async (input) => {
+        if (cwdSensitiveCmds.has(input.program)) {
+          if (input.cwd === wsDelayed) {
+            return { version: wsDelayedVersion }
+          }
+          return {
+            version:
+              input.cwd === wsUpgraded || input.env?.CODEX_WRAPPER_CHANNEL === 'next'
+                ? '0.177.4'
+                : '0.167.0'
+          }
+        }
+        return { version: '0.167.0' }
+      }
+    })
+
+    // 1. Catalog observation path: pinned workspace probes first AND when pinned is observed last,
+    // upgraded workspace must still detect 0.177.4.
+    const pinnedObs = await tracker.captureLaunched(
+      { command: wrapperBin, cwd: wsPinned, codexVersion: '0.167.0' },
+      ua('0.167.0'),
+      { sessionId: 'wrapper-pinned-obs' }
+    )
+    const upgradedObs = await tracker.captureLaunched(
+      { command: wrapperBin, cwd: wsUpgraded, codexVersion: '0.167.0' },
+      ua('0.167.0'),
+      { sessionId: 'wrapper-upgraded-obs' }
+    )
+    tracker.observeCatalogVersion({ command: wrapperBin, cwd: wsUpgraded }, ua('0.177.4'))
+    tracker.observeCatalogVersion({ command: wrapperBin, cwd: wsPinned }, ua('0.167.0'))
+    expect(await tracker.isOutdated(pinnedObs)).toBe(false)
+    expect(await tracker.isOutdated(upgradedObs)).toBe(true)
+
+    // 1b. First observation in a workspace that already cached an older probe within the 2s TTL
+    // must evict that workspace's stale probe even when the scope already held the new version.
+    const delayedSession = await tracker.captureLaunched(
+      { command: wrapperBin, cwd: wsDelayed, codexVersion: '0.167.0' },
+      ua('0.167.0'),
+      { sessionId: 'wrapper-delayed-obs' }
+    )
+    tracker.observeCatalogVersion({ command: wrapperBin, cwd: wsUpgraded }, ua('0.177.4'))
+    expect(await tracker.isOutdated(delayedSession)).toBe(false)
+    // Upgrade wsDelayed within the 2s TTL and observe 0.177.4 in wsDelayed for the first time.
+    clock += 500
+    wsDelayedVersion = '0.177.4'
+    tracker.observeCatalogVersion({ command: wrapperBin, cwd: wsDelayed }, ua('0.177.4'))
+    expect(await tracker.isOutdated(delayedSession)).toBe(true)
+
+    // 2. Update-epoch path: env selector, 1-line node dispatch, foreign shebang, foreign native
+    // launcher, pnpm native/context shims, and unbound/env-derived basedir shims stay isolated.
+    const pinnedEpoch = await tracker.captureLaunched(
+      {
+        command: wrapperBin,
+        cwd: wsPinned,
+        env: { CODEX_WRAPPER_CHANNEL: 'stable' },
+        codexVersion: '0.167.0'
+      },
+      ua('0.167.0'),
+      { sessionId: 'wrapper-pinned-epoch' }
+    )
+    const upgradedEnvEpoch = await tracker.captureLaunched(
+      {
+        command: wrapperBin,
+        cwd: wsPinned,
+        env: { CODEX_WRAPPER_CHANNEL: 'next' },
+        codexVersion: '0.167.0'
+      },
+      ua('0.167.0'),
+      { sessionId: 'wrapper-env-epoch' }
+    )
+    const isolatedPairs = await Promise.all(
+      [
+        nodeExecWrapper,
+        foreignShebangWrapper,
+        corpExecWrapper,
+        pnpmNativeShim,
+        pnpmNativeShimExec,
+        pnpmContextAwareShim,
+        envBasedirMarkedShim,
+        unboundBasedirAbsShim,
+        nativeLauncherCmd
+      ].map(async (command) => [
+        await tracker.captureLaunched(
+          { command, cwd: wsPinned, codexVersion: '0.167.0' },
+          ua('0.167.0'),
+          { sessionId: `iso-p-${command}` }
+        ),
+        await tracker.captureLaunched(
+          { command, cwd: wsUpgraded, codexVersion: '0.167.0' },
+          ua('0.167.0'),
+          { sessionId: `iso-u-${command}` }
+        )
+      ])
+    )
+    tracker.noteCliUpdateFinished()
+    expect(await tracker.isOutdated(pinnedEpoch)).toBe(false)
+    expect(await tracker.isOutdated(upgradedEnvEpoch)).toBe(true)
+    for (const [pinned, upgraded] of isolatedPairs) {
+      expect(await tracker.isOutdated(pinned!)).toBe(false)
+      expect(await tracker.isOutdated(upgraded!)).toBe(true)
+    }
+
+    // 3. Static installs classify as `static` so cross-workspace sharing stays enabled.
+    const staticCommands =
+      process.platform === 'win32'
+        ? [nativeBin, tripleNativeBin, npmEntry, staticCmdShim]
+        : [
+            nativeBin,
+            tripleNativeBin,
+            npmEntry,
+            staticCmdShim,
+            staticPnpm915Shim,
+            staticPnpm1129Shim,
+            staticPnpm1214Shim,
+            staticPnpm12Shim,
+            staticPnpm1229Shim,
+            staticPosixExec,
+            staticNixExec
+          ]
+    for (const command of staticCommands) {
+      const launched = await tracker.captureLaunched(
+        { command, cwd: wsPinned, codexVersion: '0.167.0' },
+        ua('0.167.0'),
+        { sessionId: `static-${command}` }
+      )
+      expect(await classifyStaticCodexExecutable(launched)).toBe('static')
+    }
   })
 })

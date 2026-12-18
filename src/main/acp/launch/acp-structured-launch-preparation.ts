@@ -51,6 +51,8 @@ export function prepareAcpStructuredLaunch(
 export async function prepareAcpLaunch<
   Launch extends StoreLaunchBase & {
     command: string
+    prefixArgs?: readonly string[]
+    configuredProgram?: string
     envToDelete?: readonly string[]
     spec: {
       command: string
@@ -90,7 +92,12 @@ export async function prepareAcpLaunch<
         next.antigravityChatAuth,
         closedBeforeSpawn,
         'chat',
-        next.envToDelete
+        next.envToDelete,
+        {
+          command: next.command,
+          prefixArgs: next.prefixArgs,
+          explicitCommand: Boolean(next.configuredProgram)
+        }
       ).catch((error: unknown) => (next.kept ? ('keptOnly' as const) : preparationFailure(error)))
       closedBeforeSpawn()
       if (preparedAccount === 'keptOnly') {
@@ -171,6 +178,9 @@ function preparationFailureFor(closedBeforeSpawn: () => void) {
 export async function currentAcpLaunchAccount<
   Launch extends StoreLaunchBase &
     Pick<AcpStructuredLaunch, 'spec' | 'preparedAccount' | 'release'> & {
+      command?: string
+      prefixArgs?: readonly string[]
+      configuredProgram?: string
       envToDelete?: readonly string[]
     }
 >(launch: Launch, closedBeforeSpawn: () => void, options?: { force?: boolean }): Promise<Launch> {
@@ -218,7 +228,12 @@ export async function currentAcpLaunchAccount<
         next.antigravityChatAuth,
         closedBeforeSpawn,
         'chat',
-        next.envToDelete
+        next.envToDelete,
+        {
+          command: next.command,
+          prefixArgs: next.prefixArgs,
+          explicitCommand: Boolean(next.configuredProgram)
+        }
       ).catch(failBeforeSpawn)
       closedBeforeSpawn()
       if (again) {

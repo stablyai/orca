@@ -48,6 +48,7 @@ function releaseAbsentPaneProcess(
   })
   settleStop?.(true)
   clearProviderPtyState(owner.ptyId)
+  runtime?.windowOwnership?.unbindPty(owner.ptyId)
   ptyOwnership.delete(owner.ptyId)
 }
 

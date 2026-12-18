@@ -3,6 +3,7 @@
 # raced Windows node-gyp and removed @vscode/windows-process-tree’s binding.gyp mid-rebuild.
 packages:
   - native/windows-notifications
+  - native/windows-power
   - native/windows-registry
   - native/windows-security
   - src/packages/*
@@ -64,6 +65,7 @@ allowBuilds:
   node-pty: true
   ssh2: false
   '@topo/windows-notifications': false
+  '@topo/windows-power': false
   '@topo/windows-registry': false
   '@topo/windows-security': false
   # Pure-JS protobuf runtime; its postinstall only checks optional CLI tooling.

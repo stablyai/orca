@@ -73,8 +73,16 @@ export async function routeWebRuntimeConnectionFrame(
       return
     }
     // The authenticated control frame is encrypted, so anything but a ready is decrypted below.
-    if (handshake.acceptReadyText(raw) === 'accepted') {
+    const readyVerdict = handshake.acceptReadyText(raw)
+    if (readyVerdict === 'accepted') {
       context.sendAuth(handshake)
+      return
+    }
+    if (readyVerdict === 'host_key_mismatch') {
+      console.warn(
+        '[web-runtime] Remote Topo runtime identity does not match the pinned host key; closing socket'
+      )
+      ;(sourceWs ?? context.getSocket())?.close()
       return
     }
     const plaintext = handshake.channel.openText(raw)

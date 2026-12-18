@@ -188,6 +188,8 @@ function isRuntimeClientEvent(
     message.type === 'peerMailReturned' ||
     message.type === 'mcpServersChanged' ||
     message.type === 'workspaceCleanupRunFinished' ||
+    // A host's agent finished or needs input: a hidden window resumes that host's parked mirror.
+    (message.type === 'terminalAgentAttention' && typeof message.worktreeId === 'string') ||
     // A paired machine's relay host list changed: its WSL hosts are read again.
     message.type === 'relayHostsChanged' ||
     (message.type === 'agentCliUpdateFinished' && typeof message.agent === 'string')

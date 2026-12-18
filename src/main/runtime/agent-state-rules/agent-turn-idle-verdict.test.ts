@@ -46,6 +46,70 @@ describe('an idle pane whose agent never reported status', () => {
   })
 })
 
+describe('a pane whose localized POSIX shell refused the agent command', () => {
+  it.each([
+    'bash: claude: Kommando nicht gefunden.',
+    'bash: claude: Kommando nicht gefunden',
+    // bash 5.2 fr puts a no-break space before the colon; zh_TW uses a fullwidth colon.
+    'bash: claude : commande introuvable',
+    'bash: claude：指令找不到',
+    'bash: claude: comando non trovato',
+    'bash: claude: nie znaleziono polecenia',
+    '-bash: claude: 未找到命令',
+    'ksh: claude: not found'
+  ])('fails on %s', (refusal) => {
+    expect(judgeStatusFreePane(['$ claude "fix the build"', refusal, '$'])).toEqual({
+      kind: 'failed',
+      missingCommandLine: refusal
+    })
+  })
+
+  it.each([
+    'bash: rg: Kommando nicht gefunden',
+    'bash: /home/u/.claude/env: Datei oder Verzeichnis nicht gefunden',
+    'bash: cd: claude: Datei oder Verzeichnis nicht gefunden',
+    'bash: line 1: claude: Kommando nicht gefunden',
+    '│ bash: claude: Kommando nicht gefunden │',
+    "bash: syntax error near unexpected token `)'"
+  ])('still completes on %s', (line) => {
+    expect(judgeStatusFreePane([line, '$'])).toEqual({ kind: 'completed', interrupted: false })
+  })
+
+  it('fails when a two-line prompt follows the refusal', () => {
+    const refusal = 'bash: claude: Kommando nicht gefunden'
+    expect(judgeStatusFreePane(['$ claude "fix the build"', refusal, 'repo on main', '❯'])).toEqual(
+      { kind: 'failed', missingCommandLine: refusal }
+    )
+  })
+
+  it('still completes when the agent quoted a refusal above its own output', () => {
+    expect(
+      judgeStatusFreePane([
+        'The CI runner printed:',
+        'bash: claude: Kommando nicht gefunden',
+        'so claude is not on that PATH.',
+        '────────────────────',
+        '>',
+        '────────────────────'
+      ])
+    ).toEqual({ kind: 'completed', interrupted: false })
+  })
+
+  it('lets a fresh done report win over a refusal-shaped tail line', () => {
+    expect(
+      judgeIdleAgentTurn(
+        {
+          rows: [{ state: 'done', stateStartedAt: SENT_AT + 1 }],
+          sentAt: SENT_AT,
+          tail: ['bash: claude: Kommando nicht gefunden', '$'],
+          readAgentCommands: () => ['claude']
+        },
+        SENT_AT + 1
+      )
+    ).toEqual({ kind: 'completed', interrupted: false })
+  })
+})
+
 describe('a pane whose Windows shell refused the agent command', () => {
   const MISSING = 'topo-probe-missing-cmd-7f3a'
 

@@ -8,6 +8,7 @@ import {
 } from '../rpc/runtime-rpc-envelope'
 import {
   parseRemoteRuntimeReplyText,
+  remoteRuntimeReadyError,
   unparsedRemoteRuntimeFrameError
 } from './remote-runtime-request-frames'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
@@ -74,17 +75,11 @@ export class RemoteRuntimeRequestResponseRouter<TResult> {
   }
 
   private handleReadyFrame(frame: RemoteRuntimeSealedFrame): void {
-    const readyFrame = acceptSealedReady(this.options.handshake, frame)
-    if (readyFrame !== 'accepted') {
-      this.options.finishError(
-        new RemoteRuntimeClientError(
-          'invalid_runtime_response',
-          readyFrame === 'invalid'
-            ? 'Remote Topo runtime returned an invalid E2EE handshake frame.'
-            : 'Remote Topo runtime returned an unexpected E2EE handshake frame.',
-          { pairingStage: 'host-identity' }
-        )
-      )
+    const error = remoteRuntimeReadyError(acceptSealedReady(this.options.handshake, frame), {
+      pairingStage: 'host-identity'
+    })
+    if (error) {
+      this.options.finishError(error)
       return
     }
     this.state = 'awaiting_authenticated'

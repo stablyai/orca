@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, utimes } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -21,6 +21,8 @@ vi.mock('../opencode/reader-transport/session-scanner-opencode-sqlite-shared-cli
   return { getNativeOpenCodeSqliteClient: async () => client }
 })
 import { disposeRealTopoJournalWorker } from './session-scanner-topo-journal-worker.test-fixture'
+import { prepareAiVaultSessionContinuation } from '../../../../shared/ai-vault/resume/ai-vault-session-continuation'
+import { aiVaultSessionLogFilePath } from '../../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { isTopoJournalSessionPath } from '../../../../shared/ai-vault/session-display/topo-journal-session-path'
 import Database from '../../../sqlite/sync-database'
 import { antigravitySessionSlotRoots } from '../../../antigravity/antigravity-session-slot-lookup'
@@ -351,5 +353,156 @@ describe('Topo journal discovery for isolated-slot Antigravity chats', () => {
       expect(search(db, 'syzygy')).toEqual([{ sessionId: 'conv-before', filePath: before }])
       expect(search(db, 'apogee')).toEqual([{ sessionId: 'conv-after', filePath: after }])
     })
+  })
+
+  it('exposes native log, full hand-off, and top-level artifacts for active single-conversation isolated slots (STA-29631, STA-29632)', async () => {
+    const userData = join(root, 'ud-active')
+    const cwd = join(root, 'repo-active')
+    const chatId = '832199e5-dead-4eef-b001-000000029632'
+    const convId = 'conv-active-single'
+    const quietTime = 1_750_000_000_000
+    await mkdir(cwd, { recursive: true })
+    const roots = {
+      ...isolatedScanRoots(root),
+      antigravitySessionSlotsDirs: antigravitySessionSlotRoots(userData, { userHome: root })
+    }
+    const slotDir = antigravitySessionSlotDir(userData, chatId)
+    const brain = join(slotDir, 'brain')
+    const convDir = join(brain, convId)
+    const transcriptPath = await writeExternalTranscript(
+      brain,
+      convId,
+      'Active isolated slot conversation',
+      quietTime
+    )
+    const planPath = join(convDir, 'implementation_plan.md')
+    await writeFile(join(convDir, '.hidden-meta'), 'ignore')
+    await writeFile(planPath, '# Plan')
+    const quietDate = new Date(quietTime)
+    await utimes(join(convDir, '.system_generated', 'logs'), quietDate, quietDate)
+    await utimes(convDir, quietDate, quietDate)
+    await utimes(brain, quietDate, quietDate)
+
+    const chat = antigravityChat(chatId, cwd, convId)
+    seedJournalDb(roots.topoJournalDbPath, [
+      {
+        record: chat,
+        lastActivityAt: quietTime,
+        lastSequence: 6,
+        messages: [
+          { itemId: 'm1', ordinal: 1, role: 'user', text: 'Active isolated slot conversation' }
+        ]
+      }
+    ])
+    installChats([chat])
+
+    const scanProjected = async () =>
+      projectStructuredAiVaultSessions(
+        await scanAiVaultSessions({ ...roots, limit: 10, limitPerAgent: 10 }),
+        OPENS_EVERY_STRUCTURED_CHAT
+      )
+
+    // Cold scan and warm cached rescan both emit the native JSONL and artifact path.
+    for (const pass of ['cold', 'warm'] as const) {
+      const listed = await scanProjected()
+      expect(listed.sessions, pass).toHaveLength(1)
+      const session = listed.sessions[0]!
+      expect(session.filePath, pass).toBe(transcriptPath)
+      expect(session.cwd, pass).toBe(cwd)
+      expect(aiVaultSessionLogFilePath(session), pass).toBe(transcriptPath)
+      expect(
+        prepareAiVaultSessionContinuation({
+          session,
+          targetWorktreeId: chat.location.workspaceId,
+          targetWorkspacePath: cwd
+        }).source.transcriptPath,
+        pass
+      ).toBe(transcriptPath)
+      expect(session.antigravityArtifactPath, pass).toBe(planPath)
+    }
+
+    // Live mutation: adding a lexicographically earlier artifact and removing all artifacts both invalidate cache.
+    const alphaPath = join(convDir, 'alpha_notes.md')
+    await writeFile(alphaPath, '# Alpha')
+    const afterAdd = await scanProjected()
+    expect(afterAdd.sessions[0]?.antigravityArtifactPath).toBe(alphaPath)
+
+    await rm(alphaPath)
+    await rm(planPath)
+    const afterRemove = await scanProjected()
+    expect(afterRemove.sessions[0]?.antigravityArtifactPath).toBeUndefined()
+  })
+
+  it('matches Antigravity journal coverage by exact conversation ID rather than transcript filename substrings (STA-29630)', async () => {
+    const roots = isolatedScanRoots(root)
+    const cwd = join(root, 'repo-exact-id')
+    const t = 1_750_000_000_000
+    await writeExternalTranscript(roots.antigravityBrainDir, 'real-native-conv', 'Native turn', t)
+    const substringIdChat = antigravityChat(
+      '832199e5-dead-4eef-b001-000000029630',
+      cwd,
+      'transcript'
+    )
+    seedJournalDb(roots.topoJournalDbPath, [
+      {
+        record: substringIdChat,
+        lastActivityAt: t + 10_000,
+        lastSequence: 4,
+        messages: [{ itemId: 'm1', ordinal: 1, role: 'user', text: 'Journal-only turn' }]
+      }
+    ])
+    installChats([substringIdChat])
+
+    const listed = projectStructuredAiVaultSessions(
+      await scanAiVaultSessions({ ...roots, limit: 10, limitPerAgent: 10 }),
+      OPENS_EVERY_STRUCTURED_CHAT
+    )
+    expect(listed.sessions.map((session) => session.sessionId)).toEqual([
+      'transcript',
+      'real-native-conv'
+    ])
+  })
+
+  it('retains the journal row in a capped scan when an active slot has only an empty chunks directory', async () => {
+    const userData = join(root, 'ud-empty-chunks')
+    const cwd = join(root, 'repo-empty-chunks')
+    const chatId = '832199e5-dead-4eef-b001-000000029639'
+    const convId = 'conv-empty-chunks'
+    const t = 1_750_000_000_000
+    await mkdir(cwd, { recursive: true })
+    const roots = {
+      ...isolatedScanRoots(root),
+      antigravitySessionSlotsDirs: antigravitySessionSlotRoots(userData, { userHome: root })
+    }
+    await writeExternalTranscript(roots.antigravityBrainDir, 'ext-cap-1', 'External 1', t)
+    await writeExternalTranscript(roots.antigravityBrainDir, 'ext-cap-2', 'External 2', t + 1_000)
+    await mkdir(
+      join(
+        antigravitySessionSlotDir(userData, chatId),
+        'brain',
+        convId,
+        '.system_generated',
+        'logs',
+        'chunks'
+      ),
+      { recursive: true }
+    )
+    const chat = antigravityChat(chatId, cwd, convId)
+    seedJournalDb(roots.topoJournalDbPath, [
+      {
+        record: chat,
+        lastActivityAt: t + 10_000,
+        lastSequence: 4,
+        messages: [{ itemId: 'm1', ordinal: 1, role: 'user', text: 'Active empty chunks chat' }]
+      }
+    ])
+    installChats([chat])
+
+    const listed = projectStructuredAiVaultSessions(
+      await scanAiVaultSessions({ ...roots, limit: 2, limitPerAgent: 2 }),
+      OPENS_EVERY_STRUCTURED_CHAT
+    )
+    expect(listed.sessions.map((session) => session.sessionId)).toEqual([convId, 'ext-cap-2'])
+    expect(isTopoJournalSessionPath(listed.sessions[0]!.filePath)).toBe(true)
   })
 })

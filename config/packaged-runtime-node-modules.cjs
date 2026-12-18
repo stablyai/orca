@@ -59,12 +59,14 @@ const DARWIN_PACKAGED_RUNTIME_PACKAGE_ROOTS = ['serve-sim']
 /** The compiled binary each workspace Windows addon loads, relative to its package. */
 const WORKSPACE_WINDOWS_ADDON_BINARIES = [
   ['@topo/windows-notifications', 'build/Release/topo_windows_notifications.node'],
+  ['@topo/windows-power', 'build/Release/topo_windows_power.node'],
   ['@topo/windows-registry', 'build/Release/topo_windows_registry.node'],
   ['@topo/windows-security', 'build/Release/topo_windows_security.node']
 ]
 const WINDOWS_PACKAGED_RUNTIME_PACKAGE_ROOTS = [
   '@vscode/windows-process-tree',
   '@topo/windows-notifications',
+  '@topo/windows-power',
   '@topo/windows-registry',
   '@topo/windows-security'
 ]

@@ -162,12 +162,12 @@ export function createConnectorCloud({
       seam: () => runtime.getExternalConversationSeam(),
       resetConversations: () => runtime.getExternalConversationSeam()?.resetAccount(),
       conversationHost: () => runtimeConversationHost(runtime),
-      bots: () =>
+      bots: (read) =>
         connectorBots(
           store,
           runtime.bots.enabled(),
           // Asks the cloud only for an account with a bot on GitHub.
-          (store.getBots?.() ?? []).some((bot) => bot.github) ? gitHubInstallations.ids() : [],
+          (store.getBots?.() ?? []).some((bot) => bot.github) ? gitHubInstallations.ids(read) : [],
           runtime.getConnectorCloud()?.cloudFeatures() ?? null,
           (botId) => purposes.of(botId),
           (botId) => google.works(botId)

@@ -1,3 +1,4 @@
+import { worktreeSenderWindow } from './backend-worktree-visibility'
 import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import type {
   AgentStatusClearIpcPayload,
@@ -5,7 +6,7 @@ import type {
 } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
-  BACKEND_CORE_IPC_NOTIFY_CHANNELS,
+  BACKEND_RENDERER_NOTIFY_CHANNELS,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
   BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD,
   BACKEND_RUNTIME_UNAVAILABLE_CODE,
@@ -34,7 +35,7 @@ import {
 } from '../../window/app-window-registry'
 import { ownerOfTab, sendToAllFullWindows, sendToMainWindow } from '../../window/app-window-routing'
 import * as windowTitleStatus from '../../window/window-title-status'
-import { broadcastWhenWslDistroRunning } from '../preflight/preflight-wsl-refusal-retry'
+import { maybeBroadcastWslRetry } from './backend-desktop-host-actions'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
@@ -45,22 +46,6 @@ export type BackendCoreIpcForwarder = {
 }
 
 const PORT_DISCONNECTED_MESSAGE = 'Topo disconnected. Try again after it reconnects.'
-
-function maybeBroadcastWslRetry(result: unknown, arg: unknown, key: string): void {
-  if (
-    typeof result === 'object' &&
-    result !== null &&
-    'refusedWslDistro' in result &&
-    typeof result.refusedWslDistro === 'string' &&
-    typeof arg === 'object' &&
-    arg !== null &&
-    'repoId' in arg &&
-    typeof arg.repoId === 'string' &&
-    arg.repoId
-  ) {
-    broadcastWhenWslDistroRunning(result.refusedWslDistro, `${key}:${arg.repoId}`)
-  }
-}
 
 const FULL_WINDOW_AGENT_STATUS_CHANNELS = new Set([
   'agentStatus:migrationUnsupported',
@@ -223,6 +208,9 @@ export function createBackendCoreIpcForwarder(
         return false
       }
     }
+    const senderWindow = channel.startsWith('worktrees:')
+      ? worktreeSenderWindow(event.sender)
+      : undefined
     options.trackSender(event.sender)
     const controller = new AbortController()
     activeControllers.add(controller)
@@ -232,7 +220,7 @@ export function createBackendCoreIpcForwarder(
     try {
       const result = await backend.callRuntimeControl(
         BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-        { channel, args, senderId: event.sender.id },
+        { channel, args, senderId: event.sender.id, ...(senderWindow && { senderWindow }) },
         controller.signal
       )
       if (channel === 'aiVault:getScanProgress' && typeof args[0] === 'string') {
@@ -287,7 +275,7 @@ export function createBackendCoreIpcForwarder(
     for (const channel of BACKEND_CORE_IPC_INVOKE_CHANNELS) {
       ipcMain.removeHandler(channel)
     }
-    for (const channel of BACKEND_CORE_IPC_NOTIFY_CHANNELS) {
+    for (const channel of BACKEND_RENDERER_NOTIFY_CHANNELS) {
       ipcMain.removeAllListeners(channel)
     }
   }
@@ -302,7 +290,7 @@ export function createBackendCoreIpcForwarder(
       for (const channel of BACKEND_CORE_IPC_INVOKE_CHANNELS) {
         ipcMain.handle(channel, (event, ...args: unknown[]) => forwardInvoke(channel, event, args))
       }
-      for (const channel of BACKEND_CORE_IPC_NOTIFY_CHANNELS) {
+      for (const channel of BACKEND_RENDERER_NOTIFY_CHANNELS) {
         ipcMain.on(channel, (event, ...args: unknown[]) => forwardNotify(channel, event, args))
       }
     },

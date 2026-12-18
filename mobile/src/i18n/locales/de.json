@@ -534,7 +534,8 @@
       "triedSearchWeb": "Websuche versucht",
       "task": "Aufgabe",
       "scheduling": "Wird geplant",
-      "scheduled": "Geplant"
+      "scheduled": "Geplant",
+      "opensDetails": "Öffnet Details"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Ganze Nachricht erneut laden",
@@ -1390,7 +1391,9 @@
     },
     "eventRow": {
       "running": "Wird ausgeführt",
-      "failed": "Fehlgeschlagen"
+      "failed": "Fehlgeschlagen",
+      "failedValue": "fehlgeschlagen",
+      "doneValue": "fertig"
     },
     "workerApproval": {
       "allowFor": "{{tool}} für {{worker}} zulassen?",
@@ -1510,7 +1513,8 @@
       "openOnComputer": "Dieser Dateityp hat auf dem Smartphone keine Vorschau. Öffne {{name}} auf deinem Computer.",
       "hostUpdateFeature": "Anhang-Vorschauen erfordern eine neuere Version.",
       "loading": "Anhang wird geladen…",
-      "markdownTruncated": "Zeige die ersten {{loaded}} von {{total}}. Tippe für den Rest auf „Quelle“."
+      "markdownTruncated": "Zeige die ersten {{loaded}} von {{total}}. Tippe für den Rest auf „Quelle“.",
+      "changed": "Der Anhang wurde während des Ladens geändert."
     },
     "topoStop": {
       "canContinue": "Die Unterhaltung kann fortgesetzt werden.",
@@ -1561,6 +1565,46 @@
       "serverUnsupported": "Auf diesem Server kann der Agent noch nicht gewechselt werden",
       "hostUnreachable": "{{host}} nicht erreichbar",
       "loadFailed": "Agenten konnten nicht geladen werden"
+    },
+    "turnSummary": {
+      "fileEdited": "1 Datei bearbeitet",
+      "filesEdited": "{{value0}} Dateien bearbeitet",
+      "fileRead": "1 Datei gelesen",
+      "filesRead": "{{value0}} Dateien gelesen",
+      "search": "1 Suche",
+      "searches": "{{value0}} Suchen",
+      "folderListed": "1 Ordner aufgelistet",
+      "foldersListed": "{{value0}} Ordner aufgelistet",
+      "command": "1 Befehl",
+      "commands": "{{value0}} Befehle",
+      "webSearch": "1 Websuche",
+      "webSearches": "{{value0}} Websuchen",
+      "browserStep": "1 Browser-Schritt",
+      "browserSteps": "{{value0}} Browser-Schritte",
+      "integrationCall": "1 Integrationsaufruf",
+      "integrationCalls": "{{value0}} Integrationsaufrufe",
+      "agent": "1 Agent",
+      "agents": "{{value0}} Agenten",
+      "planUpdated": "Plan aktualisiert",
+      "tool": "1 Werkzeug",
+      "tools": "{{value0}} Werkzeuge",
+      "failed": "{{value0}} fehlgeschlagen"
+    },
+    "toolSheet": {
+      "failed": "Fehlgeschlagen",
+      "done": "Fertig",
+      "stopped": "Gestoppt",
+      "exitCode": "Exit-Code {{value0}}",
+      "copyFailed": "Kopieren fehlgeschlagen",
+      "copyCommand": "Befehl kopieren",
+      "copyOutput": "Ausgabe kopieren",
+      "command": "Befehl",
+      "output": "Ausgabe",
+      "openFile": "Datei öffnen",
+      "copyAnswer": "Antwort kopieren",
+      "headOnly": "Nur der Anfang wird angezeigt. Zum Laden des Rests erneut öffnen.",
+      "asked": "Gefragt",
+      "answer": "Antwort"
     }
   },
   "common": {
@@ -2112,7 +2156,18 @@
         "mcpManage": "MCP-Server verwalten",
         "model": "Modell auswählen",
         "effort": "Denkaufwand auswählen",
-        "planSwitch": "In den Planmodus wechseln"
+        "planSwitch": "In den Planmodus wechseln",
+        "buildSwitch": "In den Build-Modus wechseln",
+        "antigravityBoost": "Boost-Multi-Agenten-Orchestrator für komplexe Aufgaben aufrufen",
+        "antigravityBrowser": "Browser-Agenten für Webaufgaben aufrufen",
+        "antigravityCompact": "Gespräch jetzt komprimieren (Verlauf zusammenfassen, um das Kontextfenster freizugeben)",
+        "antigravityGoal": "Ausführen, bis das angegebene Ziel vollständig erreicht ist",
+        "antigravityGrillMe": "Durch Rückfragen gemeinsam einen Plan abstimmen",
+        "antigravityLearn": "Aktuelle Erfolge oder Korrekturen auswerten, um wiederverwendbare Skills oder Regeln festzuhalten",
+        "antigravityPlan": "Vor dem Ausführen einer Aufgabe sorgfältig planen",
+        "antigravitySchedule": "Anweisung nach wiederkehrendem Zeitplan oder als einmaligen Timer ausführen",
+        "antigravityTeamwork": "Ein Agenten-Team aufrufen, um große Projekte eigenständig zu bearbeiten",
+        "antigravityUsage": "Token-Nutzung der Sitzung und Kontokontingent anzeigen"
       },
       "turnDiff": {
         "changed_one": "{{count}} geänderte Datei",
@@ -2173,7 +2228,36 @@
       "slackMirror": {
         "retry": "Erneut versuchen",
         "switch": "Diesen Chat in Slack posten",
-        "delete": "Aus Slack löschen"
+        "delete": "Aus Slack löschen",
+        "channel": "Wird auch im Thread in {{channel}} gepostet",
+        "detailChannel": "Deine Nachrichten und die Antworten von {{bot}}. Alle in {{channel}} können sie sehen. Werkzeugaufrufe und Worker bleiben in Topo.",
+        "detailExternal": "Deine Nachrichten und die Antworten von {{bot}}. Alle in {{channel}} können sie sehen, auch Personen außerhalb deines Arbeitsbereichs. Werkzeugaufrufe und Worker bleiben in Topo.",
+        "detailFallback": "Wird als {{bot}} mit deinem Namen gepostet. In Slack aktualisieren, um unter deinem Namen zu posten.",
+        "detailOwnDm": "Deine Nachrichten und die Antworten von {{bot}}. Nur du siehst diese DM. Werkzeugaufrufe und Worker bleiben in Topo.",
+        "detailRemoved": "{{bot}} wurde aus dem Channel entfernt.",
+        "detailRemovedFrom": "{{bot}} wurde aus {{channel}} entfernt.",
+        "detailSomeonesDm": "Deine Nachrichten und die Antworten von {{bot}}. Die Person in dieser DM sieht sie. Werkzeugaufrufe und Worker bleiben in Topo.",
+        "detailTheirDm": "Deine Nachrichten und die Antworten von {{bot}}. {{name}} sieht sie in der eigenen DM. Werkzeugaufrufe und Worker bleiben in Topo.",
+        "detailThread": "Deine Nachrichten und die Antworten von {{bot}}. Alle im Channel können sie sehen. Werkzeugaufrufe und Worker bleiben in Topo.",
+        "detailUnavailable": "Dieser Slack-Thread wurde gelöscht oder sein Channel archiviert.",
+        "failed": "Nicht in Slack gepostet",
+        "failedEmpty": "Nicht in Slack gepostet · nichts zu posten",
+        "failedFile": "Nicht in Slack gepostet · Datei zu groß",
+        "failedTooLong": "Nicht in Slack gepostet · Nachricht zu lang",
+        "headingChannel": "Slack-Thread in {{channel}}",
+        "headingDm": "Slack-DM",
+        "headingThread": "Slack-Thread",
+        "off": "Nur in Topo",
+        "offNotInChannel": "Nur in Topo · nicht im Channel",
+        "offUnavailable": "Nur in Topo · Thread nicht verfügbar",
+        "ownDm": "Wird auch in deine DM mit {{bot}} gepostet",
+        "posting": "Wird in Slack gepostet…",
+        "shortChannel": "Thread in {{channel}}",
+        "shortDm": "Slack-DM",
+        "shortThread": "Slack-Thread",
+        "someonesDm": "Wird auch in eine DM mit {{bot}} gepostet",
+        "theirDm": "Wird auch in die DM von {{name}} mit {{bot}} gepostet",
+        "thread": "Wird auch im Slack-Thread gepostet"
       },
       "dismissDeliveryNotice": "Ausblenden",
       "typedBy": {
@@ -2704,7 +2788,8 @@
       "loading": "Medien werden geladen…",
       "updateRequired": "Aktualisiere Topo Mobile, um Medien in diesem Arbeitsbereich abzuspielen",
       "unsupportedCodec": "Diese Mediendatei kann nicht abgespielt werden. Ihr Codec wird auf diesem Gerät möglicherweise nicht unterstützt.",
-      "needsNewerTopo": "Die Medienvorschau erfordert eine neuere Version."
+      "needsNewerTopo": "Die Medienvorschau erfordert eine neuere Version.",
+      "changed": "Die Datei hat sich während des Downloads geändert. Vorschau erneut versuchen"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "SSH-Verbindung konnte nicht überprüft werden. Host neu verbinden und erneut versuchen."
@@ -4883,7 +4968,26 @@
         "yesterday": "Gestern",
         "undoAction": "Rückgängig",
         "nothingToUndo": "Nichts mehr rückgängig zu machen: Diese Zeilen wurden inzwischen geändert.",
-        "empty": "Noch keine Änderungen."
+        "empty": "Noch keine Änderungen.",
+        "aChat": "Ein Chat",
+        "added": "Hinzugefügt: {{fact}}",
+        "addedMany": "{{count}} Zeilen hinzugefügt",
+        "bot": "{{chat}} · Vergessen",
+        "changedMany": "{{count}} Zeilen geändert",
+        "chat": "Chat „{{title}}“",
+        "chatFrom": "{{chat}} · von {{source}}",
+        "edited": "Bearbeitet: {{fact}}",
+        "forgot": "Vergessen: {{fact}}",
+        "forgotMany": "{{count}} Zeilen vergessen",
+        "kept": "Topo · {{chat}} hat es überschrieben",
+        "keptMany": "{{count}} Zeilen behalten, die andere Chats überschrieben haben",
+        "keptOne": "Eine Zeile behalten, die ein anderer Chat überschrieben hat",
+        "owner": "Du, in den Einstellungen",
+        "secret": "{{author}} · Kann nicht rückgängig gemacht werden: Die Änderung enthielt vertrauliche Daten",
+        "tidied_one": "{{count}} Zeile aufgeräumt",
+        "tidied_other": "{{count}} Zeilen aufgeräumt",
+        "tidyUp": "Aufräumen · „Rückgängig“ stellt den vorherigen Zustand von MEMORY.md wieder her",
+        "undo": "Rückgängig gemacht"
       },
       "githubStatus": {
         "notInstalled": "Topo nicht installiert",
@@ -6167,6 +6271,10 @@
       "update": "Topo benötigt iOS {{version}} oder neuer. Unter Einstellungen > Allgemein > Softwareupdate aktualisieren.",
       "cannotUpdate": "Topo benötigt iOS {{version}} oder neuer, was auf diesem Gerät nicht installiert werden kann.",
       "noUpdateOffered": "Wenn kein Update angeboten wird, kann Topo auf diesem Gerät nicht ausgeführt werden."
+    },
+    "shellTooOld": {
+      "title": "Topo aktualisieren, um diesen Arbeitsbereich zu öffnen",
+      "body": "Diese App-Version kann den heruntergeladenen Arbeitsbereich nicht öffnen."
     }
   },
   "workspace": {
@@ -7143,7 +7251,11 @@
       "stoppedBeforeReply": "Vor der Antwort gestoppt",
       "noReply": "Ohne Antwort beendet",
       "peerNeedsNewerTopo": "Um seine Bots einer Gruppe hinzuzufügen, ist eine neuere Version nötig.",
-      "continuedInNextMessage": "Mit deiner nächsten Nachricht fortgesetzt"
+      "continuedInNextMessage": "Mit deiner nächsten Nachricht fortgesetzt",
+      "allBotsCount": "Alle Bots · {{count}}",
+      "correctMention": "Erwähnung korrigieren",
+      "mentionedCount": "{{count}} erwähnt",
+      "unavailableBot": "Nicht verfügbarer Bot"
     },
     "templates": {
       "title": "Bot-Vorlagen",
@@ -7666,7 +7778,8 @@
         "needsYou": "Nur „Braucht dich“",
         "label": "Einträge filtern",
         "clear": "Filter zurücksetzen",
-        "clearAll": "Filter zurücksetzen"
+        "clearAll": "Filter zurücksetzen",
+        "owner": "Inhaber"
       },
       "tab": "Einträge",
       "field": {
@@ -7711,7 +7824,9 @@
         "startedAfterActor": "hat gestartet:",
         "answeredSummary": "{{summary}} · {{count}} Fragen",
         "expandAnsweredAsk": "Beantwortete Frage anzeigen: {{summary}}",
-        "expandPreviousAsk": "Vorherige Frage anzeigen: {{summary}}"
+        "expandPreviousAsk": "Vorherige Frage anzeigen: {{summary}}",
+        "anotherAgent": "Ein anderer Agent",
+        "you": "Du"
       },
       "comment": {
         "offline": "{{host}} ist offline. Dein Kommentar bleibt erhalten; „Kommentieren“ geht wieder, sobald der Host zurück ist.",
@@ -7811,7 +7926,11 @@
         "until": "Zurückgestellt bis {{when}}",
         "pickTitle": "Zurückstellen bis",
         "pickDay": "Bis zu welchem Tag zurückstellen?",
-        "pickHour": "Um wie viel Uhr?"
+        "pickHour": "Um wie viel Uhr?",
+        "later": "Später heute",
+        "monday": "Montag",
+        "week": "In einer Woche",
+        "inHours": "In {{count}} Stunden"
       },
       "readFailedTitle": "Einträge konnten nicht geladen werden",
       "readFailedClosedPage": "Weitere geschlossene Elemente konnten nicht gelesen werden.",
@@ -8562,6 +8681,7 @@
       "groupNameTaken": "{{name}} ist bereits in dieser Gruppe. Mitglieder brauchen unterschiedliche Namen, damit Erwähnungen eindeutig bleiben.",
       "groupPostFromHost": "Um in einer Gruppe mit Bots auf anderen Computern zu posten, verwende {{host}}.",
       "groupPeerTooOld": "Aktualisiere Topo auf {{host}}, um dessen Bots einer Gruppe hinzuzufügen.",
+      "groupRelayedWslHost": "Bots auf dem WSL-Host eines anderen Computers können nur mit Bots auf demselben Host in einer Gruppe sein.",
       "attachmentUnreadable": "{{name}} kann nicht gelesen werden.",
       "attachmentTooLarge": "{{name}} ist größer als {{maxMb}} MB.",
       "attachmentUploading": "{{name}} wird noch hochgeladen.",

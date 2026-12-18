@@ -2,7 +2,8 @@ import { TopoRuntimeWithGetRuntimeId } from '../../workspaces/session-hosts/get-
 import type { RuntimePtyController } from './runtime-pty-controller-contract'
 import type {
   AutomaticWorkResumeOutcome,
-  AutomaticWorkStatus
+  AutomaticWorkResumePreview,
+  AutomaticWorkStatusOutcome
 } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type {
   TerminalLimitStatus,
@@ -25,11 +26,13 @@ export abstract class TopoRuntimeWithPtyController extends TopoRuntimeWithGetRun
     return (await this.ptyController?.terminalLimit?.(update)) ?? null
   }
 
-  async getAutomaticWorkStatus(): Promise<AutomaticWorkStatus | null> {
+  async getAutomaticWorkStatus(): Promise<AutomaticWorkStatusOutcome> {
     return (await this.ptyController?.getAutomaticWorkStatus?.()) ?? null
   }
 
-  async resumeAutomaticWork(): Promise<AutomaticWorkResumeOutcome> {
-    return (await this.ptyController?.resumeAutomaticWork?.()) ?? null
+  async resumeAutomaticWork(
+    preview: AutomaticWorkResumePreview
+  ): Promise<AutomaticWorkResumeOutcome> {
+    return (await this.ptyController?.resumeAutomaticWork?.(preview)) ?? null
   }
 }

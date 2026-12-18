@@ -14,8 +14,8 @@ import type {
 } from './profile-state-store-factory'
 import { createLiveProfileStateStore } from './profile-state-live-store-factory'
 
-/** Reclaims the ~15-20 MB writer isolate inside desktop Main's V8 cage after 45 s steady idle, extending up to 120 s across repeated 45-120 s write bursts. */
-export const DESKTOP_PROFILE_WRITER_IDLE_STOP_MS = 45_000
+// Extend the grace period across repeated short reopens.
+export const DESKTOP_PROFILE_WRITER_IDLE_STOP_MS = 20_000
 export const DESKTOP_PROFILE_WRITER_IDLE_STOP_MAX_MS = 120_000
 
 export type ProfileStateStartupRuntime = 'desktop' | 'topod'

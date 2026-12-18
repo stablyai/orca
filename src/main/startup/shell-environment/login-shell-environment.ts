@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto'
-import { delimiter, win32 as pathWin32 } from 'node:path'
-import { spawnProcess } from '@topo/process-host'
+import { win32 as pathWin32 } from 'node:path'
+import {
+  windowsDiscovery,
+  pendingShellConfiguration,
+  shellSelectionGeneration
+} from '../../worker-thread-child-process/windows-discovery'
 import { resolveWindowsShellStartupFamily } from '../../../shared/shell/launch/windows-terminal-shell'
 import {
   PROBE_MARKER_ENV_VAR,
@@ -9,10 +13,15 @@ import {
   withLaunchPath
 } from './hydrate-shell-path'
 import { shellProbeDetached } from './shell-path-probe'
-import { bindShellProbeLifetime } from './shell-probe-lifetime'
+import {
+  keepTopoPathEntries,
+  bindShellProbeLifetime,
+  spawnShellProbe
+} from './shell-probe-lifetime'
 
 const START_MARKER = '__TOPO_LOGIN_SHELL_ENV_START__'
 const END_MARKER = '__TOPO_LOGIN_SHELL_ENV_END__'
+
 const SPAWN_TIMEOUT_MS = 5000
 
 export type LoginShellEnvironmentCapture = {
@@ -27,6 +36,7 @@ type CachedEnvironment = {
   lastRank: 0 | 1 | 2
   /** When the newest finished run started; an older run finishing later is ignored. */
   attemptedAt: number
+  timeoutUntil?: number
   running?: { capture: Promise<LoginShellEnvironmentCapture>; startedAt: number }
 }
 
@@ -59,9 +69,7 @@ function cachedEnvironment(key: string): CachedEnvironment {
 }
 
 function processEnvironment(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return Object.fromEntries(
-    Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)
-  )
+  return Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined))
 }
 
 const POWERSHELL_ENVIRONMENT_DUMP =
@@ -132,44 +140,41 @@ function parsePowerShellEnvironment(output: Buffer): NodeJS.ProcessEnv | null {
 function spawnShellAndReadEnvironment(
   shell: string,
   env: NodeJS.ProcessEnv,
+  onTimeout: () => void,
   timeoutMs = SPAWN_TIMEOUT_MS
 ): Promise<NodeJS.ProcessEnv | null> {
   const args = shellProbe(shell)
   if (!args) {
     return Promise.resolve(null)
   }
-  return new Promise((resolve) => {
-    let settled = false
+  return new Promise((resolve, reject) => {
     const chunks: Buffer[] = []
     const hadProbeMarker = env[PROBE_MARKER_ENV_VAR] !== undefined
     const childEnv = hadProbeMarker ? env : { ...env, [PROBE_MARKER_ENV_VAR]: '1' }
-    const child = spawnProcess({
-      program: shell,
-      args,
-      env: childEnv,
-      detached: shellProbeDetached()
-    })
+    const child = spawnShellProbe(shell, args, childEnv, shellProbeDetached())
     const lifetime = bindShellProbeLifetime(child)
     const finish = (value: NodeJS.ProcessEnv | null): void => {
-      if (settled) {
-        return
-      }
-      settled = true
       clearTimeout(timer)
       lifetime.release()
       resolve(value)
     }
     const timer = setTimeout(() => {
+      if (windowsDiscovery && !child.pid) {
+        reject(new Error('Shell launch expired'))
+      } else {
+        onTimeout()
+      }
       lifetime.kill()
       finish(null)
     }, timeoutMs)
-    child.stdin.on('error', () => {})
-    child.stdout.on('error', () => finish(null))
-    child.stderr.on('error', () => {})
-    child.stdin.end()
-    child.stderr.resume()
-    child.stdout.on('data', (chunk: Buffer) => chunks.push(chunk))
-    child.on('error', () => finish(null))
+    child.stdout?.on('error', () => finish(null))
+    child.stdout?.on('data', (chunk: Buffer) => chunks.push(chunk))
+    child.on('error', (error) => {
+      if (windowsDiscovery?.abandoned(error)) {
+        reject(error)
+      }
+      finish(null)
+    })
     child.on('close', () => {
       const output = Buffer.concat(chunks)
       const parsed =
@@ -182,15 +187,6 @@ function spawnShellAndReadEnvironment(
       finish(parsed)
     })
   })
-}
-
-/** Shell PATH order first, then Topo's own entries the shell lacks, so nothing reachable before goes missing. */
-function keepTopoPathEntries(
-  captured: NodeJS.ProcessEnv,
-  topoEnv: NodeJS.ProcessEnv
-): NodeJS.ProcessEnv {
-  const segments = [captured.PATH, topoEnv.PATH].flatMap((value) => value?.split(delimiter) ?? [])
-  return { ...captured, PATH: [...new Set(segments.filter(Boolean))].join(delimiter) }
 }
 
 export type ResolveLoginShellEnvironmentOptions = {
@@ -213,6 +209,15 @@ export type ResolveLoginShellEnvironmentOptions = {
 export function captureLoginShellEnvironment(
   options: ResolveLoginShellEnvironmentOptions = {}
 ): Promise<LoginShellEnvironmentCapture> {
+  const configured = options.shellOverride === undefined && !options.spawner
+  const configuring = configured && !options.cachedOnly && pendingShellConfiguration()
+  if (configuring) {
+    return configuring.then<LoginShellEnvironmentCapture>((ok) =>
+      ok
+        ? captureLoginShellEnvironment(options)
+        : { status: 'fallback', env: processEnvironment(options.env) }
+    )
+  }
   const shell =
     options.shellOverride !== undefined ? options.shellOverride : resolveProfileLoadingShell()
   const fallback = options.shellOverride === undefined ? resolveProfileLoadingFallbackShell() : null
@@ -231,14 +236,21 @@ export function captureLoginShellEnvironment(
           .digest('hex')
   const entry = cachedEnvironment(`${shell}\0${fallback ?? ''}\0${envKey}`)
   const run = (): Promise<LoginShellEnvironmentCapture> => {
+    const generation = shellSelectionGeneration
+    const changed = (): boolean => configured && generation !== shellSelectionGeneration
     const startedAt = Date.now()
     const probeEnv = fromLaunchPath ? withLaunchPath(env) : env
+    let timedOut = false
+    const onTimeout = (): void => {
+      timedOut = true
+    }
     const spawner =
       options.spawner ??
       ((probeShell: string, probeEnv: NodeJS.ProcessEnv) =>
-        spawnShellAndReadEnvironment(probeShell, probeEnv, options.timeoutMs))
+        spawnShellAndReadEnvironment(probeShell, probeEnv, onTimeout, options.timeoutMs))
     let fromFallbackShell = false
-    const capture = spawner(shell, probeEnv)
+    let unavailable = false
+    const probe = spawner(shell, probeEnv)
       .then(async (environment): Promise<LoginShellEnvironmentCapture> => {
         const captured = environment ?? (fallback ? await spawner(fallback, probeEnv) : null)
         if (!captured) {
@@ -250,16 +262,32 @@ export function captureLoginShellEnvironment(
           env: fromLaunchPath ? keepTopoPathEntries(captured, env) : captured
         }
       })
-      .catch(() => fellBack)
+      .catch(() => {
+        unavailable = !!windowsDiscovery && !options.spawner
+        return fellBack
+      })
+    const capture = probe.then((result) => {
+      if (!changed()) {
+        return result
+      }
+      if (entry.running?.capture === capture) {
+        entry.running = undefined
+      }
+      return captureLoginShellEnvironment(options)
+    })
     entry.running = { capture, startedAt }
     void capture.then((result) => {
       if (entry.running?.capture === capture) {
         entry.running = undefined
       }
-      if (startedAt < entry.attemptedAt) {
+      if (unavailable || changed() || startedAt < entry.attemptedAt) {
         return
       }
       entry.attemptedAt = startedAt
+      entry.timeoutUntil =
+        windowsDiscovery && timedOut && result.status === 'fallback'
+          ? startedAt + 60_000
+          : undefined
       const rank = result.status !== 'captured' ? 0 : fromFallbackShell ? 1 : 2
       if (rank >= entry.lastRank) {
         entry.last = result
@@ -285,6 +313,7 @@ export function captureLoginShellEnvironment(
   }
   const stale =
     options.refreshAfterMs !== undefined &&
+    Date.now() >= (entry.timeoutUntil ?? 0) &&
     Date.now() - entry.attemptedAt >= options.refreshAfterMs &&
     !(options.keepCaptured && last.status === 'captured')
   if (stale && !running) {

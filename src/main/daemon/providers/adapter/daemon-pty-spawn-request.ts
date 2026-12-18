@@ -1,3 +1,8 @@
+import {
+  isDaemonRestartInFlight,
+  LocalPtyProviderChangedError
+} from '../lifecycle/daemon-restart-state'
+import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import type { CreateOrAttachReply } from './daemon-pty-provider-sequence'
 import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
@@ -155,6 +160,12 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
       historySeedTransferId: string | undefined
     ): Promise<CreateOrAttachReply> => {
       const { opts } = context
+      if (isHostStoppingOrShuttingDown()) {
+        throw new Error('Terminal startup canceled during shutdown')
+      }
+      if (this.respawnAdoptionClosed || isDaemonRestartInFlight()) {
+        throw new LocalPtyProviderChangedError()
+      }
       if (opts.signal?.aborted) {
         throw new Error('client_disconnected')
       }

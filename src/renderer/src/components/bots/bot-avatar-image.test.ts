@@ -171,11 +171,14 @@ describe('useBotAvatarLook on a paired server', () => {
   })
 
   it('keeps the last picture while the next version loads, and reads a version again on return', async () => {
-    // The host already holds the working picture when the row first asks for the idle one.
-    avatars.answer = () => 'V09SSw=='
+    // The version check rejects the working picture when the row first asks for the idle one.
+    avatars.answer = () => {
+      throw new Error('bot_avatar_changed')
+    }
     hostIs(CONNECTED)
     const { id, hook } = mountSwitchingAvatar('upload:idle')
     await flush()
+    avatars.answer = () => 'V09SSw=='
     hook.rerender({ avatar: 'upload:working' })
     await flush()
     expect(hook.result.current.src).toBe('data:image/png;base64,V09SSw==')

@@ -1,5 +1,11 @@
 import { join } from 'node:path'
-import { runProcess } from '@topo/process-host'
+import { PassThrough, type Readable } from 'node:stream'
+import { runProcess, spawnProcess } from '@topo/process-host'
+import {
+  mapWithConcurrency,
+  mapWithConcurrencyUntilFailure
+} from '../../../../shared/concurrency/map-with-concurrency'
+import { SearchSubprocessLineAccumulator } from '../../../../shared/process-streams/search-subprocess-lines'
 import { resolveDaemonUnixSocketPath } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import {
   getDaemonPidPath,
@@ -8,6 +14,10 @@ import {
 } from '../../launch/daemon-spawner'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { macDaemonJobLabel } from './macos-daemon-job-label'
+import { readMacDaemonStartupJobState, releaseMacDaemonJob } from './macos-daemon-job-state'
+
+const MAC_JOB_EXIT_WAIT_MS = 5_000
+const MAC_JOB_CHECK_CONCURRENCY = 4
 
 export type RetiredMacDaemonJob = {
   service: string
@@ -22,12 +32,43 @@ export type RetiredMacDaemonJob = {
   canonicalPidPath: string
 }
 
-async function launchctl(args: string[]): Promise<string | null> {
+// Only the current profile's rows should count against runProcess's capture limit.
+function profileJobRows(stdout: Readable, prefix: string): Readable {
+  const matches = new PassThrough()
+  // A PID, status and exact Topo label fit in a fraction of this, even with a role suffix.
+  const lines = new SearchSubprocessLineAccumulator(4096, 'discard')
+  const keep = (line: string): void => {
+    if (line.trimStart().split(/\s+/, 3)[2]?.startsWith(prefix)) {
+      matches.write(`${line}\n`)
+    }
+  }
+  stdout.on('data', (chunk: Buffer) => lines.push(chunk, keep))
+  stdout.once('error', () => matches.destroy())
+  stdout.once('end', () => {
+    const last = lines.finish()
+    if (last) {
+      keep(last)
+    }
+    matches.end()
+  })
+  return matches
+}
+
+async function launchctl(args: string[], prefix?: string): Promise<string | null> {
+  let listing: Readable | undefined
   const result = await runProcess({
     program: '/bin/launchctl',
     args,
     timeoutMs: 3_000,
-    maxOutputBytes: 128 * 1024
+    maxOutputBytes: 128 * 1024,
+    launch: prefix
+      ? (spec) => {
+          const child = spawnProcess({ ...spec, stdio: 'pipe' })
+          listing = child.stdout
+          child.stdout = profileJobRows(listing, prefix)
+          return { child, withdrawPendingLaunch: () => {} }
+        }
+      : undefined
   })
   if (
     args[0] === 'print' &&
@@ -39,70 +80,87 @@ async function launchctl(args: string[]): Promise<string | null> {
   ) {
     return null
   }
-  if (result.code !== 0 || result.timedOut || result.outputTruncated) {
+  if (
+    result.code !== 0 ||
+    result.timedOut ||
+    result.outputTruncated ||
+    (listing && !listing.readableEnded)
+  ) {
     throw new Error('Could not inspect macOS terminal services for restart recovery')
   }
   return result.stdout
 }
 
-/** Reads only exact profile labels; newer protocols remain owned by their newer app. */
-export async function listMacDaemonJobVersions(userDataPath: string): Promise<number[]> {
+export type MacDaemonJobListing = {
+  service: string
+  protocol: number
+  suffix?: string
+  pid: number | null
+}
+
+/** One launchd snapshot, limited to this profile's exact service labels. */
+async function readMacDaemonJobs(userDataPath: string): Promise<MacDaemonJobListing[]> {
   const prefix = macDaemonJobLabel(userDataPath, 0).slice(0, -1)
-  const versions = new Set<number>()
-  for (const line of (await launchctl(['list']))?.split('\n') ?? []) {
-    const label = line.trim().split(/\s+/)[2]
+  const jobs: MacDaemonJobListing[] = []
+  for (const line of (await launchctl(['list'], prefix))?.split('\n') ?? []) {
+    const [rawPid, , label] = line.trim().split(/\s+/)
     if (!label?.startsWith(prefix)) {
       continue
     }
-    const suffix = label.slice(prefix.length)
-    const version = Number(suffix)
-    if (/^[1-9]\d*$/.test(suffix) && Number.isSafeInteger(version) && version <= PROTOCOL_VERSION) {
-      versions.add(version)
+    const match = /^([1-9]\d*)(?:\.(primary-ho|relay(?:-ho)?|rust(?:\.[a-zA-Z0-9]{1,16})?))?$/.exec(
+      label.slice(prefix.length)
+    )
+    const protocol = Number(match?.[1])
+    if (!match || !Number.isSafeInteger(protocol) || protocol > PROTOCOL_VERSION) {
+      continue
     }
+    const pid = rawPid === '-' ? null : Number(rawPid)
+    if (pid !== null && (!Number.isSafeInteger(pid) || pid <= 1)) {
+      throw new Error('Could not verify the macOS terminal service PID')
+    }
+    jobs.push({ service: `gui/${process.getuid?.()}/${label}`, protocol, suffix: match[2], pid })
   }
-  if (versions.size > 32) {
+  return jobs.sort((a, b) => a.service.localeCompare(b.service))
+}
+
+function limitRunningJobs<T extends MacDaemonJobListing>(jobs: T[]): T[] {
+  if (jobs.filter((job) => job.pid !== null).length > 32) {
     throw new Error('Too many macOS terminal services to recover safely')
   }
-  return [...versions]
+  return jobs
 }
 
-/** Lists profile-scoped Rust launchd labels (`<prefix><ver>.rust` and `<prefix><ver>.rust.<nonce>`). */
-export async function listMacRustDaemonJobLabels(userDataPath: string): Promise<string[]> {
-  return listMacSuffixedDaemonJobLabels(userDataPath, /^([1-9]\d*)\.rust(?:\.[a-zA-Z0-9]{1,16})?$/)
+export async function listRunningMacPrimaryJobs(userDataPath: string) {
+  const jobs = await readMacDaemonJobs(userDataPath)
+  return limitRunningJobs(
+    jobs.filter(
+      (job): job is MacDaemonJobListing & { pid: number; suffix: 'primary-ho' | undefined } =>
+        job.pid !== null && (job.suffix === undefined || job.suffix === 'primary-ho')
+    )
+  )
 }
 
-/** Lists profile-scoped relay launchd labels (`<prefix><ver>.relay`). */
-export async function listMacRelayDaemonJobLabels(userDataPath: string): Promise<string[]> {
-  return listMacSuffixedDaemonJobLabels(userDataPath, /^([1-9]\d*)\.relay$/)
-}
-
-/** Lists profile-scoped same-protocol handover launchd labels (`<prefix><ver>.primary-ho`). */
-export async function listMacHandoverDaemonJobLabels(userDataPath: string): Promise<string[]> {
-  return listMacSuffixedDaemonJobLabels(userDataPath, /^([1-9]\d*)\.primary-ho$/)
-}
-
-async function listMacSuffixedDaemonJobLabels(
-  userDataPath: string,
-  suffixPattern: RegExp
-): Promise<string[]> {
-  const prefix = macDaemonJobLabel(userDataPath, 0).slice(0, -1)
-  const labels = new Set<string>()
-  for (const line of (await launchctl(['list']))?.split('\n') ?? []) {
-    const label = line.trim().split(/\s+/)[2]
-    if (!label?.startsWith(prefix)) {
-      continue
+/** Leave live and inconclusive entries for the uninstall approval check. */
+export async function listMacDaemonJobsForUninstall(userDataPath: string) {
+  const jobs = limitRunningJobs(await readMacDaemonJobs(userDataPath))
+  const stopped = await mapWithConcurrency(jobs, MAC_JOB_CHECK_CONCURRENCY, async (job) => {
+    if (job.pid !== null) {
+      return false
     }
-    const suffix = label.slice(prefix.length)
-    const match = suffixPattern.exec(suffix)
-    if (!match) {
-      continue
+    const state = await readMacDaemonStartupJobState(job.service)
+    return state === 'missing' || state === 'stopped'
+  })
+  return jobs.filter((_, index) => !stopped[index])
+}
+
+// KeepAlive is off. Only a stopped job may be booted out.
+export async function bootOutMacDaemonJobs(userDataPath: string): Promise<void> {
+  const jobs = limitRunningJobs(await readMacDaemonJobs(userDataPath))
+  await mapWithConcurrencyUntilFailure(jobs, MAC_JOB_CHECK_CONCURRENCY, async (job) => {
+    if (!(await releaseMacDaemonJob(job.service, Date.now() + MAC_JOB_EXIT_WAIT_MS))) {
+      throw new Error('Could not release the macOS terminal service.')
     }
-    const version = Number(match[1])
-    if (Number.isSafeInteger(version) && version <= PROTOCOL_VERSION) {
-      labels.add(label)
-    }
-  }
-  return [...labels]
+  })
 }
 
 /** Validate endpoint identity from structured launchctl arguments rather than lossy argv text. */

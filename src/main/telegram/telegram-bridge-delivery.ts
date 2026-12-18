@@ -88,7 +88,7 @@ export async function postTelegramPrompt(
   }
   const token = randomBytes(4).toString('hex')
   const isApproval = prompt.kind === 'approval'
-  // Outside a private chat an Topo-raised prompt shows neither its text nor its option labels.
+  // Outside a private chat a Topo-raised prompt shows neither its text nor its option labels.
   const masked = prompt.raisedBy === 'topo' && !isPrivateTelegramChatId(target.chatId)
   const text = masked
     ? 'Needs attention in Topo.'

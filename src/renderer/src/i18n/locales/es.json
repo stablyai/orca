@@ -172,7 +172,8 @@
           "maximum": "máximo",
           "pty": "pty",
           "capacity": "capacidad"
-        }
+        },
+        "deferred": "Al cambiar este límite, se inicia el servicio del terminal."
       },
       "wordSeparators": {
         "description": "Estos caracteres, incluidos los espacios, separan palabras al hacer doble clic.",
@@ -181,6 +182,9 @@
       "fontSize": {
         "decrease": "Reducir el tamaño de fuente",
         "increase": "Aumentar el tamaño de fuente"
+      },
+      "manageSessions": {
+        "degraded": "Las nuevas sesiones de shell locales se cerrarán cuando salgas de Topo. Reinicia el servicio para volver a tener terminales persistentes."
       }
     },
     "appearance": {
@@ -1017,7 +1021,18 @@
       "backgroundService": {
         "unitsNotFound": "No se pudieron volver a encontrar las unidades de servicio planificadas; no se notificará que se hayan eliminado",
         "directoryChanged": "El directorio de unidades de servicio cambió desde la planificación ({{expectedDirectory}} -> {{actualDirectory}}); no se eliminó nada"
-      }
+      },
+      "detail": {
+        "commandStillRegistered": "El comando sigue registrado.",
+        "disableHooksFailed": "No se pudieron desactivar los hooks de estado del agente: {{detail}}",
+        "hooksStillPresent": "Los hooks de Topo siguen en este archivo.",
+        "otherBuildUsesHooks": "{{otherBuild}} todavía usa estos hooks.",
+        "otherBuildUsesScripts": "{{otherBuild}} todavía los usa.",
+        "stillInstalledUnits": "Todavía instalado: {{units}}",
+        "stillUsedByAgents": "Todavía en uso por {{names}}.",
+        "unverifiedDaemon": "Topo no pudo verificar el ID del proceso. Detén manualmente el proceso en segundo plano del terminal."
+      },
+      "planChanged": "El plan de desinstalación ha cambiado. Revísalo y vuelve a confirmarlo."
     },
     "notifications": {
       "perfNotices": {
@@ -2311,17 +2326,19 @@
       "bunAotRuntime": {
         "title": "Entorno de ejecución Bun AOT",
         "description": "Descarga un entorno de ejecución nativo para iniciar más rápido y usar menos memoria.",
-        "copy": "Descarga Bun AOT (~88 MB) para iniciar más rápido los procesos auxiliares y usar menos memoria. Reinicia para aplicar. Desactívalo para volver a Electron.",
+        "copy": "Ejecuta los procesos auxiliares en el entorno nativo Bun AOT para iniciar más rápido y usar menos memoria. Desactívalo para volver a Electron; este interruptor experimental se ocultará tras reiniciar.",
         "active": "Activo en esta sesión.",
         "toggleLabel": "Activar o desactivar entorno de ejecución Bun AOT",
         "restartBanner": "Reinicia Topo para aplicar el cambio de entorno de ejecución.",
+        "restartDisableBanner": "Reinicia Topo para volver a Electron. Este interruptor experimental se ocultará tras reiniciar.",
+        "hiddenOnCloseBanner": "Este experimento está pausado para nuevas activaciones y el interruptor se ocultará cuando cierres Ajustes.",
         "restarting": "Reiniciando…",
         "restartNow": "Reiniciar ahora",
         "dialog": {
           "disableTitle": "Reiniciar para restaurar el entorno estándar",
           "readyTitle": "Entorno de ejecución Bun AOT listo",
           "downloadTitle": "Descargando entorno de ejecución Bun AOT",
-          "disableDesc": "Topo volverá al entorno de ejecución auxiliar estándar de Electron al reiniciar.",
+          "disableDesc": "Topo volverá al entorno de ejecución auxiliar estándar de Electron al reiniciar. Este experimento está pausado para nuevas activaciones y el interruptor se ocultará tras reiniciar.",
           "readyDesc": "Reinicia Topo para iniciar los procesos auxiliares en segundo plano con el entorno de ejecución Bun AOT compilado.",
           "downloadDesc": "Descargando el binario auxiliar nativo Bun AOT para tu equipo. Puedes cancelar en cualquier momento para seguir con el entorno estándar."
         },
@@ -6809,7 +6826,7 @@
             "noUsageData": "No usage data",
             "detailed": "Detailed",
             "compact": "Compact",
-            "notChecked": "Sin comprobar",
+            "notChecked": "Aún sin datos de uso",
             "modelWeeklyLimit": "Límite semanal de {{model}}: {{usage}}",
             "resetsIn": "Se restablece en {{duration}}",
             "resetsNow": "Se restablece ahora",
@@ -18149,6 +18166,7 @@
           "reconnectTitle": "Tu sesión de la cuenta de Topo ha caducado.",
           "reconnectBody": "Inicia sesión de nuevo para usar Topo Relay, o usa LAN para emparejar mediante Tailscale o la misma red Wi‑Fi.",
           "notEntitledTitle": "Topo Relay no está incluido en esta cuenta de Topo.",
+          "certificateBody": "Topo no pudo verificar el certificado del servidor. Prueba con otra red o usa LAN para emparejar mediante Tailscale o la misma red Wi‑Fi.",
           "rateLimitedBody": "Topo Relay está ocupado. Espera un minuto y vuelve a intentarlo, o usa LAN para emparejar por Tailscale o la misma Wi‑Fi.",
           "signInTitle": "Topo Relay requiere una cuenta de Topo.",
           "signInBody": "Inicia sesión en Configuración > Cuenta de Topo para usar Topo Relay, o usa LAN para emparejar mediante Tailscale o la misma red Wi‑Fi."
@@ -22615,7 +22633,10 @@
         "mentionChecking": "Comprobando el chat del bot…",
         "clearingHold": "Vaciando este chat…",
         "sendingPreviousMessage": "Enviando tu mensaje anterior…",
-        "sendTemporarilyBlocked": "No se puede enviar ahora: espera a que termine la acción en curso"
+        "sendTemporarilyBlocked": "No se puede enviar ahora: espera a que termine la acción en curso",
+        "uploadNotSent": "No se envió: no se puede conectar con {{host}}.",
+        "uploadHostUnreachable": "No se puede conectar con {{host}}.",
+        "uploadIncomplete": "{{name}} no terminó de subirse. {{reason}}"
       },
       "tool": {
         "result": "Resultado",
@@ -23544,7 +23565,18 @@
         "forkSessionTerminal": "Crear una rama de la sesión en la terminal",
         "renameSessionTerminal": "Renombrar la sesión en la terminal",
         "timelineTerminal": "Explorar la cronología de la sesión en la terminal",
-        "exportTerminal": "Exportar la sesión en la terminal"
+        "exportTerminal": "Exportar la sesión en la terminal",
+        "buildSwitch": "Cambiar al modo Build",
+        "antigravityBoost": "Invocar al orquestador multiagente Boost para tareas complejas",
+        "antigravityBrowser": "Invocar a un agente de navegador para tareas web",
+        "antigravityCompact": "Compactar la conversación ahora (resumir el historial para liberar la ventana de contexto)",
+        "antigravityGoal": "Ejecutar hasta completar totalmente el objetivo indicado",
+        "antigravityGrillMe": "Entrevistarme para acordar un plan",
+        "antigravityLearn": "Analizar aciertos o correcciones recientes para guardar skills o reglas reutilizables",
+        "antigravityPlan": "Planificar con cuidado antes de ejecutar una tarea",
+        "antigravitySchedule": "Ejecutar una instrucción según una programación periódica o un temporizador único",
+        "antigravityTeamwork": "Invocar a un equipo de agentes para abordar proyectos grandes de forma autónoma",
+        "antigravityUsage": "Mostrar el uso de tokens de la sesión y la cuota de la cuenta"
       },
       "transcript": {
         "imageFallback": "Imagen"
@@ -26149,6 +26181,19 @@
     "shared": {
       "useDaemonActions": {
         "restartFailed": "No se pudo reiniciar el servicio de terminal.",
+        "serviceChanged": "El servicio de terminal ha cambiado. Revisa de nuevo la solicitud de reinicio.",
+        "relayDone": "Se ha reiniciado el relé de agentes.",
+        "relayExpired": "La solicitud de reinicio del relé ha caducado. El servicio de terminal ya se ha reiniciado.",
+        "relayFailed": "El servicio de terminal se ha reiniciado, pero el relé de agentes no.",
+        "relayTitle": "¿Reiniciar el relé de agentes?",
+        "relayRetryFailed": "No se pudo contactar con el relé de agentes. Vuelve a intentarlo.",
+        "relayReview": "Vuelve a comprobar el relé sin reiniciar tus terminales. Topo te pedirá confirmación antes de detener a los agentes en ejecución.",
+        "relayConfirm": "Al reiniciar el relé se detendrán los agentes que se ejecutan en él. Se perderá el trabajo sin guardar. Tus terminales seguirán abiertos.",
+        "checkRelay": "Comprobar relé",
+        "restartRelay": "Reiniciar relé",
+        "checkingRelay": "Comprobando…",
+        "adoptedTitle": "¿Reiniciar el servicio de terminal en ejecución?",
+        "adoptedDescription": "Topo se ha conectado a un servicio de terminal existente. Al reiniciarlo se cerrarán sus terminales y se detendrán sus agentes, incluso los que no tengan una pestaña abierta. Se perderá el trabajo sin guardar.",
         "killAllSessionsDescription": "Termina todas las sesiones de terminal y sus agentes, incluidas las que no tienen una pestaña abierta. Se pierde el trabajo sin guardar.",
         "someSessionsUnchecked": "No se pudieron comprobar algunas sesiones."
       }
@@ -27768,7 +27813,6 @@
       }
     },
     "remoteCodexAddFailed": "No se pudo añadir una cuenta de Codex en {{value0}}.",
-    "remoteScopeAccountsAddHere": "Las cuentas se guardan en {{value0}}. Termina de iniciar sesión en el navegador de este dispositivo.",
     "selection": {
       "claudeRemoteWslDefaultUnavailable": "Volver a poner el carril WSL de este host en el valor predeterminado del sistema aún no está disponible desde aquí.",
       "claudeWslLanesNotReset": "Las cuentas de Claude en WSL aún no se pueden restablecer desde aquí.",
@@ -27819,6 +27863,16 @@
       "moreActionsFor": "Más acciones para {{label}}",
       "remove": "Quitar…"
     },
+    "usageRead": {
+      "updatesOnRun": "Se actualizará la próxima vez que se ejecute {{agent}}.",
+      "reading": "Leyendo uso…",
+      "failed": "Topo no pudo leer el uso de esta cuenta",
+      "signInHold": "Vuelve a iniciar sesión en esta cuenta para leer su uso",
+      "unsupportedSignIn": "El uso solo se muestra para inicios de sesión de Google",
+      "oldAgy": "Actualiza agy para leer el uso de esta cuenta",
+      "notReadInactive": "Se actualiza cuando esta cuenta está activa"
+    },
+    "remoteScopeAccountsAddHere": "Las cuentas se guardan en {{value0}}. Termina de iniciar sesión en el navegador de este dispositivo.",
     "directory": {
       "active": "Activa",
       "addProvider": "Agregar cuenta de {{provider}}",
@@ -31055,7 +31109,10 @@
         "issuePermissionDenied": "No tienes permiso para editar este issue. Comprueba los alcances de tu token de GitLab.",
         "jobLogPermissionDenied": "No tienes permiso para leer el registro de este job. Comprueba los alcances de tu token de GitLab.",
         "jobProjectNotFound": "No se pudo encontrar el proyecto de GitLab de este job.",
-        "jobLogFailed": "No se pudo cargar el registro del job: {{detail}}"
+        "jobLogFailed": "No se pudo cargar el registro del job: {{detail}}",
+        "issueSearchUpdateRequired": "Buscar issues requiere un servidor de Topo más reciente. Actualiza el servidor y vuelve a intentarlo.",
+        "mrInvolvementUpdateRequired": "Filtrar los merge requests en los que participas requiere un servidor de Topo más reciente. Actualiza el servidor y vuelve a intentarlo.",
+        "readyForReviewUpdateRequired": "Marcar un merge request como listo requiere un servidor de Topo más reciente. Actualiza el servidor y vuelve a intentarlo."
       }
     },
     "startPoint": {
@@ -34008,6 +34065,7 @@
       "pickTwo": "Elige 2 o más bots",
       "sameComputer": "Los bots de un grupo deben estar en el mismo equipo.",
       "pairedComputersOnly": "Los grupos solo pueden añadir bots de ordenadores emparejados.",
+      "relayedWslUnsupported": "Los bots del host WSL de otro equipo solo pueden estar en un grupo con bots de ese mismo host.",
       "needsLocalBot": "Este grupo necesita al menos un bot en este ordenador.",
       "pickLocalBot": "Elige un bot de este equipo",
       "thisComputer": "Este ordenador",
@@ -34599,6 +34657,7 @@
       "groupNameTaken": "{{name}} ya está en este grupo. Los miembros necesitan nombres distintos para que las menciones no sean ambiguas.",
       "groupPostFromHost": "Para publicar en un grupo con bots en otros equipos, usa {{host}}.",
       "groupPeerTooOld": "Actualiza Topo en {{host}} para añadir sus bots a un grupo.",
+      "groupRelayedWslHost": "Los bots del host WSL de otro equipo solo pueden estar en un grupo con bots de ese mismo host.",
       "attachmentUnreadable": "No se puede leer {{name}}.",
       "attachmentTooLarge": "{{name}} supera los {{maxMb}} MB.",
       "attachmentUploading": "{{name}} aún se está subiendo.",
@@ -35222,7 +35281,7 @@
       },
       "manual": {
         "devConsole": "Abrir la consola para desarrolladores de {{service}}",
-        "step1Tail": "y haz clic en <strong>Create Custom App</strong> con el nombre <strong>{{name}}</strong>.",
+        "step1Tail": "y haz clic en <strong>Create Custom App</strong> con el nombre <strong>{{name}}</strong>, o usa una app existente.",
         "step2": "En <strong>Add Features</strong>, activa <strong>Bot</strong>. En <strong>Permissions & Scopes</strong>, importa en lote este JSON de permisos:",
         "copyPermissions": "Copiar JSON de permisos",
         "step3": "En <strong>Credentials & Basic Info</strong>, pega abajo <strong>App ID</strong> y <strong>App Secret</strong> y haz clic en <strong>Conectar</strong>.",
@@ -36259,6 +36318,7 @@
     "antigravityKeychainUnanswered": "El llavero no respondió. Desbloquéalo e inténtalo de nuevo.",
     "antigravityKeychainDenied": "Se denegó a Topo el acceso al inicio de sesión de agy en el llavero. Permítelo cuando se solicite para mostrar o cambiar de cuenta.",
     "antigravityMultipleSignInRequests": "Antigravity inició más de una solicitud de inicio de sesión de Google.",
+    "topoAccountCertificateFailed": "Topo no pudo verificar el certificado del servidor de inicio de sesión ({{code}}). Revisa la configuración de red o del proxy.",
     "topoAccountOrgPolicyInvalid": "Este dispositivo tiene una política de organización no válida ({{error}}). Ponte en contacto con tu administrador de TI.",
     "topoAccountOrgNotApproved": "Este dispositivo está administrado por tu organización. Inicia sesión con una cuenta que pertenezca a una organización aprobada.",
     "gitAmInProgress": "Finaliza o cancela el git am en curso antes de hacer commit.",
@@ -36299,5 +36359,14 @@
       "hostAsleep": "{{host}} está en reposo. Estos reenvíos volverán a funcionar cuando se reactive: abre una terminal en él para reactivarlo.",
       "hostNeedsUpdate": "{{host}} necesita una actualización en {{machine}} antes de que estos reenvíos funcionen."
     }
+  },
+  "projectSetup": {
+    "absolutePath": "La ruta del proyecto debe ser una ruta absoluta",
+    "folderAlreadyLinked": "Esta carpeta ya está vinculada a otro proyecto.",
+    "folderRequired": "Un proyecto de carpeta debe vincularse a una carpeta del host seleccionado.",
+    "ambiguousSourceFolder": "No se puede identificar una única carpeta de origen. Vuelve a seleccionar el proyecto.",
+    "destinationLinkUnconfirmed": "No se pudo confirmar el vínculo de la carpeta en el host de destino.",
+    "sourceLinkUnconfirmed": "Se añadió el destino, pero no se pudo confirmar el vínculo del origen. Vuelve a conectar el origen y reintenta esta configuración.",
+    "folderLinkUpdateRequired": "Actualiza Topo en este host para vincular proyectos de carpeta."
   }
 }

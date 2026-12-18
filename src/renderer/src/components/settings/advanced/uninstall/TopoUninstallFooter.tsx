@@ -167,7 +167,7 @@ export function TopoUninstallFooter({
   }
   const running = phase === 'running'
   let hint = t('settings.uninstall.keeps', 'Projects, worktrees and Topo settings stay.')
-  if (plan?.terminalDaemon) {
+  if (plan?.terminalDaemon?.state === 'present') {
     hint = joinSentences([
       hint,
       t('settings.uninstall.closesTerminals', 'Open terminals will close.')

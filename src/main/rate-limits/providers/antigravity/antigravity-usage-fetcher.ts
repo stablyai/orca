@@ -80,7 +80,7 @@ export type AntigravityUsageDependencies = {
 }
 
 export type FetchAntigravityRateLimitsOptions = AntigravityUsageDependencies & {
-  beforeHostUsage?: () => Promise<boolean | void>
+  beforeUsage?: (target: LocalAccountRuntimeTarget) => Promise<boolean | void>
   signal?: AbortSignal
   /** A WSL target reads the agy installed and signed in inside that distro. */
   target?: LocalAccountRuntimeTarget
@@ -257,8 +257,8 @@ async function readAntigravityUsage(
     )
   }
 
-  if (!wsl && options.beforeHostUsage) {
-    const proceed = await options.beforeHostUsage()
+  if (options.beforeUsage) {
+    const proceed = await options.beforeUsage(target)
     if (proceed === false || options.signal?.aborted) {
       return cancelled(now())
     }
@@ -276,6 +276,13 @@ async function readAntigravityUsage(
   }
   if (options.signal?.aborted) {
     return cancelled(now())
+  }
+  if (wsl && result.environmentResolved === false) {
+    return failed(
+      `Antigravity usage is not available. The login environment in ${wslLabel} could not be read. Try refreshing again.`,
+      'cli-unavailable',
+      now()
+    )
   }
   if (result.proxyError) {
     return failed(result.proxyError, 'network', now())

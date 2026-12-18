@@ -1,3 +1,4 @@
+import type { DaemonRestartResult } from '../../../shared/terminal/daemon/daemon-restart-result'
 import type { DaemonPtyCwdClass } from '../../../shared/telemetry/daemon-adoption-telemetry'
 import type { DaemonAsyncIoStatus } from '../../../shared/terminal/daemon/daemon-async-io-health'
 
@@ -61,7 +62,7 @@ export type PtyManagementApi = {
     listingIncomplete?: boolean
   }>
   killOne: (args: { sessionId: string }) => Promise<{ success: boolean }>
-  restart: () => Promise<{ success: boolean }>
+  restart: (confirmedNonce?: string) => Promise<DaemonRestartResult>
   macTccAttribution: () => Promise<{
     health: PtyManagementMacTccAttributionHealth
     folderAccessMismatch: PtyManagementFolderAccessMismatch | null

@@ -25,10 +25,10 @@ import { sessionHostMcpDelivered } from '../mcp-servers/session-host-mcp-deliver
 import { createBotTurnContext } from './bot-turn-context'
 import type { TurnEndedVerdict } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotChatJournal } from './bot-turn-rows'
+import { createBotOwnSkillsTurnSync } from './bot-own-skills-turn-sync'
 import type { BotRecentChatsSection } from './bot-recent-chats'
-import { botSessionAgent } from './bot-preamble'
 import { botFirstRun } from './bot-first-run'
-import { botOwnSkillFolders, linkBotOwnSkills } from './bot-own-skills'
+import { botOwnSkillFolders } from './bot-own-skills'
 import { botSessionInstructions } from './bot-session-instructions'
 import { createBotSessionMentions } from './bot-session-mentions'
 import type { BotController } from './bot-controller'
@@ -114,21 +114,27 @@ export function botStructuredSessionWiring(
   >
 > {
   const lookup = createBotLookupIndex(() => deps.store().getBots?.() ?? [])
-  const botById = (botId: string): Bot | undefined => lookup.byId(botId)
-  /** The projects & disabled skills each session's launch scanned, so a later change is detected. */
+  const botById = (botId: string) => lookup.byId(botId)
+  const botOfRecord = (r: Pick<AgentSessionRecord, 'location'>) =>
+    lookup.byHome(r.location.workspaceId)
+  const sessionModes = botRunSessionModes(deps.lookAround)
+  const ownSkills = createBotOwnSkillsTurnSync({
+    botById,
+    botOfRecord,
+    isReadOnlySession: (id) => sessionModes.readOnlySession(id) !== null,
+    scrubToolSecrets: deps.scrubToolSecrets,
+    platform: deps.platform ?? process.platform
+  })
   const launchScans = new Map<
     string,
     { ids: readonly string[] | null; disabled?: ReadonlySet<string> }
   >()
-  /** The tools each chat's running agent launched with; a chat with none here never refreshes.
-   *  Zero-server launches are tracked separately so they cannot evict warm chats with MCP tools. */
   const launchedTools = createSessionLaunchedToolsStore()
   const launchedBotIds = new BoundedMap<string, string>({ maxEntries: 2_000 })
-  const botKey = (id: string): string | undefined => {
+  const botKey = (id: string) => {
     const bot = botById(launchedBotIds.get(id) ?? '')
     return bot ? getBotMcpWorkspaceKey(bot, deps.store()) : undefined
   }
-  /** Chats whose agent loaded the bot's folder and rereads it: a change needs only the names. */
   const liveSkills = new Set<string>()
   const disabledOf = (bot: Bot | undefined, store = deps.store()) =>
     bot ? getBotProjectDisabledSkills(bot, store) : undefined
@@ -170,17 +176,10 @@ export function botStructuredSessionWiring(
   )
   // The host's bots at install move their saved values out now, not when each next launches.
   deps.botsAtInstall?.forEach((bot) => {
-    void deps
-      .scrubToolSecrets?.(bot)
-      .catch((error: unknown) =>
-        console.warn(
-          "[bots] moving a bot's saved tool values failed; its next launch retries",
-          error
-        )
-      )
+    void deps.scrubToolSecrets?.(bot).catch((error: unknown) => {
+      console.warn("[bots] moving a bot's saved tool values failed; its next launch retries", error)
+    })
   })
-  const botOfRecord = (record: AgentSessionRecord): Bot | null =>
-    lookup.byHome(record.location.workspaceId)
   /** The bot's linked-skills folder brought up to date; rejects when it can't be. */
   const syncLinkedSkills = async (bot: Bot) => {
     const store = deps.store()
@@ -200,7 +199,7 @@ export function botStructuredSessionWiring(
   const mentions = createBotSessionMentions({ botById, ...deps })
   return {
     resolveSessionInstructions: async (record, launchDirectory, linkedSkills, eachStart) => {
-      const bot = botOfRecord(record)
+      const bot = ownSkills.noteSession(record)
       const base = await botSessionInstructions(
         turnContext,
         bot ? [bot] : [],
@@ -220,19 +219,11 @@ export function botStructuredSessionWiring(
       }
     },
     // Every launch of a bot's chat, Look around too: a copy left in its config would be readable by it.
-    prepareSessionLaunch: async (record) => {
-      const bot = botOfRecord(record)
-      if (bot) {
-        const agent = botSessionAgent(bot.agent, record.provider)
-        await deps.scrubToolSecrets?.(bot, agent)
-        await linkBotOwnSkills(botHomeFolder(bot), { agent }).catch((error: unknown) => {
-          console.warn("[bots] the bot's own skills could not be linked", bot.id, error)
-        })
-      }
-    },
+    prepareSessionLaunch: ownSkills.prepareSessionLaunch,
     ...createBotProviderSwitchWiring({
       ...deps,
       botOfRecord,
+      onSessionObserved: ownSkills.noteSession,
       getSettings: () => deps.store().getSettings?.() ?? {}
     }),
     // Every session: a bot's own tools in its home, and the host's MCP servers where they're on.
@@ -304,7 +295,9 @@ export function botStructuredSessionWiring(
     turnContext: {
       ...turnContext,
       mentions,
+      beforeHandover: ownSkills.beforeHandover,
       handedOver: (sessionId, message) => {
+        ownSkills.handedOver(sessionId)
         deps.work.handedOver(sessionId, message)
         turnContext.handedOver?.(sessionId, message)
       },
@@ -314,11 +307,12 @@ export function botStructuredSessionWiring(
         turnContext.turnEnded?.(sessionId, turnId, readItems, writeNote)
       },
       turnReplied: (sessionId, turnId, readItems) => {
+        ownSkills.turnReplied(sessionId)
         turnContext.turnReplied?.(sessionId, turnId, readItems)
         deps.turnReplied(sessionId, turnId)
       }
     },
-    ...botRunSessionModes(deps.lookAround),
+    ...sessionModes,
     botActionRules: (record) => {
       const botId = botOfRecord(record)?.id
       return botId ? () => botById(botId)?.actionRules : null

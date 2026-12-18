@@ -126,7 +126,7 @@ export function LarkManualStep(
             <BotHowToAsk
               text={t(
                 'bots.lark.manual.step1Tail',
-                'and click <strong>Create Custom App</strong> named <strong>{{name}}</strong>.',
+                'and click <strong>Create Custom App</strong> named <strong>{{name}}</strong>, or use an existing app.',
                 { name: p.botName, ...HOW_TO_ASK_ESCAPED }
               )}
             />
@@ -175,6 +175,7 @@ export function LarkManualStep(
             variant="link-muted"
             size="inlineText"
             className="mr-auto"
+            disabled={p.busy}
             onClick={p.onUseQr}
           >
             {larkRegionSupportsQr(p.step.region)

@@ -337,6 +337,10 @@ function loadNativeModule(moduleName) {
     require(moduleName).getFocusAssistState()
     return
   }
+  if (moduleName === '@topo/windows-power') {
+    require(moduleName).isModernStandbyCapable()
+    return
+  }
   if (moduleName === '@topo/windows-registry') {
     probeWindowsRegistryModule(require, moduleName)
     return

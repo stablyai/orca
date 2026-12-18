@@ -15,6 +15,7 @@ import {
 } from './agent-cli-minimum-version'
 import { isPermissionError } from '../../filesystem/permission-errors'
 import type { ProcessSpec } from '@topo/process-host/process-spec'
+import { windowsDiscovery } from '../../worker-thread-child-process/windows-discovery'
 
 function warnRefused(program: string, why: string, output = ''): void {
   const said = output.trim().replace(/\s+/g, ' ').slice(0, 200)
@@ -90,7 +91,7 @@ export async function readAgentCliVersion(
   }
   let result
   try {
-    result = await runProcess({
+    result = await (windowsDiscovery?.runVersion ?? runProcess)({
       ...launch,
       args: [...prefixArgs, '--version'],
       terminationBarrier: true,
@@ -109,6 +110,14 @@ export async function readAgentCliVersion(
       killOnOutputLimit: true
     })
   } catch (error) {
+    if (
+      windowsDiscovery &&
+      !(error instanceof Error && 'syscall' in error && String(error.syscall).startsWith('spawn'))
+    ) {
+      assertStructuredAgentResolutionCurrent(operation)
+      warnRefused(input.program, 'version probe unavailable')
+      return { version: null }
+    }
     const cwdAccessDenied = await cwdDenied(launch.cwd, error)
     assertStructuredAgentResolutionCurrent(operation)
     if (cwdAccessDenied) {

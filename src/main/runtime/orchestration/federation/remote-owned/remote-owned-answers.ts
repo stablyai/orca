@@ -39,22 +39,28 @@ const FailedStart = lazyZodSchema(() =>
   z.object({
     state: z.literal('failed'),
     failedStage: z.string().trim().min(1),
-    lastError: z.unknown().optional()
+    lastError: z.unknown().optional(),
+    circuitBroken: z.boolean().optional()
   })
 )
 
 /** A peer's error is stored as the attempt's failure and its Task's result here. */
 const START_FAILURE_MAX_CHARS = 4_000
 
-/** A failed start's error, display-safe and bounded, when the receipt proves the start failed
- *  there. Read apart from the receipt's identity, so a malformed diagnostic never costs it. */
-export function failedStartError(receipt: unknown): string | undefined {
+/** A failed start's error and breaker state when the receipt proves the start failed there.
+ *  Read apart from the receipt's identity, so a malformed diagnostic never costs it. */
+export function failedStartOutcome(
+  receipt: unknown
+): { failure: string; circuitBroken?: boolean } | undefined {
   const failed = FailedStart.safeParse(receipt)
   if (!failed.success) {
     return undefined
   }
   const error = typeof failed.data.lastError === 'string' ? failed.data.lastError : ''
-  return toSafeDisplayBlock(stripAnsiEscapeSequences(error)).slice(0, START_FAILURE_MAX_CHARS)
+  return {
+    failure: toSafeDisplayBlock(stripAnsiEscapeSequences(error)).slice(0, START_FAILURE_MAX_CHARS),
+    ...(failed.data.circuitBroken ? { circuitBroken: true } : {})
+  }
 }
 
 /** This Topo's caller, Run, server and local question fields mean nothing there: the server names the caller itself. */

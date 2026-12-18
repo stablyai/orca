@@ -258,6 +258,7 @@ export abstract class TopoRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const configuredShell = settings?.terminalWindowsShell ?? null
     const terminalWindowsShell =
       resolveAvailableWindowsTerminalShell(configuredShell, gitBashAvailable) ?? null
+    const peerFingerprint = this.agentProjections.readPeerFingerprint()
     return {
       runtimeId: this.runtimeId,
       rendererGraphEpoch: this.rendererGraphEpoch,
@@ -274,6 +275,7 @@ export abstract class TopoRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
       ...(windowsProcessStartTimeAvailable ? { windowsProcessStartTimeAvailable } : {}),
       hostPlatform: process.platform,
       machineName: this.readMachineName(),
+      ...(peerFingerprint ? { peerFingerprint } : {}),
       terminalWindowsShell,
       ...(gitBashAvailable !== undefined ? { gitBashAvailable } : {}),
       floatingWorkspaceEnabled,

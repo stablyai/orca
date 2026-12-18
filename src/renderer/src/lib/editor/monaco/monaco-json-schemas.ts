@@ -7,6 +7,7 @@ import {
   toJsonSchemaFileMatch,
   type JsonSchemaCatalog
 } from './json-schema-catalog'
+import { manifestSchemas, type ManifestSchemas } from './json-manifest-schema'
 import { readJsonSchemaFile } from './json-schema-file-reader'
 
 export {
@@ -69,6 +70,7 @@ export function installMonacoJsonSchemas(monaco: typeof Monaco): () => void {
   let lastConfiguration = ''
   let lastOptions: Monaco.json.DiagnosticsOptions | undefined
   // Accumulate matched `{ url -> Set<fileMatch> }` so closing a JSON tab never restarts the worker.
+  const manifests = new Map<string, ManifestSchemas>()
   const matchedByUrl = new Map<string, Set<string>>()
   const contentSubs = new Map<
     string,
@@ -91,8 +93,16 @@ export function installMonacoJsonSchemas(monaco: typeof Monaco): () => void {
     const remoteOn = remoteEnabled()
     if (!remoteOn) {
       matchedByUrl.clear()
+      manifests.clear()
     } else if (catalog) {
       for (const model of jsonModels) {
+        if (/(?:^|[/\\])manifest\.json$/i.test(model.uri.path)) {
+          const uri = model.uri.toString()
+          if (!manifests.has(uri)) {
+            manifests.set(uri, manifestSchemas(catalog, model.uri.path))
+          }
+          continue
+        }
         const url = matchCatalogSchemaUrl(catalog, model.uri.path)
         if (!url) {
           continue
@@ -112,7 +122,8 @@ export function installMonacoJsonSchemas(monaco: typeof Monaco): () => void {
       trailingCommas: 'error',
       enableSchemaRequest: true,
       schemaValidation: 'error',
-      schemas: remoteOn ? buildSchemasOption() : []
+      schemas: remoteOn ? buildSchemasOption() : [],
+      ...(manifests.size ? { topoManifests: Object.fromEntries(manifests) } : {})
     }
     const configuration = JSON.stringify([remoteOn, options])
     if (configuration !== lastConfiguration) {
@@ -215,6 +226,7 @@ export function installMonacoJsonSchemas(monaco: typeof Monaco): () => void {
     }
     schemaCache.clear()
     matchedByUrl.clear()
+    manifests.clear()
     configure()
   })
   configure()
@@ -229,6 +241,7 @@ export function installMonacoJsonSchemas(monaco: typeof Monaco): () => void {
     }
     contentSubs.clear()
     matchedByUrl.clear()
+    manifests.clear()
     schemaCache.clear()
   }
 }

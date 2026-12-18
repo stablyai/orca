@@ -1,7 +1,7 @@
 // What `topo bot reply` prints for each thing it did.
 import type { ActionResult } from '../slack/slack-action-format'
 
-// notices: why the reply can't wake an Topo bot it mentions.
+// notices: why the reply can't wake a Topo bot it mentions.
 // local: queued on this host for a Telegram, Feishu / Lark or iMessage chat.
 export type ConnectorReply = {
   status: 'posted' | 'queued'

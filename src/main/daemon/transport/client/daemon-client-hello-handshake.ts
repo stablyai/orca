@@ -42,6 +42,8 @@ export type DaemonHelloOutcome = {
   remainder: Buffer
 }
 
+export class DaemonHelloTimeoutError extends DaemonProtocolError {}
+
 export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHelloOutcome> {
   const { socket, token, role, timeoutMs, protocolVersion, clientId } = request
   const requestBinaryStream =
@@ -144,7 +146,7 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
 
     // An accepted socket can still be a hung daemon; bound the hello wait, but not by our own freezes.
     cancelDeadline = startResponsiveDeadline(timeoutMs, () => {
-      finish(new DaemonProtocolError('Hello response timed out'))
+      finish(new DaemonHelloTimeoutError('Hello response timed out'))
       socket.destroy()
     })
     socket.on('data', onData)
