@@ -38,12 +38,20 @@ function callerSpawnScope(
 
 export function terminalSpawnOptions({
   launchOpts,
+  workspace,
+  preAllocatedHandle,
+  tabId,
+  leafId,
   terminalColorQueryReplies,
   launcherSpawnArgs,
   commit,
   operation
 }: {
   launchOpts: TerminalCreateOptions
+  workspace: { id: string }
+  preAllocatedHandle: string
+  tabId: string
+  leafId: string
   terminalColorQueryReplies: TerminalOscColorQueryReplyColors | null
   launcherSpawnArgs: PairedLauncherSpawnArgs
   commit: () => void
@@ -54,6 +62,19 @@ export function terminalSpawnOptions({
     ...(terminalColorQueryReplies ? { terminalColorQueryReplies } : {}),
     ...launcherSpawnArgs,
     terminalKittyKeyboardProtocol: launchOpts.terminalKittyKeyboardProtocol,
+    ...(launchOpts.agentSessionClaim
+      ? {
+          agentSessionEnsure: {
+            claim: launchOpts.agentSessionClaim,
+            surface: {
+              worktreeId: workspace.id,
+              tabId,
+              leafId,
+              terminalHandle: preAllocatedHandle
+            }
+          }
+        }
+      : {}),
     ...(launchOpts.agentSessionCreateOperationId
       ? {
           agentSessionCreateOperationId: launchOpts.agentSessionCreateOperationId

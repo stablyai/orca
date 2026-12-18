@@ -4,7 +4,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   OPENCODE_RESUME_PREFERENCES_REFUSAL,
-  type AgentSessionSurfaceBinding,
+  type AgentSessionExecutionClaim,
   type AgentLaunchPreferences,
   type RuntimeAgentSessionRpcCaller,
   type RuntimeEnsureAgentSessionRequest,
@@ -18,7 +18,6 @@ import { agentSessionClaimKey } from '../../../../shared/agent-session/lifecycle
 import { assertClientConnected } from '../../client/runtime-client-disconnect'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { createIdempotentCallback } from '../../terminal/launch/pty-spawn-commit-callback'
-import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { buildAgentResumeStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-resume-startup'
 import {
@@ -132,7 +131,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
 
   private readonly sessionResumes = new Map<string, PrioritySemaphore>()
 
-  private enabledResumeSettings(agent: TuiAgent) {
+  protected enabledResumeSettings(agent: TuiAgent) {
     if (!this.store) {
       throw new Error('runtime_unavailable')
     }
@@ -143,41 +142,24 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     return settings
   }
 
-  private async acquireSessionRegistration(key: string, signal?: AbortSignal) {
+  protected async acquireSessionRegistration(
+    claim: AgentSessionExecutionClaim,
+    signal?: AbortSignal
+  ) {
+    assertClientConnected(signal)
+    const key = `${agentSessionClaimKey(claim)}:${claim.worktreeScopeDigest}`
     const queue = this.sessionResumes.get(key) ?? new PrioritySemaphore(1)
     this.sessionResumes.set(key, queue)
     const release = await queue.acquire(0, signal).catch((error: unknown) => {
       assertClientConnected(signal)
       throw error
     })
-    return () => {
+    return createIdempotentCallback(() => {
       if (queue.pendingCount === 0) {
         this.sessionResumes.delete(key)
       }
       release()
-    }
-  }
-
-  protected agentSessionRegistration(
-    { agentSessionClaim: claim, signal }: TerminalCreateOptions,
-    surface: AgentSessionSurfaceBinding
-  ) {
-    if (!claim) {
-      return
-    }
-    const key = `${agentSessionClaimKey(claim)}:${claim.worktreeScopeDigest}`
-    let finish: (() => void) | undefined
-    return {
-      // The claim can become visible before its pane. A fresh retry still holds the same turn.
-      afterAdmission: async () => {
-        assertClientConnected(signal)
-        finish ??= await this.acquireSessionRegistration(key, signal)
-        assertClientConnected(signal)
-        this.enabledResumeSettings(claim.agent)
-        return { agentSessionEnsure: { claim, surface } }
-      },
-      release: createIdempotentCallback(() => finish?.())
-    }
+    })
   }
 
   async ensureAgentSession(
