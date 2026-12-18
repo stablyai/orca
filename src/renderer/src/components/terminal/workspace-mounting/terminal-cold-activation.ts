@@ -24,7 +24,7 @@ import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-g
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
-import { isUnboundRestoredTerminalTab } from './unbound-restored-terminal-tab'
+import { shouldDeferHiddenRestoredTab } from './unbound-restored-terminal-tab'
 import {
   forgetMountedWorktreeRecency,
   reconcileMountedWorktreeLruEviction,
@@ -146,7 +146,7 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
     const heldUnboundTabIds = new Set(
       worktreeTabs
         .filter(
-          (tab) => !immediateTabIds.has(tab.id) && isUnboundRestoredTerminalTab(tab, storeState)
+          (tab) => !immediateTabIds.has(tab.id) && shouldDeferHiddenRestoredTab(tab, storeState)
         )
         .map((tab) => tab.id)
     )
