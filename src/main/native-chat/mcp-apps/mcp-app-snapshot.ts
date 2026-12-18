@@ -198,7 +198,7 @@ export async function readMcpAppSnapshot(
       recordDocumentResult(store, resource, app, false)
     }
   } else if (includeHtml && snapshot && store && resource) {
-    recordDocumentResult(store, resource, app, snapshot.html)
+    recordDocumentResult(store, resource, app, snapshot)
   }
   return snapshot
 }

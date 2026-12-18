@@ -2,15 +2,20 @@ import { readFile } from 'node:fs/promises'
 import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
 import { createHash } from 'node:crypto'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
-import type {
-  AgentJournalMcpApp,
-  McpAppSnapshot
+import {
+  readMcpAppCsp,
+  type AgentJournalMcpApp,
+  type McpAppSnapshot
 } from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { AgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store'
 
 export type ResourceRow = { sessionId: string; itemId: string; legacyRow?: string }
 // Only a verified document can outlive a missing result file. Never retain the inputs or result.
-const verifiedDocuments = new WeakMap<AgentSessionAttachmentStore, BoundedMap<string, string>>()
+type VerifiedDocument = { digest: string; csp?: McpAppSnapshot['csp'] }
+const verifiedDocuments = new WeakMap<
+  AgentSessionAttachmentStore,
+  BoundedMap<string, VerifiedDocument>
+>()
 function documentKey(row: ResourceRow, app: AgentJournalMcpApp) {
   return JSON.stringify([
     row.sessionId,
@@ -29,11 +34,9 @@ function documentKey(row: ResourceRow, app: AgentJournalMcpApp) {
 export function hasVerifiedDocument(
   store: AgentSessionAttachmentStore,
   row: ResourceRow,
-  app: AgentJournalMcpApp,
-  html?: string
+  app: AgentJournalMcpApp
 ) {
-  const digest = verifiedDocuments.get(store)?.get(documentKey(row, app))
-  return digest !== undefined && (html === undefined || digest === documentDigest(html))
+  return verifiedDocuments.get(store)?.has(documentKey(row, app)) ?? false
 }
 
 function documentDigest(html: string) {
@@ -44,16 +47,16 @@ export function recordDocumentResult(
   store: AgentSessionAttachmentStore,
   row: ResourceRow,
   app: AgentJournalMcpApp,
-  html: string | false
+  snapshot: Pick<McpAppSnapshot, 'html' | 'csp'> | false
 ) {
   const key = documentKey(row, app)
-  if (html === false) {
+  if (snapshot === false) {
     verifiedDocuments.get(store)?.delete(key)
     return
   }
   const verified =
-    verifiedDocuments.get(store) ?? new BoundedMap<string, string>({ maxEntries: 256 })
-  verified.set(key, documentDigest(html))
+    verifiedDocuments.get(store) ?? new BoundedMap<string, VerifiedDocument>({ maxEntries: 256 })
+  verified.set(key, { digest: documentDigest(snapshot.html), csp: readMcpAppCsp(snapshot.csp) })
   verifiedDocuments.set(store, verified)
 }
 
@@ -88,12 +91,20 @@ export async function reopenVerifiedDocument(
     return null
   }
   const html = await readFile(app.documentPath, 'utf8').catch(() => null)
+  const verified = verifiedDocuments.get(store)?.get(documentKey(row, app))
   if (
     html === null ||
     store !== getAgentSessionAttachmentStore() ||
-    !hasVerifiedDocument(store, row, app, html)
+    !verified ||
+    verified.digest !== documentDigest(html)
   ) {
     return null
   }
-  return { html, input: null, result: unavailable, unavailable: true }
+  return {
+    html,
+    csp: readMcpAppCsp(verified.csp),
+    input: null,
+    result: unavailable,
+    unavailable: true
+  }
 }
