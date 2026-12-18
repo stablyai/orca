@@ -49,10 +49,17 @@ const DETACH_FLUSH_LIMIT_MS = 1_000
 const CTRL_C = '\u0003'
 // An attached program leaving its alternate screen must not leave ours, or the rest lands in the user's own screen and scrollback.
 // oxlint-disable-next-line no-control-regex -- matches the ESC that starts the mode change
-const ALT_SCREEN_LEAVE_RE = /\u001b\[\?(?:[0-9]+;)*(?:1049|1047|47)(?:;[0-9]+)*l/g
+const PRIVATE_MODE_RESET_RE = /\u001b\[\?([0-9;]*)l/g
+const ALT_SCREEN_MODES: ReadonlySet<string> = new Set(['47', '1047', '1049'])
 // A leave split across frames: the private-mode start that ends one frame, never a whole leave.
 // oxlint-disable-next-line no-control-regex -- matches the ESC that starts the mode change
 const ALT_SCREEN_LEAVE_START_RE = /\u001b(?:\[(?:\?[0-9;]{0,64})?)?$/
+
+function reenterAltScreenAfterLeave(output: string): string {
+  return output.replace(PRIVATE_MODE_RESET_RE, (reset: string, modes: string) =>
+    modes.split(';').some((mode) => ALT_SCREEN_MODES.has(mode)) ? `${reset}\u001b[?1049h` : reset
+  )
+}
 
 /** Mirrors one terminal into this one until detach, process exit, a lost link or an error. */
 export async function runTerminalAttach(
@@ -86,7 +93,7 @@ export async function runTerminalAttach(
       const joined = outputTail + chunk
       const written = outputTail.length
       outputTail = ALT_SCREEN_LEAVE_START_RE.exec(joined)?.[0] ?? ''
-      process.stdout.write(joined.replace(ALT_SCREEN_LEAVE_RE, '$&\u001b[?1049h').slice(written))
+      process.stdout.write(reenterAltScreenAfterLeave(joined).slice(written))
     } else if (type === 'scrollback') {
       outputTail = ''
       process.stdout.write('\u001b[0m\u001b[H\u001b[2J\u001b[3J')
