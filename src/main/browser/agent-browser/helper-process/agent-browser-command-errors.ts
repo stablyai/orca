@@ -1,12 +1,13 @@
 import { isAgentBrowserStaleRefError } from '../protocol/agent-browser-batch-command'
 import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
+import { agentInputRefusalCode } from '../../cdp/input/agent-input-refusal-codes'
 
-// Stale refs need a distinct code so agents can retry with a fresh snapshot.
+// Stale refs and focus-guard refusals need distinct codes so agents can retry the right way.
 export function classifyErrorCode(message: string): string {
   if (isAgentBrowserStaleRefError(message)) {
     return 'browser_stale_ref'
   }
-  return 'browser_error'
+  return agentInputRefusalCode(message) ?? 'browser_error'
 }
 
 export function isTabClosedTransportError(message: string): boolean {

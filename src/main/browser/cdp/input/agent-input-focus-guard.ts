@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { ipcMain, type WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
+import {
+  FOCUS_GUARD_UNAVAILABLE_CODE,
+  FOCUS_GUARD_UNAVAILABLE_LEAD,
+  USER_COMPOSING_CODE,
+  USER_COMPOSING_LEAD
+} from './agent-input-refusal-codes'
 
 // Guest presses take Chromium focus; only the hosting pane can restore it (#20595).
 
@@ -24,8 +30,8 @@ export function focusGuardUnavailableError(
 ): BrowserError {
   const waited = elapsedMs === undefined ? '' : ` after ${Math.round(elapsedMs)} ms`
   return new BrowserError(
-    'browser_focus_guard_unavailable',
-    `Orca could not protect the user's keyboard focus for this page, so the input was not sent. Retry, or show the page first. (${phase}${waited})`,
+    FOCUS_GUARD_UNAVAILABLE_CODE,
+    `${FOCUS_GUARD_UNAVAILABLE_LEAD} for this page, so the input was not sent. Retry, or show the page first. (${phase}${waited})`,
     elapsedMs === undefined
       ? { phase }
       : { phase, elapsedMs: Math.round(elapsedMs), timeoutMs: PANE_READY_TIMEOUT_MS }
@@ -33,10 +39,10 @@ export function focusGuardUnavailableError(
 }
 
 // Blur commits unfinished IME text; refuse input instead of deferring it into a later composition (#28700).
-function userComposingError(): BrowserError {
+export function userComposingError(): BrowserError {
   return new BrowserError(
-    'browser_user_composing',
-    'The user is typing with an input method in Orca, so the input was not sent to keep their unfinished text. Retry in a moment.'
+    USER_COMPOSING_CODE,
+    `${USER_COMPOSING_LEAD}, so the input was not sent to keep their unfinished text. Retry in a moment.`
   )
 }
 
