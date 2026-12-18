@@ -1,7 +1,11 @@
 // Pi's terminal: an extension Orca loads with it registers the host list's servers for that run.
 import { mkdir, readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute-dir-override'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { piMcpServersConfig, piMcpServersExtensionSource } from '../../bots/bot-tools-pi'
+import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import {
   getDefaultPiAgentDir,
   ORCA_MANAGED_EXTENSION_MARKER,
@@ -23,6 +27,33 @@ import {
 
 export const PI_TERMINAL_MCP_SERVERS_ENV = 'ORCA_PI_MCP_SERVERS'
 const PI_TERMINAL_MCP_EXTENSION_FILE = 'orca-mcp-servers.ts'
+
+function resolvedPiAgentDirOverride(
+  env: Readonly<Record<string, string | undefined>>,
+  name: string,
+  homeDir: string,
+  platform: NodeJS.Platform
+): string | undefined {
+  const raw = readEnvironmentVariable(env, name, platform)?.trim()
+  if (!raw) {
+    return undefined
+  }
+  const expanded = expandLeadingHomePath(raw, homeDir)
+  return resolveAbsoluteDirOverride(expanded, '', platform) || undefined
+}
+
+/** Resolves the Pi agent dir for host MCP extension install, ignoring blank/relative overrides. */
+export function resolvePiTerminalMcpAgentDir(
+  env: Readonly<Record<string, string | undefined>>,
+  homeDir: string = homedir(),
+  platform: NodeJS.Platform = process.platform
+): string {
+  return (
+    resolvedPiAgentDirOverride(env, 'ORCA_PI_SOURCE_AGENT_DIR', homeDir, platform) ??
+    resolvedPiAgentDirOverride(env, 'PI_CODING_AGENT_DIR', homeDir, platform) ??
+    getDefaultPiAgentDir('pi', undefined)
+  )
+}
 
 /** Writes Orca's marked extension into the Pi agent dir; a user's own file of that name stays. */
 async function installPiMcpExtension(agentDir: string): Promise<boolean> {
@@ -91,10 +122,7 @@ export const pi: TerminalMcpAdapter = {
       return command ? delivered(command) : skip(NOT_PLAIN)
     }
     const env = effectiveLaunchEnv(launch)
-    const agentDir =
-      env.ORCA_PI_SOURCE_AGENT_DIR ??
-      env.PI_CODING_AGENT_DIR ??
-      getDefaultPiAgentDir('pi', undefined)
+    const agentDir = resolvePiTerminalMcpAgentDir(env)
     const installed = await installPiMcpExtension(agentDir)
     if (!installed) {
       return skip('its extension couldn’t be written to the Pi agent folder')
