@@ -34,6 +34,7 @@ import {
 } from './NativeChatEffortControl'
 
 type NativeChatSessionOptionRowsProps = {
+  currentModel?: string
   /** The current model's options, in display order. */
   options: readonly SessionOptionDescriptor[]
   /** A reason already shown above the list, so a row does not repeat it. */
@@ -263,6 +264,7 @@ function OptionRow(props: {
 }
 
 export function NativeChatSessionOptionRows({
+  currentModel,
   options,
   shownReason,
   pendingIds,
@@ -313,6 +315,7 @@ export function NativeChatSessionOptionRows({
     part: 'slider' | 'ultracode'
   ): React.ReactNode => (
     <NativeChatEffortControl
+      currentModel={currentModel}
       descriptor={descriptor}
       gone={gone(descriptor)}
       busy={pendingIds.has(descriptor.id)}

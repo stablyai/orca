@@ -5,6 +5,7 @@ import { cn } from '@/lib/class-names'
 export type NativeChatEffortStop = { value: string; label: string; name?: string }
 
 type NativeChatEffortSliderProps = {
+  currentModel?: string
   /** Levels weakest first; empty draws the disabled track. */
   stops: readonly NativeChatEffortStop[]
   value: string | undefined
@@ -45,6 +46,7 @@ const along = (fraction: number, inset: number): string =>
   `calc(${inset}px + ${fraction} * (100% - ${THUMB_PX}px))`
 
 export function NativeChatEffortSlider({
+  currentModel,
   stops,
   value,
   onValueChange,
@@ -68,7 +70,15 @@ export function NativeChatEffortSlider({
     /** The stop values `f` was measured against; a different list snaps the thumb to the held stop. */
     stopsKey: string
   } | null>(null)
-  const [picked, setPicked] = useState<{ index: number; from: string | undefined } | null>(null)
+  const [picked, setPicked] = useState<{
+    model: string | undefined
+    from: string | undefined
+    value: string
+  } | null>(null)
+  // A different model can be busy with the same effort, even after a refused pick.
+  if (picked && (picked.model !== currentModel || picked.from !== value)) {
+    setPicked(null)
+  }
   const count = stops.length
   const stopsKey = stops.map((stop) => stop.value).join('\u0000')
   const off = disabled || count === 0
@@ -76,7 +86,8 @@ export function NativeChatEffortSlider({
   const fractionOf = (index: number): number => (count <= 1 ? 0 : index / (count - 1))
   // -1: the current value is no stop, so no thumb or fill claims a level until one is picked.
   const valueIndex = stops.findIndex((stop) => stop.value === value)
-  const restIndex = picked && picked.from === value && busy ? picked.index : valueIndex
+  const pickedIndex = picked && busy ? stops.findIndex((stop) => stop.value === picked.value) : -1
+  const restIndex = pickedIndex === -1 ? valueIndex : pickedIndex
   // The held stop is found by value, so preview and release agree even if the stops change.
   const dragIndex = drag ? stops.findIndex((stop) => stop.value === drag.value) : -1
   const index = dragIndex !== -1 ? dragIndex : restIndex
@@ -96,7 +107,7 @@ export function NativeChatEffortSlider({
     if (!stop || (next === restIndex && stop.value === value && !dimmed)) {
       return
     }
-    setPicked({ index: next, from: value })
+    setPicked({ model: currentModel, from: value, value: stop.value })
     onValueChange(stop.value)
   }
   const pointAt = (clientX: number): { f: number; index: number } => {
