@@ -10198,6 +10198,7 @@
       "title": "{{person}} wants to ask {{bot}}"
     },
     "options": {
+      "localClear": "Cleared here. Sync with other devices wasn’t confirmed.",
       "clearRead": "Clear read"
     },
     "empty": {

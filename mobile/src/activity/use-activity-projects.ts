@@ -59,11 +59,10 @@ function catalogProjects(
   )
   const projects = new Map<string, ActivityProject>()
   for (const repo of catalog) {
-    const mark = marks.get(
-      repoMarkKey({ id: repo.id, executionHostId: getRepoExecutionHostId(repo) })
-    )
-    if (mark && !projects.has(repo.id)) {
-      projects.set(repo.id, { name: repo.displayName, color: mark.color, icon: mark.icon })
+    const key = repoMarkKey({ id: repo.id, executionHostId: getRepoExecutionHostId(repo) })
+    const mark = marks.get(key)
+    if (mark) {
+      projects.set(key, { name: repo.displayName, color: mark.color, icon: mark.icon })
     }
   }
   return projects
@@ -120,9 +119,13 @@ export function useActivityProjects(
   )
   return useCallback(
     (row) => {
-      const known = projectsByPlace
-        .get(placeKey(row.hostId, execOf(row)))
-        ?.get(getRepoIdFromWorktreeId(row.entry.worktreeId))
+      const exec = execOf(row)
+      const projects = projectsByPlace.get(placeKey(row.hostId, exec))
+      const id = getRepoIdFromWorktreeId(row.entry.worktreeId)
+      // A scoped relay can describe its own projects as local.
+      const known =
+        projects?.get(repoMarkKey({ id, executionHostId: exec })) ??
+        projects?.get(repoMarkKey({ id, executionHostId: LOCAL_EXECUTION_HOST_ID }))
       // Until the list arrives, or for a folder it doesn't name, the row's own project name.
       const name = row.entry.repo || row.entry.workspaceName
       return (

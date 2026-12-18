@@ -10196,6 +10196,7 @@
       "title": "{{person}} 想向 {{bot}} 提問"
     },
     "options": {
+      "localClear": "已在此裝置上清除，尚未確認是否已同步到其他裝置。",
       "clearRead": "清除已讀"
     },
     "empty": {

@@ -10391,6 +10391,7 @@
       "title": "{{person}} quer fazer um pedido a {{bot}}"
     },
     "options": {
+      "localClear": "Removido aqui. A sincronização com outros dispositivos não foi confirmada.",
       "clearRead": "Limpar itens lidos"
     },
     "empty": {

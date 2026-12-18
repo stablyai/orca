@@ -24,6 +24,7 @@ import {
 import type { AgentListRow } from '../../agents/agent-list-rows'
 import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
 import { botPlaceClient, useOpenBotHome } from '../../bots/use-open-bot-home'
+import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
@@ -154,13 +155,25 @@ export function MobileHomeActivityTab(props: {
     [openBotHome]
   )
 
+  const { message, showToast } = useTransientToast()
   const { allClients } = data
   const clearItem = useCallback(
     ({ bot, item }: Extract<ActivityEntry, { kind: 'item' }>) => {
       const client = allClients.find((entry) => entry.hostId === bot.pairedHostId)?.client
-      clearActivityItem(bot, item, client ? botPlaceClient(client, bot) : null)
+      void clearActivityItem(bot, item, client ? botPlaceClient(client, bot) : null).then(
+        (shared) => {
+          if (!shared) {
+            showToast(
+              t(
+                'activity.options.localClear',
+                'Cleared here. Sync with other devices wasn’t confirmed.'
+              )
+            )
+          }
+        }
+      )
     },
-    [allClients]
+    [allClients, showToast, t]
   )
 
   const pullToRefresh = () => {
@@ -311,6 +324,7 @@ export function MobileHomeActivityTab(props: {
         groups={menuGroups}
         onClose={() => setMenuOpen(false)}
       />
+      <TransientToast message={message} bottomInset={ACTIVITY_UNREAD_TOGGLE_HEIGHT + spacing.lg} />
       {picker}
     </>
   )

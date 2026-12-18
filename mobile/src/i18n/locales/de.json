@@ -10200,6 +10200,7 @@
       "title": "{{person}} möchte {{bot}} eine Frage stellen"
     },
     "options": {
+      "localClear": "Hier entfernt. Die Synchronisierung mit anderen Geräten wurde nicht bestätigt.",
       "clearRead": "Gelesene entfernen"
     },
     "empty": {

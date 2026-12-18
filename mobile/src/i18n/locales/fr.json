@@ -10391,6 +10391,7 @@
       "title": "{{person}} souhaite solliciter {{bot}}"
     },
     "options": {
+      "localClear": "Effacé ici. Synchronisation avec les autres appareils non confirmée.",
       "clearRead": "Effacer les éléments lus"
     },
     "empty": {

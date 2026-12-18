@@ -70,7 +70,7 @@ export type AgentListInput = Readonly<{
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
   now: number
   /** Writes sent but not yet read back, by row key. */
-  pendingActivity?: Readonly<Record<string, AgentActivityChange>>
+  pendingActivity?: Readonly<Record<string, { change: AgentActivityChange; through: number }>>
 }>
 
 /** A read or clear the phone asked its desktop for. */
@@ -109,10 +109,21 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
   // A WSL host's pane keys are its own, so they never meet the desktop's.
   const rowKey = (server: string | undefined, paneKey: string) =>
     agentListRowKey(hostId, paneKey, server)
-  const pending = (key: string) => input.pendingActivity?.[key]
+  const pending = (key: string, entry: HomeAgentEntry) => {
+    const write = input.pendingActivity?.[key]
+    const verdict = listedAgentVerdict(entry.agent)
+    if (
+      !write ||
+      !verdict ||
+      Math.max(verdict.sortAt, entry.agent.stateStartedAt) > write.through
+    ) {
+      return undefined
+    }
+    return 'cleared' in write.change && !verdict.clearable ? undefined : write.change
+  }
   // Only what the desktop lists, less what the phone just cleared; a cleared agent's workers stay, as roots.
   const entries = (liveAgents ?? info?.lastSeenAgents ?? info?.agents ?? []).filter((entry) => {
-    const change = pending(rowKey(entry.executionHost?.id, entry.agent.paneKey))
+    const change = pending(rowKey(entry.executionHost?.id, entry.agent.paneKey), entry)
     return entry.agent.activity?.listed !== false && !(change && 'cleared' in change)
   })
   const entryByKey = new Map(
@@ -131,7 +142,7 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
     const { agent } = entry
     const verdict = listedAgentVerdict(agent)
     const liveVerdict = live ? verdict : undefined
-    const change = pending(key)
+    const change = pending(key, entry)
     const title = verdict?.title.trim() || agentListTitle(agent)
     return {
       key,

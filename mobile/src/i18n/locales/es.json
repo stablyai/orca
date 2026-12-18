@@ -10391,6 +10391,7 @@
       "title": "{{person}} quiere preguntar a {{bot}}"
     },
     "options": {
+      "localClear": "Se quitó de aquí. No se confirmó la sincronización con otros dispositivos.",
       "clearRead": "Borrar lo leído"
     },
     "empty": {

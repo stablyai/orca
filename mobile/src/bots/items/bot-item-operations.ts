@@ -58,7 +58,10 @@ const itemsMark = bindDeferredRpcOperation(
     method: 'bots.items.owner.mark',
     acceptance: 'success-result-or-skip',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('bot-items-marked', z.unknown())
+    read: rpcResultVariant(
+      'bot-items-marked',
+      z.object({ marks: z.record(z.string(), z.object({ cleared: z.number().optional() })) })
+    )
   })
 )
 
@@ -187,14 +190,18 @@ export async function markBotItemsOpened(client: RpcClient, botId: string): Prom
 export async function clearBotItemOnHost(
   client: RpcClient,
   params: { botId: string; uid: string; event: number }
-): Promise<void> {
+): Promise<boolean> {
   try {
-    await itemsMark.request(client, {
+    const reply = await itemsMark.request(client, {
       botId: params.botId,
       marks: { [params.uid]: { cleared: params.event } }
     })
+    const answer = readHostMethodReply(reply, itemsMark.interpret)
+    return (
+      answer.kind === 'answered' && (answer.value.marks[params.uid]?.cleared ?? 0) >= params.event
+    )
   } catch {
-    // This phone's own copy of the clear stands.
+    return false
   }
 }
 

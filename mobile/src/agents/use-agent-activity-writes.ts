@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import * as z from 'zod'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
@@ -92,7 +92,7 @@ export function useAgentActivityWrites(
   refetchHost: (hostId: string, executionHost?: ExecutionHostId) => Promise<void>
 ) {
   const [pending, setPending] = useState<
-    Readonly<Record<string, { change: AgentActivityChange; token: number }>>
+    Readonly<Record<string, { change: AgentActivityChange; token: number; through: number }>>
   >({})
   const writes = useRef(new Map<string, Promise<void>>())
   const tokenRef = useRef(0)
@@ -121,7 +121,12 @@ export function useAgentActivityWrites(
       }
       setPending((previous) => ({
         ...previous,
-        ...Object.fromEntries(rows.map((row) => [row.key, { change, token }]))
+        ...Object.fromEntries(
+          rows.map((row) => [
+            row.key,
+            { change, token, through: Math.max(row.timeAt, row.entry.agent.stateStartedAt) }
+          ])
+        )
       }))
       const settle = (written: readonly AgentListRow[]) => {
         const keys = new Set(written.map((row) => row.key))
@@ -165,18 +170,28 @@ export function useAgentActivityWrites(
             const target = executionHost
               ? scopeRpcClientToExecutionHost(client, executionHost)
               : client
+            let refused = false
             for (const [upToTimestamp, paneKeys] of activityBatches(placeRows, change)) {
               if (client.getGeneration?.() !== generation) {
                 throw new Error('desktop reconnected')
               }
-              await sendAgentActivity(target, paneKeys, change, {
-                failWhenDisconnected: true,
-                upToTimestamp
-              })
+              try {
+                await sendAgentActivity(target, paneKeys, change, {
+                  failWhenDisconnected: true,
+                  upToTimestamp
+                })
+              } catch (error) {
+                if (!(
+                  error instanceof Error && error.message.includes('agent_activity_not_clearable')
+                )) {
+                  throw error
+                }
+                refused = true
+              }
             }
             // The host's next list already carries the change; hold the guess until it lands.
             await refetchHost(hostId, executionHost)
-            return null
+            return refused ? { hostId, needsDesktopWindow: false } : null
           } catch (error) {
             // A timeout or a partial batch may still have applied; roll back to what the desktop has.
             await refetchHost(hostId, executionHost)
@@ -200,9 +215,5 @@ export function useAgentActivityWrites(
     [refetchHost]
   )
 
-  const pendingActivity = useMemo(
-    () => Object.fromEntries(Object.entries(pending).map(([key, entry]) => [key, entry.change])),
-    [pending]
-  )
-  return { pendingActivity, apply }
+  return { pendingActivity: pending, apply }
 }

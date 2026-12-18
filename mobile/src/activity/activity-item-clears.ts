@@ -91,11 +91,11 @@ export function isActivityItemCleared(
   )
 }
 
-export function clearActivityItem(
+export async function clearActivityItem(
   bot: ActivityBotRow,
   item: BotItem,
   client: RpcClient | null
-): void {
+): Promise<boolean> {
   const key = clearKey(bot, item)
   const event = Math.max(clears[key] ?? 0, eventOf(item.othersLastEventId))
   const { [key]: _previous, ...rest } = clears
@@ -106,6 +106,7 @@ export function clearActivityItem(
     .then(() => (loading ? AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(clears)) : undefined))
     .catch(() => undefined)
   if (client?.getState() === 'connected' && event > 0) {
-    void clearBotItemOnHost(client, { botId: bot.bot.id, uid: item.uid, event })
+    return clearBotItemOnHost(client, { botId: bot.bot.id, uid: item.uid, event })
   }
+  return false
 }
