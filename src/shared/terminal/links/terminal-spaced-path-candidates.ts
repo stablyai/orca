@@ -9,8 +9,8 @@ import {
 const MAX_SPACED_PATH_WORDS = 10
 // Why: the path regex stops at `#&=!`, which spaced folder names (`C# Projects`) may contain.
 const PATH_WORD_CONTINUATION_REGEX = /[^\s()[\]{}'",;<>|`]*/y
-// One single-spaced word; quotes and brackets end a spaced path.
-const SPACED_PATH_WORD_REGEX = / ([^\s()[\]{}'",;<>|`]+)/y
+// One single-spaced word; quotes and brackets end a spaced path, except a `(copy)` folder suffix before a separator.
+const SPACED_PATH_WORD_REGEX = / ((?:\([\w.-]+\)(?=[/\\]))?[^\s()[\]{}'",;<>|`]+)/y
 const FILENAME_PATTERN = /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*(?::\d+)?(?::\d+)?[.,;:!?]*$/u
 
 /** Rooted: one reading per following word, up to ten; relative: its first filename. `wordEndIndex` ends the path's own word. */
