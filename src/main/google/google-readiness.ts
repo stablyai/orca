@@ -137,6 +137,7 @@ async function probe(
     }
   }
   if (response.ok || (absentIsReady && (response.status === 404 || response.status === 400))) {
+    void response.body?.cancel().catch(() => undefined)
     return { service, state: 'ready' }
   }
   const body: unknown = await response.json().catch(() => null)
