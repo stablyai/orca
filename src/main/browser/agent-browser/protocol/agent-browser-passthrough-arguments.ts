@@ -156,7 +156,10 @@ function refuse(what: string, hint: string): never {
 }
 
 /** Refuses raw agent-browser lines that would move the helper off Orca's selected page. */
-export function assertAgentBrowserPassthroughStaysOnPage(args: readonly string[]): void {
+export function assertAgentBrowserPassthroughStaysOnPage(
+  args: readonly string[],
+  options: { allowCookieWrites?: boolean } = {}
+): void {
   for (const arg of args) {
     const option = arg.split('=')[0]
     if (GLOBAL_OPTIONS.has(option)) {
@@ -181,6 +184,9 @@ export function assertAgentBrowserPassthroughStaysOnPage(args: readonly string[]
   if (command === 'set' && subcommand === 'credentials') {
     refuse('`set credentials`', 'Use the typed `set credentials` command.')
   }
+  if (options.allowCookieWrites === false && command === 'cookies' && subcommand !== 'get') {
+    refuse('cookie changes', 'Manage cookies in the attached browser.')
+  }
   // It ignores --name/--domain and clears every site's cookies in the profile.
   if (command === 'cookies' && subcommand === 'clear') {
     refuse('`cookies clear`', COOKIE_CLEAR_HINT)
@@ -192,7 +198,7 @@ export function assertAgentBrowserPassthroughStaysOnPage(args: readonly string[]
     // agent-browser runs every operand except `--bail` as its own command line.
     for (const step of args.slice(1)) {
       if (step !== '--bail') {
-        assertAgentBrowserPassthroughStaysOnPage(splitAgentBrowserCommandLine(step))
+        assertAgentBrowserPassthroughStaysOnPage(splitAgentBrowserCommandLine(step), options)
       }
     }
   }

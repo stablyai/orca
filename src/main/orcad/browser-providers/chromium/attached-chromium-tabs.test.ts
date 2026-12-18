@@ -243,6 +243,34 @@ describe('AttachedChromiumTabs', () => {
     expect([...pages]).toEqual([target, ownerTarget])
   })
 
+  it('closes a labeled tab on shutdown when its immediate recovery failed', async () => {
+    const { pages } = mockBrowser([target, ownerTarget])
+    const run = mockDriver()
+    const read = run.getMockImplementation()!
+    const tabs = new AttachedChromiumTabs({ run }, endpoint)
+    await tabs.start()
+    let label: string | undefined
+    let listUnavailable = true
+    run.mockImplementation(async (command) => {
+      if (command[0] === 'tab' && command[1] === 'new') {
+        label = command[3]
+        pages.add(blankTarget)
+        throw new Error('Cannot navigate new tab')
+      }
+      if (command[0] === 'tab' && !command[1]) {
+        if (listUnavailable) {
+          throw new Error('Cannot list tabs yet')
+        }
+        return { tabs: [ownerPage, orcaPage, { ...orcaPage, targetId: blankTarget, label }] }
+      }
+      return read(command)
+    })
+    await expect(tabs.create('https://example.test')).rejects.toThrow('Cannot navigate new tab')
+    listUnavailable = false
+    await tabs.closeAll(1000)
+    expect([...pages]).toEqual([ownerTarget])
+  })
+
   it('opens both connections before completing the first of two serialized closes', async () => {
     const { send, pages } = mockBrowser([target, ownerTarget])
     const connect = vi.mocked(withExternalChromiumBrowserCdp)

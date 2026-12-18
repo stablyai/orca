@@ -25,7 +25,8 @@ export function externalChromiumWaitCommand(
 
 export function externalChromiumCommandArguments(
   method: string,
-  params: Record<string, unknown>
+  params: Record<string, unknown>,
+  options: { attached?: boolean } = {}
 ): string[] | null {
   const text = (key: string): string => String(params[key] ?? '')
   const optional = (key: string): string[] => (params[key] == null ? [] : [String(params[key])])
@@ -117,7 +118,7 @@ export function externalChromiumCommandArguments(
       return ['network', 'har', 'stop']
     case 'browserExec': {
       const args = splitAgentBrowserCommandLine(text('command'), { keepEmptyWords: true })
-      assertAgentBrowserPassthroughStaysOnPage(args)
+      assertAgentBrowserPassthroughStaysOnPage(args, { allowCookieWrites: !options.attached })
       return resolveCallerPassthroughPaths(args, {
         cwd: typeof params.cwd === 'string' ? params.cwd : undefined,
         wslDistro: typeof params.wslDistro === 'string' ? params.wslDistro : undefined

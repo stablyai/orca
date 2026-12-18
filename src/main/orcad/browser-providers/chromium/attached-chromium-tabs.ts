@@ -34,6 +34,7 @@ const BrowserTargetList = lazyZodSchema(() =>
 
 export class AttachedChromiumTabs {
   private readonly ownedTargetIds = new Set<string>()
+  private readonly unresolvedCreateLabels = new Set<string>()
   private awaitingFirstTarget = false
   // Keep the negotiated endpoint so shutdown does not depend on the driver daemon.
   private cdpUrl?: string
@@ -79,6 +80,8 @@ export class AttachedChromiumTabs {
       if (targetId) {
         this.ownedTargetIds.add(targetId)
         await this.close(targetId).catch(() => undefined)
+      } else {
+        this.unresolvedCreateLabels.add(label)
       }
       throw error
     }
@@ -106,6 +109,20 @@ export class AttachedChromiumTabs {
         this.ownedTargetIds.add(target)
       }
       this.awaitingFirstTarget = false
+    }
+    if (this.unresolvedCreateLabels.size) {
+      const probeDeadline = Math.min(deadline, Date.now() + INTERRUPTED_ATTACH_PROBE_MS)
+      const tabs = await runWithinDeadline(
+        probeDeadline,
+        'Chromium tab lookup',
+        (timeoutMs, signal) =>
+          this.driver.run(['tab'], { timeoutMs, signal }).then(parseAgentBrowserTabs)
+      ).catch(() => [])
+      for (const tab of tabs) {
+        if (tab.targetId && tab.label && this.unresolvedCreateLabels.delete(tab.label)) {
+          this.ownedTargetIds.add(tab.targetId)
+        }
+      }
     }
     if (this.ownedTargetIds.size) {
       await this.closeTargets([...this.ownedTargetIds], deadline)

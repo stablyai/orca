@@ -158,10 +158,10 @@ export class ExternalChromiumBrowserProcess {
       )
     }
 
-    if (this.attached && method === 'browserCookieDelete') {
+    if (this.attached && (method === 'browserCookieDelete' || method === 'browserCookieSet')) {
       throw new BrowserError(
         'browser_command_unavailable',
-        'Cookie deletion is disabled for attached Chromium profiles.'
+        'Cookie changes are disabled for attached Chromium profiles.'
       )
     }
 
@@ -296,7 +296,7 @@ export class ExternalChromiumBrowserProcess {
       const files: unknown[] = Array.isArray(params.files) ? params.files : []
       await assertUploadFilesExist(files.map(String))
     }
-    const command = externalChromiumCommandArguments(method, params)
+    const command = externalChromiumCommandArguments(method, params, { attached: this.attached })
     if (!command) {
       throw new BrowserError(
         'browser_command_unavailable',

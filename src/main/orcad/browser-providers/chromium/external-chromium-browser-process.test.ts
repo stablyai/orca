@@ -2,14 +2,14 @@ import { expect, it } from 'vitest'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import { ExternalChromiumBrowserProcess } from './external-chromium-browser-process'
 
-it('rejects cookie deletion before accessing an attached Chromium profile', async () => {
+it('rejects cookie changes before accessing an attached Chromium profile', async () => {
   const browser = new ExternalChromiumBrowserProcess(
     'unused-agent-browser',
     { provider: 'chromium', cdpEndpoint: 'ws://127.0.0.1:9222/devtools/browser/fixture' },
     '/unused-orca-state'
   )
   const unexpectedHostCall = (): never => {
-    throw new Error('Cookie deletion must be rejected before resolving a browser page')
+    throw new Error('Cookie changes must be rejected before resolving a browser page')
   }
   const host: RuntimeBrowserCommandHost = {
     getRuntimeId: unexpectedHostCall,
@@ -29,4 +29,9 @@ it('rejects cookie deletion before accessing an attached Chromium profile', asyn
   await expect(commands.browserCookieDelete({ name: 'draft' })).rejects.toMatchObject({
     code: 'browser_command_unavailable'
   })
+  await expect(commands.browserCookieSet({ name: 'draft', value: 'sample' })).rejects.toMatchObject(
+    {
+      code: 'browser_command_unavailable'
+    }
+  )
 })
