@@ -36,7 +36,7 @@ export function useNativeChatDisclosures(memoryKey?: string): NativeChatDisclosu
   const viewId = useId()
   const runScope = tab
     ? `${tab.tabId}:${tab.conversation ?? ''}:${memoryKey ?? ''}`
-    : `view:${viewId}`
+    : `view:${viewId}:${memoryKey ?? ''}`
   const write = useCallback(
     (key: string, next: boolean, group?: string) => {
       setOpen((current) => {
