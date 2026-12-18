@@ -1,15 +1,15 @@
 import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { usageLimitResetsAt } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
+import {
+  usageLimitFromBlockers,
+  usageLimitResetsAt
+} from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import { isAntigravityPredictionPermissionDeniedText } from '../../../acp/acp-dialects/antigravity-executor-error'
 import { antigravityQuotaFailure } from '../../../acp/acp-dialects/antigravity-quota-notice'
 import { agyQuotaGroup } from '../../../antigravity/agy-quota-group'
-import {
-  claudePooledUsageLimit,
-  claudeStopFailureFact
-} from '../../../claude/structured/journal/claude-usage-limits'
+import { claudeStopFailureFact } from '../../../claude/structured/journal/claude-usage-limits'
 import { codexUsageLimitResetFromText } from '../../../codex/structured/catalog/codex-usage-limits'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
@@ -19,7 +19,7 @@ import type {
   AutomaticSwitchTerminalLimit,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
-import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
+import { isHostAccountCoolingDown } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 import type { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 
@@ -36,6 +36,7 @@ export type TerminalUsageLimitDeps = {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   phaseOf: (paneKey: string) => AgentPhase
   readCooldowns: (provider: AutomaticSwitchProvider) => Readonly<Record<string, number>> | undefined
+  attemptTimeoutMs?: number
   now: () => number
 }
 
@@ -49,23 +50,19 @@ export const isTerminalAccountSpent = (
   adapter.terminal?.isAccountSpent
     ? adapter.terminal.isAccountSpent(accountId, cooldowns, now, group)
     : (adapter.provider === 'claude' || adapter.provider === 'codex') &&
-      (cooldowns?.[hostCooldownAccountKey(adapter.provider, accountId)] ?? 0) > now
+      isHostAccountCoolingDown(adapter.provider, accountId, cooldowns, now, group)
 
 export function detectClaudeTerminalUsageLimit(
   row: AgentStatusIpcPayload,
   now: number
 ): AutomaticSwitchTerminalLimit | null {
-  const failure = row.mainAgent?.failure
-  const at = row.mainAgent?.stateStartedAt ?? now
-  if (failure?.error !== 'rate_limit' || claudePooledUsageLimit(failure.message ?? '', at)) {
+  const f = row.mainAgent?.failure
+  if (/session or weekly (?:usage )?limit/i.test(f?.message ?? '')) {
     return null
   }
-  const fact = claudeStopFailureFact(failure, at)
-  return fact?.kind === 'usageLimitReached'
-    ? fact.usageLimit?.resetsAt !== undefined
-      ? { resetsAt: fact.usageLimit.resetsAt }
-      : {}
-    : null
+  const fact = claudeStopFailureFact(f, row.mainAgent?.stateStartedAt ?? now)
+  const lim = fact?.kind === 'usageLimitReached' ? (fact.usageLimit ?? {}) : null
+  return lim && row.model ? { ...lim, group: row.model } : lim
 }
 
 export function detectCodexTerminalUsageLimit(
@@ -75,6 +72,25 @@ export function detectCodexTerminalUsageLimit(
   const failure = row.mainAgent?.failure
   if (failure?.error !== 'usage_limit_exceeded') {
     return null
+  }
+  const limit = failure.usageLimit
+  if (limit) {
+    const blocker = limit.blockers?.[0]
+    if (
+      limit.blockers?.length === 1 &&
+      blocker?.provider === 'codex' &&
+      blocker.scope === 'window' &&
+      blocker.resetsAt === undefined
+    ) {
+      const reset = codexUsageLimitResetFromText(
+        failure.message ?? '',
+        row.mainAgent?.stateStartedAt ?? now
+      )
+      if (reset !== undefined) {
+        return usageLimitFromBlockers([{ ...blocker, resetsAt: reset }]) ?? limit
+      }
+    }
+    return limit
   }
   const resetsAt =
     usageLimitResetsAt(failure.resetsAt, now) ??
@@ -256,6 +272,8 @@ export function terminalCut(turnEndedAt: number, limit: AutomaticSwitchTerminalL
     turnItemId: String(turnEndedAt),
     turnEndedAt,
     ...(limit.resetsAt !== undefined && { resetsAt: limit.resetsAt }),
+    ...(limit.window && { window: limit.window }),
+    ...(limit.blockers && { blockers: limit.blockers }),
     ...(limit.cause === 'prediction-denied' && { switchOnly: true as const })
   }
 }

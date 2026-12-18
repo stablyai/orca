@@ -19,7 +19,6 @@ import {
   createUpdateWorktreeRemoteBranchConflict
 } from './metadata/worktree-base-status'
 import { createPrefetchWorktreeCreateBase } from './create/prefetch-worktree-create-base'
-import { createCreateWorktree } from './create/create-worktree'
 import {
   createBeginPendingWorktreeCreation,
   createRemovePendingWorktreeCreation,
@@ -32,7 +31,7 @@ import {
   createMarkWorktreesDeleting,
   createMarkWorktreesQueuedForDeletion
 } from './teardown/worktree-delete-state'
-import { createForceDeletePreservedBranch } from './teardown/force-delete-preserved-branch'
+import { createLazyActionGroup } from './lazy-core-slice-actions'
 import { createUpdateWorktreeMeta } from './metadata/update-worktree-meta'
 import { createEnsureHostedReviewPushTarget } from './metadata/hosted-review-push-target-ensure'
 import { createUpdateWorktreesMeta } from './metadata/update-worktrees-meta'
@@ -77,17 +76,13 @@ export const createWorktreeSlice: StateCreator<AppState, [], [], WorktreeSlice> 
   updateWorktreeBaseStatus: createUpdateWorktreeBaseStatus(set, get),
   updateWorktreeRemoteBranchConflict: createUpdateWorktreeRemoteBranchConflict(set, get),
   prefetchWorktreeCreateBase: createPrefetchWorktreeCreateBase(set, get),
-  createWorktree: createCreateWorktree(set, get, () =>
-    runtimeStatusSubscriptionsFor(api).readStatuses()
-  ),
+  ...createLazyWorktreeActions(set, get, api),
   beginPendingWorktreeCreation: createBeginPendingWorktreeCreation(set, get),
   updatePendingWorktreeCreation: createUpdatePendingWorktreeCreation(set, get),
   removePendingWorktreeCreation: createRemovePendingWorktreeCreation(set, get),
   setActivePendingWorktreeCreation: createSetActivePendingWorktreeCreation(set, get),
-  removeWorktree: createRemoveWorktree(set, get),
   markWorktreesDeleting: createMarkWorktreesDeleting(set, get),
   markWorktreesQueuedForDeletion: createMarkWorktreesQueuedForDeletion(set, get),
-  forceDeletePreservedBranch: createForceDeletePreservedBranch(set, get),
   clearWorktreeDeleteState: createClearWorktreeDeleteState(set, get),
   updateWorktreeMeta: guardUpdateWorktreeMetaHostStatus(createUpdateWorktreeMeta(set, get), get),
   ensureHostedReviewPushTarget: createEnsureHostedReviewPushTarget(set, get),
@@ -109,3 +104,27 @@ export const createWorktreeSlice: StateCreator<AppState, [], [], WorktreeSlice> 
   purgeStaleRuntimeHostState: createPurgeStaleRuntimeHostState(set, get),
   migrateWorktreeIdentity: createMigrateWorktreeIdentity(set, get)
 })
+
+/** Already-async actions whose code loads on first call, off the renderer boot graph. */
+function createLazyWorktreeActions(
+  ...[set, get, api]: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>
+): Pick<WorktreeSlice, 'createWorktree' | 'removeWorktree' | 'forceDeletePreservedBranch'> {
+  const deferred = createLazyActionGroup(() =>
+    import('./worktree-deferred-actions').then(({ createDeferredWorktreeActions }) =>
+      createDeferredWorktreeActions(set, get, () =>
+        runtimeStatusSubscriptionsFor(api).readStatuses()
+      )
+    )
+  )
+  const createWorktree = deferred((actions) => actions.createWorktree)
+  return {
+    // Snapshot at call time: the parent falls back to the active workspace, which can change while the chunk loads.
+    createWorktree: (...args) => createWorktree(get(), ...args),
+    removeWorktree: createRemoveWorktree(
+      set,
+      get,
+      deferred((actions) => actions.completeWorktreeRemoval)
+    ),
+    forceDeletePreservedBranch: deferred((actions) => actions.forceDeletePreservedBranch)
+  }
+}

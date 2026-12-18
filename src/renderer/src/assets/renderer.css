@@ -3,3 +3,31 @@
 /* The fixture explorer imports main.css directly to include its own utilities. */
 @source not '../**/*.fixture.{ts,tsx}';
 @source not '../component-fixtures/**';
+
+:root.window-hidden,
+:root.window-hidden *,
+:root.window-hidden *::before,
+:root.window-hidden *::after {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+  animation-duration: 0s !important;
+  animation-delay: 0s !important;
+}
+
+:root.window-hidden details::details-content {
+  transition: none !important;
+}
+
+/* Even zero-duration animations queue events that retain detached targets until the next paint. */
+:root.window-hidden,
+:root.window-hidden
+  :not([data-state='closed']:is([data-slot$='-content'], [data-slot$='-overlay'])),
+:root.window-hidden *::before,
+:root.window-hidden *::after {
+  animation-name: none !important;
+}
+
+/* Radix matches in-flight exits by name and skips waiting for new exits with display: none. */
+:root.window-hidden [data-state='closed']:is([data-slot$='-content'], [data-slot$='-overlay']) {
+  display: none !important;
+}

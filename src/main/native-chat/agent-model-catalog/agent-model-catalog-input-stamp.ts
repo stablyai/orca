@@ -17,7 +17,7 @@ import {
 
 // Config files are small; anything larger keeps the cheaper file-identity stamp.
 export const MAX_HASHED_CONFIG_BYTES = 1024 * 1024
-const MAX_WRAPPER_BYTES = 4096
+const MAX_WRAPPER_BYTES = 16384
 const PACKAGE_SUBDIRS = new Set(['bundle', 'dist', 'bin', 'lib', 'cli', 'build', 'out'])
 const CATALOG_ENV =
   /^(OPENAI|CODEX|ANTHROPIC|CLAUDE|OPENCODE|PI|GROK|XAI|GEMINI|GOOGLE|AWS|AZURE|ANTIGRAVITY|AGY)_|_(API_KEY|AUTH_TOKEN|ACCESS_TOKEN|BASE_URL|ENDPOINT)$/i
@@ -51,19 +51,20 @@ async function readSmallTextFile(
 }
 
 function tokenizeSimpleShellLine(line: string): string[] {
-  const tokens: string[] = []
-  const pattern = /"([^"\\]*(?:\\.[^"\\]*)*)"|'([^']*)'|(\S+)/g
-  for (const match of line.matchAll(pattern)) {
-    tokens.push(match[1] ?? match[2] ?? match[3] ?? '')
-  }
-  return tokens
+  const part = /"([^"\\]*(?:\\.[^"\\]*)*)"|'([^']*)'|([^\s"']+)/g
+  return [...line.matchAll(/(?:"[^"\\]*(?:\\.[^"\\]*)*"|'[^']*'|[^\s"'])+/g)].map((m) =>
+    [...m[0].matchAll(part)].map((s) => s[1] ?? s[2] ?? s[3] ?? '').join('')
+  )
 }
 
 function expandWrapperBaseDir(token: string, wrapperDir: string): string | null {
   const fromCmd = /^(?:%~dp0|%dp0%)[\\/]?/i.test(token)
   const expanded = fromCmd
     ? join(wrapperDir, token.replace(/^(?:%~dp0|%dp0%)[\\/]?/i, '').replace(/\\/g, '/'))
-    : token.replace(/^(?:\$basedir|\$\{basedir\})(?=[\\/])/i, wrapperDir)
+    : token.replace(
+        /^(?:\$basedir(?:_abs|_win)?|\$\{basedir(?:_abs|_win)?\})(?=[\\/])/i,
+        wrapperDir
+      )
   if (/[`$%]/.test(expanded)) {
     return null
   }
@@ -83,7 +84,7 @@ function parseWrapperTarget(text: string, wrapperPath: string): string | null {
       if (tokens[0] !== 'exec' || tokens.length < 2) {
         continue
       }
-      let cursor = 1
+      let cursor = tokens[1] === '-a' && tokens.length > 3 ? 3 : 1
       if (tokens[cursor] === 'env' || tokens[cursor] === '/usr/bin/env') {
         cursor += 1
         while (tokens[cursor]?.startsWith('-')) {
@@ -222,7 +223,7 @@ async function installPackageStamps(
 async function fileStamp(
   path: string,
   byContent = false,
-  onBytes?: (bytes: Buffer) => void
+  digestFor?: (bytes: Buffer) => string | undefined
 ): Promise<unknown> {
   if (!byContent) {
     return (await fileIdentity(path))?.stamp ?? [path, 'unknown']
@@ -243,8 +244,7 @@ async function fileStamp(
       // A launch may atomically rewrite settings with identical bytes; a new inode or time with the
       // same bytes must not look like a change, or every probe would expire its own listing.
       const bytes = await readLocalFileBounded(handle, MAX_HASHED_CONFIG_BYTES, info.size)
-      onBytes?.(bytes)
-      const digest = createHash('sha256').update(bytes).digest('hex')
+      const digest = digestFor?.(bytes) ?? createHash('sha256').update(bytes).digest('hex')
       return [target, 'sha256', digest]
     } catch {
       // A config that grew past the cap or cannot be read (e.g. Windows EBUSY) keeps the identity stamp.
@@ -278,6 +278,7 @@ export async function agentModelCatalogInputStamp(input: {
   cwd: string
   env: NodeJS.ProcessEnv
   configFiles?: readonly string[]
+  configDigest?: (bytes: Buffer) => string
   referencedFileFor?: (bytes: Buffer) => string | undefined
   credentialFiles?: readonly string[]
   onConfigFileRead?: (file: string, bytes: Buffer) => void
@@ -306,6 +307,7 @@ export async function agentModelCatalogInputStamp(input: {
         const stamp = await fileStamp(resolve(input.cwd, file), true, (bytes) => {
           input.onConfigFileRead?.(file, bytes)
           referenced = input.referencedFileFor?.(bytes)
+          return input.configDigest?.(bytes)
         })
         return referenced ? [stamp, await fileStamp(referenced, true)] : stamp
       })

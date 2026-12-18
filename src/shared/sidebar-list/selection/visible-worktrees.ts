@@ -33,6 +33,8 @@ export type VisibleSidebarWorktreeInputs = {
   injectLineageAncestors?: boolean
   preserveLineageParentOrder?: boolean
   forcedVisibleWorktreeIds?: readonly string[]
+  /** Identities hidden by Hide bot workspaces; excluded from lineage ancestor injection. */
+  botListedWorktreeIdentities?: ReadonlySet<string>
 }
 
 /** The sidebar's visible worktrees, in display order, before grouping. */
@@ -48,7 +50,8 @@ export function selectVisibleSidebarWorktrees({
   filterRepoIds,
   injectLineageAncestors,
   preserveLineageParentOrder,
-  forcedVisibleWorktreeIds
+  forcedVisibleWorktreeIds,
+  botListedWorktreeIdentities
 }: VisibleSidebarWorktreeInputs): Worktree[] {
   const rowFacts = {
     ...projectFacts,
@@ -78,7 +81,10 @@ export function selectVisibleSidebarWorktrees({
   // Hidden projects and hidden workspaces are no filter: neither a reveal nor a child's lineage
   // brings their rows back; only a folder workspace or a shown folder project's row above a hidden
   // project lists its rows.
-  const ancestorByIdentity = withoutHiddenRows(everyAncestorByIdentity, facts)
+  const ancestorByIdentity = withoutExcludedAncestors(
+    everyAncestorByIdentity,
+    (_, row) => facts.isInHiddenProject(row) || facts.isHiddenWorktree(row)
+  )
 
   let all = filterWorkspaceRows(rows, filters, facts)
 
@@ -95,11 +101,15 @@ export function selectVisibleSidebarWorktrees({
     }
   }
 
+  const lineageAncestorByIdentity = botListedWorktreeIdentities?.size
+    ? withoutExcludedAncestors(ancestorByIdentity, (id) => botListedWorktreeIdentities.has(id))
+    : ancestorByIdentity
+
   // Append unranked/new rows until the next sortEpoch. Manual placement follows the parent, even if a hidden child ranks higher.
   if (injectLineageAncestors !== false && preserveLineageParentOrder) {
     all = addVisibleLineageAncestors(
       all,
-      ancestorByIdentity,
+      lineageAncestorByIdentity,
       worktreeLineageById,
       selectedRepoIds,
       lineageParentIdentities
@@ -111,7 +121,7 @@ export function selectVisibleSidebarWorktrees({
     ? all
     : addVisibleLineageAncestors(
         all,
-        ancestorByIdentity,
+        lineageAncestorByIdentity,
         worktreeLineageById,
         selectedRepoIds,
         lineageParentIdentities
@@ -235,13 +245,13 @@ function sameStoreParentIdentityOf(
   }
 }
 
-function withoutHiddenRows(
+function withoutExcludedAncestors(
   rows: ReadonlyMap<string, Worktree>,
-  facts: WorkspaceRowFactReader<Worktree>
+  shouldExclude: (identity: string, worktree: Worktree) => boolean
 ): ReadonlyMap<string, Worktree> {
   let kept: Map<string, Worktree> | null = null
   for (const [identity, worktree] of rows) {
-    if (facts.isInHiddenProject(worktree) || facts.isHiddenWorktree(worktree)) {
+    if (shouldExclude(identity, worktree)) {
       kept ??= new Map(rows)
       kept.delete(identity)
     }

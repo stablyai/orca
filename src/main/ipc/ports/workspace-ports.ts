@@ -12,11 +12,11 @@ import type {
 } from '../../../shared/workspace/ports/workspace-ports'
 import {
   getCachedStoreWorkspacePortProbes,
-  getStoreWorkspacePortProbes,
   hasStoreWorkspacePortProbe,
   killWorkspacePort,
   scanWorkspacePortProbes
 } from '../../ports/workspace-port-ownership'
+import { skippedWorkspacePortScan } from '../../ports/local-workspace-port-scanner'
 import { probeWorkspacePortPage } from '../../ports/workspace-port-page-probe'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
@@ -31,26 +31,46 @@ export function registerWorkspacePortIpcHandlers(
   store: Store,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  const inFlightScans = new Map<string, Promise<WorkspacePortScanResult>>()
+  const inFlightScans = new Map<
+    string,
+    { result: Promise<WorkspacePortScanResult>; queued: boolean }
+  >()
 
   ipc.handle(
     'workspacePorts:scan',
     (_event, rawArgs?: unknown): Promise<WorkspacePortScanResult> => {
       const args = parseScanRequest(rawArgs)
       const probeCache = getCachedStoreWorkspacePortProbes(store, args?.repoId)
+      // Only real scans observe listeners. PTY activation must share a poll's observation.
+      const skipped = skippedWorkspacePortScan(probeCache.probes, { background: args?.background })
+      if (skipped) {
+        return Promise.resolve(skipped)
+      }
       const key = probeCache.cacheKey
       const existing = inFlightScans.get(key)
-      if (existing) {
-        return existing
+      if (existing && (!args?.fresh || existing.queued)) {
+        return existing.result
       }
 
-      const promise = scanWorkspacePortProbes(probeCache.probes, { probeCache }).finally(() => {
-        if (inFlightScans.get(key) === promise) {
-          inFlightScans.delete(key)
-        }
-      })
-      inFlightScans.set(key, promise)
-      return promise
+      // Refresh and post-stop scans need a listener observation that starts after the request.
+      const observe = (): Promise<WorkspacePortScanResult> =>
+        scanWorkspacePortProbes(probeCache.probes, { probeCache })
+      const observeNext = (): Promise<WorkspacePortScanResult> => {
+        scan.queued = false
+        return observe()
+      }
+      const scan = {
+        queued: Boolean(existing),
+        result: (existing ? existing.result.then(observeNext, observeNext) : observe()).finally(
+          () => {
+            if (inFlightScans.get(key) === scan) {
+              inFlightScans.delete(key)
+            }
+          }
+        )
+      }
+      inFlightScans.set(key, scan)
+      return scan.result
     }
   )
 
@@ -61,8 +81,7 @@ export function registerWorkspacePortIpcHandlers(
       if (!args) {
         return { ok: false, reason: 'Invalid process or port.' }
       }
-      const worktrees = getStoreWorkspacePortProbes(store, args.repoId)
-      return killWorkspacePort(worktrees, args)
+      return killWorkspacePort(store, args)
     }
   )
 
@@ -84,7 +103,7 @@ export function registerWorkspacePortHandlers(
 
   unsubscribeAdvertisedUrlChanges?.()
   unsubscribeAdvertisedUrlChanges = advertisedUrlEvents.onDidChange((event) => {
-    if (!hasStoreWorkspacePortProbe(store, event.worktreeId)) {
+    if ('worktreeId' in event && !hasStoreWorkspacePortProbe(store, event.worktreeId)) {
       return
     }
     broadcastWorkspacePortAdvertisedUrlChanged(getWindows, event)
@@ -116,8 +135,12 @@ function parseScanRequest(value: unknown): WorkspacePortScanRequest | undefined 
   if (!value || typeof value !== 'object') {
     return undefined
   }
-  const repoId = (value as { repoId?: unknown }).repoId
-  return typeof repoId === 'string' && repoId.length > 0 ? { repoId } : undefined
+  const repoId = 'repoId' in value ? value.repoId : undefined
+  return {
+    ...(typeof repoId === 'string' && repoId.length > 0 ? { repoId } : {}),
+    background: 'background' in value && value.background === true,
+    fresh: 'fresh' in value && value.fresh === true
+  }
 }
 
 function parseKillRequest(value: unknown): WorkspacePortKillRequest | null {

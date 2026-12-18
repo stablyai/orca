@@ -1,4 +1,4 @@
-import { chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises'
+import { access, chmod, mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import process from 'node:process'
 import {
@@ -75,6 +75,34 @@ export async function syncBunAotCliMarker(options: {
     await writeFile(markerPath, '1\n').catch(() => {})
   } else {
     await rm(markerPath, { force: true }).catch(() => {})
+  }
+}
+
+/** Runs marker updates for one app version in order, reading the setting when each one runs.
+ *  An update queued while the runtime was on cannot restore the marker after opt-out. */
+export function createBunAotCliMarkerSync(options: {
+  userDataPath: string
+  appVersion: string
+  isEnabled: () => boolean
+}): (knownBinaryPresent?: boolean) => Promise<void> {
+  const { userDataPath, appVersion } = options
+  let queue: Promise<void> = Promise.resolve()
+  return (knownBinaryPresent) => {
+    queue = queue.then(async () => {
+      const binaryPresent =
+        knownBinaryPresent ??
+        (await access(bunAotRuntimeInstallPath(userDataPath, appVersion)).then(
+          () => true,
+          () => false
+        ))
+      await syncBunAotCliMarker({
+        userDataPath,
+        appVersion,
+        enabled: options.isEnabled(),
+        binaryPresent
+      })
+    })
+    return queue
   }
 }
 

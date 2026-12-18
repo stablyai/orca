@@ -159,6 +159,7 @@ export function planSidebarFeedRows(
       scopedAncestorByIdentity,
       resolveWorktreeHostId
     ),
+    botListedWorktreeIdentities: isTabScope ? undefined : extras.botListedWorktreeIdentities,
     rankOf: (worktree) => rankByIdentity.get(getWorktreeHostIdentity(worktree)),
     filters: effectiveFilters,
     facts: {
