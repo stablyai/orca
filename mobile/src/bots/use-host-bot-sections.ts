@@ -1,9 +1,10 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import type { WorkspaceSortBy } from '../../../src/shared/workspace-view/workspace-view-options'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import type { MobileLineageStores } from '../worktree/agent-lineage/mobile-workspace-lineage'
 import type { LastVisitedWorktreeOnHost } from '../worktree/row-presentation/host-list-highlight'
@@ -13,6 +14,7 @@ import {
   type HostBotListing,
   type HostBotSections
 } from './host-bot-sections'
+import { earliestBotHomeAgentFreshness } from './host-bot-freshness'
 import { drawBotRow } from './host-bot-row-draw'
 import { useBotPurposes } from './use-bot-purposes'
 import { useHostBotChatListInputs } from './use-host-bot-chat-trees'
@@ -23,6 +25,9 @@ import { useSlowPendingKeys } from '../host-screen/workspace-list/use-slow-pendi
 
 const BOTS_LOADING_DELAY_MS = 200
 const NO_PENDING_KEYS: ReadonlySet<string> = new Set()
+
+// setTimeout's longest delay. A deadline past it waits again from the rebuild it causes.
+const MAX_FRESHNESS_WAIT_MS = 2 ** 31 - 1
 
 /** The host list's Bots section, drawn from every host's bots, their chats and the list's search. */
 export function useHostBotSections(args: {
@@ -38,6 +43,7 @@ export function useHostBotSections(args: {
   discoveryFailed?: boolean
   rows: readonly Worktree[]
   collapsedGroups: ReadonlySet<string>
+  sortBy: WorkspaceSortBy
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
   search: string
   showPaused: boolean
@@ -51,6 +57,7 @@ export function useHostBotSections(args: {
     discoveryFailed = false,
     rows,
     collapsedGroups,
+    sortBy,
     repoHostIdByRepoId,
     search,
     showPaused,
@@ -80,6 +87,17 @@ export function useHostBotSections(args: {
     paused
   })
   const t = useMobileTranslation()
+  // A quiet home agent leaves Needs you on its own. The list redraws when that freshness ends.
+  const [now, setNow] = useState(() => Date.now())
+  const freshnessAt = useMemo(() => earliestBotHomeAgentFreshness(rows, now), [rows, now])
+  useEffect(() => {
+    if (freshnessAt === null) {
+      return
+    }
+    const wait = Math.min(Math.max(freshnessAt - Date.now(), 0), MAX_FRESHNESS_WAIT_MS)
+    const timer = setTimeout(() => setNow(Date.now()), wait)
+    return () => clearTimeout(timer)
+  }, [freshnessAt])
   // Read again each time a search over this computer's bots starts, as the desktop's does, so an edited purpose matches.
   const searchesOwnBots =
     searching &&
@@ -92,23 +110,27 @@ export function useHostBotSections(args: {
   const purposes = useBotPurposes(searchesOwnBots && args.connected && !paused ? args.client : null)
   const sections = useMemo(
     () =>
-      buildHostBotSections({
-        rows,
-        listings,
-        loading: loading && !paused,
-        showLoading,
-        discoveryFailed: discoveryFailed && !paused,
-        collapsedGroups: folds,
-        repoHostIdByRepoId,
-        search,
-        showPaused,
-        pausedOpen,
-        purposes,
-        drawRow: drawBotRow(lastVisited),
-        lineageStores: args.lineageStores,
-        ...chatInputs,
-        t
-      }),
+      buildHostBotSections(
+        {
+          rows,
+          listings,
+          loading: loading && !paused,
+          showLoading,
+          discoveryFailed: discoveryFailed && !paused,
+          collapsedGroups: folds,
+          sortBy,
+          repoHostIdByRepoId,
+          search,
+          showPaused,
+          pausedOpen,
+          purposes,
+          drawRow: drawBotRow(lastVisited),
+          lineageStores: args.lineageStores,
+          ...chatInputs,
+          t
+        },
+        now
+      ),
     [
       rows,
       listings,
@@ -117,6 +139,7 @@ export function useHostBotSections(args: {
       showLoading,
       discoveryFailed,
       folds,
+      sortBy,
       repoHostIdByRepoId,
       search,
       showPaused,
@@ -125,7 +148,8 @@ export function useHostBotSections(args: {
       lastVisited,
       args.lineageStores,
       chatInputs,
-      t
+      t,
+      now
     ]
   )
   usePublishedBotStatuses(args.hostId, listings, sections.sections, paused)

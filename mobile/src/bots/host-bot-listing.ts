@@ -64,6 +64,7 @@ export type ListedHostBots = {
   accessRequests?: readonly ConnectorAccessRequest[]
   /** Each bot's own side chats, by bot id, for its row's line; absent from an older host. */
   ownChats?: Readonly<Record<string, readonly BotRowLineChat[]>>
+  lastChatActivityAt?: Readonly<Record<string, number>>
   /** Each bot's work that is someone else's, which its status leaves out; absent from an older host. */
   othersWork?: Readonly<Record<string, BotOthersWork>>
   /** Absent when the host takes a new bot from this phone. */
@@ -110,7 +111,17 @@ export function mergeHostBotListing(
   // A read without own work, or whose own-work read failed, keeps the last: a failed refresh
   // never falls back to counting everyone's work.
   const keepOwnWork = kept && listing.kind === 'listed' && !listing.ownChats
-  if (!groups && !keepOwnWork && (threads || !kept?.links)) {
+  // A threads read does not repeat each bot's last chat time, so smart sort keeps the last one.
+  const keptActivity =
+    kept && listing.kind === 'listed' && kept.lastChatActivityAt && !listing.lastChatActivityAt
+      ? { lastChatActivityAt: kept.lastChatActivityAt }
+      : {}
+  if (
+    !groups &&
+    !keepOwnWork &&
+    (threads || !kept?.links) &&
+    keptActivity.lastChatActivityAt === undefined
+  ) {
     return listing
   }
   const threadFacts = {
@@ -118,7 +129,7 @@ export function mergeHostBotListing(
     ...(keepOwnWork && kept.ownChats ? { ownChats: kept.ownChats } : {}),
     ...(keepOwnWork && kept.othersWork ? { othersWork: kept.othersWork } : {})
   }
-  return { ...listing, ...threadFacts, ...(groups ? { groups } : {}) }
+  return { ...listing, ...threadFacts, ...keptActivity, ...(groups ? { groups } : {}) }
 }
 
 /** A down server's word, as its workspace pill says it; a computer that's simply away is "Offline",

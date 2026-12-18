@@ -280,6 +280,7 @@ export function useHostListSections(inputs: HostListSectionsInputs): HostListSec
     hostId: inputs.hostId,
     hostCapabilities: inputs.hostCapabilities,
     listings: bots,
+    sortBy: state.view.sortBy,
     loading: inputs.botsLoading,
     discoveryFailed: inputs.botsDiscoveryFailed,
     rows: displayWorktrees,

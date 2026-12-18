@@ -37,7 +37,11 @@ import { classifyConnection } from '../transport/connection/connection-health'
 import { useHostBots } from '../bots/use-host-bots'
 import { useQueryClient } from '@tanstack/react-query'
 import { refreshBotListing } from '../bots/host-bot-listing-query'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
+import { hostBotSortBy } from '../bots/host-bot-listing-activity'
 
 export type HostScreenProps = {
   embedded?: boolean
@@ -248,6 +252,10 @@ export function useHostScreenController({
     showClearProjectFilter,
     activeWorktreeScroll,
     bots,
+    botSortBy: hostBotSortBy(
+      bots.find((listing) => listing.hostId === LOCAL_EXECUTION_HOST_ID),
+      state.view.sortBy
+    ),
     catalog,
     collapsedGroups,
     feed,

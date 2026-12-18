@@ -1,4 +1,5 @@
 import { isHome } from '../../../src/shared/bots/bot-homes'
+import { hostBotSortBy, mobileAgentActivity } from './host-bot-listing-activity'
 import {
   arrangeBotSidebarEntries,
   DEFAULT_BOT_SIDEBAR_VIEW
@@ -62,7 +63,10 @@ export function defaultNewBotHostId(listings: readonly HostBotListing[]): Execut
 
 /** The one Bots section over this computer and every server it relays, and the rows it lists,
  *  which the project list leaves out as the desktop's does. */
-export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSections {
+export function buildHostBotSections(
+  inputs: HostBotSectionInputs,
+  now = Date.now()
+): HostBotSections {
   const { listings, t } = inputs
   const loading = inputs.loading === true
   const showLoading = inputs.showLoading ?? loading
@@ -155,7 +159,7 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
       continue
     }
     const hostRows = inputs.rows.filter((row) => hostOf(row) === listing.hostId)
-    const drawnHost = drawHostBotEntries(listing, hostRows, inputs, lineageOf, hosts)
+    const drawnHost = drawHostBotEntries(listing, hostRows, inputs, lineageOf, hosts, now)
     drawn.push(...drawnHost.drawn)
     drawnHost.listed.forEach((identity) => listedIdentities.add(identity))
     total += drawnHost.total
@@ -172,14 +176,18 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   if (total === 0 && !newBotHostId && endLines.length === 0 && !showLoading) {
     return { sections: [], listedIdentities }
   }
-  // The paired computer's Bot options order and filter every computer's bots: Manual keeps this
-  // computer's, then each server's, in their saved orders. Show paused lifts its filter for a search.
+  // Manual keeps the paired computer's, then each server's, saved order.
   const saved = local?.kind === 'listed' ? local.view : DEFAULT_BOT_SIDEBAR_VIEW
-  const view = searching && inputs.showPaused ? { ...saved, hidePausedBots: false } : saved
+  const view = {
+    ...saved,
+    sortBy: hostBotSortBy(local, inputs.sortBy),
+    hidePausedBots: saved.hidePausedBots && !(searching && inputs.showPaused)
+  }
   const arranged = arrangeBotSidebarEntries(
     drawn.map((entry) => ({ ...entry.entry, drawn: entry })),
     view,
-    ({ drawn: entry }) => entry.activity
+    ({ drawn: entry }) =>
+      inputs.sortBy === 'smart' ? mobileAgentActivity(entry.activity) : entry.activity
   ).map(({ drawn: entry }) => entry)
   // Matching paused bots the options hide are counted, as the desktop's search does.
   const pausedMatches =
@@ -216,7 +224,7 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
           ...(pausedOpen ? withBotDividers(paused).flatMap(({ items }) => items) : [])
         ]
   // A search shows every match.
-  const cap = searching ? null : capHostBotEntries(entryRows, Date.now())
+  const cap = searching ? null : capHostBotEntries(entryRows, view.sortBy === 'recent')
   const capped = cap ? { ...cap, data: [...cap.data, ...pausedItems] } : null
   return {
     sections: [
