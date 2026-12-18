@@ -4,6 +4,7 @@ import {
   type AgentChatPermissionMode
 } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
+  acpNonSelectorModeTakesLive,
   acpSharedLivePermissionModes,
   assertAutoPermissionOffered,
   isAutoPermissionOmitted,
@@ -220,7 +221,7 @@ export function acpModeTakesLive(
   }
   return session.spec.permissionModeConfig
     ? (sharedModes ?? session.permissionModes)?.[mode] !== undefined
-    : !session.launchArgsGrantFullAccess && mode !== 'auto'
+    : acpNonSelectorModeTakesLive(session, mode)
 }
 
 /** Settles once every mode write queued for this chat, including writes appended while waiting, has settled. */

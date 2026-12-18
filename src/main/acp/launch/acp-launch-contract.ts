@@ -160,6 +160,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   launchesWithModel?: true
   /** Applied after the account and user environment. */
   env: Readonly<Record<string, string>>
+  /** Applied after scrubbing, only when `fullAccess` is granted at launch. Never set on a spec with `sharedServer` or `sharedToolProcess`. */
+  fullAccessEnv?: Readonly<Record<string, string>>
   /** Process spawn working directory when the agent process must not start in the session's `cwd`. */
   processCwd?(input: {
     cwd: string
