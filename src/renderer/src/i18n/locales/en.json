@@ -27307,7 +27307,8 @@
       "include": "Include {{name}}",
       "selected_other": "{{count}} of {{total}}",
       "selected_one": "{{count}} of {{total}}",
-      "selected": "{{count}} of {{total}}"
+      "selected": "{{count}} of {{total}}",
+      "unknownBranch": "No branch with this name in this repository"
     }
   },
   "sourceControl": {
