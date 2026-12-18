@@ -1,3 +1,4 @@
+import { isGitHubPRMergeabilityPending } from '../../../../shared/github/pull-requests/merge/pull-request-merge-state'
 import { shouldAcceptMergedFallbackPR } from '../../../../shared/github/pull-requests/refresh/pr-branch-fallback-rule'
 import {
   settledForegroundAgeMs,
@@ -309,17 +310,8 @@ export function foregroundExposureAgeMs(
     : null
 }
 
-function hasResolvedMergeStateStatus(status: string | null | undefined): boolean {
-  return status === 'CLEAN' || status === 'BEHIND' || status === 'BLOCKED'
-}
-
 export function isMergeabilityPendingOutcome(outcome: PRRefreshOutcome): boolean {
-  return (
-    outcome.kind === 'found' &&
-    outcome.pr.state === 'open' &&
-    outcome.pr.mergeable === 'UNKNOWN' &&
-    !hasResolvedMergeStateStatus(outcome.pr.mergeStateStatus)
-  )
+  return outcome.kind === 'found' && isGitHubPRMergeabilityPending(outcome.pr)
 }
 
 export function sameAliasRequestIdentity(

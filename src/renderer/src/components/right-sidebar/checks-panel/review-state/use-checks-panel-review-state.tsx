@@ -73,30 +73,60 @@ export function useChecksPanelReviewState(model: ChecksPanelReviewStateInput) {
   const prFetchedAt = useAppStoreKey('prCache', (prCache) =>
     prCacheKey ? prCache[prCacheKey]?.fetchedAt : undefined
   )
-  const checksCacheKey =
-    repo && prNumber
+  const isGitHubPRCacheTarget = Boolean(
+    repo &&
+    prNumber &&
+    activeReview?.provider !== 'gitlab' &&
+    (activeReview || linkedGitLabMR === null)
+  )
+  const checksHeadCacheKey = isGitHubPRCacheTarget
+    ? getGitHubRepoCacheKey(
+        repo!.path,
+        repo!.id,
+        prChecksCacheSuffix(prNumber!, pr?.prRepo, pr?.headSha),
+        settings,
+        repo!.connectionId,
+        repo!.executionHostId,
+        true
+      )
+    : ''
+  const checksLegacyCacheKey =
+    isGitHubPRCacheTarget && pr?.headSha
       ? getGitHubRepoCacheKey(
-          repo.path,
-          repo.id,
-          prChecksCacheSuffix(prNumber, pr?.prRepo),
+          repo!.path,
+          repo!.id,
+          prChecksCacheSuffix(prNumber!, pr?.prRepo),
           settings,
-          repo.connectionId,
-          repo.executionHostId,
+          repo!.connectionId,
+          repo!.executionHostId,
           true
         )
-      : ''
-  const commentsCacheKey =
-    repo && prNumber
-      ? getGitHubRepoCacheKey(
-          repo.path,
-          repo.id,
-          prCommentsCacheSuffix(prNumber, pr?.prRepo),
-          settings,
-          repo.connectionId,
-          repo.executionHostId,
-          true
-        )
-      : ''
+      : checksHeadCacheKey
+  const prHeadSha = pr?.headSha
+  const checksCacheKey = useAppStoreKey('checksCache', (checksCache) => {
+    if (!checksHeadCacheKey) {
+      return ''
+    }
+    if (checksCache[checksHeadCacheKey]) {
+      return checksHeadCacheKey
+    }
+    const legacyEntry = checksCache[checksLegacyCacheKey]
+    if (legacyEntry && (!prHeadSha || legacyEntry.headSha === prHeadSha)) {
+      return checksLegacyCacheKey
+    }
+    return checksHeadCacheKey
+  })
+  const commentsCacheKey = isGitHubPRCacheTarget
+    ? getGitHubRepoCacheKey(
+        repo!.path,
+        repo!.id,
+        prCommentsCacheSuffix(prNumber!, pr?.prRepo),
+        settings,
+        repo!.connectionId,
+        repo!.executionHostId,
+        true
+      )
+    : ''
   const checksFetchedAt = useAppStoreKey('checksCache', (checksCache) =>
     checksCacheKey ? checksCache[checksCacheKey]?.fetchedAt : undefined
   )

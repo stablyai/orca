@@ -118,7 +118,7 @@ const ACTION_KEY_LIST = [
   'openModal openNewBrowserTabInActiveWorkspace openNewMarkdownInActiveWorkspace',
   'openNewPluginFileInActiveWorkspace openNewTerminalTabInActiveWorkspace openPluginsPage',
   'openSettingsPage openSettingsTarget openSkillShare openSkillsPage openSkillsSharedLinks',
-  'openSpacePage openTaskPage patchJiraIssue patchLinearIssue patchOpenCheckRunDetails',
+  'openSpacePage openTaskPage patchCachedPRComments patchJiraIssue patchLinearIssue patchOpenCheckRunDetails',
   'patchProjectIssueOrPr patchProjectRowContent patchProjectRowIssueType patchWorkItem pinFile',
   'pinTab prefetchLinearIssues prefetchWorkItems prefetchWorktreeCreateBase',
   'previewDragActiveTab probeUnprobedRuntimeEnvironments pruneCommitMessageGenerationRecords',

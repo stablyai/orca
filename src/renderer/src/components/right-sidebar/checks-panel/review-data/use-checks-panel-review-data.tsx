@@ -1,5 +1,7 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useAppStore } from '@/store/index'
+import { isFresh } from '@/store/github/cache/cache-policy'
 import { checksPanelAsyncResultKey } from '../refresh/checks-panel-async-result-key'
 import { loadGitLabJobLogDetails } from '@/runtime/repository-gitlab/gitlab-job-trace-client'
 import { checksPanelLoadErrorMessage } from './checks-panel-forge-owner'
@@ -10,6 +12,15 @@ import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-
 import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
 import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
 import type { ChecksPanelComposerState } from '../review-actions/use-checks-panel-composer-state'
+import type { ChecksPanelReviewState } from '../review-state/use-checks-panel-review-state'
+
+function readCachedCommentsEntry(cacheKey: string) {
+  return useAppStore.getState().commentsCache[cacheKey]
+}
+
+function readCachedComments(cacheKey: string) {
+  return useAppStore.getState().commentsCache[cacheKey]?.data
+}
 
 type ChecksPanelReviewDataInput = Pick<
   ChecksPanelContextState,
@@ -18,6 +29,7 @@ type ChecksPanelReviewDataInput = Pick<
   Pick<
     ChecksPanelControllerState,
     | 'branch'
+    | 'commentsLoaded'
     | 'fetchPRCheckDetails'
     | 'fetchPRComments'
     | 'gitLabProjectRefRef'
@@ -28,12 +40,15 @@ type ChecksPanelReviewDataInput = Pick<
     | 'setCommentsError'
     | 'setCommentsLoading'
   > &
-  Pick<ChecksPanelComposerState, 'isCurrentAsyncResult'>
+  Pick<ChecksPanelComposerState, 'isCurrentAsyncResult'> &
+  Pick<ChecksPanelReviewState, 'commentsCacheKey'>
 
 export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
   const {
     activeGitLabReview,
     branch,
+    commentsCacheKey,
+    commentsLoaded,
     fetchPRCheckDetails,
     fetchPRComments,
     gitLabProjectRefRef,
@@ -48,6 +63,27 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
     setCommentsError,
     setCommentsLoading
   } = model
+  // GitHub comments reset only when the read below would read something else; each such change
+  // reruns that read, so a reset never outlives it. GitLab comments belong to the checks timer.
+  // No head SHA: a push keeps the same comments, and resetting them drops open replies and edits.
+  const commentsReadIdentity = activeGitLabReview
+    ? 'gitlab'
+    : JSON.stringify([
+        repo ? getRepoExecutionHostId(repo) : null,
+        checksPanelAsyncResultKey(prCacheKey, branch, prNumber, pr?.prRepo)
+      ])
+  const commentsLoadedRef = useRef(commentsLoaded)
+  const commentsCacheKeyRef = useRef(commentsCacheKey)
+  const commentsReadIdentityRef = useRef(commentsReadIdentity)
+  const commentsLoadingGenerationRef = useRef(0)
+  useEffect(() => {
+    commentsLoadedRef.current = commentsLoaded
+    commentsCacheKeyRef.current = commentsCacheKey
+    commentsReadIdentityRef.current = commentsReadIdentity
+  })
+  useEffect(() => {
+    commentsLoadingGenerationRef.current += 1
+  }, [commentsReadIdentity])
   const fetchComments = useCallback(
     async ({
       force = false,
@@ -66,7 +102,19 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
       if (!repo || !targetPRNumber) {
         return
       }
-      setCommentsLoading(true)
+      const readIdentityAtStart = commentsReadIdentityRef.current
+      const cached =
+        prNumberOverride == null && prRepoOverride == null && commentsCacheKeyRef.current
+          ? readCachedCommentsEntry(commentsCacheKeyRef.current)
+          : undefined
+      const willHitFreshCache = !force && !userRefresh && isFresh(cached)
+      const startedLoading = !commentsLoadedRef.current || !willHitFreshCache
+      let loadingGeneration: number | null = null
+      if (startedLoading) {
+        loadingGeneration = commentsLoadingGenerationRef.current + 1
+        commentsLoadingGenerationRef.current = loadingGeneration
+        setCommentsLoading(true)
+      }
       try {
         const requestKey = checksPanelAsyncResultKey(
           prCacheKey,
@@ -99,9 +147,9 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
         setCommentsError(checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)))
       } finally {
         if (
-          isCurrentAsyncResult(
-            checksPanelAsyncResultKey(prCacheKey, branch, targetPRNumber, targetPRRepo, pr?.headSha)
-          )
+          loadingGeneration !== null &&
+          commentsLoadingGenerationRef.current === loadingGeneration &&
+          commentsReadIdentityRef.current === readIdentityAtStart
         ) {
           setCommentsLoading(false)
         }
@@ -151,21 +199,18 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
     [fetchPRCheckDetails, pr?.prRepo, repo, activeWorktree, gitLabProjectRefRef]
   )
 
-  // GitHub comments reset only when the read below would read something else; each such change
-  // reruns that read, so a reset never outlives it. GitLab comments belong to the checks timer.
-  // No head SHA: a push keeps the same comments, and resetting them drops open replies and edits.
-  const commentsReadIdentity = activeGitLabReview
-    ? 'gitlab'
-    : JSON.stringify([
-        repo ? getRepoExecutionHostId(repo) : null,
-        checksPanelAsyncResultKey(prCacheKey, branch, prNumber, pr?.prRepo)
-      ])
-  const [readCommentsIdentity, setReadCommentsIdentity] = useState(commentsReadIdentity)
+  const [readCommentsIdentity, setReadCommentsIdentity] = useState<string | null>(null)
   if (readCommentsIdentity !== commentsReadIdentity) {
+    const initialMount = readCommentsIdentity === null
     setReadCommentsIdentity(commentsReadIdentity)
     if (!activeGitLabReview) {
-      setComments(undefined)
-      setCommentsLoading(false)
+      const seededComments = commentsCacheKey ? readCachedComments(commentsCacheKey) : undefined
+      if (!initialMount || seededComments !== undefined) {
+        setComments(seededComments)
+      }
+      if (!initialMount) {
+        setCommentsLoading(false)
+      }
     }
   }
 
@@ -181,6 +226,7 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
       return
     }
     if (!isPanelVisible) {
+      commentsLoadingGenerationRef.current += 1
       setCommentsLoading(false)
       return
     }
@@ -192,7 +238,16 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
       pr?.prRepo,
       pr?.headSha
     )
-    setCommentsLoading(true)
+    const cached = commentsCacheKeyRef.current
+      ? readCachedCommentsEntry(commentsCacheKeyRef.current)
+      : undefined
+    const startedLoading = !commentsLoadedRef.current || !isFresh(cached)
+    let loadingGeneration: number | null = null
+    if (startedLoading) {
+      loadingGeneration = commentsLoadingGenerationRef.current + 1
+      commentsLoadingGenerationRef.current = loadingGeneration
+      setCommentsLoading(true)
+    }
     void fetchPRComments(repo.path, prNumber, {
       repoId: repo.id,
       repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
@@ -201,18 +256,34 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
       (result) => {
         if (!cancelled && isCurrentAsyncResult(requestKey)) {
           setComments(result)
-          setCommentsLoading(false)
+          if (
+            loadingGeneration !== null &&
+            commentsLoadingGenerationRef.current === loadingGeneration
+          ) {
+            setCommentsLoading(false)
+          }
         }
       },
       () => {
         if (!cancelled && isCurrentAsyncResult(requestKey)) {
           setComments(null)
-          setCommentsLoading(false)
+          if (
+            loadingGeneration !== null &&
+            commentsLoadingGenerationRef.current === loadingGeneration
+          ) {
+            setCommentsLoading(false)
+          }
         }
       }
     )
     return () => {
       cancelled = true
+      if (
+        loadingGeneration !== null &&
+        commentsLoadingGenerationRef.current === loadingGeneration
+      ) {
+        setCommentsLoading(false)
+      }
     }
   }, [
     activeGitLabReview,

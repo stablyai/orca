@@ -12,6 +12,7 @@ import {
 } from './checks-panel-git-status-snapshot'
 
 import { checksPanelAsyncResultKey } from './checks-panel-async-result-key'
+import { checksPanelReviewStableKey } from '../comments/pr-comments-ai-launch-ack'
 import { checksPanelLoadErrorMessage } from '../review-data/checks-panel-forge-owner'
 import { recordChecksPanelPRRefreshBreadcrumb } from './checks-panel-pr-refresh-breadcrumb'
 import { getHostedReviewManualRefreshError } from '../../hosted-review/provider-actions/github-refresh-error-copy'
@@ -253,6 +254,12 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
             if (!isCurrentAsyncResult(initialRequestKey) && !isCurrentRequest()) {
               return
             }
+            const isCurrentPR = () => isCurrentRequest() && isCurrentAsyncResult(prRequestKey)
+            // Comments survive head pushes, so a push mid-refresh must still clear commentsLoading.
+            const isCurrentCommentsPR = () =>
+              isCurrentRequest() &&
+              checksPanelReviewStableKey(asyncResultKeyRef.current) ===
+                checksPanelReviewStableKey(prRequestKey)
             // Forced refresh may discover the number before React repaints; mark these checks current now.
             asyncResultKeyRef.current = prRequestKey
             // Pass fresh headSha directly; the closure predates force-pushes and PR-number changes.
@@ -271,7 +278,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
               }
             ).then(
               (result) => {
-                if (!isCurrentRequest() || !isCurrentAsyncResult(prRequestKey)) {
+                if (!isCurrentPR()) {
                   return
                 }
                 setChecks(result)
@@ -285,7 +292,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
                 prevChecksRef.current = signature
               },
               (err) => {
-                if (!isCurrentRequest() || !isCurrentAsyncResult(prRequestKey)) {
+                if (!isCurrentPR()) {
                   return
                 }
                 console.warn('Failed to fetch PR checks:', err)
@@ -302,30 +309,17 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
               prRepo: refreshedPR.prRepo,
               userRefresh: true
             }).then(
-              (result) => {
-                if (isCurrentRequest() && isCurrentAsyncResult(prRequestKey)) {
-                  setComments(result)
-                }
-              },
+              (result) => isCurrentPR() && setComments(result),
               (err) => {
-                if (!isCurrentRequest() || !isCurrentAsyncResult(prRequestKey)) {
-                  return
+                if (isCurrentPR()) {
+                  console.warn('Failed to fetch PR comments:', err)
+                  setComments(null)
                 }
-                console.warn('Failed to fetch PR comments:', err)
-                setComments(null)
               }
             )
             await Promise.all([
-              refreshedChecks.finally(() => {
-                if (isCurrentRequest() && isCurrentAsyncResult(prRequestKey)) {
-                  setChecksLoading(false)
-                }
-              }),
-              refreshedComments.finally(() => {
-                if (isCurrentRequest() && isCurrentAsyncResult(prRequestKey)) {
-                  setCommentsLoading(false)
-                }
-              })
+              refreshedChecks.finally(() => isCurrentPR() && setChecksLoading(false)),
+              refreshedComments.finally(() => isCurrentCommentsPR() && setCommentsLoading(false))
             ])
           } else if (isCurrentRequest()) {
             // A superseded or inconclusive lookup must not clear results no read will settle. A PR

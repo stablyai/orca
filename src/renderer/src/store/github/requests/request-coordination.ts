@@ -66,6 +66,28 @@ export const inflightCommentsRequests = new Map<string, InflightComments>()
 export const inflightWorkItemsRequests = new Map<string, InflightWorkItems>()
 export const inflightProjectViewRequests = new Map<string, InflightProjectView>()
 export const prRequestGenerations = new Map<string, number>()
+
+let commentsMutationSequence = 0
+const commentsMutationVersions = new Map<string, number>()
+const MAX_COMMENTS_MUTATION_VERSIONS = 200
+
+export function getCommentsMutationVersion(cacheKey: string): number {
+  return commentsMutationVersions.get(cacheKey) ?? 0
+}
+
+export function bumpCommentsMutationVersion(cacheKey: string): number {
+  commentsMutationSequence += 1
+  commentsMutationVersions.delete(cacheKey)
+  commentsMutationVersions.set(cacheKey, commentsMutationSequence)
+  while (commentsMutationVersions.size > MAX_COMMENTS_MUTATION_VERSIONS) {
+    const oldest = commentsMutationVersions.keys().next().value
+    if (oldest === undefined) {
+      break
+    }
+    commentsMutationVersions.delete(oldest)
+  }
+  return commentsMutationSequence
+}
 export const prRefreshStartedHostedReviewEntries = new Map<
   string,
   {

@@ -65,12 +65,10 @@ export function derivePullRequestSidebarDetailsState(
     checks,
     gitLabPipelineCheck,
     checksLoaded,
-    checksLoading,
     coldChecks,
     checksError,
     commentsCount,
     commentsLoaded,
-    commentsLoading,
     coldComments,
     commentsError
   } = input
@@ -142,7 +140,7 @@ export function derivePullRequestSidebarDetailsState(
       ? { status: 'loaded', data: { count: checkCount }, empty: false }
       : checksError
         ? { status: 'error', message: checksError }
-        : !checksLoaded || checksLoading || coldChecks
+        : !checksLoaded || coldChecks
           ? { status: 'loading' }
           : { status: 'loaded', data: { count: 0 }, empty: true }
 
@@ -152,7 +150,7 @@ export function derivePullRequestSidebarDetailsState(
     ? { status: 'loaded', data: { hasComments: commentsCount > 0, hasTimeline }, empty: false }
     : commentsError
       ? { status: 'error', message: commentsError }
-      : !commentsLoaded || commentsLoading || coldComments || detailsPending
+      : !commentsLoaded || coldComments || detailsPending
         ? { status: 'loading' }
         : isGitHub && !details && detailsError
           ? { status: 'error', message: detailsError }

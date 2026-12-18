@@ -162,6 +162,12 @@ export type GitHubSlice = {
     reacted: boolean,
     options?: RepoScopedFetchOptions & { prRepo?: GitHubOwnerRepo | null }
   ) => Promise<boolean>
+  patchCachedPRComments: (
+    repoPath: string,
+    prNumber: number,
+    updater: (comments: PRComment[]) => PRComment[],
+    options?: RepoScopedFetchOptions & { prRepo?: GitHubOwnerRepo | null }
+  ) => void
   resolveReviewThread: (
     repoPath: string,
     prNumber: number,

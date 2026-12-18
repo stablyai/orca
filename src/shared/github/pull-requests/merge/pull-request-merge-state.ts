@@ -1,9 +1,23 @@
 import { getProviderChecksOutcome } from '../../../source-control/checks/provider-check-summary'
-import type { CheckStatus, ProviderCheckSummary } from '../pull-request-types'
+import type { CheckStatus, PRInfo, ProviderCheckSummary } from '../pull-request-types'
 import {
   canShowGitHubPRAutoMergeControl,
   type GitHubPRAutoMergeAvailabilityInput
 } from './pull-request-auto-merge-availability'
+
+function hasResolvedMergeStateStatus(status: string | null | undefined): boolean {
+  return status === 'CLEAN' || status === 'BEHIND' || status === 'BLOCKED'
+}
+
+export function isGitHubPRMergeabilityPending(
+  pr: Pick<PRInfo, 'state' | 'mergeable' | 'mergeStateStatus'> | null | undefined
+): boolean {
+  return (
+    pr?.state === 'open' &&
+    pr.mergeable === 'UNKNOWN' &&
+    !hasResolvedMergeStateStatus(pr.mergeStateStatus)
+  )
+}
 
 export type GitHubPRMergeStateInput = GitHubPRAutoMergeAvailabilityInput & {
   checksStatus?: CheckStatus

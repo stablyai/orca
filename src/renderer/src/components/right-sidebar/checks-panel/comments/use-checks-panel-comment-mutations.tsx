@@ -1,5 +1,7 @@
 import { useCallback } from 'react'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
+import { appStoreActions } from '@/store/actions'
 import { toast } from 'sonner'
 import { mergePRCommentIntoList } from '@/store/github/comments/pr-comment-cache'
 import { githubProjectHost } from '../../../../../../shared/github/projects/project-identity'
@@ -135,16 +137,32 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
           ok: false as const,
           error: { message: errorMessage(error) }
         }))
-      if (!isCurrentAsyncResult(requestKey)) {
-        return result.ok
-      }
       if (!result.ok) {
-        toast.error(result.error.message)
+        if (isCurrentAsyncResult(requestKey)) {
+          toast.error(result.error.message)
+        }
         return false
       }
-      setComments((prev) =>
-        prev.map((entry) => (entry.id === comment.id ? { ...entry, body } : entry))
-      )
+      const applyEdit = (entries: PRComment[]): PRComment[] => {
+        let changed = false
+        const next = entries.map((entry) => {
+          if (entry.id !== comment.id || entry.body === body) {
+            return entry
+          }
+          changed = true
+          return { ...entry, body }
+        })
+        return changed ? next : entries
+      }
+      appStoreActions.patchCachedPRComments(repo.path, prNumber, applyEdit, {
+        repoId: repo.id,
+        repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
+        prRepo: pr.prRepo
+      })
+      if (!isCurrentAsyncResult(requestKey)) {
+        return true
+      }
+      setComments(applyEdit)
       return true
     },
     [activeWorktree, branch, isCurrentAsyncResult, pr, prCacheKey, prNumber, repo, setComments]
@@ -186,14 +204,25 @@ export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutation
           ok: false as const,
           error: { message: errorMessage(error) }
         }))
+      if (!result.ok) {
+        if (isCurrentAsyncResult(requestKey)) {
+          toast.error(result.error.message)
+        }
+        return
+      }
+      const applyDelete = (entries: PRComment[]): PRComment[] =>
+        entries.some((entry) => entry.id === comment.id)
+          ? entries.filter((entry) => entry.id !== comment.id)
+          : entries
+      appStoreActions.patchCachedPRComments(repo.path, prNumber, applyDelete, {
+        repoId: repo.id,
+        repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
+        prRepo: pr.prRepo
+      })
       if (!isCurrentAsyncResult(requestKey)) {
         return
       }
-      if (!result.ok) {
-        toast.error(result.error.message)
-        return
-      }
-      setComments((prev) => prev.filter((entry) => entry.id !== comment.id))
+      setComments(applyDelete)
     },
     [
       activeWorktree,

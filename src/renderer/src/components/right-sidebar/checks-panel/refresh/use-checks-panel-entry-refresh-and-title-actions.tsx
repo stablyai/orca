@@ -2,7 +2,8 @@ import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import React, { useCallback, useEffect, useRef } from 'react'
-import { ENTRY_REFRESH_GRACE_MS, shouldEntryRefresh } from './checks-entry-refresh'
+import { isGitHubPRMergeabilityPending } from '../../../../../../shared/github/pull-requests/merge/pull-request-merge-state'
+import { ENTRY_REFRESH_GRACE_MS, getEntryRefreshPlan } from './checks-entry-refresh'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { toast } from 'sonner'
 import { watchPostWriteReadFreshness } from './post-write-read-freshness'
@@ -175,30 +176,28 @@ export function useChecksPanelEntryRefreshAndTitleActions(
     }
     lastEntryKeyRef.current = entryKey
 
-    const now = Date.now()
-    const stale = shouldEntryRefresh({
+    const plan = getEntryRefreshPlan({
       prFetchedAt,
       checksFetchedAt,
       commentsFetchedAt,
       prNumber,
-      now,
-      graceMs: ENTRY_REFRESH_GRACE_MS
+      now: Date.now(),
+      graceMs: ENTRY_REFRESH_GRACE_MS,
+      mergeabilityPending: !isGitLabReviewContext && isGitHubPRMergeabilityPending(pr)
     })
-    if (!stale) {
+    if (!plan.shouldRefresh) {
       return
     }
-    const cutoff = now - ENTRY_REFRESH_GRACE_MS
-    const refreshChecks =
-      prNumber !== null && (checksFetchedAt === undefined || checksFetchedAt < cutoff)
-    const refreshComments =
-      prNumber !== null && (commentsFetchedAt === undefined || commentsFetchedAt < cutoff)
-
     // Reset the previous PR's backoff so this forced fetch establishes its own baseline.
-    pollIntervalRef.current = 30_000
-    prevChecksRef.current = ''
-    handleEntryRefresh({ refreshChecks, refreshComments })
+    if (plan.refreshChecks) {
+      pollIntervalRef.current = 30_000
+      prevChecksRef.current = ''
+    }
+    handleEntryRefresh(plan)
   }, [
     entryKey,
+    isGitLabReviewContext,
+    pr,
     prFetchedAt,
     checksFetchedAt,
     commentsFetchedAt,
