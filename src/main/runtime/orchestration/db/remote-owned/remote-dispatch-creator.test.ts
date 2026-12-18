@@ -108,6 +108,21 @@ describe('the creator of a worker a paired server runs', () => {
     return { creator: row?.creator_orca_session_id, worktree: row?.worktree_id }
   }
 
+  it('preserves server dispatch times across a delayed queue import', () => {
+    const id = startOnServer(TASK, 'repo::/first')
+    server.db
+      .prepare(
+        `UPDATE dispatch_contexts SET status = 'completed',
+         dispatched_at = '2026-01-01T10:00:00Z', completed_at = '2026-01-01T10:05:00Z' WHERE id = ?`
+      )
+      .run(id)
+    importQueue()
+    expect(getRemoteDispatch(home, id)).toMatchObject({
+      dispatched_at: '2026-01-01T10:00:00Z',
+      completed_at: '2026-01-01T10:05:00Z'
+    })
+  })
+
   it('a start this Orca never heard answered (restart) keeps its workspace from the queue', () => {
     const first = startOnServer(TASK, 'repo::/first')
     importQueue()
