@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { getWorktreeCardModeUpdates } from '../../../../src/shared/worktree/row-display/card-properties'
 import { NO_WORKSPACE_ROW_FILTERS } from '../../../../src/shared/workspace-view/workspace-row-filters'
-import { useSerializedStoredState } from '../../storage/use-serialized-stored-state'
+import {
+  useSerializedStoredState,
+  type StoredWriteQueue
+} from '../../storage/use-serialized-stored-state'
 import { getMobileWorkspaceLineageGroupKey } from '../../worktree/agent-lineage/mobile-workspace-lineage'
 import type {
   FilterState,
@@ -15,6 +18,8 @@ import {
   saveHomeWorkspaceView,
   type HomeWorkspaceView
 } from './home-workspace-view'
+
+const workspaceWrites: StoredWriteQueue<HomeWorkspaceView> = {}
 
 export type HomeWorkspaceSettings = WorkspaceOptionsModel['settings'] & {
   setGroupBy: (groupBy: MobileViewState['groupBy'] | 'computer') => void
@@ -31,7 +36,8 @@ export function useHomeWorkspaceView(): {
   const stored = useSerializedStoredState(
     DEFAULT_HOME_WORKSPACE_VIEW,
     loadHomeWorkspaceView,
-    saveHomeWorkspaceView
+    saveHomeWorkspaceView,
+    workspaceWrites
   )
   const { refresh, setValue, persist } = stored
   useEffect(() => refresh(), [refresh])

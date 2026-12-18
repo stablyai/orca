@@ -1,4 +1,4 @@
-import { useQueries, type QueryObserverResult } from '@tanstack/react-query'
+import { useQueries, type QueryObserverResult, type QueryState } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
 import { hostObserverOptions } from '../../query/host-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -46,7 +46,10 @@ export function useHomeRepoCatalogs(
           HOST_LIST_TARGET,
           NO_HOST_LIST_INPUT
         ),
-        enabled: active
+        enabled: active,
+        // Older desktops don't signal repo changes. Leave refused reads to manual refresh.
+        refetchInterval: ({ state }: { state: QueryState<HostRepoCatalog> }): number | false =>
+          state.status === 'error' ? false : 60_000
       })),
     [targets, active]
   )
