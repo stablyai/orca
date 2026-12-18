@@ -61,7 +61,8 @@ export function orcadLaunchBlockClearsItself(reason: string, os = 'linux'): bool
   // F flags are <local fs><data root owned>. Unowned, no later answer passes; a busy or timed-out
   // probe can answer CLEAN next. BAD_META passes on Linux only, local and owned, with a lock that
   // names its PID namespace and is over 30 s old with a dead holder (the code can't show the
-  // namespace, so a lock without one refuses until a reboot).
+  // namespace, so a lock without one refuses until a reboot; a live holder refuses until it exits).
+  // macOS has no BAD_META pass at all. Both residuals are bounded by the 35 s floor.
   return (
     ((probe === 'UNKNOWN' || probe === 'BUSY') && flags?.[1] === '1') ||
     (probe === 'BAD_META' && flags === '11' && os !== 'darwin')

@@ -143,6 +143,21 @@ describe('a launch the slot guard refuses, outside any activation recovery', () 
     expect((await refusal('M1', 1)).retry).toBe(false)
   })
 
+  // The WSL ladder's longest pause is 30 s: its refusals stay one streak and surface.
+  it('keeps one streak across the reconnect ladder’s longest pause', async () => {
+    expect((await refusal('M1')).retry).toBe(true)
+    expect((await refusal('M1', 30)).retry).toBe(true)
+    expect((await refusal('M1', 30)).retry).toBe(false)
+  })
+
+  // The monotonic clock can run on across a Windows sleep; a refusal after waking starts afresh.
+  it('starts a new streak after the host slept for hours', async () => {
+    expect((await refusal('M1')).retry).toBe(true)
+    expect((await refusal('M1', 20)).retry).toBe(true)
+    expect((await refusal('M1', 8 * 60 * 60)).retry).toBe(true)
+    expect((await refusal('M1', 1)).retry).toBe(true)
+  })
+
   // Every WSL and SSH connect runs recovery right before it launches; with nothing to recover
   // that must not reset the count, or a refusal that never clears would retry forever.
   it('keeps counting across recoveries that found nothing to recover', async () => {

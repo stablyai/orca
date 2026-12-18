@@ -51,10 +51,13 @@ export function wslAccountFactsCommand(sources: Partial<FactsSources> = {}): str
     `_orca_rt=\${_orca_args%%${quotePosixShell(ORCAD_ARGV)}*}; _orca_rt=\${_orca_rt% /*};`,
     'while :; do case "$_orca_rt" in (*" --"*) _orca_t=${_orca_rt##* };',
     'case "$_orca_t" in (--*/*) break;; (--*) _orca_rt=${_orca_rt%" $_orca_t"};; (*) break;; esac;; (*) break;; esac; done;',
-    'case "$_orca_rt" in ("" | *" -"* | *" /"*) continue;; (/*) ;; (*" "*) continue;; esac;',
-    // The guard also accepts its own exact runtime path; a peer's is unknown here, so an
-    // executable runtime path (such as node-22) stands in for it.
-    `case "\${_orca_rt##*/}" in (${ORCAD_RUNTIMES}) ;; (*) case "$_orca_rt" in (/*) { [ -f "$_orca_rt" ] && [ -x "$_orca_rt" ]; } || continue;; (*) continue;; esac;; esac;`,
+    // As the guard does: an absolute path that is an executable file is a runtime even with ' -' or
+    // ' /' in it (say /home/dev -- work/…/node). Otherwise those mark a wrapper's arguments, and a
+    // runtime must carry one of the guard's names. The guard's other acceptance, its own exact
+    // runtime path, is unknown for a peer; the executable file stands in for it (node-22, say).
+    '_orca_ex=; case "$_orca_rt" in ("") continue;; (/*) if [ -f "$_orca_rt" ] && [ -x "$_orca_rt" ]; then _orca_ex=1;',
+    'else case "$_orca_rt" in (*" -"* | *" /"*) continue;; esac; fi;; (*" "*) continue;; esac;',
+    `[ -n "$_orca_ex" ] || case "\${_orca_rt##*/}" in (${ORCAD_RUNTIMES}) ;; (*) continue;; esac;`,
     'printf %s "$_orca_uid"; break; done);',
     `printf '${PEER_MARKER}%s %s\\n' "$_orca_peer" "$([ -n "$_orca_peer" ] && getent passwd "$_orca_peer" | cut -d: -f1)"`
   ].join(' ')

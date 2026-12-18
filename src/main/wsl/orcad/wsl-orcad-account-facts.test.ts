@@ -114,6 +114,24 @@ describe.skipIf(process.platform === 'win32')('WSL account facts probe', () => {
     expect(facts?.otherServerAccount?.uid).toBe(executable ? '65534' : undefined)
   })
 
+  // The guard's own example: an executable runtime under a path with ' -- ' in it still counts,
+  // while a wrapper's ' -' arguments (su, sh -c) still don't.
+  it("names a server whose executable runtime path has ' -- ' in it", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-facts-'))
+    dirs.push(dir)
+    const home = join(dir, 'dev -- work')
+    mkdirSync(home)
+    writeFileSync(join(home, 'node'), '#!/bin/sh\n', { mode: 0o755 })
+    const orcad = `${home}/1.4.274/orcad.js --json --bind 127.0.0.1 --port 6768`
+    const lines = [
+      `    0 /usr/bin/su nobody -s /bin/sh -c ${home}/node ${orcad}`,
+      `65534 ${home}/node --max-old-space-size=4096 ${orcad}`
+    ]
+    writeFileSync(join(dir, 'ps'), `${lines.join('\n')}\n`)
+    const facts = run(wslAccountFactsCommand({ processes: `cat '${join(dir, 'ps')}'` }))
+    expect(facts?.otherServerAccount?.uid).toBe('65534')
+  })
+
   // A server whose args start with its entry (no runtime word) leaves the entry's directory as
   // the "runtime": a directory is searchable (-x) but runs nothing, so it never counts.
   it('does not take a directory for an executable runtime', () => {
