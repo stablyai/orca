@@ -25,7 +25,10 @@ export function useNativeDrawerModalPresence(present: boolean): void {
       return
     }
     setPresented(presented + 1)
-    return () => setPresented(presented - 1)
+    // Released a frame later: iOS can't dismiss one Modal and present another in the same beat.
+    return () => {
+      requestAnimationFrame(() => setPresented(presented - 1))
+    }
   }, [present])
 }
 
