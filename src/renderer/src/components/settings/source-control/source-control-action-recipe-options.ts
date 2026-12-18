@@ -51,7 +51,7 @@ function isAiTextActionId(actionId: AiActionId): actionId is AiTextActionId {
 function textGenerationAgentIds(actionId: AiTextActionId): Set<string> {
   const ids = listCommitMessageAgentCapabilities(actionId).map((capability) => capability.id)
   if (actionId === 'promptRewrite') {
-    return new Set(ids.filter((id) => id === 'claude' || id === 'codex'))
+    return new Set(ids.filter((id) => id === 'claude'))
   }
   return new Set(ids)
 }

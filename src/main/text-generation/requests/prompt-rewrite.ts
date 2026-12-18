@@ -35,7 +35,7 @@ export async function rewritePrompt(
   const setup = { status: 'failed', ...textGenerationFailure('promptRewriteSetup') } as const
   if (
     !agent ||
-    (agent !== 'custom' && agent !== 'claude' && agent !== 'codex') ||
+    (agent !== 'custom' && agent !== 'claude') ||
     request.agent !== agent ||
     (agent !== 'custom' && !isTuiAgentEnabled(agent, settings.disabledTuiAgents))
   ) {

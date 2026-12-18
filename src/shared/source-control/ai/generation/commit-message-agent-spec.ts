@@ -263,9 +263,7 @@ export function listCommitMessageAgentCapabilities(
     .filter(
       (id) =>
         actionId === 'conversationName' ||
-        (actionId === 'promptRewrite'
-          ? id === 'claude' || id === 'codex'
-          : !isNamingOnlyTextAgent(id))
+        (actionId === 'promptRewrite' ? id === 'claude' : !isNamingOnlyTextAgent(id))
     )
     .map((id) => getCommitMessageAgentCapability(id))
     .filter((capability): capability is CommitMessageAgentCapability => Boolean(capability))
