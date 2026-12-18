@@ -90,10 +90,9 @@ export function useAndroidApkDrop(worktreeId: string, device: string | undefined
         } else {
           toast.error(error instanceof Error ? error.message : String(error), { id: status })
         }
-      } finally {
-        if (active.current === controller) {
-          active.current = null
-        }
+      }
+      if (active.current === controller) {
+        active.current = null
       }
     }
   })

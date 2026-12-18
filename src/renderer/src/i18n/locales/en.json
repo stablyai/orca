@@ -30797,7 +30797,11 @@
       "starting": "Starting",
       "stopped": "Stopped",
       "otherOnServer": "Other devices on {{host}}",
-      "unavailableDevices": "Unavailable devices"
+      "unavailableDevices": "Unavailable devices",
+      "allowDebugging": "Unlock the phone and allow USB debugging on its screen.",
+      "usbPermissions": "The device host needs USB permissions to access this device.",
+      "streamBusy": "Another Orca instance on the device host is using this device. Connect through that instance or close its stream.",
+      "adbState": "ADB reports this device as {{state}}."
     },
     "project": {
       "refresh": "Refresh requesting workspaces",
