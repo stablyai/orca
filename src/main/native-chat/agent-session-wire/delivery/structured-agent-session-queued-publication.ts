@@ -1,4 +1,6 @@
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
+import type { JournalQueueReadCard } from '../../agent-session-journal/journal-domain-queue-reads'
+import { isWriterConflictCard } from '../../agent-session-journal/queued-messages/journal-writer-intent'
 import {
   QUEUED_MESSAGE_PAUSED_SEND_FAILED,
   type AgentSessionQueueBatchBlock,
@@ -92,7 +94,7 @@ export function structuredQueueSendGate(
 
 /** Conversion holds are separate from queue pauses, which may cover only older cards. */
 function computePublishedQueuedMessages(
-  rows: readonly QueuedMessageRow[],
+  rows: readonly JournalQueueReadCard[],
   pauses: readonly DerivedQueuePause[],
   publishTargetAgent: boolean
 ): AgentSessionQueuedMessage[] {
@@ -108,17 +110,13 @@ function computePublishedQueuedMessages(
       row.deliveryMode === 'steer' &&
       row.unattended === false &&
       row.body.command === undefined
-    const { itemOwner } = row.body
+    const { itemOwner, ...wireBody } = row.body
     const returnedRejection = row.state === 'returned' ? row.returnedRejection : null
-    let body = row.body
-    if (itemOwner !== undefined) {
-      const { itemOwner: _owner, ...wireBody } = body
-      body = wireBody
-    }
+    const retryRevision = isWriterConflictCard(row) && row.retryRevision
     published.push({
       messageId: row.messageId,
       position: row.position,
-      body,
+      body: itemOwner === undefined ? row.body : wireBody,
       state: row.state,
       queuePaused: queuePauseHolding(pauses, row) !== undefined,
       ...(!journalDomainAdmittedPersonal(row) ? { unattended: true as const } : {}),
@@ -130,6 +128,7 @@ function computePublishedQueuedMessages(
         : {}),
       ...(row.state === 'returned' ? { returnedReason: row.returnedReason } : {}),
       ...(returnedRejection ? { returnedRejection } : {}),
+      ...(retryRevision ? { retryRevision } : {}),
       ...(steers ? { steers: true as const } : {}),
       ...(publishTargetAgent && row.targetSelection
         ? { targetAgent: row.targetSelection.agent }

@@ -30,7 +30,7 @@ import {
   journalRowReceiptResult,
   type MutationPlan
 } from '../operations/structured-agent-session-mutation-plans'
-import { structuredQueueHold } from './structured-agent-session-queued-gate'
+import { structuredQueueHold, isLocalBotQueue } from './structured-agent-session-queued-gate'
 import * as queuedPick from './structured-agent-session-queued-send-pick'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 
@@ -138,12 +138,19 @@ export function sendAllQueuedStructuredAgentMessages(
           clientMessageId,
           ctx.fence,
           (): JournalBatchAuthority => {
+            const botHome = isLocalBotQueue(
+              context.deps,
+              context.deps.store.getRecord(ctx.sessionId)
+            )
             if (batch.liveTurnId === undefined) {
-              return captureHostStructuredAgentSessionWork(
-                { store: context.deps.store, sessions: context.sessions },
-                ctx.sessionId,
-                ctx.journal
-              )
+              return {
+                botHome,
+                ...captureHostStructuredAgentSessionWork(
+                  { store: context.deps.store, sessions: context.sessions },
+                  ctx.sessionId,
+                  ctx.journal
+                )
+              }
             }
             const { authority, ...live } = captureQueuedLiveSelection(
               context,
@@ -152,7 +159,7 @@ export function sendAllQueuedStructuredAgentMessages(
               stopping,
               context.deps.store.getRecord(ctx.sessionId)?.provider
             )
-            return { ...authority, live }
+            return { ...authority, live, botHome }
           },
           ctx.operationReceipt,
           picksApply

@@ -96,7 +96,7 @@ export function applyJournalDomainLifecycleDispatches(
             ? { targetSelection: attempt.submission.targetSelection }
             : {})
         }
-        insertJournalDomainQueueRow(db, target, card)
+        insertJournalDomainQueueRow(db, target, card, attempt.admission)
         const sequence = result.cursor.sequence + 1
         appendJournalSqlEvent(
           db,

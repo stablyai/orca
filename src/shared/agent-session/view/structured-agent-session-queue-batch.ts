@@ -28,7 +28,13 @@ export function createQueueBatchCardSource() {
   let source: readonly AgentSessionQueuedMessage[] | null = null
   return (cards: readonly AgentSessionQueuedMessage[] | null) => {
     const revision = cards?.[0]?.batchRevision
-    if (revision && source?.[0]?.batchRevision === revision && source.length === cards?.length) {
+    if (
+      revision &&
+      source?.[0]?.batchRevision === revision &&
+      source.length === cards?.length &&
+      (source === cards ||
+        cards.every((card, index) => card.retryRevision === source?.[index]?.retryRevision))
+    ) {
       return source
     }
     source = revision ? cards : null

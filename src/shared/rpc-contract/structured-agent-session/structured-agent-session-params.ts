@@ -31,6 +31,7 @@ export {
   CreateParams,
   CancelParams,
   QueuedMessageActionParams,
+  QueuedMessageSendParams,
   QueuedMessagesResumeParams,
   RespondParams,
   SetOptionParams,

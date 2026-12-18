@@ -18,6 +18,7 @@ import type { StructuredAgentSessionMutationContext } from '../operations/struct
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import type { MutationPlan } from '../operations/structured-agent-session-mutation-plans'
 import { mutateQueued } from './structured-agent-session-queued-mutations'
+import { prepareAttachmentEdit } from './structured-agent-session-attachment-retry'
 import { queuedMessagesPublishedBytesRefusal } from './structured-agent-session-queued-published-bytes'
 // Save compares body fingerprints without changing card identity/order; edit leases block automatic delivery.
 
@@ -63,7 +64,14 @@ export function updateQueuedStructuredAgentMessage(
         return { ok: false, refusal }
       }
       try {
-        return { ok: true, value: await queued.update(update) }
+        const attachmentEdit = await prepareAttachmentEdit(
+          context,
+          ctx,
+          fields.messageId,
+          decision.previous,
+          decision.body
+        )
+        return { ok: true, value: await queued.update(update, attachmentEdit) }
       } catch (error) {
         if (isAgentSessionAttachmentExpiredError(error)) {
           return agentSessionAttachmentExpiredRefusal(error)

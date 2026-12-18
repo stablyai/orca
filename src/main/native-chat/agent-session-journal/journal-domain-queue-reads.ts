@@ -2,6 +2,7 @@ import type Database from '../../sqlite/sync-database'
 import type { AgentJournalSubmission } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
+import { writerRetryRevision } from './queued-messages/journal-writer-intent'
 import { compareQueuedRows } from './input-order/journal-queued-row-index'
 import { deriveQueuePauses, type DerivedQueuePause } from './queued-messages/queued-message-pause'
 import {
@@ -86,18 +87,26 @@ function owedDispatchedCards(
     })
 }
 
-export type JournalQueueReadCard = QueuedMessageRow & { rowRevision?: number }
+export type JournalQueueReadCard = QueuedMessageRow & {
+  rowRevision?: number
+  retryRevision?: string
+}
 
 /** Membership outlives automatic eligibility until the card's handoff completes. */
 export function readJournalDomainQueueList(
   db: Database.Database,
   target: Target
 ): JournalQueueReadCard[] {
+  let queueRevision: number | undefined
   return [
-    ...readJournalDomainLiveQueueRows(db, target).map(({ card, revision }) => ({
-      ...card,
-      rowRevision: revision
-    })),
+    ...readJournalDomainLiveQueueRows(db, target).map(({ card, revision, writerTarget }) => {
+      const row: JournalQueueReadCard = { ...card, rowRevision: revision }
+      if (writerTarget && card.state === 'returned') {
+        queueRevision ??= readJournalDomainQueueHead(db, target).queueRevision
+        row.retryRevision = writerRetryRevision(target, card, revision, queueRevision)
+      }
+      return row
+    }),
     ...owedDispatchedCards(db, target, isQueuedAgentJournalSubmission)
   ].sort(compareQueuedRows)
 }

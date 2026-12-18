@@ -10,6 +10,7 @@ import { structuredAgentSessionCommandTurnIdentity } from '../../../../shared/ag
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { readStoredRejectionFact } from '../projection/journal-dispatch-reducer'
 import {
+  interruptedWriterRetry,
   queuedHandOffInDoubt,
   queuedHandOffOutcome
 } from '../projection/journal-dispatch-settlement'
@@ -22,6 +23,8 @@ import {
 } from '../submissions/journal-submission-fold'
 import {
   QUEUED_MESSAGE_HELD_DELIVERY_UNCONFIRMED,
+  WRITER_ATTACHMENT_HOLD,
+  WRITER_ACCOUNT_HOLD,
   type QueuedMessageRow
 } from './queued-message-table'
 // Latch handoff outcomes before rewind can retire their rows; requeue only proven-undelivered sends.
@@ -51,6 +54,12 @@ export function rejectedCardTransition(
 ): QueuedMessageRow {
   const outcome = queuedHandOffOutcome(rejected)
   if (outcome === 'waiting') {
+    if (
+      card.returnedRejection?.kind === 'conversationOpenElsewhere' &&
+      interruptedWriterRetry(rejected)
+    ) {
+      return { ...card, state: 'returned', holdReason: null }
+    }
     return { ...card, state: 'waiting', holdReason: null, consumedAs: null }
   }
   if (outcome === 'inDoubt') {
@@ -62,6 +71,14 @@ export function rejectedCardTransition(
   return {
     ...card,
     state: 'returned',
+    ...(card.returnedRejection?.kind === 'conversationOpenElsewhere' &&
+    rejected.rejection?.kind === 'accountSwitchInProgress'
+      ? { holdReason: WRITER_ACCOUNT_HOLD }
+      : {}),
+    ...(card.returnedRejection?.kind === 'conversationOpenElsewhere' &&
+    rejected.rejection?.kind === 'attachmentInvalid'
+      ? { holdReason: WRITER_ATTACHMENT_HOLD }
+      : {}),
     returnedReason: rejected.reason,
     returnedRejection: rejected.rejection ?? null
   }

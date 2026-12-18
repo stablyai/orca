@@ -1,3 +1,5 @@
+import { isWriterConflictCard } from '../../agent-session-journal/queued-messages/journal-writer-intent'
+import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
@@ -12,7 +14,10 @@ import type { QueuedMessageRow } from '../../agent-session-journal/queued-messag
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
+import {
+  canSteerStructuredQueuedMessage,
+  isLocalBotQueue
+} from './structured-agent-session-queued-gate'
 import {
   filterSupportedSwitchOptions,
   providerDisplayName
@@ -187,12 +192,13 @@ export async function prepareQueuedSendDispatch(args: {
   record: AgentSessionRecord | null
   row: QueuedMessageRow
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>
-  journal: Pick<SqlAgentSessionJournal, 'queuedMessages'>
+  journal: Pick<SqlAgentSessionJournal, 'queuedMessages' | 'identity'>
 }): Promise<
   | { kind: 'refused'; refusal: AgentSessionWireRefusal }
   | { kind: 'wait'; card: QueuedMessageRow; interruptTurnId: string | null }
   | {
       kind: 'send'
+      botRetry?: true
       options?: Record<string, string>
       targetSelection?: QueuedMessageRow['targetSelection']
     }
@@ -206,6 +212,26 @@ export async function prepareQueuedSendDispatch(args: {
       ? { ...row, targetSelection: record.stagedTargetSelection }
       : row
   const picksOtherAgent = queuedCardPicksOtherAgent(record, retargeted, picksApply)
+  const botRetry = returned && isLocalBotQueue(context.deps, record)
+  if (botRetry && isWriterConflictCard(row)) {
+    const head = record && activeProviderContext(record).head
+    if (
+      picksOtherAgent ||
+      record?.provider !== 'codex' ||
+      !head ||
+      head.handle.agent !== 'codex' ||
+      head.handle.nativeId !== journal.identity.providerHandle?.nativeId ||
+      work.working()
+    ) {
+      return {
+        kind: 'refused',
+        refusal: refuseUnclassified(
+          'agent_session_operation_invalid',
+          'Retry this message in the original Codex thread once the current turn has ended.'
+        )
+      }
+    }
+  }
   const refusal = picksOtherAgent
     ? await queuedSendPickRefusal(context, caller, sessionId, retargeted, work)
     : null
@@ -235,7 +261,7 @@ export async function prepareQueuedSendDispatch(args: {
     const interruptTurnId = await turnToInterrupt(journal, row, picksOtherAgent, work)
     return { kind: 'wait', card, interruptTurnId }
   }
-  return { kind: 'send', options, targetSelection }
+  return { kind: 'send', options, targetSelection, botRetry: botRetry || undefined }
 }
 
 /** The running turn a pick may end: only when the drain would hand this card over next. */

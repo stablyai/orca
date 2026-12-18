@@ -15,6 +15,9 @@ import { migrateJournalDomainSchema } from './journal-domain-schema'
 import { applyJournalDomainSubmission } from './journal-domain-submission-admission'
 import { applyJournalDomainGenerationSettlement } from './journal-domain-generation-settlement'
 import { journalDomainQueueRow } from './journal-domain-queue-rows'
+import { applyJournalDomainControlCommand } from './journal-domain-control-command'
+import { applyJournalDomainQueueCommand } from './journal-domain-queue-command'
+import { codexProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 const NOW = 1_800_000_000_000
 const target = { sessionId: 'chat-1', epoch: 'e' }
@@ -45,6 +48,126 @@ const inWriter = (write: () => void): void => {
     throw error
   }
 }
+
+it('keeps a writer-conflict card on its original Codex thread and blocks a retry after a late echo', () => {
+  const body: AgentJournalMessageItem = {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: 'continue' }]
+  }
+  const rejection = agentSessionFailureFact('conversationOpenElsewhere')
+  if (!isSubmissionRejectionFact(rejection)) {
+    throw new Error('expected a submission rejection')
+  }
+  const send = (id: string, threadId = 'original') =>
+    inWriter(() => {
+      applyJournalDomainSubmission(
+        db,
+        dir,
+        target,
+        {
+          kind: 'submission',
+          input: {
+            clientMessageId: id,
+            body,
+            origin: 'client',
+            fence: 1,
+            handoverRecorded: true,
+            payloadFingerprint: agentSessionSendBodyFingerprint(target.sessionId, body)
+          },
+          ...(id === 'direct'
+            ? {}
+            : {
+                consume: {
+                  messageId: 'direct',
+                  expect: 'returned' as const,
+                  botRetry: true as const
+                }
+              })
+        },
+        {
+          identity: {
+            ...target,
+            workspaceId: 'workspace',
+            hostId: 'local',
+            agent: 'codex',
+            providerHandle: codexProviderHandle(threadId)
+          }
+        },
+        NOW
+      )
+    })
+  const reject = (id: string) =>
+    inWriter(() => {
+      applyJournalDomainGenerationSettlement(
+        db,
+        target,
+        {
+          kind: 'start-failure-settle',
+          input: {
+            startKey: id,
+            clientMessageId: id,
+            fence: 1,
+            ...agentSessionFailureWords(rejection, { surface: 'rejection' })
+          }
+        },
+        NOW
+      )
+    })
+  send('direct')
+  reject('direct')
+  expect(() => send('wrong', 'other')).toThrow(
+    expect.objectContaining({
+      refusal: expect.objectContaining({
+        code: 'agent_session_operation_invalid',
+        message: expect.stringContaining('original Codex thread')
+      })
+    })
+  )
+  inWriter(() => {
+    applyJournalDomainQueueCommand(
+      db,
+      dir,
+      target,
+      {
+        kind: 'queue-insert',
+        input: { messageId: 'waiting', body, unattended: false, deliveryMode: 'queue' }
+      },
+      NOW
+    )
+    applyJournalDomainControlCommand(
+      db,
+      target,
+      { kind: 'queue-reopen-mark', fence: 1, cause: 'close' },
+      {},
+      NOW
+    )
+  })
+  expect(() => send('paused')).toThrow(
+    expect.objectContaining({
+      refusal: expect.objectContaining({ message: expect.stringContaining('Resume the queue') })
+    })
+  )
+  inWriter(() => {
+    applyJournalDomainControlCommand(db, target, { kind: 'queue-resume', fence: 1 }, {}, NOW)
+  })
+  send('retry')
+  expect(() => send('race')).toThrow(/no longer returned/)
+  reject('retry')
+  db.prepare(
+    "UPDATE journal_submission_attempts SET echo_observed=1 WHERE message_id='direct'"
+  ).run()
+  expect(() => send('duplicate')).toThrow(
+    expect.objectContaining({
+      refusal: expect.objectContaining({
+        code: 'agent_session_operation_invalid',
+        message: expect.stringContaining('delivery')
+      })
+    })
+  )
+  expect(journalDomainQueueRow(db, target, 'direct')?.card.state).toBe('returned')
+  expect(db.prepare('SELECT count(*) AS n FROM journal_submission_attempts').get()?.n).toBe(2)
+})
 
 /** A senderless host send whose agent then failed to start. */
 function failedStart(id: string, origin: 'host' | undefined): void {

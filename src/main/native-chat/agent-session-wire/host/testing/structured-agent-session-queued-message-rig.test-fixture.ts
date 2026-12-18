@@ -157,13 +157,9 @@ export async function createQueuedMessageTestRig(
     clientOperationId = hostTestOperationId(),
     sessionId = SESSION
   ) {
+    const method = 'agentSession.queuedMessageSend'
     return host.queuedMessageSend(QUEUED_RIG_CALLER, {
-      envelope: envelope(
-        { messageId },
-        'agentSession.queuedMessageSend',
-        clientOperationId,
-        sessionId
-      ),
+      envelope: envelope({ messageId }, method, clientOperationId, sessionId),
       messageId
     })
   }
@@ -259,7 +255,11 @@ export async function createQueuedMessageTestRig(
 
   /** A crash loses process-local lease authority as well as cached conversation state. */
   async function crashRestartHostFromDisk(): Promise<void> {
-    await host.collaboratorsForTests().runtimeState.stopLeaseRenewal()
+    // The dead host must not finish a queued start against the reopened store.
+    const { runtimeState } = host.collaboratorsForTests()
+    host.stopDelivery()
+    runtimeState.acquireAborts.abortAll('simulated host crash')
+    await runtimeState.stopLeaseRenewal()
     await store.renewLeases([])
     store = await openTestAgentSessionRecordStore(root, options)
     crashRestartHostProcess()

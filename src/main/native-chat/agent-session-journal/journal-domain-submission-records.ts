@@ -1,5 +1,6 @@
 import type { JournalPromptDispatch } from './journal-writer-changes'
 import type Database from '../../sqlite/sync-database'
+import type { WriterRetryFacts } from './queued-messages/journal-writer-intent'
 import type {
   AgentJournalCursor,
   AgentSessionJournalIdentity,
@@ -23,14 +24,14 @@ import type { JournalReopenFloor } from './queued-messages/queued-message-pause-
 
 export type JournalDomainSubmissionTarget = { sessionId: string; epoch: string }
 
-export type JournalDomainSubmissionFacts = {
+export type JournalDomainSubmissionFacts = WriterRetryFacts & {
   identity: AgentSessionJournalIdentity
   reopenFloor?: JournalReopenFloor | null
   owed?: QueuedMessageOwed
   mail?: JournalMailCustody
 }
 
-export type JournalDomainSubmissionAdmission = {
+export type JournalDomainSubmissionAdmission = WriterRetryFacts & {
   body: AgentJournalMessageItem | null
   sourcePlacement?: Omit<AgentJournalRenderItem, 'body'>
   providerHandle: AgentSessionJournalProviderHandle | null

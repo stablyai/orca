@@ -182,9 +182,11 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     [admit, sessionId]
   )
   const steer = useCallback(
-    async (messageId: string): Promise<void> => {
+    async (messageId: string, expectedRetryRevision?: string): Promise<void> => {
       const isCurrent = capturePresentation()
-      await run([messageId], 'send', () => sendQueuedMessageCard(cardAction(messageId, isCurrent)))
+      await run([messageId], 'send', () =>
+        sendQueuedMessageCard({ ...cardAction(messageId, isCurrent), expectedRetryRevision })
+      )
     },
     [capturePresentation, cardAction, run]
   )

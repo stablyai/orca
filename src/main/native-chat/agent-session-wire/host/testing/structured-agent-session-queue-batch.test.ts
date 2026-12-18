@@ -129,6 +129,32 @@ it('admits all 51 published cards once and preserves byte-for-byte text order', 
   expect(rig!.dispatch).toHaveBeenCalledTimes(2)
 })
 
+it('keeps a Bot writer refusal out of Send all and rejects an unproven individual handoff', async () => {
+  const finish = await seedQueue(['first', 'second'].map(hostTestMessage), undefined, {
+    hostDeps: { isBotHome: () => true }
+  })
+  await finish()
+  const batch = await snapshot()
+  rig!.dispatch.mockResolvedValueOnce({
+    state: 'rejected',
+    ...agentSessionFailureWords(agentSessionFailureFact('conversationOpenElsewhere'), {
+      surface: 'rejection'
+    })
+  })
+  expect(await sendAll(batch)).toMatchObject({ ok: true })
+  const returned = batch.messageIds.map((messageId) => ({ messageId, state: 'returned' }))
+  await eventually(async () => expect(await rig!.drafts()).toEqual(returned))
+  expect(await sendAll(await snapshot())).toMatchObject({
+    ok: false,
+    refusal: { code: 'agent_session_operation_invalid', message: QUEUE_BATCH_BLOCK_COPY.separate }
+  })
+  expect(await rig!.sendNow(batch.messageIds[0]!)).toMatchObject({
+    ok: false,
+    refusal: { code: 'agent_session_operation_invalid' }
+  })
+  expect(await rig!.drafts()).toEqual(returned)
+})
+
 it.each(['idle', 'live'])('%s restores rejected cards in order for retry', async (mode) => {
   const image = { type: 'image-ref' as const, path: '/fixture/picture.png' }
   const skill = { name: 'review', path: '/fixture/review/SKILL.md' }

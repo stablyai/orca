@@ -42,7 +42,8 @@ export function createFreshInputAdmission(
   next: AgentJournalSubmission,
   getBinding: () => StructuredAgentSessionProviderChild,
   validate: (signal?: AbortSignal) => Promise<void>,
-  toolsRefresh: () => Promise<LaunchToolsRefresh>
+  toolsRefresh: () => Promise<LaunchToolsRefresh>,
+  verify?: (signal?: AbortSignal) => Promise<void>
 ): StructuredAgentSessionAdmitHostInput {
   return async (enqueue, signal, prepare, kind = 'fresh') => {
     let admission: StructuredAgentSessionInputAdmission | undefined
@@ -68,6 +69,7 @@ export function createFreshInputAdmission(
       if (retained !== true && (await deps.childOnOtherAccount?.(sessionId))) {
         return { kind: 'acquire' as const, reason: 'account' as const }
       }
+      await verify?.(signal)
       await validate(signal)
       admission = enqueue(mode ?? 'own', retained === true, body)
       return admission

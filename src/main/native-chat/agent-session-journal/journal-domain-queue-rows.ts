@@ -1,4 +1,5 @@
 import type Database from '../../sqlite/sync-database'
+import type { WriterRetryFacts } from './queued-messages/journal-writer-intent'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -12,7 +13,10 @@ import {
 type Target = { sessionId: string; epoch: string }
 
 /** The current card and the content/state revision an edit hold or replacement addresses. */
-export type JournalDomainQueueRow = { card: QueuedMessageRow; revision: number }
+export type JournalDomainQueueRow = WriterRetryFacts & {
+  card: QueuedMessageRow
+  revision: number
+}
 
 export const SELECT_JOURNAL_DOMAIN_QUEUE_ROW = `SELECT message_id, revision, state, position,
   payload_json, item_owner_json FROM journal_queue_cards`
@@ -22,7 +26,9 @@ export function readJournalDomainQueueRow(
   row: SqliteRow,
   includeFingerprint = true
 ): JournalDomainQueueRow {
-  const parsed: QueuedMessageRow = JSON.parse(String(row.payload_json))
+  // Private evidence must never ride on a card returned to a subscriber.
+  const { attachmentEvidence, writerTarget, ...parsed }: QueuedMessageRow & WriterRetryFacts =
+    JSON.parse(String(row.payload_json))
   const card = hydrateJournalQueueCardOwner(parsed, row.item_owner_json)
   return {
     card: {
@@ -33,7 +39,9 @@ export function readJournalDomainQueueRow(
       position: Number(row.position),
       fingerprint: includeFingerprint ? agentSessionSendBodyFingerprint(sessionId, card.body) : ''
     },
-    revision: Number(row.revision)
+    revision: Number(row.revision),
+    ...(attachmentEvidence && { attachmentEvidence }),
+    ...(writerTarget && { writerTarget })
   }
 }
 
@@ -56,7 +64,10 @@ function commandTurnItemId(card: QueuedMessageRow): string | null {
     : null
 }
 
-function payloadAndOwner(card: QueuedMessageRow): { payload: string; ownerJson: string | null } {
+function payloadAndOwner(
+  card: QueuedMessageRow,
+  { attachmentEvidence, writerTarget }: WriterRetryFacts = {}
+): { payload: string; ownerJson: string | null } {
   const extracted = extractJournalQueueCardOwner(card)
   const {
     messageId: _id,
@@ -65,15 +76,19 @@ function payloadAndOwner(card: QueuedMessageRow): { payload: string; ownerJson: 
     fingerprint: _derived,
     ...rest
   } = extracted.card
-  return { payload: JSON.stringify(rest), ownerJson: extracted.ownerJson }
+  return {
+    payload: JSON.stringify({ ...rest, attachmentEvidence, writerTarget }),
+    ownerJson: extracted.ownerJson
+  }
 }
 
 export function insertJournalDomainQueueRow(
   db: Database.Database,
   target: Target,
-  card: QueuedMessageRow
+  card: QueuedMessageRow,
+  proof?: WriterRetryFacts
 ): void {
-  const stored = payloadAndOwner(card)
+  const stored = payloadAndOwner(card, proof)
   db.prepare(`INSERT INTO journal_queue_cards(session_id,epoch,message_id,revision,state,position,
       command_turn_item_id,payload_json,item_owner_json) VALUES(?,?,?,1,?,?,?,?,?)`).run(
     target.sessionId,
@@ -97,7 +112,7 @@ export function replaceJournalDomainQueueRow(
   if (prior.card.messageId !== card.messageId || prior.card.position !== card.position) {
     throw new Error('journal queue replacement must keep its card and placement')
   }
-  const stored = payloadAndOwner(card)
+  const stored = payloadAndOwner(card, prior)
   const replaced = db
     .prepare(`UPDATE journal_queue_cards SET revision=revision+1, state=?, command_turn_item_id=?,
       payload_json=?, item_owner_json=? WHERE session_id=? AND epoch=? AND message_id=? AND revision=?`)

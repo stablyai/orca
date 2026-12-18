@@ -52,6 +52,7 @@ export type QueuedMessageCard = Pick<
   AgentSessionQueuedMessage,
   'messageId' | 'position' | 'state' | 'returnedReason' | 'returnedRejection' | 'itemOwner'
 > & {
+  retryRevision?: string
   text: string
   displayText?: string
   /** The draft's images, which an edit of its text keeps. */
@@ -150,22 +151,22 @@ export function projectQueuedMessageCards(
     // Orca's own sends and automation runs are not the person's, so they wait unseen; one on hold needs the person, so it shows.
     .filter((message) => queuedMessageShowsAsCard(message, session.queuePaused === true))
   // Establish semantic membership before handoff filtering, including during catch-up.
-  let agent = session.chatAgent
+  const { chatAgent } = session
+  let agent = chatAgent
   const cards = ordered.map((message) => {
     const resumeEligible = message.state === 'waiting' && !message.paused
+    const { targetAgent, returnedRejection, retryRevision } = message
     const targetsOtherAgent =
-      message.targetAgent !== undefined &&
-      session.chatAgent !== undefined &&
-      message.targetAgent !== session.chatAgent
+      targetAgent !== undefined && chatAgent !== undefined && targetAgent !== chatAgent
     let switchesTo: string | undefined
-    if (message.targetAgent) {
+    if (targetAgent) {
       // Returned/paused cards will not auto-drain ahead of waiting cards, so compare them against chatAgent without advancing the cursor.
-      const priorAgent = resumeEligible ? agent : session.chatAgent
-      if (priorAgent !== undefined && message.targetAgent !== priorAgent) {
-        switchesTo = message.targetAgent
+      const priorAgent = resumeEligible ? agent : chatAgent
+      if (priorAgent !== undefined && targetAgent !== priorAgent) {
+        switchesTo = targetAgent
       }
       if (resumeEligible) {
-        agent = message.targetAgent
+        agent = targetAgent
       }
     }
     const hold: QueuedMessageCardHold =
@@ -186,7 +187,7 @@ export function projectQueuedMessageCards(
       message.body.origin === 'automation-run'
         ? readAutomationRunMessage(message.body.automationRun)
         : undefined
-    const content = queuedMessageCardContent(message.body, session.chatAgent)
+    const content = queuedMessageCardContent(message.body, chatAgent)
     return {
       messageId: message.messageId,
       position: message.position,
@@ -205,8 +206,7 @@ export function projectQueuedMessageCards(
       ...(message.body.command !== undefined ? { command: true as const } : {}),
       ...((message.body.command !== undefined ||
         (targetsOtherAgent &&
-          (message.messageId !== leading ||
-            !TURN_INTERRUPT_AGENTS.has(session.chatAgent ?? '')))) &&
+          (message.messageId !== leading || !TURN_INTERRUPT_AGENTS.has(chatAgent ?? '')))) &&
       session.agentWorking
         ? { waitsForAgent: true as const }
         : {}),
@@ -215,9 +215,8 @@ export function projectQueuedMessageCards(
       ...(targetsOtherAgent ? { targetsOtherAgent: true as const } : {}),
       ...(message.pausedReason !== undefined ? { pausedReason: message.pausedReason } : {}),
       ...(message.returnedReason !== undefined ? { returnedReason: message.returnedReason } : {}),
-      ...(message.returnedRejection !== undefined
-        ? { returnedRejection: message.returnedRejection }
-        : {}),
+      ...(retryRevision ? { retryRevision } : {}),
+      ...(returnedRejection !== undefined ? { returnedRejection } : {}),
       ...(from ? { from } : {}),
       ...(itemOwner ? { itemOwner } : {}),
       ...(message.body.origin === 'automation-run' ? { automationRun: true as const } : {}),

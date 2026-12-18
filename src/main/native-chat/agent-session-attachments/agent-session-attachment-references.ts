@@ -139,6 +139,40 @@ function* attachmentReferences(
   }
 }
 
+/** Unlike a display name, an integrity check needs the entire original, unambiguous store path. */
+export function managedMessageAttachments(root: string, body: AgentJournalMessageItem) {
+  const refs: { uploadId: string; name: string; path: string }[] = []
+  for (const { block, text, rootStart, idEnd, uploadId } of attachmentReferences(
+    root,
+    body,
+    process.platform
+  )) {
+    const quote = text.charAt(rootStart - 1)
+    const rest = text.slice(idEnd + 1)
+    const quoted = quote === '"' || quote === "'"
+    const end =
+      block.type === 'image-ref' ? rest.length : quoted ? rest.indexOf(quote) : rest.search(/\s/)
+    if (quoted && end < 0) {
+      return null
+    }
+    const name = end < 0 ? rest : rest.slice(0, end)
+    const path = text.slice(rootStart, idEnd + 1 + name.length)
+    if (
+      !name ||
+      name === '.' ||
+      name === '..' ||
+      /[\\/\0]/.test(name) ||
+      path !== join(root, uploadId, name) ||
+      (block.type === 'image-ref' && path !== text) ||
+      !parseAgentSessionAttachmentStorePath(root, path)
+    ) {
+      return null
+    }
+    refs.push({ uploadId, name, path })
+  }
+  return refs
+}
+
 /** The uploads a text names by this store's exact root, as a message's claim would read them. */
 export function agentSessionAttachmentTextReferences(
   root: string,

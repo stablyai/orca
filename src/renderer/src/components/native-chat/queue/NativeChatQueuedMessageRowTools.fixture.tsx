@@ -16,7 +16,15 @@ const CARDS: QueuedMessageCard[] = [
 
 const noop = async (): Promise<void> => {}
 
-function Queue({ cards, fontSize }: { cards: QueuedMessageCard[]; fontSize?: number }) {
+function Queue({
+  cards,
+  fontSize,
+  writer
+}: {
+  cards: QueuedMessageCard[]
+  fontSize?: number
+  writer?: 'retry' | 'wait' | 'switch' | 'unknown'
+}) {
   const controller: StructuredAgentSessionQueuedMessagesController = {
     cards,
     queueCapable: true,
@@ -37,7 +45,7 @@ function Queue({ cards, fontSize }: { cards: QueuedMessageCard[]; fontSize?: num
     editor: undefined,
     edit: noop,
     steerHead: undefined,
-    isWorking: true
+    isWorking: !writer || writer === 'wait'
   }
   return (
     <div
@@ -50,17 +58,73 @@ function Queue({ cards, fontSize }: { cards: QueuedMessageCard[]; fontSize?: num
     >
       <div className="flex-1 p-4 text-sm text-muted-foreground">The tests pass on this branch.</div>
       <NativeChatDock>
-        <NativeChatQueuedMessageList controller={controller} chatWorktreeId={null} />
+        <NativeChatQueuedMessageList
+          controller={controller}
+          chatWorktreeId={null}
+          botRetry={
+            writer
+              ? {
+                  agent: writer === 'switch' ? 'claude' : 'codex',
+                  submissions:
+                    writer === 'unknown'
+                      ? [
+                          {
+                            clientMessageId: 'attempt',
+                            queuedMessageId: 'writer',
+                            dispatchState: 'unknown',
+                            fence: 1,
+                            payloadFingerprint: 'fixture',
+                            submittedAt: 1,
+                            resolvedAt: null,
+                            reason: null,
+                            providerItemId: null
+                          }
+                        ]
+                      : []
+                }
+              : undefined
+          }
+        />
         <NativeChatComposer
           terminalTabId="row-tools-fixture-tab"
           paneKey="row-tools-fixture-pane"
           targetPtyId={null}
-          agent="claude"
+          agent={writer ? 'codex' : 'claude'}
         />
       </NativeChatDock>
     </div>
   )
 }
+
+const conflict: QueuedMessageCard = {
+  messageId: 'writer',
+  position: 0,
+  state: 'returned',
+  hold: 'returned',
+  text: 'Continue the release checklist.',
+  returnedRejection: { kind: 'conversationOpenElsewhere' }
+}
+
+export const writerRetry = defineFixture({
+  width: 540,
+  render: () => <Queue cards={[conflict]} writer="retry" />
+})
+export const writerRetryNarrow = defineFixture({
+  width: 320,
+  render: () => <Queue cards={[conflict]} writer="retry" />
+})
+export const writerWaiting = defineFixture({
+  width: 320,
+  render: () => <Queue cards={[conflict]} writer="wait" />
+})
+export const writerSwitch = defineFixture({
+  width: 320,
+  render: () => <Queue cards={[conflict]} writer="switch" />
+})
+export const writerUncertain = defineFixture({
+  width: 320,
+  render: () => <Queue cards={[conflict]} writer="unknown" />
+})
 
 export const narrowThreeAtRest = defineFixture({
   width: 380,

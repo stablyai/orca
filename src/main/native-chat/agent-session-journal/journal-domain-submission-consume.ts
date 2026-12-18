@@ -20,9 +20,15 @@ import {
 import { readJournalDomainQueuePauseContext } from './journal-domain-queue-pauses'
 import { queuePauseHoldingInContext } from './queued-messages/queued-message-pause'
 import { assertQueuedCardConsumable } from './queued-messages/journal-queue-mail-eligibility'
+import { checkAttachmentRetry } from './queued-messages/journal-attachment-check'
+import {
+  isWriterConflictCard,
+  refuseAttachmentRetry
+} from './queued-messages/journal-writer-intent'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { QueuedMessageNotOwedError } from './queued-messages/queued-message-consume-error'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
+import { assertBotWriterRetry } from './queued-messages/journal-bot-writer-retry'
 
 type Submission = Extract<JournalWriterOperation, { kind: 'submission' }>
 
@@ -227,7 +233,8 @@ export function selectJournalDomainSubmissionCard(
   target: JournalDomainSubmissionTarget,
   operation: Submission,
   facts: JournalDomainSubmissionFacts,
-  _savedAt: number
+  savedAt: number,
+  stateDirectory: string
 ): JournalDomainQueueRow | null {
   const { consume, input } = operation
   if (!consume) {
@@ -246,6 +253,16 @@ export function selectJournalDomainSubmissionCard(
     },
     current?.card ?? null
   )
+  if (
+    consume.attachmentCheck &&
+    (!current || !consume.botRetry || !isWriterConflictCard(current.card))
+  ) {
+    refuseAttachmentRetry()
+  }
+  if (consume.botRetry && current && isWriterConflictCard(current.card)) {
+    assertBotWriterRetry(db, target, current, facts, input, savedAt)
+    checkAttachmentRetry(db, target, current, stateDirectory, consume.attachmentCheck)
+  }
   const owed = consume.owed ? (facts.owed ?? 'unavailable') : 'owed'
   if (owed !== 'owed') {
     throw new QueuedMessageNotOwedError(consume.messageId, owed)

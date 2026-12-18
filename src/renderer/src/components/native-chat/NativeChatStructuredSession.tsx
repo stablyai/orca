@@ -148,6 +148,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   // Unknown prompts leave the composer usable; a send starts a turn whose cancel can resolve them.
   const promptsUnanswerable = pendingPromptsAllUnanswerableHere(controller.prompts)
   // A bot's page whose server is down keeps its last read; the recovery card stands in for the composer.
+  const retryAgent = hostExecution.stagedTargetSelection?.agent ?? activeAgent
+  const { submissions } = controller
   const pageBot = useBotForWorkspace(ownerWorktreeId ?? null)
   const botServerDown = pageBot !== null && hostOutage !== null && hostOutage.kind !== 'stopped'
   const subagents = useStructuredNativeChatSubagents({ ...activeProps, paneKey, controller })
@@ -368,6 +370,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 {...{ controller, pane: activeProps, transport, focusComposer }}
                 queue={{
                   controller: submits.queuedMessages,
+                  botRetry:
+                    pageBot?.hostId === 'local' ? { agent: retryAgent, submissions } : undefined,
                   chatWorktreeId: ownerWorktreeId ?? null,
                   agentName: agentLabel,
                   statedFailures: startFailures,

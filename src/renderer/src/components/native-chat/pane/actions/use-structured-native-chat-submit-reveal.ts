@@ -76,9 +76,9 @@ export function useStructuredNativeChatSubmitReveal(
     const { steerHead } = queuedMessages
     return {
       ...queuedMessages,
-      steer: (messageId) => {
+      steer: (...args) => {
         revealLatest()
-        return queuedMessages.steer(messageId)
+        return queuedMessages.steer(...args)
       },
       resume: revealing(queuedMessages.resume),
       steerHead:

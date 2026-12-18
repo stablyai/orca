@@ -1,12 +1,14 @@
 import { NativeChatQueuedMessageRows } from './NativeChatQueuedMessageRows'
+import {
+  botWriterRetryNotices,
+  queuedMessageCardCaption,
+  type BotRetryContext
+} from './queued-message-card-caption'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
-import {
-  NativeChatQueuedMessageCard,
-  queuedMessageCardCaption
-} from './NativeChatQueuedMessageCard'
+import { NativeChatQueuedMessageCard } from './NativeChatQueuedMessageCard'
 import { NativeChatQueueHeader } from './NativeChatQueueHeader'
 import type { StructuredAgentSessionQueuedMessagesController } from './use-structured-agent-session-queued-messages'
 import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
@@ -23,6 +25,7 @@ import { NATIVE_CHAT_QUEUE_FULL_ROWS, useNativeChatQueueRoom } from './use-nativ
 /** Keep host-held drafts outside the transcript until consumed; keep the live region mounted for the first card. */
 export function NativeChatQueuedMessageList({
   controller,
+  botRetry,
   chatWorktreeId,
   agentName,
   statedFailures,
@@ -32,6 +35,7 @@ export function NativeChatQueuedMessageList({
   editAttachTo
 }: {
   controller: StructuredAgentSessionQueuedMessagesController
+  botRetry?: BotRetryContext
   /** Where a card's sender is opened from; null shows it unlinked. */
   chatWorktreeId: string | null
   agentName?: string
@@ -53,6 +57,7 @@ export function NativeChatQueuedMessageList({
   const listRef = useRef<HTMLUListElement>(null)
   const moreRef = useRef<HTMLButtonElement>(null)
   const { cards, pause, sendAll } = controller
+  const notices = botWriterRetryNotices(botRetry, cards, controller.isWorking, t)
   const listId = useId()
   const [expanded, setExpanded] = useState(true)
   // The person unfolded a queue the dock had folded for room; that choice wins until the queue empties.
@@ -114,8 +119,10 @@ export function NativeChatQueuedMessageList({
     ? null
     : (cards
         .filter(queuedMessageCardNeedsAttention)
-        .map((card) =>
-          queuedMessageCardCaption(card, agentName, statedFailures, t, controller.isWorking)
+        .map(
+          (card) =>
+            notices?.get(card.messageId)?.caption ??
+            queuedMessageCardCaption(card, agentName, statedFailures, t, controller.isWorking)
         )
         .find((caption) => caption !== null) ?? null)
   const newestIsPersons = newest !== undefined && !newest.from
@@ -227,7 +234,10 @@ export function NativeChatQueuedMessageList({
             onClearAll={() => refocusAfter(controller.clear())}
             onResume={() => refocusAfter(controller.resume())}
             sendAll={
-              sendAll && { block: sendAll.block, onPress: () => refocusAfter(sendAll.send()) }
+              sendAll && {
+                block: sendAll.block ?? (notices ? 'separate' : undefined),
+                onPress: () => refocusAfter(sendAll.send())
+              }
             }
           />
           {cards.length > 0 ? (
@@ -269,6 +279,7 @@ export function NativeChatQueuedMessageList({
                       drag={drag}
                       chatWorktreeId={chatWorktreeId}
                       agentName={agentName}
+                      retryNotice={notices?.get(card.messageId)}
                       statedFailures={statedFailures}
                       showsSteerShortcut={card === steerableHead}
                       agentWorking={controller.isWorking}
@@ -276,7 +287,13 @@ export function NativeChatQueuedMessageList({
                       steerHeld={steerHeld}
                       hideSwitchBadge={hideSwitchBadge}
                       pending={controller.pending(card.messageId)}
-                      onSteer={() => refocusAfter(controller.steer(card.messageId))}
+                      onSteer={() =>
+                        refocusAfter(
+                          card.retryRevision
+                            ? controller.steer(card.messageId, card.retryRevision)
+                            : controller.steer(card.messageId)
+                        )
+                      }
                       onDelete={() => refocusAfter(controller.remove(card.messageId))}
                       onEdit={
                         controller.editCapable

@@ -6,11 +6,13 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import {
+  hostTestOperationId,
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { stageTarget } from './structured-agent-session-staged-target.test-fixture'
+import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
 
 const gate = vi.hoisted(() => ({ released: true }))
 vi.mock(
@@ -97,6 +99,71 @@ async function dividers(current: QueuedMessageTestRig) {
       )
     : []
 }
+
+it('pins a Bot writer retry to Codex and replays the original handoff after a double send', async () => {
+  const current = (rig = await createQueuedMessageTestRig({
+    restartable: true,
+    probeOwner: async () => ({ outcome: 'pid-absent' }),
+    location: {
+      executionHostId: 'local',
+      workspaceId: 'folder:bot',
+      workspaceKind: 'folder',
+      wslDistro: null
+    },
+    hostDeps: {
+      isBotHome: () => true,
+      isProviderSwitchReleased: () => true,
+      resolveSwitchAccountHome: async () => ({
+        variable: 'CLAUDE_CONFIG_DIR',
+        path: '/private-fixture/claude'
+      })
+    }
+  }))
+  await current.host.serialize(SESSION, () =>
+    current.host
+      .collaboratorsForTests()
+      .lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+  )
+  vi.spyOn(current.adapter, 'open').mockRejectedValueOnce(
+    new AgentSessionAcquisitionRefusal('busy', 'conversationOpenElsewhere')
+  )
+  const { id } = current.send('continue', undefined, { fence: runtimeFence(current) })
+  await eventually(async () =>
+    expect(await card(current, id)).toMatchObject({
+      state: 'returned',
+      returnedRejection: { kind: 'conversationOpenElsewhere' }
+    })
+  )
+  expect(await stageTarget(current, { agent: 'claude' })).toMatchObject({ ok: true })
+  expect(await current.sendNow(id)).toMatchObject({ ok: false })
+  expect((await card(current, id))?.state).toBe('returned')
+  expect(await stageTarget(current, null)).toMatchObject({ ok: true })
+  const operation = hostTestOperationId()
+  const [first, second] = await Promise.all([current.sendNow(id, operation), current.sendNow(id)])
+  expect(first).toMatchObject({ ok: true })
+  expect(second).toMatchObject({ ok: true })
+  const attempts = (await current.journal().reads.input({ kind: 'linked-to', messageId: id }))
+    .submissions
+  expect(attempts).toHaveLength(1)
+  expect(await card(current, id)).toMatchObject({
+    state: 'dispatched',
+    consumedAs: attempts[0]!.clientMessageId
+  })
+  expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+  const sent = attempts[0]!.clientMessageId
+  await eventually(async () => expect((await current.submission(sent))?.handedOverAt).toBeDefined())
+  await current.settleAccepted(sent, 'accepted-retry')
+  await current.crashRestartHostFromDisk()
+  expect(await current.sendNow(id, operation)).toMatchObject({
+    ok: true,
+    replayed: true,
+    value: { clientMessageId: sent }
+  })
+  expect(await current.drafts()).toEqual([])
+  expect(
+    (await current.journal().reads.input({ kind: 'linked-to', messageId: id })).submissions
+  ).toMatchObject([{ clientMessageId: sent, dispatchState: 'accepted' }])
+})
 
 it('retries a held pick on its own agent, switching first', async () => {
   let signedIn = false

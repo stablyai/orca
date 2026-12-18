@@ -1,4 +1,5 @@
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { initialBotRetryFacts } from './structured-agent-session-attachment-retry'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -176,6 +177,10 @@ export async function admitStructuredAgentSessionSend(
       : false
   let refused: { error: unknown } | undefined
   try {
+    const retryFacts =
+      params.userSend && !switchesAgent && !queueOnly
+        ? await initialBotRetryFacts(context, ctx, params.envelope.clientOperationId, params.body)
+        : undefined
     const commit = await ctx.journal.write(
       {
         kind: 'send-admission',
@@ -226,6 +231,7 @@ export async function admitStructuredAgentSessionSend(
         }
         return {
           facts: {
+            ...retryFacts,
             send: copyJournalCurrentWorkAuthority(
               captureHostStructuredAgentSessionWork(
                 { store: context.deps.store, sessions: context.sessions },

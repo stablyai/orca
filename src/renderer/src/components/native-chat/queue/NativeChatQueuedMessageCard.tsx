@@ -1,4 +1,5 @@
 import { QueuedMessageImageCount } from '@/components/native-chat/queue/NativeChatQueuedMessageImageCount'
+import { queuedMessageCardCaption, type BotRetryNotice } from './queued-message-card-caption'
 import {
   NativeChatReplyQuoteChip,
   nativeChatReplySummaryOmits
@@ -11,16 +12,12 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { agentSessionWriteNoticeText } from '@/components/native-chat/messages/notices/agent-session-write-notice-text'
-import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import { useTranslate } from '@/i18n/use-translate'
 import { isMacPlatform } from '@/components/native-chat/pane/routing/native-chat-shortcut'
 import {
   queuedMessageCardLine,
   queuedMessageCardNeedsAttention,
   queuedMessageCardOffersSend,
-  queuedMessageReturnedNotice,
   type QueuedMessageCard
 } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { NativeChatAgentMessageSenders } from '@/components/native-chat/messages/agent-senders/NativeChatAgentMessageSenders'
@@ -55,52 +52,9 @@ import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 
-/** The visible caption under the text; the default waiting hold needs none. */
-export function queuedMessageCardCaption(
-  card: QueuedMessageCard,
-  agentName?: string,
-  statedFailures: readonly AgentSessionFailureFact[] = [],
-  t: Translate = translate,
-  agentWorking = false
-): string | null {
-  switch (card.hold) {
-    case 'returned': {
-      const notice = queuedMessageReturnedNotice(card, agentName, statedFailures)
-      if (notice === null) {
-        return null
-      }
-      return notice === 'withdrawn'
-        ? t('components.native-chat.queuedMessages.withdrawnHold', 'Stopped before it was sent')
-        : agentSessionWriteNoticeText(notice)
-    }
-    case 'paused':
-      // Localize known pause markers; unknown newer-host markers fall back to a plain pause.
-      if (card.pausedReason === QUEUED_MESSAGE_PAUSED_SEND_FAILED) {
-        if (card.automationRun && agentWorking) {
-          return t(
-            'components.native-chat.queuedMessages.couldNotSendRetryAfterTurn',
-            "Couldn't send · retry after this turn"
-          )
-        }
-        // Its Send shows only while the agent is idle; the words match what is on the card.
-        return card.waitsForAgent
-          ? t(
-              'components.native-chat.queuedMessages.pausedSendFailedWaiting',
-              "Couldn't send — press Send to retry once the agent finishes."
-            )
-          : t('components.native-chat.queuedMessages.couldNotSend', "Couldn't send")
-      }
-      return t('components.native-chat.queuedMessages.paused', 'Paused')
-    case 'sending':
-    case 'turn':
-    case 'queue-paused':
-      // Plainly queued; a paused queue's header row carries the why.
-      return null
-  }
-}
-
 export function NativeChatQueuedMessageCard({
   card,
+  retryNotice,
   chatWorktreeId,
   agentName,
   statedFailures,
@@ -119,6 +73,7 @@ export function NativeChatQueuedMessageCard({
   drag
 }: {
   card: QueuedMessageCard
+  retryNotice?: BotRetryNotice
   /** The chat's worktree, whose host its sender is found on; null shows the sender unlinked. */
   chatWorktreeId: string | null
   agentName?: string
@@ -148,7 +103,9 @@ export function NativeChatQueuedMessageCard({
   drag?: QueuedMessageDragPresentation
 }): React.JSX.Element {
   const t = useTranslate()
-  const caption = queuedMessageCardCaption(card, agentName, statedFailures, t, agentWorking)
+  const caption =
+    retryNotice?.caption ??
+    queuedMessageCardCaption(card, agentName, statedFailures, t, agentWorking)
   const cardText = queuedMessageCardLine(card, nativeChatImageLabelCopy(t))
   // A reply's card leads with the user's own words; its quote sits under them, muted, and opens
   // in full so the user can check what the agent will read.
@@ -307,7 +264,7 @@ export function NativeChatQueuedMessageCard({
               ) : null}
             </>
           )}
-          {caption ? (
+          {caption && !retryNotice ? (
             <p
               className={cn(
                 'truncate text-xs',
@@ -381,7 +338,7 @@ export function NativeChatQueuedMessageCard({
           ) : null}
           {/* Every row keeps its own Steer at rest, since each sends that one message. A command
               never steers: its Send shows only while the agent is idle. */}
-          {queuedMessageCardOffersSend(card, agentWorking) ? (
+          {!retryNotice?.blocked && queuedMessageCardOffersSend(card, agentWorking) ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -417,6 +374,9 @@ export function NativeChatQueuedMessageCard({
           ) : null}
         </div>
       </div>
+      {retryNotice ? (
+        <p className="mt-1 pl-4.5 text-xs text-destructive">{retryNotice.caption}</p>
+      ) : null}
       {card.waitsForBackgroundTasks ? switchBadge : null}
     </li>
   )

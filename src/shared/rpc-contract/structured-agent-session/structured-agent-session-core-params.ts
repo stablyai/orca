@@ -197,6 +197,16 @@ export const QueuedMessageActionParams = lazyZodSchema(() =>
     .strict()
 )
 
+/** Only a host that published a retry revision accepts an echo of it. */
+export const QueuedMessageSendParams = lazyZodSchema(() =>
+  QueuedMessageActionParams.extend({
+    expectedRetryRevision: z
+      .string()
+      .regex(/^v1\.[a-f0-9]{64}$/)
+      .optional()
+  }).strict()
+)
+
 /** Resume dispatch after Stop/restart pauses; gated like queued draft actions. */
 export const QueuedMessagesResumeParams = lazyZodSchema(() =>
   z.object({ envelope: MutationEnvelope }).strict()

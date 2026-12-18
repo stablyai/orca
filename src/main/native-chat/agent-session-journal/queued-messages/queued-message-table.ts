@@ -32,6 +32,9 @@ export function journalDomainAdmittedPersonal(
   return card.unattended !== true && card.body.from === undefined
 }
 
+export const WRITER_ATTACHMENT_HOLD = 'writer_attachment_changed'
+export const WRITER_ACCOUNT_HOLD = 'writer_account_changed'
+
 export type QueuedMessageRow = {
   messageId: string
   position: number

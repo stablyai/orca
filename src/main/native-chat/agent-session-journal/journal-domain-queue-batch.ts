@@ -37,6 +37,7 @@ import {
   queuedMessagePublishedBytesRefusal
 } from './queued-messages/queued-message-published-bytes'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
+import { isWriterConflictCard } from './queued-messages/journal-writer-intent'
 
 /** Older hosts can return one card. Keep the complete prompt available to their settlement path. */
 export function retainQueueBatchFallback(
@@ -59,6 +60,7 @@ export function retainQueueBatchFallback(
 }
 
 export type JournalBatchAuthority = JournalAutomaticSelection['authority'] & {
+  botHome?: boolean
   live?: Pick<JournalAutomaticSelection, 'child' | 'steering'>
 }
 
@@ -155,6 +157,9 @@ export function admitJournalQueueBatch(
     )
   ) {
     refuseBatch('changed')
+  }
+  if (authority.botHome && rows.some(({ card }) => isWriterConflictCard(card))) {
+    refuseBatch('separate')
   }
   if (journalDomainHeldMessageIds(db, target, savedAt).length) {
     refuseBatch('editing')

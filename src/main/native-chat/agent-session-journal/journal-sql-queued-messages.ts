@@ -39,6 +39,8 @@ import { journalMailSenderKey } from './journal-writer-host-facts'
 import type { JournalOperationReceipt } from './writing/journal-row-writer'
 import { SqlQueuedMessageEditLeases } from './journal-sql-edit-leases'
 import type { JournalReturnedCard } from './journal-domain-queue-reads'
+import type { WriterRetryFacts } from './queued-messages/journal-writer-intent'
+import type { AttachmentEdit } from './queued-messages/journal-attachment-check'
 export type JournalSqlQueuePort = {
   read: <K extends JournalSqlQueueRead['kind']>(
     operation: Extract<JournalSqlQueueRead, { kind: K }>
@@ -50,6 +52,7 @@ export type JournalSqlQueuePort = {
 export type JournalSqlQueueWrite =
   | {
       kind: 'queue-insert'
+      retryFacts?: WriterRetryFacts
       input: {
         messageId: string
         body: AgentJournalMessageItem
@@ -64,7 +67,7 @@ export type JournalSqlQueueWrite =
         unattended?: boolean
       }
     }
-  | { kind: 'queue-update'; input: QueuedMessageUpdate }
+  | { kind: 'queue-update'; input: QueuedMessageUpdate; attachmentEdit?: AttachmentEdit }
   | { kind: 'queue-hold'; messageIds: readonly string[]; reason: QueuedMessageHoldReason }
   /** A Stop took these waiting cards back: they return, read as stopped before they were sent. */
   | { kind: 'queue-return'; messageIds: readonly string[] }
@@ -232,10 +235,14 @@ export class SqlJournalQueuedMessages {
     return this.port.write({ kind: 'queue-insert', input }, receipt) as Promise<QueuedMessageRow>
   }
 
-  async update(input: QueuedMessageUpdate): Promise<AgentSessionQueuedMessageUpdateResult> {
+  async update(
+    input: QueuedMessageUpdate,
+    attachmentEdit?: AttachmentEdit
+  ): Promise<AgentSessionQueuedMessageUpdateResult> {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: queue-update returns its wire update result from the writer command.
     const result = (await this.port.write({
       kind: 'queue-update',
+      attachmentEdit,
       input
     })) as AgentSessionQueuedMessageUpdateResult
     return result

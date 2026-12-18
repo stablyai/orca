@@ -27,6 +27,14 @@ import {
 } from './journal-domain-queue-reads'
 import { nextJournalDomainQueueCard } from './journal-domain-submission-consume'
 import type { JournalSqlScope } from './journal-sql-scope'
+import {
+  readAttachmentCheck,
+  type AttachmentLookup
+} from './queued-messages/journal-attachment-check'
+import {
+  AgentSessionRefusalError,
+  type AgentSessionWireRefusal
+} from '../../../shared/agent-session/failures/agent-session-wire-refusals'
 
 /** Host-memory facts a queue read needs, sent as data like the writer's facts. */
 export type JournalSqlQueueFacts = {
@@ -44,6 +52,7 @@ export type JournalSqlQueueRead = { facts: JournalSqlQueueFacts } & (
     }
   | { kind: 'list' }
   | { kind: 'get'; messageId: string }
+  | { kind: 'attachment-check'; query: AttachmentLookup }
   | { kind: 'revision' }
   | { kind: 'cleared-through' }
   | { kind: 'next-input-card'; automatic: boolean; steer: boolean; now: number }
@@ -59,6 +68,11 @@ export type JournalSqlQueueReadResult =
   | { kind: 'eligible-input-card'; card: QueuedMessageRow | null; work?: JournalSqlWorkResult }
   | { kind: 'list'; cards: JournalQueueReadCard[] }
   | { kind: 'get'; card: QueuedMessageRow | null }
+  | {
+      kind: 'attachment-check'
+      check: ReturnType<typeof readAttachmentCheck>
+      refusal?: AgentSessionWireRefusal
+    }
   | { kind: 'revision'; revision: string }
   | { kind: 'cleared-through'; sequence: number }
   | { kind: 'next-input-card'; card: QueuedMessageRow | null }
@@ -79,6 +93,19 @@ export function readJournalSqlQueue(
   const target = { sessionId: read.sessionId, epoch: read.epoch }
   const { facts } = operation
   switch (operation.kind) {
+    case 'attachment-check': {
+      try {
+        return {
+          kind: operation.kind,
+          check: readAttachmentCheck(db, target, operation.query, facts.reopenFloor)
+        }
+      } catch (error) {
+        if (error instanceof AgentSessionRefusalError) {
+          return { kind: operation.kind, check: null, refusal: error.refusal }
+        }
+        throw error
+      }
+    }
     case 'eligible-input-card': {
       if (operation.resolved) {
         const context = new JournalSqlStatusContext(read, 'input')
