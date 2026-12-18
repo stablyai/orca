@@ -16,28 +16,28 @@ export function agentAccountHomeEnv(
   if (!accountHome) {
     return base
   }
+  const spec = acpLaunchSpecFor(agent)
+  if (spec) {
+    try {
+      const defined: Record<string, string> = {}
+      for (const [key, value] of Object.entries(base)) {
+        if (value !== undefined) {
+          defined[key] = value
+        }
+      }
+      const env = spec.account.environment(accountHome, defined)
+      for (const key of spec.scrubEnvironment?.(env, base) ?? []) {
+        delete env[key]
+      }
+      return env
+    } catch {
+      return base
+    }
+  }
   if (isLegacyAgentSessionAccountHome(accountHome)) {
     return agent === 'claude'
       ? { ...base, ...claudeConfigDirEnvPatch(accountHome.path, { env: base }) }
       : { ...base, [accountHome.variable]: accountHome.path }
   }
-  const spec = acpLaunchSpecFor(agent)
-  if (!spec) {
-    return base
-  }
-  try {
-    const defined: Record<string, string> = {}
-    for (const [key, value] of Object.entries(base)) {
-      if (value !== undefined) {
-        defined[key] = value
-      }
-    }
-    const env = spec.account.environment(accountHome, defined)
-    for (const key of spec.scrubEnvironment?.(env, base) ?? []) {
-      delete env[key]
-    }
-    return env
-  } catch {
-    return base
-  }
+  return base
 }
