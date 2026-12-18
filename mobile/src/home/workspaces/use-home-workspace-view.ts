@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { getWorktreeCardModeUpdates } from '../../../../src/shared/worktree/row-display/card-properties'
 import { NO_WORKSPACE_ROW_FILTERS } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import { useSerializedStoredState } from '../../storage/use-serialized-stored-state'
@@ -36,7 +36,9 @@ export function useHomeWorkspaceView(): {
   const { refresh, setValue, persist } = stored
   useEffect(() => refresh(), [refresh])
   const latest = useRef(stored.value)
-  latest.current = stored.value
+  useLayoutEffect(() => {
+    latest.current = stored.value
+  }, [stored.value])
 
   const update = useCallback(
     (change: (current: HomeWorkspaceView) => HomeWorkspaceView) => {

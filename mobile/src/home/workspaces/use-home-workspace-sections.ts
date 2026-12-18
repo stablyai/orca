@@ -130,7 +130,7 @@ export function useHomeWorkspaceSections(args: {
     const originals = new WeakMap<Worktree, Worktree>()
     for (const host of shown) {
       // Scope lineage before planning. Keep folder: prefixes and restore wire IDs before rendering.
-      const scope = (id: string) => id + '\u0000' + host.id
+      const scope = (id: string) => `${id}\u0000${host.id}`
       const listed = (worktreeInfo[host.id]?.workspaces ?? []).map((row) => {
         const edge = row.workspaceLineage
         const scoped = {
