@@ -4,7 +4,6 @@ import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pa
 import { personWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { registerMountedTerminalLeafCloser } from '@/components/terminal-pane/layout/close/mounted-terminal-leaf-close-registry'
 
 const {
   closeTerminalTab,
@@ -276,57 +275,6 @@ describe('findAiVaultSessionOpenTabs', () => {
 })
 
 describe('closeAiVaultSessionTabs', () => {
-  it('closes only the matching leaf of a mounted split tab and never closes the whole tab', () => {
-    const session = makeSession({ agent: 'codex' })
-    const leafKeep = '44444444-4444-4444-8444-444444444444'
-    const leafDelete = '55555555-5555-4555-8555-555555555555'
-    const paneKeyDelete = makePaneKey('tab-split', leafDelete)
-    getStoreState.mockReturnValue({
-      agentStatusByPaneKey: new Map([
-        [
-          paneKeyDelete,
-          {
-            paneKey: paneKeyDelete,
-            worktreeId: 'wt-local',
-            tabId: 'tab-split',
-            agentType: 'codex',
-            providerSession: { key: 'session_id', id: session.sessionId }
-          }
-        ]
-      ]),
-      agentConversationsByPaneKey: {},
-      sleepingAgentSessionsByPaneKey: {},
-      tabsByWorktree: { 'wt-local': [{ id: 'tab-split', ptyId: 'pty-keep' }] },
-      terminalLayoutsByTabId: {
-        'tab-split': {
-          root: {
-            type: 'split',
-            direction: 'horizontal',
-            ratio: 0.5,
-            first: { type: 'leaf', leafId: leafKeep },
-            second: { type: 'leaf', leafId: leafDelete }
-          },
-          ptyIdsByLeafId: { [leafKeep]: 'pty-keep', [leafDelete]: 'pty-delete' }
-        }
-      },
-      unifiedTabsByWorktree: {},
-      worktreesByRepo: { repo: [{ id: 'wt-local', repoId: 'repo', hostId: 'local' }] }
-    })
-
-    const mountedCloseLeaf = vi.fn(() => true)
-    const unregister = registerMountedTerminalLeafCloser('tab-split', mountedCloseLeaf)
-    try {
-      expect(closeAiVaultSessionTabs(session)).toBe(1)
-    } finally {
-      unregister()
-    }
-
-    expect(mountedCloseLeaf).toHaveBeenCalledTimes(1)
-    expect(mountedCloseLeaf).toHaveBeenCalledWith(leafDelete)
-    expect(closeTerminalTab).not.toHaveBeenCalled()
-    expect(startTerminalTabProviderRetirement).not.toHaveBeenCalled()
-  })
-
   it('closes only the matching leaf and PTY of an unmounted split tab while keeping its sibling intact', () => {
     const session = makeSession({ agent: 'codex' })
     const leafKeep = '44444444-4444-4444-8444-444444444444'

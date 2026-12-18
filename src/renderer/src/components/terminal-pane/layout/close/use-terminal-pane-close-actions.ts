@@ -2,8 +2,10 @@ import { captureTerminalPaneNoticeRetirement } from '../../mounting/terminal-pan
 import { useTerminalSelectionSearch } from '../../search/use-terminal-selection-search'
 import { useCallback, useEffect, useRef } from 'react'
 import { onActiveTerminalPaneCloseRequest } from './request-active-terminal-pane-close'
-import { registerMountedTerminalLeafCloser } from './mounted-terminal-leaf-close-registry'
-import { closeTerminalTab } from '../../../terminal/tab-lifecycle/terminal-tab-actions'
+import {
+  registerMountedTerminalLeafCloser,
+  type CanCloseTerminalLeaf
+} from './mounted-terminal-leaf-close-registry'
 import { useAppStore } from '../../../../store/index'
 import { retireUnboundRuntimeTerminalPane } from './retire-unbound-runtime-terminal-pane'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
@@ -103,14 +105,25 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
     ]
   )
   const executeClosePane = useCallback(
-    (paneId: number, reason: TerminalTabCloseIntent) => {
+    (paneId: number, reason: TerminalTabCloseIntent, stillSplit?: () => boolean) => {
       const manager = managerRef.current
       if (!manager) {
         return
       }
+      // A session cleanup can only close the leaf it identified, including after main replies.
+      const closeTab = (): void => {
+        if (!stillSplit) {
+          onCloseTab(reason)
+        }
+      }
       if (manager.getPanes().length <= 1) {
-        onCloseTab(reason)
+        closeTab()
         return
+      }
+      const closeHere = (id: number, committedLeafId?: string): void => {
+        if (!stillSplit || stillSplit()) {
+          closePaneLocally(id, committedLeafId, reason)
+        }
       }
       const leafId = manager.getLeafId(paneId)
       const transport = paneTransportsRef.current.get(paneId)
@@ -134,14 +147,14 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
           {
             onAcceptedClose: retireNotice,
             getManager: () => managerRef.current,
-            closeTab: () => onCloseTab(reason),
-            closePaneLocally: (id, committedLeafId) => closePaneLocally(id, committedLeafId, reason)
+            closeTab,
+            closePaneLocally: closeHere
           }
         )
       ) {
         return
       }
-      closePaneLocally(paneId, undefined, reason)
+      closeHere(paneId)
     },
     [closePaneLocally, onCloseTab, tabId, worktreeId, managerRef, paneTransportsRef]
   )
@@ -231,24 +244,28 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
     [closeActivePane, tabId]
   )
   const closeLeafById = useCallback(
-    (leafId: string): boolean => {
+    (leafId: string, canClose: CanCloseTerminalLeaf): boolean => {
       const manager = managerRef.current
-      const paneId = manager?.getNumericIdForLeaf(leafId) ?? null
-      if (paneId === null) {
+      const paneId = manager?.getNumericIdForLeaf(leafId)
+      if (!manager || paneId == null) {
         return false
       }
-      if ((manager?.getPanes().length ?? 0) <= 1) {
-        closeTerminalTab(tabId, {
-          reason: 'user',
-          force: true,
-          skipRunningProcessConfirm: true
-        })
-        return true
+      const transport = paneTransportsRef.current.get(paneId)
+      const ptyId = transport?.getPtyId() ?? null
+      const stillSplit = (): boolean =>
+        managerRef.current === manager &&
+        manager.getPanes().length > 1 &&
+        manager.getLeafId(paneId) === leafId &&
+        paneTransportsRef.current.get(paneId) === transport &&
+        (transport?.getPtyId() ?? null) === ptyId &&
+        canClose(worktreeId, ptyId)
+      if (!stillSplit()) {
+        return false
       }
-      executeClosePane(paneId, 'user')
+      executeClosePane(paneId, 'user', stillSplit)
       return true
     },
-    [executeClosePane, managerRef, tabId]
+    [executeClosePane, managerRef, paneTransportsRef, worktreeId]
   )
   useEffect(() => registerMountedTerminalLeafCloser(tabId, closeLeafById), [closeLeafById, tabId])
   const { handleSearchSelectedText } = useTerminalSelectionSearch()

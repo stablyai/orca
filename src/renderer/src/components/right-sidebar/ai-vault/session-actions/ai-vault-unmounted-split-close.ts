@@ -1,5 +1,4 @@
 import { useAppStore } from '@/store/index'
-import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import { detachTerminalLayoutLeaf } from '@/components/terminal-pane/layout/detach/terminal-layout-leaf-detach'
 import { collapseParkedTerminalLeaf } from '@/components/terminal-pane/parking/output-watchers/parked-terminal-leaf-collapse'
 import {
@@ -37,16 +36,7 @@ export function closeUnmountedTerminalSplitPane(
   const layout = state.terminalLayoutsByTabId[pane.tabId]
   const detached = detachTerminalLayoutLeaf(layout, pane.leafId)
   if (!detached) {
-    const tabLeafIds = collectTerminalTabLeafIds(layout)
-    if (tabLeafIds.size === 1 && tabLeafIds.has(pane.leafId)) {
-      closeTerminalTab(pane.tabId, {
-        reason: 'user',
-        force: true,
-        skipRunningProcessConfirm: true
-      })
-      ownershipIndex.retireTab(pane.tabId)
-      return true
-    }
+    // A retry can qualify the whole tab separately if its last sibling disappeared.
     return false
   }
   const ptyId = layout?.ptyIdsByLeafId?.[pane.leafId] ?? null

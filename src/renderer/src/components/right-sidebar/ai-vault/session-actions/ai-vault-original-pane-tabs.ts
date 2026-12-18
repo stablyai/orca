@@ -126,14 +126,22 @@ function aiVaultPaneMatchesSessionHost(
   if (ptyHost && ptyHost !== 'foreign') {
     return ptyHost === session.executionHostId
   }
-  const tab = state.unifiedTabsByWorktree[worktreeId]?.find(
-    (candidate) => candidate.contentType === 'terminal' && candidate.entityId === tabId
-  )
-  const owner = tab?.executionHostId ?? legacySessionTabHost(state, worktreeId)
+  const owner =
+    aiVaultTerminalTabHost(state, worktreeId, tabId) ?? legacySessionTabHost(state, worktreeId)
   return (
     owner === session.executionHostId &&
     !(ptyHost === 'foreign' && owner === LOCAL_EXECUTION_HOST_ID)
   )
+}
+
+export function aiVaultTerminalTabHost(
+  state: OpenTabLookupState,
+  worktreeId: string,
+  tabId: string
+) {
+  return state.unifiedTabsByWorktree[worktreeId]?.find(
+    (tab) => tab.contentType === 'terminal' && tab.entityId === tabId
+  )?.executionHostId
 }
 
 export function legacySessionTabHost(state: OriginalPaneState, worktreeId: string) {

@@ -5,12 +5,7 @@ import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-t
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { resolveTerminalPtyOwner } from '@/lib/workspace/ownership/terminal-worktree-route'
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import {
-  getRuntimeEnvironmentRevision,
-  isRuntimeEnvironmentContinuationPending,
-  resolveContinuedRuntimeEnvironmentRevision,
-  runtimeEnvironmentLifetime
-} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { locateTerminalTab } from '@/store/terminals/ownership/terminal-tab-location'
 import { createTerminalPtyOwnershipIndex } from '@/store/terminals/retirement/terminal-pty-ownership-index'
 import {
@@ -23,18 +18,15 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { getPtyExecutionHost } from '../../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import type { AiVaultOriginalPaneTarget } from './ai-vault-original-pane'
 import {
+  aiVaultTerminalTabHost,
   findAllOriginalAiVaultSessionPanes,
   legacySessionTabHost,
   type OpenTabLookupState
 } from './ai-vault-original-pane-tabs'
-import {
-  aiVaultSessionDeleteTarget,
-  aiVaultSessionRuntimeEnvironmentId
-} from './ai-vault-session-deletability'
+import { captureAiVaultSessionHost } from './ai-vault-session-deletability'
 import {
   closeUnmountedTerminalSplitPane,
   collectTerminalTabLeafIds
@@ -122,7 +114,13 @@ function canRetireSessionPty(
 }
 
 /** Close every open tab or split pane holding this session (locally and on remote hosts). Returns count closed. */
-export function closeAiVaultSessionTabs(session: AiVaultSession): number {
+export function closeAiVaultSessionTabs(
+  session: AiVaultSession,
+  host = captureAiVaultSessionHost(session)
+): number {
+  if (!host.isCurrent()) {
+    return 0
+  }
   const state = useAppStore.getState()
   const { agentSessionTabIds, terminalTabIds, terminalPanes } = findAiVaultSessionOpenTabs(
     state,
@@ -132,13 +130,17 @@ export function closeAiVaultSessionTabs(session: AiVaultSession): number {
     state.closeUnifiedTab(tabId)
   }
   // A tab close can go to a different server from the PTYs it retires.
-  const environmentId = aiVaultSessionRuntimeEnvironmentId(session)
+  const { environmentId } = host
   let closedTabs = 0
   for (const tabId of terminalTabIds) {
     const current = useAppStore.getState()
     const row = locateTerminalTab(current.tabsByWorktree, tabId)
+    if (!row) {
+      continue
+    }
+    const tabHost = aiVaultTerminalTabHost(current, row.worktreeId, tabId)
     if (
-      !row ||
+      (tabHost && tabHost !== session.executionHostId) ||
       !collectPtyIdsForTab(current, tabId, row.tab.ptyId).every((id) =>
         canRetireSessionPty(current, session, row.worktreeId, id)
       )
@@ -149,60 +151,66 @@ export function closeAiVaultSessionTabs(session: AiVaultSession): number {
       reason: 'user',
       force: true,
       skipRunningProcessConfirm: true,
-      beforeClose: (destination) => destination === environmentId,
+      beforeClose: (destination) => host.isCurrent() && destination === environmentId,
       onClosed: () => {
         closedTabs++
       }
     })
   }
   let closedPanes = 0
-  const unmountedPanes: AiVaultOriginalPaneTarget[] = []
+  const unmountedPanes = new Map<AiVaultOriginalPaneTarget, () => boolean>()
   for (const pane of terminalPanes) {
-    const ptyId = state.terminalLayoutsByTabId[pane.tabId]?.ptyIdsByLeafId?.[pane.leafId]
-    if (ptyId && !canRetireSessionPty(state, session, pane.worktreeId, ptyId)) {
+    const { tabId, leafId, worktreeId } = pane
+    const ptyId = state.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[leafId]
+    function canClose(workspace: string, bound: string | null): boolean {
+      const current = useAppStore.getState()
+      const tabHost =
+        aiVaultTerminalTabHost(current, worktreeId, tabId) ??
+        legacySessionTabHost(current, worktreeId)
+      // A matching process cannot authorize a layout change on another host.
+      return (
+        host.isCurrent() &&
+        workspace === worktreeId &&
+        runtimeEnvironmentIdUnlessTwin(current, worktreeId) === environmentId &&
+        tabHost === session.executionHostId &&
+        (!bound || bound === ptyId) &&
+        current.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[leafId] === ptyId &&
+        (!ptyId || canRetireSessionPty(current, session, worktreeId, ptyId)) &&
+        (current === state ||
+          findAllOriginalAiVaultSessionPanes(current, session).some(
+            (target) =>
+              target.tabId === tabId && target.leafId === leafId && target.worktreeId === worktreeId
+          ))
+      )
+    }
+    if (!canClose(worktreeId, null)) {
       continue
     }
-    if (closeMountedTerminalLeaf(pane.tabId, pane.leafId)) {
-      closedPanes += 1
-    } else {
-      unmountedPanes.push(pane)
+    const mounted = closeMountedTerminalLeaf(tabId, leafId, canClose)
+    if (mounted === undefined) {
+      unmountedPanes.set(pane, () => canClose(worktreeId, null))
+    } else if (mounted) {
+      closedPanes++
     }
   }
-  if (unmountedPanes.length > 0) {
+  if (unmountedPanes.size > 0) {
     const ownershipIndex = createTerminalPtyOwnershipIndex(useAppStore.getState())
-    for (const pane of unmountedPanes) {
-      if (closeUnmountedTerminalSplitPane(pane, ownershipIndex)) {
-        closedPanes += 1
+    for (const [pane, canClose] of unmountedPanes) {
+      if (canClose() && closeUnmountedTerminalSplitPane(pane, ownershipIndex)) {
+        closedPanes++
       }
     }
   }
   return agentSessionTabIds.length + closedTabs + closedPanes
 }
 
-// The confirmation and delete response can outlive the machine that owns the tabs.
 export function captureAiVaultSessionDelete(session: AiVaultSession) {
-  const target = aiVaultSessionDeleteTarget(session)
-  const { environmentId, pairingRevision } = target
-  const id = environmentId && pairingEnvironmentId(environmentId)
-  const retirement = id ? runtimeEnvironmentLifetime(id).signal : undefined
-
-  function closeTabs(): number {
-    if (id) {
-      const expected =
-        pairingRevision === undefined
-          ? undefined
-          : resolveContinuedRuntimeEnvironmentRevision(id, pairingRevision)
-      if (
-        retirement?.aborted ||
-        isRuntimeEnvironmentContinuationPending(id, expected) ||
-        getRuntimeEnvironmentRevision(id) !== expected
-      ) {
-        return 0
-      }
-    }
-    return closeAiVaultSessionTabs(session)
+  const host = captureAiVaultSessionHost(session)
+  return {
+    environmentId: host.environmentId,
+    pairingRevision: host.pairingRevision,
+    closeTabs: () => closeAiVaultSessionTabs(session, host)
   }
-  return { ...target, closeTabs }
 }
 
 const IN_USE_RETRY_DELAY_MS = 500
