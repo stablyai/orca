@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { getPinchZoomFactor } from '../../../editor/viewer-viewport/image-viewer-zoom'
 import { clampArtifactZoom } from '../../../artifacts/artifact-zoom'
-import { enterNativeChatVisual } from './native-chat-visual-pointer'
+import { createWheelZoomOwner, type WheelZoomOwner } from '@/app-shell/chrome/wheel-zoom-owners'
 
 type Point = { x: number; y: number }
 
@@ -45,7 +45,7 @@ export function useNativeChatVisualPanZoom({
   zoomAtFramePoint: (deltaY: number, deltaMode: number, point: Point) => void
 } {
   const viewportRef = useRef<HTMLDivElement | null>(null)
-  const hoveredRef = useRef(false)
+  const wheelOwnerRef = useRef<WheelZoomOwner | null>(null)
   const overlayRef = useRef<HTMLDivElement | null>(null)
   const [width, setWidth] = useState(0)
   // Stored as a page point so button zooms keep the same spot centered without adjusting state.
@@ -68,26 +68,21 @@ export function useNativeChatVisualPanZoom({
     }
     const observer = new ResizeObserver(() => setWidth(viewport.clientWidth))
     observer.observe(viewport)
-    // App wheel-zoom commands yield to the visual under the pointer; frame zoom requests need it there.
-    let leave: (() => void) | null = null
-    const onEnter = (): void => {
-      hoveredRef.current = true
-      if (leave === null) {
-        leave = enterNativeChatVisual()
-      }
+    // App wheel-zoom commands yield to this visual under the pointer; frame zoom requests need it there.
+    const owner = createWheelZoomOwner()
+    wheelOwnerRef.current = owner
+    // The pointer may already be inside before these listeners exist.
+    if (viewport.matches(':hover')) {
+      owner.enter()
     }
-    const onLeave = (): void => {
-      hoveredRef.current = false
-      leave?.()
-      leave = null
-    }
-    viewport.addEventListener('pointerenter', onEnter)
-    viewport.addEventListener('pointerleave', onLeave)
+    viewport.addEventListener('pointerenter', owner.enter)
+    viewport.addEventListener('pointerleave', owner.leave)
     return () => {
       observer.disconnect()
-      viewport.removeEventListener('pointerenter', onEnter)
-      viewport.removeEventListener('pointerleave', onLeave)
-      onLeave()
+      viewport.removeEventListener('pointerenter', owner.enter)
+      viewport.removeEventListener('pointerleave', owner.leave)
+      owner.dispose()
+      wheelOwnerRef.current = null
     }
   }, [])
 
@@ -144,7 +139,7 @@ export function useNativeChatVisualPanZoom({
   // A visual's scripts can post zoom requests at will; honor them only under the real pointer.
   const zoomAtFramePoint = useCallback(
     (deltaY: number, deltaMode: number, point: Point): void => {
-      if (hoveredRef.current) {
+      if (wheelOwnerRef.current?.owns()) {
         zoomAtPagePoint(deltaY, deltaMode, point)
       }
     },

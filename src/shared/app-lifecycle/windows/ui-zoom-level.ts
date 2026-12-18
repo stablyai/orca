@@ -6,8 +6,6 @@ export const UI_ZOOM_MIN = -3
 export const UI_ZOOM_MAX = 5
 
 export type UIZoomDirection = 'in' | 'out' | 'reset'
-/** Set when the command came from Ctrl+wheel or pinch (`zoom-changed`); absent for keyboard and menu commands. */
-export type UIZoomCommandSource = 'wheel'
 
 export function setUIZoomLevelIfChanged(
   target: { getZoomLevel(): number; setZoomLevel(level: number): void },

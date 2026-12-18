@@ -1,21 +1,16 @@
-import type {
-  UIZoomCommandSource,
-  UIZoomDirection
-} from '../../../../shared/app-lifecycle/windows/ui-zoom-level'
+import type { UIZoomDirection } from '../../../../shared/app-lifecycle/windows/ui-zoom-level'
+import { isPointerOnWheelZoomOwner } from './wheel-zoom-owners'
 
-type TerminalZoomListener = (direction: UIZoomDirection, source?: UIZoomCommandSource) => void
+type TerminalZoomListener = (direction: UIZoomDirection) => void
 
 const listeners = new Set<TerminalZoomListener>()
 let ipcUnsubscribe: (() => void) | null = null
 let boundOnTerminalZoom: ((callback: TerminalZoomListener) => () => void) | null = null
 
 /** Fan out a zoom command to every active zoom surface in this window (UI, editor, chat, terminal, controls). */
-export function dispatchTerminalZoom(
-  direction: UIZoomDirection,
-  source?: UIZoomCommandSource
-): void {
+export function dispatchTerminalZoom(direction: UIZoomDirection): void {
   for (const listener of listeners) {
-    listener(direction, source)
+    listener(direction)
   }
 }
 
@@ -25,7 +20,13 @@ export function subscribeTerminalZoom(listener: TerminalZoomListener): () => voi
   if (onTerminalZoom && boundOnTerminalZoom !== onTerminalZoom) {
     ipcUnsubscribe?.()
     boundOnTerminalZoom = onTerminalZoom
-    ipcUnsubscribe = onTerminalZoom(dispatchTerminalZoom)
+    ipcUnsubscribe = onTerminalZoom((direction, source) => {
+      // The region under the pointer already zoomed itself for this Ctrl+wheel.
+      if (source === 'wheel' && isPointerOnWheelZoomOwner()) {
+        return
+      }
+      dispatchTerminalZoom(direction)
+    })
   }
   listeners.add(listener)
   return () => {

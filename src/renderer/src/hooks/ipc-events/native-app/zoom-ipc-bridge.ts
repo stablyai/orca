@@ -1,7 +1,6 @@
 import { nativeChatOwnsFontZoom } from '@/components/native-chat/appearance/native-chat-font-size'
 import { writeNativeChatFontSize } from '@/components/native-chat/appearance/native-chat-font-size-write'
 import { applyUIZoom } from '@/app-shell/chrome/ui-zoom'
-import { isPointerOverNativeChatVisual } from '@/components/native-chat/media/visuals/native-chat-visual-pointer'
 import { shortcutPlatform } from '@/app-shell/chrome/app-window-chrome'
 import { dispatchTerminalZoom, subscribeTerminalZoom } from '@/app-shell/chrome/zoom-dispatch'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
@@ -38,11 +37,7 @@ import {
 
 export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
-    subscribeTerminalZoom((direction, source) => {
-      // The chat visual under the pointer already zoomed itself for this Ctrl+wheel.
-      if (source === 'wheel' && isPointerOverNativeChatVisual()) {
-        return
-      }
+    subscribeTerminalZoom((direction) => {
       const store = useAppStore.getState()
       const { activeView, activeTabType, editorFontZoomLevel, setEditorFontZoomLevel, settings } =
         store
