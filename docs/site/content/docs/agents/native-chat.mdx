@@ -59,6 +59,8 @@ Orca checks the workspace before resuming a chat saved in a subfolder, including
 2. Check `orca repo list --json` and `orca worktree list --repo id:<repoId> --json` on that host. For a Git worktree, also run `git worktree list` in its owning repository. Confirm the original workspace is listed once and points to the right checkout.
 3. If the registration was lost or duplicated, stop the host and back up its current profile. Check a copy of the last working profile backup for the original project and workspace IDs before restoring it. Adding a project with the same name can give it a different ID. Once the host can identify the workspace, reopen the original chat.
 
+If Orca cannot recover a unique registration, the old chat stays unavailable even if its folder still exists. This also applies to older imported chats. Start a new chat in a verified workspace to continue working.
+
 ## Fork a response and use Plan mode
 
 In a structured chat, hover the last reply in a finished turn and choose **Fork from this response**. Orca opens a new chat next to the original, with the conversation through that turn and the same workspace, agent, model, and permission mode. When an agent cannot fork a response itself, Orca carries the conversation into the new chat. On mobile, the fork action appears beside Copy. The original chat stays unchanged.
@@ -148,10 +150,10 @@ For chats started with `--cwd`, file rewind requires a stable folder identity. O
 
 If the chat rewound but file rollback stopped, the warning shows the backup directory on the execution host. If you missed it, look for `backupDir` in that host's `rewind-checkpoint-rollback` log entry. A repeat of the same request returns the saved outcome. It never applies file changes again.
 
-You can recover the remaining edits one at a time, even after restarting Orca.
+If the host stopped before showing a warning, look for `orca-rewind-backup-*` in the checkout's shared Git directory (`git rev-parse --path-format=absolute --git-common-dir`) or the host's temporary directory. For chats started with `--cwd`, Orca writes numbered `recovery-*.json` files before moving paths or restoring a batch of files. These list planned changes, including ones that might never have run.
 
 1. Keep other writers paused. Copy the backup directory and the current checkout to a safe location before changing anything. A backup in a temporary directory can disappear on restart.
-2. Restore access to the original folder and checkout. Use `recovery.json`, when present, as a checklist of unresolved entries. Verify each `hostPath` against the original checkout yourself. Leave any entry with an uncertain destination in the backup.
+2. Restore access to the original folder and checkout. Use `recovery.json` as a checklist of unresolved entries. If it is missing or incomplete, check the numbered files. Verify each `hostPath` against the original checkout yourself. Leave any entry with an uncertain destination in the backup.
 3. For a file or moved directory, compare its `backupPath` with the current destination and merge the edits you want to keep. For a link, verify its recorded target first. An `absent` entry had no file before rewind. Check for later edits before removing anything.
 4. Mark completed entries on your copy of the checklist. To resume later, recheck the remaining destinations and compare them again. Keep the backup until you have verified the recovered files.
 

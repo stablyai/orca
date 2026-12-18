@@ -1,9 +1,7 @@
-import { randomUUID } from 'node:crypto'
-import type { BigIntStats } from 'node:fs'
 import { lstat, mkdir, readlink, rename, rm, symlink } from 'node:fs/promises'
 import path from 'node:path'
 import { isAbsentFsError } from './git-checkpoint-attributes-guard'
-import { writeRecoveryMap, type BackupDirectoryCheck } from './git-checkpoint-directory'
+import { createBackupDirectory, type BackupDirectoryCheck } from './git-checkpoint-directory'
 import {
   assertParentContainedInRoot,
   canSafelyOverwriteForRollback,
@@ -44,8 +42,7 @@ export class RawWorkspaceBackup {
   private counter = 0
 
   private constructor(
-    readonly backupDir: string,
-    private readonly initial: BigIntStats,
+    private readonly directory: Awaited<ReturnType<typeof createBackupDirectory>>,
     private readonly verifyDirectory?: BackupDirectoryCheck
   ) {}
 
@@ -54,12 +51,12 @@ export class RawWorkspaceBackup {
     operationId: string,
     verifyDirectory?: BackupDirectoryCheck
   ): Promise<RawWorkspaceBackup> {
-    const safeOp = operationId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32)
-    const dir = path.join(parentDir, `orca-rewind-backup-${safeOp}-${randomUUID().slice(0, 8)}`)
-    await mkdir(dir, { recursive: true })
-    // Stamp the start with the workspace's own filesystem clock (same device): Windows file times
-    // run ~1 ms ahead of Date.now(), which flagged files written just before rewind as edited.
-    return new RawWorkspaceBackup(dir, await lstat(dir, { bigint: true }), verifyDirectory)
+    const directory = await createBackupDirectory(parentDir, operationId, !!verifyDirectory)
+    return new RawWorkspaceBackup(directory, verifyDirectory)
+  }
+
+  get backupDir(): string {
+    return this.directory.dir
   }
 
   private async verifyTarget(
@@ -67,6 +64,7 @@ export class RawWorkspaceBackup {
     phase: 'move' | 'rollback' = 'rollback'
   ) {
     await this.verifyDirectory?.(phase)
+    await this.directory.verify()
     await assertParentContainedInRoot(target.hostBaseDir, target.hostPath, 'rollback')
   }
 
@@ -137,6 +135,7 @@ export class RawWorkspaceBackup {
     }
     if (info.isFile()) {
       await assertParentContainedInRoot(hostBaseDir, hostPath)
+      await this.directory.verify()
       const backupPath = path.join(this.backupDir, `blob-${++this.counter}`)
       await copyFileNoFollow(hostPath, backupPath)
       const mode = Number(info.mode & 0o7777n)
@@ -186,11 +185,27 @@ export class RawWorkspaceBackup {
       return 'invalid'
     }
     const { hostBaseDir, hostPath } = resolved
+    const backupPath = path.join(this.backupDir, `clean-${++this.counter}`)
+    const moved: BackupEntry = {
+      ...resolved,
+      baseDir,
+      relPath,
+      wslDistro,
+      kind: 'moved',
+      backupPath,
+      commitOid,
+      expectedBlobOid
+    }
+    await this.directory.record([moved], 'plan')
+    await this.verifyTarget(resolved, 'move')
     let info: Awaited<ReturnType<typeof lstat>>
     try {
       info = await lstat(hostPath, { bigint: true })
-    } catch {
-      return 'missing'
+    } catch (error) {
+      if (isAbsentFsError(error)) {
+        return 'missing'
+      }
+      throw error
     }
     if (
       approvedDir &&
@@ -198,26 +213,13 @@ export class RawWorkspaceBackup {
     ) {
       throw new Error(`Refused to move replaced directory during restore: ${relPath}`)
     }
-    if (!expectedBlobOid && info.isFile() && info.mtimeNs > this.initial.mtimeNs) {
+    // Use the filesystem's own clock. NTFS file times can run ahead of Date.now().
+    if (!expectedBlobOid && info.isFile() && info.mtimeNs > this.directory.startedAt) {
       throw new Error(`Untracked file was modified after rewind started: ${relPath}`)
     }
-    await this.verifyTarget(resolved, 'move')
-    const backupPath = path.join(this.backupDir, `clean-${++this.counter}`)
     await rename(hostPath, backupPath)
-    const recordMoved = () => {
-      if (this.entries.has(hostPath)) {
-        return
-      }
-      this.entries.set(hostPath, {
-        ...resolved,
-        baseDir,
-        relPath,
-        wslDistro,
-        kind: 'moved',
-        backupPath,
-        ...(commitOid ? { commitOid } : {}),
-        ...(expectedBlobOid ? { expectedBlobOid } : {})
-      })
+    if (!this.entries.has(hostPath)) {
+      this.entries.set(hostPath, moved)
     }
     if (approvedDir) {
       const { gitInfoExcludePath, extraPolicyFiles } = approvedDir
@@ -231,34 +233,30 @@ export class RawWorkspaceBackup {
         movedSnapshot.hasBareGitRepo ||
         movedSnapshot.digest !== approvedDir.treeSnapshot
       ) {
-        const occupied = await lstat(hostPath).then(
-          () => true,
-          () => false
-        )
-        await (occupied
-          ? Promise.resolve(recordMoved())
-          : this.verifyTarget(resolved)
-              .then(() => rename(backupPath, hostPath))
-              .catch(recordMoved))
+        const missing = await lstat(hostPath).then(() => false, isAbsentFsError)
+        if (missing) {
+          await this.verifyTarget(resolved)
+          await rename(backupPath, hostPath)
+          if (this.entries.get(hostPath) === moved) {
+            this.entries.delete(hostPath)
+          }
+        }
         throw new Error(`Refused to replace concurrently modified directory: ${relPath}`)
       }
     }
-    recordMoved()
     return 'moved'
   }
 
   /** Abort before `git restore` mutates disk if any newly backed-up path changed (stat or bytes). */
   async verifyPreRestoreUnchanged(): Promise<void> {
-    for (const [hostPath, entry] of this.entries) {
-      if (this.verified.has(hostPath)) {
-        continue
-      }
-      this.verified.add(hostPath)
-      if (entry.kind === 'moved') {
-        continue
-      }
+    const batch = [...this.entries.values()].filter(
+      (entry) => entry.kind !== 'moved' && !this.verified.has(entry.hostPath)
+    )
+    await this.directory.record(batch, 'plan')
+    for (const entry of batch) {
+      this.verified.add(entry.hostPath)
       const current = await pathStatFingerprint(entry.hostPath)
-      const expected = entry.kind === 'absent' ? 'absent' : entry.preFingerprint
+      const expected = 'preFingerprint' in entry ? entry.preFingerprint : 'absent'
       if (current !== expected) {
         throw new Error(`Workspace file changed concurrently before restore: ${entry.hostPath}`)
       }
@@ -307,15 +305,11 @@ export class RawWorkspaceBackup {
         errors.push(error)
       }
     }
-    if (this.verifyDirectory && pending.length) {
-      await writeRecoveryMap(this.backupDir, this.initial, pending).catch((error) =>
-        errors.push(error)
-      )
-    }
+    await this.directory.record(pending, 'pending').catch((error) => errors.push(error))
     return { failed: pending.length, errors }
   }
 
   async cleanup(): Promise<void> {
-    await rm(this.backupDir, { recursive: true, force: true }).catch(() => {})
+    await this.directory.cleanup().catch(() => {})
   }
 }

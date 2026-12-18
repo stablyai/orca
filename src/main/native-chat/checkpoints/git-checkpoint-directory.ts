@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { BigIntStats } from 'node:fs'
-import { lstat, realpath, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { findEnclosingGitDir } from '../../git/source-control/resolve-git-dir'
 import type { CheckpointGitTarget } from './git-checkpoint-env'
@@ -25,17 +25,42 @@ export async function hasStableFolderIdentity(info: BigIntStats): Promise<boolea
   return proc?.birthtimeNs === 0n
 }
 
-/** Leave the original paths and modes beside retained bytes. Never replay paths from disk. */
-export async function writeRecoveryMap(
-  dir: string,
-  original: BigIntStats,
-  pending: RollbackCandidateEntry[]
-) {
-  const current = await lstat(dir, { bigint: true })
-  if (!current.isDirectory() || folderIdentity(current) !== folderIdentity(original)) {
-    throw new Error('The rewind backup directory changed.')
+export async function createBackupDirectory(parent: string, operationId: string, scoped: boolean) {
+  const safeOp = operationId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32)
+  await mkdir(parent, { recursive: true })
+  const dir = await mkdtemp(join(parent, `orca-rewind-backup-${safeOp}-`))
+  const original = await lstat(dir, { bigint: true })
+  const stable = await hasStableFolderIdentity(original)
+  const verify = async () => {
+    const current = await lstat(dir, { bigint: true })
+    if (
+      !current.isDirectory() ||
+      current.dev !== original.dev ||
+      current.ino !== original.ino ||
+      (stable && current.birthtimeNs !== original.birthtimeNs)
+    ) {
+      throw new Error('The rewind backup directory changed.')
+    }
   }
-  await writeFile(join(dir, 'recovery.json'), JSON.stringify(pending), { flag: 'wx', mode: 0o600 })
+  let batch = 0
+  // Flush the plan before each mutation. Paths in these files are for manual recovery only.
+  const record = async (entries: RollbackCandidateEntry[], phase: 'plan' | 'pending') => {
+    if (!scoped || !entries.length) {
+      return
+    }
+    await verify()
+    const name = phase === 'pending' ? 'recovery.json' : `recovery-${++batch}.json`
+    await writeFile(join(dir, name), JSON.stringify(entries), {
+      flag: 'wx',
+      mode: 0o600,
+      flush: true
+    })
+  }
+  const cleanup = async () => {
+    await verify()
+    await rm(dir, { recursive: true, force: true })
+  }
+  return { dir, startedAt: original.mtimeNs, verify, record, cleanup }
 }
 
 // Git refs are shared across linked checkouts. Persist the local folder identity in the ref name.

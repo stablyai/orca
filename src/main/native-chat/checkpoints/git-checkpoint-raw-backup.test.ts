@@ -56,6 +56,11 @@ it('recovers original bytes after Git goes offline but never through a redirecte
     await verifyCheckpointDirectory(api, ref)
   )
   await backup.capturePath(root, 'api/file', null, checkpointBlob)
+  await backup.verifyPreRestoreUnchanged()
+  const plan = await readFile(path.join(backup.backupDir, 'recovery-1.json'), 'utf8')
+  const [planned] = JSON.parse(plan)
+  expect(planned).toMatchObject({ kind: 'file', hostPath: path.join(api, 'file') })
+  expect(await readFile(planned.backupPath, 'utf8')).toBe('api edits')
   await writeFile(path.join(api, 'file'), 'checkpoint')
   await rename(api, path.join(root, 'moved'))
   await symlink(web, api, 'junction')
@@ -73,6 +78,24 @@ it('recovers original bytes after Git goes offline but never through a redirecte
   await writeFile(path.join(gitDir, 'commondir'), '../offline\n')
   expect((await backup.rollback()).failed).toBe(0)
   expect(await readFile(path.join(api, 'file'), 'utf8')).toBe('api edits')
+})
+
+it('leaves the untracked file in place when its recovery map cannot be saved', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'orca-raw-backup-'))
+  roots.push(root)
+  const file = path.join(root, 'file')
+  await writeFile(file, 'untracked')
+  const backup = await RawWorkspaceBackup.create(root, 'op', async () => {})
+  await rename(backup.backupDir, path.join(root, 'original'))
+  await mkdir(backup.backupDir)
+  const replacement = path.join(backup.backupDir, 'keep')
+  await writeFile(replacement, 'unrelated')
+  await expect(backup.moveOutPath(root, 'file')).rejects.toThrow(
+    'The rewind backup directory changed.'
+  )
+  await backup.cleanup()
+  expect(await readFile(file, 'utf8')).toBe('untracked')
+  expect(await readFile(replacement, 'utf8')).toBe('unrelated')
 })
 
 it('keeps an edit that lands between removing a checkpoint file and copying back the original', async () => {
