@@ -10,6 +10,7 @@ import type {
 } from '../../shared/tray-agent-panel/tray-agent-panel-ipc'
 import { EMPTY_TRAY_AGENT_PANEL_SNAPSHOT } from '../../shared/tray-agent-panel/tray-agent-panel-snapshot'
 import { PANEL_WIDTH, macPanelBounds, windowsPanelBounds } from './tray-agent-panel-position'
+import { hiddenPanelHoldsQuit } from './tray-agent-panel-quit-release'
 
 // The first paint uses this until the renderer reports its content height.
 const INITIAL_HEIGHT = 320
@@ -115,7 +116,27 @@ function loadPanel(window: BrowserWindow): void {
   }
 }
 
+let releasesWithLastWindow = false
+
+// macOS keeps running with no windows open, so only other platforms need this.
+function releaseWithLastWindow(): void {
+  if (releasesWithLastWindow || process.platform === 'darwin') {
+    return
+  }
+  releasesWithLastWindow = true
+  const releaseIfAlone = (): void => {
+    if (hiddenPanelHoldsQuit(panel, BrowserWindow.getAllWindows())) {
+      destroyTrayAgentPanel()
+    }
+  }
+  for (const window of BrowserWindow.getAllWindows()) {
+    window.once('closed', releaseIfAlone)
+  }
+  app.on('browser-window-created', (_event, window) => window.once('closed', releaseIfAlone))
+}
+
 function createPanel(): BrowserWindow {
+  releaseWithLastWindow()
   const window = new BrowserWindow({
     width: PANEL_WIDTH,
     height: INITIAL_HEIGHT,

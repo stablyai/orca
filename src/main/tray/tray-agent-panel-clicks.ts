@@ -80,12 +80,13 @@ export function attachTrayAgentPanelClicks(
   )
 }
 
-/** Windows icon with the panel on: click opens the panel, double click opens Orca, right click the menu. */
+/** Windows icon with the panel on: click opens the panel, double click opens Orca, right click the menu.
+ *  Returns a cancel for a click still waiting, for whoever removes these listeners. */
 export function attachWindowsTrayAgentPanelClicks(
   nativeTray: Tray,
   buildMenu: () => TrayMenuItem[] | null,
   openWindow: () => void
-): void {
+): () => void {
   const router = createWindowsTrayClickRouter({
     clickCloses: trayAgentPanelClickCloses,
     openPanel: (anchor) => {
@@ -124,4 +125,5 @@ export function attachWindowsTrayAgentPanelClicks(
       }
     })
   )
+  return () => router.cancel()
 }

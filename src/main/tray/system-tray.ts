@@ -14,7 +14,11 @@ import {
   configureTrayAgentPanelMenu,
   helperTrayAgentPanelCallbacks
 } from './tray-agent-panel-clicks'
-import { rewireWindowsTrayAgentPanel, wireClickToOpenTray } from './windows-tray-agent-panel'
+import {
+  cancelWindowsTrayPanelClick,
+  rewireWindowsTrayAgentPanel,
+  wireClickToOpenTray
+} from './windows-tray-agent-panel'
 
 import type { MenuBarQACommand } from './mac-menu-bar-protocol'
 import {
@@ -332,6 +336,7 @@ export function setTrayAttention(active: boolean): void {
 
 export function destroySystemTray(): Promise<void> {
   stopWatchingMacAppearance()
+  cancelWindowsTrayPanelClick()
   destroyTrayAgentPanel()
   if (tray && process.platform === 'darwin') {
     reportMenuBarHost(null)
