@@ -7,6 +7,15 @@ import type {
   BrowserPasswordGuestCapture,
   BrowserPasswordGuestPageForms
 } from '../../../shared/browser/passwords/browser-passwords-types'
+import {
+  createBrowserPasswordAgentDocument,
+  type BrowserPasswordAgentDocument
+} from './browser-password-agent-document'
+import {
+  applyBrowserPasswordAgentFill,
+  isBrowserPasswordAgentFillRequest,
+  pageShowsLoginChallenge
+} from './browser-password-agent-fill'
 import { createBrowserPasswordElementTokens } from './browser-password-element-tokens'
 import {
   applyBrowserPasswordFill,
@@ -43,7 +52,10 @@ const OBSERVER_OPTIONS: MutationObserverInit = {
   attributeFilter: ['type', 'style', 'class', 'hidden', 'disabled']
 }
 
-type RunningDetector = { fill: (payload: unknown) => void }
+type RunningDetector = {
+  fill: (payload: unknown) => void
+  agentFill: (payload: unknown) => void
+}
 
 function enableReportsPageForms(payload: unknown): boolean {
   return (
@@ -54,7 +66,11 @@ function enableReportsPageForms(payload: unknown): boolean {
   )
 }
 
-function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean): RunningDetector {
+function startDetector(
+  port: BrowserPasswordGuestPort,
+  reportsPageForms: boolean,
+  agentDocument: BrowserPasswordAgentDocument
+): RunningDetector {
   // Why only these values: page script can write any DOM value; only trusted input or our own fill is the user's.
   const trackedValues = new WeakMap<HTMLInputElement, string>()
   const valueOf = (input: HTMLInputElement): string => trackedValues.get(input) ?? ''
@@ -205,6 +221,27 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     focus.clear()
   }
 
+  const agentFill = (payload: unknown): void => {
+    if (!isBrowserPasswordAgentFillRequest(payload)) {
+      return
+    }
+    muted = true
+    try {
+      const result = applyBrowserPasswordAgentFill(payload, {
+        scanner,
+        recordFilledValue: (input, value) => {
+          trackedValues.set(input, value)
+          agentDocument.noteWritten(input, value)
+        },
+        reportSubmitted: submits.reportAgentSubmit
+      })
+      port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.agentFillResult, result)
+    } finally {
+      muted = false
+    }
+    focus.clear()
+  }
+
   const onFocusIn = (event: Event): void => {
     const input = event.isTrusted ? inputFromEvent(event) : null
     if (input) {
@@ -225,18 +262,37 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
   document.addEventListener('focusout', focus.onFocusOut, true)
   domCheckTimer = setTimeout(runDomCheck, DOM_CHECK_DELAY_MS)
 
-  return { fill }
+  return { fill, agentFill }
 }
 
-/** Until main enables this document, the only things installed are these two listeners. */
+/** Until main enables this document, the only things installed are these listeners. */
 export function installBrowserPasswordDetector(port: BrowserPasswordGuestPort): void {
   // Why: subframes never get this preload today; refuse anyway so a policy change can't widen it.
   if (window.top !== window) {
     return
   }
   let running: RunningDetector | null = null
+  const agentDocument = createBrowserPasswordAgentDocument(port)
   port.on(PRELOAD_BROWSER_PASSWORDS_TO_GUEST_CHANNELS.enable, (payload) => {
-    running ??= startDetector(port, enableReportsPageForms(payload))
+    running ??= startDetector(port, enableReportsPageForms(payload), agentDocument)
   })
   port.on(PRELOAD_BROWSER_PASSWORDS_TO_GUEST_CHANNELS.fill, (payload) => running?.fill(payload))
+  port.on(PRELOAD_BROWSER_PASSWORDS_TO_GUEST_CHANNELS.agentFill, (payload) =>
+    running?.agentFill(payload)
+  )
+  // Why without the detector running: main asks right as a document becomes current again.
+  port.on(PRELOAD_BROWSER_PASSWORDS_TO_GUEST_CHANNELS.agentDocument, agentDocument.answer)
+  // Why without the detector running: the document a login lands on is probed before main enables it.
+  port.on(PRELOAD_BROWSER_PASSWORDS_TO_GUEST_CHANNELS.agentProbe, (payload) => {
+    const requestId =
+      typeof payload === 'object' && payload !== null && 'requestId' in payload
+        ? payload.requestId
+        : null
+    if (typeof requestId === 'string') {
+      port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.agentProbeResult, {
+        requestId,
+        challenge: pageShowsLoginChallenge(document)
+      })
+    }
+  })
 }
