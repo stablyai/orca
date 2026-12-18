@@ -7,7 +7,7 @@ import {
   runtimeTargetEnvironmentId
 } from '@/runtime/rpc/targets/runtime-client-target'
 import type { UiActivateWorktreePayload } from '../../../../preload/api/window-ui/ui-activate-worktree-payload'
-import { appStoreActions } from '@/store/actions'
+import { appStoreActions, type AppStoreActions } from '@/store/actions'
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import {
@@ -57,11 +57,9 @@ export function canStopWorkspacePort(
   return port.kind === 'workspace' && Boolean(port.pid) && port.processName !== 'Electron'
 }
 
-type BrowserTabCreator = typeof appStoreActions.createBrowserTab
-type RemoteBrowserPageHandleSetter = typeof appStoreActions.setRemoteBrowserPageHandle
-type WorkspacePortScanRefreshingSetter = ReturnType<
-  typeof useAppStore.getState
->['setWorkspacePortScanRefreshing']
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms))
+}
 
 export function goToWorkspacePortOwner(group: WorkspacePortGroup): boolean {
   return workspaceNavigationRequested(
@@ -90,18 +88,19 @@ export async function resolveWorkspacePortBrowserUrl(args: {
 
 // Why: servers without a browser engine (managed SSH, desktop-hosted pages) open links here; ports must too.
 function opensRuntimePortOnThisDesktop(worktreeId: string, environmentId: string): boolean {
+  const state = useAppStore.getState()
   const capabilities = readRuntimeHostStatusEntry(environmentId)?.status?.capabilities
   return (
     !capabilities?.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY) &&
-    canOpenWorkspaceBrowserTabOnRuntime(useAppStore.getState(), worktreeId, environmentId)
+    canOpenWorkspaceBrowserTabOnRuntime(state, worktreeId, environmentId)
   )
 }
 
 export async function openWorkspacePortInBrowser(args: {
   port: WorkspacePort
   runtimeTarget: RuntimeClientTarget | null
-  createBrowserTab: BrowserTabCreator
-  setRemoteBrowserPageHandle: RemoteBrowserPageHandleSetter
+  createBrowserTab: AppStoreActions['createBrowserTab']
+  setRemoteBrowserPageHandle: AppStoreActions['setRemoteBrowserPageHandle']
   openInOrcaBrowser?: boolean
   localhostLabelRoute?: LocalhostWorktreeLabelRoute | null
 }): Promise<{ ok: true } | { ok: false; reason: string }> {
@@ -187,8 +186,8 @@ async function openResolvedPort(
   url: string,
   args: {
     runtimeTarget: RuntimeClientTarget
-    createBrowserTab: BrowserTabCreator
-    setRemoteBrowserPageHandle: RemoteBrowserPageHandleSetter
+    createBrowserTab: AppStoreActions['createBrowserTab']
+    setRemoteBrowserPageHandle: AppStoreActions['setRemoteBrowserPageHandle']
   },
   fromOwnerRouting: boolean
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
@@ -241,7 +240,7 @@ async function openResolvedPort(
 export async function refreshWorkspacePortScanAfterStop(
   args: WorkspacePortScanPublisher & {
     runtimeTarget: RuntimeClientTarget | null
-    setWorkspacePortScanRefreshing: WorkspacePortScanRefreshingSetter
+    setWorkspacePortScanRefreshing: AppStoreActions['setWorkspacePortScanRefreshing']
   }
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   if (!args.runtimeTarget) {
@@ -274,7 +273,7 @@ export async function refreshWorkspacePortScanAfterStop(
     publishWorkspacePortScanForHost({ ...args, request: first, scan: firstScan })
 
     // SIGTERM can leave listeners briefly visible; rescan after settling. Ignore refresh failure because the first scan already updated UI and stop succeeded.
-    await new Promise((resolve) => window.setTimeout(resolve, WORKSPACE_PORT_STOP_SETTLE_MS))
+    await delay(WORKSPACE_PORT_STOP_SETTLE_MS)
     if (!first.isCurrent()) {
       return { ok: true }
     }
