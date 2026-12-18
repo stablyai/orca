@@ -28,6 +28,7 @@ import { observeMailSend, waitingMailCard } from './structured-mail-card-reads'
 import type { JournalPublication } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-conversations'
 import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { isAgentSessionContextClear } from '../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
+import { mailJoinsStructuredTurn } from '../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-wiring'
 
 /** Names the dispatch a nudge belongs to on the operation row it writes. */
 export function structuredPointerCallerKey(dispatchId: string): string {
@@ -158,14 +159,9 @@ export function createStructuredMailboxPointerHost(
       }
       return { epoch: '', state: { kind: 'unreadable' }, body: null, withdrawal: 'unknown' }
     },
-    observe(sessionId, operationId) {
-      return observeMailSend(sessionId, operationId)
-    },
-
-    wakeQueue(sessionId, mailboxHandle) {
-      return wakeStructuredMailQueue(getStructuredAgentSessionHost(), sessionId, mailboxHandle)
-    },
-
+    observe: observeMailSend,
+    wakeQueue: (sessionId, mailboxHandle) =>
+      wakeStructuredMailQueue(getStructuredAgentSessionHost(), sessionId, mailboxHandle),
     waitingCard: waitingMailCard,
 
     async withdraw(sessionId, operationId) {
@@ -258,11 +254,12 @@ export function createStructuredMailboxPointerHost(
       )
     },
 
-    currentFence(sessionId) {
-      return (
-        getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.currentFence ?? null
-      )
+    joinsTurn: (sessionId) => {
+      const host = getStructuredAgentSessionHost()
+      return !!host && mailJoinsStructuredTurn(host.deps, sessionId)
     },
+    currentFence: (sessionId) =>
+      getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.currentFence ?? null,
 
     async send(input) {
       const host = getStructuredAgentSessionHost()

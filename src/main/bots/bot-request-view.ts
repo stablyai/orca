@@ -214,7 +214,7 @@ export function botRequestView(
       for: askers,
       ...originLine(record),
       kind: 'status: for your information; there is no job to take and nothing to answer',
-      next: `Use it in your own work if it bears on it. If it needs nothing from you, stay silent with ${BOT_QUIET_MARKER}.`
+      next: 'Use it in your own work if it bears on it; there is nothing to answer.'
     }
   }
   const reply = (body: string) => `orca orchestration reply --id ${messageId} --body '${body}'`

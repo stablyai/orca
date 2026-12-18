@@ -3,10 +3,13 @@
 // that can't be read counts toward telling; at worst the asker hears once and the answer still lands
 // later.
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../../db/messages/mailbox-routing-page'
+import { undeliveredInboxQuery } from '../../db/messages/undelivered-inbox-query'
 import {
   selectOrchestrationPointerMessageIds,
   selectOrchestrationPointerSequence
 } from '../terminal-pointer/mailbox-pointer-eligibility'
+import { isPassive, type PassiveMailFields } from '../structured-mail/structured-mail-coalesce'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { mailTakerKey, sessionMailTaker } from '../../db/messages/mail-taker'
@@ -49,6 +52,41 @@ const NEVER_RUNS = /^(shell|reply|orca|dropped:.*)$/
 
 const RESERVED_WAKE_TYPES = new Set(['heartbeat'])
 
+type WakeCheckRow = PassiveMailFields & { id: string }
+
+/** Deliverable unread message IDs that would wake a chat mailbox (passive mail parks without waking). */
+function selectWakingMessageIds(
+  db: OrchestrationDb,
+  mailboxHandle: string,
+  excludeIds?: readonly string[]
+): string[] {
+  if (mailboxHandle.startsWith('dispatch:')) {
+    return selectOrchestrationPointerMessageIds({
+      db,
+      mailboxHandle,
+      waiters: undefined,
+      reservedTypes: RESERVED_WAKE_TYPES,
+      excludeIds
+    })
+  }
+  const held = db.getOutstandingMailboxDelivery?.(mailboxHandle)?.messageIds
+  const excluded = held?.length
+    ? excludeIds?.length
+      ? [...held, ...excludeIds]
+      : held
+    : excludeIds
+  const query = undeliveredInboxQuery(mailboxHandle, undefined, {
+    excludeTypes: [...RESERVED_WAKE_TYPES],
+    excludeIds: excluded,
+    limit: ORCHESTRATION_DELIVERY_BATCH_LIMIT
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: columns match WakeCheckRow from messages.
+  const rows = db.db
+    .prepare(`SELECT id, type, priority, thread_id, reply_to, from_handle ${query.sql}`)
+    .all(...query.params) as WakeCheckRow[]
+  return rows.filter((row) => !isPassive(db, row)).map((row) => row.id)
+}
+
 /** True when any mailbox holds deliverable follow-up mail (and none holds a queued incoming bot
  *  request that would start a new request turn instead of re-settling the prior acting turn). */
 export function hasDeliverableFollowUpMail(
@@ -58,13 +96,7 @@ export function hasDeliverableFollowUpMail(
 ): boolean {
   let hasFollowUp = false
   for (const mailboxHandle of mailboxes) {
-    const ids = selectOrchestrationPointerMessageIds({
-      db,
-      mailboxHandle,
-      waiters: undefined,
-      reservedTypes: RESERVED_WAKE_TYPES,
-      excludeIds: ignoreIds
-    })
+    const ids = selectWakingMessageIds(db, mailboxHandle, ignoreIds)
     if (ids.length === 0) {
       continue
     }
@@ -83,27 +115,23 @@ export function hasPendingFollowUpMail(
   ignoreIds: readonly string[]
 ): boolean {
   return mailboxes.some(
-    (mailboxHandle) =>
-      selectOrchestrationPointerMessageIds({
-        db,
-        mailboxHandle,
-        waiters: undefined,
-        reservedTypes: RESERVED_WAKE_TYPES,
-        excludeIds: ignoreIds
-      }).length > 0
+    (mailboxHandle) => selectWakingMessageIds(db, mailboxHandle, ignoreIds).length > 0
   )
 }
 
 function wakePending(db: OrchestrationDb, facts: QuestionPartyFacts, party: string): boolean {
+  const terminal = party.startsWith('terminal:')
   return facts.mailboxes(party).some(
     (mailboxHandle) =>
       facts.handingOver(party, mailboxHandle) ||
-      selectOrchestrationPointerSequence({
-        db,
-        mailboxHandle,
-        waiters: undefined,
-        reservedTypes: RESERVED_WAKE_TYPES
-      }) !== undefined
+      (terminal
+        ? selectOrchestrationPointerSequence({
+            db,
+            mailboxHandle,
+            waiters: undefined,
+            reservedTypes: RESERVED_WAKE_TYPES
+          }) !== undefined
+        : selectWakingMessageIds(db, mailboxHandle).length > 0)
   )
 }
 
