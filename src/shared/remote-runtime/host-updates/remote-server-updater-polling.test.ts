@@ -388,8 +388,10 @@ describe('inspectRemoteServerUpdate offer without a check', () => {
       phase: 'available',
       targetVersion: hourly
     })
-    // An unknown server version is never called up to date.
-    expect((await inspect(hourly, ENVIRONMENT, '')).phase).not.toBe('current')
+    expect(await inspect(hourly, ENVIRONMENT, '')).toMatchObject({
+      phase: 'manual',
+      targetVersion: null
+    })
   })
 })
 
