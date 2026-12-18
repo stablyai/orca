@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router'
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Alert } from 'react-native'
 import { MobileArtifacts } from '../../artifacts/MobileArtifacts'
 import { useArtifactHosts } from '../../artifacts/use-artifact-hosts'
@@ -33,8 +33,8 @@ export function MobileHomeNavigation(props: {
   const openTasks = useOpenMobileTasks()
   const tasksPicker = useConnectedHostPicker(connectedHosts)
   const artifactsInBar = order.indexOf('artifacts') < HOME_BAR_SLOTS
-  const [waitingForArtifacts, setWaitingForArtifacts] = useState(false)
-  const artifacts = useArtifactHosts(connectedHosts, moreOpen || waitingForArtifacts)
+  const artifactRequest = useRef(0)
+  const artifacts = useArtifactHosts(connectedHosts, moreOpen)
   const artifactPicker = useConnectedHostPicker(connectedHosts)
   const [artifactHostId, setArtifactHostId] = useState<string | null>(null)
   const badges = useMemo<HomeTabBadges>(
@@ -42,31 +42,30 @@ export function MobileHomeNavigation(props: {
     [agentsBadge, botsBadge, activityBadge]
   )
 
-  const showArtifacts = () => {
-    if (artifacts.hosts.length === 0) {
+  const showArtifacts = (hosts: HostProfile[]) => {
+    if (hosts.length === 0) {
       Alert.alert(
         t('home.more.artifactsNeedsComputer', 'Connect a computer with Artifacts to see them')
       )
     } else {
-      artifactPicker.pickHost(setArtifactHostId, artifacts.hosts)
+      artifactPicker.pickHost(setArtifactHostId, hosts)
     }
   }
 
-  const finishArtifactCheck = useEffectEvent(showArtifacts)
-  useEffect(() => {
-    if (!waitingForArtifacts) {
-      return
-    }
-    if (!props.focused) {
-      setWaitingForArtifacts(false)
-    } else if (!artifacts.checking) {
-      setWaitingForArtifacts(false)
-      finishArtifactCheck()
-    }
-  }, [waitingForArtifacts, props.focused, artifacts.checking])
+  // Ignore a late reply after navigation or a connection change.
+  const hostIds = useMemo(
+    () => JSON.stringify(connectedHosts.map((host) => host.id)),
+    [connectedHosts]
+  )
+  useLayoutEffect(
+    () => () => {
+      artifactRequest.current++
+    },
+    [props.focused, hostIds]
+  )
 
   const open = (id: HomeBarItemId | 'settings') => {
-    setWaitingForArtifacts(false)
+    const request = ++artifactRequest.current
     if (id === 'settings') {
       router.push('/settings')
     } else if (id === 'tasks') {
@@ -77,9 +76,13 @@ export function MobileHomeNavigation(props: {
       }
     } else if (id === 'artifacts') {
       if (artifactsInBar) {
-        setWaitingForArtifacts(true)
+        void artifacts.refresh().then((hosts) => {
+          if (request === artifactRequest.current) {
+            showArtifacts(hosts)
+          }
+        })
       } else {
-        showArtifacts()
+        showArtifacts(artifacts.hosts)
       }
     } else {
       onSelect(id)
@@ -110,7 +113,7 @@ export function MobileHomeNavigation(props: {
         moreOpen={moreOpen}
         onSelect={open}
         onMore={() => {
-          setWaitingForArtifacts(false)
+          artifactRequest.current++
           setMoreOpen(true)
         }}
       />

@@ -16,11 +16,11 @@ const availability = defineRpcOperation({
 export function useArtifactHosts(
   hosts: HostProfile[],
   open: boolean
-): { checking: boolean; hosts: HostProfile[] } {
+): { hosts: HostProfile[]; refresh: () => Promise<HostProfile[]> } {
   const context = useRpcClientContext()
-  const clients = open
-    ? new Map(context.getAllClients().map((entry) => [entry.hostId, entry.client]))
-    : null
+  const getClients = () =>
+    new Map(context.getAllClients().map((entry) => [entry.hostId, entry.client]))
+  let clients: ReturnType<typeof getClients> | undefined
   const results = useQueries({
     queries: hosts.map(({ id }) => ({
       queryKey: [
@@ -34,7 +34,8 @@ export function useArtifactHosts(
       staleTime: 0,
       retry: false,
       queryFn: async () => {
-        const client = clients?.get(id)
+        clients ??= getClients()
+        const client = clients.get(id)
         if (!client) {
           return false
         }
@@ -46,12 +47,14 @@ export function useArtifactHosts(
       }
     }))
   })
-  // Don't choose the first computer to reply while the others are still checking.
-  if (open && results.some((result) => result.isFetching)) {
-    return { checking: true, hosts: [] }
-  }
+  const available = (replies: typeof results) =>
+    hosts.filter((_, index) => replies[index].isSuccess && replies[index].data === true)
   return {
-    checking: false,
-    hosts: hosts.filter((_, index) => results[index].isSuccess && results[index].data === true)
+    // Wait for all computers before choosing one.
+    hosts: open && results.some((result) => result.isFetching) ? [] : available(results),
+    refresh: async () =>
+      available(
+        await Promise.all(results.map((result) => result.refetch({ cancelRefetch: false })))
+      )
   }
 }
