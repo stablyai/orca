@@ -367,12 +367,12 @@ describe('inspectRemoteServerUpdate bounded idle polling', () => {
 describe('inspectRemoteServerUpdate offer without a check', () => {
   it('offers only targets with a server build unless the desktop deploys over SSH', async () => {
     const hourly = '1.4.316-hourly.202612181100'
-    const inspect = (clientVersion: string, environment = ENVIRONMENT) =>
+    const inspect = (clientVersion: string, environment = ENVIRONMENT, appVersion = '1.4.300') =>
       inspectRemoteServerUpdate(
         environment,
         clientVersion,
         createClockedTransport({
-          getRuntimeStatus: vi.fn(async () => ({ ...RUNTIME_STATUS, appVersion: '1.4.300' })),
+          getRuntimeStatus: vi.fn(async () => ({ ...RUNTIME_STATUS, appVersion })),
           getManagedStatus: vi.fn(),
           updateManaged: vi.fn()
         }).transport
@@ -388,6 +388,8 @@ describe('inspectRemoteServerUpdate offer without a check', () => {
       phase: 'available',
       targetVersion: hourly
     })
+    // An unknown server version is never called up to date.
+    expect((await inspect(hourly, ENVIRONMENT, '')).phase).not.toBe('current')
   })
 })
 
