@@ -1,6 +1,7 @@
-// Perf contract + cross-process state-machine & round-trip test for backend-window-host (Item 1801).
+// Perf contract + cross-process state-machine & round-trip test for backend-window-host (Items 1801, 1802).
 // Guarantees: 0 visibility messages on duplicate focus/companion events (N=10, 10N=100),
-// 1 release per closed/crashed window and 0 on focus-only changes, plus real MessagePort round trip.
+// constant 2 control RPCs on backend-restart reseed across N=5 and 10N=50 secondary windows,
+// guarded crash/unregister releases, plus real MessagePort round trip.
 
 import { EventEmitter } from 'node:events'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -17,8 +18,13 @@ import {
   BackendRuntimeCoreIpcInvokeParamsSchema,
   BackendRuntimeCoreIpcNotifyParamsSchema
 } from '../../shared/backend/backend-runtime-contract'
+import { BACKEND_WINDOW_HOST_CORE_CHANNEL } from '../../shared/backend/backend-window-host-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '../../shared/window-ownership/window-claims'
+import {
+  MAIN_WINDOW_KEY,
+  WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+  workspaceIdentityOf
+} from '../../shared/window-ownership/window-claims'
 import { OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL } from '../../shared/window-ownership/window-ownership-contracts'
 import {
   closeTestStores,
@@ -37,7 +43,14 @@ const harness = vi.hoisted(() => ({
   ipcListeners: new Map<string, Set<IpcFn>>(),
   webContentsById: new Map<number, FakeWebContents>(),
   openedWindows: new Map<string, FakeWindow>(),
-  actionLog: new Array<string>()
+  actionLog: new Array<string>(),
+  snapshotRecords: new Array<{
+    windowKey: string
+    kind: 'main' | SecondaryAppWindowKind
+    bounds: null
+    display: null
+    payload?: unknown
+  }>()
 }))
 
 const transferIdOf = (p: unknown): string =>
@@ -140,6 +153,13 @@ vi.mock('../window/window-list/app-window-list-coordinator', () => ({
     setWindowPayload: vi.fn((k: string, p: unknown) =>
       harness.actionLog.push(`payload:${k}:${p ? 'set' : 'clear'}`)
     ),
+    snapshot: () => harness.snapshotRecords,
+    restoreSecondaryWindowsAfterPrimary: vi.fn(async () => ({
+      restoredKeys: [],
+      failedKeys: [],
+      skippedKeys: [],
+      aborted: false
+    })),
     registerRestoreFilter: () => () => {},
     registerSecondaryWindowOpener: () => () => {},
     ui: { get: () => undefined, seed: vi.fn(), clear: vi.fn(), update: vi.fn() }
@@ -166,6 +186,7 @@ describe('backend window host scaling contract and cross-process round trip', ()
     harness.webContentsById.clear()
     harness.openedWindows.clear()
     harness.actionLog.length = 0
+    harness.snapshotRecords.length = 0
   })
 
   afterEach(async () => {
@@ -218,7 +239,74 @@ describe('backend window host scaling contract and cross-process round trip', ()
     }
   })
 
-  it('triggers exactly 1 release per closed/crashed window and 0 on focus-only table updates', async () => {
+  it('sends constant O(1) control RPCs (2) on backend-restart reseed for N=5 and 10N=50 secondary windows', async () => {
+    const measureReseed = async (windowCount: number): Promise<number> => {
+      resetAppWindowRegistryForTests()
+      const calls: string[] = []
+      const mainWin = new FakeWindow()
+      regWin(mainWin, 'main', MAIN_WINDOW_KEY)
+      const secondaries: FakeWindow[] = []
+      harness.snapshotRecords.length = 0
+      harness.snapshotRecords.push({
+        windowKey: MAIN_WINDOW_KEY,
+        kind: 'main',
+        bounds: null,
+        display: null
+      })
+      for (let i = 0; i < windowCount; i++) {
+        const key = `win-reseed-${i}`
+        const win = new FakeWindow()
+        regWin(win, 'workspace', key)
+        secondaries.push(win)
+        harness.snapshotRecords.push({
+          windowKey: key,
+          kind: 'workspace',
+          bounds: null,
+          display: null,
+          payload: {
+            v: WINDOW_OWNERSHIP_PAYLOAD_VERSION,
+            claims: [
+              { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: `folder::r-${i}` }
+            ],
+            view: { activeWorkspace: null, activeRepoId: null }
+          }
+        })
+      }
+      const bridge = createBackendWindowHostBridge({
+        backend: {
+          async callRuntimeControl(_method, params) {
+            const parsed = BackendRuntimeCoreIpcInvokeParamsSchema.safeParse(params)
+            const first = parsed.success ? parsed.data.args[0] : undefined
+            const call =
+              typeof first === 'object' && first !== null && 'call' in first
+                ? String(first.call)
+                : 'unknown'
+            calls.push(call)
+            return call === 'restore' ? { restorable: [] } : null
+          }
+        },
+        nativeSettings: null,
+        isQuitting: () => false
+      })
+      try {
+        bridge.onBackendConnectionChanged(true, `inc-${windowCount}`)
+        await vi.waitFor(() => expect(calls).toEqual(['restore', 'finishRestore']))
+        // Duplicate connect for the same incarnation emits 0 additional RPCs.
+        bridge.onBackendConnectionChanged(true, `inc-${windowCount}`)
+        await Promise.resolve()
+        return calls.length
+      } finally {
+        bridge.dispose()
+        secondaries.forEach((w) => w.destroy())
+        mainWin.destroy()
+      }
+    }
+
+    expect(await measureReseed(5)).toBe(2)
+    expect(await measureReseed(50)).toBe(2)
+  })
+
+  it('triggers 0 releases on focus-only or unguarded crashed rows, and 1 per unregister or guarded rendererGone', async () => {
     testState.dir = await mkdtemp(join(tmpdir(), 'backend-win-diff-'))
     const runtime = new OrcaRuntimeService(createStore())
     const coreIpc = createBackendCoreIpcHost()
@@ -267,6 +355,7 @@ describe('backend window host scaling contract and cross-process round trip', ()
       expect(unregSpy).toHaveBeenCalledTimes(0)
       expect(crashSpy).toHaveBeenCalledTimes(0)
       expect(actions).toHaveLength(0)
+      // Raw crashed flag in visibility does not fire crash recovery without main's crash-watcher guards.
       for (let i = 0; i < 5; i++) {
         push([
           [MAIN_WINDOW_KEY, 1, false, i % 2 === 0],
@@ -274,6 +363,15 @@ describe('backend window host scaling contract and cross-process round trip', ()
           ['win-2', 3, false, false]
         ])
       }
+      expect(crashSpy).toHaveBeenCalledTimes(0)
+      await coreIpc.invoke(
+        {
+          channel: BACKEND_WINDOW_HOST_CORE_CHANNEL,
+          senderId: 0,
+          args: [{ call: 'rendererGone', args: { windowKey: 'win-1', rendererId: 2 } }]
+        },
+        new AbortController().signal
+      )
       expect(crashSpy).toHaveBeenCalledTimes(1)
       expect(crashSpy).toHaveBeenCalledWith('win-1', 2)
       push([

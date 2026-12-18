@@ -4535,7 +4535,8 @@
       "securing": "Sécurisation"
     },
     "routeScreen": {
-      "openingWorkspace": "Ouverture de l'espace de travail"
+      "openingWorkspace": "Ouverture de l'espace de travail",
+      "openingItem": "Ouverture de l'élément"
     },
     "sheets": {
       "browser": "Navigateur",

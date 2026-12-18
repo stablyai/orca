@@ -2216,6 +2216,7 @@
           "indentation": "indentation",
           "long_lines": "lignes longues",
           "about": "à propos",
+          "orcaUpdates": "Mises à jour d’Orca",
           "aboutTitle": "À propos",
           "nest": "imbriquer",
           "nonOrca": "hors Orca",
@@ -2273,7 +2274,7 @@
         "title": "Onglets"
       },
       "about": {
-        "title": "Mises à jour d’Orca",
+        "title": "Mises à jour",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Git blame en ligne",
@@ -8757,9 +8758,12 @@
           "removeWithChildrenMixed_one": "Retire cet espace de travail et {{count}} enfant d'Orca. Les worktrees Git et les branches fusionnées sont supprimés du disque ; les espaces de travail de dossier restent sur le disque.",
           "removeWithChildrenMixed_other": "Retire cet espace de travail et {{count}} enfants d'Orca. Les worktrees Git et les branches fusionnées sont supprimés du disque ; les espaces de travail de dossier restent sur le disque.",
           "removeWithChildrenMixed_many": "Retire cet espace de travail et {{count}} enfants d'Orca. Les worktrees Git et les branches fusionnées sont supprimés du disque ; les espaces de travail de dossier restent sur le disque.",
-          "removeWithChildrenGit_one": "Supprime cet espace de travail et {{count}} enfant du disque. Les branches fusionnées sont également supprimées.",
-          "removeWithChildrenGit_other": "Supprime cet espace de travail et {{count}} enfants du disque. Les branches fusionnées sont également supprimées.",
-          "removeWithChildrenGit_many": "Supprime cet espace de travail et {{count}} enfants du disque. Les branches fusionnées sont également supprimées.",
+          "alsoDeletesChildren_one": "Supprime aussi {{count}} espace de travail enfant.",
+          "alsoDeletesChildren_many": "Supprime aussi {{count}} espaces de travail enfants.",
+          "alsoDeletesChildren_other": "Supprime aussi {{count}} espaces de travail enfants.",
+          "keepsChildren_one": "Conserve {{count}} espace de travail enfant.",
+          "keepsChildren_many": "Conserve {{count}} espaces de travail enfants.",
+          "keepsChildren_other": "Conserve {{count}} espaces de travail enfants.",
           "removeSingleFolderFromOrca": "Le retire d'Orca. Le dossier sur le disque est conservé.",
           "deleteSingleWorktreeAndBranch": "Supprime cet espace de travail du disque. Les branches fusionnées sont également supprimées."
         },
@@ -28582,7 +28586,6 @@
       "signIn": "Se connecter",
       "moreSignInOptions": "Plus d'options de connexion",
       "copySignInLink": "Copier plutôt le lien de connexion",
-      "signInLinkCopied": "Lien de connexion copié. Ouvrez-le dans une fenêtre privée pour vous connecter avec un autre compte.",
       "signInLinkCopyFailed": "Impossible de copier le lien.",
       "switchSessions": {
         "busy": "En activité",
@@ -35336,7 +35339,12 @@
         "qrGeneric": "Impossible de se connecter à {{service}}.",
         "appAlreadyLinkedHost": "Cette application {{service}} est déjà connectée sur {{host}}. Déconnectez-la là-bas ou utilisez une autre application.",
         "appAlreadyLinkedLocal": "Cette application {{service}} est déjà connectée sur cet ordinateur. Déconnectez-la d’abord ou utilisez une autre application.",
-        "appAlreadyLinked": "Cette application {{service}} est déjà connectée sur un autre ordinateur. Déconnectez-la là-bas ou utilisez une autre application."
+        "appAlreadyLinked": "Cette application {{service}} est déjà connectée sur un autre ordinateur. Déconnectez-la là-bas ou utilisez une autre application.",
+        "manualGeneric": "Impossible de se connecter à {{service}}. Réessayez.",
+        "apiRefused": "{{service}} a refusé la connexion : {{reason}}",
+        "platformPolicy": "{{service}} a bloqué cette application (politique de la plateforme).",
+        "botFeatureDisabled": "Activez la fonctionnalité de bot pour cette application dans la console développeur {{service}}.",
+        "network": "Impossible de joindre {{service}} (réseau ou proxy)."
       },
       "whoCanAsk": {
         "peopleIn": "Personnes dans {{org}}",

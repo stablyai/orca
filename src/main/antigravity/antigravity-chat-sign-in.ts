@@ -9,13 +9,7 @@ import { spawnProcess } from '@orca/process-host'
 import type * as accountTypes from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { antigravityChatSignIn } from './antigravity-chat-account'
 import { agyOpensHostBrowser } from './antigravity-chat-credential'
-import {
-  agyLoginExitFailure,
-  agyLoginFailure,
-  agyLoginLogSummary,
-  isUnsupportedAgyLoginCommand,
-  type AgyLoginExit
-} from './antigravity-sign-in-failure'
+import * as signInFailure from './antigravity-sign-in-failure'
 import { agyLoginAnswer, agyLoginLink } from './antigravity-sign-in-url'
 import { HOST_COPY } from '../../shared/host-copy/host-copy'
 
@@ -143,14 +137,17 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
         await host.signedIn(current.intent)
       }
     } else if (!current.ended.signal.aborted) {
-      publish(current, { phase: 'failed', error: failure })
+      publish(current, { phase: 'failed', ...failure })
     }
   } catch (error) {
     if (!current.ended.signal.aborted) {
       console.warn('[antigravity] agy sign-in failed:', error)
       publish(current, {
         phase: 'failed',
-        error: error instanceof Error && error.message ? error.message : agyLoginFailure('')
+        error:
+          error instanceof Error && error.message
+            ? error.message
+            : signInFailure.agyLoginFailure('')
       })
     }
   } finally {
@@ -167,7 +164,10 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
 
 /** Runs agy's login to its end: null when it signed in, else what to tell the person. An older agy
  *  has no `agy login`, so only its refusal of that syntax falls back to `agy acp --login`. */
-async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<string | null> {
+async function logIn(
+  current: Flow,
+  host: AntigravityChatSignInHost
+): Promise<signInFailure.AgyLoginFailureInfo | null> {
   const { signal } = current.ended
   const { command, prefixArgs = [], env } = await host.agy(signal)
   current.invocation = { command, prefixArgs }
@@ -177,13 +177,13 @@ async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<st
     login?.exited &&
     !current.link &&
     !signal.aborted &&
-    isUnsupportedAgyLoginCommand(login.tail)
+    signInFailure.isUnsupportedAgyLoginCommand(login.tail)
   ) {
-    return agyLoginExitFailure(
+    return signInFailure.agyLoginExitFailureInfo(
       await runAgyLogin(current, command, prefixArgs, env, ['acp', '--login'])
     )
   }
-  return agyLoginExitFailure(login)
+  return signInFailure.agyLoginExitFailureInfo(login)
 }
 
 async function runAgyLogin(
@@ -192,7 +192,7 @@ async function runAgyLogin(
   prefixArgs: readonly string[],
   env: Record<string, string>,
   args: string[]
-): Promise<AgyLoginExit> {
+): Promise<signInFailure.AgyLoginExit> {
   const { signal } = current.ended
   // `--no-browser` keeps agy from opening a browser on this host; `acp --login` may open one.
   current.hostOpenedBrowser = args[0] === 'acp' && agyOpensHostBrowser(env)
@@ -237,7 +237,7 @@ async function runAgyLogin(
     if (!signal.aborted) {
       const exitLabel =
         exit.code !== null ? `code ${exit.code}` : `signal ${exit.signal ?? 'unknown'}`
-      const summary = agyLoginLogSummary(tail, { truncated: tailTruncated })
+      const summary = signInFailure.agyLoginLogSummary(tail, { truncated: tailTruncated })
       console.warn(
         `[antigravity] agy ${args.join(' ')} exited ${beforeLink ? 'before' : 'after'} sign-in link (${exitLabel})${summary ? `: ${summary}` : ''}`
       )
@@ -328,10 +328,8 @@ export function readAntigravityChatSignInStatus(
     return { revision, auth: value.auth, flow: null, ...invalidation }
   }
   const { owner: starter, ...state } = value.flow
-  const { phase, error, errorCode } = state
+  const { phase, error, errorCode, verificationRequired } = state
   const flow =
-    starter === owner
-      ? state
-      : { flowId: null, phase, ...(error ? { error } : {}), ...(errorCode ? { errorCode } : {}) }
+    starter === owner ? state : { flowId: null, phase, error, errorCode, verificationRequired }
   return { revision, auth: value.auth, flow, ...invalidation }
 }
