@@ -255,7 +255,7 @@ export class LarkReplyDrainer {
     if (!client) {
       return
     }
-    if (markdown) {
+    if (markdown && event.stopReason !== 'cancellation') {
       const { externalId } = event.conversation
       const target = resolveLarkDeliveryTarget(stateStore, getBotNameForApp, appId, externalId)
       if (!target) {

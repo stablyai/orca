@@ -558,7 +558,7 @@ describe('LarkReplyDrainer', () => {
     }
   })
 
-  it('folds direct turn-end status cards as failed on failure/interruption and done on success', async () => {
+  it('folds direct turn-end status cards by outcome and posts nothing new on cancellation', async () => {
     const patched: { messageId: string; card: unknown }[] = []
     const sentCards: unknown[] = []
     const client = new LarkRestClient({ appId: APP, appSecret: 'sec_test_1', region: 'lark' })
@@ -579,14 +579,20 @@ describe('LarkReplyDrainer', () => {
       recallStatusCard: async () => {}
     })
     const externalId = `${APP}:oc_dm_direct`
-    const runDirect = async (cardId: string, stopReason: 'failure' | 'success', prose: string) => {
-      store.upsertPendingStatusCard({
-        appId: APP,
-        externalId,
-        messageId: cardId,
-        deliveryIds: [`d_${cardId}`],
-        createdAt: 1_700_000_000_000
-      })
+    const runDirect = async (
+      cardId: string | undefined,
+      stopReason: 'failure' | 'success' | 'cancellation',
+      prose: string
+    ) => {
+      if (cardId) {
+        store.upsertPendingStatusCard({
+          appId: APP,
+          externalId,
+          messageId: cardId,
+          deliveryIds: [`d_${cardId}`],
+          createdAt: 1_700_000_000_000
+        })
+      }
       await drainer.handleTurnEnded(
         APP,
         {
@@ -600,27 +606,33 @@ describe('LarkReplyDrainer', () => {
           lastAssistantMessage: prose,
           at: 1_700_000_007_000
         },
-        {
-          appId: APP,
-          botName: 'Scout',
-          chatId: 'oc_dm_direct',
-          isGroup: false,
-          deliveryIds: [`d_${cardId}`],
-          statusMessageId: cardId,
-          lastPatchedAt: 1_700_000_000_000,
-          startedAt: 1_700_000_000_000
-        },
+        cardId
+          ? {
+              appId: APP,
+              botName: 'Scout',
+              chatId: 'oc_dm_direct',
+              isGroup: false,
+              deliveryIds: [`d_${cardId}`],
+              statusMessageId: cardId,
+              lastPatchedAt: 1_700_000_000_000,
+              startedAt: 1_700_000_000_000
+            }
+          : undefined,
         1_700_000_007_000
       )
     }
     try {
       await runDirect('om_card_fail', 'failure', 'Partial output before error.')
       await runDirect('om_card_ok', 'success', 'Finished cleanly.')
+      await runDirect('om_card_stop', 'cancellation', 'Partial output before stop.')
+      await runDirect(undefined, 'cancellation', 'Partial output without card.')
 
-      expect(patched).toHaveLength(2)
+      expect(patched).toHaveLength(3)
       expect(JSON.stringify(patched[0])).toContain('Failed after 7s')
       expect(JSON.stringify(patched[0])).not.toContain('Done · 7s')
       expect(JSON.stringify(patched[1])).toContain('Done · 7s')
+      expect(JSON.stringify(patched[2])).toContain('Stopped after 7s')
+      expect(JSON.stringify(patched[2])).toContain('Stopped on Orca. · Scout')
       expect(sentCards).toHaveLength(2)
       expect(JSON.stringify(sentCards[0])).toContain('Partial output before error.')
       expect(JSON.stringify(sentCards[1])).toContain('Finished cleanly.')

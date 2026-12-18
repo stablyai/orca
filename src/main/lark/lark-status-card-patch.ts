@@ -283,27 +283,35 @@ export async function settleTurnEndStatusCard(params: {
   }
   const cardId = turn.statusMessageId
   turn.statusMessageId = undefined
-  if (!markdown) {
+  const stopped = params.stopReason === 'cancellation'
+  if (!markdown && !stopped) {
     if (cardId) {
       await deletePendingStatusCard(client, stateStore, turn.appId, cardId)
     }
     return
   }
   const tookMs = Math.max(0, params.nowMs - turn.startedAt)
-  const tookSec = Math.max(1, Math.round(tookMs / 1_000))
   const { steps, stepCount, stepCountCapped } = doneLarkTurnStepFields(turn)
-  const kind =
-    params.stopReason === 'failure' || params.stopReason === 'interruption' ? 'failed' : 'done'
+  const kind = stopped
+    ? 'stopped'
+    : params.stopReason === 'failure' || params.stopReason === 'interruption'
+      ? 'failed'
+      : 'done'
   const foldedCard = buildSettledStatusCard({
     kind,
     steps,
     totalSteps: stepCount,
     totalStepsCapped: stepCountCapped,
-    tookMs
+    tookMs,
+    ...(stopped ? { footerText: `Stopped on Orca. · ${turn.botName}` } : {})
   })
   const folded = cardId
     ? await updateOrRecallStatusCard(client, stateStore, turn.appId, cardId, foldedCard)
     : false
+  if (stopped || !markdown) {
+    return
+  }
+  const tookSec = Math.max(1, Math.round(tookMs / 1_000))
   const footerText =
     folded || kind === 'failed' ? turn.botName : `${turn.botName} · Took ${tookSec}s`
   await deliverLarkAnswer(client, turn, markdown, footerText, { replyInThreadDisabled })
