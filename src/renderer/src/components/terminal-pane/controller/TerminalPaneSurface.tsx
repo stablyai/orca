@@ -19,6 +19,7 @@ import { TerminalPaneProcessExitPortals } from '../process-exit/TerminalPaneProc
 import { TerminalPaneSshReconnectPortals } from '../pty-transport/recovery/ssh/TerminalPaneSshReconnectPortals'
 import { TerminalPaneRecoveryPortals } from '../pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals'
 import { TerminalPaneLazyOverlays } from './TerminalPaneLazyOverlays'
+import { TerminalPromptQueuePortals } from '../prompt-queue/TerminalPromptQueuePortals'
 import type { TerminalPaneController } from './use-terminal-pane-controller'
 // oxfmt-ignore
 import { canCloseTerminalPane, terminalPaneCloseLabel } from '../layout/close/terminal-pane-close-affordance'
@@ -219,6 +220,7 @@ export function TerminalPaneSurface({
         <SessionRestoredBannerPortals panes={managedPanes} paneIds={sessionRestoredBannerPaneIds} />
       )}
       <TerminalPaneNativeChatPortal controller={controller} />
+      <TerminalPromptQueuePortals controller={controller} />
       {Boolean(terminalManager) && (contextMenu.open || (isActive && hasOpenedContextMenu)) ? (
         <Suspense fallback={null}>
           <TerminalContextMenu

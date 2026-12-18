@@ -1314,6 +1314,8 @@
     "terminal.getAutoRestoreFit",
     "terminal.setAutoRestoreFit",
     "terminal.subscribeClaudeAgentViews",
+    "terminal.subscribePromptQueues",
+    "terminal.updatePromptQueue",
     "terminalDaemon.limit",
     "terminalDaemon.restartSevered",
     "terminalDaemon.setLimit",

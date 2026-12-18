@@ -28066,7 +28066,61 @@
       "failed": "Could not turn on Claude Code theme sync",
       "failedDescription": "Turn it on in Settings."
     },
-    "inputAriaLabel": "Terminal input"
+    "inputAriaLabel": "Terminal input",
+    "promptQueue": {
+      "refused": {
+        "failed": "The queue did not answer. Try again.",
+        "noAgent": "Start Claude Code or Codex in this pane to queue prompts",
+        "unsupportedAgent": "The prompt queue works with Claude Code and Codex",
+        "noTerminal": "This pane has no running terminal",
+        "tooLong": "This prompt is too long to queue",
+        "full": "The queue holds up to 50 prompts",
+        "locked": "That prompt is already being sent or needs a check first",
+        "notFound": "That prompt is no longer in the queue",
+        "emptyText": "Type a prompt or command first"
+      },
+      "title": "Prompt queue",
+      "draftKept": "draft kept",
+      "resume": "Resume",
+      "pause": "Pause",
+      "inputLabel": "Add to prompt queue",
+      "placeholder": "Prompt or /command · Enter to queue · Shift+Enter for a new line",
+      "add": "Add",
+      "editLabel": "Edit queued prompt",
+      "cancelEdit": "Cancel",
+      "saveEdit": "Save",
+      "sending": "Sending",
+      "running": "Sent · running",
+      "resolveSent": "Sent, remove",
+      "resolveNotSent": "Not sent, requeue",
+      "copy": "Copy",
+      "delete": "Delete",
+      "edit": "Edit",
+      "moveToFront": "Move to front",
+      "status": {
+        "unsavedEdit": "You have an unsaved edit",
+        "paused": "Paused. You can still add and edit.",
+        "stopped": "The turn was stopped. Check the terminal, then resume.",
+        "uncertain": "Check whether the first prompt was sent",
+        "bindingLost": "The agent session ended. Its prompts can be copied or deleted.",
+        "commandNeedsInput": "The command is waiting for you in the terminal. Resume when done.",
+        "disconnected": "The terminal disconnected. Check it, then resume.",
+        "agentBusy": "Waiting for the current turn to finish",
+        "approval": "Waiting for you to respond in the terminal",
+        "draft": "The terminal has unsent text",
+        "editing": "Save or cancel the edit to continue",
+        "notReady": "Waiting for the agent to be ready",
+        "agentUnrecognized": "Waiting to recognize the agent",
+        "queued": "Queued",
+        "idle": "Prompts run one at a time, each after the last one finishes"
+      },
+      "uncertain": {
+        "submitWithheld": "The text is in the agent’s input, but Enter was held back",
+        "stillInComposer": "The text stayed in the agent’s input after Enter",
+        "noResponse": "Nothing changed on screen after Enter",
+        "unknown": "The terminal may or may not have received it"
+      }
+    }
   },
   "fileExplorer": {
     "root": {
@@ -29841,7 +29895,8 @@
       "pageSearch": "Search this page",
       "editorNavigateBack": "Navigate back",
       "editorNavigateForward": "Navigate forward",
-      "editorGoToSymbolInWorkspace": "Go to symbol in workspace"
+      "editorGoToSymbolInWorkspace": "Go to symbol in workspace",
+      "terminalTogglePromptQueue": "Show / hide prompt queue"
     },
     "group": {
       "global": "Global",

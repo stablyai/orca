@@ -209,8 +209,9 @@ export function installPreviewTerminalKeyHandler(args: {
       case 'closeActivePane':
         args.requestClose?.()
         return consumeEvent(event)
-      // Why: also claim the release so a kitty REPORT_EVENT_TYPES agent never receives half of a user-chosen chord.
+      // Why: also claim the release so a kitty REPORT_EVENT_TYPES agent never receives half of an encodable chord.
       case 'copySessionId':
+      case 'togglePromptQueue':
         if (!event.repeat) {
           nativeOnlyShortcutTracker.armKeyDown(event)
         }

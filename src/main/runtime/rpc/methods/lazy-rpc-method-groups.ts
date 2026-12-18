@@ -225,7 +225,8 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
       streamingNames: [
         'terminal.subscribe',
         'terminal.multiplex',
-        'terminal.subscribeClaudeAgentViews'
+        'terminal.subscribeClaudeAgentViews',
+        'terminal.subscribePromptQueues'
       ]
     }
   ),

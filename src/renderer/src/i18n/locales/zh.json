@@ -28409,7 +28409,61 @@
       "body": "标签页和通知提醒仍然有效。",
       "gotIt": "知道了"
     },
-    "inputAriaLabel": "终端输入"
+    "inputAriaLabel": "终端输入",
+    "promptQueue": {
+      "refused": {
+        "failed": "队列没有响应，请重试。",
+        "noAgent": "在此窗格中启动 Claude Code 或 Codex 后才能排队",
+        "unsupportedAgent": "Prompt 队列支持 Claude Code 和 Codex",
+        "noTerminal": "此窗格没有正在运行的终端",
+        "tooLong": "这条内容太长，无法加入队列",
+        "full": "队列最多容纳 50 条",
+        "locked": "这一条正在发送，或需要先核对",
+        "notFound": "这一条已不在队列中",
+        "emptyText": "先输入 Prompt 或命令"
+      },
+      "title": "Prompt 队列",
+      "draftKept": "已保留草稿",
+      "resume": "恢复",
+      "pause": "暂停",
+      "inputLabel": "加入 Prompt 队列",
+      "placeholder": "Prompt 或 /命令 · Enter 入队 · Shift+Enter 换行",
+      "add": "加入",
+      "editLabel": "编辑待发项",
+      "cancelEdit": "取消",
+      "saveEdit": "保存",
+      "sending": "正在发送",
+      "running": "已发送 · 执行中",
+      "resolveSent": "已发送，移除",
+      "resolveNotSent": "确认未发，重新排队",
+      "copy": "复制",
+      "delete": "删除",
+      "edit": "编辑",
+      "moveToFront": "移到首条",
+      "status": {
+        "unsavedEdit": "有未完成的编辑",
+        "paused": "已暂停，仍可添加和编辑",
+        "stopped": "本轮已停止，请核对终端后恢复",
+        "uncertain": "请核对首条是否已发送",
+        "bindingLost": "原 Agent 会话已结束，其中的条目可复制或删除",
+        "commandNeedsInput": "命令正在终端里等你处理，完成后恢复队列",
+        "disconnected": "终端已断开，请核对后恢复",
+        "agentBusy": "等待当前轮结束",
+        "approval": "等待你在终端中处理",
+        "draft": "终端里有未发内容",
+        "editing": "保存或取消编辑后继续",
+        "notReady": "等待 Agent 就绪",
+        "agentUnrecognized": "正在识别 Agent",
+        "queued": "排队中",
+        "idle": "逐条执行，每条在上一条结束后发送"
+      },
+      "uncertain": {
+        "submitWithheld": "文本已在 Agent 输入行，但回车被扣下",
+        "stillInComposer": "回车后文本仍留在 Agent 输入行",
+        "noResponse": "回车后画面没有任何变化",
+        "unknown": "无法确定终端是否收到"
+      }
+    }
   },
   "fileSearch": {
     "failed": "搜索失败，再试一次",
@@ -29502,7 +29556,8 @@
       "pageSearch": "在此页面中搜索",
       "editorNavigateBack": "后退导航",
       "editorNavigateForward": "前进导航",
-      "editorGoToSymbolInWorkspace": "转到工作区中的符号"
+      "editorGoToSymbolInWorkspace": "转到工作区中的符号",
+      "terminalTogglePromptQueue": "显示/隐藏 Prompt 队列"
     },
     "group": {
       "global": "全局",
