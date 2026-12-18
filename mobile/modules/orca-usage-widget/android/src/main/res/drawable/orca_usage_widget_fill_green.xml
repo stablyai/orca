@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- scale, not clip: the fill keeps its round end at any level. -->
+<scale xmlns:android="http://schemas.android.com/apk/res/android" android:scaleGravity="start" android:scaleWidth="100%">
+  <shape android:shape="rectangle">
+    <solid android:color="@color/orca_usage_widget_green" />
+    <corners android:radius="999dp" />
+  </shape>
+</scale>

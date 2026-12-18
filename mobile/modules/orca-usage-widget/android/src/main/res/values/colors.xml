@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- mobile-theme.ts light palette: the card is bgBase, icon tiles bgRaised, the track translucentFill as UsageBar draws it. -->
+  <color name="orca_usage_widget_background">#FFFFFF</color>
+  <color name="orca_usage_widget_border">#E5E5E5</color>
+  <color name="orca_usage_widget_tile">#F5F5F5</color>
+  <color name="orca_usage_widget_text_primary">#0A0A0A</color>
+  <color name="orca_usage_widget_text_secondary">#525252</color>
+  <color name="orca_usage_widget_text_muted">#696969</color>
+  <color name="orca_usage_widget_track">#29787880</color>
+  <!-- Bar fills near 3:1 on the card: mergeGreen, statusAmber and the dark scheme's statusRed. The light statusGreen and statusRed are text colors, heavy as fills. -->
+  <color name="orca_usage_widget_green">#16A34A</color>
+  <color name="orca_usage_widget_amber">#CA8A04</color>
+  <color name="orca_usage_widget_red">#FF6568</color>
+  <!-- OpenCode's mark as its site draws it on a light page. -->
+  <color name="orca_usage_widget_opencode_frame">#211E1E</color>
+  <color name="orca_usage_widget_opencode_core">#CFCECD</color>
+  <!-- Edit widget: sheetSurface under sheetGroup rows, floatingCardBorder, and bgBase as the text on the primary button. -->
+  <color name="orca_usage_widget_sheet">#F5F5F5</color>
+  <color name="orca_usage_widget_sheet_group">#FFFFFF</color>
+  <color name="orca_usage_widget_sheet_border">#240A0A0A</color>
+  <color name="orca_usage_widget_separator">#D4D4D4</color>
+  <color name="orca_usage_widget_on_primary">#FFFFFF</color>
+</resources>

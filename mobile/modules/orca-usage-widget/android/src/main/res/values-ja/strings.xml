@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="orca_usage_widget_label">エージェントの使用状況</string>
+  <string name="orca_usage_widget_label_small">エージェントの使用状況（小）</string>
+  <string name="orca_usage_widget_description">ペアリングしたデスクトップのエージェントアカウントの上限</string>
+  <string name="orca_usage_widget_description_small">よく使うエージェントのアカウント上限</string>
+  <string name="orca_usage_widget_open_app">使用状況を読み込むには Orca を開いてください。</string>
+</resources>

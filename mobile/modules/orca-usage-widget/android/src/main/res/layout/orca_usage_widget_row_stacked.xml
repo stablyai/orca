@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A narrow widget's row: the icon sits on the title line, and the caption has the line to itself. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/orca_usage_widget_row"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_weight="1"
+    android:gravity="center_vertical"
+    android:orientation="vertical">
+
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:gravity="center_vertical"
+      android:orientation="horizontal">
+
+    <FrameLayout
+        android:layout_width="16dp"
+        android:layout_height="16dp">
+
+      <ImageView
+          android:id="@+id/orca_usage_widget_icon"
+          android:layout_width="match_parent"
+          android:layout_height="match_parent"
+          android:importantForAccessibility="no"
+          android:scaleType="fitCenter" />
+
+      <TextView
+          android:id="@+id/orca_usage_widget_letter"
+          style="@style/OrcaUsageWidgetCaption"
+          android:layout_width="match_parent"
+          android:layout_height="match_parent"
+          android:background="@drawable/orca_usage_widget_letter_tile"
+          android:fontFamily="sans-serif-medium"
+          android:gravity="center"
+          android:textColor="@color/orca_usage_widget_text_secondary"
+          android:textSize="10sp" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/orca_usage_widget_title"
+        style="@style/OrcaUsageWidgetTitle"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="7dp"
+        android:layout_weight="1"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/orca_usage_widget_value"
+        style="@style/OrcaUsageWidgetValue"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:textSize="14sp" />
+  </LinearLayout>
+
+  <FrameLayout
+      style="@style/OrcaUsageWidgetBar"
+      android:layout_marginTop="7dp">
+
+    <ImageView
+        android:id="@+id/orca_usage_widget_fill"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitXY" />
+  </FrameLayout>
+
+  <TextView
+      android:id="@+id/orca_usage_widget_caption"
+      style="@style/OrcaUsageWidgetCaption"
+      android:layout_width="match_parent"
+      android:layout_height="wrap_content"
+      android:layout_marginTop="5dp" />
+</LinearLayout>

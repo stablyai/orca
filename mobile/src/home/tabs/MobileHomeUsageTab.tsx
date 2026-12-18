@@ -27,16 +27,18 @@ import { useHostClient } from '../../transport/connection/host-client-hooks'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { HostCatalogEntry, HostProfile } from '../../host-catalog/host-profile'
 import { useHostDisplay } from '../../host-descriptors/use-host-display'
-import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { homeListStylesSheet } from '../home-list-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import { MobileHomeStats } from '../MobileHomeStats'
 import { selectHomeUsageSections, type HomeUsageCard } from './home-usage-cards'
+import { formatUsageUpdated } from './home-usage-updated-label'
 import { MobileHomeUsageMeter } from './MobileHomeUsageMeter'
 import { useHomeTabComputer } from './MobileHomeTabComputer'
 import { useHomeTabHost } from './home-tab-host'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { mobileHomeUsageStylesSheet } from './mobile-home-usage-styles'
+import type { UsageRefreshRequest } from './usage-widget-refresh-request'
+import { useUsageWidgetRefresh } from './use-usage-widget-refresh'
 import { getManagedAccountPrimaryLabel } from '../../../../src/shared/agent-accounts/managed-account-display-names'
 import { getProviderDisplayName } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
 
@@ -45,14 +47,7 @@ function formatUpdatedLabel(
   now: number,
   t: Translate
 ): string | undefined {
-  if (updatedAt == null) {
-    return undefined
-  }
-  return now - updatedAt < 60_000
-    ? t('home.usage.updatedJustNow', 'Updated just now')
-    : t('home.usage.updatedAgo', 'Updated {{time}} ago', {
-        time: formatTimeAgo(updatedAt, now, t)
-      })
+  return updatedAt == null ? undefined : formatUsageUpdated(updatedAt, now, t)
 }
 
 /** Usage: agent account quota on one desktop, after the totals across all of them. */
@@ -67,6 +62,8 @@ export function MobileHomeUsageTab(props: {
   accountsByHost: Record<string, AccountsSnapshot>
   stats: HomeStatsSummary | null
   bottomInset: number
+  /** Bumped when the usage widget opens this tab: shows its desktop, then refreshes once connected. */
+  refreshRequest: UsageRefreshRequest
   onOpenAccounts: (hostId: string) => void
 }) {
   const styles = useThemedStyles(mobileHomeUsageStylesSheet)
@@ -105,6 +102,17 @@ export function MobileHomeUsageTab(props: {
     }
   }, [client, host, refreshing, snapshot])
 
+  const pickByUser = useUsageWidgetRefresh({
+    request: props.refreshRequest,
+    catalog: props.hostCatalog,
+    catalogAuthoritative: props.hostCatalogAuthoritative,
+    hosts: props.hosts,
+    shownHostId: host?.id ?? null,
+    connected: connected && client != null,
+    pick,
+    refresh
+  })
+
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.usage', 'Usage')
   const hostTitle = useHostDisplay(host).title
@@ -115,7 +123,7 @@ export function MobileHomeUsageTab(props: {
     pickerTitle: t('home.usage.showUsageFor', 'Show usage for'),
     options: computerOptions,
     selected: host?.id ?? '',
-    onPick: pick,
+    onPick: pickByUser,
     chooseLabel: t('home.tabs.chooseComputer', '{{desktop}}, choose another computer', {
       desktop: hostTitle
     })
