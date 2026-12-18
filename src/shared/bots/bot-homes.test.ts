@@ -581,4 +581,80 @@ describe('getBotWorkerWorktrees and sidebar parity (STA-24056)', () => {
       { id: normalRow.id, repoId: repo1.id, depth: 0 }
     ])
   })
+
+  it('does not re-inject a hidden top-level parent when a released-stamp child stays visible', () => {
+    const homeNova = makeFolder('fw-nova-home')
+    const topStamp: WorkspaceBotOwner = {
+      installationId: INST,
+      botId: NOVA_ID,
+      how: 'created',
+      placement: 'top-level'
+    }
+    const topParent = makeWorktree('repo-1::/work/top-parent', { botOwner: topStamp })
+    const releasedChild = makeWorktree('repo-1::/work/released-child', {
+      botOwner: { ...topStamp, released: true }
+    })
+    const childrenByParent = new Map<string, readonly Worktree[]>([
+      [getWorktreeHostIdentity(topParent), [releasedChild]]
+    ])
+    const hidden = getBotHiddenWorktreeIdentities([homeNova], childrenByParent, {
+      rows: [topParent, releasedChild],
+      owners: [{ botId: NOVA_ID, hostId: 'local', installationId: INST }]
+    })
+    const repo1: Repo = {
+      id: 'repo-1',
+      displayName: 'Repo One',
+      path: '/repos/repo-1',
+      badgeColor: '#666666',
+      addedAt: 1,
+      connectionId: null,
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    }
+    const planned = planSidebarFeedRows(
+      {
+        workspaces: new Map(),
+        activity: new Map(),
+        review: new Map(),
+        creations: new Map(),
+        pairedServerHosts: new Map(),
+        pairedServerRows: new Map(),
+        repoIcons: new Map(),
+        desktop: null,
+        projectCatalog: null,
+        retention: null
+      },
+      {
+        workspaces: [],
+        worktrees: [topParent, releasedChild],
+        folderWorkspaces: [],
+        repoMap: new Map([[repo1.id, repo1]]),
+        repoOf: (w) => (w.repoId === repo1.id ? repo1 : undefined),
+        lineageParentIdentities: new Map([
+          [getWorktreeHostIdentity(releasedChild), getWorktreeHostIdentity(topParent)]
+        ])
+      },
+      {
+        repos: [repo1],
+        projectGroups: [],
+        projectGrouping: { projects: [], projectHostSetups: [] }
+      },
+      {
+        groupBy: 'repo',
+        sortBy: 'name',
+        projectOrderBy: 'manual',
+        collapsedGroups: new Set(),
+        filters: NO_WORKSPACE_ROW_FILTERS,
+        workspaceHostScope: 'all',
+        visibleWorkspaceHostIds: null,
+        workspaceStatuses: [],
+        pinnedDisplayPolicy: 'single-location',
+        defaultHostId: LOCAL_EXECUTION_HOST_ID,
+        hostLabelOverrides: new Map(),
+        localHostLabel: 'Local'
+      },
+      [],
+      { botListedWorktreeIdentities: hidden }
+    )
+    expect(planned.visibleWorktrees.map((w) => w.id)).toEqual([releasedChild.id])
+  })
 })
