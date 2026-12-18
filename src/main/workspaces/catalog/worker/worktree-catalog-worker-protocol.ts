@@ -56,6 +56,13 @@ export type BuildDetectedGitWorktreesRequest = {
   importedPaths: ImportedExternalWorktreePathsSync
 }
 
+export type WorktreeCatalogInput = Omit<
+  BuildDetectedGitWorktreesRequest,
+  'type' | 'reqId' | 'importedPaths'
+> & {
+  importedExternalWorktreePaths?: readonly string[]
+}
+
 export type ComputedDetectedGitWorktreeRow = {
   id: string
   gitWorktree: GitWorktreeInfo

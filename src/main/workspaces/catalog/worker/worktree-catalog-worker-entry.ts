@@ -1,28 +1,13 @@
 import { parentPort } from 'node:worker_threads'
 import { signalHostedUtilityWorkerLoaded } from '../../../worker-threads/worker-send-ledger'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
-import { automaticWorktreeDisplayName } from '../../../../shared/worktree/metadata/display-name-provenance'
-import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
-import { isLegacyRepoForExternalWorktreeVisibility } from '../../../../shared/worktree/visibility/external-worktree-visibility'
-import {
-  areRuntimePathsEqual,
-  buildKnownOrcaWorkspaceLayouts,
-  classifyWorktreeOwnership
-} from '../../../../shared/worktree/visibility/ownership'
-import {
-  createWorktreeVisibilitySourceMatcher,
-  resolveCustomWorktreeVisibilitySources
-} from '../../../../shared/worktree/visibility/visibility-sources'
-import { shouldShowWorktree } from '../../../../shared/worktree/visibility/worktree-visibility-resolution'
+import { projectCatalogRows } from './worktree-catalog-rows'
 import { preserveFolderUpgradeWorktreePathAsync } from '../folder-upgrade-worktree-path'
 import { collapsePathEqualWorktreeRows } from '../path-equal-worktree-rows'
 import {
   MAX_CACHED_IMPORTED_PATH_REPOS,
   META_FLAG_EXISTS,
-  META_FLAG_STRONG_ORCA,
   setBoundedLruEntry,
   type BuildDetectedGitWorktreesRequest,
-  type ComputedDetectedGitWorktreeRow,
   type WorktreeCatalogWorkerResponse
 } from './worktree-catalog-worker-protocol'
 
@@ -55,7 +40,7 @@ export function createWorktreeCatalogWorkerProcessor() {
       setBoundedLruEntry(importedPathsCache, sync.cacheKey, hit, MAX_CACHED_IMPORTED_PATH_REPOS)
       importedPaths = hit.paths
     }
-    const { repo, settings, gitWorktrees, metaFlagsById } = request
+    const { repo, gitWorktrees, metaFlagsById } = request
     const nonPrunable = (await preserveFolderUpgradeWorktreePathAsync(repo, gitWorktrees)).filter(
       (w) => !w.prunable || !!w.removalError
     )
@@ -64,51 +49,10 @@ export function createWorktreeCatalogWorkerProcessor() {
       nonPrunable,
       (id) => ((metaFlagsById[id] ?? 0) & META_FLAG_EXISTS) !== 0
     )
-    const knownOrcaLayouts = buildKnownOrcaWorkspaceLayouts(settings, repo)
-    const isLegacyRepoForVisibility = isLegacyRepoForExternalWorktreeVisibility(repo)
-    const sourceMatcher = createWorktreeVisibilitySourceMatcher(
-      [repo.path, ...liveWorktrees.map((w) => w.path)],
-      resolveCustomWorktreeVisibilitySources(repo, settings.worktreeVisibilityDefaults),
-      resolveConfiguredWorktreeBasePaths(repo)
-    )
-    const { displayName: projectName } = repo
-    const rows: ComputedDetectedGitWorktreeRow[] = liveWorktrees.map((gitWorktree) => {
-      const { branch, path } = gitWorktree
-      const id = composeWorktreeId(repo.id, path)
-      const visibilitySource = sourceMatcher(path)
-      const ownership = classifyWorktreeOwnership({
-        repo,
-        worktree: gitWorktree,
-        hasStrongOrcaMeta: ((metaFlagsById[id] ?? 0) & META_FLAG_STRONG_ORCA) !== 0,
-        settings,
-        knownOrcaLayouts,
-        visibilitySource
-      })
-      const selectedCheckout = areRuntimePathsEqual(path, repo.path)
-      return {
-        id,
-        gitWorktree,
-        ownership,
-        selectedCheckout,
-        visible: shouldShowWorktree({
-          worktree: gitWorktree,
-          ownership,
-          repo,
-          isLegacyRepoForVisibility,
-          isSelectedCheckout: selectedCheckout,
-          importedExternalWorktreePaths: importedPaths,
-          visibilityDefaults: settings.worktreeVisibilityDefaults,
-          visibilitySource
-        }),
-        ...(visibilitySource ? { visibilitySource } : {}),
-        branchShort: branch.replace(/^refs\/heads\//, ''),
-        automaticDisplayName: automaticWorktreeDisplayName({ branch, projectName, path })
-      }
-    })
     return {
       type: 'listing:buildDetectedGitResult',
       reqId: request.reqId,
-      rows,
+      rows: projectCatalogRows(request, liveWorktrees, importedPaths),
       collapsedDuplicates: liveWorktrees.length !== nonPrunable.length
     }
   }

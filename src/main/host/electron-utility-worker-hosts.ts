@@ -24,6 +24,7 @@ import { resolveObservabilityConsent } from '../observability'
 import { getLogsDirectory } from '../observability/logs-directory'
 import { setHeavyWorkerHost } from '../utility-worker-host/heavy-worker-spawn'
 import { HEAVY_WORKER_HOST_NAME } from '../utility-worker-host/heavy-worker-host-name'
+import { trySidecarCatalog } from '../workspaces/catalog/worker/worktree-catalog-sidecar'
 import {
   retireWorktreeCatalogWorker,
   setWorktreeCatalogWorkerSpawner,
@@ -128,7 +129,7 @@ export function installElectronHeavyWorkerHost(): void {
     retry: () => host.retry(),
     pauseMessage: () => host.pauseMessage
   })
-  setWorktreeCatalogWorkerSpawner(() => {
+  const spawnCatalog = () => {
     const filename = resolveWorkerThreadEntryPath(
       currentWorkerEntryLayout(__dirname),
       'worktree-catalog-worker-entry.js'
@@ -150,5 +151,6 @@ export function installElectronHeavyWorkerHost(): void {
       relayBudgetBytes: WORKTREE_CATALOG_REPLY_CREDIT_BYTES,
       ...largeSendLog()
     })
-  })
+  }
+  setWorktreeCatalogWorkerSpawner(spawnCatalog, trySidecarCatalog)
 }
