@@ -218,7 +218,7 @@ function isAgentLaunchPromptReceipt(value: unknown): value is AgentLaunchPromptR
         value.outcome === 'unconfirmed'
 }
 
-function isAgentLaunchOutcome(value: unknown): value is AgentLaunchOutcome {
+export function isAgentLaunchOutcome(value: unknown): value is AgentLaunchOutcome {
   if (typeof value !== 'object' || value === null) {
     return false
   }
