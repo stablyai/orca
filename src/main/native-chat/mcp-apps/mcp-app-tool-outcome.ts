@@ -1,4 +1,4 @@
-import { tryLockMcpAppChats } from './mcp-app-admission'
+import { tryLockMcpAppChats, tryLockUnassignedMcpAppCall } from './mcp-app-admission'
 import type { PreparedMcpAppTool } from '../agent-session-wire/providers/structured-agent-session-adapter'
 import {
   mcpAppCallRecord,
@@ -36,9 +36,9 @@ export async function recoverMcpAppCalls(
   if ('inspectChatOutcomes' in request) {
     return recoverChatCalls(sessionId, request, activeReceipts, check)
   }
-  using lock = tryLockMcpAppChats([sessionId])
+  using lock = request.unassigned ? tryLockUnassignedMcpAppCall() : tryLockMcpAppChats([sessionId])
   if (!lock) {
-    throw new Error('A tool call in this chat is still running.')
+    throw new Error('A tool call is still running. Check again when it finishes.')
   }
   return await recoverChatCalls(sessionId, request, activeReceipts, check)
 }

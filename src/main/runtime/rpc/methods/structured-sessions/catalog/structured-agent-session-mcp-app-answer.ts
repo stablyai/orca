@@ -1,3 +1,4 @@
+import { mcpAppReceiptDevice } from '../../../../../native-chat/mcp-apps/mcp-app-receipt-device'
 import { McpAppConfirmationRequired } from '../../../../../native-chat/mcp-apps/mcp-app-confirmation'
 import type { RpcContext } from '../../../core'
 import {
@@ -16,13 +17,11 @@ import type {
 
 export async function receiptAccess(ctx: RpcContext, sessionId: string, inspecting: boolean) {
   const mobile = ctx.clientKind === 'mobile'
-  if (mobile && !ctx.pairedDeviceId) {
-    throw new Error('A paired device is required.')
-  }
+  const restrictedDevice = mcpAppReceiptDevice(ctx)
   const installed = await requireInstalledStructuredHost(ctx, sessionId)
   return {
     mobile,
-    mobileDeviceId: mobile ? ctx.pairedDeviceId : undefined,
+    restrictedDevice,
     check() {
       if (
         installed !== requireStructuredSessionHost(ctx, sessionId) ||
@@ -40,8 +39,13 @@ export async function reviewChatOutcomes(
   sessionId: string,
   request: ChatCallRequest
 ): Promise<AgentSessionMcpAppCallToolResult> {
-  if (ctx.clientKind === 'mobile') {
-    return { ok: false, message: 'Check chat-wide tool calls on a computer.' }
+  if (
+    mcpAppReceiptDevice(ctx) !== undefined ||
+    ctx.plugin ||
+    ctx.caller?.kind === 'local-cli' ||
+    (ctx.caller?.kind === 'paired-device' && ctx.caller.agent)
+  ) {
+    return { ok: false, message: 'Check these tool calls on the host computer.' }
   }
   const host = await requireInstalledStructuredHost(ctx, sessionId)
   const outcomes = await recoverMcpAppCalls(sessionId, request, () => {

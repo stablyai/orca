@@ -1,4 +1,5 @@
 import { agentSessionAttachmentStoreRoot } from '../agent-session-attachments/agent-session-attachment-references'
+import { mcpAppReceiptDevice } from './mcp-app-receipt-device'
 import { mcpAppCallDirectoryName } from './mcp-app-call-directories'
 import { McpAppConfirmationRequired } from './mcp-app-confirmation'
 import { createHash } from 'node:crypto'
@@ -99,6 +100,10 @@ it('does not write a receipt for a declined call and refuses unrecorded dispatch
   }
   await expect(runMcpAppCall(key, 'send', unavailable, () => {}, false)).rejects.toThrow(/storage/)
   expect(effects).toBe(0)
+  await rm(join(root, 'mcp-app-outcomes'))
+  await runMcpAppCall(key, 'send', prepare, () => {}, false)
+  expect(effects).toBe(1)
+  await expect(checkMcpAppCall(key)).resolves.toBeUndefined()
 })
 
 it('drops a prepared call if its provider changes during publication', async () => {
@@ -228,9 +233,87 @@ it('excludes deletion across the full chat lineage until provider settlement', a
   await expect(send()).resolves.toEqual({ result: { content: [] } })
 })
 
+it('recovers an unassigned hold without the original chat and settles only that receipt', async () => {
+  const root = getAgentSessionAttachmentStore()!.rootDir
+  const slot = createHash('sha256').update('forgotten view').digest('hex')
+  const folder = join(root, 'mcp-app-outcomes', slot)
+  const receipt = '730a3764-b179-4142-a200-efd8122b8f3c'
+  await mkdir(folder, { recursive: true })
+  await writeFile(join(folder, receipt), JSON.stringify({ receipt, tool: 'send' }))
+  install(root)
+  const review = (request: Parameters<typeof recoverMcpAppCalls>[1]) =>
+    recoverMcpAppCalls('other', request, () => {})
+  expect(await review({ inspectChatOutcomes: true })).toMatchObject({
+    calls: [],
+    hasUnassigned: true
+  })
+  const read = () => review({ inspectChatOutcomes: true, unassigned: true })
+  const ack = { slot, acknowledgeChatOutcome: receipt }
+  await expect(review(ack)).rejects.toThrow()
+  await expect(
+    review({
+      ...ack,
+      unassigned: true,
+      acknowledgeChatOutcome: 'ae832e8a-ee2f-41b0-bb7b-f15bc797c62d'
+    })
+  ).rejects.toThrow()
+  {
+    using _busy = reserveMcpAppAdmission('forgotten view', 'original')
+    await expect(review({ ...ack, unassigned: true })).rejects.toThrow(/running/)
+  }
+  expect((await read()).calls).toMatchObject([{ slot, tool: 'send', receipt, running: false }])
+  await review({ ...ack, unassigned: true })
+  expect((await read()).calls).toEqual([])
+  expect(await mcpAppCallRecord(viewKey('forgotten view')).read()).toBeNull()
+})
+
+it('keeps receipts private between devices with workspace grants', async () => {
+  const callerScope = {
+    kind: 'bot-share',
+    botId: 'bot',
+    accountId: 'member',
+    workspaceTier: true
+  } as const
+  const device = (pairedDeviceId: string) => ({
+    ...viewKey('transfer'),
+    restrictedDevice: mcpAppReceiptDevice({ callerScope, clientKind: 'runtime', pairedDeviceId })
+  })
+  expect(() => mcpAppReceiptDevice({ callerScope })).toThrow(/paired device/)
+  const prepare = async () => ({ check: () => {}, invoke: async () => ({ content: [] }) })
+  const owner = {
+    ...viewKey('transfer'),
+    restrictedDevice: mcpAppReceiptDevice({
+      callerScope: { ...callerScope, viewedBy: 'owner' },
+      pairedDeviceId: 'host-view'
+    })
+  }
+  const member = device('first')
+  const peer = {
+    ...member,
+    restrictedDevice: mcpAppReceiptDevice({
+      callerScope: { ...callerScope, viewedBy: { accountId: 'another' } },
+      pairedDeviceId: 'first'
+    })
+  }
+  const { receipt } = await runMcpAppCall(owner, 'send', prepare, () => {})
+  assert.isDefined(receipt)
+  await expect(checkMcpAppCall(member)).rejects.toThrow(/original device/)
+  await expect(acknowledgeMcpAppCall(member, receipt)).rejects.toThrow(/original device/)
+  await expect(runMcpAppCall(member, 'send', prepare, () => {})).rejects.toThrow(/original device/)
+  await acknowledgeMcpAppCall(owner, receipt)
+  const own = await runMcpAppCall(member, 'send', prepare, () => {})
+  assert.isDefined(own.receipt)
+  await expect(acknowledgeMcpAppCall(device('second'), own.receipt)).rejects.toThrow(
+    /original device/
+  )
+  await expect(acknowledgeMcpAppCall(peer, own.receipt)).rejects.toThrow(/original device/)
+  await acknowledgeMcpAppCall(viewKey('transfer'), own.receipt)
+  await expect(checkMcpAppCall(owner)).resolves.toBeUndefined()
+})
+
 it('retains settled calls across restart until the originating phone or desktop verifies them', async () => {
-  const owner = { ...viewKey('transfer'), mobileDeviceId: 'first' }
-  const other = { ...owner, mobileDeviceId: 'second' }
+  const owner = { ...viewKey('transfer'), restrictedDevice: 'first' }
+  const other = { ...owner, restrictedDevice: 'second' }
   const { receipt } = await runMcpAppCall(
     owner,
     'send',

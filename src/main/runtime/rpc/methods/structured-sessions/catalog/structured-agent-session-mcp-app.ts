@@ -148,14 +148,14 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
       }
       const { itemId, viewId } = params
       const reply = await answerMcpAppRequest(async () => {
-        const { mobile, mobileDeviceId, check } = await receiptAccess(
+        const { mobile, restrictedDevice, check } = await receiptAccess(
           ctx,
           sessionId,
           'inspectOutcome' in params
         )
         const viewKey = (legacyRow?: string) => ({
           sessionId,
-          mobileDeviceId,
+          restrictedDevice,
           view: JSON.stringify([sessionId, itemId, viewId, legacyRow])
         })
         if ('acknowledge' in params || 'inspectOutcome' in params) {

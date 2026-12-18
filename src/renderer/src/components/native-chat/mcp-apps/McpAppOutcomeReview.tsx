@@ -40,6 +40,8 @@ type LoadPage = () => Promise<Page | undefined>
 type Page = {
   calls: (Omit<Call, 'slot'> & { clear: LoadPage })[]
   next?: LoadPage
+  older?: LoadPage
+  unassigned?: boolean
   unreadable?: boolean
 }
 
@@ -85,11 +87,12 @@ async function loadOutcomes(
   { target, sessionId }: Props,
   previous: Pin | undefined,
   call?: Call,
-  after?: string
+  after?: string,
+  unassigned = false
 ): Promise<Page | undefined> {
   // Acknowledgement and pagination belong to the host that supplied this page.
   let pin = previous
-  if (!call && !after) {
+  if (!pin) {
     pin = { pairing: captureMcpAppPairing(target) }
     if (target.kind === 'environment') {
       const proof = await runtimeEnvironmentCapabilityProof(
@@ -103,15 +106,12 @@ async function loadOutcomes(
       pin.runtimeId = proof.runtimeId
     }
   }
-  if (!pin) {
-    return
-  }
   const current = pin
   const send = async (params: object) => {
     const result = await callStructuredAgentSession<AgentSessionMcpAppCallToolResult>(
       target,
       'agentSession.mcpAppCallTool',
-      { sessionId, ...params },
+      { sessionId, ...(unassigned && { unassigned: true }), ...params },
       { ...pairingOptions(current), expectedEnvironmentRuntimeId: current.runtimeId }
     )
     requirePairing(current)
@@ -124,14 +124,20 @@ async function loadOutcomes(
   if (!reply.ok || !reply.outcomes) {
     return
   }
-  const { calls, unreadable, next } = reply.outcomes
+  const { calls, unreadable, next, hasUnassigned } = reply.outcomes
   return {
     calls: calls.map((entry) => ({
       ...entry,
-      clear: () => loadOutcomes({ target, sessionId }, pin, entry)
+      clear: () => loadOutcomes({ target, sessionId }, current, entry, undefined, unassigned)
     })),
     unreadable,
-    next: next ? () => loadOutcomes({ target, sessionId }, pin, undefined, next) : undefined
+    unassigned,
+    older: hasUnassigned
+      ? () => loadOutcomes({ target, sessionId }, current, undefined, undefined, true)
+      : undefined,
+    next: next
+      ? () => loadOutcomes({ target, sessionId }, current, undefined, next, unassigned)
+      : undefined
   }
 }
 
@@ -153,6 +159,7 @@ function OutcomeReview({ load }: { load: LoadPage }) {
     setBusy(false)
   }
   const nextPage = outcomes?.next
+  const older = outcomes?.older
   return (
     <div className="scrollbar-sleek max-h-48 overflow-y-auto border-t border-border px-3 py-1">
       <Button
@@ -165,6 +172,14 @@ function OutcomeReview({ load }: { load: LoadPage }) {
         {t('components.native-chat.mcpApp.reviewCalls', 'Check unconfirmed app calls')}
       </Button>
       <div role="status">
+        {outcomes?.unassigned ? (
+          <p>
+            {t(
+              'components.native-chat.mcpApp.unassignedCalls',
+              'Older calls on this host. The original chat is unknown. Verify each call with the provider before clearing its receipt.'
+            )}
+          </p>
+        ) : null}
         {failed || outcomes?.unreadable
           ? t(
               'components.native-chat.mcpApp.reviewFailed',
@@ -220,6 +235,17 @@ function OutcomeReview({ load }: { load: LoadPage }) {
           )}
         </div>
       ))}
+      {older ? (
+        <Button
+          type="button"
+          size="xs"
+          variant="outline"
+          disabled={busy}
+          onClick={() => void review(older)}
+        >
+          {t('components.native-chat.mcpApp.olderCalls', 'Check older calls without a chat')}
+        </Button>
+      ) : null}
       {nextPage ? (
         <Button
           type="button"

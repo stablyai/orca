@@ -28,7 +28,7 @@ const pendingCall = lazyZodSchema(() =>
   })
 )
 export type PendingCall = z.infer<typeof pendingCall> & { legacy?: boolean }
-export type McpAppCallKey = { sessionId: string; view: string; mobileDeviceId?: string }
+export type McpAppCallKey = { sessionId: string; view: string; restrictedDevice?: string }
 
 const unavailable = () => new Error('Cannot verify stored tool calls. Check the host storage.')
 const MAX_PENDING_PER_CHAT = 4096
@@ -111,11 +111,13 @@ function attachmentRoot() {
   return store.rootDir
 }
 
-export type ChatCallRequest =
+export type ChatCallRequest = (
   | { inspectChatOutcomes: true; after?: string }
   | { acknowledgeChatOutcome: string; slot: string }
+) & { unassigned?: true }
 
-// Only the chat-scoped layout proves ownership without consulting a live app row.
+// An unassigned receipt is never attributed to the chat that opened the review panel.
+const legacySlot = /^[a-f0-9]{64}$/
 export async function recoverChatCalls(
   sessionId: string,
   request: ChatCallRequest,
@@ -124,11 +126,17 @@ export async function recoverChatCalls(
 ): Promise<McpAppChatOutcomes> {
   const root = mcpAppOutcomeRoot(attachmentRoot())
   const owner = nativeChatScratchFolderName(sessionId)
-  if ('acknowledgeChatOutcome' in request) {
-    const id = mcpAppCallDirectoryName(sessionId, request.slot)
-    if (mcpAppCallOwner(id) !== owner) {
-      throw unavailable()
+  const folderName = (slot: string) => {
+    if (request.unassigned && legacySlot.test(slot)) {
+      return slot
     }
+    if (!request.unassigned && /^[a-f0-9]{32}$/.test(slot)) {
+      return mcpAppCallDirectoryName(sessionId, slot)
+    }
+    throw unavailable()
+  }
+  if ('acknowledgeChatOutcome' in request) {
+    const id = folderName(request.slot)
     await updateMcpAppCalls(async () => {
       const folder = join(root, id)
       const call = await readAt(folder)
@@ -140,16 +148,17 @@ export async function recoverChatCalls(
     })
     return { calls: [] }
   }
-  const slots = (await files(root))
-    .filter((id) => mcpAppCallOwner(id) === owner)
-    .map((id) => id.slice(owner.length + 1))
+  const entries = await files(root)
+  const slots = entries
+    .filter((id) => (request.unassigned ? legacySlot.test(id) : mcpAppCallOwner(id) === owner))
+    .map((id) => (request.unassigned ? id : id.slice(owner.length + 1)))
     .filter((slot) => !request.after || slot > request.after)
     .sort()
   const page = slots.slice(0, 12)
   const calls: McpAppChatOutcomes['calls'] = []
   let unreadable = false
   for (const slot of page) {
-    const call = await readAt(join(root, mcpAppCallDirectoryName(sessionId, slot))).catch(() => {
+    const call = await readAt(join(root, folderName(slot))).catch(() => {
       unreadable = true
       return null
     })
@@ -159,14 +168,21 @@ export async function recoverChatCalls(
     }
   }
   check()
-  return { calls, unreadable, next: slots.length > page.length ? page.at(-1) : undefined }
+  return {
+    calls,
+    unreadable,
+    ...(!request.unassigned &&
+      entries.some((id) => legacySlot.test(id)) && { hasUnassigned: true }),
+    next: slots.length > page.length ? page.at(-1) : undefined
+  }
 }
 
-export function mcpAppCallRecord({ sessionId, view, mobileDeviceId }: McpAppCallKey) {
+export function mcpAppCallRecord({ sessionId, view, restrictedDevice }: McpAppCallKey) {
+  // Keep the original on-disk owner field so older hosts still enforce the device check.
   const mobileOwner =
-    mobileDeviceId === undefined
+    restrictedDevice === undefined
       ? undefined
-      : createHash('sha256').update(mobileDeviceId).digest('hex')
+      : createHash('sha256').update(restrictedDevice).digest('hex')
   // Non-upload directories are outside the attachment sweep. No call arguments or results on disk.
   const storeRoot = attachmentRoot()
   const root = mcpAppOutcomeRoot(storeRoot)
@@ -223,8 +239,11 @@ export function mcpAppCallRecord({ sessionId, view, mobileDeviceId }: McpAppCall
         await rmdir(stage).catch(() => {})
         throw error
       }
-    } catch {
-      throw unavailable()
+    } catch (cause) {
+      throw new Error(
+        'Tool not dispatched. Check host storage and unconfirmed calls before retrying.',
+        { cause }
+      )
     }
   }
 
@@ -232,7 +251,7 @@ export function mcpAppCallRecord({ sessionId, view, mobileDeviceId }: McpAppCall
     async read() {
       const call = (await readAt(directory)) ?? (await readAt(legacyDirectory, true))
       if (call && mobileOwner && call.mobileOwner !== mobileOwner) {
-        throw new Error('Check the previous app call on the original device or a computer.')
+        throw new Error('Check the previous app call on the original device or the host computer.')
       }
       return call
     },

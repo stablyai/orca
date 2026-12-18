@@ -57,6 +57,21 @@ export const AgentSessionMcpAppCallToolParams = lazyZodSchema(() =>
       sessionId: SessionId,
       acknowledgeChatOutcome: z.string().uuid(),
       slot: z.string().regex(/^[a-f0-9]{32}$/)
+    }),
+    z.strictObject({
+      sessionId: SessionId,
+      unassigned: z.literal(true),
+      inspectChatOutcomes: z.literal(true),
+      after: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional()
+    }),
+    z.strictObject({
+      sessionId: SessionId,
+      unassigned: z.literal(true),
+      acknowledgeChatOutcome: z.string().uuid(),
+      slot: z.string().regex(/^[a-f0-9]{64}$/)
     })
   ])
 )
@@ -98,6 +113,7 @@ export type AgentSessionMcpAppRequestResult<T> =
   | { ok: false; message: string }
 
 export type McpAppChatOutcomes = {
+  hasUnassigned?: boolean
   calls: { slot: string; receipt: string; tool: string; startedAt?: number; running: boolean }[]
   next?: string
   unreadable?: boolean
