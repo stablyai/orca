@@ -34,6 +34,7 @@ export function LarkErrorAlert(p: {
   id?: string
   error: LarkSetupError | null
   service: string
+  manual?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (!p.error) {
@@ -76,11 +77,44 @@ export function LarkErrorAlert(p: {
                   'Sign-in was cancelled in {{service}}. Scan again or set up manually.',
                   p
                 )
-              : t(
-                  'bots.lark.error.generic',
-                  'Could not connect to {{service}}. Try again or set up manually.',
-                  p
-                )
+              : typeof p.error === 'object' && p.error.code === LARK_SETUP_ERR.apiRefused
+                ? t(
+                    'bots.lark.error.apiRefused',
+                    '{{service}} refused the connection: {{reason}}',
+                    {
+                      service: p.service,
+                      reason: p.error.detail
+                    }
+                  )
+                : p.error === LARK_SETUP_ERR.platformPolicy
+                  ? t(
+                      'bots.lark.error.platformPolicy',
+                      '{{service}} blocked this app (platform policy).',
+                      p
+                    )
+                  : p.error === LARK_SETUP_ERR.botFeatureDisabled
+                    ? t(
+                        'bots.lark.error.botFeatureDisabled',
+                        'Turn on the bot feature for this app in the {{service}} developer console.',
+                        p
+                      )
+                    : p.error === LARK_SETUP_ERR.network
+                      ? t(
+                          'bots.lark.error.network',
+                          "Couldn't reach {{service}} (network or proxy).",
+                          p
+                        )
+                      : p.manual
+                        ? t(
+                            'bots.lark.error.manualGeneric',
+                            'Could not connect to {{service}}. Try again.',
+                            p
+                          )
+                        : t(
+                            'bots.lark.error.generic',
+                            'Could not connect to {{service}}. Try again or set up manually.',
+                            p
+                          )
   return (
     <p id={p.id} role="alert" className="text-sm text-destructive">
       {message}

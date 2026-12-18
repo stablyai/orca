@@ -35254,7 +35254,12 @@
         "qrGeneric": "Não foi possível conectar ao {{service}}.",
         "appAlreadyLinkedHost": "Este app do {{service}} já está conectado em {{host}}. Desconecte-o lá ou use outro app.",
         "appAlreadyLinkedLocal": "Este app do {{service}} já está conectado neste computador. Desconecte-o primeiro ou use outro app.",
-        "appAlreadyLinked": "Este app do {{service}} já está conectado em outro computador. Desconecte-o lá ou use outro app."
+        "appAlreadyLinked": "Este app do {{service}} já está conectado em outro computador. Desconecte-o lá ou use outro app.",
+        "manualGeneric": "Não foi possível conectar ao {{service}}. Tente novamente.",
+        "apiRefused": "O {{service}} recusou a conexão: {{reason}}",
+        "platformPolicy": "O {{service}} bloqueou este app (política da plataforma).",
+        "botFeatureDisabled": "Ative o recurso de bot para este app no Console de Desenvolvedor do {{service}}.",
+        "network": "Não foi possível acessar o {{service}} (rede ou proxy)."
       },
       "whoCanAsk": {
         "peopleIn": "Pessoas em {{org}}",
