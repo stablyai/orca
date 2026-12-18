@@ -16,9 +16,10 @@ import {
   encodeMcpAppCall,
   readMcpAppSnapshot
 } from './mcp-app-snapshot'
+import { recordDocumentResult } from './mcp-app-verified-documents'
 import { McpAppCaptureQueue } from './mcp-app-capture-queue'
 import { indexMcpAppHtml, readMcpAppHtmlRange } from './mcp-app-html-ranges'
-import { McpAppPreviews, resolveMcpAppCompletion } from './mcp-app-previews'
+import { McpAppPreviews, resolveMcpAppCompletion, trackMcpAppPublication } from './mcp-app-previews'
 
 it('never attaches a late preview after its row has completed', async () => {
   const previews = new McpAppPreviews()
@@ -245,11 +246,11 @@ it('leaves the first completed row terminal when the final rewrite cannot land',
   }
   const submitted = previews.finish('call', { content: [] }, undefined, async () => null)
   expect(saved.revision).not.toBe('running')
+  expect(await submitted).toEqual(saved)
   expect(await resolveMcpAppCompletion(saved)).toMatchObject({
     previewState: 'unavailable',
     viewId: 'view'
   })
-  expect(await submitted).toEqual(saved)
 })
 
 it('settles the original revision even when no cancellation write lands', async () => {
@@ -322,7 +323,15 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
       true
     )
     const result = { content: [{ type: 'text', text: 'complete' }] }
-    const saved = await previews.finish('call', result, undefined, async () => null)
+    const saving = previews.finish('call', result, undefined, async () => null)
+    expect((await resolveMcpAppCompletion(fallback)).previewState).toBe('running')
+    expect((await resolveMcpAppCompletion({ ...app, previewState: 'running' })).previewState).toBe(
+      'running'
+    )
+    const saved = await saving
+    const published = trackMcpAppPublication(fallback.revision!)
+    expect((await resolveMcpAppCompletion(fallback)).previewState).toBe('running')
+    published()
     if (!saved) {
       throw new Error('Missing saved result')
     }
@@ -354,8 +363,17 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
       result: { isError: true }
     })
     expect(await hasSuccessfulMcpAppResult(saved, metadata, 'resource')).toBe(false)
-    expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(false)
+    expect(await hasSuccessfulMcpAppResult(saved, metadata)).toBe(false)
+    expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(true)
+    const store = getAgentSessionAttachmentStore()!
+    for (let i = 0; i < 257; i++) {
+      recordDocumentResult(store, { ...row, itemId: String(i) }, saved, { html: 'other' })
+    }
     expect(await hasSuccessfulMcpAppResult(saved, row, 'resource')).toBe(true)
+    expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(true)
+    await writeFile(saved.documentPath, '<p>Changed</p>')
+    expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(false)
+    await writeFile(saved.documentPath, '<p>Demo</p>')
     expect(await hasSuccessfulMcpAppResult({ ...saved, revision: 'other' }, row, 'resource')).toBe(
       false
     )
@@ -391,7 +409,12 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
     const fresh = { ...app, viewId: 'new', revision: 'new' }
     const delayed = Promise.withResolvers<typeof fresh>()
     const terminal = previews.completing('recover')!
-    const recovery = previews.finish('recover', result, undefined, () => delayed.promise)
+    const recapturing = Promise.withResolvers<void>()
+    const recovery = previews.finish('recover', result, undefined, () => {
+      recapturing.resolve()
+      return delayed.promise
+    })
+    await recapturing.promise
     expect((await resolveMcpAppCompletion(terminal)).previewState).toBe('unavailable')
     delayed.resolve(fresh)
     expect(await recovery).toEqual(fresh)

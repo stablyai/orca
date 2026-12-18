@@ -16,6 +16,17 @@ const verifiedDocuments = new WeakMap<
   AgentSessionAttachmentStore,
   BoundedMap<string, VerifiedDocument>
 >()
+// Keep only two digests per viewed item for the lifetime of its chat, independent of CSP eviction.
+type Proof = { identity: string; digest: string }
+const proofs = new WeakMap<AgentSessionAttachmentStore, Map<string, Map<string, Proof>>>()
+
+export function forgetMcpAppProofs(sessionId: string) {
+  const store = getAgentSessionAttachmentStore()
+  if (store) {
+    proofs.get(store)?.delete(sessionId)
+  }
+}
+
 function documentKey(row: ResourceRow, app: AgentJournalMcpApp) {
   return JSON.stringify([
     row.sessionId,
@@ -31,12 +42,32 @@ function documentKey(row: ResourceRow, app: AgentJournalMcpApp) {
   ])
 }
 
-export function hasVerifiedDocument(
+export async function hasVerifiedDocument(
   store: AgentSessionAttachmentStore,
   row: ResourceRow,
-  app: AgentJournalMcpApp
+  app: AgentJournalMcpApp,
+  operation: 'resource' | 'action'
 ) {
-  return verifiedDocuments.get(store)?.has(documentKey(row, app)) ?? false
+  const lookup = () => proofs.get(store)?.get(row.sessionId)?.get(row.itemId)
+  const proof = lookup()
+  if (
+    !proof ||
+    store !== getAgentSessionAttachmentStore() ||
+    proof.identity !== documentDigest(documentKey(row, app))
+  ) {
+    return false
+  }
+  if (operation === 'resource') {
+    return true
+  }
+  // Mutations also require the exact original document, still present on this host.
+  const html = await readFile(app.documentPath, 'utf8').catch(() => null)
+  return (
+    html !== null &&
+    documentDigest(html) === proof.digest &&
+    getAgentSessionAttachmentStore() === store &&
+    lookup() === proof
+  )
 }
 
 function documentDigest(html: string) {
@@ -50,13 +81,23 @@ export function recordDocumentResult(
   snapshot: Pick<McpAppSnapshot, 'html' | 'csp'> | false
 ) {
   const key = documentKey(row, app)
+  const identity = documentDigest(key)
+  const sessions = proofs.get(store) ?? new Map<string, Map<string, Proof>>()
+  const items = sessions.get(row.sessionId) ?? new Map<string, Proof>()
   if (snapshot === false) {
+    if (items.get(row.itemId)?.identity === identity) {
+      items.delete(row.itemId)
+    }
     verifiedDocuments.get(store)?.delete(key)
     return
   }
+  const digest = documentDigest(snapshot.html)
+  items.set(row.itemId, { identity, digest })
+  sessions.set(row.sessionId, items)
+  proofs.set(store, sessions)
   const verified =
     verifiedDocuments.get(store) ?? new BoundedMap<string, VerifiedDocument>({ maxEntries: 256 })
-  verified.set(key, { digest: documentDigest(snapshot.html), csp: readMcpAppCsp(snapshot.csp) })
+  verified.set(key, { digest, csp: readMcpAppCsp(snapshot.csp) })
   verifiedDocuments.set(store, verified)
 }
 
@@ -87,7 +128,11 @@ export async function reopenVerifiedDocument(
   row: ResourceRow,
   app: AgentJournalMcpApp
 ): Promise<McpAppSnapshot | null> {
-  if (app.previewState || app.cancelled || !hasVerifiedDocument(store, row, app)) {
+  if (
+    app.previewState ||
+    app.cancelled ||
+    !(await hasVerifiedDocument(store, row, app, 'resource'))
+  ) {
     return null
   }
   const html = await readFile(app.documentPath, 'utf8').catch(() => null)
@@ -105,6 +150,7 @@ export async function reopenVerifiedDocument(
     csp: readMcpAppCsp(verified.csp),
     input: null,
     result: unavailable,
-    unavailable: true
+    unavailable: true,
+    verifiedResources: true
   }
 }

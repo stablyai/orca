@@ -177,7 +177,7 @@ export async function hasSuccessfulMcpAppResult(
     }
     return success
   } catch {
-    return operation === 'resource' && !!row && hasVerifiedDocument(store, row, app)
+    return !!row && hasVerifiedDocument(store, row, app, operation)
   }
 }
 

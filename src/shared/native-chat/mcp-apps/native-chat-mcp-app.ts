@@ -51,6 +51,8 @@ export type McpAppSnapshot = {
   cancelled?: string
   preview?: boolean
   unavailable?: boolean
+  /** Host verified this recovered document against an earlier successful result. */
+  verifiedResources?: boolean
 }
 
 /** On the journal's tool row: the raw names the agent routes by, and where the snapshot lives. */

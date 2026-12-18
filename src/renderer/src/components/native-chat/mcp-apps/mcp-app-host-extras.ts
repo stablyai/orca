@@ -19,7 +19,11 @@ export type McpAppHostExtras = {
     content?: unknown[]
     structuredContent?: Params
   }) => Promise<void>
-  downloadFile?: (files: McpAppDownload[]) => Promise<void>
+  downloadFile?: (
+    files: McpAppDownload[],
+    readResource: (uri: string) => Promise<unknown>,
+    signal: AbortSignal
+  ) => Promise<void>
   /** Answers with the mode the app now shows in. */
   requestDisplayMode?: (mode: McpAppDisplayMode) => Promise<McpAppDisplayMode>
 }
@@ -31,18 +35,19 @@ export function readerExtras(extras: McpAppHostExtras = {}): McpAppHostExtras {
     sendMessage,
     requestDisplayMode,
     downloadFile: downloadFile
-      ? async (files) => {
+      ? async (files, readResource, signal) => {
           if (files.some((file) => file.kind === 'link')) {
             throw new Error('Update the Orca host to download linked resources.')
           }
-          await downloadFile(files)
+          await downloadFile(files, readResource, signal)
         }
       : undefined
   }
 }
 
 type Reply = {
-  answer: (run: () => Promise<unknown>) => void
+  readResource: (uri: string, signal: AbortSignal) => Promise<unknown>
+  answer: (run: (signal: AbortSignal) => Promise<unknown>) => void
   fail: (code: number, message: string) => void
 }
 
@@ -164,7 +169,9 @@ export function answerMcpAppExtraRequest(
         return true
       }
       const download = extras.downloadFile
-      reply.answer(() => download(files).then(() => ({})))
+      reply.answer((signal) =>
+        download(files, (uri) => reply.readResource(uri, signal), signal).then(() => ({}))
+      )
       return true
     }
     case 'ui/request-display-mode': {
