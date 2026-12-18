@@ -35,6 +35,30 @@ describe('TSP text elements', () => {
     expect(text?.querySelector('.whitespace-pre')).toBeTruthy()
   })
 
+  it('draws nothing for a cost readout that is only its icon', () => {
+    const { container } = renderTspFixture(
+      {
+        id: 'root',
+        k: 'folded',
+        c: [
+          {
+            id: 'idle',
+            k: 'text',
+            p: { role: 'omp.composer.usage', spans: [{ t: '\u{f067a}', s: 'icon' }] }
+          },
+          {
+            id: 'paid',
+            k: 'text',
+            p: { role: 'omp.composer.usage', spans: [{ t: '\u{f067a}', s: 'icon' }, { t: '0.22' }] }
+          }
+        ]
+      },
+      ELEMENTS
+    )
+    expect(container.querySelector('[data-tsp-id="idle"]')).toBeNull()
+    expect(container.querySelector('[data-tsp-id="paid"]')?.textContent).toBe('0.22')
+  })
+
   it('renders streamed markdown with tables and code', () => {
     const { container } = renderTspFixture(
       {

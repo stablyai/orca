@@ -5,6 +5,7 @@ import type { TspReplyEncoding } from '../../../../../shared/tsp/tsp-apc-codec'
 import { guardParserHandler } from '../emulation/terminal-parser-handler-guard'
 import { terminalThemeColorSchemeReport } from '../appearance/terminal-view-attributes-publisher'
 import { TSP_ADVERTISED_KINDS } from './tsp-element-registry'
+import { tspStripGlyphs } from './tsp-named-icon'
 
 const TSP_FEATURES: readonly string[] = ['settle', 'scroll']
 const XTERM_TSP_APC_PREFIX = 'sp;'
@@ -139,6 +140,12 @@ export class TerminalTspPaneHost {
     }
     this.lastVisible = visible
     this.session.reportVisible(visible)
+  }
+
+  /** Title to show for this pane: a TSP program (omp) puts Nerd Font glyphs in it that app fonts can't draw. */
+  displayTitle(title: string): string {
+    const active = this.session.getProgram() !== null || this.session.hasLiveSurface()
+    return active ? tspStripGlyphs(title) : title
   }
 
   /** A hidden pane may have dropped frames; ask the program to re-describe its surfaces. */

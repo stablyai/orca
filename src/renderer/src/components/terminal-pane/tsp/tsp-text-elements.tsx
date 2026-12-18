@@ -32,7 +32,7 @@ const TEXT_ROLE_CLASS: Readonly<Record<string, string>> = {
   'omp.welcome.tip-text': 'text-sm text-chat-foreground-faint'
 }
 
-function TspTextElement({ node }: { node: TspDocNode }): React.JSX.Element {
+function TspTextElement({ node }: { node: TspDocNode }): React.JSX.Element | null {
   const box = useTspBoxProps(node)
   const spans = readText(node.props, 'spans')
   const shown = spans.length > 0 ? spans : readText(node.props, 'text')
@@ -41,6 +41,14 @@ function TspTextElement({ node }: { node: TspDocNode }): React.JSX.Element {
   const lines = readNumber(node.props, 'lines')
   const tone = readTone(node.props)
   const role = readString(node.props, 'role')
+  // A cost readout before the first turn is only its icon: no figure, nothing to show.
+  const costText = role === 'omp.composer.usage' || node.props.spend !== undefined
+  const figure = spansToPlainText(shown)
+    .replace(/[\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}]/gu, '')
+    .trim()
+  if (costText && figure === '') {
+    return null
+  }
   return (
     <span
       {...tspBoxDomProps(box)}

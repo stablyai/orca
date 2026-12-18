@@ -20,7 +20,8 @@ export function installPaneTitleObservation(session: ConnectPanePtySession): voi
       rawTitle,
       displayOwnerAgentType: session.getAuthoritativePaneAgent()
     })
-    const paneTitle = decision.displayTitle
+    const paneTitle =
+      session.tspPaneHost?.displayTitle(decision.displayTitle) ?? decision.displayTitle
     const rendererPolicy = resolvePaneRendererPolicy({
       rawTitle,
       isGeminiTerminalTitle: session.deps.isGeminiTerminalTitle,

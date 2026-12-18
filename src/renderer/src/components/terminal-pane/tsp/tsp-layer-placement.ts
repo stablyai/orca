@@ -35,12 +35,14 @@ function measure(element: HTMLElement, target: TspLayerTarget): TspLayerPlacemen
     if (!editor || !caret) {
       return null
     }
-    // Rises from the composer card's top edge (else the editor's), aligned with the caret.
-    const card = editor.closest(COMPOSER_CARD) ?? editor
-    return {
-      left: clampLeft(caret.getBoundingClientRect().left - box.left),
-      bottom: box.bottom - card.getBoundingClientRect().top
-    }
+    // Rises from the composer card's top edge (else the editor's), aligned with the caret, never past the card's sides.
+    const card = (editor.closest(COMPOSER_CARD) ?? editor).getBoundingClientRect()
+    const width = Math.min(element.getBoundingClientRect().width, card.width)
+    const left = Math.max(
+      card.left,
+      Math.min(caret.getBoundingClientRect().left, card.right - width)
+    )
+    return { left: left - box.left, bottom: box.bottom - card.top, width: card.width }
   }
   const node = surface.querySelector(`[data-tsp-id="${CSS.escape(target.id)}"]`)
   if (!node) {

@@ -125,6 +125,17 @@ describe('TerminalTspPaneHost', () => {
     expect(resyncs[0]).not.toContain('"sf"')
   })
 
+  it('strips Nerd Font glyphs from the title only while a TSP program is active', async () => {
+    const { terminal, host } = setup()
+    // omp's own icon maps to its text form; a glyph it never emits is dropped.
+    const title = `\u{f0d57} - \u{e001}LS: Run ls`
+    expect(host.displayTitle(title)).toBe(title)
+    await write(terminal, `\x1b_tsp;q;${HELLO}\x1b\\`)
+    expect(host.displayTitle(title)).toBe('π - LS: Run ls')
+    host.handlePtyExit()
+    expect(host.displayTitle(title)).toBe(title)
+  })
+
   it('reports visibility changes once per flip', async () => {
     const { terminal, host, events } = setup()
     await write(terminal, `\x1b_tsp;q;${HELLO}\x1b\\${OPEN_SURFACE}`)

@@ -102,7 +102,8 @@ const COMPLETION_TREE = tspSurfaceTree({
               p: {
                 icon: 'folder',
                 label: [{ t: '/mo', s: 'mark' }, { t: 've' }],
-                detail: 'Move the session to another folder'
+                detail:
+                  'Move the session to another folder, keeping its history, tools and every open agent attached to it'
               }
             }
           ]
@@ -153,6 +154,11 @@ export const composerGhostAndToast = defineFixture({
 export const modelPicker = defineFixture({
   width: 860,
   render: () => <SurfaceFrame root={TSP_MODEL_PICKER_TREE} focusId={null} height={620} />
+})
+
+export const modelPickerNarrow = defineFixture({
+  width: 560,
+  render: () => <SurfaceFrame root={TSP_MODEL_PICKER_TREE} focusId={null} height={560} />
 })
 
 export const prefsSheet = defineFixture({
