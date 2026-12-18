@@ -7,6 +7,7 @@ import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-
 import { readNativeChatDraftSnapshot } from '../../drafts/native-chat-draft-views'
 import { insertAgentReferences } from './native-chat-agent-reference'
 import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
+import { markdownTextEditFromListChange } from './native-chat-markdown-list-lines'
 import { attachmentOrder } from './native-chat-prompt-text-position'
 import { imageReferenceInsertion } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
 import type { AttachmentInsertion, NativeChatComposerInput } from './native-chat-composer-input'
@@ -211,6 +212,10 @@ export function createNativeChatPromptInput({
         to: promptTextPosition(doc, to ?? 0)
       })
     }),
+    applyTextChange: (change) =>
+      isNativeChatComposerEditorDisposed(editor)
+        ? false
+        : applyPromptTextChanges(editor, markdownTextEditFromListChange(change)),
     applyTextEdit: (edit) =>
       isNativeChatComposerEditorDisposed(editor) ? false : applyPromptTextChanges(editor, edit),
     insertSkill: whenLive((from, to, token, path) => {
