@@ -18,6 +18,7 @@ import {
   projectAgentConversationList
 } from '../../../agent-conversations/agent-conversation-list'
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
+import { resolveLineageRunningSession } from '../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
 import { sendToAgentConversation } from '../../../agent-conversations/agent-conversation-send'
 import { waitForAgentSend } from '../../../agent-conversations/agent-conversation-wait'
@@ -48,10 +49,19 @@ export const AGENT_CONVERSATION_METHODS = [
     params: AgentShowParams,
     handler: async (params, { runtime }): Promise<AgentShowResult> => {
       const resolved = await resolveAgentConversation(runtime, params.id)
+      const running =
+        resolved.kind === 'chat'
+          ? resolveLineageRunningSession(resolved.store, resolved.record.sessionId)
+          : null
+      const activeSessionId =
+        running?.kind === 'here' && running.sessionId !== resolved.orcaSessionId
+          ? running.sessionId
+          : undefined
       return {
         orcaSessionId: resolved.orcaSessionId,
         kind: resolved.kind,
-        places: await agentConversationPlaces(runtime, resolved)
+        places: await agentConversationPlaces(runtime, resolved),
+        ...(activeSessionId ? { activeSessionId } : {})
       }
     }
   }),

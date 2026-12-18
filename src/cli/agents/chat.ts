@@ -7,6 +7,23 @@ import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle
 type ChatRenameResult = { name: string | null; applied: boolean }
 
 export const CHAT_HANDLERS: Record<string, CommandHandler> = {
+  'chat attach': async ({ flags, client, json }) => {
+    if (json) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '`orca chat attach` is an interactive terminal client and does not support --json.'
+      )
+    }
+    if (readInjectedAgentSessionId()) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '`orca chat attach` is for interactive human terminals and cannot run inside an agent chat.'
+      )
+    }
+    const rawSessionId = getRequiredStringFlag(flags, 'session')
+    const { runChatAttachTui } = await import('../chat-attach/chat-attach-tui.js')
+    await runChatAttachTui({ client, rawSessionId })
+  },
   'chat rename': async ({ flags, client, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
     // An empty --session must not fall back to this chat; the injected id is local-only.
