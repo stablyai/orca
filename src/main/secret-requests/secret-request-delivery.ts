@@ -63,14 +63,29 @@ async function keep(
   try {
     declareProjectSecret(keepers, project.id, name)
   } catch (error) {
-    // An undeclared binding reaches nothing, and the card says nothing was kept.
-    await getHostProjectSecretBindingStore()
+    const removed = await getHostProjectSecretBindingStore()
       .deleteBinding(project.id, name)
-      .catch(() => undefined)
-    throw error
+      .then(
+        () => true,
+        () => false
+      )
+    if (removed) {
+      throw error
+    }
+    // The card shows this text: it must not read as if nothing was kept.
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new Error(
+      `${reason} The value stayed sealed on this host and could not be removed; it applies once ${name} is declared in the project.`,
+      { cause: error }
+    )
   }
   if (target.scope === 'bot') {
-    await keepers.grantBotSecret(target.botId, project.id, name)
+    await keepers.grantBotSecret(target.botId, project.id, name).catch((error: unknown) => {
+      const reason = error instanceof Error ? error.message : String(error)
+      throw new Error(`${reason} The value was kept in the project but not granted to the bot.`, {
+        cause: error
+      })
+    })
   }
 }
 
