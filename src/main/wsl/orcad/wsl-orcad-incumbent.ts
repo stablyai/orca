@@ -30,6 +30,10 @@ import type { OrcadHostTransport } from '../../managed-server/install/orcad-host
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { listenWslOrcadStdioBridge } from './wsl-orcad-stdio-bridge'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import {
+  orcadLaunchBlockedCause,
+  type OrcadLaunchBlockedError
+} from '../../managed-server/activation/orcad-launch-blocked'
 
 export type WslOrcadIncumbent = {
   census: OrcadTerminalCensus
@@ -39,6 +43,8 @@ export type WslOrcadIncumbent = {
   recount: (admissionFenceId?: string) => Promise<OrcadTerminalCensus>
   /** Reopens the admission `recount` closed, when the incumbent keeps running. */
   releaseAdmission: (admissionFenceId?: string) => Promise<void>
+  /** The slot guard refused to start the incumbent; an update deferred over it carries this. */
+  launchBlocked?: OrcadLaunchBlockedError
 }
 
 type IncumbentArgs = {
@@ -58,12 +64,20 @@ const UNREADABLE: WslOrcadIncumbent = {
 }
 
 /** An incumbent never woken has no daemon to ask; say which check stopped it, not that the daemon was silent. */
-function unreadableBecause(because: string): WslOrcadIncumbent {
+function unreadableBecause(
+  because: string,
+  launchBlocked?: OrcadLaunchBlockedError
+): WslOrcadIncumbent {
   const census = {
     ...UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
     unansweredBecause: because
   }
-  return { ...UNREADABLE, census, recount: async () => census }
+  return {
+    ...UNREADABLE,
+    census,
+    recount: async () => census,
+    ...(launchBlocked ? { launchBlocked } : {})
+  }
 }
 
 function wakeBlockedReason(
@@ -137,7 +151,8 @@ export async function readWslOrcadIncumbent(
       )
     } else {
       const because = wakeBlockedReason(wake, record.active)
-      return because ? unreadableBecause(because) : UNREADABLE
+      const launchBlocked = wake.outcome === 'recovery-refused' ? wake.launchBlocked : undefined
+      return because ? unreadableBecause(because, launchBlocked) : UNREADABLE
     }
   } catch (error) {
     return await stoppedIncumbent(args, record.active, error, dependencies)
@@ -174,14 +189,19 @@ async function stoppedIncumbent(
   } catch {
     return UNREADABLE
   }
+  // A guard refusal already says the server did not start, and why, in full.
+  const launchBlocked = orcadLaunchBlockedCause(error)
   const census: OrcadTerminalCensus = {
     ...UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
     inProcessSessions: 0,
     incumbentStopped: true,
-    unansweredBecause: `orcad ${version} is not running and could not be started: ${launchFailureSummary(error)}`
+    unansweredBecause: launchBlocked
+      ? launchBlocked.message
+      : `orcad ${version} is not running and could not be started: ${launchFailureSummary(error)}`
   }
   return {
     census,
+    ...(launchBlocked ? { launchBlocked } : {}),
     readiness: null,
     // The activation recounts under its fence; another client may have started the slot since.
     recount: async () =>
