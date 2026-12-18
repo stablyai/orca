@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import { app, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import { createStoreNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
@@ -9,7 +9,14 @@ import {
   closeDashboardPopout,
   onDashboardPopoutOpenChanged
 } from '../../window/dashboard-popout-window'
-import { appWindowOfKind, mainWindowWebContents, senderIs } from '../../window/app-window-registry'
+import {
+  appWindowOfKind,
+  mainWindow,
+  mainWindowWebContents,
+  senderIs
+} from '../../window/app-window-registry'
+import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
+import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { sendToMainWindow } from '../../window/app-window-routing'
 import { mainProcessState as state } from '../../startup/main-process-state'
 import { workspaceIdentityFor } from '../../runtime/window-ownership/workspace-identity-resolution'
@@ -20,6 +27,7 @@ import {
   isDashboardPaneKey,
   isDashboardRevealAgentArgs
 } from './dashboard-payload-validation'
+import { isDashboardOpenBotItemArgs } from './dashboard-bot-ask-validation'
 
 // Replay immediately on mount; clear on close to avoid showing a previous session.
 let lastSnapshot: DashboardSnapshot | null = null
@@ -41,6 +49,7 @@ export function registerDashboardPopoutHandlers(
     ipcMain.removeHandler('dashboard:getPopoutOpen')
     ipcMain.removeHandler('dashboardPopout:revealAgent')
     ipcMain.removeHandler('dashboardPopout:ackAgent')
+    ipcMain.removeHandler('dashboardPopout:openBotItem')
   }
 
   onDashboardPopoutOpenChanged((open) => {
@@ -140,5 +149,29 @@ export function registerDashboardPopoutHandlers(
         targetWindow.webContents.send('ui:revealDashboardAgent', args)
       }
     })
+  })
+
+  // The main window owns bots and their panels, so it opens the item itself.
+  ipc.handle('dashboardPopout:openBotItem', (event, args: unknown): void => {
+    if (
+      !senderIs(event.sender, 'dashboard') ||
+      !isDashboardEnabled(store) ||
+      !isDashboardOpenBotItemArgs(args)
+    ) {
+      return
+    }
+    const target = mainWindow()
+    if (!target) {
+      return
+    }
+    safelyRevealWindow(target)
+    sendToMainWindow('ui:openDashboardBotItem', args)
+    if (!isBackgroundLaunch()) {
+      try {
+        app.focus({ steal: true })
+      } catch {
+        // Best-effort; safelyRevealWindow still brings the window forward.
+      }
+    }
   })
 }
