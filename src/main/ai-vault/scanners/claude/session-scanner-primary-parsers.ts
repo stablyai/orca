@@ -57,7 +57,7 @@ export type ClaudeSessionParseState = {
   generatedTitle: string | null
   firstUserTitle: string | null
   afterLocalCommandCaveat: boolean
-  project: { bucket: string; originalCwd: string | null } | null
+  pendingBucket: string | null
   // Usage already counted per recent response; one response spans several lines.
   responseUsage: Map<string, ClaudeUsageTokens>
 }
@@ -77,7 +77,7 @@ export function createClaudeSessionParseState(
     generatedTitle: null,
     firstUserTitle: null,
     afterLocalCommandCaveat: false,
-    project: { bucket: claudeTranscriptBucketName(file.path), originalCwd: null },
+    pendingBucket: claudeTranscriptBucketName(file.path),
     responseUsage: new Map()
   }
 }
@@ -154,18 +154,16 @@ export function consumeClaudeSessionRecord(
   state: ClaudeSessionParseState,
   record: Record<string, unknown>
 ): void {
-  const { accumulator } = state
+  const { accumulator, pendingBucket } = state
 
   accumulator.sessionId = extractString(record.sessionId) ?? accumulator.sessionId
   updateTimeline(accumulator, extractString(record.timestamp))
-  // /cd moves the transcript to a new bucket. If two different paths match, keep the origin.
-  if (accumulator.agent === 'claude' && state.project && record.cwd !== accumulator.cwd) {
+  // /cd moves the file. The first matching cwd wins even when later shell paths encode identically.
+  if (accumulator.agent === 'claude' && pendingBucket && record.cwd !== accumulator.cwd) {
     const cwd = extractString(record.cwd)
-    if (cwd && cwd !== accumulator.cwd && claudeProjectBuckets(cwd).has(state.project.bucket)) {
-      const { bucket, originalCwd } = state.project
-      state.project =
-        accumulator.cwd && !originalCwd ? { bucket, originalCwd: accumulator.cwd } : null
-      accumulator.cwd = originalCwd ?? cwd
+    if (cwd && claudeProjectBuckets(cwd).has(pendingBucket)) {
+      accumulator.cwd = cwd
+      state.pendingBucket = null
     }
   }
   updateLatestLocation(accumulator, record)

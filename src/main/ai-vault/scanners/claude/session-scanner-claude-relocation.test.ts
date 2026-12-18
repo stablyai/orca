@@ -8,7 +8,7 @@ import {
   writeJsonlFile
 } from '../../scanner-fixtures/session-scanner-test-fixtures'
 
-it('resumes a moved Claude transcript in its new project, ignoring shell directory changes', async () => {
+it('resumes a moved Claude transcript in its new project, even if a later shell directory has the same encoding', async () => {
   const root = await mkdtemp(join(tmpdir(), 'orca-claude-relocation-'))
   try {
     const roots = isolatedScanRoots(root)
@@ -21,7 +21,8 @@ it('resumes a moved Claude transcript in its new project, ignoring shell directo
     await writeJsonlFile(join(roots.claudeProjectsDir, '-repo-app', 'moved.jsonl'), [
       user,
       { ...user, cwd: '/repo/app' },
-      { ...user, cwd: '/repo/app/config' }
+      { ...user, cwd: '/repo/app/config' },
+      { ...user, cwd: '/repo-app' }
     ])
     await writeJsonlFile(join(roots.claudeProjectsDir, '-other', 'recent.jsonl'), [
       { ...user, cwd: '/other', timestamp: '2026-09-03T10:00:00.000Z' }
