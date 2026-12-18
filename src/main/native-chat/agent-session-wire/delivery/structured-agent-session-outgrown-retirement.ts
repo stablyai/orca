@@ -12,6 +12,7 @@ import {
   retireOutgrownStructuredAgentSessionChild,
   structuredAgentSessionChildOwesWork
 } from '../recovery/structured-agent-session-outgrown-child'
+import { agentSessionRunLaunchFence } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/journal-sql-work-answer'
 import {
   captureHostStructuredAgentSessionWork,
@@ -134,6 +135,9 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         return input.stopOutgrownAgent(sessionId, onlyIf)
       },
       ...childAccountReads(deps, sessionId),
+      runLaunchFence: session?.child
+        ? agentSessionRunLaunchFence(deps.store.getRecord(sessionId), session.child.fence)
+        : undefined,
       launchToolsChanged: async () => {
         const kept = await deps.adapter.keptLaunchOutgrown?.(
           sessionId,

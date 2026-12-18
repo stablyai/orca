@@ -76,8 +76,6 @@ export type WindowOwnershipWindowPort = {
   onBotMovesCommitted?(moves: readonly BotFoldMove[]): void
   getBounds(windowKey: string): WindowBoundsRect | null
   getWindowId?(windowKey: string): number | null
-  hasProtectedClientPages?(windowKey: string): Promise<boolean>
-  hasSyncProtectedClientPages?(windowKey: string): boolean
   listRegisteredWindowKeys(): readonly string[]
 }
 

@@ -39,6 +39,8 @@ import {
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { fenceTransportOnStop, openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
+import { holdBackgroundStopFence } from './wsl-orcad-background-stop-fences'
+import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
 import { withStopFencedWslLivenessTransport } from './wsl-orcad-liveness-transport'
 import { openWslOrcadWatch, unverifiableWslOrcadWatch } from './wsl-orcad-watch'
@@ -73,6 +75,10 @@ function wslStandIn(
             stdio: 'pipe'
           })
         : spawnChild(process.execPath, ['-e', 'process.exit(1)'], { stdio: 'pipe' })
+      // A loop that never answers stands in for a terminate: WSL lists the distro no more.
+      if (!answeringLoop) {
+        wsl.listed = []
+      }
       loops.push(loop)
       if (order === 'note-after-exit') {
         loop.once('close', () => setImmediate(() => noteWslDistroMayHaveStopped(distro)))
@@ -103,6 +109,68 @@ describeOnPosix('WSL liveness transport and the stop fence', () => {
     wsl.listed = [distro]
   })
 
+  it('refuses the next read under a held background fence once a read died unasked', async () => {
+    const { target, spawned, createTransport } = wslStandIn(distro)
+    // Recovery's arm: its fence is held, and `wsl --terminate` kills its identity read first.
+    const fence = openWslConnectStopFence(distro)
+    holdBackgroundStopFence(distro, fence)
+    const read = (transport: OrcadHostTransport) =>
+      execCommand(transport, 'exit 3').then(
+        () => 'ran',
+        (error: unknown) => (error instanceof WslDistroNotRunningError ? 'refused' : 'failed')
+      )
+    try {
+      expect(
+        await withStopFencedWslLivenessTransport(target, read, () => 'gone', createTransport)
+      ).toBe('failed')
+      // The stop has no note yet; the list read past the death no longer names the distro, so the
+      // next read is refused before its transport exists.
+      wsl.listed = []
+      expect(
+        await withStopFencedWslLivenessTransport(target, read, () => 'gone', createTransport)
+      ).toBe('gone')
+      expect(spawned).toHaveLength(1)
+    } finally {
+      fence.dispose()
+    }
+  })
+
+  it('proves the distro runs past a death marked under a fence released since (a verify)', async () => {
+    const { target, spawned, createTransport } = wslStandIn(distro)
+    // A no-boot connect's arm: its fence is held while `wsl --terminate` kills its read.
+    const fence = openWslConnectStopFence(distro)
+    holdBackgroundStopFence(distro, fence)
+    const read = (transport: OrcadHostTransport) =>
+      execCommand(transport, 'exit 3').then(
+        () => 'ran',
+        () => 'failed'
+      )
+    expect(
+      await withStopFencedWslLivenessTransport(target, read, () => 'gone', createTransport)
+    ).toBe('failed')
+    // The connect failed and released its fence; liveness's verify then reads with none held.
+    fence.dispose()
+    wsl.listed = []
+    expect(
+      await withStopFencedWslLivenessTransport(target, read, () => 'gone', createTransport)
+    ).toBe('gone')
+    expect(spawned).toHaveLength(1)
+  })
+
+  it('latches a no-boot fence when a running list stops naming the distro', async () => {
+    const fence = openWslConnectStopFence(distro)
+    try {
+      await readSettledConfirmedRunningWslDistros(distro)
+      expect(() => fence.assertNotStopped()).not.toThrow()
+      // `wsl --terminate`: the next confirmed list omits it, which proves the stop.
+      wsl.listed = []
+      await readSettledConfirmedRunningWslDistros(distro, performance.now())
+      expect(() => fence.assertNotStopped()).toThrow(WslDistroNotRunningError)
+    } finally {
+      fence.dispose()
+    }
+  })
+
   it('reads identity with exactly one wsl.exe and no command loop', async () => {
     const { target, spawned, createTransport } = wslStandIn(distro)
     await withStopFencedWslLivenessTransport(
@@ -121,6 +189,7 @@ describeOnPosix('WSL liveness transport and the stop fence', () => {
       target,
       async (transport) => {
         noteWslDistroMayHaveStopped(target.distro)
+        wsl.listed = []
         return openWslOrcadWatch(transport, 4567)
       },
       unverifiableWslOrcadWatch,
@@ -228,6 +297,7 @@ describeOnPosix('WSL liveness transport and the stop fence', () => {
       expect((await execCommand(fenced, 'echo first')).trim()).toBe('first')
       // `wsl --terminate` while the ready loop idles in the pool; nothing else notes the stop.
       const closed = once(loops[0], 'close')
+      wsl.listed = []
       // The shell can defer its TERM trap until the pool has retired it. Terminate it outright.
       loops[0].kill('SIGKILL')
       await closed
