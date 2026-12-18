@@ -22,8 +22,9 @@ function resolveAnchorRepoForHost(
   if (store.getRepoForHost) {
     return store.getRepoForHost(repoId, executionHostId)
   }
-  const repo = store.getRepo(repoId)
-  return repo && getRepoExecutionHostId(repo) === executionHostId ? repo : undefined
+  return store
+    .getRepos()
+    .find((repo) => repo.id === repoId && getRepoExecutionHostId(repo) === executionHostId)
 }
 
 /** Resolves workspace-owned roots a TaskFolder's symlinks legitimately target. */
