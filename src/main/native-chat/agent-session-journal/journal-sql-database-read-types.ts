@@ -16,6 +16,7 @@ import type {
 } from '../../../shared/agent-session/journal/journal-connector-reply'
 import type { JournalStoredOutputPreparedRow } from './journal-stored-output-oversized'
 import type { BotMemorySources } from '../../../shared/bots/bot-memory-source'
+import type { JournalBotMigrationBundle } from './journal-bot-migration-codec'
 
 export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessionTabs'> & {
   sessionTabs: [tabId: string, sessionId: string][] | null
@@ -73,6 +74,8 @@ export type JournalSqlDatabaseRead =
       kind: 'bot-memory-sources-batch'
       sessions: readonly { sessionId: string; after: number | null }[]
     }
+  | { kind: 'bot-migration-export'; sessionIds: readonly string[]; sourceAttachmentRoot: string }
+  | { kind: 'bot-migration-collisions'; sessionIds: readonly string[] }
 
 export type JournalSqlDatabaseReadResult =
   | { kind: 'turn-overlaps'; ran: (boolean | null)[] }
@@ -104,3 +107,5 @@ export type JournalSqlDatabaseReadResult =
   | { kind: 'running-root-chats'; sessionIds: string[] | null }
   | { kind: 'turns-ran-since'; sessionIds: string[]; unconverted: string[] }
   | { kind: 'bot-memory-sources-batch'; sources: BotMemorySources; unconverted: string[] }
+  | { kind: 'bot-migration-export'; bundle: JournalBotMigrationBundle }
+  | { kind: 'bot-migration-collisions'; collidingChatIds: string[] }

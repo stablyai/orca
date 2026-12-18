@@ -16,6 +16,11 @@ import {
   text,
   type BotWorkCloseReason
 } from './bot-work-rows'
+import {
+  exportBotWorkMigrationData,
+  importBotWorkMigrationData,
+  type BotWorkMigrationImportInput
+} from './migration/bot-migration-sqlite'
 
 /** A connector conversation the work came from: a Slack thread, a Linear issue, a GitHub thread. */
 export type BotConversationAddress = { source: ConnectorSource; externalId: string }
@@ -315,6 +320,28 @@ export class BotWorkStore {
       } catch {
         // Best-effort release of idle SQLite page cache.
       }
+    }
+  }
+
+  exportBotMigration(botId: string): BotWorkRow[] {
+    return exportBotWorkMigrationData(this.db, botId)
+  }
+
+  importBotMigration(input: BotWorkMigrationImportInput): { importedCount: number } {
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      const result = importBotWorkMigrationData(this.db, input)
+      this.db.exec('COMMIT')
+      return result
+    } catch (error) {
+      if (this.db.isTransaction) {
+        try {
+          this.db.exec('ROLLBACK')
+        } catch {
+          // Preserve the original failure if SQLite already rolled back (e.g., SQLITE_FULL).
+        }
+      }
+      throw error
     }
   }
 }

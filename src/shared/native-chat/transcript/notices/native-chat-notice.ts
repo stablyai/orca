@@ -23,6 +23,7 @@ import {
 import { AGENT_SESSION_ORCA_STOP_PRESENTATION } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
 import { NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION } from '../pending-sends/native-chat-stopped-before-start'
 import { LOOK_AROUND_OFF_NOTE_PRESENTATION } from '../../../bots/bot-look-around-off-note'
+import { BOT_MIGRATION_COMPUTER_MOVED_PRESENTATION } from '../../../bots/bot-migration'
 import { AGENT_SESSION_FORKED_FROM_PRESENTATION } from '../../../agent-session/lifecycle/records/agent-session-fork'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { NativeChatBlock, NativeChatTextBlock } from '../../native-chat-types'
@@ -42,6 +43,7 @@ export const NATIVE_CHAT_NOTICE_COPY = {
   contextCleared: 'Context cleared',
   forkedFrom: 'Forked from',
   forkedFromUnknown: 'Forked from another chat',
+  computerMoved: 'History moved; agent starts a new CLI session with a summary',
   plan: 'Plan'
 } as const
 
@@ -68,6 +70,10 @@ export type NativeChatNoticeLook =
       fromAgent: string
       toAgent: string
       toModel?: string
+    }
+  | {
+      kind: 'computer-moved'
+      fromComputer?: string
     }
   /** Laid out in columns, so drawn in monospace. */
   | ({ kind: 'automatic-switch' } & AutomaticSwitchMove)
@@ -143,6 +149,9 @@ export function nativeChatNoticeLook(
       toAgent: block.harnessSwitch.toAgent,
       ...(block.harnessSwitch.toModel ? { toModel: block.harnessSwitch.toModel } : {})
     }
+  }
+  if (presentation === BOT_MIGRATION_COMPUTER_MOVED_PRESENTATION) {
+    return { kind: 'computer-moved' }
   }
   const move = readAutomaticSwitchMove(messageId, block.text)
   if (move) {

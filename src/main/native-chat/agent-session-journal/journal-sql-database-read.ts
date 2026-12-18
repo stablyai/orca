@@ -32,6 +32,7 @@ import type {
   JournalSqlDatabaseRead,
   JournalSqlDatabaseReadResult
 } from './journal-sql-database-read-types'
+import { readBotJournalMigration } from './journal-bot-migration'
 
 export type {
   JournalRetiredHead,
@@ -248,6 +249,9 @@ function read(
     case 'turns-ran-since':
     case 'bot-memory-sources-batch':
       return readJournalSqlBotPeer(db, operation)
+    case 'bot-migration-export':
+    case 'bot-migration-collisions':
+      return readBotJournalMigration(db, operation)
   }
 }
 

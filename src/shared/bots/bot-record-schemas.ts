@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { BotImportedFromSchema } from './bot-import'
 import { BotSharedFromSchema } from './bot-shared-from'
+import { BotMigrationRecordSchema } from './bot-migration'
 import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-chat-permission-mode'
 import { optionalConnectorAvatarUrl } from '../connector-message-asker'
 import { LOCAL_EXECUTION_HOST_ID } from '../execution-host/execution-host'
@@ -293,6 +294,8 @@ export const BotSchema = lazyZodSchema(() =>
     sharedFrom: BotSharedFromSchema.optional().catch(undefined),
     /** The built-in template it was made from. */
     templateId: z.string().max(64).optional().catch(undefined),
+    /** Cross-computer migration fence / setup state; older builds ignore it and obey `paused`. */
+    move: BotMigrationRecordSchema.optional().catch(undefined),
     createdAt: z.number(),
     updatedAt: z.number()
   })

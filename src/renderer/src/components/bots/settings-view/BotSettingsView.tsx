@@ -322,6 +322,7 @@ export function BotSettingsView({
                   home={home}
                   place={{ ...place, page: place.page }}
                   update={update}
+                  onDeleted={onDeleted}
                 />
               </fieldset>
             ) : (

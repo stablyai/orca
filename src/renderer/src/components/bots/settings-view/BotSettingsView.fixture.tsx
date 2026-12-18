@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
 import { botPackageName } from '../../../../../shared/bots/bot-share-status'
+import { botMoveFixtureAnswers } from './computer-move/bot-move-fixture-answers'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { subscribeThroughCall } from '../../../component-fixtures/fixture-runtime-subscribe'
@@ -137,7 +138,8 @@ function stub(bot: Bot = builder): void {
     'bots.memory.history': () => ({ rows: [] }),
     'bots.list': () => ({ bots: [bot] }),
     'bots.share.status': () => ({ status: 'ok', value: [] }),
-    'bots.groups.list': () => ({ groups: [] })
+    'bots.groups.list': () => ({ groups: [] }),
+    ...botMoveFixtureAnswers(bot)
   }
   Reflect.set(window.api, 'runtime', {
     ...window.api.runtime,

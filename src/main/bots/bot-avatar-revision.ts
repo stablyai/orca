@@ -23,7 +23,7 @@ type AvatarUploadStore = {
 }
 type AvatarUploadDeps<S extends AvatarUploadStore> = RevisionHomes & {
   requireStore: () => S
-  requireBot: (store: S, botId: string) => Bot
+  requireBot: (store: S, botId: string, access?: 'write') => Bot
   notifyBotsWritten: (catalogChanged: boolean) => void
 }
 type Workspaces = () => readonly FolderWorkspace[]
@@ -220,7 +220,7 @@ export class BotAvatarUploadGate<S extends AvatarUploadStore> {
       this.bump(botId)
       try {
         const store = this.deps.requireStore()
-        const bot = this.deps.requireBot(store, botId)
+        const bot = this.deps.requireBot(store, botId, 'write')
         const next = await writeBotAvatarImage(
           this.deps,
           bot,

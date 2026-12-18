@@ -14,7 +14,7 @@ import {
   mergeBotMemoryChanges,
   tagBotMemoryChanges
 } from '../../shared/bot-memory-lines'
-import type { BotMemoryAuthor } from '../../shared/bots/bot-memory-history'
+import type { BotMemoryAuthor, BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
 import type { BotHomeFilesystem } from './bot-home'
 import {
   type BotMemoryHistory,
@@ -286,6 +286,9 @@ export function createBotMemoryRecord(
       history.removed(botId).catch((error: unknown) => {
         console.warn('[bots] memory history not removed', error)
       })
+    },
+    restoreHistory: async (botId: string, rows: readonly BotMemoryHistoryRow[]): Promise<void> => {
+      await history.restore?.(botId, rows)
     }
   }
 }

@@ -11,6 +11,7 @@ import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host
 import { botFolderDisplay } from '../bot-presentation'
 import { useBotHostLabel } from '../use-bot-host-label'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
+import { BotComputerMoveSection } from './BotComputerMoveSection'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 
 /** This computer's label, as Settings › Bots names its group; the server's name for a paired one. */
@@ -23,10 +24,12 @@ export function useBotComputerName(bot: Pick<Bot, 'hostId'>): string {
 
 export function BotComputerPage({
   bot,
-  folderPath
+  folderPath,
+  onDeleted
 }: {
   bot: Bot
   folderPath: string | null
+  onDeleted?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const host = useBotHostLabel(bot.hostId)
@@ -55,54 +58,57 @@ export function BotComputerPage({
     }
   }
   return (
-    <SettingsInsetGroup
-      foot={
-        host
-          ? t(
-              'bots.settingsView.computerOnHostFoot',
-              'Its connectors, tools and files live on {{host}}. Settings for all of {{host}}’s bots are in Settings › Bots.',
-              { host }
-            )
-          : t(
-              'bots.settingsView.computerFoot',
-              'Its connectors, tools and files live on this computer.'
-            )
-      }
-    >
-      <SettingsInsetRow
-        icon={host ? <Server /> : <Laptop />}
-        title={name}
-        detail={
+    <div className="flex flex-col gap-[18px]">
+      <SettingsInsetGroup
+        foot={
           host
             ? t(
-                'bots.settingsView.pairedServer',
-                'Paired server · runs this bot’s chats, tools and automations'
+                'bots.settingsView.computerOnHostFoot',
+                'Its connectors, tools and files live on {{host}}. Settings for all of {{host}}’s bots are in Settings › Bots.',
+                { host }
               )
-            : t('bots.settingsView.thisComputerDetail', 'This computer')
+            : t(
+                'bots.settingsView.computerFoot',
+                'Its connectors, tools and files live on this computer.'
+              )
         }
-      />
-      <SettingsInsetRow
-        icon={<UserRound />}
-        title={t('bots.settingsView.orcaAccount', 'Orca account')}
-        detail={accountLine()}
-      />
-      <SettingsInsetRow
-        icon={<Folder />}
-        title={t('bots.settingsView.folder', 'Folder')}
-        detail={botFolderDisplay(bot.folder)}
-        end={
-          folderPath ? (
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={t('bots.settingsView.copyPath', 'Copy path')}
-              onClick={copyPath}
-            >
-              <Copy />
-            </Button>
-          ) : undefined
-        }
-      />
-    </SettingsInsetGroup>
+      >
+        <SettingsInsetRow
+          icon={host ? <Server /> : <Laptop />}
+          title={name}
+          detail={
+            host
+              ? t(
+                  'bots.settingsView.pairedServer',
+                  'Paired server · runs this bot’s chats, tools and automations'
+                )
+              : t('bots.settingsView.thisComputerDetail', 'This computer')
+          }
+        />
+        <SettingsInsetRow
+          icon={<UserRound />}
+          title={t('bots.settingsView.orcaAccount', 'Orca account')}
+          detail={accountLine()}
+        />
+        <SettingsInsetRow
+          icon={<Folder />}
+          title={t('bots.settingsView.folder', 'Folder')}
+          detail={botFolderDisplay(bot.folder)}
+          end={
+            folderPath ? (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={t('bots.settingsView.copyPath', 'Copy path')}
+                onClick={copyPath}
+              >
+                <Copy />
+              </Button>
+            ) : undefined
+          }
+        />
+      </SettingsInsetGroup>
+      <BotComputerMoveSection bot={bot} onDeleted={onDeleted} />
+    </div>
   )
 }

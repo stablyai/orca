@@ -5,6 +5,7 @@ import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-
 import type { BotDeleteParams } from '../../../../shared/rpc-contract/bots-params'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { teammateTabListKey } from '../../../bots/team-share/teammate-rules'
+import { assertBotDeletableForMove } from '../../../bots/migration/bot-migration-fence'
 import { composioSetupHomes } from '../../../composio/composio-setup-homes'
 import { googleSetupRuns } from '../../../google/google-setup-runs'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -137,6 +138,7 @@ export async function deleteBotHandler(
   const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
   const sessionIds = bot ? collectBotSessionIds(bot) : []
   if (bot) {
+    assertBotDeletableForMove(bot, false)
     refuseUnsavedFolderDrafts(runtime.requireStore(), bot.folderWorkspaceId)
     await composioBotsOf(runtime).willDelete(bot.id)
     await forgetDeletedBotTools(runtime, bot)

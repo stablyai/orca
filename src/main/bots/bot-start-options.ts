@@ -6,6 +6,10 @@ import {
   STRUCTURED_LAUNCH_SEED_OPTION_IDS
 } from '../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { unpickedFastModeIsOff } from '../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
+  newChatPermissionMode
+} from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
 type LaunchSettings = Parameters<typeof explicitStructuredLaunchSeedOptions>[0]
@@ -29,6 +33,30 @@ export function botStartOptions(
   return {
     ...explicitStructuredLaunchSeedOptions(settings(), bot.agent),
     ...own
+  }
+}
+
+export function resolveBotSessionOptions(
+  settings: () => LaunchSettings,
+  bot: Pick<Bot, 'agent' | 'permissionMode' | 'launch'>,
+  background: boolean
+): { options: Record<string, string>; replaceModelSelection: boolean } {
+  const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
+  // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
+  const saved = botStartOptions(settings, bot, background)
+  const launch = supportedStructuredSeedOptions(bot.agent, saved)
+  const dropped = Object.keys(saved).filter((key) => !(key in launch))
+  if (dropped.length) {
+    console.warn(
+      `[bots] ${bot.agent} no longer offers ${dropped.join(', ')}; starting without them`
+    )
+  }
+  return {
+    options: {
+      ...launch,
+      ...(permissionMode ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode } : {})
+    },
+    replaceModelSelection: Boolean(launch.model || background)
   }
 }
 

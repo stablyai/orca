@@ -14,6 +14,7 @@ import { withClosedTabPtyCleanup } from '../../terminal/recovery/layout-command-
 import type { WorkspaceLayoutReads } from '../../terminal/surface/workspace-layout-stream'
 import { findSavedBrowserPage } from '../../browser/headless/serve-browser-tab-layout'
 import { ClosedTabReopenStack } from './closed-tab-reopen-stack'
+import { botMoveDeps } from '../../../bots/migration/bot-migration-runtime-deps'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { rebasePathInsideRoot } from '../../../../shared/file-access/cross-platform-path'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
@@ -213,4 +214,10 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
       }
     }
   }
+
+  readonly botMigration = botMoveDeps(
+    this.botsDb,
+    () => this.store,
+    () => this.servedOrcaProfileId
+  )
 }

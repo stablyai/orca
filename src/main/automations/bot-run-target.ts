@@ -5,6 +5,7 @@ import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-work
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botAutomationSetup, botOnSetup } from '../../shared/bots/bot-agent-setup'
 import { botsBlockedByTeam } from '../bots/bot-team-policy'
+import { assertBotNotMoveFenced, isBotMoveFenced } from '../bots/migration/bot-migration-fence'
 import {
   AUTOMATION_RUN_FAILURE_COPY,
   automationRunFailure,
@@ -29,6 +30,16 @@ type BotTargetStore = {
 // Skip coalescing keys on exact error text.
 export const BOT_FOLDER_MISSING = AUTOMATION_RUN_FAILURE_COPY.botFolderMissing
 
+export function assertAutomationBotNotMoveFenced(
+  store: Pick<BotTargetStore, 'getBots'>,
+  botId: string | undefined
+): void {
+  const targetBot = botId ? store.getBots?.().find((entry) => entry.id === botId) : undefined
+  if (targetBot) {
+    assertBotNotMoveFenced(targetBot)
+  }
+}
+
 export function resolveBotAutomationRunTarget(
   store: BotTargetStore,
   target: AutomationBotTarget
@@ -44,7 +55,7 @@ export function resolveBotAutomationRunTarget(
     return { ok: false, ...automationRunFailure('botMissing') }
   }
   // Paused first: a folder deleted while paused is told once the bot is unpaused, not folded into a quiet skip.
-  if (bot.paused) {
+  if (bot.paused || isBotMoveFenced(bot)) {
     return { ok: false, ...automationRunFailure('botPaused', { bot: bot.name }) }
   }
   const folder = store.getFolderWorkspaces().find((entry) => entry.id === bot.folderWorkspaceId)

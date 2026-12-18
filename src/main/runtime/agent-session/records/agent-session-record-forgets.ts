@@ -12,6 +12,7 @@ import {
 } from './agent-session-workspace-rekey'
 import type { AgentSessionStoreTransactions } from './agent-session-store-transactions'
 import { AgentSessionRecordTabs } from './agent-session-tab-table'
+import { createStoreBotMigrationOps as storeBotMigration } from '../../../native-chat/agent-session-journal/database/journal-bot-migration-ops'
 
 /** Every deleted chat's tombstone, read once as the store opens. */
 export async function readDeletedChats(
@@ -27,6 +28,7 @@ export async function readDeletedChats(
 export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
   /** Deleted chats: their ids are never reused, their conversations never listed or adopted. */
   readonly deletedChats: DeletedChats
+  readonly botMigration: ReturnType<typeof storeBotMigration>
   private readonly loadedLocalFolderWorkspaceIds: Set<string>
 
   constructor(
@@ -37,6 +39,7 @@ export abstract class AgentSessionRecordForgets extends AgentSessionRecordTabs {
   ) {
     super(transactions)
     this.deletedChats = new DeletedChats(deletedChats)
+    this.botMigration = storeBotMigration(transactions)
     this.loadedLocalFolderWorkspaceIds = new Set(loadedLocalFolderWorkspaceIds)
   }
 

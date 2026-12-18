@@ -19,6 +19,7 @@ import {
   type BotItemAccess
 } from '../../../bots/bot-item-access'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import { assertBotNotMoveFenced } from '../../../bots/migration/bot-migration-fence'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
 
 export type BotItemWriter = {
@@ -117,6 +118,7 @@ export function itemsWriter(
   if (!bot || !store || !record || !isOrcaSessionId(sessionId)) {
     throw new BotItemError('invalid_argument', ONLY_BOT_CHATS)
   }
+  assertBotNotMoveFenced(bot)
   const rootOf = createCanonicalOrcaSessionResolver(store)
   const root = (id: string) => (isOrcaSessionId(id) ? rootOf(id) : id)
   if (!isBotOwnChat(record, runtime.getOrchestrationDb(), store)) {

@@ -5,6 +5,7 @@ import type { JournalSqlOwner } from './journal-sql-owner'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type { JournalBackgroundConversions } from './journal-sql-conversions'
 import type { JournalSqlActivity } from './journal-sql-activity'
+import { createJournalBotMigrationOps } from './database/journal-bot-migration-ops'
 
 /**
  * One background owner per store. A writable store's owner also retires its original journal
@@ -23,7 +24,7 @@ export function createJournalSqlMaintenance(
     onMaintenanceTick?: () => void
   },
   legacySource: string | null
-): JournalSqlBackgroundMaintenance {
+) {
   const maintenance = new JournalSqlBackgroundMaintenance(
     writer,
     readers,
@@ -60,5 +61,18 @@ export function createJournalSqlMaintenance(
       return start()
     }
   }
-  return maintenance
+  return Object.assign(maintenance, {
+    botMigration: createJournalBotMigrationOps(
+      writer,
+      readers,
+      (id) => conversions.ensure(id),
+      activity,
+      () => {
+        if (maintenance.stopped.signal.aborted) {
+          throw new Error('journal database is closed')
+        }
+      },
+      legacySource === null
+    )
+  })
 }

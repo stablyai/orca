@@ -42,12 +42,14 @@ export function BotSettingsSubpage({
   bot,
   home,
   place,
-  update
+  update,
+  onDeleted
 }: {
   bot: Bot
   home: BotHome | null
   place: BotSettingsPlace & { page: NonNullable<BotSettingsPlace['page']> }
   update: Update
+  onDeleted?: () => void
 }): React.ReactNode {
   switch (place.page) {
     case 'agent':
@@ -55,7 +57,9 @@ export function BotSettingsSubpage({
     case 'permissions':
       return <BotPermissionSettings bot={bot} update={update} />
     case 'computer':
-      return <BotComputerPage bot={bot} folderPath={home?.folderPath ?? null} />
+      return (
+        <BotComputerPage bot={bot} folderPath={home?.folderPath ?? null} onDeleted={onDeleted} />
+      )
     case 'look-around':
       return <BotLookAroundSection bot={bot} update={update} />
     case 'tidy-up':

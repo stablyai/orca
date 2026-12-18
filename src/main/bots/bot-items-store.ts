@@ -34,6 +34,13 @@ import {
   readOpenSlackIntents,
   retireSlackIntents
 } from './bot-item-slack-drain-sql'
+import {
+  checkBotItemsMigrationCollisions,
+  exportBotItemsMigrationData,
+  importBotItemsMigrationData,
+  type BotItemsMigrationBundle,
+  type BotItemsMigrationImportInput
+} from './migration/bot-migration-sqlite'
 
 export { BotItemError }
 
@@ -221,6 +228,18 @@ export class BotItemsStore extends BotItemsOwner {
       }
       return { closedItems, clearedOwedMail, deletedPrWatches: this.prWatches.deleteBotRows(botId) }
     })
+  }
+
+  exportBotMigration(botId: string, sourceAttachmentRoot: string): BotItemsMigrationBundle {
+    return exportBotItemsMigrationData(this.db, botId, sourceAttachmentRoot)
+  }
+
+  checkMigrationCollisions(itemUids: readonly string[]): { collidingItemUids: string[] } {
+    return checkBotItemsMigrationCollisions(this.db, itemUids)
+  }
+
+  importBotMigration(input: BotItemsMigrationImportInput) {
+    return this.transaction(() => importBotItemsMigrationData(this.db, input))
   }
 
   shrinkMemory(): void {

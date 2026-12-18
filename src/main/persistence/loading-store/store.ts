@@ -1,4 +1,10 @@
 import type { OnboardingAgentSurfaceCohort } from '../../../shared/telemetry/telemetry-settings-types'
+import type { Automation } from '../../../shared/automations/automation-definition'
+import type {
+  AutomationRun,
+  ReadonlyAutomationRun
+} from '../../../shared/automations/history/automation-run'
+import { importMigratedBotAutomationsOperation } from './automation-state/automation-bot-migration-import'
 import { dirname } from 'node:path'
 import { setMigrationUnsupportedPtyPersistenceListener } from '../../agent-hooks/observations/migration-unsupported-pty-state'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
@@ -14,7 +20,6 @@ import {
   type StoreDomains,
   type StoreDomainOperations
 } from './store-domain-composition'
-import type { ReadonlyAutomationRun } from '../../../shared/automations/history/automation-run'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
@@ -265,6 +270,23 @@ export class Store {
 
   isAutomationStorageUnverified(): boolean {
     return this.runtime.automationRunsChanges.isLoadUnverified()
+  }
+
+  importMigratedBotAutomations(
+    automations: readonly Automation[],
+    runs: readonly AutomationRun[]
+  ): void {
+    importMigratedBotAutomationsOperation(
+      { runtime: this.runtime, flushBarriers: this.domains.flushBarriers },
+      automations,
+      runs,
+      (changed) => {
+        if (changed) {
+          this.runtime.dirtyProfileStateDomains?.add('automations')
+        }
+        this.runtime.dirtyProfileStateDomains?.add('automationRuns')
+      }
+    )
   }
 
   freezeWrites(): void {

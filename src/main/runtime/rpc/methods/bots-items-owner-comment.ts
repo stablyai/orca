@@ -14,6 +14,7 @@ import {
 } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { defineMethod, type RpcContext } from '../core'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { assertBotNotMoveFenced } from '../../../bots/migration/bot-migration-fence'
 import { assertItemsOfBot, ownerActor } from './bots-items-owner-person'
 import { resolveItem } from './bots-items-write-support'
 
@@ -24,9 +25,12 @@ export const BOT_ITEM_OWNER_COMMENT_METHOD = defineMethod({
   params: BotItemsOwnerComment,
   handler: async (params, context) => {
     const actor = ownerActor(context)
+    const bots = context.runtime.bots.list()
+    assertBotNotMoveFenced(bots.find((b) => b.id === params.botId))
     const { botItems } = context.runtime
     const store = botItems.store()
     const item = await resolveItem(store, params.item)
+    assertBotNotMoveFenced(bots.find((b) => b.id === item.ownerBotId))
     assertItemsOfBot(params.botId, [item])
     const eventId = await postOwnerComment(store, item, params, context, actor)
     botItems.changed([item])

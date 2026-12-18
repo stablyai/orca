@@ -8,7 +8,6 @@ import { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import { JournalSqlConversions } from '../journal-sql-conversions'
 import { JournalSqlActivity, JournalSqlSendingChats } from '../journal-sql-activity'
 import { createJournalSqlMaintenance } from '../journal-sql-maintenance-owner'
-import type { JournalSqlBackgroundMaintenance } from '../journal-sql-background-maintenance'
 import type { JournalOpenRecovery, JournalWriterCommand } from '../journal-writer-command'
 import type { JournalWriterCommit } from '../journal-writer-changes'
 import type { JournalWriterEffect, JournalWriterEffectResult } from '../journal-writer-effects'
@@ -35,7 +34,7 @@ export class JournalSqlDatabase {
   readonly conversions: JournalSqlConversions
   private readonly activity = new JournalSqlActivity()
   isSessionActive = (sessionId: string): boolean => this.activity.isSessionActive(sessionId)
-  private readonly maintenance: JournalSqlBackgroundMaintenance
+  readonly maintenance: ReturnType<typeof createJournalSqlMaintenance>
   private readonly sessions = new Map<string, Promise<unknown>>()
   readonly sending = new JournalSqlSendingChats((sessionId) => this.writer.promote(sessionId))
   private closing: Promise<void> | undefined

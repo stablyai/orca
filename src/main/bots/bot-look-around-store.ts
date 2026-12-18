@@ -46,7 +46,7 @@ const RunSchema = lazyZodSchema(() =>
   })
 )
 
-const BotLookSchema = lazyZodSchema(() =>
+export const BotLookSchema = lazyZodSchema(() =>
   z.object({
     armedAt: z.number().optional(),
     runs: z.array(RunSchema),
@@ -106,6 +106,7 @@ export class BotLookAroundStore {
   private runOwners: { look: Map<string, string>; tidyUp: Map<string, string> } | null = null
   private writing: Promise<void> = Promise.resolve()
   private saveQueued = false
+  private lastWriteError: unknown = null
 
   constructor(
     private readonly io: LookAroundStoreIo,
@@ -204,6 +205,16 @@ export class BotLookAroundStore {
     return this.writing
   }
 
+  /** Resolves once saved, or rejects if the last save failed (used for durable migration commits). */
+  async flushDurable(): Promise<void> {
+    await this.writing
+    if (this.lastWriteError !== null) {
+      throw this.lastWriteError instanceof Error
+        ? this.lastWriteError
+        : new Error(String(this.lastWriteError))
+    }
+  }
+
   private save(): void {
     // A write already queued but not started serialises the latest state, so it covers this change.
     if (this.saveQueued) {
@@ -213,9 +224,13 @@ export class BotLookAroundStore {
     this.writing = this.writing
       .then(() => {
         this.saveQueued = false
+        this.lastWriteError = null
         return this.io.write(JSON.stringify({ bots: Object.fromEntries(this.all()) }))
       })
-      .catch((error: unknown) => console.warn('[bots] could not save look-around record', error))
+      .catch((error: unknown) => {
+        this.lastWriteError = error
+        console.warn('[bots] could not save look-around record', error)
+      })
   }
 }
 

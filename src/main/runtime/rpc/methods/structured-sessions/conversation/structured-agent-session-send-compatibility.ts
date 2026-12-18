@@ -16,6 +16,8 @@ import { isAgentSessionProviderSwitchReleased } from '../../../../../../shared/a
 import { readsQueuedImageCards } from '../attachments/structured-agent-session-queued-image-capability'
 import { recordMobileChatSend } from '../../../../../telemetry/mobile-client-telemetry'
 import { typedByOf } from '../../../callers/rpc-caller-typed-by'
+import { botOfSession } from '../../../../../bots/bot-session-tabs'
+import { assertBotNotMoveFenced } from '../../../../../bots/migration/bot-migration-fence'
 
 /** Older clients wait past acceptance until handoff/rejection because they cannot show later failure.
  * Command-queued replies avoid request timeout; clients predating pending replies still wait for provider response. */
@@ -27,6 +29,10 @@ export async function sendStructuredAgentSessionForClient(
 ) {
   if (params.envelope.sessionId.startsWith('bot-group-')) {
     throw new Error('Send through the group conversation to preserve its audience and provenance.')
+  }
+  const owningBot = botOfSession(context.runtime.bots, params.envelope.sessionId)
+  if (owningBot) {
+    assertBotNotMoveFenced(owningBot)
   }
   const host = requireStructuredSessionHost(context, params.envelope.sessionId)
   // A pick names the agent the chat will run next, so this client must be able to use it.

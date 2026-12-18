@@ -3,6 +3,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import { botFirstKickoff } from '../../../../shared/bots/bot-import'
 import { releaseReplacedHomes } from '../../../bots/bot-home-chat-name'
 import { retryBotKickoff } from '../../../bots/bot-kickoff-retry'
+import { isBotMoveFenced } from '../../../bots/migration/bot-migration-fence'
 import { BotSessionRefusedError } from '../../../bots/bot-session-refused-error'
 import { requireStructuredHost, runtimeBotChats } from '../../../bots/bot-chat-session'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
@@ -71,7 +72,7 @@ export const BOT_KICKOFF_METHODS = [
       })
       // The bot's page opens this, at launch too: a kickoff that ended silent gets its one retry.
       const bot = current()
-      if (bot && of === 'owner') {
+      if (bot && !bot.paused && !isBotMoveFenced(bot) && of === 'owner') {
         void retryBotKickoff(bot, {
           ...kickoffReads(runtime),
           send: (botId) => chats.sendToChat(botId, 'owner', botFirstKickoff(bot), 'bot-created')
@@ -91,6 +92,11 @@ export const BOT_KICKOFF_METHODS = [
       const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
       if (!bot) {
         throw new InvalidArgumentError('bot_not_found')
+      }
+      const { assertBotNotMoveFenced } = await import('../../../bots/migration/bot-migration-fence')
+      assertBotNotMoveFenced(bot)
+      if (bot.paused) {
+        throw new InvalidArgumentError('bot_paused')
       }
       const chats = runtimeBotChats(runtime)
       const retried = await retryBotKickoff(

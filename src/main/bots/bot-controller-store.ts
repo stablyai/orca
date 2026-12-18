@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import type { BotLaunch } from '../../shared/bots/bot-launch'
@@ -14,6 +15,22 @@ import type { BotHostUpdates } from '../../shared/rpc-contract/bots-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { readBotHomePicture } from './bot-avatar-revision'
 import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
+import { assertBotDeletableForMove, assertBotNotMoveFenced } from './migration/bot-migration-fence'
+
+const retiredDeleteStorage = new AsyncLocalStorage<symbol>()
+const RETIRED_DELETE_PERMIT = Symbol('retired-source-delete')
+
+/** Grants one serialized delete of a retired source bot without changing public delete APIs. */
+export async function withRetiredSourceDeleteAllowed<T>(
+  _botId: string,
+  work: () => Promise<T>
+): Promise<T> {
+  return retiredDeleteStorage.run(RETIRED_DELETE_PERMIT, work)
+}
+
+export function isRetiredSourceDeleteAllowed(): boolean {
+  return retiredDeleteStorage.getStore() === RETIRED_DELETE_PERMIT
+}
 
 export type BotEdit = BotHostUpdates | ((bot: Bot) => BotHostUpdates | null)
 export type BotAllocationCheckpoint = (draft: Bot) => Promise<void>
@@ -218,11 +235,31 @@ export function saveHomePermissionFollowed(
   }
 }
 
-export function requireStoredBot(store: BotStore, botId: string, includePending = false): Bot {
+export async function readWritableBotHome(
+  deps: { filesystem: BotHomeFilesystem; botsRoot: () => string },
+  store: BotStore,
+  botId: string
+) {
+  return readBotHomePicture(deps, requireStoredBot(store, botId, false, 'write'))
+}
+
+export function requireStoredBot(
+  store: BotStore,
+  botId: string,
+  includePending = false,
+  access?: 'write' | 'delete' | 'retired-delete'
+): Bot {
   const bots = (includePending && store.getBotsIncludingPending?.()) || store.getBots()
   const bot = bots.find((entry) => entry.id === botId)
   if (!bot) {
     throw new Error('bot_not_found')
+  }
+  if (access === 'write') {
+    assertBotNotMoveFenced(bot)
+  } else if (access === 'delete') {
+    assertBotDeletableForMove(bot, false)
+  } else if (access === 'retired-delete') {
+    assertBotDeletableForMove(bot, true)
   }
   return bot
 }

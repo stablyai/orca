@@ -52,6 +52,8 @@ export type BotMemoryHistory = {
   whenUndoneKnown: (botId: string, then: () => void) => void
   /** The bot was deleted: its history goes too. */
   removed: (botId: string) => Promise<void>
+  /** Installs imported rows verbatim when migrating a bot to a new computer. */
+  restore?: (botId: string, rows: readonly BotMemoryHistoryRow[]) => Promise<void>
   /** Everything queued so far has landed; for quit. */
   settled: () => Promise<void>
 }
@@ -275,6 +277,17 @@ export function createBotMemoryHistory(
       }).finally(() => forget(botId))
       startSweep()
       return removed
+    },
+    restore: (botId, rows) => {
+      const normalized = rows.filter(kept).slice(0, MAX_ROWS)
+      const state = pendingFor(botId)
+      state.unwritten = []
+      const restored = queued(botId, async () => {
+        await io.write(botId, normalized.length > 0 ? JSON.stringify(normalized) : null)
+        undoneRows.set(botId, undoTargets(normalized))
+      }).finally(() => forget(botId))
+      startSweep()
+      return restored
     },
     undoneKnown: (botId, rowId) => undoneRows.get(botId)?.has(rowId),
     whenUndoneKnown: (botId, then) => {

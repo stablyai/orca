@@ -116,6 +116,19 @@ export function NativeChatNoticeRow({
   if (look.kind === 'harness-switched') {
     return <NativeChatHarnessSwitchedRow look={look} />
   }
+  if (look.kind === 'computer-moved') {
+    return (
+      <NativeChatDividerRow
+        label={
+          block.text ||
+          t(
+            'components.native-chat.notices.computerMoved',
+            'Moved to a new computer; agent starts a new CLI session with a summary'
+          )
+        }
+      />
+    )
+  }
   if (look.kind === 'automatic-switch') {
     return <NativeChatAutomaticSwitchRow look={look} />
   }

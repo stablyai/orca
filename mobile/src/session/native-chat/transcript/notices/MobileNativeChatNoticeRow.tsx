@@ -202,6 +202,19 @@ export function MobileNativeChatNoticeRow({
           fontScale={fontScale}
         />
       )
+    case 'computer-moved':
+      return (
+        <MobileNativeChatDivider
+          label={
+            notice.text ||
+            t(
+              'chat.notice.computerMoved',
+              'Moved to a new computer; agent starts a new CLI session with a summary'
+            )
+          }
+          fontScale={fontScale}
+        />
+      )
     case 'automatic-switch':
       return <MobileNativeChatAutomaticSwitchDivider look={look} fontScale={fontScale} />
     case 'forked-from': {

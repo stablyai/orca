@@ -8,9 +8,11 @@ import {
   type BotMemoryLine,
   botMemoryLineKey
 } from '../../shared/bot-memory-lines'
+import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
 import type { Bot } from '../../shared/bot-types'
 import { type BotHomeFilesystem, botHomeFolder } from './bot-home'
 import type { BotMemoryRecord } from './bot-memory-record'
+import { assertBotNotMoveFenced, isBotMoveFenced } from './migration/bot-migration-fence'
 
 /** Per MEMORY.md path, the editor save that landed last and the text it wrote, until it is recorded. */
 const landed = new Map<string, { order: number; text: string }>()
@@ -49,22 +51,45 @@ async function botForMemoryFile<T extends Pick<Bot, 'folder'>>(
 /** What records a local editor write of `path` (as given, or with symlinks resolved) once it lands:
  *  for a bot's MEMORY.md, what the save changed from the file it replaces, as the owner's change.
  *  Null for any other file, or when that file can't be read. */
+type MemoryEditorBot = Pick<Bot, 'id' | 'folder'> & Partial<Pick<Bot, 'name' | 'move'>>
+
+async function assertPathNotInsideFencedBotHome(
+  path: string,
+  bots: readonly MemoryEditorBot[],
+  botsRoot: string
+): Promise<void> {
+  const fenced = bots.filter(isBotMoveFenced)
+  if (fenced.length === 0) {
+    return
+  }
+  const resolvedTarget = await realpath(path).catch(() => path)
+  for (const bot of fenced) {
+    const home = botHomeFolder(bot, botsRoot)
+    const resolvedHome = await realpath(home).catch(() => home)
+    if (isPathInsideOrEqual(home, path) || isPathInsideOrEqual(resolvedHome, resolvedTarget)) {
+      assertBotNotMoveFenced(bot)
+    }
+  }
+}
+
 export async function botMemoryEditorSave(
   path: string,
   host: {
-    bots: () => readonly Pick<Bot, 'id' | 'folder'>[]
+    bots: () => readonly MemoryEditorBot[]
     botsRoot: () => string
     fs: Pick<BotHomeFilesystem, 'readText'>
     record: Pick<BotMemoryRecord, 'change' | 'started'>
   }
 ): Promise<((saved: string) => void) | null> {
+  const allBots = host.bots()
+  const botsRoot = host.botsRoot()
+  await assertPathNotInsideFencedBotHome(path, allBots, botsRoot)
   if (basename(path) !== 'MEMORY.md') {
     return null
   }
   const { fs, record } = host
-  const botsRoot = host.botsRoot()
   // A bot home, or the bots root above it, may be a symlink; the save gets the resolved path.
-  const bot = await botForMemoryFile(path, host.bots(), botsRoot)
+  const bot = await botForMemoryFile(path, allBots, botsRoot)
   const replaced = bot ? await fs.readText(path).catch(() => null) : null
   if (!bot || replaced === null) {
     return null

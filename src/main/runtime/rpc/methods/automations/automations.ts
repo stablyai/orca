@@ -148,6 +148,19 @@ export const AUTOMATION_METHODS = [
       const expectedOwner = mutationOwner(params.id, params.expectedOwner, context)
       const current = context.runtime.showAutomation(params.id, expectedOwner)
       assertBotGroupRoomAutomationCaller(current.bot, caller, context)
+      const botIdsToCheck = new Set(
+        [current.bot?.botId, params.updates.bot?.botId].filter(
+          (id): id is string => typeof id === 'string' && id.length > 0
+        )
+      )
+      if (botIdsToCheck.size > 0) {
+        const { assertBotNotMoveFenced } =
+          await import('../../../../bots/migration/bot-migration-fence')
+        const bots = context.runtime.bots.list()
+        for (const botId of botIdsToCheck) {
+          assertBotNotMoveFenced(bots.find((b) => b.id === botId))
+        }
+      }
       const automation = await context.runtime.updateAutomation(params.id, params.updates, {
         expectedOwner,
         destination: params.destination,

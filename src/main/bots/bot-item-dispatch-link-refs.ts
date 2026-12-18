@@ -4,7 +4,13 @@
 import type { BotItemsCallWrap, BotItemsOp, BotItemsRemote } from './bot-items-ops'
 import type { BotItemWriteRevisions } from './bot-item-write-revisions'
 
-type BotItemsDispatchLinkBehavior = 'neutral' | 'write' | 'add' | 'link' | 'linkStartedWorker'
+type BotItemsDispatchLinkBehavior =
+  | 'neutral'
+  | 'write'
+  | 'add'
+  | 'link'
+  | 'linkStartedWorker'
+  | 'importMigration'
 
 const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   // Reads
@@ -68,7 +74,11 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   // Writes that insert rows into item_links
   add: 'add',
   link: 'link',
-  linkStartedWorker: 'linkStartedWorker'
+  linkStartedWorker: 'linkStartedWorker',
+  // Bot migration export/check/import
+  exportBotMigration: 'neutral',
+  checkMigrationCollisions: 'neutral',
+  importBotMigration: 'importMigration'
 }
 
 function isDispatchLink(entry: unknown): entry is { kind: 'dispatch'; ref: string } {
@@ -92,6 +102,16 @@ function extractAddedDispatchRefs(
 ): string[] {
   if (!args) {
     return []
+  }
+  if (behavior === 'importMigration') {
+    const input = args[0]
+    const bundle =
+      typeof input === 'object' && input !== null && 'bundle' in input ? input.bundle : null
+    const itemLinks =
+      typeof bundle === 'object' && bundle !== null && 'itemLinks' in bundle
+        ? bundle.itemLinks
+        : null
+    return extractDispatchRefsFromLinks(itemLinks)
   }
   if (behavior === 'add') {
     const input = args[0]

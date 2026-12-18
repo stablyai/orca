@@ -26,6 +26,7 @@ import {
 } from './bots-items-owner-mark-prune'
 import { BOT_ITEM_OWNER_COMMENT_METHOD } from './bots-items-owner-comment'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
+import { assertBotNotMoveFenced } from '../../../bots/migration/bot-migration-fence'
 import {
   assertItemsOfBot,
   itemsSeenOf,
@@ -98,12 +99,17 @@ const STATUS = defineMethod({
   params: BotItemsOwnerStatus,
   handler: async (params, context) => {
     const actor = ownerActor(context)
+    const bots = context.runtime.bots.list()
+    assertBotNotMoveFenced(bots.find((b) => b.id === params.botId))
     const { botItems } = context.runtime
     const { items, uids, inactiveWorkLinks } = await readOwnerStatusCloseInputs(
       botItems,
       params,
       assertItemsOfBot
     )
+    for (const ownerBotId of new Set(items.map((item) => item.ownerBotId))) {
+      assertBotNotMoveFenced(bots.find((b) => b.id === ownerBotId))
+    }
     const result = await botItems.store().ownerStatus(
       {
         uids,
@@ -150,9 +156,14 @@ const SNOOZE = defineMethod({
   params: BotItemsOwnerSnooze,
   handler: async (params, context) => {
     const actor = ownerActor(context)
+    const bots = context.runtime.bots.list()
+    assertBotNotMoveFenced(bots.find((b) => b.id === params.botId))
     const { botItems } = context.runtime
     const store = botItems.store()
     const items = await Promise.all(params.items.map((entry) => resolveItem(store, entry.item)))
+    for (const ownerBotId of new Set(items.map((item) => item.ownerBotId))) {
+      assertBotNotMoveFenced(bots.find((b) => b.id === ownerBotId))
+    }
     assertItemsOfBot(params.botId, items)
     const result = await store.ownerSnooze(
       {

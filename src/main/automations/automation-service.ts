@@ -1,4 +1,5 @@
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
+import { assertAutomationBotNotMoveFenced } from './bot-run-target'
 import type { Store } from '../persistence/loading-store/store'
 import {
   isFinalAutomationRunStatus,
@@ -127,6 +128,7 @@ export class AutomationService {
     if (!listed) {
       throw new Error('Automation not found.')
     }
+    assertAutomationBotNotMoveFenced(this.store, listed.bot?.botId)
     const automation = captureLegacyRunTarget(this.store, listed, this.allowRemoteHostScheduling)
     const target = this.resolveTarget(automation)
     const run = await this.runs.createRun(

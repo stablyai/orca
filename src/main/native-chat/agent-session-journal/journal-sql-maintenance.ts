@@ -59,6 +59,11 @@ import {
   sentJournalConnectorReplies
 } from './connector-replies/journal-connector-replies'
 import { updateJournalConnectorAcknowledgement } from './connector-replies/journal-connector-replies-read'
+import {
+  importBotJournalMigration,
+  type JournalBotMigrationImportInput,
+  type JournalBotMigrationImportResult
+} from './journal-bot-migration'
 import type {
   JournalConnectorAcknowledgement,
   JournalConnectorFilledReply,
@@ -124,6 +129,7 @@ export type JournalSqlMaintenance =
   | { kind: 'connector-replies-release'; claimMessageId: string }
   | { kind: 'connector-replies-retry-hold'; rows: JournalConnectorReplyRetryRows }
   | { kind: 'connector-replies-acknowledge'; acknowledgement: JournalConnectorAcknowledgement }
+  | ({ kind: 'bot-migration-import' } & JournalBotMigrationImportInput)
 
 export type JournalSqlProjectionState = JournalDomainImportState
 
@@ -137,6 +143,7 @@ export type JournalSqlMaintenanceResult =
   | JournalDomainMaintenanceResult
   | JournalDomainImportDiscard
   | { kind: 'connector-reply-acknowledgements'; keys: JournalConnectorReplyKey[] }
+  | ({ kind: 'bot-migration-import' } & JournalBotMigrationImportResult)
   | ReturnType<typeof discardForgottenJournalChatPage>
   | boolean
   | string
@@ -286,5 +293,9 @@ export function applyJournalSqlMaintenance(
       return commitPreparedStoredOutputRow(db, operation.prepared)
     case 'derived-json-cleanup':
       return cleanupJournalDerivedJsonPage(db)
+    case 'bot-migration-import': {
+      const { kind: _kind, ...input } = operation
+      return { kind: 'bot-migration-import', ...importBotJournalMigration(db, input) }
+    }
   }
 }

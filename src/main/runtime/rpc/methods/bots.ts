@@ -46,12 +46,14 @@ import { OWNER_ACTS_FOR } from '../../../../shared/bots/bot-acts-for'
 import { botShareScopeOf, emptyChatReusableBy } from '../../../bots/team-share/bot-share-chats'
 import { startBotShareSession } from '../../../bots/team-share/bot-share-session-start'
 import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
+import { assertBotNotMoveFenced } from '../../../bots/migration/bot-migration-fence'
 
 /** New Home Chat: from Orca, a script, or the bot's own Home Chat, whatever started its turn. */
 async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
   const { runtime } = context
   runtime.bots.assertEnabled()
   const { bot, caller, callerBot } = namedOrCallerBot(params, context)
+  assertBotNotMoveFenced(bot)
   const of = newHomeChatOf({
     scope: botShareScopeOf(context),
     bot,
@@ -235,6 +237,7 @@ export const BOT_METHODS = [
       if (!bot) {
         throw new Error('bot_not_found')
       }
+      assertBotNotMoveFenced(bot)
       const onAgent = botOnAgent(bot, params.agent)
       const share = botShareScopeOf(context)
       if (share) {

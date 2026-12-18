@@ -71,6 +71,7 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'bots', 'bot-look-around-every-label.ts'),
       path.join('src', 'shared', 'bots', 'bot-settings-row-lines.ts'),
       path.join('src', 'shared', 'bots', 'bot-template-text.ts'),
+      path.join('src', 'shared', 'bots', 'bot-migration-checklist.ts'),
       path.join('src', 'shared', 'bots', 'bot-app-lines.ts'),
       path.join('src', 'shared', 'bots', 'bot-tool-draft.ts'),
       path.join('src', 'shared', 'bot-tools.ts'),

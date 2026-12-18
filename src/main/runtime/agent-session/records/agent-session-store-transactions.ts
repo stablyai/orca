@@ -62,7 +62,7 @@ export class AgentSessionStoreTransactions {
   readonly replacedRuntimes: ReadonlyMap<string, AgentSessionReplacedRuntime>
 
   constructor(
-    private readonly journalDatabase: JournalSqlDatabase,
+    readonly journalDatabase: JournalSqlDatabase,
     loaded: AgentSessionStoreState,
     hostId: string,
     readonly legacySessionTabIds: readonly string[],
@@ -139,7 +139,7 @@ export class AgentSessionStoreTransactions {
     return { incarnation: agentSessionRuntimeIncarnation(), ends: this.published.runtimeEnds }
   }
 
-  private enqueue<T>(work: () => Promise<T>): Promise<T> {
+  enqueue<T>(work: () => Promise<T>): Promise<T> {
     const run = this.queue.then(work)
     this.queue = run.catch(() => {})
     return run
@@ -279,7 +279,7 @@ export class AgentSessionStoreTransactions {
     }
   }
 
-  private publish(
+  publish(
     draft: AgentSessionStoreState,
     published: AgentSessionStoreState,
     writes: AgentSessionStoreRowWrites | null,

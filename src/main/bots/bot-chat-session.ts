@@ -4,10 +4,6 @@ import { opensHostTab } from '../../shared/bots/bot-acts-for'
 import { actsForTabPerson } from './team-share/teammate-rules'
 import type { BotSessionStart } from './bot-session-start'
 import { randomUUID } from 'node:crypto'
-import {
-  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
-  newChatPermissionMode
-} from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { Bot } from '../../shared/bot-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { botHomeRootOf, type BotHomeHost } from './bot-home-chat-name'
@@ -42,14 +38,14 @@ import {
 } from './bot-chat-replacement'
 export { botOnAgent, botWorkspaceSelector, closeBotSession } from './bot-chat-replacement'
 import type { QueuedCarryHost } from './bot-chat-queued-carry'
-import { botStartOptions } from './bot-start-options'
+import { resolveBotSessionOptions } from './bot-start-options'
 import { BotSessionRefusedError } from './bot-session-refused-error'
+import { assertBotNotMoveFenced } from './migration/bot-migration-fence'
 import {
   showBotSessionTab,
   syncBotSessionTabSnapshot,
   type BotSessionTabHost
 } from './bot-session-tab-show'
-import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 
 export type BotChatHost = StructuredAgentTurnHost &
   BotHomeHost &
@@ -153,6 +149,7 @@ export function botChatSessions(deps: BotChatDependencies) {
    *  `requestedBy`: the chat whose agent asked, when one did. */
   const reset = (botId: string, of: BotHomeOf, requestedBy?: string): Promise<string> =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
+      assertBotNotMoveFenced(bot)
       const retiring = botHome(bot, of)
       const key = sessionLockKey(botId, retiring ? botHomeRootOf(host)(retiring) : '')
       const replaceHome = () => replace(host, bot, of, requestedBy)
@@ -161,6 +158,7 @@ export function botChatSessions(deps: BotChatDependencies) {
 
   const adoptContinuedHome = (botId: string, of: BotHomeOf, replaced: string, next: string) =>
     underLock(homeLockKey(botId, of), botId, async (host, bot) => {
+      assertBotNotMoveFenced(bot)
       const key = sessionLockKey(botId, botHomeRootOf(host)(replaced))
       const adoptHome = () => adopt(host, bot, of, replaced, next)
       const saved = await runKeyedSerializedOperation(queues, key, adoptHome)
@@ -179,6 +177,7 @@ export function botChatSessions(deps: BotChatDependencies) {
   ): Promise<Delivered> => {
     let delivered: Promise<Delivered> | undefined
     return underLock(key, botId, async (host, bot) => {
+      assertBotNotMoveFenced(bot)
       let admitted = (): void => {}
       const admission = new Promise<void>((resolve) => (admitted = resolve))
       const admitting: StructuredAgentTurnHost = {
@@ -265,21 +264,11 @@ export async function startBotSession(
   if (input.actsFor) {
     runtime.getOrchestrationDb().recordBotConversationActsFor(sessionId, input.actsFor)
   }
-  const permissionMode = bot.permissionMode && newChatPermissionMode(bot.agent, bot.permissionMode)
-  // A model the agent no longer lists still goes through: the agent's own failure names it, as for any chat.
-  const settings = () => runtime.requireStore().getSettings()
-  const saved = botStartOptions(settings, bot, input.background === true)
-  const launch = supportedStructuredSeedOptions(bot.agent, saved)
-  const dropped = Object.keys(saved).filter((key) => !(key in launch))
-  if (dropped.length) {
-    console.warn(
-      `[bots] ${bot.agent} no longer offers ${dropped.join(', ')}; starting without them`
-    )
-  }
-  const options = {
-    ...launch,
-    ...(permissionMode ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode } : {})
-  }
+  const { options, replaceModelSelection } = resolveBotSessionOptions(
+    () => runtime.requireStore().getSettings(),
+    bot,
+    input.background === true
+  )
   const host = botStructuredHost(runtime, input.refuseDuringShutdown)
   // A chat the owner made in a teammate's workspace is listed there, as theirs are: no host tab.
   const create =
@@ -304,9 +293,7 @@ export async function startBotSession(
     person: input.background ? 'no-one' : actsForTabPerson(bot, input.actsFor.actsFor),
     // A picked model replaces the default selection, so a default effort for another model never rides along.
     // Background work always replaces it: the chat defaults hold the owner's last pick in any chat.
-    ...(launch.model || input.background
-      ? { optionsMode: 'replace-model-selection' as const }
-      : {}),
+    ...(replaceModelSelection ? { optionsMode: 'replace-model-selection' as const } : {}),
     ...(Object.keys(options).length || input.background ? { options } : {}),
     ...(input.message
       ? {

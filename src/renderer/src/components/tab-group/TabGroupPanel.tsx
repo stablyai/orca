@@ -261,7 +261,7 @@ export default function TabGroupPanel({
         />
       )}
 
-      {bot?.paused ? (
+      {bot?.paused || (bot?.move?.phase === 'moved-here' && !bot.move.checklistDismissedAt) ? (
         <BotPausedBanner
           bot={bot}
           {...tabGroupOuterEdgeAttributes(outerEdges, isTopEdge && !isShellTopStrip)}
@@ -278,7 +278,10 @@ export default function TabGroupPanel({
         data-tab-group-body-id={groupId}
         {...tabGroupOuterEdgeAttributes(
           outerEdges,
-          (isTopEdge && !isShellTopStrip) || Boolean(bot?.paused)
+          (isTopEdge && !isShellTopStrip) ||
+            Boolean(
+              bot?.paused || (bot?.move?.phase === 'moved-here' && !bot.move.checklistDismissedAt)
+            )
         )}
         data-translucent-tab-body={
           activeTabContentType === 'terminal' || (activeTabIsStructured && backdropActive)

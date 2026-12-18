@@ -110,7 +110,8 @@ export async function beginSubmissionHandover(
       ? await buildStructuredAgentSessionProviderHandoffText(
           ctx.journal,
           clientMessageId,
-          ctx.fence
+          ctx.fence,
+          rec?.providerHandoff
         )
       : null
   }

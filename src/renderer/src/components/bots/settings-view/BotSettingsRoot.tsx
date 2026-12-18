@@ -50,6 +50,7 @@ import { useDeleteBot } from '../use-delete-bot'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotShareFlow } from '../sharing/BotShareFlow'
 import { BotSharedFromLine } from './BotSharedFromLine'
+import { BotSettingsMoveBanner } from './computer-move/BotSettingsMoveBanner'
 import { BotSharingGroup } from './BotSharingPage'
 import { useBotComputerName } from './BotComputerPage'
 import type { BotSettingsPage } from './bot-settings-place'
@@ -288,6 +289,8 @@ export function BotSettingsRoot({
   const sharingOffered = useTeamSharingOffered()
   const [sharingCopy, setSharingCopy] = useState(false)
   const picture = useBotPictureSetting(bot, update)
+  const move = bot.move
+  const isMoveFenced = Boolean(move && move.phase !== 'moved-here')
   return (
     <>
       {sharingCopy ? <BotShareFlow bot={bot} onClose={() => setSharingCopy(false)} /> : null}
@@ -333,6 +336,7 @@ export function BotSettingsRoot({
           </div>
         </div>
       </div>
+      <BotSettingsMoveBanner move={move} onOpenComputer={() => open('computer')} />
       <SettingsInsetGroup title={t('settings.bots.agent', 'Agent')}>
         <SettingsInsetRow
           icon={<BotIcon />}
@@ -351,16 +355,28 @@ export function BotSettingsRoot({
         <SettingsInsetRow
           icon={bot.hostId === 'local' ? <Laptop /> : <Server />}
           title={t('bots.settingsView.computer', 'Computer')}
-          value={computer}
+          value={
+            isMoveFenced
+              ? move?.phase === 'moved'
+                ? t('bots.move.badgeMoved', '{{host}} · Moved', { host: computer })
+                : t('bots.move.badgeMoving', '{{host}} · Moving', { host: computer })
+              : computer
+          }
           page="computer"
           onOpen={() => open('computer')}
         />
         <SettingsInsetRow
           icon={<Activity />}
           title={t('settings.bots.active', 'Active')}
+          detail={
+            isMoveFenced
+              ? t('bots.move.activeLocked', 'Paused during computer migration')
+              : undefined
+          }
           end={
             <BotSettingsSwitch
               checked={!bot.paused}
+              disabled={isMoveFenced}
               aria-label={t('settings.bots.active', 'Active')}
               onCheckedChange={() => void update({ paused: !bot.paused })}
             />
@@ -378,7 +394,7 @@ export function BotSettingsRoot({
         <Button
           variant="ghost-destructive"
           size="sm"
-          disabled={controlsOff}
+          disabled={controlsOff || isMoveFenced}
           onClick={() => void deleteBot().then((deleted) => deleted && onDeleted())}
         >
           <Trash2 />
