@@ -1,8 +1,12 @@
 import { translate } from '@/i18n/i18n'
-import type { SessionOptionSelectChoice } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import type {
+  SessionOptionDescriptor,
+  SessionOptionSelectChoice
+} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
   nativeChatSessionChoiceLabel,
   sayNativeChatSessionOptionEnglish,
+  selectedNativeChatChoice,
   type NativeChatSessionOptionCopyId,
   type NativeChatSessionOptionSay
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
@@ -62,6 +66,30 @@ const PIECES: Record<NativeChatSessionOptionCopyId, (values?: { value0: string }
 
 export const sayNativeChatSessionOptionTranslated: NativeChatSessionOptionSay = (id, values) =>
   PIECES[id](values)
+
+export function translatedSessionEffortLabel(
+  options: readonly SessionOptionDescriptor[]
+): string | null {
+  const say = sayNativeChatSessionOptionTranslated
+  const effort = options.find((option) => option.id === 'effort')
+  const effortChoice =
+    effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null
+  const ultracodeOn = options.some(
+    (option) =>
+      option.id === 'ultracode' &&
+      option.valueSource !== 'unknown' &&
+      option.kind.type === 'boolean' &&
+      option.kind.currentValue
+  )
+  return (
+    [
+      effortChoice ? nativeChatSessionChoiceLabel(effortChoice, say, 'effort') : null,
+      ultracodeOn ? say('ultracode') : null
+    ]
+      .filter(Boolean)
+      .join(' · ') || null
+  )
+}
 
 export function translatedSessionChoiceLabel(
   choice: SessionOptionSelectChoice,

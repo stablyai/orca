@@ -9,6 +9,7 @@ import {
   type AgentSessionStoreState
 } from './agent-session-store-state'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { isAgentSessionOpen, retireClosedAgentSessionOptions } from './agent-session-record-options'
 
 /** Tab membership defines visibility; tab and session ids form a one-to-one mapping. */
 export class AgentSessionTabTable {
@@ -134,25 +135,6 @@ export function agentSessionTabTableFromStored(
   return table
 }
 
-/** TEMPORARY, with `backfillBackgroundSessions`: holds the named tabless chats once. */
-export function backfillAgentSessionBackground(
-  state: AgentSessionStoreState,
-  sessionIds: readonly string[]
-): string[] {
-  const tabs = state.sessionTabs
-  if (!tabs || tabs.backgroundBackfilled) {
-    return []
-  }
-  const added = sessionIds.filter(
-    (id) => tabs.tabIdFor(id) === undefined && hasAgentSessionConversation(state, id)
-  )
-  for (const sessionId of added) {
-    tabs.holdInBackground(sessionId)
-  }
-  tabs.backgroundBackfilled = true
-  return added
-}
-
 export type AgentSessionTabVisibilityOptions = {
   writerFence?: Int32Array
   check?: () => void
@@ -213,16 +195,22 @@ export function setAgentSessionTabVisibility(
   visible: boolean,
   tabId?: string,
   legacyIds: readonly string[] = [],
-  background = false
+  { background, founding }: { background?: boolean; founding?: boolean } = {}
 ): void {
   if (visible && !hasAgentSessionConversation(state, sessionId)) {
     throw agentSessionRefusalError('agent_session_identity_required', { reason: 'recordMissing' })
   }
+  const wasOpen = state.sessionTabs
+    ? isAgentSessionOpen(state.sessionTabs, sessionId)
+    : legacyIds.includes(sessionId)
   state.sessionTabs ??= effectiveAgentSessionTabs(
     state,
     legacyIds,
     visible && tabId !== undefined ? sessionId : undefined
   )
+  if (!founding && !background && (!visible || !wasOpen)) {
+    retireClosedAgentSessionOptions(state, sessionId)
+  }
   if (visible) {
     state.sessionTabs.show(sessionId, tabId)
   } else if (background) {

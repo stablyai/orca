@@ -33,8 +33,8 @@ import {
   settleFailedAgentSessionPostAcquisitionAttachment,
   type AgentSessionFailedAcquisitionSettlement
 } from '../ownership/agent-session-acquisition-failure-settlement'
+import { backfillAgentSessionBackground } from './agent-session-background-backfill'
 import {
-  backfillAgentSessionBackground,
   initializeAgentSessionTabs,
   effectiveAgentSessionTabs,
   setAgentSessionTabVisibility,
@@ -270,7 +270,7 @@ export function applyAgentSessionStoreCommand(
         command.visible,
         command.tabId,
         command.legacyTabIds,
-        command.background === true
+        { background: command.background }
       )
       // Every reopen as a tab is recorded, even seconds after the last: finished-task close keeps a
       // chat reopened after its newest item closed, and quiet-chat close restarts from it.

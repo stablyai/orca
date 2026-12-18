@@ -37,7 +37,8 @@ function acceptsOptionPick(
         (value === 'own' ||
           agentChatPermissionModes(provider)?.modes.some((mode) => mode === value) === true)
     : definition?.restingOptions.acceptsKey(key) === true &&
-        (key !== 'interactionMode' || isAgentSessionInteractionMode(value))
+        (key !== 'interactionMode' || isAgentSessionInteractionMode(value)) &&
+        (key !== 'ultracode' || value === 'true' || value === 'false')
 }
 
 export function structuredAgentSessionOptionOverridesRefusal(

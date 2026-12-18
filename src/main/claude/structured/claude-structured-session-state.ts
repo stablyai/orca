@@ -33,6 +33,7 @@ import type { ClaudeInitializeFacts } from './startup/claude-structured-session-
 
 import type { ClaudeStructuredSessionEvent } from './lifecycle/claude-structured-session-event'
 import type { ClaudePromptSuggestionPause } from './claude-prompt-suggestion-pause'
+import type { ClaudeReportedOptions } from './claude-structured-reported-options'
 import type { ClaudeMcpSkills } from './mcp-skills/claude-mcp-skills'
 
 import type {
@@ -113,14 +114,12 @@ export type ClaudeSession = {
   /** Once a retired waiter is evicted, legacy content-only replay matching is unsafe. */
   replayContentFallbackBlocked: boolean
   options: Map<string, string>
-  reportedOptions: {
-    model?: string
-    effort?: string
-    fastMode?: boolean
-    reportedPermissionMode?: string | null
-  }
+  reportedOptions: ClaudeReportedOptions
   /** CLI-resolved env/settings for the next request; lower priority than held options and turn reports. */
   appliedOptions?: { model?: string; effort?: string; ultracode?: boolean }
+  legacyUltracodePreset?: boolean
+  ultracodeControlIntent?: boolean
+  modelsWithoutUltracode?: ReadonlySet<string>
   /** CLI settings resolved before a turn changed them, when no launch override hid that value. */
   configuredDefaults?: { model?: string; effort?: string }
   fastModeState?: AgentSessionFastModeState

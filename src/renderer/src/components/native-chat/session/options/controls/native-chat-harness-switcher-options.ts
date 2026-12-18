@@ -23,7 +23,11 @@ import {
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { codexPickerOffersEffort } from './native-chat-harness-switcher-effort'
+import {
+  codexPickerOffersEffort,
+  harnessEffortChoices,
+  harnessEffortLevel
+} from './native-chat-harness-switcher-effort'
 
 /** Composer-side summary of a picked target agent before the next send commits the switch. */
 export type NativeChatComposerPickedSwitch = {
@@ -74,7 +78,8 @@ export function harnessSwitcherValue(
     ? (picked.options ?? {})
     : Object.fromEntries(
         live.flatMap((row) => {
-          const value = descriptorValue(row)
+          const value =
+            row.id === 'effort' ? harnessEffortLevel(activeAgent, row) : descriptorValue(row)
           return value && PICKED_IDS.has(row.id) && row.valueSource !== 'unknown'
             ? [[row.id, value]]
             : []
@@ -131,12 +136,8 @@ function mergeLiveActiveCatalog(
   const liveEffortOption = liveOptions?.find((row) => row.id === 'effort')
   const liveFastOption = liveOptions?.find((row) => row.id === 'fastMode')
   const liveServiceTierOption = liveOptions?.find((row) => row.id === 'serviceTier')
-  const liveEfforts =
-    liveEffortOption?.kind.type === 'select' ? liveEffortOption.kind.choices.map(toChoice) : []
-  const defaultEffort =
-    liveEffortOption?.kind.type === 'select' && liveEffortOption.valueSource !== 'unknown'
-      ? liveEffortOption.kind.currentValue
-      : undefined
+  const liveEfforts = harnessEffortChoices(entry.agent, liveEffortOption).map(toChoice)
+  const defaultEffort = harnessEffortLevel(entry.agent, liveEffortOption)
   const supportsFastMode = liveFastOption?.kind.type === 'boolean' ? true : undefined
   const defaultFastMode =
     liveFastOption?.kind.type === 'boolean' && liveFastOption.valueSource !== 'unknown'

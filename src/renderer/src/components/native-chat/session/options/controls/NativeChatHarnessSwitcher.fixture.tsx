@@ -26,17 +26,26 @@ function makeEntry(
     catalog: {
       origin: 'probe',
       fetchedAt: 1,
-      models: models.map((model) => ({
-        id: model.id,
-        label: model.name,
-        isDefault: model.id === defaultModel,
-        efforts: [
-          { value: 'low', label: 'Low' },
-          { value: 'medium', label: 'Medium' },
-          { value: 'high', label: 'High' },
-          { value: 'xhigh', label: 'XHigh' }
-        ]
-      }))
+      models: models.map((model) => {
+        const supportsUltracode = agent === 'claude' && model.id !== 'claude-haiku-4-5'
+        return {
+          id: model.id,
+          label: model.name,
+          isDefault: model.id === defaultModel,
+          efforts: [
+            { value: 'low', label: 'Low' },
+            { value: 'medium', label: 'Medium' },
+            { value: 'high', label: 'High' },
+            ...(agent !== 'claude' || supportsUltracode
+              ? [{ value: 'xhigh', label: 'XHigh' }]
+              : []),
+            ...(supportsUltracode ? [{ value: 'max', label: 'Max' }] : [])
+          ],
+          ...(supportsUltracode
+            ? { supportsUltracode, chatEfforts: [{ value: 'ultracode', label: 'Ultracode' }] }
+            : {})
+        }
+      })
     },
     catalogRead: 'settled'
   }
@@ -105,7 +114,7 @@ const claudeSnapshot: SessionOptionDescriptor[] = [
     valueSource: 'reported',
     kind: {
       type: 'select',
-      currentValue: 'low',
+      currentValue: 'max',
       choices: [
         { value: 'default', label: 'Default' },
         { value: 'low', label: 'Low' },
@@ -115,6 +124,15 @@ const claudeSnapshot: SessionOptionDescriptor[] = [
         { value: 'max', label: 'Max' }
       ]
     }
+  },
+  {
+    id: 'ultracode',
+    category: 'mode',
+    label: 'Ultracode',
+    transport: 'agent-session',
+    settable: true,
+    valueSource: 'reported',
+    kind: { type: 'boolean', currentValue: true }
   }
 ]
 

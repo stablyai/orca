@@ -7,6 +7,7 @@ import {
   type AgentSessionWireRefusal
 } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { unpickedFastModeIsOff } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { withLegacyUltracodeEffortLifted } from '../../../../shared/agent-session/options/claude-ultracode-saved-options'
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import { structuredAgentSessionOptionOverridesRefusal } from './structured-agent-session-option-intent'
 
@@ -16,14 +17,18 @@ export function captureStructuredExecutionOptions(
   supplied?: Readonly<Record<string, string>>,
   selection?: Readonly<Record<string, string>>
 ): { options: AgentSessionExecutionOptions } | { refusal: AgentSessionWireRefusal } {
-  const saved = ctx.persistedOptions ?? {}
+  const stored = ctx.persistedOptions ?? {}
+  const saved = ctx.agent === 'claude' ? withLegacyUltracodeEffortLifted(stored) : stored
+  const requested = selection ?? supplied ?? {}
+  const explicit = ctx.agent === 'claude' ? withLegacyUltracodeEffortLifted(requested) : requested
   const candidate: Record<string, string> =
     selection === undefined
-      ? { ...saved, ...supplied }
+      ? { ...saved, ...explicit }
       : {
           ...(saved.personality ? { personality: saved.personality } : {}),
           ...(saved.interactionMode ? { interactionMode: saved.interactionMode } : {}),
-          ...selection
+          ...(saved.ultracode ? { ultracode: saved.ultracode } : {}),
+          ...explicit
         }
   // A missing Fast pick has a definite baseline on hosts that offer it.
   if (
@@ -58,10 +63,11 @@ export function captureStructuredExecutionOptions(
 export function openingMessageOptions(options: Readonly<Record<string, string>> | undefined): {
   options?: AgentSessionExecutionOptions
 } {
-  const { model, effort, interactionMode } = options ?? {}
+  const { model, effort, interactionMode, ultracode } = options ?? {}
   const captured = readAgentSessionExecutionOptions({
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
+    ...(ultracode ? { ultracode } : {}),
     ...(interactionMode ? { interactionMode } : {})
   })
   return captured && Object.keys(captured).length > 0 ? { options: captured } : {}

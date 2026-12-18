@@ -76,9 +76,13 @@ export function commitAgentSessionFounding(
     operationRow
   )
   if (request.hostTab === false) {
-    setAgentSessionTabVisibility(state, request.sessionId, false, undefined, legacyIds, true)
+    setAgentSessionTabVisibility(state, request.sessionId, false, undefined, legacyIds, {
+      background: true
+    })
   } else {
-    setAgentSessionTabVisibility(state, request.sessionId, true, request.surfaceTabId, legacyIds)
+    setAgentSessionTabVisibility(state, request.sessionId, true, request.surfaceTabId, legacyIds, {
+      founding: true
+    })
   }
   return { record, disposition: 'created', operationRow }
 }

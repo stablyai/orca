@@ -2,6 +2,12 @@ import { agentSessionRefusalError } from '../../../../shared/agent-session/failu
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import {
+  withLegacyUltracodeEffortLifted,
+  withoutChatUltracode
+} from '../../../../shared/agent-session/options/claude-ultracode-saved-options'
+import type { AgentSessionStoreState } from './agent-session-store-state'
+import type { AgentSessionTabTable } from './agent-session-tab-table'
 
 export function replaceAgentSessionRecordOptions(
   record: AgentSessionRecord,
@@ -16,6 +22,39 @@ export function replaceAgentSessionRecordOptions(
   return 'options' in replacement
     ? { ...record, options: { ...replacement.options }, updatedAt: replacement.now }
     : { ...record, permissionMode: replacement.permissionMode, updatedAt: replacement.now }
+}
+
+/** Closing a chat's tab ends what lasts only while it is open, so its reopen starts Ultracode off. */
+function closedAgentSessionRecord(record: AgentSessionRecord): AgentSessionRecord {
+  const options =
+    record.provider === 'claude' && record.options
+      ? withoutChatUltracode(record.options)
+      : record.options
+  return options === record.options ? record : { ...record, options }
+}
+
+/** Open: shown in a tab, or kept running in the background; a person closed any other chat. */
+export function isAgentSessionOpen(tabs: AgentSessionTabTable, sessionId: string): boolean {
+  return tabs.tabIdFor(sessionId) !== undefined || tabs.isInBackground(sessionId)
+}
+
+/** A reserve over an existing chat keeps Ultracode only while that chat stayed open. */
+export function resumedAgentSessionRecord(
+  tabs: AgentSessionTabTable,
+  record: AgentSessionRecord
+): AgentSessionRecord {
+  return isAgentSessionOpen(tabs, record.sessionId) ? record : closedAgentSessionRecord(record)
+}
+
+export function retireClosedAgentSessionOptions(
+  state: AgentSessionStoreState,
+  sessionId: string
+): void {
+  const record = state.records.get(sessionId)
+  const closed = record && closedAgentSessionRecord(record)
+  if (closed && closed !== record) {
+    state.records.set(sessionId, closed)
+  }
 }
 
 export type AtRestAgentSessionOptionsReplacement = AgentSessionOptionsReplacement & {
@@ -70,9 +109,21 @@ export function pickAgentSessionOption(
   record: AgentSessionRecord,
   { key, value, models: _models, ...at }: AgentSessionOptionPick
 ): AgentSessionRecord {
+  const saved = record.options ?? {}
+  let options = { ...saved, [key]: value }
+  if (record.provider === 'claude') {
+    if (key === 'ultracode') {
+      options = { ...withLegacyUltracodeEffortLifted(saved), ultracode: value }
+    } else if (key === 'effort' && value === 'ultracode') {
+      // Keep the alias until the next effort pick, so a legacy preset can be turned off.
+      options = { ...withoutChatUltracode(saved), effort: value }
+    } else if (key === 'effort' && saved.effort === 'ultracode') {
+      options.ultracode = 'false'
+    }
+  }
   return replaceAgentSessionRecordOptions(record, {
     ...at,
-    options: { ...record.options, [key]: value }
+    options
   })
 }
 

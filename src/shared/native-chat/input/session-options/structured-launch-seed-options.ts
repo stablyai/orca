@@ -17,6 +17,7 @@ export const STRUCTURED_LAUNCH_SEED_OPTION_IDS = [
 /** What a launch may hold and a create may seed; the permission mode never rewrites the selection. */
 export const STRUCTURED_LAUNCH_OPTION_IDS = [
   ...STRUCTURED_LAUNCH_SEED_OPTION_IDS,
+  'ultracode',
   'interactionMode',
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID
 ] as const
@@ -57,6 +58,7 @@ export function parseStructuredLaunchSeedOptions(
     if (
       typeof encoded === 'string' &&
       encoded.trim() &&
+      !(id === 'effort' && encoded === 'ultracode') &&
       decodeStructuredAgentSessionOptionValue(id, encoded) !== null
     ) {
       parsed[id] = encoded

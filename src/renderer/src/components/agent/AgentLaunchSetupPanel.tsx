@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode, type Ref } from 'react'
+import { useRef, useState, type ComponentProps, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
 import { AgentPickerModelRow } from './AgentPickerModelRow'
@@ -68,6 +68,7 @@ export type AgentLaunchSetupPanelProps = {
   onSearchQueryChange?: (query: string) => void
   suppressEmptySearch?: boolean
   modelListHeader?: ReactNode
+  liveUltracode?: ComponentProps<typeof AgentLaunchSetupSelectFooter>['liveUltracode']
   /** Select mode's bottom section, under the effort row. */
   children?: ReactNode
   /** Frames search and models, e.g. beside the agent rail; the rows under them stay full width. */
@@ -182,6 +183,8 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
   }
   // Hidden while searching in the launch picker; the switcher keeps its effort footer fixed.
   const optionRows = installed && (isSwitcher || !searching) ? state.optionRows : []
+  const showAgentDefault =
+    props.browseOnTab && installed && !searching && !hasModels && !catalogPending
   const searchInput = (
     <AgentLaunchSetupSearchInput
       {...{ entry, catalogPending, searching }}
@@ -329,11 +332,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                       {...{ entry, modelInArguments, disabled: modelPicksDisabled }}
                       onSelect={pickModel}
                     />
-                    {!hasModels &&
-                    !catalogPending &&
-                    installed &&
-                    !searching &&
-                    props.browseOnTab ? (
+                    {showAgentDefault ? (
                       <AgentPickerModelRow
                         value={`${entry.agent}-default`}
                         label={t('agentPicker.useAgentDefault', '{{agent}} default', {
@@ -372,6 +371,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
             {...{ entry, draft, optionRows, currentModel, installed, searching, disabled }}
             {...{ density, onEdit: editDraft, optionWriteInFlight: props.optionWriteInFlight }}
             effortSlot={isSwitcher ? null : props.effortSlot}
+            liveUltracode={props.liveUltracode}
           >
             {props.children}
           </AgentLaunchSetupSelectFooter>

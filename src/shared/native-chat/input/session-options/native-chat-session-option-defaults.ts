@@ -52,7 +52,9 @@ export function resolveNativeChatSessionOptionDefaults(
       // A send may refuse a saved level for this agent, so each chat picks its own.
       if (
         sessionOptionValueIsValid(value) &&
-        !(id === 'effort' && confirmsListedEffortAtSend(agent))
+        !(id === 'effort' && confirmsListedEffortAtSend(agent)) &&
+        id !== 'ultracode' &&
+        !(agent === 'claude' && id === 'effort' && value === 'ultracode')
       ) {
         values[id] = value
       }

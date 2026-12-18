@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentLaunchPickerPane } from './AgentLaunchPickerPane'
+import type { AgentLaunchSetupPanelProps } from './AgentLaunchSetupPanel'
 import { useScrollRevealScrollbar } from './agent-picker-rail-scroll'
 import {
   AGENT_PICKER_FOOTER_ROW_HEIGHT,
@@ -71,6 +72,7 @@ export type AgentLaunchPickerDropdownProps = {
   onSearchQueryChange?: (query: string) => void
   suppressEmptySearch?: boolean
   modelListHeader?: ReactNode
+  liveUltracode?: AgentLaunchSetupPanelProps['liveUltracode']
   onPick: AgentLaunchPickerDropdownPick
   onClose: () => void
   /** Rows under the card that are not agents; `leading` ones go over the agent rail instead. */

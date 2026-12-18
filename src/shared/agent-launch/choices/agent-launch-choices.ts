@@ -16,10 +16,14 @@ export function terminalAgentChoices(
   agent: TuiAgent,
   choices: AgentDedicatedChoices
 ): AgentDedicatedChoices {
-  if (agent !== 'claude' || choices.options?.effort !== 'ultracode') {
+  const chatEffort = agent === 'claude' && choices.options?.effort === 'ultracode'
+  if (!choices.options || (choices.options.ultracode === undefined && !chatEffort)) {
     return choices
   }
-  const { effort: _chatEffort, ...options } = choices.options
+  const { ultracode: _ultracode, ...options } = choices.options
+  if (chatEffort) {
+    delete options.effort
+  }
   return { ...choices, options }
 }
 

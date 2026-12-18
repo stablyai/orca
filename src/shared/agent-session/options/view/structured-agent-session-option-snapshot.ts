@@ -280,7 +280,7 @@ export function lockedStructuredAgentSessionOptionSnapshot(
   capabilitiesOnly = false
 ): SessionOptionDescriptor[] {
   return snapshot.map((descriptor) =>
-    capabilitiesOnly && !['effort', 'serviceTier', 'fastMode'].includes(descriptor.id)
+    capabilitiesOnly && !['effort', 'ultracode', 'serviceTier', 'fastMode'].includes(descriptor.id)
       ? descriptor
       : { ...descriptor, settable: false, disabledReason: 'available-after-session-start' }
   )
@@ -296,6 +296,12 @@ export function canSetStructuredAgentSessionOption(
 ): boolean {
   if (!interactionReady || pending || (id === 'fastMode' && state.fastModeRestricted)) {
     return false
+  }
+  if (id === 'ultracode') {
+    return (
+      typeof value === 'boolean' &&
+      snapshot.some((row) => row.id === id && row.kind.type === 'boolean' && row.settable)
+    )
   }
   if (id === 'permissionMode' || id === 'interactionMode') {
     const descriptor = snapshot.find((entry) => entry.id === id)
