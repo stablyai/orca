@@ -18,8 +18,9 @@ describe('factory DSN', () => {
     )
   })
 
-  it('takes the factory key from an env file before the generic one', () => {
-    const file = 'DATABASE_URL=postgres://other\nexport LH_FACTORY_DB="dbname=factory"\n'
-    expect(readEnvFileDsn(file)).toBe('dbname=factory')
+  it('takes only the key the project names from an env file', () => {
+    const file = 'DATABASE_URL=postgres://other\nexport APP_DB="dbname=factory"\n'
+    expect(readEnvFileDsn(file, 'APP_DB')).toBe('dbname=factory')
+    expect(readEnvFileDsn(file, 'MISSING_DB')).toBeUndefined()
   })
 })

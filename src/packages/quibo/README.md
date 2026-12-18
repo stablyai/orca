@@ -11,3 +11,5 @@ pnpm --filter @quibo/core test
 ## Hub config
 
 A hub is a folder with `workspace.json` (shared) and an optional, uncommitted `workspace.local.json` that overrides it key by key (`null` removes a key). Secrets are never written there: the Postgres DSN is a reference to an env var, a macOS Keychain item or an env file. See `src/hub/schema.ts`.
+
+`findHubRoot` picks the hub: `$FACTORY_HUB`, else the nearest folder with `workspace.json` above the working directory, else the path in `~/.config/factory/hub`. `createProjectSwitcher` holds the active project (one hub per project); switching it rebinds the Postgres reader, ticket CLI, MCP client and health heartbeats, and closes the previous connections.

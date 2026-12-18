@@ -4,7 +4,8 @@ import { z } from 'zod'
 
 const DEFAULT_TIMEOUT_MS = 20_000
 const MAX_OUTPUT_BYTES = 8 * 1024 * 1024
-const TICKET_ID = /^ET-\d+$/
+// Any project's prefix; the engine decides which ids exist.
+const TICKET_ID = /^[A-Z][A-Z0-9]*-\d+$/
 
 const strings = z.array(z.string()).default([])
 

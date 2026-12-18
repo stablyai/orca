@@ -1,10 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
-
-export const DEFAULT_FACTORY_DSN = 'postgresql://factory@127.0.0.1:5432/factory?connect_timeout=1'
-
-const KEYCHAIN_SERVICE = 'quibo-factory-dsn'
-const DSN_KEYS = ['LH_FACTORY_DB', 'DATABASE_URL']
+import type { DsnRef } from '../hub/schema'
 
 export type PgConnection =
   | { connectionString: string }
@@ -36,48 +32,39 @@ export function parseFactoryDsn(dsn: string): PgConnection {
   }
 }
 
-export function readEnvFileDsn(contents: string): string | undefined {
-  for (const key of DSN_KEYS) {
-    const match = new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*(.*?)\\s*$`, 'm').exec(contents)
-    const value = match?.[1].replace(/^(["'])(.*)\1$/, '$2')
-    if (value) {
-      return value
-    }
-  }
-  return undefined
+export function readEnvFileDsn(contents: string, key: string): string | undefined {
+  const match = new RegExp(`^\\s*(?:export\\s+)?${key}\\s*=\\s*(.*?)\\s*$`, 'm').exec(contents)
+  return match?.[1].replace(/^(["'])(.*)\1$/, '$2') || undefined
 }
 
-async function readKeychainDsn(): Promise<string | undefined> {
+async function readKeychainDsn(service: string, account?: string): Promise<string | undefined> {
   if (process.platform !== 'darwin') {
     return undefined
   }
   const result = await runProcess({
     program: '/usr/bin/security',
-    args: ['find-generic-password', '-s', KEYCHAIN_SERVICE, '-w'],
+    args: ['find-generic-password', '-s', service, ...(account ? ['-a', account] : []), '-w'],
     timeoutMs: 5000
   })
   return result.code === 0 ? result.stdout.trim() || undefined : undefined
 }
 
-export async function resolveFactoryDsn(options: {
-  dsn?: string
-  env?: NodeJS.ProcessEnv
-  envFile?: string
-}): Promise<string> {
-  const env = options.env ?? process.env
-  if (options.dsn) {
-    return options.dsn
+/** No fallback: a guessed DSN could read another project's database. */
+export async function resolveDsn(ref: DsnRef, env: NodeJS.ProcessEnv = process.env) {
+  let dsn: string | undefined
+  let source: string
+  if ('env' in ref) {
+    source = `env var ${ref.env}`
+    dsn = env[ref.env]?.trim()
+  } else if ('keychain' in ref) {
+    source = `keychain item ${ref.keychain.service}`
+    dsn = await readKeychainDsn(ref.keychain.service, ref.keychain.account)
+  } else {
+    source = `key ${ref.key} of ${ref.envFile}`
+    dsn = readEnvFileDsn(await readFile(ref.envFile, 'utf8').catch(() => ''), ref.key)
   }
-  const fromEnv = DSN_KEYS.map((key) => env[key]?.trim()).find(Boolean)
-  if (fromEnv) {
-    return fromEnv
+  if (!dsn) {
+    throw new Error(`No Postgres DSN in ${source}`)
   }
-  if (options.envFile) {
-    const contents = await readFile(options.envFile, 'utf8').catch(() => '')
-    const fromFile = readEnvFileDsn(contents)
-    if (fromFile) {
-      return fromFile
-    }
-  }
-  return (await readKeychainDsn()) ?? DEFAULT_FACTORY_DSN
+  return dsn
 }
