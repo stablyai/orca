@@ -1,4 +1,3 @@
-import type { PtyIpcSession } from '../session'
 import type { RuntimePtyController } from '../../../runtime/terminal/lifecycle/runtime-pty-controller-contract'
 import {
   getLocalPtyProvider,
@@ -14,7 +13,7 @@ import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { claimRuntimePaneCreate, makePaneSpawnReservationKey } from '../pane/spawn-reservation'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { requestRepaintFromRuntimeController } from './pty-repaint-request'
-import { killPtyFromRuntimeController, stopForReplacement, type PtyRuntimeKillDeps } from './kill'
+import { killPtyFromRuntimeController, stopIfCurrent, type PtyRuntimeKillDeps } from './kill'
 import type { PtySessionController } from './controller'
 import {
   confirmForegroundProcessFromRuntimeController,
@@ -49,7 +48,6 @@ import { observeInProcessWorkerExits } from './in-process-exit-observer'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 
 type ProviderDeps = PtyRuntimeKillDeps &
-  Pick<PtyIpcSession, 'inputQueue'> &
   Pick<PtyRuntimeControllerDeps, 'getLocalPtyStartupPromise' | 'invalidateHiddenRendererPtyTail'>
 
 // Inventory and synchronous writes must work before a renderer or a terminal exists.
@@ -103,7 +101,7 @@ export function installPtyProviderController(
       )
     },
     probePtyLiveness: (ptyId) => probePtyLivenessFromRuntimeController(deps, ptyId),
-    stopForReplacement: (id, current) => stopForReplacement(deps, id, current),
+    stopIfCurrent: (id, current) => stopIfCurrent(deps, id, current),
     kill: (ptyId) => killPtyFromRuntimeController(deps, ptyId),
     getForegroundProcess: (ptyId) => getForegroundProcessFromRuntimeController(ptyId),
     supportsForegroundObservation: (ptyId) =>

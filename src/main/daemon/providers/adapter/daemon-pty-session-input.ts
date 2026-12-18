@@ -1,5 +1,6 @@
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { DaemonPtySessionSpawn } from './daemon-pty-session-spawn'
+import type { PtyRoute } from '../../../providers/pty/provider-contract'
 import { PtyWriteUnavailableError } from '../../../providers/pty/write-unavailable-error'
 import {
   writeRefused,
@@ -17,6 +18,13 @@ export abstract class DaemonPtySessionInput extends DaemonPtySessionSpawn {
     }
     // Inventory includes retained sessions this host has not attached yet.
     return this.activeSessionIds.has(id) || this.ptyInventory.has(id)
+  }
+
+  getPtyRoute(id: string): PtyRoute<this> | undefined {
+    const incarnationId = this.ptyInventory.verifiedIncarnation(id)
+    return incarnationId && this.client.isConnected()
+      ? { provider: this, incarnationId }
+      : undefined
   }
 
   write(id: string, data: string): boolean {

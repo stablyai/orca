@@ -13,7 +13,7 @@ import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
+import { stopMobileTerminalPane } from '../close/stop-mobile-terminal-pane'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { holdAgentSessionInventory } from '../../session-tabs/inventory/structured-agent-session-inventory-hold'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -226,20 +226,18 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
   protected async closeMobileSessionTerminalPane(
     worktreeId: string,
     tab: RuntimeMobileSessionTerminalTab
-  ): Promise<void> {
-    // Failed kill must not retain a pane the user explicitly closed.
-    const pty = this.findPtyForMobileTerminalTab(worktreeId, tab)
-    if (pty) {
-      this.ptyController?.kill(pty.ptyId)
-    } else if (!this.tabs.has(tab.parentTabId) && tab.ptyId && parseAppSshPtyId(tab.ptyId)) {
-      // Without renderer kill ownership, a dormant SSH pane's durable id is the stop authority.
-      this.ptyController?.kill(tab.ptyId)
+  ): Promise<boolean> {
+    const { parentTabId: tabId, leafId } = tab
+    const stopped = await stopMobileTerminalPane(
+      this.ptyController,
+      () => this.findPtyForMobileTerminalTab(worktreeId, tab),
+      () => (this.tabs.has(tabId) ? null : tab.ptyId)
+    )
+    if (!stopped) {
+      return false
     }
-    await this.closeTerminalPane(worktreeId, {
-      kind: 'pane',
-      tabId: tab.parentTabId,
-      leafId: tab.leafId
-    })
+    await this.closeTerminalPane(worktreeId, { kind: 'pane', tabId, leafId })
+    return true
   }
 
   private retireClosedTerminalLeafFromMobileSnapshot(

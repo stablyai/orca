@@ -134,6 +134,8 @@ export type PtySpawnOptions = {
 
 type PtyProbeOptions = { signal?: AbortSignal }
 
+export type PtyRoute<Provider = IPtyProvider> = { provider: Provider; incarnationId: string }
+
 export type IPtyProvider = {
   /** SSH providers only: the relay session generation that registered them. */
   readonly providerGeneration?: number
@@ -165,8 +167,8 @@ export type IPtyProvider = {
   hasPty?: (id: string) => boolean
   /** Read-only input availability, including retained unattached PTYs; null means unobserved. */
   getPtyAvailability?: (id: string) => boolean | null
-  /** Verify a routed control still points to the incarnation listed just before dispatch. */
-  matchesPtyRoute?: (id: string, incarnationId: string) => boolean
+  /** Synchronous owner evidence. A router returns null when it cannot prove a unique route. */
+  getPtyRoute?: (id: string) => PtyRoute | null | undefined
   /** Exact provider readback: false only when the provider answered that the PTY is absent. */
   probePtyLiveness?: (id: string) => Promise<boolean | null>
   write(id: string, data: string): boolean | void

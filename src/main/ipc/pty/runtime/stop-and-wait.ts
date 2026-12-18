@@ -1,6 +1,6 @@
 import { shutdownPtyTarget } from '../provider/shutdown-detect'
 import { beginPtyStop } from '../../../runtime/terminal/stop/pty-stop-attempt'
-import { capturePtyControlTarget } from '../provider/control-target'
+import { TerminalSessionOwnerUnverifiedError } from '../../../daemon/protocol/daemon-errors'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import {
   getProviderForPty,
@@ -27,7 +27,7 @@ export async function stopAndWaitPtyFromRuntimeController(
   opts?: { keepHistory?: boolean; deadlineMs?: number }
 ): Promise<boolean> {
   const startupPromise = deps.getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(ptyId))
-  const current = capturePtyControlTarget(ptyId, startupPromise, deps.store)
+  const { current, release } = deps.inputQueue.watchControl(ptyId, startupPromise)
   const settle = beginPtyStop(deps.runtime, ptyId)
   const relay = stopLegacyRelayPtyAndWait(deps, ptyId, current, opts)
   let stopped = false
@@ -35,6 +35,7 @@ export async function stopAndWaitPtyFromRuntimeController(
     stopped = await (relay ?? stopAndWaitPty(deps, ptyId, current, startupPromise, opts))
     return stopped
   } finally {
+    release()
     // A final relay stop remains owed until the relay proves it.
     settle(stopped || (!!relay && !opts?.keepHistory))
   }
@@ -92,7 +93,12 @@ async function stopAndWaitPty(
       {
         immediate: true,
         keepHistory: opts?.keepHistory ?? false,
-        deadlineMs
+        deadlineMs,
+        validateOwner() {
+          if (!current()) {
+            throw new TerminalSessionOwnerUnverifiedError(ptyId)
+          }
+        }
       },
       async (observed) => {
         const stopped = await verifyPtyStopped(provider, ptyId, opts, observed)

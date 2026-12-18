@@ -52,8 +52,8 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
       return stopped
     }
     const controller = this.ptyController
-    return controller?.stopForReplacement
-      ? controller.stopForReplacement(ptyId, current).then(complete, () => complete(false))
+    return controller?.stopIfCurrent
+      ? controller.stopIfCurrent(ptyId, current).then(complete, () => complete(false))
       : complete(controller?.kill(ptyId) ?? false)
   }
 

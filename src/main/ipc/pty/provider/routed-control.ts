@@ -19,7 +19,7 @@ export async function dispatchRoutedPtyControl(
   } catch {
     return
   }
-  if (current() && provider.matchesPtyRoute?.(id, incarnation) !== false) {
+  if (current() && provider.getPtyRoute?.(id)?.incarnationId === incarnation) {
     await dispatch(provider)
   }
 }

@@ -1,5 +1,4 @@
 import { PtyInputQueue } from './input-queue'
-import { capturePtyControlTarget } from './provider/control-target'
 import { installPtyRendererGeometry } from './ipc/renderer-geometry'
 import { installPtyRendererInput } from './ipc/renderer-input'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
@@ -142,13 +141,16 @@ function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTe
     run: (controller: PtySessionController) => Promise<T>,
     refused: T
   ): Promise<T> {
-    const current = capturePtyControlTarget(
+    const { current, release } = inputQueue.watchControl(
       id,
-      startup.getLocalPtyProviderStartupPromise(),
-      args.store
+      startup.getLocalPtyProviderStartupPromise()
     )
-    const { controller } = await load()
-    return current() ? run(controller) : refused
+    try {
+      const { controller } = await load()
+      return current() ? await run(controller) : refused
+    } finally {
+      release()
+    }
   }
 
   // Upgrade the same object so outstanding pane claims and inventory generations stay valid.

@@ -67,8 +67,8 @@ export abstract class DaemonPtySessionInventory extends DaemonPtyProcessInspecti
             if (!session.isAlive) {
               continue
             }
-            const duplicate = wslIncarnations && aliveSessionIds.has(session.sessionId)
-            aliveSessionIds.set(session.sessionId, session.incarnationId)
+            const duplicate = aliveSessionIds.has(session.sessionId)
+            aliveSessionIds.set(session.sessionId, duplicate ? undefined : session.incarnationId)
             const { worktreeId } = parsePtySessionId(session.sessionId)
             const process = admission.admit({
               id: session.sessionId,

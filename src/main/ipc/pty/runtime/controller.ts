@@ -9,7 +9,6 @@ import type { PtyRuntimeControllerDeps } from './controller-deps'
 import { spawnPtyFromRuntimeController } from './spawn'
 import { retireRejectedPtyFromRuntimeController } from './kill'
 import { stopAndWaitPtyFromRuntimeController } from './stop-and-wait'
-import { capturePtyControlTarget } from '../provider/control-target'
 import { dispatchRoutedPtyControl } from '../provider/routed-control'
 import { getProviderForPty, localProvider, resolvePtyExecutionHost } from '../provider/registry'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
@@ -50,25 +49,29 @@ export function createPtySessionController(deps: PtyRuntimeControllerDeps): PtyS
     operation: 'clearBuffer' | 'resetInputModes'
   ): Promise<void> => {
     const startup = deps.getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(ptyId))
-    const current = capturePtyControlTarget(ptyId, startup, deps.store)
-    if (startup) {
-      await startup
+    const { current, release } = deps.inputQueue.watchControl(ptyId, startup)
+    try {
+      if (startup) {
+        await startup
+      }
+      await dispatchRoutedPtyControl(ptyId, deps.store, current, async (provider) => {
+        // Reset both views so mobile resubscribe cannot restore stale state.
+        deps.invalidateHiddenRendererPtyTail?.(ptyId)
+        const window = deps.resolvePtyHolderWindow?.(ptyId)
+        if (window && !window.isDestroyed() && windowHearsPty(ptyId)) {
+          const channel =
+            operation === 'clearBuffer' ? 'pty:clearBuffer:request' : 'pty:resetInputModes:request'
+          window.webContents.send(channel, { ptyId })
+        }
+        try {
+          await provider[operation](ptyId)
+        } catch {
+          /* best effort: the renderer reset still applies with older providers */
+        }
+      })
+    } finally {
+      release()
     }
-    return dispatchRoutedPtyControl(ptyId, deps.store, current, async (provider) => {
-      // Reset both views so mobile resubscribe cannot restore stale state.
-      deps.invalidateHiddenRendererPtyTail?.(ptyId)
-      const window = deps.resolvePtyHolderWindow?.(ptyId)
-      if (window && !window.isDestroyed() && windowHearsPty(ptyId)) {
-        const channel =
-          operation === 'clearBuffer' ? 'pty:clearBuffer:request' : 'pty:resetInputModes:request'
-        window.webContents.send(channel, { ptyId })
-      }
-      try {
-        await provider[operation](ptyId)
-      } catch {
-        /* best effort: the renderer reset still applies with older providers */
-      }
-    })
   }
   return {
     prepareCodexAccountRestart: async (args) => {

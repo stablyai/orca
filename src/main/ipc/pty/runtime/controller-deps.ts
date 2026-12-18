@@ -1,3 +1,4 @@
+import type { PtyInputQueue } from '../input-queue'
 import type { PtyRendererDelivery } from '../session'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { Store } from '../../../persistence/loading-store/store'
@@ -17,6 +18,7 @@ import type { ResolvedPtyHost } from '../provider/registry'
 import type { PtySpawnCodexResumeDeps } from '../host-env/spawn-host-env'
 
 export type PtyRuntimeControllerDeps = PtySpawnCodexResumeDeps & {
+  inputQueue: PtyInputQueue
   runtime?: OrcaRuntimeService
   store?: Store
   adoptStablePane: (args: AdoptStablePaneArgs) => Promise<AdoptStablePaneResult | null>

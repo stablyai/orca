@@ -3,7 +3,7 @@ import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import { randomUUID } from 'node:crypto'
 import { observePtyForeground } from '../../pty/process-retirement/pty-master-foreground-observation'
 import type * as pty from 'node-pty'
-import type { IPtyProvider, PtySpawnOptions } from '../pty/provider-contract'
+import type { IPtyProvider, PtyRoute, PtySpawnOptions } from '../pty/provider-contract'
 import type { PtyProcessInfo } from '../pty/process-info'
 import type { PtySpawnResult } from '../pty/spawn-result'
 import {
@@ -94,6 +94,11 @@ export class LocalPtyProvider implements IPtyProvider {
     return ptyProcesses.has(id)
   }
   getPtyAvailability = (id: string): boolean => this.hasPty(id)
+
+  getPtyRoute(id: string): PtyRoute<this> | undefined {
+    const incarnationId = ptyIncarnations.get(id)
+    return incarnationId && this.hasPty(id) ? { provider: this, incarnationId } : undefined
+  }
 
   write(id: string, data: string): boolean {
     return writeLocalPty(id, data)

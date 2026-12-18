@@ -29,6 +29,15 @@ export class DaemonPtyInventoryObservation {
       : (this.sessions?.get(id) ?? this.incarnations.get(id))
   }
 
+  verifiedIncarnation(id: string): string | undefined {
+    const listed = this.sessions?.get(id)
+    if (!this.activeIds.has(id)) {
+      return listed
+    }
+    const active = this.incarnations.get(id)
+    return !this.sessions?.has(id) || listed === active ? active : undefined
+  }
+
   hasProvenWslPty(id: string, expectedIncarnationId?: string): boolean {
     const incarnation = this.wslIncarnations.get(id)
     return (

@@ -11,7 +11,7 @@ import {
   clearHiddenRendererPtyDeliveryState,
   isHiddenRendererPty
 } from '../delivery/pty-hidden-delivery-gate'
-import { agentSessionOwners } from '../pane/agent-session-owners'
+import { agentSessionOwners } from '../pane/agent-session-owner-registry'
 import { paneKeyPtyId, paneKeyTeardownListeners, ptyPaneKey } from '../pane/key-state'
 import { getPtyIdsForConnection, ptyIncarnationById, ptyOwnership } from './ownership-state'
 import { clearBackgroundedDeliverySyncForPty } from './listener-lifecycle'

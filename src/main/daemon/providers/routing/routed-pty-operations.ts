@@ -23,9 +23,14 @@ export abstract class RoutedPtyOperations<T extends IPtyProvider> {
   getPtyAvailability = (id: string): boolean | null =>
     this.providerFor(id).getPtyAvailability?.(id) ?? null
 
+  getPtyRoute(id: string) {
+    const owner = this.resolver.getVerifiedRoute(id)
+    const route = owner?.getPtyRoute?.(id)
+    return route && route.incarnationId === this.resolver.getRouteIncarnation(id) ? route : null
+  }
+
   matchesPtyRoute = (id: string, incarnationId: string): boolean =>
-    this.resolver.getRouteIncarnation(id) === incarnationId &&
-    this.resolver.getVerifiedRoute(id) === this.providerFor(id)
+    this.getPtyRoute(id)?.incarnationId === incarnationId
 
   supportsGracefulFencedShutdown = (id: string, incarnation?: string) =>
     this.resolver.supportsGracefulFencedShutdown(id, incarnation)

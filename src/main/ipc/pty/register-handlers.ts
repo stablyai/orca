@@ -133,6 +133,7 @@ export function installPtySession(
 
   // Resolve by PTY owner so CLI operations also reach remote providers.
   const deps: PtyRuntimeControllerDeps = {
+    inputQueue: session.inputQueue,
     runtime,
     store,
     adoptStablePane: adoptStablePaneBound,
@@ -166,7 +167,7 @@ export function installPtySession(
   const controller = createPtySessionController(deps)
   if (!desktop) {
     installPtyRendererInput(session, () => session)
-    installPtyProviderController({ ...deps, inputQueue: session.inputQueue }, controller)
+    installPtyProviderController(deps, controller)
   }
 
   installPtySnapshotIpcHandlers({ runtime, pendingData: session.pendingData })
@@ -210,7 +211,7 @@ export function installPtySession(
   installPtyClaudeOldTerminalIpcHandler({ getLocalPtyProviderStartupPromise })
   installPtyClaudeDiffPanelNoticeIpcHandler({ getLocalPtyProviderStartupPromise })
   installPtyNewerDaemonHoldIpcHandlers()
-  installPtyKillIpcHandler(killDeps)
+  installPtyKillIpcHandler(killDeps, session.inputQueue)
 
   desktop?.publish(deps, controller)
   installedPtySession = session

@@ -3,7 +3,7 @@ import {
   terminalExitError
 } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type { AgentSessionOwnerBinding } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
-import { ClaimedAgentPtyOwnerRegistry } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
+import { agentSessionOwners } from './agent-session-owner-registry'
 import { isPtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
@@ -11,8 +11,8 @@ import { ptyIncarnationById, ptyOwnership } from '../provider/ownership-state'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { registeredPtyProviders, tryGetProviderForPty } from '../provider/registry'
 
-// Coordinate claims across provider boundaries, including shared namespaces reached through different relays.
-export const agentSessionOwners = new ClaimedAgentPtyOwnerRegistry()
+export { agentSessionOwners }
+
 let agentSessionOwnerReconciliation: Promise<void> | null = null
 // Bound spawn-gating reconciliation; stalled relay listings must reject as unknown ownership.
 const OWNER_LISTING_DEADLINE_MS = 5_000

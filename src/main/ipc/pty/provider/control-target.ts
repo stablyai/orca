@@ -12,16 +12,15 @@ import {
 export function capturePtyControlTarget(
   id: string,
   startup?: Promise<void>,
-  store?: Store,
-  binding = savedPtyBinding
+  store?: Store
 ): () => boolean {
   const incarnation = ptyIncarnationById.get(id)
   const host = resolvePtyExecutionHost(id)
   const owned = ptyOwnership.has(id)
   const generation = localProviderGeneration
-  const saved = binding(id, store)
+  const saved = savedPtyBinding(id, store)
   return () => {
-    const live = binding(id, store)
+    const live = savedPtyBinding(id, store)
     return (
       saved !== null &&
       live !== null &&

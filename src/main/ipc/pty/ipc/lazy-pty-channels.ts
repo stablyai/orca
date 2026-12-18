@@ -68,7 +68,8 @@ export function createLazyPtyChannels(
       if (channel === 'pty:kill' || channel === 'pty:killFenced') {
         const fenced = channel === 'pty:killFenced'
         const authority = captureKillAuthority(
-          { ...startup, store, ptyWindowHolders: windows.holders },
+          { ...startup, ptyWindowHolders: windows.holders },
+          windows.inputQueue,
           event,
           args[0]?.id,
           channel
@@ -77,15 +78,17 @@ export function createLazyPtyChannels(
           return fenced ? { outcome: 'refused', reason: authority } : undefined
         }
         const ready = load()
-        return (authority.handoff ? Promise.all([ready, authority.handoff]) : ready).then(() => {
-          if (!authority.valid()) {
-            if (authority.restored && !fenced) {
-              throw new Error('terminal_pane_owner_changed')
+        return (authority.handoff ? Promise.all([ready, authority.handoff]) : ready)
+          .then(() => {
+            if (!authority.valid()) {
+              if (authority.restored && !fenced) {
+                throw new Error('terminal_pane_owner_changed')
+              }
+              return fenced ? { outcome: 'refused', reason: 'unverifiable' } : undefined
             }
-            return fenced ? { outcome: 'refused', reason: 'unverifiable' } : undefined
-          }
-          return handles.get(channel)!(event, ...args)
-        })
+            return handles.get(channel)!(event, ...args)
+          })
+          .finally(authority.release)
       }
       // Before the first session no renderer has delivery debt, pending data or a local screen.
       if (channel === 'pty:reportRendererDeliveryState') {

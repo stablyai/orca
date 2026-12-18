@@ -17,6 +17,35 @@ afterEach(() => {
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve))
 const row = (incarnationId: string) => ({ id, incarnationId, cwd: '', title: '' })
 
+it('retires an unbound stop when the PTY exits during lazy activation', async () => {
+  const { controller, provider, listeners, kills, firstExit } = await attach()
+  ptyOwnership.delete(id)
+  const pending = controller.stopAndWait!(id)
+  for (const emit of listeners) {
+    emit({ id, incarnationId: 'A', code: 23 })
+  }
+  provider.listProcesses = async () => [row('B')]
+  expect(await pending).toBe(false)
+  expect(await firstExit).toBe(23)
+  expect(kills).toEqual([])
+})
+
+it('keeps the in-flight settlement but refuses queued input after inventory changes owner', async () => {
+  const { controller, main, ipc, provider, writes } = await attach()
+  await ipc.invokeFrom(main.webContents, 'pty:getTerminalAttention', [id])
+  let incarnationId = 'A'
+  provider.getPtyRoute = () => ({ provider, incarnationId })
+  const settlement = Promise.withResolvers<{ outcome: 'accepted' }>()
+  provider.writeWithSettlement = () => settlement.promise
+  const first = controller.writeWithSettlement!(id, 'first', 'driving')
+  const queued = controller.write(id, 'later', 'driving')
+  incarnationId = 'B'
+  settlement.resolve({ outcome: 'accepted' })
+  expect(await first).toEqual({ outcome: 'accepted' })
+  expect(await queued).toBe(false)
+  expect(writes).toEqual([])
+})
+
 it.each(['saved', 'cached'])(
   'rejects a startup successor with %s process identity',
   async (source) => {

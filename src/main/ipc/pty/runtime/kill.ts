@@ -1,5 +1,4 @@
 import { savedPtyBinding } from '../provider/restored-shutdown'
-import { capturePtyControlTarget } from '../provider/control-target'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { shutdownPtyTarget } from '../provider/shutdown-detect'
@@ -32,6 +31,7 @@ export { publishSyntheticExit } from './synthetic-exit'
 
 export type PtyRuntimeKillDeps = Pick<
   PtyRuntimeControllerDeps,
+  | 'inputQueue'
   | 'runtime'
   | 'store'
   | 'getLocalPtyProviderStartupPromise'
@@ -68,7 +68,7 @@ export function killPtyFromRuntimeController(deps: PtyRuntimeKillDeps, ptyId: st
   return dispatchKill(deps, ptyId) !== false
 }
 
-export async function stopForReplacement(
+export async function stopIfCurrent(
   deps: PtyRuntimeKillDeps,
   ptyId: string,
   current: () => boolean
@@ -93,14 +93,14 @@ function dispatchKill(
       ptyId,
       incarnation ?? saved?.incarnationId
     )
-    // Only replacement awaits the router's final check on the resolved owner.
+    // Only callers awaiting the stop can handle a refusal after owner resolution.
     return support === null ? !!paneCurrent : support !== false
   }
   const startup = deps.getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(ptyId))
   if (saved === null || (!startup && !supported())) {
     return false
   }
-  const current = capturePtyControlTarget(ptyId, startup, store)
+  const { current, release } = deps.inputQueue.watchControl(ptyId, startup)
   const validateOwner = () => {
     if (!current() || paneCurrent?.() === false) {
       throw new TerminalSessionOwnerUnverifiedError(ptyId)
@@ -108,12 +108,14 @@ function dispatchKill(
   }
   const settle = beginPtyStop(runtime, ptyId)
   const complete = (stopped: boolean) => {
+    release()
     settle(stopped)
     return stopped
   }
   const reportStopFailure = (err: unknown): false => {
-    settle(false)
-    if (current()) {
+    const valid = current()
+    complete(false)
+    if (valid) {
       console.warn(`[pty] Failed to stop PTY ${ptyId}: ${errorMessage(err)}`)
       if (
         !paneCurrent &&
@@ -140,7 +142,7 @@ function dispatchKill(
         const incarnationId = finishPtyShutdown(ptyId, connectionId, store, unproven)
         publishSyntheticExit(deps, ptyId, -1, incarnationId, unproven)
       }
-      settle(false)
+      complete(false)
       return false
     }
     return shutdownPtyTarget(deps, provider, ptyId, connectionId, {

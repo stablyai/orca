@@ -264,7 +264,10 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
         this.clearRuntimeSessionOwnershipForMobileTab(worktreeId, snapshot, tab.parentTabId)
         return delegatedMobileSessionTabClose()
       }
-      await this.closeMobileSessionTerminalPane(worktreeId, tab)
+      if (!(await this.closeMobileSessionTerminalPane(worktreeId, tab))) {
+        this.republishMobileSessionTabsSnapshot(worktreeId)
+        return refusedMobileSessionTabClose('live-host-pty', { snapshotRepublished: true })
+      }
       return finishCommittedClose()
     } else if (tab.type === 'browser') {
       const closed = await this.closeMobileBrowserSessionTab(

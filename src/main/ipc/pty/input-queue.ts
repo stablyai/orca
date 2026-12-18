@@ -4,19 +4,26 @@ import { isHostShuttingDown, onHostShutdown } from '../../startup/quit/host-shut
 import { capturePtyControlTarget } from './provider/control-target'
 import { ptyIncarnationById } from './provider/ownership-state'
 import { tryGetProviderForPty } from './provider/registry'
-import { savedPtyBinding } from './provider/restored-shutdown'
+import { hasAttachedPtyIdentity, savedPtyBinding } from './provider/restored-shutdown'
 
-function inputBinding(id: string, store?: Store) {
+function inputRoute(id: string, store?: Store) {
+  if (isHostShuttingDown()) {
+    return null
+  }
+  if (hasAttachedPtyIdentity(id)) {
+    return undefined
+  }
   const saved = savedPtyBinding(id, store)
-  const expected = saved?.incarnationId
+  const route = tryGetProviderForPty(id)?.getPtyRoute?.(id)
+  const cached = ptyIncarnationById.get(id)
   if (
-    expected &&
-    ((ptyIncarnationById.get(id) ?? expected) !== expected ||
-      tryGetProviderForPty(id)?.matchesPtyRoute?.(id, expected) === false)
+    saved === null ||
+    (saved?.incarnationId && saved.incarnationId !== route?.incarnationId) ||
+    (cached && cached !== route?.incarnationId)
   ) {
     return null
   }
-  return saved
+  return route
 }
 
 type InputGeneration = {
@@ -54,10 +61,19 @@ export class PtyInputQueue {
     }
   }
 
-  captureTarget(id: string): () => boolean {
+  captureTarget(id: string, route = inputRoute(id, this.store)): () => boolean {
     const generation = this.generations.get(id)
-    const current = capturePtyControlTarget(id, undefined, this.store, inputBinding)
-    return () => !isHostShuttingDown() && this.generations.get(id) === generation && current()
+    const current = capturePtyControlTarget(id, undefined, this.store)
+    return () => {
+      if (isHostShuttingDown() || this.generations.get(id) !== generation || !current()) {
+        return false
+      }
+      if (!route) {
+        return route !== null
+      }
+      const live = tryGetProviderForPty(id)?.getPtyRoute?.(id)
+      return live?.provider === route.provider && live.incarnationId === route.incarnationId
+    }
   }
 
   // Controls can interrupt a blocked write, but must retire with the same PTY.
@@ -78,12 +94,13 @@ export class PtyInputQueue {
   }
 
   claimViewport(id: string, claim: () => Promise<boolean>): void {
-    if (isHostShuttingDown() || inputBinding(id, this.store) === null) {
+    const route = inputRoute(id, this.store)
+    if (route === null) {
       return
     }
     const generation = this.generation(id)
     const prior = generation.claim
-    const current = this.captureTarget(id)
+    const current = this.captureTarget(id, route)
     // Mirrored panes join any in-flight resize, but a replacement shell never inherits it.
     const result = (prior ? prior.then(() => current() && claim()) : claim()).catch((error) => {
       console.error('[pty] remote desktop host claim failed; gated input will be discarded', error)
@@ -105,7 +122,8 @@ export class PtyInputQueue {
     claim?: Promise<boolean>,
     afterWait?: () => Promise<boolean>
   ): T | Promise<T> {
-    if (isHostShuttingDown() || inputBinding(id, this.store) === null) {
+    const route = inputRoute(id, this.store)
+    if (route === null) {
       return refuse()
     }
     const ready = this.start?.()
@@ -117,7 +135,7 @@ export class PtyInputQueue {
         this.release(id, generation)
       }
     }
-    const isCurrent = this.captureTarget(id)
+    const isCurrent = this.captureTarget(id, route)
     const result = Promise.withResolvers<T>()
     const pending = (generation.pending ??= new Set())
     let unsubscribe: (() => void) | undefined

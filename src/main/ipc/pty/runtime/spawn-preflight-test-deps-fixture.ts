@@ -1,3 +1,4 @@
+import { PtyInputQueue } from '../input-queue'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { finishPtyShutdown } from '../provider/liveness'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
@@ -14,6 +15,7 @@ export function makeRuntimePtySpawnTestDeps(
     providerSession: null
   })
   return {
+    inputQueue: new PtyInputQueue(),
     store: undefined,
     getSettings: () => ({
       ...getDefaultSettings('/tmp'),

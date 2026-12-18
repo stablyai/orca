@@ -22,6 +22,7 @@ import {
   type ResolvedPtyHost
 } from '../provider/registry'
 import { captureKillAuthority } from './kill-authority'
+import { PtyInputQueue } from '../input-queue'
 import { finishPtyShutdown } from '../provider/liveness'
 import { publishSyntheticExit, stopLegacyRelayBridgedPty } from '../runtime/kill'
 import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
@@ -44,11 +45,14 @@ export type PtyKillIpcDeps = {
   sendPtyExitToRenderer: (payload: { id: string; code: number; incarnationId?: string }) => void
 }
 
-export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
+export function installPtyKillIpcHandler(
+  deps: PtyKillIpcDeps,
+  inputQueue = new PtyInputQueue(undefined, deps.store)
+): void {
   getPtyIpc().handle(
     'pty:kill',
     async (event, args: { id: string; keepHistory?: boolean; replaced?: boolean }) => {
-      const authority = captureKillAuthority(deps, event, args?.id, 'pty:kill')
+      const authority = captureKillAuthority(deps, inputQueue, event, args?.id, 'pty:kill')
       if (typeof authority === 'string') {
         return
       }
@@ -57,22 +61,26 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
           throw new Error('terminal_pane_owner_changed')
         }
       }
-      if (authority.handoff) {
-        await authority.handoff
-        validate()
+      try {
+        if (authority.handoff) {
+          await authority.handoff
+          validate()
+        }
+        const resolved = authority.target ? { ...args, id: authority.target } : args
+        await stopRendererOwnedPty(deps, resolved, validate)
+      } finally {
+        authority.release?.()
       }
-      const resolved = authority.target ? { ...args, id: authority.target } : args
-      return stopRendererOwnedPty(deps, resolved, validate)
     }
   )
   getPtyIpc().handle(
     'pty:killFenced',
     async (event, args: PtyFencedTerminationRequest | undefined) => {
-      const authority = captureKillAuthority(deps, event, args?.id, 'pty:killFenced')
+      const authority = captureKillAuthority(deps, inputQueue, event, args?.id, 'pty:killFenced')
       if (typeof authority === 'string') {
         return { outcome: 'refused', reason: authority } satisfies PtyFencedTerminationOutcome
       }
-      return stopFencedRendererPty(deps, args, authority.valid)
+      return stopFencedRendererPty(deps, args, authority.valid).finally(authority.release)
     }
   )
   // Agent Sleep asks before capturing anything; the kill itself still enforces it.
