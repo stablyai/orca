@@ -175,6 +175,8 @@ export const BotSchema = lazyZodSchema(() =>
     /** Rotated when an explicit picture choice repairs a lost revision history. */
     avatarRevisionEpoch: z.uuid().optional().catch(undefined),
     paused: z.boolean(),
+    /** When true, bots.delete refuses until the owner clears it. Older hosts drop it. */
+    protected: z.boolean().optional(),
     /** An owner's override; absent, the bot's chats start like any native chat. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
     /** On Default, by Home chat: the mode Orca last gave it, at creation or from the Settings default,
