@@ -38,13 +38,13 @@ test('@golden batches source-file annotations without changing tracked files', a
       { filePath: path.join(fixture.worktreePath, relativePath), relativePath }
     )
     await expect(orcaPage.locator('.editor-header-path').first()).toContainText(relativePath)
-    await expect(orcaPage.locator('.monaco-editor .view-lines').first()).toBeVisible()
+    await expect(orcaPage.locator('.monaco-editor').first()).toBeVisible()
   }
   const addNote = async (body: string): Promise<void> => {
-    await orcaPage.locator('.monaco-editor .view-lines').first().click()
+    await orcaPage.getByRole('textbox', { name: 'Editor content' }).focus()
     await orcaPage.keyboard.press('ControlOrMeta+Home')
     await orcaPage.keyboard.press('Shift+End')
-    await orcaPage.getByRole('button', { name: 'Add note on selected text', exact: true }).click()
+    await orcaPage.keyboard.press('Shift+F1')
     const draft = orcaPage.getByPlaceholder('Add note for the AI', { exact: true })
     await draft.fill(body)
     await draft.press('Enter')
@@ -56,13 +56,17 @@ test('@golden batches source-file annotations without changing tracked files', a
   await addNote('Check how callers handle missing input.')
   await openSource('package.json')
   await addNote('Document the supported runtime.')
-  await orcaPage.getByRole('button', { name: '2 file notes', exact: true }).click()
+  await orcaPage.getByRole('button', { name: '2 file notes', exact: true }).press('Enter')
   const stack = orcaPage.getByLabel('File review notes', { exact: true })
   await expect(stack).toContainText('src/index.ts')
   await expect(stack).toContainText('package.json')
   await expect(stack).toContainText('Check how callers handle missing input.')
   await expect(stack).toContainText('Document the supported runtime.')
-  await stack.getByRole('button', { name: /Open src\/index.ts \(line 1\)/ }).click()
+  await stack
+    .getByRole('listitem')
+    .filter({ hasText: 'Check how callers handle missing input.' })
+    .getByRole('button', { name: 'Open note on line 1' })
+    .press('Enter')
   await expect(orcaPage.locator('.editor-header-path').first()).toContainText('src/index.ts')
   await expect(orcaPage.locator('.orca-diff-comment-card')).toContainText(
     'Check how callers handle missing input.'

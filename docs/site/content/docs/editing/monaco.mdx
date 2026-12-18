@@ -60,6 +60,10 @@ You can add review notes to source files without changing them. Use this to revi
 3. Open another file and add more notes. Select **N file notes** in the file header to see the notes grouped by file. Select a note to return to its source.
 4. Select **Send notes** in that list. Choose an existing agent or start a new agent. Use **Copy notes** to copy the batch instead.
 
+Set **AI review note button** under **Settings → General → Editor** to show or hide the **+** button. Hiding it does not disable the shortcuts. By default, press `Shift-F1` to add a note at the current selection or caret. Press `Shift-F2` to start dictation into the note, then press it again to stop. Review the transcript, edit it if needed, and press `Enter` to save.
+
+To set up dictation in the desktop app, go to **Settings → Chat & voice → Voice**. Under **Speech model**, select **On this computer**, then select **Download** next to a model. After the download, select **Use** if the model is not already marked **In use**. Turn on **Dictation** and grant microphone access if prompted.
+
 Orca saves notes with the workspace, not in the source files. Notes remain when you close a tab or restart Orca. Each note includes its path, line range, and captured source text. Line numbers can become stale after edits. Use the captured text to find the original code.
 
 This works with local and remote workspaces, including folder workspaces without Git. Markdown continues to use its existing review notes. Binary files and custom preview surfaces do not support line notes; open the source view for text files.

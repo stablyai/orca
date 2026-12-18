@@ -1,6 +1,7 @@
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
 import { getGiteaAuthConfig, giteaAuthHeadersForBaseUrl } from './auth-config'
 import { mainSessionFetch } from '../network/main-session-fetch'
+import { readProviderJsonResponse } from '../network/read-provider-json-response'
 
 const REQUEST_TIMEOUT_MS = 5000
 
@@ -45,7 +46,10 @@ export async function requestJsonAtBase<T>(
       if (response.status === 404 && options.allowNotFound === 'api') {
         // Older servers return a router 404 for the missing exact-lookup route.
         if (response.headers.get('content-type')?.includes('application/json')) {
-          const error: { message?: unknown; url?: unknown } | null = await response.json()
+          const error = await readProviderJsonResponse<{
+            message?: unknown
+            url?: unknown
+          } | null>(response, 'Gitea')
           if (typeof error?.message === 'string' && typeof error.url === 'string') {
             return null
           }
@@ -58,7 +62,7 @@ export async function requestJsonAtBase<T>(
       }
       return null
     }
-    const data: T | null = await response.json()
+    const data = await readProviderJsonResponse<T | null>(response, 'Gitea')
     if (data === null && throwOnFailure) {
       throw new Error('Gitea returned an empty response')
     }
