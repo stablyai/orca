@@ -52,7 +52,9 @@ export async function createClientHostedTabBesideBrowserPage(args: {
       url: args.url,
       ...(profileId ? { profileId } : {}),
       ...(args.placementPreference ? { placementPreference: args.placementPreference } : {}),
-      ...(sourceUnifiedTab ? { clientAfterTabId: sourceUnifiedTab.id } : {}),
+      ...(sourceUnifiedTab
+        ? { targetGroupId: sourceUnifiedTab.groupId, clientAfterTabId: sourceUnifiedTab.id }
+        : {}),
       onMaterialized: (pageId) => {
         materializedPageId = pageId
         args.onOpened?.(pageId)

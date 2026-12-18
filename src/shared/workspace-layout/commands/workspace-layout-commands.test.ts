@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { layoutGroupsVisibility } from '../client-views/workspace-layout-client-visibility'
 import { applyLayoutCommand } from '../workspace-layout-commands'
 import type { CommandOf, LayoutCommand } from '../workspace-layout-command-types'
 import { build, terminalTab, testContext, WS } from './workspace-layout-command.test-fixture'
@@ -597,5 +598,77 @@ describe('layout command effects', () => {
         ctx
       )
     ).toEqual({ ok: false, code: 'tab_not_found' })
+  })
+
+  it('openBrowserTab without groupId follows afterTabId into a secondary group instead of group 0', () => {
+    const { model, tabA, tabB, editor, ctx } = setup()
+    const primaryGroupId = model.workspaces[WS]!.groups[0]!.id
+    const withSecondary = build(
+      ctx,
+      [
+        {
+          type: 'createEmptyGroup',
+          workspace: WS,
+          groupId: 'detached-group',
+          split: { besideGroupId: primaryGroupId, direction: 'right' }
+        },
+        {
+          type: 'openBrowserTab',
+          workspace: WS,
+          groupId: 'detached-group',
+          pageId: 'source-page'
+        },
+        {
+          type: 'openBrowserTab',
+          workspace: WS,
+          groupId: 'detached-group',
+          pageId: 'trailing-page'
+        }
+      ],
+      model
+    ).model
+
+    const opened = applyLayoutCommand(
+      withSecondary,
+      {
+        type: 'openBrowserTab',
+        workspace: WS,
+        pageId: 'linked-page',
+        afterTabId: 'source-page'
+      },
+      ctx
+    )
+    expect(opened.ok).toBe(true)
+    if (!opened.ok) {
+      return
+    }
+    expect(groupOrder(opened.model)).toEqual([
+      [tabA, tabB, editor],
+      ['source-page', 'linked-page', 'trailing-page']
+    ])
+
+    const visibleOnly = applyLayoutCommand(
+      opened.model,
+      {
+        type: 'openBrowserTab',
+        workspace: WS,
+        pageId: 'visible-group-page'
+      },
+      {
+        ...ctx,
+        visibility: layoutGroupsVisibility(
+          opened.model.workspaces[WS]!,
+          new Set(['detached-group'])
+        )
+      }
+    )
+    expect(visibleOnly.ok).toBe(true)
+    if (!visibleOnly.ok) {
+      return
+    }
+    expect(groupOrder(visibleOnly.model)).toEqual([
+      [tabA, tabB, editor],
+      ['source-page', 'linked-page', 'trailing-page', 'visible-group-page']
+    ])
   })
 })

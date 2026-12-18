@@ -13,6 +13,7 @@ import {
   leafIdsOf,
   placeNewTab,
   refuse,
+  resolveNewTabGroup,
   updateTab,
   type Applied,
   type TabPlacement
@@ -271,9 +272,8 @@ export function placeContentTab(
   context: LayoutContext
 ): { model: WorkspaceLayoutModel; refused: RefusedClose[] } {
   const workspace = workspaceOrEmpty(model, key)
-  // A host's open names no group; a window's names one from main's own frame.
-  const group =
-    workspace.groups.find((entry) => entry.id === placement.groupId) ?? workspace.groups[0]
+  // A host's open names no group; follow its anchor or visible share before falling back to group 0.
+  const group = resolveNewTabGroup(workspace, placement, context)
   const preview = tab.isPreview
     ? workspace.tabs.find(
         (entry) =>
