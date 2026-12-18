@@ -1,5 +1,5 @@
 /** Orca's instructions to the receiving agent travel as the payload; they are not for people. */
-function isAgentRequestPayload(payload: string): boolean {
+export function isAgentRequestPayload(payload: string): boolean {
   if (!payload.startsWith('{"botRequest":')) {
     return false
   }

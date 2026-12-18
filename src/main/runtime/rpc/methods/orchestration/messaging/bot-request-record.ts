@@ -9,13 +9,16 @@ import type { ActingMail, ActingSender } from './bot-recipient'
 
 /** The record this host wrote for a request; null for mail that isn't one. */
 export function botRequestRecord(db: OrchestrationDb, messageId: string): BotRequestRecord | null {
-  const request = db.getBotRequest(messageId)
-  if (!request) {
+  return parseBotRequestRecord(db.getBotRequest(messageId)?.record)
+}
+
+export function parseBotRequestRecord(record: string | undefined): BotRequestRecord | null {
+  if (!record) {
     return null
   }
   try {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only sendBotRequest writes this column, from a BotRequestRecord.
-    return JSON.parse(request.record) as BotRequestRecord
+    return JSON.parse(record) as BotRequestRecord
   } catch {
     return null
   }

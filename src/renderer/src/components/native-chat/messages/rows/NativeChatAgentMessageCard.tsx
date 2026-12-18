@@ -42,7 +42,6 @@ import { senderBotAvatar } from './NativeChatFoldedMailIcons'
 import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
-import { NativeChatTextAttachments } from '../../media/text/NativeChatTextAttachments'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { NativeChatMessageTimestamp } from './NativeChatMessageTimestamp'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
@@ -52,6 +51,7 @@ import {
 } from '../events/native-chat-inline-chip'
 import { NativeChatAgentMessageRow } from './NativeChatAgentMessageRow'
 import { NativeChatFoldedMailCard } from './NativeChatFoldedMailCard'
+import { NativeChatAgentMailBody, singleBotRequestId } from './NativeChatAgentMailBody'
 import { ItemChip } from '../../bot-items/NativeChatBotItemNoteRow'
 import {
   agentMessageRowLead,
@@ -162,6 +162,7 @@ function SingleAgentMessageCard({
   const view = useAgentMessageSenderView(sender, worktreeId, target, dispatchId)
   // Not taken by the agent yet: dimmed, with no time, until its delivered row replaces it in place.
   const waiting = message.queued === true
+  const requestId = useMemo(() => singleBotRequestId(message, from), [message, from])
   const waitingId = agentMessageWaitingQueuedId(message)
   const badge = worker
     ? worker.state === 'failed'
@@ -263,6 +264,7 @@ function SingleAgentMessageCard({
       more={
         (unfoldedForFind && canCopy) ||
         preview.more ||
+        requestId !== null ||
         merged.length > 0 ||
         hasImages ||
         textAttachmentContent !== undefined ||
@@ -291,21 +293,12 @@ function SingleAgentMessageCard({
               runtimeContext={runtimeContext}
               enablePreview={runtimeContext !== undefined}
             />
-            <NativeChatTextAttachments
-              content={textAttachmentContent ?? text}
-              structured={textAttachmentContent !== undefined}
-              hideTokens={false}
+            <NativeChatAgentMailBody
+              message={message}
+              text={text}
+              textAttachmentContent={textAttachmentContent}
               runtimeContext={runtimeContext}
-              renderText={() => (
-                <NativeChatMarkdown
-                  rowKey={message.id}
-                  data-native-chat-find-entry={message.id}
-                  content={text}
-                  variant="document"
-                  className="text-sm"
-                  renderCodeBlock={NativeChatCodeBlock}
-                />
-              )}
+              requestId={requestId}
             />
             {merged.map((earlier) => (
               <MergedAgentMessage key={earlier.id} message={earlier} newerLead={words} />
