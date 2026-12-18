@@ -198,10 +198,15 @@ describe('orcad shared-workspace and isolated-profile agent browser tab placemen
     const listed = await runtime.listMobileSessionTabs(`id:${WORKSPACE.id}`)
     expect(listed.tabs).toEqual([expect.objectContaining({ browserPageId: sharedPageId })])
 
-    const createdProfile = await runtime.browserTabCreate({
+    const profileRequest = {
       url: 'http://localhost:3000/admin',
       worktree: WORKSPACE.id,
       profileId: 'isolated-team'
+    }
+    await expect(runtime.browserTabCreate(profileRequest)).rejects.toThrow('--headless')
+    const createdProfile = await runtime.browserTabCreate({
+      ...profileRequest,
+      placement: { kind: 'server' }
     })
     expect(layout.savedBrowserPageIds(WORKSPACE.id)).toEqual([
       sharedPageId,

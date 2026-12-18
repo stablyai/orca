@@ -62,9 +62,13 @@ export async function createOrcadClientTab(
   if (hasEngine && !params?.worktree && isAgentDefaultCreate) {
     throw hiddenEngineTabRefusal(host, mismatch)
   }
-  // The engine keeps profiles orcad cannot describe to a desktop; streamable engines open them directly.
+  // Non-default profiles stay on this host's engine; without --headless that is invisible (#67145).
   if (hasEngine && params?.profileId && params.profileId !== DEFAULT_BROWSER_PROFILE_ID) {
-    return engineOr(`Browser profile ${params.profileId} exists only in this host's own browser.`)()
+    const mismatch = `Browser profile ${params.profileId} exists only in this host's own browser.`
+    if (isAgentDefaultCreate) {
+      throw hiddenEngineTabRefusal(mismatch)
+    }
+    return createOnEngine()
   }
   // An older desktop can't be asked, but one already hosting here can still take the tab in private workspaces.
   const asked = opensOnPairedDesktop(host, params, caller, hasEngine)
