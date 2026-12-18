@@ -8,10 +8,15 @@ import { coldRestorePayloadFromInfo } from '../../../daemon/history/restoration/
 import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
 import { isValidTerminalHistorySize } from '../../../daemon/history/restoration/terminal-history-dimensions'
 import {
+  isAltScreenOnlyLegacyScrollback,
+  legacyScrollbackIsAltScreenOnly
+} from '../../../daemon/history/restoration/terminal-history-legacy-scrollback-restore'
+import {
   newTerminalHistoryMeta,
   readTerminalHistoryMetaAsync
 } from '../../../daemon/history/storage/terminal-history-metadata'
 import { isTerminalHistorySessionDirRecoveryProtectedAsync } from '../../../daemon/history/storage/terminal-history-recovery-quarantine'
+import { removeTerminalHistorySessionDir } from '../../../daemon/history/storage/terminal-history-session-tombstone'
 import { syncDirectory, writeFileDurable } from '../../../filesystem/durable-file-write'
 import {
   paneHistorySessionDir,
@@ -111,14 +116,27 @@ function runSerialized(dir: string, run: () => Promise<string | null>): Promise<
   return pending
 }
 
-async function assertRestorablePayload(historyRoot: string, sessionId: string): Promise<void> {
+async function classifyInstalledPayload(
+  historyRoot: string,
+  sessionId: string
+): Promise<'restorable' | 'empty'> {
   const detection = await new HistoryReader(historyRoot).detectColdRestoreState(sessionId)
   if (
-    detection.status !== 'restored' ||
-    !coldRestorePayloadFromInfo(detection.restoreInfo)?.scrollback
+    detection.status === 'restored' &&
+    coldRestorePayloadFromInfo(detection.restoreInfo)?.scrollback
   ) {
-    throw new Error('parked_pane_history_not_restorable')
+    return 'restorable'
   }
+  if (await legacyScrollbackIsAltScreenOnly(historyRoot, sessionId)) {
+    return 'empty'
+  }
+  const entries = await readdir(paneHistorySessionDir(historyRoot, sessionId)).catch(() => null)
+  console.warn('[parked-pane-history] refused restore destination', {
+    reason: 'parked_pane_history_not_restorable',
+    detectionStatus: detection.status,
+    entries
+  })
+  throw new Error('parked_pane_history_not_restorable')
 }
 
 async function inspectDestination(
@@ -137,8 +155,15 @@ async function inspectDestination(
     if (metaRead.meta.endedAt !== null) {
       throw new Error('parked_pane_history_destination_ended')
     }
-    await assertRestorablePayload(historyRoot, sessionId)
-    return 'already-restorable'
+    if ((await classifyInstalledPayload(historyRoot, sessionId)) === 'restorable') {
+      return 'already-restorable'
+    }
+    if (await isTerminalHistorySessionDirRecoveryProtectedAsync(dir)) {
+      throw new Error('parked_pane_history_destination_protected')
+    }
+    await removeTerminalHistorySessionDir(historyRoot, sessionId)
+    await syncDirectory(historyRoot)
+    return 'absent'
   }
   try {
     const entries = await readdir(dir)
@@ -178,13 +203,17 @@ async function installLeaf(plan: LeafInstallPlan): Promise<string | null> {
   if (destination === 'already-restorable') {
     return sessionId
   }
+  if (plan.inline && isAltScreenOnlyLegacyScrollback(plan.inline)) {
+    return null
+  }
   const sourcePath =
     !plan.inline && plan.ref ? await resolveSnapshotPath(plan.ref, plan.readRefPaths) : null
   if (!plan.inline && !sourcePath) {
     return null
   }
   await mkdir(historyRoot, { recursive: true, mode: 0o700 })
-  const stageDir = join(historyRoot, `.parked-stage-${randomUUID()}`)
+  const stageName = `.parked-stage-${randomUUID()}`
+  const stageDir = join(historyRoot, stageName)
   await mkdir(stageDir, { mode: 0o700 })
   try {
     const scrollbackPath = join(stageDir, 'scrollback.bin')
@@ -215,6 +244,11 @@ async function installLeaf(plan: LeafInstallPlan): Promise<string | null> {
     const meta = newTerminalHistoryMeta({ cwd: plan.cwd, cols: plan.cols, rows: plan.rows }, null)
     const metaPath = join(stageDir, 'meta.json')
     await writeFileDurable(`${metaPath}.tmp`, metaPath, JSON.stringify(meta), 0o600)
+    // Validate staged files before renaming so unrestorable or alt-screen-only payloads never wedge `dir`.
+    if ((await classifyInstalledPayload(historyRoot, stageName)) === 'empty') {
+      await rm(stageDir, { recursive: true, force: true }).catch(() => {})
+      return null
+    }
     if (await isTerminalHistorySessionDirRecoveryProtectedAsync(dir)) {
       throw new Error('parked_pane_history_destination_protected')
     }
@@ -227,6 +261,5 @@ async function installLeaf(plan: LeafInstallPlan): Promise<string | null> {
     await rm(stageDir, { recursive: true, force: true }).catch(() => {})
     throw err
   }
-  await assertRestorablePayload(historyRoot, sessionId)
   return sessionId
 }

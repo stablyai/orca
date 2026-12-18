@@ -3,7 +3,14 @@ import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environm
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
-import { paneHistorySessionId } from '../../../persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer'
+import { legacyScrollbackIsAltScreenOnly } from '../../../daemon/history/restoration/terminal-history-legacy-scrollback-restore'
+import { isTerminalHistorySessionDirRecoveryProtectedAsync } from '../../../daemon/history/storage/terminal-history-recovery-quarantine'
+import { removeTerminalHistorySessionDir } from '../../../daemon/history/storage/terminal-history-session-tombstone'
+import { syncDirectory } from '../../../filesystem/durable-file-write'
+import {
+  paneHistorySessionDir,
+  paneHistorySessionId
+} from '../../../persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer'
 import { snapshotReadPaths } from '../../../pty/scrollback/terminal-scrollback-snapshots'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { installParkedTabHistory } from './parked-pane-history-installer'
@@ -116,10 +123,21 @@ export async function claimMovedPaneHistorySession(input: {
       return { sessionId: undefined, persistSiblingRestoreBindings }
     }
     // Why never over SSH: only this host's own daemon holds the installed history.
-    return {
-      sessionId: (await getScope()).connectionId === null ? sessionId : undefined,
-      persistSiblingRestoreBindings
+    if ((await getScope()).connectionId !== null) {
+      return { sessionId: undefined, persistSiblingRestoreBindings }
     }
+    if (await legacyScrollbackIsAltScreenOnly(historyRoot, sessionId)) {
+      if (
+        !(await isTerminalHistorySessionDirRecoveryProtectedAsync(
+          paneHistorySessionDir(historyRoot, sessionId)
+        ))
+      ) {
+        await removeTerminalHistorySessionDir(historyRoot, sessionId)
+        await syncDirectory(historyRoot)
+      }
+      return { sessionId: undefined, persistSiblingRestoreBindings }
+    }
+    return { sessionId, persistSiblingRestoreBindings }
   } catch {
     // Why: moved-pane history lookup is best effort; the pane still starts without prior output.
     return { sessionId: undefined, persistSiblingRestoreBindings }

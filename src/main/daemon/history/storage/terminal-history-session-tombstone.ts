@@ -81,6 +81,14 @@ function scheduleSessionTreeRemoval(dir: string): void {
   pendingSessionTreeRemovals.set(dir, removal)
 }
 
+/** Tombstone only the active session directory, leaving any recovery-quarantine bundle untouched. */
+export async function removeTerminalHistorySessionDir(
+  basePath: string,
+  sessionId: string
+): Promise<void> {
+  await removeSessionOwnedTree(basePath, join(basePath, getHistorySessionDirName(sessionId)))
+}
+
 /** Make session trees unreachable before return; successful renames defer physical deletion. */
 export async function removeTerminalHistorySessionTrees(
   basePath: string,
