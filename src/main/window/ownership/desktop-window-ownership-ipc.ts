@@ -1,4 +1,6 @@
 import { ipcMain, type IpcMainEvent } from 'electron'
+import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { parseBotOpenTarget } from '../../../shared/window-ownership/bot-open-request'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
@@ -23,6 +25,7 @@ import { resolveWindowDropTarget } from './window-drop-target'
 import { registerBotOpenRoutingIpc, resetBotOpenRoutingState } from './bot-open-routing'
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
 import { createWorkspaceAgentLaunchRouter } from './workspace-agent-launch-router'
+import { safelyRevealWindow } from '../activation/focus-existing-window'
 import { openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
 
 const FOLLOW_UP_RELEASE_TTL_MS = 10_000
@@ -82,7 +85,12 @@ export function installDesktopWindowOwnershipIpc(deps: {
       return {
         webContentsId: entry.webContentsId,
         isDestroyed: () => win.isDestroyed() || contents.isDestroyed(),
-        send: (channel, payload) => contents.send(channel, payload),
+        send: (channel, request) => {
+          if (request.payload.kind === 'foreground') {
+            safelyRevealWindow(win)
+          }
+          contents.send(channel, request)
+        },
         onceGone: (listener) => {
           win.once('closed', listener)
           contents.once('destroyed', listener)
@@ -203,7 +211,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
     async (
       event,
       workspace: WindowWorkspaceRef,
-      options?: { focus?: boolean; tabId?: string }
+      options?: { focus?: boolean; tabId?: string; portUrl?: string }
     ): Promise<{ ok: boolean }> => {
       assertFullTrust('ownership:select', event.sender)
       if (
@@ -214,12 +222,26 @@ export function installDesktopWindowOwnershipIpc(deps: {
       ) {
         return { ok: false }
       }
+      const portUrl = options?.portUrl
+      if (portUrl !== undefined) {
+        const host = parseRoutableExecutionHostId(workspace.hostId)
+        if (
+          !host ||
+          host.id !== workspace.hostId ||
+          host.kind === 'ssh' ||
+          options?.tabId !== undefined ||
+          !parseBotOpenTarget({ kind: 'web', url: portUrl, background: false })
+        ) {
+          return { ok: false }
+        }
+      }
       const identity = workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)
       const tabId =
         typeof options?.tabId === 'string' && options.tabId.length > 0 ? options.tabId : undefined
       // Use the gated main-window opener registered by main-window-actions (N2).
       const ok = await selectWorkspace(identity, {
         focus: options?.focus !== false,
+        ...(portUrl ? { portUrl } : {}),
         ...(tabId ? { tabId } : {})
       })
       return { ok }
@@ -266,7 +288,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
     const followUp = followUpReleases.get(response.transferId)
     if (followUp && followUp.webContentsId === event.sender.id) {
       for (const [ptyId, segments] of Object.entries(response.heldInput)) {
-        core.deliverLateHeldInput(ptyId, segments, followUp.workspaces)
+        core.deliverLateHeldInput(ptyId, segments, followUp.workspaces, followUp.webContentsId)
       }
       return
     }

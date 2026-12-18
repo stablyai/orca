@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
-import { larkReplyAccount, LarkReplyDrainer, type LarkReplyDrainerDeps } from './lark-reply-drainer'
+import { larkReplyAccount } from './lark-message-text'
+import { LarkReplyDrainer, type LarkReplyDrainerDeps } from './lark-reply-drainer'
 import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
 
@@ -411,6 +412,149 @@ describe('LarkReplyDrainer', () => {
       drainer.stop()
       store.close()
       await server.close()
+    }
+  })
+
+  it('journals replies and delivers other chats without waiting for stalled reaction deletes, and caps deleteReaction retries and timeout', async () => {
+    const order: string[] = []
+    const deleteGate = Promise.withResolvers<void>()
+    let deleteMode: 'hold' | '429' | 'hang' = 'hold'
+    let deleteAttempts = 0
+    const sleeps: number[] = []
+    const jsonResp = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json', ...headers }
+      })
+
+    const client = new LarkRestClient({
+      appId: APP,
+      appSecret: 'sec_test_1',
+      region: 'lark',
+      fetchImpl: async (input, init) => {
+        const url = new URL(String(input))
+        const method = init?.method ?? 'GET'
+        if (url.pathname.includes('/tenant_access_token/')) {
+          return jsonResp({ code: 0, tenant_access_token: 'tok-1', expire: 7200 })
+        }
+        if (method === 'DELETE' && url.pathname.includes('/reactions/')) {
+          deleteAttempts += 1
+          const msgId = url.pathname.split('/')[5] ?? ''
+          order.push(`delete:${msgId}:start`)
+          if (deleteMode === 'hold') {
+            await deleteGate.promise
+            order.push(`delete:${msgId}:end`)
+            return jsonResp({ code: 0, data: {} })
+          }
+          if (deleteMode === '429') {
+            return jsonResp({ code: 99991400, msg: 'rate limited' }, 429, {
+              'x-ogw-ratelimit-reset': '1'
+            })
+          }
+          return await new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener(
+              'abort',
+              () => reject(new DOMException('aborted', 'AbortError')),
+              { once: true }
+            )
+          })
+        }
+        if (method === 'POST' && url.pathname.includes('/open-apis/im/v1/messages')) {
+          const parsed: unknown = init?.body ? JSON.parse(String(init.body)) : null
+          const receiveId =
+            typeof parsed === 'object' &&
+            parsed !== null &&
+            'receive_id' in parsed &&
+            typeof parsed.receive_id === 'string'
+              ? parsed.receive_id
+              : ''
+          order.push(`send:${receiveId}`)
+          return jsonResp({ code: 0, data: { message_id: `om_out_${order.length}` } })
+        }
+        return jsonResp({ code: 0, data: {} })
+      },
+      sleep: async (ms) => {
+        sleeps.push(ms)
+      }
+    })
+
+    const row = (id: string, chatId: string, prose: string): JournalConnectorReplyRow => ({
+      account: larkReplyAccount(APP),
+      deliveryId: id,
+      conversation: { source: 'lark', externalId: `${APP}:${chatId}` },
+      sessionId: `s-${chatId}`,
+      epoch: 'e1',
+      messageId: id,
+      queued: false,
+      fill: { outcome: 'answered', prose, answerDeliveryId: id, filledAt: 1 }
+    })
+    const owed = [row('om_a', 'oc_a', 'Answer A'), row('om_b', 'oc_b', 'Answer B')]
+    const sent = new Set<string>()
+    const journal: ConnectorReplyJournal = {
+      read: async () => [],
+      readOwed: async (account, after, limit) =>
+        owed
+          .filter((r) => r.account === account && !sent.has(r.deliveryId))
+          .filter((r) => after === null || r.deliveryId > after)
+          .slice(0, limit),
+      fillOutcomes: async () => true,
+      sent: async (keys) => {
+        for (const key of keys) {
+          sent.add(key.deliveryId)
+          order.push(`sent:${key.deliveryId}`)
+        }
+      }
+    }
+    const store = new LarkStateStore(':memory:')
+    const drainer = new LarkReplyDrainer({
+      stateStore: store,
+      getClient: () => client,
+      listConnectedAppIds: () => [APP],
+      getBotNameForApp: () => 'Scout',
+      replyJournal: () => journal,
+      replyInThreadDisabled: new Set(),
+      recallStatusCard: async () => {},
+      clearAckReactions: async (_appId, messageIds) => {
+        for (const id of messageIds) {
+          await client.deleteReaction(id, `rx_${id}`)
+        }
+      }
+    })
+
+    try {
+      // 1. Stalled DELETE on chat A must not block journal.sent(om_a) or chat B's reply.
+      await drainer.drain(APP)
+      await vi.waitFor(() => expect(order).toContain('delete:om_a:start'))
+      expect(order.indexOf('sent:om_a')).toBeGreaterThan(-1)
+      expect(order.indexOf('sent:om_a')).toBeLessThan(order.indexOf('delete:om_a:start'))
+      expect(order).toContain('send:oc_b')
+      expect(order).toContain('sent:om_b')
+      expect(order).not.toContain('delete:om_a:end')
+
+      deleteGate.resolve()
+      await vi.waitFor(() => expect(order).toContain('delete:om_a:end'))
+
+      // 2. deleteReaction must not retry 429s (maxRateLimitRetries: 0).
+      deleteMode = '429'
+      deleteAttempts = 0
+      await expect(client.deleteReaction('om_429', 'rx_429')).rejects.toThrow(/rate limited/)
+      expect(deleteAttempts).toBe(1)
+      expect(sleeps).toEqual([])
+
+      // 3. deleteReaction must abort at 5 s instead of the default 15 s transport timeout.
+      deleteMode = 'hang'
+      vi.useFakeTimers()
+      try {
+        const pending = client.deleteReaction('om_hang', 'rx_hang')
+        const rejection = expect(pending).rejects.toThrow(/aborted/)
+        await vi.advanceTimersByTimeAsync(5_000)
+        await rejection
+      } finally {
+        vi.useRealTimers()
+      }
+    } finally {
+      drainer.stop()
+      store.close()
     }
   })
 })

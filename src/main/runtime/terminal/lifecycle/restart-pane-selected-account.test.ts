@@ -1,0 +1,394 @@
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import {
+  getDefaultSettings,
+  getDefaultWorkspaceSession
+} from '../../../../shared/orca-profiles/constants'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { createCodexSessionResumeLaunchPreparation } from '../../../codex/history/resume/codex-session-resume-launch-preparation'
+import {
+  noCodexResumeLaunch,
+  prepareCodexResumeHome,
+  reconcileSharedRuntimeResumeHome,
+  resolveCodexResumeLaunch
+} from '../../../ipc/pty/host-env/codex-resume'
+import { takeRuntimeCodexAccountRestart } from '../../../ipc/pty/host-env/codex-restart-runtime'
+import { ptySpawnPaneFromIds } from '../../../ipc/pty/host-env/spawn-pane-env'
+import { prepareRuntimePtySpawn } from '../../../ipc/pty/runtime/spawn-preflight'
+import { makeRuntimePtySpawnTestDeps } from '../../../ipc/pty/runtime/spawn-preflight-test-deps-fixture'
+import { createRuntimePtySpawnState } from '../../../ipc/pty/runtime/spawn-state'
+import { OrcaRuntimeService } from '../../orca-runtime'
+import {
+  withDurableRuntimeStore,
+  withRuntimePaneAdmission
+} from '../../construction/test-context/runtime-durable-store-fixture'
+import type { LayoutCommandRunOptions, WindowLayoutCommand } from '../layout/runtime-layout-apply'
+import type { RestoredPane, StartedPty } from '../recovery/restored-pane-start'
+
+const TAB_ID = 'tab_codex_restart'
+const LEAF_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+const PANE_KEY = `${TAB_ID}:${LEAF_ID}`
+const THREAD_ID = '00000000-0000-4000-8000-000000000786'
+const OLD_PTY = 'pty-old'
+
+// The selected home's index recovery reads its state DB on the foreign SQLite reader worker.
+vi.mock(
+  import('../../../codex/history/index/codex-state-db-backfill-recovery'),
+  async (original) => ({
+    ...(await original()),
+    ensureCodexStateDbBackfillRecoveryStarted: async () => {}
+  })
+)
+
+/** Main's side of a layout command, as the layout writer runs it. */
+class LayoutCommandRunProbe extends OrcaRuntimeService {
+  commandRun(command: WindowLayoutCommand): LayoutCommandRunOptions | undefined {
+    return this.layoutCommandRun(command)
+  }
+
+  startPane(command: WindowLayoutCommand, pane: RestoredPane): Promise<StartedPty | null> {
+    return this.startLayoutCommandPane(command, pane)
+  }
+}
+
+let dataDir = ''
+
+beforeEach(async () => {
+  vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
+  dataDir = await mkdtemp(join(tmpdir(), 'orca-restart-pane-codex-'))
+  vi.stubEnv('ORCA_USER_DATA_PATH', dataDir)
+  // The system Codex home (~/.codex) is trusted for resume: keep it inside the temp dir.
+  vi.stubEnv('HOME', join(dataDir, 'home'))
+  vi.stubEnv('USERPROFILE', join(dataDir, 'home'))
+})
+afterEach(async () => {
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+  await rm(dataDir, { recursive: true, force: true })
+})
+
+/** Codex homes A and B share one sessions dir; the pane runs a thread from A while B is selected. */
+async function codexAccountHomes(repoPath: string) {
+  const sharedSessions = join(dataDir, 'shared-sessions')
+  const homeA = join(dataDir, 'codex-account-a')
+  const homeB = join(dataDir, 'codex-account-b')
+  const rolloutName = `rollout-2026-12-16T00-00-00-${THREAD_ID}.jsonl`
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+  await mkdir(join(sharedSessions, '2026', '12', '16'), { recursive: true })
+  await mkdir(homeA)
+  await mkdir(homeB)
+  await symlink(sharedSessions, join(homeA, 'sessions'), linkType)
+  await symlink(sharedSessions, join(homeB, 'sessions'), linkType)
+  await writeFile(
+    join(sharedSessions, '2026', '12', '16', rolloutName),
+    `${JSON.stringify({ type: 'session_meta', payload: { id: THREAD_ID, cwd: repoPath } })}\n`
+  )
+  return { homeA, homeB, rolloutPathA: join(homeA, 'sessions', '2026', '12', '16', rolloutName) }
+}
+
+/** A running Codex pane after a manual switch from A to B; its spawns run the real preflight. */
+async function runningCodexPane(
+  shareHistoryAcrossAccounts: boolean,
+  agent: 'codex' | null = 'codex'
+) {
+  const repoPath = join(dataDir, 'repo')
+  await mkdir(repoPath)
+  const worktreeId = `repo::${repoPath}`
+  const repo = {
+    id: 'repo',
+    path: repoPath,
+    displayName: 'repo',
+    badgeColor: 'blue',
+    addedAt: 1,
+    kind: 'folder' as const
+  }
+  const { homeA, homeB, rolloutPathA } = await codexAccountHomes(repoPath)
+  const settings: GlobalSettings = {
+    ...getDefaultSettings(dataDir),
+    automaticAccountSwitching: false,
+    codexShareHistoryAcrossAccounts: shareHistoryAcrossAccounts
+  }
+  let session: WorkspaceSessionState = {
+    ...getDefaultWorkspaceSession(),
+    tabsByWorktree: {
+      [worktreeId]: [
+        {
+          id: TAB_ID,
+          ptyId: OLD_PTY,
+          worktreeId,
+          title: 'Codex',
+          customTitle: null,
+          color: null,
+          sortOrder: 0,
+          createdAt: 1,
+          ...(agent ? { launchAgent: agent } : {})
+        }
+      ]
+    },
+    terminalLayoutsByTabId: {
+      [TAB_ID]: {
+        root: { type: 'leaf', leafId: LEAF_ID },
+        activeLeafId: LEAF_ID,
+        expandedLeafId: null,
+        ptyIdsByLeafId: { [LEAF_ID]: OLD_PTY }
+      }
+    },
+    sleepingAgentSessionsByPaneKey: agent
+      ? {
+          [PANE_KEY]: {
+            worktreeId,
+            tabId: TAB_ID,
+            paneKey: PANE_KEY,
+            agent,
+            origin: 'live',
+            prompt: '',
+            state: 'done',
+            capturedAt: 1,
+            updatedAt: 1,
+            providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: rolloutPathA }
+          }
+        }
+      : {}
+  }
+  const bindPane = (ptyId: string | null): void => {
+    const layout = session.terminalLayoutsByTabId[TAB_ID]!
+    session = {
+      ...session,
+      terminalLayoutsByTabId: {
+        ...session.terminalLayoutsByTabId,
+        [TAB_ID]: { ...layout, ptyIdsByLeafId: ptyId ? { [LEAF_ID]: ptyId } : {} }
+      }
+    }
+  }
+  const store = withDurableRuntimeStore(
+    withRuntimePaneAdmission({
+      getWorkspaceSession: () => session,
+      getWorkspaceSessionHostIds: () => ['local'],
+      setWorkspaceSession: (next: WorkspaceSessionState) => {
+        session = next
+      },
+      getSettings: () => settings,
+      getRepos: () => [repo],
+      getRepo: (id: string) => (id === repo.id ? repo : undefined),
+      getAllWorktreeMeta: () => ({}),
+      setWorktreeMeta: (_target: unknown, updates: Record<string, unknown>) => updates,
+      persistPtyBinding: () => true,
+      flushOrThrow: () => undefined
+    })
+  )
+  const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
+    getSettings: () => settings,
+    getRuntimeHome: () => ({
+      getHostCodexHomePathsForSessionDiscovery: () => [homeA, homeB],
+      getRetainedHostCodexHookHomePaths: () => [homeA],
+      isHostSystemDefaultRealHomeSelected: () => false,
+      prepareAccountHistoryForPinnedHome: async () => {},
+      resolveSelectedHostAccountCodexHomePathForResume: () => homeB
+    })
+  })
+  const spawnDeps = {
+    ...makeRuntimePtySpawnTestDeps(),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries the binding checks preflight makes.
+    store: store as never,
+    getSettings: () => settings,
+    getSelectedCodexHomePath: () => homeB,
+    prepareCodexResumeHome: (args: Parameters<typeof prepareCodexResumeHome>[1]) =>
+      prepareCodexResumeHome(prepareCodexSessionResumeForLaunch, args),
+    resolveCodexResumeLaunch,
+    noCodexResumeLaunch,
+    reconcileSharedRuntimeResumeHome
+  }
+  const spawned: { codexHome?: string | null; command?: string; afterOldExit?: boolean } = {}
+  /** false: the spawn launches no Codex, so it takes no armed account restart. */
+  const spawnLaunches = { codex: true }
+  const killed: string[] = []
+  const exited = new Set<string>()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a pane start reaches.
+  const runtime = new LayoutCommandRunProbe(store as never)
+  runtime.registerPty(OLD_PTY, worktreeId, null, { tabId: TAB_ID, leafId: LEAF_ID })
+  /** The killed Codex's exit, which reaches main after its kill returned; -1 certifies no death. */
+  const exitOld = async (exitCode = 0): Promise<void> => {
+    exited.add(OLD_PTY)
+    await runtime.onPtyExit(OLD_PTY, exitCode)
+  }
+  runtime.setPtyController({
+    write: () => true,
+    kill: (ptyId) => {
+      killed.push(ptyId)
+      return true
+    },
+    getForegroundProcess: async () => null,
+    spawn: async (spawnArgs) => {
+      const ctx = createRuntimePtySpawnState(spawnDeps, spawnArgs)
+      // As the runtime spawn takes a local Codex pane's armed restart.
+      await prepareRuntimePtySpawn(
+        ctx,
+        spawnLaunches.codex
+          ? takeRuntimeCodexAccountRestart(ptySpawnPaneFromIds(spawnArgs)?.paneKey)
+          : undefined
+      )
+      spawned.codexHome = ctx.selectedCodexHomePath
+      spawned.afterOldExit = exited.has(OLD_PTY)
+      spawned.command = ctx.launchCommand
+      bindPane('pty-new')
+      runtime.registerPty('pty-new', worktreeId, null, { tabId: TAB_ID, leafId: LEAF_ID })
+      return { id: 'pty-new' }
+    }
+  })
+  const pane: RestoredPane = { worktreeId, tabId: TAB_ID, leafId: LEAF_ID }
+  const target = { workspace: worktreeId, tabId: TAB_ID, paneKey: PANE_KEY }
+  const restartCommand: WindowLayoutCommand = { type: 'restartPane', ...target }
+  const startCommand: WindowLayoutCommand = { type: 'startPane', ...target }
+  /** Main's restartPane: the stop before its write, the write's cleared binding, then the start. */
+  const beginRestart = (): Promise<StartedPty | null> => {
+    expect(runtime.commandRun(restartCommand)?.stopBeforeWrite?.([OLD_PTY])).toBe(true)
+    bindPane(null)
+    return runtime.startPane(restartCommand, pane)
+  }
+  const restart = async (): Promise<StartedPty | null> => {
+    const started = beginRestart()
+    if (killed.includes(OLD_PTY)) {
+      await exitOld()
+    }
+    return started
+  }
+  return {
+    runtime,
+    homeA,
+    homeB,
+    spawned,
+    spawnLaunches,
+    pane,
+    restartCommand,
+    startCommand,
+    bindPane,
+    beginRestart,
+    exitOld,
+    restart
+  }
+}
+
+describe('main restarting a Codex pane after a manual account switch', () => {
+  it.skipIf(process.platform === 'win32')(
+    'resumes the thread on the selected account when history is shared',
+    async () => {
+      const codexPane = await runningCodexPane(true)
+
+      await codexPane.restart()
+
+      expect(codexPane.spawned.codexHome).toBe(codexPane.homeB)
+      expect(codexPane.spawned.command).toContain(THREAD_ID)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'starts the replacement only once the killed Codex exited',
+    async () => {
+      const codexPane = await runningCodexPane(true)
+      const waitForExit = codexPane.runtime.waitForPtyExitRecord.bind(codexPane.runtime)
+      const waiting = Promise.withResolvers<void>()
+      vi.spyOn(codexPane.runtime, 'waitForPtyExitRecord').mockImplementation((ptyId, timeoutMs) => {
+        waiting.resolve()
+        return waitForExit(ptyId, timeoutMs)
+      })
+
+      const restarting = codexPane.beginRestart()
+      // A start that did not wait settles here, before the exit.
+      await Promise.race([waiting.promise, restarting])
+      expect(codexPane.spawned.codexHome).toBeUndefined()
+      await codexPane.exitOld()
+      await restarting
+
+      expect(codexPane.spawned.afterOldExit).toBe(true)
+      expect(codexPane.spawned.codexHome).toBe(codexPane.homeB)
+    }
+  )
+
+  it('keeps the thread on its account when the killed Codex never reported its exit', async () => {
+    const codexPane = await runningCodexPane(true)
+    vi.spyOn(codexPane.runtime, 'waitForPtyExitRecord').mockResolvedValue(false)
+
+    await codexPane.beginRestart()
+
+    expect(codexPane.spawned.codexHome).toBe(codexPane.homeA)
+    expect(codexPane.spawned.command).toContain(THREAD_ID)
+  })
+
+  it('keeps the thread on its account when the killed Codex exit is not certified', async () => {
+    const codexPane = await runningCodexPane(true)
+
+    const restarting = codexPane.beginRestart()
+    // A failed or timed-out daemon kill reports this exit while the old Codex may still run.
+    await codexPane.exitOld(-1)
+    await restarting
+
+    expect(codexPane.spawned.codexHome).toBe(codexPane.homeA)
+    expect(codexPane.spawned.command).toContain(THREAD_ID)
+  })
+
+  it('starts a non-Codex pane at once, without waiting for the old exit', async () => {
+    const shellPane = await runningCodexPane(true, null)
+    // An old terminal that never exits cannot hold a restart that moves no account.
+    vi.spyOn(shellPane.runtime, 'waitForPtyExitRecord').mockReturnValue(new Promise(() => {}))
+
+    await expect(shellPane.beginRestart()).resolves.toEqual(
+      expect.objectContaining({ id: 'pty-new' })
+    )
+
+    expect(shellPane.spawned.afterOldExit).toBe(false)
+    expect(takeRuntimeCodexAccountRestart(PANE_KEY)).toBeUndefined()
+  })
+
+  it('keeps the thread on its account when history is not shared', async () => {
+    const codexPane = await runningCodexPane(false)
+
+    await codexPane.restart()
+
+    expect(codexPane.spawned.codexHome).toBe(codexPane.homeA)
+    expect(codexPane.spawned.command).toContain(THREAD_ID)
+  })
+
+  it('arms nothing for a startPane, which keeps the thread on its account', async () => {
+    const codexPane = await runningCodexPane(true)
+    codexPane.bindPane(null)
+
+    await codexPane.runtime.startPane(codexPane.startCommand, codexPane.pane)
+
+    expect(codexPane.spawned.codexHome).toBe(codexPane.homeA)
+    expect(codexPane.spawned.command).toContain(THREAD_ID)
+  })
+
+  it('keeps an exited pane on its account', async () => {
+    const codexPane = await runningCodexPane(true)
+    // A fresh spawn's startup failure keeps its pane, showing the exit.
+    codexPane.runtime.noteTerminalSpawnCommit({ id: OLD_PTY })
+    await codexPane.exitOld(1)
+
+    await codexPane.restart()
+
+    expect(codexPane.spawned.codexHome).toBe(codexPane.homeA)
+    expect(codexPane.spawned.command).toContain(THREAD_ID)
+    expect(takeRuntimeCodexAccountRestart(PANE_KEY)).toBeUndefined()
+  })
+
+  it('leaves nothing armed once a start that spawned no Codex settles', async () => {
+    const codexPane = await runningCodexPane(true)
+    codexPane.spawnLaunches.codex = false
+
+    await codexPane.restart()
+
+    expect(takeRuntimeCodexAccountRestart(PANE_KEY)).toBeUndefined()
+  })
+
+  it('arms nothing when the write after its stop never starts the pane', async () => {
+    const { runtime, restartCommand } = await runningCodexPane(true)
+
+    expect(runtime.commandRun(restartCommand)?.stopBeforeWrite?.([OLD_PTY])).toBe(true)
+
+    expect(takeRuntimeCodexAccountRestart(PANE_KEY)).toBeUndefined()
+  })
+})

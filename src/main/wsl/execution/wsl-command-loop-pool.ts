@@ -33,6 +33,12 @@ export type WslCommandLoopPoolOptions = {
    * caller's own start meets the same refusal, so it neither counts as a failed self-test nor sticks.
    */
   spawnRefused?: (error: unknown) => boolean
+  /**
+   * A loop's wsl.exe ended unasked, during its self-test or after (see onUnrequestedExit): the
+   * distro may have stopped under it. Runs before the pool hands back the failure or starts a
+   * replacement, so a stop fence refuses the next wsl.exe even before any other note of the stop.
+   */
+  onUnrequestedLoopExit?: () => void
 }
 
 /** A cold first boot can outlast the self-test; later uses retry it at most twice, spaced out. */
@@ -67,11 +73,14 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
   // only starts inside run(), for a command that is about to start a wsl.exe anyway (E9).
   let retryAt = 0
   let transientFailures = 0
-  // Until a self-test passes (first use, or after a failure) one command probes the guest and the
-  // rest run direct, so a cold boot costs one loop wsl.exe and one timeout, not one per command.
+  // Until a new loop passes its self-test (first use, after a failure, or once no live loop is
+  // left, whether it idled out or died with its distro) one command probes the guest and the rest
+  // run direct, so a cold boot costs one loop wsl.exe and one timeout, not one per command. The
+  // cost: the first wave after each idle period has one prober while the others run direct.
   let verified = false
   let selfTestsInFlight = 0
-  // Counts passed self-tests; a failure from one started before the latest pass is stale.
+  // Counts new loops that passed their self-test; a failure from one started before the latest
+  // pass is stale. Reusing a ready loop proves nothing about a new one, so it does not count.
   let passes = 0
   let disposed = false
 
@@ -104,12 +113,18 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
     loops.delete(loop)
     reserved.delete(loop)
     loop.end()
+    // No live loop left: nothing proves the guest any more, and it may stop (or restart) before the
+    // next command, so that one probes again. An idle retire ends a loop that is still alive.
+    if (![...loops].some((other) => other.alive)) {
+      verified = false
+    }
   }
 
   const create = (): WslCommandLoop => {
     const marker = wslCommandLoopMarker()
     const loop = startWslCommandLoop(options.spawnLoop(marker), marker)
     loops.add(loop)
+    loop.onUnrequestedExit(() => options.onUnrequestedLoopExit?.())
     loop.onIdle(() => {
       if (disposed) {
         retire(loop)
@@ -122,7 +137,7 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
     return loop
   }
 
-  const reserve = (): WslCommandLoop | null => {
+  const reserve = (): { loop: WslCommandLoop; created: boolean } | null => {
     for (const loop of loops) {
       if (!loop.alive) {
         retire(loop)
@@ -130,7 +145,7 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
         clearTimeout(idleTimers.get(loop))
         idleTimers.delete(loop)
         reserved.add(loop)
-        return loop
+        return { loop, created: false }
       }
     }
     if (loops.size >= maxLoops) {
@@ -148,7 +163,7 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
       return null
     }
     reserved.add(loop)
-    return loop
+    return { loop, created: true }
   }
 
   return {
@@ -159,10 +174,11 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
       if (signal?.aborted) {
         throw createSshOperationAbortError()
       }
-      const loop = reserve()
-      if (!loop) {
+      const reservation = reserve()
+      if (!reservation) {
         return null
       }
+      const { loop, created } = reservation
       const passesAtStart = passes
       selfTestsInFlight += 1
       try {
@@ -178,12 +194,15 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
       } finally {
         selfTestsInFlight -= 1
       }
-      passes += 1
-      verified = true
-      transientFailures = 0
-      retryAt = 0
+      if (created) {
+        passes += 1
+        verified = true
+        transientFailures = 0
+        retryAt = 0
+      }
       reserved.delete(loop)
-      if (!loop.alive || loop.busy) {
+      // Disposed during the self-test: the transport is gone, so write nothing to the loop.
+      if (disposed || !loop.alive || loop.busy) {
         retire(loop)
         return null
       }

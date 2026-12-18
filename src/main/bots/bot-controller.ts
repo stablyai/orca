@@ -40,8 +40,9 @@ import {
   knownBotPicture,
   readBotHomePicture
 } from './bot-avatar-revision'
-import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-workspace'
+import { allocateBotHome, makeBotsHome, type BotsHomeCreateInput } from './bot-home-allocation'
 import { withoutBotHandover } from './bot-side-chat-handover'
+import { suspendBotOwnSkillsSync } from './bot-own-skills-suspend'
 import { newBotRecord } from './bot-new-record'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { BotHomeOf } from '../../shared/bots/bot-home-of'
@@ -338,11 +339,13 @@ export class BotController {
         // Stops the workspace's processes, which could otherwise hold the folder open.
         await this.deps.deleteFolderWorkspace(workspace.id)
       }
-      if (deleteFolder) {
-        // Before the record goes, so a failed removal can be retried.
-        await this.deps.filesystem.removeTree(folderPath)
-      }
-      store.removeBot(bot)
+      await suspendBotOwnSkillsSync(botId, folderPath, async () => {
+        if (deleteFolder) {
+          // Before the record goes, so a failed removal can be retried.
+          await this.deps.filesystem.removeTree(folderPath)
+        }
+        store.removeBot(bot)
+      })
       this.avatarUploads.forget(bot.id)
       await persistBotStore(store)
       notifyLocalBotOwnershipGone(bot.folderWorkspaceId)

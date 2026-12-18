@@ -16,7 +16,6 @@ import {
 import { BotItemError } from '../../../bots/bot-item-error'
 import { readOwnerStatusCloseInputs } from '../../../bots/bot-item-passive-wake'
 import { closeFinishedBotChat } from '../../../bots/bot-finished-chat-close'
-import { settleOriginAsksForStatusMove } from '../../../bots/bot-item-question-origin-runtime'
 import { mergeBotItemActivityMarks } from '../../../../shared/bots/bot-item-activity-marks'
 import { defineMethod } from '../core'
 import {
@@ -117,7 +116,6 @@ const STATUS = defineMethod({
       actor
     )
     botItems.changed(items)
-    settleOriginAsksForStatusMove(context.runtime, items, result.items, params.status)
     await botItems.sendOwedMail()
     if (params.status === 'done' || params.status === 'canceled') {
       const targets = new Map<string, { botId: string; chatId: string }>()

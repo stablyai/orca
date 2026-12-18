@@ -29,6 +29,11 @@ import {
   retireBotSlackIntents,
   syncSlackIntentsForAction
 } from './bot-item-slack-intents'
+import {
+  readDirtySlackIntentsPage,
+  readOpenSlackIntents,
+  retireSlackIntents
+} from './bot-item-slack-drain-sql'
 
 export { BotItemError }
 
@@ -48,9 +53,14 @@ export class BotItemsStore extends BotItemsOwner {
     db: SyncDatabase,
     readOnly: boolean,
     canMutateSchema = !readOnly,
-    private readonly slackIntentsEnabled = BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
+    private slackIntentsEnabled = BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
   ) {
     super(db, readOnly, canMutateSchema)
+  }
+
+  /** Updates the live host toggle for creating new Slack item-question intents without reopening. */
+  setSlackIntentsEnabled(enabled: boolean): void {
+    this.slackIntentsEnabled = enabled
   }
 
   private hasSlackIntents = (): boolean =>
@@ -146,12 +156,32 @@ export class BotItemsStore extends BotItemsOwner {
 
   slackIntentsDirty = (limit = 100) =>
     this.hasSlackIntents() ? readDirtySlackIntents(this.db, limit) : []
+  slackIntentsDirtyPage = (
+    accountId: string,
+    hostId: string,
+    afterUid = '',
+    afterCycle = 0,
+    limit = 100
+  ) =>
+    this.hasSlackIntents()
+      ? readDirtySlackIntentsPage(this.db, accountId, hostId, afterUid, afterCycle, limit)
+      : []
+  slackIntentsOpen = (limit = 200, afterUid = '', afterCycle = 0) =>
+    this.hasSlackIntents() ? readOpenSlackIntents(this.db, limit, afterUid, afterCycle) : []
   slackIntentsForItem = (uid: string) =>
     this.hasSlackIntents() ? readItemSlackIntents(this.db, uid) : []
   ackSlackIntent = (uid: string, cycle: number, revision: number) =>
     !this.readOnly &&
     this.hasSlackIntents() &&
     this.transaction(() => ackSlackIntent(this.db, uid, cycle, revision))
+  retireSlackIntents = (
+    target: Parameters<typeof retireSlackIntents>[1],
+    reason?: Parameters<typeof retireSlackIntents>[2],
+    now = Date.now()
+  ) =>
+    !this.readOnly && this.hasSlackIntents()
+      ? this.transaction(() => retireSlackIntents(this.db, target, reason, now))
+      : 0
   reconcileSlackIntents = (now = Date.now()) =>
     !this.readOnly && this.hasSlackIntents()
       ? this.transaction(() => reconcileSlackIntents(this.db, this.slackIntentsEnabled, now))

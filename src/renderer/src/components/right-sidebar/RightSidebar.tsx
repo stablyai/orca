@@ -6,7 +6,8 @@ import { useShallow } from '@/store/shallow'
 import { cn } from '@/lib/class-names'
 import { useSidebarResize } from '@/hooks/useSidebarResize'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { DndContext, PointerSensor, useSensor, useSensors, closestCenter } from '@dnd-kit/core'
+import { DndContext, useSensor, useSensors, closestCenter } from '@dnd-kit/core'
+import { TabDragPointerSensor } from '../tab-group/drag/tab-drag-pointer-sensor'
 import { getTopActivityBarLayout } from './activity-bar/activity-bar-overflow'
 import { measureTabTitle } from './right-sidebar-tab-title-width'
 import {
@@ -140,7 +141,8 @@ function RightSidebarInner(): React.JSX.Element {
   const hiddenActiveItem = orderedItems.find(
     (item) => item.id === effectiveTab && hidden.includes(item.id) && item.pluginKey
   )
-  const sensors = useSensors(useSensor(PointerSensor, RIGHT_SIDEBAR_POINTER_SENSOR_OPTIONS))
+  // PointerSensor takes macOS full screen's one stray move after a press for a drag and eats the click (#49455).
+  const sensors = useSensors(useSensor(TabDragPointerSensor, RIGHT_SIDEBAR_POINTER_SENSOR_OPTIONS))
   useEffect(() => cancelActivityBarFocusHandoff, [])
   const showsPanels = rightSidebarOpen && !creatingWorktree && !pendingBot
   useEffect(() => {

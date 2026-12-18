@@ -49,7 +49,10 @@ function decodeBotContextKeys(value: unknown): AgentSessionBotContextKeys | unde
   }
   const out: AgentSessionBotContextKeys = {}
   for (const [k, v] of Object.entries(value)) {
-    if ((k === 'soul' || k === 'memory' || k === 'recentChats') && v !== undefined) {
+    if (
+      (k === 'soul' || k === 'memory' || k === 'recentChats' || k === 'idleItems') &&
+      v !== undefined
+    ) {
       if (!isKey(v)) {
         return undefined
       }
