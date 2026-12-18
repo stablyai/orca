@@ -13,6 +13,11 @@ export const TEXT_GENERATION_ERROR_COPY: Record<
   TextGenerationFailureCode,
   (values: TextGenerationCopyValues) => string
 > = {
+  promptRewriteSetup: () =>
+    translate(
+      'sourceControl.textGeneration.errors.promptRewriteSetup',
+      'Check the agent and template under Settings → Chat → Enhance prompt.'
+    ),
   promptTooLargeForWindows: (values) =>
     translate(
       'sourceControl.textGeneration.errors.promptTooLargeForWindows',

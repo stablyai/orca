@@ -3,7 +3,8 @@ import {
   cleanGeneratedCommitMessage,
   cleanGeneratedText,
   excerptAgentFailureOutput,
-  sanitizeAgentFailureDetail
+  sanitizeAgentFailureDetail,
+  stripPrefilledReasoningPreamble
 } from './commit-message-agent-output'
 
 const emoji = '\u{1F389}'
@@ -16,6 +17,10 @@ describe('generated text cleanup', () => {
     expect(cleanGeneratedCommitMessage(fenced)).toBe('fix: handle CRLF')
     expect(cleanGeneratedCommitMessage(multiline)).toBe('fix: handle CRLF\n\nKeep LF in body.')
     expect(cleanGeneratedText(multiline, 'prose')).toBe('fix: handle CRLF\n\nKeep LF in body.')
+  })
+
+  it('unwraps JSON text and removes token and prefilled reasoning output for prose', () => {
+    expect(stripPrefilledReasoningPreamble('</think>rewritten draft')).toBe('rewritten draft')
   })
 
   it('strips enclosing fences that have horizontal whitespace on the fence lines', () => {

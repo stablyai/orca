@@ -49,6 +49,14 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     }
   },
   {
+    id: 'chat.rewritePrompt',
+    title: 'Enhance prompt',
+    group: 'Chat',
+    scope: 'chat',
+    searchKeywords: ['shortcut', 'chat', 'rewrite', 'prompt', 'draft'],
+    defaultBindings: { darwin: ['Mod+Alt+E'], linux: ['Alt+Shift+E'], win32: ['Alt+Shift+E'] }
+  },
+  {
     id: 'chat.find',
     title: 'Find in chat',
     group: 'Chat',

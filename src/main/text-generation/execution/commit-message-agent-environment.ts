@@ -2,6 +2,7 @@ import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime
 import { applyClaudeLaunchPreparation } from '../../claude-accounts/runtime-auth/environment'
 import { readShellStartupEnvVar } from '../../pty/shell-startup/shell-startup-env'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
   textGenerationFailure,
   type TextGenerationFailureFields
@@ -47,23 +48,10 @@ function withoutOrcaCodexHomeOverride(base: Record<string, string>): Record<stri
   return env
 }
 
-function readInheritedOrShellEnvVar(
-  name: string,
-  sourceName: string | undefined,
-  base: Record<string, string> | undefined
-): string | undefined {
-  // Prefer saved overlay source, then chat login-shell base, over inherited Orca values.
-  return (
-    (sourceName ? process.env[sourceName] : undefined) ??
-    base?.[name] ??
-    process.env[name] ??
-    readShellStartupEnvVar(name, process.env.HOME, process.env.SHELL)
-  )
-}
-
 function prepareShellConfigDirEnv(
   agentId: string,
-  base: Record<string, string> | undefined
+  base: Record<string, string> | undefined,
+  fallback?: (name: string) => string | undefined
 ): { ok: true; env?: NodeJS.ProcessEnv } | null {
   const configVar =
     agentId === 'opencode' || agentId === 'opencode2'
@@ -86,7 +74,11 @@ function prepareShellConfigDirEnv(
           ? 'ORCA_OMP_SOURCE_AGENT_DIR'
           : undefined
 
-  const value = readInheritedOrShellEnvVar(configVar, sourceVar, base)
+  const value =
+    (sourceVar ? process.env[sourceVar] : undefined) ??
+    base?.[configVar] ??
+    process.env[configVar] ??
+    fallback?.(configVar)
   if (!value) {
     return base ? { ok: true, env: base } : { ok: true }
   }
@@ -120,10 +112,39 @@ export async function prepareLocalCommitMessageAgentEnv(
   const hostBase = target.runtime === 'wsl' ? undefined : await resolveHostBaseEnv(resolvers)
   // Shell-config agents short-circuit below; never put a Codex/Claude-style resolver agent on this path.
   const shellConfigEnv =
-    target.runtime === 'wsl' ? null : prepareShellConfigDirEnv(agentId, hostBase)
+    target.runtime === 'wsl'
+      ? null
+      : prepareShellConfigDirEnv(agentId, hostBase, (name) =>
+          readShellStartupEnvVar(name, process.env.HOME, process.env.SHELL)
+        )
   if (shellConfigEnv) {
     return shellConfigEnv
   }
+  return prepareAccountEnv(agentId, resolvers, target, hostBase)
+}
+
+export async function prepareDraftAgentEnv(
+  agentId: string,
+  resolvers: CommitMessageAgentEnvironmentResolvers | undefined,
+  signal: AbortSignal
+) {
+  signal.throwIfAborted()
+  const base = resolvers?.resolveBaseEnvironment
+    ? await waitForPromiseWithSignal(resolvers.resolveBaseEnvironment(), signal)
+    : undefined
+  signal.throwIfAborted()
+  return waitForPromiseWithSignal(
+    prepareAccountEnv(agentId, resolvers, { runtime: 'host' }, base && { ...base }),
+    signal
+  )
+}
+
+async function prepareAccountEnv(
+  agentId: string,
+  resolvers: CommitMessageAgentEnvironmentResolvers | undefined,
+  target: CommitMessageAgentRuntimeTarget,
+  hostBase: Record<string, string> | undefined
+): Promise<{ ok: true; env?: NodeJS.ProcessEnv } | ({ ok: false } & TextGenerationFailureFields)> {
   if (!resolvers && agentId !== 'claude') {
     return { ok: true }
   }

@@ -62,6 +62,7 @@ export type NativeChatComposerInput = Pick<
   stagePastedText?: (token: string) => void
   /** One undo step; false, changing nothing, when a range would cut into a pill. */
   applyTextEdit?: (edit: MarkdownTextEdit) => boolean
+  capturePlainTextRange?: (from: number, to: number) => (() => boolean) | null
   /** True only for collapsed carets at the first/last visual line, including wraps. */
   isCaretOnVisualEdge?: (edge: 'start' | 'end') => boolean
 }

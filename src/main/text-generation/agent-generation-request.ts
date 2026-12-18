@@ -54,7 +54,7 @@ export async function runGenerationRequest(input: {
   const params = {
     ...input.params,
     backslash: commandBackslashMode(input.target),
-    toolFree: input.operation === 'dictation-cleanup'
+    toolFree: input.operation === 'dictation-cleanup' || input.operation === 'prompt-rewrite'
   }
   const prompt =
     input.operation === 'conversation-name'
@@ -217,6 +217,7 @@ export async function runGenerationRequest(input: {
   if (
     !result.success ||
     !isCustomAgentId(input.params.agentId) ||
+    input.operation === 'prompt-rewrite' ||
     input.operation === 'pull-request-fields' ||
     input.operation === 'jira-issue-summary' ||
     input.operation === 'bot-suggestions'

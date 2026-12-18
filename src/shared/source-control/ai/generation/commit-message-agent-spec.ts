@@ -256,11 +256,18 @@ export function listCommitMessageAgentIds(): TuiAgent[] {
   return Object.keys(COMMIT_MESSAGE_AGENT_SPECS) as TuiAgent[]
 }
 
+export function supportsTextAction(agentId: TuiAgent, actionId: AiTextActionId): boolean {
+  if (actionId === 'promptRewrite') {
+    return agentId === 'claude'
+  }
+  return actionId === 'conversationName' || !isNamingOnlyTextAgent(agentId)
+}
+
 export function listCommitMessageAgentCapabilities(
   actionId: AiTextActionId
 ): CommitMessageAgentCapability[] {
   return listCommitMessageAgentIds()
-    .filter((id) => actionId === 'conversationName' || !isNamingOnlyTextAgent(id))
+    .filter((id) => supportsTextAction(id, actionId))
     .map((id) => getCommitMessageAgentCapability(id))
     .filter((capability): capability is CommitMessageAgentCapability => Boolean(capability))
 }

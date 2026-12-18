@@ -1,7 +1,13 @@
 import { useTranslate } from '@/i18n/use-translate'
+import { createAgentSettingsUpdateQueue } from '@/lib/agent-session/launch/agent-settings-update-queue'
+import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store/index'
+import { applyPromptRewritePatch } from '../../../../../shared/native-chat/input/composer/prompt-rewrite-settings'
 import { AppearanceChatSection } from '../appearance/chat/AppearanceChatSection'
 import { ChatBehaviorSetting } from './ChatBehaviorSetting'
 import { ChatNamingSetting } from './ChatNamingSetting'
+import { useRef } from 'react'
+import { PromptRewriteSetting } from './PromptRewriteSetting'
 import { NativeChatInlineVisualsSetting } from './NativeChatInlineVisualsSetting'
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -19,6 +25,8 @@ import { ChatAgentLaunchSettings } from './ChatAgentLaunchSettings'
 import { getChatLaunchEntriesByKey } from './chat-launch-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+
+const enqueueRewriteUpdate = createAgentSettingsUpdateQueue()
 
 export function ChatSettingsSection({
   settings,
@@ -48,6 +56,11 @@ export function ChatSettingsSection({
   isMounted: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const unsaved = useRef({ names: false, rewrite: false })
+  function trackChanges(key: 'names' | 'rewrite', dirty: boolean): void {
+    unsaved.current[key] = dirty
+    onChatPromptDirtyChange?.(unsaved.current.names || unsaved.current.rewrite)
+  }
   const query = useAppStoreKey('settingsSearchQuery')
   const title = t('settings.appearance.chat.title', 'Chat UI')
   const appearanceTitle = t('auto.components.settings.Settings.2b4474780a', 'Appearance')
@@ -128,10 +141,29 @@ export function ChatSettingsSection({
               updateSettings={updateSettings}
               writeSourceControlAiSettings={writeSourceControlAiSettings}
               hostScope={hostScope}
-              onDirtyChange={onChatPromptDirtyChange}
+              onDirtyChange={(dirty) => trackChanges('names', dirty)}
               forceVisible={
                 matchesSettingsSearch(query, [{ title }]) || hasUnsavedChatPromptChanges
               }
+            />
+          ) : null}
+          {showDesktopOnlySettings ? (
+            <PromptRewriteSetting
+              key={`rewrite-${chatPromptDiscardSignal}`}
+              settings={settings}
+              writePromptRewriteSettings={(patch) =>
+                enqueueRewriteUpdate({
+                  getSettings: () => useAppStore.getState().settings,
+                  fallbackSettings: settings,
+                  updateSettings: appStoreActions.updateSettingsOrThrow,
+                  buildUpdate: (current) => ({
+                    nativeChatPromptRewrite: applyPromptRewritePatch(current, patch)
+                  })
+                })
+              }
+              writeSourceControlAiSettings={writeSourceControlAiSettings}
+              onDirtyChange={(dirty) => trackChanges('rewrite', dirty)}
+              forceVisible={matchesSettingsSearch(query, [{ title }])}
             />
           ) : null}
         </>
