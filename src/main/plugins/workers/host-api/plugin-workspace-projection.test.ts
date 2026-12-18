@@ -32,4 +32,43 @@ describe('projectPluginWorkspaceAgents', () => {
     ).toEqual(['term_shown'])
     expect(terminalIds([restored, { ...restored, handle: 'term_other' }])).toEqual([null])
   })
+
+  it('marks a row waiting on an AskUserQuestion as `question`, without its text', () => {
+    const question = JSON.stringify({
+      questions: [
+        {
+          question: 'Which database should the migration target?',
+          multiSelect: false,
+          options: [{ label: 'Postgres' }, { label: 'SQLite' }]
+        }
+      ]
+    })
+    const agents = projectPluginWorkspaceAgents(
+      'wt1',
+      [],
+      [
+        {
+          paneKey: 'p',
+          worktreeId: 'wt1',
+          stateStartedAt: 1,
+          state: 'waiting',
+          toolName: 'AskUserQuestion',
+          interactivePrompt: question
+        }
+      ]
+    )
+    expect(agents).toEqual([
+      {
+        terminalId: null,
+        title: null,
+        agent: null,
+        state: 'waiting',
+        prompt: 'question',
+        stateStartedAt: 1,
+        sessionId: null,
+        task: null
+      }
+    ])
+    expect(JSON.stringify(agents)).not.toContain('migration')
+  })
 })
