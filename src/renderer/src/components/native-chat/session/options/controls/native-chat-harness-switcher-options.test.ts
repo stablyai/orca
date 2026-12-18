@@ -299,8 +299,7 @@ describe('buildHarnessSwitcherChatEntries', () => {
       { id: 'dfmodel', label: 'DeepSeek-Flash', options: [] }
     ]
     const catalog: AgentSessionOptionCatalog = {
-      agent: 'qoder-cn',
-      modelApply: 'live',
+      modelApply: {},
       defaultModelIsCliDefault: true,
       models: mergedModels
     }

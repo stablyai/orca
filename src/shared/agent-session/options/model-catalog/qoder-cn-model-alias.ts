@@ -90,7 +90,7 @@ export function mergeQoderCnLiveModels<
   liveChoices: readonly TChoice[],
   rawCurrent: string | undefined,
   buildOption: (choice: TChoice, isCurrent: boolean) => TModel
-): readonly TModel[] | null {
+): TModel[] | null {
   const isQoderCn = agent === 'qoder-cn'
   const liveNamed = liveChoices.map((choice) => ({ id: choice.value, label: choice.label, choice }))
   const currentValue = rawCurrent
