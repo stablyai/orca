@@ -287,7 +287,7 @@ export async function getGiteaPullRequestForBranch(
     if (!review || !matchesBranch(exact, branchName)) {
       throw new Error('Gitea returned an invalid pull request')
     }
-    return review
+    return (await findVisible([exact])) ? review : null
   }
   if (throwOnFailure && scan && scan.status !== 'complete') {
     throw new Error('Gitea pull request scan is incomplete')
