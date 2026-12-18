@@ -16,6 +16,7 @@ vi.mock('../../shared/runtime/bun-compiled-executable', () => ({
   isBunCompiledExecutable: () => bun.compiled
 }))
 vi.mock('../../shared/runtime/install-sibling-require', () => ({
+  ORCA_APP_RESOURCES_PATH_ENV: 'ORCA_APP_RESOURCES_PATH',
   installSiblingDir: () => '/slot',
   installSiblingRequire: () => requireFake
 }))
@@ -98,6 +99,33 @@ describe('loading the Windows registry binding', () => {
     const { loadWindowsNativeRegistry } = await import('./windows-native-registry')
     expect(() => loadWindowsNativeRegistry()).toThrow(/missing windows-registry.node/)
     expect(packageCalls()).toHaveLength(0)
+  })
+
+  it('allows packaged desktop Bun AOT to resolve inside ORCA_APP_RESOURCES_PATH and still refuses outside', async () => {
+    bun.compiled = true
+    const appResources = resolve(import.meta.dirname, '../../..')
+    vi.stubEnv('ORCA_APP_RESOURCES_PATH', appResources)
+    requireAnswers(() => {
+      throw codeError('MODULE_NOT_FOUND')
+    })
+    const { loadWindowsNativeRegistry } = await import('./windows-native-registry')
+    expect(loadWindowsNativeRegistry()).toBe(PACKAGE)
+
+    vi.resetModules()
+    const planted = mkdtempSync(join(tmpdir(), 'planted-bun-aot-'))
+    try {
+      writeFileSync(join(planted, 'index.js'), '')
+      requireAnswers(
+        () => {
+          throw codeError('MODULE_NOT_FOUND')
+        },
+        join(planted, 'index.js')
+      )
+      const mod = await import('./windows-native-registry')
+      expect(() => mod.loadWindowsNativeRegistry()).toThrow(/outside the app/)
+    } finally {
+      rmSync(planted, { recursive: true, force: true })
+    }
   })
 
   it('refuses a package resolved outside the app, as from a planted C:\\node_modules', async () => {
