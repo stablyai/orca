@@ -8,10 +8,7 @@ import { parentDirForWatchPath } from '@/components/right-sidebar/file-explorer/
 import { editorTabFileAccess, isClientLocalReadOnlyTab } from '@/lib/files/access/local-file-access'
 import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
-import {
-  editorPlacementIndex,
-  openFileIndex
-} from '@/store/slices/editor/tabs/workspace-editor-files'
+import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { AppState } from '@/store/types'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
@@ -146,16 +143,18 @@ export function selectVisibleFileWatchTargets(
     return cachedTargets
   }
   cachedInputs = inputs
-  // Why indexes: a tab switch re-selects, and its cost must follow the tabs on screen, not every open file.
-  const tabsById = editorPlacementIndex(state.unifiedTabsByWorktree).tabById
+  // Why shown rows only: a tab switch re-selects, and its cost must follow the tabs on screen, not every open tab or file.
   const filesById = openFileIndex(state.openFiles)
   const next = new Map<string, EditorExternalWatchTarget>()
-  for (const group of workspaceIds.flatMap((id) => state.groupsByWorktree[id] ?? [])) {
-    const tab = group.activeTabId ? tabsById.get(group.activeTabId) : undefined
-    const file = tab ? filesById.get(tab.entityId) : undefined
-    const target = file ? uncoveredFileTarget(state, file, isLinkWatched) : null
-    if (target) {
-      next.set(getVisibleFileWatchKey(target), target)
+  for (const id of workspaceIds) {
+    const rows = state.unifiedTabsByWorktree[id] ?? []
+    for (const group of state.groupsByWorktree[id] ?? []) {
+      const tab = group.activeTabId ? rows.find((row) => row.id === group.activeTabId) : undefined
+      const file = tab ? filesById.get(tab.entityId) : undefined
+      const target = file ? uncoveredFileTarget(state, file, isLinkWatched) : null
+      if (target) {
+        next.set(getVisibleFileWatchKey(target), target)
+      }
     }
   }
   if (next.size !== cachedTargets.size || [...next.keys()].some((key) => !cachedTargets.has(key))) {

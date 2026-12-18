@@ -154,10 +154,24 @@ describe('visible file watches', () => {
     )
   })
 
-  it('re-selects on a tab switch without walking the open files', () => {
+  it('re-selects on a tab switch without walking open files or other workspaces', () => {
     for (const size of [200, 2000]) {
       const paths = Array.from({ length: size + 1 }, (_, index) => `/outside/f${index}.md`)
       openFiles(paths, [paths[0]])
+      let otherTabReads = 0
+      const otherTabs = Array.from({ length: size }, (_, index): Tab => {
+        const row = tab(`other${index}`, 'other', `/other/f${index}.md`)
+        return Object.defineProperty({ ...row, worktreeId: 'R1::/other' }, 'id', {
+          get: () => ((otherTabReads += 1), row.id),
+          enumerable: true
+        })
+      })
+      useAppStore.setState({
+        unifiedTabsByWorktree: {
+          ...useAppStore.getState().unifiedTabsByWorktree,
+          'R1::/other': otherTabs
+        }
+      })
       let fileReads = 0
       const counted = new Proxy(useAppStore.getState().openFiles, {
         get(files, key, receiver) {
@@ -177,13 +191,15 @@ describe('visible file watches', () => {
           0
         ).size
       expect(select()).toBe(1)
+      useAppStore.getState().activateTab(`g0:${paths[1]}`, { worktreeId: WORKSPACE })
       fileReads = 0
+      otherTabReads = 0
       coverageChecks = 0
-      show([paths[1]])
       expect(select()).toBe(1)
-      // One shown tab: one look-up and one coverage check, whatever the number of open files.
-      expect({ fileReads, coverageChecks }, `at size ${size}`).toEqual({
+      // One shown tab: one look-up and one coverage check, whatever the number of open files and tabs.
+      expect({ fileReads, otherTabReads, coverageChecks }, `at size ${size}`).toEqual({
         fileReads: 0,
+        otherTabReads: 0,
         coverageChecks: 1
       })
       watches.sync(new Map(), [])
