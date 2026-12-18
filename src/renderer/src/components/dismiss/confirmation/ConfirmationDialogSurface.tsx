@@ -178,10 +178,10 @@ export function ConfirmationDialogSurface({
             confirmButtonRef.current?.focus()
           }
         }}
-        onCloseAutoFocus={() => {
+        onCloseAutoFocus={(event) => {
           // Why: Radix returns focus only to a DialogTrigger; a confirm has none, so focus falls to body.
           const active = document.activeElement
-          if (!active || active === document.body) {
+          if (!event.defaultPrevented && (!active || active === document.body)) {
             restoreTarget(displayedRequest?.opener)?.focus({ preventScroll: true })
           }
         }}

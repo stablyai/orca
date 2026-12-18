@@ -103,6 +103,18 @@ export function captureInsertionTarget(): DictationInsertionTarget | null {
   return readFocusedInsertionTarget()
 }
 
+export function focusedDictationComposer() {
+  for (let root = document.activeElement; root; root = root.parentElement) {
+    if (root instanceof HTMLElement) {
+      const target = getDictationComposerTarget(root)
+      if (target) {
+        return { kind: 'composer' as const, ...target, root }
+      }
+    }
+  }
+  return null
+}
+
 function readFocusedInsertionTarget(): DictationInsertionTarget | null {
   const activeElement = document.activeElement
 
@@ -110,11 +122,9 @@ function readFocusedInsertionTarget(): DictationInsertionTarget | null {
     return null
   }
 
-  for (let root: Element | null = activeElement; root; root = root.parentElement) {
-    const target = root instanceof HTMLElement ? getDictationComposerTarget(root) : undefined
-    if (target && root instanceof HTMLElement) {
-      return { kind: 'composer', insert: target.insert, root, scopeKey: target.scopeKey }
-    }
+  const composer = focusedDictationComposer()
+  if (composer) {
+    return composer
   }
 
   if (activeElement.classList.contains('xterm-helper-textarea')) {

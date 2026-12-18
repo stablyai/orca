@@ -68,7 +68,13 @@ function readPastedServer(
   if (line !== null && parsed?.ok && mcpAddCommandKind(parsed.tokens) !== null) {
     return { server: mcpAddLineServer(line, parsed, backslashEscapes, t), namedByPaste: true }
   }
-  if (!parsed?.ok || parsed.spans.some((span) => span.divergesFromShell)) {
+  if (
+    line === null ||
+    !parsed?.ok ||
+    parsed.spans.some((span) => span.divergesFromShell) ||
+    // Why: Orca runs the command without a shell, so `$TOKEN` would reach the server as those letters.
+    expandsVariable(line, backslashEscapes)
+  ) {
     throw new Error(
       t(
         'bots.tools.paste.badCommand',

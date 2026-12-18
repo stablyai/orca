@@ -3056,7 +3056,8 @@
       "bots": "Bots",
       "chooseComputer": "{{desktop}}、別のデスクトップを選択",
       "more": "その他",
-      "activity": "アクティビティ"
+      "activity": "アクティビティ",
+      "sessions": "セッション"
     },
     "usage": {
       "active": "使用中",
@@ -4403,7 +4404,8 @@
       "securing": "接続を保護中"
     },
     "routeScreen": {
-      "openingWorkspace": "ワークスペースを開いています…"
+      "openingWorkspace": "ワークスペースを開いています…",
+      "openingItem": "アイテムを開いています"
     },
     "sheets": {
       "browser": "ブラウザ",
@@ -7209,16 +7211,10 @@
       "actions": "「{{title}}」の操作",
       "workers_one": "{{count}} 件のワーカー",
       "workers_other": "{{count}} 件のワーカー",
-      "noMatches": "「{{query}}」に一致する Agent はありません",
-      "emptyTitle": "実行中の Agent はありません",
-      "emptyBody": "いずれかのワークスペースで Agent を開始すると、ここに表示されます。",
       "unread": "未読",
       "hideWorkers": "{{workers}} を非表示",
       "showWorkers": "{{workers}} を表示",
-      "pairComputer": "コンピュータとペアリングすると、そのコンピュータの Agent がここに表示されます。",
       "noComputerTitle": "接続中のコンピュータはありません",
-      "noComputerBody": "コンピュータが接続されると、Agent がここに表示されます。",
-      "loading": "Agent を読み込み中…",
       "showMore": "さらに {{shown}} 件を表示",
       "remaining": "残り {{left}} 件",
       "showMoreWorkspaces_one": "さらに {{count}} 件のワークスペースを表示",
@@ -7255,9 +7251,6 @@
       "markAllRead": "すべて既読にする",
       "clearFinished": "完了済みをクリア",
       "more": "その他"
-    },
-    "search": {
-      "placeholder": "Agent を検索"
     },
     "sections": {
       "needsYou": "確認が必要",
@@ -10170,14 +10163,11 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}} さんが {{bot}} に質問しようとしています",
-      "state": "アクセス申請"
+      "title": "{{person}} さんが {{bot}} に質問しようとしています"
     },
     "options": {
+      "localClear": "この端末では消去しました。他の端末との同期は確認できませんでした。",
       "clearRead": "既読をクリア"
-    },
-    "sections": {
-      "updates": "更新情報"
     },
     "empty": {
       "itemsFailed": "一部の bot アイテムを読み込めませんでした",
@@ -10190,8 +10180,31 @@
       "body": "対応が必要な Agent、完了したターン、bot からの依頼がここに表示されます。"
     },
     "filter": {
-      "unread": "未読",
-      "all": "すべて"
+      "unread": "未読"
     }
+  },
+  "homeSessions": {
+    "search": "セッションを検索",
+    "noMatches": "“{{query}}” に一致するセッションはありません",
+    "emptyTitle": "セッションはまだありません",
+    "pairComputer": "コンピュータをペアリングすると、そのセッションがここに表示されます。",
+    "loading": "セッションを読み込み中…",
+    "noComputerBody": "コンピュータが接続されると、セッションがここに表示されます。",
+    "emptyBody": "Agent を開始すると、そのセッションがここに表示されます。",
+    "segments": {
+      "workspaces": "ワークスペース"
+    }
+  },
+  "homeWorkspaces": {
+    "groupByComputer": "コンピュータ",
+    "noMatches": "“{{query}}” に一致するワークスペースはありません",
+    "emptyTitle": "ワークスペースがありません",
+    "pairComputer": "コンピュータをペアリングすると、そのワークスペースがここに表示されます。",
+    "loading": "ワークスペースを読み込み中…",
+    "noComputerBody": "コンピュータが接続されると、ワークスペースがここに表示されます。",
+    "filteredTitle": "このフィルターに一致するワークスペースはありません",
+    "clearFilters": "フィルターをクリア",
+    "emptyBody": "ワークスペースを作成すると、ここに表示されます。",
+    "search": "ワークスペースを検索"
   }
 }

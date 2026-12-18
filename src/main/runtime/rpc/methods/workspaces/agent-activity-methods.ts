@@ -130,9 +130,7 @@ export const AGENT_ACTIVITY_METHODS = [
       const change = {
         kind: params.read ? ('read' as const) : ('unread' as const),
         paneKeys: params.paneKeys,
-        ...(params.read && params.upToTimestamp !== undefined
-          ? { upToTimestamp: params.upToTimestamp }
-          : {})
+        ...(params.upToTimestamp !== undefined ? { upToTimestamp: params.upToTimestamp } : {})
       }
       await applyOrMarkWithoutWindow(context, change, (requestedAt, marks) =>
         // Read up to the turn the phone showed; the host clamps to its own clock either way.
@@ -153,17 +151,22 @@ export const AGENT_ACTIVITY_METHODS = [
     share: 'not-shared',
     params: AgentActivityClearParams,
     handler: async (params, context) => {
+      const { paneKeys } = params
+      const upToTimestamp =
+        params.upToTimestamp === undefined ? undefined : Math.min(params.upToTimestamp, Date.now())
       await applyOrMarkWithoutWindow(
         context,
-        { kind: 'clear', paneKeys: params.paneKeys },
-        (requestedAt, marks) => ({
-          // A window that cleared late already holds a cutoff at or past the request: leave it.
-          activityClearedAtByPaneKey: Object.fromEntries(
-            params.paneKeys
-              .filter((key) => (marks.activityClearedAtByPaneKey[key] ?? 0) < requestedAt)
-              .map((key) => [key, requestedAt])
-          )
-        })
+        { kind: 'clear', paneKeys, ...(upToTimestamp !== undefined ? { upToTimestamp } : {}) },
+        (requestedAt, marks) => {
+          const cutoff = Math.min(upToTimestamp ?? requestedAt, requestedAt)
+          return {
+            activityClearedAtByPaneKey: Object.fromEntries(
+              paneKeys
+                .filter((key) => (marks.activityClearedAtByPaneKey[key] ?? 0) < cutoff)
+                .map((key) => [key, cutoff])
+            )
+          }
+        }
       )
       return { applied: true }
     }
