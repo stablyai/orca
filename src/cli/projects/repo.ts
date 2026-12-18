@@ -10,6 +10,7 @@ import {
   getOptionalPositiveIntegerFlag,
   getOptionalRepoKind,
   getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { resolveRepoPathArgument } from './repo-path-arguments'
@@ -33,6 +34,19 @@ async function resolveBrowserProfileFlag(
     )
   }
   return value
+}
+
+/** `none` clears the GitHub project link; anything else must be an owner/repo pair. */
+function resolveUpstreamFlag(value: string): { owner: string; repo: string } | null {
+  const trimmed = value.trim()
+  if (trimmed === 'none') {
+    return null
+  }
+  const [owner = '', repo = '', ...rest] = trimmed.split('/')
+  if (rest.length > 0 || !owner || !repo || /\s/.test(owner) || /\s/.test(repo)) {
+    throw new RuntimeClientError('invalid_argument', '--upstream must be <owner>/<repo> or none')
+  }
+  return { owner, repo }
 }
 
 async function setRepoHidden(
@@ -88,10 +102,11 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     const repo = getRequiredStringFlag(flags, 'repo')
     const visibility = getOptionalStringFlag(flags, 'external-worktree-visibility')
     const browserProfile = getOptionalStringFlag(flags, 'browser-profile')
-    if (visibility === undefined && browserProfile === undefined) {
+    const upstream = getOptionalStringFlagAllowingEmpty(flags, 'upstream')
+    if (visibility === undefined && browserProfile === undefined && upstream === undefined) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Pass --external-worktree-visibility or --browser-profile.'
+        'Pass --upstream, --external-worktree-visibility, or --browser-profile.'
       )
     }
     if (
@@ -109,9 +124,11 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
       browserProfile === undefined
         ? undefined
         : await resolveBrowserProfileFlag(client, browserProfile)
+    const upstreamLink = upstream === undefined ? undefined : resolveUpstreamFlag(upstream)
     const result = await client.call<{ repo: Record<string, unknown> }>('repo.update', {
       repo,
       updates: {
+        ...(upstreamLink === undefined ? {} : { upstream: upstreamLink }),
         ...(visibility === undefined
           ? {}
           : { externalWorktreeVisibility: visibility === 'inherit' ? null : visibility }),
