@@ -111,7 +111,10 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   // (#60825: 2.86 s of sync SQLite off main), then past 1040 KB with multi-window ownership code;
   // splitting that bucket per consumer is the real lever.
   'profile-state-writer-worker-entry': 1048 * 1024,
-  // Shares the packed-worker-zodfree bucket that multi-window ownership code grew by ~1 KB.
+  // Shares the packed-worker-zodfree bucket that multi-window ownership code grew by ~1 KB, and
+  // carries the shared watchdog bucket, which grew ~4.5 KB with known-secret-value redaction
+  // (known-secret-values.ts, redaction-spans.ts); keeping that code out of workers that never
+  // register secret values is the real lever.
   'codex-project-trust-worker-entry': 1032 * 1024,
   'codex-history-disk-usage-worker-entry': 1024 * 1024,
   'codex-rollout-history-references-worker-entry': 1024 * 1024,
