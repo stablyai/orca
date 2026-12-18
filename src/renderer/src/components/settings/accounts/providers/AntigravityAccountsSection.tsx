@@ -259,12 +259,12 @@ export function AntigravityAccountsSection({
   const description = windowsHost
     ? t(
         'accounts.antigravity.descriptionWindows',
-        "Chats and agy in the terminal share agy's Google accounts. Switching applies to the host default agy credential. Chats can sign in with a Gemini API key or gcloud instead."
+        'Chats and agy share Google accounts. Switching changes the host’s default agy login. Chats can also use a Gemini API key or gcloud.'
       )
     : chats
       ? t(
           'accounts.antigravity.description',
-          "Chats and agy in the terminal share agy's Google accounts. Chats can sign in with a Gemini API key or gcloud instead."
+          'Chats and agy share Google accounts. Chats can also use a Gemini API key or gcloud.'
         )
       : t(
           'accounts.antigravity.terminalDescription',
@@ -312,13 +312,10 @@ export function AntigravityAccountsSection({
           })}
           gateway={chatAuth.gateway}
           otherMethods={chatsHere ? chatAuth.otherMethods : []}
-          onGoogle={() => {
+          pending={signIn.pending || signIn.signingIn}
+          onGoogle={(receive) => {
             directory?.reveal(ACCOUNTS_SECTION_IDS.antigravity)
-            if (state?.currentAccount) {
-              signIn.addAccount()
-            } else {
-              signIn.start()
-            }
+            signIn.startForAccount(Boolean(state?.currentAccount), receive)
           }}
           onPick={(method) => {
             directory?.reveal(ACCOUNTS_SECTION_IDS.antigravity)

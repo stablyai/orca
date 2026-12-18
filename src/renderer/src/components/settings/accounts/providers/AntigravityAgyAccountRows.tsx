@@ -6,6 +6,7 @@ import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/ag
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { Button } from '../../../ui/button'
 import { AntigravityChatSignInFlowPanel } from '../../../provider-accounts/AntigravityChatSignInFlowPanel'
+import { AntigravityVerificationCallout } from '../../../provider-accounts/AntigravityVerificationCallout'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { AccountCard, AccountCardPlaceholder, AccountCardTag } from '../account-card'
 import type { AccountsPanePaused } from '../accounts-pane-types'
@@ -59,12 +60,14 @@ export function AntigravityAgyAccountRows({
   const t = useTranslate()
   const locale = useIntlLocale()
   const signingIn = signIn?.ownFlow === true
-  const signInAlert = signIn?.alert ? <ActionError message={signIn.alert} /> : null
   // Until Orca reads agy's login it can't tell which account holds it, so nothing changed yet.
   const unread = state?.currentAccount?.unread === true
   const { currentExpiredAt, launchesUse, readings } = view
   // agy started with AGY_ADC_AUTH signs in with gcloud; the Google logins below wait unused.
   const adc = state?.agyAdcAuth === true
+  const signInVerification = !adc && !signingIn ? (signIn?.verification ?? null) : null
+  const signInAlert =
+    !signInVerification && signIn?.alert ? <ActionError message={signIn.alert} /> : null
   const expiredTag = t('accounts.antigravity.expired', 'Expired')
   const expiredOn = (at: number) =>
     t('accounts.antigravity.expiredOn', 'Expired {{date}}', {
@@ -343,7 +346,19 @@ export function AntigravityAgyAccountRows({
       />
     )
   }
-  if (showSetup && alertBelow && signInAlert) {
+  if (showSetup && signInVerification && signIn) {
+    cards.push(
+      <div key="sign-in-verification" data-settings-row="" className="py-3">
+        <AntigravityVerificationCallout
+          verification={signInVerification}
+          retryDisabled={busy || signIn.signInDisabled}
+          retryError={signIn.requestError}
+          onRetry={signIn.start}
+          onDismiss={signIn.dismissError}
+        />
+      </div>
+    )
+  } else if (showSetup && alertBelow && signInAlert) {
     cards.push(
       <p key="sign-in-alert" className="text-xs">
         {signInAlert}

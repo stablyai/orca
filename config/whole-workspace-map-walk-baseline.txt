@@ -40,7 +40,7 @@
 1 src/renderer/src/components/wsl-move/wsl-move-scope-rows.ts
 1 src/renderer/src/components/wsl-move/wsl-move-slept-pane-bindings.ts
 1 src/renderer/src/hooks/ipc-events/browser/browser-automation-bootstrap-lease.ts
-1 src/renderer/src/hooks/ipc-events/browser/browser-request-ipc-bridge.ts
+1 src/renderer/src/hooks/ipc-events/browser/browser-request-handlers.ts
 1 src/renderer/src/hooks/ipc-events/browser/browser-tab-split-placement.ts
 2 src/renderer/src/hooks/ipc-events/terminal/terminal-ui-routing-ipc-bridge.ts
 1 src/renderer/src/lib/agent-session/accounts/claude/claude-pane-inventory.ts

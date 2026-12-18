@@ -1,0 +1,156 @@
+import { powerMonitor, type BrowserWindow, type WebContents } from 'electron'
+import { BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD } from '../../../shared/backend/backend-runtime-contract'
+import type {
+  BackendWindowTableRow,
+  BackendWindowVisibilityState
+} from '../../../shared/backend/backend-window-host-contract'
+import {
+  fullAppWindows,
+  isAppWindowRendererCrashed,
+  onAppWindowsChanged,
+  windowOfSender,
+  isFullAppWindowKind,
+  type AppWindowEntry
+} from '../../window/app-window-registry'
+import { isMainWindowVisible } from '../../window/visibility/main-window-visibility'
+import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
+
+export function windowTableRowOf(entry: AppWindowEntry | null): BackendWindowTableRow | undefined {
+  if (!entry || !isFullAppWindowKind(entry.kind)) {
+    return undefined
+  }
+  return {
+    windowKey: entry.windowKey,
+    kind: entry.kind,
+    rendererId: entry.webContentsId,
+    windowId: typeof entry.window.id === 'number' ? entry.window.id : 0,
+    crashed: isAppWindowRendererCrashed(entry),
+    focused: typeof entry.window.isFocused === 'function' ? entry.window.isFocused() : false
+  }
+}
+
+export function worktreeSenderWindow(sender: WebContents) {
+  const entry = windowOfSender(sender)
+  if (entry?.trust !== 'full' || !isFullAppWindowKind(entry.kind)) {
+    throw new Error('Worktree requests require a full window')
+  }
+  return { kind: entry.kind, windowKey: entry.windowKey }
+}
+
+function serializeVisibilityState(state: BackendWindowVisibilityState): string {
+  const rows = state.windows
+    .map(
+      (r) =>
+        `${r.windowKey}\0${r.kind}\0${r.rendererId}\0${r.windowId}\0${+r.crashed}\0${+r.focused}`
+    )
+    .join('|')
+  return `${+state.live}|${+state.visible}|${+state.battery}|${rows}`
+}
+
+export function installBackendWorktreeVisibility(backend: BackendRuntimeControlClient) {
+  const shown = new WeakSet<BrowserWindow>()
+  const contents = new WeakMap<BrowserWindow, WebContents>()
+  let connected = false
+  let lastSerialized: string | null = null
+  const publish = (focusedEvent = false, reconnected = false): void => {
+    if (!connected) {
+      return
+    }
+    const allFull = fullAppWindows()
+    const liveWindows = allFull.filter((e) => !isAppWindowRendererCrashed(e))
+    const rows = allFull
+      .map(windowTableRowOf)
+      .filter((row): row is BackendWindowTableRow => row !== undefined)
+      .sort((a, b) => a.windowKey.localeCompare(b.windowKey))
+    let battery = false
+    try {
+      battery = powerMonitor.isOnBatteryPower()
+    } catch {}
+    const state: BackendWindowVisibilityState = {
+      live: liveWindows.length > 0,
+      visible: liveWindows.some(({ window }) => shown.has(window) && isMainWindowVisible(window)),
+      focused: focusedEvent || rows.some((row) => row.focused),
+      battery,
+      ...(reconnected ? { reconnected: true } : {}),
+      windows: rows
+    }
+    const serialized = serializeVisibilityState(state)
+    if (!reconnected && serialized === lastSerialized) {
+      return
+    }
+    lastSerialized = serialized
+    void backend
+      .callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD, {
+        channel: 'window:visibility',
+        senderId: 0,
+        args: [state]
+      })
+      .catch(() => {})
+  }
+  const refresh = () => publish()
+  function reveal(this: BrowserWindow) {
+    shown.add(this)
+    refresh()
+  }
+  function focus(this: BrowserWindow) {
+    shown.add(this)
+    publish(true)
+  }
+  function watch(window: BrowserWindow) {
+    window.on('show', reveal)
+    window.on('restore', reveal)
+    window.on('hide', refresh)
+    window.on('minimize', refresh)
+    window.on('focus', focus)
+    window.on('blur', refresh)
+    contents.set(window, window.webContents)
+    window.webContents.on('render-process-gone', refresh)
+    window.webContents.on('did-finish-load', refresh)
+  }
+  function unwatch(window: BrowserWindow) {
+    window.off('show', reveal)
+    window.off('restore', reveal)
+    window.off('hide', refresh)
+    window.off('minimize', refresh)
+    window.off('focus', focus)
+    window.off('blur', refresh)
+    contents.get(window)?.off('render-process-gone', refresh)
+    contents.get(window)?.off('did-finish-load', refresh)
+  }
+  for (const { window } of fullAppWindows()) {
+    watch(window)
+  }
+  const unsubscribe = onAppWindowsChanged(({ type, entry }) => {
+    if (entry.trust !== 'full') {
+      return
+    }
+    if (type === 'registered') {
+      watch(entry.window)
+    } else {
+      unwatch(entry.window)
+    }
+    publish()
+  })
+  powerMonitor.on('on-battery', refresh)
+  powerMonitor.on('on-ac', refresh)
+  return {
+    connectionChanged(next: boolean, reconnected = false) {
+      connected = next
+      if (!next) {
+        lastSerialized = null
+        return
+      }
+      publish(false, reconnected)
+    },
+    dispose() {
+      connected = false
+      lastSerialized = null
+      unsubscribe()
+      powerMonitor.off('on-battery', refresh)
+      powerMonitor.off('on-ac', refresh)
+      for (const { window } of fullAppWindows()) {
+        unwatch(window)
+      }
+    }
+  }
+}

@@ -177,19 +177,20 @@ const switchUnsignaled = () => select('wt-3')
 const roundTripUnsignaled = () => ['wt-3', 'wt-1'].forEach(select)
 
 it.each([
-  ['this window holds it', {}, stay, 'wt-2'],
+  ['this window holds it', {}, stay, 'wt-2', 'wt-2'],
   [
     'another window holds it',
     { [workspaceIdentityForRenderer('wt-2', 'local')]: 'o' },
     stay,
+    'wt-1',
     'wt-1'
   ],
-  ['a workspace was opened meanwhile', {}, signalWorkspaceActivation, 'wt-1'],
-  ['the selection changed meanwhile', {}, switchUnsignaled, 'wt-1'],
-  ['the selection went away and back', {}, roundTripUnsignaled, 'wt-1']
+  ['a workspace was opened meanwhile', {}, signalWorkspaceActivation, 'wt-2', 'wt-1'],
+  ['the selection changed meanwhile', {}, switchUnsignaled, 'wt-2', 'wt-1'],
+  ['the selection went away and back', {}, roundTripUnsignaled, 'wt-2', 'wt-1']
 ])(
   'activates a linked worktree only when it should: %s',
-  async (_, owners, duringStat, onScreen) => {
+  async (_, owners, duringStat, targetWorktreeId, onScreen) => {
     const rows = ['/repo', '/other'].map((path, i) => ({ id: `wt-${i + 1}`, path, repoId: 'r' }))
     const worktreesByRepo = { r: rows.map((row) => ({ ...row, hostId: 'local' })) }
     app.state = { worktreesByRepo, repos: [{ id: 'r' }], activeWorktreeId: 'wt-1' }
@@ -210,6 +211,6 @@ it.each([
           opened.push(file.worktreeId, app.active)
       })
     })
-    expect(opened).toEqual(['wt-2', onScreen])
+    expect(opened).toEqual([targetWorktreeId, onScreen])
   }
 )

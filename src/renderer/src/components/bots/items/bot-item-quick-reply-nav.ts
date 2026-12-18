@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent } from 'react'
-import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { focusAtEnd, isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { BotItemQuickReply } from '../../../../../shared/bots/bot-item-ask'
 
@@ -55,9 +55,7 @@ export function stepQuickReplyOptionFocus({
         : totalStops - 1
       : (currentIndex + direction + totalStops) % totalStops
   if (nextIndex === optionButtons.length && otherField) {
-    otherField.focus({ preventScroll: true })
-    const end = otherField.value.length
-    otherField.setSelectionRange(end, end)
+    focusAtEnd(otherField, { preventScroll: true })
     otherField.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   } else {
     const target = optionButtons[nextIndex]
@@ -130,7 +128,7 @@ export function useQuickReplyPaneKeys({
       if (replies.length === 0) {
         onAnswerInBox('')
       } else {
-        field.current?.focus()
+        focusAtEnd(field.current)
       }
     }
   })

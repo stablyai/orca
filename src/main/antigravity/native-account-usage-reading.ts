@@ -65,6 +65,7 @@ export type AntigravityUsageReadDeps = {
   withVaultWrite?: <T>(operation: () => Promise<T>) => Promise<T>
   backend: {
     read(signal?: AbortSignal): Promise<AntigravityNativeCredential | null>
+    readForUsage?(signal?: AbortSignal): Promise<AntigravityNativeCredential | null>
     readWithoutPrompt?(): Promise<AntigravityQuietRead>
   }
   logins: AntigravityLoginReader
@@ -150,16 +151,23 @@ export async function resolvePromptFreeLogin(
       subjectKnown: Boolean(known?.subject)
     }
   }
-  const credential = await deps.backend.read(signal).catch(() => null)
+  const readCredential = deps.backend.readForUsage ?? deps.backend.read
+  const credential = await readCredential.call(deps.backend, signal).catch(() => null)
   return credentialLogin(credential)
 }
 
+/** Removals keep the vault file, so an empty vault gives no more reason to read agy's login than a missing one. */
+export const hasSavedAntigravityAccounts = (vault: AntigravityAccountVault): boolean =>
+  vault.accounts.length > 0
+
+/** `savedOnly`: null, without reading agy's login, when the vault holds no saved accounts. */
 export async function readAntigravityUsageSnapshot(
   deps: AntigravityUsageReadDeps,
   target: RateLimitRuntimeTarget,
   persistVerified = false,
-  signal?: AbortSignal
-): Promise<AntigravityUsageSnapshot> {
+  signal?: AbortSignal,
+  savedOnly = false
+): Promise<AntigravityUsageSnapshot | null> {
   if (signal?.aborted) {
     return { accounts: [], login: null }
   }
@@ -168,6 +176,9 @@ export async function readAntigravityUsageSnapshot(
   const vault = await deps.store.read()
   if (signal?.aborted) {
     return { accounts: [], login: null }
+  }
+  if (savedOnly && !hasSavedAntigravityAccounts(vault)) {
+    return null
   }
   const { login, activeAccountId } = await resolvePromptFreeLogin(
     deps,
