@@ -7,7 +7,7 @@
 import {
   assertLiveHostProcessBootstrap,
   type HostProcessBootstrap
-} from '../ipc/pty/host-env/host-process-bootstrap'
+} from '../ipc/pty/host-env/host-process-token'
 import type { OrcadLaunchEnvEntry } from '../managed-server/install/orcad-host-transport'
 
 export const HOST_MALLOC_TUNABLES = 'glibc.malloc.mmap_threshold=16384'

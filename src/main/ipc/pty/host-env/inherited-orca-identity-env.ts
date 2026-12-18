@@ -19,7 +19,7 @@ import {
   ORCHESTRATION_COMPATIBILITY_HOST_KIND_ENV
 } from '../../../../shared/orchestration/orchestration-compatibility-evidence'
 import { AGENT_PANE_HOOK_ENV_KEYS, ORCA_AGENT_SESSION_CALLER_ENV_KEYS } from './spawn-env-keys'
-import { assertLiveHostProcessBootstrap, type HostProcessBootstrap } from './host-process-bootstrap'
+import { assertLiveHostProcessBootstrap, type HostProcessBootstrap } from './host-process-token'
 
 export { REMOTE_RUNTIME_SELECTOR_ENV_KEYS }
 

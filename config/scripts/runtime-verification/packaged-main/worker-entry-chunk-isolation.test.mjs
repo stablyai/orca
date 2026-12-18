@@ -148,6 +148,10 @@ describe('main-build worker and plain-Node entry isolation', () => {
     'require(/* chunk */ "./chunks/node-daemon-12345678.js")',
     'module["require"]("./chunks/node-daemon-12345678.js")',
     'const load = require("node:module").createRequire(__filename); load("./chunks/node-daemon-12345678.js")',
+    'const load = require("module").createRequire(__filename); load(load.resolve("./chunks/node-daemon-12345678.js"))',
+    'const { createRequire: make } = require("module"); make(__filename)("./chunks/node-daemon-12345678.js")',
+    'const load = module["require"].bind(module); load("./chunks/node-daemon-12345678.js")',
+    'function read() { load("./chunks/node-daemon-12345678.js") } const load = require',
     'require(require.resolve("./chunks/node-daemon-12345678.js"))'
   ])('follows a transitive chunk request through %s', (source) => {
     const dir = makeTempOutMain()
@@ -207,7 +211,10 @@ describe('main-build worker and plain-Node entry isolation', () => {
   })
 
   it.each([
-    ['delete process.env.ORCA_PANE_KEY', /CLI_ENV_MUTATED cli ORCA_PANE_KEY/],
+    [
+      'const e = process.env; if (e.ORCA_PANE_KEY && e.ORCA_TERMINAL_HANDLE && !e.ORCA_AGENT_SESSION_ID && !e.ORCA_AGENT_TEAMS_SHIM_BIN) delete e.ORCA_PANE_KEY',
+      /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
+    ],
     ['delete process.env.GLIBC_TUNABLES', /CLI_ENV_MUTATED cli GLIBC_TUNABLES/],
     [
       `const env = process.env

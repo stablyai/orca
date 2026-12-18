@@ -2,6 +2,9 @@ import { WORKER_THREAD_ENTRY_NAMES } from './worker-thread-entry-names'
 import { isBuiltin } from 'node:module'
 import type { Plugin, Rollup } from 'vite'
 import {
+  auditBuiltCliOutMainEntries,
+  auditBuiltOutMainEntries,
+  type BuiltChunkCache,
   ELECTRON_REQUIRE_RE,
   isDaemonOnlyChunkFile,
   MAIN_ONLY_CHUNK_RE,
@@ -26,7 +29,7 @@ type OutputChunk = Rollup.OutputChunk
 // Scan every reachable fork/worker chunk for Electron requires; smoke-load daemon-entry and CLI entries.
 
 // Plain-Node processes and CLI modules cannot load Electron's API.
-const PLAIN_NODE_ENTRY_NAMES = [
+const PLAIN_NODE_ENTRY_NAMES: readonly string[] = [
   'backend-entry',
   'browser-extension-native-host-supervisor-entry',
   'daemon-entry',
@@ -42,12 +45,12 @@ const PLAIN_NODE_ENTRY_NAMES = [
   // ELECTRON_RUN_AS_NODE plugin worker host; it now bundles sucrase for TypeScript workers.
   'plugin-host-entry',
   ...CLI_MAIN_ENTRY_NAMES
-] as const
+]
 
-export const GUARDED_ENTRY_NAMES = [
+export const GUARDED_ENTRY_NAMES: readonly string[] = [
   ...PLAIN_NODE_ENTRY_NAMES,
   ...WORKER_THREAD_ENTRY_NAMES
-] as const
+]
 
 type EntryRuntime = 'plain-Node process' | 'worker thread'
 
@@ -91,8 +94,8 @@ function collectReachableChunks(
   const reachable: OutputChunk[] = []
   const stack = [entry.fileName]
   while (stack.length > 0) {
-    const fileName = stack.pop() as string
-    if (seen.has(fileName)) {
+    const fileName = stack.pop()
+    if (!fileName || seen.has(fileName)) {
       continue
     }
     seen.add(fileName)
@@ -194,8 +197,7 @@ function assertDaemonExternalsAreMirrored(
 export function createPlainNodeEntryGuardPlugin(
   smokeTimings: SmokeTimings = DEFAULT_SMOKE_TIMINGS
 ): Plugin {
-  let daemonOutputDir: string | undefined
-  let cliSmokeTarget: { outputDir: string; entryNames: string[] } | undefined
+  const outputs: { outputDir: string; entries: string[]; cliEntries: string[] }[] = []
 
   return {
     name: 'orca-plain-node-entry-guard',
@@ -259,23 +261,31 @@ export function createPlainNodeEntryGuardPlugin(
         assertDaemonExternalsAreMirrored(daemonEntry, byFileName)
       }
 
-      if (entryByName.has('daemon-entry') && options.dir) {
-        daemonOutputDir = options.dir
-      }
-      if (cliEntriesPresent.length > 0 && options.dir) {
-        cliSmokeTarget = { outputDir: options.dir, entryNames: cliEntriesPresent }
+      if (options.dir) {
+        outputs.push({
+          outputDir: options.dir,
+          entries: GUARDED_ENTRY_NAMES.filter((name) => entryByName.has(name)),
+          cliEntries: cliEntriesPresent
+        })
       }
     },
     async closeBundle() {
-      if (daemonOutputDir) {
-        const outputDir = daemonOutputDir
-        daemonOutputDir = undefined
-        await smokeLoadDaemonEntry(outputDir, smokeTimings)
-      }
-      if (cliSmokeTarget) {
-        const target = cliSmokeTarget
-        cliSmokeTarget = undefined
-        await smokeLoadCliEntriesPreserveEnv(target.outputDir, target.entryNames, smokeTimings)
+      for (const { outputDir, entries, cliEntries } of outputs.splice(0)) {
+        // Rollup's import lists omit deferred CommonJS edges like require(require.resolve(...)).
+        const chunks: BuiltChunkCache = new Map()
+        const violations = [
+          ...auditBuiltOutMainEntries(outputDir, entries, chunks),
+          ...auditBuiltCliOutMainEntries(outputDir, cliEntries, chunks)
+        ]
+        if (violations.length) {
+          throw new Error(`[plain-node-entry-guard] ${violations.join('\n')}`)
+        }
+        if (entries.includes('daemon-entry')) {
+          await smokeLoadDaemonEntry(outputDir, smokeTimings)
+        }
+        if (cliEntries.length) {
+          await smokeLoadCliEntriesPreserveEnv(outputDir, cliEntries, smokeTimings)
+        }
       }
     }
   }
