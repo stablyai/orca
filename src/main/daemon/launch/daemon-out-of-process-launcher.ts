@@ -58,16 +58,21 @@ export function createOutOfProcessLauncher(
       const launchNonce = nonce ?? randomUUID()
       // Prove endpoint directories private and ours before adoption or health probes.
       ensureDaemonSocketDir(socketPath)
-      const { initialOwner, adoptionIdentity, takeAdoptionClient, releaseAdoptionClient } =
-        await beginDaemonAdoption(socketPath, tokenPath, pidPath, recoveryDeadlineMs)
       const onLiveOwnerObserved = (o: DaemonEndpointIdentity) =>
         onIncumbentReplaced?.(o, { unprovenLiveOwner: true })
-      const leaseBase = { socketPath, tokenPath, pidPath }
+      const { initialOwner, adoptionIdentity, takeAdoptionClient, releaseAdoptionClient } =
+        await beginDaemonAdoption(
+          socketPath,
+          tokenPath,
+          pidPath,
+          recoveryDeadlineMs,
+          onLiveOwnerObserved
+        )
+      const leaseBase = { socketPath, tokenPath, pidPath, onLiveOwnerObserved }
       const leaseHandle = (
         handle: DaemonProcessHandle,
         extra?: { expectedIdentity?: DaemonEndpointIdentity }
-      ): Promise<DaemonProcessHandle> =>
-        holdDaemonAdoptionLease(handle, { ...leaseBase, onLiveOwnerObserved, ...extra })
+      ): Promise<DaemonProcessHandle> => holdDaemonAdoptionLease(handle, { ...leaseBase, ...extra })
       const preserveDaemon = (
         mode?: 'degraded-new-pty-fallback',
         reusedClient?: DaemonClient
@@ -83,7 +88,7 @@ export function createOutOfProcessLauncher(
           appPath: environment.getAppPath(),
           appVersion: environment.getVersion()
         })
-        const resolveGeneration = (): ReturnType<typeof resolveAppImageGenerationDaemonLaunch> =>
+        const resolveGeneration = () =>
           resolveAppImageGenerationDaemonLaunch({ entryPath, appVersion: environment.getVersion() })
         let generation = resolveGeneration()
         const extractedGeneration = generation && 'launch' in generation ? generation.launch : null
@@ -100,6 +105,7 @@ export function createOutOfProcessLauncher(
         }
         const assertNoLiveGuard = () =>
           preflightGuard.assertNoLiveGuardBeforeSpawn(getKnownOwner, onIncumbentReplaced)
+        const guardLive = (check?: boolean) => (check ? assertNoLiveGuard() : undefined)
         const spawnDaemonProcess = async (
           overrides: Partial<typeof launchParams> & {
             macLabelSuffix?: string
@@ -112,15 +118,13 @@ export function createOutOfProcessLauncher(
           }
         ) => {
           signal?.throwIfAborted()
-          if (overrides.checkLiveGuard) {
-            assertNoLiveGuard()
-          }
+          guardLive(overrides.checkLiveGuard)
           const targetParams = { ...launchParams, ...overrides }
           const macRecovery =
             restartOwner && isRestartCanceled
               ? {
                   owner: restartOwner,
-                  isCanceled: () => signal?.aborted === true || isRestartCanceled()
+                  isCanceled: () => Boolean(signal?.aborted || isRestartCanceled())
                 }
               : undefined
           const macResult = await launchMacDaemonFromStableBundle(
@@ -131,7 +135,8 @@ export function createOutOfProcessLauncher(
               macLaunchdLabelSuffix: overrides.macLabelSuffix,
               stagedMacHandover: overrides.stagedMacHandover,
               entryFileName: policy.entryFileName,
-              beforeSpawn: overrides.checkLiveGuard ? assertNoLiveGuard : undefined
+              beforeSpawn: overrides.checkLiveGuard ? assertNoLiveGuard : undefined,
+              onLiveOwnerObserved: overrides.stagedMacHandover ? undefined : onLiveOwnerObserved
             },
             overrides.macDeadlineMs,
             signal
@@ -139,6 +144,7 @@ export function createOutOfProcessLauncher(
           if (macResult.kind === 'launched') {
             return { kind: 'mac' as const, handle: macResult.handle }
           }
+          guardLive(overrides.checkLiveGuard)
           // Never downgrade a healthy packaged macOS launchd incumbent to an Electron fork during staged handover.
           if (
             overrides.stagedMacHandover &&
@@ -148,9 +154,7 @@ export function createOutOfProcessLauncher(
             return { kind: 'declined' as const, reason: macResult.reason }
           }
           const relocatedHost = await materializeRelocatedDaemonHost()
-          if (overrides.pruneStaging) {
-            void pruneDaemonHostStaging()
-          }
+          void (overrides.pruneStaging && pruneDaemonHostStaging())
           const [fdClosingExec, rustPtyHostBin] = await Promise.all([
             resolveDaemonFdClosingExec(),
             policy.entryFileName === 'daemon-relay-entry.js'
@@ -294,10 +298,10 @@ export function createOutOfProcessLauncher(
           probeSocket,
           preserveDaemon
         })
-        if (rescued) {
-          return rescued
+        if (!rescued) {
+          throw error
         }
-        throw error
+        return rescued
       }
     }, callerSignal)
 }

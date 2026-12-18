@@ -1,10 +1,16 @@
 import { readFile } from 'node:fs/promises'
-import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
+import type * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import * as procInspect from '../endpoint/identity/daemon-process-inspection'
 import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
-import { getDaemonExitClassification } from './daemon-exit-record'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
+import {
+  isDifferentLiveOwner,
+  isTargetDaemonProcessExited,
+  readDifferentLiveOwnerInPidFile,
+  waitForTargetProcessExit
+} from './daemon-process-exit-probe'
+export { isTargetDaemonProcessExited, waitForTargetProcessExit }
 
 export async function isDaemonProcessConfirmedExited(
   pidPath: string,
@@ -56,6 +62,7 @@ export async function waitForDaemonEndpointAndProcessDeadStatus(
   options?: {
     acceptUnlinkedAfterRetire?: boolean
     listenerDrainMs?: number
+    expectedOwner?: incarnation.DaemonPidOwner | null
     onLiveOwner?: (owner: incarnation.DaemonPidOwner) => void
   }
 ): Promise<DaemonEndpointExitWaitStatus> {
@@ -66,31 +73,29 @@ export async function waitForDaemonEndpointAndProcessDeadStatus(
       ? startMs + Math.min(timeoutMs, options.listenerDrainMs)
       : startMs
   const checkReplaced = async (): Promise<boolean> => {
-    const liveOther = await readDifferentLiveOwnerInPidFile(pidPath, knownPid)
-    if (liveOther) {
-      options?.onLiveOwner?.(liveOther)
-      return true
+    const liveOther = await readDifferentLiveOwnerInPidFile(
+      pidPath,
+      knownPid,
+      options?.expectedOwner
+    )
+    if (!liveOther) {
+      return false
     }
-    return false
+    options?.onLiveOwner?.(liveOther)
+    return true
   }
   const checkDead = async (): Promise<'exited' | 'replaced' | null> => {
-    if (await checkReplaced()) {
-      return 'replaced'
+    const confirmed = await confirmPidDeadOrReplaced(
+      pidPath,
+      knownPid,
+      options?.expectedOwner,
+      options?.acceptUnlinkedAfterRetire,
+      knownPid === undefined && !options?.expectedOwner
+    )
+    if (confirmed.status === 'replaced' && confirmed.owner) {
+      options?.onLiveOwner?.(confirmed.owner)
     }
-    let liveFromConfirm: incarnation.DaemonPidOwner | null = null
-    const onLiveOwner = (o: incarnation.DaemonPidOwner): void => {
-      if (knownPid === undefined || o.pid !== knownPid) {
-        liveFromConfirm = o
-      }
-    }
-    if (await isDaemonProcessConfirmedExited(pidPath, knownPid, { ...options, onLiveOwner })) {
-      return 'exited'
-    }
-    if (liveFromConfirm) {
-      options?.onLiveOwner?.(liveFromConfirm)
-      return 'replaced'
-    }
-    return null
+    return confirmed.status
   }
   let connectedChecks = 0
   while (performance.now() < deadlineMs) {
@@ -131,77 +136,32 @@ export type ShutdownExitWaitResult = {
   observedLiveOwner?: incarnation.DaemonPidOwner
 }
 
-export function isTargetDaemonProcessExited(
-  observedPid: number | undefined,
-  target?: incarnation.DaemonPidOwner | null
-): boolean {
-  if (observedPid === undefined) {
-    return false
+async function confirmPidDeadOrReplaced(
+  pidPath: string,
+  knownPid: number | undefined,
+  target: incarnation.DaemonPidOwner | null | undefined,
+  acceptUnlinkedAfterRetire?: boolean,
+  anyLiveIsReplaced = false
+): Promise<{ status: 'exited' | 'replaced' | null; owner?: incarnation.DaemonPidOwner }> {
+  const liveOther = await readDifferentLiveOwnerInPidFile(pidPath, knownPid, target)
+  if (liveOther) {
+    return { status: 'replaced', owner: liveOther }
+  }
+  let liveFromConfirm: incarnation.DaemonPidOwner | undefined
+  const onLiveOwner = (o: incarnation.DaemonPidOwner): void => {
+    if (anyLiveIsReplaced || isDifferentLiveOwner(o, knownPid, target)) {
+      liveFromConfirm = o
+    }
   }
   if (
-    getDaemonExitClassification({
-      pid: observedPid,
-      launchNonce: target?.launchNonce ?? null,
-      startedAtMs: target?.startedAtMs ?? null
-    }) !== 'unknown'
+    await isDaemonProcessConfirmedExited(pidPath, knownPid, {
+      acceptUnlinkedAfterRetire,
+      onLiveOwner
+    })
   ) {
-    return true
+    return { status: 'exited' }
   }
-  return (
-    observedPid !== process.pid &&
-    procInspect.inspectProcessLiveness(observedPid).status === 'exited'
-  )
-}
-
-function isDifferentLiveOwner(
-  parsed: incarnation.DaemonPidOwner,
-  observedPid: number | undefined,
-  target?: incarnation.DaemonPidOwner | null
-): boolean {
-  if (!target) {
-    return observedPid !== undefined && parsed.pid !== observedPid
-  }
-  // A bare legacy record for the same PID without metadata does not prove a different owner.
-  return (
-    !(parsed.pid === target.pid && parsed.startedAtMs === null && !parsed.launchNonce) &&
-    !incarnation.sameEndpointIdentity(target, parsed)
-  )
-}
-
-async function readDifferentLiveOwnerInPidFile(
-  pidPath: string,
-  observedPid: number | undefined,
-  target?: incarnation.DaemonPidOwner | null
-): Promise<incarnation.DaemonPidOwner | null> {
-  try {
-    const parsed = parseDaemonPidFile(await readFile(pidPath, 'utf8'))
-    if (
-      !parsed ||
-      !Number.isSafeInteger(parsed.pid) ||
-      parsed.pid <= 0 ||
-      procInspect.inspectProcessLiveness(parsed.pid).status === 'exited'
-    ) {
-      return null
-    }
-    return isDifferentLiveOwner(parsed, observedPid, target) ? parsed : null
-  } catch {
-    return null
-  }
-}
-
-export async function waitForTargetProcessExit(
-  observedPid: number | undefined,
-  target: incarnation.DaemonPidOwner | null | undefined,
-  timeoutMs: number
-): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline && !isTargetDaemonProcessExited(observedPid, target)) {
-    await new Promise((resolve) => setTimeout(resolve, 50))
-  }
-  if (!isTargetDaemonProcessExited(observedPid, target)) {
-    await new Promise<void>((resolve) => setImmediate(resolve))
-  }
-  return isTargetDaemonProcessExited(observedPid, target)
+  return liveFromConfirm ? { status: 'replaced', owner: liveFromConfirm } : { status: null }
 }
 
 /** Wait for a targeted non-idle daemon to release its endpoint, separating process exit proof from ownership change. */
@@ -231,35 +191,29 @@ export async function waitForShutdownExitOrTakeover(
     if (!options?.waitForProcessExit) {
       return { status: 'exited', targetExited: true }
     }
-    const liveOther = await readDifferentLiveOwnerInPidFile(pidPath, observedPid, target)
-    if (liveOther) {
-      return replaced(liveOther)
+    const first = await confirmPidDeadOrReplaced(
+      pidPath,
+      observedPid,
+      target,
+      options.acceptUnlinkedAfterRetire
+    )
+    if (first.status === 'exited') {
+      return { status: 'exited', targetExited: true }
     }
-    let liveFromConfirm: incarnation.DaemonPidOwner | null = null
-    const onLiveOwner = (owner: incarnation.DaemonPidOwner): void => {
-      if (isDifferentLiveOwner(owner, observedPid, target)) {
-        liveFromConfirm = owner
+    if (first.status === 'replaced') {
+      return replaced(first.owner)
+    }
+    if (isTargetExited()) {
+      // Honor matching watched exit or prior exact-exit proof even if observedPid was reused by an unrelated process.
+      const second = await confirmPidDeadOrReplaced(pidPath, undefined, target, true)
+      if (second.status === 'exited') {
+        return { status: 'exited', targetExited: true }
+      }
+      if (second.status === 'replaced') {
+        return replaced(second.owner, true)
       }
     }
-    const confirmOpts = {
-      acceptUnlinkedAfterRetire: options.acceptUnlinkedAfterRetire,
-      onLiveOwner
-    }
-    if (await isDaemonProcessConfirmedExited(pidPath, observedPid, confirmOpts)) {
-      return { status: 'exited', targetExited: true }
-    }
-    if (
-      !liveFromConfirm &&
-      isTargetExited() &&
-      (await isDaemonProcessConfirmedExited(pidPath, undefined, {
-        acceptUnlinkedAfterRetire: true,
-        onLiveOwner
-      }))
-    ) {
-      // Honor matching watched exit or prior exact-exit proof even if observedPid was reused by an unrelated process.
-      return { status: 'exited', targetExited: true }
-    }
-    return liveFromConfirm ? replaced(liveFromConfirm) : null
+    return null
   }
   const checkOnce = async (): Promise<ShutdownExitWaitResult | null> => {
     const outcome = await endpointProbe.probeSocketConnect(socketPath)
@@ -292,26 +246,27 @@ export async function waitForShutdownExitOrTakeover(
     }
     await new Promise((resolve) => setTimeout(resolve, 50))
   }
-  return (
-    (await checkOnce()) ?? {
-      status: 'timeout',
-      targetExited: isTargetExited()
-    }
-  )
+  return (await checkOnce()) ?? { status: 'timeout', targetExited: isTargetExited() }
 }
 
-export async function confirmHandoverIncumbentExited(params: {
+export async function confirmHandoverIncumbentExited(p: {
   socketPath: string
   pidPath: string
   incumbentPid?: number
   timeoutMs: number
   onExited?: () => void
 }): Promise<boolean> {
-  const { socketPath, pidPath, incumbentPid, timeoutMs, onExited } = params
-  if (!(await waitForDaemonEndpointAndProcessDead(socketPath, pidPath, incumbentPid, timeoutMs))) {
+  if (
+    !(await waitForDaemonEndpointAndProcessDead(
+      p.socketPath,
+      p.pidPath,
+      p.incumbentPid,
+      p.timeoutMs
+    ))
+  ) {
     return false
   }
-  onExited?.()
+  p.onExited?.()
   console.warn('[daemon] Skipping live handover: incumbent daemon already exited')
   return true
 }

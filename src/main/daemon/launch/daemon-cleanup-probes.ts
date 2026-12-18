@@ -25,11 +25,8 @@ export const safeCallback = (fn?: () => void): void => {
 
 const notifyObservedLiveOwner = (
   options: Pick<CleanupDaemonForProtocolOptions, 'onLiveOwnerObserved'> | undefined,
-  waitResult: exitWait.ShutdownExitWaitResult
-): void =>
-  waitResult.observedLiveOwner
-    ? safeCallback(() => options?.onLiveOwnerObserved?.(waitResult.observedLiveOwner!))
-    : undefined
+  owner?: exitWait.ShutdownExitWaitResult['observedLiveOwner']
+): void => (owner ? safeCallback(() => options?.onLiveOwnerObserved?.(owner)) : undefined)
 
 export async function verifyUnackedShutdownExit(params: {
   socketPath: string
@@ -55,7 +52,7 @@ export async function verifyUnackedShutdownExit(params: {
     DAEMON_SELF_SHUTDOWN_WAIT_MS,
     { waitForProcessExit: true }
   )
-  notifyObservedLiveOwner(params.options, waitResult)
+  notifyObservedLiveOwner(params.options, waitResult.observedLiveOwner)
   // Let any already-reaped local child 'exit' callback fire before refreshing exit proof and classification.
   await new Promise<void>((resolve) => setImmediate(resolve))
   let targetExited =
@@ -128,7 +125,7 @@ export async function settleNonIdleShutdownExit(params: {
         acceptUnlinkedAfterRetire: params.observedPid === process.pid
       }
     )
-    notifyObservedLiveOwner(params.options, waitResult)
+    notifyObservedLiveOwner(params.options, waitResult.observedLiveOwner)
     await new Promise<void>((resolve) => setImmediate(resolve))
     let targetExited =
       waitResult.targetExited ||
@@ -181,7 +178,10 @@ export async function probePreConnectCleanupResult(params: {
         params.pidPath,
         params.observedPid,
         params.idleErrorExitWaitMs,
-        { onLiveOwner: (owner) => safeCallback(() => params.options?.onLiveOwnerObserved?.(owner)) }
+        {
+          expectedOwner: target,
+          onLiveOwner: (owner) => notifyObservedLiveOwner(params.options, owner)
+        }
       )
       if (waitStatus === 'exited') {
         safeCallback(params.options?.onTargetStopped)
@@ -206,7 +206,7 @@ export async function probePreConnectCleanupResult(params: {
         targetConfirmedExited: params.options.targetConfirmedExited
       }
     )
-    notifyObservedLiveOwner(params.options, waitResult)
+    notifyObservedLiveOwner(params.options, waitResult.observedLiveOwner)
     const targetExited =
       waitResult.status === 'exited' ||
       waitResult.targetExited ||

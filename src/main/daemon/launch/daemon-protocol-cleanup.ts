@@ -251,7 +251,7 @@ export async function cleanupDaemonForProtocol(
       pidPath,
       observedPid,
       reusableClient ? idleRetireWaitMs : IDLE_ERROR_EXIT_WAIT_MS,
-      { onLiveOwner }
+      { expectedOwner: shutdownTarget, onLiveOwner }
     )
     return probes.toUnackedExitResult(waitStatus, 'retired')
   }
@@ -269,6 +269,7 @@ export async function cleanupDaemonForProtocol(
         {
           acceptUnlinkedAfterRetire: observedPid === process.pid,
           listenerDrainMs: IDLE_RETIRE_LISTENER_DRAIN_MS,
+          expectedOwner: shutdownTarget,
           onLiveOwner
         }
       )

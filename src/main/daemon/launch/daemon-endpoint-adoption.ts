@@ -95,11 +95,22 @@ export async function beginDaemonAdoption(
   socketPath: string,
   tokenPath: string,
   pidPath: string,
-  recoveryDeadlineMs: number
+  recoveryDeadlineMs: number,
+  onLiveOwnerObserved?: (owner: DaemonEndpointIdentity) => void
 ) {
   const initialOwner = await readDaemonPidRecordAsync(pidPath)
   let adoptionIdentity: DaemonEndpointIdentity | null = null
-  let adoptionClient: DaemonClient | null = new DaemonClient({ socketPath, tokenPath })
+  const observedControlOwners: DaemonEndpointIdentity[] = []
+  const assertControlIdentity = (identity: DaemonEndpointIdentity | null): void => {
+    if (identity && !observedControlOwners.some((prev) => sameEndpointIdentity(prev, identity))) {
+      observedControlOwners.push(identity)
+    }
+  }
+  let adoptionClient: DaemonClient | null = new DaemonClient({
+    socketPath,
+    tokenPath,
+    assertControlIdentity
+  })
   try {
     await adoptionClient.ensureConnectedWithin(daemonRecoveryProbeTimeoutMs(recoveryDeadlineMs))
     adoptionIdentity = adoptionClient.getDaemonIdentity()
@@ -107,6 +118,10 @@ export async function beginDaemonAdoption(
   } catch {
     adoptionClient.disconnect()
     adoptionClient = null
+    adoptionIdentity ??= observedControlOwners[0] ?? null
+    for (const owner of observedControlOwners) {
+      onLiveOwnerObserved?.(owner)
+    }
   }
   const takeAdoptionClient = (): DaemonClient | null => {
     const taken = adoptionClient
@@ -133,7 +148,19 @@ export async function holdDaemonAdoptionLease(
   }
 ): Promise<DaemonProcessHandle> {
   const { socketPath, tokenPath, pidPath, connectedClient, expectedIdentity } = options
-  const client = connectedClient ?? new DaemonClient({ socketPath, tokenPath })
+  const observedOwners: DaemonEndpointIdentity[] = []
+  const recordOwner = (identity: DaemonEndpointIdentity | null): void => {
+    if (
+      identity &&
+      (!expectedIdentity || !sameEndpointIdentity(expectedIdentity, identity)) &&
+      !observedOwners.some((prev) => sameEndpointIdentity(prev, identity))
+    ) {
+      observedOwners.push(identity)
+    }
+  }
+  const client =
+    connectedClient ??
+    new DaemonClient({ socketPath, tokenPath, assertControlIdentity: recordOwner })
   try {
     await client.ensureConnected()
     const actualIdentity = readDaemonEndpointIdentity(client)
@@ -141,9 +168,7 @@ export async function holdDaemonAdoptionLease(
       expectedIdentity &&
       (!actualIdentity || !sameEndpointIdentity(expectedIdentity, actualIdentity))
     ) {
-      if (actualIdentity) {
-        options.onLiveOwnerObserved?.(actualIdentity)
-      }
+      recordOwner(actualIdentity)
       throw new DaemonEndpointOwnershipError('Daemon endpoint ownership changed during startup')
     }
     await reconcileDaemonPidOwnership(client, pidPath)
@@ -154,6 +179,9 @@ export async function holdDaemonAdoptionLease(
     leased.releaseAdoptionLease = () => client.disconnect()
     return leased
   } catch (error) {
+    for (const owner of observedOwners) {
+      options.onLiveOwnerObserved?.(owner)
+    }
     client.disconnect()
     throw error
   }

@@ -171,6 +171,7 @@ export class DaemonClient {
       const streamHello = await controlBootstrap.race(sendHello(pendingStreamSocket, 'stream'))
       this.assertConnectionAttemptCurrent(attemptGeneration, this.streamSocket)
       if (!sameDaemonIdentity(controlHello.identity, streamHello.identity)) {
+        this.checkControlIdentity?.(streamHello.identity)
         throw new DaemonProtocolError('Daemon identity changed during connection')
       }
       const identity = controlHello.identity

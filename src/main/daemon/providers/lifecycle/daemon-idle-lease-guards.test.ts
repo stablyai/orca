@@ -1,5 +1,6 @@
 import { rmdirSync, rmSync } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
@@ -10,10 +11,14 @@ import {
 } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import * as daemonHealth from '../../health/daemon-health'
 import {
+  beginDaemonAdoption,
   DaemonEndpointOwnershipError,
   holdDaemonAdoptionLease
 } from '../../launch/daemon-endpoint-adoption'
-import { waitForDaemonEndpointAndProcessDeadStatus } from '../../launch/daemon-endpoint-exit-wait'
+import {
+  waitForDaemonEndpointAndProcessDeadStatus,
+  waitForTargetProcessExit
+} from '../../launch/daemon-endpoint-exit-wait'
 import * as launchPaths from '../../launch/daemon-launch-paths'
 import { prepareDaemonReplacement } from '../../launch/daemon-replacement-preflight'
 import {
@@ -202,6 +207,111 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, [B, X,
         warnSpy.mockRestore()
         trackSpy.mockRestore()
       }
+    }
+
+    // 5) Round 45 (1): Idle wait sees a new nonce on a REUSED PID before pidPath vanishes ->
+    //    returns 'replaced' and reports B via onLiveOwner.
+    const expectedA = { pid: 9_530, startedAtMs: 1_000, launchNonce: 'r45-old-A' }
+    const reusedPidB = { pid: 9_530, startedAtMs: 2_000, launchNonce: 'r45-reused-B' }
+    await rm(pidPath, { force: true })
+    publishDaemonPidFile(pidPath, reusedPidB)
+    const kill5 = vi.spyOn(process, 'kill').mockReturnValue(true)
+    const probe5 = vi.spyOn(endpointProbe, 'probeSocketConnect').mockResolvedValue('missing')
+    const observed5: unknown[] = []
+    try {
+      const status = await waitForDaemonEndpointAndProcessDeadStatus(
+        socketPath,
+        pidPath,
+        expectedA.pid,
+        50,
+        {
+          expectedOwner: expectedA,
+          onLiveOwner: (owner) => {
+            observed5.push(owner)
+            rmSync(pidPath, { force: true })
+          }
+        }
+      )
+      expect(status).toBe('replaced')
+      expect(observed5).toEqual([expect.objectContaining(reusedPidB)])
+    } finally {
+      kill5.mockRestore()
+      probe5.mockRestore()
+    }
+
+    // 6) Round 45 (4): waitForTargetProcessExit short-circuits on the first proven ESRCH
+    //    even if a subsequent probe would see PID reuse.
+    let kill6Calls = 0
+    const kill6 = vi.spyOn(process, 'kill').mockImplementation(() => {
+      if (++kill6Calls === 1) {
+        throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' })
+      }
+      return true
+    })
+    try {
+      expect(await waitForTargetProcessExit(9_540, expectedA, 50)).toBe(true)
+      expect(kill6Calls).toBe(1)
+    } finally {
+      kill6.mockRestore()
+    }
+
+    // 7) Round 45 (2): beginDaemonAdoption and holdDaemonAdoptionLease retain authenticated
+    //    control owner B when the stream socket fails right after control hello.
+    const streamFailB = { pid: 9_550, startedAtMs: 2_500, launchNonce: 'r45-stream-fail-B' }
+    const childExpected = { pid: 9_551, startedAtMs: 3_000, launchNonce: 'r45-child-expected' }
+    await rm(socketPath, { force: true })
+    await writeFile(tokenPath, 'r45-test-token')
+    const server = createServer((sock) => {
+      let buf = ''
+      sock.on('data', (chunk) => {
+        buf += chunk.toString('utf8')
+        const nl = buf.indexOf('\n')
+        if (nl === -1) {
+          return
+        }
+        const msg: { role?: string } = JSON.parse(buf.slice(0, nl))
+        if (msg.role === 'control') {
+          sock.write(
+            `${JSON.stringify({ type: 'hello', ok: true, daemonIdentity: streamFailB })}\n`
+          )
+        } else {
+          sock.destroy()
+        }
+      })
+    })
+    await new Promise<void>((resolve) => server.listen(socketPath, resolve))
+    try {
+      const adoptObserved: unknown[] = []
+      const adopted = await beginDaemonAdoption(
+        socketPath,
+        tokenPath,
+        pidPath,
+        Number.MAX_SAFE_INTEGER,
+        (owner) => void adoptObserved.push(owner)
+      )
+      expect(adopted.adoptionIdentity).toEqual(expect.objectContaining(streamFailB))
+      expect(adoptObserved).toEqual([expect.objectContaining(streamFailB)])
+
+      const leaseObserved2: unknown[] = []
+      await expect(
+        holdDaemonAdoptionLease(
+          {
+            launchNonce: childExpected.launchNonce,
+            observedIdentity: childExpected,
+            shutdown: async () => {}
+          },
+          {
+            socketPath,
+            tokenPath,
+            pidPath,
+            expectedIdentity: childExpected,
+            onLiveOwnerObserved: (owner) => void leaseObserved2.push(owner)
+          }
+        )
+      ).rejects.toThrow()
+      expect(leaseObserved2).toEqual([expect.objectContaining(streamFailB)])
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()))
     }
   } finally {
     cleanupRelocatedSocketDir(dir)
