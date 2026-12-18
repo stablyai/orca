@@ -3,6 +3,7 @@ import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { QODER_CN_ACP_DIALECT } from '../acp/acp-dialects/qoder-cn-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverAppendSystemPromptFileInstructions } from '../acp/launch/acp-instructions'
+import { QODER_CN_TRANSCRIPT_IMPORT } from './qoder-cn-transcript-import'
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { stripAnsiEscapeSequences } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
@@ -11,11 +12,9 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
-// Qoder CLI CN keeps sessions under `$QODERCN_CONFIG_DIR` (default `~/.qoder-cn`); Session History
-// does not scan `qoder-cn` rows yet, while `resumeAgents` still guards terminal resumes.
+// Qoder CLI CN's terminal and ACP chats share the account's projects store.
 const QODER_CN_SESSION_HISTORY: StructuredAgentSessionHistory = {
-  rowAgents: [],
-  resumeAgents: ['qoder-cn'],
+  rowAgents: ['qoder-cn'],
   rowSessionId: (link) => link.handle.nativeId,
   parseResumeArgs: (args) =>
     resumeInvocationFromOptions(args, {
@@ -117,6 +116,6 @@ export const QODER_CN_LAUNCH_SPEC: AcpLaunchSpec = {
   instructions: deliverAppendSystemPromptFileInstructions,
   // Its ACP server rejects non-absolute stdio MCP commands (e.g. `npx`), so resolve or omit them.
   absoluteMcpCommands: true,
-  transcriptImport: null,
+  transcriptImport: QODER_CN_TRANSCRIPT_IMPORT,
   sessionHistory: QODER_CN_SESSION_HISTORY
 }
