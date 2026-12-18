@@ -27,6 +27,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
   useUiLanguageRevision()
   const {
     devices,
+    refreshDevices,
     selectedUdid,
     setSelectedUdid,
     loading,
@@ -81,6 +82,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         devices={devices}
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
+        onOpenPicker={() => void refreshDevices()}
         onSelectDevice={(udid) => {
           setSelectedUdid(udid)
           void attach(udid)

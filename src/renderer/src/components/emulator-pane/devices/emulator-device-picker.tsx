@@ -20,6 +20,7 @@ type Props = {
   disabled?: boolean
   /** The paired server that runs these devices; null for this computer. */
   serverLabel?: string | null
+  onOpenPicker?: () => void
   onSelectDevice: (id: string) => void
 }
 
@@ -28,6 +29,7 @@ export function EmulatorDevicePicker({
   selectedUdid,
   disabled,
   serverLabel,
+  onOpenPicker,
   onSelectDevice
 }: Props) {
   const t = useTranslate()
@@ -107,7 +109,9 @@ export function EmulatorDevicePicker({
       open={open}
       onOpenChange={(value) => {
         setOpen(value)
-        if (!value) {
+        if (value) {
+          onOpenPicker?.()
+        } else {
           setSearch('')
           setSharedOpen(false)
         }
@@ -120,7 +124,7 @@ export function EmulatorDevicePicker({
           role="combobox"
           aria-expanded={open}
           aria-label={chooseLabel}
-          disabled={disabled || devices.length === 0}
+          disabled={disabled}
           className="h-7 w-56 min-w-7 shrink justify-between"
         >
           <span className="truncate">

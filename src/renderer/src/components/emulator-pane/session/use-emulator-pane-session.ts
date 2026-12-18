@@ -296,6 +296,7 @@ export function useEmulatorPaneSession({
 
   return {
     ...view,
+    refreshDevices,
     devices,
     selectedUdid,
     setSelectedUdid,
