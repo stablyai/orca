@@ -6,7 +6,8 @@ import type { WslOrcadConnectIntent, WslOrcadConnectionStatus } from './wsl-orca
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { recoverWslOrcad, type WslOrcadRecoveryReason } from './wsl-orcad-liveness-recovery'
 import { supervisedRecoveryContext } from './wsl-orcad-liveness-recovery-context'
-import { confirmsRunning, gatherWslLivenessEvidence, revives } from './wsl-orcad-liveness-evidence'
+import { confirmsRunning, gatherWslLivenessEvidence } from './wsl-orcad-liveness-evidence'
+import { settleSupervisedExit } from './wsl-orcad-liveness-exit'
 import {
   attachSupervisedWatch,
   defaultSchedule,
@@ -19,11 +20,13 @@ import {
   subscribeWake
 } from './wsl-orcad-liveness-monitor'
 import {
+  admitSupervisedConnect,
   disarmSupervised,
   isSupervisedSettling,
   isWatchOrHolderExit,
   noteSupervisedExit,
   newSupervised,
+  noteSupervisedLaunchRefusal,
   retireStoppedSupervised,
   WSL_ORCAD_HEARTBEAT_MS,
   type Supervised,
@@ -63,6 +66,7 @@ export class WslOrcadLivenessSupervisor {
   /** User-initiated (unless `requireRunning`), so it may boot the distro. Resolves once armed. */
   async connect(distro: string, options: WslOrcadConnectIntent = {}): Promise<WslOrcadConnection> {
     const entry = this.entryFor(distro)
+    admitSupervisedConnect(entry, Boolean(options.requireRunning))
     // Clear prior failures even if the bridge offer is unchanged.
     const reportReady = entry.busy || (entry.state !== null && entry.state !== 'ready')
     // Explicit connect supersedes pending recovery/rechecks and owns rearming.
@@ -80,6 +84,7 @@ export class WslOrcadLivenessSupervisor {
         await this.arm(entry, connection, recheck)
       }
     } catch (error) {
+      noteSupervisedLaunchRefusal(entry, error, generation)
       await settleFailedSupervisedConnect(error, {
         current: () => entry.generation === generation,
         deployed,
@@ -100,6 +105,14 @@ export class WslOrcadLivenessSupervisor {
     const entry = this.supervised.get(wslDistroHolderKey(distro))
     if (entry) {
       this.trigger(entry, { source: 'holder', code: exit.code })
+    }
+  }
+
+  /** The user opened work on the host: its next relaunch may try past a lasting refusal. */
+  forgetLaunchRefusal(distro: string): void {
+    const entry = this.supervised.get(wslDistroHolderKey(distro))
+    if (entry) {
+      entry.launchRefusal = null
     }
   }
 
@@ -294,21 +307,12 @@ export class WslOrcadLivenessSupervisor {
         return
       case 'distro-stopped':
         return this.onDistroStopped(entry)
-      // A restarted distro, like an exited orcad, relaunches only for visible work and never after an idle stop.
       case 'distro-restarted':
       case 'orcad-exited': {
-        disarmSupervised(entry)
-        const generation = entry.generation
-        const visible = await revives(this.deps, entry.distro)
-        if (entry.generation !== generation) {
-          return
-        }
-        if (!visible) {
-          // Relaunch without visible demand would defeat managed orcad idle exit.
-          this.publish(entry, { state: 'idle', terminals: 'unverifiable' })
-          return this.deps.manager.retireListener(entry.distro)
-        }
-        return this.recover(entry, verdict.kind)
+        const { kind } = verdict
+        const publish = (status: WslOrcadConnectionStatus) => this.publish(entry, status)
+        const recover = () => this.recover(entry, kind)
+        return settleSupervisedExit(entry, kind === 'distro-restarted', this.deps, publish, recover)
       }
     }
   }

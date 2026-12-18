@@ -9,6 +9,7 @@ import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import type { WslLivenessEvidence, WslLivenessTrigger } from './wsl-orcad-liveness-verdict'
 import type { WslOrcadReconnectBackoff } from './wsl-orcad-reconnect-backoff'
 import type { WslOrcadWatch } from './wsl-orcad-watch'
+import { OrcadLaunchBlockedError } from '../../managed-server/activation/orcad-launch-blocked'
 
 /** A ready connection with a held watch re-reads only the running list this often. */
 export const WSL_ORCAD_HEARTBEAT_MS = 120_000
@@ -76,6 +77,8 @@ export type Supervised = {
   lastExitMs: number | null
   /** Withdraws the stop's wait for a running distro, so a stopped or removed host stops asking. */
   cancelDeferral: (() => void) | null
+  /** A launch check that won't clear by itself: no background launch until the user or a state change. */
+  launchRefusal: OrcadLaunchBlockedError | null
 }
 
 export function newSupervised(
@@ -99,7 +102,28 @@ export function newSupervised(
     state: null,
     lastBeatMs: nowMs,
     lastExitMs: null,
-    cancelDeferral: null
+    cancelDeferral: null,
+    launchRefusal: null
+  }
+}
+
+/** Background work (`requireRunning`) never relaunches past a lasting refusal; the user's connect retries it. */
+export function admitSupervisedConnect(entry: Supervised, background: boolean): void {
+  if (background && entry.launchRefusal) {
+    throw entry.launchRefusal
+  }
+  entry.launchRefusal = null
+}
+
+/** Holds a lasting launch refusal; the next allowed relaunch starts a fresh ladder. */
+export function noteSupervisedLaunchRefusal(
+  entry: Supervised,
+  error: unknown,
+  generation: number
+): void {
+  if (entry.generation === generation && error instanceof OrcadLaunchBlockedError && !error.retry) {
+    entry.launchRefusal = error
+    entry.backoff.reset()
   }
 }
 
@@ -137,6 +161,7 @@ export async function retireStoppedSupervised(
   verify: () => unknown
 ): Promise<void> {
   disarmSupervised(entry)
+  entry.launchRefusal = null
   if (entry.state !== 'distro-stopped') {
     publish({ state: 'distro-stopped', terminals: 'exited', recovering: false })
   }

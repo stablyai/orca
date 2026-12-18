@@ -230,6 +230,7 @@ export function createWslHostConnector(options: {
       return connected
     },
     forgetPairingFailures: (environmentId) => pairingRecovery.repairs.forgetFailures(environmentId),
+    forgetLaunchRefusal: (distro) => liveness.forgetLaunchRefusal(distro),
     get: (distro) => manager.get(distro),
     isReachable: async (distro, environmentId) =>
       (await readyWhileRunning(distro, environmentId)) ||
