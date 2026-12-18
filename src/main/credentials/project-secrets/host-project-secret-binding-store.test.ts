@@ -80,10 +80,12 @@ describe('HostProjectSecretBindingStore Bitbucket SSH re-key', () => {
 })
 
 describe('HostProjectSecretBindingStore unreadable file', () => {
-  it('refuses a write rather than replace bindings it could not parse', async () => {
+  it.each([
+    ['truncated mid-write', '{"version":1,"bindings":['],
+    ['sealed blobs not an object', '{"version":1,"bindings":[],"sealedBlobs":[]}']
+  ])('refuses a write rather than replace a file it cannot read (%s)', async (_, corrupt) => {
     const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-secret-bindings-'))
     const filePath = path.join(dir, 'project-secret-bindings.json')
-    const corrupt = '{"version":1,"bindings":[' // truncated mid-write
     await fs.writeFile(filePath, corrupt)
     try {
       const store = new HostProjectSecretBindingStore(filePath)

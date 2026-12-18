@@ -16,20 +16,18 @@ import {
 import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { ProjectSecretResolver } from './project-secret-resolver'
-import { foldBitbucketSshBindings, takeBindingWithShadows } from './bitbucket-binding-fold'
-import { readBindingsForWrite } from './project-secret-bindings-file-guard'
+import { takeBindingWithShadows } from './bitbucket-binding-fold'
+import {
+  emptyBindingsFile,
+  normalizeBindingsFile,
+  readBindingsForWrite,
+  type PersistedSecretBindingsFile
+} from './project-secret-bindings-file-guard'
 import {
   sealProjectSecretString,
   unsealProjectSecretString,
   writePrivateSecretStoreFile
 } from './project-secret-sealing'
-
-type PersistedSecretBindingsFile = {
-  version: 1
-  bindings: HostProjectSecretBinding[]
-  /** Base64-encoded encrypted blobs keyed by `sealedRef`. Never leaves this host. */
-  sealedBlobs: Record<string, string>
-}
 
 export type SetProjectSecretBindingInput =
   | {
@@ -69,10 +67,6 @@ export type ProjectSecretsReadinessSummary = {
 
 const BINDINGS_FILE_NAME = 'project-secret-bindings.json'
 
-function emptyFile(): PersistedSecretBindingsFile {
-  return { version: 1, bindings: [], sealedBlobs: {} }
-}
-
 /** Host-local persistent store for Project secret bindings.
  * All literal secrets are sealed via the host SecretStore and never cross IPC/RPC. */
 export class HostProjectSecretBindingStore {
@@ -104,28 +98,11 @@ export class HostProjectSecretBindingStore {
   private async readFile(): Promise<PersistedSecretBindingsFile> {
     try {
       const raw = await fs.readFile(this.getFilePath(), 'utf8')
-      const parsed: unknown = JSON.parse(raw)
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: parsed is verified non-null object
-        const record = parsed as Partial<PersistedSecretBindingsFile>
-        const rawBindings = Array.isArray(record.bindings) ? record.bindings : []
-        // Strip legacy plaintext hint fields from persisted host-vault bindings on read.
-        const bindings = rawBindings.map((entry) =>
-          entry.value.kind === 'host-vault'
-            ? { ...entry, value: { kind: 'host-vault' as const, sealedRef: entry.value.sealedRef } }
-            : entry
-        )
-        return {
-          version: 1,
-          bindings: foldBitbucketSshBindings(bindings),
-          sealedBlobs:
-            record.sealedBlobs && typeof record.sealedBlobs === 'object' ? record.sealedBlobs : {}
-        }
-      }
+      return normalizeBindingsFile(JSON.parse(raw)) ?? emptyBindingsFile()
     } catch {
       // Missing or unreadable file starts empty.
+      return emptyBindingsFile()
     }
-    return emptyFile()
   }
 
   private async writeFile(data: PersistedSecretBindingsFile): Promise<void> {
@@ -156,7 +133,7 @@ export class HostProjectSecretBindingStore {
           throw new Error('1Password connector is disconnected for this project')
         }
       }
-      const data = await readBindingsForWrite(this.getFilePath(), () => this.readFile())
+      const data = await readBindingsForWrite(this.getFilePath())
       const existing = data.bindings.find(
         (entry) => entry.projectId === input.projectId && entry.name === name
       )
