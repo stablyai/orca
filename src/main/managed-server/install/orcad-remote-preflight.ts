@@ -5,6 +5,7 @@ import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtim
 import {
   ORCAD_PROFILE_PREFLIGHT_FLAG,
   ORCAD_PROFILE_PREFLIGHT_TIMEOUT_MS,
+  ORCAD_RECORD_STARTUP_QUALIFICATION_ENV,
   parseOrcadProfilePreflight,
   type OrcadPreflightRuntimeIdentity,
   type OrcadProfilePreflightResponse
@@ -41,7 +42,8 @@ export function orcadProfilePreflightCommand(
   host: RemoteHostPlatform,
   directory: string,
   nonce: string,
-  probeDaemonsUnder?: string
+  probeDaemonsUnder?: string,
+  recordStartupQualification = false
 ): string {
   assertPosixOrcadHost(host)
   const standalone = quotePosixShell(
@@ -53,6 +55,7 @@ export function orcadProfilePreflightCommand(
   )
   const launch = [
     'ORCA_BACKGROUND_LAUNCH=1',
+    ...(recordStartupQualification ? [`${ORCAD_RECORD_STARTUP_QUALIFICATION_ENV}=1`] : []),
     '"$orcad_runtime"',
     '${orcad_entry:+"$orcad_entry"}',
     ORCAD_PROFILE_PREFLIGHT_FLAG,
@@ -62,7 +65,7 @@ export function orcadProfilePreflightCommand(
   return (
     `if [ -x ${standalone} ]; then orcad_runtime=${standalone}; orcad_entry=; ` +
     `elif [ -e ${marker} ]; then ${orcadNodeSlotRuntimeCommand(host, directory)}${selectOrcadSlotEntryCommand(host, directory)}; ` +
-    `else exit 78; fi; ${launch}`
+    `else exit 78; fi; unset BUN_BE_BUN BUN_OPTIONS; ${launch}`
   )
 }
 
@@ -72,6 +75,8 @@ export async function preflightInstalledOrcad(options: {
   host: RemoteHostPlatform
   remoteInstallDir: string
   probeDaemonsUnder?: string
+  /** POSIX only: the candidate records its startup qualification once its full check passes. */
+  recordStartupQualification?: boolean
   fullVersion: string
   /** Override for cross-version updates whose bundled Node differs from the running build's pin. */
   expectedRuntimeIdentity?: OrcadPreflightRuntimeIdentity
@@ -84,7 +89,8 @@ export async function preflightInstalledOrcad(options: {
         options.host,
         options.remoteInstallDir,
         nonce,
-        options.probeDaemonsUnder
+        options.probeDaemonsUnder,
+        options.recordStartupQualification
       )
   const output = await execPreflightCommand(options.conn, command, {
     signal: options.signal,

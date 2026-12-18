@@ -8,6 +8,7 @@ import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-sess
 import { ProviderAcquisitionStarts } from '../../provider-process/provider-acquisition-starts'
 import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from '../../text-generation/execution/source-control-generation-limits'
 import { acpPrivateTempConnect } from '../launch/acp-private-temp'
+import { resolveAcpTextTaskAskWrite } from '../launch/acp-launch-permission-modes'
 import { acpTextTaskLaunch } from './acp-text-task-launch'
 import { acpClientInfo } from '../launch/acp-client-info'
 import {
@@ -70,7 +71,9 @@ export class AcpTextTasks {
     observeRoot: (connection: AcpStructuredConnection) => void
   ): Promise<string | null> {
     const { spec } = this.deps
-    const namingPrompt = conversationNameTaskPrompt(input.prompt)
+    const taskPrompt = conversationNameTaskPrompt(input.prompt)
+    // The naming turn runs no command, including one quoted in the first request.
+    const namingPrompt = spec.dialect.escapeContextCommands?.(taskPrompt) ?? taskPrompt
     const deadlineAt = Date.now() + SOURCE_CONTROL_GENERATION_TIMEOUT_MS
     const deadline = new AbortController()
     const timer = setTimeout(
@@ -89,7 +92,6 @@ export class AcpTextTasks {
     let cwd: string | undefined
     let release = (): void => {}
     let sessionId = ''
-    let modeConfigId = 'mode'
     let completed = false
     let headless = false
     let starting = false
@@ -236,7 +238,7 @@ export class AcpTextTasks {
         })
       }
       starting = true
-      await waitForPromiseWithSignal(
+      const askPermissionWrite = await waitForPromiseWithSignal(
         server
           .start({
             cwd,
@@ -247,10 +249,7 @@ export class AcpTextTasks {
           })
           .then((started) => {
             sessionId = started.sessionId
-            modeConfigId =
-              started.response.configOptions?.find(
-                (option) => option.category === 'mode' && option.type === 'select'
-              )?.id ?? 'mode'
+            return resolveAcpTextTaskAskWrite(spec, started.response.configOptions)
           })
           .finally(() => {
             starting = false
@@ -258,9 +257,9 @@ export class AcpTextTasks {
           }),
         taskSignal
       )
-      if (spec.permissionModeConfig) {
+      if (askPermissionWrite) {
         await waitForPromiseWithSignal(
-          server.setConfigOption(modeConfigId, spec.permissionModeConfig.values.ask),
+          server.setConfigOption(askPermissionWrite.configId, askPermissionWrite.value),
           taskSignal
         )
       }

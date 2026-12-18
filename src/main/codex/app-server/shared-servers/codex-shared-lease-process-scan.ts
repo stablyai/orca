@@ -4,9 +4,9 @@ import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { spawnTokenFromEnvironBlock } from '../../../runtime/agent-session/ownership/agent-session-spawn-token-readback'
 import {
   childrenByParent,
-  coalescedReading,
   descendants
-} from './codex-shared-host-process-reading'
+} from '../../../../shared/process-observation/tables/process-tree-walk'
+import { coalescedReading } from './codex-shared-host-process-reading'
 
 /** Bounds the /proc reads in flight, so one walk can't monopolize the fs thread pool. */
 const PROC_READ_BATCH = 128

@@ -20,4 +20,5 @@ export function cssTransition(
 }
 
 /** The view `cssTransition` and `useMotionState` styles go on. */
-export const MotionView = Animated.View
+// Annotated so the emitted declaration names Reanimated's own type, not a path inside React Native.
+export const MotionView: typeof Animated.View = Animated.View

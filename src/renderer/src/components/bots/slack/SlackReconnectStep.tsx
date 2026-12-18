@@ -8,8 +8,6 @@ import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import type { Bot } from '../../../../../shared/bot-types'
 import { BotHowToAsk } from '../BotHowToAsk'
 import { SlackConfigTokenForm } from './SlackConfigTokenForm'
 import { useDeviceSignInLabel } from './slack-hand-off-parts'
@@ -63,7 +61,6 @@ export function slackReconnectTitle(
 }
 
 export function SlackReconnectStep({
-  bot,
   hostName,
   offer,
   mine,
@@ -74,7 +71,6 @@ export function SlackReconnectStep({
   onSubmit,
   onCancel
 }: {
-  bot: Bot
   hostName: string | null
   /** Set only with `hostName`: whose token lapsed is named in the line. */
   offer: SlackReconnectOffer | null
@@ -226,8 +222,6 @@ export function SlackReconnectStep({
         >
           <SlackConfigTokenForm
             compact
-            // This desktop's own token is made with this computer's Slack login.
-            hostId={mine ? LOCAL_EXECUTION_HOST_ID : bot.hostId}
             submitLabel={
               unsure
                 ? t('bots.slack.reconnect.continue', 'Continue')

@@ -250,3 +250,40 @@ async function waitForAgentPromptPoll(
     }
   })
 }
+
+export async function settleAcceptedAgentPromptDelivery(args: {
+  inputAccepted: RuntimeTerminalPromptDelivery
+  baseline: AgentPromptActivity
+  readActivity: () => AgentPromptActivity
+  acceptTurnStart: (evidence: AgentPromptTurnStartEvidence) => boolean
+  forgetRequest: () => void
+  markTurnStarted: () => void
+  signal?: AbortSignal
+  timeoutMs: number
+}): Promise<RuntimeTerminalPromptDelivery> {
+  try {
+    await verifyAgentPromptSubmission({
+      baseline: args.baseline,
+      readActivity: args.readActivity,
+      acceptTurnStart: args.acceptTurnStart,
+      allowOutputEvidence: false,
+      signal: args.signal,
+      timeoutMs: args.timeoutMs
+    })
+    args.forgetRequest()
+    args.markTurnStarted()
+    return {
+      ...args.inputAccepted,
+      stages: ['input_accepted', 'turn_started']
+    }
+  } catch (error) {
+    if (error instanceof Error && error.message === AGENT_PROMPT_STALLED_ERROR) {
+      return args.inputAccepted
+    }
+    if (error instanceof Error && error.message === 'agent_prompt_blocked') {
+      args.forgetRequest()
+      return { ...args.inputAccepted, observation: 'permission' }
+    }
+    throw error
+  }
+}

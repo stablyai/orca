@@ -1,5 +1,9 @@
 import { z } from 'zod'
-import { readRemoteBrowserEvalJson } from './remote-browser-page-input-model'
+import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
+import {
+  readRemoteBrowserEvalJson,
+  type RemoteBrowserRuntimeTarget
+} from './remote-browser-page-input-model'
 
 // Why: a <select>'s option list is a browser widget outside the page's compositor surface, so
 // the screencast never shows it. The pane draws the list itself from what the page reports.
@@ -8,6 +12,9 @@ const MAX_SELECT_POPUP_OPTIONS = 2_000
 const MAX_SELECT_POPUP_LABEL_LENGTH = 500
 // The read leaves the opened <select> here so the choice acts on that element, not on whatever has focus.
 const OPENED_SELECT_KEY = `Symbol.for('orca.remote-browser-opened-select')`
+// Page-side copy of sliceAtCodeUnitLimit: a cut through an emoji would leave a lone surrogate.
+const CLIP_SELECT_LABEL = `
+  const clipLabel = (label) => label.slice(0, ${MAX_SELECT_POPUP_LABEL_LENGTH} - (label.length > ${MAX_SELECT_POPUP_LABEL_LENGTH} && label.charCodeAt(${MAX_SELECT_POPUP_LABEL_LENGTH - 1}) >= 0xd800 && label.charCodeAt(${MAX_SELECT_POPUP_LABEL_LENGTH - 1}) <= 0xdbff ? 1 : 0));`
 
 // Walks to the focused element through shadow roots and same-origin frames, adding each frame's
 // content offset so the rect is in top-level viewport CSS pixels.
@@ -50,7 +57,7 @@ export function readRemoteSelectListOpenedResult(result: unknown): RemoteSelectL
 }
 
 /** Reads the open <select> list the last press or key opened, and closes the host's invisible copy. */
-export const REMOTE_OPEN_SELECT_POPUP_EXPRESSION = `(() => {${FIND_NATIVE_OPEN_SELECT}
+export const REMOTE_OPEN_SELECT_POPUP_EXPRESSION = `(() => {${FIND_NATIVE_OPEN_SELECT}${CLIP_SELECT_LABEL}
   if (!nativeListOpen) { return JSON.stringify({ selectFocused: Boolean(select), popup: null }); }
   window[${OPENED_SELECT_KEY}] = new WeakRef(select);
   // Why: the host's list would stay open unseen and take a later click; blurring closes it.
@@ -65,10 +72,10 @@ export const REMOTE_OPEN_SELECT_POPUP_EXPRESSION = `(() => {${FIND_NATIVE_OPEN_S
   const options = Array.from(select.options).slice(0, ${MAX_SELECT_POPUP_OPTIONS}).map((option) => {
     const group = option.parentElement && option.parentElement.tagName === 'OPTGROUP' ? option.parentElement : null;
     return {
-      label: option.label.slice(0, ${MAX_SELECT_POPUP_LABEL_LENGTH}),
+      label: clipLabel(option.label),
       disabled: option.disabled || Boolean(group && group.disabled),
       hidden: option.hidden || getComputedStyle(option).display === 'none' || Boolean(group && isHiddenGroup(group)),
-      group: group ? group.label.slice(0, ${MAX_SELECT_POPUP_LABEL_LENGTH}) : null
+      group: group ? clipLabel(group.label) : null
     };
   });
   return JSON.stringify({
@@ -88,13 +95,13 @@ export function buildRemoteSelectOptionChoiceExpression(choice: {
   optionCount: number
   label: string
 }): string {
-  return `(() => {
+  return `(() => {${CLIP_SELECT_LABEL}
   const opened = window[${OPENED_SELECT_KEY}];
   const select = opened ? opened.deref() : null;
   const option = select ? select.options[${JSON.stringify(choice.index)}] : null;
   const group = option && option.parentElement && option.parentElement.tagName === 'OPTGROUP' ? option.parentElement : null;
   // The page changed the select while the picker was open; choosing could hit the wrong option.
-  if (!option || !select.isConnected || select.disabled || select.options.length !== ${JSON.stringify(choice.optionCount)} || option.disabled || (group && group.disabled) || option.label.slice(0, ${MAX_SELECT_POPUP_LABEL_LENGTH}) !== ${JSON.stringify(choice.label)}) {
+  if (!option || !select.isConnected || select.disabled || select.options.length !== ${JSON.stringify(choice.optionCount)} || option.disabled || (group && group.disabled) || clipLabel(option.label) !== ${JSON.stringify(choice.label)}) {
     return 'stale';
   }
   if (select.selectedIndex === option.index) { return 'unchanged'; }
@@ -161,4 +168,51 @@ export function groupRemoteSelectPopupOptions(
     }
   })
   return groups
+}
+
+export type RemoteBrowserPress = {
+  target: RemoteBrowserRuntimeTarget
+  pageId: string
+  operationToken: RemoteBrowserOperationToken
+}
+
+export type RemoteSelectPopupState = RemoteSelectPopup &
+  RemoteBrowserPress & {
+    clientRect: { left: number; top: number; width: number; height: number }
+  }
+
+// Script can move focus unseen (a dialog, a reload, an agent), so "not a select" holds only briefly.
+const NOT_SELECT_TRUSTED_MS = 2_000
+
+/** Whether the page's focused element was a select when last read, so keys typed in a text field cost no read. */
+export class RemotePageSelectFocus {
+  private known: { page: string; selectFocused: boolean; at: number } | null = null
+  private epoch = 0
+
+  /** A press, Tab or Escape may have moved focus; reads already in flight no longer count. */
+  forget(): void {
+    this.epoch += 1
+    this.known = null
+  }
+
+  currentEpoch(): number {
+    return this.epoch
+  }
+
+  note(page: string, epoch: number, selectFocused: boolean): void {
+    if (epoch === this.epoch) {
+      this.known = { page, selectFocused, at: performance.now() }
+    }
+  }
+
+  /** Steady typing in a text field reads at most once per trust window. */
+  ruledOut(page: string): boolean {
+    const known = this.known
+    return Boolean(
+      known &&
+      !known.selectFocused &&
+      known.page === page &&
+      performance.now() - known.at < NOT_SELECT_TRUSTED_MS
+    )
+  }
 }

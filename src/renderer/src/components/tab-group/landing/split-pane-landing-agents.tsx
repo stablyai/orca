@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 import { Bot, ChevronDown } from 'lucide-react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
@@ -97,13 +98,13 @@ export function LandingDefaultAgentItem({
   return (
     <CommandItem value="default-agent" selection="palette" onSelect={launchDefault}>
       {defaultAgent ? <AgentIcon agent={defaultAgent} size={16} /> : <Bot />}
-      <span className="min-w-0 truncate">{label}</span>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
       <DropdownMenu open={pickerOpen} onOpenChange={onPickerOpenChange}>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
             aria-label={t('components.tabGroup.splitPaneLanding.chooseAgent', 'Choose agent')}
-            className="-ml-1 flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-foreground/10 data-[state=open]:text-foreground"
+            className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-foreground/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-foreground/10 data-[state=open]:text-foreground"
             // Why: the row's own click launches the default agent; the chevron only opens the list.
             onClick={(event) => event.stopPropagation()}
           >
@@ -112,15 +113,12 @@ export function LandingDefaultAgentItem({
         </DropdownMenuTrigger>
         {pickerMounted ? (
           <DropdownMenuContent
-            align="start"
+            align="end"
             sideOffset={6}
             className="w-64"
             // Why: the portaled menu still bubbles through React to the row, whose click launches the default.
             onClick={(event) => event.stopPropagation()}
-            onCloseAutoFocus={(event) => {
-              event.preventDefault()
-              onPickerClosed()
-            }}
+            onCloseAutoFocus={(event) => restoreFocusOnClose(event, onPickerClosed)}
           >
             <Suspense fallback={null}>
               <QuickLaunchAgentMenuItems
@@ -132,7 +130,6 @@ export function LandingDefaultAgentItem({
           </DropdownMenuContent>
         ) : null}
       </DropdownMenu>
-      <span className="flex-1" />
       <LandingItemShortcut label={shortcut} />
     </CommandItem>
   )

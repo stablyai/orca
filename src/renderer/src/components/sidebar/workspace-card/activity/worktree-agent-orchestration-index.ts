@@ -61,7 +61,6 @@ let runtimeEntriesCache: RuntimeEntriesCache | null = null
 let tabMembershipCache: TabMembershipCache | null = null
 let paneWorktreeProjectionCache: PaneWorktreeProjectionCache | null = null
 let orchestrationIndexCache: OrchestrationIndexCache | null = null
-let indexBuildCount = 0
 
 export function releaseWorktreeAgentOrchestrationIndexCache(): void {
   runtimeEntriesCache = null
@@ -176,7 +175,6 @@ function buildIndex(
   tabsByWorktree: OrchestrationIndexState['tabsByWorktree'],
   paneWorktreeIds: readonly (string | undefined)[]
 ): ReadonlyMap<string, RuntimeOrchestrationRecord> {
-  indexBuildCount += 1
   const worktreeIdsByTabId = getWorktreeIdsByTabId(tabsByWorktree)
   const recordsByWorktree = new Map<string, RuntimeOrchestrationRecord>()
 

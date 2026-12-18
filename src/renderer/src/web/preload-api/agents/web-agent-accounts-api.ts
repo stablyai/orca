@@ -50,6 +50,26 @@ export function createZcodePlanCredentialsApi(): PreloadApi['zcodePlanCredential
   }
 }
 
+export function createDeepSeekCredentialsApi(): PreloadApi['deepseekCredentials'] {
+  const status = {
+    detailsUnavailable: true,
+    apiKeyConfigured: false,
+    envKeyConfigured: false,
+    apiKeyProtection: null
+  }
+  const unsupported = () =>
+    Promise.reject(
+      new Error(
+        'DeepSeek API keys can only be changed in the desktop app on the computer running Orca.'
+      )
+    )
+  return {
+    getStatus: () => Promise.resolve(status),
+    saveApiKey: unsupported,
+    clearApiKey: unsupported
+  }
+}
+
 export function createCursorAccountsApi(): NonNullable<Partial<PreloadApi>['cursorAccounts']> {
   // Cursor auth is host-owned and unreadable here; claiming signed-out would contradict the host-provided usage meter.
   return {
@@ -64,6 +84,25 @@ export function createCursorAccountsApi(): NonNullable<Partial<PreloadApi>['curs
         error: translate(
           'auto.components.web.preloadApi.cursorAccounts.hostOnly',
           'Cursor sign-in details are only readable on the computer running Orca.'
+        )
+      })
+  }
+}
+
+export function createCopilotAccountsApi(): NonNullable<Partial<PreloadApi>['copilotAccounts']> {
+  // Copilot CLI login is host-owned and unreadable in the web client.
+  return {
+    getStatus: () =>
+      Promise.resolve({
+        signedIn: false,
+        login: null,
+        host: null,
+        planType: null,
+        source: null,
+        mismatchLogin: null,
+        error: translate(
+          'auto.components.web.preloadApi.copilotAccounts.hostOnly',
+          'Copilot CLI sign-in details are only readable on the computer running Orca.'
         )
       })
   }
@@ -106,13 +145,6 @@ function rejectHostOnlySignIn(): Promise<never> {
   )
 }
 
-function servingHostLabel(): string {
-  return translate(
-    'auto.components.settings.AccountsPane.remoteServerFallback',
-    'the remote server'
-  )
-}
-
 // Paired server owns accounts; list/select/remove use accounts.* RPCs, while sign-in requires the host login flow.
 export function createClaudeAccountsApi(): PreloadApi['claudeAccounts'] {
   return {
@@ -133,7 +165,7 @@ export function createClaudeAccountsApi(): PreloadApi['claudeAccounts'] {
         { accountId, displayName },
         ACCOUNT_MUTATION_TIMEOUT_MS
       ).catch((error: unknown) => {
-        throw renameUnsupportedOnOldHost(error, servingHostLabel())
+        throw renameUnsupportedOnOldHost(error, null)
       }),
     select: ({ accountId, runtime }) => {
       // No targeted Claude select RPC; null would clear host lane, while concrete account IDs identify their lane.
@@ -178,7 +210,7 @@ export function createCodexAccountsApi(): PreloadApi['codexAccounts'] {
         { accountId, displayName },
         ACCOUNT_MUTATION_TIMEOUT_MS
       ).catch((error: unknown) => {
-        throw renameUnsupportedOnOldHost(error, servingHostLabel())
+        throw renameUnsupportedOnOldHost(error, null)
       }),
     // Why: a WSL lane needs the targeted RPC, or a null selection would clear the host lane.
     select: ({ accountId, runtime, wslDistro }) =>

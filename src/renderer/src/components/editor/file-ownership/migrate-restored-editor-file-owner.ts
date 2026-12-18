@@ -14,7 +14,6 @@ import { requestEditorSaveQuiesce } from '../autosave/editor-autosave'
 import type { RestoredEditorOwnerResult as RestoredEditorOwnerMigrationResult } from '@/store/slices/editor/types/restored-editor-owner'
 import { contentRekeyOutcome } from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 
 export function restoredOwnerMigrationErrorMessage(
   reason: Extract<RestoredEditorOwnerMigrationResult, { ok: false }>['reason']
@@ -30,7 +29,26 @@ export function restoredOwnerMigrationErrorMessage(
       )
 }
 
-export async function migrateRestoredEditorFileOwner(
+/** One migration per file at a time: the editor's load and a server's gate both ask for the same move. */
+const inFlight = new Map<string, Promise<RestoredEditorOwnerMigrationResult>>()
+
+export function migrateRestoredEditorFileOwner(
+  fileId: string,
+  route: RuntimeWorkspaceFileRoute,
+  runtimeEnvironmentId: string | null
+): Promise<RestoredEditorOwnerMigrationResult> {
+  const running = inFlight.get(fileId)
+  if (running) {
+    return running
+  }
+  const migration = migrateOnce(fileId, route, runtimeEnvironmentId).finally(() => {
+    inFlight.delete(fileId)
+  })
+  inFlight.set(fileId, migration)
+  return migration
+}
+
+async function migrateOnce(
   fileId: string,
   route: RuntimeWorkspaceFileRoute,
   runtimeEnvironmentId: string | null
@@ -65,9 +83,9 @@ export async function migrateRestoredEditorFileOwner(
     throw error
   }
   // Wait for pending opens so main rekeys every tab instead of leaving undrawn tabs on the old ID.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    await pendingTabsOfFileAnswered(source.worktreeId, fileId)
-  }
+
+  await pendingTabsOfFileAnswered(source.worktreeId, fileId)
+
   const currentState = useAppStore.getState()
   const currentSource = currentState.openFiles.find((file) => file.id === fileId)
   const currentRoute = currentSource
@@ -95,7 +113,7 @@ export async function migrateRestoredEditorFileOwner(
     targetOperationProvenance
   })
   // A successful main-owned move must arrive in its frame before callers use the rekeyed file.
-  if (ORCA_LAYOUT_OWNER_IS_MAIN && result.ok && !(await contentRekeyOutcome([result.fileId]))) {
+  if (result.ok && !(await contentRekeyOutcome([result.fileId]))) {
     return { ok: false, reason: 'owner-changed' }
   }
   return result

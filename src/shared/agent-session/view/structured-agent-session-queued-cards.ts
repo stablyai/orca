@@ -1,13 +1,13 @@
 // Derive hold labels on the client; the wire carries queue state, not presentation wording.
 
-import { otherPersonTypistOf, type OtherPersonTypist } from '../journal/agent-journal-typed-by'
+import { acpSteerCommandText } from '../requests/acp-command-text'
+import { personTypistOf, type PersonTypist } from '../journal/agent-journal-typed-by'
 import { agentMessageDisplayText } from './messages/agent-message-display-text'
 import { readAutomationRunMessage } from '../../automations/automation-run-message'
 import { queuedMessageEditableText } from '../../native-chat/input/queued-messages/queued-message-edit'
 import {
   readWholeAgentSessionFailureFact,
-  type AgentSessionFailureFact,
-  type UnreadAgentSessionFailureFact
+  type AgentSessionFailureFact
 } from '../failures/agent-session-failure'
 import { agentSessionFailureStatedByRow } from '../failures/agent-session-visible-failures'
 import { agentSessionWriteNotDoneParts } from '../failures/agent-session-refusal-notice'
@@ -29,7 +29,7 @@ import {
   readAgentMessageSource,
   type AgentMessageSource
 } from '../journal/agent-session-message-source'
-import { normalizeBotItemOwner, type BotItemOwner } from '../../bots/bot-item-owner'
+import { normalizeBotItemOwner } from '../../bots/bot-item-owner'
 import { handedOffQueuedMessageIds } from './structured-agent-session-draft-hand-off'
 import { queuedMessageIsWaitingAgentMail } from './structured-agent-session-waiting-agent-mail'
 import {
@@ -45,17 +45,17 @@ export type QueuedMessageCardHold =
   | 'queue-paused'
   | 'paused'
   | 'returned'
-  /** Disable actions until the host replaces this sending card under the same id. */
+  /** Still in flight to the host: not editable yet, while Send now and Delete arm for settlement. */
   | 'sending'
 
-export type QueuedMessageCard = {
-  messageId: string
-  position: number
+export type QueuedMessageCard = Pick<
+  AgentSessionQueuedMessage,
+  'messageId' | 'position' | 'state' | 'returnedReason' | 'returnedRejection' | 'itemOwner'
+> & {
   text: string
   displayText?: string
   /** The draft's images, which an edit of its text keeps. */
   images?: readonly NativeChatImageRefBlock[]
-  state: 'waiting' | 'returned'
   hold: QueuedMessageCardHold
   /** Visible unheld waiting work. */
   resumeEligible?: true
@@ -63,35 +63,57 @@ export type QueuedMessageCard = {
   command?: true
   /** The host refuses an edit (a command, an automation's run), so no Edit is offered. */
   notEditable?: true
-  /** A command card while the agent works: it offers no send until the agent is idle. */
+  /** No send until the agent is idle: a command, or a pick that cannot interrupt the turn. */
   waitsForAgent?: true
   pausedReason?: string
-  returnedReason?: string | null
-  /** The typed fact the returned card's submission settled with; read like its `rejection`. */
-  returnedRejection?: UnreadAgentSessionFailureFact
   from?: AgentMessageSource
-  /** Owning bot preserved on an edited item-mail card after `from` is removed. */
-  itemOwner?: BotItemOwner
-  /** Typed by someone other than the host's owner, on their paired computer. */
-  typedByOther?: OtherPersonTypist
+  /** An automation's run, never the viewer's own message. */
+  automationRun?: true
+  /** Who typed it on a paired computer; drawn only when not the viewer (`typistOtherThanViewer`). */
+  typist?: PersonTypist
+  /** The agent this card will run on, when it differs from the one running before it. */
+  switchesTo?: string
+  waitsForBackgroundTasks?: true
+  /** Targets another agent than the chat currently runs; it never steers into a running turn. */
+  targetsOtherAgent?: true
+  /** This message cannot use the running agent's non-interrupting steering command. */
+  interruptsTurn?: true
 }
 
 export function queuedMessageCardText(body: AgentSessionQueuedMessage['body']): string {
   return body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('\n')
 }
 
-export function queuedMessageCardImages(
-  body: AgentSessionQueuedMessage['body']
-): Pick<QueuedMessageCard, 'images'> {
+export function queuedMessageCardContent(
+  body: AgentSessionQueuedMessage['body'],
+  chatAgent: string | undefined
+): Pick<QueuedMessageCard, 'text' | 'images' | 'interruptsTurn'> {
   const images = body.blocks.flatMap((block) => (block.type === 'image-ref' ? [block] : []))
-  return images.length > 0 ? { images } : {}
+  return {
+    text: queuedMessageCardText(body),
+    ...(images.length > 0 ? { images } : {}),
+    ...(chatAgent === 'hermes' && !acpSteerCommandText(body) ? { interruptsTurn: true } : {})
+  }
 }
+
+/** Agents whose adapter can end just the running turn (`interruptTurn`). */
+const TURN_INTERRUPT_AGENTS: ReadonlySet<string> = new Set(['claude', 'codex'])
 
 type QueuedMessageCardSession = {
   queuePaused?: boolean
   agentWorking?: boolean
+  /** The next message selected by a live host while only background work is running. */
+  nextWhileMonitoring?: string | null
+  /** The chat's current agent, used to tag cards that will switch to another agent. */
+  chatAgent?: string
   /** Draw a steer on its way into the running turn as the person's message, not as a card. */
   steersInTranscript?: true
+}
+
+type QueuePauseCard = Pick<AgentSessionQueuedMessage, 'queuePaused' | 'unattended'>
+
+function queuedMessageShowsQueuePause(message: QueuePauseCard, queuePaused = false): boolean {
+  return queuePaused && (message.unattended !== true || message.queuePaused !== false)
 }
 
 /** A person's steer the running turn will take in: never a card where the transcript draws it. */
@@ -118,60 +140,79 @@ export function projectQueuedMessageCards(
   const handedOff = handedOffQueuedMessageIds(
     submissions.filter((submission) => submission.dispatchState !== 'rejected')
   )
-  const ordered = [...(queuedMessages ?? [])]
+  const sorted = [...(queuedMessages ?? [])].sort((left, right) => left.position - right.position)
+  // Only the queue's next card may interrupt; cards not drawn here (mail, Orca's own sends) count.
+  const leading = sorted.find(
+    (message) => message.state === 'waiting' && !message.paused && !handedOff.has(message.messageId)
+  )?.messageId
+  const ordered = sorted
     .filter((message) => !session.steersInTranscript || !queuedMessageSteersIn(message, session))
-    // Orca's own sends draw nothing in the chat, so they wait unseen; one on hold needs the person, so it shows.
-    .filter(
-      (message) =>
-        message.state === 'returned' ||
-        message.paused === true ||
-        session.queuePaused === true ||
-        !isOrcaNoticeSend(message.body)
-    )
-    .sort((left, right) => left.position - right.position)
+    // Orca's own sends and automation runs are not the person's, so they wait unseen; one on hold needs the person, so it shows.
+    .filter((message) => queuedMessageShowsAsCard(message, session.queuePaused === true))
   // Establish semantic membership before handoff filtering, including during catch-up.
+  let agent = session.chatAgent
   const cards = ordered.map((message) => {
     const resumeEligible = message.state === 'waiting' && !message.paused
+    const targetsOtherAgent =
+      message.targetAgent !== undefined &&
+      session.chatAgent !== undefined &&
+      message.targetAgent !== session.chatAgent
+    let switchesTo: string | undefined
+    if (message.targetAgent) {
+      // Returned/paused cards will not auto-drain ahead of waiting cards, so compare them against chatAgent without advancing the cursor.
+      const priorAgent = resumeEligible ? agent : session.chatAgent
+      if (priorAgent !== undefined && message.targetAgent !== priorAgent) {
+        switchesTo = message.targetAgent
+      }
+      if (resumeEligible) {
+        agent = message.targetAgent
+      }
+    }
     const hold: QueuedMessageCardHold =
       message.state === 'returned'
         ? 'returned'
         : message.paused
           ? 'paused'
-          : session.queuePaused
+          : queuedMessageShowsQueuePause(message, session.queuePaused)
             ? 'queue-paused'
             : 'turn'
+    const taskWait = targetsOtherAgent && session.nextWhileMonitoring === message.messageId
     const from = readAgentMessageSource(message.body.from)
     const rawOwner = message.itemOwner ?? message.body.itemOwner
     const itemOwner = rawOwner ? normalizeBotItemOwner(rawOwner.botId, rawOwner.name) : null
-    const typedByOther = from ? undefined : otherPersonTypistOf(message.body.typedBy)
+    const typist = from ? undefined : personTypistOf(message.body.typedBy)
     // A queued automation run reads as its automation, never as the owner's prompt.
     const run =
       message.body.origin === 'automation-run'
         ? readAutomationRunMessage(message.body.automationRun)
         : undefined
-    const text = queuedMessageCardText(message.body)
+    const content = queuedMessageCardContent(message.body, session.chatAgent)
     return {
       messageId: message.messageId,
       position: message.position,
-      text,
+      ...content,
       // Waiting agent mail may go straight to the transcript without rendering a queue card.
       get displayText() {
         return (
           run?.automation.name ??
-          (from ? (agentMessageDisplayText(message.body.blocks, from) ?? text) : undefined)
+          (from ? (agentMessageDisplayText(message.body.blocks, from) ?? content.text) : undefined)
         )
       },
-      ...queuedMessageCardImages(message.body),
       state: message.state,
       hold,
       ...(resumeEligible ? { resumeEligible: true as const } : {}),
       ...(queuedMessageEditableText(message.body) === null ? { notEditable: true as const } : {}),
-      ...(message.body.command !== undefined
-        ? {
-            command: true as const,
-            ...(session.agentWorking ? { waitsForAgent: true as const } : {})
-          }
+      ...(message.body.command !== undefined ? { command: true as const } : {}),
+      ...((message.body.command !== undefined ||
+        (targetsOtherAgent &&
+          (message.messageId !== leading ||
+            !TURN_INTERRUPT_AGENTS.has(session.chatAgent ?? '')))) &&
+      session.agentWorking
+        ? { waitsForAgent: true as const }
         : {}),
+      ...(switchesTo !== undefined ? { switchesTo } : {}),
+      ...(hold === 'turn' && taskWait ? { waitsForBackgroundTasks: true as const } : {}),
+      ...(targetsOtherAgent ? { targetsOtherAgent: true as const } : {}),
       ...(message.pausedReason !== undefined ? { pausedReason: message.pausedReason } : {}),
       ...(message.returnedReason !== undefined ? { returnedReason: message.returnedReason } : {}),
       ...(message.returnedRejection !== undefined
@@ -179,17 +220,26 @@ export function projectQueuedMessageCards(
         : {}),
       ...(from ? { from } : {}),
       ...(itemOwner ? { itemOwner } : {}),
-      ...(typedByOther ? { typedByOther } : {})
+      ...(message.body.origin === 'automation-run' ? { automationRun: true as const } : {}),
+      ...(typist ? { typist } : {})
     }
   })
   return cards.filter((card) => card.state === 'returned' || !handedOff.has(card.messageId))
 }
 
-function isOrcaNoticeSend(body: AgentSessionQueuedMessage['body']): boolean {
+export function queuedMessageShowsAsCard(
+  message: QueuePauseCard & Pick<AgentSessionQueuedMessage, 'state' | 'paused' | 'body'>,
+  queuePaused: boolean
+): boolean {
   return (
-    body.origin === 'bot-created' || body.origin === 'card-answer' || body.origin === 'took-over'
+    message.state === 'returned' ||
+    !!message.paused ||
+    queuedMessageShowsQueuePause(message, queuePaused) ||
+    !ORCA_SENDS.has(message.body.origin)
   )
 }
+
+const ORCA_SENDS = new Set<unknown>(['bot-created', 'card-answer', 'took-over', 'automation-run'])
 
 /** Later sends queue behind commands even with follow-ups off; individually held cards do not block them. */
 function commandCardWaiting(
@@ -238,20 +288,41 @@ export function queuedMessagesQueuePause(
   return agentMailWaiting || cards.some((card) => card.resumeEligible) ? queuePause : null
 }
 
-/** Steer moves turn-waiting cards mid-turn, even during queue pause; returned/individually held cards use Send, commands never steer. */
-export function queuedMessageCardSteers(
-  card: Pick<QueuedMessageCard, 'hold' | 'command'>
-): boolean {
-  return card.hold !== 'paused' && card.hold !== 'returned' && !card.command
+const canSendQueuedHead = (
+  card: Pick<QueuedMessageCard, 'hold' | 'command' | 'targetsOtherAgent'>
+): boolean =>
+  card.hold !== 'paused' && card.hold !== 'returned' && !card.command && !card.targetsOtherAgent
+
+/** Steer moves turn-waiting cards mid-turn, even during queue pause; returned/individually held cards use Send, commands, cross-agent and interrupting cards never steer. */
+export const queuedMessageCardSteers = (
+  card: Pick<QueuedMessageCard, 'hold' | 'command' | 'targetsOtherAgent' | 'interruptsTurn'>
+): boolean => canSendQueuedHead(card) && !card.interruptsTurn
+
+/** The first eligible waiting card that will move the chat to another agent, or null. */
+export function queuedAgentSwitch(
+  cards: readonly QueuedMessageCard[]
+): { agent: string; messageId: string } | null {
+  const match = cards.find((card) => card.resumeEligible && card.switchesTo !== undefined)
+  return match?.switchesTo ? { agent: match.switchesTo, messageId: match.messageId } : null
 }
 
-/** The card Cmd/Ctrl+Shift+Enter steers: the head only, never one behind it. */
-export function headSteerableQueuedMessageCard(
-  cards: readonly QueuedMessageCard[]
+/** The shortcut sends only the head. A live non-interrupting steer requires a steerable head; idle or interrupting sends do not. */
+export function headSendableQueuedMessageCard(
+  cards: readonly QueuedMessageCard[],
+  agentWorking: boolean,
+  steerInterrupts = false
 ): QueuedMessageCard | null {
   const head = cards[0]
-  return head && head.hold !== 'sending' && queuedMessageCardSteers(head) ? head : null
+  const eligible = agentWorking && !steerInterrupts ? queuedMessageCardSteers : canSendQueuedHead
+  return head && eligible(head) && queuedMessageCardOffersSend(head, agentWorking) ? head : null
 }
+
+/** A card's own Send: never for a command waiting on the agent, and an automation run's only while
+ *  the agent is idle, where Send starts its own turn instead of joining the running one. */
+export const queuedMessageCardOffersSend = (
+  card: Pick<QueuedMessageCard, 'waitsForAgent' | 'automationRun'>,
+  agentWorking: boolean
+): boolean => !card.waitsForAgent && !(agentWorking && card.automationRun)
 
 /** The card's line: its text, or for a card of images alone, the image's name or their count. */
 export function queuedMessageCardLine(

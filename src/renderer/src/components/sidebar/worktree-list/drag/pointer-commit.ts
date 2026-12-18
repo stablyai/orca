@@ -1,3 +1,4 @@
+import { dropWorkspacesOutsideWindow } from './sidebar-window-drop'
 import { getWorktreeReorderDropPoint } from './worktree-lineage-drag-drop'
 import {
   getWorkspaceKanbanSidebarDropGroups,
@@ -51,7 +52,11 @@ function commitStatusOrPinDrop(
 
 export function commitWorktreePointerDrop(args: PointerDropCommitArgs): void {
   const { event, drag, ctx } = args
-  if (!ctx.refreshWorktreeDragSession()) {
+  if (
+    dropWorkspacesOutsideWindow(event, drag.pickedCopies) ||
+    drag.windowOnly ||
+    !ctx.refreshWorktreeDragSession()
+  ) {
     ctx.clearWorktreeDrag()
     return
   }
@@ -61,7 +66,12 @@ export function commitWorktreePointerDrop(args: PointerDropCommitArgs): void {
     x: event.clientX,
     y: event.clientY
   })
-  if (isWorkspaceKanbanSidebarDropPointInBoard(event.clientX, event.clientY)) {
+  // Solidify a drag-opened board only on an in-board release so crossing it to detach restores it.
+  if (
+    isWorkspaceKanbanSidebarDropPointInBoard(event.clientX, event.clientY) ||
+    boardDropTarget.isPinDrop ||
+    Boolean(boardDropTarget.status)
+  ) {
     args.onWorkspaceBoardDragPreviewCommit()
   }
   if (boardDropTarget.isPinDrop) {
@@ -119,7 +129,7 @@ export function commitWorktreePointerDrop(args: PointerDropCommitArgs): void {
     if (drop) {
       const rawDropPoint = getWorktreeReorderDropPoint(event, drop, ctx.scrollRef.current)
       const dropPoint =
-        ctx.captureFolderRetention?.(rawDropPoint, drag.pickedCopies, drag.sourceGroupKey) ??
+        ctx.captureParentRetention?.(rawDropPoint, drag.pickedCopies, drag.sourceGroupKey) ??
         rawDropPoint
       ctx.onReorderWorktrees({
         groups: ctx.getWorktreeDragGroups(),

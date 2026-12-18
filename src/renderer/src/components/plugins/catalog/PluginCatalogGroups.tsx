@@ -1,14 +1,12 @@
+import { memo } from 'react'
 import { pluginBlockCopy } from '../presentation/plugin-block-copy'
-import { managedCatalogLabel } from '../presentation/plugin-author'
 import { AlertTriangle, CircleAlert } from 'lucide-react'
-import type { PluginMarketplaceHostSourceState } from '../../../../../preload/api/plugins/plugin-host-api'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { Button } from '../../ui/button'
-import { PluginListGroup } from '../list/PluginListGroup'
 import type { PluginListEntry } from '../list/plugin-list-entries'
 import { PluginCard } from '../list/PluginCard'
+import { PluginCompactCard } from '../list/PluginCompactCard'
 import { PluginChips } from '../list/PluginChips'
 import { PluginCardAction } from './PluginCardAction'
 import { Badge } from '../../ui/badge'
@@ -18,17 +16,6 @@ import { installedPluginControls, type InstalledRowHandlers } from '../list/Plug
 import type { usePluginCatalog } from '../state/use-plugin-catalog'
 import type { usePluginHoverPrefetch } from '../state/use-plugin-hover-prefetch'
 import type { usePluginInstallAction } from '../state/use-plugin-install-action'
-
-function sourceDetail(source: PluginMarketplaceHostSourceState, t: Translate = translate): string {
-  if (source.managed) {
-    return `${managedCatalogLabel(source.managedByTeams ?? [], t)} · ${source.source.url}`
-  }
-  const trust = source.official
-    ? t('auto.components.settings.PluginManager.verified', 'verified')
-    : t('auto.components.settings.PluginManager.unverified', 'unverified')
-  const origin = source.official ? source.marketplace?.owner : source.source.url
-  return origin ? `${trust} · ${origin}` : trust
-}
 
 export function CatalogNotice({
   tone,
@@ -73,14 +60,19 @@ export type CatalogCardHandlers = {
   refreshing: boolean
 }
 
-export function CatalogCard({
+export const CatalogCard = memo(function CatalogCard({
   entry,
   handlers,
-  metaDetail
+  metaDetail,
+  variant = 'cover',
+  rank
 }: {
   entry: PluginListEntry
   handlers: CatalogCardHandlers
   metaDetail?: string
+  /** `compact` is the dense row card long lists and charts use. */
+  variant?: 'cover' | 'compact'
+  rank?: number
 }): React.JSX.Element {
   const t = useTranslate()
   const palettes = usePluginArtPalettes(entry.pluginKey, entry.listing?.release?.themePreview)
@@ -107,57 +99,82 @@ export function CatalogCard({
     controls?.tone === 'destructive' && typeof controls.description === 'string'
       ? controls.description
       : null
+  const notice: { text: string; tone: 'destructive' } | undefined =
+    phase?.kind === 'error'
+      ? { text: phase.message, tone: 'destructive' }
+      : listing?.blockedByKillList && !entry.installed
+        ? { text: pluginBlockCopy(listing.blockedByKillList, t), tone: 'destructive' }
+        : installError
+          ? { text: installError, tone: 'destructive' }
+          : undefined
+  const fullAccessBadge = fullAccess ? (
+    <Badge variant="hostContext">
+      {t('auto.components.settings.pluginConsentCopy.fullAccess', 'Full access')}
+    </Badge>
+  ) : null
+  const onOpen = (): void => handlers.openEntry(entry.pluginKey)
+  const onIntent = listing && !entry.installed ? () => handlers.prefetch.intend(listing) : undefined
+  const action = (
+    <PluginCardAction
+      entry={entry}
+      phase={phase}
+      orcaVersion={handlers.orcaVersion}
+      refreshing={handlers.refreshing}
+      fit={variant === 'compact'}
+      onInstall={() => {
+        if (listing) {
+          void handlers.install.install(listing)
+        }
+      }}
+      onOpen={onOpen}
+      busy={handlers.busyPluginKeys.has(entry.pluginKey)}
+      installedHandlers={handlers.installedHandlers}
+    />
+  )
+  if (variant === 'compact') {
+    return (
+      <PluginCompactCard
+        entry={entry}
+        palettes={palettes}
+        rank={rank}
+        statusText={controls?.statusText}
+        metaDetail={metaDetail}
+        notice={notice}
+        chips={
+          <>
+            {fullAccessBadge}
+            {/* Why public catalogs go unlabelled: they are the default; any other source is named. */}
+            <PluginChips entry={entry} hideSource={entry.installCountEligible === true} />
+          </>
+        }
+        onOpen={onOpen}
+        onIntent={onIntent}
+        onIntentEnd={handlers.prefetch.cancel}
+        action={action}
+      />
+    )
+  }
   return (
     <PluginCard
       entry={entry}
       statusText={controls?.statusText}
       palettes={palettes}
       metaDetail={metaDetail}
-      notice={
-        phase?.kind === 'error'
-          ? { text: phase.message, tone: 'destructive' }
-          : listing?.blockedByKillList && !entry.installed
-            ? {
-                text: pluginBlockCopy(listing.blockedByKillList, t),
-                tone: 'destructive'
-              }
-            : installError
-              ? { text: installError, tone: 'destructive' }
-              : undefined
-      }
+      notice={notice}
       chips={
         <>
           <PluginCategoryBadge entry={entry} />
-          {fullAccess ? (
-            <Badge variant="hostContext">
-              {t('auto.components.settings.pluginConsentCopy.fullAccess', 'Full access')}
-            </Badge>
-          ) : null}
+          {fullAccessBadge}
           <PluginChips entry={entry} />
         </>
       }
-      onOpen={() => handlers.openEntry(entry.pluginKey)}
-      onIntent={listing && !entry.installed ? () => handlers.prefetch.intend(listing) : undefined}
+      onOpen={onOpen}
+      onIntent={onIntent}
       onIntentEnd={handlers.prefetch.cancel}
-      action={
-        <PluginCardAction
-          entry={entry}
-          phase={phase}
-          orcaVersion={handlers.orcaVersion}
-          refreshing={handlers.refreshing}
-          onInstall={() => {
-            if (listing) {
-              void handlers.install.install(listing)
-            }
-          }}
-          onOpen={() => handlers.openEntry(entry.pluginKey)}
-          busy={handlers.busyPluginKeys.has(entry.pluginKey)}
-          installedHandlers={handlers.installedHandlers}
-        />
-      }
+      action={action}
     />
   )
-}
+})
 
 /** Card placeholders with the real card geometry, so the grid doesn't jump when data lands. */
 export function PluginCardSkeletons(): React.JSX.Element {
@@ -181,164 +198,96 @@ export function PluginCardSkeletons(): React.JSX.Element {
   )
 }
 
-/** One group per catalog source, each capped, with its own refresh or load failure. */
-export function PluginCatalogGroups({
+/** Compact row placeholders while the catalog loads. */
+export function PluginCompactSkeletons(): React.JSX.Element {
+  return (
+    <>
+      {[0, 1, 2, 3, 4, 5].map((index) => (
+        <li
+          key={index}
+          aria-hidden="true"
+          className="flex items-center gap-3 rounded-lg border border-border/60 bg-card px-3 py-2.5"
+        >
+          <div className="aspect-[16/10] w-16 shrink-0 rounded-md bg-muted" />
+          <div className="flex-1 space-y-1.5">
+            <div className="h-3.5 w-1/2 rounded bg-muted" />
+            <div className="h-3 w-3/4 rounded bg-muted/60" />
+            <div className="h-2.5 w-1/3 rounded bg-muted/60" />
+          </div>
+        </li>
+      ))}
+    </>
+  )
+}
+
+/** Per-catalog load failures and stale copies, above the one merged list. */
+export function PluginCatalogSourceNotices({
   catalog,
-  available,
-  installed,
-  cardHandlers,
-  matches,
-  narrowed,
-  capped,
-  showAll,
   openSources
 }: {
   catalog: ReturnType<typeof usePluginCatalog>
-  available: readonly PluginListEntry[]
-  /** Installed plugins keep their card, in catalog order, so installing never moves it. */
-  installed: readonly PluginListEntry[]
-  cardHandlers: CatalogCardHandlers
-  matches: (entry: PluginListEntry) => boolean
-  /** Search or a filter is on: show every match and hide groups with none. */
-  narrowed: boolean
-  capped: (groupId: string, rows: PluginListEntry[]) => PluginListEntry[]
-  showAll: (groupId: string) => () => void
   openSources: () => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
+  const intlLocale = useIntlLocale()
   const t = useTranslate()
-  const order = new Map(
-    catalog.listings.map((listing, index) => [
-      `${listing.marketplaceSourceId}:${listing.pluginKey}`,
-      index
-    ])
-  )
-  const rank = (entry: PluginListEntry): number =>
-    order.get(`${entry.listing?.marketplaceSourceId}:${entry.pluginKey}`) ?? Number.MAX_SAFE_INTEGER
-  const listed = [...installed.filter((entry) => entry.listing), ...available]
-  const availableBySource = catalog.sources.map((source) => {
-    const rows = listed
-      .filter((entry) => entry.listing?.marketplaceSourceId === source.id && matches(entry))
-      .sort((left, right) => rank(left) - rank(right))
-    return { source, rows }
-  })
-  return catalog.loading ? (
-    <PluginListGroup
-      layout="grid"
-      title={t('auto.components.settings.PluginManager.catalogLoading', 'Catalog')}
-    >
-      <PluginCardSkeletons />
-    </PluginListGroup>
-  ) : catalog.error && catalog.sources.length === 0 ? (
-    <PluginListGroup
-      layout="grid"
-      title={t('auto.components.settings.PluginManager.catalogLoading', 'Catalog')}
-      notice={
+  const listedSources = new Set(catalog.listings.map((listing) => listing.marketplaceSourceId))
+  const notices = catalog.sources.flatMap((source) => {
+    const name = source.marketplace?.name ?? source.source.url
+    if (source.error && !listedSources.has(source.id)) {
+      return [
         <CatalogNotice
+          key={source.id}
           tone="error"
           title={t(
-            'auto.components.settings.PluginManager.catalogFailedTitle',
-            'Couldn’t load the plugin catalog.'
+            'auto.components.settings.PluginManager.namedSourceFailedTitle',
+            'Couldn’t load {{value0}}.',
+            { value0: name }
           )}
           body={t(
-            'auto.components.settings.PluginManager.catalogFailedBody',
+            'auto.components.settings.PluginManager.sourceFailedBody',
             'Your installed plugins keep working.'
           )}
           actions={
-            <Button variant="ghost" size="xs" onClick={() => void catalog.loadMarketplaceData()}>
+            <>
+              <Button variant="ghost" size="xs" onClick={() => void catalog.refresh()}>
+                {t('auto.components.settings.PluginManager.retry', 'Retry')}
+              </Button>
+              <Button variant="ghost" size="xs" onClick={() => openSources()}>
+                {t('auto.components.settings.PluginManager.sources', 'Sources…')}
+              </Button>
+            </>
+          }
+        />
+      ]
+    }
+    if (source.error || source.stale) {
+      return [
+        <CatalogNotice
+          key={source.id}
+          tone="warning"
+          title={t(
+            'auto.components.settings.PluginManager.namedSourceStaleTitle',
+            'Couldn’t refresh {{value0}}.',
+            { value0: name }
+          )}
+          body={
+            source.marketplace
+              ? t(
+                  'auto.components.settings.PluginManager.sourceStaleBody',
+                  'Showing the copy from {{value0}}.',
+                  { value0: formatUiShortTimeAgo(source.marketplace.fetchedAt, intlLocale) }
+                )
+              : ''
+          }
+          actions={
+            <Button variant="ghost" size="xs" onClick={() => void catalog.refresh()}>
               {t('auto.components.settings.PluginManager.retry', 'Retry')}
             </Button>
           }
         />
-      }
-    />
-  ) : (
-    <>
-      {availableBySource.map(({ source, rows }) => {
-        const shown = capped(source.id, rows)
-        const listedTotal = listed.filter(
-          (entry) => entry.listing?.marketplaceSourceId === source.id
-        ).length
-        if (narrowed && rows.length === 0) {
-          return null
-        }
-        const failed = Boolean(source.error)
-        const notice =
-          failed && listedTotal === 0 ? (
-            <CatalogNotice
-              tone="error"
-              title={t(
-                'auto.components.settings.PluginManager.sourceFailedTitle',
-                'Couldn’t load this catalog.'
-              )}
-              body={t(
-                'auto.components.settings.PluginManager.sourceFailedBody',
-                'Your installed plugins keep working.'
-              )}
-              actions={
-                <>
-                  <Button variant="ghost" size="xs" onClick={() => void catalog.refresh()}>
-                    {t('auto.components.settings.PluginManager.retry', 'Retry')}
-                  </Button>
-                  <Button variant="ghost" size="xs" onClick={() => openSources()}>
-                    {t('auto.components.settings.PluginManager.sources', 'Sources…')}
-                  </Button>
-                </>
-              }
-            />
-          ) : failed || source.stale ? (
-            <CatalogNotice
-              tone="warning"
-              title={t(
-                'auto.components.settings.PluginManager.sourceStaleTitle',
-                'Couldn’t refresh this catalog.'
-              )}
-              body={
-                source.marketplace
-                  ? t(
-                      'auto.components.settings.PluginManager.sourceStaleBody',
-                      'Showing the copy from {{value0}}.',
-                      { value0: formatShortTimeAgo(source.marketplace.fetchedAt) }
-                    )
-                  : ''
-              }
-              actions={
-                <Button variant="ghost" size="xs" onClick={() => void catalog.refresh()}>
-                  {t('auto.components.settings.PluginManager.retry', 'Retry')}
-                </Button>
-              }
-            />
-          ) : null
-        return (
-          <PluginListGroup
-            key={source.id}
-            layout="grid"
-            title={source.marketplace?.name ?? source.source.url}
-            detail={sourceDetail(source, t)}
-            aside={
-              listedTotal > shown.length && !narrowed
-                ? t('auto.components.settings.PluginManager.shownOf', '{{value0}} of {{value1}}', {
-                    value0: shown.length,
-                    value1: listedTotal
-                  })
-                : undefined
-            }
-            notice={notice}
-            hiddenCount={rows.length - shown.length}
-            totalCount={rows.length}
-            onShowAll={showAll(source.id)}
-          >
-            {shown.length > 0
-              ? shown.map((entry) => (
-                  <CatalogCard
-                    key={`${source.id}:${entry.pluginKey}`}
-                    entry={entry}
-                    handlers={cardHandlers}
-                  />
-                ))
-              : null}
-          </PluginListGroup>
-        )
-      })}
-    </>
-  )
+      ]
+    }
+    return []
+  })
+  return notices.length > 0 ? <div className="space-y-2">{notices}</div> : null
 }

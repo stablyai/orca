@@ -9,7 +9,10 @@ import type {
   JiraStatus,
   JiraUser
 } from '../../shared/jira/jira-types'
+import { buildJiraCreateTextAdf } from '../../shared/jira/jira-create-adf'
+import { adfDateText } from './adf-text-marks'
 import { adfToMarkdownText, type AdfToMarkdownOptions } from './adf-markdown'
+import { isAdfInlineNode } from './adf-nodes'
 import {
   asRecord,
   asString,
@@ -187,6 +190,35 @@ export async function toBodyText(site: JiraSite, text: string): Promise<unknown>
   }
   const { markdownToAdf } = await import('./markdown-adf')
   return markdownToAdf(text)
+}
+
+/** Callers do not know the site type, so paragraph fields get the format its REST version accepts here. */
+export function toCustomFieldValue(site: JiraSite, fieldKey: string, value: unknown): unknown {
+  if (fieldKey === 'environment' && typeof value === 'string') {
+    // The dialog's Environment is plain text, so Markdown marks in it stay literal.
+    return site.authType === 'server' ? value : buildJiraCreateTextAdf(value)
+  }
+  if (site.authType === 'server' && asRecord(value).type === 'doc') {
+    return adfPlainText(value)
+  }
+  return value
+}
+
+function adfPlainText(node: unknown): string {
+  const { type, text, content, attrs } = asRecord(node)
+  if (type === 'hardBreak') {
+    return '\n'
+  }
+  if (!Array.isArray(content)) {
+    // Dates, mentions, emoji and inline cards keep their text in attrs, as adf-text-marks.ts reads them.
+    const dateText = adfDateText(node)
+    if (dateText !== null) {
+      return dateText
+    }
+    const { text: label, shortName, url } = asRecord(attrs)
+    return asString(text) || asString(label) || asString(shortName) || asString(url)
+  }
+  return content.map(adfPlainText).join(content.every(isAdfInlineNode) ? '' : '\n')
 }
 
 /** Site-specific custom field ids for agile data; discovered per site, see jira-agile-fields.ts. */

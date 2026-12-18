@@ -134,6 +134,10 @@ describe.skipIf(process.platform === 'win32')('orcad release archive', () => {
         nodeVersion: '22.14.0',
         nodeSha256: digest
       })
+      expect(extracted.runtime).toBe('node')
+      if (extracted.runtime !== 'node') {
+        throw new Error('expected node release')
+      }
       expect(await readFile(join(extracted.orcadDir, 'p'.repeat(120)), 'utf8')).toBe('pax')
       expect(await readFile(extracted.bundledNodeExecutablePath, 'utf8')).toBe('hello')
       expect((await stat(extracted.bundledNodeExecutablePath)).mode & 0o111).toBe(0o111)
@@ -209,16 +213,17 @@ describe.skipIf(process.platform === 'win32')('orcad release archive', () => {
   })
 
   it.each([
-    ['standalone-bun', 'runtime standalone-bun', /require a manual update/],
+    [
+      'incomplete standalone-bun',
+      'runtime standalone-bun',
+      /missing executable orcad\/orcad|ENOENT/
+    ],
     ['malformed VERSION', 'unexpected line', /invalid VERSION/]
-  ] as const)(
-    'classifies %s before offering a Node candidate',
-    async (_label, runtimeLine, error) => {
-      const fixture = await stageFixture(await buildSampleTarball('x64', { runtimeLine }))
-      await expect(fixture.stage()).rejects.toThrow(error)
-      expect(await readdir(fixture.remoteRoot)).toEqual([])
-    }
-  )
+  ] as const)('validates %s before offering a candidate', async (_label, runtimeLine, error) => {
+    const fixture = await stageFixture(await buildSampleTarball('x64', { runtimeLine }))
+    await expect(fixture.stage()).rejects.toThrow(error)
+    expect(await readdir(fixture.remoteRoot)).toEqual([])
+  })
 
   it.each([
     ['../escaped', 'File', /unsafe release archive path/],

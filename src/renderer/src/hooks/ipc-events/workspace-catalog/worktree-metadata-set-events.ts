@@ -1,4 +1,10 @@
+import { applyHostSleptTerminals } from '@/components/terminal-pane/pty-transport/remote-runtime/attachment/host-slept-terminals'
 import { applyHostWorktreeTerminalSleepState } from '@/components/terminal-pane/pty-transport/shutdown/pty-shutdown-exit-deferral'
+import {
+  cancelBufferedSleptRemoteMirroredPtyDrops,
+  dropSleptRemoteMirroredPtyIds
+} from '@/runtime/web-session-tabs-sync/snapshots/slept-remote-pty-drop-batch'
+import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
   getRepoExecutionHostId,
   toRuntimeExecutionHostId,
@@ -87,7 +93,21 @@ export function applyHostWorkspaceRowEvent(
   event: RuntimeClientEvent
 ): boolean {
   if (event.type === 'worktreeTerminalSleepState') {
-    applyHostWorktreeTerminalSleepState(environmentId, event)
+    const acceptedPtyIds = applyHostWorktreeTerminalSleepState(environmentId, event)
+
+    if (acceptedPtyIds.length > 0) {
+      const acceptedSet = new Set(acceptedPtyIds)
+      const acceptedHandles = event.terminalHandles.filter((handle) =>
+        acceptedSet.has(toRemoteRuntimePtyId(handle, environmentId))
+      )
+      applyHostSleptTerminals(environmentId, { ...event, terminalHandles: acceptedHandles })
+      if (event.phase === 'committed') {
+        dropSleptRemoteMirroredPtyIds(environmentId, event.worktreeId, acceptedPtyIds)
+      } else {
+        cancelBufferedSleptRemoteMirroredPtyDrops(environmentId, event.worktreeId, acceptedPtyIds)
+      }
+    }
+
     return true
   }
   if (event.type === 'workspaceMetadataSet') {

@@ -15,12 +15,3 @@ export const PrepareCodexForWslPaneParams = lazyZodSchema(() =>
     })
     .strict()
 )
-
-export const AgentHookDecideParams = lazyZodSchema(() =>
-  z
-    .object({
-      agent: z.string().max(64),
-      decision: z.enum(['granted', 'declined'])
-    })
-    .strict()
-)

@@ -1,12 +1,18 @@
 // Saved Antigravity accounts swap the host's own agy login: the one in the host's home, in the
 // host's credential store. A launch whose environment points agy elsewhere (another home, the file
-// store instead of the keyring, another Secret Service) reads a login no saved account names.
+// store instead of the keyring, another Secret Service, unified sign-in turned on or off) reads a
+// login no saved account names.
 // Only a provable difference counts: a launch wrongly called foreign stops following switches.
 
-import { realpath as realpathAsync } from 'node:fs/promises'
-import { posix, win32 } from 'node:path'
+import { open, realpath as realpathAsync } from 'node:fs/promises'
+import { isAbsolute, posix, win32 } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { antigravityUsesFileStoreAsync } from './native-file-credentials'
+import {
+  antigravityUsesFileStoreAsync,
+  forcesAntigravityFileStore
+} from './native-file-credentials'
+import { envValue } from './antigravity-chat-credential'
+import { antigravityUnifiedLoginEnabled } from './native-credential-slot'
 
 /** A launch reads agy's login from another home or credential store than the host's own. */
 export class AgyForeignCredentialAuthority extends Error {
@@ -92,7 +98,10 @@ async function sameHome(
 }
 
 type HostCredentialAuthority = {
+  command?: string
+  explicitCommand?: boolean
   envToDelete?: readonly string[]
+  prefixArgs?: readonly string[]
   platform?: NodeJS.Platform
   hostEnv?: NodeJS.ProcessEnv
   hostHome?: () => string
@@ -100,27 +109,70 @@ type HostCredentialAuthority = {
   realpath?: (path: string) => Promise<string>
 }
 
+export async function isScriptWrapperCommand(
+  command: string | undefined,
+  platform: NodeJS.Platform = process.platform
+): Promise<boolean> {
+  if (!command) {
+    return false
+  }
+  if (platform === 'win32') {
+    const ext = win32.extname(command).toLowerCase()
+    return ext.length > 0 && ext !== '.exe'
+  }
+  if (!isAbsolute(command)) {
+    return false
+  }
+  let handle: Awaited<ReturnType<typeof open>> | null = null
+  try {
+    handle = await open(command, 'r')
+    const header = Buffer.alloc(2)
+    const { bytesRead } = await handle.read(header, 0, 2, 0)
+    return bytesRead === 2 && header[0] === 0x23 && header[1] === 0x21
+  } catch {
+    return true
+  } finally {
+    await handle?.close().catch(() => undefined)
+  }
+}
+
 /** Whether a launch with `env` provably reads another agy login than the host's own. */
 export async function agyLaunchIsForeign(
   env: NodeJS.ProcessEnv,
   {
+    command,
+    explicitCommand = false,
     envToDelete = [],
+    prefixArgs = [],
     platform = process.platform,
     hostEnv = process.env,
     hostHome = () => getAppEnvironment().getPath('home'),
-    usesFileStore = antigravityUsesFileStoreAsync,
+    usesFileStore = (targetEnv) => antigravityUsesFileStoreAsync(targetEnv, platform),
     realpath = realpathAsync
   }: HostCredentialAuthority = {}
 ): Promise<boolean> {
-  if (envToDelete.some((key) => ['HOME', 'USERPROFILE'].includes(key))) {
+  if (
+    prefixArgs.length > 0 ||
+    envToDelete.some((key) =>
+      ['HOME', 'USERPROFILE'].includes(platform === 'win32' ? key.toUpperCase() : key)
+    ) ||
+    (explicitCommand && (await isScriptWrapperCommand(command, platform)))
+  ) {
     return true
   }
-  const home = platform === 'win32' ? (env.USERPROFILE ?? env.HOME) : (env.HOME ?? env.USERPROFILE)
+  const home =
+    platform === 'win32'
+      ? (envValue(env, 'USERPROFILE', platform) ?? envValue(env, 'HOME', platform))
+      : (env.HOME ?? env.USERPROFILE)
   if (home && !(await sameHome(home, hostHome(), platform, realpath))) {
     return true
   }
   const [fileStore, hostFileStore] = await Promise.all([usesFileStore(env), usesFileStore(hostEnv)])
-  if (fileStore !== hostFileStore) {
+  if (
+    fileStore !== hostFileStore ||
+    antigravityUnifiedLoginEnabled(env, platform) !==
+      antigravityUnifiedLoginEnabled(hostEnv, platform)
+  ) {
     return true
   }
   // Both on the keyring: another session bus is another Secret Service, holding another login.
@@ -135,4 +187,26 @@ export async function assertHostCredentialAuthority(
   if (await agyLaunchIsForeign(env, authority)) {
     throw new AgyForeignCredentialAuthority()
   }
+}
+
+/** Cheap positive proof for cached quota attribution, where an uncertain authority is unusable. */
+export function agySharesHostCredentialInputs(
+  env: NodeJS.ProcessEnv,
+  homePath: string,
+  platform: NodeJS.Platform
+): boolean {
+  const vaultHome =
+    platform === 'win32'
+      ? envValue(process.env, 'USERPROFILE', platform)
+      : getAppEnvironment().getPath('home')
+  return (
+    homePath === vaultHome &&
+    forcesAntigravityFileStore(env, platform) ===
+      forcesAntigravityFileStore(process.env, platform) &&
+    antigravityUnifiedLoginEnabled(env, platform) ===
+      antigravityUnifiedLoginEnabled(process.env, platform) &&
+    (platform !== 'linux' ||
+      (env.DBUS_SESSION_BUS_ADDRESS === process.env.DBUS_SESSION_BUS_ADDRESS &&
+        env.XDG_RUNTIME_DIR === process.env.XDG_RUNTIME_DIR))
+  )
 }

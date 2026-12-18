@@ -140,7 +140,7 @@ export class AntigravityChildRoster {
         !isTerminalChildState(prevState) &&
         isTerminalChildState(member.state))
     const restarted =
-      prevState !== undefined && isTerminalChildState(prevState) && member.state === 'working'
+      !!prevState && isTerminalChildState(prevState) && !isTerminalChildState(member.state)
     child.state = member.state
     if (becameTerminal) {
       child.needsFinalDrain = true
@@ -169,6 +169,13 @@ export class AntigravityChildRoster {
     child.state = 'completed'
     child.finalDrainFailures = 0
     child.needsFinalDrain = !drained || child.tail.offset < child.tail.size
+  }
+
+  markFailed(child: TrackedAntigravityChild, error?: string): void {
+    child.state = 'failed'
+    child.error = error
+    child.finalDrainFailures = 0
+    child.needsFinalDrain = true
   }
 
   refreshFinalDrain(child: TrackedAntigravityChild): void {
@@ -217,45 +224,41 @@ export class AntigravityChildRoster {
     )
   }
 
-  buildStatusNotification(
-    child: TrackedAntigravityChild,
-    forceStarted = false
-  ): Record<string, unknown> | null {
-    const unchanged =
-      child.reportedState === child.state &&
-      child.reportedLabel === child.label &&
-      (child.tokens === 0 || child.reportedTokens === child.tokens)
-    if (unchanged && !forceStarted) {
-      return null
-    }
-    const started = forceStarted || (!child.startedReported && child.state === 'working')
-    child.startedReported ||= started
-    child.reportedState = child.state
-    child.reportedLabel = child.label
-    child.reportedTokens = child.tokens
-    return {
-      type: 'status',
-      rootSessionId: this.rootSessionId,
-      childSessionId: child.id,
-      label: child.label,
-      state: child.state,
-      ...(started ? { started: true } : {}),
-      ...(child.tokens > 0 ? { tokens: child.tokens } : {})
-    }
-  }
-
-  stopWorkingSubagents(onlyIds?: ReadonlySet<string>): TrackedAntigravityChild[] {
+  // manage_subagents kill targets any subagent conversation, Swarm members included.
+  stopWorkingSubagents(
+    onlyIds?: ReadonlySet<string>,
+    stopAllOffset?: number
+  ): TrackedAntigravityChild[] {
     return this.stopMatching(
       (child) =>
-        child.kind === 'subagent' &&
-        child.state === 'working' &&
-        (!onlyIds || onlyIds.has(child.id))
+        (!onlyIds || onlyIds.has(child.id)) &&
+        (child.kind === 'swarm'
+          ? !isTerminalChildState(child.state) &&
+            (onlyIds !== undefined ||
+              child.stopAllFenceOffset === undefined ||
+              (stopAllOffset !== undefined && stopAllOffset > child.stopAllFenceOffset))
+          : child.state === 'working')
     )
+  }
+
+  stopSwarmChild(id: string): TrackedAntigravityChild | null {
+    const child = this.children.get(id)
+    if (!child || child.kind !== 'swarm' || isTerminalChildState(child.state)) {
+      return null
+    }
+    this.markStopped(child)
+    return child
   }
 
   clear(): void {
     this.children.clear()
     this.retiredCursors.clear()
+  }
+
+  private markStopped(child: TrackedAntigravityChild): void {
+    child.state = 'stopped'
+    child.needsFinalDrain = true
+    child.finalDrainFailures = 0
   }
 
   private stopMatching(
@@ -264,9 +267,7 @@ export class AntigravityChildRoster {
     const stopped: TrackedAntigravityChild[] = []
     for (const child of this.children.values()) {
       if (matches(child)) {
-        child.state = 'stopped'
-        child.needsFinalDrain = true
-        child.finalDrainFailures = 0
+        this.markStopped(child)
         stopped.push(child)
       }
     }

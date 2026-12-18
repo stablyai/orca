@@ -85,6 +85,7 @@ function worktreeCreateFingerprintPayload(
     cwdParentWorktree: _cwdParentWorktree,
     cwdParentAmbiguous: _cwdParentAmbiguous,
     crossStoreParentInferredFrom,
+    botOwner: _botOwner,
     noParent: _noParent,
     ...semantic
   } = params

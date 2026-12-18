@@ -1,10 +1,21 @@
+import { structuredAgentRuntimeMetadata } from '../../../../agent-session/installation/structured-agent-runtime-metadata'
+import { isHostShuttingDown } from '../../../../../startup/quit/host-shutdown-state'
 import type { StructuredSessionSurface } from '../../../../agent-session/lifecycle/structured-agent-session-close'
+import {
+  callerTabPerson,
+  homeTabListOf,
+  selectsInList
+} from '../../../../../bots/team-share/teammate-rules'
+import { withAttachPerson } from './structured-agent-session-create-tab-person'
+import { chatAuthorOf } from '../../../../../bots/team-share/bot-share-chats'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import type { z } from 'zod'
+import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { agentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { agentSessionFingerprintConflict } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import type { RpcContext } from '../../../core'
+import { isPersonRpcCaller } from '../../../callers/rpc-caller-identity'
 import {
   ensureStructuredHostInstalled as ensureHostInstalled,
   requireStructuredHost as requireHost,
@@ -24,7 +35,7 @@ import {
   structuredAgentSessionCreateIntentFingerprint
 } from './structured-agent-session-create'
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { expectingCreatorToReadPromptSuggestions } from './structured-agent-session-creator-reads'
 import { projectReceiptDeviceAttach } from '../subscriptions/structured-agent-session-receipt-devices'
 import {
   structuredAgentSessionClosedBeforeCreate,
@@ -58,7 +69,17 @@ export async function attachClientSuppliedLocation(
   ctx: RpcContext
 ): Promise<unknown> {
   const { host, attachParams } = await resolveClientSuppliedAttach(params, ctx)
-  return projectReceiptDeviceAttach(await host.attach(callerFor(ctx), attachParams), ctx)
+  const workspaceId = attachParams.location.workspaceId
+  const person = callerTabPerson(ctx.callerScope)
+  const attach = withAttachPerson(
+    ctx.runtime,
+    attachParams,
+    workspaceId,
+    person,
+    true,
+    chatAuthorOf(ctx.callerScope)
+  )
+  return projectReceiptDeviceAttach(await host.attach(callerFor(ctx), attach), ctx)
 }
 
 export async function handleStructuredAgentSessionCreate(
@@ -100,6 +121,8 @@ async function resolveAndCommitStructuredAgentSessionCreate(
       }
       return prepareStructuredAgentSessionCreateForWorktree({
         runtime: ctx.runtime,
+        seedSource:
+          params.resumeFrom || params.forkFrom || params.options?.model ? 'configured' : 'chat',
         ensureHost: async () => {
           await ensureHostInstalled(ctx)
           return requireHost(ctx)
@@ -130,29 +153,78 @@ async function resolveAndCommitStructuredAgentSessionCreate(
   }
   try {
     // Nothing is created yet, so a close that came first refuses the create outright.
-    if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
-      structuredAgentSessionClosedBeforeCreate(params.envelope.sessionId)
-    ) {
+    if (structuredAgentSessionClosedBeforeCreate(params.envelope.sessionId)) {
       return { ok: false, refusal: structuredAgentSessionClosedBeforeCreateRefusal() }
     }
-    return projectReceiptDeviceAttach(
-      await commitStructuredAgentSessionCreate({
-        runtime: ctx.runtime,
-        caller: callerFor(ctx),
-        prepared,
-        activate: true,
-        placedByWindow: ctx.caller?.kind === 'desktop',
-        ...(capture ? { capture } : {}),
-        ...('tabPlacement' in params && params.tabPlacement
-          ? { tabPlacement: params.tabPlacement }
-          : {})
-      }),
-      ctx
-    )
+    const workspaceId = prepared.tab?.workspaceId
+    const selects =
+      workspaceId === undefined ||
+      selectsInList(
+        ctx.callerScope,
+        homeTabListOf(callerTabPerson(ctx.callerScope), workspaceId, ctx.runtime.bots.list())
+      )
+    const created = await commitStructuredAgentSessionCreate({
+      runtime: ctx.runtime,
+      caller: callerFor(ctx),
+      prepared: isPersonRpcCaller(ctx)
+        ? expectingCreatorToReadPromptSuggestions(prepared)
+        : prepared,
+      activate: selects,
+      person: callerTabPerson(ctx.callerScope),
+      stampsActsFor: true,
+      author: chatAuthorOf(ctx.callerScope),
+      placedByWindow: ctx.caller?.kind === 'desktop',
+      ...(capture ? { capture } : {}),
+      ...('tabPlacement' in params && params.tabPlacement
+        ? { tabPlacement: params.tabPlacement }
+        : {})
+    })
+    if (!selects && created.ok && workspaceId && ctx.pairedDeviceId) {
+      await pickForCaller(ctx, workspaceId, created.value.sessionId)
+    }
+    return projectReceiptDeviceAttach(created, ctx)
   } finally {
     await prepared.attachParams.fork?.prepared.close()
   }
+}
+
+/** The new chat, picked on the creator's own device alone (`selectsInList`). */
+async function pickForCaller(
+  ctx: RpcContext,
+  workspaceId: string,
+  sessionId: string
+): Promise<void> {
+  await ctx.runtime
+    .activateMobileSessionTab(`id:${workspaceId}`, `agent-session:${sessionId}`, undefined, {
+      person: callerTabPerson(ctx.callerScope),
+      navigation: 'caller',
+      clientNavigationId: ctx.pairedDeviceId,
+      notifyClients: true
+    })
+    // The chat is made; a tab its creator's device could not pick is only not shown there yet.
+    .catch((error: unknown) => console.warn('[agent-session] picking a new chat failed:', error))
+}
+
+function resolveCreateSupport(params: z.infer<typeof CreateSupportParams>, ctx: RpcContext) {
+  const options = { resumesConversation: params.resumeFrom !== undefined }
+  const createSupportAt = (place: string | { repo: string }) =>
+    ctx.runtime.getStructuredAgentSessionCreateSupport(place, params.agent, options)
+  return createSupportAt(params.worktree).catch((error: unknown) => {
+    // New-workspace pickers send path:<repo.path>, which is ambiguous across folder-project sessions.
+    if (
+      params.resumeFrom !== undefined ||
+      !params.worktree.startsWith('path:') ||
+      !hasRuntimeRpcErrorCode(error, 'selector_ambiguous')
+    ) {
+      throw error
+    }
+    return createSupportAt({ repo: params.worktree }).catch((fallbackError: unknown) => {
+      throw hasRuntimeRpcErrorCode(fallbackError, 'selector_ambiguous') ||
+        hasRuntimeRpcErrorCode(fallbackError, 'repo_not_found')
+        ? error
+        : fallbackError
+    })
+  })
 }
 
 export async function handleStructuredAgentSessionCreateSupport(
@@ -161,10 +233,12 @@ export async function handleStructuredAgentSessionCreateSupport(
 ) {
   requireStructuredCreateSupportAdmission(ctx, params.agent, params.resumeFrom !== undefined)
   // The installed release stays host-side: the reply keeps its released shape.
-  const { installation: _installation, ...support } =
-    await ctx.runtime.getStructuredAgentSessionCreateSupport(params.worktree, params.agent)
+  const { installation: _installation, ...support } = await resolveCreateSupport(params, ctx)
   if (support.supported && params.resumeFrom) {
-    // Create refuses the same writer and folder; asked here, the client refuses before it closes or opens anything.
+    if (!structuredAgentRuntimeMetadata(params.agent)?.transcriptImport) {
+      return { supported: false, reason: 'hostUnsupported' } as const
+    }
+    // Validate the handoff before the client closes the terminal or opens the chat.
     await Promise.all([
       ctx.runtime.assertStructuredAdoptionTerminalWritersExited(
         params.agent,
@@ -175,12 +249,25 @@ export async function handleStructuredAgentSessionCreateSupport(
         params.worktree,
         params.agent,
         params.resumeFrom.providerSessionId
-      )
+      ),
+      params.agent === 'antigravity' && params.resumeFrom.closingPaneKeys?.length
+        ? ctx.runtime.assertAntigravityAdoptionTranscript(
+            params.worktree,
+            params.resumeFrom.providerSessionId,
+            ctx.signal
+          )
+        : undefined
     ])
   }
-  // Optional: older clients ignore it, and a client seeds its picker with what create will use.
+  // Capability probes also come from Settings. Only a handoff signals launch intent.
+  if (support.supported && params.resumeFrom && !isHostShuttingDown()) {
+    void ctx.runtime.openAgentSessionRecordStore().catch(() => {})
+  }
   const seedOptions = support.supported
-    ? ctx.runtime.structuredAgentSessionLaunchSeedOptions(params.agent)
+    ? ctx.runtime.structuredAgentSessionLaunchSeedOptions(
+        params.agent,
+        params.resumeFrom ? 'configured' : 'chat'
+      )
     : undefined
   return seedOptions ? { ...support, seedOptions } : support
 }

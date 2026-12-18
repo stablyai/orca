@@ -6,7 +6,7 @@ import {
 import { isLoadableToml } from '../../../agent-hooks/installation/configuration/loadable-toml'
 import { writeTomlConfigAtomically } from '../../configuration/toml/config-toml-atomic-write'
 import { ConcurrentFileEditError } from '../../../filesystem/concurrent-file-edit-guard'
-import { findAllHookTrustBlocks } from './config-toml-hook-trust-blocks'
+import { findAllHookTrustBlocks, type HookTrustBlockRange } from './config-toml-hook-trust-blocks'
 import {
   getTrustKeyWriteVariants,
   moveHookTrustContent,
@@ -204,18 +204,31 @@ export function readHookTrustKeySpellings(configPath: string): (key: string) => 
   return readHookTrustSnapshot(configPath).spellings()
 }
 
-/** One read of the file; entries and spellings each parse it only when asked. */
-export function readHookTrustSnapshot(configPath: string): {
+export type CodexHookTrustSnapshot = {
   entries: () => Map<string, CodexHookTrustState>
   spellings: () => (key: string) => boolean
-} {
+}
+
+/** One read and one block scan of the file; entries and spellings share the scanned blocks. */
+export function readHookTrustSnapshot(configPath: string): CodexHookTrustSnapshot {
   const content = existsSync(configPath) ? readTomlFile(configPath) : ''
+  let blocks: (HookTrustBlockRange & { key: string })[] | undefined
+  let cachedEntries: Map<string, CodexHookTrustState> | undefined
+  let cachedSpellings: ((key: string) => boolean) | undefined
+  const getBlocks = (): (HookTrustBlockRange & { key: string })[] =>
+    (blocks ??= findAllHookTrustBlocks(content))
   return {
     entries: () =>
-      content ? readHookTrustEntriesFromContent(content) : new CodexHookTrustEntryMap(),
+      (cachedEntries ??= content
+        ? readHookTrustEntriesFromContent(content, getBlocks())
+        : new CodexHookTrustEntryMap()),
     spellings: () => {
-      const written = new Set(findAllHookTrustBlocks(content).map(({ key }) => key))
-      return (key) => getTrustKeyWriteVariants(key).every((spelling) => written.has(spelling))
+      if (!cachedSpellings) {
+        const written = new Set(getBlocks().map(({ key }) => key))
+        cachedSpellings = (key) =>
+          getTrustKeyWriteVariants(key).every((spelling) => written.has(spelling))
+      }
+      return cachedSpellings
     }
   }
 }

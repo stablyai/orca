@@ -14,7 +14,9 @@ const inputVariants = cva('', {
       code: 'font-mono text-xs md:text-xs',
       // A large centered name with an underline, for a dialog whose first job is naming something.
       heading:
-        'h-auto rounded-none border-0 border-b bg-transparent px-9 pt-1 pb-2 text-center text-2xl font-semibold shadow-none placeholder:font-medium hover:border-ring focus-visible:border-foreground focus-visible:ring-0 md:text-2xl dark:bg-transparent'
+        'h-auto rounded-none border-0 border-b bg-transparent px-9 pt-1 pb-2 text-center text-2xl font-semibold shadow-none placeholder:font-medium hover:border-ring focus-visible:border-foreground focus-visible:ring-0 md:text-2xl dark:bg-transparent',
+      // Framed search field inside the Settings sidebar.
+      sidebarSearch: 'bg-background/60 text-[13px] not-focus:text-ellipsis md:text-[13px]'
     },
     surface: {
       default: '',
@@ -38,14 +40,18 @@ const inputVariants = cva('', {
     inset: {
       default: '',
       leadingIcon: 'pl-8',
+      // Aligns input text to the 48px sidebar label rail (12px gutter + 1px border + 35px padding).
+      sidebarSearchIcon: 'pl-[35px]',
       wideLeadingIcon: 'pl-11.25'
     },
     // Reserves room for an icon button absolutely positioned inside the field's right edge.
     adornment: {
       none: '',
       trailing: 'pr-8',
+      clearButton: 'pr-9',
       warningAndClear: 'pr-20',
       shortcut: 'pr-16 group-focus-within/rail-search:pr-8 @max-[40rem]/rail-page:pr-8',
+      shortcutStatic: 'pr-16',
       shortcutAndClear: 'pr-16 @max-[40rem]/rail-page:pr-8'
     },
     focusFeedback: {

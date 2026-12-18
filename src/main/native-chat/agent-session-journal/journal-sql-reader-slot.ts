@@ -1,6 +1,7 @@
+import { collectProviderHistory } from './journal-provider-history-pages'
 import type { JournalForkPreparationInput } from './journal-fork-preparation'
 import { JournalSqlConversionReader, JournalSqlForkReader } from './journal-sql-reader-reservations'
-import { JournalReaderRunningRecord } from './journal-sql-reader-running'
+import { JournalReaderRunningRecord, type PendingRead } from './journal-sql-reader-running'
 
 import { spawnJournalSqlReader, type JournalSqlReaderWorker } from './journal-sql-reader-spawn'
 
@@ -33,19 +34,14 @@ import type {
   JournalReaderReplyCredit,
   JournalReaderReplyCreditClaim
 } from './journal-sql-reader-reply-credit'
+import { reportSlowReaderReply } from './journal-read-snapshot-span'
+import type { ReaderSlotRequestOptions } from './journal-sql-reader-coalescing'
 
 export class ReaderSlot {
   private readonly worker: JournalSqlReaderWorker
   private nextId = 0
-  private readonly pending = new Map<
-    number,
-    {
-      operation: JournalSqlReaderOperation
-      chat?: string | null
-      resolve: (response: JournalSqlReaderResult, release?: () => void) => void
-      reject: (error: Error) => void
-    }
-  >()
+  private readonly pending = new Map<number, PendingRead>()
+  private opening = true
   private readonly running: JournalReaderRunningRecord
   failed = false
   private failure?: Error
@@ -58,6 +54,14 @@ export class ReaderSlot {
   /** `unreleasedBytes`: relayed by a hosted reader, not yet released; in-process ones use credit. */
   admissionStats() {
     return { ...this.admission.stats(), unreleasedBytes: this.worker.unreleasedBytes ?? 0 }
+  }
+
+  get openingDatabaseRead() {
+    if (!this.opening || this.pendingCount !== 1) {
+      return
+    }
+    const request = this.pending.values().next().value?.operation
+    return request?.kind === 'database' ? request.operation : undefined
   }
 
   get pendingCount(): number {
@@ -91,6 +95,7 @@ export class ReaderSlot {
     // A hosted reader's release frees its relay budget; anything no caller takes frees it at once.
     this.worker.on('message', (reply: JournalSqlReaderReply, release?: () => void) => {
       if (reply.type === 'ready') {
+        this.opening = false
         release?.()
         this.ready.resolve()
         // A hosted reader that moved in-process now has a thread id.
@@ -104,6 +109,7 @@ export class ReaderSlot {
         this.admission.creditWaitExpired()
       }
       const pending = reply.id === undefined ? undefined : this.pending.get(reply.id)
+      reportSlowReaderReply(reply, pending?.operation.kind)
       if (reply.id !== undefined) {
         this.deletePending(reply.id)
       }
@@ -163,9 +169,7 @@ export class ReaderSlot {
         return null
       }
       const { chat } = describeJournalReaderOperation(operation)
-      const release = () => {
-        this.conversions--
-      }
+      const release = () => void this.conversions--
       return new JournalSqlConversionReader(response.conversion, this, request.id, release, chat)
     } catch (error) {
       this.conversions--
@@ -177,17 +181,14 @@ export class ReaderSlot {
     return workers.includes(this.worker)
   }
   /** `chat` names a reservation step's chat, which its operation doesn't carry. */
-  request(
-    operation: JournalSqlReaderOperation,
-    options: { signal?: AbortSignal; chat?: string | null } = {}
-  ): Promise<JournalSqlReaderResult> {
-    return this.send(operation, options).result
+  request(operation: JournalSqlReaderOperation, options: ReaderSlotRequestOptions = {}) {
+    return collectProviderHistory(this, operation, this.send(operation, options), options.signal)
   }
 
   private send(
     operation: JournalSqlReaderOperation,
-    { signal, chat }: { signal?: AbortSignal; chat?: string | null } = {}
-  ): { id: number; result: Promise<JournalSqlReaderResult> } {
+    { signal, chat, onPosted }: ReaderSlotRequestOptions = {}
+  ) {
     const id = ++this.nextId
     const closedError = this.closing
       ? new AgentSessionJournalError('journal_closed', 'journal SQL reader is closed')
@@ -268,6 +269,7 @@ export class ReaderSlot {
         .then(() => {
           if (this.pending.has(id)) {
             posted = true
+            onPosted?.()
             this.worker.postMessage({ id, operation } satisfies JournalSqlReaderRequest)
           }
         })

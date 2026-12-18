@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
 import { BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
 import { Globe, Loader2 } from 'lucide-react'
@@ -138,7 +139,7 @@ export function RemoteBrowserPageViewport({
     BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY
   )
   const getAgentCursorHost = useCallback(() => remoteViewportRef.current, [remoteViewportRef])
-  useBrowserAgentCursor(browserTab.id, imageRef, getAgentCursorHost)
+  useBrowserAgentCursor(browserTab.id, imageRef, getAgentCursorHost, isActive)
   const fileDrop = useWorkspaceDocPageFileDrop(browserTab.id, worktreeId, remoteViewportRef)
 
   // Transfer viewport focus to the first frame's keyboard proxy, which owns remote key input.
@@ -190,6 +191,7 @@ export function RemoteBrowserPageViewport({
     <div
       ref={attachFileDrop}
       tabIndex={-1}
+      data-browser-page-mouse-history=""
       // Why a size container: the frame letterboxes itself in cq units of this pane.
       className={cn(
         '@container-size relative min-h-0 flex-1 overflow-hidden bg-background',
@@ -339,8 +341,10 @@ export function RemoteBrowserPageViewport({
           className="absolute bottom-4 left-1/2 z-30 flex max-w-md -translate-x-1/2 items-center gap-2 rounded-md border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md"
         >
           <span>{remoteError}</span>
-          {/* Client-placed pages refuse server screencasts; only a new server-placed page can render here. */}
-          {remotePageHandle?.placement?.kind === 'client' ? (
+          {/* Client-placed pages refuse server screencasts; only a new server-placed page can render here.
+              A relayed WSL host's page streams from its paired machine, and the host can't place one itself. */}
+          {remotePageHandle?.placement?.kind === 'client' &&
+          !parseRelayedWslHostEnvironmentId(remotePageHandle.environmentId) ? (
             <ReopenBrowserPageOnServerButton
               browserPageId={browserTab.id}
               environmentId={remotePageHandle.environmentId}

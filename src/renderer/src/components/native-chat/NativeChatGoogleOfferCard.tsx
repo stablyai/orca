@@ -47,7 +47,7 @@ export function NativeChatGoogleOfferCard({
   const chat = useContext(NativeChatBotKickoffContext)
   const setup = useConnectorSetup(bot)
   const turnOnGoogle = useTurnOnBotGoogle()
-  const signIn = useGoogleSignIn(botTarget(bot), bot, `offer:${messageId}`)
+  const signIn = useGoogleSignIn(botTarget(bot), `offer:${messageId}`)
   const view = useGoogleHost(botTarget(bot))
   const google = view.status === 'ready' ? view.google : null
   const face = google ? googleOfferFace(google, bot.google === true) : { kind: 'connect' as const }
@@ -196,7 +196,12 @@ export function NativeChatGoogleOfferCard({
           <GoogleSignInWaiting state={signIn.state} onCancel={signIn.cancel} onNewApp={newApp} />
         </div>
       ) : signIn.state.kind === 'failed' ? (
-        <GoogleSignInFailed className="mt-0.5" error={signIn.state.error} onNewApp={newApp} />
+        <GoogleSignInFailed
+          className="mt-0.5"
+          error={signIn.state.error}
+          errorCode={signIn.state.errorCode}
+          onNewApp={newApp}
+        />
       ) : null}
       {updateNotice ? <div className="mt-1">{updateNotice}</div> : null}
       {setup.dialogs}

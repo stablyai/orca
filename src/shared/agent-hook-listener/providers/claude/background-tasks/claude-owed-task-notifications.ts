@@ -250,7 +250,7 @@ export function claudeOwedTaskNotificationDeadline(
   return deadline
 }
 
-/** Stopped shells receive no notification; killed subagents do, without a turn end, so their notification never becomes owed. */
+/** Stopped shells receive no notification; killed subagents are notified, and that delivery settles them. */
 export function forgetStoppedClaudeShellTask(
   tasks: ClaudeLaunchedBackgroundTasks,
   taskId: string

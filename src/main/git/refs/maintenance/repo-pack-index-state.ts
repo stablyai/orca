@@ -1,10 +1,102 @@
 import { open, stat } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { openDirectory } from '../../../../shared/open-directory'
 
-export const PACK_INDEX_PROBE_ENTRY_LIMIT = 65_536
+// Batch refills to avoid libuv round-trip timeouts without large DT_UNKNOWN sync-stat bursts.
+const PACK_INDEX_PROBE_BUFFER_SIZE = 1_024
+// Blobless partial clones accumulate 3–4 files per pack (.pack/.idx/.promisor/.rev).
+export const PACK_INDEX_PROBE_ENTRY_LIMIT = 524_288
 export const PACK_INDEX_PROBE_TIMEOUT_MS = 5_000
+export const PACK_INDEX_TIMEOUT_MS = 180_000
+// Suppress back-to-back rescans of a timed-out pack directory across repack and MIDX phases in the same attempt.
+const PROBE_TIMEOUT_MEMO_MS = 30_000
+
+export type PackDirectoryProbeResult = {
+  packCountFloor: number
+  eligiblePackCountFloor: number
+  eligiblePackCountExact: number
+  hasPromisorPacks: boolean
+  hasPackBitmap: boolean
+  hasMultiPackIndex: boolean
+  protected: boolean
+  timedOut: boolean
+}
+
+const probeCache = new BoundedMap<
+  string,
+  { threshold: number; recordedAt: number; result: PackDirectoryProbeResult }
+>({
+  maxEntries: 8
+})
+
+export function clearRepoPackIndexProbeCache(): void {
+  probeCache.clear()
+}
+
+/** Reuse a same-stamp pack-directory probe across repack and MIDX phases so 64–127 pack repos and timeouts are scanned once. */
+export async function probeRepoPackIndexDirectoryCached(
+  directory: string,
+  stamp: string,
+  packThreshold: number,
+  signal: AbortSignal
+): Promise<PackDirectoryProbeResult> {
+  const key = `${directory}::${stamp}`
+  const cached = probeCache.get(key)
+  if (cached) {
+    if (cached.result.timedOut) {
+      if (Date.now() - cached.recordedAt < PROBE_TIMEOUT_MEMO_MS) {
+        return cached.result
+      }
+      probeCache.delete(key)
+    } else if (cached.threshold >= packThreshold) {
+      return {
+        ...cached.result,
+        packCountFloor: Math.min(packThreshold, cached.result.packCountFloor),
+        eligiblePackCountFloor: Math.min(packThreshold, cached.result.eligiblePackCountFloor)
+      }
+    }
+  }
+  const result = await probeRepoPackIndexDirectory(directory, packThreshold, signal)
+  if (!signal.aborted) {
+    probeCache.set(key, { threshold: packThreshold, recordedAt: Date.now(), result })
+  }
+  return result
+}
+
+/** Filesystem-only gate on an already-resolved common dir so small stores skip every Git probe. */
+export async function readPackStoreCount(
+  commonDir: string,
+  packThreshold: number,
+  signal: AbortSignal,
+  kind: 'all' | 'eligible'
+): Promise<number | undefined> {
+  const directory = (isWindowsAbsolutePathLike(commonDir) ? win32 : posix).join(
+    commonDir,
+    'objects',
+    'pack'
+  )
+  const stamp = await readRepoPackDirectoryStamp(directory)
+  if (!stamp) {
+    return 0
+  }
+  const probe = await probeRepoPackIndexDirectoryCached(directory, stamp, packThreshold, signal)
+  if (probe.timedOut || probe.protected) {
+    return undefined
+  }
+  return kind === 'eligible' ? probe.eligiblePackCountExact : probe.packCountFloor
+}
+
+export async function isPackStoreBelowThreshold(
+  commonDir: string,
+  packThreshold: number,
+  signal: AbortSignal
+): Promise<boolean> {
+  const count = await readPackStoreCount(commonDir, packThreshold, signal, 'all')
+  return count !== undefined && count < packThreshold
+}
 
 export function isMissingPackIndexPath(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
@@ -64,32 +156,102 @@ export async function probeRepoPackIndexDirectory(
   directory: string,
   packThreshold: number,
   signal: AbortSignal
-): Promise<{ packCountFloor: number; protected: boolean; timedOut: boolean }> {
-  const entries = await openDirectory(directory)
-  const startedAt = Date.now()
-  let visited = 0
-  let packCountFloor = 0
-  for await (const entry of entries) {
-    if (signal.aborted) {
-      return { packCountFloor, protected: false, timedOut: true }
-    }
-    if (
-      entry.name === 'multi-pack-index.d' ||
-      (entry.name.startsWith('multi-pack-index') && entry.name.endsWith('.bitmap')) ||
-      (entry.name === 'multi-pack-index' && !entry.isFile())
-    ) {
-      return { packCountFloor, protected: true, timedOut: false }
-    }
-    if (entry.name.endsWith('.pack') && (entry.isFile() || entry.isSymbolicLink())) {
-      packCountFloor = Math.min(packThreshold, packCountFloor + 1)
-    }
-    visited += 1
-    if (visited >= PACK_INDEX_PROBE_ENTRY_LIMIT) {
-      return { packCountFloor, protected: true, timedOut: false }
-    }
-    if (Date.now() - startedAt >= PACK_INDEX_PROBE_TIMEOUT_MS) {
-      return { packCountFloor, protected: false, timedOut: true }
+): Promise<PackDirectoryProbeResult> {
+  if (signal.aborted) {
+    return {
+      packCountFloor: 0,
+      eligiblePackCountFloor: 0,
+      eligiblePackCountExact: 0,
+      hasPromisorPacks: false,
+      hasPackBitmap: false,
+      hasMultiPackIndex: false,
+      protected: false,
+      timedOut: true
     }
   }
-  return { packCountFloor, protected: await hasUnsupportedPackIndex(directory), timedOut: false }
+  const startedAt = Date.now()
+  const entries = await openDirectory(directory, { bufferSize: PACK_INDEX_PROBE_BUFFER_SIZE })
+  let visited = 0
+  let packCountFloor = 0
+  let hasPromisorPacks = false
+  let hasPackBitmap = false
+  let hasMultiPackIndex = false
+  // Track pack vs idx vs kept/cruft stems so orphan, kept, cruft, and temp packs never inflate geometric repack counts.
+  // Never case-fold Linux-backed WSL UNC shares even when accessed from Windows.
+  const caseInsensitive =
+    !isWslUncPath(directory) &&
+    (process.platform === 'darwin' ||
+      process.platform === 'win32' ||
+      isWindowsAbsolutePathLike(directory))
+  const packStems = new Set<string>()
+  const idxStems = new Set<string>()
+  const excludedStems = new Set<string>()
+  const countEligibleExact = (): number => {
+    let eligible = 0
+    for (const stem of packStems) {
+      if (idxStems.has(stem) && !excludedStems.has(stem)) {
+        eligible += 1
+      }
+    }
+    return eligible
+  }
+  const makeResult = (isProtected: boolean, timedOut: boolean): PackDirectoryProbeResult => {
+    const exact = countEligibleExact()
+    return {
+      packCountFloor,
+      eligiblePackCountFloor: Math.min(packThreshold, exact),
+      eligiblePackCountExact: exact,
+      hasPromisorPacks,
+      hasPackBitmap,
+      hasMultiPackIndex,
+      protected: isProtected,
+      timedOut
+    }
+  }
+  for await (const entry of entries) {
+    if (signal.aborted) {
+      return makeResult(false, true)
+    }
+    const name = caseInsensitive ? entry.name.toLowerCase() : entry.name
+    if (
+      name === 'multi-pack-index.d' ||
+      (name.startsWith('multi-pack-index') && name.endsWith('.bitmap')) ||
+      (name === 'multi-pack-index' && !entry.isFile())
+    ) {
+      return makeResult(true, false)
+    }
+    if (Date.now() - startedAt >= PACK_INDEX_PROBE_TIMEOUT_MS) {
+      return makeResult(false, true)
+    }
+    if (visited >= PACK_INDEX_PROBE_ENTRY_LIMIT) {
+      return makeResult(true, false)
+    }
+    if (entry.isFile() || entry.isSymbolicLink()) {
+      if (name === 'multi-pack-index') {
+        hasMultiPackIndex = true
+      } else if (name.endsWith('.pack')) {
+        packCountFloor = Math.min(packThreshold, packCountFloor + 1)
+        if (!name.startsWith('.tmp-')) {
+          packStems.add(name.slice(0, -'.pack'.length))
+        }
+      } else if (name.endsWith('.idx')) {
+        if (!name.startsWith('.tmp-')) {
+          idxStems.add(name.slice(0, -'.idx'.length))
+        }
+      } else if (name.endsWith('.keep')) {
+        excludedStems.add(name.slice(0, -'.keep'.length))
+      } else if (name.endsWith('.mtimes')) {
+        excludedStems.add(name.slice(0, -'.mtimes'.length))
+      } else if (name.endsWith('.promisor')) {
+        hasPromisorPacks = true
+      } else if (name.endsWith('.bitmap')) {
+        hasPackBitmap = true
+      }
+    }
+    visited += 1
+  }
+  if (signal.aborted) {
+    return makeResult(false, true)
+  }
+  return makeResult(await hasUnsupportedPackIndex(directory), false)
 }

@@ -23,8 +23,9 @@ export type StructuredPointerSendOutcome =
   | { kind: 'queued' }
   /** Sent at once; `pending` is still waiting on the agent's answer. */
   | { kind: 'sent'; state: 'accepted' | 'pending' | 'rejected' | 'unknown' }
-  /** Refused before anything was recorded (for example a full queue); nothing to observe. */
-  | { kind: 'refused' }
+  /** Refused before anything was recorded (for example a full queue); nothing to observe.
+   *  `final`: its typed reason names a start that cannot succeed until something changes. */
+  | { kind: 'refused'; final?: true }
   | { kind: 'unattached' }
   /** A check took or a waiter claimed its mail before admission; nothing ran. */
   | { kind: 'obsolete' }
@@ -39,15 +40,17 @@ export type StructuredMailboxPointerHost = {
     body: AgentJournalMessageItem
     /** Rechecked at admission: the mail may have been taken, or its owner changed, while the send waited. */
     stillOwed: () => boolean
-    /** Restored mail is refused at admission unless an agent is attached and answering. */
-    runningAgentOnly?: boolean
+    /** Restored mail to it is refused at admission unless an agent is attached and answering. */
+    mailboxHandle?: string
     /** The chat's journal has it: called as admission returns, before any wait for the agent. */
     admitted?: () => void
   }) => Promise<StructuredPointerSendOutcome>
   observe: (sessionId: string, operationId: string) => Promise<StructuredMailSendState>
   observeMail?: (attempt: JournalMailAttempt) => Promise<JournalMailObservation>
   /** Have the chat's queue look again: a card it passed over may be decidable now. */
-  wakeQueue: (sessionId: string) => void
+  wakeQueue: (sessionId: string, mailboxHandle?: string) => void | Promise<void>
+  /** The card still waits its turn in the chat's queue: not handed over, returned or held. */
+  waitingCard?: (sessionId: string, operationId: string) => Promise<boolean>
   /** Delete a waiting card and report its actual withdrawal or handoff outcome. */
   withdraw: (sessionId: string, operationId: string) => Promise<StructuredMailSendState>
   /** A send would start a turn now: nothing running and nothing holding the queue. False when that
@@ -61,17 +64,22 @@ export type StructuredMailboxPointerHost = {
    *  `ended` is mail it will never carry, retired so selection moves past it. */
   narrowBatch?: StructuredMailOwner['narrowBatch']
   mailHeld?: StructuredMailOwner['mailHeld']
+  /** The chat's agent is running, not still starting. */
+  agentReady?: (sessionId: string) => boolean
+  /** No agent runs in this chat and Orca removed its workspace: mail can never start it. */
+  chatGone?: (sessionId: string) => boolean
 }
 
 /** A session owner's rules for the mail it receives: what one turn carries, and admitting it. */
 export type StructuredMailOwner = {
   narrowBatch: (
     sessionId: string,
-    messages: MessageRow[]
-  ) => { messages: MessageRow[]; ended: string[] }
+    messages: MessageRow[],
+    mailboxHandle?: string
+  ) => { messages: MessageRow[]; ended: string[]; held?: true }
   beforeSend: (input: Parameters<StructuredMailboxPointerHost['send']>[0]) => void
   /** The session takes no mail now (a paused bot's chat): it stays unread, and waiting cards stay queued. */
-  mailHeld: (sessionId: string) => boolean
+  mailHeld: (sessionId: string, mailboxHandle?: string) => boolean
 }
 
 export type StructuredMailFollowUp = (
@@ -118,5 +126,7 @@ export type StructuredPointerDeliveryDependencies<TWaiter extends OrchestrationM
   /** What Orca calls a sender now, snapshotted onto the message; null when it has no name. */
   senderSnapshotReader?: () => SenderSnapshotResolver
   senderSnapshot: SenderSnapshotResolver
+  /** Backoff schedule for retrying transient start/admission failures; defaults to exponential backoff. */
+  startRetryDelaysMs?: readonly number[]
   host: StructuredMailboxPointerHost
 }

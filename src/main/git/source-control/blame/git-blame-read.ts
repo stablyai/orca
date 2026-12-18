@@ -112,8 +112,17 @@ async function runBlame(
 ): Promise<{ stdout: string } | 'too-large' | null> {
   try {
     const { stdout } = await gitExecFileAsync(
-      // Source-line coordinates: a textconv driver would renumber lines away from headText.
-      ['blame', '--root', '--incremental', '--no-textconv', oid, '--', fileName],
+      [
+        'blame',
+        '--encoding=UTF-8',
+        '--root',
+        '--incremental',
+        // Source-line coordinates: a textconv driver would renumber lines away from headText.
+        '--no-textconv',
+        oid,
+        '--',
+        fileName
+      ],
       {
         ...gitReadOptionsForWorktree(fileDir, options),
         ...(withoutGlobalConfig ? { env: withoutGlobalGitConfig() } : {})

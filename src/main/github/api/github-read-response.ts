@@ -1,19 +1,6 @@
 import type { PRCheckDetail } from '../../../shared/github/checks/check-types'
 import type { IssueInfo, PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
 
-// REST check runs separate status/conclusion; gh pr checks combines them into one state.
-
-export function mapCheckRunRESTStatus(status: string): PRCheckDetail['status'] {
-  const s = status?.toLowerCase()
-  if (s === 'queued') {
-    return 'queued'
-  }
-  if (s === 'in_progress') {
-    return 'in_progress'
-  }
-  return 'completed'
-}
-
 const conclusionMap: Record<string, PRCheckDetail['conclusion']> = {
   success: 'success',
   failure: 'failure',
@@ -60,9 +47,16 @@ export function mapCommitStatusRESTConclusion(state: string): PRCheckDetail['con
   return null
 }
 
+// Check run, commit status and gh pr checks states that are not finished yet.
+function isQueuedCheckState(s: string | undefined): boolean {
+  return (
+    s === 'PENDING' || s === 'QUEUED' || s === 'EXPECTED' || s === 'WAITING' || s === 'REQUESTED'
+  )
+}
+
 export function mapCheckStatus(state: string): PRCheckDetail['status'] {
   const s = state?.toUpperCase()
-  if (s === 'PENDING' || s === 'QUEUED') {
+  if (isQueuedCheckState(s)) {
     return 'queued'
   }
   if (s === 'IN_PROGRESS') {
@@ -76,7 +70,7 @@ export function mapCheckConclusion(state: string): PRCheckDetail['conclusion'] {
   if (s === 'SUCCESS' || s === 'PASS') {
     return 'success'
   }
-  if (s === 'FAILURE' || s === 'FAIL') {
+  if (s === 'FAILURE' || s === 'FAIL' || s === 'ERROR') {
     return 'failure'
   }
   if (s === 'ACTION_REQUIRED') {
@@ -94,7 +88,7 @@ export function mapCheckConclusion(state: string): PRCheckDetail['conclusion'] {
   if (s === 'SKIPPED') {
     return 'skipped'
   }
-  if (s === 'PENDING' || s === 'QUEUED' || s === 'IN_PROGRESS') {
+  if (isQueuedCheckState(s) || s === 'IN_PROGRESS') {
     return 'pending'
   }
   if (s === 'NEUTRAL') {

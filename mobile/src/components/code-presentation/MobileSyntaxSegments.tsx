@@ -5,15 +5,34 @@ import type {
 } from '../../files/session-documents/mobile-file-syntax'
 import { themedStyleSheet, useThemedStyles, type ThemedStyles } from '../../theme/themed-styles'
 
-export function MobileSyntaxSegments({ segments }: { segments: MobileSyntaxSegment[] }) {
+export function MobileSyntaxSegments({
+  segments,
+  changedStyle
+}: {
+  segments: (MobileSyntaxSegment & { changed?: boolean })[]
+  changedStyle?: TextStyle
+}) {
   const syntaxTokenStyles = useThemedStyles(syntaxTokenStylesSheet)
+  // Keyed by where each run starts in the text, which no two runs share.
+  let start = 0
   return (
     <>
-      {segments.map((segment, index) => (
-        <Text key={`${index}:${segment.kind}`} style={syntaxTokenStyles[segment.kind]}>
-          {segment.text}
-        </Text>
-      ))}
+      {segments.map((segment) => {
+        const key = start
+        start += segment.text.length
+        return (
+          <Text
+            key={`${key}:${segment.kind}`}
+            style={
+              segment.changed && changedStyle
+                ? [syntaxTokenStyles[segment.kind], changedStyle]
+                : syntaxTokenStyles[segment.kind]
+            }
+          >
+            {segment.text}
+          </Text>
+        )
+      })}
     </>
   )
 }

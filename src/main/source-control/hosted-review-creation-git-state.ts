@@ -13,7 +13,6 @@ import {
   resolveConfiguredRemoteBranchName,
   resolveLocalBranchName
 } from '../git/refs/snapshot/branch-ref-snapshot-data'
-import { gitOptionalLocksDisabledEnv } from '../git/command-runner/git-environment/git-process-env'
 import {
   parsePorcelainV1Records,
   type PorcelainV1Record
@@ -21,6 +20,7 @@ import {
 import { resolveDefaultBaseRefViaExec } from '../../shared/git/refs/git-default-base-ref'
 import { getUpstreamStatus } from '../git/source-control/upstream/upstream'
 import { findExistingWorktreeSymlinkPaths } from '../git/worktrees/content-paths/worktree-symlink-detection'
+import { isAtOrInsideLink } from '../../shared/git/paths/git-shared-link-rows'
 import { requireReachableGitRoute } from '../providers/execution-host-provider-dispatch'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import {
@@ -272,11 +272,9 @@ export async function hasUncommittedChanges(
 ): Promise<boolean> {
   requireReachableGitRoute(executionHostId)
   // NUL-delimited raw paths keep Git quoting from defeating shared-link matching.
-  const { stdout } = await gitExecFileAsync(['status', '--porcelain', '-z'], {
+  const { stdout } = await gitExecFileAsync(['status', '--porcelain', '-z', '--no-renames'], {
     cwd: repoPath,
-    ...getHostedReviewLocalGitOptions(options),
-    // Avoid optional index locks while users run Git commands.
-    env: gitOptionalLocksDisabledEnv()
+    ...getHostedReviewLocalGitOptions(options)
   })
   const records = parsePorcelainV1Records(stdout)
   if (records.length === 0) {
@@ -296,12 +294,10 @@ async function anyRecordIsUserDirt(
     return true
   }
   // Exclude configured real symlinks only; translate guest paths before lstat or Orca-owned WSL links look like user dirt.
-  const sharedLinks = new Set(
-    await findExistingWorktreeSymlinkPaths(worktreePath, sharedLinkPaths, {
-      wslDistro: getHostedReviewLocalGitOptions(options).wslDistro
-    })
-  )
-  return records.some((record) => record.xy !== '??' || !sharedLinks.has(record.path))
+  const sharedLinks = await findExistingWorktreeSymlinkPaths(worktreePath, sharedLinkPaths, {
+    wslDistro: getHostedReviewLocalGitOptions(options).wslDistro
+  })
+  return records.some((record) => record.xy !== '??' || !isAtOrInsideLink(record.path, sharedLinks))
 }
 
 export async function getHostedReviewUpstreamStatus(
@@ -310,5 +306,9 @@ export async function getHostedReviewUpstreamStatus(
   options: HostedReviewExecutionOptions = {}
 ): Promise<GitUpstreamStatus> {
   requireReachableGitRoute(executionHostId)
-  return getUpstreamStatus(repoPath, undefined, getHostedReviewLocalGitOptions(options))
+  // Review creation only inspects hasUpstream/ahead/behind, never exact twin diffs.
+  return getUpstreamStatus(repoPath, undefined, {
+    ...getHostedReviewLocalGitOptions(options),
+    divergedProbeMode: 'fast'
+  })
 }

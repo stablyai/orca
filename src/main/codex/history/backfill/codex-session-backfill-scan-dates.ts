@@ -1,5 +1,5 @@
-import type { CodexSessionBackfillBaseline } from './codex-session-backfill-marker'
 import type {
+  CodexSessionBackfillBaseline,
   CodexSessionBackfillDate,
   CodexSessionBackfillOptions
 } from './codex-session-backfill-types'

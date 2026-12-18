@@ -1,15 +1,18 @@
 // Replace a chat's agent the chat outgrew: before a send's handover, or after an account switch.
 
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { effectiveHandoverExecutionOptions } from './structured-agent-session-handover-dispatch'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
 import {
+  launchedUnderOtherAccount,
   retireOutgrownStructuredAgentSessionChild,
   structuredAgentSessionChildOwesWork
 } from '../recovery/structured-agent-session-outgrown-child'
+import { agentSessionRunLaunchFence } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { readJournalSqlWorkAnswerOnce } from '../../agent-session-journal/journal-sql-work-answer'
 import {
   captureHostStructuredAgentSessionWork,
@@ -24,7 +27,7 @@ type RetirementDeps = Parameters<typeof retireOutgrownStructuredAgentSessionChil
 
 export function retainedStructuredAgentSessionWork(
   source: {
-    deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'adapter' | 'hasOpenDispatch'>
+    deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'adapter'>
     sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   } & Pick<StructuredAgentSessionClientDelivery, 'readChildWork' | 'childWorkOpen'>,
   id: string,
@@ -38,10 +41,8 @@ export function retainedStructuredAgentSessionWork(
       }),
     childWork: () => source.readChildWork(id),
     childWorkOpen: () => source.childWorkOpen(id),
-    hasOpenDispatch: () => {
-      const record = deps.store.getConversation(id)
-      return record !== null && deps.hasOpenDispatch?.(record) === true
-    },
+    nonAgentChildWorkOpen: () => source.childWorkOpen(id, 'non-agent'),
+    // Durable orchestration dispatch custody survives idle-child eviction, so only live child work blocks replacement.
     providerHoldsDispatch: () =>
       deps.adapter.holdsDispatch?.(id) === true ||
       [...(sessions.get(id)?.child?.heldSends?.() ?? [])].some(
@@ -57,6 +58,39 @@ type StructuredAgentSessionOutgrownRetirement = (
   /** An account switch, told of a selection while `committed()` holds. */
   committed?: () => boolean
 ) => Promise<void>
+
+type AccountReadsDeps = Pick<
+  StructuredAgentSessionHostDeps,
+  'store' | 'adapter' | 'launchAccountHome'
+>
+
+function childAccountReads(deps: AccountReadsDeps, sessionId: string) {
+  return {
+    launchAccountHome: async () => {
+      const record = deps.store.getRecord(sessionId)
+      return record ? ((await deps.launchAccountHome?.(record, 'identity')) ?? null) : null
+    },
+    launchAccountKey: () => deps.adapter.launchAccountKey?.(sessionId) ?? null,
+    launchAuthRetired: () => deps.adapter.launchAuthRetired?.(sessionId) === true
+  }
+}
+
+export function structuredAgentSessionChildOnOtherAccount(
+  deps: AccountReadsDeps,
+  sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>,
+  sessionId: string
+): Promise<boolean> {
+  const { launchAccountHome, launchAccountKey, launchAuthRetired } = childAccountReads(
+    deps,
+    sessionId
+  )
+  return launchedUnderOtherAccount(
+    sessions.get(sessionId)?.child ?? null,
+    launchAccountHome,
+    launchAccountKey,
+    launchAuthRetired
+  )
+}
 
 export function createStructuredAgentSessionOutgrownRetirement(input: {
   deps: StructuredAgentSessionHostDeps
@@ -78,7 +112,10 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         deps.adapter.requiresModelTransitionRestart?.({
           sessionId,
           fence: session.child.fence,
-          executionOptions: submission.options
+          executionOptions: effectiveHandoverExecutionOptions(
+            deps.store.getRecord(sessionId),
+            submission
+          )
         }) === true,
       work: input.retainedWork(sessionId, continuingId),
       launchPermission: async () => {
@@ -97,11 +134,10 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         deps.store.requireWritableRecord(sessionId)
         return input.stopOutgrownAgent(sessionId, onlyIf)
       },
-      launchAccountHome: async () => {
-        const record = deps.store.getRecord(sessionId)
-        return record ? ((await deps.launchAccountHome?.(record, 'identity')) ?? null) : null
-      },
-      launchAccountKey: () => deps.adapter.launchAccountKey?.(sessionId) ?? null,
+      ...childAccountReads(deps, sessionId),
+      runLaunchFence: session?.child
+        ? agentSessionRunLaunchFence(deps.store.getRecord(sessionId), session.child.fence)
+        : undefined,
       launchToolsChanged: async () => {
         const kept = await deps.adapter.keptLaunchOutgrown?.(
           sessionId,
@@ -112,6 +148,18 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
         return kept === 'pending'
           ? false
           : (kept ?? (await launchTools?.changed(sessionId)) === true)
+      },
+      launchCliOutdated: async () => {
+        if (session?.child?.phase !== 'ready') {
+          return false
+        }
+        const outdated = await deps.adapter.requiresCliUpgradeRestart?.(
+          sessionId,
+          session.child.fence,
+          () => structuredAgentSessionChildOwesWork(input.retainedWork(sessionId, continuingId))
+        )
+        // Pending: reattached replay is not acked yet; fresh-input admission waits for it.
+        return outdated === true
       },
       logger: deps.logger,
       ...(committed && session

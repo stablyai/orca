@@ -7,11 +7,8 @@ import { WORKSPACE_SESSION_DOMAINS } from '../../workspace-session-domains'
  * entries that changed. Readers reassemble the exact original JSON, so everything above
  * this layer still sees one document per domain.
  *
- * Older builds ignore these tables and read the domain's legacy `profile_state_documents`
- * row. That row is refreshed from the parts when the writer starts, at most hourly while it
- * runs, and at graceful close; when an older build rewrites it, its revision no longer matches
- * `legacy_revision` and the legacy row becomes authoritative again until the next write
- * re-splits it.
+ * The domain's `profile_state_documents` row anchors its revision; while that revision matches
+ * `legacy_revision` in `profile_state_document_parts_meta`, the split parts are authoritative.
  */
 import {
   createProfileStateDocumentPartsTablesSql,
@@ -99,7 +96,7 @@ export type ProfileStateDocumentPathPart = { path: readonly string[]; payload: s
  * parts reproduce. Readers assemble it; the writer hashes it without building one large string.
  */
 export function emitProfileStateDomainPayload(
-  parts: Iterable<ProfileStateDocumentPathPart>,
+  parts: Iterable<ProfileStateDocumentPathPart | ProfileStateDocumentPart>,
   write: (piece: string) => void
 ): void {
   let open: readonly string[] = []
@@ -107,7 +104,9 @@ export function emitProfileStateDomainPayload(
   let count = 0
   // A lone root part is the whole document; only later parts make it an object member list.
   let pendingRoot: string | undefined
-  for (const { path, payload } of parts) {
+  for (const part of parts) {
+    const path = 'path' in part ? part.path : parsePartKey(part.key)
+    const { payload } = part
     let common = 0
     while (common < opened && common < path.length - 1 && open[common] === path[common]) {
       common++
@@ -179,15 +178,10 @@ export function matchesProfileStateDomainPayload(
 
 /** Inverse of split: rebuild the document text from depth-first ordered parts. */
 export function assembleProfileStateDomainPayload(
-  parts: readonly ProfileStateDocumentPart[]
+  parts: Iterable<ProfileStateDocumentPart>
 ): string {
-  function* pathParts(): Generator<ProfileStateDocumentPathPart> {
-    for (const { key, payload } of parts) {
-      yield { path: parsePartKey(key), payload }
-    }
-  }
   let out = ''
-  emitProfileStateDomainPayload(pathParts(), (piece) => {
+  emitProfileStateDomainPayload(parts, (piece) => {
     out += piece
   })
   return out
@@ -196,7 +190,7 @@ export function assembleProfileStateDomainPayload(
 function parsePartKey(key: string): string[] {
   const path: unknown = JSON.parse(key)
   if (!Array.isArray(path) || !path.every((segment) => typeof segment === 'string')) {
-    throw new Error('Profile state document part key is invalid')
+    throw new SyntaxError('Profile state document part key is invalid')
   }
   return path
 }

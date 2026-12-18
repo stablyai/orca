@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildNativeDeleteEnv,
   buildWslDeleteShellCommand,
   classifySessionDeleteResult,
   deleteArgs,
@@ -64,7 +65,7 @@ describe('session delete CLI argument safety', () => {
 
   it('quotes WSL env paths and args safely and selects opencode2 before opencode', () => {
     const uuid = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a51'
-    expect(deleteArgs('codex', uuid, false)).toEqual(['delete', '--force', uuid])
+    expect(deleteArgs('codex', uuid, false)).toEqual(['--no-daemon', 'delete', '--force', uuid])
     expect(deleteArgs('opencode', 'ses_1', false)).toEqual(['session', 'delete', 'ses_1'])
     expect(deleteArgs('opencode', 'ses_1', true)).toEqual([
       'session',
@@ -75,7 +76,7 @@ describe('session delete CLI argument safety', () => {
 
     const codexWsl = buildWslDeleteShellCommand('codex', "/home/o'neil/.codex", uuid)
     expect(codexWsl).toContain("CODEX_HOME='/home/o'\\''neil/.codex'")
-    expect(codexWsl).toContain(`codex 'delete' '--force' '${uuid}'`)
+    expect(codexWsl).toContain(`codex '--no-daemon' 'delete' '--force' '${uuid}'`)
 
     const opencodeWsl = buildWslDeleteShellCommand(
       'opencode',
@@ -85,5 +86,43 @@ describe('session delete CLI argument safety', () => {
     expect(opencodeWsl).toContain("OPENCODE_DB='/home/me/.local/share/opencode/opencode.db'")
     expect(opencodeWsl).toContain("XDG_DATA_HOME='/home/me/.local/share'")
     expect(opencodeWsl).toContain('command -v opencode2')
+  })
+
+  it('clears and overrides store env keys case-insensitively on Windows only', () => {
+    const baseEnv: NodeJS.ProcessEnv = {
+      PATH: '/usr/bin',
+      codex_home: 'C:\\stale-codex',
+      OpenCode_Db: 'C:\\stale\\opencode.db',
+      xdg_data_home: 'C:\\stale-xdg'
+    }
+
+    const clearedWin = buildNativeDeleteEnv(
+      baseEnv,
+      {},
+      ['CODEX_HOME', 'OPENCODE_DB', 'XDG_DATA_HOME'],
+      'win32'
+    )
+    expect(clearedWin).toEqual({ PATH: '/usr/bin' })
+
+    const overriddenWin = buildNativeDeleteEnv(
+      baseEnv,
+      { CODEX_HOME: 'C:\\target-codex', OPENCODE_DB: 'C:\\target\\opencode.db' },
+      [],
+      'win32'
+    )
+    expect(overriddenWin).toEqual({
+      PATH: '/usr/bin',
+      xdg_data_home: 'C:\\stale-xdg',
+      CODEX_HOME: 'C:\\target-codex',
+      OPENCODE_DB: 'C:\\target\\opencode.db'
+    })
+
+    const clearedPosix = buildNativeDeleteEnv(
+      { ...baseEnv, CODEX_HOME: '/upper-codex' },
+      {},
+      ['CODEX_HOME'],
+      'linux'
+    )
+    expect(clearedPosix).toEqual(baseEnv)
   })
 })

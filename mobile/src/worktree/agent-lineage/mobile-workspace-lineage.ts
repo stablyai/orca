@@ -22,11 +22,12 @@ import {
   type WorktreeHostContextOf
 } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
+import { getWorktreeLineageGroupKey } from '../../../../src/shared/sidebar-list/sections/group-keys'
 
 type WorktreeLineageIdentitySource = Pick<Worktree, 'worktreeId' | 'hostId'>
 
 export function getMobileWorkspaceLineageGroupKey(worktree: WorktreeLineageIdentitySource): string {
-  return `workspace-lineage:${encodeURIComponent(getWorktreeRowIdentity(worktree))}`
+  return getWorktreeLineageGroupKey({ id: worktree.worktreeId, hostId: worktree.hostId })
 }
 
 /** The row fields lineage reads; a caller may resolve over a projection of its rows. */

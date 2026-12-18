@@ -3,6 +3,9 @@ import { nextPetDragAnimation, type PetDragAnimation } from './pet-agent-state'
 
 type Point = { x: number; y: number }
 
+// A click's sub-threshold jitter must not commit a move, or it would replace an off-screen drop point.
+const PET_DRAG_THRESHOLD_PX = 4
+
 export type PetPointerInteraction = {
   dragging: boolean
   dragAnimation: PetDragAnimation
@@ -30,6 +33,8 @@ export function usePetPointerInteraction(
   const [hovering, setHovering] = useState(false)
   const [dragGeneration, setDragGeneration] = useState(0)
   const dragOffsetRef = useRef<Point>({ x: 0, y: 0 })
+  const dragStartRef = useRef<Point>({ x: 0, y: 0 })
+  const dragMovedRef = useRef(false)
   // Advance horizontal hysteresis only on accepted direction changes; keep it separate from position anchors.
   const dragBaselineXRef = useRef(0)
   // Read/write refs in handlers so batched moves cannot resurrect a stale direction.
@@ -47,6 +52,8 @@ export function usePetPointerInteraction(
       x: event.clientX - position.x,
       y: event.clientY - position.y
     }
+    dragStartRef.current = { x: event.clientX, y: event.clientY }
+    dragMovedRef.current = false
     dragBaselineXRef.current = event.clientX
     dragDirectionRef.current = null
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -70,6 +77,16 @@ export function usePetPointerInteraction(
         dragDirectionRef.current = next.animation
         setDragAnimation(next.animation)
       }
+    }
+    if (!dragMovedRef.current) {
+      const distance = Math.hypot(
+        event.clientX - dragStartRef.current.x,
+        event.clientY - dragStartRef.current.y
+      )
+      if (distance < PET_DRAG_THRESHOLD_PX) {
+        return
+      }
+      dragMovedRef.current = true
     }
     moveTo({
       x: event.clientX - dragOffsetRef.current.x,

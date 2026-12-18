@@ -27,17 +27,18 @@ import type {
 } from './journal/agent-session-journal-types'
 import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
 import type { AgentSessionRecord } from './lifecycle/agent-session-record'
-import type {
-  AgentSessionPendingProviderSwitchSummary,
-  AgentSessionSwitchProviderResult
-} from './lifecycle/provider-switch/agent-session-provider-switch'
-export type { AgentSessionPendingProviderSwitchSummary, AgentSessionSwitchProviderResult }
 import type { AgentProviderSessionMetadata } from './lifecycle/agent-session-resume'
 import type { NativeChatSubagentEntry } from '../native-chat/native-chat-types'
 import type { AgentSessionStatusPermissionFields } from './options/permissions/agent-session-status-permission-fields'
+import type { StructuredAgentSessionTargetSelection } from './requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionProjectedStatus } from './view/structured-agent-session-projection'
 
-export type AgentSessionTurnActivity = { turnId: string; text: string }
+import type {
+  AgentSessionTurnActivity,
+  AgentSessionTurnRetryActivity,
+  AgentSessionTurnRetryKind
+} from './agent-session-turn-activity-wire'
+export type { AgentSessionTurnActivity, AgentSessionTurnRetryActivity, AgentSessionTurnRetryKind }
 
 /** The agent's guess at the user's next prompt; never journaled, replaced when a turn opens. */
 export type AgentSessionPromptSuggestion = {
@@ -56,11 +57,7 @@ export type AgentSessionLatestTurn = {
 
 export const AGENT_SESSION_ID_MAX_LENGTH = 512
 
-/** Use 40 rows to match mobile's rendered page without visible fill-in. */
-export const AGENT_SESSION_HISTORY_DEFAULT_LIMIT = 40
-/** Initial desktop chat open window; older history pages in on scroll. */
-export const AGENT_SESSION_INITIAL_HISTORY_LIMIT = 75
-export const AGENT_SESSION_HISTORY_MAX_LIMIT = 200
+export * from './agent-session-history-limits'
 
 export const AGENT_SESSION_HISTORY_DIRECTIONS = ['tail', 'before', 'after'] as const
 /** tail/before read reduced history and survive compaction; after catches up from replayable rows. */
@@ -183,8 +180,6 @@ export type AgentSessionSubscribeEvent =
       promptSuggestion?: AgentSessionPromptSuggestion | null
       /** Additive ephemeral mid-turn context reading; null clears, absent keeps. */
       contextUsage?: AgentSessionContextUsage | null
-      /** Alone on its frame: the provider confirmed it holds this client message id. Local only. */
-      providerReceived?: string
       /** Rides every batch that carries rows, removals or submissions, so absent there means an
        *  older host; absent on one that carries none, which changes no turn. */
       latestTurn?: AgentSessionLatestTurn | null
@@ -222,8 +217,6 @@ export type AgentSessionStatusSummary = {
   sessionId: string
   workspaceId: string
   agent: AgentSessionRecord['provider']
-  /** Target harness staged while the active turn finishes; absent when none is pending. */
-  pendingProviderSwitch?: AgentSessionPendingProviderSwitchSummary
   /** Null until the journal holds a persisted user or assistant message. */
   status: StructuredAgentSessionProjectedStatus | null
   /** Present only while this host has the provider child executing the session. */
@@ -236,6 +229,8 @@ export type AgentSessionStatusSummary = {
   restartResume?: {
     phase: 'queued' | 'starting' | 'continued' | 'refused' | 'unconfirmed' | 'skipped'
   }
+  /** Display only: the held usage-limit turn another saved account may take over. Never saved; older hosts omit it. */
+  usageLimitSwitch?: { turnItemId: string }
   latestPrompt: string
   /** Provider model in force for the next turn; absent until the host has read the options. */
   model?: string
@@ -243,6 +238,8 @@ export type AgentSessionStatusSummary = {
   reportedModel?: string
   /** The current child's provider fallback model; moving it makes clients re-read options. */
   fallbackModel?: string
+  /** Live steering mode when negotiated dynamically (e.g. Hermes /steer); moving it makes clients re-read options. */
+  steering?: 'inject' | 'queue'
   /** The chat's saved effort, Fast and speed picks, encoded; another device's pick moves them so a
    *  client re-reads options. Absent from older hosts. */
   effort?: string
@@ -250,6 +247,8 @@ export type AgentSessionStatusSummary = {
   serviceTier?: string
   /** Saved next-turn intent; moves clients' option stamps without a turn or model change. */
   interactionMode?: 'default' | 'plan'
+  /** Passive next-turn agent pick staged on the record; inherited by non-composer wakes. Absent from older hosts. */
+  stagedTargetSelection?: StructuredAgentSessionTargetSelection
   /** The tool the running turn is inside, else the last one it used. Absent unless `status`
    *  is 'working'. */
   toolName?: string
@@ -305,6 +304,8 @@ export type AgentSessionStatusSummary = {
   /** Host-path directory the session is held to regardless of its workspace's current directory
    *  (a floating chat's pinned folder). Absent means resolve the workspace id; older hosts omit it. */
   launchDirectory?: string
+  /** Closing this chat's tab only hides it and leaves the agent running (a bot's home chat). Absent from older hosts. */
+  keepRunningOnClose?: true
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number
@@ -414,6 +415,10 @@ export type AgentSessionOptionResult = {
   options?: Record<string, string>
 }
 
+export type AgentSessionTargetSelectionResult = {
+  stagedTargetSelection: StructuredAgentSessionTargetSelection | null
+}
+
 export type AgentSessionOptionChoice = {
   value: string
   label: string
@@ -440,6 +445,10 @@ export type AgentSessionSlashCommand = {
   builtin?: true
   /** The skill file the provider selects this skill by; two skills may share a name. */
   path?: string
+  /** Shown but not pickable, and why (e.g. an MCP server still connecting or needing sign-in). */
+  unavailableReason?: string
+  /** Served by an MCP server; offered only at the start of a prompt. */
+  mcp?: true
 }
 
 /** Per-session provider commands; older hosts return method_not_found and clients retain their curated catalog. */

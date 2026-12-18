@@ -38,3 +38,19 @@ describe('context menu radio runs', () => {
     expect(updated.filter((item) => item.checked).map((item) => item.id)).toEqual(['medium'])
   })
 })
+
+describe('context menu parents', () => {
+  it('moves a reparented item after its new siblings, as Chromium does', () => {
+    let items = createContextMenuItem([], { id: 'first', title: 'First' })
+    items = createContextMenuItem(items, { id: 'second', title: 'Second' })
+    items = createContextMenuItem(items, { id: 'child', title: 'Child', parentId: 'first' })
+    items = createContextMenuItem(items, { id: 'older', title: 'Older', parentId: 'second' })
+
+    const moved = updateContextMenuItem(items, 'child', { parentId: 'second' })
+
+    expect(moved.filter((item) => item.parentId === 'second').map((item) => item.id)).toEqual([
+      'older',
+      'child'
+    ])
+  })
+})

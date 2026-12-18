@@ -9,9 +9,12 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { useNativeChatQuickCommandsMenu } from '../../native-chat/pane/actions/use-native-chat-quick-commands-menu'
 import { focusStripActionsReturnTarget } from './strip-actions-return-focus'
 import { isGroupFocusedInStore } from './is-group-focused-in-store'
+import { TabWindowMenuItems } from '../../tab-bar/pane-actions/TabWindowMenuItems'
+import { useTabWindowMenuModel } from '../../tab-bar/pane-actions/tab-window-menu-model'
 
 type TabGroupPaneActionsMenuProps = {
   isFocused: boolean
@@ -23,6 +26,45 @@ type TabGroupPaneActionsMenuProps = {
   groupId: string
   /** The strip's quick-command slot; when a narrow strip hides it, this menu offers quick commands instead. */
   quickCommandsSlotRef: RefObject<HTMLElement | null>
+}
+
+/** Mounted only while the menu is open, so the window-move model is read once per open. */
+function PaneActionsMenuBody({
+  quickCommandsMenu,
+  worktreeId,
+  groupId,
+  onCloseGroup
+}: {
+  quickCommandsMenu: React.ReactNode
+  worktreeId: string
+  groupId: string
+  onCloseGroup?: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const windowModel = useTabWindowMenuModel({ worktreeId, tabId: null, groupId, scope: 'group' })
+  const hasWindowItems =
+    windowModel !== null && (windowModel.canMoveToNewWindow || windowModel.destinations.length > 0)
+  const hasQuickCommands = Boolean(quickCommandsMenu)
+  return (
+    <>
+      {quickCommandsMenu}
+      {windowModel && hasWindowItems ? (
+        <>
+          {hasQuickCommands ? <DropdownMenuSeparator /> : null}
+          <TabWindowMenuItems model={windowModel} menuKind="dropdown" />
+        </>
+      ) : null}
+      {onCloseGroup ? (
+        <>
+          {hasQuickCommands || hasWindowItems ? <DropdownMenuSeparator /> : null}
+          <DropdownMenuItem variant="destructive" onSelect={() => onCloseGroup()}>
+            <X className="size-4" />
+            {t('auto.components.tab.group.TabGroupPanel.closePaneColumn', 'Close split pane')}
+          </DropdownMenuItem>
+        </>
+      ) : null}
+    </>
+  )
 }
 
 function isSlotHidden(slot: HTMLElement | null): boolean {
@@ -43,7 +85,9 @@ export function TabGroupPaneActionsMenu({
 }: TabGroupPaneActionsMenuProps): React.JSX.Element {
   const t = useTranslate()
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
-  const open = controlledOpen ?? uncontrolledOpen
+  const requestedOpen = controlledOpen ?? uncontrolledOpen
+  // Why: the strip stays mounted when focus or the workspace moves away; never show it for a stale group.
+  const open = requestedOpen && isFocused
   const setOpen = onControlledOpenChange ?? setUncontrolledOpen
   const [offerQuickCommandsSubmenu, setOfferQuickCommandsSubmenu] = useState(false)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -52,13 +96,14 @@ export function TabGroupPaneActionsMenu({
     () => setOpen(false),
     (event) => {
       // The menu row that opened the editor is gone, so Radix would drop focus on body.
-      event.preventDefault()
-      requestAnimationFrame(() =>
-        focusStripActionsReturnTarget({
-          trigger: triggerRef.current,
-          stillOwned: () => isGroupFocusedInStore(worktreeId, groupId)
-        })
-      )
+      restoreFocusOnClose(event, () => {
+        requestAnimationFrame(() =>
+          focusStripActionsReturnTarget({
+            trigger: triggerRef.current,
+            stillOwned: () => isGroupFocusedInStore(worktreeId, groupId)
+          })
+        )
+      })
     },
     offerQuickCommandsSubmenu ? 'submenu' : 'add-only'
   )
@@ -67,12 +112,14 @@ export function TabGroupPaneActionsMenu({
     setOfferQuickCommandsSubmenu(next ? isSlotHidden(quickCommandsSlotRef.current) : false)
     setOpen(next)
   }
-  // Why: the strip stays mounted when focus or the workspace moves away; close so it can't act on a stale group.
-  if (!isFocused && open) {
-    setOpen(false)
-  }
+  useEffect(() => {
+    if (!isFocused && requestedOpen) {
+      setOpen(false)
+    }
+  }, [isFocused, requestedOpen, setOpen])
 
-  // Close the portaled menu if CSS hides its trigger while open (e.g. widening a narrow single pane).
+  // Close the portaled menu if CSS hides its trigger while open (e.g. widening a narrow single pane),
+  // and offer quick commands once they arrive in the slot a narrow strip hides.
   useEffect(() => {
     if (!open || typeof ResizeObserver === 'undefined') {
       return
@@ -81,16 +128,22 @@ export function TabGroupPaneActionsMenu({
     if (!trigger) {
       return
     }
-    const closeIfHidden = (): void => {
+    const slot = quickCommandsSlotRef.current
+    const sync = (): void => {
       if (trigger.checkVisibility?.() === false) {
         setOpen(false)
+        return
       }
+      setOfferQuickCommandsSubmenu(isSlotHidden(slot))
     }
-    closeIfHidden()
-    const observer = new ResizeObserver(closeIfHidden)
+    sync()
+    const observer = new ResizeObserver(sync)
     observer.observe(trigger)
+    if (slot) {
+      observer.observe(slot)
+    }
     return () => observer.disconnect()
-  }, [open, setOpen])
+  }, [open, setOpen, quickCommandsSlotRef])
 
   return (
     <>
@@ -122,18 +175,12 @@ export function TabGroupPaneActionsMenu({
               }
             }}
           >
-            {open && quickCommands.menu ? (
-              <>
-                {quickCommands.menu}
-                {onCloseGroup ? <DropdownMenuSeparator /> : null}
-              </>
-            ) : null}
-            {onCloseGroup ? (
-              <DropdownMenuItem variant="destructive" onSelect={() => onCloseGroup()}>
-                <X className="size-4" />
-                {t('auto.components.tab.group.TabGroupPanel.closePaneColumn', 'Close split pane')}
-              </DropdownMenuItem>
-            ) : null}
+            <PaneActionsMenuBody
+              quickCommandsMenu={open ? quickCommands.menu : null}
+              worktreeId={worktreeId}
+              groupId={groupId}
+              onCloseGroup={onCloseGroup}
+            />
           </DropdownMenuContent>
         </DropdownMenu>
         <TooltipContent side="bottom" sideOffset={6}>

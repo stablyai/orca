@@ -1,4 +1,13 @@
-import { useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import {
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction
+} from 'react'
+import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import { botGroupRouteHref } from './bot-group-room-host'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { HOST_GROUP_ROUTE } from '../navigation/host-stack-navigation'
 import { useMobileScreenDictation } from '../session/use-mobile-screen-dictation'
@@ -20,18 +29,23 @@ export function useMobileBotGroupDictation({
   client,
   connected,
   hostId,
+  executionHost,
   groupId,
   threadId,
   title,
-  draft
+  draft,
+  deferSetupSheet = false
 }: {
   client: RpcClient
   connected: boolean
   hostId: string
+  executionHost?: ExecutionHostId
   groupId: string
   threadId: string | undefined
   title: string
   draft: { key: string; edit: Dispatch<SetStateAction<string>> }
+  /** True while a stacked drawer modal hosts the setup sheet itself. */
+  deferSetupSheet?: boolean
 }) {
   const router = useRouteHandoff()
   // The chat's passing toast, not the room's send-error banner; the dictation host speaks it.
@@ -69,12 +83,12 @@ export function useMobileBotGroupDictation({
     },
     noTerminal,
     {
-      key: JSON.stringify(['group', hostId, groupId]),
+      key: JSON.stringify(['group', hostId, groupId, executionHost, threadId]),
       name: HOST_GROUP_ROUTE,
       title,
       paneKey: undefined,
       // The room it started in, so the pill reopens the thread whose draft gets the words.
-      href: `/h/${encodeURIComponent(hostId)}/group/${encodeURIComponent(groupId)}${threadId ? `?threadId=${encodeURIComponent(threadId)}` : ''}`
+      href: botGroupRouteHref(hostId, groupId, executionHost, threadId)
     }
   )
   const { dictation, dictationLeaveHold: leaveHold } = screen
@@ -87,17 +101,42 @@ export function useMobileBotGroupDictation({
     focusMobileNativeChatTextDestination(draft.key)
     start()
   }
+  const { handleDictationToggle, handleDictationPressIn, handleDictationPressOut } = screen
+  const { isStarting, isRecording, isProcessing } = dictation
   const mic: MobileNativeChatMicProps = {
-    onMicPress: dictationEnabled ? here(screen.handleDictationToggle) : undefined,
-    micActive: dictation.isStarting || dictation.isRecording,
-    micStarting: dictation.isStarting,
-    micProcessing: dictation.isProcessing,
+    onMicPress: dictationEnabled ? here(handleDictationToggle) : undefined,
+    micActive: isStarting || isRecording,
+    micStarting: isStarting,
+    micProcessing: isProcessing,
     dictationMode,
-    onMicPressIn: here(screen.handleDictationPressIn),
-    onMicPressOut: screen.handleDictationPressOut
+    onMicPressIn: here(handleDictationPressIn),
+    onMicPressOut: handleDictationPressOut
   }
+  // Item comment boxes and Needs-you answer cards claim their own dictation target via targetScope.
+  const itemMic = useMemo<MobileNativeChatMicProps>(
+    () => ({
+      onMicPress: dictationEnabled ? handleDictationToggle : undefined,
+      micActive: isStarting || isRecording,
+      micStarting: isStarting,
+      micProcessing: isProcessing,
+      dictationMode,
+      onMicPressIn: handleDictationPressIn,
+      onMicPressOut: handleDictationPressOut
+    }),
+    [
+      dictationEnabled,
+      dictationMode,
+      handleDictationPressIn,
+      handleDictationPressOut,
+      handleDictationToggle,
+      isProcessing,
+      isRecording,
+      isStarting
+    ]
+  )
   return {
     mic,
+    itemMic,
     live,
     preview: screen.chatDictationPreview,
     back: () => {
@@ -105,8 +144,21 @@ export function useMobileBotGroupDictation({
         router.back()
       }
     },
-    setup: { visible: showDictationSetup, close: screen.closeDictationSetup },
-    toast: toast.message
+    setup: {
+      visible: showDictationSetup,
+      close: screen.closeDictationSetup,
+      deferred: deferSetupSheet
+    },
+    itemsSetupSheet: (
+      <MobileDictationSetupSheet
+        visible={deferSetupSheet && showDictationSetup}
+        client={client}
+        onClose={screen.closeDictationSetup}
+        onReady={screen.closeDictationSetup}
+      />
+    ),
+    toast: toast.message,
+    toastAction: toast.action
   }
 }
 
@@ -125,12 +177,16 @@ export function MobileBotGroupDictationScope({
     <MobileDictationLiveContext.Provider value={dictation.live}>
       <MobileNativeChatDictationPreviewContext.Provider value={dictation.preview}>
         <View>
-          <TransientToast message={dictation.toast} bottomInset={0} />
+          <TransientToast
+            message={dictation.toast}
+            action={dictation.toastAction}
+            bottomInset={0}
+          />
         </View>
         {children}
       </MobileNativeChatDictationPreviewContext.Provider>
       <MobileDictationSetupSheet
-        visible={dictation.setup.visible}
+        visible={dictation.setup.visible && !dictation.setup.deferred}
         client={client}
         onClose={dictation.setup.close}
         onReady={dictation.setup.close}

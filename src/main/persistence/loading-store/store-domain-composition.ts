@@ -7,7 +7,6 @@ import { LoadedStateParsingOperations } from './profile-loading/loaded-state-par
 import { StateSerializationSecretHandlingOperations } from './profile-writing/state-serialization-secret-handling'
 import { PrimaryStateWriteOperations } from './profile-writing/primary-state-writes'
 import { scheduleSave, WriteSchedulingOperations } from './profile-writing/write-scheduling'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { WriteFlushBarrierOperations } from './profile-writing/write-flush-barriers'
 import { ProfilePreferences } from './profile-preferences/profile-preferences'
 import { RepoLifecycleOperations } from './project-catalog/repo-lifecycle-operations'
@@ -33,6 +32,9 @@ import { RetiredWorktreeNamePersistence } from './project-catalog/retired-worktr
 import { SshLeaseRecoveryOperations } from './ssh-state/ssh-lease-recovery-operations'
 import { OrcadSourceExportPersistence } from '../migrating-orcad-catalog/source/catalog/orcad-source-export'
 import { OrcadCatalogImportPersistence } from '../migrating-orcad-catalog/orcad-catalog-import'
+import { areHostBotsEnabled } from '../../bots/bot-team-policy'
+import { botOfHomeWorkspace } from '../../../shared/bots/bot-homes'
+import { botHome } from '../../../shared/bots/bot-home-of'
 import { OrcadMigrationBlobInstallPersistence } from '../migrating-orcad-catalog/blob-transfer/orcad-migration-blob-install-persistence'
 
 export type StoreDomainOperations = WriteSchedulingOperations &
@@ -174,6 +176,7 @@ export function createStoreDomains(runtime: StoreRuntimeState): StoreDomains {
     scheduling
   )
   const orcadCatalogImports = new OrcadCatalogImportPersistence(runtime, repos, scheduling)
+  const bots = new BotPersistence(runtime, scheduling)
   return {
     adaptation,
     cohorts,
@@ -194,7 +197,7 @@ export function createStoreDomains(runtime: StoreRuntimeState): StoreDomains {
     projects,
     automations,
     mobileTabSelections,
-    bots: new BotPersistence(runtime, scheduling),
+    bots,
     remoteLayoutSnapshots,
     hostRepoCatalogSnapshots: new HostRepoCatalogSnapshotPersistence(runtime, scheduling),
     pairedPortForwards: new PairedPortForwardPersistence(runtime, scheduling),
@@ -204,9 +207,14 @@ export function createStoreDomains(runtime: StoreRuntimeState): StoreDomains {
       runtime,
       sessions,
       // Retry persistence for terminal closes retained after failed writes; a close edits sessions only.
-      ORCA_LAYOUT_OWNER_IS_MAIN
-        ? () => scheduleSave(scheduling, WORKSPACE_SESSION_DOMAINS)
-        : undefined
+      () => scheduleSave(scheduling, WORKSPACE_SESSION_DOMAINS),
+      // A bot's Home leads its page: a pin change never moves another tab ahead of it.
+      (workspace) => {
+        const bot = areHostBotsEnabled(preferences.getSettings())
+          ? botOfHomeWorkspace(bots.getBots(), workspace)
+          : null
+        return bot ? botHome(bot, 'owner') : null
+      }
     ),
     sshProfiles,
     retiredWorktreeNames,

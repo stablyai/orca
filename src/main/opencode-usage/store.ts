@@ -17,11 +17,15 @@ import type {
   OpenCodeUsageSession
 } from './types'
 import { getDefaultState, normalizePersistedState } from './persisted-state-normalization'
+import type { UsageTodayTotals } from '../usage/provider-lifecycle/usage-provider-store-contract'
+import { formatLocalDay } from '../usage/reporting/range-query/usage-calendar-range'
+import { dailyRowsFrom } from '../usage/reporting/range-query/usage-scope-filters'
 import {
   filterDailyAggregatesByScopeAndRange,
   filterSessionsByScopeAndRange
 } from './scope-range-filter'
 import {
+  addCost,
   buildOpenCodeUsageBreakdownRows,
   buildOpenCodeUsageDailyPoints,
   buildOpenCodeUsageRecentSessions,
@@ -89,6 +93,24 @@ export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
       this.getFilteredDaily(scope, range),
       this.getFilteredSessions(scope, range)
     )
+  }
+
+  /** Today's spend for the status bar: reads only today's day-sorted rows, never sessions. */
+  async getTodayTotals(): Promise<UsageTodayTotals | null> {
+    await this.refresh(false)
+    // Tracking may turn off while the refresh scan runs.
+    if (!this.state.scanState.enabled) {
+      return null
+    }
+    const day = formatLocalDay(new Date())
+    let tokens = 0
+    let estimatedCostUsd: number | null = null
+    for (const row of dailyRowsFrom(this.state.dailyAggregates, day)) {
+      tokens += row.totalTokens
+      estimatedCostUsd = addCost(estimatedCostUsd, row.estimatedCostUsd)
+    }
+    // OpenCode records each message's cost itself, so no row is unpriced by Orca.
+    return { day, tokens, estimatedCostUsd, hasUnpricedModels: false }
   }
 
   async getDaily(

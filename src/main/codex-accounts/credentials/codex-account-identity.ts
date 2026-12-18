@@ -9,16 +9,9 @@ import {
 } from './codex-auth-identity'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../managed-homes/host-codex-managed-home-ownership'
 
-const PROVIDERS_WITHOUT_OPENAI_AUTH = new Set([
-  'amazon-bedrock',
-  'amazon-bedrock-runtime',
-  'gcp',
-  'ollama',
-  'lmstudio'
-])
 const API_KEY_AUTH_MODES = new Set(['apikey', 'bedrockApiKey', 'bedrockAccessKeys'])
 
-function resolveStoredAuthMode(parsed: unknown): string | null {
+export function resolveStoredAuthMode(parsed: unknown): string | null {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return null
   }
@@ -45,6 +38,10 @@ function hasChatGptTokenIdentity(mode: string | null): boolean {
   return mode === 'chatgpt' || mode === 'chatgptAuthTokens'
 }
 
+export function isCodexSubscriptionAuth(auth: unknown): boolean {
+  return hasChatGptTokenIdentity(resolveStoredAuthMode(auth))
+}
+
 export class CodexAccountIdentity {
   constructor(
     private readonly assertManagedHomePath: (
@@ -63,7 +60,10 @@ export class CodexAccountIdentity {
   }
 
   /** `trustedHomePath` has already passed the managed-home ownership check. */
-  readFromTrustedHome(trustedHomePath: string): ResolvedCodexIdentity {
+  readFromTrustedHome(
+    trustedHomePath: string,
+    validate?: (auth: string) => boolean
+  ): ResolvedCodexIdentity {
     const authFilePath = join(trustedHomePath, 'auth.json')
     let contents: string
     try {
@@ -74,6 +74,9 @@ export class CodexAccountIdentity {
         throw error
       }
       throw new ManagedCodexHomeTemporarilyUnavailableError(undefined, { cause: error })
+    }
+    if (validate && !validate(contents)) {
+      throw new Error('The selected Codex account no longer has a subscription sign-in.')
     }
     let parsed: unknown
     try {
@@ -103,8 +106,7 @@ export class CodexAccountIdentity {
   }
 
   // Resolve the system default live from ~/.codex rather than stored managed-account identity.
-  resolveSystemDefault(provider: string | null): CodexSystemDefaultIdentity {
-    const usesProviderAuth = provider !== null && PROVIDERS_WITHOUT_OPENAI_AUTH.has(provider)
+  resolveSystemDefault(usesProviderAuth: boolean): CodexSystemDefaultIdentity {
     let contents: string
     try {
       contents = readFileSync(join(homedir(), '.codex', 'auth.json'), 'utf-8')

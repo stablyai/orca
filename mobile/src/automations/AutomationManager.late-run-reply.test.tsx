@@ -376,6 +376,43 @@ describe('AutomationManager late Run now reply', () => {
     expect(harness.runsScopes).not.toContain('auto-a')
   })
 
+  it('filters the Automations list as you type and keeps the query across tabs', async () => {
+    const harness = await mountManager()
+    const type = async (text: string) => {
+      const field = renderer!.root.findAll(
+        (node) =>
+          node.props.placeholder === 'Search automations' &&
+          typeof node.props.onChangeText === 'function'
+      )[0]!
+      await act(async () => field.props.onChangeText(text))
+    }
+    const rowLabels = () =>
+      renderer!.root
+        .findAll(
+          (node) =>
+            typeof node.props.onPress === 'function' &&
+            /^(Alpha|Beta), /.test(String(node.props.accessibilityLabel))
+        )
+        .map((node) => String(node.props.accessibilityLabel))
+    const shown = () => [...new Set(rowLabels().map((label) => label.split(',')[0]))]
+
+    await type('beta')
+    expect(shown()).toEqual(['Beta'])
+    // A prompt-only match shows that part of the prompt under the name.
+    await type('run alpha')
+    expect([...new Set(rowLabels())]).toEqual(['Alpha, Run Alpha'])
+
+    await type('zzz')
+    expect(shown()).toEqual([])
+    await harness.pressButtonWithText('Clear search')
+    expect(shown()).toEqual(['Alpha', 'Beta'])
+
+    await type('beta')
+    await harness.pressButtonWithText('Runs')
+    await harness.pressButtonWithText('Automations')
+    expect(shown()).toEqual(['Beta'])
+  })
+
   it('still opens the new run page when the user stays on the same automation detail', async () => {
     const harness = await mountManager()
 

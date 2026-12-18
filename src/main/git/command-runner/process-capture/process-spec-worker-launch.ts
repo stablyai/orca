@@ -12,8 +12,8 @@ import {
   isAbandonedWorkerChildError,
   spawnProcessOnWorkerThread,
   spawnWorkerReadyNow,
-  type ProcessWorkerRoute,
-  type WorkerThreadChildProcess
+  type WorkerThreadChildProcess,
+  type WorkerThreadChildProcessHost
 } from '../../../worker-thread-child-process/worker-thread-child-process'
 import {
   killAbandonedWorkerChildTree,
@@ -36,10 +36,9 @@ export function launchProcessSpecOnWindowsWorker(
   onTerminated: () => void,
   /** The caller holds no mutation fence: worker loss ends its lifetime without proof. */
   lifetimeEndsOnLoss = false,
-  route?: ProcessWorkerRoute,
   outputCapture: 'head' | 'tail' = 'head'
 ): LaunchedProcess | null {
-  if (process.platform !== 'win32' || !canSpawnOnWorkerThread(route)) {
+  if (process.platform !== 'win32' || !canSpawnOnWorkerThread()) {
     return null
   }
   return launchProcessSpecOnWorker(
@@ -47,8 +46,16 @@ export function launchProcessSpecOnWindowsWorker(
     onWorkerLost,
     onTerminated,
     lifetimeEndsOnLoss,
-    outputCapture,
-    route
+    outputCapture
+  )
+}
+
+export function isSupportedPosixWorkerSpec(spec: ProcessSpec): boolean {
+  return (
+    process.platform !== 'win32' &&
+    (spec.terminationBarrier === undefined || typeof spec.terminationBarrier === 'boolean') &&
+    !spec.onChildTerminated &&
+    isPlainPiped(spec)
   )
 }
 
@@ -58,21 +65,12 @@ export function launchProcessSpecOnWindowsWorker(
  * Uses spawnWorkerReadyNow() so a cold or broken worker falls back to main rather than rejecting early callers. */
 export function launchPlainProcessSpecOnPosixWorker(
   spec: ProcessSpec,
-  outputCapture: 'head' | 'tail' = 'head'
+  outputCapture: 'head' | 'tail' = 'head',
+  host?: WorkerThreadChildProcessHost
 ): LaunchedProcess | null {
-  const unsupportedBarrier =
-    spec.terminationBarrier !== undefined &&
-    spec.terminationBarrier !== false &&
-    spec.terminationBarrier !== true
-  if (
-    process.platform === 'win32' ||
-    unsupportedBarrier ||
-    spec.onChildTerminated ||
-    !spawnWorkerReadyNow()
-  ) {
-    return null
-  }
-  return launchProcessSpecOnWorker(spec, undefined, () => {}, true, outputCapture)
+  return isSupportedPosixWorkerSpec(spec) && spawnWorkerReadyNow(host)
+    ? launchProcessSpecOnWorker(spec, undefined, () => {}, true, outputCapture, host)
+    : null
 }
 
 function createWorkerOwnedGroup(child: WorkerThreadChildProcess): NonNullable<
@@ -150,7 +148,7 @@ function launchProcessSpecOnWorker(
   onTerminated: () => void,
   lifetimeEndsOnLoss: boolean,
   outputCapture: 'head' | 'tail',
-  route?: ProcessWorkerRoute
+  host?: WorkerThreadChildProcessHost
 ): LaunchedProcess | null {
   if (!isPlainPiped(spec)) {
     return null
@@ -163,11 +161,10 @@ function launchProcessSpecOnWorker(
       program: spec.program,
       args,
       cwd: spec.cwd,
-      // The worker's env is a copy from its start; send main's current one.
-      env: spec.env ?? process.env,
+      ...(spec.env !== undefined ? { env: spec.env } : {}),
       ...(ownedPosixGroup ? { terminationBarrier: true as const } : {})
     },
-    route
+    host
   )
   recordSubprocessSpawn(spec.program, args, performance.now() - startedAt)
   // Only discard past the cap for head-captured streams with no full-stream observer.
@@ -196,17 +193,7 @@ function launchProcessSpecOnWorker(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stand-in carries the piped surface runProcess and its tree kill read: pid, exitCode, signalCode, kill, stdio streams, and spawn/error/exit/close events.
   const launched = child as unknown as ChildProcess
   child.on('error', (error) => {
-    if (!isAbandonedWorkerChildError(error)) {
-      return
-    }
-    if (child.spawnOutcomeUnverified) {
-      onWorkerLost?.()
-      if (lifetimeEndsOnLoss) {
-        onTerminated()
-      }
-      return
-    }
-    if (child.pid === undefined) {
+    if (child.pid === undefined || !isAbandonedWorkerChildError(error)) {
       return
     }
     if (process.platform !== 'win32') {
@@ -290,7 +277,6 @@ function launchProcessSpecOnWorker(
   return {
     child: launched,
     withdrawPendingLaunch: () => child.cancelPendingSpawn(),
-    spawnOutcomeUnverified: () => child.spawnOutcomeUnverified,
     ...(ownedGroup ? { ownedGroup } : {})
   }
 }

@@ -2,8 +2,8 @@ import type { StructuredAgentResolutionOperation } from '../agent-launch/structu
 import type { AgentModelCatalogListingAdmission } from './agent-model-catalog-admission'
 import { startSpan } from '../../observability/tracer'
 import {
-  AgentModelCatalogListingStoppedError,
-  type AgentModelCatalogFailures
+  agentModelCatalogProbeUnavailability,
+  AgentModelCatalogListingStoppedError
 } from './agent-model-catalog-failures'
 import type { AgentModelCatalogListingWaiters } from './agent-model-catalog-listing-waiters'
 import type {
@@ -94,9 +94,8 @@ export function refreshAgentModelCatalogListing(input: {
   targetAttempted: (model: string) => void
   budget?: AgentModelCatalogListingBudget
   refreshes: Map<string, InFlightListing>
-  failures: AgentModelCatalogFailures
   listingWaiters: AgentModelCatalogListingWaiters
-  failed: () => void
+  failed: (error: unknown) => void
   writeSuccess: (
     fingerprint: string,
     agent: string,
@@ -255,7 +254,7 @@ export function refreshAgentModelCatalogListing(input: {
         }
         deferred = undefined
         span.setAttribute('models', success.models.length)
-        publish(success, lastSuccess ? lastAccountKnown : true, true)
+        publish(success, success.accountKnown ?? (lastSuccess ? lastAccountKnown : true), true)
         const attempted = new Set(success.attemptedModels ?? targets ?? [])
         for (const target of attempted) {
           tried.add(target)
@@ -283,12 +282,16 @@ export function refreshAgentModelCatalogListing(input: {
       ) {
         flush()
         if (entry && lastSuccess) {
-          publish({ ...lastSuccess, complete: false }, lastAccountKnown, true)
+          const unavailable = agentModelCatalogProbeUnavailability(error)
+          publish(
+            { ...lastSuccess, complete: false, ...(unavailable ? { unavailable } : {}) },
+            lastAccountKnown,
+            true
+          )
           flight.finish(entry)
           return
         }
-        input.failed()
-        input.failures.probeFailed(fingerprint, agent, error)
+        input.failed(error)
       }
     } finally {
       retire()

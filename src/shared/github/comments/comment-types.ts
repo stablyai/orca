@@ -36,12 +36,16 @@ export type PRComment = {
   isResolved?: boolean
   /** True when GitHub no longer maps the thread to the current diff. */
   isOutdated?: boolean
+  /** LEFT threads sit on removed lines, so line and startLine count old-file lines. Absent from older hosts and non-GitHub sources. */
+  side?: 'LEFT' | 'RIGHT'
   /** End line of the review annotation (1-based). */
   line?: number
   /** Start line of the review annotation range (1-based). Absent for single-line comments. */
   startLine?: number
   /** A thread root's last diff lines, ending on `line`; absent from older hosts and non-GitHub sources. */
   diffHunk?: string
+  /** Separate so older phones cannot number an old-file hunk as new-file code. */
+  originalDiffHunk?: string
   /** Provider-reported bot identity beats login heuristics (qodo/coderabbit use varied names). Absent when non-GitHub gh fallbacks cannot report it. */
   isBot?: boolean
   /** True only when the gh account that read the thread wrote it (GraphQL's flag, or its login on REST reads); absent from older hosts. */

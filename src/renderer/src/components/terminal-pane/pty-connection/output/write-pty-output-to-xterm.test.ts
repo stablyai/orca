@@ -1,14 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getTerminalOutputMaxQueueChars } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
+import { createDiscardedPixelSizeQueryResponder } from '../../emulation/terminal-capability-replies'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import { stub8x16PixelCell } from '../test-fixtures/pty-connection-test-pixel-cell'
 import { bindWritePtyOutputToXterm } from './write-pty-output-to-xterm'
 
 const BSU = '\x1b[?2026h'
 const ESU = '\x1b[?2026l'
 
-function createNativeWindowsPane() {
+function createVisiblePane({ nativeWindows }: { nativeWindows: boolean }) {
   const writes: string[] = []
+  const replies: string[] = []
   const terminal = {
+    cols: 80,
     rows: 30,
+    element: undefined,
     buffer: { active: { type: 'alternate', cursorY: 0, baseY: 0, viewportY: 0 } },
     refresh: () => {},
     write: (data: string, callback?: () => void) => {
@@ -16,7 +22,8 @@ function createNativeWindowsPane() {
       callback?.()
     }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: writePtyOutputToXterm reads only these fields for a local, idle, active native Windows pane.
+  stub8x16PixelCell(terminal)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: writePtyOutputToXterm reads only these fields for a local, idle, visible pane.
   const session = {
     pane: { terminal },
     transport: { getPtyId: () => 'pty-1' },
@@ -25,7 +32,7 @@ function createNativeWindowsPane() {
     kittyKeyboardModes: { scan: () => {} },
     inputEchoDelay: { pendingInputAt: null, samples: [] },
     resetHiddenOutputRestoreIfPtyChanged: () => {},
-    shouldProtectNativeWindowsSynchronizedOutput: true,
+    shouldProtectNativeWindowsSynchronizedOutput: nativeWindows,
     synchronizedForegroundOutputActive: false,
     synchronizedForegroundMarkerTail: '',
     synchronizedForegroundFrameInteractive: false,
@@ -35,24 +42,32 @@ function createNativeWindowsPane() {
     scheduleForegroundGridDriftCheck: () => {},
     shouldForceForegroundRenderRefresh: () => ({ refresh: false, inPlaceRewrite: false }),
     shouldRefreshForegroundSynchronously: () => false,
-    isLatencySensitiveForegroundOutput: () => false
+    isLatencySensitiveForegroundOutput: () => false,
+    streamPosition: { invalidate: () => {} },
+    markHiddenOutputRestoreAfterGap: () => false,
+    respondToDiscardedPixelSizeQueries: createDiscardedPixelSizeQueryResponder(
+      terminal,
+      (reply) => void replies.push(reply)
+    )
   } as unknown as ConnectPanePtySession
   bindWritePtyOutputToXterm(session)
-  return { write: (data: string) => session.writePtyOutputToXterm(data, true), writes }
+  return { write: (data: string) => session.writePtyOutputToXterm(data, true), writes, replies }
 }
+
+const createNativeWindowsPane = () => createVisiblePane({ nativeWindows: true })
+
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+
+afterEach(() => {
+  // Why: the output scheduler is module-global; a drain timer left under fake timers would block the next test's drains.
+  vi.runAllTimers()
+  vi.useRealTimers()
+})
 
 // Guards #52839: on native Windows ConPTY, a 20fps DEC 2026 animation froze ~0.5-1s per paint, then jumped.
 describe('native Windows synchronized-output frames', () => {
-  beforeEach(() => {
-    vi.useFakeTimers()
-  })
-
-  afterEach(() => {
-    // Why: the output scheduler is module-global; a drain timer left under fake timers would block the next test's drains.
-    vi.runAllTimers()
-    vi.useRealTimers()
-  })
-
   it('paints a complete frame without cursor toggles at once', () => {
     const { write, writes } = createNativeWindowsPane()
     write(`${BSU}\x1b[1;1H${'.'.repeat(8000)}\x1b[30;3H${ESU}`)
@@ -114,5 +129,17 @@ describe('native Windows synchronized-output frames', () => {
     write(restore)
     vi.advanceTimersByTime(0)
     expect(writes.join('')).toBe(chunk + restore)
+  })
+})
+
+describe('visible pane backlog overflow', () => {
+  it('answers pixel-size queries in the chunks the overflow drops before xterm parses them', () => {
+    const { write, writes, replies } = createVisiblePane({ nativeWindows: false })
+    write('\x1b[14t')
+    write('x'.repeat(getTerminalOutputMaxQueueChars()))
+
+    expect(replies).toEqual(['\x1b[4;480;640t'])
+    vi.advanceTimersByTime(0)
+    expect(writes.join('')).not.toContain('\x1b[14t')
   })
 })

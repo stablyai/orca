@@ -1,8 +1,6 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printOrchestrationReceipt } from '../agent-view'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../../arguments/flags'
-import { RuntimeClientError } from '../../runtime/connection/types'
-import { orchestrationMigrationData } from '../../../shared/orchestration/orchestration-rpc-contract'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
 import { resolveCoordinatorTerminalHandle } from '../identity/terminal-identity'
@@ -70,19 +68,16 @@ export const ORCHESTRATION_DISPATCH_INSPECTION_HANDLERS: Record<string, CommandH
     })
   },
 
-  'orchestration coordinator-start': async () => {
-    throw new RuntimeClientError(
-      'orchestration_migration_required',
-      'The legacy automatic coordinator command is retired. No effects were applied.',
-      orchestrationMigrationData('command_retired')
-    )
-  },
-
-  'orchestration coordinator-stop': async () => {
-    throw new RuntimeClientError(
-      'orchestration_migration_required',
-      'The legacy automatic coordinator command is retired. No effects were applied.',
-      orchestrationMigrationData('command_retired')
-    )
+  'orchestration brief': async ({ flags, client, json }) => {
+    const result = await client.call<{
+      dispatchId: string
+      taskId: string
+      fetchedAt: string | null
+      preamble: string
+    }>('orchestration.brief', {
+      dispatch: getRequiredStringFlag(flags, 'dispatch'),
+      devMode: isDevCliInvocation()
+    })
+    printOrchestrationReceipt(result, { flags, json }, (value) => value.preamble)
   }
 }

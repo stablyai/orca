@@ -58,13 +58,14 @@ it('drops a deleted chat from status readers subscribed, offline at the delete, 
   host.subscribeStatus({ id: 'phone', emit: (event) => offline.push(event) })()
   const kept = fold(offline)
   expect(kept.has(SESSION)).toBe(true)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleteOrcaChat reads only these runtime members; its orchestration-db steps catch this throw.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleteOrcaChat reads only these runtime members; it finds no orchestration db.
   const runtime = {
     ensureStructuredAgentSessionHost: async () => {},
     bots: { list: () => [] },
-    getOrchestrationDb: () => {
-      throw new Error('no orchestration db in this test')
-    }
+    chatTabPeople: () => [],
+    // Only the host's list holds the chat here.
+    closeChatTabs: async () => ({ hostList: true }),
+    getExistingOrchestrationDb: () => null
   } as unknown as OrcaRuntimeService
 
   expect(await deleteOrcaChat(runtime, SESSION)).toEqual({ outcome: 'deleted' })
@@ -105,13 +106,13 @@ it('drops Orca queued follow-ups before stopping the provider when deleting a ch
     return originalClose ? originalClose(...args) : true
   })
 
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleteOrcaChat reads only these runtime members; its orchestration-db steps catch this throw.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: deleteOrcaChat reads only these runtime members; it finds no orchestration db.
   const runtime = {
     ensureStructuredAgentSessionHost: async () => {},
     bots: { list: () => [] },
-    getOrchestrationDb: () => {
-      throw new Error('no orchestration db in this test')
-    }
+    chatTabPeople: () => [],
+    closeChatTabs: async () => ({ hostList: true }),
+    getExistingOrchestrationDb: () => null
   } as unknown as OrcaRuntimeService
 
   expect(await deleteOrcaChat(runtime, SESSION)).toEqual({ outcome: 'deleted' })

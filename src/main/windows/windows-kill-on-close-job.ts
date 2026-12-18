@@ -1,15 +1,20 @@
+import type { ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
+import type { ProcessSpec } from '@orca/process-host/process-spec'
 import type { ProviderProcessSpawner } from '../provider-process/provider-process-spawn'
 import { windowsJobObjectApi, type WindowsJobObjectApi } from './windows-job-object'
 import { spawnSuspendedChildInJob } from './windows-job-suspended-child'
 
-/** A kill-on-close job that holds every process it spawns. Job membership survives a parent's
- *  exit, so a member's orphans stay members, and terminating the job (or dropping this object,
- *  whose handle then closes) ends all of them. */
+/** Job membership survives a parent's exit, so closing the job also ends orphaned members. */
 export class WindowsKillOnCloseJob {
   private ended = false
+  private jobTerminated = false
+  private terminateSucceeded = false
   /** The last spawn's root could not be put in the job, so its tree has no owner here. */
   unassigned = false
+  /** The last spawn's root joined the job suspended, before it could start any child. */
+  assignedBeforeRun = false
+  private lastRootHandleReleasedAtMs: () => number | null = () => null
 
   private constructor(
     private readonly api: WindowsJobObjectApi,
@@ -29,14 +34,29 @@ export class WindowsKillOnCloseJob {
     return api && job !== null ? new WindowsKillOnCloseJob(api, job, outsideCallerJob) : null
   }
 
-  /** Assigns the root before it runs, or the moment it exists, before it can start children. */
-  readonly spawn: ProviderProcessSpawner = (spec) => {
-    const started = this.outsideCallerJob
-      ? spawnSuspendedChildInJob(this.api, this.job, spec)
-      : null
+  /** Preserve caller jobs and require private job membership before the root can run. */
+  readonly spawnContained: ProviderProcessSpawner = (spec) => this.launch(spec, true)
+
+  /** Outside-caller jobs assign the root before it runs where the suspended launcher allows it;
+   *  otherwise it joins just after it starts, when it may already have started children. */
+  readonly spawn: ProviderProcessSpawner = (spec) => this.launch(spec, false)
+
+  private launch(spec: ProcessSpec, requireNestedJob: boolean): ChildProcess {
+    this.unassigned = false
+    this.assignedBeforeRun = false
+    this.lastRootHandleReleasedAtMs = () => null
+    const started =
+      requireNestedJob || this.outsideCallerJob
+        ? spawnSuspendedChildInJob(this.api, this.job, spec, { requireNestedJob })
+        : null
     if (started) {
       this.unassigned = !started.assigned
+      this.assignedBeforeRun = started.assigned
+      this.lastRootHandleReleasedAtMs = started.handleReleasedAtMs
       return started.child
+    }
+    if (requireNestedJob) {
+      throw new Error('Suspended nested Windows job launch unavailable')
     }
     const child = spawnProcess(spec)
     if (child.pid !== undefined) {
@@ -68,16 +88,28 @@ export class WindowsKillOnCloseJob {
     return this.ended
   }
 
+  /** Upper bound recorded while the last spawned root's handle still held its PID, or null. */
+  get rootHandleReleasedAtMs(): number | null {
+    return this.lastRootHandleReleasedAtMs()
+  }
+
+  /** True once `terminate()` ran (separate from `release()`, which leaves members running). */
+  get terminated(): boolean {
+    return this.jobTerminated
+  }
+
   /** Ends every process still in the job, orphans included, and closes it. */
-  terminate(): void {
+  terminate(): boolean {
     if (this.ended) {
-      return
+      return this.terminateSucceeded
     }
     this.ended = true
+    this.jobTerminated = true
     try {
-      this.api.terminateJob(this.job)
+      this.terminateSucceeded = this.api.terminateJob(this.job) === true
     } catch {
       // Already closed.
     }
+    return this.terminateSucceeded
   }
 }

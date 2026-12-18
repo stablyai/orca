@@ -1,17 +1,14 @@
 import React from 'react'
 import { canToggleNativeChat } from '../../../../../shared/native-chat/native-chat-availability'
+import type { PlainShellDisambiguatedLabel } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { resolveNativeChatTabAgentEvidence } from '../session-actions/native-chat-tab-agent-evidence'
 import type { DropIndicator } from '../strip/drop-indicator'
-import {
-  resolveEditorTabGitStatus,
-  resolveTerminalItemTab,
-  type TabBarItem
-} from './tab-bar-item-model'
+import { resolveEditorTabGitStatus, type TabBarItem } from './tab-bar-item-model'
 import type { TabBarProps } from '../tab-bar-props'
 import type { TabBarRuntimeModel } from './use-tab-bar-runtime-model'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
 import TabBarItemRow from './TabBarItemRow'
-import { TAB_STRIP_WINDOW_SLOT_PX, type TabStripSegment } from '../strip/tab-strip-window'
+import { computeTabStripGapWidthPx, type TabStripSegment } from '../strip/tab-strip-window'
 
 export type TabBarItemSurfaceProps = Pick<
   TabBarProps,
@@ -43,7 +40,7 @@ export function renderTabBarItems({
   runtime,
   actions,
   dropIndicatorByVisibleId,
-  includeTopTabBorder,
+  disambiguatedTerminalTitles,
   activeClientHostedBrowserRowId,
   segments,
   itemOffset = 0
@@ -57,7 +54,7 @@ export function renderTabBarItems({
   runtime: TabBarItemSurfaceRuntime
   actions: TabBarItemActions
   dropIndicatorByVisibleId: Map<string, DropIndicator>
-  includeTopTabBorder: boolean
+  disambiguatedTerminalTitles?: ReadonlyMap<string, PlainShellDisambiguatedLabel>
   activeClientHostedBrowserRowId: string | null
 }): React.ReactNode[] {
   const {
@@ -113,18 +110,17 @@ export function renderTabBarItems({
     let isChatView = false
     let viewModeTabId: string | undefined
     if (item.type === 'terminal') {
-      const terminalTab = resolveTerminalItemTab(item.data, generatedTabTitlesEnabled)
       const unifiedTabForItem = unifiedTabByVisibleId.get(item.id)
       // Carry the agent *identity* (not just "an agent exists") so the native-chat gate can reject agents like Grok.
-      const resolvedAgent = resolveNativeChatTabAgentEvidence(terminalTab, unifiedTabForItem)
+      const resolvedAgent = resolveNativeChatTabAgentEvidence(item.data, unifiedTabForItem)
       // Key the live-agent lookup by the backing terminal tab id: agent-status pane keys use it, not the unified tab id.
-      const detectedAgent = tabAgentTypesByTabId[terminalTab.id] ?? null
-      const tabWideFallbackSafe = nativeChatTabWideFallbackUnsafeTabsById[terminalTab.id] !== true
+      const detectedAgent = tabAgentTypesByTabId[item.data.id] ?? null
+      const tabWideFallbackSafe = nativeChatTabWideFallbackUnsafeTabsById[item.data.id] !== true
       canToggleViewMode =
         unifiedTabForItem !== undefined &&
         canToggleNativeChat({
           contentType: 'terminal',
-          launchAgent: tabWideFallbackSafe ? terminalTab.launchAgent : null,
+          launchAgent: tabWideFallbackSafe ? item.data.launchAgent : null,
           detectedAgent,
           resolvedAgent: tabWideFallbackSafe ? resolvedAgent : null,
           nativeChatTranscriptIsLocalReadable,
@@ -133,6 +129,8 @@ export function renderTabBarItems({
       isChatView = unifiedTabForItem?.viewMode === 'chat'
       viewModeTabId = unifiedTabForItem?.id
     }
+    const terminalDisambiguation =
+      item.type === 'terminal' ? disambiguatedTerminalTitles?.get(item.id) : undefined
     return (
       <TabBarItemRow
         key={item.id}
@@ -147,8 +145,9 @@ export function renderTabBarItems({
         isActive={isActiveItem(item)}
         isExpanded={item.type === 'terminal' && expandedPaneByTabId[item.id] === true}
         liveAgent={item.type === 'agent-session' ? tabAgentTypesByTabId[item.id] : undefined}
+        displayTitleOverride={terminalDisambiguation?.label}
+        displayTitleBase={terminalDisambiguation?.baseTitle}
         dropIndicator={dropIndicatorByVisibleId.get(item.id) ?? null}
-        includeTopTabBorder={includeTopTabBorder}
         canToggleViewMode={canToggleViewMode}
         isChatView={isChatView}
         viewModeTabId={viewModeTabId}
@@ -172,7 +171,7 @@ export function renderTabBarItems({
           data-tab-strip-gap-start={segment.start}
           data-tab-strip-gap-end={segment.end}
           className="flex-none"
-          style={{ width: (segment.end - segment.start) * TAB_STRIP_WINDOW_SLOT_PX }}
+          style={{ width: computeTabStripGapWidthPx(segment.end - segment.start) }}
         />
       )
       continue

@@ -1,26 +1,37 @@
-import { readFileSync } from 'node:fs'
-import { applyEdits, modify, parse as parseJsonc } from 'jsonc-parser'
+import { existsSync, readFileSync } from 'node:fs'
+import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import {
-  isPlainObject,
-  type HookConfigSnapshot
-} from '../agent-hooks/installation/configuration/hooks-json-read'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { getHookConfigReadFailureKind } from '../agent-hooks/installation/configuration/hook-config-failure'
-import { decodeHooksJsonc } from '../agent-hooks/installation/configuration/hooks-jsonc-read'
+  readCrashNulFilledHookConfigBackup,
+  toHookConfigSource
+} from '../agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup'
 import type { HooksConfig } from '../agent-hooks/installation/configuration/hook-config-schema'
+import { editJsoncPath } from '../../shared/json/jsonc-edit'
+import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 
 /** Devin documents config.json as JSONC; stock JSON.parse rejects comments. */
-export function readDevinHooksSource(configPath: string): HookConfigSnapshot<HooksConfig> {
-  let raw: string
-  try {
-    raw = readFileSync(configPath, 'utf-8')
-  } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      return { raw: null, config: {} }
-    }
-    return { raw: null, config: null, failureKind: getHookConfigReadFailureKind(error) }
+export function readDevinHooksConfig(configPath: string): HooksConfig | null {
+  return readDevinHooksSource(configPath)?.config ?? null
+}
+
+export function readDevinHooksSource(
+  configPath: string
+): { text: string | null; config: HooksConfig } | null {
+  if (!existsSync(configPath)) {
+    return { text: null, config: {} }
   }
-  return { raw, ...decodeHooksJsonc(raw, 'Devin config.json', null) }
+
+  let text: string
+  try {
+    text = readFileSync(configPath, 'utf-8')
+  } catch {
+    return null
+  }
+  return (
+    readCrashNulFilledHookConfigBackup(configPath, text, (backupText) =>
+      parseDevinHooksConfigText(backupText, 'Devin config.json.bak')
+    ) ?? toHookConfigSource(text, parseDevinHooksConfigText(text, 'Devin config.json'))
+  )
 }
 
 /** Edit JSONC in place to preserve user comments, key order, and formatting. */
@@ -32,8 +43,9 @@ export function serializeDevinHooksConfig(
     return `${JSON.stringify(nextConfig, null, 2)}\n`
   }
 
-  const previous = parseJsonc(originalText) as HooksConfig | undefined
-  const previousHooks = isPlainObject(previous?.hooks) ? (previous.hooks ?? {}) : {}
+  const previous: unknown = parseJsonc(withoutByteOrderMark(originalText))
+  const previousHooks =
+    isPlainObject(previous) && isPlainObject(previous.hooks) ? previous.hooks : {}
   const nextHooks = nextConfig.hooks ?? {}
 
   let text = originalText
@@ -43,13 +55,7 @@ export function serializeDevinHooksConfig(
     if (JSON.stringify(previousHooks[eventName]) === JSON.stringify(nextValue)) {
       continue
     }
-    text = applyEdits(
-      text,
-      // jsonc-parser removes a key when its replacement is undefined.
-      modify(text, ['hooks', eventName], nextValue, {
-        formattingOptions: { insertSpaces: true, tabSize: 2 }
-      })
-    )
+    text = editJsoncPath(text, ['hooks', eventName], nextValue)
   }
   return text
 }
@@ -58,7 +64,19 @@ export function parseDevinHooksConfigText(
   text: string,
   diagnosticName: string
 ): HooksConfig | null {
-  return decodeHooksJsonc(text, diagnosticName, null).config
+  const errors: ParseError[] = []
+  // Devin loads a config.json saved with a BOM; jsonc-parser reports it as a syntax error.
+  const parsed = parseJsonc(withoutByteOrderMark(text), errors)
+  if (errors.length > 0) {
+    console.warn(
+      `Could not parse ${diagnosticName}: ${errors.map((e) => `offset ${e.offset} length ${e.length}`).join(', ')}`
+    )
+    return null
+  }
+  if (parsed === undefined) {
+    return null
+  }
+  return isPlainObject(parsed) ? parsed : null
 }
 
 /** Devin imports Claude hooks by default, so surface that overlap explicitly. */

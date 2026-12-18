@@ -2,7 +2,10 @@ import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { dispatchWasWithdrawn } from '../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import {
+  mailRejectionRetry,
+  dispatchWasWithdrawn
+} from '../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalSqlScope } from './journal-sql-scope'
 import type {
@@ -93,6 +96,7 @@ export function readJournalDomainMailObservation(
       return {
         kind: 'rejected',
         cancelled: dispatchWasWithdrawn(submission),
+        ...mailRejectionRetry(submission),
         recovered:
           at !== undefined &&
           ((accepted.kind === 'latest-accepted-handover' && accepted.sequence > at) ||

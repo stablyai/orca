@@ -9,7 +9,7 @@ export type MarkdownFenceTracker = {
 
 // Top-level fence delimiters may be indented by at most three spaces.
 const FENCE_LINE = /[ ]{0,3}(`{3,}|~{3,})/y
-function hasClosingSuffix(content: string, start: number, end: number): boolean {
+export function hasClosingFenceSuffix(content: string, start: number, end: number): boolean {
   let sawWhitespace = false
   for (let index = start; index < end; index += 1) {
     const character = content.charCodeAt(index)
@@ -25,7 +25,7 @@ function hasClosingSuffix(content: string, start: number, end: number): boolean 
   return true
 }
 
-function hasBacktick(content: string, start: number, end: number): boolean {
+export function hasBacktick(content: string, start: number, end: number): boolean {
   for (let index = start; index < end; index += 1) {
     if (content.charCodeAt(index) === 96) {
       return true
@@ -60,7 +60,7 @@ export function createMarkdownFenceTracker(): MarkdownFenceTracker {
         if (
           lineMarker === marker &&
           lineLength >= length &&
-          hasClosingSuffix(content, suffixStart, lineEnd)
+          hasClosingFenceSuffix(content, suffixStart, lineEnd)
         ) {
           marker = ''
           length = 0

@@ -1,7 +1,6 @@
 import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { RuntimeLeafRecord } from '../../../terminal/records/runtime-terminal-state-records'
 import { LeafIdIndex } from './leaf-id-index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { mailWakeObligation } from './mail-wake-obligation'
 import { RuntimeSleptMailboxWakes } from './slept-mailbox-runtime'
 import { unmountedSleptLeaf } from './unmounted-slept-leaf'
@@ -14,16 +13,7 @@ export abstract class RuntimeUnmountedSleptAgents extends RuntimeSleptMailboxWak
   /** The mounted leaf with this stable id: the identity's leaf-id candidates when it keeps them, so a
    *  graph replacement builds nothing; otherwise one index per graph map. */
   protected findLeafById(leafId: string): RuntimeLeafRecord | undefined {
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      return this.leavesByLeafId.find(this.leaves, leafId)
-    }
-    for (const key of this.terminalIdentity.paneCandidates.leavesForId(leafId)) {
-      const leaf = this.leaves.get(key)
-      if (leaf?.leafId === leafId) {
-        return leaf
-      }
-    }
-    return undefined
+    return this.leavesByLeafId.find(this.leaves, leafId)
   }
 
   /** The pane an Agent-slept handle names: still on its stopped process, and not under the user's own Sleep. */
@@ -97,6 +87,27 @@ export abstract class RuntimeUnmountedSleptAgents extends RuntimeSleptMailboxWak
         yield leaf
       }
     }
+  }
+
+  protected override savedSleptPane(paneKey: string): { handle: string; ptyId: string } | null {
+    this.watchSleepingMail()
+    const record = this.sleepingRecords.get(paneKey)
+    const pane = parsePaneKey(paneKey)
+    const ptyId =
+      record?.terminalHandle && pane && mailWakeObligation(record) !== 'manual'
+        ? this.storedPaneBinding({ worktreeId: record.worktreeId, ...pane })
+        : null
+    return record?.terminalHandle && ptyId ? { handle: record.terminalHandle, ptyId } : null
+  }
+
+  protected override renamedSleptLeaf(handle: string): RuntimeLeafRecord | undefined {
+    if (this.graphStatus !== 'ready') {
+      return undefined
+    }
+    this.watchSleepingMail()
+    const pane = parsePaneKey(this.sleepingRecordIndex.paneForHandle(handle) ?? '')
+    const leaf = pane ? this.findLeafById(pane.leafId) : undefined
+    return leaf && this.sleptLeafHandle(leaf) === handle ? leaf : undefined
   }
 
   /** A resume spawned into an unmounted slept pane exports the name its record saved. */

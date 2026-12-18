@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isUnnamedAgyLogin } from '../../../antigravity/agy-login-key'
 import {
   AgentSessionAcquisitionExitProvenError,
   AgentSessionAcquisitionExitUnprovenError,
@@ -26,6 +27,9 @@ import { withLostProviderOutcome } from '../../../provider-process/provider-proc
 import { acpRefusedStart } from './acp-startup-outcome'
 import type { AcpStructuredSessionAdapterDeps } from '../acp-structured-session-adapter-deps'
 import type { AcpStructuredChildren } from '../children/acp-structured-child-lifecycle'
+import type { AcpSharedServerPool } from '../../shared-server/acp-shared-server-pool'
+import { ensureAcpUnpooledLoginTracker } from './acp-unpooled-login-tracker'
+import { launchAccountTarget, sharedLaunchAccountKey } from './acp-restart-account'
 
 export async function startAcpStructuredSession(
   deps: AcpStructuredSessionAdapterDeps,
@@ -33,22 +37,27 @@ export async function startAcpStructuredSession(
   input: StructuredAgentSessionAcquireInput,
   attempt: ProviderStartAttempt<AcpStructuredConnection>,
   now: () => number,
-  graceMs: () => number
+  graceMs: () => number,
+  sharedServers?: AcpSharedServerPool
 ): Promise<AgentSessionAcquisition> {
   const sessionId = input.identity.sessionId
   const generation = deps.mintGeneration?.() ?? randomUUID()
   children.endings.admit(sessionId, generation)
   let releaseSpawnWindow: (() => void) | undefined
+  let unpooledLogins: ReturnType<typeof ensureAcpUnpooledLoginTracker>
   try {
     // The selection is read before the spawn; the key is the login preparation left, else the
     // selection as the child spawns.
     await deps.spec.launchAccount?.atLaunch()
     let accountKey: string | undefined
+    let accountTarget: string | undefined
     let launchedAccountId: string | undefined
+    let savedManagedAccount = false
     const { acquisition, session } = await acquireAcpStructuredSession({
       acquire: input,
       deps: deps,
       generation,
+      ...(sharedServers ? { sharedServers } : {}),
       abandoned: () => attempt.signal.aborted,
       track: (connection, launch, releaseWindow) => {
         releaseSpawnWindow = releaseWindow
@@ -57,11 +66,19 @@ export async function startAcpStructuredSession(
         // A launch on another home or store, which no saved account names, records none.
         const foreign = prepared !== undefined && 'foreign' in prepared
         const login = prepared && !('foreign' in prepared) ? prepared : undefined
-        accountKey =
-          account?.usedBy?.(launch) === false || foreign
-            ? undefined
-            : (login?.key ?? account?.current() ?? undefined)
-        launchedAccountId = foreign ? undefined : account?.launchedId?.(launch, accountKey)
+        if (!connection.kept) {
+          accountKey = sharedLaunchAccountKey(launch)
+          accountTarget = launchAccountTarget(launch)
+          launchedAccountId = foreign ? undefined : account?.launchedId?.(launch, accountKey)
+          // Only a personal saved subscription (not direct login, API key, enterprise or foreign)
+          // is a managed billing route; special auth routes stay `unknown` while keeping their ID.
+          savedManagedAccount =
+            !foreign &&
+            typeof accountKey === 'string' &&
+            accountKey.length > 0 &&
+            launchedAccountId === accountKey &&
+            !isUnnamedAgyLogin(launch.spec.agent, accountKey)
+        }
         connection.onExit((_exit, requested, lost) => {
           if (!requested) {
             input.events?.observeRootExit?.()
@@ -75,6 +92,27 @@ export async function startAcpStructuredSession(
           ...(accountKey === undefined ? {} : { key: accountKey }),
           ...(login ? { prepared: login } : {})
         })
+        if (!connection.shared && !sharedServers && !attempt.signal.aborted) {
+          unpooledLogins = ensureAcpUnpooledLoginTracker(
+            children,
+            deps.spec.launchAccount?.onSharedServersRetire
+          )
+          if (unpooledLogins) {
+            const directRev = account?.directLoginRevision?.()
+            const hasDirectLogin = accountKey === '' && directRev !== undefined
+            const retiredBeforeTrack =
+              hasDirectLogin &&
+              launch.preparedDirectLoginRevision !== undefined &&
+              directRev !== launch.preparedDirectLoginRevision
+            unpooledLogins.track(
+              sessionId,
+              connection,
+              accountKey,
+              hasDirectLogin,
+              retiredBeforeTrack
+            )
+          }
+        }
       },
       onExit: (session) => {
         if (session && children.sessions.get(sessionId) === session) {
@@ -93,6 +131,7 @@ export async function startAcpStructuredSession(
       throw new Error('closed while starting')
     }
     children.sessions.set(sessionId, session)
+    unpooledLogins?.applyPublished(sessionId, session)
     // Snapshot: a kept agent that exits later did take what this app sent it.
     if (session.connection.kept?.agentExited) {
       session.endedBeforeAcquire = true
@@ -100,10 +139,23 @@ export async function startAcpStructuredSession(
     } else {
       children.endedBeforeAcquire.delete(sessionId)
     }
+    let launchAccount = acquisition.launchAccount
+    if (launchAccount.kind !== 'kept' && (launchedAccountId !== undefined || savedManagedAccount)) {
+      const movedAccountHome = launchAccount.movedAccountHome
+      const accountHome = launchAccount.kind === 'fresh' ? launchAccount.accountHome : undefined
+      launchAccount = {
+        kind: 'fresh',
+        route: savedManagedAccount ? 'managed' : 'unknown',
+        ...(accountHome ? { accountHome } : {}),
+        ...(launchedAccountId !== undefined ? { accountId: launchedAccountId } : {}),
+        ...(movedAccountHome ? { movedAccountHome } : {})
+      }
+    }
     return {
       ...acquisition,
+      launchAccount,
       ...(accountKey === undefined ? {} : { accountKey }),
-      ...(launchedAccountId === undefined ? {} : { launchedAccountId })
+      ...(accountTarget === undefined ? {} : { accountTarget })
     }
   } catch (error) {
     children.endings.retire(sessionId, generation)
@@ -118,7 +170,9 @@ export async function startAcpStructuredSession(
     const exitedOnItsOwn =
       connection?.exited === true && !attempt.signal.aborted && !connection.lostBeforeExit
     const cleaned = connection && (await connection.close().catch(() => false))
-    if (!connection || cleaned) {
+    // Keep the account spawn window held if a solo root failed to prove exit; release only when
+    // cleaned or when a drained shared root stays open solely for live sibling leases.
+    if (!connection || cleaned || connection.sharedHasLiveSiblings) {
       releaseSpawnWindow?.()
     }
     // Read after cleanup, which may be what observes the refusal; it outranks generic errors.

@@ -22,9 +22,16 @@ const MISSING_KEYRING_TOOL_REASON =
 // At least 8s so wsl-runner gives the login-env probe its full 4s budget (matching `agy -p /usage`).
 const WSL_CREDENTIAL_CHECK_TIMEOUT_MS = 8_000
 
-// agy inside WSL always uses its file store; verify the token file exists before spawning `agy -p /usage`.
-const WSL_CREDENTIAL_CHECK_SCRIPT =
-  'test -e "$HOME/.gemini/antigravity-cli/antigravity-oauth-token"'
+// agy inside WSL always uses its file store; verify the token file its unified session flag selects
+// exists before spawning agy's usage probe.
+const WSL_CREDENTIAL_CHECK_SCRIPT = [
+  'cli="$HOME/.gemini/antigravity-cli"',
+  'u=${AGY_UNIFIED_LOGIN:-}',
+  'u=${u#"${u%%[![:space:]]*}"}',
+  'u=${u%"${u##*[![:space:]]}"}',
+  'case "$u" in \'\'|1|[Tt][Rr][Uu][Ee]|[Oo][Nn]) unified=1 ;; *) unified=0 ;; esac',
+  'if [ "$unified" = 1 ] && [ -e "$cli/antigravity-oauth-token-unified-session" ]; then test -e "$cli/antigravity-oauth-token-unified"; else test -e "$cli/antigravity-oauth-token"; fi'
+].join('\n')
 
 export type AntigravityCredentialPresenceCheck = (options: {
   homePath: string
@@ -70,6 +77,30 @@ export function antigravityUsageFailed(
 
 export function antigravityUsageCancelled(now: number): ProviderRateLimits {
   return antigravityUsageUnavailable(ANTIGRAVITY_CANCELLED_REASON, 'usage-unavailable', now)
+}
+
+export function antigravityUsageTimedOut(now: number): ProviderRateLimits {
+  return antigravityUsageFailed(
+    'Antigravity usage is not available. The Antigravity CLI did not answer in time.',
+    'usage-unavailable',
+    now
+  )
+}
+
+export function antigravityUsageSignInHold(retryAtMs: number, now: number): ProviderRateLimits {
+  return {
+    ...antigravityUsageUnavailable(
+      'Antigravity usage is not available. Sign in with `agy`, then refresh usage.',
+      'missing-credentials',
+      now
+    ),
+    usageMetadata: {
+      source: 'cli',
+      attemptedSources: ['cli'],
+      failureKind: 'missing-credentials',
+      retryAtMs
+    }
+  }
 }
 
 /** Check stored host credentials non-interactively so signed-out hosts never launch browser OAuth or keyring prompts. */
@@ -151,11 +182,7 @@ export async function checkWslAntigravityUsageCredentials(options: {
     return antigravityUsageCancelled(options.now())
   }
   if (check.timedOut) {
-    return antigravityUsageFailed(
-      'Antigravity usage is not available. The Antigravity CLI did not answer in time.',
-      'usage-unavailable',
-      options.now()
-    )
+    return antigravityUsageTimedOut(options.now())
   }
   // Fail closed when the login environment could not be resolved so default `$HOME` never mismatches `agy`'s login `$HOME`.
   if (!check.environmentResolved) {
