@@ -108,7 +108,6 @@ describe('Swarm member readmission', () => {
       writeFileSync(membersPath, monitorMembers(rootId, monitorId, 'mentions'))
       await observer.flushForTest!()
 
-      // Attaching claims no start, so the host keeps whatever run it already holds.
       const runs = evidence.map((ev) =>
         ev.type === 'live'
           ? [ev.child.state, ev.child.handle.runId, ev.restart === true]
@@ -116,11 +115,14 @@ describe('Swarm member readmission', () => {
             ? [ev.outcome, ev.handle.runId]
             : [ev.type]
       )
+      const initialRun = runs[0]?.[1]
       const readmitted = runs.at(-1)?.[1]
+      expect(initialRun).toMatch(/^acp-child-run:/)
       expect(readmitted).toMatch(/^acp-child-run:/)
+      expect(readmitted).not.toBe(initialRun)
       expect(runs).toEqual([
-        ['working', undefined, false],
-        ['cancelled', undefined],
+        ['working', initialRun, true],
+        ['cancelled', initialRun],
         ['idle', readmitted, true]
       ])
     } finally {

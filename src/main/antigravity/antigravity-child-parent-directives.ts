@@ -24,11 +24,18 @@ export type ParentTranscriptDirective =
   | { kind: 'wake'; id: string }
   | { kind: 'idle'; id: string }
   | { kind: 'failed'; id: string; error?: string }
-  | { kind: 'stop-all'; endOffset?: number }
+  | { kind: 'swarm-activity' }
+  | { kind: 'stop-all'; endOffset?: number; restartNotice?: boolean }
   | { kind: 'stop-ids'; ids: ReadonlySet<string> }
 
-const stopAllDirective = (endOffset?: number): ParentTranscriptDirective =>
-  endOffset === undefined ? { kind: 'stop-all' } : { kind: 'stop-all', endOffset }
+const stopAllDirective = (
+  endOffset?: number,
+  restartNotice = false
+): ParentTranscriptDirective => ({
+  kind: 'stop-all',
+  ...(endOffset !== undefined ? { endOffset } : {}),
+  ...(restartNotice ? { restartNotice: true } : {})
+})
 
 function stripSystemMessageClose(body: string): string {
   const trimmed = body.trim()
@@ -129,6 +136,8 @@ export function parseParentTranscriptEntry(
           if (recipient) {
             directives.push({ kind: 'wake', id: recipient })
           }
+        } else if (call.name === 'swarm' || call.name === 'post_message') {
+          directives.push({ kind: 'swarm-activity' })
         } else if (call.name === 'manage_subagents' && call.args) {
           const action = unquoteTranscriptArg(call.args.Action)
           if (action === 'kill_all') {
@@ -173,7 +182,9 @@ export function parseParentTranscriptEntry(
         body.includes('stopped due to user force cancellation') ||
         body.includes('stopped due to server restart')
       ) {
-        directives.push(stopAllDirective(lineEndOffset))
+        directives.push(
+          stopAllDirective(lineEndOffset, body.includes('stopped due to server restart'))
+        )
       } else if (sender?.toLowerCase() === 'system') {
         const failed = SUBAGENT_ERROR_NOTICE.exec(body)
         if (failed) {

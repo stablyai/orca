@@ -12,6 +12,7 @@ import {
   type TrackedAntigravityChild
 } from './antigravity-child-state'
 import { drainChildTranscript } from './antigravity-child-transcript-codec'
+import { readAntigravitySubagentKilled } from './antigravity-subagent-metadata'
 
 export { hasPendingChildEmit, type PendingChildEmit }
 
@@ -28,7 +29,10 @@ export function createAntigravityChildTranscriptEmitter(deps: {
   emitStatus: (child: TrackedAntigravityChild, forceStarted?: boolean) => void
   flushPendingEmit: (child: TrackedAntigravityChild) => boolean
   flushAllPending: () => boolean
-  pollChildTranscript: (child: TrackedAntigravityChild) => Promise<boolean>
+  pollChildTranscript: (
+    child: TrackedAntigravityChild,
+    allowSwarmReopen?: boolean
+  ) => Promise<boolean>
 } {
   const { brainDir, providerSessionId, roster, emit, isDisposed, isPaused } = deps
 
@@ -54,6 +58,9 @@ export function createAntigravityChildTranscriptEmitter(deps: {
   const flushPendingEmit = (child: TrackedAntigravityChild): boolean => {
     if (isDisposed() || isPaused()) {
       return false
+    }
+    if (child.pendingSwarmReopen) {
+      return true
     }
     const pending = child.pendingEmit
     if (pending) {
@@ -115,8 +122,51 @@ export function createAntigravityChildTranscriptEmitter(deps: {
     }
   }
 
-  const pollChildTranscript = async (child: TrackedAntigravityChild): Promise<boolean> => {
+  const resolvePendingSwarmReopen = async (child: TrackedAntigravityChild): Promise<boolean> => {
+    if (
+      !child.pendingSwarmReopen ||
+      child.kind !== 'swarm' ||
+      child.state !== 'stopped' ||
+      !child.stoppedByRestartNotice
+    ) {
+      child.pendingSwarmReopen = false
+      return true
+    }
+    const killCheck = await readAntigravitySubagentKilled(brainDir, providerSessionId, child.id)
     if (isDisposed() || isPaused()) {
+      return false
+    }
+    child.subagentKilledStat = killCheck.stat
+    if (killCheck.killed) {
+      child.stoppedByRestartNotice = false
+      child.pendingSwarmReopen = false
+      child.killReadFailures = 0
+      return true
+    }
+    if (killCheck.retryable) {
+      const failures = (child.killReadFailures ?? 0) + 1
+      child.killReadFailures = failures
+      if (failures >= MAX_FINAL_DRAIN_RETRIES) {
+        child.pendingSwarmReopen = false
+        return true
+      }
+      return false
+    }
+    child.killReadFailures = 0
+    child.pendingSwarmReopen = false
+    roster.resetForWork(child)
+    emitStatus(child, true)
+    return !isDisposed() && !isPaused()
+  }
+
+  const pollChildTranscript = async (
+    child: TrackedAntigravityChild,
+    allowSwarmReopen = false
+  ): Promise<boolean> => {
+    if (isDisposed() || isPaused()) {
+      return false
+    }
+    if (allowSwarmReopen && child.pendingSwarmReopen && !(await resolvePendingSwarmReopen(child))) {
       return false
     }
     if (child.pendingEmit && !flushPendingEmit(child)) {
@@ -153,13 +203,32 @@ export function createAntigravityChildTranscriptEmitter(deps: {
     if (child.tail.offset >= child.tail.size) {
       child.needsPostReplyDrain = false
     }
-    if (drained.updates.length > 0 || drained.addedTokens > 0 || drained.turnEnded !== undefined) {
+    const hasDrainedBatch =
+      drained.updates.length > 0 || drained.addedTokens > 0 || drained.turnEnded !== undefined
+    if (hasDrainedBatch) {
       child.pendingEmit = {
         updates: drained.updates,
         index: 0,
         addedTokens: drained.addedTokens,
         turnEnded: drained.turnEnded
       }
+    }
+    if (
+      allowSwarmReopen &&
+      child.kind === 'swarm' &&
+      child.state === 'stopped' &&
+      child.stoppedByRestartNotice &&
+      drained.updates.length > 0
+    ) {
+      child.pendingSwarmReopen = true
+      if (isPaused()) {
+        return false
+      }
+      if (!(await resolvePendingSwarmReopen(child))) {
+        return false
+      }
+    }
+    if (hasDrainedBatch) {
       return flushPendingEmit(child)
     }
     if (shouldCompleteRepliedSubagent(child)) {

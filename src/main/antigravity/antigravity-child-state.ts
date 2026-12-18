@@ -33,6 +33,8 @@ export type TrackedAntigravityChild = {
   subagentKilledStat?: SubagentKilledStat
   killReadFailures?: number
   stopAllFenceOffset?: number
+  stoppedByRestartNotice?: boolean
+  pendingSwarmReopen?: boolean
   error?: string
   reportedError?: string
 }
@@ -67,7 +69,7 @@ export function buildChildStatusNotification(
   if (unchanged && !forceStarted) {
     return null
   }
-  const started = forceStarted || (!child.startedReported && child.state === 'working')
+  const started = forceStarted || (!child.startedReported && !isTerminalChildState(child.state))
   child.startedReported ||= started
   child.reportedState = child.state
   child.reportedLabel = child.label
@@ -90,10 +92,61 @@ export function hasPendingChildEmit(child: TrackedAntigravityChild): boolean {
   return (
     child.pendingEmit !== undefined ||
     child.pendingForceStarted ||
+    child.pendingSwarmReopen === true ||
     shouldCompleteRepliedSubagent(child) ||
     child.reportedState !== child.state ||
     child.reportedLabel !== child.label ||
     child.reportedError !== error ||
     (child.tokens > 0 && child.reportedTokens !== child.tokens)
   )
+}
+
+export const isChildActiveWork = (child: TrackedAntigravityChild): boolean =>
+  child.state === 'working' ||
+  child.needsFinalDrain ||
+  hasPendingChildEmit(child) ||
+  (!isTerminalChildState(child.state) && child.tail.offset < child.tail.size)
+
+export const isIdleOrRestartStoppedSwarm = (child: TrackedAntigravityChild): boolean =>
+  child.kind === 'swarm' && (child.state === 'idle' || child.stoppedByRestartNotice === true)
+
+export const isEvictableChild = (child: TrackedAntigravityChild): boolean =>
+  isTerminalChildState(child.state) && !child.needsFinalDrain && !hasPendingChildEmit(child)
+
+export function clearSwarmRestartFlags(child: TrackedAntigravityChild): void {
+  child.stoppedByRestartNotice = false
+  child.pendingSwarmReopen = false
+}
+
+export function clearSettledStopAllFences(
+  children: Iterable<TrackedAntigravityChild>,
+  parentOffset: number,
+  truncated = false
+): void {
+  for (const child of children) {
+    if (
+      child.stopAllFenceOffset !== undefined &&
+      (truncated || parentOffset >= child.stopAllFenceOffset)
+    ) {
+      child.stopAllFenceOffset = undefined
+    }
+  }
+}
+
+export const shouldPollChildTranscript = (child: TrackedAntigravityChild): boolean =>
+  !isTerminalChildState(child.state) ||
+  child.needsFinalDrain ||
+  (child.kind === 'swarm' &&
+    (child.stoppedByRestartNotice === true || child.pendingSwarmReopen === true))
+
+export function resetTrackedChildForWork(child: TrackedAntigravityChild): void {
+  child.repliedToParent = false
+  child.needsPostReplyDrain = false
+  child.turnEnded = false
+  child.needsFinalDrain = false
+  child.finalDrainFailures = 0
+  child.stoppedByRestartNotice = false
+  child.pendingSwarmReopen = false
+  child.killReadFailures = 0
+  child.state = 'working'
 }
