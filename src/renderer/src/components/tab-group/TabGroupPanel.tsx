@@ -24,6 +24,7 @@ import { useEditorGroupFileDropOwner } from '../editor/file-drop/use-editor-grou
 import { useBotForWorkspace } from '../bots/bot-workspace'
 import { BotPausedBanner } from '../bots/BotPausedBanner'
 import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
+import { EmptyWorkspaceLanding } from './landing/EmptyWorkspaceLanding'
 import { SplitPaneLanding } from './landing/SplitPaneLanding'
 import {
   AllTabsElsewhereNotice,
@@ -131,6 +132,7 @@ export default function TabGroupPanel({
   reserveCollapsedSidebarHeaderSpace,
   stripLeading,
   stripTrailing,
+  isTabDragActive,
   hoveredTabInsertion = null
 }: {
   groupId: string
@@ -320,6 +322,8 @@ export default function TabGroupPanel({
             onClosePane={hasSplitGroups ? closeGroup : undefined}
             header={allTabsElsewhere ? <AllTabsElsewhereNotice windows={allTabsElsewhere} /> : null}
           />
+        ) : isVisible && groupIsEmpty && !hasSplitGroups && !isTabDragActive && !bot ? (
+          <EmptyWorkspaceLanding worktreeId={worktreeId} groupId={groupId} />
         ) : null}
       </div>
     </div>
