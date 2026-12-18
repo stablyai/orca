@@ -28,6 +28,8 @@ import {
 export type HostAgentCliUpdates = AgentCliUpdateHost & {
   /** The original row identifies the only late reply that can resolve this notice. */
   unknown: AgentCliUpdateHost['runs']
+  current?: readonly AgentCliUpdateAgent[]
+  checkFailed?: boolean
   done: Partial<Record<AgentCliUpdateAgent, string>>
   /** Agents updated during this app session; persists across Edit computer visits until a check sees them behind again. */
   updated?: Partial<Record<AgentCliUpdateAgent, true>>
@@ -88,7 +90,7 @@ export function isBusyRun(run: AgentCliUpdateRun | undefined): boolean {
 }
 
 export type InFlightCheck = {
-  promise: Promise<AgentCliUpdateCheckResult | undefined>
+  promise: Promise<void>
   attempt: CheckAttempt
 }
 
@@ -154,6 +156,9 @@ export function applyHostCliCheckAnswer(
   if (
     runs === host.runs &&
     !staleUpdated &&
+    !host.checkFailed &&
+    host.current?.length === current?.length &&
+    !current?.some((agent, index) => host.current?.[index] !== agent) &&
     sameAgentCliUpdates(host.updates, updates, host.channelLags, channelLags)
   ) {
     return host
@@ -165,6 +170,7 @@ export function applyHostCliCheckAnswer(
     }
   }
   return {
+    current,
     updates,
     ...(channelLags.length > 0 ? { channelLags } : {}),
     runs,
@@ -216,6 +222,8 @@ export function applyHostCliRunSuccess(
     return { ...host, runs, done }
   }
   return {
+    current: host.current,
+    checkFailed: host.checkFailed,
     updates: host.updates.filter((u) => u.agent !== agent),
     ...(host.channelLags?.length ? { channelLags: host.channelLags } : {}),
     runs,

@@ -3259,6 +3259,7 @@
       "cliFailedTitle": "Falha ao atualizar {{product}}",
       "copyCommand": "Copiar {{command}}",
       "printedNothing": "O comando não exibiu nada.",
+      "cliManualHelp": "Estes detalhes são da atualização que falhou. Para a instalação atual, siga as instruções em Atualizações.",
       "cliFailedHelp": "Execute o comando você mesmo no computador ou corrija o problema indicado na saída e tente novamente.",
       "tryAgain": "Tentar novamente",
       "updatedTo": "Atualizado para {{version}}",

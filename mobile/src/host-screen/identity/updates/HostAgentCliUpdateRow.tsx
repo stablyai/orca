@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { useEffect, useEffectEvent, useState } from 'react'
+import { ActivityIndicator, Platform, Pressable, Text, View } from 'react-native'
 import { Check, CircleAlert, Copy, ExternalLink } from 'lucide-react-native'
 import {
   agentCliManualUpdate,
@@ -10,12 +10,17 @@ import { AGENT_CLI_PRODUCT_NAMES } from '../../../../../src/shared/agent-launch/
 import { ListRow } from '../../../components/list/ListGroup'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import { MobileBotTextButton } from '../../../bots/MobileBotTextButton'
+import { useAccessibilityAnnouncer } from '../../../platform/accessibility/accessibility-announcer'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { spacing, type as textType } from '../../../theme/mobile-theme'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { checkHostAgentCliUpdates, dismissHostAgentCliOutcome } from './host-agent-cli-updates'
+import {
+  checkHostAgentCliUpdates,
+  dismissHostAgentCliOutcome,
+  type HostAgentCliUpdates
+} from './host-agent-cli-updates'
 
 /** One agent CLI on the computer: what's out, its update as it runs, or how to update it by hand. */
 export function HostAgentCliUpdateRow(props: {
@@ -168,36 +173,59 @@ export function HostAgentCliUpdateRow(props: {
 
 export function HostAgentCliUnknownOutcome({
   agent,
+  state,
   hostId,
   client
 }: {
   agent: AgentCliUpdateAgent
+  state: HostAgentCliUpdates
   hostId: string
   client: RpcClient | null
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const product = AGENT_CLI_PRODUCT_NAMES[agent]
+  const announce = useAccessibilityAnnouncer()
   const [checking, setChecking] = useState(false)
-  const [result, setResult] = useState('')
+  const [completed, setCompleted] = useState(0)
+  const [live, setLive] = useState(false)
+  const version =
+    state.updates.find((update) => update.agent === agent)?.installedVersion ??
+    state.channelLags?.find((lag) => lag.agent === agent)?.installedVersion
+  const result =
+    !state.checkFailed && version
+      ? t('host.updates.installedVersion', 'Installed version: {{version}}', { version })
+      : !state.checkFailed && state.current?.includes(agent)
+        ? t('host.updates.installCurrent', 'The current installation is up to date.')
+        : t('host.updates.versionUnavailable', 'Couldn’t verify the installed version.')
+
   const checkVersion = async () => {
     if (!client) {
       return
     }
     setChecking(true)
-    const answer = await checkHostAgentCliUpdates(hostId, client, { force: true })
-    const version =
-      answer?.updates.find((update) => update.agent === agent)?.installedVersion ??
-      answer?.channelLags?.find((lag) => lag.agent === agent)?.installedVersion
-    setResult(
-      version
-        ? t('host.updates.installedVersion', 'Installed version: {{version}}', { version })
-        : answer?.current?.includes(agent)
-          ? t('host.updates.installCurrent', 'The current installation is up to date.')
-          : t('host.updates.versionUnavailable', 'Couldn’t verify the installed version.')
-    )
+    setLive(false)
+    await checkHostAgentCliUpdates(hostId, client, { force: true })
+    setCompleted((count) => count + 1)
     setChecking(false)
   }
+
+  // Read the latest result, but speak only on completion of a user's check.
+  const announceResult = useEffectEvent(() => announce(result))
+  useEffect(() => {
+    if (!completed || checking || Platform.OS === 'android') {
+      return
+    }
+    let active = true
+    void announceResult().then((spoken) => {
+      if (active && !spoken) {
+        setLive(true)
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [completed, checking])
   const check = t('host.updates.checkVersion', 'Check version')
   const dismiss = t('host.updates.dismiss', 'Dismiss')
   return (
@@ -210,9 +238,9 @@ export function HostAgentCliUnknownOutcome({
       subtitleLines={4}
       detail={
         <>
-          {result && !checking ? (
+          {completed > 0 && !checking ? (
             <Text
-              accessibilityLiveRegion="polite"
+              accessibilityLiveRegion={Platform.OS === 'android' || live ? 'polite' : 'none'}
               style={[textType.rowSubtitle, { color: colors.textSecondary }]}
             >
               {result}

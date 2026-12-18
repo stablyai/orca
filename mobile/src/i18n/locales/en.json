@@ -332,6 +332,7 @@
       "cliFailedTitle": "{{product}} update failed",
       "copyCommand": "Copy {{command}}",
       "printedNothing": "The command printed nothing.",
+      "cliManualHelp": "These details are from the failed update. For the current installation, follow the instructions in Updates.",
       "cliFailedHelp": "Run it yourself on the computer, or fix what it printed and try again.",
       "tryAgain": "Try again",
       "updatedTo": "Updated to {{version}}",

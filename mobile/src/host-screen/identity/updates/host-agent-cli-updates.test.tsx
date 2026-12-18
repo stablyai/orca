@@ -619,6 +619,23 @@ describe('host-agent-cli-updates state machine', () => {
         await checkHostAgentCliUpdates(id, host.client, { force: true })
       })
       expect(reader.read().unknown.codex).toBe(notice)
+      expect(reader.read().current).toEqual(['codex'])
+      await act(async () => {
+        host.failNextCheck()
+        await checkHostAgentCliUpdates(id, host.client, { force: true })
+      })
+      expect(reader.read().checkFailed).toBe(true)
+      await act(async () => {
+        const delayed = host.holdNextCheck()
+        const first = checkHostAgentCliUpdates(id, host.client, { force: true })
+        host.setCheckReply({ updates: [cliOffer('claude')], current: [] })
+        const latest = checkHostAgentCliUpdates(id, host.client, { force: true })
+        delayed.release({ updates: [cliOffer('claude')], current: ['codex'] })
+        await Promise.all([first, latest])
+      })
+      expect(reader.read().checkFailed).not.toBe(true)
+      expect(reader.read().current).toEqual([])
+      expect(reader.read().unknown.codex).toBe(notice)
       expect(reader.read().done.codex).toBeUndefined()
       expect(reader.read().updated?.codex).toBeUndefined()
       await act(async () => {
@@ -626,7 +643,7 @@ describe('host-agent-cli-updates state machine', () => {
         const check = checkHostAgentCliUpdates(id, host.client, { force: true })
         host.resolveRun('codex', { ok: false, output: 'original installer failed' })
         await flushMicrotasks()
-        delayed.release()
+        delayed.release({ updates: [cliOffer('claude')], current: ['codex'] })
         await check
       })
       expect(reader.read().unknown.codex).toBeUndefined()

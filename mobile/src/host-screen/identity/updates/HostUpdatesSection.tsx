@@ -204,7 +204,7 @@ export function HostUpdatesSection(props: {
           agent: failureRow.agent,
           output: failureRow.run.output,
           ...(failureRow.run.command ? { command: failureRow.run.command } : {}),
-          retryable: failureRow.update?.runnable === true
+          recovery: !failureRow.update ? null : failureRow.update.runnable ? 'retry' : 'manual'
         }
       : null
 
@@ -351,6 +351,7 @@ export function HostUpdatesSection(props: {
           <HostAgentCliUnknownOutcome
             key={`${hostId}:${agent}`}
             agent={agent}
+            state={state}
             hostId={hostId}
             client={online ? client : null}
           />

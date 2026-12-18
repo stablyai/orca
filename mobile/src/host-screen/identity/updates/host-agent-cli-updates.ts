@@ -2,7 +2,6 @@ import { useSyncExternalStore } from 'react'
 import {
   AGENT_CLI_UPDATE_AGENTS,
   type AgentCliUpdateAgent,
-  type AgentCliUpdateCheckResult,
   type AgentCliUpdateRunResult
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
 import {
@@ -107,7 +106,7 @@ export function checkHostAgentCliUpdates(
   hostId: string,
   client: RpcClient,
   options: { force?: boolean } = {}
-): Promise<AgentCliUpdateCheckResult | undefined> {
+): Promise<void> {
   return checkEntry(hostId, entryFor(hostId), client, options.force === true).promise
 }
 
@@ -119,7 +118,7 @@ function checkEntry(
   attempt: CheckAttempt = { phase: 'queued' }
 ): InFlightCheck {
   if (entries.get(hostId) !== entry) {
-    return { promise: Promise.resolve(undefined), attempt }
+    return { promise: Promise.resolve(), attempt }
   }
   entry.client = client
   if (entry.events.unanswered.size > 0) {
@@ -144,7 +143,7 @@ function checkEntry(
     return entry.forced
   }
   if (!force && Date.now() - entry.checkedAt < CHECK_REUSE_MS) {
-    return { promise: Promise.resolve(undefined), attempt }
+    return { promise: Promise.resolve(), attempt }
   }
   attempt.phase = 'reading'
   const sentClock = Date.now()
@@ -172,7 +171,6 @@ function checkEntry(
           sentClock
         )
       )
-      return answer
     })
     .catch(() => {
       entry.checkedAt = 0
@@ -180,7 +178,7 @@ function checkEntry(
       if (attempt.retryOnFailure) {
         attempt.retry = checkEntry(hostId, entry, entry.client ?? client, true).attempt
       }
-      return undefined
+      write(hostId, entry, (host) => (host.checkFailed ? host : { ...host, checkFailed: true }))
     })
     .finally(() => {
       entry.check = null

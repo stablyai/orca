@@ -3176,6 +3176,7 @@
       "cliFailedTitle": "{{product}} 更新失敗",
       "copyCommand": "複製 {{command}}",
       "printedNothing": "此命令沒有任何輸出。",
+      "cliManualHelp": "以上是上次更新失敗的詳細資料。若要更新目前安裝的版本，請依照「更新」中的指示操作。",
       "cliFailedHelp": "請自行在電腦上執行，或修正其輸出所指的問題後再試。",
       "tryAgain": "重試",
       "updatedTo": "已更新至 {{version}}",
