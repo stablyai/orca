@@ -2,12 +2,14 @@ import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-ty
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
-import { getAntigravityStatusBarToggleSearchEntry } from './appearance-status-bar-antigravity-toggle-search'
 import { getMiniMaxStatusBarToggleSearchEntry } from './appearance-status-bar-minimax-toggle-search'
+import { getAntigravityStatusBarToggleSearchEntry } from './appearance-status-bar-antigravity-toggle-search'
 import { getGrokStatusBarToggleSearchEntry } from './appearance-status-bar-grok-toggle-search'
 import { getCursorStatusBarToggleSearchEntry } from './appearance-status-bar-cursor-toggle-search'
+import { getCopilotStatusBarToggleSearchEntry } from './appearance-status-bar-copilot-toggle-search'
 import { getZcodeStatusBarToggleSearchEntry } from './appearance-status-bar-zcode-toggle-search'
 import { getMuseStatusBarToggleSearchEntry } from './appearance-status-bar-muse-toggle-search'
+import { getDeepSeekStatusBarToggleSearchEntry } from './appearance-status-bar-deepseek-toggle-search'
 import { getGitBlameStatusBarToggleSearchEntry } from './appearance-status-bar-git-blame-toggle-search'
 
 export const getStatusBarToggles = createLocalizedCatalog(
@@ -47,7 +49,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
       ],
       toggleDescription: translate(
         'settings.appearance.statusBar.claudeToggleDescription',
-        'Show Claude token and cost usage for the active workspace.'
+        'Tokens and cost for the active workspace.'
       )
     },
     {
@@ -73,10 +75,38 @@ export const getStatusBarToggles = createLocalizedCatalog(
       ],
       toggleDescription: translate(
         'settings.appearance.statusBar.codexToggleDescription',
-        'Show Codex token and cost usage for the active workspace.'
+        'Tokens and cost for the active workspace.'
       )
     },
-    getAntigravityStatusBarToggleSearchEntry(),
+    {
+      id: 'gemini',
+      title: translate('auto.components.settings.appearance.search.585be839e9', 'Gemini usage'),
+      description: translate(
+        'auto.components.settings.appearance.search.9660c5b2f1',
+        'Show Gemini token and cost usage in the status bar.'
+      ),
+      keywords: [
+        ...translateSearchKeyword(
+          'auto.components.settings.appearance.search.896eb53fd4',
+          'status bar'
+        ),
+        ...translateSearchKeyword(
+          'auto.components.settings.appearance.search.2804a920ad',
+          'gemini'
+        ),
+        ...translateSearchKeyword('auto.components.settings.appearance.search.00a028f25f', 'usage'),
+        ...translateSearchKeyword(
+          'auto.components.settings.appearance.search.afbb6a3767',
+          'tokens'
+        ),
+        ...translateSearchKeyword('auto.components.settings.appearance.search.edbf0f63a0', 'cost'),
+        ...translateSearchKeyword('auto.components.settings.appearance.search.51b0ccd6a2', 'google')
+      ],
+      toggleDescription: translate(
+        'settings.appearance.statusBar.geminiToggleDescription',
+        'Tokens and cost for the active workspace.'
+      )
+    },
     {
       id: 'opencode-go',
       title: translate(
@@ -109,7 +139,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
       ],
       toggleDescription: translate(
         'settings.appearance.statusBar.opencodeGoToggleDescription',
-        'Show OpenCode Go token and cost usage for the active workspace.'
+        'Tokens and cost for the active workspace.'
       )
     },
     {
@@ -137,14 +167,17 @@ export const getStatusBarToggles = createLocalizedCatalog(
       ],
       toggleDescription: translate(
         'settings.appearance.statusBar.kimiToggleDescription',
-        'Show Kimi subscription usage for the active workspace.'
+        'Subscription usage for the active workspace.'
       )
     },
     getMiniMaxStatusBarToggleSearchEntry(),
+    getAntigravityStatusBarToggleSearchEntry(),
     getGrokStatusBarToggleSearchEntry(),
     getCursorStatusBarToggleSearchEntry(),
+    getCopilotStatusBarToggleSearchEntry(),
     getZcodeStatusBarToggleSearchEntry(),
     getMuseStatusBarToggleSearchEntry(),
+    getDeepSeekStatusBarToggleSearchEntry(),
     {
       id: 'ssh',
       title: translate('auto.components.settings.appearance.search.20b33a61c8', 'Remote hosts'),
@@ -170,7 +203,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
       ],
       toggleDescription: translate(
         'settings.appearance.statusBar.sshToggleDescription',
-        'Show configured SSH and remote Orca hosts when any are available.'
+        'Connection status for SSH and remote Orca hosts.'
       )
     },
     {
@@ -178,7 +211,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
       title: translate('auto.components.settings.appearance.search.b8dc238d07', 'Resource manager'),
       description: translate(
         'auto.components.settings.appearance.search.81ef5abc2f',
-        'Show CPU, memory, terminal sessions, and workspace disk usage in the status bar.'
+        'Check CPU, memory, terminals and workspace disk usage from the status bar.'
       ),
       keywords: [
         ...translateSearchKeyword(
@@ -207,7 +240,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
       ],
       toggleDescription: translate(
         'settings.appearance.statusBar.resourceUsageToggleDescription',
-        'Show the Resource Manager. Click it for CPU, memory, sessions, daemon controls, and workspace disk scans.'
+        'Open Resource Manager for CPU, memory, sessions, daemon controls and disk scans.'
       )
     },
     {
@@ -238,7 +271,7 @@ export const getStatusBarToggles = createLocalizedCatalog(
       ],
       toggleDescription: translate(
         'settings.appearance.statusBar.portsToggleDescription',
-        'Show live workspace ports. Click it for workspace-scoped ports and external listeners.'
+        'See workspace ports and external listeners.'
       )
     },
     getGitBlameStatusBarToggleSearchEntry()

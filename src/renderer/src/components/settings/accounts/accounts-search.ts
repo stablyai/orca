@@ -3,13 +3,40 @@ import { translate } from '@/i18n/i18n'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getAccountsClaudeSearchEntries } from './accounts-claude-search'
+import { getAccountsGeminiSearchEntries } from './accounts-gemini-search'
+import {
+  ACCOUNTS_COPILOT_SECTION_ID,
+  getAccountsCopilotSearchEntries
+} from './accounts-copilot-search'
+import {
+  ACCOUNTS_DEEPSEEK_SECTION_ID,
+  getAccountsDeepSeekSearchEntries
+} from './accounts-deepseek-search'
+import {
+  ACCOUNTS_MINIMAX_SECTION_ID,
+  getAccountsMiniMaxSearchEntries
+} from './accounts-minimax-search'
+import { getRunningSessionSwitchSearchEntries } from './running-session-switch-search'
+import {
+  ACCOUNTS_ZCODE_SECTION_ID,
+  getAccountsZcodePlanSearchEntries
+} from './accounts-zcode-plan-search'
+
+export {
+  getAccountsDeepSeekSearchEntries,
+  getAccountsMiniMaxSearchEntries,
+  getAccountsZcodePlanSearchEntries
+}
 
 export const ACCOUNTS_SECTION_IDS = {
   codex: 'accounts-codex',
-  minimax: 'accounts-minimax',
+  zcode: ACCOUNTS_ZCODE_SECTION_ID,
+  minimax: ACCOUNTS_MINIMAX_SECTION_ID,
   grok: 'accounts-grok',
   antigravity: 'accounts-antigravity',
-  cursor: 'accounts-cursor'
+  cursor: 'accounts-cursor',
+  copilot: ACCOUNTS_COPILOT_SECTION_ID,
+  deepseek: ACCOUNTS_DEEPSEEK_SECTION_ID
 } as const
 
 export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
@@ -17,7 +44,7 @@ export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.accounts.search.5e2101f61f', 'Account location'),
     description: translate(
       'auto.components.settings.accounts.search.b84a5b0c8a',
-      'Choose whether provider accounts are inspected and added on this device or in WSL.'
+      'View and add accounts on this device or in WSL.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.accounts.search.06662af91e', 'account'),
@@ -36,7 +63,7 @@ export const getAccountsCodexSearchEntries = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.accounts.search.54c541fc6e', 'Codex accounts'),
     description: translate(
       'auto.components.settings.accounts.search.b40d5b6570',
-      'Optional account switching for Codex and live rate limit fetching.'
+      'Switch Codex accounts and check live rate limits.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.accounts.search.70d1b8def5', 'codex'),
@@ -67,7 +94,7 @@ export const getAccountsCodexSearchEntries = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.accounts.search.4518496456', 'Active Codex account'),
     description: translate(
       'auto.components.settings.accounts.search.87a4a8584e',
-      'Choose which optional saved Codex account powers live quota reads.'
+      'Select the account to check for remaining quota.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.accounts.search.70d1b8def5', 'codex'),
@@ -109,7 +136,7 @@ export const getAccountsOpencodeSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate(
       'auto.components.settings.accounts.search.8eef999193',
-      'OpenCode Go workspace id'
+      'OpenCode Go workspace ID'
     ),
     description: translate(
       'auto.components.settings.accounts.search.38d22ff8d6',
@@ -126,25 +153,27 @@ export const getAccountsOpencodeSearchEntries = createLocalizedCatalog(() => [
       ),
       ...translateSearchKeyword('auto.components.settings.accounts.search.86edc96bc9', 'status bar')
     ]
-  }
-])
-
-export const getAccountsMiniMaxSearchEntries = createLocalizedCatalog(() => [
+  },
   {
-    targetSectionId: ACCOUNTS_SECTION_IDS.minimax,
-    title: translate('auto.components.settings.accounts.search.9b6ce52c36', 'MiniMax usage'),
+    title: translate(
+      'auto.components.settings.AccountsPane.opencodeGo.apiKey.9447604f08',
+      'OpenCode Go API key'
+    ),
     description: translate(
-      'auto.components.settings.accounts.search.f8374c3151',
-      'Configure MiniMax usage tracking. Pick the overseas or China endpoint, then paste a session cookie or save an API key that works on either host.'
+      'auto.components.settings.AccountsPane.opencodeGo.apiKey.description',
+      'Optional override. Orca checks the key saved by /connect first, then OPENCODE_API_KEY.'
     ),
     keywords: [
-      ...translateSearchKeyword('auto.components.settings.accounts.search.d16378a88f', 'minimax'),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.61f7d1fcbe', 'cookie'),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.9c4e40cf6b', 'session'),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.b2c4e7f1a8', 'endpoint'),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.3a9b6d2c4e', 'api key'),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.5d8f1a3b7c', 'china'),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.7e2a4b8c1d', 'overseas'),
+      ...translateSearchKeyword('auto.components.settings.accounts.search.8dcbef1856', 'opencode', {
+        aliases: ['go']
+      }),
+      ...translateSearchKeyword('auto.components.settings.accounts.search.3a9b6d2c4e', 'api key', {
+        aliases: ['api', 'key']
+      }),
+      ...translateSearchKeyword(
+        'auto.components.settings.integrations.search.3c3d3d8ffa',
+        'connect'
+      ),
       ...translateSearchKeyword(
         'auto.components.settings.accounts.search.e949b08ffb',
         'rate limit'
@@ -157,7 +186,7 @@ export const getAccountsMiniMaxSearchEntries = createLocalizedCatalog(() => [
 export const getAccountsGrokSearchEntries = createLocalizedCatalog(() => [
   {
     targetSectionId: ACCOUNTS_SECTION_IDS.grok,
-    title: translate('auto.components.settings.accounts.search.f4a8c2e1b7', 'Grok (xAI) Usage'),
+    title: translate('auto.components.settings.accounts.search.f4a8c2e1b7', 'Grok (xAI) usage'),
     description: translate(
       'auto.components.settings.accounts.search.e3b7d1f9a2',
       'OAuth sign-in via Grok CLI (grok login) for weekly credit usage.'
@@ -165,6 +194,11 @@ export const getAccountsGrokSearchEntries = createLocalizedCatalog(() => [
     keywords: [
       ...translateSearchKeyword('auto.components.settings.accounts.search.d2c6a0e8f1', 'grok'),
       ...translateSearchKeyword('auto.components.settings.accounts.search.c1b5f9d7e0', 'xai'),
+      ...translateSearchKeyword(
+        'auto.components.settings.accounts.search.cursor.kw.usage',
+        'usage'
+      ),
+      ...translateSearchKeyword('auto.components.stats.stats.search.d6e9f0a1b2', 'credits'),
       ...translateSearchKeyword('auto.components.settings.accounts.search.b0a4e8c6d9', 'oauth'),
       ...translateSearchKeyword('auto.components.settings.accounts.search.a9f3d7b5c8', 'login'),
       ...translateSearchKeyword(
@@ -190,13 +224,13 @@ export const getAccountsAntigravitySearchEntries = createLocalizedCatalog(() => 
       ...translateSearchKeyword('accounts.antigravity.keyword.google', 'google'),
       ...translateSearchKeyword('accounts.antigravity.keyword.accounts', 'accounts'),
       ...translateSearchKeyword('auto.components.settings.accounts.search.a9f3d7b5c8', 'login'),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.cursor.kw.usage',
-        'usage'
-      ),
       ...translateSearchKeyword('accounts.antigravity.chatTitle', 'Antigravity Chat'),
       ...translateSearchKeyword('accounts.antigravity.terminalTitle', 'agy in the terminal')
     ]
+  },
+  {
+    targetSectionId: 'accounts-antigravity-terminals',
+    ...getRunningSessionSwitchSearchEntries().antigravity
   }
 ])
 
@@ -206,7 +240,7 @@ export const getAccountsCursorSearchEntries = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.accounts.search.cursor.39bbdebe13', 'Cursor usage'),
     description: translate(
       'auto.components.settings.accounts.search.cursor.description',
-      'Plan usage read from the Cursor sign-in already on this computer (cursor-agent login).'
+      'Check plan usage with your local Cursor login (cursor-agent login).'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -233,47 +267,35 @@ export const getAccountsCursorSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
-export const getAccountsZcodePlanSearchEntries = createLocalizedCatalog(() => [
-  {
-    title: translate(
-      'auto.components.settings.accounts.search.zcodePlan.0db9d0465f',
-      'GLM coding plan'
-    ),
-    description: translate(
-      'auto.components.settings.accounts.search.zcodePlan.description',
-      'Track Z.AI or Zhipu (BigModel) GLM Coding Plan usage. Pick the site and save the plan API key.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.accounts.search.zcodePlan.kw.glm', 'glm'),
-      ...translateSearchKeyword('auto.components.settings.accounts.search.zcodePlan.kw.zai', 'zai'),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.zcodePlan.kw.zhipu',
-        'zhipu'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.zcodePlan.kw.bigmodel',
-        'bigmodel'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.zcodePlan.kw.codingPlan',
-        'coding plan'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.accounts.search.zcodePlan.kw.rateLimit',
-        'rate limit'
-      )
-    ]
-  }
-])
+function buildAccountsPaneSearchEntries(includeZcodeCliSetup: boolean): SettingsSearchEntry[] {
+  return [
+    ...getAccountsLocationSearchEntries(),
+    ...getAccountsClaudeSearchEntries(),
+    ...getAccountsCodexSearchEntries(),
+    ...getAccountsOpencodeSearchEntries(),
+    ...getAccountsMiniMaxSearchEntries(),
+    ...getAccountsGrokSearchEntries(),
+    ...getAccountsAntigravitySearchEntries(),
+    ...getAccountsGeminiSearchEntries(),
+    ...getAccountsCursorSearchEntries(),
+    ...getAccountsCopilotSearchEntries(),
+    ...getAccountsZcodePlanSearchEntries({ includeCliSetup: includeZcodeCliSetup }),
+    ...getAccountsDeepSeekSearchEntries()
+  ]
+}
 
-export const getAccountsPaneSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
-  ...getAccountsLocationSearchEntries(),
-  ...getAccountsClaudeSearchEntries(),
-  ...getAccountsCodexSearchEntries(),
-  ...getAccountsOpencodeSearchEntries(),
-  ...getAccountsMiniMaxSearchEntries(),
-  ...getAccountsGrokSearchEntries(),
-  ...getAccountsAntigravitySearchEntries(),
-  ...getAccountsCursorSearchEntries(),
-  ...getAccountsZcodePlanSearchEntries()
-])
+const getAccountsPaneSearchEntriesWithoutZcodeCli = createLocalizedCatalog(() =>
+  buildAccountsPaneSearchEntries(false)
+)
+
+const getAccountsPaneSearchEntriesWithZcodeCli = createLocalizedCatalog(() =>
+  buildAccountsPaneSearchEntries(true)
+)
+
+export function getAccountsPaneSearchEntries(options?: {
+  includeZcodeCliSetup?: boolean
+}): SettingsSearchEntry[] {
+  return options?.includeZcodeCliSetup
+    ? getAccountsPaneSearchEntriesWithZcodeCli()
+    : getAccountsPaneSearchEntriesWithoutZcodeCli()
+}

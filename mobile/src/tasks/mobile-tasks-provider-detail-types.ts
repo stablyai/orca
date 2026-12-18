@@ -28,6 +28,7 @@ export type GitHubWorkItem = {
   url: string
   labels: string[]
   updatedAt: string
+  createdAt?: string
   author: string | null
   branchName?: string
   baseRefName?: string
@@ -264,6 +265,8 @@ export type DetailPayload =
       issueTypeName: string
       priorityName?: string
     }
+
+export type GitHubDetailPayload = Extract<DetailPayload, { provider: 'github' }>
 
 export function detailPayloadBody(payload: DetailPayload): string {
   return payload.provider === 'linear' || payload.provider === 'jira'

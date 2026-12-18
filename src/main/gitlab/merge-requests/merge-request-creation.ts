@@ -15,7 +15,7 @@ import {
   hasHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from '../../source-control/hosted-review-git-options'
-import { getProjectSlug } from './merge-request-lookup'
+import { getProjectSlug } from '../projects/gitlab-project-slug'
 import { acquire, release } from '../requests/glab-request-admission'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { glabHostEnvOptions, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
@@ -154,10 +154,11 @@ export async function createGitLabMergeRequest(
     return {
       ok: false,
       code: 'validation',
-      error: 'Create MR failed: base branch and title are required.'
+      error: 'Create MR failed: base branch and title are required.',
+      reason: 'base_and_title_required'
     }
   }
-  if (head && head.toLowerCase() === base.toLowerCase()) {
+  if (head && head === base) {
     return {
       ok: false,
       code: 'validation',
@@ -195,7 +196,7 @@ export async function createGitLabMergeRequest(
       const { stdout } = await glabExecFileAsync(createArgs, {
         ...glabRepoExecOptions(repoPath, connectionId),
         ...(connectionId ? {} : getHostedReviewLocalGitOptions(options)),
-        ...glabHostEnvOptions(projectRef, connectionId),
+        ...glabHostEnvOptions(projectRef),
         timeout: 60_000,
         idempotent: false
       })

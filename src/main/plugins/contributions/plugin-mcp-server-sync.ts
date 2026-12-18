@@ -1,13 +1,12 @@
-// Keeps the host's MCP server list in step with the servers approved plugins add, while the host's
-// MCP servers switch is on. With it off, nothing here reads or writes the list.
+// Keeps the host's MCP server list in step with the servers approved plugins add.
+import { stat } from 'node:fs/promises'
+import { dirname } from 'node:path'
+import { botToolsPath } from '../../bots/bot-tools-path'
+import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
 import { pluginMcpServerTool } from '../../../shared/plugins/contributions/plugin-mcp-server-contribution'
 import type { PluginChangeEvent } from '../../../shared/plugins/events/plugin-change-event'
-import { isMcpServersFeatureEnabled } from '../../mcp-servers/mcp-servers-feature'
 import type { PluginActivationState } from '../../../shared/plugins/approval/plugin-consent-state'
-import {
-  syncPluginMcpServers,
-  type PluginMcpServers
-} from '../../mcp-servers/mcp-plugin-server-sync'
+import type { PluginMcpServers } from '../../mcp-servers/mcp-plugin-server-sync'
 import {
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,
@@ -22,7 +21,7 @@ type PluginSource = {
   whenReady(): Promise<void>
   onChanged(listener: (event: PluginChangeEvent) => void): () => void
   getDiscovered(): readonly DiscoveredPlugin[]
-  findApprovedPlugin(pluginKey: string): ValidDiscoveredPlugin | null
+  isApprovedPlugin(plugin: ValidDiscoveredPlugin): boolean
   activationState(plugin: ValidDiscoveredPlugin): PluginActivationState
   options: { getPluginConsents(): Record<string, string> }
 }
@@ -39,26 +38,37 @@ export function pluginMcpServers(service: PluginSource): PluginMcpServers {
     if (isInvalidDiscoveredPlugin(plugin)) {
       return []
     }
-    const approved = service.findApprovedPlugin(plugin.pluginKey)
-    if (!approved) {
+    if (!service.isApprovedPlugin(plugin)) {
       if (service.activationState(plugin) === 'pending' && plugin.pluginKey in consents) {
         held.add(plugin.pluginKey)
       }
       return []
     }
-    return approved.manifest.contributes.mcpServers.map((contribution) => ({
-      pluginKey: approved.pluginKey,
-      pluginName: approved.manifest.name,
+    return plugin.manifest.contributes.mcpServers.map((contribution) => ({
+      pluginKey: plugin.pluginKey,
+      pluginName: plugin.manifest.name,
       server: pluginMcpServerTool(contribution)
     }))
   })
   return { declared, held }
 }
 
+async function hostListDirectoryMissing(): Promise<boolean> {
+  try {
+    // Guarded saves briefly move the file aside, but its directory stays in place.
+    await stat(dirname(botToolsPath(mcpHostListFolder())))
+    return false
+  } catch (error) {
+    // Only absence rules out stale entries. Other errors need the sync's retry path.
+    return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+  }
+}
+
 /**
  * Syncs after each plugin refresh (startup's first one included) and uninstall; `changed` tells
  * clients when a sync wrote. One sync at a time: a request during one cancels its unwritten
  * snapshot, so a plugin disabled meanwhile is never written back, and runs once more after it.
+ * The same plugin servers as the last settled sync skip the list, as after an appearance change.
  */
 export function installPluginMcpServerSync(
   service: PluginSource,
@@ -70,10 +80,8 @@ export function installPluginMcpServerSync(
   // Why retry: only plugin changes start a sync, so a failed removal would otherwise stay put.
   let failures = 0
   let retry: ReturnType<typeof setTimeout> | null = null
+  let settled: string | null = null
   const sync = async (): Promise<void> => {
-    if (!isMcpServersFeatureEnabled()) {
-      return
-    }
     if (retry) {
       clearTimeout(retry)
       retry = null
@@ -90,11 +98,37 @@ export function installPluginMcpServerSync(
         running = run
         // Why after settling: mid-refresh nothing reads as approved, which would drop every server.
         await service.whenReady()
+        const plugins = pluginMcpServers(service)
+        if (
+          plugins.declared.length === 0 &&
+          plugins.held.size === 0 &&
+          (await hostListDirectoryMissing())
+        ) {
+          settled = null
+          failures = 0
+          continue
+        }
         try {
-          if (await syncPluginMcpServers(pluginMcpServers(service), { signal: run.signal })) {
+          const { pluginMcpServersVersion, syncPluginMcpServers } =
+            await import('../../mcp-servers/mcp-plugin-server-sync')
+          const version = await pluginMcpServersVersion(plugins)
+          if (run.signal.aborted || version === settled) {
+            continue
+          }
+          settled = null
+          const result = await syncPluginMcpServers(plugins, { signal: run.signal })
+          if (result.wrote) {
             changed()
           }
-          failures = 0
+          if (result.settled) {
+            settled = version
+            failures = 0
+          } else {
+            settled = null
+            if (!run.signal.aborted) {
+              failures += 1
+            }
+          }
         } catch (error) {
           log(`[mcp-servers] could not sync plugin servers: ${String(error)}`)
           failures += 1

@@ -1,6 +1,9 @@
 import type { AgentSessionHistoryResult } from '../../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionQueuedMessage } from '../../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import type { QueuePublication } from '../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-publication'
+import {
+  queueBatchSourceList,
+  type QueuePublication
+} from '../../../../../native-chat/agent-session-wire/delivery/structured-agent-session-queued-publication'
 import { AGENT_SESSION_QUEUED_IMAGE_CARDS_CLIENT_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { RpcContext } from '../../../core'
 import {
@@ -9,6 +12,7 @@ import {
   queuedImageReaderSnapshot,
   queuedImageReaderEvent
 } from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-queued-image-reader'
+import { BOUNDED_FRAME_READER } from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-bounded-frames'
 import { CLIENT_HISTORY_READER } from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-item-wire-form'
 import { utf8Head } from '../../../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 // Older readers retain the ordinary image source and their supported controls.
@@ -22,10 +26,13 @@ export function readsQueuedImageCards(ctx: QueuedImageReader): boolean {
 }
 
 export function queuedImageHistoryReader(ctx: QueuedImageReader) {
+  const base = ctx.clientKind === 'mobile' ? BOUNDED_FRAME_READER : CLIENT_HISTORY_READER
   return readsQueuedImageCards(ctx)
-    ? undefined
+    ? base === CLIENT_HISTORY_READER
+      ? undefined
+      : base
     : {
-        ...CLIENT_HISTORY_READER,
+        ...base,
         snapshot: queuedImageReaderSnapshot,
         queueSourceIds: queuedImageSourceIds
       }
@@ -36,8 +43,22 @@ export function queuedImageSubscriber(ctx: QueuedImageReader) {
     : {
         readHistorySnapshot: queuedImageReaderSnapshot,
         readQueueSourceIds: queuedImageSourceIds,
-        projectJournalEvent: queuedImageReaderEvent
+        projectJournalEvent: ((journal, event, previous, current, work) =>
+          queuedImageReaderEvent(
+            journal,
+            event,
+            imageSourceQueue(previous),
+            imageSourceQueue(current),
+            work
+          )) satisfies typeof queuedImageReaderEvent
       }
+}
+
+function imageSourceQueue(publication: QueuePublication | undefined) {
+  const source = publication && queueBatchSourceList(publication.queuedMessages)
+  return publication && source && source !== publication.queuedMessages
+    ? { ...publication, queuedMessages: source }
+    : publication
 }
 
 function oldImageControl(card: AgentSessionQueuedMessage): AgentSessionQueuedMessage {
@@ -84,7 +105,20 @@ export function projectQueuedImageCardPublication(
   publication: QueuePublication,
   ctx: QueuedImageReader
 ): QueuePublication {
-  return readsQueuedImageCards(ctx)
-    ? publication
-    : { ...publication, queuedMessages: publication.queuedMessages.map(oldImageControl) }
+  if (readsQueuedImageCards(ctx)) {
+    return publication
+  }
+  const cards = publication.queuedMessages
+  const source = queueBatchSourceList(cards)
+  const projected = legacyQueues.get(source) ?? source.map(oldImageControl)
+  legacyQueues.set(source, projected)
+  return {
+    ...publication,
+    queuedMessages:
+      source === cards
+        ? projected
+        : [{ ...projected[0]!, batchBlock: cards[0]!.batchBlock }, ...projected.slice(1)]
+  }
 }
+
+const legacyQueues = new WeakMap<AgentSessionQueuedMessage[], AgentSessionQueuedMessage[]>()

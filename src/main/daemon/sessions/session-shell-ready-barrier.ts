@@ -25,10 +25,27 @@ function loginShellName(name: string | null): string | null {
 // The leading space keeps the cursor off column 0, where bash rings the bell on ^U (e.g. on an already empty line).
 const KILL_TYPED_LINE = ' \x15'
 
+/** True when `data` leaves unsubmitted typed text on the current line after any line-submit/clear control. */
+function hasTrailingTypedLine(data: string): boolean {
+  let tailStart = 0
+  for (let i = 0; i < data.length; i++) {
+    const code = data.charCodeAt(i)
+    // CR, LF, Ctrl-C, Ctrl-D, Ctrl-U submit or clear the active line (e.g. an answered rc-file read prompt).
+    if (code === 0x0d || code === 0x0a || code === 0x03 || code === 0x04 || code === 0x15) {
+      tailStart = i + 1
+    }
+  }
+  if (tailStart === 0) {
+    return true
+  }
+  const tail = data.slice(tailStart)
+  return tail.length > 0 && !extractOnlyTerminalQueryReplies(tail)
+}
+
 export type SessionShellReadyBarrierDeps = {
   sessionId: string
   subprocess: SubprocessHandle
-  responderParser: HeadlessEmulator['responderParser']
+  responderParser?: HeadlessEmulator['responderParser'] | undefined
   shellReadySupported: boolean
   shellReadyTimeoutMs: number | undefined
   installDeviceAttributesFilter(): void
@@ -52,15 +69,19 @@ export class SessionShellReadyBarrier {
   private execFallback: ((foregroundShell: string) => string) | null = null
   private readonly postReadyFlushGate: PostReadyFlushGate
 
-  constructor(private readonly deps: SessionShellReadyBarrierDeps) {
-    if (deps.shellReadySupported) {
+  private readonly deps: Omit<SessionShellReadyBarrierDeps, 'responderParser'>
+
+  constructor(deps: SessionShellReadyBarrierDeps) {
+    const { responderParser, ...retainedDeps } = deps
+    this.deps = retainedDeps
+    if (deps.shellReadySupported && responderParser) {
       this._state = 'pending'
       this.scanState = createShellStartupOutputScanState()
       // Answer startup DA1 locally so shells waiting for it can reach their ready marker.
       this.releaseDeviceAttributesResponder = installDeviceAttributesResponder({
-        parser: deps.responderParser,
+        parser: responderParser,
         response: STARTUP_DA1_RESPONSE,
-        reply: (data) => deps.subprocess.write(data)
+        reply: (data) => this.deps.subprocess.write(data)
       })
       deps.installDeviceAttributesFilter()
       this.readyTimer = setTimeout(() => {
@@ -104,12 +125,13 @@ export class SessionShellReadyBarrier {
     this.execFallback = build
   }
 
-  /** Track input typed while a startup command is held or armed, so its write can clear the line first. */
+  /** Track unsubmitted input typed while a startup command is held or armed, so its write can clear the line first. */
   observeTypedInput(data: string): void {
     const holding = this.preReadyStdinQueue.length > 0 || this.execFallback !== null
-    if (holding && !extractOnlyTerminalQueryReplies(data)) {
-      this.typedAhead = true
+    if (!holding || !data || extractOnlyTerminalQueryReplies(data)) {
+      return
     }
+    this.typedAhead = hasTrailingTypedLine(data)
   }
 
   ingestSubprocessData(data: string): void {
@@ -159,6 +181,7 @@ export class SessionShellReadyBarrier {
 
   clearPendingWrites(): void {
     this.preReadyStdinQueue = []
+    this.typedAhead = false
     this.postReadyFlushGate.clear()
   }
 
@@ -166,9 +189,37 @@ export class SessionShellReadyBarrier {
     this.postReadyFlushGate.clear()
   }
 
+  freezeForHandover(): void {
+    this.clearReadyTimer()
+    this.postReadyFlushGate.clear()
+  }
+
+  unfreezeAfterAbortedHandover(): void {
+    if (this._state === 'pending' && !this.readyTimer) {
+      const timeoutMs = this.deps.shellReadyTimeoutMs ?? SHELL_READY_TIMEOUT_MS
+      this.readyTimer = setTimeout(() => this.onShellReadyTimeout(), timeoutMs)
+    } else if (this._state === 'ready' && this.preReadyStdinQueue.length > 0) {
+      this.postReadyFlushGate.arm(false)
+    }
+  }
+
+  getHandoverState(): {
+    state: ShellReadyState
+    pendingWrites: string[]
+    typedAhead: boolean
+  } {
+    return {
+      state: this._state,
+      pendingWrites: [...this.preReadyStdinQueue],
+      typedAhead: this.typedAhead
+    }
+  }
+
   dispose(): void {
     this.clearReadyTimer()
     this.scanState = null
+    this.releaseDeviceAttributesResponder?.()
+    this.releaseDeviceAttributesResponder = null
     this.clearPendingWrites()
   }
 
@@ -242,7 +293,8 @@ export class SessionShellReadyBarrier {
     if (queued.length === 0) {
       return
     }
-    if (this.typedAhead) {
+    // Only clear a partial prompt line when the shell reached its line editor; on timeout an rc-file reader may still own stdin.
+    if (this._state === 'ready' && this.typedAhead) {
       this.deps.subprocess.write(KILL_TYPED_LINE)
     }
     this.typedAhead = false

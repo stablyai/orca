@@ -7,7 +7,7 @@ import {
 } from '../../shared/agent-launch/startup/setup-runner-command'
 import { scriptDeclaresPosixShell } from '../../shared/workspace-setup/setup-script-shebang'
 import { resolveWindowsShellStartupFamily } from '../../shared/shell/launch/windows-terminal-shell'
-import { resolveWindowsGitBashShellPath } from '../pty/shell-startup/git-bash'
+import { resolveWindowsGitBashShellPathAsync } from '../pty/shell-startup/git-bash'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import { withRepositoryGitCause } from '../git/repository-git-cause'
 import { isLocalGitRuntimeRouterInstalled } from '../git/command-runner/host-routing/local-git-runtime-route'
@@ -183,7 +183,7 @@ async function resolveGitRunnerScriptPath(
   const fromLink = isWslPath(worktreePath)
     ? await resolveWslWorktreeGitPath(worktreePath, gitRelPath)
     : isLocalGitRuntimeRouterInstalled()
-      ? readWorktreeGitPath(worktreePath, gitRelPath, knownWslAutomountRoots())
+      ? await readWorktreeGitPath(worktreePath, gitRelPath, knownWslAutomountRoots())
       : null
   let runnerScriptPath = fromLink ?? (await getGitPath(worktreePath, gitRelPath))
 
@@ -197,11 +197,13 @@ async function resolveGitRunnerScriptPath(
   return runnerScriptPath
 }
 
-export function resolveSetupRunnerShell(
+export async function resolveSetupRunnerShellAsync(
   settings: SetupRunnerShellSettings,
   platform: NodeJS.Platform = process.platform,
-  options: { resolveGitBashShellPath?: (shell: string) => string | null } = {}
-): SetupRunnerShell | undefined {
+  options: {
+    resolveGitBashShellPath?: (shell: string) => string | null | Promise<string | null>
+  } = {}
+): Promise<SetupRunnerShell | undefined> {
   if (platform !== 'win32') {
     return undefined
   }
@@ -217,8 +219,8 @@ export function resolveSetupRunnerShell(
     // Match PTY Git Bash resolution; other bash flavors do not use the runner's MSYS /c/... paths.
     const resolveGitBashShellPath =
       options.resolveGitBashShellPath ??
-      ((shell: string) => resolveWindowsGitBashShellPath(shell, { platform }))
-    if (resolveGitBashShellPath(configuredShell)) {
+      ((shell: string) => resolveWindowsGitBashShellPathAsync(shell, { platform }))
+    if (await resolveGitBashShellPath(configuredShell)) {
       // A POSIX terminal can launch bash; each script's shebang still decides its runner format.
       return { family: 'posix' }
     }

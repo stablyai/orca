@@ -11,7 +11,7 @@ import { promoteSibling, removeDividers, wrapInSplit } from './pane-tree-ops'
 import { captureScrollState } from '../terminal-scroll/pane-scroll-snapshot'
 import { findPaneChildren } from './pane-tree-equalization'
 import { safeFit } from '../terminal-fit/pane-fit'
-import { applyDividerStyles, applyPaneOpacity } from './pane-divider'
+import { applyActivePaneStyles } from './pane-divider'
 import { disposePane, openTerminal } from '../pane-lifecycle'
 import { disposeWebgl } from '../terminal-rendering/pane-webgl-renderer'
 import {
@@ -162,12 +162,11 @@ function openSplitPane(
     ligatures: args.managerOptions.terminalLigaturesEnabled?.(),
     inlineImages: args.managerOptions.terminalInlineImagesEnabled?.()
   })
-  applyPaneOpacity(
+  applyActivePaneStyles(
     args.panes.values(),
     activate ? newPane.id : args.activePaneId,
     args.styleOptions
   )
-  applyDividerStyles(args.root, args.styleOptions)
   if (activate) {
     newPane.terminal.focus()
   }
@@ -211,17 +210,24 @@ function teardownManagedPane(
   const successor =
     args.activePaneId === args.paneId ? findClosedPaneSuccessor(pane.container, args.panes) : null
   args.releasePaneIdentity(args.paneId)
-  removePaneContainer(args, pane)
+  const restructure = (): void => removePaneContainer(args, pane)
+  const wrapRestructure = args.managerOptions.restructureWhileUnzoomed
+  if (wrapRestructure) {
+    wrapRestructure(restructure)
+  } else {
+    restructure()
+  }
   if (reason === 'close') {
     // Closed UUID leaves never recur; detach/retire transfers ownership and must preserve scroll intent.
     releaseTerminalScrollIntentKey(closedLeafId)
   }
   const nextActivePaneId = activateReplacementPane(args, successor)
-  applyPaneOpacity(args.panes.values(), nextActivePaneId, args.styleOptions)
+  applyActivePaneStyles(args.panes.values(), nextActivePaneId, args.styleOptions)
+  // Split headers reserve space from .has-multiple-panes, so it must settle before the one fit.
+  updateMultiPaneState(args.getDragCallbacks())
   for (const p of args.panes.values()) {
     safeFit(p)
   }
-  updateMultiPaneState(args.getDragCallbacks())
   args.managerOptions.onPaneClosed?.(args.paneId, {
     paneId: args.paneId,
     leafId: closedLeafId,

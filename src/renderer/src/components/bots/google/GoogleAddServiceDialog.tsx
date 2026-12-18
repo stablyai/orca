@@ -64,7 +64,12 @@ export function GoogleAddServiceDialog({
         </DialogHeader>
         {offered.length > 0 ? (
           <>
-            <GoogleServicePicker value={picked} onChange={setPicked} offered={offered} />
+            <GoogleServicePicker
+              value={picked}
+              onChange={setPicked}
+              offered={offered}
+              ringClassName="ring-dialog-surface"
+            />
             <ol className="list-decimal space-y-2 pl-5 text-sm">
               <li>
                 {t(

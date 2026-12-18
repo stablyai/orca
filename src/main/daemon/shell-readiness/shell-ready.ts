@@ -26,6 +26,8 @@ import {
   resolveInheritedZdotdir
 } from '../../pty/shell-startup/zsh-wrapper-dir-ownership'
 import { SHELL_READY_MARKER } from './daemon-shell-ready-marker'
+import { isWslShellName } from '../../../shared/shell/launch/local-windows-terminal-runtime'
+import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
 import { POSIX_SHELL_STARTUP_COMMAND_ENV } from '../../pty/shell-startup/posix-shell-startup-command'
 
 const ORCA_USER_DATA_PATH_ENV = 'ORCA_USER_DATA_PATH'
@@ -108,6 +110,39 @@ export function shellPathSupportsPtyStartupBarrier(shellPath: string): boolean {
   return shellName === 'zsh' || shellName === 'bash' || shellName === 'fish'
 }
 
+/**
+ * A wsl.exe PTY always runs Orca's guest login-shell script, which emits the ready marker through the
+ * guest bash/zsh wrapper or, for a guest shell without one, itself. So the host can hold a startup
+ * command behind the barrier even though the host-visible shell is wsl.exe.
+ */
+export function ptyLaunchSupportsStartupBarrier(shellPath: string): boolean {
+  return shellPathSupportsPtyStartupBarrier(shellPath) || isWslShellName(shellPath)
+}
+
+/**
+ * The Windows daemon launches wsl.exe for exactly the panes with a WSL context or a wsl shell
+ * (shell-launch-plan.ts); cmd, PowerShell and Git Bash resolve to '' and keep writing at once.
+ */
+export function resolveWindowsBarrierShellPath(args: {
+  wslDistro: string | undefined
+  shellOverride: string | undefined
+}): string {
+  return args.wslDistro || isWslShellName(args.shellOverride) ? 'wsl.exe' : ''
+}
+
+/** Ask the guest script for the ready marker only when a startup command waits on it. */
+export function addWslShellReadyFeatureEnv(
+  env: Record<string, string>,
+  hasStartupCommand: boolean
+): void {
+  delete env[SHELL_STARTUP_FEATURE_ENV]
+  if (!hasStartupCommand) {
+    return
+  }
+  env[SHELL_STARTUP_FEATURE_ENV] = encodeShellStartupFeatures(['ready'])
+  addWslEnvKeys(env, [`${SHELL_STARTUP_FEATURE_ENV}/u`])
+}
+
 export type ShellLaunchConfig = {
   args: string[] | null
   env: Record<string, string>
@@ -130,6 +165,7 @@ export function getShellLaunchConfig(
     /** zsh only: hand this command to the wrapper instead of typing it after the ready marker. */
     startupCommand?: string
     inheritedXdgDataDirs: string | undefined
+    inheritedZdotdir?: string | undefined
     shellArgs?: readonly string[]
   }
 ): ShellLaunchConfig {
@@ -143,6 +179,10 @@ export function getShellLaunchConfig(
       // Fall back rather than point ZDOTDIR at incomplete wrappers that suppress user config.
       return { args: ['-l'], env: {}, supportsReadyMarker: false }
     }
+    const zdotdirSource =
+      options?.inheritedZdotdir !== undefined
+        ? { ...process.env, ZDOTDIR: options.inheritedZdotdir }
+        : process.env
     // Typed startup lines race user rc files that read the TTY (oh-my-zsh's update question took the first key).
     const startupCommand = options?.startupCommand || undefined
     const wrapperFeatures =
@@ -152,7 +192,7 @@ export function getShellLaunchConfig(
     return {
       args: ['-l'],
       env: {
-        ...inheritedZdotdirEnv(resolveInheritedZdotdir(process.env)),
+        ...inheritedZdotdirEnv(resolveInheritedZdotdir(zdotdirSource)),
         ZDOTDIR: join(getShellReadyWrapperRoot(), 'zsh'),
         [SHELL_STARTUP_FEATURE_ENV]: encodeShellStartupFeatures(wrapperFeatures),
         ...(startupCommand !== undefined

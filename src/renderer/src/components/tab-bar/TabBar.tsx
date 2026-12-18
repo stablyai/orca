@@ -4,16 +4,27 @@ import { useTabStripDragScrollHandlers } from './strip/tab-strip-drag-scroll'
 import type { TabBarProps } from './tab-bar-props'
 import type { TabBarItem } from './model/tab-bar-item-model'
 import { useTabBarRuntimeModel } from './model/use-tab-bar-runtime-model'
-import { useTabBarCreateMenuController } from './create-menu/use-tab-bar-create-menu-controller'
-import { usePluginNewFileMenuOptions } from './create-menu/use-plugin-new-file-menu-options'
+import { useTabBarCreateMenuShell } from './create-menu/use-tab-bar-create-menu-shell'
 import { useTabBarItemProjection } from './model/use-tab-bar-item-projection'
 import { renderTabBarSurface } from './strip/tab-bar-surface'
 import { useTabBarItemActions } from './model/use-tab-bar-item-actions'
 import { useActiveClientHostedBrowserRowId } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { useEditorGroupFileDropOwner } from '../editor/file-drop/use-editor-group-file-drop-owner'
-import { findBotByWorkspace, useBotGroupForWorkspace } from '../bots/bot-workspace'
-import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  findBotByWorkspace,
+  useBotGroupForWorkspace,
+  useHostlessChatsAreLocal,
+  useWorkspaceAgents
+} from '../bots/bot-workspace'
+import { homeBotLookupFor } from '../bots/bot-home-tab-order'
+import {
+  useSharedBotHostShells,
+  useSharedBotOwnerAgents
+} from '../bots/sharing/use-shared-bot-menu-reads'
+import {
+  sharedBotHostOf,
+  useSharedBotHosts
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useTranslate } from '@/i18n/use-translate'
 import { useTabStripScrollMemory } from './strip/tab-strip-scroll-memory'
 import type { ClientHostedBrowserRow } from '../../../../shared/browser/client-hosting/client-hosted-browser-rows'
@@ -24,59 +35,36 @@ import {
   withPinnedHomeFirst
 } from './model/pinned-home-tab'
 import { resolveRenderedTabStrip } from './strip/rendered-tab-strip'
+import type { TabPinOptions } from '@/store/slices/tabs/tabs-slice-contract'
 
 const EMPTY_ROWS: readonly ClientHostedBrowserRow[] = []
 const itemIdOf = (item: TabBarItem): string => item.id
 const idOf = (id: string): string => id
 
+type TabBarSurfaceRef = (node: HTMLDivElement | null) => void
+
+// Why: a hook result stays referentially stable under React Compiler; an inline ref is rebuilt
+// every render, detaching the file-drop owner and cancelling the pending menu focus handoff.
+function useTabBarSurfaceRef(
+  clearPendingNewTabMenuFocusOnUnmount: TabBarSurfaceRef,
+  attachFileDropOwner: (node: HTMLElement | null) => void
+): TabBarSurfaceRef {
+  return useCallback(
+    (node: HTMLDivElement | null) => {
+      clearPendingNewTabMenuFocusOnUnmount(node)
+      attachFileDropOwner(node)
+    },
+    [attachFileDropOwner, clearPendingNewTabMenuFocusOnUnmount]
+  )
+}
+
 function TabBarInner(props: TabBarProps): React.JSX.Element {
   const t = useTranslate()
-  const {
-    worktreeId,
-    groupId,
-    terminalOnly = false,
-    onNewTerminalTab,
-    onNewTerminalWithShell,
-    onNewBrowserTab,
-    onNewSimulatorTab,
-    onNewFileTab,
-    onOpenFileTab,
-    onPinFile
-  } = props
+  const { worktreeId, groupId, onPinFile } = props
   const runtime = useTabBarRuntimeModel({ worktreeId, groupId })
   const botGroup = useBotGroupForWorkspace(worktreeId)
-  const baseCreateMenu = useTabBarCreateMenuController({
-    worktreeId,
-    resolvedGroupId: runtime.resolvedGroupId,
-    showAgentLaunchItems: props.showAgentLaunchItems,
-    terminalOnly,
-    mobileEmulatorEnabled: runtime.mobileEmulatorEnabled,
-    managedBrowserCreationEnabled: runtime.managedBrowserCreationEnabled,
-    mobileEmulatorCreationEnabled: runtime.mobileEmulatorCreationEnabled,
-    workspaceHasSimulatorTab: runtime.workspaceHasSimulatorTab,
-    showWindowsShellMenu: runtime.showWindowsShellMenu,
-    projectRuntimeShellMenuMode: runtime.projectRuntimeShellMenuMode,
-    defaultWindowsShell: runtime.defaultWindowsShell,
-    defaultWindowsPowerShellImplementation: runtime.defaultWindowsPowerShellImplementation,
-    agentDetectionTarget: runtime.agentDetectionTarget,
-    windowsTerminalCapabilities: runtime.windowsTerminalCapabilities,
-    onNewTerminalTab,
-    onNewTerminalWithShell,
-    onNewBrowserTab,
-    onNewSimulatorTab,
-    onNewFileTab,
-    onOpenFileTab
-  })
-  const pluginCreateMenu = usePluginNewFileMenuOptions(
-    baseCreateMenu.createMenuOptions,
-    baseCreateMenu.handleSelectCreateMenuOption,
-    runtime.resolvedGroupId
-  )
-  const createMenu = {
-    ...baseCreateMenu,
-    createMenuOptions: pluginCreateMenu.menuOptions,
-    handleSelectCreateMenuOption: pluginCreateMenu.onSelectMenuOption
-  }
+  useSharedBotHosts()
+  const createMenu = useTabBarCreateMenuShell()
   const projectedItems = useTabBarItemProjection({
     props,
     resolvedGroupId: runtime.resolvedGroupId,
@@ -85,17 +73,23 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     generatedTabTitlesEnabled: runtime.generatedTabTitlesEnabled,
     statusByRelativePath: runtime.statusByRelativePath
   })
-  const botsEnabled = useBotsEnabled()
-  const bots = useBots(botsEnabled && parseWorkspaceKey(worktreeId)?.type === 'folder')
-  // One catalog subscription: the page's bot (as useBotForWorkspace finds it) and each chat's Home lookup.
+  const bots = useWorkspaceAgents(worktreeId)
+  // One catalog subscription: the page's agent (as useBotForWorkspace finds it) and each chat's Home lookup.
   const bot = findBotByWorkspace(bots, worktreeId)
+  const sharedBot = bot !== null && sharedBotHostOf(bot.hostId) !== null
+  const ownerAgents = useSharedBotOwnerAgents(bot, sharedBot, createMenu.newTabMenuOpen)
+  const hostShells = useSharedBotHostShells(bot, sharedBot, createMenu.newTabMenuOpen, worktreeId)
   // Each chat asks for the bot on its own host, as its row does, so a mixed-host group never borrows another's Home.
+  // Null on a strip no bot calls home (any Git worktree, bots off), which then skips the walk over its tabs.
+  // A tab saved without a host joins the lookup only once this app's records own the workspace.
+  const hostlessLocal = useHostlessChatsAreLocal(bots, worktreeId)
+  const homeBotFor = useMemo(
+    () => homeBotLookupFor(bots, worktreeId, () => hostlessLocal),
+    [bots, worktreeId, hostlessLocal]
+  )
   const pinnedHomeId = useMemo(
-    () =>
-      findPinnedHomeTabId(projectedItems.orderedItems, (hostId) =>
-        findBotByWorkspace(bots, worktreeId, hostId)
-      ),
-    [projectedItems.orderedItems, bots, worktreeId]
+    () => findPinnedHomeTabId(projectedItems.orderedItems, homeBotFor),
+    [projectedItems.orderedItems, homeBotFor]
   )
   // Why memoized: dnd-kit re-renders every tab in a context whose items array changes identity.
   const orderedItems = useMemo(
@@ -124,17 +118,17 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     () => stripSortableIdsWithoutPinnedHome(sortableIds, pinnedHomeId),
     [sortableIds, pinnedHomeId]
   )
-  const togglePinned = (item: TabBarItem): void => {
+  const togglePinned = (item: TabBarItem, opts?: TabPinOptions): void => {
     // pinTab/unpinTab mirror the change to the host for remote-server tabs.
     if (item.isPinned) {
-      runtime.unpinTab(item.unifiedTabId)
+      runtime.unpinTab(item.unifiedTabId, opts)
       return
     }
-    if (item.type === 'editor' && onPinFile) {
+    if (item.type === 'editor' && onPinFile && !opts?.layoutOwnerHandled) {
       onPinFile(item.data.id, item.unifiedTabId)
       return
     }
-    runtime.pinTab(item.unifiedTabId)
+    runtime.pinTab(item.unifiedTabId, opts)
   }
   const itemActions = useTabBarItemActions({
     props,
@@ -164,6 +158,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
   const tabStripNavigation = useTabStripOverflowNavigation({
     activeVisibleTabId: itemProjection.activeVisibleTabId,
     activeDockSlotId: activeClientHostedBrowserRowId ?? itemProjection.activeVisibleTabId,
+    isFocused: props.isFocused,
     layoutKey: stripLayoutKey,
     slotIds,
     worktreeId
@@ -176,13 +171,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
   )
   const attachFileDropOwner = useEditorGroupFileDropOwner({ worktreeId, groupId })
   const { clearPendingNewTabMenuFocusOnUnmount } = createMenu
-  const surfaceRef = useCallback(
-    (node: HTMLDivElement | null) => {
-      clearPendingNewTabMenuFocusOnUnmount(node)
-      attachFileDropOwner(node)
-    },
-    [attachFileDropOwner, clearPendingNewTabMenuFocusOnUnmount]
-  )
+  const surfaceRef = useTabBarSurfaceRef(clearPendingNewTabMenuFocusOnUnmount, attachFileDropOwner)
   const tabStripDragScroll = useTabStripDragScrollHandlers(tabStripNavigation.scrollTabStrip, {
     start: tabStripNavigation.tabStripOverflowState.canScrollStart,
     end: tabStripNavigation.tabStripOverflowState.canScrollEnd
@@ -206,6 +195,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
       itemActions,
       surfaceRef,
       bot,
+      sharedBot: sharedBot ? { ownerAgents, hostShells } : null,
       botGroup
     },
     t

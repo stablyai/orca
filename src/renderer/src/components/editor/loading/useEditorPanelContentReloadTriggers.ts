@@ -6,6 +6,8 @@ import {
   isReloadableSingleFileDiffTab,
   shouldReloadDiffOnGitStatusChange
 } from './editor-panel-diff-reload'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
+import { listedPathSpelling } from '../../../../../shared/git/status/git-path-decoration'
 import type { EditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
 
 type GitStatusByWorktree = ReturnType<typeof useAppStore.getState>['gitStatusByWorktree']
@@ -36,12 +38,20 @@ export function useEditorPanelContentReloadTriggers({
   loadFileContent
 }: UseEditorPanelContentReloadTriggersParams): void {
   const changesStatusEntries = activeFile?.worktreeId ? gitStatusEntries : undefined
+  const activeFileRelativePath = activeFile?.relativePath
+  const activeFileWorktreeId = activeFile?.worktreeId ?? null
+  const activeFilePath = activeFile?.filePath ?? null
   const activeFileGitStatusEntries = useMemo(() => {
-    if (!activeFile?.relativePath || !changesStatusEntries) {
+    if (!activeFileRelativePath || !changesStatusEntries) {
       return undefined
     }
-    return changesStatusEntries.filter((entry) => entry.path === activeFile.relativePath)
-  }, [activeFile?.relativePath, changesStatusEntries])
+    const gitPath = listedPathSpelling(
+      activeFileRelativePath,
+      (spelling) => changesStatusEntries.some((entry) => entry.path === spelling),
+      () => worktreeHostFoldsUnicodeSpellings(activeFileWorktreeId, activeFilePath)
+    )
+    return changesStatusEntries.filter((entry) => entry.path === gitPath)
+  }, [activeFileRelativePath, activeFileWorktreeId, activeFilePath, changesStatusEntries])
   const activeFileGitStatusSignature = useMemo(() => {
     if (!activeFileGitStatusEntries) {
       return ''
@@ -51,6 +61,7 @@ export function useEditorPanelContentReloadTriggers({
         area: entry.area,
         status: entry.status,
         oldPath: entry.oldPath,
+        indexOid: entry.indexOid,
         conflictStatus: entry.conflictStatus
       }))
     )

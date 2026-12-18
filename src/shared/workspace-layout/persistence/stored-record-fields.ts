@@ -51,3 +51,17 @@ export function filterRecord<T>(
     record && Object.fromEntries(Object.entries(record).filter(([key, value]) => keep(key, value)))
   )
 }
+
+/** Assign `target[key] = value` safely even when `key` is `__proto__`. */
+export function setSafeProp<T>(target: Record<string, T>, key: string, value: T): void {
+  if (key === '__proto__') {
+    Object.defineProperty(target, key, {
+      value,
+      enumerable: true,
+      configurable: true,
+      writable: true
+    })
+  } else {
+    target[key] = value
+  }
+}

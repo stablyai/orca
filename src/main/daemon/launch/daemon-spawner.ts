@@ -1,3 +1,4 @@
+import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { createHash, randomUUID } from 'node:crypto'
 import type { PtyProcessCeilingState } from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
 import {
@@ -31,6 +32,8 @@ export type DaemonPidFile = {
   spawnerExecPath?: string
   /** Detected systemd scope; null means none, absent means legacy or adoption metadata. */
   cgroupUnit?: string | null
+  launchSocketPath?: string
+  launchTokenPath?: string
   processCeiling?: PtyProcessCeilingState
 }
 
@@ -38,8 +41,12 @@ export type DaemonProcessHandle = {
   mode?: 'degraded-new-pty-fallback'
   /** Fresh terminals stay off this daemon until a new incarnation replaces it. */
   quarantine?: 'host-image-severed'
+  /** Only a fresh child can inherit the launching desktop's elevated token. */
+  launchNonce?: string
   adopted?: true
-  releaseAdoptionLease?(): void
+  /** The process is ours, but a live handover brought work from another generation. */
+  inheritedSessions?: true
+  releaseAdoptionLease?: () => void
   shutdown(): Promise<void>
 }
 
@@ -47,7 +54,11 @@ export type DaemonLauncher = (
   socketPath: string,
   tokenPath: string,
   pidPath?: string,
-  launchNonce?: string
+  launchNonce?: string,
+  signal?: AbortSignal,
+  /** null permits discovery only. Ordinary startup has no restart approval. */
+  restartOwner?: DaemonEndpointIdentity | null,
+  isRestartCanceled?: () => boolean
 ) => Promise<DaemonProcessHandle>
 
 export type DaemonSpawnerOptions = {
@@ -62,6 +73,9 @@ export class DaemonSpawner {
   private runtimeDir: string
   private launcher: DaemonLauncher
   private handle: DaemonProcessHandle | null = null
+  private startingPromise: Promise<DaemonConnectionInfo> | null = null
+  private pendingLateShutdown: Promise<void> | null = null
+  private shutdownGeneration = 0
   private socketPath: string
   private tokenPath: string
   private pidPath: string
@@ -78,9 +92,16 @@ export class DaemonSpawner {
     this.pidPath = getDaemonPidPath(this.runtimeDir)
   }
 
-  async ensureRunning(): Promise<DaemonConnectionInfo> {
+  async ensureRunning(
+    signal?: AbortSignal,
+    restartOwner?: DaemonEndpointIdentity | null,
+    isRestartCanceled?: () => boolean
+  ): Promise<DaemonConnectionInfo> {
     if (this.handle) {
       return { socketPath: this.socketPath, tokenPath: this.tokenPath }
+    }
+    if (this.startingPromise) {
+      return this.startingPromise
     }
 
     // Gate every launch path so initial starts and explicit restarts cannot bypass crash-loop throttling.
@@ -90,9 +111,40 @@ export class DaemonSpawner {
     }
 
     // A launch nonce prevents detached cleanup from deleting a replacement's PID record.
-    this.handle = await this.launcher(this.socketPath, this.tokenPath, this.pidPath, randomUUID())
-
-    return { socketPath: this.socketPath, tokenPath: this.tokenPath }
+    const startGeneration = this.shutdownGeneration
+    const start = (async (): Promise<DaemonConnectionInfo> => {
+      const launched = await this.launcher(
+        this.socketPath,
+        this.tokenPath,
+        this.pidPath,
+        randomUUID(),
+        signal,
+        restartOwner,
+        isRestartCanceled
+      )
+      if (this.shutdownGeneration !== startGeneration) {
+        launched.releaseAdoptionLease?.()
+        const lateShutdown =
+          launched.adopted || launched.inheritedSessions ? Promise.resolve() : launched.shutdown()
+        this.pendingLateShutdown = lateShutdown
+        try {
+          await lateShutdown
+        } finally {
+          if (this.pendingLateShutdown === lateShutdown) {
+            this.pendingLateShutdown = null
+          }
+        }
+        throw new Error('Daemon spawner shut down during startup')
+      }
+      this.handle = launched
+      return { socketPath: this.socketPath, tokenPath: this.tokenPath }
+    })().finally(() => {
+      if (this.startingPromise === start) {
+        this.startingPromise = null
+      }
+    })
+    this.startingPromise = start
+    return start
   }
 
   getHandle(): DaemonProcessHandle | null {
@@ -109,13 +161,23 @@ export class DaemonSpawner {
     this.respawnThrottle.reset()
   }
 
-  async shutdown(): Promise<void> {
-    if (!this.handle) {
-      return
+  async shutdown(options?: { ownedOnly?: boolean }): Promise<void> {
+    this.shutdownGeneration++
+    if (this.startingPromise) {
+      await this.startingPromise.catch(() => {})
     }
-    const handle = this.handle
-    this.handle = null
-    await handle.shutdown()
+    try {
+      if (this.pendingLateShutdown) {
+        await this.pendingLateShutdown
+      }
+    } finally {
+      const handle = this.handle
+      this.handle = null
+      handle?.releaseAdoptionLease?.()
+      if (handle && (!options?.ownedOnly || (!handle.adopted && !handle.inheritedSessions))) {
+        await handle.shutdown()
+      }
+    }
   }
 }
 
@@ -123,7 +185,7 @@ export function getDaemonSocketPath(
   runtimeDir: string,
   protocolVersion = PROTOCOL_VERSION
 ): string {
-  // Version the Windows pipe to exclude daemons with incompatible protocols.
+  // Version the Windows pipe to exclude daemons with incompatible protocols; preserve released hashing for upgrades.
   if (process.platform === 'win32') {
     const suffix = createHash('sha256').update(runtimeDir).digest('hex').slice(0, 12)
     return `\\\\?\\pipe\\orca-terminal-host-v${protocolVersion}-${suffix}`
@@ -143,60 +205,33 @@ export function serializeDaemonPidFile(pidFile: DaemonPidFile): string {
   return JSON.stringify(pidFile)
 }
 
-function isMissingFileError(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
-}
-
 export function publishDaemonPidFile(pidPath: string, pidFile: DaemonPidFile): void {
-  writeFileSync(pidPath, serializeDaemonPidFile(pidFile), {
-    mode: 0o600,
-    flag: 'wx'
-  })
+  writeFileSync(pidPath, serializeDaemonPidFile(pidFile), { mode: 0o600, flag: 'wx' })
 }
 
 /** Avoid released age-only sweeper patterns: a claim may hold the sole copy of a live owner's record. */
-export function getDaemonPidSwapClaimPath(pidPath: string): string {
-  return `${pidPath}.swap-${process.pid}-${randomUUID()}`
-}
-
 export function getDaemonArtifactHoldClaimPath(filePath: string): string {
   return `${filePath}.hold-${process.pid}-${randomUUID()}`
 }
 
-export function replaceDaemonPidFile(pidPath: string, pidFile: DaemonPidFile): boolean {
-  const claimedPath = getDaemonPidSwapClaimPath(pidPath)
-  let claimedExisting = false
-  try {
-    renameSync(pidPath, claimedPath)
-    claimedExisting = true
-  } catch (error) {
-    // Windows file locks can deny rename; only ENOENT permits publishing without a claim.
-    if (!isMissingFileError(error)) {
+export function replaceDaemonPidFile(
+  pidPath: string,
+  pidFile: DaemonPidFile,
+  observed: string | null
+): boolean {
+  const publish = (contents: string | null): boolean => {
+    if (contents !== observed) {
+      return false
+    }
+    try {
+      publishDaemonPidFile(pidPath, pidFile)
+      return true
+    } catch {
       return false
     }
   }
-
-  try {
-    publishDaemonPidFile(pidPath, pidFile)
-  } catch {
-    if (claimedExisting && restoreClaimedDaemonArtifact(claimedPath, pidPath)) {
-      try {
-        unlinkSync(claimedPath)
-      } catch {
-        // A uniquely named restored claim is inert.
-      }
-    }
-    return false
-  }
-
-  if (claimedExisting) {
-    try {
-      unlinkSync(claimedPath)
-    } catch {
-      // The canonical record is authoritative; the uniquely named claim is inert.
-    }
-  }
-  return true
+  // A missing record grants no permission to move a concurrent publisher's file.
+  return observed === null ? publish(null) : claimAndUnlinkOwnedFile(pidPath, publish)
 }
 
 export function unlinkOwnedDaemonPidFile(
@@ -210,7 +245,11 @@ export function unlinkOwnedDaemonPidFile(
       const parsed: unknown = JSON.parse(content.trim())
       // Accept legacy integer records so stale ownership cannot block exclusive publication.
       if (typeof parsed === 'number') {
-        return expectedLaunchNonce === null && parsed === expectedPid
+        return (
+          expectedLaunchNonce === null &&
+          parsed === expectedPid &&
+          /^[1-9]\d*$/.test(content.trim())
+        )
       }
       if (!parsed || typeof parsed !== 'object') {
         return false

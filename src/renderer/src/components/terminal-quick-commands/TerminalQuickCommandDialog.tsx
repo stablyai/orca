@@ -1,8 +1,7 @@
+import { useSubmitAttempt } from '@/components/ui/field-error'
 import { useRef, useState } from 'react'
-import type {
-  TerminalQuickCommand,
-  TerminalQuickCommandScope
-} from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
+import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
@@ -12,7 +11,6 @@ import {
   supportsTerminalAgentQuickCommand
 } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import { getTerminalQuickCommandBodySize } from '../../../../shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import {
   Dialog,
   DialogContent,
@@ -28,6 +26,7 @@ import {
 } from '@/lib/keyboard/screen-submit-shortcut'
 import { isSelectAllShortcut } from '@/lib/text-input/focus/editable-target'
 import { TerminalQuickCommandActionToggle } from './TerminalQuickCommandActionToggle'
+import type { RepoMarkRepo } from '@/components/repo/RepoMark'
 import { TerminalQuickCommandAdvancedSection } from './TerminalQuickCommandAdvancedSection'
 import { TerminalQuickCommandContentSection } from './TerminalQuickCommandContentSection'
 import { TerminalQuickCommandDialogFooter } from './TerminalQuickCommandDialogFooter'
@@ -44,7 +43,8 @@ type TerminalQuickCommandDialogProps = {
   open: boolean
   mode: TerminalQuickCommandDialogMode
   command: TerminalQuickCommand
-  repos?: readonly Pick<Repo, 'id' | 'displayName' | 'path' | 'badgeColor'>[]
+  hostId?: ExecutionHostId
+  repos?: readonly (RepoMarkRepo & Pick<Repo, 'path'>)[]
   /** Settings has no ambient workspace to imply scope from, so it opens the
    *  Advanced section up front. In-workspace entry points leave it collapsed. */
   defaultAdvancedOpen?: boolean
@@ -57,24 +57,13 @@ type TerminalQuickCommandDialogProps = {
   onCloseAutoFocus?: (event: Event) => void
 }
 
-const EMPTY_REPOS: Pick<Repo, 'id' | 'displayName' | 'path' | 'badgeColor'>[] = []
-
-export function createTerminalQuickCommandDraft(
-  scope: TerminalQuickCommandScope = { type: 'global' }
-): TerminalQuickCommand {
-  return {
-    id: `quick-command-${createBrowserUuid()}`,
-    label: '',
-    command: '',
-    appendEnter: true,
-    scope
-  }
-}
+const EMPTY_REPOS: (RepoMarkRepo & Pick<Repo, 'path'>)[] = []
 
 export function TerminalQuickCommandDialog({
   open,
   mode,
   command,
+  hostId,
   repos = EMPTY_REPOS,
   defaultAdvancedOpen = false,
   agentPromptMaxLength = null,
@@ -154,10 +143,12 @@ export function TerminalQuickCommandDialog({
     )
   }
 
+  const [attempted, setAttempted] = useSubmitAttempt(open)
   const saveDraft = async (): Promise<void> => {
     if (savingRef.current) {
       return
     }
+    setAttempted(true)
     const next: TerminalQuickCommand = isTerminalAgentQuickCommand(draft)
       ? {
           id: draft.id,
@@ -202,13 +193,7 @@ export function TerminalQuickCommandDialog({
     }
   }
 
-  const canSave =
-    !saving &&
-    draft.label.trim().length > 0 &&
-    !bodyTooLong &&
-    (isAgentAction
-      ? draft.prompt.trimEnd().length > 0 && supportsTerminalAgentQuickCommand(draft.agent)
-      : draft.command.trimEnd().length > 0)
+  const canSave = !saving && (!isAgentAction || supportsTerminalAgentQuickCommand(draft.agent))
   const submitShortcutLabel = getScreenSubmitShortcutLabel()
 
   return (
@@ -269,7 +254,11 @@ export function TerminalQuickCommandDialog({
             }}
           >
             <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
-              <TerminalQuickCommandLabelField label={draft.label} setDraft={setDraft} />
+              <TerminalQuickCommandLabelField
+                attempted={attempted}
+                label={draft.label}
+                setDraft={setDraft}
+              />
               <div className="space-y-2">
                 <Label>
                   {t(
@@ -285,6 +274,9 @@ export function TerminalQuickCommandDialog({
             </div>
 
             <TerminalQuickCommandContentSection
+              attempted={attempted}
+              open={open}
+              hostId={hostId}
               disabled={saving}
               draft={draft}
               isAgentAction={isAgentAction}

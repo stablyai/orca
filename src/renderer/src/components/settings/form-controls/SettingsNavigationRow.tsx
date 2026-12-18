@@ -1,13 +1,21 @@
+import { cn } from '@/lib/class-names'
+import type React from 'react'
 import { ChevronRight } from 'lucide-react'
 
 export function SettingsNavigationRow({
+  icon,
   title,
   description,
+  path,
+  wrapPath,
   value,
   onClick
 }: {
+  icon?: React.ReactNode
   title: string
   description?: string
+  path?: string
+  wrapPath?: boolean
   value?: string
   onClick: () => void
 }): React.JSX.Element {
@@ -15,25 +23,47 @@ export function SettingsNavigationRow({
     <button
       type="button"
       data-settings-row=""
+      data-settings-row-hover=""
       onClick={onClick}
-      className="flex w-full items-center gap-5 py-2.5 text-left outline-none hover:bg-accent/50 focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-ring"
+      // The ::after bleeds over the card's px-5 inset as the hit area, fill and focus ring, so the
+      // edges stay clickable, the card's rounded clip shapes them, and the divider stays inset.
+      className="@container/nav-row relative isolate flex w-full items-center gap-3.5 py-3 text-left outline-none after:absolute after:-inset-x-5 after:-top-px after:bottom-0 after:-z-10 hover:after:bg-foreground/5 focus-visible:after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring"
     >
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm">{title}</span>
-        {description ? (
-          <span className="mt-0.5 block text-settings-detail text-muted-foreground">
-            {description}
-          </span>
-        ) : null}
-      </span>
-      <span className="flex min-w-0 max-w-[45%] items-center gap-2 text-settings-detail text-muted-foreground">
+      {icon ? (
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-muted/40 text-muted-foreground">
+          {icon}
+        </span>
+      ) : null}
+      <span className="flex min-w-0 flex-1 flex-col gap-1 @xs/nav-row:flex-row @xs/nav-row:items-center @xs/nav-row:gap-3.5">
+        <span className="min-w-0 flex-1">
+          <span className="block wrap-anywhere text-sm font-medium text-foreground">{title}</span>
+          {path ? (
+            <span
+              className={cn(
+                'mt-0.5 block font-mono text-xs text-muted-foreground',
+                wrapPath ? 'wrap-anywhere' : 'truncate'
+              )}
+              title={path}
+            >
+              {path}
+            </span>
+          ) : null}
+          {description ? (
+            <span className="mt-0.5 block wrap-anywhere text-settings-detail text-muted-foreground">
+              {description}
+            </span>
+          ) : null}
+        </span>
         {value ? (
-          <span className="truncate" title={value}>
+          <span
+            className="wrap-anywhere text-settings-detail text-muted-foreground @xs/nav-row:max-w-[45%] @xs/nav-row:truncate"
+            title={value}
+          >
             {value}
           </span>
         ) : null}
-        <ChevronRight className="size-4 shrink-0" />
       </span>
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
     </button>
   )
 }

@@ -1,4 +1,4 @@
-import { formatUiCoarseRelativeTime } from '@/i18n/relative-time-format'
+import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { translate } from '@/i18n/i18n'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import type { IMarkdownString } from 'monaco-editor'
@@ -13,7 +13,7 @@ export function formatLineBlameSummary(line: LineBlame, now = Date.now()): strin
     return translate('editor.gitBlame.uncommitted', 'Uncommitted changes')
   }
   const { author, authorTime } = line.commit
-  return `${author}, ${formatUiCoarseRelativeTime(authorTime - now)}`
+  return `${author}, ${formatUiRelativeTime(authorTime - now)}`
 }
 
 export function formatBlameCommitDetails(commit: GitBlameCommit): {
@@ -30,8 +30,17 @@ export function formatBlameCommitDetails(commit: GitBlameCommit): {
   }
 }
 
+const MARKDOWN_PUNCTUATION = /[\\`*_{}[\]()#+\-.!<>|~]/g
+// Escape an entity-shaped "&" except in an autolinked URL, where Monaco keeps "\&" in the link.
+const MARKDOWN_ESCAPE_TARGETS = new RegExp(
+  `((?:https?|ftp):\\/\\/[a-z0-9][^\\s<]*)|${MARKDOWN_PUNCTUATION.source}|&(?=#?\\w+;)`,
+  'gi'
+)
+
 function escapeMarkdown(text: string): string {
-  return text.replace(/[\\`*_{}[\]()#+\-.!<>|~]/g, '\\$&')
+  return text.replace(MARKDOWN_ESCAPE_TARGETS, (match, url: string | undefined) =>
+    url ? url.replace(MARKDOWN_PUNCTUATION, '\\$&') : `\\${match}`
+  )
 }
 
 export function blameHoverMarkdown(commit: GitBlameCommit): IMarkdownString {

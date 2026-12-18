@@ -13,11 +13,12 @@ import {
 } from '../../../../src/shared/bots/bot-item-question-answers'
 import type { BotItemEvent } from '../../../../src/shared/bots/bot-items'
 import type { BotItemSentAnswers } from '../../../../src/shared/bots/use-bot-item-question-steps'
-import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
+import { MobileNativeChatMarkdown } from '../../session/native-chat/transcript/message-content/MobileNativeChatMarkdown'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { INLINE_TEXT_SELECTION } from '../../platform/text-selection/inline-text-selection'
-import { colors, pressedStyle, spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet } from '../../theme/themed-styles'
+import { pressedStyle, spacing, typography } from '../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useBotItemProse } from './bot-item-prose-scale'
 
 const NO_ANSWERS: readonly (BotItemEvent | null)[] = []
 
@@ -50,7 +51,9 @@ export function MobileBotItemQuestionLines({
   /** The docked answer card asks its open lines now: they aren't repeated here. */
   asking?: boolean
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const prose = useBotItemProse()
   const several = shape.decisions.length > 1
   const posted = sent?.askId === askId ? sent.answers : null
   const answered = shape.decisions.map((_, index) => {
@@ -76,11 +79,13 @@ export function MobileBotItemQuestionLines({
           </Text>
         ) : (
           // A decision's question is unique within its ask.
-          <MobileMarkdown
+          <MobileNativeChatMarkdown
             key={decision.question}
             content={decision.question}
             tone={waiting && !answers[index] ? 'strong' : 'muted'}
             rangeSelectable={INLINE_TEXT_SELECTION}
+            textScale={prose.textScale}
+            lineSpacing={prose.lineSpacing}
           />
         )
       })}
@@ -106,12 +111,12 @@ export function MobileBotItemQuestionLines({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   spaced: { marginTop: spacing.sm },
   one: { gap: spacing.sm },
   several: { gap: spacing.xs },
   ended: { fontSize: 12, lineHeight: 16, color: colors.textMuted },
   endedRow: { alignSelf: 'flex-start' },
-  answerLine: { fontSize: 13, lineHeight: 19, color: colors.textMuted },
+  answerLine: { fontSize: typography.bodySize, lineHeight: 20, color: colors.textMuted },
   answerWords: { color: colors.textSecondary }
 }))
