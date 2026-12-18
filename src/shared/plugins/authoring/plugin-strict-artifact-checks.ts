@@ -13,6 +13,7 @@ import {
 import { parsePluginTerminalThemeArtifact } from '../artifacts/plugin-terminal-theme-artifact'
 import { parsePluginAppThemeArtifact } from '../artifacts/plugin-theme-artifact'
 import { PLUGIN_FILE_BYTE_ORDER_MARK_ERROR } from '../installation/plugin-file-validation'
+import { normalizePluginManifestEntryPath } from '../installation/plugin-path-safety'
 import type { PluginManifest } from '../manifest/plugin-manifest'
 import { formatPluginSchemaIssues } from '../manifest/plugin-schema-issues'
 import { withoutByteOrderMark } from '../../text/byte-order-mark'
@@ -62,7 +63,9 @@ function themeMediaErrors(read: PluginArtifactTextReader, themeText: string | nu
       composerDecoration?.spritePath,
       composerDecoration?.cornerPath
     ].flatMap((path) =>
-      path !== undefined && read(path) === null ? [`${path}: file not found`] : []
+      path !== undefined && read(normalizePluginManifestEntryPath(path)) === null
+        ? [`${path}: file not found`]
+        : []
     )
   } catch {
     return []
