@@ -6,11 +6,11 @@ import {
   type ReviewAnswer
 } from '../../../../shared/rpc-contract/agent-blind-review-params'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { claudeConfigDirEnvPatch } from '../../../claude/structured/launch/claude-config-dir-pin'
+import { withClaudeConfigDirEnv } from '../../../claude/structured/launch/claude-config-dir-pin'
 import { resolveClaudeStructuredInvocation } from '../../../claude/structured/launch/claude-structured-launch-resolution'
 import { runAgentModelCatalogListing } from '../../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { claudeListingDeps } from '../model-catalog/structured-agent-model-catalog-discovery'
-import { reviewEnvironment } from './review-environment'
+import { reviewEnvironment, reviewHostEnvironment } from './review-environment'
 import type { ReviewLaunch } from './run-native-review'
 
 const isolationArgs = [
@@ -26,13 +26,19 @@ const isolationArgs = [
   ''
 ]
 
-export async function reviewWithClaude(launch: ReviewLaunch): Promise<ReviewAnswer> {
-  const { cwd, home, model, effort, signal, content } = launch
+export async function resolveClaudeReviewProgram(
+  launch: Pick<ReviewLaunch, 'deps' | 'environment' | 'cwd' | 'home' | 'signal'>
+) {
+  const { cwd, home, signal } = launch
   const program = await waitForPromiseWithSignal(
-    resolveClaudeStructuredInvocation({ ...claudeListingDeps(launch), signal }, (base) => ({
-      ...base,
-      ...claudeConfigDirEnvPatch(home, { env: base })
-    })),
+    resolveClaudeStructuredInvocation(
+      {
+        ...claudeListingDeps(launch),
+        resolveInheritedEnv: () => reviewHostEnvironment(launch),
+        signal
+      },
+      (base) => withClaudeConfigDirEnv(base, home)
+    ),
     signal
   )
   if (program.prefixArgs.length) {
@@ -44,10 +50,17 @@ export async function reviewWithClaude(launch: ReviewLaunch): Promise<ReviewAnsw
     CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
     DISABLE_AUTOUPDATER: '1'
   }
+  return { command: program.command, inheritedEnv }
+}
+
+export async function reviewWithClaude(launch: ReviewLaunch): Promise<ReviewAnswer> {
+  const { cwd, model, effort, signal, content } = launch
+  const { command, inheritedEnv } = await resolveClaudeReviewProgram(launch)
+  signal.throwIfAborted()
   const run = (args: string[], stdin?: string) =>
     runAgentModelCatalogListing(
       {
-        command: program.command,
+        command,
         cwd,
         args,
         stdin

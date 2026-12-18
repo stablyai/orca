@@ -1,8 +1,10 @@
 import { expect, test } from 'vitest'
 import { reviewSnapshot } from '../../../../shared/agent-conversations/blind-review-snapshot'
 import { AgentBlindReviewParams } from '../../../../shared/rpc-contract/agent-blind-review-params'
-import { readClaudeReport } from './claude-review'
-import { runIsolatedTurn } from './codex-review'
+import { createStructuredAgentEnvironmentResolvers } from '../environment/structured-agent-shell-environment'
+import type { StructuredAgentModelCatalogDeps } from '../installation/structured-agent-runtime-registration-types'
+import { readClaudeReport, resolveClaudeReviewProgram } from './claude-review'
+import { resolveCodexReviewProgram, runIsolatedTurn } from './codex-review'
 import { reviewEnvironment } from './review-environment'
 
 test('inline artifacts cannot trigger file mentions after parsing or across a second serialization', () => {
@@ -63,6 +65,66 @@ test('native review refuses unsupported agents and chat or launch overrides', ()
       'empty'
     )
   ).toEqual({ CLAUDE_CONFIG_DIR: 'account', PWD: 'empty' })
+})
+
+test('native reviews use only the selected login and explicit agent connection settings', async () => {
+  const shell = {
+    LANG: 'en_US.UTF-8',
+    ANTHROPIC_API_KEY: 'ambient',
+    ANTHROPIC_AUTH_TOKEN: 'ambient',
+    ANTHROPIC_BASE_URL: 'https://ambient.invalid',
+    ANTHROPIC_CUSTOM_HEADERS: 'X-Project: ambient',
+    CLAUDE_CODE_OAUTH_TOKEN: 'ambient',
+    CLAUDE_CONFIG_DIR: 'ambient',
+    CLAUDE_CODE_USE_BEDROCK: '1',
+    AWS_ACCESS_KEY_ID: 'ambient',
+    OPENAI_API_KEY: 'ambient',
+    OpenAI_Base_URL: 'https://ambient.invalid',
+    CODEX_API_KEY: 'ambient',
+    AZURE_OPENAI_API_KEY: 'ambient'
+  }
+  const command = () => ({ command: process.execPath, prefixArgs: [] })
+  const deps: StructuredAgentModelCatalogDeps = {
+    stateDirectory: 'unused',
+    resolveLaunchArgs: () => [],
+    resolveWorkspacePath: async () => {
+      throw new Error('unexpected workspace')
+    },
+    resolveClaudeAuthPolicy: () => ({ account: 'managed' }),
+    resolveClaudeCommand: command,
+    resolveCodexCommand: command,
+    resolveShellEnvironmentPolicy: () => ({ inheritAll: true, names: [] }),
+    resolveEnvironment: async () => shell
+  }
+  const prepare = async (
+    resolveAgentLaunchEnv?: StructuredAgentModelCatalogDeps['resolveAgentLaunchEnv']
+  ) => {
+    const settings = { ...deps, resolveAgentLaunchEnv }
+    const context = {
+      deps: settings,
+      environment: createStructuredAgentEnvironmentResolvers(settings),
+      home: 'selected',
+      cwd: 'empty',
+      signal: new AbortController().signal
+    }
+    const claude = await resolveClaudeReviewProgram(context)
+    const codex = await resolveCodexReviewProgram(context)
+    for (const env of [claude.inheritedEnv, codex.env]) {
+      expect(Object.values(env).join('\n')).not.toContain('ambient')
+    }
+    return { claude: claude.inheritedEnv, codex: codex.env }
+  }
+  const saved = await prepare()
+  expect(saved.claude).toMatchObject({ LANG: 'en_US.UTF-8', CLAUDE_CONFIG_DIR: 'selected' })
+  expect(saved.claude).not.toHaveProperty('ANTHROPIC_API_KEY')
+  expect(saved.claude).not.toHaveProperty('CLAUDE_CODE_USE_BEDROCK')
+  expect(saved.codex).toMatchObject({ LANG: 'en_US.UTF-8', CODEX_HOME: 'selected' })
+  expect(saved.codex).not.toHaveProperty('OPENAI_API_KEY')
+  const claude = { ANTHROPIC_API_KEY: 'configured', ANTHROPIC_BASE_URL: 'https://selected.invalid' }
+  const codex = { OPENAI_API_KEY: 'configured' }
+  const explicit = await prepare((agent) => (agent === 'claude' ? claude : codex))
+  expect(explicit.claude).toMatchObject(claude)
+  expect(explicit.codex).toMatchObject(codex)
 })
 
 const ready = {

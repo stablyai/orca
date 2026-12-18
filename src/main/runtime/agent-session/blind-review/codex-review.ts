@@ -1,5 +1,6 @@
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { BLIND_REVIEW_INSTRUCTIONS } from '../../../../shared/rpc-contract/agent-blind-review-params'
+import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import { openCodexAppServerConnection } from '../../../codex/app-server/codex-app-server-connection'
 import type {
   CodexAppServerConnection,
@@ -8,16 +9,23 @@ import type {
 import { resolveCodexStructuredInvocation } from '../../../codex/structured/launch/codex-structured-launch-resolution'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import { isProviderRecord } from '../../../provider-process/provider-json-record'
-import { reviewEnvironment } from './review-environment'
+import { reviewEnvironment, reviewHostEnvironment } from './review-environment'
 import type { ReviewLaunch } from './run-native-review'
 
-export async function reviewWithCodex(launch: ReviewLaunch): Promise<string> {
+export async function resolveCodexReviewProgram(
+  launch: Pick<ReviewLaunch, 'deps' | 'environment' | 'cwd' | 'home' | 'signal'>
+) {
   const { deps, environment, signal, cwd, home } = launch
   const program = await resolveCodexStructuredInvocation({
     signal,
     resolveCommand: deps.resolveCodexCommand,
     resolveWorkingDirectory: () => cwd,
-    resolveEnvironment: () => environment.resolveAgentEnvironment('codex'),
+    resolveEnvironment: async () =>
+      overlayEnvironmentVariables(
+        await reviewHostEnvironment(launch),
+        deps.resolveAgentLaunchEnv?.('codex'),
+        process.platform
+      ),
     refreshEnvironmentAfterMiss: environment.refreshAfterMissingProgram
   })
   // Custom prefix arguments can select profiles, add instructions or resume a chat.
@@ -25,12 +33,17 @@ export async function reviewWithCodex(launch: ReviewLaunch): Promise<string> {
     throw new Error('Unexpected Codex launch options.')
   }
   const env = { ...reviewEnvironment('codex', program.environment, cwd), CODEX_HOME: home }
-  signal.throwIfAborted()
+  return { command: program.command, env }
+}
+
+export async function reviewWithCodex(launch: ReviewLaunch): Promise<string> {
+  const { command, env } = await resolveCodexReviewProgram(launch)
+  launch.signal.throwIfAborted()
   return runIsolatedTurn(launch, async (handlers) =>
     openCodexAppServerConnection(
       {
-        command: program.command,
-        cwd,
+        command,
+        cwd: launch.cwd,
         env,
         // The app-server launcher overlays process.env by default.
         envToDelete: Object.keys(process.env).filter((key) => !Object.hasOwn(env, key)),

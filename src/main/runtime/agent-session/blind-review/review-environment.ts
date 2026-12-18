@@ -1,5 +1,5 @@
-// Copy only launch essentials and the selected provider's connection settings.
-// In particular, omit all Orca channels, chat stamps, team flags and project variables.
+import type { StructuredAgentModelCatalogContext } from '../installation/structured-agent-runtime-registration-types'
+
 const hostKeys = new Set([
   'HOME',
   'USER',
@@ -35,6 +35,13 @@ const hostKeys = new Set([
   'SSL_CERT_FILE',
   'SSL_CERT_DIR'
 ])
+
+// Filter before applying Orca's agent settings so shell credentials cannot override the login.
+export async function reviewHostEnvironment({ environment }: StructuredAgentModelCatalogContext) {
+  const base = await environment.resolveBaseEnvironment()
+  return Object.fromEntries(Object.entries(base).filter(([key]) => hostKeys.has(key.toUpperCase())))
+}
+
 const connectionKeys = {
   codex:
     /^(?:CODEX_API_KEY|OPENAI_(?:API_KEY|BASE_URL|ORGANIZATION|PROJECT)|AZURE_OPENAI_(?:API_KEY|ENDPOINT))$/,

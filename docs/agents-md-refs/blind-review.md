@@ -40,8 +40,12 @@ Codex and Neon confirm the model in their startup handshakes.
 ## What is shared
 
 The local runtime resolves the selected account or model connection.
-The calling CLI never receives credentials. Codex and
-Claude use their normal account directories and supported connection settings.
+The calling CLI never receives credentials. Codex and Claude use the selected
+account directory and supported connection settings from that agent's Orca
+configuration. Blind review discards provider credentials and API endpoints
+inherited from the host shell before applying those settings. This prevents
+an ambient key from taking precedence over a [Claude login](https://code.claude.com/docs/en/authentication#authentication-precedence).
+If you rely on a shell key alone, sign in or configure the agent in Orca first.
 Orca supplies a short-lived access grant to Antigravity in a private home.
 Each isolated CLI starts in a new empty temporary directory. The RPC accepts only
 the agent, model, optional effort and packet. Configured launch arguments
