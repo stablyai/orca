@@ -142,13 +142,16 @@ function fetchWithoutApiKey(
 /** A Console sign-in alone does not prove Go; report and surface it only once usage answers. */
 async function fetchConsoleLoginUsage(
   input: OpenCodeGoUsageSourceInput,
-  resolution: Extract<OpenCodeGoApiKeyResolution, { tier: 'opencode-console-login' }>
+  resolution: Extract<OpenCodeGoApiKeyResolution, { tier: 'opencode-console-login' }>,
+  onUnavailable = () => {
+    input.onApiKeyResolved?.({ status: 'missing' })
+    return fetchWithoutApiKey(input)
+  }
 ): Promise<ProviderRateLimits> {
   const { key, tier, orgId } = resolution
   // A configured cookie keeps main's path: it also carries the Zen balance and workspace override.
   if (normalizeCookieInput(input.cookie) || (!input.force && consoleOrgBackingOff(orgId))) {
-    input.onApiKeyResolved?.({ status: 'missing' })
-    return fetchWithoutApiKey(input)
+    return onUnavailable()
   }
   const outcome = await fetchOpenCodeGoUsageWithApiKey(key, input.signal, orgId)
   // A caller abort says nothing about the org, so it neither proves Go nor starts a backoff.
@@ -156,12 +159,13 @@ async function fetchConsoleLoginUsage(
     return emptyResult('OpenCode Go usage request cancelled', 'unavailable')
   }
   recordConsoleGoVerdict(orgId, outcome)
-  input.onApiKeyResolved?.(consoleOrgsWithGo.has(orgId) ? resolution : { status: 'missing' })
-  if (outcome.kind === 'ok') {
-    return usageResult(outcome.windows, tier)
+  if (!consoleOrgsWithGo.has(orgId)) {
+    return onUnavailable()
   }
-  // Unproven sign-ins answer exactly as having no Go credential does.
-  return consoleOrgsWithGo.has(orgId) ? apiFailureResult(outcome, tier) : fetchWithoutApiKey(input)
+  input.onApiKeyResolved?.(resolution)
+  return outcome.kind === 'ok'
+    ? usageResult(outcome.windows, tier)
+    : apiFailureResult(outcome, tier)
 }
 
 /** Prefer the keyed usage endpoint; retain cookie fallback for Black and other legacy-console accounts. */
@@ -178,8 +182,11 @@ export async function fetchOpenCodeGoUsage(
         ...(input.backend ? { backend: input.backend } : {}),
         ...(input.cwd ? { cwd: input.cwd } : {})
       }
+  const hasCookie = Boolean(normalizeCookieInput(input.cookie))
   const apiKeyResolution = await resolveOpenCodeGoApiKey({
     settingsOverride: input.settingsApiKey,
+    // Pi has no workspace ID to match the cookie's Go usage and Zen balance.
+    skipPi: hasCookie,
     ...context
   })
   if (input.signal?.aborted) {
@@ -188,8 +195,13 @@ export async function fetchOpenCodeGoUsage(
   if (apiKeyResolution.status === 'found' && apiKeyResolution.tier === 'opencode-console-login') {
     return fetchConsoleLoginUsage(input, apiKeyResolution)
   }
-  input.onApiKeyResolved?.(apiKeyResolution)
-  const hasCookie = Boolean(normalizeCookieInput(input.cookie))
+  const consoleFallback =
+    apiKeyResolution.status === 'found' && apiKeyResolution.tier === 'pi-auth-file'
+      ? apiKeyResolution.consoleFallback
+      : undefined
+  if (!consoleFallback) {
+    input.onApiKeyResolved?.(apiKeyResolution)
+  }
   if (apiKeyResolution.status === 'credential-database-unreadable' && !hasCookie) {
     return emptyResult(
       "Could not read OpenCode's credential database, so OPENCODE_API_KEY was not used; it may be a Zen key. Add your OpenCode Go key in Settings, or retry.",
@@ -207,7 +219,16 @@ export async function fetchOpenCodeGoUsage(
     return emptyResult('OpenCode Go usage request cancelled', 'unavailable')
   }
   if (outcome.kind === 'ok') {
+    if (consoleFallback) {
+      input.onApiKeyResolved?.(apiKeyResolution)
+    }
     return usageResult(outcome.windows, tier)
+  }
+  if (consoleFallback) {
+    return fetchConsoleLoginUsage(input, consoleFallback, () => {
+      input.onApiKeyResolved?.(apiKeyResolution)
+      return apiFailureResult(outcome, tier)
+    })
   }
   if (!hasCookie) {
     return apiFailureResult(outcome, tier)

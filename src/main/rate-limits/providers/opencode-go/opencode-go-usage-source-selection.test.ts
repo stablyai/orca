@@ -6,12 +6,8 @@ import { setMainHttpClient } from '../../../network/http-client'
 import SyncDatabase from '../../../sqlite/sync-database'
 import type { OpenCodeGoApiKeyResolution } from './opencode-go-api-key-source'
 import { fetchOpenCodeGoUsage } from './opencode-go-usage-source-selection'
-import type * as UsageFetcher from './opencode-go-usage-fetcher'
 
 const readerWorker = vi.hoisted(() => ({ crash: false }))
-const cookieFetchSpy = vi.hoisted(() =>
-  vi.fn(async () => ({ provider: 'opencode-go', status: 'ok', error: null }))
-)
 
 // The real reader client and handler behind an in-process worker instead of the built worker bundle.
 vi.mock('../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn', async () => {
@@ -31,9 +27,12 @@ vi.mock('../../../opencode/accounts/opencode-credential-backend', () => ({
   detectOpenCodeCredentialBackend: detectBackend
 }))
 
-vi.mock('./opencode-go-usage-fetcher', async (importOriginal) => ({
-  ...(await importOriginal<typeof UsageFetcher>()),
-  fetchOpenCodeGoRateLimits: cookieFetchSpy
+vi.mock('./opencode-go-request-session', () => ({
+  OPENCODE_BASE_URL: 'https://opencode.ai',
+  createOpenCodeRequestSession: async () => ({
+    fetch: (...args: Parameters<typeof fetch>) => cookieFetch(...args)
+  }),
+  clearOpenCodeSessionCookies: async () => {}
 }))
 
 // OpenCode 2's credential table (packages/core/src/database/migration/20260611192811_lush_chimera.ts).
@@ -60,6 +59,8 @@ let root: string
 let environment: NodeJS.ProcessEnv
 let requests: Headers[]
 let nextResponse: { status: number; body: string }
+let unscopedResponse: typeof nextResponse | undefined
+let cookieFetch: typeof fetch
 
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-opencode-go-console-')))
@@ -68,11 +69,29 @@ beforeEach(() => {
   requests = []
   readerWorker.crash = false
   nextResponse = { status: 200, body: USAGE_BODY }
+  unscopedResponse = undefined
+  cookieFetch = async (url) => {
+    const pathname = new URL(String(url)).pathname
+    if (pathname === '/_server') {
+      return new Response('{id:"org_cookie"}')
+    }
+    if (pathname === '/console/api/billing/status') {
+      return Response.json({
+        mode: 'pay-as-you-go',
+        billingMode: 'prepaid',
+        balanceMicroCents: '725000000'
+      })
+    }
+    const meter = { usedMicroCents: 62, limitMicroCents: 100 }
+    return Response.json({ access: { meters: { fiveHour: meter, week: meter } } })
+  }
   setMainHttpClient({
     fetch: async (_url, init) => {
-      requests.push(new Headers(init?.headers))
-      return new Response(nextResponse.body, {
-        status: nextResponse.status,
+      const headers = new Headers(init?.headers)
+      requests.push(headers)
+      const response = (!headers.has('x-opencode-org-id') && unscopedResponse) || nextResponse
+      return new Response(response.body, {
+        status: response.status,
         headers: { 'Content-Type': 'application/json' }
       })
     },
@@ -106,10 +125,18 @@ function writeConsoleLogin(orgID: string): void {
   }
 }
 
+function writePiKey(): void {
+  writeFileSync(
+    join(root, 'auth.json'),
+    '{"opencode-go":{"type":"api_key","key":"fixture-pi-key"}}'
+  )
+}
+
 async function fetchUsage(
   options: {
     force?: boolean
     cookie?: string
+    workspaceIdOverride?: string
     onApiKeyResolved?: (resolution: OpenCodeGoApiKeyResolution) => void
   } = {}
 ) {
@@ -117,10 +144,7 @@ async function fetchUsage(
 }
 
 it('fetches all three quota windows with a Pi key even when no OpenCode backend is detected', async () => {
-  writeFileSync(
-    join(root, 'auth.json'),
-    '{"opencode-go":{"type":"api_key","key":"fixture-pi-key"}}'
-  )
+  writePiKey()
   await expect(fetchOpenCodeGoUsage({ environment, cookie: '' })).resolves.toMatchObject({
     status: 'ok',
     session: { usedPercent: 12.5 },
@@ -129,6 +153,36 @@ it('fetches all three quota windows with a Pi key even when no OpenCode backend 
     usageMetadata: { credentialSource: 'pi-auth-file' }
   })
   expect(requests[0].get('authorization')).toBe('Bearer fixture-pi-key')
+})
+
+it('keeps Go usage on the explicitly selected cookie workspace when Pi has a Go key', async () => {
+  writePiKey()
+  const fetchWorkspace = cookieFetch
+  cookieFetch = async (url, init) =>
+    new Headers(init?.headers).get('x-org-id') === 'org_selected'
+      ? fetchWorkspace(url, init)
+      : new Response(null, { status: 404 })
+
+  await expect(
+    fetchUsage({
+      cookie: 'auth=fixture-cookie',
+      workspaceIdOverride: 'org_selected'
+    })
+  ).resolves.toMatchObject({
+    status: 'ok',
+    session: { usedPercent: 62 },
+    weekly: { usedPercent: 62 },
+    extraUsage: { balance: 7.25, currencyCode: 'USD' }
+  })
+})
+
+it('keeps Zen balance alongside Go usage when a cookie discovers its workspace and Pi has a Go key', async () => {
+  writePiKey()
+  await expect(fetchUsage({ cookie: 'auth=fixture-cookie' })).resolves.toMatchObject({
+    status: 'ok',
+    weekly: { usedPercent: 62 },
+    extraUsage: { balance: 7.25, currencyCode: 'USD' }
+  })
 })
 
 describe('fetchOpenCodeGoUsage with an OpenCode 2 Console sign-in', () => {
@@ -165,10 +219,7 @@ describe('fetchOpenCodeGoUsage with an OpenCode 2 Console sign-in', () => {
 
   it('prefers the Pi Go key to a Console login and can use it when the DB is unreadable', async () => {
     writeConsoleLogin('org_with_pi_key')
-    writeFileSync(
-      join(root, 'auth.json'),
-      '{"opencode-go":{"type":"api_key","key":"fixture-pi-key"}}'
-    )
+    writePiKey()
     await expect(fetchUsage()).resolves.toMatchObject({
       status: 'ok',
       usageMetadata: { credentialSource: 'pi-auth-file' }
@@ -180,6 +231,22 @@ describe('fetchOpenCodeGoUsage with an OpenCode 2 Console sign-in', () => {
     await expect(fetchUsage()).resolves.toMatchObject({
       status: 'ok',
       usageMetadata: { credentialSource: 'pi-auth-file' }
+    })
+  })
+
+  it.each([
+    ['credential rejection', 401, ''],
+    ['Go entitlement denial', 403, ENTITLEMENT_BODY],
+    ['server failure', 500, '']
+  ])('uses the existing Console login after a Pi %s', async (_reason, status, body) => {
+    writeConsoleLogin('org_console_fallback')
+    writePiKey()
+    unscopedResponse = { status, body }
+
+    await expect(fetchUsage()).resolves.toMatchObject({
+      status: 'ok',
+      weekly: { usedPercent: 40 },
+      usageMetadata: { credentialSource: 'opencode-console-login' }
     })
   })
 
@@ -261,7 +328,6 @@ describe('fetchOpenCodeGoUsage with an OpenCode 2 Console sign-in', () => {
   })
 
   it('skips cookie fallback when the keyed request is aborted while preserving entitlement fallback', async () => {
-    cookieFetchSpy.mockClear()
     const controller = new AbortController()
     setMainHttpClient({
       fetch: async (_url, init) => {
@@ -276,7 +342,6 @@ describe('fetchOpenCodeGoUsage with an OpenCode 2 Console sign-in', () => {
       signal: controller.signal
     })
     expect(aborted.status).toBe('unavailable')
-    expect(cookieFetchSpy).not.toHaveBeenCalled()
 
     // Ordinary entitlement failure without abort still falls back to the cookie path.
     setMainHttpClient({
@@ -287,17 +352,16 @@ describe('fetchOpenCodeGoUsage with an OpenCode 2 Console sign-in', () => {
       settingsApiKey: 'sk-black-only',
       cookie: 'auth=tok; __Host-console_session=sess'
     })
-    expect(fallback.status).toBe('ok')
-    expect(cookieFetchSpy).toHaveBeenCalledTimes(1)
+    expect(fallback).toMatchObject({ status: 'ok', weekly: { usedPercent: 62 } })
   })
 
   it('returns cancellation when the caller aborts an entitlement fallback', async () => {
     nextResponse = { status: 403, body: ENTITLEMENT_BODY }
     const controller = new AbortController()
-    cookieFetchSpy.mockImplementationOnce(async () => {
+    cookieFetch = async () => {
       controller.abort()
-      return { provider: 'opencode-go', status: 'unavailable', error: null }
-    })
+      return new Response(null, { status: 500 })
+    }
     expect(
       await fetchOpenCodeGoUsage({
         settingsApiKey: 'placeholder-go-key',

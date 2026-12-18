@@ -32,12 +32,24 @@ export type OpenCodeGoApiKeyTier =
   | 'opencode-auth-content'
   | 'opencode-auth-file'
   | 'opencode-credential-database'
-  | 'pi-auth-file'
+
+/** Console sign-in usage is scoped to its org. */
+type OpenCodeConsoleLoginResolution = {
+  status: 'found'
+  key: string
+  tier: 'opencode-console-login'
+  orgId: string
+}
 
 export type OpenCodeGoApiKeyResolution =
   | { status: 'found'; key: string; tier: OpenCodeGoApiKeyTier }
-  /** Console sign-in usage is scoped to its org. */
-  | { status: 'found'; key: string; tier: 'opencode-console-login'; orgId: string }
+  | {
+      status: 'found'
+      key: string
+      tier: 'pi-auth-file'
+      consoleFallback?: OpenCodeConsoleLoginResolution
+    }
+  | OpenCodeConsoleLoginResolution
   | { status: 'missing' }
   /** A credential database failed to read while OPENCODE_API_KEY was set. */
   | { status: 'credential-database-unreadable' }
@@ -170,12 +182,13 @@ export async function readOpenCodeCredentialDatabaseGoKey(
 }
 
 /** Settings wins; V1 uses inline/file auth, V2 prefers SQLite, and OpenCode's stored keys outrank the shared env key.
- * Pi's Go key follows usable OpenCode keys and precedes the Console sign-in, which may only cover Zen. */
+ * Pi's Go key follows usable OpenCode keys and keeps the Console sign-in available as a fallback. */
 export async function resolveOpenCodeGoApiKey(input: {
   settingsOverride?: string
   environment?: NodeJS.ProcessEnv
   backend?: OpenCodeCredentialBackend
   cwd?: string
+  skipPi?: boolean
 }): Promise<OpenCodeGoApiKeyResolution> {
   const override = trimmedKey(input.settingsOverride)
   if (override) {
@@ -189,7 +202,7 @@ export async function resolveOpenCodeGoApiKey(input: {
     Object.assign(environment, accounts.launchEnvironment('opencode'))
     // Cache-only: rc-file exports of Finder/service-started hosts live only in the login-shell capture.
     const hasEnvironmentKey = Boolean(trimmedKey(environment[OPENCODE_API_KEY_ENV]))
-    if (!hasEnvironmentKey || !piAgentDir) {
+    if (!hasEnvironmentKey || (!input.skipPi && !piAgentDir)) {
       const shellEnv = await resolveLoginShellEnvironment({ cachedOnly: true })
       const shellKey = trimmedKey(shellEnv[OPENCODE_API_KEY_ENV])
       if (!hasEnvironmentKey && shellKey) {
@@ -227,19 +240,28 @@ export async function resolveOpenCodeGoApiKey(input: {
   if (fromEnvironment && !withholdEnvironment) {
     return { status: 'found', key: fromEnvironment, tier: 'environment' }
   }
-  const home = homedir()
-  const fromPi = await piStoredApiKey(
-    piAgentDir ? expandLeadingHomePath(piAgentDir, home) : join(home, '.pi', 'agent'),
-    OPENCODE_GO_INTEGRATION_ID
-  )
-  if (fromPi) {
-    return { status: 'found', key: fromPi, tier: 'pi-auth-file' }
+  const consoleResolution: OpenCodeConsoleLoginResolution | undefined = consoleLogin && {
+    status: 'found',
+    ...consoleLogin,
+    tier: 'opencode-console-login'
+  }
+  if (!input.skipPi) {
+    const home = homedir()
+    const fromPi = await piStoredApiKey(
+      piAgentDir ? expandLeadingHomePath(piAgentDir, home) : join(home, '.pi', 'agent'),
+      OPENCODE_GO_INTEGRATION_ID
+    )
+    if (fromPi) {
+      return {
+        status: 'found',
+        key: fromPi,
+        tier: 'pi-auth-file',
+        ...(consoleResolution && { consoleFallback: consoleResolution })
+      }
+    }
   }
   if (fromEnvironment && withholdEnvironment) {
     return { status: 'credential-database-unreadable' }
   }
-  if (consoleLogin) {
-    return { status: 'found', ...consoleLogin, tier: 'opencode-console-login' }
-  }
-  return { status: 'missing' }
+  return consoleResolution ?? { status: 'missing' }
 }
