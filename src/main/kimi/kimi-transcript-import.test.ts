@@ -1,7 +1,7 @@
 import { appendFile, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { clearKimiSessionIndexCache } from '../ai-vault/scanners/kimi/session-scanner-kimi-paths'
 import { KIMI_TRANSCRIPT_IMPORT } from './kimi-transcript-import'
 
@@ -65,6 +65,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   clearKimiSessionIndexCache()
   await rm(join(home, '..'), { recursive: true, force: true })
 })
@@ -109,5 +110,43 @@ describe('KIMI_TRANSCRIPT_IMPORT', () => {
     expect(await findTranscript(id)).toBe(
       join(home, 'sessions', folder, id, 'agents', 'main', 'wire.jsonl')
     )
+  })
+
+  it('falls back to the KIMI_CODE_HOME home Session History lists from', () => {
+    const overrideHome = join(tmpdir(), 'custom-kimi-home')
+    const accountHome = join(tmpdir(), 'managed-kimi-account')
+    vi.stubEnv('KIMI_CODE_HOME', overrideHome)
+    const variable = 'KIMI_CODE_HOME'
+    expect(
+      KIMI_TRANSCRIPT_IMPORT.accountHomeCandidates({
+        settings: {},
+        selectedAccountHome: { variable, path: accountHome }
+      })
+    ).toEqual([
+      { variable, path: accountHome },
+      { variable, path: overrideHome }
+    ])
+  })
+
+  it('falls back to ~/.kimi-code when KIMI_CODE_HOME is unset and deduplicates', () => {
+    const defaultHome = join(homedir(), '.kimi-code')
+    const accountHome = join(tmpdir(), 'managed-kimi-account')
+    vi.stubEnv('KIMI_CODE_HOME', '')
+    const variable = 'KIMI_CODE_HOME'
+    expect(
+      KIMI_TRANSCRIPT_IMPORT.accountHomeCandidates({
+        settings: {},
+        selectedAccountHome: { variable, path: accountHome }
+      })
+    ).toEqual([
+      { variable, path: accountHome },
+      { variable, path: defaultHome }
+    ])
+    expect(
+      KIMI_TRANSCRIPT_IMPORT.accountHomeCandidates({
+        settings: {},
+        selectedAccountHome: { variable, path: defaultHome }
+      })
+    ).toEqual([{ variable, path: defaultHome }])
   })
 })

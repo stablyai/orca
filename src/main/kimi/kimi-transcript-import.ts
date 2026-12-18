@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
+import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
+import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
 import { directoryTranscriptImport } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { isTranscriptFile } from '../native-chat/transcript-discovery/transcript-file-presence'
 import { readJsonObjectIfExists } from '../ai-vault/discovery/session-json-file'
@@ -38,7 +40,13 @@ function recordedSessionFolder(sessionDir: string, sessionId: string): string | 
  *  share it, and the primary agent's `wire.jsonl` holds the conversation. */
 export const KIMI_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   conversationStore: ({ accountHomePath }) => join(accountHomePath, 'sessions'),
-  accountHomeCandidates: ({ selectedAccountHomePath }) => [selectedAccountHomePath],
+  // The chat's own home, then the one Session History lists Kimi's conversations from.
+  accountHomeCandidates: ({ selectedAccountHomePath }) => [
+    ...new Set([
+      selectedAccountHomePath,
+      resolveAbsoluteDirOverride(process.env.KIMI_CODE_HOME, join(homedir(), '.kimi-code'))
+    ])
+  ],
   // Prefer the recorded session folder (Kimi Web's `wm_…`), then the derived `wd_` folder.
   findTranscript: async ({ providerSessionId, store }) => {
     if (!SESSION_ID.test(providerSessionId)) {
