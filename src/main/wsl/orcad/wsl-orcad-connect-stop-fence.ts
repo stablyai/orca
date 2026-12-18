@@ -14,6 +14,7 @@ import { guardTransportCommands } from './wsl-orcad-transport-guard'
 import {
   assertNoUnprovenWslStop,
   assertRunningPastUnaskedDeaths,
+  proveFencedRunningSince,
   holdBackgroundStopFence,
   noteUnprovenWslStop,
   noteUserConnectRunning
@@ -27,6 +28,11 @@ export type WslConnectStopFence = {
   assertNotStopped(): void
   /** `assertNotStopped`, after a running read past any unproven stop (no wsl.exe that could boot). */
   proveRunning(): Promise<void>
+  /**
+   * Before a wsl.exe: `proveRunning`, then, while a background sequence holds a fence for the
+   * distro, a running list probed after `requestedAt` (a stop nothing reported yet leaves no mark).
+   */
+  proveRunningSince(requestedAt: number): Promise<void>
   /** For a synchronous spawn gate: also refuses while an unproven stop awaits `proveRunning`. */
   assertMaySpawn(): void
   /** Watches an adopted holder through the process table (no wsl.exe); its exit is an unproven stop. */
@@ -66,6 +72,12 @@ export function openWslConnectStopFence(
     proveRunning: async () => {
       assertNotStopped()
       await assertRunningPastUnaskedDeaths(distro)
+      assertNotStopped()
+    },
+    proveRunningSince: async (requestedAt) => {
+      assertNotStopped()
+      await assertRunningPastUnaskedDeaths(distro)
+      await proveFencedRunningSince(distro, requestedAt)
       assertNotStopped()
     },
     assertMaySpawn: () => {
@@ -115,7 +127,7 @@ export function fenceTransportOnStop<T extends OrcadHostTransport>(
   fence: WslConnectStopFence
 ): T {
   if ('gateSpawns' in transport && typeof transport.gateSpawns === 'function') {
-    fence.onDispose(transport.gateSpawns(fence.assertMaySpawn, fence.proveRunning))
+    fence.onDispose(transport.gateSpawns(fence.assertMaySpawn, fence.proveRunningSince))
   }
   return guardTransportCommands(transport, fence.proveRunning)
 }
@@ -141,7 +153,7 @@ export function fenceHolderOnStop(
     ensureHeld: async (distro, options) => {
       const held = await holder.ensureHeld(distro, {
         requireRunning: async () => {
-          await fence.proveRunning()
+          await fence.proveRunningSince(performance.now())
           return options?.requireRunning ? options.requireRunning() : true
         }
       })

@@ -39,7 +39,10 @@ import {
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { fenceTransportOnStop, openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
-import { holdBackgroundStopFence } from './wsl-orcad-background-stop-fences'
+import {
+  gateTransportOnBackgroundStops,
+  holdBackgroundStopFence
+} from './wsl-orcad-background-stop-fences'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
 import { withStopFencedWslLivenessTransport } from './wsl-orcad-liveness-transport'
@@ -322,6 +325,73 @@ describeOnPosix('WSL liveness transport and the stop fence', () => {
       expect(spawned[0]).toBe('loop')
       expect(wasWslDistroMayHaveStoppedSince(distro, since)).toBe(false)
     } finally {
+      base.dispose()
+    }
+  })
+})
+
+// QA (F22): `wsl --terminate` with no Orca wsl.exe in the distro leaves no note or mark, so a
+// background sequence's next wsl.exe must wait for a running list probed after it was asked for.
+describeOnPosix('a background wsl.exe after a stop nothing reported yet', () => {
+  let distroId = 0
+  let distro = ''
+  beforeEach(() => {
+    distro = `UnreportedStop${++distroId}`
+    wsl.listed = [distro]
+  })
+
+  it.each([
+    ['a new command loop', true],
+    ['a direct command', false]
+  ])('refuses %s of a no-boot connect once the list omits the distro', async (_kind, loops) => {
+    const { target, spawned, createTransport } = wslStandIn(distro)
+    const fence = openWslConnectStopFence(distro)
+    holdBackgroundStopFence(distro, fence)
+    const base = createTransport({ target, commandLoops: loops })
+    try {
+      wsl.listed = []
+      await expect(
+        execCommand(fenceTransportOnStop(base, fence), 'echo during')
+      ).rejects.toBeInstanceOf(WslDistroNotRunningError)
+      expect(spawned).toEqual([])
+    } finally {
+      fence.dispose()
+      base.dispose()
+    }
+  })
+
+  it("refuses a listener dial while a background sequence's fence is held", async () => {
+    const { target, spawned, createTransport } = wslStandIn(distro)
+    const fence = openWslConnectStopFence(distro)
+    holdBackgroundStopFence(distro, fence)
+    const base = createTransport({ target, commandLoops: false })
+    try {
+      wsl.listed = []
+      await expect(
+        execCommand(gateTransportOnBackgroundStops(base, distro), 'echo dial')
+      ).rejects.toBeInstanceOf(WslDistroNotRunningError)
+      expect(spawned).toEqual([])
+    } finally {
+      fence.dispose()
+      base.dispose()
+    }
+  })
+
+  it('reads nothing for a dial with no background fence held, or inside a user act', async () => {
+    const { target, createTransport } = wslStandIn(distro)
+    const base = createTransport({ target, commandLoops: false })
+    const dials = gateTransportOnBackgroundStops(base, distro)
+    // A stale list says stopped: only a read would refuse these dials.
+    wsl.listed = []
+    const fence = openWslConnectStopFence(distro)
+    try {
+      expect((await execCommand(dials, 'echo steady')).trim()).toBe('steady')
+      holdBackgroundStopFence(distro, fence)
+      await runAsWslUserAct(distro, async () => {
+        expect((await execCommand(dials, 'echo user')).trim()).toBe('user')
+      })
+    } finally {
+      fence.dispose()
       base.dispose()
     }
   })

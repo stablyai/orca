@@ -52,7 +52,7 @@ export function liveWslOrcadPairingRepairDeps(
       if (background) {
         connection.gateSpawns(
           () => assertNoBackgroundStopAtSpawn(target.distro),
-          () => proveBackgroundRunningNow(target.distro)
+          (requestedAt) => proveBackgroundRunningNow(target.distro, requestedAt)
         )
       }
       return { target, connection }

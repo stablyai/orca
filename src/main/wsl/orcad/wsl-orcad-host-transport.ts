@@ -42,10 +42,10 @@ export type WslOrcadHostTransport = OrcadHostTransport & {
   dispose(): void
   /**
    * Runs `check` right before every wsl.exe this transport (or one derived from it) starts; a throw
-   * refuses the spawn. A command's own wsl.exe first awaits `prove`, which a loop's sync start
-   * cannot. Returns the unregister.
+   * refuses the spawn. Before that, the command that asks for the wsl.exe (its own, or a new loop's)
+   * awaits `prove` with when it asked (performance.now()). Returns the unregister.
    */
-  gateSpawns(check: () => void, prove?: () => Promise<void>): () => void
+  gateSpawns(check: () => void, prove?: (requestedAt: number) => Promise<void>): () => void
 }
 
 export type WslOrcadHostTransportOptions = {
@@ -99,7 +99,13 @@ export function createWslOrcadHostTransport(
     return commandLineLength([program, ...args]) <= MAX_COMMAND_LINE_CHARS
   }
   const spawnGates = new Set<() => void>()
-  const spawnProofs = new Set<() => Promise<void>>()
+  const spawnProofs = new Set<(requestedAt: number) => Promise<void>>()
+  // Sequential, one anchor: a later proof reuses a probe an earlier one started after it.
+  const proveSpawn = async (requestedAt: number): Promise<void> => {
+    for (const prove of spawnProofs) {
+      await prove(requestedAt)
+    }
+  }
   const spawnWsl = (shellArgs: string[]) => {
     // Checked at the spawn itself: a command can wait (e.g. on a loop self-test) after its caller's
     // own check, and a stop heard meanwhile must not let this wsl.exe boot the distro again.
@@ -146,7 +152,9 @@ export function createWslOrcadHostTransport(
             }
           },
           spawnRefused: (error) =>
-            isNoBootRefusal(error) || (error instanceof Error && error.name === 'AbortError')
+            isNoBootRefusal(error) || (error instanceof Error && error.name === 'AbortError'),
+          proveSpawn: (requestedAt) =>
+            spawnProofs.size > 0 ? proveSpawn(requestedAt) : Promise.resolve()
         })
   const open = async (
     shellArgs: string[],
@@ -156,9 +164,7 @@ export function createWslOrcadHostTransport(
     if (execOptions?.signal?.aborted || options.signal?.aborted) {
       throw createSshOperationAbortError()
     }
-    for (const prove of spawnProofs) {
-      await prove()
-    }
+    await proveSpawn(performance.now())
     const child = spawnWsl(shellArgs)
     const channel = wrapWslCommandProcess(child)
     if (stdinPayload !== undefined) {

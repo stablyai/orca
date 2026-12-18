@@ -39,6 +39,11 @@ export type WslCommandLoopPoolOptions = {
    * replacement, so a stop fence refuses the next wsl.exe even before any other note of the stop.
    */
   onUnrequestedLoopExit?: () => void
+  /**
+   * Awaited before a command starts a new loop's wsl.exe (spawnLoop itself is synchronous); a
+   * rejection fails the command. `requestedAt`: when the command asked for it (performance.now()).
+   */
+  proveSpawn?: (requestedAt: number) => Promise<void>
 }
 
 /** A cold first boot can outlast the self-test; later uses retry it at most twice, spaced out. */
@@ -137,6 +142,9 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
     return loop
   }
 
+  const hasIdleLoop = (): boolean =>
+    [...loops].some((loop) => loop.alive && !loop.busy && !reserved.has(loop))
+
   const reserve = (): { loop: WslCommandLoop; created: boolean } | null => {
     for (const loop of loops) {
       if (!loop.alive) {
@@ -173,6 +181,12 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
       }
       if (signal?.aborted) {
         throw createSshOperationAbortError()
+      }
+      if (options.proveSpawn && !hasIdleLoop() && loops.size < maxLoops) {
+        await options.proveSpawn(performance.now())
+        if (disposed) {
+          return null
+        }
       }
       const reservation = reserve()
       if (!reservation) {
