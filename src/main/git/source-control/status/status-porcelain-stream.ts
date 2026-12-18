@@ -14,7 +14,8 @@ export type StatusPorcelainRead = {
 }
 
 // Keep non-ASCII paths readable instead of Git's octal escapes.
-const STATUS_ARGS = ['-c', 'core.quotePath=false', 'status', '--porcelain=v2', '--branch']
+const PORCELAIN_ARGS = ['-c', 'core.quotePath=false', 'status', '--porcelain=v2']
+const STATUS_ARGS = [...PORCELAIN_ARGS, '--branch']
 const ALL_UNTRACKED_FILES_ARG = '--untracked-files=all'
 
 /** When each worktree's expansion last fell back to -uall, so polls skip a configured scan they would discard. */
@@ -132,6 +133,22 @@ async function streamStatusPorcelain(
   return isIncompleteChildOutput(result.error) && !options.signal?.aborted
     ? collectStatusPorcelain(args, worktreePath, options, limit, sharedLinks)
     : result
+}
+
+// Never let Git walk up to the parent of a deinitialized checkout.
+export const CHILD_CHECKOUT_STATUS_ARGS = [
+  '--git-dir=.git',
+  '--work-tree=.',
+  ...PORCELAIN_ARGS,
+  ALL_UNTRACKED_FILES_ARG
+]
+
+export function readChildCheckoutPorcelain(
+  cwd: string,
+  options: GetStatusOptions,
+  limit: number
+): Promise<StatusPorcelainRead> {
+  return collectStatusPorcelain(CHILD_CHECKOUT_STATUS_ARGS, cwd, options, limit, [])
 }
 
 async function collectStatusPorcelain(

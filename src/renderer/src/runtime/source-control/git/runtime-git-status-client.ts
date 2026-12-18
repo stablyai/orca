@@ -44,17 +44,19 @@ export async function getRuntimeGitStatus(
     : {}
   if (target.kind === 'local' || !context.worktreeId) {
     return callLocalGitStatus(
-      {
-        worktreePath: resolveLocalWorktreePath(context),
-        connectionId: context.connectionId,
-        ...admissionTierArgs,
-        ...includeIgnoredArgs,
-        ...includeLineStatsArgs,
-        ...upstreamCacheBypassArgs,
-        ...lineStatsReuseArgs,
-        ...branchLineTotalArgs,
-        ...(options?.wakeWslDistro && !context.connectionId ? { wakeWslDistro: true } : {})
-      },
+      (requestToken) =>
+        window.api.git.status({
+          requestToken,
+          worktreePath: resolveLocalWorktreePath(context),
+          connectionId: context.connectionId,
+          ...admissionTierArgs,
+          ...includeIgnoredArgs,
+          ...includeLineStatsArgs,
+          ...upstreamCacheBypassArgs,
+          ...lineStatsReuseArgs,
+          ...branchLineTotalArgs,
+          ...(options?.wakeWslDistro && !context.connectionId ? { wakeWslDistro: true } : {})
+        }),
       options?.signal
     )
   }
@@ -98,37 +100,59 @@ export async function setRuntimeGitStatusUpstreamRefWatch(
 
 let nextGitStatusRequestToken = 0
 
-function createGitRequestAbortError(): Error {
+function assertGitRequestActive(signal: AbortSignal): void {
+  if (!signal.aborted) {
+    return
+  }
   const error = new Error('Git request aborted')
   error.name = 'AbortError'
-  return error
+  throw error
 }
 
-async function callLocalGitStatus(
-  args: Parameters<Window['api']['git']['status']>[0],
+async function callLocalGitStatus<T>(
+  read: (requestToken?: string) => Promise<T>,
   signal?: AbortSignal
-): Promise<GitStatusResult> {
+): Promise<T> {
   if (!signal) {
-    return window.api.git.status(args)
+    return read()
   }
-  if (signal.aborted) {
-    throw createGitRequestAbortError()
-  }
+  assertGitRequestActive(signal)
   const requestToken = `git-status-${Date.now()}-${++nextGitStatusRequestToken}`
   const cancel = (): void => {
     void window.api.git.cancelStatus({ requestToken }).catch(() => {})
   }
   signal.addEventListener('abort', cancel, { once: true })
   try {
-    const status = await window.api.git.status({ ...args, requestToken })
+    const status = await read(requestToken)
     // Why: best-effort cancellation must not publish a late result as fresh.
-    if (signal.aborted) {
-      throw createGitRequestAbortError()
-    }
+    assertGitRequestActive(signal)
     return status
   } finally {
     signal.removeEventListener('abort', cancel)
   }
+}
+
+export async function getRuntimeGitChildCheckoutStatus(
+  context: RuntimeGitContext,
+  childPath: string,
+  signal: AbortSignal
+): Promise<Pick<GitStatusResult, 'entries' | 'didHitLimit'>> {
+  const target = context.target
+  if (target.kind === 'local' || !context.worktreeId) {
+    const worktreePath = resolveLocalWorktreePath(context)
+    const { connectionId } = context
+    return callLocalGitStatus(
+      (requestToken) =>
+        window.api.git.childCheckoutStatus({ worktreePath, connectionId, childPath, requestToken }),
+      signal
+    )
+  }
+  return callRuntimeRpc<Pick<GitStatusResult, 'entries' | 'didHitLimit'>>(
+    target,
+    'git.childCheckoutStatus',
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), childPath },
+    { timeoutMs: 15_000, signal }
+  )
 }
 
 export async function getRuntimeGitSubmoduleStatus(
@@ -221,9 +245,7 @@ async function callLocalAtRiskLocalFiles(
   args: { worktreePath: string; connectionId?: string },
   signal: AbortSignal
 ): Promise<WorktreeAtRiskLocalFiles> {
-  if (signal.aborted) {
-    throw createGitRequestAbortError()
-  }
+  assertGitRequestActive(signal)
   const requestToken = `git-at-risk-${Date.now()}-${++nextAtRiskLocalFilesRequestToken}`
   // Why: a closed preview must stop main's queued git ls-files and file comparisons, not just drop the result.
   const cancel = (): void => {
@@ -232,9 +254,7 @@ async function callLocalAtRiskLocalFiles(
   signal.addEventListener('abort', cancel, { once: true })
   try {
     const files = await window.api.git.atRiskLocalFiles({ ...args, requestToken })
-    if (signal.aborted) {
-      throw createGitRequestAbortError()
-    }
+    assertGitRequestActive(signal)
     return files
   } finally {
     signal.removeEventListener('abort', cancel)

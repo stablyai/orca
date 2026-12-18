@@ -33,6 +33,10 @@ export const GitCheckIgnored = lazyZodSchema(() =>
   })
 )
 
+export const GitChildCheckoutStatus = lazyZodSchema(() =>
+  WorktreeSelector.extend({ childPath: z.string().min(1) })
+)
+
 export const GitSubmoduleStatus = lazyZodSchema(() =>
   WorktreeSelector.extend({
     submodulePath: z

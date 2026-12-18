@@ -45,6 +45,7 @@ const FILESYSTEM_GIT_STATUS_CHANNELS = [
   'git:status',
   'git:cancelStatus',
   'git:setStatusUpstreamRefWatch',
+  'git:childCheckoutStatus',
   'git:submoduleStatus',
   'git:checkIgnored',
   'git:findHugeFoldersToIgnore',

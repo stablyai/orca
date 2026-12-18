@@ -2,6 +2,7 @@ import { GIT_REVERT_CONFLICT_CLIENT_CAPABILITY } from '../../../../../../shared/
 import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
 import {
   GitStatusParams,
+  GitChildCheckoutStatus,
   GitSubmoduleStatus,
   GitUpstreamStatusParams,
   WorktreeSelector
@@ -19,6 +20,14 @@ function projectConflictOperation(
 }
 
 export const GIT_STATUS_METHODS = [
+  defineMethod({
+    name: 'git.childCheckoutStatus',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: GitChildCheckoutStatus,
+    handler: async (params, { runtime, signal }) =>
+      runtime.getRuntimeGitChildCheckoutStatus(params.worktree, params.childPath, signal)
+  }),
   defineMethod({
     name: 'git.submoduleStatus',
     permission: 'workspace',

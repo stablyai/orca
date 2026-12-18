@@ -2,6 +2,7 @@ import type { RuntimeGitCommands } from './orca-runtime-git'
 
 type RuntimeGitCommandName =
   | 'getRuntimeGitStatus'
+  | 'getRuntimeGitChildCheckoutStatus'
   | 'getRuntimeGitSubmoduleStatus'
   | 'checkRuntimeGitIgnoredPaths'
   | 'getRuntimeGitRefs'
@@ -62,6 +63,7 @@ export function installRuntimeGitCommandSurface(
 ): void {
   Object.assign(target, {
     getRuntimeGitStatus: commands.getRuntimeGitStatus.bind(commands),
+    getRuntimeGitChildCheckoutStatus: commands.getRuntimeGitChildCheckoutStatus.bind(commands),
     getRuntimeGitSubmoduleStatus: commands.getRuntimeGitSubmoduleStatus.bind(commands),
     checkRuntimeGitIgnoredPaths: commands.checkRuntimeGitIgnoredPaths.bind(commands),
     getRuntimeGitRefs: commands.getRuntimeGitRefs.bind(commands),

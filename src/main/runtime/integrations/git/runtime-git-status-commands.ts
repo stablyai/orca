@@ -75,6 +75,26 @@ export class RuntimeGitStatusCommands {
       : provider.getStatus(target.worktree.path)
   }
 
+  async getRuntimeGitChildCheckoutStatus(
+    worktreeSelector: string,
+    childPath: string,
+    signal?: AbortSignal
+  ) {
+    const target = await resolveGatedGitTarget(this.host, worktreeSelector)
+    if (
+      target.repo &&
+      isFolderRepo(target.repo) &&
+      getRepoExecutionHostId(target.repo) === target.executionHostId
+    ) {
+      throw new Error(FOLDER_PROJECT_STATUS_READ_ERROR)
+    }
+    return requireRuntimeGitProvider(target).getChildCheckoutStatus(
+      target.worktree.path,
+      childPath,
+      signal
+    )
+  }
+
   async getRuntimeGitSubmoduleStatus(
     worktreeSelector: string,
     submodulePath: string,

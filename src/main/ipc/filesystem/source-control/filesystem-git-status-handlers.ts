@@ -12,7 +12,8 @@ import type {
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusRefBindingRequest as GitStatusUpstreamRefWatchRequest } from '../../worktrees/git/worktree-git-status-ref-watch'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
-import { getStatus } from '../../../git/source-control/status/status-read'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import { getChildCheckoutStatus, getStatus } from '../../../git/source-control/status/status-read'
 import { getSubmoduleStatus } from '../../../git/source-control/submodules/submodule-status'
 import { detectConflictOperation } from '../../../git/source-control/mutations/git-conflict-operation'
 import { getDiff } from '../../../git/source-control/diffs/file-diff'
@@ -117,6 +118,40 @@ export function registerFilesystemGitStatusHandlers(
           inUse: wslDistrosInUseBy(store)
         })
         throw error
+      } finally {
+        gitStatusCancellations.finish(event, args.requestToken, controller)
+      }
+    }
+  )
+
+  ipc.handle(
+    'git:childCheckoutStatus',
+    async (
+      event,
+      args: {
+        worktreePath: string
+        childPath: string
+        connectionId?: string
+        requestToken?: string
+      }
+    ) => {
+      requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
+      const controller = gitStatusCancellations.begin(event, args.requestToken)
+      try {
+        return await readWorktreeGitUnlessWslStopped(
+          store,
+          args.worktreePath,
+          false,
+          (worktreePath, options, repo) => {
+            if (repo && isFolderRepo(repo)) {
+              throw new Error('Git status is unavailable for folder projects')
+            }
+            return getChildCheckoutStatus(worktreePath, args.childPath, {
+              ...options,
+              signal: controller?.signal
+            })
+          }
+        )
       } finally {
         gitStatusCancellations.finish(event, args.requestToken, controller)
       }

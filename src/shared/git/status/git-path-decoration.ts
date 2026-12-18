@@ -1,6 +1,6 @@
 import type { GitFileStatus, GitStatusEntry } from './git-status-types'
 
-type StatusPath = Pick<GitStatusEntry, 'path' | 'status'>
+type StatusPath = Pick<GitStatusEntry, 'path' | 'status' | 'submodule'>
 import { normalizeRelativePath } from '../../file-access/cross-platform-path'
 
 const STATUS_PRIORITY: Record<GitFileStatus, number> = {
@@ -53,12 +53,12 @@ export function buildFolderStatusMap(
     }
 
     const segments = entry.path.split('/').filter(Boolean)
-    if (segments.length <= 1) {
-      continue
+    if (!entry.submodule) {
+      segments.pop()
     }
 
     let currentPath = ''
-    for (const segment of segments.slice(0, -1)) {
+    for (const segment of segments) {
       currentPath = currentPath ? `${currentPath}/${segment}` : segment
       const statuses = folderStatuses.get(currentPath)
       if (statuses) {

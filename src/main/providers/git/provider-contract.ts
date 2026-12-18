@@ -44,6 +44,11 @@ import type { DiscardStagedResult } from '../../../shared/source-control/listing
 
 export type IGitProvider = {
   getStatus(worktreePath: string, options?: GitProviderStatusOptions): Promise<GitStatusResult>
+  getChildCheckoutStatus(
+    worktreePath: string,
+    childPath: string,
+    signal?: AbortSignal
+  ): Promise<Pick<GitStatusResult, 'entries' | 'didHitLimit'>>
   getSubmoduleStatus(
     worktreePath: string,
     submodulePath: string,

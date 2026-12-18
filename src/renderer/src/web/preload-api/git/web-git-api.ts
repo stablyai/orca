@@ -2,7 +2,13 @@ import { createGitCommitActionsApi } from './web-git-commit-actions-api'
 import { callGitWriteRpc } from './web-git-write-rpc'
 import { createGitHistoryApi } from './web-git-history-api'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import { callAbortableRuntimeEnvironment } from '../../../runtime/rpc/calls/abortable-runtime-environment-call'
+import { sharedPromiseSettlementWaiters } from '../../../../../shared/concurrency/promise-settlement-waiters'
+import {
+  callAbortableRuntimeEnvironment,
+  RuntimeRpcDeadlineError,
+  createRuntimeRpcAbortError
+} from '../../../runtime/rpc/calls/abortable-runtime-environment-call'
+import { unwrapRuntimeRpcResult } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { createWebGitRebaseApi } from './web-git-rebase-api'
 import { translate } from '@/i18n/i18n'
@@ -22,29 +28,48 @@ import {
 
 export const webGitStatusAbortControllers = new Map<string, AbortController>()
 
-export async function callAbortableRuntimeStatus<TResult>(
-  requestToken: string,
-  params: unknown
+async function callRuntimeStatus<TResult>(
+  method: 'git.status' | 'git.childCheckoutStatus',
+  worktreePath: string,
+  requestToken: string | undefined,
+  options: object
 ): Promise<TResult> {
-  const environment = requireActiveEnvironment()
-  webGitStatusAbortControllers.get(requestToken)?.abort()
-  const controller = new AbortController()
-  webGitStatusAbortControllers.set(requestToken, controller)
+  const budget = method === 'git.childCheckoutStatus' ? 15_000 : undefined
+  const controller = requestToken || budget !== undefined ? new AbortController() : undefined
+  if (requestToken && controller) {
+    webGitStatusAbortControllers.get(requestToken)?.abort()
+    webGitStatusAbortControllers.set(requestToken, controller)
+  }
   try {
+    const deadline = budget === undefined ? undefined : performance.now() + budget
+    const lookup = resolveRuntimeWorktreeByPath(worktreePath)
+    const worktree = await sharedPromiseSettlementWaiters(lookup).wait({
+      signal: controller?.signal,
+      createAbortError: createRuntimeRpcAbortError,
+      timeoutMs: budget,
+      createTimeoutError: () => new RuntimeRpcDeadlineError(method)
+    })
+    const timeout = deadline === undefined ? undefined : Math.ceil(deadline - performance.now())
+    if (timeout !== undefined && timeout <= 0) {
+      throw new RuntimeRpcDeadlineError(method)
+    }
+    const params = { worktree: toRuntimeWorktreeSelector(worktree.id), ...options }
+    if (!controller) {
+      return await callRuntimeResult<TResult>(method, params, timeout)
+    }
+    const environment = requireActiveEnvironment()
     const response = await callAbortableRuntimeEnvironment(
       environment.id,
-      'git.status',
+      method,
       params,
-      undefined,
+      timeout,
       controller.signal
     )
     updateEnvironmentFromResponse(environment, response)
-    if (!response.ok) {
-      throw new Error(response.error.message)
-    }
-    return response.result as TResult
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Both callers pair their status method with its preload result type, which the abortable transport erases.
+    return unwrapRuntimeRpcResult(response) as TResult
   } finally {
-    if (webGitStatusAbortControllers.get(requestToken) === controller) {
+    if (requestToken && webGitStatusAbortControllers.get(requestToken) === controller) {
       webGitStatusAbortControllers.delete(requestToken)
     }
   }
@@ -60,26 +85,20 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
       reuseLineStats,
       branchLineTotalMergeBase,
       requestToken
-    }) => {
-      const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
-      const params = {
-        worktree: toRuntimeWorktreeSelector(worktree.id),
+    }) =>
+      callRuntimeStatus('git.status', worktreePath, requestToken, {
         includeIgnored,
         includeLineStats,
         bypassEffectiveUpstreamNegativeCache,
         reuseLineStats,
         ...(branchLineTotalMergeBase ? { branchLineTotalMergeBase } : {})
-      }
-      // Why: no token = nothing to cancel (pooled); a token routes via the subscription bridge so cancelStatus can abort.
-      if (!requestToken) {
-        return callRuntimeResult('git.status', params)
-      }
-      return callAbortableRuntimeStatus(requestToken, params)
-    },
+      }),
     cancelStatus: async ({ requestToken }) => {
       webGitStatusAbortControllers.get(requestToken)?.abort()
     },
     setStatusUpstreamRefWatch: async () => {},
+    childCheckoutStatus: async ({ worktreePath, childPath, requestToken }) =>
+      callRuntimeStatus('git.childCheckoutStatus', worktreePath, requestToken, { childPath }),
     submoduleStatus: async ({ worktreePath, submodulePath, area }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       return callRuntimeResult('git.submoduleStatus', {

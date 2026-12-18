@@ -181,5 +181,18 @@ export function withWslWindowsCheckoutGitConfig(
     states.get(wslWindowsCheckoutKey(cwd, wslDistro)),
     now
   )
+  // Explicit child checkout status has no second pass to reconcile same-size replacements.
+  if (config === WINDOWS_CHECKOUT_GIT_CONFIG_ARGS) {
+    const command = findGitSubcommandIndex(args)
+    const gitDir = args.indexOf('--git-dir=.git')
+    if (
+      args[command] === 'status' &&
+      gitDir !== -1 &&
+      gitDir < command &&
+      args[gitDir + 1] === '--work-tree=.'
+    ) {
+      return [...config, '-c', 'core.checkStat=default', ...args]
+    }
+  }
   return config.length > 0 ? [...config, ...args] : args
 }

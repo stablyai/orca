@@ -139,6 +139,7 @@ export const EXECUTION_HOST_METHODS = [
   'git.cancelGenerateCommitMessage',
   'git.cancelGeneratePullRequestFields',
   'git.checkIgnored',
+  'git.childCheckoutStatus',
   'git.checkout',
   'git.commit',
   'git.commitCompare',

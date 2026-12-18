@@ -32,7 +32,7 @@ import { getCommitDiff } from '../../git/source-control/comparisons/commit-diff'
 import { getDiff } from '../../git/source-control/diffs/file-diff'
 import { getBlame } from '../../git/source-control/blame/git-blame-read'
 import { getStagedCommitContext } from '../../git/source-control/mutations/staged-commit-context'
-import { getStatus } from '../../git/source-control/status/status-read'
+import { getChildCheckoutStatus, getStatus } from '../../git/source-control/status/status-read'
 import { getSubmoduleStatus } from '../../git/source-control/submodules/submodule-status'
 import { getUpstreamStatus } from '../../git/source-control/upstream/upstream'
 import { listWorktrees } from '../../git/worktrees/catalog/worktree-scan-cache'
@@ -79,6 +79,8 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
         ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
       })
     },
+    getChildCheckoutStatus: (worktreePath, childPath, signal) =>
+      getChildCheckoutStatus(worktreePath, childPath, { ...base, signal }),
     getSubmoduleStatus: (worktreePath, submodulePath, area = 'unstaged') =>
       getSubmoduleStatus(worktreePath, submodulePath, {
         ...interactive,

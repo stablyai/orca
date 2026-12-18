@@ -56,6 +56,12 @@ export const gitApi = {
     branch?: string
     upstreamName?: string
   }): Promise<void> => ipcRenderer.invoke('git:setStatusUpstreamRefWatch', args),
+  childCheckoutStatus: (args: {
+    worktreePath: string
+    childPath: string
+    connectionId?: string
+    requestToken?: string
+  }) => ipcRenderer.invoke('git:childCheckoutStatus', args),
   submoduleStatus: (args: {
     worktreePath: string
     submodulePath: string
