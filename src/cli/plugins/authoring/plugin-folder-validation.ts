@@ -7,6 +7,7 @@ import {
   validatePluginInstallContent
 } from '../../../main/plugins/artifacts/plugin-artifact-validation'
 import { validatePluginHostCalls } from '../../../main/plugins/artifacts/plugin-host-call-validation'
+import { pluginComposerImageErrors } from '../../../main/plugins/media/plugin-composer-image-validation'
 import { PLUGIN_CATALOG_FILENAME } from '../../../shared/plugins/catalog/plugin-catalog'
 import {
   pluginApprovalGrants,
@@ -89,6 +90,7 @@ function resolveTargetFile(target: string): string {
 
 async function contentErrors(root: string, manifest: PluginManifest): Promise<string[]> {
   const errors = strictPluginArtifactErrors(manifest, manifestTextReader(root))
+  errors.push(...(await pluginComposerImageErrors(root, manifest, 'folder')))
   for (const check of [validateDeclaredPluginArtifacts, validatePluginInstallContent]) {
     const result = await check(root, manifest)
     if (!result.ok) {

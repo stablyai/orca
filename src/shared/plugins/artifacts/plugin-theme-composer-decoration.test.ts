@@ -1,33 +1,5 @@
 import { expect, it } from 'vitest'
-import { strictPluginArtifactErrors } from '../authoring/plugin-strict-artifact-checks'
-import { pluginManifestSchema } from '../manifest/plugin-manifest'
 import { tolerantComposerDecorationRegistration } from './plugin-theme-composer-decoration'
-
-it('resolves a Windows corner path against portable plugin file names', () => {
-  const manifest = pluginManifestSchema.parse({
-    manifestVersion: 2,
-    id: 'winter',
-    name: 'Winter',
-    version: '1.0.0',
-    engines: { orca: '>=1.4.300' },
-    execution: 'data',
-    capabilities: [],
-    contributes: { themes: [{ id: 'ice', title: 'Ice', path: 'ice.json' }] }
-  })
-  const theme = {
-    base: 'dark',
-    tokens: { '--background': '#101010', '--foreground': '#fafafa' },
-    composerDecoration: { cornerPath: 'images\\frost.webp' }
-  }
-  const files = new Map([
-    ['ice.json', JSON.stringify(theme)],
-    ['images/frost.webp', '']
-  ])
-  const validate = () => strictPluginArtifactErrors(manifest, (path) => files.get(path) ?? null)
-  expect(validate()).toEqual([])
-  files.delete('images/frost.webp')
-  expect(validate()).toEqual([expect.stringContaining('frost.webp')])
-})
 
 it('keeps only installed composer image slots from a paired host', () => {
   const parse = (value: unknown) => tolerantComposerDecorationRegistration.parse(value)

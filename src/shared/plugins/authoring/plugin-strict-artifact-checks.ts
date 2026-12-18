@@ -49,27 +49,27 @@ function iconSvgErrors(read: PluginArtifactTextReader, themeText: string | null)
   })
 }
 
-// Why: Orca skips missing theme art silently at runtime, so authors hear about it here.
-function themeMediaErrors(read: PluginArtifactTextReader, themeText: string | null): string[] {
+// Why: Orca skips a missing background image silently at runtime, so authors hear about it here.
+function themeBackgroundErrors(read: PluginArtifactTextReader, themeText: string | null): string[] {
   if (themeText === null) {
     return []
   }
+  let background
   try {
-    const { background, composerDecoration } = parsePluginAppThemeArtifact(themeText, 'strict')
-    return [
-      background?.path,
-      background?.videoPath,
-      composerDecoration?.path,
-      composerDecoration?.spritePath,
-      composerDecoration?.cornerPath
-    ].flatMap((path) =>
-      path !== undefined && read(normalizePluginManifestEntryPath(path)) === null
-        ? [`${path}: file not found`]
-        : []
-    )
+    background = parsePluginAppThemeArtifact(themeText, 'strict').background
   } catch {
     return []
   }
+  return [background?.path, background?.videoPath].flatMap((path) => {
+    if (path === undefined) {
+      return []
+    }
+    try {
+      return read(path) === null ? [`${path}: file not found`] : []
+    } catch {
+      return [`${path}: could not read file`]
+    }
+  })
 }
 
 function detail(error: unknown, text: string | null): string {
@@ -110,9 +110,10 @@ export function strictPluginArtifactErrors(
   english?: EnglishSourceLookup
 ): string[] {
   const c = manifest.contributes
+  const readTheme = (path: string) => read(normalizePluginManifestEntryPath(path))
   const themeErrors = THEME_POINTS.flatMap((point) =>
     c[point].flatMap((contribution) => {
-      const error = check(read, contribution.path, THEME_PARSERS[point])
+      const error = check(readTheme, contribution.path, THEME_PARSERS[point])
       return error
         ? [`contributes.${point} "${contribution.id}" (${contribution.path}): ${error}`]
         : []
@@ -151,19 +152,19 @@ export function strictPluginArtifactErrors(
       : []
   })
   const svgErrors = c.iconThemes.flatMap((theme) =>
-    iconSvgErrors(read, read(theme.path)).map(
+    iconSvgErrors(readTheme, readTheme(theme.path)).map(
       (error) => `contributes.iconThemes "${theme.id}" (${theme.path}): ${error}`
     )
   )
-  const mediaErrors = c.themes.flatMap((theme) =>
-    themeMediaErrors(read, read(theme.path)).map(
+  const backgroundErrors = c.themes.flatMap((theme) =>
+    themeBackgroundErrors(readTheme, readTheme(theme.path)).map(
       (error) => `contributes.themes "${theme.id}" (${theme.path}): ${error}`
     )
   )
   return [
     ...themeErrors,
     ...svgErrors,
-    ...mediaErrors,
+    ...backgroundErrors,
     ...packErrors,
     ...syntaxErrors,
     ...vmRecipeErrors
