@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert } from 'react-native'
 import * as z from 'zod'
 import { normalizedExecutionHostIdSchema } from '../../../src/shared/execution-host/execution-host-id-schema'
@@ -41,12 +41,24 @@ async function loadView(): Promise<StoredView> {
   }
 }
 
-async function saveView(view: StoredView): Promise<void> {
-  if (view && view !== 'error') {
-    try {
-      await AsyncStorage.setItem(AGENT_LIST_VIEW_KEY, JSON.stringify(view))
-    } catch {
-      // Rolling back to a stored All hosts view would silently widen bulk actions.
+export function useAgentListView() {
+  const [temporary, setTemporary] = useState<AgentListView | null>(null)
+  const [failedWrite, setFailedWrite] = useState<AgentListView | null>(null)
+  async function saveView(view: StoredView) {
+    if (view && view !== 'error') {
+      try {
+        await AsyncStorage.setItem(AGENT_LIST_VIEW_KEY, JSON.stringify(view))
+      } catch {
+        // Rolling back to a stored All hosts view would silently widen bulk actions.
+        setFailedWrite(view)
+      }
+    }
+  }
+  const { value, setValue, persist, refresh } = useSerializedStoredState(null, loadView, saveView)
+  useEffect(() => {
+    if (value === null) {
+      refresh()
+    } else if (value === failedWrite) {
       Alert.alert(
         translate(
           'agents.list.saveFailed',
@@ -54,25 +66,23 @@ async function saveView(view: StoredView): Promise<void> {
         )
       )
     }
-  }
-}
-
-export function useAgentListView() {
-  const { value, setValue, persist, refresh } = useSerializedStoredState(null, loadView, saveView)
-  useEffect(() => {
-    if (value === null) {
-      refresh()
+  }, [value, refresh, failedWrite])
+  const setView = (change: AgentListView | 'reset') => {
+    if (value === 'error' && change !== 'reset') {
+      setTemporary(change)
+      return
     }
-  }, [value, refresh])
-  const setView = (next: AgentListView) => {
+    // Each write needs a distinct identity, even consecutive resets.
+    const next = { ...(change === 'reset' ? DEFAULT_AGENT_LIST_VIEW : change) }
     setValue(next)
     persist(next)
   }
   return {
-    view: value === 'error' ? null : value,
-    failed: value === 'error',
+    view: value === 'error' ? temporary : value,
+    failed: value === 'error' && !temporary,
+    isTemporary: value === 'error' && temporary !== null,
     setView,
     retry: () => setValue(null),
-    showAll: () => setValue(DEFAULT_AGENT_LIST_VIEW)
+    showAll: () => setTemporary(DEFAULT_AGENT_LIST_VIEW)
   }
 }

@@ -58,7 +58,7 @@ export function MobileHomeAgentsTab(props: {
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { data, segment } = props
   const hosts = data.sortedHosts
-  const { view, failed, setView, retry, showAll } = useAgentListView()
+  const { view, failed, isTemporary, setView, retry, showAll } = useAgentListView()
   const sessionsReady = segment === 'sessions' && view !== null
   const workspaceView = useHomeWorkspaceView()
   const [query, setQuery] = useState('')
@@ -347,6 +347,10 @@ export function MobileHomeAgentsTab(props: {
       ) : failed ? (
         <MobileStateView
           title={t('agents.list.preferencesFailed', 'Couldn’t load session filters')}
+          message={t(
+            'agents.list.temporaryFilters',
+            'If you show all hosts, filter changes are temporary until you reset the filters.'
+          )}
           action={{ label: t('common.retry', 'Retry'), onPress: retry }}
           secondaryAction={{
             label: t('agents.list.showAllHosts', 'Show all hosts'),
@@ -380,6 +384,7 @@ export function MobileHomeAgentsTab(props: {
           executionHosts={list.executionHosts}
           unavailableReason={hostMessage}
           view={view}
+          isTemporary={isTemporary}
           onViewChange={setView}
         />
       ) : null}

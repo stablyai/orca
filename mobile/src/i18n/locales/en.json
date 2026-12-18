@@ -9858,6 +9858,7 @@
       "otherComputer": "Choose All computers to include this host.",
       "unavailableComputer": "The paired computer is unavailable.",
       "preferencesFailed": "Couldn’t load session filters",
+      "temporaryFilters": "If you show all hosts, filter changes are temporary until you reset the filters.",
       "saveFailed": "Couldn’t save session filters. Your changes are still active in this view.",
       "readFailed": "Unable to load sessions from {{desktop}}.",
       "notConnected": "Not connected to {{desktop}}"

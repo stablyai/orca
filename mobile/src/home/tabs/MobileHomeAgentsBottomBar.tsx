@@ -34,7 +34,8 @@ type FilterProps = {
   executionHosts: ReturnType<typeof buildAgentList>['executionHosts']
   unavailableReason: string
   view: AgentListView
-  onViewChange: (view: AgentListView) => void
+  isTemporary: boolean
+  onViewChange: (view: AgentListView | 'reset') => void
 }
 
 /** How many choices differ from the defaults; the filter button shows it. The computer is the title's. */
@@ -108,6 +109,7 @@ function AgentsFilterSheet({
   executionHosts: { options, selected, missing },
   unavailableReason,
   view,
+  isTemporary,
   onViewChange
 }: FilterProps & { visible: boolean; onClose: () => void }) {
   const t = useMobileTranslation()
@@ -136,8 +138,8 @@ function AgentsFilterSheet({
           title={t('agents.filterSheet.title', 'Filter')}
           leading={{
             label: t('agents.filterSheet.reset', 'Reset'),
-            onPress: () => onViewChange(DEFAULT_AGENT_LIST_VIEW),
-            disabled: agentsFilterCount(view) === 0
+            onPress: () => onViewChange('reset'),
+            disabled: !isTemporary && agentsFilterCount(view) === 0
           }}
           trailing={done}
         />
