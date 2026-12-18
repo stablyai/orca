@@ -3,6 +3,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { AGENT_CLI_UPDATE_RUN_TIMEOUT_MS } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import {
   checkHostAgentCliUpdates,
+  dismissHostAgentCliOutcome,
   forgetHostAgentCliUpdates,
   runHostAgentCliUpdate,
   subscribeHostAgentCliUpdateEvents,
@@ -46,7 +47,7 @@ describe('host-agent-cli-updates state machine', () => {
   })
 
   it('keeps the failed row across mid-run empty checks on a not-yet-checked computer and settles on finish (STA-30021)', async () => {
-    // Subcase A: lost-answer chat update fails on host -> keeps failed row and picks up the offered update.
+    // A recovered offer can coexist with an unknown outcome.
     {
       const hostId = 'state-unchecked-fail'
       const host = createFakeAgentCliHost()
@@ -78,7 +79,8 @@ describe('host-agent-cli-updates state machine', () => {
         host.emit({ type: 'agentCliUpdateFinished', agent: 'antigravity' })
         await flushMicrotasks()
       })
-      expect(reader.read().runs.antigravity?.phase).toBe('failed')
+      expect(reader.read().runs.antigravity).toBeUndefined()
+      expect(reader.read().unknown.antigravity).toBeDefined()
       expect(reader.read().updates.map((u) => u.agent)).toEqual(['antigravity'])
 
       reader.unmount()
@@ -129,6 +131,7 @@ describe('host-agent-cli-updates state machine', () => {
         await flushMicrotasks()
       })
       expect(reader.read().runs.antigravity).toBeUndefined()
+      expect(reader.read().unknown.antigravity).toBeDefined()
       expect(reader.read().done.antigravity).toBeUndefined()
 
       reader.unmount()
@@ -159,6 +162,7 @@ describe('host-agent-cli-updates state machine', () => {
         await flushMicrotasks()
       })
       expect(reader.read().runs.antigravity).toBeUndefined()
+      expect(reader.read().unknown.antigravity).toBeDefined()
       expect(reader.read().done.antigravity).toBeUndefined()
 
       reader.unmount()
@@ -183,6 +187,7 @@ describe('host-agent-cli-updates state machine', () => {
         await flushMicrotasks()
       })
       expect(reader.read().runs.antigravity).toBeUndefined()
+      expect(reader.read().unknown.antigravity).toBeDefined()
 
       reader.unmount()
       forgetHostAgentCliUpdates(hostId)
@@ -323,6 +328,7 @@ describe('host-agent-cli-updates state machine', () => {
       await flushMicrotasks()
     })
     expect(reader.read().runs.claude).toBeUndefined()
+    expect(reader.read().unknown.claude).toBeDefined()
 
     await act(async () => {
       host.resolveRun('claude', { ok: true })
@@ -330,6 +336,7 @@ describe('host-agent-cli-updates state machine', () => {
     })
     expect(reader.read().done.claude).toBe('2.0.0')
     expect(reader.read().updated?.claude).toBe(true)
+    expect(reader.read().unknown.claude).toBeUndefined()
 
     reader.unmount()
     forgetHostAgentCliUpdates(hostId)
@@ -579,6 +586,100 @@ describe('host-agent-cli-updates state machine', () => {
       stop()
       reader.unmount()
       forgetHostAgentCliUpdates(hostId)
+    }
+  })
+
+  it('retains an unanswered run across installation changes until its own failure arrives', async () => {
+    const id = 'switched-install'
+    const host = createFakeAgentCliHost()
+    const reader = mountStoreReader(id)
+    try {
+      await act(async () => {
+        host.setCheckReply({ updates: [cliOffer('codex')], current: [] })
+        await checkHostAgentCliUpdates(id, host.client)
+        const previous = runHostAgentCliUpdate(id, host.client, 'codex')
+        await flushMicrotasks()
+        host.setCheckReply({ updates: [cliOffer('codex', '2.0.0', '3.0.0')], current: [] })
+        host.resolveRun('codex', { ok: true })
+        await previous
+        await flushMicrotasks()
+        const run = runHostAgentCliUpdate(id, host.client, 'codex')
+        await vi.advanceTimersByTimeAsync(AGENT_CLI_UPDATE_RUN_TIMEOUT_MS)
+        await run
+        host.setCheckReply({ updates: [], current: [] })
+        host.emit({ type: 'agentCliUpdateFinished', agent: 'codex' })
+        await flushMicrotasks()
+      })
+      const notice = reader.read().unknown.codex
+      expect(notice).toBeDefined()
+      expect(reader.read().runs.codex).toBeUndefined()
+      expect(host.wireSubscriberCount()).toBe(0)
+      await act(async () => {
+        host.setCheckReply({ updates: [cliOffer('claude')], current: ['codex'] })
+        await checkHostAgentCliUpdates(id, host.client, { force: true })
+      })
+      expect(reader.read().unknown.codex).toBe(notice)
+      expect(reader.read().done.codex).toBeUndefined()
+      expect(reader.read().updated?.codex).toBeUndefined()
+      await act(async () => {
+        const delayed = host.holdNextCheck()
+        const check = checkHostAgentCliUpdates(id, host.client, { force: true })
+        host.resolveRun('codex', { ok: false, output: 'original installer failed' })
+        await flushMicrotasks()
+        delayed.release()
+        await check
+      })
+      expect(reader.read().unknown.codex).toBeUndefined()
+      expect(reader.read().runs.codex).toMatchObject({
+        phase: 'failed',
+        output: 'original installer failed'
+      })
+      expect(reader.read().updates).toEqual([cliOffer('claude')])
+    } finally {
+      reader.unmount()
+      forgetHostAgentCliUpdates(id)
+    }
+  })
+
+  it('expires without a reconnect and ignores replies after dismissal, retry or host removal', async () => {
+    const id = 'expired'
+    const host = createFakeAgentCliHost()
+    const reader = mountStoreReader(id)
+    try {
+      await act(async () => {
+        const runs = [
+          runHostAgentCliUpdate(id, host.client, 'codex'),
+          runHostAgentCliUpdate(id, host.client, 'claude')
+        ]
+        await vi.advanceTimersByTimeAsync(AGENT_CLI_UPDATE_RUN_TIMEOUT_MS)
+        await Promise.all(runs)
+        host.disconnect()
+        await vi.advanceTimersByTimeAsync(AGENT_CLI_UPDATE_RUN_TIMEOUT_MS)
+      })
+      expect(reader.read().unknown.codex).toBeDefined()
+      expect(reader.read().unknown.claude).toBeDefined()
+      expect(host.wireSubscriberCount()).toBe(0)
+      await act(async () => {
+        host.reconnect()
+        dismissHostAgentCliOutcome(id, 'codex')
+        void runHostAgentCliUpdate(id, host.client, 'claude')
+        await flushMicrotasks()
+        host.resolveRun('codex', { ok: true })
+        host.resolveRun('claude', { ok: false, output: 'superseded' })
+        await flushMicrotasks()
+      })
+      expect(reader.read().unknown).toEqual({})
+      expect(reader.read().done).toEqual({})
+      expect(reader.read().runs).toEqual({ claude: { phase: 'running' } })
+      await act(async () => {
+        forgetHostAgentCliUpdates(id)
+        host.resolveRun('claude', { ok: true })
+        await flushMicrotasks()
+      })
+      expect(reader.read().done).toEqual({})
+    } finally {
+      reader.unmount()
+      forgetHostAgentCliUpdates(id)
     }
   })
 })

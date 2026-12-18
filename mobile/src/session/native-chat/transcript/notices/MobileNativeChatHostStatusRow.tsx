@@ -137,7 +137,11 @@ function MobileNativeChatAntigravityUpdateCard({
       fontScale={fontScale}
       muted={updated}
       text={text}
-      statusLine={explained ?? (failed ? t('host.updates.updateFailed', 'Update failed') : null)}
+      statusLine={
+        state.unknown.antigravity
+          ? t('host.updates.outcomeUnknown', 'Update outcome unknown')
+          : (explained ?? (failed ? t('host.updates.updateFailed', 'Update failed') : null))
+      }
       action={
         updated
           ? null

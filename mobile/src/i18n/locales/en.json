@@ -323,6 +323,12 @@
       "updateStepsDesktop": "On the computer, open Orca and check for updates."
     },
     "updates": {
+      "outcomeUnknown": "Update outcome unknown",
+      "checkVersion": "Check version",
+      "dismiss": "Dismiss",
+      "installedVersion": "Installed version: {{version}}",
+      "installCurrent": "The current installation is up to date.",
+      "versionUnavailable": "Couldn’t verify the installed version.",
       "cliFailedTitle": "{{product}} update failed",
       "copyCommand": "Copy {{command}}",
       "printedNothing": "The command printed nothing.",

@@ -3250,6 +3250,12 @@
       "updateStepsServerOld": "Este servidor está em uma versão mais antiga que não oferece suporte a atualizações entre máquinas. Atualize-o uma vez no próprio servidor e depois você poderá atualizá-lo daqui."
     },
     "updates": {
+      "outcomeUnknown": "Resultado da atualização desconhecido",
+      "checkVersion": "Verificar versão",
+      "dismiss": "Dispensar",
+      "installedVersion": "Versão instalada: {{version}}",
+      "installCurrent": "A instalação atual está em dia.",
+      "versionUnavailable": "Não foi possível verificar a versão instalada.",
       "cliFailedTitle": "Falha ao atualizar {{product}}",
       "copyCommand": "Copiar {{command}}",
       "printedNothing": "O comando não exibiu nada.",

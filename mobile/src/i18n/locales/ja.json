@@ -3167,6 +3167,12 @@
       "updateStepsServerOld": "このサーバーは古いバージョンのため、別マシンからの更新に対応していません。サーバー上で一度更新すると、次からはここから更新できるようになります。"
     },
     "updates": {
+      "outcomeUnknown": "更新結果は不明です",
+      "checkVersion": "バージョンを確認",
+      "dismiss": "閉じる",
+      "installedVersion": "インストール済みのバージョン：{{version}}",
+      "installCurrent": "現在インストールされているバージョンは最新です。",
+      "versionUnavailable": "インストール済みのバージョンを確認できませんでした。",
       "cliFailedTitle": "{{product}} の更新に失敗しました",
       "copyCommand": "{{command}} をコピー",
       "printedNothing": "コマンドの出力はありませんでした。",

@@ -3171,6 +3171,12 @@
       "updateStepsServerOld": "Bu sunucu, makineler arası güncellemeleri desteklemeyen daha eski bir sürümde. Bir kez doğrudan sunucuda güncelleyin, ardından buradan güncelleyebilirsiniz."
     },
     "updates": {
+      "outcomeUnknown": "Güncelleme sonucu bilinmiyor",
+      "checkVersion": "Sürümü kontrol et",
+      "dismiss": "Kapat",
+      "installedVersion": "Yüklü sürüm: {{version}}",
+      "installCurrent": "Şu anda yüklü olan sürüm güncel.",
+      "versionUnavailable": "Yüklü sürüm doğrulanamadı.",
       "cliFailedTitle": "{{product}} güncellenemedi",
       "copyCommand": "{{command}} komutunu kopyala",
       "printedNothing": "Komut çıktı vermedi.",

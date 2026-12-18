@@ -3171,6 +3171,12 @@
       "updateStepsServerOld": "Auf diesem Server läuft eine ältere Version, die keine geräteübergreifenden Updates unterstützt. Aktualisiere ihn einmal direkt auf dem Server, danach kannst du ihn von hier aus aktualisieren."
     },
     "updates": {
+      "outcomeUnknown": "Ergebnis des Updates unbekannt",
+      "checkVersion": "Version prüfen",
+      "dismiss": "Ausblenden",
+      "installedVersion": "Installierte Version: {{version}}",
+      "installCurrent": "Die aktuelle Installation ist auf dem neuesten Stand.",
+      "versionUnavailable": "Die installierte Version konnte nicht überprüft werden.",
       "cliFailedTitle": "{{product}}: Update fehlgeschlagen",
       "copyCommand": "{{command}} kopieren",
       "printedNothing": "Der Befehl hat nichts ausgegeben.",

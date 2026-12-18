@@ -10,7 +10,6 @@ import type {
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update'
 import {
   AGENT_CLI_UPDATES_AT_ONCE,
-  AGENT_CLI_UPDATE_RUN_TIMEOUT_MS,
   agentCliUpdateRunsAfterCheck,
   sameAgentCliUpdates,
   type AgentCliUpdateHost,
@@ -20,19 +19,26 @@ import { PrioritySemaphore } from '../../../../../src/shared/concurrency/priorit
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   createHostUpdateEventState,
+  forgetUnansweredRun,
   type CheckAttempt,
-  type HostUpdateEventState,
-  type UnansweredRun
+  type HostUpdateEventState
 } from './host-agent-cli-lost-runs'
 
 /** A computer's CLIs as Edit computer shows them; `done` keeps "Updated to" rows until the screen opens again. */
 export type HostAgentCliUpdates = AgentCliUpdateHost & {
+  /** The original row identifies the only late reply that can resolve this notice. */
+  unknown: AgentCliUpdateHost['runs']
   done: Partial<Record<AgentCliUpdateAgent, string>>
   /** Agents updated during this app session; persists across Edit computer visits until a check sees them behind again. */
   updated?: Partial<Record<AgentCliUpdateAgent, true>>
 }
 
-export const EMPTY_HOST_AGENT_CLI_UPDATES: HostAgentCliUpdates = { updates: [], runs: {}, done: {} }
+export const EMPTY_HOST_AGENT_CLI_UPDATES: HostAgentCliUpdates = {
+  updates: [],
+  runs: {},
+  done: {},
+  unknown: {}
+}
 
 export function clearDoneUpdates(host: HostAgentCliUpdates): HostAgentCliUpdates {
   return Object.keys(host.done).length === 0 ? host : { ...host, done: {} }
@@ -43,14 +49,48 @@ export function withRunState(
   agent: AgentCliUpdateAgent,
   run: AgentCliUpdateRun
 ): HostAgentCliUpdates {
-  return { ...host, runs: { ...host.runs, [agent]: run } }
+  const next = clearUnknownOutcome(host, agent)
+  const runs = { ...host.runs, [agent]: run }
+  if (run.phase !== 'queued' || (host.done[agent] === undefined && !host.updated?.[agent])) {
+    return { ...next, runs }
+  }
+  const done = { ...host.done }
+  const updated = { ...host.updated }
+  delete done[agent]
+  delete updated[agent]
+  return { ...next, runs, done, updated }
+}
+
+export function clearUnknownOutcome(
+  host: HostAgentCliUpdates,
+  agent: AgentCliUpdateAgent
+): HostAgentCliUpdates {
+  if (!host.unknown[agent]) {
+    return host
+  }
+  const unknown = { ...host.unknown }
+  delete unknown[agent]
+  return { ...host, unknown }
+}
+
+export function markOutcomeUnknown(
+  host: HostAgentCliUpdates,
+  agent: AgentCliUpdateAgent,
+  row: AgentCliUpdateRun
+): HostAgentCliUpdates {
+  const runs = { ...host.runs }
+  delete runs[agent]
+  return { ...host, runs, unknown: { ...host.unknown, [agent]: row } }
 }
 
 export function isBusyRun(run: AgentCliUpdateRun | undefined): boolean {
   return run?.phase === 'queued' || run?.phase === 'running'
 }
 
-export type InFlightCheck = { promise: Promise<void>; attempt: CheckAttempt }
+export type InFlightCheck = {
+  promise: Promise<AgentCliUpdateCheckResult | undefined>
+  attempt: CheckAttempt
+}
 
 type LandedUpdate = { revision: number; finishTarget?: string }
 
@@ -80,76 +120,39 @@ export function createHostEntry(): HostEntry {
   }
 }
 
-export type LostRunSnapshot = {
-  agent: AgentCliUpdateAgent
-  row: AgentCliUpdateRun
-  markedAt: number
-  finishedBeforeSend: boolean
-}
-
-export function snapshotLostRuns(
-  unanswered: ReadonlyMap<AgentCliUpdateAgent, UnansweredRun>
-): LostRunSnapshot[] {
-  return [...unanswered].map(([agent, run]) => ({
+export function snapshotCliRuns({ state, events }: HostEntry) {
+  const lost = [...events.unanswered].map(([agent, { row, finished }]) => ({
     agent,
-    row: run.row,
-    markedAt: run.markedAt,
-    finishedBeforeSend: run.finished
+    row,
+    finished
   }))
+  return { lost, runs: state.runs }
 }
 
-export function settleLostRunsAfterCheck(
-  unanswered: Map<AgentCliUpdateAgent, UnansweredRun>,
-  lost: readonly LostRunSnapshot[],
-  current: readonly AgentCliUpdateAgent[] | undefined,
-  sentClock: number
-): boolean {
-  const hasCurrent = current !== undefined
-  let changed = false
-  for (const { agent, row, markedAt, finishedBeforeSend } of lost) {
-    if (unanswered.get(agent)?.row !== row) {
-      continue
-    }
-    const inCurrent = current?.includes(agent) === true
-    const finished = finishedBeforeSend || sentClock - markedAt >= AGENT_CLI_UPDATE_RUN_TIMEOUT_MS
-    // Stop following once confirmed current, once the host's finish event was read, on legacy
-    // hosts without `current`, or once the host's max updater ceiling has elapsed.
-    if (inCurrent || finished || !hasCurrent) {
-      unanswered.delete(agent)
-      changed = true
-    }
-  }
-  return changed && unanswered.size === 0
-}
-
-/** Merges a check reply into host state, settling lost runs only once confirmed current or finished. */
 export function applyHostCliCheckAnswer(
   host: HostAgentCliUpdates,
+  events: HostUpdateEventState,
   current: readonly AgentCliUpdateAgent[] | undefined,
   updates: readonly AgentCliUpdate[],
   channelLags: readonly AgentCliChannelLag[],
-  lost: readonly LostRunSnapshot[],
+  sent: ReturnType<typeof snapshotCliRuns>,
   sentClock: number
 ): HostAgentCliUpdates {
-  const runs = { ...agentCliUpdateRunsAfterCheck(host.runs, current, sentClock) }
-  const hasCurrent = current !== undefined
-  for (const { agent, row, markedAt, finishedBeforeSend } of lost) {
-    if (runs[agent] !== row) {
-      continue
-    }
-    const inCurrent = current?.includes(agent) === true
-    const inUpdates = updates.some((u) => u.agent === agent)
-    const finished = finishedBeforeSend || sentClock - markedAt >= AGENT_CLI_UPDATE_RUN_TIMEOUT_MS
-    // Keep the row while a mid-run check has no prior read on the host; clear it once confirmed
-    // current, or once no longer offered after the run finished (never claiming success).
-    if (inCurrent || ((finished || !hasCurrent) && !inUpdates)) {
-      delete runs[agent]
+  for (const { agent, row, finished } of sent.lost) {
+    if (
+      events.unanswered.get(agent)?.row === row &&
+      (finished || !current || current.includes(agent))
+    ) {
+      forgetUnansweredRun(events, agent)
+      host = markOutcomeUnknown(host, agent, row)
     }
   }
-  const runsChanged = Object.keys(runs).length !== Object.keys(host.runs).length
+  // A version read started before a late failure must not clear that failure, even in the same tick.
+  const checked = current?.filter((agent) => sent.runs[agent] === host.runs[agent])
+  const runs = agentCliUpdateRunsAfterCheck(host.runs, checked, sentClock)
   const staleUpdated = host.updated !== undefined && updates.some((u) => host.updated?.[u.agent])
   if (
-    !runsChanged &&
+    runs === host.runs &&
     !staleUpdated &&
     sameAgentCliUpdates(host.updates, updates, host.channelLags, channelLags)
   ) {
@@ -166,6 +169,7 @@ export function applyHostCliCheckAnswer(
     ...(channelLags.length > 0 ? { channelLags } : {}),
     runs,
     done: host.done,
+    unknown: host.unknown,
     ...(nextUpdated && Object.keys(nextUpdated).length > 0 ? { updated: nextUpdated } : {})
   }
 }
@@ -203,6 +207,7 @@ export function applyHostCliRunSuccess(
 ): HostAgentCliUpdates {
   const runs = { ...host.runs }
   delete runs[agent]
+  host = clearUnknownOutcome(host, agent)
   const done = { ...host.done, [agent]: target }
   if (
     refreshed &&
@@ -215,6 +220,7 @@ export function applyHostCliRunSuccess(
     ...(host.channelLags?.length ? { channelLags: host.channelLags } : {}),
     runs,
     done,
+    unknown: host.unknown,
     updated: { ...host.updated, [agent]: true }
   }
 }

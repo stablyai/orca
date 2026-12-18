@@ -3167,6 +3167,12 @@
       "updateStepsServerOld": "이 서버는 다른 기기에서의 업데이트를 지원하지 않는 구버전을 실행 중입니다. 서버에서 직접 한 번 업데이트하면 이후에는 여기에서 업데이트할 수 있습니다."
     },
     "updates": {
+      "outcomeUnknown": "업데이트 결과를 알 수 없음",
+      "checkVersion": "버전 확인",
+      "dismiss": "닫기",
+      "installedVersion": "설치된 버전: {{version}}",
+      "installCurrent": "현재 설치된 버전이 최신입니다.",
+      "versionUnavailable": "설치된 버전을 확인할 수 없습니다.",
       "cliFailedTitle": "{{product}} 업데이트 실패",
       "copyCommand": "{{command}} 복사",
       "printedNothing": "명령이 아무것도 출력하지 않았습니다.",

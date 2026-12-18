@@ -3167,6 +3167,12 @@
       "updateStepsServerOld": "此服务器运行的是较旧版本，不支持跨设备更新。请在服务器本机更新一次，之后即可从此处更新。"
     },
     "updates": {
+      "outcomeUnknown": "更新结果未知",
+      "checkVersion": "检查版本",
+      "dismiss": "关闭提示",
+      "installedVersion": "已安装版本：{{version}}",
+      "installCurrent": "当前安装的已是最新版本。",
+      "versionUnavailable": "无法确认已安装的版本。",
       "cliFailedTitle": "{{product}} 更新失败",
       "copyCommand": "复制 {{command}}",
       "printedNothing": "该命令没有任何输出",

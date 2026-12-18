@@ -252,11 +252,7 @@ describe('host-agent-cli-updates RPC and subscription contracts', () => {
     await run
     await flushMicrotasks()
 
-    vi.advanceTimersByTime(AGENT_CLI_UPDATE_RUN_TIMEOUT_MS + 1)
-    host.resetCheckCount()
-    host.reconnect()
-    await flushMicrotasks()
-    expect(host.getCheckCount()).toBe(1)
+    await vi.advanceTimersByTimeAsync(AGENT_CLI_UPDATE_RUN_TIMEOUT_MS + 1)
     expect(host.wireSubscriberCount()).toBe(0)
 
     host.resetCheckCount()

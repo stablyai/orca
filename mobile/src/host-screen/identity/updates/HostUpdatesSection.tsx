@@ -26,7 +26,7 @@ import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
 import { SettingsNote, SettingsSection } from '../../../settings/settings-screen-frame'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { HostAgentCliUpdateRow } from './HostAgentCliUpdateRow'
+import { HostAgentCliUpdateRow, HostAgentCliUnknownOutcome } from './HostAgentCliUpdateRow'
 import {
   HostAgentCliUpdateFailureSheet,
   type HostAgentCliUpdateFailure
@@ -156,6 +156,8 @@ export function HostUpdatesSection(props: {
           : [{ row: { agent, update: null, run: null }, updatedTo }]
       })
     : []
+  const unknown = cliUpdates ? AGENT_CLI_UPDATE_AGENTS.filter((agent) => state.unknown[agent]) : []
+  const hasClis = listed.length > 0 || unknown.length > 0
   const anyDone = listed.some((entry) => entry.updatedTo !== undefined)
   const doneNote = t(
     'host.updates.doneNote',
@@ -240,7 +242,7 @@ export function HostUpdatesSection(props: {
     }
   })
 
-  if (!installed && listed.length === 0 && !servers.anyDue) {
+  if (!installed && !hasClis && !servers.anyDue) {
     return null
   }
   const updateSteps =
@@ -252,7 +254,7 @@ export function HostUpdatesSection(props: {
         ? t('host.edit.updateStepsServer', 'Update Orca on the server, then restart it.')
         : t('host.edit.updateStepsDesktop', 'On the computer, open Orca and check for updates.')
       : null)
-  if (listed.length === 0 && !orcaDue && !servers.anyDue) {
+  if (!hasClis && !orcaDue && !servers.anyDue) {
     const snapshotStatus = orca.snapshot?.status
     const upToDate =
       snapshotStatus?.state === 'not-available' &&
@@ -335,6 +337,14 @@ export function HostUpdatesSection(props: {
           />
         ) : null}
         {servers.rows}
+        {unknown.map((agent) => (
+          <HostAgentCliUnknownOutcome
+            key={`${hostId}:${agent}`}
+            agent={agent}
+            hostId={hostId}
+            client={online ? client : null}
+          />
+        ))}
         {listed.map(({ row, updatedTo }) => (
           <HostAgentCliUpdateRow
             key={row.agent}
