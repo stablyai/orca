@@ -147,12 +147,17 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
    *  unsubscribes the threads no later chat claimed. A turn that won't end keeps the chat on the
    *  server (its threads still routed to it) so a later close can try again; the server is
    *  stopped for proof only when no other chat is on it. */
-  release(lease: CodexSharedServerLease): Promise<CodexLeaseRelease> {
+  release(
+    lease: CodexSharedServerLease,
+    quietOnly?: () => void,
+    current?: () => boolean,
+    moving?: boolean
+  ): Promise<CodexLeaseRelease> {
     // Every caller (a close racing a failure's cleanup) waits on the one cleanup and its proof.
     let releasing = this.releases.get(lease)
     if (!releasing) {
       releasing = this.leases.has(lease)
-        ? this.releaseLease(lease)
+        ? this.releaseLease(lease, quietOnly, current, moving)
         : Promise.resolve({
             writerStopped: true,
             workloadGone: this.workloadVerdict() === 'exited'
@@ -162,7 +167,12 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     return releasing
   }
 
-  private async releaseLease(lease: CodexSharedServerLease): Promise<CodexLeaseRelease> {
+  private async releaseLease(
+    lease: CodexSharedServerLease,
+    quietOnly?: () => void,
+    current?: () => boolean,
+    moving?: boolean
+  ): Promise<CodexLeaseRelease> {
     let done = (): void => {}
     const released = new Promise<void>((resolve) => {
       done = resolve
@@ -179,7 +189,10 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
         this,
         () => this.stopIfAlone(lease),
         () => this.reapedVerdict(),
-        lease
+        lease,
+        quietOnly,
+        current,
+        moving
       )
       return result
     } finally {

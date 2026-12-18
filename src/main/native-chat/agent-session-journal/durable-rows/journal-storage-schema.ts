@@ -106,7 +106,8 @@ const orchestration = lazyZodSchema(() =>
             content: z
               .object({ subject: salvaged, body: salvaged, payload: salvaged })
               .nullable()
-              .optional()
+              .optional(),
+            ownerSourced: salvaged
           })
         )
         .nullable()

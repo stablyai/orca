@@ -1,10 +1,11 @@
 import { aborted } from 'node:util'
 import type { WorkerThreadFactory } from '../worker-threads/worker-thread-transport'
 import { WorkerThreadRequestQueue } from '../worker-threads/worker-thread-request-queue'
-import type {
-  ForeignSqliteReaderKind,
-  ForeignSqliteReaderRequest,
-  ForeignSqliteReaderResponse
+import {
+  CODEX_GONE_RUN_READ_TIMEOUT_MS,
+  type ForeignSqliteReaderKind,
+  type ForeignSqliteReaderRequest,
+  type ForeignSqliteReaderResponse
 } from './foreign-sqlite-reader-protocol'
 
 export const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
@@ -16,6 +17,7 @@ export const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   openCodeGoCredential: 10_000,
   codexStateThreadInfo: 10_000,
   codexThreadGoalStatus: 2_000,
+  codexGoneRunRollout: CODEX_GONE_RUN_READ_TIMEOUT_MS,
   // Lists the home and sessions/ besides the SQLite open; a WSL home crosses a busy 9P.
   codexStateDbBackfill: 20_000,
   codexStateDbIndexedThreads: 20_000,
@@ -63,7 +65,28 @@ export type ForeignSqliteReaderLaneSettings = {
   deadlineIncludesQueue?: boolean
 }
 
+export type ForeignSqliteReaderClientOptions = {
+  workerFactory: WorkerThreadFactory
+  log?: (message: string) => void
+  timeoutMs?: number
+  idleTeardownMs?: Partial<Record<ForeignSqliteReaderKind, number>>
+}
+
+export function whenAbsent<const T>(check: () => Promise<boolean>, value: T) {
+  return async () => ((await check()) ? { value } : undefined)
+}
+
 export class ForeignSqliteReaderLane<T> {
+  static settingsFactory(
+    options: ForeignSqliteReaderClientOptions
+  ): (kind: ForeignSqliteReaderKind) => ForeignSqliteReaderLaneSettings {
+    return (kind) => ({
+      workerFactory: options.workerFactory,
+      log: options.log ?? ((message: string) => console.warn(message)),
+      timeoutMs: options.timeoutMs ?? READ_TIMEOUT_MS[kind],
+      idleTeardownMs: options.idleTeardownMs?.[kind] ?? DEFAULT_IDLE_TEARDOWN_MS
+    })
+  }
   private readonly queue: WorkerThreadRequestQueue<
     ForeignSqliteReaderRequest,
     ForeignSqliteReaderResponse

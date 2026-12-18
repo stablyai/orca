@@ -56,20 +56,37 @@ export const WORKTREE_HANDLER_CHANNELS = [
   ...WORKTREE_BRANCH_AUTO_RENAME_RETRY_CHANNELS
 ] as const
 
+export const WORKSPACE_CLEANUP_IPC_CHANNELS = [
+  'workspaceCleanup:scan',
+  'workspaceCleanup:cancelScan',
+  'workspaceCleanup:getCachedScan',
+  'workspaceCleanup:dismiss',
+  'workspaceCleanup:clearDismissals',
+  'workspaceCleanup:beginRemovalSnapshotPruneBatch',
+  'workspaceCleanup:recordRemovalSnapshotPrune',
+  'workspaceCleanup:finishRemovalSnapshotPruneBatch'
+] as const
+
+export const WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS = [
+  'workspaceSpace:analyze',
+  'workspaceSpace:getCachedAnalysis',
+  'workspaceSpace:cancel'
+] as const
+
 export const CATALOG_BROADCASTS = [
   'repos:changed',
   'sparsePresets:changed',
-  'ownership:changed',
   'worktrees:changed',
   'worktrees:gitStatusMetadataChanged',
   'worktrees:headIdentitiesChanged',
   'worktrees:metadataSet',
   'worktrees:branchAutoRenameAttempt',
-  'createWorktree:progress'
+  'createWorktree:progress',
+  'workspaceCleanup:runFinished'
 ] as const
-export const BACKEND_CATALOG_IPC_INVOKE_CHANNELS = (
+
+export const REPO_CATALOG_IPC_INVOKE_CHANNELS = (
   [
-    WORKTREE_HANDLER_CHANNELS,
     ['repos:list', 'repos:listWslMoved', 'repos:listHostCatalogSnapshots'],
     ['repos:add', 'repos:create', 'repos:update', 'repos:removeForHost'],
     ['repos:reorder', 'repos:reorderForHost', 'repos:isGitAvailable'],
@@ -92,3 +109,10 @@ export const BACKEND_CATALOG_IPC_INVOKE_CHANNELS = (
     ['sparsePresets:list', 'sparsePresets:save', 'sparsePresets:remove']
   ] as const
 ).flat()
+
+export const BACKEND_CATALOG_IPC_INVOKE_CHANNELS = [
+  ...WORKTREE_HANDLER_CHANNELS,
+  ...REPO_CATALOG_IPC_INVOKE_CHANNELS,
+  ...WORKSPACE_CLEANUP_IPC_CHANNELS,
+  ...WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS
+] as const

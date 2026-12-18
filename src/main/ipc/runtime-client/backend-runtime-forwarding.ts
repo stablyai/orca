@@ -1,4 +1,5 @@
 import { worktreeSenderWindow } from './backend-worktree-visibility'
+import { windowOfSender } from '../../window/app-window-registry'
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
 import { BrowserWindow, ipcMain, webContents, type WebContents } from 'electron'
 import {
@@ -51,6 +52,14 @@ type ActiveStream = {
   controller: AbortController
   deliver: (response: RuntimeRpcResponse<unknown>) => void
 }
+
+const SENDER_ONLY_HOST_SEND_CHANNELS = new Set([
+  'ownership:createdElsewhere',
+  'repos:clone-progress',
+  'projectGroups:scanNestedProgress',
+  'workspaceCleanup:scanProgress',
+  'workspaceSpace:progress'
+])
 
 /**
  * Forwards renderer `runtime:call`, `runtime:subscribe`, and `runtime:unsubscribe` IPC channels
@@ -109,7 +118,7 @@ export function createBackendRuntimeForwarder(
         'runtime:call',
         async (
           event,
-          args: Omit<BackendRuntimeCallParams, 'connectionId'>
+          args: Omit<BackendRuntimeCallParams, 'connectionId' | 'windowKey'>
         ): Promise<RuntimeRpcResponse<unknown>> => {
           if (event.senderFrame !== event.sender.mainFrame) {
             throw new Error('Runtime RPC call must originate from the current main frame')
@@ -120,6 +129,7 @@ export function createBackendRuntimeForwarder(
               method: args.method,
               params: args.params,
               connectionId: senders.connectionIdFor(event.sender),
+              windowKey: windowOfSender(event.sender)?.windowKey,
               ...(args.orchestration ? { orchestration: args.orchestration } : {})
             })) as RuntimeRpcResponse<unknown>
           } catch {
@@ -250,11 +260,7 @@ export function createBackendRuntimeForwarder(
           if (target) {
             sendToSenderWindow(target, parsed.channel, ...parsed.args)
           }
-        } else if (
-          parsed.channel !== 'ownership:createdElsewhere' &&
-          parsed.channel !== 'repos:clone-progress' &&
-          parsed.channel !== 'projectGroups:scanNestedProgress'
-        ) {
+        } else if (!SENDER_ONLY_HOST_SEND_CHANNELS.has(parsed.channel)) {
           broadcastToWindows(parsed.channel, parsed.args)
         }
         return null

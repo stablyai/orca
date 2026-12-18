@@ -21,6 +21,7 @@ import { resolveOrcadRemoteContext } from '../install/orcad-remote-context'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
 import type { PortForwardEntry } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshPortForwardManager } from '../../ssh/port-forwarding/ssh-port-forward'
+import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
 
 export type OrcadManagedTunnelTargeting = {
   resolveRemotePort: (input: OrcadTunnelPortInput) => Promise<number>
@@ -171,6 +172,10 @@ async function addCurrentForward(
   args: VerifiedOrcadForwardArgs,
   remotePort: number
 ): Promise<PortForwardEntry | null> {
+  // Quit's tunnel shutdown may run before a late lazy-stack import reaches here; no ssh -L may outlive it.
+  if (isHostShuttingDown()) {
+    return null
+  }
   const forward = await args.forwards.addForward(
     args.targetId,
     args.connection,
@@ -183,7 +188,7 @@ async function addCurrentForward(
     await args.forwards.removeForwardAndWait(forward.id)
     throw new Error('Managed Orca tunnel bound an unexpected local port.')
   }
-  if (!(await prepareCurrentTunnelCheck(args.stillCurrent))()) {
+  if (isHostShuttingDown() || !(await prepareCurrentTunnelCheck(args.stillCurrent))()) {
     await args.forwards.removeForwardAndWait(forward.id)
     return null
   }

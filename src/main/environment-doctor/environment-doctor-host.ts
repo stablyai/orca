@@ -9,7 +9,7 @@ import {
 import { hydrateShellPathForAgentDetection } from '../ipc/command-path/agent-detection-shell-path'
 import { buildLocalPreflightEnv } from '../ipc/preflight/preflight-local-env'
 import { detectInstalledAgents } from '../preflight/installed-agent-detection'
-import { resolveGitBashPath } from '../pty/shell-startup/git-bash'
+import { resolveGitBashPathAsync } from '../pty/shell-startup/git-bash'
 import {
   buildPosixRunnerScript,
   buildWindowsRunnerScript
@@ -75,7 +75,7 @@ export function createHostEnvironmentDoctorDeps(
           process.platform !== 'win32'
             ? 'bash'
             : scriptDeclaresPosixShell(script)
-              ? resolveGitBashPath()
+              ? await resolveGitBashPathAsync()
               : null
         const runnerPath = join(dir, bash ? 'setup-runner.sh' : 'setup-runner.cmd')
         await writeFile(

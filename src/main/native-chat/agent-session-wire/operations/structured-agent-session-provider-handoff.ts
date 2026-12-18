@@ -27,6 +27,7 @@ import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/per
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import {
   agentChatPermissionModes,
+  chatAsksNoApprovals,
   savedChatPermissionMode
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { projectStructuredAgentSessionMessages } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
@@ -168,8 +169,13 @@ export function queuedPickApprovalRefusal(
 export function queuedPickPermissionMode(
   agent: StructuredAgentId,
   pickedMode: string | undefined,
-  currentMode: string | undefined
+  current: AgentSessionRecord,
+  configuredMode?: (agent: StructuredAgentId, record: AgentSessionRecord) => string | null
 ): string | undefined {
+  // An agent that asks no approvals has no mode to carry, so `agent` gets its configured default.
+  const currentMode = chatAsksNoApprovals(current.provider)
+    ? (configuredMode?.(agent, current) ?? undefined)
+    : current.permissionMode
   const picked = resolveCompatiblePermissionMode(agent, pickedMode, currentMode)
   const breadth = (mode: string | undefined) => PERMISSION_BREADTH.indexOf(mode ?? '')
   return breadth(picked) > Math.max(breadth(currentMode), 0)
@@ -186,9 +192,8 @@ export async function resolveSwitchModelDisplayLabel(
 ): Promise<string | undefined> {
   type R = { id: string; label?: string; isDefault?: boolean; resolvedModel?: string | null }
   const pick = (r?: readonly R[]) =>
-    r?.length
-      ? (modelId ? listedModelDescribing(r, undefined, modelId) : r.find((m) => m.isDefault))?.label
-      : undefined
+    (modelId ? listedModelDescribing(r ?? [], undefined, modelId) : r?.find((m) => m.isDefault))
+      ?.label
   const live = await savedAgentSessionCatalogModels(deps, agent, sessionId, workspacePath, false)
   const seed = getAgentSessionOptionLaunchCatalog(agent)?.models
   const raw = pick(live) ?? pick(seed) ?? (modelId ? unlistedModelLabel(agent, modelId) : undefined)
@@ -211,13 +216,12 @@ export async function writeOwedProviderSwitchDivider(
   if (await journal.reads.itemBody(agentJournalItemKey(identity))) {
     return false
   }
-  const text = `Switched from ${providerDisplayName(divider.fromAgent)} to ${providerDisplayName(divider.toAgent)}`
   await journal.appendItem(
     identity,
     {
       kind: 'status',
       presentation: AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION,
-      text,
+      text: `Switched from ${providerDisplayName(divider.fromAgent)} to ${providerDisplayName(divider.toAgent)}`,
       harnessSwitch: divider
     },
     { fence: record.lease.runtimeFence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }

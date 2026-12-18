@@ -115,13 +115,15 @@ it('sends atomic setupEdit for agent/model/effort, handles resets and older-host
       result: { bot: { agent: 'codex', launch: { model: 'gpt-5.4', options: { effort: 'high' } } } }
     })
 
-    // Human output includes updated agent, model, and effort.
+    // Human output includes updated default scope, agent, and model.
     process.exitCode = undefined
     await runCliMain(
       ['bot', 'set', '--bot', bot.name, '--environment', 'local', '--agent', 'claude'],
       profile
     )
-    expect(output.mock.lastCall![0]).toContain('claude with the default model')
+    expect(output.mock.lastCall![0]).toBe(
+      "Updated Fixture bot's default for future chats and automations to claude with the default model. On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn."
+    )
     expect(bot).toMatchObject({ agent: 'claude' })
     expect(bot.launch).toBeUndefined()
 

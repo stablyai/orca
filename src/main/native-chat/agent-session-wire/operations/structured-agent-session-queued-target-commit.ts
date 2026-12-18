@@ -196,7 +196,8 @@ export function createHostSwitchHandoverHooks(
       const mode = queuedPickPermissionMode(
         target.agent,
         target.permissionMode,
-        record.permissionMode
+        record,
+        ctx.deps.configuredPermissionMode
       )
       const flightKey = `${sessionId}:${target.agent}:${mode ?? ''}`
       const existing = lookups.get(sessionId)
@@ -244,7 +245,8 @@ export function createHostSwitchHandoverHooks(
         const recheckedMode = queuedPickPermissionMode(
           rechecked.agent,
           rechecked.permissionMode,
-          latest.permissionMode
+          latest,
+          ctx.deps.configuredPermissionMode
         )
         if (rechecked.agent !== target.agent || recheckedMode !== mode) {
           lookups.delete(sessionId)
@@ -263,15 +265,10 @@ export function createHostSwitchHandoverHooks(
         return failSwitch(ctx, sessionId, session, latest, submission, target.agent, latestRefusal)
       }
       lookups.delete(sessionId)
-      const filteredOptions = filterSupportedSwitchOptions(
-        ctx.deps.agents,
-        target.agent,
-        target.options
-      )
+      const opts = filterSupportedSwitchOptions(ctx.deps.agents, target.agent, target.options)
       const st = latest.stagedTargetSelection
       const match =
-        st !== undefined &&
-        ps.structuredTargetSelectionsEqual({ ...target, options: filteredOptions }, st)
+        st !== undefined && ps.structuredTargetSelectionsEqual({ ...target, options: opts }, st)
       const ext = admittedExternal || (match && ps.isExternalStagedTarget(st))
       const changedBy = admittedExternal
         ? (ps.isExternalStagedTarget(st) ? st : explicitMeta)?.changedBy
@@ -282,11 +279,12 @@ export function createHostSwitchHandoverHooks(
       await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
         provider: target.agent,
         accountHome: existing.accountHome,
-        options: filteredOptions,
+        options: opts,
         permissionMode: queuedPickPermissionMode(
           target.agent,
           target.permissionMode,
-          latest.permissionMode
+          latest,
+          ctx.deps.configuredPermissionMode
         ),
         clientMessageId: submission.clientMessageId,
         ...(source && { source }),

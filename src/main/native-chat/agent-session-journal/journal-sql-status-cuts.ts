@@ -31,13 +31,19 @@ import {
 
 export { readJournalSqlTurnUsageLimit } from './journal-sql-usage-limit-lookup'
 
-/** A refused send its queued card took back is not a request; only user rows need the lookup. */
-function returnedToCard(state: JournalSqlStatusContext, item: JournalStatusItem['item']): boolean {
+/** A refused send returned to its card or a steer answered inside a turn is not a request boundary. */
+export function nonRequestUserSubmission(
+  state: JournalSqlStatusContext,
+  item: JournalStatusItem['item']
+): boolean {
   if (item.body.kind !== 'message' || item.body.role !== 'user') {
     return false
   }
   const send = state.inputForItem(item.itemId)
-  return send !== undefined && agentJournalSubmissionReturnedToCard(send)
+  return (
+    send !== undefined &&
+    (agentJournalSubmissionReturnedToCard(send) || send.answeredInTurn?.via === 'steer')
+  )
 }
 
 /** Merge only the two request-boundary families; command exclusions use current point lookups. */
@@ -77,7 +83,7 @@ export function latestRequestBoundary(
     budget,
     ({ item }) =>
       isStructuredAgentSessionNonRequestRow(item, commands) ||
-      returnedToCard(state, item) ||
+      nonRequestUserSubmission(state, item) ||
       (!(item.body.kind === 'message' && item.body.role === 'user') &&
         !readAgentJournalTurn(item.body))
   )
@@ -240,7 +246,7 @@ export function readUsageLimitChain(
       (candidate) =>
         openerKeys.has(candidate.item.itemId) ||
         isStructuredAgentSessionNonRequestRow(candidate.item, commands) ||
-        returnedToCard(state, candidate.item)
+        nonRequestUserSubmission(state, candidate.item)
     )
     if (prevScan.kind === 'bounded') {
       return { bounded: true, chain }
