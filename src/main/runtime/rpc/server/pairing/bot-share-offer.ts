@@ -1,7 +1,6 @@
-// A teammate's device asked to reach a shared bot: its share device row, one per device key on that bot
-// and account (and, for a phone, the computer that asked for it), with a fresh Relay invite on it. An
-// invite lives ten minutes, so a repeat ask after it lapsed mints another on the same row, never a
-// second row.
+// An invite refresh keeps the key's row until its Relay host or owner changes.
+import { randomUUID } from 'node:crypto'
+import { sameRelayFamily } from './relay-binding-family'
 import type { BotTeamShareOffer } from '../../../../../shared/bots/bot-team-share-seal'
 import { isDevicePublicKeyB64 } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
@@ -20,6 +19,7 @@ export type BotShareOfferDeps = {
   assertCurrent: () => void
   relay: Pick<MobileRelayPairingProvider, 'createPairingRelay'>
   hostPublicKeyB64: string
+  retireBinding: (device: BotShareDevice) => Promise<boolean>
   bindRelay: (deviceId: string, binding: RelayDeviceBinding) => Promise<boolean>
 }
 
@@ -62,18 +62,77 @@ export async function inviteBotShareDevice(
   device: BotShareDevice
 ): Promise<BotTeamShareOffer> {
   deps.assertCurrent()
-  const { relay, binding } = await deps.relay.createPairingRelay(device.deviceId)
-  // Canceled invites expire. A revoke would also invalidate retries and sibling runtimes' bindings.
+  if (device.retiredBinding) {
+    device = await finishRetirement(deps, device)
+  }
+  const { relay, binding } = await mint(deps, device, device.deviceId)
+  const current = deps.store.get(device.deviceId)
+  if (!current) {
+    throw new Error('share_device_revoked')
+  }
+  if (current !== device) {
+    if (!current.relayBinding || !sameRelayFamily(current.relayBinding, binding)) {
+      throw new Error('share_offer_unavailable')
+    }
+    return offer(deps, current, relay)
+  }
+  if (current.relayBinding && !sameRelayFamily(current.relayBinding, binding)) {
+    // An invite identifies its owner only after minting. The unused invite on the old ID expires.
+    const next = await mint(deps, device, randomUUID())
+    if (!sameRelayFamily(binding, next.binding)) {
+      throw new Error('share_offer_unavailable')
+    }
+    const replacement = await deps.store.replaceRelayDevice(
+      device,
+      next.binding,
+      deps.assertCurrent
+    )
+    await finishRetirement(deps, replacement)
+    return offer(deps, replacement, next.relay)
+  }
+  if (!current.relayBinding || current.relayBinding.inviteExpiresAt !== undefined) {
+    if (!(await deps.bindRelay(device.deviceId, binding))) {
+      throw new Error('relay_binding_failed')
+    }
+  }
+  return offer(deps, device, relay)
+}
+
+async function mint(deps: BotShareOfferDeps, device: BotShareDevice, id: string) {
+  deps.assertCurrent()
+  if (deps.store.get(device.deviceId) !== device) {
+    throw new Error('share_offer_unavailable')
+  }
+  const minted = await deps.relay.createPairingRelay(id)
+  deps.assertCurrent()
+  if (minted.binding.relayDeviceId !== id) {
+    throw new Error('relay_binding_failed')
+  }
+  return minted
+}
+
+async function finishRetirement(deps: BotShareOfferDeps, device: BotShareDevice) {
+  deps.assertCurrent()
+  if (deps.store.get(device.deviceId) !== device || !(await deps.retireBinding(device))) {
+    throw new Error('share_offer_unavailable')
+  }
+  await deps.store.clearRetiredBinding(device, deps.assertCurrent)
   deps.assertCurrent()
   const current = deps.store.get(device.deviceId)
   if (!current) {
     throw new Error('share_device_revoked')
   }
-  if (!holdsResumeCredential(current, binding)) {
-    if (!(await deps.bindRelay(device.deviceId, binding))) {
-      throw new Error('relay_binding_failed')
-    }
-    deps.assertCurrent()
+  return current
+}
+
+function offer(
+  deps: BotShareOfferDeps,
+  device: BotShareDevice,
+  relay: BotTeamShareOffer['relay']
+): BotTeamShareOffer {
+  deps.assertCurrent()
+  if (!deps.store.get(device.deviceId)) {
+    throw new Error('share_device_revoked')
   }
   return {
     v: 1,
@@ -82,16 +141,4 @@ export async function inviteBotShareDevice(
     hostPublicKeyB64: deps.hostPublicKeyB64,
     relay
   }
-}
-
-/** Its 30-day resume credential is installed on this Relay host: an invite's expiry would end the
- *  standing Relay demand it keeps. */
-function holdsResumeCredential(device: BotShareDevice, minted: RelayDeviceBinding): boolean {
-  const current = device.relayBinding
-  return (
-    current !== undefined &&
-    current.inviteExpiresAt === undefined &&
-    current.relayHostId === minted.relayHostId &&
-    current.ownerIdentityKey === minted.ownerIdentityKey
-  )
 }

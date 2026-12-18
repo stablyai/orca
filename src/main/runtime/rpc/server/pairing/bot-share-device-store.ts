@@ -4,9 +4,6 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { z } from 'zod'
-import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { isDevicePublicKeyB64 } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
 import {
   hardenExistingSecureFile,
   isUnreadableError
@@ -14,65 +11,22 @@ import {
 import { writeSecureFileAsync } from '../../../../../shared/secure-storage/secure-file-async-write'
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import { isMissingFileError, quarantineCorruptRegistry } from './device-registry-corruption'
-import { validRelayBinding } from './device-registry-row-validation'
+import { sameRelayFamily } from './relay-binding-family'
 import { BOT_SHARE_DEVICES_FILENAME } from './mobile-pairing-files'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-
-export type BotShareGrant = { botId: string; accountId: string }
-
-/** Whether the share a row stands on is still on the bot's list; a row without one signs in as nothing. */
-export type BotShareGranted = (grant: Pick<BotShareGrant, 'botId' | 'accountId'>) => boolean
-
-export type BotShareDevice = BotShareGrant & {
-  deviceId: string
-  /** `runtime`: the teammate's desktop; `mobile`: a phone that desktop provisioned (`parentDeviceId`). */
-  scope: DeviceScope
-  devicePublicKeyB64: string
-  pairedAt: number
-  relayBinding?: RelayDeviceBinding
-  parentDeviceId?: string
-  /** A phone's: the share its credential was installed with Orca Cloud under, to remove it there. */
-  shareId?: string
-}
-
-export type BotShareDeviceLookup =
-  | { kind: 'found'; device: BotShareDevice }
-  | { kind: 'unknown' }
-  // Its parent is gone: revoked with it, but not yet removed.
-  | { kind: 'refused' }
-  // The file can't be read (or wasn't whole), which proves nothing absent.
-  | { kind: 'unavailable' }
-
-const NonEmpty = lazyZodSchema(() => z.string().min(1))
-const BotShareDeviceRow = lazyZodSchema(() =>
-  z.looseObject({
-    deviceId: NonEmpty,
-    botId: NonEmpty,
-    accountId: NonEmpty,
-    // Legacy rows from older builds may carry `name`; accept and drop on save.
-    name: z.unknown().optional(),
-    scope: z.enum(['runtime', 'mobile']),
-    devicePublicKeyB64: z.string().refine(isDevicePublicKeyB64),
-    pairedAt: z.number().finite(),
-    relayBinding: z.unknown().optional(),
-    parentDeviceId: NonEmpty.optional(),
-    shareId: NonEmpty.optional()
-  })
-)
-const BotShareDevicesFile = lazyZodSchema(() =>
-  z.object({ v: z.literal(1), devices: z.array(z.unknown()) })
-)
-
-/** A row is used only whole; one that fails its schema is refused, never read as anything else. */
-function parseRow(value: unknown): BotShareDevice | null {
-  const row = BotShareDeviceRow.safeParse(value)
-  if (!row.success) {
-    return null
-  }
-  const { relayBinding, name: _legacyName, ...rest } = row.data
-  const binding = validRelayBinding(relayBinding, rest.deviceId)
-  return binding ? { ...rest, relayBinding: binding } : rest
-}
+import {
+  BotShareDevicesFile,
+  parseRow,
+  type BotShareDevice,
+  type BotShareGranted,
+  type BotShareDeviceLookup,
+  type BotShareGrant
+} from './bot-share-device-row'
+export type {
+  BotShareDevice,
+  BotShareGranted,
+  BotShareDeviceLookup,
+  BotShareGrant
+} from './bot-share-device-row'
 
 export class BotShareDeviceStore {
   private readonly path: string
@@ -167,8 +121,52 @@ export class BotShareDeviceStore {
     return plan
   }
 
-  async remove(deviceId: string): Promise<void> {
-    await this.save((devices) => devices.filter((device) => device.deviceId !== deviceId))
+  async remove(deviceId: string, assertCurrent?: () => void): Promise<void> {
+    await this.save(
+      (devices) => devices.filter((device) => device.deviceId !== deviceId),
+      assertCurrent
+    )
+  }
+
+  async replaceRelayDevice(
+    previous: BotShareDevice,
+    binding: RelayDeviceBinding,
+    assertCurrent: () => void
+  ): Promise<BotShareDevice> {
+    const deviceId = binding.relayDeviceId
+    const replacement = {
+      ...previous,
+      deviceId,
+      pairedAt: Date.now(),
+      relayBinding: binding,
+      retiredBinding: previous.relayBinding
+    }
+    await this.save((devices) => {
+      if (!devices.includes(previous) || previous.retiredBinding || this.get(deviceId)) {
+        throw new Error('share_offer_unavailable')
+      }
+      return devices.map((row) => {
+        if (row === previous) {
+          return replacement
+        }
+        return row.parentDeviceId === previous.deviceId ? { ...row, parentDeviceId: deviceId } : row
+      })
+    }, assertCurrent)
+    return replacement
+  }
+
+  async clearRetiredBinding(device: BotShareDevice, assertCurrent: () => void): Promise<void> {
+    await this.save(
+      (devices) =>
+        devices.map((row) => {
+          if (row.deviceId !== device.deviceId || row.retiredBinding !== device.retiredBinding) {
+            return row
+          }
+          const { retiredBinding: _retired, ...current } = row
+          return current
+        }),
+      assertCurrent
+    )
   }
 
   async setRelayBinding(
@@ -183,7 +181,19 @@ export class BotShareDeviceStore {
           if (device.deviceId !== deviceId || binding.relayDeviceId !== deviceId) {
             return device
           }
+          const previous = device.relayBinding
+          if (previous && !sameRelayFamily(previous, binding)) {
+            return device
+          }
           bound = true
+          // A resume installed ahead of a queued invite keeps its standing demand.
+          if (
+            previous &&
+            previous.inviteExpiresAt === undefined &&
+            binding.inviteExpiresAt !== undefined
+          ) {
+            return device
+          }
           return { ...device, relayBinding: binding }
         }),
       assertCurrent

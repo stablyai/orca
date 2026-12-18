@@ -23,17 +23,18 @@ import {
   pairingUnavailable,
   type MobilePairingOffer,
   type MobilePairingOfferArgs,
-  type MobilePairingOfferAvailable,
   type PairingOfferUnavailable
 } from '../runtime-rpc-pairing-types'
 import { getWindowsDefaultRouteInterfaceNames } from './network/windows-default-route-interfaces'
 
 export type PairingOfferServer = Pick<
   RuntimeRpcPairing,
-  'getNetworkExposureBindHost' | 'ensureNetworkExposure' | 'createPairingOffer'
+  | 'capturePairingSession'
+  | 'getNetworkExposureBindHost'
+  | 'ensureNetworkExposure'
+  | 'createPairingOffer'
 > & {
   createMobilePairingOffer(args: MobilePairingOfferArgs): Promise<MobilePairingOffer>
-  getBoundWebSocketHost(): string | null
 }
 
 const NO_PAIRING_ADDRESS_GUIDANCE =
@@ -73,7 +74,7 @@ function servesThisComputerOnly(reach: RuntimePairingReach | undefined, address:
 async function pairingAddress(
   server: PairingOfferServer,
   address: string | undefined,
-  lookup: DefaultRouteInterfaceLookup
+  lookup?: DefaultRouteInterfaceLookup
 ): Promise<string | null> {
   // Explicit interfaces support overlay networks unreachable through the default LAN candidate.
   return address ?? (await getDefaultPairingAddress(server.getNetworkExposureBindHost(), lookup))
@@ -91,34 +92,35 @@ export async function requestMobilePairingOffer(
     createdByDeviceId?: string
   },
   lookup: DefaultRouteInterfaceLookup = getWindowsDefaultRouteInterfaceNames
-): Promise<
-  | PairingOfferUnavailable
-  | (Omit<MobilePairingOfferAvailable, 'endpoint'> & { endpoint: string | null })
-> {
+): Promise<MobilePairingOffer> {
   const relayOnly = args.connectionMode !== 'local-only' && args.localPath === false
-  const ip = relayOnly ? null : await pairingAddress(server, args.address, lookup)
-  // Relay works without a direct candidate; LAN-only must refuse when none is usable.
-  if (!ip && args.connectionMode === 'local-only') {
-    return noPairingAddress(server, 'mobile')
-  }
-  // Reuse never-scanned tokens until explicit rotation; authenticated entries remain independent.
-  const offer = await server.createMobilePairingOffer({
-    address: ip,
+  return server.createMobilePairingOffer({
     connectionMode: args.connectionMode,
-    // A Relay offer with no direct candidate advertises nothing a phone could dial, so it never
-    // widens the listener beyond loopback for it, now or at a later launch (#36632, #53751).
-    ...(ip ? {} : { exposure: 'as-bound' as const, reach: 'relay' as const }),
     rotate: args.rotate,
-    name: `Mobile ${new Date().toLocaleDateString()}`,
     offerTtlMs: args.offerTtlMs,
-    createdByDeviceId: args.createdByDeviceId
+    createdByDeviceId: args.createdByDeviceId,
+    name: `Mobile ${new Date().toLocaleDateString()}`,
+    ...(relayOnly
+      ? { address: null, exposure: 'as-bound', reach: 'relay' }
+      : { address: args.address, defaultRoute: lookup })
   })
-  if (!offer.available) {
-    return offer
-  }
-  // Unadvertised loopback fallback points at the scanning device; omit it from UI endpoints.
-  return { ...offer, endpoint: ip ? offer.endpoint : null }
 }
+
+export async function resolveMobilePairingAddress(
+  server: PairingOfferServer,
+  args: MobilePairingOfferArgs
+): Promise<MobilePairingOfferArgs | PairingOfferUnavailable> {
+  const address = await pairingAddress(server, args.address ?? undefined, args.defaultRoute)
+  if (address) {
+    return { ...args, address }
+  }
+  // Without a direct candidate only Relay can pair, and it must never widen the listener.
+  return args.connectionMode === 'local-only'
+    ? noPairingAddress(server, 'mobile')
+    : { ...args, address: null, exposure: 'as-bound', reach: 'relay' }
+}
+
+const stopped = pairingUnavailable('websocket_unavailable', 'Runtime RPC server is stopping')
 
 export async function requestRuntimePairingOffer(
   server: PairingOfferServer,
@@ -132,7 +134,11 @@ export async function requestRuntimePairingOffer(
   },
   lookup: DefaultRouteInterfaceLookup = getWindowsDefaultRouteInterfaceNames
 ): Promise<ReturnType<PairingOfferServer['createPairingOffer']>> {
+  const current = server.capturePairingSession()
   const ip = await pairingAddress(server, args.address, lookup)
+  if (!current()) {
+    return stopped
+  }
   if (!ip) {
     return noPairingAddress(server, 'runtime')
   }
@@ -140,7 +146,7 @@ export async function requestRuntimePairingOffer(
   const thisComputerOnly = servesThisComputerOnly(args.reach, ip)
   if (!thisComputerOnly) {
     try {
-      await server.ensureNetworkExposure()
+      await server.ensureNetworkExposure(current)
     } catch (error) {
       console.error(
         '[mobile] Network exposure failed while creating a runtime pairing offer:',
@@ -148,6 +154,9 @@ export async function requestRuntimePairingOffer(
       )
       return pairingUnavailable('network_exposure_failed', NETWORK_EXPOSURE_FAILED_GUIDANCE)
     }
+  }
+  if (!current()) {
+    return stopped
   }
   // Web/desktop runtime clients need full access instead of the phone allow-list.
   return server.createPairingOffer({
@@ -253,12 +262,16 @@ export function createOwnerPairingAdminContext(args: {
   setOriginClientInstance: (deviceId: string, clientInstanceId: string) => void
   onOfferCreated: (notification: DesktopPairingNotification) => void
 }): PairingAdminRpcContext {
+  const current = args.server.capturePairingSession()
   return {
     listDevices: args.listDevices,
     revokeDevice: args.revokeDevice,
     create: async (params, createdByDeviceId, createdByClientInstanceId) => {
+      if (!current()) {
+        return stopped
+      }
       const offer = await createOwnerPairingOffer(args.server, params, undefined, createdByDeviceId)
-      if (offer.available) {
+      if (offer.available && current()) {
         if (createdByClientInstanceId) {
           args.setOriginClientInstance(offer.deviceId, createdByClientInstanceId)
         }

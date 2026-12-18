@@ -34,21 +34,30 @@ export function mergeDeviceRegistrySave(
   removed: ReadonlySet<string> = new Set()
 ): DeviceEntry[] {
   const known = new Set([...before.map((device) => device.deviceId), ...removed])
-  const onDisk = new Set(disk.devices.map((device) => device.deviceId))
+  const onDisk = new Map(disk.devices.map((device) => [device.deviceId, device]))
   const saving = new Set(next.map((device) => device.deviceId))
-  const diskLastSeen = new Map(disk.devices.map((device) => [device.deviceId, device.lastSeenAt]))
+  const pending = new Set(
+    before.filter((d) => d.scope === 'mobile' && d.lastSeenAt === 0).map((d) => d.deviceId)
+  )
   return [
     ...next
       .filter((device) => onDisk.has(device.deviceId) || !known.has(device.deviceId))
-      .map((device) => withLatestSighting(device, diskLastSeen.get(device.deviceId))),
-    ...disk.devices.filter((device) => !known.has(device.deviceId) && !saving.has(device.deviceId))
+      .map((device) => withLatestSighting(device, onDisk.get(device.deviceId))),
+    ...disk.devices.filter(
+      ({ deviceId, lastSeenAt }) =>
+        !saving.has(deviceId) && (!known.has(deviceId) || (pending.has(deviceId) && lastSeenAt > 0))
+    )
   ]
 }
 
-function withLatestSighting(device: DeviceEntry, diskLastSeenAt: number | undefined): DeviceEntry {
-  return diskLastSeenAt !== undefined && diskLastSeenAt > device.lastSeenAt
-    ? { ...device, lastSeenAt: diskLastSeenAt }
-    : device
+function withLatestSighting(device: DeviceEntry, disk: DeviceEntry | undefined): DeviceEntry {
+  if (!disk || disk.lastSeenAt <= device.lastSeenAt) {
+    return device
+  }
+  // A sibling's first sign-in replaces a pending QR, including its invite with a resume binding.
+  return device.scope === 'mobile' && device.lastSeenAt === 0
+    ? disk
+    : { ...device, lastSeenAt: disk.lastSeenAt }
 }
 
 /**

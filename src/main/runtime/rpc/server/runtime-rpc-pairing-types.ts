@@ -1,5 +1,6 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcAnyMethodDeclaration } from '../core'
+import type { DefaultRouteInterfaceLookup } from './pairing/network/pairing-network-interfaces'
 import type { DeviceRegistry } from './pairing/device-registry'
 import type { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import type { E2EEKeypair } from './pairing/e2ee-keypair'
@@ -76,6 +77,7 @@ export type PairingOfferUnavailable = {
 }
 
 export type MobilePairingOfferArgs = {
+  defaultRoute?: DefaultRouteInterfaceLookup
   address?: string | null
   connectionMode?: MobilePairingConnectionMode
   name?: string
@@ -98,14 +100,19 @@ export const RELAY_PAIRING_REQUEST_SUPERSEDED: PairingOfferUnavailable = {
   }
 }
 
-export type MobilePairingOfferAvailable = {
+type AvailableOffer = {
   available: true
   pairingUrl: string
-  endpoint: string
   deviceId: string
   webClientUrl: string | null
   /** Null when the offer stays valid until scanned. */
   offerExpiresAt: number | null
+}
+
+export type DirectPairingOffer = PairingOfferUnavailable | (AvailableOffer & { endpoint: string })
+
+export type MobilePairingOfferAvailable = AvailableOffer & {
+  endpoint: string | null
   /** Mode the offer actually encodes. */
   connectionMode: MobilePairingConnectionMode
 }
@@ -114,10 +121,7 @@ export type MobilePairingOffer = PairingOfferUnavailable | MobilePairingOfferAva
 
 export type MobileRelayPairingOfferInFlight = {
   generation: number
-  createdByDeviceId: string | undefined
-  address: string | null
-  reach: RuntimePairingReach
-  rotate: boolean
+  args: MobilePairingOfferArgs
   request: Promise<MobilePairingOffer>
 }
 

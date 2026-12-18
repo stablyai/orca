@@ -71,6 +71,43 @@ it.each(['as-bound', 'widen'] as const)(
   }
 )
 
+it('keeps a newer loopback-only QR when an older LAN choice is still checking its key', async () => {
+  const { server, userDataPath } = await start()
+  const keyRead = Promise.withResolvers<void>()
+  const resume = Promise.withResolvers<void>()
+  const read = identity.matchesStoredE2EEKeypair
+  const spy = vi
+    .spyOn(identity, 'matchesStoredE2EEKeypair')
+    .mockImplementationOnce(async (...args) => {
+      keyRead.resolve()
+      await resume.promise
+      return read(...args)
+    })
+  try {
+    const pending = server.createMobilePairingOffer({
+      address: '127.0.0.1',
+      connectionMode: 'local-only'
+    })
+    await keyRead.promise
+    const later = server.createMobilePairingOffer({
+      exposure: 'as-bound',
+      connectionMode: 'local-only',
+      address: '127.0.0.1',
+      reach: 'this-computer'
+    })
+    const offer = await later
+    resume.resolve()
+    await expect(pending).resolves.toMatchObject({ available: false })
+    expect(server.getBoundWebSocketHost()).toBe('127.0.0.1')
+    expect(
+      offer.available && new DeviceRegistry(userDataPath).getDevice(offer.deviceId)?.pairingReach
+    ).toBe('this-computer')
+  } finally {
+    resume.resolve()
+    spy.mockRestore()
+  }
+})
+
 it('restores the original loopback port and discovery on veto without another pairing request', async () => {
   class InterruptedServer extends OrcaRuntimeRpcServer {
     protected override async dropWebSocket(transport: WebSocketTransport) {

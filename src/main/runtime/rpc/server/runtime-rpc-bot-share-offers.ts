@@ -12,6 +12,7 @@ import type {
 } from '../../../../shared/bots/bot-share-phone'
 import type { BotTeamShareOffer } from '../../../../shared/bots/bot-team-share-seal'
 import { installBotSharePhoneCredential } from '../../../bots/team-share/bot-share-phone-credentials'
+import type { MobileRelayPairingProvider } from './runtime-rpc-pairing-types'
 import { RuntimeRpcPairing } from './runtime-rpc-pairing'
 
 export class RuntimeRpcBotShareOffers extends RuntimeRpcPairing {
@@ -42,9 +43,11 @@ export class RuntimeRpcBotShareOffers extends RuntimeRpcPairing {
     const { signal } = this.local.listenerShutdown
     const store = this.botShareDevices
     const hostPublicKeyB64 = this.e2eeKeypair?.publicKeyB64
+    let relay: MobileRelayPairingProvider | null | undefined
     const assertCurrent = () => {
       if (
-        signal.aborted ||
+        !this.isPairingSessionCurrent(signal) ||
+        (relay !== undefined && relay !== this.mobileRelayPairingProvider) ||
         store !== this.botShareDevices ||
         !this.registryActive ||
         !this.local.pairingAllowed ||
@@ -55,7 +58,7 @@ export class RuntimeRpcBotShareOffers extends RuntimeRpcPairing {
       }
     }
     assertCurrent()
-    const relay = await this.ensureRelayPairingProvider()
+    relay = await this.ensureRelayPairingProvider()
     assertCurrent()
     if (!store || !relay || !hostPublicKeyB64) {
       throw new Error('share_offer_unavailable')
@@ -65,6 +68,7 @@ export class RuntimeRpcBotShareOffers extends RuntimeRpcPairing {
       assertCurrent,
       relay,
       hostPublicKeyB64,
+      retireBinding: (device) => this.retireBotShareBinding(device),
       bindRelay: (deviceId, binding) => this.setRelayDeviceBinding(deviceId, binding, assertCurrent)
     }
   }

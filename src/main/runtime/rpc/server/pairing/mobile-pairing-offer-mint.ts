@@ -10,12 +10,14 @@ import {
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { DeviceRegistry } from './device-registry'
+import { sameRelayFamily } from './relay-binding-family'
 import { isExpiredPairingOffer } from './device-entry'
 import { hasPendingMobileOfferRequiringRotation } from './pairing-offer-expiry'
 import type { PairingOfferPrerequisites } from './pairing-offer-prerequisites'
 import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
   pairingUnavailable,
+  type DirectPairingOffer,
   type MobilePairingOffer,
   type MobileRelayPairingProvider,
   type PairingOfferUnavailable
@@ -43,24 +45,7 @@ export type AutomaticMobilePairingHost = {
   isGenerationCurrent: (generation: number) => boolean
   getDeviceRegistry: () => DeviceRegistry | null
   getE2EEPublicKey: () => string | null
-  createDirectOffer: (args: {
-    address?: string | null
-    name?: string
-    rotate?: boolean
-    offerTtlMs?: number
-    createdByDeviceId?: string
-    reach?: RuntimePairingReach
-    deviceId?: string
-  }) =>
-    | PairingOfferUnavailable
-    | {
-        available: true
-        pairingUrl: string
-        endpoint: string
-        deviceId: string
-        webClientUrl: string | null
-        offerExpiresAt: number | null
-      }
+  createDirectOffer: (args: AutomaticMobilePairingArgs & { deviceId: string }) => DirectPairingOffer
   storeConnectionMode: (deviceId: string, mode: MobilePairingConnectionMode) => boolean
   setRelayDeviceBinding: (deviceId: string, binding: RelayDeviceBinding) => Promise<boolean>
   queuePendingRelayRevokes: (createdByDeviceId?: string) => boolean
@@ -100,7 +85,7 @@ async function retireRelayInvite(
   }
   if (device) {
     try {
-      if (!current.removeDevice(deviceId)) {
+      if (!current.removeDevice(deviceId) || current.getDevice(deviceId)) {
         return
       }
     } catch (error) {
@@ -114,7 +99,8 @@ async function retireRelayInvite(
 export async function mintAutomaticMobilePairingOffer(
   host: AutomaticMobilePairingHost,
   args: AutomaticMobilePairingArgs,
-  generation: number
+  generation: number,
+  replacing?: RelayDeviceBinding
 ): Promise<MobilePairingOffer> {
   const prerequisites = host.validatePrerequisites(args)
   if (!prerequisites.available) {
@@ -174,7 +160,11 @@ export async function mintAutomaticMobilePairingOffer(
     relayProvider === host.getRelayProvider()
   const retire = () =>
     retireRelayInvite(host, registry, candidateDeviceId, relayPairing.binding, reusingPending)
-  if (!isCurrent()) {
+  if (
+    !isCurrent() ||
+    relayPairing.binding.relayDeviceId !== candidateDeviceId ||
+    (replacing && !sameRelayFamily(replacing, relayPairing.binding))
+  ) {
     await retire()
     return host.superseded()
   }
@@ -200,6 +190,15 @@ export async function mintAutomaticMobilePairingOffer(
     if (!postMintPrerequisites.available) {
       return postMintPrerequisites
     }
+    // The first invite revealed a different owner. Never publish it on the old family's ID.
+    if (device.relayBinding && !sameRelayFamily(device.relayBinding, relayPairing.binding)) {
+      return mintAutomaticMobilePairingOffer(
+        host,
+        { ...args, rotate: true },
+        generation,
+        relayPairing.binding
+      )
+    }
     directEndpoint = postMintPrerequisites.endpoint
   } else {
     if (needsRotation && !host.queuePendingRelayRevokes(args.createdByDeviceId)) {
@@ -208,6 +207,10 @@ export async function mintAutomaticMobilePairingOffer(
         'device_registry_unavailable',
         'Could not persist Relay cleanup before rotating the pairing code.'
       )
+    }
+    if (!isCurrent()) {
+      await retire()
+      return host.superseded()
     }
     const direct = host.createDirectOffer({
       ...args,
@@ -237,7 +240,10 @@ export async function mintAutomaticMobilePairingOffer(
   } catch (error) {
     console.warn('[runtime] Failed to persist Relay pairing binding:', error)
   }
-  if (!isCurrent() || registry.getDevice(candidateDeviceId)?.lastSeenAt) {
+  const published = registry
+    .listDevices({ fresh: true })
+    .find((row) => row.deviceId === candidateDeviceId)
+  if (!isCurrent() || !published || published.lastSeenAt !== 0) {
     await retire()
     return host.superseded()
   }
@@ -262,7 +268,7 @@ export async function mintAutomaticMobilePairingOffer(
   return {
     available: true,
     deviceId: candidateDeviceId,
-    endpoint: directEndpoint,
+    endpoint: args.reach === 'relay' && !args.address ? null : directEndpoint,
     webClientUrl,
     offerExpiresAt,
     connectionMode: 'automatic',

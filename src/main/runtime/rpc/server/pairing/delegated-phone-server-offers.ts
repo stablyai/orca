@@ -33,6 +33,7 @@ const NO_ROUTE_GUIDANCE =
 
 type ChainedOfferServer = Pick<
   RuntimeRpcMobilePairing,
+  | 'capturePairingSession'
   | 'createMobilePairingOffer'
   | 'getBoundWebSocketHost'
   | 'getDeviceRegistry'
@@ -111,11 +112,20 @@ async function createChainedMobileOffer(
   lookup?: DefaultRouteInterfaceLookup
 ): Promise<PairedDesktopMobileOfferResult> {
   // STA-2370: never widen for a chained offer. A direct route only when the listener already answers off this host.
+  const current = server.capturePairingSession()
+  const stopped = {
+    available: false,
+    reason: 'websocket_unavailable',
+    guidance: 'Runtime RPC server is stopping'
+  } as const
   const bound = server.getBoundWebSocketHost()
   const address =
     bound !== null && pinnedListenerAddress(bound) !== null
       ? await getDefaultPairingAddress(bound, lookup)
       : null
+  if (!current()) {
+    return stopped
+  }
   const offer = {
     address,
     name: options.name,
@@ -126,7 +136,10 @@ async function createChainedMobileOffer(
     reach: caller.pairingReach ?? 'network',
     exposure: 'as-bound'
   } as const
-  const offered = await mintOffer(server, offer, address, options)
+  const offered = await mintOffer(server, offer, address, options, current)
+  if (!current()) {
+    return stopped
+  }
   // Revoked while the offer was minted: the cascade already ran and would never reach it.
   if (offered.available && !server.getDeviceRegistry()?.getDevice(caller.deviceId)) {
     server.discardPendingMobilePairingDevice(offered.deviceId)
@@ -143,7 +156,8 @@ async function mintOffer(
     connectionMode: 'automatic' | 'local-only'
     fallbackToLocalOnRelayFailure: boolean
     noLanGuidance: string
-  }
+  },
+  current: () => boolean
 ): Promise<PairedDesktopMobileOfferResult> {
   const direct = address !== null
   if (options.connectionMode === 'automatic') {
@@ -152,6 +166,7 @@ async function mintOffer(
     // A newer request took the mint's turn: retrying beats a LAN-only pairing that refuses Relay.
     if (
       relayed.available ||
+      !current() ||
       !options.fallbackToLocalOnRelayFailure ||
       !address ||
       relayed.relayFailure?.code === 'relay_request_superseded'

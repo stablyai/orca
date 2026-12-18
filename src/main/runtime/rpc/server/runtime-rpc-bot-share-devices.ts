@@ -40,6 +40,9 @@ export class RuntimeRpcBotShareDevices extends RuntimeRpcMobileDevices {
     const plan = store.withChildren(roots)
     try {
       for (const device of plan) {
+        if (device.retiredBinding && !(await this.retireBotShareBinding(device))) {
+          return false
+        }
         // Keep the row until its Relay cleanup is durable, so a retry finds it again.
         if (
           device.relayBinding &&
@@ -81,6 +84,18 @@ export class RuntimeRpcBotShareDevices extends RuntimeRpcMobileDevices {
     const device = share ? null : this.deviceRegistry?.getDevice(deviceId)
     const scope = share ? botShareCallerScopeOf(share, undefined) : device && callerScopeOf(device)
     return scope?.kind === 'bot-share' ? { botId: scope.botId, accountId: scope.accountId } : null
+  }
+
+  protected async retireBotShareBinding(device: BotShareDevice): Promise<boolean> {
+    const binding = device.retiredBinding
+    if (!binding) {
+      return true
+    }
+    this.mobileSocketWiring?.terminateDeviceConnections(binding.relayDeviceId)
+    return (
+      (await this.queueRelayDeviceRevokeWithRetry(binding)) &&
+      this.queuePhoneCredentialRemoval({ ...device, deviceId: binding.relayDeviceId })
+    )
   }
 
   /** A phone's share credential leaves Orca Cloud too, retried from its outbox until it does. */

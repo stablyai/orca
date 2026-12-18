@@ -46,21 +46,35 @@ export async function provisionBotSharePhone(
     devicePublicKey: params.devicePublicKey,
     phone: { parentDeviceId, shareId: share.shareId }
   })
-  const credential = { botId, shareId: share.shareId, deviceId: device.deviceId }
+  let offer: BotTeamShareOffer | undefined
+  if (!added) {
+    offer = await inviteBotShareDevice(deps, device)
+  }
+  const credential = { botId, shareId: share.shareId, deviceId: offer?.deviceId ?? device.deviceId }
   if (!(await deps.installCredential(credential, params.credentialHash))) {
+    deps.assertCurrent()
     if (added) {
-      await deps.store.remove(device.deviceId)
+      await deps.store.remove(device.deviceId, () => {
+        deps.assertCurrent()
+        if (deps.store.get(device.deviceId) !== device) {
+          throw new Error('share_offer_unavailable')
+        }
+      })
     }
     throw new Error('share_credential_not_installed')
   }
-  const offer: BotTeamShareOffer = await inviteBotShareDevice(deps, device)
+  deps.assertCurrent()
+  offer ??= await inviteBotShareDevice(deps, device)
   // A remove that landed meanwhile found no phone row to end; end the one just made.
   if (shareOf()?.shareId !== share.shareId) {
     await deps.revokeDevices(botId, accountId)
     throw new Error('share_phone_refused')
   }
+  if (deps.store.get(offer.deviceId)?.parentDeviceId !== parentDeviceId) {
+    throw new Error('share_phone_refused')
+  }
   return {
-    deviceId: device.deviceId,
+    deviceId: offer.deviceId,
     sealedOffer: sealBotTeamShareOffer(NODE_PAIRED_E2EE_PRIMITIVES, {
       sealKey: params.sealKey,
       offer

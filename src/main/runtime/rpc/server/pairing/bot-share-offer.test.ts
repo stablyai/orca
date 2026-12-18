@@ -1,19 +1,17 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import { BotShareDeviceStore } from './bot-share-device-store'
 import { mintBotShareOffer } from './bot-share-offer'
 
 const RELAY_HOST = 'AbCdEf0123_-xyZ9'
 
-function setup() {
-  const store = new BotShareDeviceStore(
-    mkdtempSync(join(tmpdir(), 'orca-share-offer-')),
-    () => false
-  )
+function setup(dir = mkdtempSync(join(tmpdir(), 'orca-share-offer-')), owner = 'owner') {
+  const store = new BotShareDeviceStore(dir, () => false)
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
   let invites = 0
   const createPairingRelay = vi.fn(async (relayDeviceId: string) => {
     invites += 1
@@ -32,7 +30,7 @@ function setup() {
       binding: {
         relayHostId: RELAY_HOST,
         relayDeviceId,
-        ownerIdentityKey: 'owner',
+        ownerIdentityKey: owner,
         inviteExpiresAt
       }
     }
@@ -42,10 +40,11 @@ function setup() {
     assertCurrent: () => {},
     relay: { createPairingRelay },
     hostPublicKeyB64: Buffer.from(nacl.box.keyPair().publicKey).toString('base64'),
+    retireBinding: async () => true,
     bindRelay: (deviceId: string, binding: RelayDeviceBinding) =>
       store.setRelayBinding(deviceId, binding)
   }
-  return { store, deps, createPairingRelay }
+  return { dir, store, deps, createPairingRelay }
 }
 
 const alice = { botId: 'bot-1', accountId: 'acct-alice', name: 'Alice' }
@@ -75,6 +74,27 @@ describe('minting a share offer', () => {
     await store.setRelayBinding(deviceId, resumed)
     await mintBotShareOffer(deps, { ...alice, devicePublicKey })
     expect(store.get(deviceId)?.relayBinding).toEqual(resumed)
+  })
+
+  it('retires an old owner’s ID durably before Relay cleanup and resumes after a failed enqueue', async () => {
+    const ask = { ...alice, devicePublicKey: key() }
+    const { dir, deps } = setup()
+    const original = await mintBotShareOffer(deps, ask)
+    const next = setup(dir, 'next')
+    await expect(
+      mintBotShareOffer({ ...next.deps, retireBinding: async () => false }, ask)
+    ).rejects.toThrow('share_offer_unavailable')
+
+    const retry = setup(dir, 'next')
+    expect(retry.store.get(original.deviceId)).toBeNull()
+    const [replacement] = retry.store.list()
+    expect(replacement?.retiredBinding).toMatchObject({
+      ownerIdentityKey: 'owner',
+      relayDeviceId: original.deviceId
+    })
+    const offer = await mintBotShareOffer(retry.deps, ask)
+    expect(offer.deviceId).toBe(replacement?.deviceId)
+    expect(retry.store.get(offer.deviceId)?.retiredBinding).toBeUndefined()
   })
 
   it('makes one row for concurrent asks with the same key', async () => {

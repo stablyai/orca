@@ -31,6 +31,33 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
       : offers.filter((offer) => offer.createdByDeviceId === createdByDeviceId)
   }
 
+  // Expire before enqueueing a family revoke. A failed enqueue leaves a non-reusable row for retry.
+  retirePendingMobileOffers(filter: {
+    createdByDeviceId?: string
+    deviceId?: string
+  }): DeviceEntry[] {
+    this.adoptExternalEdits({ fresh: true })
+    const pending = this.listPendingDevices('mobile', filter.createdByDeviceId)
+    const ids = new Set(
+      pending
+        .filter((d) => filter.deviceId === undefined || d.deviceId === filter.deviceId)
+        .map((d) => d.deviceId)
+    )
+    const now = Date.now()
+    let changed = false
+    const next = this.devices.map((d) => {
+      if (!ids.has(d.deviceId) || !d.relayBinding || (d.offerExpiresAt ?? Infinity) <= now) {
+        return d
+      }
+      changed = true
+      return { ...d, offerExpiresAt: now }
+    })
+    if (changed) {
+      this.devices = this.save(next, { durable: true })
+    }
+    return this.listPendingDevices('mobile').filter((d) => ids.has(d.deviceId))
+  }
+
   listExpiredPairingOffers(scope: DeviceScope): DeviceEntry[] {
     return expiredPairingOffers(this.devices, this.seenDeviceIds).filter((d) => d.scope === scope)
   }

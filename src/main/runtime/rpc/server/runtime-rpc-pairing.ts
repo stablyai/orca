@@ -4,6 +4,7 @@ import {
   runtimeRelayPairingTestSwitchOn
 } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import type { RuntimeDeviceGrant } from '../callers/rpc-method-permission'
+import { sameRelayFamily } from './pairing/relay-binding-family'
 import type { DeviceRegistry } from './pairing/device-registry'
 import type { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import type { DesktopPairingNotification } from '../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
@@ -36,7 +37,7 @@ import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
   pairingUnavailable,
   type MobileRelayPairingProvider,
-  type PairingOfferUnavailable
+  type DirectPairingOffer
 } from './runtime-rpc-pairing-types'
 
 const RELAY_PROVIDER_INSTALL_WAIT_MS = 15_000
@@ -86,6 +87,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     binding: RelayDeviceBinding,
     assertCurrent?: () => void
   ): Promise<boolean> {
+    assertCurrent?.()
     const share = this.botShareDevices?.get(deviceId) ?? null
     const phone = share ? null : this.deviceRegistry?.getDevice(deviceId)
     const current =
@@ -96,16 +98,16 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
         : null) ??
       // Test-only: a paired desktop takes a Relay binding in a dev build (runtime-relay-endpoint.ts).
       (phone?.scope === 'runtime' && runtimeRelayPairingTestSwitchOn() ? phone : null)
-    if (!current) {
+    if (!current || binding.relayDeviceId !== deviceId) {
       return false
     }
-    if (
-      current.relayBinding &&
-      (current.relayBinding.relayHostId !== binding.relayHostId ||
-        current.relayBinding.ownerIdentityKey !== binding.ownerIdentityKey)
-    ) {
-      // Switching account/host must durably revoke the old cloud credential family even while that account is offline.
-      if (!this.queueRelayDeviceRevoke(current.relayBinding)) {
+    if (current.relayBinding && !sameRelayFamily(current.relayBinding, binding)) {
+      // Invites must rotate IDs. Only a signed-in phone may migrate its existing credential.
+      if (
+        !phone?.lastSeenAt ||
+        binding.inviteExpiresAt !== undefined ||
+        !this.queueRelayDeviceRevoke(current.relayBinding)
+      ) {
         return false
       }
     }
@@ -113,6 +115,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       (share
         ? await this.botShareDevices?.setRelayBinding(deviceId, binding, assertCurrent)
         : this.deviceRegistry?.setRelayBinding(deviceId, binding)) ?? false
+    assertCurrent?.()
     if (updated) {
       this.mobileRelayPairingProvider?.onDemandStateChanged?.()
     }
@@ -233,16 +236,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     createdByDeviceId?: string
     // Pre-allocated id for automatic Relay offers whose invite mints before persisting to orca-devices.json.
     deviceId?: string
-  }):
-    | PairingOfferUnavailable
-    | {
-        available: true
-        pairingUrl: string
-        endpoint: string
-        deviceId: string
-        webClientUrl: string | null
-        offerExpiresAt: number | null
-      } {
+  }): DirectPairingOffer {
     const prerequisites = this.validatePairingOfferPrerequisites(args)
     if (!prerequisites.available) {
       return prerequisites
