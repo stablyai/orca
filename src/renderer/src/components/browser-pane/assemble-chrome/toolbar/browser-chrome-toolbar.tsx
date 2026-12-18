@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { ArrowLeft, ArrowRight, RefreshCw, X } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import {
   BrowserNavigationControlRow,
   type BrowserNavigationControls
@@ -105,8 +106,7 @@ export function BrowserChromeToolbar({
       return
     }
     afterMenuCloseRef.current = null
-    event.preventDefault()
-    action()
+    restoreFocusOnClose(event, action)
   }
 
   const navigationItems = hasFoldedNavigation ? (

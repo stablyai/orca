@@ -4409,7 +4409,8 @@
       "securing": "보안 연결 설정 중"
     },
     "routeScreen": {
-      "openingWorkspace": "워크스페이스 여는 중"
+      "openingWorkspace": "워크스페이스 여는 중",
+      "openingItem": "항목 여는 중"
     },
     "sheets": {
       "more": "더 보기",
