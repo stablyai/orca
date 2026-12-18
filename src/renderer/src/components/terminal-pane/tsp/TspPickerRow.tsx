@@ -185,7 +185,8 @@ function ItemChips({ item }: { item: TspPickerItemView }): React.JSX.Element | n
         <span
           key={chip.text}
           className={cn(
-            'shrink-0 rounded-full border px-1.5 text-3xs leading-4',
+            // Chips ellipsize before they clip; the label beside them never shrinks.
+            'min-w-0 truncate rounded-full border px-1.5 text-3xs leading-4',
             chip.on
               ? 'border-border bg-secondary text-secondary-foreground'
               : 'border-transparent text-muted-foreground/70',

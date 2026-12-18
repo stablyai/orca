@@ -111,6 +111,7 @@ export function TspLayerSheet({
       style.maxWidth = placement.width
     } else if (target?.type !== 'dock') {
       style.left = placement.left
+      style.maxWidth = placement.width
       // Tailwind v4 centres with the `translate` property, which `transform: none` does not cancel.
       style.translate = 'none'
     }

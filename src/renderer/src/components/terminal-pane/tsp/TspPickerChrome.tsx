@@ -149,7 +149,7 @@ export function TspPickerScopes({
   return (
     <div
       className={cn(
-        'scrollbar-sleek flex shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border p-1.5',
+        'scrollbar-sleek flex shrink-0 flex-col gap-0.5 overflow-x-hidden overflow-y-auto border-r border-border p-1.5',
         rail ? 'w-11 items-center' : 'w-44'
       )}
     >
