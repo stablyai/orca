@@ -6,17 +6,11 @@ import { loadHosts, peekHosts } from '../host-catalog/host-store'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import { isMethodNotFoundRefusal } from '../transport/rpc/rpc-acceptance-policies'
 import { useHostStatusGates } from '../transport/connection/host-status-gates'
 import { subscribeSharedClientEvents } from '../transport/connection/shared-client-events'
 import { useFocusedSettingsHostClients } from './settings-host-client-connections'
-import {
-  SettingsEmptyRow,
-  SettingsNote,
-  SettingsScreen,
-  SettingsSection
-} from './settings-screen-frame'
+import { SettingsEmptyRow, SettingsScreen, SettingsSection } from './settings-screen-frame'
 import {
   HOST_CHAT_SWITCH_KEYS,
   isHostChatSettingKey,
@@ -26,6 +20,7 @@ import {
 import { hostChatSettingsRead, hostChatSettingWrite } from './host-chat-settings-operations'
 import { useHostChatQueueFollowUps } from './host-chat-queue-follow-ups'
 import { idleStopLabel, idleStopOptions, switchCopy } from './host-chat-settings-copy'
+import { HostChatRereadRow, HostChatWriteNote } from './host-chat-settings-notices'
 
 /** Chat settings a computer keeps for its own chats; each row shows only when that computer accepts it. */
 export default function HostChatSettingsScreen({
@@ -212,17 +207,12 @@ export default function HostChatSettingsScreen({
           showSettings(client, verdict.value, epoch)
           return
         }
-      } catch (error) {
-        if (!isRpcDeliveryUnknown(error)) {
-          // Revert only this key; a read may have landed since the snapshot.
-          showSettings(
-            client,
-            { ...(settingsRef.current ?? previous), [key]: previous[key] },
-            epoch
-          )
-          setWriteNotice('failed')
-          return
-        }
+      } catch {
+        // A lost reply, or an error the host sent after applying it: reread below.
+      }
+      // A reconnect since started over: this write's outcome belongs to the old connection.
+      if (epoch !== acquisition.current) {
+        return
       }
       // The host may have saved it: keep the lock until it reports what it kept.
       setUnverified(true)
@@ -231,6 +221,9 @@ export default function HostChatSettingsScreen({
         (reply) => hostChatSettingsRead.interpret(reply),
         () => null
       )
+      if (epoch !== acquisition.current) {
+        return
+      }
       // A refused or pre-migration reread reports nothing current, so the guess and its lock stay.
       const current = reread?.accepted && client.getGeneration?.() === rereadGeneration
       if (current) {
@@ -286,29 +279,36 @@ export default function HostChatSettingsScreen({
         />
       </SettingsSection>
     )
-  const notice =
-    writeNotice === 'failed' ? (
-      <SettingsNote error>
-        {t(
-          'settings.hostChatSettings.writeFailed',
-          'This computer didn’t save the change. Try again.'
-        )}
-      </SettingsNote>
-    ) : writeNotice === 'unconfirmed' ||
-      writeNotice === 'unreadable' ||
-      ((unverified || queueFollowUps.unverified) && !saving) ? (
-      <SettingsNote error>
-        {readFailed || writeNotice === 'unreadable' || unverified || queueFollowUps.unverified
-          ? t(
-              'settings.hostChatSettings.writeUnconfirmedStale',
-              'This computer didn’t confirm the change, and its settings couldn’t be reloaded. Reopen this screen to check.'
-            )
-          : t(
-              'settings.hostChatSettings.writeUnconfirmed',
-              'This computer didn’t confirm the change. Showing the settings it reports now.'
-            )}
-      </SettingsNote>
+  // A guess left by a write whose reply and reread were lost: Retry reads it again.
+  const queueReread = queueFollowUps.unverified && !queueFollowUps.writing
+  const rereadRow = (settingsReread: boolean) =>
+    !saving && (settingsReread || queueReread) ? (
+      <HostChatRereadRow
+        t={t}
+        onPress={() => {
+          if (settingsReread) {
+            setReadAttempt((attempt) => attempt + 1)
+          }
+          if (queueReread) {
+            queueFollowUps.recheck()
+          }
+        }}
+      />
     ) : null
+  const queueUnverified = queueFollowUps.unverified
+  const notice = (
+    <HostChatWriteNote
+      t={t}
+      kind={
+        writeNotice === 'failed'
+          ? 'failed'
+          : writeNotice !== null || ((unverified || queueUnverified) && !saving)
+            ? 'unconfirmed'
+            : null
+      }
+      stale={readFailed || writeNotice === 'unreadable' || unverified || queueUnverified}
+    />
+  )
 
   return (
     <SettingsScreen
@@ -352,6 +352,7 @@ export default function HostChatSettingsScreen({
           </SettingsSection>
           {queueSection(false)}
           {notice}
+          {rereadRow(false)}
         </>
       ) : !client || settings === null ? (
         <SettingsSection first>
@@ -412,16 +413,7 @@ export default function HostChatSettingsScreen({
             </SettingsSection>
           ) : null}
           {notice}
-          {unverified && !saving && (readFailed || recoveryFailed) ? (
-            <SettingsSection>
-              <ListRow
-                title={t('common.retry', 'Retry')}
-                accent
-                onPress={() => setReadAttempt((attempt) => attempt + 1)}
-                testID="host-chat-settings-reread"
-              />
-            </SettingsSection>
-          ) : null}
+          {rereadRow(unverified && (readFailed || recoveryFailed))}
         </>
       )}
     </SettingsScreen>
