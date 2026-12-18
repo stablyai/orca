@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseBotToolPaste, parseMcpServersPaste } from './bot-tool-paste'
+import { botToolNameFrom } from './bot-tools'
 
 const paste = (text: string) => parseMcpServersPaste(text, 'darwin')
 
@@ -313,5 +314,14 @@ describe('parseBotToolPaste', () => {
     expect(() =>
       parseBotToolPaste('claude mcp add a node x\rclaude mcp add b node y', 'darwin')
     ).toThrow('balanced quotes')
+  })
+})
+
+describe('botToolNameFrom', () => {
+  it("names a local script by its last meaningful path segment, never the user's folder", () => {
+    expect(botToolNameFrom('node /Users/kit/tools/weather/dist/index.js')).toBe('weather')
+    expect(botToolNameFrom('python3 /home/kit/notes-mcp/server.py')).toBe('notes')
+    expect(botToolNameFrom('node C:\\Users\\kit\\jira-tool.js')).toBe('jira-tool')
+    expect(botToolNameFrom('node /Users/kit/index.js')).toBe('tool')
   })
 })
