@@ -133,7 +133,18 @@ export const ADMIN_SUCCESS_LABELS = [
   'erase:busy',
   'erase:mismatch',
   'drain:drained',
-  'drain:idle'
+  'drain:idle',
+  // Read-only answers (the director's /v1/resolve, the edge host census): every outcome is an answer.
+  'verify:verified',
+  'verify:none',
+  'verify:not_here',
+  'inspect:assigned',
+  'inspect:none',
+  // The erasure index (census, backfill, the erasure job). list-hosts answers a list, no outcome,
+  // so its label is the status.
+  'list-hosts:200',
+  'index-host:indexed',
+  'erase-user-index:erased'
 ]
 
 export type Counts = Record<string, number>
