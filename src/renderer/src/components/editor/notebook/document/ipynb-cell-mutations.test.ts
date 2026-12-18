@@ -80,6 +80,23 @@ describe('ipynb cell mutations language metadata', () => {
   })
 })
 
+it('keeps attachments through a code edit without leaving them on an ID-less code cell', () => {
+  const metadata = { 'orca.textCellAttachments': { version: 1, json: '{}' } }
+  const attachments = { 'map.png': { 'image/png': ['YWJj', 'ZA=='] } }
+  const cell = {
+    cell_type: 'markdown',
+    source: ['![map](attachment:map.png)'],
+    metadata,
+    attachments
+  }
+  const input = JSON.stringify({ nbformat: 4, nbformat_minor: 4, metadata: {}, cells: [cell] })
+  const code = updateIpynbCellKind(input, 0, 'code')
+  expect(cellAt(code, 0)).not.toHaveProperty('attachments')
+  const edited = updateIpynbCellSource(code, 0, 'Revised')
+  const restored = updateIpynbCellKind(edited, 0, 'markdown')
+  expect(cellAt(restored, 0)).toEqual({ ...cell, source: ['Revised'] })
+})
+
 it('edits and runs the visible cell without changing skipped notebook records', () => {
   const extension = { cell_type: 'extension', source: ['leave me alone'] }
   const code = { cell_type: 'code', source: ['a'], id: 'code' }
