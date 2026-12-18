@@ -56,20 +56,33 @@ export class BotWorkRecord {
 
   /** Capture the reset boundary before the launch, not when its dispatch finally arrives. */
   async prepareStart(sessionId: string, fallback: BotTurnAddress) {
-    const store = this.deps.store()
     const turn = (await this.turnOf(sessionId)) ?? fallback
-    const expectedResetToken = await store
-      .resetToken(turn.botId, turn.address)
-      .catch((error: unknown) => {
-        // makeCurrent rechecks atomically. Only an address with no reset can recover safely.
-        console.warn(
-          '[bots] reset read failed, requiring an unset reset token at registration',
-          error
-        )
-        return null
-      })
+    let launch: {
+      store?: ReturnType<BotWorkRecordDeps['store']>
+      expectedResetToken: string | null
+    } = { expectedResetToken: null }
+    try {
+      const store = this.deps.store()
+      const expectedResetToken = await store
+        .resetToken(turn.botId, turn.address)
+        .catch((error: unknown) => {
+          // makeCurrent rechecks atomically. Only an address with no reset can recover safely.
+          console.warn(
+            '[bots] reset read failed, requiring an unset reset token at registration',
+            error
+          )
+          return null
+        })
+      launch = { store, expectedResetToken }
+    } catch (error: unknown) {
+      // Fail closed against any prior or concurrent reset if the store cannot be opened yet.
+      console.warn(
+        '[bots] store unavailable during launch preparation, requiring an unset reset token at registration',
+        error
+      )
+    }
     return (start: { taskId: string; dispatchId: string; host: BotWorkHost }) =>
-      this.started(turn, start, { store, expectedResetToken })
+      this.started(turn, start, launch)
   }
 
   /** A worker a bot's turn started becomes its conversation's (or chat's) current row: the newest work wins the
@@ -79,12 +92,12 @@ export class BotWorkRecord {
     turn: BotTurnAddress,
     start: { taskId: string; dispatchId: string; host: BotWorkHost },
     launch?: {
-      store: ReturnType<BotWorkRecordDeps['store']>
+      store?: ReturnType<BotWorkRecordDeps['store']>
       expectedResetToken: string | null
     }
   ): Promise<void> {
     const store = this.deps.store()
-    if (launch && store !== launch.store) {
+    if (launch?.store !== undefined && store !== launch.store) {
       return
     }
     const expectedResetToken = launch
