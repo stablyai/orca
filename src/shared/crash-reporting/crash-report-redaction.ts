@@ -14,7 +14,6 @@ const MAX_STACK_DETAIL_LENGTH = 4_000
 const MAX_BREADCRUMB_NAME_LENGTH = 80
 const MAX_BREADCRUMBS = 30
 
-const BEARER_TOKEN_PATTERN = /\bBearer\s+[A-Za-z0-9._~+/-]{20,}/gi
 const SECRET_PATTERNS = [
   /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/g,
   /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g,
@@ -22,6 +21,7 @@ const SECRET_PATTERNS = [
   /\bsk-[A-Za-z0-9_-]{20,}\b/g,
   /\bxox[baprse]-[A-Za-z0-9-]{10,}/g,
   /\bAKIA[0-9A-Z]{16}\b/g,
+  /\bBearer\s+[A-Za-z0-9._~+/-]{20,}/gi,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g
 ]
 const CREDENTIAL_URL_PATTERN = /\b[A-Za-z0-9._%+-]+:[A-Za-z0-9._%+-]+@(?=[^/\s]+)/g
@@ -31,7 +31,7 @@ const SECRET_KEY_END = String.raw`(?:\\?["'])?\s*[:=]`
 // An escaped quote never carries a value past the next assignment, which keeps its own redaction.
 const BEFORE_NEXT_SECRET = String.raw`(?![\s,;&{]{0,8}\\?["']?\b${SECRET_KEY}${SECRET_KEY_END})`
 const SECRET_ASSIGNMENT_PATTERN = new RegExp(
-  String.raw`\b(${SECRET_KEY})${SECRET_KEY_END}\s*(?:\\"(?:${BEFORE_NEXT_SECRET}(?:\\[^"]|[^"\\\r\n]))*\\"|"(?:${BEFORE_NEXT_SECRET}(?:\\.|[^"\\\r\n]))*"|"[^"\r\n]*"|'[^'\r\n]*'|[^&\s,;]+)`,
+  String.raw`\b(${SECRET_KEY})${SECRET_KEY_END}\s*(?:\\"(?:${BEFORE_NEXT_SECRET}(?:\\[^"]|[^"\\\r\n]))*\\"|"(?:${BEFORE_NEXT_SECRET}(?:\\.|[^"\\\r\n]))*"|"[^"\r\n]*"|'[^'\r\n]*'|(?:Bearer[ \t]+)?[^&\s,;]+)`,
   'gi'
 )
 
@@ -53,7 +53,7 @@ const PATH_PATTERNS = [
 
 /** Whether text holds a token, key or credentialed URL these patterns would redact. */
 export function containsSecretLike(value: string): boolean {
-  return [BEARER_TOKEN_PATTERN, ...SECRET_PATTERNS, CREDENTIAL_URL_PATTERN].some((pattern) =>
+  return [...SECRET_PATTERNS, CREDENTIAL_URL_PATTERN].some((pattern) =>
     new RegExp(pattern.source, pattern.flags.replace('g', '')).test(value)
   )
 }
@@ -62,8 +62,6 @@ export function containsSecretLike(value: string): boolean {
  *  nothing else touched. */
 export function redactSecretLike(value: string): string {
   let redacted = value.replace(CREDENTIAL_URL_PATTERN, '[redacted-credential]@')
-  // Redact Bearer tokens before secret assignments so `access_token: Bearer <token>` does not leave the token behind.
-  redacted = redacted.replace(BEARER_TOKEN_PATTERN, '[redacted-secret]')
   redacted = redacted.replace(
     SECRET_ASSIGNMENT_PATTERN,
     (_match, key: string) => `${key}=[redacted]`
@@ -83,7 +81,6 @@ export function sanitizeCrashReportString(
     sanitized = sanitized.replace(pattern, '[redacted-path]')
   }
   sanitized = sanitized.replace(CREDENTIAL_URL_PATTERN, '[redacted-credential]@')
-  sanitized = sanitized.replace(BEARER_TOKEN_PATTERN, '[redacted-secret]')
   sanitized = sanitized.replace(SECRET_ASSIGNMENT_PATTERN, (_match, key: string) => {
     return `${key}=[redacted]`
   })

@@ -12,6 +12,7 @@ import {
   quotedProviderDetail
 } from '../failures/agent-session-failure-quoted-detail'
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
+import { providerFrameReadableText } from './provider-frame-readable-text'
 import { sanitizeCrashReportString } from '../../crash-reporting/crash-report-redaction'
 import { stripAnsiControlSequences } from '../../source-control/ai/generation/commit-message-agent-output'
 
@@ -56,72 +57,6 @@ function failureLine(text: string): string {
   )
     .replace(/[\p{Cc}\p{Cf}]/gu, ' ')
     .trim()
-}
-
-const FRAME_MESSAGE_KEYS = [
-  'additionalDetails',
-  'message',
-  'text',
-  'warning',
-  'detail',
-  'description',
-  'reason',
-  'error'
-] as const
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function directReadableMessage(value: unknown): string | undefined {
-  if (typeof value === 'string') {
-    return value.trim() || undefined
-  }
-  if (!isRecord(value)) {
-    return undefined
-  }
-  for (const key of FRAME_MESSAGE_KEYS) {
-    const entry = value[key]
-    if (typeof entry === 'string' && entry.trim().length > 0) {
-      return entry.trim()
-    }
-  }
-  return undefined
-}
-
-function readableFramePayloadText(payload: unknown, allowTurn = true): string | undefined {
-  const direct = directReadableMessage(payload)
-  if (direct || !isRecord(payload)) {
-    return direct
-  }
-  for (const key of FRAME_MESSAGE_KEYS) {
-    const nested = directReadableMessage(payload[key])
-    if (nested) {
-      return nested
-    }
-  }
-  if (allowTurn && isRecord(payload.turn)) {
-    return readableFramePayloadText(payload.turn, false)
-  }
-  return undefined
-}
-
-function providerFrameReadableText(
-  frame: AgentJournalStatusItem['providerFrame']
-): string | undefined {
-  const head = frame?.payload?.head
-  if (typeof head !== 'string') {
-    return undefined
-  }
-  const trimmed = head.trim()
-  if (!trimmed) {
-    return undefined
-  }
-  try {
-    return readableFramePayloadText(JSON.parse(trimmed))
-  } catch {
-    return trimmed.startsWith('{') || trimmed.startsWith('[') ? undefined : trimmed
-  }
 }
 
 function rawProviderErrorText(body: AgentJournalStatusItem): string | undefined {

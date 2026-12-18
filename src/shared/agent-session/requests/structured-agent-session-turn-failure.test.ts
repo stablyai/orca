@@ -259,3 +259,53 @@ it('reads provider error text from Codex providerFrame without fact.detail, and 
     )
   ).toBeUndefined()
 })
+
+it('extracts readable error text from truncated providerFrame JSON while ignoring malformed untruncated JSON', () => {
+  const frameItems = (head: string, truncated: boolean): AgentJournalRenderItem[] =>
+    turnStatus({
+      kind: 'status',
+      tone: 'error',
+      providerFrame: {
+        provider: 'codex',
+        kind: 'notification:error',
+        payload: {
+          head,
+          byteLength: head.length + (truncated ? 1024 : 0),
+          digest: 'abc',
+          truncated
+        }
+      },
+      ...agentSessionFailureWords(agentSessionFailureFact('providerResponseFailed'), {
+        agentName: 'Codex',
+        provider: 'codex',
+        surface: 'row'
+      })
+    })
+
+  const oversized = `{"message":"${'x'.repeat(17_000)}`
+  expect(structuredAgentSessionTurnFailureDetail(frameItems(oversized, true), 'turn-1')).toBe(
+    `${'x'.repeat(512)}...`
+  )
+
+  const nested =
+    '{"threadId":"t1","meta":["\\"message\\":\\"fake\\""],"error":{"message":"Selected model is at capacity'
+  expect(structuredAgentSessionTurnFailureDetail(frameItems(nested, true), 'turn-1')).toBe(
+    'Selected model is at capacity'
+  )
+
+  const escaped =
+    '{"error":{"message":"Provider said \\"quota exceeded\\"","additionalDetails":"Blocked \\"policy\\"\\nRetry\\u0021\\'
+  expect(structuredAgentSessionTurnFailureDetail(frameItems(escaped, true), 'turn-1')).toBe(
+    'Blocked "policy" Retry!'
+  )
+
+  const turnNested =
+    '{"threadId":"t1","turn":{"id":"turn-1","status":"failed","error":{"message":"Turn error over limit'
+  expect(structuredAgentSessionTurnFailureDetail(frameItems(turnNested, true), 'turn-1')).toBe(
+    'Turn error over limit'
+  )
+
+  expect(
+    structuredAgentSessionTurnFailureDetail(frameItems(nested, false), 'turn-1')
+  ).toBeUndefined()
+})

@@ -26,7 +26,7 @@ it('redacts Slack xoxe- refresh tokens', () => {
   expect(redactSecretLike('refresh xoxe-1-made-up-example-token')).toBe('refresh [redacted-secret]')
 })
 
-it('redacts Bearer tokens before secret-key assignments across header, quoted, and unquoted forms', () => {
+it('redacts Bearer tokens across header, quoted, unquoted, assignment-overlap, and multiline forms', () => {
   const token = 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6'
   expect(containsSecretLike(`Authorization: Bearer ${token}`)).toBe(true)
   expect(redactSecretLike(`Authorization: Bearer ${token}`)).toBe(
@@ -38,11 +38,18 @@ it('redacts Bearer tokens before secret-key assignments across header, quoted, a
   for (const input of [
     `access_token: Bearer ${token}`,
     `access_token: "Bearer ${token}"`,
-    `access_token: 'Bearer ${token}'`
+    `access_token='Bearer ${token}'`
   ]) {
     expect(redactSecretLike(input)).toBe('access_token=[redacted]')
     expect(sanitizeCrashReportString(input)).toBe('access_token=[redacted]')
   }
+  const overlapping = 'Authorization: Bearer ANTHROPIC_AUTH_TOKEN=opaqueCredentialValue42'
+  expect(redactSecretLike(overlapping)).not.toContain('opaqueCredentialValue42')
+  expect(sanitizeCrashReportString(overlapping)).not.toContain('opaqueCredentialValue42')
+
+  const multiline = 'access_token: Bearer\nsafe text'
+  expect(redactSecretLike(multiline)).toBe('access_token=[redacted]\nsafe text')
+  expect(sanitizeCrashReportString(multiline)).toBe('access_token=[redacted]\nsafe text')
 })
 
 it.each([
