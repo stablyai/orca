@@ -1,12 +1,17 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import type { TelegramConversationTarget } from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { deliverTelegramAnswer } from './telegram-bridge-delivery'
+import {
+  chunkTelegramHtml,
+  markdownToTelegramHtml,
+  TELEGRAM_MAX_MESSAGE_CHARS
+} from './telegram-format'
 import { TELEGRAM_RICH_MAX_CHARS } from './telegram-rich-format'
 import { TelegramStateStore } from './telegram-state-store'
 
@@ -31,6 +36,7 @@ async function createRig() {
     client,
     stateStore,
     cleanup: async () => {
+      await stateStore.flush().catch(() => undefined)
       await fake.close()
       rmSync(dir, { recursive: true, force: true })
     }
@@ -41,6 +47,7 @@ describe('Telegram Rich Message delivery & fallback', () => {
   const cleanups: (() => Promise<void>)[] = []
 
   afterEach(async () => {
+    vi.restoreAllMocks()
     while (cleanups.length > 0) {
       await cleanups.pop()!()
     }
@@ -290,10 +297,204 @@ describe('Telegram Rich Message delivery & fallback', () => {
     expect(rig.fake.recordedCalls.filter((c) => c.method === 'sendMessage')).toHaveLength(0)
   })
 
+  it('records accepted send progress before thread tracking so state-read failures never repost', async () => {
+    const rig = await createRig()
+    cleanups.push(rig.cleanup)
+    let sentChunks = 0
+    const addToThread = vi
+      .spyOn(rig.stateStore, 'addMessageToThread')
+      .mockRejectedValueOnce(new Error('state read failed'))
+
+    await expect(
+      deliverTelegramAnswer({
+        client: rig.client,
+        stateStore: rig.stateStore,
+        externalId: 'ext:dm:state-failure',
+        target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+        markdown: TABLE_MD,
+        botName: 'Scout',
+        onChunkSent: (count = 1) => {
+          sentChunks += count
+        }
+      })
+    ).rejects.toThrow('state read failed')
+    expect(rig.fake.recordedCalls.map((c) => c.method)).toEqual(['sendRichMessage'])
+    expect(sentChunks).toBe(1)
+
+    const retried = await deliverTelegramAnswer({
+      client: rig.client,
+      stateStore: rig.stateStore,
+      externalId: 'ext:dm:state-failure',
+      target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+      markdown: TABLE_MD,
+      botName: 'Scout',
+      fromChunk: sentChunks
+    })
+    expect(retried).toEqual([])
+    expect(rig.fake.recordedCalls.map((c) => c.method)).toEqual(['sendRichMessage'])
+    expect(addToThread).toHaveBeenCalledTimes(1)
+  })
+
+  it('records accepted reply.md progress before thread tracking so state-read failures never repost', async () => {
+    const rig = await createRig()
+    cleanups.push(rig.cleanup)
+    const structured15Kb = Array.from(
+      { length: 20 },
+      (_, i) => `## Section ${i + 1}\n\n- ${'structured report line '.repeat(35).trim()}`
+    ).join('\n\n')
+    rig.fake.injectNextError(TOKEN, 'sendRichMessage', {
+      status: 404,
+      errorCode: 404,
+      description: 'Not Found'
+    })
+    let sentChunks = 0
+    const addToThread = vi
+      .spyOn(rig.stateStore, 'addMessageToThread')
+      .mockRejectedValueOnce(new Error('state read failed'))
+
+    await expect(
+      deliverTelegramAnswer({
+        client: rig.client,
+        stateStore: rig.stateStore,
+        externalId: 'ext:dm:doc-state-failure',
+        target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+        markdown: structured15Kb,
+        botName: 'Scout',
+        onChunkSent: (count = 1) => {
+          sentChunks += count
+        }
+      })
+    ).rejects.toThrow('state read failed')
+    expect(rig.fake.recordedCalls.map((c) => c.method)).toEqual(['sendRichMessage', 'sendDocument'])
+    expect(sentChunks).toBeGreaterThan(1)
+
+    const retried = await deliverTelegramAnswer({
+      client: rig.client,
+      stateStore: rig.stateStore,
+      externalId: 'ext:dm:doc-state-failure',
+      target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+      markdown: structured15Kb,
+      botName: 'Scout',
+      fromChunk: sentChunks
+    })
+    expect(retried).toEqual([])
+    expect(rig.fake.recordedCalls.map((c) => c.method)).toEqual(['sendRichMessage', 'sendDocument'])
+    expect(addToThread).toHaveBeenCalledTimes(1)
+  })
+
+  it('falls back on HTTP 405 but propagates 429 and 401 with fallback-eligible body error_code', async () => {
+    const rig = await createRig()
+    cleanups.push(rig.cleanup)
+
+    rig.fake.injectNextError(TOKEN, 'sendRichMessage', {
+      status: 405,
+      errorCode: 405,
+      description: 'Method Not Allowed'
+    })
+    const sent = await deliverTelegramAnswer({
+      client: rig.client,
+      stateStore: rig.stateStore,
+      externalId: 'ext:dm:405-fallback',
+      target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+      markdown: TABLE_MD,
+      botName: 'Scout'
+    })
+    expect(sent).toHaveLength(1)
+    expect(rig.fake.recordedCalls.map((c) => c.method)).toEqual(['sendRichMessage', 'sendMessage'])
+
+    const before429 = rig.fake.recordedCalls.length
+    rig.fake.injectNextError(TOKEN, 'sendRichMessage', {
+      status: 429,
+      errorCode: 400,
+      description: 'Too Many Requests: retry after 5',
+      retryAfterSec: 5
+    })
+    const err429 = await deliverTelegramAnswer({
+      client: rig.client,
+      stateStore: rig.stateStore,
+      externalId: 'ext:dm:429-mismatch',
+      target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+      markdown: TABLE_MD,
+      botName: 'Scout'
+    }).catch((error: unknown) => error)
+    expect(err429).toBeInstanceOf(TelegramApiError)
+    expect(rig.fake.recordedCalls.slice(before429).map((c) => c.method)).toEqual([
+      'sendRichMessage'
+    ])
+
+    const before401 = rig.fake.recordedCalls.length
+    rig.fake.injectNextError(TOKEN, 'sendRichMessage', {
+      status: 401,
+      errorCode: 400,
+      description: 'Unauthorized'
+    })
+    const err401 = await deliverTelegramAnswer({
+      client: rig.client,
+      stateStore: rig.stateStore,
+      externalId: 'ext:dm:401-mismatch',
+      target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+      markdown: TABLE_MD,
+      botName: 'Scout'
+    }).catch((error: unknown) => error)
+    expect(err401).toBeInstanceOf(TelegramApiError)
+    expect(rig.fake.recordedCalls.slice(before401).map((c) => c.method)).toEqual([
+      'sendRichMessage'
+    ])
+  })
+
+  it('preserves overflow table cells in HTML fallback for short replies and refused documents', async () => {
+    const rig = await createRig()
+    cleanups.push(rig.cleanup)
+    const overflowTable = [
+      '| A | B |',
+      '| --- | --- |',
+      '| one | two | EXTRA_CELL_MUST_SURVIVE |'
+    ].join('\n')
+
+    const shortSent = await deliverTelegramAnswer({
+      client: rig.client,
+      stateStore: rig.stateStore,
+      externalId: 'ext:dm:short-overflow',
+      target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+      markdown: overflowTable,
+      botName: 'Scout'
+    })
+    expect(shortSent).toHaveLength(1)
+    expect(rig.fake.recordedCalls.map((c) => c.method)).toEqual(['sendMessage'])
+    expect(String(rig.fake.recordedCalls[0]!.body.text)).toContain('EXTRA_CELL_MUST_SURVIVE')
+
+    const beforeLong = rig.fake.recordedCalls.length
+    rig.fake.injectNextError(TOKEN, 'sendDocument', {
+      status: 403,
+      errorCode: 403,
+      description: 'Forbidden: not enough rights to send documents'
+    })
+    const longOverflow = `${overflowTable}\n\n${'detail line\n'.repeat(1200)}`
+    const longSent = await deliverTelegramAnswer({
+      client: rig.client,
+      stateStore: rig.stateStore,
+      externalId: 'ext:dm:long-overflow',
+      target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+      markdown: longOverflow,
+      botName: 'Scout'
+    })
+    expect(longSent.length).toBeGreaterThan(0)
+    const longCalls = rig.fake.recordedCalls.slice(beforeLong)
+    expect(longCalls[0]!.method).toBe('sendDocument')
+    const htmlBodies = longCalls
+      .filter((c) => c.method === 'sendMessage')
+      .map((c) => String(c.body.text))
+      .join('\n')
+    expect(htmlBodies).toContain('EXTRA_CELL_MUST_SURVIVE')
+  })
+
   it('skips sendRichMessage when resuming a partially delivered chunked reply (fromChunk > 0)', async () => {
     const rig = await createRig()
     cleanups.push(rig.cleanup)
     const md = `${TABLE_MD}\n\n${'word '.repeat(900)}`
+    const expectedChunks = chunkTelegramHtml(markdownToTelegramHtml(md), TELEGRAM_MAX_MESSAGE_CHARS)
+    expect(expectedChunks.length).toBeGreaterThan(1)
+    const fromChunk = 1
     let chunksReported = 0
 
     const sent = await deliverTelegramAnswer({
@@ -303,13 +504,16 @@ describe('Telegram Rich Message delivery & fallback', () => {
       target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
       markdown: md,
       botName: 'Scout',
-      fromChunk: 1,
+      fromChunk,
       onChunkSent: () => {
         chunksReported += 1
       }
     })
-    expect(sent.length).toBeGreaterThan(0)
+    expect(sent.length).toBe(expectedChunks.length - fromChunk)
     expect(chunksReported).toBe(sent.length)
     expect(rig.fake.recordedCalls.every((c) => c.method === 'sendMessage')).toBe(true)
+    expect(rig.fake.recordedCalls.map((c) => String(c.body.text))).toEqual(
+      expectedChunks.slice(fromChunk)
+    )
   })
 })

@@ -1,5 +1,6 @@
 // GFM Markdown table parser -> Telegram InputRichBlockTable (official 20-column cap + is_compact).
 import { parseInlineRichText } from './telegram-rich-inline'
+import { TELEGRAM_RICH_MAX_BLOCKS } from './telegram-rich-metrics'
 import type {
   TelegramInputRichBlockTable,
   TelegramRichBlockTableCell,
@@ -8,6 +9,7 @@ import type {
 
 export const TELEGRAM_RICH_MAX_TABLE_COLUMNS = 20
 export const TELEGRAM_RICH_COMPACT_TABLE_MIN_COLUMNS = 4
+export const TELEGRAM_RICH_MAX_TABLE_BODY_ROWS = TELEGRAM_RICH_MAX_BLOCKS - 2
 
 const TABLE_DELIM_CELL_RE = /^:?-+:?$/
 const TABLE_BLOCK_BREAK_RE = /^\s*(?:#{1,6}\s|>|[-*+]\s|\d+\.\s|```|~~~)/
@@ -34,7 +36,7 @@ export function parseTableAlignments(
   const headers = parseTableRow(header)
   const delims = parseTableRow(delim)
   if (
-    delims.length < 2 ||
+    delims.length < 1 ||
     delims.length !== headers.length ||
     !delims.every((cell) => TABLE_DELIM_CELL_RE.test(cell))
   ) {
@@ -48,6 +50,7 @@ export function parseTableAlignments(
 export type ReadMarkdownTableResult =
   | { kind: 'table'; block: TelegramInputRichBlockTable; nextLine: number }
   | { kind: 'oversized'; nextLine: number }
+  | { kind: 'over_budget'; nextLine: number }
   | { kind: 'lossy_row'; nextLine: number }
 
 /** Reads a GFM table starting at lines[start]; returns null for header-only or non-table text. */
@@ -61,17 +64,27 @@ export function readMarkdownTableBlock(
     return null
   }
   const bodyLines: string[] = []
+  let bodyCount = 0
+  let overBudget = false
   let j = start + 2
   while (j < lines.length && isTableBodyLine(lines[j] ?? '')) {
-    bodyLines.push(lines[j] ?? '')
+    if (bodyCount < TELEGRAM_RICH_MAX_TABLE_BODY_ROWS) {
+      bodyLines.push(lines[j] ?? '')
+    } else {
+      overBudget = true
+    }
+    bodyCount += 1
     j += 1
   }
-  if (bodyLines.length === 0) {
+  if (bodyCount === 0) {
     return null
   }
   const headers = parseTableRow(headerLine)
   if (headers.length > TELEGRAM_RICH_MAX_TABLE_COLUMNS) {
     return { kind: 'oversized', nextLine: j }
+  }
+  if (overBudget) {
+    return { kind: 'over_budget', nextLine: j }
   }
   const parsedRows = bodyLines.map((row) => parseTableRow(row))
   // Rich conversion must be lossless; bail out so delivery falls back rather than dropping cells.

@@ -92,6 +92,9 @@ export function evaluateTelegramRichMessage(
   if (features.hasOversizedTable) {
     return { useRich: false, reason: 'table_too_wide' }
   }
+  if (features.hasOverBudgetTable) {
+    return { useRich: false, reason: 'exceeds_block_limit' }
+  }
   if (features.hasLossyTable) {
     return { useRich: false, reason: 'table_row_overflow' }
   }
@@ -141,14 +144,20 @@ export function shouldSendRichMessage(markdown: string, htmlChunks?: readonly st
   return evaluateTelegramRichMessage(markdown, { htmlChunks }).useRich
 }
 
-const FALLBACK_HTTP_STATUSES = new Set([400, 403, 404, 413, 501])
+const FALLBACK_HTTP_STATUSES = new Set([400, 403, 404, 405, 413, 501])
 
 /** True when a sendRichMessage API error should transparently fall back to HTML / reply.md. */
 export function shouldFallbackFromRichMessageError(error: unknown): error is TelegramApiError {
   if (!(error instanceof TelegramApiError)) {
     return false
   }
-  if (error.kind === 'rate_limit' || error.kind === 'unauthorized' || error.kind === 'network') {
+  if (
+    error.kind === 'rate_limit' ||
+    error.kind === 'unauthorized' ||
+    error.kind === 'network' ||
+    error.httpStatus === 429 ||
+    error.httpStatus === 401
+  ) {
     return false
   }
   return (

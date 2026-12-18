@@ -73,10 +73,9 @@ export async function deliverTelegramAnswer(p: {
     canFallback: (error: unknown) => error is TelegramApiError,
     label: string
   ): Promise<TelegramMessage[] | null> => {
+    let msg: TelegramMessage
     try {
-      const msg = await send(post)
-      await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, msg.message_id)
-      return [msg]
+      msg = await send(post)
     } catch (error) {
       if (!canFallback(error)) {
         throw error
@@ -84,6 +83,12 @@ export async function deliverTelegramAnswer(p: {
       console.warn(`[telegram-bridge] ${label}; falling back:`, error.description)
       return null
     }
+    // Mark every covered chunk first so a state-read failure during thread tracking never reposts.
+    for (let i = 0; i < chunks.length; i += 1) {
+      await p.onChunkSent?.()
+    }
+    await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, msg.message_id)
+    return [msg]
   }
   if ((p.fromChunk ?? 0) === 0) {
     const richMessage = buildTelegramRichMessage(p.markdown, {
