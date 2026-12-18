@@ -76,7 +76,8 @@ export async function readAntigravityWindowUsage(
   const found = await findAntigravityTranscriptSource(
     chat,
     conversationId,
-    AbortSignal.timeout(TRANSCRIPT_READ_TIMEOUT_MS)
+    AbortSignal.timeout(TRANSCRIPT_READ_TIMEOUT_MS),
+    { rejectOnIoError: true }
   )
   if (found.kind === 'missing') {
     return null

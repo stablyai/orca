@@ -126,11 +126,11 @@ async function antigravityWindowUsage(input: AgentWindowUsageInput): Promise<Aut
       'Antigravity usage is read for Orca chats only; a terminal run names no conversation.'
     )
   }
+  // Steps a follow-up turn writes while the read runs must not land in this window.
+  const to = Math.min(windowEnd(input, completedAt), Date.now())
   const sums = await Promise.all(
     ids.map((id) =>
-      readAntigravityWindowUsage(chat, id, startedAt, windowEnd(input, completedAt)).catch(
-        () => 'failed' as const
-      )
+      readAntigravityWindowUsage(chat, id, startedAt, to).catch(() => 'failed' as const)
     )
   )
   // A transcript that could not be read may hold steps, so the run stays retryable.
