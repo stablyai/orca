@@ -10,7 +10,9 @@ const BACKGROUND_RUNTIME_METHODS = new Set([
   'git.conflictOperation',
   'git.branchCompare',
   'git.upstreamStatus',
-  'worktree.prefetchCreateBase'
+  'worktree.prefetchCreateBase',
+  'files.pathsExist',
+  'files.hostPathsExist'
 ])
 
 const LONG_WAIT_RUNTIME_METHODS = new Set([

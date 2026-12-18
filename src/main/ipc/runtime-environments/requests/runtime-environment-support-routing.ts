@@ -73,8 +73,11 @@ export function shouldRouteSubscriptionBySupport(method: string): boolean {
     method === 'accounts.antigravityLoginSubscribe' ||
     method === 'notifications.subscribe' ||
     method === 'files.watch' ||
-    // Every remote chat holds one; share the control socket rather than open a socket per pane.
-    method === 'orchestration.workerApprovalsSubscribe'
+    // Every remote chat and group member opens these on switch; share the control socket rather
+    // than dialing a new TCP/WebSocket/E2EE handshake per pane.
+    method === 'agentSession.subscribe' ||
+    method === 'orchestration.workerApprovalsSubscribe' ||
+    method === 'orchestration.workerDockSubscribe'
   )
 }
 

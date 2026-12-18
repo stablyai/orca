@@ -4,6 +4,7 @@ import {
   closeSharedControlSocketState,
   finishSharedControlSubscription
 } from './remote-runtime-shared-control-state'
+import { endsWithSharedControlSocket } from './remote-runtime-shared-control-protocol'
 import { finishCloseAfterReadySubscriptions } from '../requests/remote-runtime-shared-control-subscriptions'
 import type {
   SharedControlConnectionState,
@@ -46,7 +47,7 @@ export function closeSharedControlSocket(args: {
   // streams replay on the next socket. The caller tells their owners (the returned function) once
   // the close settled, so an owner reopening its stream finds this socket closed.
   const endedStreams = Array.from(args.subscriptions.values()).filter(
-    (subscription) => subscription.binaryChannel !== undefined && subscription.sent
+    (subscription) => endsWithSharedControlSocket(subscription) && subscription.sent
   )
   for (const stream of endedStreams) {
     finishSharedControlSubscription(args.subscriptions, stream, false)
@@ -68,7 +69,7 @@ export function channelStreamsEndedByClose(
 ): () => void {
   const streams = Array.from(subscriptions.values()).filter(
     (subscription) =>
-      subscription.binaryChannel !== undefined && subscription.sent && !subscription.closed
+      endsWithSharedControlSocket(subscription) && subscription.sent && !subscription.closed
   )
   return () => notifyChannelStreamsEnded(streams)
 }

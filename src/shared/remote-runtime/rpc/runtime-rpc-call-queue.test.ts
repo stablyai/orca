@@ -77,4 +77,29 @@ describe('RuntimeRpcCallQueuePool', () => {
       await Promise.all(polls)
     }
   )
+
+  it.each(['files.pathsExist', 'files.hostPathsExist'])(
+    'caps %s to background concurrency so foreground chat reads are never starved',
+    async (method) => {
+      const pool = new RuntimeRpcCallQueuePool()
+      const gates = Array.from({ length: 9 }, deferred)
+      let started = 0
+      const probes = gates.map((gate) =>
+        pool.enqueue('env-1', method, () => {
+          started += 1
+          return gate.promise
+        })
+      )
+
+      expect(started).toBe(2)
+      await expect(pool.enqueue('env-1', 'agentSession.history', async () => 'ok')).resolves.toBe(
+        'ok'
+      )
+
+      for (const gate of gates) {
+        gate.resolve()
+      }
+      await Promise.all(probes)
+    }
+  )
 })

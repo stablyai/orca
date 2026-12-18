@@ -20,6 +20,18 @@ export function isEndResult(result: unknown): boolean {
   )
 }
 
+export function endsWithSharedControlSocket(
+  subscription: Pick<SharedControlLogicalSubscription<unknown>, 'method' | 'binaryChannel'>
+): boolean {
+  // Channel streams and cursor/generation-scoped streams end with the socket rather than replaying
+  // stale opening params; their owners reopen with fresh state on reconnect.
+  return (
+    subscription.binaryChannel !== undefined ||
+    subscription.method === 'agentSession.subscribe' ||
+    subscription.method === 'orchestration.workerDockSubscribe'
+  )
+}
+
 export function getCleanupRequest(
   subscription: SharedControlLogicalSubscription<unknown>
 ): { method: string; params: unknown } | null {
@@ -51,7 +63,24 @@ export function getCleanupRequest(
   if (subscription.method === 'accounts.antigravityLoginSubscribe') {
     return cleanupBySubscriptionId('accounts.antigravityLoginUnsubscribe', subscription.requestId)
   }
-  if (subscription.method === 'orchestration.workerApprovalsSubscribe') {
+  if (subscription.method === 'agentSession.subscribe') {
+    const sessionId =
+      typeof subscription.params === 'object' &&
+      subscription.params !== null &&
+      'sessionId' in subscription.params
+        ? subscription.params.sessionId
+        : undefined
+    return typeof sessionId === 'string' && sessionId.length > 0
+      ? {
+          method: 'agentSession.unsubscribe',
+          params: { sessionId, subscriptionId: subscription.requestId }
+        }
+      : null
+  }
+  if (
+    subscription.method === 'orchestration.workerApprovalsSubscribe' ||
+    subscription.method === 'orchestration.workerDockSubscribe'
+  ) {
     return cleanupBySubscriptionId(
       'orchestration.workerApprovalsUnsubscribe',
       subscription.requestId

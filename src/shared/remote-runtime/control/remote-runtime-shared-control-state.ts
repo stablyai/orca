@@ -7,7 +7,11 @@ import type {
   SharedControlPendingRequest,
   SharedControlReadyWaiter
 } from './remote-runtime-shared-control-types'
-import { getSubscriptionId, isEndResult } from './remote-runtime-shared-control-protocol'
+import {
+  endsWithSharedControlSocket,
+  getSubscriptionId,
+  isEndResult
+} from './remote-runtime-shared-control-protocol'
 import { tagRuntimeSubscriptionReplayResponse } from '../rpc/runtime-subscription-replay'
 
 export function rejectSharedControlPendingRequest(
@@ -135,7 +139,7 @@ export function handleSharedControlSubscriptionResponse(
   // A channel stream's error ended it on the host, which released its channel.
   if (response.ok && isEndResult(response.result)) {
     finishSharedControlSubscription(subscriptions, subscription, false)
-  } else if (!response.ok && subscription.binaryChannel !== undefined) {
+  } else if (!response.ok && endsWithSharedControlSocket(subscription)) {
     finishSharedControlSubscription(subscriptions, subscription, true)
   }
 }

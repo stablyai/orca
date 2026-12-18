@@ -2,8 +2,13 @@
 // a channel stream ends with its socket, so a reconnect never resends it past the relay check.
 import { describe, expect, it, vi } from 'vitest'
 import { RemoteRuntimeSharedControlConnection } from './remote-runtime-shared-control-connection'
+import { getCleanupRequest } from './remote-runtime-shared-control-protocol'
+import { closeSharedControlSocket } from './remote-runtime-shared-control-socket-close'
 import { handleSharedControlSubscriptionResponse } from './remote-runtime-shared-control-state'
-import { replaySharedControlSubscriptions } from '../requests/remote-runtime-shared-control-subscriptions'
+import {
+  closeSharedControlLogicalSubscription,
+  replaySharedControlSubscriptions
+} from '../requests/remote-runtime-shared-control-subscriptions'
 import type { SharedControlLogicalSubscription } from './remote-runtime-shared-control-types'
 
 const pairing = {
@@ -78,4 +83,136 @@ describe('relayed shared-control streams', () => {
     expect(stream.closed).toBe(true)
     expect(subscriptions.size).toBe(0)
   })
+
+  it('builds frame-scoped unsubscribe requests for shared-control agentSession and workerDock streams', () => {
+    const transcript: SharedControlLogicalSubscription<unknown> = {
+      requestId: 'req-transcript-1',
+      method: 'agentSession.subscribe',
+      params: { sessionId: 'sess-1' },
+      retainedParamsBytes: 0,
+      callbacks,
+      sent: true,
+      closed: false,
+      closeAfterReady: false,
+      remoteSubscriptionId: null
+    }
+    const dock: SharedControlLogicalSubscription<unknown> = {
+      requestId: 'req-dock-1',
+      method: 'orchestration.workerDockSubscribe',
+      params: { party: 'session:sess-1' },
+      retainedParamsBytes: 0,
+      callbacks,
+      sent: true,
+      closed: false,
+      closeAfterReady: false,
+      remoteSubscriptionId: null
+    }
+    expect(getCleanupRequest(transcript)).toEqual({
+      method: 'agentSession.unsubscribe',
+      params: { sessionId: 'sess-1', subscriptionId: 'req-transcript-1' }
+    })
+    expect(getCleanupRequest(dock)).toEqual({
+      method: 'orchestration.workerApprovalsUnsubscribe',
+      params: { subscriptionId: 'req-dock-1' }
+    })
+  })
+
+  it.each([
+    {
+      method: 'agentSession.subscribe',
+      params: { sessionId: 'sess-2', cursor: { epoch: 'e1', sequence: 10 } }
+    },
+    {
+      method: 'orchestration.workerDockSubscribe',
+      params: { party: 'session:sess-2' }
+    }
+  ])(
+    'ends sent $method streams on socket close or ok:false and never replays or sends unsubscribe before sent',
+    ({ method, params }) => {
+      // Unsent stream must not be replayed on reconnect and closing it must not emit a ghost unsubscribe.
+      const unsent: SharedControlLogicalSubscription<unknown> = {
+        requestId: `req-unsent-${method}`,
+        method,
+        params,
+        retainedParamsBytes: 0,
+        callbacks,
+        sent: false,
+        closed: false,
+        closeAfterReady: false,
+        remoteSubscriptionId: null
+      }
+      const unsentMap = new Map([[unsent.requestId, unsent]])
+      const replayed: string[] = []
+      replaySharedControlSubscriptions({
+        subscriptions: unsentMap,
+        send: (subscription) => replayed.push(subscription.requestId),
+        tagReplayedResponses: true
+      })
+      expect(replayed).toEqual([])
+      expect(unsent.pendingReplayTag).toBeUndefined()
+
+      const cleanupRequests: unknown[] = []
+      closeSharedControlLogicalSubscription({
+        subscriptions: unsentMap,
+        subscription: unsent,
+        request: (reqMethod, reqParams) => cleanupRequests.push({ reqMethod, reqParams })
+      })
+      expect(cleanupRequests).toEqual([])
+      expect(unsent.closed).toBe(true)
+      expect(unsentMap.size).toBe(0)
+
+      // Sent stream ends cleanly on socket close and notifies onClose once.
+      const onClose = vi.fn()
+      const onResponse = vi.fn()
+      const stream: SharedControlLogicalSubscription<unknown> = {
+        requestId: `req-sent-${method}`,
+        method,
+        params,
+        retainedParamsBytes: 0,
+        callbacks: { onResponse, onError: () => {}, onClose },
+        sent: true,
+        closed: false,
+        closeAfterReady: false,
+        remoteSubscriptionId: null
+      }
+      const subscriptions = new Map([[stream.requestId, stream]])
+      const notifyEnded = closeSharedControlSocket({
+        reportClose: () => {},
+        state: 'ready',
+        channel: null,
+        pendingRequests: new Map(),
+        subscriptions,
+        readyWaiters: [],
+        lastClose: null,
+        clearReadinessTimer: () => {}
+      })
+      expect(subscriptions.size).toBe(0)
+      expect(stream.closed).toBe(true)
+      notifyEnded()
+      expect(onClose).toHaveBeenCalledTimes(1)
+
+      // Sent stream ends cleanly on ok:false and notifies onClose once.
+      const onErrorClose = vi.fn()
+      const refusedStream: SharedControlLogicalSubscription<unknown> = {
+        requestId: `req-refused-${method}`,
+        method,
+        params,
+        retainedParamsBytes: 0,
+        callbacks: { onResponse, onError: () => {}, onClose: onErrorClose },
+        sent: true,
+        closed: false,
+        closeAfterReady: false,
+        remoteSubscriptionId: null
+      }
+      const refusedMap = new Map([[refusedStream.requestId, refusedStream]])
+      handleSharedControlSubscriptionResponse(refusedMap, refusedStream, {
+        id: refusedStream.requestId,
+        ok: false,
+        error: { code: 'not_found', message: 'Session unavailable' }
+      })
+      expect(refusedStream.closed).toBe(true)
+      expect(refusedMap.size).toBe(0)
+      expect(onErrorClose).toHaveBeenCalledTimes(1)
+    }
+  )
 })
