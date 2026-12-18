@@ -69,6 +69,22 @@ export function resolveBotBatchMenuPlan(args: {
       }
     }
 
+    const item = entry.kind === 'group' ? entry.group : entry.bot
+    const offline = isHostOffline(item.hostId)
+    if (!offline) {
+      const claim: BotWindowClaim = {
+        kind: 'bot',
+        hostId: item.hostId,
+        homeWorkspaceKey: workspaceId,
+        botId: item.id
+      }
+      const itemId = claimItemIdentity(claim)
+      if (!seenClaims.has(itemId)) {
+        seenClaims.add(itemId)
+        eligibleBotClaims.push(claim)
+      }
+    }
+
     if (entry.kind === 'group') {
       const target: BotBatchReadTarget = { workspaceId, hostId: entry.group.hostId }
       readToggleTargets.push(target)
@@ -79,22 +95,7 @@ export function resolveBotBatchMenuPlan(args: {
     }
 
     const { bot, home } = entry
-    const offline = isHostOffline(bot.hostId)
     const shared = isSharedHost(bot.hostId)
-
-    if (!offline) {
-      const claim: BotWindowClaim = {
-        kind: 'bot',
-        hostId: bot.hostId,
-        homeWorkspaceKey: workspaceId,
-        botId: bot.id
-      }
-      const itemId = claimItemIdentity(claim)
-      if (!seenClaims.has(itemId)) {
-        seenClaims.add(itemId)
-        eligibleBotClaims.push(claim)
-      }
-    }
 
     if (!offline && !shared) {
       if (bot.paused) {

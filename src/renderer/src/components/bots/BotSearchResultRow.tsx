@@ -123,12 +123,11 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
   const t = useTranslate()
   const ownershipIndex = useWindowOwnershipIndex()
   const { entry, nameRanges, purpose } = match
-  const menuWindowKey = getSidebarWorkspaceMarkerWindowKey(
+  const markerWindowKey = getSidebarWorkspaceMarkerWindowKey(
     folderWorkspaceKey(entry.home.id),
     entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId,
     ownershipIndex
   )
-  const markerWindowKey = entry.kind === 'bot' ? menuWindowKey : null
   const name = entry.kind === 'bot' ? entry.bot.name : entry.group.name
   const paused = entry.kind === 'bot' && entry.bot.paused
   const snippet = purpose ? botPurposeSnippet(purpose.text, purpose.ranges) : null
@@ -220,12 +219,12 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{trigger}</ContextMenuTrigger>
-      <ContextMenuContent className={menuWindowKey ? 'w-56' : 'w-52'}>
+      <ContextMenuContent className={markerWindowKey ? 'w-56' : 'w-52'}>
         {entry.kind === 'bot' ? (
           <BotRowContextMenuBody
             bot={entry.bot}
             home={entry.home}
-            windowKey={menuWindowKey}
+            windowKey={markerWindowKey}
             onRename={() => menuActions.onRename(entry.id)}
             onShare={
               menuActions.onShareBot
@@ -237,7 +236,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
           <BotGroupContextMenuBody
             group={entry.group}
             home={entry.home}
-            windowKey={menuWindowKey}
+            windowKey={markerWindowKey}
             onRename={() => menuActions.onRename(entry.id)}
             onManageMembers={() => menuActions.onManageGroupMembers(entry.group)}
           />

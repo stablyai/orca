@@ -17,7 +17,7 @@ import {
 import { preparePaletteQuery } from '../../../../shared/palette-match/palette-query'
 import { openBotWorkspace, useBotHomeWorkspaces, useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { readBotWaits, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
-import { openBotGroup } from '@/lib/bot-group-catalog'
+import { BotGroupRoomUnavailableError, openBotGroup } from '@/lib/bot-group-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -122,14 +122,11 @@ export function useBotPaletteSource({
       const id = `${entry.kind}:${entry.id}`
       const hostId = entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId
       const hostLabel = hostLabels.get(hostId) ?? null
-      const markerWindowKey =
-        entry.kind === 'bot'
-          ? getWorkspaceMarkerWindowKey(
-              folderWorkspaceKey(entry.home.id),
-              entry.bot.hostId,
-              ownershipIndex
-            )
-          : null
+      const markerWindowKey = getWorkspaceMarkerWindowKey(
+        folderWorkspaceKey(entry.home.id),
+        hostId,
+        ownershipIndex
+      )
       let row: BotPaletteRow | null = null
       const offline = offlineHosts.split('\n').includes(hostId)
       return {
@@ -146,7 +143,8 @@ export function useBotPaletteSource({
                     entry.group,
                     entry.home,
                     botGroupMemberBots(entry.group, bots),
-                    hostLabel
+                    hostLabel,
+                    markerWindowKey
                   )
           }
           return row
@@ -333,7 +331,8 @@ function groupRow(
   group: BotGroup,
   home: FolderWorkspace,
   members: readonly Bot[],
-  hostLabel: string | null
+  hostLabel: string | null,
+  markerWindowKey: string | null
 ): BotPaletteRow {
   return {
     id,
@@ -341,7 +340,12 @@ function groupRow(
     leading: <BotGroupPaletteAvatar group={group} members={members} />,
     line: <BotGroupPaletteLine group={group} home={home} members={members} />,
     trailing: (
-      <PaletteHostBadgeChip badge={hostLabel ? { hostId: group.hostId, label: hostLabel } : null} />
+      <>
+        {markerWindowKey ? <WindowMarkerBadge windowKey={markerWindowKey} /> : null}
+        <PaletteHostBadgeChip
+          badge={hostLabel ? { hostId: group.hostId, label: hostLabel } : null}
+        />
+      </>
     ),
     onSelect: () => {
       const generation = currentBotPaletteGeneration()
@@ -360,7 +364,13 @@ function groupRow(
             destinationTabId: tabId
           })
         },
-        (error: unknown) => toast.error(botErrorMessage(error))
+        (error: unknown) => {
+          // Routed to the window that owns the group (or already reported): nothing to add here.
+          if (error instanceof BotGroupRoomUnavailableError && error.userNotified) {
+            return
+          }
+          toast.error(botErrorMessage(error))
+        }
       )
     }
   }

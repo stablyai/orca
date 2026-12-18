@@ -356,7 +356,7 @@ export function SidebarBotsSectionContent({
                             <BotGroupRow
                               group={entry.group}
                               home={entry.home}
-                              members={botGroupMemberBots(entry.group, tabScoped ? allBots : bots)}
+                              members={botGroupMemberBots(entry.group, allBots)}
                               isActive={!keyboardPreview && activeGroupId === entry.group.id}
                               onOpen={onOpenBot}
                               onManageMembers={() => setEditingGroup(entry.group)}
