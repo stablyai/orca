@@ -2,13 +2,14 @@ import { findCredentialAssignmentSpans } from './credential-assignment-redaction
 import { findEnvironmentLines } from './environment-line-redaction'
 import { findJwtSpans, replaceJwts } from './jwt-redaction'
 import {
+  BEARER_TOKEN_CHARS,
   findKnownSecretSpans,
   hasKnownSecrets,
   replaceMergedSpans,
   type RedactionSpan
 } from './known-secret-redaction'
 
-export const STANDALONE_BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi
+export const STANDALONE_BEARER = new RegExp(String.raw`\bBearer\s+${BEARER_TOKEN_CHARS}+`, 'gi')
 // Strip both user:pass@ and token@ while retaining host/path diagnostics.
 export const URL_USERINFO = /(https?:\/\/)([^/@\s]+)@/g
 

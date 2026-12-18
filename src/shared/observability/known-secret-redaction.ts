@@ -56,10 +56,17 @@ function maskOverlapsValue(mask: string, value: string): boolean {
   return false
 }
 
+/** Characters a standalone Bearer token may hold; a fallback run avoids them so no later pass swaps it for a mask. */
+export const BEARER_TOKEN_CHARS = '[A-Za-z0-9._~+/=-]'
+const BEARER_TOKEN_CHAR = new RegExp(BEARER_TOKEN_CHARS)
+
 // A run of a character no value has can never join the text around it to rebuild one.
 function absentCharacterRun(values: readonly string[]): string {
   let code = '*'.charCodeAt(0)
-  while (values.some((value) => value.includes(String.fromCharCode(code)))) {
+  while (
+    BEARER_TOKEN_CHAR.test(String.fromCharCode(code)) ||
+    values.some((value) => value.includes(String.fromCharCode(code)))
+  ) {
     code += 1
   }
   return String.fromCharCode(code).repeat(3)

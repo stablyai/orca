@@ -74,4 +74,11 @@ describe('known secret redaction', () => {
       '[redacted:KEY_NAME]=[redacted:env-value]'
     )
   })
+
+  it('never rebuilds a value from a fallback run or a mask a later pass adds', () => {
+    rememberKnownSecret('COLON_EDGE', ']:canary')
+    rememberKnownSecret('STAR', '*')
+    expect(redactString('Bearer ]:canary:canary')).not.toContain(']:canary')
+    expect(redactString('"/tmp/file"edgecase', 'server')).not.toContain(']edgecase')
+  })
 })
