@@ -114,44 +114,46 @@ export function HostUsageStatusSegment(): React.JSX.Element | null {
         align="end"
         sideOffset={8}
         {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
-        className="w-80 max-w-[calc(100vw-2rem)]"
+        className="flex max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-2rem)] flex-col"
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        <div className="flex items-center gap-1.5 border-b border-border px-3 py-1.5 text-[11px] font-medium text-foreground">
+        <div className="flex shrink-0 items-center gap-1.5 border-b border-border px-3 py-1.5 text-[11px] font-medium text-foreground">
           <Gauge className="size-3 shrink-0 text-muted-foreground" />
           <span className="truncate">{hostName}</span>
         </div>
-        {coordinates ? (
-          <HostUsageFleet
-            target={target}
-            details={(history) => (
-              <HostUsageDetailList
-                resources={res}
-                history={history}
-                agents={agents}
-                startedToday={startedToday}
-              />
-            )}
-            onOpenHost={(environmentId) => {
-              setOpen(false)
-              openFleetPage(
-                target.kind === 'environment' && environmentName
-                  ? { target, label: environmentName }
-                  : { target }
-              )
-              revealFleetHost(environmentId)
-            }}
-          />
-        ) : (
-          <HostUsageDetailList
-            resources={res}
-            history={null}
-            agents={agents}
-            startedToday={startedToday}
-          />
-        )}
+        <div className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek">
+          {coordinates ? (
+            <HostUsageFleet
+              target={target}
+              details={(history) => (
+                <HostUsageDetailList
+                  resources={res}
+                  history={history}
+                  agents={agents}
+                  startedToday={startedToday}
+                />
+              )}
+              onOpenHost={(environmentId) => {
+                setOpen(false)
+                openFleetPage(
+                  target.kind === 'environment' && environmentName
+                    ? { target, label: environmentName }
+                    : { target }
+                )
+                revealFleetHost(environmentId)
+              }}
+            />
+          ) : (
+            <HostUsageDetailList
+              resources={res}
+              history={null}
+              agents={agents}
+              startedToday={startedToday}
+            />
+          )}
+        </div>
         {fleetOn ? (
-          <div className="border-t border-border px-2 py-1.5">
+          <div className="shrink-0 border-t border-border px-2 py-1.5">
             <Button
               variant="ghost"
               size="xs"
