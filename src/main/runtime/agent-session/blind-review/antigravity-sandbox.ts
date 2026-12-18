@@ -15,7 +15,7 @@ import {
 } from '../../../antigravity/agy-non-google-auth'
 import { agySignsInWithPersonalGoogle } from '../../../antigravity/antigravity-host-acp'
 import { savedChatAuthIsPersonal } from '../../../antigravity/antigravity-chat-auth-method'
-import { createAntigravityHostCredentialBackend } from '../../../antigravity/native-credential-backend'
+import { readAntigravityPosixCredential } from '../../../antigravity/native-credential-backend'
 import type { AntigravityNativeCredential } from '../../../antigravity/native-credential-codec'
 import type { ReviewLaunch } from './run-native-review'
 
@@ -219,7 +219,7 @@ export async function prepareAntigravityReview(launch: ReviewLaunch) {
   const definition = join(cwd, 'review.md')
   await writeFile(definition, agent, { flag: 'wx', mode: 0o600 })
   signal.throwIfAborted()
-  const login = reviewAccessGrant(await createAntigravityHostCredentialBackend(userHome).read())
+  const login = reviewAccessGrant(await readAntigravityPosixCredential(userHome))
   const sameAccount = () =>
     selected != null &&
     (AGY_HOST_SELECTION.current() ?? '') === selected &&

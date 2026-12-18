@@ -1,6 +1,6 @@
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { BLIND_REVIEW_BYTES } from '../../../../shared/rpc-contract/agent-blind-review-params'
-import { spawnManagedProviderProcess } from '../../../provider-process/managed-provider-process'
+import { spawnManagedProviderStream } from '../../../provider-process/managed-provider-process'
 import { isProviderRecord } from '../../../provider-process/provider-json-record'
 import { prepareAntigravityReview, REVIEW_AGENT, REVIEW_DIR } from './antigravity-sandbox'
 import type { ReviewLaunch } from './run-native-review'
@@ -107,7 +107,7 @@ export async function reviewWithAntigravity(launch: ReviewLaunch): Promise<strin
     signal
   )
   signal.throwIfAborted()
-  const managed = spawnManagedProviderProcess(program, {
+  const managed = spawnManagedProviderStream(program, {
     site: 'antigravity-blind-review',
     allowHost: false,
     inheritedEnv: {},
