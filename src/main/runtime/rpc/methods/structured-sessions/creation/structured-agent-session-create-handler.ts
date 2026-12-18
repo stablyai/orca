@@ -126,6 +126,8 @@ async function resolveAndCommitStructuredAgentSessionCreate(
       }
       return prepareStructuredAgentSessionCreateForWorktree({
         runtime: ctx.runtime,
+        seedSource:
+          params.resumeFrom || params.forkFrom || params.options?.model ? 'configured' : 'chat',
         ensureHost: async () => {
           await ensureHostInstalled(ctx)
           return requireHost(ctx)
@@ -267,7 +269,10 @@ export async function handleStructuredAgentSessionCreateSupport(
     void ctx.runtime.openAgentSessionRecordStore().catch(() => {})
   }
   const seedOptions = support.supported
-    ? ctx.runtime.structuredAgentSessionLaunchSeedOptions(params.agent)
+    ? ctx.runtime.structuredAgentSessionLaunchSeedOptions(
+        params.agent,
+        params.resumeFrom ? 'configured' : 'chat'
+      )
     : undefined
   return seedOptions ? { ...support, seedOptions } : support
 }

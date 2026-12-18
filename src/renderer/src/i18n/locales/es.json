@@ -1527,7 +1527,7 @@
     },
     "general": {
       "about": {
-        "title": "Actualizaciones de Orca",
+        "title": "Actualizaciones",
         "version": "Orca {{version}}"
       },
       "openInMenu": {
@@ -1591,6 +1591,7 @@
           "indentation": "sangría",
           "long_lines": "líneas largas",
           "about": "acerca de",
+          "orcaUpdates": "Actualizaciones de Orca",
           "aboutTitle": "Acerca de",
           "nest": "anidar",
           "nonOrca": "fuera de Orca",
@@ -8113,9 +8114,12 @@
           "removeWithChildrenMixed_one": "Quita este espacio de trabajo y {{count}} hijo de Orca. Los worktrees de Git y las ramas fusionadas se eliminan del disco; los espacios de trabajo de carpeta permanecen en el disco.",
           "removeWithChildrenMixed_other": "Quita este espacio de trabajo y {{count}} hijos de Orca. Los worktrees de Git y las ramas fusionadas se eliminan del disco; los espacios de trabajo de carpeta permanecen en el disco.",
           "removeWithChildrenMixed_many": "Quita este espacio de trabajo y {{count}} hijos de Orca. Los worktrees de Git y las ramas fusionadas se eliminan del disco; los espacios de trabajo de carpeta permanecen en el disco.",
-          "removeWithChildrenGit_one": "Elimina este espacio de trabajo y {{count}} hijo del disco. Las ramas fusionadas también se eliminan.",
-          "removeWithChildrenGit_other": "Elimina este espacio de trabajo y {{count}} hijos del disco. Las ramas fusionadas también se eliminan.",
-          "removeWithChildrenGit_many": "Elimina este espacio de trabajo y {{count}} hijos del disco. Las ramas fusionadas también se eliminan.",
+          "alsoDeletesChildren_one": "También elimina {{count}} espacio de trabajo secundario.",
+          "alsoDeletesChildren_many": "También elimina {{count}} espacios de trabajo secundarios.",
+          "alsoDeletesChildren_other": "También elimina {{count}} espacios de trabajo secundarios.",
+          "keepsChildren_one": "Conserva {{count}} espacio de trabajo secundario.",
+          "keepsChildren_many": "Conserva {{count}} espacios de trabajo secundarios.",
+          "keepsChildren_other": "Conserva {{count}} espacios de trabajo secundarios.",
           "removeSingleFolderFromOrca": "Lo quita de Orca. La carpeta en el disco se conserva.",
           "deleteSingleWorktreeAndBranch": "Elimina este espacio de trabajo del disco. Las ramas fusionadas también se eliminan."
         },
@@ -25855,8 +25859,6 @@
       },
       "agentSurface": {
         "chat": {
-          "shortLabel": "Chat",
-          "shortDescription": "Mensajes y diffs con formato",
           "label": "Interfaz de chat",
           "description": "Los agentes responden en un chat, con mensajes y diffs renderizados.",
           "recommended": "Recomendado",
@@ -25864,7 +25866,6 @@
           "noneDetected": "Ninguno de los agentes detectados funciona en la interfaz de chat."
         },
         "terminal": {
-          "shortDescription": "La CLI de cada agente",
           "label": "Terminal",
           "description": "La propia CLI de cada agente, tal como se distribuye. Funciona con cualquier agente de CLI."
         },
@@ -27653,7 +27654,6 @@
       "signIn": "Iniciar sesión",
       "moreSignInOptions": "Más opciones de inicio de sesión",
       "copySignInLink": "Copiar el enlace de inicio de sesión en su lugar",
-      "signInLinkCopied": "Enlace de inicio de sesión copiado. Ábrelo en una ventana privada para iniciar sesión con otra cuenta.",
       "signInLinkCopyFailed": "No se pudo copiar el enlace.",
       "switchSessions": {
         "busy": "Trabajando",
@@ -35332,7 +35332,12 @@
         "qrGeneric": "No se pudo conectar con {{service}}.",
         "appAlreadyLinkedHost": "Esta aplicación de {{service}} ya está conectada en {{host}}. Desconéctala allí o usa una aplicación diferente.",
         "appAlreadyLinkedLocal": "Esta aplicación de {{service}} ya está conectada en este equipo. Desconéctala primero o usa una aplicación diferente.",
-        "appAlreadyLinked": "Esta aplicación de {{service}} ya está conectada en otro equipo. Desconéctala allí o usa una aplicación diferente."
+        "appAlreadyLinked": "Esta aplicación de {{service}} ya está conectada en otro equipo. Desconéctala allí o usa una aplicación diferente.",
+        "manualGeneric": "No se pudo conectar con {{service}}. Inténtalo de nuevo.",
+        "apiRefused": "{{service}} rechazó la conexión: {{reason}}",
+        "platformPolicy": "{{service}} bloqueó esta aplicación (política de la plataforma).",
+        "botFeatureDisabled": "Activa la función de bot para esta aplicación en la consola para desarrolladores de {{service}}.",
+        "network": "No se pudo llegar a {{service}} (red o proxy)."
       },
       "whoCanAsk": {
         "peopleIn": "Personas en {{org}}",

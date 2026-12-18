@@ -851,6 +851,7 @@
           "indentation": "インデント",
           "long_lines": "長い行",
           "about": "バージョン情報",
+          "orcaUpdates": "Orca のアップデート",
           "aboutTitle": "バージョン情報",
           "nest": "ネスト",
           "nonOrca": "Orca 以外",
@@ -908,7 +909,7 @@
         "title": "タブ"
       },
       "about": {
-        "title": "Orca のアップデート",
+        "title": "アップデート",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Git blame を行内に表示",
@@ -7908,10 +7909,12 @@
           "removeBatchGit_other": "{{count}} 個のワークツリーとそのブランチを削除します（未マージのブランチは保持されます）。",
           "removeWithChildrenFolder_other": "このワークスペースと {{count}} 件の子ワークスペースを Orca から削除します。ディスク上のフォルダーは保持されます。",
           "removeWithChildrenMixed_other": "このワークスペースと {{count}} 個の子ワークスペースを Orca から削除します。Git ワークツリーとマージ済みブランチはディスクから削除され、フォルダーワークスペースはディスクに残ります。",
-          "removeWithChildrenGit_other": "このワークスペースと {{count}} 個の子ワークスペースをディスクから削除します。マージ済みブランチも削除されます。",
+          "alsoDeletesChildren_one": "{{count}} 個の子ワークスペースも削除します。",
+          "alsoDeletesChildren_other": "{{count}} 個の子ワークスペースも削除します。",
+          "keepsChildren_one": "{{count}} 個の子ワークスペースを保持します。",
+          "keepsChildren_other": "{{count}} 個の子ワークスペースを保持します。",
           "removeSingleFolderFromOrca": "Orca から削除します。ディスク上のフォルダーは保持されます。",
           "deleteSingleWorktreeAndBranch": "このワークスペースをディスクから削除します。マージ済みブランチも削除されます。",
-          "removeWithChildrenGit_one": "このワークスペースと {{count}} 個の子ワークスペースをディスクから削除します。マージ済みブランチも削除されます。",
           "removeWithChildrenFolder_one": "このワークスペースと {{count}} 件の子ワークスペースを Orca から削除します。ディスク上のフォルダーは保持されます。",
           "removeWithChildrenMixed_one": "このワークスペースと {{count}} 個の子ワークスペースを Orca から削除します。Git ワークツリーとマージ済みブランチはディスクから削除され、フォルダーワークスペースはディスクに残ります。",
           "removeBatchFolder_one": "<target>{{count}} 件のワークスペース</target>を Orca から削除します。ディスク上のプロジェクトフォルダーは削除されません。",
@@ -21967,8 +21970,6 @@
       },
       "agentSurface": {
         "chat": {
-          "shortLabel": "チャット",
-          "shortDescription": "整形されたメッセージと差分",
           "label": "チャット UI",
           "description": "Agent がチャットで返信し、メッセージや差分がレンダリングされて表示されます。",
           "recommended": "おすすめ",
@@ -21976,7 +21977,6 @@
           "noneDetected": "検出された Agent はいずれもチャット UI に対応していません。"
         },
         "terminal": {
-          "shortDescription": "各 Agent 専用の CLI",
           "label": "ターミナル",
           "description": "各 Agent 独自の CLI を、提供されているそのままの形で使用します。すべての CLI Agent で使えます。"
         },
@@ -28058,7 +28058,6 @@
       "signIn": "サインイン",
       "moreSignInOptions": "その他のサインインオプション",
       "copySignInLink": "代わりにサインインリンクをコピー",
-      "signInLinkCopied": "サインインリンクをコピーしました。別のアカウントでサインインするには、プライベートウィンドウで開いてください。",
       "signInLinkCopyFailed": "リンクをコピーできませんでした。",
       "switchSessions": {
         "busy": "作業中",
@@ -34779,7 +34778,12 @@
         "qrGeneric": "{{service}} に接続できませんでした。",
         "appAlreadyLinkedHost": "この {{service}} アプリはすでに {{host}} で接続されています。そちらで接続を解除するか、別のアプリを使用してください。",
         "appAlreadyLinkedLocal": "この {{service}} アプリはすでにこのコンピューターで接続されています。先に接続を解除するか、別のアプリを使用してください。",
-        "appAlreadyLinked": "この {{service}} アプリはすでに別のコンピューターで接続されています。そちらで接続を解除するか、別のアプリを使用してください。"
+        "appAlreadyLinked": "この {{service}} アプリはすでに別のコンピューターで接続されています。そちらで接続を解除するか、別のアプリを使用してください。",
+        "manualGeneric": "{{service}} に接続できませんでした。もう一度お試しください。",
+        "apiRefused": "{{service}} が接続を拒否しました: {{reason}}",
+        "platformPolicy": "{{service}} がこのアプリをブロックしました（プラットフォームポリシー）。",
+        "botFeatureDisabled": "{{service}} Developer Console でこのアプリのボット機能を有効にしてください。",
+        "network": "{{service}} に接続できませんでした（ネットワークまたはプロキシ）。"
       },
       "whoCanAsk": {
         "peopleIn": "{{org}} のユーザー",

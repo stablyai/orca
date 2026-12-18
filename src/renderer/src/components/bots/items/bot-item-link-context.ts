@@ -47,7 +47,16 @@ export function useBotItemViewFileContext(bot: Bot) {
   const sourceTabId = useAppStore(
     (state) => selectFocusedTab(state, folderWorkspaceKey(home))?.id ?? ''
   )
-  return useBotItemFileContext(bot, sourceTabId)
+  const context = useBotItemFileContext(bot, sourceTabId)
+  const resolveWebLinkSource = useBotItemWebLinkSource(bot.hostId)
+  return useMemo(
+    () =>
+      context && {
+        ...context,
+        fileLinkContext: { ...context.fileLinkContext, resolveWebLinkSource }
+      },
+    [context, resolveWebLinkSource]
+  )
 }
 
 /** A group's panel: its members' items open beside the room, as the room's chat links do. */

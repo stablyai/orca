@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import type { VoiceSettings } from '../../../../shared/speech/speech-types'
 import type { useAudioCapture } from './use-audio-capture'
-import type { createNativeAudioRecording } from './native-audio-recording'
-import type { NativeAudioTarget } from './native-audio-target'
+import { createNativeAudioRecording } from './native-audio-recording'
+import { getNativeAudioTarget, type NativeAudioTarget } from './native-audio-target'
 import type { createDictationKeptRecording } from './dictation-kept-recording'
 import {
   showCloudLimitToast,
@@ -19,6 +19,7 @@ type CaptureRequest = {
   isCurrent: () => boolean
   stopQueued: () => boolean
   stopDictation: () => Promise<void>
+  captureInterrupted: RefObject<boolean>
 }
 
 export function useDictationMicrophone(
@@ -35,17 +36,32 @@ export function useDictationMicrophone(
       kept,
       isCurrent,
       stopQueued,
-      stopDictation
+      stopDictation,
+      captureInterrupted
     }: CaptureRequest) => {
       // Capture and buffer before slow worker startup so speech during model load is retained.
       const preferredMicrophoneDeviceId = voice?.microphoneDeviceId ?? null
-      const captureResult = await startCapture({
+      await startCapture({
         captureOnly: !!recording,
         bufferAudio: !!kept,
         sessionId,
         microphoneDeviceId: preferredMicrophoneDeviceId,
         microphoneDeviceLabel: voice?.microphoneDeviceLabel ?? null,
         onFrame: recording?.keep ?? kept?.keep,
+        onMicrophoneSelected: (fellBack) => {
+          if (!fellBack) {
+            micFallbackNotifiedForRef.current = null
+          } else if (
+            !stopQueued() &&
+            micFallbackNotifiedForRef.current !== preferredMicrophoneDeviceId
+          ) {
+            micFallbackNotifiedForRef.current = preferredMicrophoneDeviceId
+            showMicrophoneFallbackToast()
+          }
+        },
+        onInterrupted: () => {
+          captureInterrupted.current = true
+        },
         onCaptureLost: () => {
           if (isCurrent()) {
             showMicrophoneDisconnectedToast()
@@ -60,21 +76,24 @@ export function useDictationMicrophone(
           }
         }
       })
-      if (!isCurrent()) {
-        return
-      }
-      if (captureResult?.fellBackToDefaultMicrophone) {
-        // Suppress fallback notices when a queued stop will tear down this startup capture.
-        if (!stopQueued() && micFallbackNotifiedForRef.current !== preferredMicrophoneDeviceId) {
-          micFallbackNotifiedForRef.current = preferredMicrophoneDeviceId
-          showMicrophoneFallbackToast()
-        }
-      } else {
-        micFallbackNotifiedForRef.current = null
-      }
     },
     [startCapture, voice]
   )
+}
+
+export function resolveNativeAudioTarget(): NativeAudioTarget | null {
+  return getNativeAudioTarget(document.activeElement) ?? null
+}
+
+export function prepareNativeAudioSession(
+  target: NativeAudioTarget,
+  voice: VoiceSettings,
+  stopDictation: () => Promise<void>,
+  cancelDictation: () => void
+) {
+  const recording = createNativeAudioRecording(() => void stopDictation(), voice)
+  const native = bindNativeAudio(target, recording, cancelDictation)
+  return { recording, native }
 }
 
 export function bindNativeAudio(
@@ -117,4 +136,15 @@ export function useCancelNativeAudioOnUnmount(
     },
     [nativeRef, cancelDictation]
   )
+}
+
+export async function finishNativeAudio(
+  native: ReturnType<typeof bindNativeAudio>,
+  isCurrent: () => boolean,
+  dispatch: (event: { type: 'ended' }) => unknown
+): Promise<void> {
+  await native.finish()
+  if (isCurrent()) {
+    dispatch({ type: 'ended' })
+  }
 }

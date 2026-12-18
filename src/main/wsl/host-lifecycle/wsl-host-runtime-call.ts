@@ -101,7 +101,9 @@ export async function ensureWslHostForRuntimeCall(
   if (connector.isSettling(record.distro)) {
     throw settlingConnectFailure(record.distro)
   }
-  await connector.connect(record.distro, { noBoot: true }).catch(rethrowRetryable(record.distro))
+  await connector
+    .connect(record.distro, { noBoot: true, ...(port.wake ? {} : { background: true }) })
+    .catch(rethrowRetryable(record.distro))
 }
 
 /** Refused before any read, except a host's first refusal this session: that one reads whether
@@ -146,6 +148,8 @@ async function wakeIdleStoppedHost(
 function parkStopped(record: WslHostDeploymentRecord, port: WslHostRuntimeCallPort): void {
   const { environmentId, distro } = record
   port.retireConnectionChange(distro)
+  // A stop liveness may never hear (an adopted holder): the distro that runs next may launch again.
+  port.connector?.forgetLaunchRefusal?.(distro)
   if (!port.parked.has(environmentId)) {
     port.parked.add(environmentId)
     port.publishStopped(record)

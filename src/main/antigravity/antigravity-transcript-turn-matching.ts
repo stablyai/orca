@@ -78,6 +78,8 @@ export type AntigravityJournalTurn = {
   turnItemIds: Set<string>
   /** Sent during another message's turn and never replied to: agy may not have recorded it yet. */
   unansweredSteer: boolean
+  /** Output-less failed or interrupted native turn: agy may not have recorded it on disk. */
+  unrecordedFailure?: boolean
 }
 
 export function antigravityUserPromptsMatch(
@@ -85,6 +87,9 @@ export function antigravityUserPromptsMatch(
   transcriptTurn: AntigravityTranscriptTurn,
   cache?: AntigravityPromptMatchCache
 ): boolean {
+  if (cache?.budget?.exceeded) {
+    return false
+  }
   if (journalTurn.userItemId === null && transcriptTurn.user === null) {
     return true
   }
@@ -116,7 +121,7 @@ export function antigravityUserPromptsMatch(
           matchesAntigravityAttachmentPromptText(candidate, digest, length, cache))
     )
   )
-  if (cache) {
+  if (cache && !cache.budget?.exceeded) {
     ;(
       byTranscript ??
       cache.pairMatches.set(journalTurn, (byTranscript = new WeakMap())).get(journalTurn)!
