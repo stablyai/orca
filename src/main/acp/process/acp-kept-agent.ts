@@ -1,4 +1,5 @@
 import { acpBeforeResumeReplacementReason } from '../launch/acp-conversation-backend-contract'
+import { acpLaunchGrantEnvKeys } from '../launch/acp-launch-permission-modes'
 import { takeAcpKeptVersionSkip } from '../launch/acp-launch-version'
 import { acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
 import {
@@ -130,7 +131,7 @@ export async function launchRelayedAcpAgent(
     keep: {
       ...acpRelayKeep(spec.dialect),
       note: withAccountNote(
-        acpLaunchNote(launch.fullAccess, launch.toolsKey),
+        acpLaunchNote(launch.fullAccess, launch.toolsKey, acpLaunchGrantEnvKeys(spec).length > 0),
         input.launchAccountKey
       )
     },

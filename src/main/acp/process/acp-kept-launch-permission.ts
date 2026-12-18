@@ -10,14 +10,15 @@ import {
 type Spec = Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'fullAccessEnv'>
 
 const FULL_ACCESS_NOTE = 'full-access'
+const FULL_ACCESS_ENV_NOTE = 'full-access-env'
 const ASK_NOTE = 'ask'
 
 const TOOLS_KEY = ' tools='
 
 /** What the spawning app tells the daemon about its launch, read back at a reattach: its access,
  *  and the key of the MCP servers Orca gave it (`AcpStructuredLaunch.toolsKey`). */
-export const acpLaunchNote = (fullAccess: boolean, toolsKey = ''): string =>
-  `${fullAccess ? FULL_ACCESS_NOTE : ASK_NOTE}${TOOLS_KEY}${toolsKey}`
+export const acpLaunchNote = (fullAccess: boolean, toolsKey = '', envGrant = false): string =>
+  `${fullAccess ? (envGrant ? FULL_ACCESS_ENV_NOTE : FULL_ACCESS_NOTE) : ASK_NOTE}${TOOLS_KEY}${toolsKey}`
 
 /** The kept agent was launched with other MCP servers than this launch's (or by a build that
  *  didn't say), so only a fresh agent has this launch's tools. */
@@ -35,12 +36,13 @@ export function acpKeptToolsDiffer(
 
 /** Whether the kept process's launch args or env grant full access; null when neither carries it.
  *  Read from the note its app left, else (a relay an older build spawned) from its command line;
- *  an unreadable or env-only unannotated relay counts as granted so Ask never runs unprompted. */
+ *  env-only specs require `full-access-env` and fail closed on unannotated relays. */
 async function keptLaunchFullAccess(
   spec: Spec,
   pid: number,
   note: string | undefined,
-  readCommandLine: (pid: number) => Promise<string | undefined>
+  readCommandLine: (pid: number) => Promise<string | undefined>,
+  launchFullAccess: boolean
 ): Promise<boolean | null> {
   const flags = acpLaunchGrantArgs(spec)
   const hasEnvGrant = acpLaunchGrantEnvKeys(spec).length > 0
@@ -48,11 +50,23 @@ async function keptLaunchFullAccess(
     return null
   }
   const access = note?.split(TOOLS_KEY)[0]
-  if (access === FULL_ACCESS_NOTE || access === ASK_NOTE) {
-    return access === FULL_ACCESS_NOTE
-  }
-  if (flags.length === 0) {
-    return true
+  if (hasEnvGrant) {
+    if (access === FULL_ACCESS_ENV_NOTE) {
+      return true
+    }
+    if (access === ASK_NOTE || access === FULL_ACCESS_NOTE) {
+      return false
+    }
+    if (flags.length === 0) {
+      return !launchFullAccess
+    }
+  } else {
+    if (access === FULL_ACCESS_NOTE || access === FULL_ACCESS_ENV_NOTE) {
+      return true
+    }
+    if (access === ASK_NOTE) {
+      return false
+    }
   }
   const commandLine = await readCommandLine(pid).catch(() => undefined)
   if (commandLine === undefined) {
@@ -82,7 +96,8 @@ export async function keptAcpLaunchPermission(
         spec,
         relayed.child.pid,
         relayed.child.attachResult?.launchNote,
-        readCommandLine
+        readCommandLine,
+        launch.fullAccess
       )
     : null
   const permission = acquire.permissionMode
