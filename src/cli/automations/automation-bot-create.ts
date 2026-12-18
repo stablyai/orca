@@ -25,6 +25,7 @@ import {
 import { RuntimeClientError } from '../runtime/connection/types'
 import { findBot } from '../bots/bot'
 import { applyBotAgentSetupEdit, type BotAgentSetupEdit } from '../bots/bot-agent-setup-edit'
+import { assertAutomationFieldsSupported } from './automation-host-support'
 import { getEnabledFlag } from './automation-handler-flags'
 import { getPrecheckFlag } from './automation-precheck-flag'
 import { getTimezoneFlags } from './automation-timezone-flag'
@@ -278,6 +279,8 @@ export async function createBotAutomation(
   on: AutomationEventTrigger[] | undefined,
   once?: AutomationOnce
 ) {
+  // Older hosts ignore INTERVAL. Checked before the create, which would otherwise save the rule.
+  await assertAutomationFieldsSupported(client, schedule)
   // Checked here too, since an older host saves the rule and it never fires.
   const refusal = botEventTriggerRefusal(bot, on ?? [])
   if (refusal) {

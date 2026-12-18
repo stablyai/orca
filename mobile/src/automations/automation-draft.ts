@@ -214,16 +214,15 @@ export function automationDraftPatch(
     : {}
   for (const key of new Set([...Object.keys(before), ...Object.keys(fields)])) {
     if (fields[key] !== before[key]) {
-      if (
-        key === 'precheck' &&
-        JSON.stringify(fields.precheck) === JSON.stringify(before.precheck)
-      ) {
+      if (key === 'precheck' && JSON.stringify(fields[key]) === JSON.stringify(before[key])) {
         continue
       }
       Object.assign(patch, { [key]: fields[key] })
     }
   }
-  return patch.timezone === undefined ? patch : { ...patch, timezoneExplicit: true }
+  // An interval counts from dtstart, so a changed rule restarts from this save.
+  const anchored = 'rrule' in patch ? { ...patch, dtstart: Date.now() } : patch
+  return anchored.timezone === undefined ? anchored : { ...anchored, timezoneExplicit: true }
 }
 
 type AutomationTarget = Pick<
