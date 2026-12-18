@@ -30513,7 +30513,18 @@
     "webhooksOff": "Won’t run: Orca Cloud doesn’t support webhooks yet",
     "webhooksOffScheduled": "Runs on its schedule only: Orca Cloud doesn’t support webhooks yet",
     "openConnectors": "Open connectors",
-    "hostUnreachable": "Couldn't reach {{host}}. Try again once it's back."
+    "hostUnreachable": "Couldn't reach {{host}}. Try again once it's back.",
+    "sidebar": {
+      "empty": "No local automations yet.",
+      "loading": "Loading automations…",
+      "loadFailed": "Couldn't load automations.",
+      "retry": "Retry",
+      "oneHost": "Showing one host only.",
+      "allHosts": "All hosts",
+      "pause": "Pause automation",
+      "resume": "Resume automation",
+      "hostLoadFailed": "Unable to load automations from {{host}}."
+    }
   },
   "codeHost": {
     "errors": {

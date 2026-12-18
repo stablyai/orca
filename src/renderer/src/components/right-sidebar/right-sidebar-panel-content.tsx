@@ -14,6 +14,7 @@ const PortsPanel = lazy(rightSidebarPanelLoaders.ports)
 const AiVaultSidebarPanel = lazy(rightSidebarPanelLoaders.vault)
 const FolderWorkspaceWorktreesPanel = lazy(rightSidebarPanelLoaders.workspaces)
 const FolderWorkspacePrChecksPanel = lazy(rightSidebarPanelLoaders.prChecks)
+const AutomationsSidebarPanel = lazy(rightSidebarPanelLoaders.automations)
 const BotActivityPanel = lazy(rightSidebarPanelLoaders.botActivity)
 const BotConnectorsPanel = lazy(rightSidebarPanelLoaders.botConnectors)
 const BotChatsPanel = lazy(rightSidebarPanelLoaders.botChats)
@@ -98,6 +99,7 @@ export function RightSidebarPanelContent({
           isVisible={rightSidebarOpen && effectiveTab === 'pr-checks'}
         />
       )}
+      {effectiveTab === 'automations' && <AutomationsSidebarPanel.WithFallback {...loading} />}
       {effectiveTab === 'bot-activity' && <BotActivityPanel.WithFallback {...loading} />}
       {effectiveTab === 'bot-connectors' && <BotConnectorsPanel.WithFallback {...loading} />}
       {effectiveTab === 'bot-chats' && <BotChatsPanel.WithFallback {...loading} />}
