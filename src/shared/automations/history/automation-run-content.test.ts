@@ -27,4 +27,37 @@ it('shows a provider detail once: never behind a doubled "Error:", nor when Outp
   expect(visible('Selected model is at capacity.', 'No output.')).toBe(
     'Selected model is at capacity.'
   )
+  expect(
+    visible('Selected model is at capacity.', 'Working...\n<!-- Selected model is at capacity. -->')
+  ).toBe('Selected model is at capacity.')
+  expect(
+    visible(
+      'Selected model is at capacity.',
+      'Working...\n<!--\nSelected model\nis at capacity.\n-->'
+    )
+  ).toBe('Selected model is at capacity.')
+})
+
+it('compares provider detail only against the Output source that getAutomationRunContent displays', () => {
+  expect(
+    automationRunVisibleProviderDetail(
+      {
+        providerDetail: 'Selected model is at capacity.',
+        outputSnapshot: { content: 'Working...' },
+        precheckResult: { stdout: 'Selected model is at capacity.', stderr: '' }
+      },
+      banner
+    )
+  ).toBe('Selected model is at capacity.')
+
+  expect(
+    automationRunVisibleProviderDetail(
+      {
+        providerDetail: 'Selected model is at capacity.',
+        outputSnapshot: null,
+        precheckResult: { stdout: 'Selected model is at capacity.', stderr: '' }
+      },
+      banner
+    )
+  ).toBeNull()
 })

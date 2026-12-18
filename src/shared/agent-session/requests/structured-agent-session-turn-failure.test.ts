@@ -8,6 +8,7 @@ import type {
   AgentJournalStatusItem
 } from '../journal/agent-session-journal-types'
 import {
+  structuredAgentSessionFailureDetail,
   structuredAgentSessionRefusalLine,
   structuredAgentSessionTurnFailureDetail,
   structuredAgentSessionTurnFailureLine
@@ -199,6 +200,61 @@ it('reads provider error text from Codex providerFrame without fact.detail, and 
         codexErrorInfo: 'unauthorized',
         additionalDetails: null
       }),
+      'turn-1'
+    )
+  ).toBeUndefined()
+
+  const bearerToken = 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6'
+  expect(
+    structuredAgentSessionTurnFailureDetail(
+      turnStatus({
+        kind: 'status',
+        tone: 'error',
+        ...agentSessionFailureWords(
+          agentSessionFailureFact('providerResponseFailed', {
+            detail: { text: `Request failed: access_token: Bearer ${bearerToken}`, audience: 'log' }
+          }),
+          { agentName: 'Codex', provider: 'codex', surface: 'row' }
+        )
+      }),
+      'turn-1'
+    )
+  ).toBe('Request failed: access_token=[redacted]')
+
+  const notSignedInFact = agentSessionFailureFact('notSignedIn', {
+    detail: { text: 'OAuth token has expired.', audience: 'log' }
+  })
+  expect(structuredAgentSessionFailureDetail(notSignedInFact)).toBeUndefined()
+  expect(
+    structuredAgentSessionFailureDetail(
+      agentSessionFailureFact('providerRejected', {
+        detail: { text: 'Model gpt-x is not available.', audience: 'person' }
+      })
+    )
+  ).toBe('Model gpt-x is not available.')
+  expect(
+    structuredAgentSessionTurnFailureDetail(
+      [
+        ...turnStatus({
+          kind: 'status',
+          tone: 'error',
+          ...agentSessionFailureWords(
+            agentSessionFailureFact('providerResponseFailed', {
+              detail: { text: 'Earlier provider error', audience: 'log' }
+            }),
+            { agentName: 'Claude', provider: 'claude', surface: 'row' }
+          )
+        }),
+        ...turnStatus({
+          kind: 'status',
+          tone: 'error',
+          ...agentSessionFailureWords(notSignedInFact, {
+            agentName: 'Claude',
+            provider: 'claude',
+            surface: 'row'
+          })
+        })
+      ],
       'turn-1'
     )
   ).toBeUndefined()

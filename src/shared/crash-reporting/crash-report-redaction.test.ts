@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import {
+  containsSecretLike,
   redactSecretLike,
   sanitizeCrashReportBreadcrumbs,
   sanitizeCrashReportString
@@ -23,6 +24,25 @@ it('leaves prose and non-secret assignments alone', () => {
 
 it('redacts Slack xoxe- refresh tokens', () => {
   expect(redactSecretLike('refresh xoxe-1-made-up-example-token')).toBe('refresh [redacted-secret]')
+})
+
+it('redacts Bearer tokens before secret-key assignments across header, quoted, and unquoted forms', () => {
+  const token = 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6'
+  expect(containsSecretLike(`Authorization: Bearer ${token}`)).toBe(true)
+  expect(redactSecretLike(`Authorization: Bearer ${token}`)).toBe(
+    'Authorization: [redacted-secret]'
+  )
+  expect(sanitizeCrashReportString(`Authorization: Bearer ${token}`)).toBe(
+    'Authorization: [redacted-secret]'
+  )
+  for (const input of [
+    `access_token: Bearer ${token}`,
+    `access_token: "Bearer ${token}"`,
+    `access_token: 'Bearer ${token}'`
+  ]) {
+    expect(redactSecretLike(input)).toBe('access_token=[redacted]')
+    expect(sanitizeCrashReportString(input)).toBe('access_token=[redacted]')
+  }
 })
 
 it.each([

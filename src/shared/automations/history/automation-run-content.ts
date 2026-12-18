@@ -35,6 +35,8 @@ function comparableFailureText(text: string): string {
     .replace(/[.\s]+$/, '')
 }
 
+const HTML_COMMENT_PATTERN = /<!--[\s\S]*?-->/g
+
 /** Whether a redacted provider detail already appears in one of the texts shown beside it. */
 export function providerDetailShown(
   detail: string,
@@ -45,7 +47,7 @@ export function providerDetailShown(
     return true
   }
   return shown.some((text) => {
-    const haystack = text?.replace(/\s+/g, ' ') ?? ''
+    const haystack = text?.replace(HTML_COMMENT_PATTERN, ' ').replace(/\s+/g, ' ') ?? ''
     return (
       haystack.includes(needle) ||
       (needle.includes('[redacted') &&
@@ -62,13 +64,8 @@ export function automationRunVisibleProviderDetail(
   bannerError?: string | null
 ): string | null {
   const detail = run.providerDetail?.replace(/^(?:\s*error:\s*)+/i, '').trim()
-  return detail &&
-    !providerDetailShown(detail, [
-      run.outputSnapshot?.content,
-      run.precheckResult?.stderr,
-      run.precheckResult?.stdout,
-      bannerError
-    ])
-    ? detail
-    : null
+  const displayedOutput = run.outputSnapshot?.content.trim()
+    ? [run.outputSnapshot.content]
+    : [run.precheckResult?.stderr, run.precheckResult?.stdout]
+  return detail && !providerDetailShown(detail, [...displayedOutput, bannerError]) ? detail : null
 }
