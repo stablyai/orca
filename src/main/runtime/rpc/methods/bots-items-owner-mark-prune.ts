@@ -56,7 +56,10 @@ export function withBotItemMarkWrites<T>(botId: string, write: () => Promise<T>)
 }
 
 /** Per bot, an items read that outlasted its prune and has not answered: the worker still holds it queued. */
-const unansweredReads = new Map<string, Promise<unknown>>()
+const unansweredByCaller = {
+  prune: new Map<string, Promise<unknown>>(),
+  mobile: new Map<string, Promise<unknown>>()
+}
 
 /**
  * The named items' facts by uid, or null when nothing is verified: the read failed, outlasted `timeoutMs`, or the
@@ -66,8 +69,10 @@ export async function readBotItemMarkFacts(
   host: BotItemMarkFactsHost,
   botId: string,
   uids: readonly string[],
-  timeoutMs = BOT_ITEM_MARK_FACTS_TIMEOUT_MS
+  timeoutMs = BOT_ITEM_MARK_FACTS_TIMEOUT_MS,
+  caller: keyof typeof unansweredByCaller = 'prune'
 ): Promise<BotItemMarkFactsRead | null> {
+  const unansweredReads = unansweredByCaller[caller]
   if (unansweredReads.has(botId)) {
     console.warn(
       '[bots] items: an earlier read for Activity mark prunes is unanswered; pruned none'

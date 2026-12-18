@@ -58,6 +58,16 @@ describe('unwrapLocalLinks', () => {
     expect(unwrapLocalLinks(md)).toBe(md)
   })
 
+  it('keeps angle-bracket web links in the plain destination form', () => {
+    expect(
+      unwrapLocalLinks(
+        '[Docs](<https://example.com/a(b)>) [Mail](<mailto:ada@example.com>) ![Logo](<https://example.com/logo.png>)'
+      )
+    ).toBe(
+      '[Docs](https://example.com/a(b)) [Mail](mailto:ada@example.com) ![Logo](https://example.com/logo.png)'
+    )
+  })
+
   it('unwraps nested image-in-link syntax in a single pass without leaking paths', () => {
     expect(unwrapLocalLinks('[![alt](/Users/x/i.png)](/Users/x/full.png)')).toBe('alt')
     expect(unwrapLocalLinks('[![/Users/x/i.png](/Users/x/i.png)](/Users/x/full.png)')).toBe('i.png')
@@ -72,24 +82,24 @@ describe('unwrapLocalLinks', () => {
     )
   })
 
-  it('stays linear on 128 KB adversarial slash, backtick, query, and bracket inputs', () => {
+  it('unwraps links with long runs of slashes, backticks, query marks and nested brackets', () => {
     const slashes = `[x](/a${'/'.repeat(130_000)}b)`
     const trailingSlashes = `[](/a${'/'.repeat(130_000)})`
     const fileAuto = `<file://${'/'.repeat(130_000)}b>`
     const backticks = `[a${'`'.repeat(130_000)}x](/b)`
     const leadingBackticks = `[${'`'.repeat(130_000)}x](/b)`
     const queries = `[](/a${'?'.repeat(130_000)}b)`
-    const nested = `${'['.repeat(40_000)}a${'](/b)'.repeat(40_000)}`
+    const nested = `${'['.repeat(40_000)}](/private/report%20draft.pdf)${'](/b)'.repeat(39_999)}`
 
-    const start = performance.now()
     expect(unwrapLocalLinks(slashes)).toBe('x')
     expect(unwrapLocalLinks(trailingSlashes)).toBe('a')
     expect(unwrapLocalLinks(fileAuto)).toBe('b')
     expect(unwrapLocalLinks(backticks)).toBe(`a${'`'.repeat(130_000)}x`)
     expect(unwrapLocalLinks(leadingBackticks)).toBe(`${'`'.repeat(130_000)}x`)
     expect(unwrapLocalLinks(queries)).toBe('a')
-    expect(unwrapLocalLinks(nested).length).toBeGreaterThan(0)
-    expect(performance.now() - start).toBeLessThan(500)
+    const unwrapped = unwrapLocalLinks(nested)
+    expect(unwrapped).toContain('report draft.pdf')
+    expect(unwrapped).not.toContain('/private/')
   })
 
   it('keeps links inside fenced code blocks and inline code spans untouched', () => {

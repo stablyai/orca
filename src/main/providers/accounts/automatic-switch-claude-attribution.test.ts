@@ -25,7 +25,7 @@ function claudeLimitCut(): AutomaticAccountSwitchCut {
       }
     }
   })
-  const launch = usageLimitCutLaunch(launchedAccount, 10)
+  const launch = usageLimitCutLaunch({ provider: 'claude', launchedAccount }, 10)
   return {
     id: 'chat',
     cut: { turnItemId: 'turn', chain: 0, fence: 10, resetsAt: NOW + 86_400_000, turnEndedAt: NOW },
