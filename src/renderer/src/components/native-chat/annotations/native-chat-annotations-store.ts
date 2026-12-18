@@ -1,28 +1,30 @@
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import type { NativeChatAnnotationAnchor } from './native-chat-annotation-anchor'
 import {
-  markNativeChatAnnotationDeliveryIssued,
   nativeChatAnnotationDeliveryStorage,
-  settleNativeChatAnnotationDeliveryRecord,
-  withoutReservedNativeChatAnnotations,
-  type NativeChatAnnotationDelivery
+  withoutReservedNativeChatAnnotations
 } from './native-chat-annotation-delivery'
+import { createNativeChatAnnotationDeliveryActions } from './native-chat-annotation-store-delivery'
 import {
   DISABLED_ANNOTATIONS_STORE,
   EMPTY_ANNOTATIONS_SNAPSHOT,
   flushPendingAnnotationEdits,
   overlayPendingAnnotationState,
   stageConsumedAnnotations,
+  stageExplicitAnnotationDeletions,
+  type NativeChatAnnotation,
+  type NativeChatAnnotationEditor,
+  type NativeChatAnnotationsSnapshot,
+  type NativeChatAnnotationsStore,
   type PendingEditorEdit,
   type PendingNoteEdit
 } from './native-chat-annotation-pending'
 import {
   isNativeChatAnnotationAnchor,
   isNativeChatAnnotationEditor,
-  nativeChatAnnotationRevision,
   nativeChatAnnotationEditorRevision,
-  nativeChatAnnotationStorageError,
-  nativeChatAnnotationStorage
+  nativeChatAnnotationRevision,
+  nativeChatAnnotationStorage,
+  nativeChatAnnotationStorageError
 } from './native-chat-annotation-storage'
 
 export type { NativeChatAnnotationAnchor } from './native-chat-annotation-anchor'
@@ -31,41 +33,12 @@ export {
   prepareNativeChatAnnotatedMessage
 } from './native-chat-annotation-delivery'
 
-export type NativeChatAnnotation = NativeChatAnnotationAnchor & {
-  id: string
-  comment: string
-  createdAt: number
-  revision?: string
-}
-
-export type NativeChatAnnotationEditor = {
-  anchor: NativeChatAnnotationAnchor
-  id?: string
-  comment: string
-  revision?: string
-}
-
-export type NativeChatAnnotationsSnapshot = {
-  notes: readonly NativeChatAnnotation[]
-  editor?: NativeChatAnnotationEditor
-  persistenceError?: string
-}
-
-export type NativeChatAnnotationsStore = {
-  getSnapshot: () => NativeChatAnnotationsSnapshot
-  subscribe: (listener: () => void) => () => void
-  add: (anchor: NativeChatAnnotationAnchor, comment: string) => NativeChatAnnotation | null
-  update: (id: string, comment: string) => boolean
-  remove: (id: string) => boolean
-  setEditor: (editor: NativeChatAnnotationEditor | undefined) => boolean
-  consume: (notes: readonly NativeChatAnnotation[], editor?: NativeChatAnnotationEditor) => boolean
-  clear: () => boolean
-  retryPersistence: () => boolean
-  reserve: (delivery: NativeChatAnnotationDelivery) => boolean
-  markDeliveryIssued: (messageId: string, payloadFingerprint?: string) => boolean
-  settleDelivery: (messageId: string, outcome: 'accepted' | 'returned' | 'waiting') => boolean
-  reportReadError: (message: string) => void
-}
+export type {
+  NativeChatAnnotation,
+  NativeChatAnnotationEditor,
+  NativeChatAnnotationsSnapshot,
+  NativeChatAnnotationsStore
+} from './native-chat-annotation-pending'
 
 const stores = new Map<string, NativeChatAnnotationsStore>()
 
@@ -79,11 +52,15 @@ export function getNativeChatAnnotationsStore(scopeKey?: string): NativeChatAnno
   }
   const storage = nativeChatAnnotationStorage(scopeKey)
   let deliveryReadError: string | undefined
+  let savedEditorRevision: string | undefined
   let snapshot = EMPTY_ANNOTATIONS_SNAPSHOT
   const pending = new Map<string, PendingNoteEdit>()
   const consumedNotes = new Map<string, NativeChatAnnotation>()
   const consumedEditors = new Map<string, NativeChatAnnotationEditor>()
+  const deletedNotes = new Map<string, string>()
+  let deletedEditorRevision: string | undefined
   let pendingEditor: PendingEditorEdit | undefined
+  const unconfirmedDeliveryIds = { current: new Set<string>() }
   const listeners = new Set<() => void>()
   const notify = (): void => listeners.forEach((listener) => listener())
   const reportError = (error: unknown): false => {
@@ -99,6 +76,9 @@ export function getNativeChatAnnotationsStore(scopeKey?: string): NativeChatAnno
     let next: NativeChatAnnotationsSnapshot
     try {
       next = storage.read()
+      savedEditorRevision = next.editor
+        ? nativeChatAnnotationEditorRevision(next.editor)
+        : undefined
     } catch (error) {
       next = { ...snapshot, persistenceError: nativeChatAnnotationStorageError(error) }
     }
@@ -108,7 +88,9 @@ export function getNativeChatAnnotationsStore(scopeKey?: string): NativeChatAnno
       pending,
       pendingEditor,
       consumedNotes,
-      consumedEditors
+      consumedEditors,
+      deletedNotes,
+      deletedEditorRevision
     )
     try {
       next = withoutReservedNativeChatAnnotations(next, deliveries.read())
@@ -118,14 +100,16 @@ export function getNativeChatAnnotationsStore(scopeKey?: string): NativeChatAnno
     } catch (error) {
       next = { ...next, persistenceError: nativeChatAnnotationStorageError(error) }
     }
+    if (unconfirmedDeliveryIds.current.size > 0) {
+      next = { ...next, hasUnconfirmedDelivery: true }
+    }
     if (JSON.stringify(next) !== JSON.stringify(snapshot)) {
       snapshot = next
       notify()
     }
   }
-  const persist = (): boolean => {
+  const persist = (allowUnrelatedConflict = false): boolean => {
     try {
-      // Migrate before mutating; a failed migration must leave the legacy copy intact.
       deliveryReadError = undefined
       const saved = storage.read(true)
       deliveries.read()
@@ -138,14 +122,19 @@ export function getNativeChatAnnotationsStore(scopeKey?: string): NativeChatAnno
         pendingEditor,
         consumedNotes,
         consumedEditors,
+        deletedNotes,
+        deletedEditorRevision,
         writeNote: storage.writeNote,
         writeEditor: storage.writeEditor,
         consumeNote: storage.consumeNote,
         consumeEditor: storage.consumeEditor
       })
       pendingEditor = flushed.pendingEditor
+      deletedEditorRevision = flushed.deletedEditorRevision
       if (flushed.conflicted) {
-        throw new Error('Saved annotations changed in another window.')
+        refresh()
+        reportError(new Error('Saved annotations changed in another window.'))
+        return allowUnrelatedConflict
       }
       refresh()
       return true
@@ -164,6 +153,23 @@ export function getNativeChatAnnotationsStore(scopeKey?: string): NativeChatAnno
       consumedNotes,
       consumedEditors
     )
+    return persist(true)
+  }
+  const deleteExplicit = (
+    notes: readonly NativeChatAnnotation[],
+    editor?: NativeChatAnnotationEditor
+  ): boolean => {
+    refresh()
+    const staged = stageExplicitAnnotationDeletions(
+      notes,
+      editor,
+      pending,
+      pendingEditor,
+      deletedNotes,
+      deletedEditorRevision
+    )
+    pendingEditor = staged.pendingEditor
+    deletedEditorRevision = staged.deletedEditorRevision
     return persist()
   }
   const onStorage = (event: StorageEvent): void => {
@@ -216,6 +222,7 @@ export function getNativeChatAnnotationsStore(scopeKey?: string): NativeChatAnno
           ? existingPending.baseRevision
           : nativeChatAnnotationRevision(note)
       })
+      deletedNotes.delete(id)
       persist()
       return true
     },
@@ -225,7 +232,7 @@ export function getNativeChatAnnotationsStore(scopeKey?: string): NativeChatAnno
       if (!note) {
         return false
       }
-      consume([note])
+      deleteExplicit([note])
       return true
     },
     setEditor: (editor) => {
@@ -234,19 +241,16 @@ export function getNativeChatAnnotationsStore(scopeKey?: string): NativeChatAnno
       }
       if (editor === undefined) {
         refresh()
-        consume([], snapshot.editor)
+        deleteExplicit([], snapshot.editor)
       } else {
         if (!pendingEditor) {
           refresh()
         }
         pendingEditor = {
           editor: { ...editor, anchor: { ...editor.anchor }, revision: createBrowserUuid() },
-          baseRevision: pendingEditor
-            ? pendingEditor.baseRevision
-            : snapshot.editor
-              ? nativeChatAnnotationEditorRevision(snapshot.editor)
-              : undefined
+          baseRevision: pendingEditor ? pendingEditor.baseRevision : savedEditorRevision
         }
+        deletedEditorRevision = undefined
         persist()
       }
       return true
@@ -254,44 +258,23 @@ export function getNativeChatAnnotationsStore(scopeKey?: string): NativeChatAnno
     consume,
     clear: () => {
       refresh()
-      return consume(snapshot.notes, snapshot.editor)
+      return deleteExplicit(snapshot.notes, snapshot.editor)
     },
-    retryPersistence: persist,
-    reserve: (delivery) => {
-      if (!persist()) {
-        return false
-      }
-      try {
-        deliveries.write(delivery)
-        refresh()
-        return true
-      } catch (error) {
-        return reportError(error)
-      }
-    },
-    markDeliveryIssued: (messageId, payloadFingerprint) => {
-      try {
-        markNativeChatAnnotationDeliveryIssued(deliveries, messageId, payloadFingerprint)
-        return true
-      } catch (error) {
-        return reportError(error)
-      }
-    },
-    settleDelivery: (messageId, outcome) => {
-      try {
-        if (!settleNativeChatAnnotationDeliveryRecord(deliveries, messageId, outcome, consume)) {
-          return false
-        }
-        refresh()
-        return true
-      } catch (error) {
-        return reportError(error)
-      }
-    },
-    reportReadError: (message) => {
-      recordDeliveryReadError(message)
-      refresh()
-    }
+    retryPersistence: () => persist(),
+    ...createNativeChatAnnotationDeliveryActions({
+      storage,
+      deliveries,
+      persist: () => persist(),
+      consume,
+      refresh,
+      reportError,
+      recordDeliveryReadError,
+      hasPendingEditor: () => pendingEditor !== undefined,
+      clearDeletedEditor: () => {
+        deletedEditorRevision = undefined
+      },
+      unconfirmedDeliveryIds
+    })
   }
   stores.set(scopeKey, store)
   return store

@@ -65,6 +65,8 @@ export type NativeChatMessageListHandle = {
   revealFindRow: (messageId: string, onFailed?: () => void) => void
   /** Scroll a message row into view, paging bounded older history if needed (e.g. saved annotations). */
   revealMessageRow?: (messageId: string, onFailed?: () => void) => void
+  /** Abort any pending history or rail navigation so late pages do not pull the reader away. */
+  cancelNavigation?: () => void
   /** What the row drawing this message copies from its Copy button; null when none draws it. */
   messageCopyText: (messageId: string) => string | null
   /** The group member who wrote this message, whom a Reply to it addresses. */
@@ -157,8 +159,9 @@ export function useNativeChatMessageListHandle(
       revealFindRow: (messageId, onFailed) => revealItem(messageId, onFailed, 0),
       revealMessageRow: (messageId, onFailed) =>
         revealItem(messageId, onFailed, NATIVE_CHAT_MESSAGE_LOCATE_MAX_PAGES),
+      cancelNavigation: beginNavigation,
       messageCopyText: (messageId) => nativeChatSlotCopyText(slots, messageId)
     }),
-    [readerAtEnd, revealLatest, revealFindMatch, revealItem, slots]
+    [beginNavigation, readerAtEnd, revealLatest, revealFindMatch, revealItem, slots]
   )
 }

@@ -8,6 +8,7 @@ import { structuredAgentSessionMessageText } from '../session/structured/deliver
 import { getNativeChatAnnotationsStore } from './native-chat-annotations-store'
 import {
   isStaleUnissuedNativeChatAnnotationDelivery,
+  isUnconfirmedPriorNativeChatAnnotationDelivery,
   nativeChatAnnotationDeliveryStorage,
   type NativeChatAnnotationDelivery
 } from './native-chat-annotation-delivery'
@@ -18,6 +19,7 @@ type DeliveryState = {
   submissions: readonly AgentJournalSubmission[]
   cards: readonly DeliveryCard[]
   journalItems?: readonly AgentJournalRenderItem[]
+  hostSynced?: boolean
 }
 
 function latestSubmissionForDelivery(
@@ -72,6 +74,7 @@ export function reconcileNativeChatAnnotationDeliveries(
   state: DeliveryState
 ): void {
   const store = getNativeChatAnnotationsStore(scopeKey)
+  const unconfirmed: string[] = []
   for (const delivery of nativeChatAnnotationDeliveryStorage(
     scopeKey,
     store.reportReadError
@@ -81,11 +84,8 @@ export function reconcileNativeChatAnnotationDeliveries(
     if (card?.state === 'returned') {
       store.settleDelivery(delivery.messageId, 'returned')
     } else if (card?.state === 'waiting') {
-      const stripped =
-        card.text !== undefined &&
-        delivery.annotationText.length > 0 &&
-        !card.text.includes(delivery.annotationText)
-      store.settleDelivery(delivery.messageId, stripped ? 'returned' : 'waiting')
+      // Keep reservation held while an editable waiting card can still be edited back.
+      store.settleDelivery(delivery.messageId, 'waiting')
     } else if (submission?.dispatchState === 'accepted') {
       store.settleDelivery(
         delivery.messageId,
@@ -99,12 +99,15 @@ export function reconcileNativeChatAnnotationDeliveries(
       store.settleDelivery(delivery.messageId, 'waiting')
     } else if (isStaleUnissuedNativeChatAnnotationDelivery(delivery)) {
       store.settleDelivery(delivery.messageId, 'returned')
+    } else if (state.hostSynced && isUnconfirmedPriorNativeChatAnnotationDelivery(delivery)) {
+      unconfirmed.push(delivery.messageId)
     }
   }
+  store.setUnconfirmedDeliveries(unconfirmed)
 }
 
 export function useNativeChatAnnotationDelivery(scopeKey: string, state: DeliveryState): void {
-  const { cards, submissions, journalItems } = state
+  const { cards, submissions, journalItems, hostSynced } = state
   const store = getNativeChatAnnotationsStore(scopeKey)
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const lastAttempt = useRef<string | undefined>(undefined)
@@ -113,6 +116,7 @@ export function useNativeChatAnnotationDelivery(scopeKey: string, state: Deliver
       const deliveries = nativeChatAnnotationDeliveryStorage(scopeKey, store.reportReadError).read()
       if (deliveries.length === 0) {
         lastAttempt.current = undefined
+        store.setUnconfirmedDeliveries([])
         return
       }
       const matchedTexts = deliveries.map((delivery) => {
@@ -124,6 +128,7 @@ export function useNativeChatAnnotationDelivery(scopeKey: string, state: Deliver
         cards,
         submissions,
         matchedTexts,
+        hostSynced === true,
         snapshot.persistenceError
       ])
       const attempt = JSON.stringify([stateKey, deliveries])
@@ -131,9 +136,20 @@ export function useNativeChatAnnotationDelivery(scopeKey: string, state: Deliver
         return
       }
       lastAttempt.current = attempt
-      reconcileNativeChatAnnotationDeliveries(scopeKey, { cards, submissions, journalItems })
+      reconcileNativeChatAnnotationDeliveries(scopeKey, {
+        cards,
+        submissions,
+        journalItems,
+        hostSynced
+      })
     } catch {
-      const stateKey = JSON.stringify([scopeKey, cards, submissions, snapshot.persistenceError])
+      const stateKey = JSON.stringify([
+        scopeKey,
+        cards,
+        submissions,
+        hostSynced === true,
+        snapshot.persistenceError
+      ])
       if (lastAttempt.current === stateKey) {
         return
       }
@@ -141,5 +157,5 @@ export function useNativeChatAnnotationDelivery(scopeKey: string, state: Deliver
       // Store persistence reports unavailable storage through the annotation tray.
       store.retryPersistence()
     }
-  }, [scopeKey, snapshot, cards, submissions, journalItems, store])
+  }, [scopeKey, snapshot, cards, submissions, journalItems, hostSynced, store])
 }

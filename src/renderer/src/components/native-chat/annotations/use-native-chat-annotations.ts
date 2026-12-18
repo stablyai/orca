@@ -23,7 +23,8 @@ export function useNativeChatAnnotations(scopeKey: string | undefined) {
     setEditor: store.setEditor,
     clear: store.clear,
     consume: store.consume,
-    retryPersistence: store.retryPersistence
+    retryPersistence: store.retryPersistence,
+    restoreUnconfirmedDeliveries: store.restoreUnconfirmedDeliveries
   }
 }
 

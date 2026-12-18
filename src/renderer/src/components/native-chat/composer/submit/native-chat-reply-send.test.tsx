@@ -16,6 +16,9 @@ import type { NativeChatStructuredComposerTransport } from './native-chat-struct
 import { useNativeChatStructuredComposerSend } from './use-native-chat-structured-composer-send'
 import { useNativeChatPtyComposerSend } from './use-native-chat-pty-composer-send'
 import { getNativeChatAnnotationsStore } from '../../annotations/native-chat-annotations-store'
+import { restoreNativeChatPtyAnnotationMessage } from '../../annotations/native-chat-pty-annotation-retry'
+import { useNativeChatPendingDelivery } from '../../session/terminal/delivery/use-native-chat-pending-delivery'
+import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
 import {
   dispatchNativeChatStructuredComposerText,
   structuredDeliveryCallbacks
@@ -405,7 +408,10 @@ const runtimeSend = vi.hoisted(() => ({
     (
       _ptyId?: string,
       _text?: string,
-      _options?: { onDeliverySettled?: (acknowledged: boolean) => void }
+      _options?: {
+        onDeliverySettled?: (acknowledged: boolean) => void
+        onWriteRejected?: () => void
+      }
     ) => ({})
   ),
   sendNativeChatTypedCommand: vi.fn(() => ({})),
@@ -704,6 +710,91 @@ describe('sent replies keep no record of the message they answered', () => {
       retryOptions?.onDeliverySettled?.(true)
     })
     expect(store.getSnapshot().notes).toEqual([newer])
+  })
+
+  it('restores original editable text without duplicating retained annotations when editing a failed PTY send', () => {
+    const scope = 'pty-edit-failed-annotations'
+    const paneKey = 'pane:pty-edit-failed-annotations'
+    const store = getNativeChatAnnotationsStore(scope)
+    const first = store.add(
+      { messageId: 'reply-1', quote: 'First quote', startOffset: 0 },
+      'First comment'
+    )
+    if (!first) {
+      throw new Error('Missing note')
+    }
+    const delivery = renderHook(() =>
+      useNativeChatPendingDelivery({
+        paneKey,
+        agent: 'claude',
+        session: { messages: [] }
+      })
+    )
+    const composer = renderHook(() =>
+      useNativeChatPtyComposerSend({
+        agent: 'claude',
+        draft: 'Check this',
+        annotationScopeKey: scope,
+        draftScopeKey: paneKey,
+        imageAttachments: [],
+        disabled: false,
+        isDispatchingSessionOption: false,
+        launchDraftResolved: true,
+        resolveTarget: (): NativeChatResolvedTarget => ({ ptyId: 'pty-1' }),
+        onOptimisticSend: (text, imagePaths, recovery) =>
+          delivery.result.current.record(text, imagePaths, recovery),
+        optimisticSendOutcome: {
+          reject: (id) => delivery.result.current.reject(id),
+          holdUnconfirmed: (id) => delivery.result.current.holdUnconfirmed(id)
+        },
+        classifySend: () => 'chat',
+        sessionOptionsSurface: null,
+        terminalTabId: 'tab-1',
+        trackPendingSend: vi.fn(),
+        setDraft: vi.fn(),
+        setCaret: vi.fn(),
+        clearSkillOrigin: vi.fn(),
+        clearImageAttachments: vi.fn(),
+        setNotice: vi.fn()
+      })
+    )
+    act(() => {
+      composer.result.current()
+    })
+    const firstCall = runtimeSend.sendNativeChatMessage.mock.calls.at(-1)
+    const firstOptions = firstCall?.[2]
+    expect(firstCall?.[1]).toBe('Check this\n\n> First quote\n\nFirst comment')
+
+    // Reject the PTY send so the failed notice appears with Edit.
+    act(() => {
+      firstOptions?.onWriteRejected?.()
+      firstOptions?.onDeliverySettled?.(false)
+    })
+    const pendingEntry = delivery.result.current.pending[0]
+    expect(pendingEntry).toBeDefined()
+
+    // Update the annotation to a newer revision before clicking Edit.
+    expect(store.update(first.id, 'Updated comment')).toBe(true)
+
+    const notice = delivery.result.current.notices.get(`pending:${pendingEntry!.id}`)
+    expect(notice?.onEdit).toBeTypeOf('function')
+    act(() => {
+      notice?.onEdit?.()
+    })
+
+    // Composer receives only the original editable text, and the newer annotation revision is preserved.
+    expect(readNativeChatComposerDraft(paneKey).text).toBe('Check this')
+    expect(store.getSnapshot().notes.map((note) => note.comment)).toEqual(['Updated comment'])
+    // Retry record is discarded after Edit.
+    expect(restoreNativeChatPtyAnnotationMessage(pendingEntry!.id, pendingEntry!.text)).toBe(
+      pendingEntry!.text
+    )
+    // Next normal send formats the retained annotation once (not duplicated).
+    expect(
+      prepareNativeChatAnnotatedMessage(scope, readNativeChatComposerDraft(paneKey).text).text
+    ).toBe('Check this\n\n> First quote\n\nUpdated comment')
+    delivery.unmount()
+    composer.unmount()
   })
 
   it('refuses structured composer dispatch when annotation delivery receipt storage is full', async () => {

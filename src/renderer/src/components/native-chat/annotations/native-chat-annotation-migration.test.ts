@@ -97,3 +97,29 @@ it('keeps readable legacy notes and editor available when every migration write 
   expect(store.retryPersistence()).toBe(true)
   expect(store.getSnapshot()).toEqual({ notes: [note], editor })
 })
+
+it('does not resurrect consumed legacy notes or editor when a paused migration finishes later', () => {
+  const scope = 'migration-reclaim-resurrection'
+  const prefix = `orca:native-chat-annotations:v2:${scope}:`
+  localStorage.setItem(
+    `orca:native-chat-annotations:v1:${scope}`,
+    JSON.stringify({ version: 1, notes: [note], editor })
+  )
+  const a = nativeChatAnnotationStorage(scope)
+  const b = nativeChatAnnotationStorage(scope)
+  const write = localStorage.setItem.bind(localStorage)
+  let interleaved = false
+  vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+    if (!interleaved && key === `${prefix}legacy-note:note`) {
+      interleaved = true
+      b.read()
+      b.consumeNote(note)
+      b.consumeEditor(editor)
+    }
+    write(key, value)
+  })
+  const afterA = a.read()
+  expect(interleaved).toBe(true)
+  expect(afterA).toEqual({ notes: [] })
+  expect(b.read()).toEqual({ notes: [] })
+})

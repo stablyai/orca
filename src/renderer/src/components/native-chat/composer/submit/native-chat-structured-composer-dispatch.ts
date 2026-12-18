@@ -222,14 +222,20 @@ export function structuredDeliveryCallbacks(
       },
       onIssued: (body) => {
         if (messageId) {
-          annotated.markIssued(messageId, fingerprintOf(body))
+          return annotated.markIssued(messageId, fingerprintOf(body))
         }
+        return true
       },
       admissionError: () => reservationError
     }),
     onSettled: (outcome) => {
       staged?.release()
-      if (messageId && (outcome === 'returned' || outcome === 'dropped')) {
+      if (!messageId) {
+        return
+      }
+      if (outcome === 'recorded') {
+        annotated?.markAdmitted(messageId)
+      } else if (outcome === 'returned' || outcome === 'dropped') {
         annotated?.release(messageId)
       }
     }

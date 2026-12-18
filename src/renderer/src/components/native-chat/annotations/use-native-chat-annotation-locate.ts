@@ -11,7 +11,10 @@ import {
 import type { NativeChatMessageListHandle } from '../messages/actions/use-native-chat-reveal-latest'
 
 export type NativeChatAnnotationNavigation = Partial<
-  Pick<NativeChatMessageListHandle, 'revealFindRow' | 'revealFindMatch' | 'revealMessageRow'>
+  Pick<
+    NativeChatMessageListHandle,
+    'cancelNavigation' | 'revealFindRow' | 'revealFindMatch' | 'revealMessageRow'
+  >
 >
 
 function scrollAnnotationRangeIntoView(
@@ -67,15 +70,18 @@ export function useNativeChatAnnotationLocate(
     if (!root || !enabled) {
       return
     }
-    const reveal = (): boolean => {
+    const reveal = (cancelPending = false): boolean => {
       const range = resolveNativeChatAnnotationRange(root, anchor)
       if (!range?.startContainer.parentElement) {
         return false
       }
+      if (cancelPending) {
+        messageListRef?.current?.cancelNavigation?.()
+      }
       scrollAnnotationRangeIntoView(root, range, messageListRef?.current?.revealFindMatch)
       return true
     }
-    if (reveal()) {
+    if (reveal(true)) {
       return
     }
     const requested =
@@ -93,6 +99,7 @@ export function useNativeChatAnnotationLocate(
     const timeoutMs = messageListRef?.current?.revealMessageRow ? 10_000 : 2000
     const timeout = window.setTimeout(() => {
       cancel()
+      messageListRef?.current?.cancelNavigation?.()
       setMissingScope(scopeKey)
     }, timeoutMs)
     const frame = window.requestAnimationFrame(() => {

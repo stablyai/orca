@@ -1,5 +1,8 @@
 import type { NativeChatComposerHandle } from '../../../composer/native-chat-composer-types'
-import { clearNativeChatPtyAnnotationRetry } from '../../../annotations/native-chat-pty-annotation-retry'
+import {
+  clearNativeChatPtyAnnotationRetry,
+  restoreNativeChatPtyAnnotationMessage
+} from '../../../annotations/native-chat-pty-annotation-retry'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { returnMessageToComposer } from '../../structured/delivery/structured-agent-session-message-hand-back'
 import { useTranslate } from '@/i18n/use-translate'
@@ -211,7 +214,7 @@ export function useNativeChatPendingDelivery(args: {
         onEdit: () => {
           if (
             returnMessageToComposer(paneKey, `pending-${entry.id}`, [
-              { type: 'text', text: entry.text },
+              { type: 'text', text: restoreNativeChatPtyAnnotationMessage(entry.id, entry.text) },
               ...(entry.imagePaths ?? []).map((path) => ({ type: 'image-ref' as const, path }))
             ])
           ) {

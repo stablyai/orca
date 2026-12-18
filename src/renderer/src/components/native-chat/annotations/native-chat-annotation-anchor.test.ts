@@ -249,4 +249,54 @@ describe('native chat annotation anchors', () => {
     formula.dataset.mathSource = '$y^2 + 1$'
     expect(resolveNativeChatAnnotationRange(root, mathAnchor)).toBeNull()
   })
+
+  it('keeps annotation offsets stable when excluded or hidden UI content changes outside or inside the passage', () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    const row = document.createElement('div')
+    row.dataset.nativeChatMessageId = 'dynamic-chrome'
+    const source = document.createElement('div')
+    source.dataset.nativeChatQuoteSource = ''
+    const copyButton = document.createElement('button')
+    copyButton.textContent = 'Copy'
+    const hiddenLabel = document.createElement('span')
+    hiddenLabel.className = 'sr-only'
+    hiddenLabel.textContent = 'hidden note'
+    const leadingSecret = document.createElement('span')
+    leadingSecret.dataset.nativeChatSecret = ''
+    leadingSecret.textContent = '••••'
+    const passage = document.createElement('span')
+    passage.textContent = 'Stable passage '
+    const inlineSecret = document.createElement('span')
+    inlineSecret.dataset.nativeChatSecret = ''
+    inlineSecret.className = 'select-none'
+    inlineSecret.textContent = '••••'
+    const tail = document.createElement('span')
+    tail.textContent = 'end.'
+    source.append(copyButton, hiddenLabel, leadingSecret, passage, inlineSecret, tail)
+    row.append(source)
+    root.append(row)
+
+    const range = document.createRange()
+    range.setStart(passage.firstChild!, 0)
+    range.setEnd(tail.firstChild!, 4)
+    const anchor = readNativeChatAnnotationAnchor(root, range)
+    expect(anchor).not.toBeNull()
+    expect(anchor?.startOffset).toBe(0)
+    expect(anchor?.quote).toBe('Stable passage end.')
+    if (!anchor) {
+      throw new Error('Missing anchor')
+    }
+
+    // Mutate excluded UI chrome and secrets both before and inside the passage.
+    copyButton.textContent = 'Copied to clipboard!'
+    hiddenLabel.textContent = 'expanded screen reader announcement'
+    leadingSecret.textContent = 'whsec_revealed_very_long_leading_secret'
+    inlineSecret.textContent = 'whsec_revealed_very_long_inline_secret'
+
+    const resolved = resolveNativeChatAnnotationRange(root, anchor)
+    expect(resolved).not.toBeNull()
+    expect(resolved?.startContainer).toBe(passage.firstChild)
+    expect(resolved?.endContainer).toBe(tail.firstChild)
+  })
 })
