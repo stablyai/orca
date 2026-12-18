@@ -7066,7 +7066,12 @@
             "machine": "Máquina",
             "unreachable": "No se puede conectar",
             "show": "Mostrar",
-            "view": "Vista"
+            "view": "Vista",
+            "order": "Orden",
+            "leastLeft": "Menos restante",
+            "mostLeft": "Más restante",
+            "soonestReset": "Próximo restablecimiento",
+            "fixedOrder": "Orden fijo"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Activa",
