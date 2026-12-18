@@ -2040,13 +2040,21 @@ mod tests {
     }
 
     fn register(hub: &OutboundHub, writer: Box<dyn Write + Send>) -> u64 {
+        register_with(hub, writer, &[])
+    }
+
+    fn register_with(
+        hub: &OutboundHub,
+        writer: Box<dyn Write + Send>,
+        sessions_snapshot: &[SessionSummary],
+    ) -> u64 {
         hub.register_controller(ControllerRegistration {
             claim_controller: false,
             handover_id: None,
             start_buffered: false,
             writer,
             cancel: Arc::new(|| {}),
-            sessions_snapshot: &[],
+            sessions_snapshot,
             next_pty_id: 1,
             hello_id: None,
         })
@@ -2068,6 +2076,29 @@ mod tests {
         let epoch = register(&hub, Box::new(FailingWriter));
         hub.emit_data(1, 0, b"busy");
         hub.disconnect_epoch(epoch, vec![1]);
+        assert_eq!(hub.due_crash_orphans(Duration::ZERO), vec![1]);
+    }
+
+    #[test]
+    fn a_successor_hello_records_the_broken_controllers_ptys_and_its_late_disconnect_records_none() {
+        let hub = server_hub();
+        let broken = register(&hub, Box::new(FailingWriter));
+        hub.emit_data(1, 0, b"busy");
+        let summary = SessionSummary {
+            pty_id: 1,
+            pid: 4242,
+            pts_name: None,
+            cols: 80,
+            rows: 24,
+            is_alive: true,
+            fg_pgid: 0,
+            has_job: false,
+            uses_system_conpty: false,
+            meta: None,
+        };
+        register_with(&hub, Box::new(io::sink()), &[summary]);
+        // PTY 2 is the successor's own spawn: the broken controller's late disconnect must not take it.
+        hub.disconnect_epoch(broken, vec![1, 2]);
         assert_eq!(hub.due_crash_orphans(Duration::ZERO), vec![1]);
     }
 
