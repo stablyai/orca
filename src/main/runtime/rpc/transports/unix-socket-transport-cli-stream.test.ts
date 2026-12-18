@@ -2,7 +2,7 @@ import { createConnection } from 'node:net'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { UnixSocketTransport } from './unix-socket-transport'
 
 let cleanup: (() => Promise<void>) | null = null
@@ -52,9 +52,7 @@ it('streams a CLI subscription and aborts it only when its socket closes', async
     socket.write(`${JSON.stringify({ id: 'a', method: 'agentSession.subscribe', stream: true })}\n`)
   })
   expect(lines).toEqual(['{"frame":1}', '{"frame":2}'])
-  await new Promise((resolve) => setTimeout(resolve, 20))
   expect(aborted).toBe(false)
   socket.destroy()
-  await new Promise((resolve) => setTimeout(resolve, 50))
-  expect(aborted).toBe(true)
+  await vi.waitFor(() => expect(aborted).toBe(true))
 })
