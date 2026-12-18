@@ -11,7 +11,7 @@ import {
   type BotWindowClaim
 } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import type React from 'react'
 import { toast } from 'sonner'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
@@ -22,15 +22,35 @@ import {
 import { updateBot } from '@/lib/bot-catalog'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { callBotRpc } from '@/lib/bot-hosts'
+import { mapFilteredOrderToGlobalUpdates } from '../../../../shared/bots/bot-sidebar-tab-order'
 import { botErrorMessage } from './bot-presentation'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
+
+function saveEntrySidebarOrder(entry: BotSidebarSelectionEntry, sidebarOrder: number): void {
+  // A disconnected server's rows keep their place; a first drop doesn't write to them.
+  if (readBotHostState((entry.kind === 'bot' ? entry.bot : entry.group).hostId) !== 'live') {
+    return
+  }
+  const saved =
+    entry.kind === 'group'
+      ? callBotRpc(entry.group, 'bots.groups.reorder', {
+          groupId: entry.group.id,
+          sidebarOrder
+        })
+      : updateBot(entry.bot, { sidebarOrder })
+  saved.catch((error: unknown) => toast.error(botErrorMessage(error)))
+}
 
 /** Drag-reorder controller for the Bots sidebar's single root bucket. */
 export function useBotSidebarReorder(
   entries: readonly BotSidebarSelectionEntry[],
+  allEntries: readonly BotSidebarSelectionEntry[],
   listRef: React.RefObject<HTMLDivElement | null>,
-  canReorder: boolean
+  canReorder: boolean,
+  tabDropCommitRef?: React.RefObject<((event: PointerEvent, entryId: string) => boolean) | null>
 ) {
+  const isFiltered = entries.length !== allEntries.length
+  const filteredBatchRef = useRef<string[] | null>(null)
   const botIdsByBucket = useMemo(
     () => new Map([[ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.map(({ id }) => id)]]),
     [entries]
@@ -38,70 +58,103 @@ export function useBotSidebarReorder(
   const dragItemById = useMemo(
     () =>
       new Map<string, ProjectGroupHeaderDragItem>(
-        // An entry never placed takes no order, so the first drop writes one for every entry.
+        // In a filtered custom tab, force all visible slots to emit so we map them back onto global ranks.
         entries.map((entry) => [
           entry.id,
           {
             parentGroupId: null,
-            tabOrder: (entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1
+            tabOrder: isFiltered
+              ? -1
+              : ((entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1)
           }
         ])
       ),
-    [entries]
+    [entries, isFiltered]
   )
   const commitOrder = useCallback(
     (id: string, sidebarOrder: number) => {
-      const entry = entries.find((candidate) => candidate.id === id)
-      // A disconnected server's rows keep their place; a first drop doesn't write to them.
-      if (
-        !entry ||
-        readBotHostState((entry.kind === 'bot' ? entry.bot : entry.group).hostId) !== 'live'
-      ) {
+      if (isFiltered) {
+        if (sidebarOrder === 0) {
+          filteredBatchRef.current = Array.from<string>({ length: entries.length })
+        }
+        const batch = filteredBatchRef.current
+        if (!batch) {
+          return
+        }
+        batch[sidebarOrder] = id
+        if (sidebarOrder < entries.length - 1) {
+          return
+        }
+        filteredBatchRef.current = null
+        const entryById = new Map(allEntries.map((candidate) => [candidate.id, candidate]))
+        const updates = mapFilteredOrderToGlobalUpdates(
+          allEntries.map((candidate) => {
+            const owner = candidate.kind === 'bot' ? candidate.bot : candidate.group
+            return {
+              id: candidate.id,
+              sidebarOrder: owner.sidebarOrder,
+              writable: readBotHostState(owner.hostId) === 'live'
+            }
+          }),
+          batch
+        )
+        for (const update of updates) {
+          const entry = entryById.get(update.id)
+          if (entry) {
+            saveEntrySidebarOrder(entry, update.sidebarOrder)
+          }
+        }
         return
       }
-      const saved =
-        entry.kind === 'group'
-          ? callBotRpc(entry.group, 'bots.groups.reorder', {
-              groupId: entry.group.id,
-              sidebarOrder
-            })
-          : updateBot(entry.bot, { sidebarOrder })
-      saved.catch((error: unknown) => toast.error(botErrorMessage(error)))
+      const entry = entries.find((candidate) => candidate.id === id)
+      if (entry) {
+        saveEntrySidebarOrder(entry, sidebarOrder)
+      }
     },
-    [entries]
+    [entries, allEntries, isFiltered]
   )
   const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
     onCommitProjectGroupTabOrder: canReorder ? commitOrder : () => {},
-    onWindowDrop: window.api?.ownership?.dropTarget
-      ? (event, id) =>
-          dropOutsideWindow(event, (target, dropPoint) => {
-            const entry = entries.find((candidate) => candidate.id === id)
-            if (entry?.kind !== 'bot' || readBotHostState(entry.bot.hostId) !== 'live') {
-              return
+    onWindowDrop:
+      tabDropCommitRef || window.api?.ownership?.dropTarget
+        ? (event, id) => {
+            // Consume drops onto custom tabs before any reorder commit or window pop-out runs.
+            if (tabDropCommitRef?.current?.(event, id)) {
+              return true
             }
-            const { bot, home } = entry
-            const claim: BotWindowClaim = {
-              kind: 'bot',
-              hostId: bot.hostId,
-              homeWorkspaceKey: folderWorkspaceKey(home.id),
-              botId: bot.id
+            if (!window.api?.ownership?.dropTarget) {
+              return false
             }
-            if (
-              ownerWindowKeyOfWorkspace(claim.homeWorkspaceKey, claim.hostId) !== currentWindowKey()
-            ) {
-              return
-            }
-            if (target === null && isMainWindow()) {
-              return claimWindowItem(claim, 'new-window', { dropPoint })
-            }
-            if (target === MAIN_WINDOW_KEY && !isMainWindow()) {
-              return releaseWindowItem(currentWindowKey(), claim)
-            }
-            return undefined
-          })
-      : undefined,
+            return dropOutsideWindow(event, (target, dropPoint) => {
+              const entry = entries.find((candidate) => candidate.id === id)
+              if (entry?.kind !== 'bot' || readBotHostState(entry.bot.hostId) !== 'live') {
+                return
+              }
+              const { bot, home } = entry
+              const claim: BotWindowClaim = {
+                kind: 'bot',
+                hostId: bot.hostId,
+                homeWorkspaceKey: folderWorkspaceKey(home.id),
+                botId: bot.id
+              }
+              if (
+                ownerWindowKeyOfWorkspace(claim.homeWorkspaceKey, claim.hostId) !==
+                currentWindowKey()
+              ) {
+                return
+              }
+              if (target === null && isMainWindow()) {
+                return claimWindowItem(claim, 'new-window', { dropPoint })
+              }
+              if (target === MAIN_WINDOW_KEY && !isMainWindow()) {
+                return releaseWindowItem(currentWindowKey(), claim)
+              }
+              return undefined
+            })
+          }
+        : undefined,
     getScrollContainer: () => listRef.current
   })
   return { ...drag, offsets: canReorder ? drag.state.previewOffsetsById : undefined }

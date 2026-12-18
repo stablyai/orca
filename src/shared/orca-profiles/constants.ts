@@ -19,6 +19,7 @@ import { DEFAULT_UNLOAD_MODEL_AFTER_MINUTES } from '../speech/models/voice-model
 import { cloneDefaultWorkspaceStatuses } from '../workspace/status/workspace-statuses'
 import { DEFAULT_WORKTREE_CARD_PROPERTIES } from '../worktree/row-display/card-properties'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../bots/bot-sidebar-view'
+import { DEFAULT_BOT_SIDEBAR_TABS } from '../bots/bot-sidebar-tabs'
 import {
   DEFAULT_ACTIVITY_INBOX_STATUS_FILTER,
   DEFAULT_AGENTS_GROUP_BY,
@@ -164,6 +165,7 @@ export function getDefaultUIState(): PersistedUIState {
     hideBotCreatedWorkspaces: true,
     botSidebarView: DEFAULT_BOT_SIDEBAR_VIEW,
     botsVisibleHostIds: null,
+    botSidebarTabs: DEFAULT_BOT_SIDEBAR_TABS,
     agentsShowChildAgents: false,
     agentsCompactMode: true,
     agentsShowSearch: true,

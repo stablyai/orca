@@ -4,15 +4,21 @@ import { toast } from 'sonner'
 import { openBotGroup } from '@/lib/bot-group-catalog'
 import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   BOTS_GROUP_KEY,
   getLineageGroupKey
 } from '../../../../shared/sidebar-list/sections/group-keys'
+import {
+  isEntryVisibleInBotSidebarTab,
+  selectBotSidebarTab
+} from '../../../../shared/bots/bot-sidebar-tabs'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { openBotFromSidebar } from './BotRow'
 import type { BotSearchEntry } from './BotSearchResultRow'
 import { pruneBotAutoUnfoldMemory } from './bot-auto-unfold-memory'
+import { pruneBotPurposes } from './bot-purpose-cache'
 import { botErrorMessage } from './bot-presentation'
 import { pruneBotSidebarChildren } from './bot-sidebar-child-presence'
 import { pruneBotSidebarPaging } from './bot-sidebar-paging'
@@ -58,7 +64,8 @@ export function useBotSidebarSearch({
   listRef,
   savedEntries,
   onOpenBot,
-  enabled = true
+  enabled = true,
+  tabFilteringEnabled = true
 }: {
   listRef: React.RefObject<HTMLDivElement | null>
   savedEntries: readonly (
@@ -67,6 +74,7 @@ export function useBotSidebarSearch({
   )[]
   onOpenBot: () => void
   enabled?: boolean
+  tabFilteringEnabled?: boolean
 }): BotSidebarSearchState {
   const [open, setOpen] = useState(false)
   const [hasQuery, setHasQuery] = useState(false)
@@ -140,9 +148,12 @@ export function useBotSidebarSearch({
       const focused = document.activeElement
       const moveFocus = focusIsNowhere() || !!regionRef.current?.contains(focused)
       flushSync(() => {
-        const { collapsedGroups, toggleCollapsedGroup } = useAppStore.getState()
+        const { collapsedGroups, botSidebarTabs } = useAppStore.getState()
         if (collapsedGroups.has(BOTS_GROUP_KEY)) {
-          toggleCollapsedGroup(BOTS_GROUP_KEY)
+          appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY)
+        }
+        if (tabFilteringEnabled && !isEntryVisibleInBotSidebarTab(botSidebarTabs, entryId)) {
+          appStoreActions.setBotSidebarTabs((current) => selectBotSidebarTab(current, null))
         }
         setOpen(false)
         if (moveFocus) {
@@ -166,7 +177,7 @@ export function useBotSidebarSearch({
         }
       })
     },
-    [listRef]
+    [listRef, tabFilteringEnabled]
   )
 
   const select = useCallback(
@@ -240,12 +251,13 @@ export function useBotSidebarSearch({
     }
   }, [endSession, listRef])
 
-  // Forget what removed bots last saw, so the auto-unfold memory doesn't grow.
+  // Forget what removed bots last saw, so the auto-unfold memory and purpose cache don't grow.
   useEffect(() => {
     const liveKeys = new Set(savedEntries.map((entry) => entry.id))
     pruneBotSidebarChildren(liveKeys)
     pruneBotSidebarPaging(liveKeys)
     pruneBotSidebarOlderChats(liveKeys)
+    pruneBotPurposes(liveKeys)
     pruneBotAutoUnfoldMemory(
       new Set(
         savedEntries.flatMap((entry) =>

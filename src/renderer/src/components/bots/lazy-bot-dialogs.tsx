@@ -21,6 +21,8 @@ import {
 import type { BotAppsStep } from './apps/BotAppsCatalog'
 import type { BotGroupMembersDialog } from './BotGroupMembersDialog'
 import type { AddConnectorDialogBody } from './AddConnectorDialog'
+import type { BotSidebarTabDialog } from './BotSidebarTabDialog'
+import type { BotSidebarManageTabsDialog } from './BotSidebarManageTabsDialog'
 
 const NewBot = lazyWithPreload(
   () => import('./NewBotDialog').then((module) => ({ default: module.NewBotDialogBody })),
@@ -39,6 +41,17 @@ const AddConnector = lazyWithPreload(
   () =>
     import('./AddConnectorDialog').then((module) => ({ default: module.AddConnectorDialogBody })),
   { reloadKey: 'add-connector-dialog' }
+)
+const BotSidebarTab = lazyWithPreload(
+  () => import('./BotSidebarTabDialog').then((module) => ({ default: module.BotSidebarTabDialog })),
+  { reloadKey: 'bot-sidebar-tab-dialog' }
+)
+const BotSidebarManageTabs = lazyWithPreload(
+  () =>
+    import('./BotSidebarManageTabsDialog').then((module) => ({
+      default: module.BotSidebarManageTabsDialog
+    })),
+  { reloadKey: 'bot-sidebar-manage-tabs-dialog' }
 )
 
 function botDialogOpener(): HTMLElement | null {
@@ -218,6 +231,18 @@ export function LazyBotGroupMembersDialog(
       )}
     </BotDialogShell>
   )
+}
+
+export function LazyBotSidebarTabDialog(
+  props: ComponentProps<typeof BotSidebarTabDialog>
+): React.JSX.Element {
+  return <BotSidebarTab.WithFallback fallback={null} {...props} />
+}
+
+export function LazyBotSidebarManageTabsDialog(
+  props: ComponentProps<typeof BotSidebarManageTabsDialog>
+): React.JSX.Element {
+  return <BotSidebarManageTabs.WithFallback fallback={null} {...props} />
 }
 
 export function LazyAddConnectorDialog(

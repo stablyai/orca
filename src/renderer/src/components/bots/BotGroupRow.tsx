@@ -20,6 +20,7 @@ import type { BotRowLine } from './bot-row-activity-line'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import { botGroupRowLine } from '../../../../shared/bots/bot-sidebar-entries'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { BotRowWindowMenuItems } from './BotRowContextMenu'
 import { botErrorMessage, botErrorText } from './bot-presentation'
 import { botGroupFaces } from '../../../../shared/bots/bot-group-face-layout'
@@ -83,6 +84,7 @@ export function BotGroupRow({
   }
   return (
     <BotSidebarRow
+      entryKey={botSidebarEntryKey(group)}
       avatar={
         <BotGroupFaces
           faces={botGroupFaces(members, (bot) => bot.id)}

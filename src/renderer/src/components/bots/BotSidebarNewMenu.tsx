@@ -1,5 +1,5 @@
 import React from 'react'
-import { Bot as BotIcon, Download, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
+import { Bot as BotIcon, Download, LayoutTemplate, Link2, Plus, Tags, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -24,17 +24,21 @@ export function BotSidebarNewMenu({
   onOpenChange,
   canCreateGroup,
   hideNewGroupWhenUnavailable = false,
+  canCreateTab = true,
   onNewBot,
   onImport,
-  onNewGroup
+  onNewGroup,
+  onNewTab
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   canCreateGroup: boolean
   hideNewGroupWhenUnavailable?: boolean
+  canCreateTab?: boolean
   onNewBot: () => void
   onImport: () => void
   onNewGroup: () => void
+  onNewTab?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const newBotLabel = t('bots.section.newBot', 'New bot')
@@ -116,6 +120,17 @@ export function BotSidebarNewMenu({
             </span>
           </DropdownMenuItem>
         )}
+        {onNewTab ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem disabled={!canCreateTab} onSelect={onNewTab}>
+              <span className={BOT_MENU_ROW}>
+                <Tags className="size-3.5" />
+                {t('bots.tabs.newTabMenu', 'New tab…')}
+              </span>
+            </DropdownMenuItem>
+          </>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   )

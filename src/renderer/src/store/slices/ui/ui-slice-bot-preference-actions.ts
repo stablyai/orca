@@ -2,6 +2,10 @@ import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import { normalizeSidebarBotsHeight } from '../../../../../shared/sidebar-bots-height'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../../shared/bots/bot-sidebar-view'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
+import {
+  DEFAULT_BOT_SIDEBAR_TABS,
+  normalizeBotSidebarTabs
+} from '../../../../../shared/bots/bot-sidebar-tabs'
 import { botChatFoldKey, withBotChatFold } from '../../../../../shared/bots/bot-chat-tree'
 import { BOT_ITEM_ACTIVITY_MARKS_MAX } from '../../../../../shared/bots/bot-item-activity-marks'
 import { writeBotItemActivityMarks } from './bot-item-activity-marks-write'
@@ -26,6 +30,13 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
       const botsVisibleHostIds = normalizeVisibleExecutionHostIds(ids)
       set({ botsVisibleHostIds })
       window.api.ui.set({ botsVisibleHostIds }).catch(console.error)
+    },
+    botSidebarTabs: DEFAULT_BOT_SIDEBAR_TABS,
+    setBotSidebarTabs: (next) => {
+      const resolved = typeof next === 'function' ? next(get().botSidebarTabs) : next
+      const botSidebarTabs = normalizeBotSidebarTabs(resolved)
+      set({ botSidebarTabs })
+      window.api.ui.set({ botSidebarTabs }).catch(console.error)
     },
     botChatFolds: {},
     botChatFold: (hostId, botId, chatId) =>

@@ -30,6 +30,7 @@ import type { UsageMachine } from '../../../../../shared/agent-usage/display/usa
 import type { PersistedUIWriteBaseline } from './persisted-ui-write-baseline'
 import type { UISliceCore } from './ui-slice-contract-core'
 import type { BotSidebarView } from '../../../../../shared/bots/bot-sidebar-view'
+import type { BotSidebarTabsState } from '../../../../../shared/bots/bot-sidebar-tabs'
 import type { BotChatFold } from '../../../../../shared/bots/bot-chat-tree'
 import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-activity-marks'
 
@@ -71,6 +72,10 @@ export type UISlicePreferences = {
   /** The Bots section's host filter, this client's own; null lists every host's bots. */
   botsVisibleHostIds: VisibleWorkspaceHostIds
   setBotsVisibleHostIds: (ids: VisibleWorkspaceHostIds) => void
+  botSidebarTabs: BotSidebarTabsState
+  setBotSidebarTabs: (
+    next: BotSidebarTabsState | ((current: BotSidebarTabsState) => BotSidebarTabsState)
+  ) => void
   botChatFolds: Record<string, BotChatFold>
   /** A chat's manual fold, shared by Activity and the sidebar; undefined while it folds by default. */
   botChatFold: (hostId: string, botId: string, chatId: string) => BotChatFold | undefined

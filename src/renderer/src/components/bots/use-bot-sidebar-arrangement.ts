@@ -131,19 +131,24 @@ type Entry = BotSidebarEntry<Bot, BotGroup, FolderWorkspace>
 type GroupEntry = Extract<Entry, { kind: 'group' }>
 
 type RoomStatus = NonNullable<ReturnType<typeof botGroupStatus>>
-const NO_ROOM_STATUSES: ReadonlyMap<string, RoomStatus> = new Map()
-const createRoomStatusesSelector = () =>
-  createAgentStatusEpochSelector((state: AppState, groups: readonly GroupEntry[]) => {
-    const now = Date.now()
-    const statuses = new Map<string, RoomStatus>()
-    for (const { id, group } of groups) {
-      const status = botGroupStatus(group, state.agentStatusByPaneKey, now)
-      if (status) {
-        statuses.set(id, status)
+export const NO_ROOM_STATUSES: ReadonlyMap<string, RoomStatus> = new Map()
+export const createRoomStatusesSelector = () =>
+  createAgentStatusEpochSelector(
+    (
+      state: Pick<AppState, 'agentStatusEpoch' | 'agentStatusByPaneKey'>,
+      groups: readonly GroupEntry[]
+    ) => {
+      const now = Date.now()
+      const statuses = new Map<string, RoomStatus>()
+      for (const { id, group } of groups) {
+        const status = botGroupStatus(group, state.agentStatusByPaneKey, now)
+        if (status) {
+          statuses.set(id, status)
+        }
       }
+      return statuses
     }
-    return statuses
-  })
+  )
 
 /** The Bots section's entries as Bot options list them, held still while the pointer is on the list.
  *  `sortSignals` is each bot's Agent Activity rank: what its row shows, so a down host ranks quiet. */

@@ -99,13 +99,13 @@ export function BotRow({
   const shared = useSharedBotHostOf(bot.hostId) !== null
   const hostPill = hostLabel && !shared ? <BotRowHostIcon label={hostLabel} /> : null
   // The Bots search matches purposes from what each listed row shows; it never reads SOUL.md.
+  // Removed bots are pruned from the cache when savedEntries changes, so switching tabs keeps purposes searchable.
   const purposeKey = botSidebarEntryKey(bot)
   useEffect(() => {
     if (!isMarker) {
       setBotPurpose(purposeKey, description)
     }
   }, [isMarker, purposeKey, description])
-  useEffect(() => () => setBotPurpose(purposeKey, null), [purposeKey])
 
   // Opening never unfolds; only the chevron folds. A double-click's second click renames, a held key repeats.
   const open = (event: { detail: number; repeat?: boolean }): void => {
@@ -124,6 +124,7 @@ export function BotRow({
   return (
     <>
       <BotSidebarRow
+        entryKey={purposeKey}
         avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
         name={bot.name}
         nameMark={shareLine ? <BotShareMark line={shareLine} /> : null}
