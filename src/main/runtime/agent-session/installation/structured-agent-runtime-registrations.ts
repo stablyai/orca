@@ -90,6 +90,7 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
         CODEX_STRUCTURED_AGENT,
         structuredAgentLaunchSources(context),
         codexStructuredLaunchPart({
+          ...(deps.isBotChatWorkspace ? { isBotChatWorkspace: deps.isBotChatWorkspace } : {}),
           resolveLaunchArgs: () => deps.resolveLaunchArgs('codex'),
           savedSession: savedProviderTurns(context),
           ...(deps.prepareLaunchAccountHome
