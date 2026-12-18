@@ -1,0 +1,186 @@
+import { useRef, useState } from 'react'
+import { ChevronDown, Folder, House } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
+import {
+  Command,
+  CommandInput,
+  CommandList,
+  CommandItem,
+  CommandEmpty,
+  CommandGroup
+} from '@/components/ui/command'
+import { RepoMark } from '@/components/repo/RepoMark'
+import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
+import { getActivityThreadWorkspaceTitle } from '@/lib/workspace/activity/activity-thread-display'
+import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
+import {
+  type ExecutionHostId,
+  getWorktreeExecutionHostId,
+  getRepoExecutionHostId,
+  parseRoutableExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
+import type { Worktree } from '../../../../../shared/worktree/types'
+import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
+import { useAgentPaneThreadsDefaultHostId } from '../../activity/threads/use-agent-pane-thread-store-data'
+import type { ThreadDestination } from './start-thread'
+
+type Props = {
+  store: ActivityThreadSnapshot['storeData']
+  busy: boolean
+  isBot: (workspace: Worktree) => boolean
+  launch: (target: ThreadDestination) => void
+}
+
+export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
+  const t = useTranslate()
+  const [open, setOpen] = useState(false)
+  const selected = useRef(false)
+  const label = t('threads.location', 'New thread in…')
+  const defaultHost = useAgentPaneThreadsDefaultHostId()
+  const current = useAppStoreKey('activeWorktreeId')
+  const currentHost = useAppStoreKey('activeWorkspaceExecutionHostId')
+  const environments = useAppStoreKey('runtimeEnvironments')
+  const ssh = useAppStoreKey('sshTargetLabels')
+  const destinations: {
+    workspace: Worktree
+    hostId: ExecutionHostId
+    hostName: string | null
+    repo: Props['store']['repos'][number] | null
+    title: string
+    current: boolean
+  }[] = []
+  if (open) {
+    const folders = store.folderWorkspaces.flatMap((folder) => {
+      const hostId = getFolderWorkspaceHostId(folder, store.projectGroups)
+      const group = store.projectGroups.find(
+        (group) => group.id === folder.projectGroupId && getRepoExecutionHostId(group) === hostId
+      )
+      return group
+        ? [
+            getFolderWorkspaceWorktree(folder, {
+              hostId,
+              connectionId: folder.connectionId ?? group.connectionId ?? null
+            })
+          ]
+        : []
+    })
+    for (const workspace of [...getIndexedAllWorktrees(store.worktreesByRepo), ...folders]) {
+      if (
+        workspace.isArchived ||
+        workspace.isBare ||
+        workspace.botOwner ||
+        workspace.orchestrationProvenance ||
+        isBot(workspace)
+      ) {
+        continue
+      }
+      const hostId = getWorktreeExecutionHostId(
+        workspace,
+        store.repoMap.get(workspace.repoId),
+        defaultHost
+      )
+      const host = parseRoutableExecutionHostId(hostId)
+      if (!host) {
+        continue
+      }
+      const repo = findIndexedRepoOwnerForHost(store.repos, workspace.repoId, hostId)
+      const hostName =
+        host.kind === 'runtime'
+          ? (environments.find((env) => env.id === host.environmentId)?.name ?? host.environmentId)
+          : host.kind === 'ssh'
+            ? (ssh.get(host.targetId) ?? host.targetId)
+            : null
+      const name = getActivityThreadWorkspaceTitle(workspace)
+      const title = [repo?.displayName !== name ? repo?.displayName : null, name]
+        .filter(Boolean)
+        .join(' / ')
+      destinations.push({
+        workspace,
+        hostId,
+        hostName,
+        repo,
+        title,
+        current: workspace.id === current && (!currentHost || hostId === currentHost)
+      })
+    }
+    destinations.sort(
+      (a, b) =>
+        Number(b.current) - Number(a.current) ||
+        b.workspace.lastActivityAt - a.workspace.lastActivityAt
+    )
+  }
+  function select(target: ThreadDestination) {
+    selected.current = true
+    setOpen(false)
+    launch(target)
+  }
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="ghost-muted"
+          size="icon-xs"
+          disabled={busy}
+          aria-label={label}
+          title={label}
+        >
+          <ChevronDown className="size-3.5" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        className="w-80 p-0"
+        onCloseAutoFocus={(event) => {
+          if (selected.current) {
+            event.preventDefault()
+            selected.current = false
+          }
+        }}
+      >
+        <Command label={label} density="menu">
+          <CommandInput variant="menu" placeholder={t('threads.search', 'Search workspaces…')} />
+          <CommandList>
+            <CommandEmpty>{t('threads.noMatch', 'No matching workspaces')}</CommandEmpty>
+            <CommandGroup heading={label} className="[&_[cmdk-group-heading]]:text-2xs">
+              <CommandItem value="home" onSelect={() => select(null)}>
+                <House className="size-4" />
+                {t('threads.home', 'Home')}
+              </CommandItem>
+              {destinations.map(({ workspace, hostId, hostName, repo, title, current }) => {
+                const key = composeWorktreeHostIdentity(hostId, workspace.id)
+                return (
+                  <CommandItem
+                    key={key}
+                    value={key}
+                    keywords={[title, workspace.path, workspace.branch, hostName ?? '']}
+                    title={workspace.path}
+                    onSelect={() => select({ id: workspace.id, hostId })}
+                  >
+                    {repo ? <RepoMark repo={repo} /> : <Folder className="size-4" />}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">{title}</span>
+                      <span className="block truncate text-3xs text-muted-foreground">
+                        {[hostName, workspace.path].filter(Boolean).join(' · ')}
+                      </span>
+                    </span>
+                    {current && (
+                      <span className="text-3xs text-muted-foreground">
+                        {t('threads.currentLabel', 'Current')}
+                      </span>
+                    )}
+                  </CommandItem>
+                )
+              })}
+            </CommandGroup>
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  )
+}
