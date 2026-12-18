@@ -18,6 +18,7 @@ import { checkpointDirectorySuffix, verifyCheckpointDirectory } from './git-chec
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
 
 const roots: string[] = []
+const checkpointBlob = '61f429046c2578bdcf22fb3530be24f8c2bca3c4'
 
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -29,7 +30,8 @@ afterEach(async () => {
 it('recovers original bytes after Git goes offline but never through a redirected folder', async () => {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-raw-backup-')))
   roots.push(root)
-  await promisify(execFile)('git', ['init', '--quiet', root])
+  const gitDir = path.join(root, 'admin')
+  await promisify(execFile)('git', ['init', '--quiet', '--separate-git-dir', gitDir, root])
   const api = path.join(root, 'api')
   const web = path.join(root, 'web')
   await mkdir(api)
@@ -42,7 +44,6 @@ it('recovers original bytes after Git goes offline but never through a redirecte
     'op',
     await verifyCheckpointDirectory(api, ref)
   )
-  const checkpointBlob = '61f429046c2578bdcf22fb3530be24f8c2bca3c4'
   await backup.capturePath(root, 'api/file', null, checkpointBlob)
   await writeFile(path.join(api, 'file'), 'checkpoint')
   await rename(api, path.join(root, 'moved'))
@@ -57,9 +58,26 @@ it('recovers original bytes after Git goes offline but never through a redirecte
   expect(await readFile(entry.backupPath, 'utf8')).toBe('api edits')
   await rm(api)
   await rename(path.join(root, 'moved'), api)
-  await rm(path.join(root, '.git', 'HEAD'))
+  // A linked worktree can still have a readable HEAD after its shared metadata goes offline.
+  await writeFile(path.join(gitDir, 'commondir'), '../offline\n')
   expect((await backup.rollback()).failed).toBe(0)
   expect(await readFile(path.join(api, 'file'), 'utf8')).toBe('api edits')
+})
+
+it('keeps an edit that lands between removing a checkpoint file and copying back the original', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'orca-raw-backup-'))
+  roots.push(root)
+  const file = path.join(root, 'file')
+  await writeFile(file, 'local edits')
+  const backup = await RawWorkspaceBackup.create(root, 'op', async () => {
+    if ((await readFile(file).catch(() => null)) === null) {
+      await writeFile(file, 'concurrent edit', { flag: 'wx' })
+    }
+  })
+  await backup.capturePath(root, 'file', null, checkpointBlob)
+  await writeFile(file, 'checkpoint')
+  expect((await backup.rollback()).failed).toBe(1)
+  expect(await readFile(file, 'utf8')).toBe('concurrent edit')
 })
 
 it('stamps the rewind start with the filesystem clock, not Date.now()', async () => {

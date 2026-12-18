@@ -130,6 +130,14 @@ If the same conversation is open in a terminal that might still be writing to it
 
 Fenced code blocks and shell commands in chat are syntax-highlighted, and each fenced block has a **Copy code** button. It copies only the snippet, not the surrounding message.
 
+### Rewinding files safely
+
+Pause other chats, editor saves, builds and sync tools that can change the checkout. Keep them paused until the rewind and any rollback finish. Orca checks paths before writing, but another process can still redirect a folder between a check and a write. If you cannot stop other writers, clear **Also rewind files in this chat’s starting folder**.
+
+For chats started with `--cwd`, file rewind requires a stable folder identity. On Linux, a missing creation time or a blocked `statx` call can make file rewind unavailable. You can still rewind the conversation.
+
+If a rollback is incomplete, save a copy of the current files. Find `backupDir` in the execution host's `rewind-checkpoint-rollback` log entry. When present, `recovery.json` maps the retained copies to their original paths. Verify each destination and compare the contents before recovering edits manually. Repeating the same request returns the recorded outcome.
+
 ## Follow agent work
 
 Structured chat keeps delegated and background work visible while the main turn is active and afterward:

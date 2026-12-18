@@ -57,6 +57,8 @@ export class RewindCheckpointService {
     cwd: string
     /** A narrower starting folder doesn't restrict where a provider may write. */
     workspaceRoot?: string | null
+    /** An explicit --cwd can designate the workspace root itself. */
+    bindDirectory?: boolean
     wslDistro: string | null
     workspaceId?: string
     signal?: AbortSignal
@@ -102,7 +104,7 @@ export class RewindCheckpointService {
         sessionId,
         cwd,
         wslDistro,
-        bindDirectory: workspaceRoot !== cwd,
+        bindDirectory: input.bindDirectory === true || workspaceRoot !== cwd,
         lockKey,
         now,
         baseRow,

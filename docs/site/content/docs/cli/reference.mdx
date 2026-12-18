@@ -293,7 +293,15 @@ Use `--surface chat --cwd services/api` to start a native chat in an existing su
 
 Absolute paths, `..` segments and links outside the workspace are rejected. Orca rechecks the saved folder before resuming the chat. A bot chat must start at the root of its registered home, where the bot reads its identity and memory. If the host cannot open a chat in the requested folder, the command fails without starting a terminal. The starting folder does not restrict which files the agent can access.
 
-File rewind is limited to the starting folder in its Git checkout. For example, with `--cwd services/api`, edits in `services/web` or the workspace root stay on disk, even if the same agent made them.
+[File rewind](/docs/agents/native-chat#rewinding-files-safely) is limited to the starting folder in its Git checkout. For example, with `--cwd services/api`, edits in `services/web` or the workspace root stay on disk, even if the same agent made them.
+
+### Before downgrading an execution host
+
+Older hosts can read saved chats and Git checkpoints without checking the folder selected by `--cwd`. They can resume a chat or restore files in a replacement folder. The CLI checks host support only on new launches.
+
+1. Stop the host and any service that can restart it. Back up the Orca data directory and the affected checkouts, including their shared Git data and uncommitted work.
+2. Run the older host with an empty Orca data directory and fresh, independent clones. Linked worktrees share checkpoint refs. Keep the original data, checkouts and agent sessions off the older host.
+3. To resume or rewind those chats, stop the older host and reopen the original data and checkouts with a host that supports `--cwd`. If you cannot isolate them, keep the newer host installed.
 
 ## Agents by ID
 

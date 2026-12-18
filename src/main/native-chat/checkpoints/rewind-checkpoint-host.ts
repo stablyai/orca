@@ -254,6 +254,7 @@ export function createStructuredAgentSessionRewindCheckpoints(
         itemId: agentJournalSubmissionKey(clientMessageId),
         cwd: dir.cwd,
         workspaceRoot: dir.workspaceRoot,
+        bindDirectory: record?.launchDirectoryIsCanonical,
         wslDistro: dir.wslDistro,
         ...(workspaceId !== undefined ? { workspaceId } : {}),
         signal

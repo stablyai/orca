@@ -13,6 +13,17 @@ function folderIdentity(info: BigIntStats): string {
   return `${info.dev}:${info.ino}:${info.birthtimeNs}`
 }
 
+async function hasStableFolderIdentity(info: BigIntStats): Promise<boolean> {
+  if (info.ino === 0n || info.birthtimeNs <= 0n) {
+    return false
+  }
+  if (process.platform !== 'linux' || info.birthtimeNs !== info.ctimeNs) {
+    return true
+  }
+  // A new directory can have equal timestamps. Without statx even procfs reports ctime as birth time.
+  return (await lstat('/proc/self', { bigint: true })).birthtimeNs === 0n
+}
+
 /** Leave the original paths and modes beside retained bytes. Never replay paths from disk. */
 export async function writeRecoveryMap(
   dir: string,
@@ -33,22 +44,22 @@ async function checkpointBinding(cwd: string) {
     findEnclosingGitDir(cwd),
     lstat(cwd, { bigint: true })
   ])
-  if (folder !== cwd || !info.isDirectory()) {
+  if (folder !== cwd || !info.isDirectory() || !(await hasStableFolderIdentity(info))) {
     throw new Error('Cannot verify the chat folder for file rewind.')
   }
-  const key = folderIdentity(info)
-  if (!repo) {
-    return { suffix: null, key }
-  }
+  const gitPath = (dir: string) => realpath(dir).catch(() => null)
   const identity = [
     cwd,
-    repo.worktreeRoot,
-    await realpath(repo.gitDir),
-    await realpath(repo.commonDir),
-    key
+    repo?.worktreeRoot ?? null,
+    repo && (await gitPath(repo.gitDir)),
+    repo && (await gitPath(repo.commonDir)),
+    folderIdentity(info)
   ]
+  if (identity.includes(null)) {
+    return { suffix: null, identity }
+  }
   const hash = createHash('sha256').update(JSON.stringify(identity)).digest('hex').slice(0, 24)
-  return { suffix: `-dir-${hash}`, key }
+  return { suffix: `-dir-${hash}`, identity }
 }
 
 export async function checkpointDirectorySuffix(cwd: string): Promise<string> {
@@ -75,10 +86,13 @@ export async function verifyCheckpointDirectory(
   ) {
     throw new Error('The chat folder or checkout changed after capture.')
   }
-  // Restoring owned bytes must still work if Git metadata goes offline mid-restore.
+  // Only rollback can tolerate missing Git metadata. Every observable part must still match.
   return async (phase) => {
     const current = await checkpointBinding(cwd)
-    if (phase === 'rollback' && current.suffix === null && current.key === binding.key) {
+    if (
+      phase === 'rollback' &&
+      current.identity.every((value, i) => value === null || value === binding.identity[i])
+    ) {
       return
     }
     if (current.suffix !== suffix) {

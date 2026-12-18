@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { BigIntStats } from 'node:fs'
-import { chmod, copyFile, lstat, mkdir, readlink, rename, rm, symlink } from 'node:fs/promises'
+import { lstat, mkdir, readlink, rename, rm, symlink } from 'node:fs/promises'
 import path from 'node:path'
 import { isAbsentFsError } from './git-checkpoint-attributes-guard'
 import { writeRecoveryMap, type BackupDirectoryCheck } from './git-checkpoint-directory'
@@ -297,9 +297,10 @@ export class RawWorkspaceBackup {
         } else if (entry.kind === 'symlink') {
           await symlink(entry.target, entry.hostPath)
         } else {
-          await copyFile(entry.backupPath, entry.hostPath)
-          await this.verifyTarget(entry)
-          await chmod(entry.hostPath, entry.mode)
+          await copyFileNoFollow(entry.backupPath, entry.hostPath, {
+            mode: entry.mode,
+            verifyTarget: () => this.verifyTarget(entry)
+          })
         }
       } catch (error) {
         pending.push(entry)

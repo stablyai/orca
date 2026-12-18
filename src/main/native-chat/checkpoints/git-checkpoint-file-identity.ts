@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { lstat, open, readdir, readlink, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
-import { checkpointWslDistro, runCheckpointGit } from './git-checkpoint-env'
+import { checkpointWslDistro } from './git-checkpoint-env'
 export {
   isSafeWslHostPosixPath,
   resolveContainedHostTarget,
@@ -65,8 +65,12 @@ export async function assertParentContainedInRoot(
   throw new Error(`Parent directory depth exceeded for ${targetPath}`)
 }
 
-/** Copy a regular file using O_NOFOLLOW so a late symlink substitution cannot read outside the workspace. */
-export async function copyFileNoFollow(sourcePath: string, destPath: string): Promise<void> {
+/** Never truncate a late arrival. Recheck the destination once open and use that handle throughout. */
+export async function copyFileNoFollow(
+  sourcePath: string,
+  destPath: string,
+  rollback?: { mode: number; verifyTarget: () => Promise<void> }
+): Promise<void> {
   const flags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0)
   const src = await open(sourcePath, flags)
   try {
@@ -74,19 +78,19 @@ export async function copyFileNoFollow(sourcePath: string, destPath: string): Pr
     if (!info.isFile()) {
       throw new Error(`Expected regular file during backup: ${sourcePath}`)
     }
-    const dst = await open(
-      destPath,
-      fsConstants.O_WRONLY | fsConstants.O_CREAT | fsConstants.O_TRUNC,
-      0o600
-    )
+    const dst = await open(destPath, 'wx', 0o600)
     try {
+      await rollback?.verifyTarget()
       const buf = Buffer.allocUnsafe(CHUNK_BYTES)
       for (;;) {
         const { bytesRead } = await src.read(buf, 0, CHUNK_BYTES, null)
         if (bytesRead === 0) {
           break
         }
-        await dst.write(buf, 0, bytesRead)
+        await dst.writeFile(buf.subarray(0, bytesRead))
+      }
+      if (rollback) {
+        await dst.chmod(rollback.mode)
       }
     } finally {
       await dst.close()
@@ -136,7 +140,7 @@ export async function filesHaveSameBytes(livePath: string, backupPath: string): 
 }
 
 /** Stream-hash a regular file on disk in 64 KiB chunks using O_NOFOLLOW (never allocates full file in heap). */
-async function streamFileSha256(hostPath: string): Promise<string | null> {
+async function streamFileHash(hostPath: string, blobOidLength?: number): Promise<string | null> {
   const flags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0)
   let handle: Awaited<ReturnType<typeof open>> | null = null
   try {
@@ -145,7 +149,10 @@ async function streamFileSha256(hostPath: string): Promise<string | null> {
     if (!info.isFile()) {
       return null
     }
-    const hash = createHash('sha256')
+    const hash = createHash(blobOidLength === 40 ? 'sha1' : 'sha256')
+    if (blobOidLength) {
+      hash.update(`blob ${info.size}\0`)
+    }
     const buf = Buffer.allocUnsafe(CHUNK_BYTES)
     for (;;) {
       const { bytesRead } = await handle.read(buf, 0, CHUNK_BYTES, null)
@@ -162,28 +169,16 @@ async function streamFileSha256(hostPath: string): Promise<string | null> {
   }
 }
 
-/** Hash a disk file off Electron main using raw `--no-filters` Git hashing, or hash a small symlink target directly. */
-export async function hashDiskAsGitBlob(
-  input: { baseDir: string; relPath: string; hostPath: string; wslDistro?: string | null },
-  oidLength: number
-): Promise<string | null> {
+/** A broken checkout can prevent even `git hash-object --no-filters` during rollback. */
+async function hashDiskAsGitBlob(hostPath: string, oidLength: number): Promise<string | null> {
   try {
-    const info = await lstat(input.hostPath)
+    const info = await lstat(hostPath)
     if (info.isSymbolicLink()) {
-      const bytes = Buffer.from(await readlink(input.hostPath), 'utf8')
+      const bytes = Buffer.from(await readlink(hostPath), 'utf8')
       const algorithm = oidLength === 64 ? 'sha256' : 'sha1'
       return createHash(algorithm).update(`blob ${bytes.byteLength}\0`).update(bytes).digest('hex')
     }
-    if (!info.isFile()) {
-      return null
-    }
-    const hashed = await runCheckpointGit(
-      { cwd: input.baseDir, wslDistro: input.wslDistro },
-      ['hash-object', '--no-filters', '--', input.relPath],
-      { allowNonZeroExit: true }
-    )
-    const oid = hashed.exitCode === 0 ? hashed.stdout.trim() : ''
-    return /^[0-9a-f]{40,64}$/.test(oid) ? oid : null
+    return info.isFile() ? await streamFileHash(hostPath, oidLength) : null
   } catch {
     return null
   }
@@ -201,7 +196,7 @@ export async function matchesExpectedCheckoutBytes(input: {
   wslDistro?: string | null
 }): Promise<boolean> {
   try {
-    const diskHash = await streamFileSha256(input.hostPath)
+    const diskHash = await streamFileHash(input.hostPath)
     if (!diskHash) {
       return false
     }
@@ -296,7 +291,7 @@ export async function canSafelyOverwriteForRollback(
   if (!entry.expectedBlobOid) {
     return 'conflict'
   }
-  const diskOid = await hashDiskAsGitBlob(entry, entry.expectedBlobOid.length)
+  const diskOid = await hashDiskAsGitBlob(entry.hostPath, entry.expectedBlobOid.length)
   if (diskOid === entry.expectedBlobOid) {
     return 'overwrite'
   }
