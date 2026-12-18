@@ -87,6 +87,8 @@ export type HostMemory = {
   memoryUsagePercent: number
   cpuCoreCount: number
   loadAverage1m: number
+  /** Host-wide busy time over the diagnostics sample; null when unmeasurable. */
+  cpuUsagePercent?: number | null
 }
 
 export type MemorySnapshot = {
