@@ -44,12 +44,16 @@ export type BotSidebarRowProps = {
   /** Its chat, worker or run stopped on a usage limit while the row is quiet: the corner's tooltip. */
   stopTip?: UsageLimitStopBadgeTip | null
   isUnread: boolean
+  /** The name's unread emphasis, when it differs from the row's own: a group's folded members. */
+  titleUnread?: boolean
   isActive: boolean
   dimmed?: boolean
   /** Its host is disconnected: Rename and Mark Read/Unread are off, as the caller's items are. */
   actionsDisabled?: boolean
   /** The Bots section's reorder: this row is where a drag starts. */
   dragHandle?: boolean
+  /** A group's row that a dragged bot would join on drop. */
+  dropTarget?: boolean
   /** Set for a row that folds: whether it is unfolded. */
   expanded?: boolean
   onOpen: (event: { detail: number; target: EventTarget; repeat?: boolean }) => void
@@ -119,11 +123,13 @@ export function BotSidebarRow({
   status,
   stopTip = null,
   isUnread,
+  titleUnread = isUnread,
   isActive,
   expanded,
   dimmed = false,
   actionsDisabled = false,
   dragHandle = false,
+  dropTarget = false,
   onOpen,
   onRename,
   beginRename = false,
@@ -181,7 +187,9 @@ export function BotSidebarRow({
             'group/bot-row @container/bot-row',
             isWindowMarker
               ? WINDOW_MARKER_ROW_SURFACE_CLASS_NAME
-              : !isActive && 'worktree-sidebar-card-hover',
+              : dropTarget
+                ? 'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/40'
+                : !isActive && 'worktree-sidebar-card-hover',
             isActive &&
               isMultiSelected &&
               selection?.isBatchSelection &&
@@ -245,7 +253,7 @@ export function BotSidebarRow({
                   <div className="flex min-w-0 items-center gap-1.5">
                     <WorktreeTitleInlineRename
                       displayName={name}
-                      showUnreadEmphasis={!isWindowMarker && isUnread}
+                      showUnreadEmphasis={!isWindowMarker && titleUnread}
                       dimReadTitle={!isWindowMarker}
                       className="text-[13px] leading-5"
                       editingClassName="flex-1"

@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { openBotGroup } from '@/lib/bot-group-catalog'
 import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   BOTS_GROUP_KEY,
@@ -58,6 +59,7 @@ export function useBotSidebarSearch({
   listRef,
   savedEntries,
   onOpenBot,
+  unfoldGroupFor,
   enabled = true
 }: {
   listRef: React.RefObject<HTMLDivElement | null>
@@ -66,6 +68,8 @@ export function useBotSidebarSearch({
     | { kind: 'group'; id: string }
   )[]
   onOpenBot: () => void
+  /** Unfolds the group a picked bot lists under, when it is hidden in a folded one. */
+  unfoldGroupFor: (entryKey: string) => void
   enabled?: boolean
 }): BotSidebarSearchState {
   const [open, setOpen] = useState(false)
@@ -140,10 +144,10 @@ export function useBotSidebarSearch({
       const focused = document.activeElement
       const moveFocus = focusIsNowhere() || !!regionRef.current?.contains(focused)
       flushSync(() => {
-        const { collapsedGroups, toggleCollapsedGroup } = useAppStore.getState()
-        if (collapsedGroups.has(BOTS_GROUP_KEY)) {
-          toggleCollapsedGroup(BOTS_GROUP_KEY)
+        if (useAppStore.getState().collapsedGroups.has(BOTS_GROUP_KEY)) {
+          appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY)
         }
+        unfoldGroupFor(entryId)
         setOpen(false)
         if (moveFocus) {
           // Pin the result through Suspense and reveal only once the real row is in the list.
@@ -166,7 +170,7 @@ export function useBotSidebarSearch({
         }
       })
     },
-    [listRef]
+    [listRef, unfoldGroupFor]
   )
 
   const select = useCallback(

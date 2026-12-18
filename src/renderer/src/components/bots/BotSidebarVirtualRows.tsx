@@ -17,6 +17,7 @@ import {
 } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
 import {
   botSidebarVirtualScrollers,
+  getBotSidebarIndexById,
   getBotSidebarVirtualIndexes
 } from './bot-sidebar-virtual-scroll'
 import { findBotsRevealElement } from './bots-sidebar-reveal-dom'
@@ -68,6 +69,7 @@ function usePreviewMount(
 
 export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' | 'group' }>({
   entries,
+  nestedIds,
   getPendingEntry,
   draggingId,
   revealId,
@@ -75,15 +77,15 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
   renderEntry
 }: {
   entries: readonly Entry[]
+  nestedIds?: (entry: Entry) => readonly string[]
   getPendingEntry?: () => Promise<unknown> | null
   draggingId: string | null
   revealId: string | undefined
   previewId?: string
   renderEntry: (
     entry: Entry,
-    index: number,
     fallback: ReactNode,
-    previewRef?: RefCallback<HTMLDivElement>
+    previewRefFor: (id: string) => RefCallback<HTMLDivElement> | undefined
   ) => ReactNode
 }): React.JSX.Element {
   const placeholderRef = useLoadingPlaceholder(getPendingEntry)
@@ -92,7 +94,7 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
   // mount with bots already loaded), it attaches after these layout effects, so nothing is measured.
   const rowsRef = useRef<HTMLDivElement>(null)
   const getList = useCallback(() => sidebarList(rowsRef.current), [])
-  const indexById = useMemo(() => new Map(entries.map(({ id }, index) => [id, index])), [entries])
+  const indexById = useMemo(() => getBotSidebarIndexById(entries, nestedIds), [entries, nestedIds])
   const rangeExtractor = useCallback(
     (range: Range) =>
       getBotSidebarVirtualIndexes(range, indexById, { draggingId, revealId, focusedId, previewId }),
@@ -158,6 +160,7 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
     [previewId]
   )
   const revealOnMount = usePreviewMount(rowsRef, revealPreview, virtualRows)
+  const previewRefFor = (id: string) => (id === previewId ? revealOnMount : undefined)
 
   // Rendered entries sit in normal flow, with spacers standing in for the rows not rendered. A
   // bot's entry grows after its first measure (its chats load, it unfolds); placed at a measured
@@ -189,9 +192,8 @@ export function BotSidebarVirtualRows<Entry extends { id: string; kind?: 'bot' |
           >
             {renderEntry(
               entry,
-              index,
               <div ref={placeholderRef} style={{ height: ESTIMATED_ENTRY_HEIGHT }} />,
-              entry.id === previewId ? revealOnMount : undefined
+              previewRefFor
             )}
           </div>
         ]

@@ -43,14 +43,11 @@
 1 src/renderer/src/components/bots/BotChatTreeWorkerRow.tsx:wildcard
 1 src/renderer/src/components/bots/BotCollapsedPreview.tsx:wildcard
 2 src/renderer/src/components/bots/BotGroupPanelHeader.tsx:wildcard
-1 src/renderer/src/components/bots/BotGroupRow.tsx:wildcard
 1 src/renderer/src/components/bots/BotGroupTranscriptOwner.tsx:wildcard
 1 src/renderer/src/components/bots/BotHomeChat.tsx:wildcard
 1 src/renderer/src/components/bots/BotHoverDetails.tsx:wildcard
 1 src/renderer/src/components/bots/BotPanelHeader.tsx:wildcard
 1 src/renderer/src/components/bots/BotRowActivityLine.tsx:wildcard
-1 src/renderer/src/components/bots/BotSidebarEntry.tsx:wildcard
-1 src/renderer/src/components/bots/SidebarBotsSectionContent.tsx:wildcard
 3 src/renderer/src/components/bots/WorkerActivityRow.tsx:wildcard
 1 src/renderer/src/components/bots/avatar-generation-capability-store.ts:wildcard
 1 src/renderer/src/components/bots/bot-automation-open.ts:wildcard
@@ -59,7 +56,6 @@
 1 src/renderer/src/components/bots/bot-home-tab-placement.ts:wildcard
 1 src/renderer/src/components/bots/bot-sign-in-where.ts:wildcard
 1 src/renderer/src/components/bots/bot-workspace.ts:wildcard
-1 src/renderer/src/components/bots/bots-sidebar-reveal.ts:wildcard
 1 src/renderer/src/components/bots/connector-setup-mount.ts:wildcard
 1 src/renderer/src/components/bots/google/use-google-host-label.ts:wildcard
 1 src/renderer/src/components/bots/google/use-google-setup-start.tsx:wildcard
@@ -333,7 +329,6 @@
 1 src/renderer/src/components/sidebar/hidden-projects/HiddenProjectsSectionSurface.tsx:wildcard
 2 src/renderer/src/components/sidebar/host-lifecycle/HostRemoveDialogSurface.tsx:wildcard
 4 src/renderer/src/components/sidebar/index.tsx:wildcard
-1 src/renderer/src/components/sidebar/sidebar-reveal-target-state.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/context-menu/WorktreeRemoveParentMenuItem.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/context-menu/use-worktree-menu-data.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/deletion/DeleteNestedWorktreesDialog.tsx:wildcard

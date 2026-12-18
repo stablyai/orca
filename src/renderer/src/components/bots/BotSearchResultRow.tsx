@@ -34,7 +34,11 @@ import {
 } from './bot-avatar-status-badge'
 import { BotAvatar } from './BotAvatar'
 import { BotGroupFaces } from './BotGroupFaces'
-import { BotGroupContextMenuBody, BotRowContextMenuBody } from './BotRowContextMenu'
+import {
+  BotGroupContextMenuBody,
+  BotRowContextMenuBody,
+  useBotMenuRename
+} from './BotRowContextMenu'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
 
@@ -123,6 +127,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
   const t = useTranslate()
   const ownershipIndex = useWindowOwnershipIndex()
   const { entry, nameRanges, purpose } = match
+  const rename = useBotMenuRename(() => menuActions.onRename(entry.id))
   const menuWindowKey = getSidebarWorkspaceMarkerWindowKey(
     folderWorkspaceKey(entry.home.id),
     entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId,
@@ -220,13 +225,16 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{trigger}</ContextMenuTrigger>
-      <ContextMenuContent className={menuWindowKey ? 'w-56' : 'w-52'}>
+      <ContextMenuContent
+        className={menuWindowKey ? 'w-56' : 'w-52'}
+        onCloseAutoFocus={rename.onCloseAutoFocus}
+      >
         {entry.kind === 'bot' ? (
           <BotRowContextMenuBody
             bot={entry.bot}
             home={entry.home}
             windowKey={menuWindowKey}
-            onRename={() => menuActions.onRename(entry.id)}
+            onRename={rename.onRename}
             onShare={
               menuActions.onShareBot
                 ? () => menuActions.onShareBot?.(botSidebarEntryKey(entry.bot))
@@ -238,7 +246,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
             group={entry.group}
             home={entry.home}
             windowKey={menuWindowKey}
-            onRename={() => menuActions.onRename(entry.id)}
+            onRename={rename.onRename}
             onManageMembers={() => menuActions.onManageGroupMembers(entry.group)}
           />
         )}

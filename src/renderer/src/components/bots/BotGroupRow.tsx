@@ -5,7 +5,7 @@ import { toast } from 'sonner'
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import { useNow } from '@/lib/window-activity/use-now'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotGroup } from '@/lib/bot-group-catalog'
@@ -19,6 +19,10 @@ import { botRowLineAge, BotHoverLatestLine, BotRowLineView } from './BotRowActiv
 import type { BotRowLine } from './bot-row-activity-line'
 import { botGroupStatus } from '../../../../shared/bots/bot-group-status'
 import { botGroupRowLine } from '../../../../shared/bots/bot-sidebar-entries'
+import {
+  botGroupFoldMark,
+  type BotGroupMemberSignals
+} from '../../../../shared/bots/bot-sidebar-group-rows'
 import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
 import { BotRowWindowMenuItems } from './BotRowContextMenu'
 import { botErrorMessage, botErrorText } from './bot-presentation'
@@ -30,11 +34,25 @@ import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
+import { BotGroupFoldToggle } from './BotGroupFoldToggle'
+import { BotRowHostIcon } from './BotRow'
+import { useBotHostLabel } from './use-bot-host-label'
 
 const createBotGroupStatusSelector = () =>
-  createAgentStatusEpochSelector((state: AppState, group: Pick<BotGroup, 'members' | 'threads'>) =>
-    botGroupStatus(group, state.agentStatusByPaneKey, Date.now())
+  createAgentStatusEpochSelector(
+    (
+      state: Pick<AppState, 'agentStatusByPaneKey' | 'agentStatusEpoch'>,
+      group: Pick<BotGroup, 'members' | 'threads'>
+    ) => botGroupStatus(group, state.agentStatusByPaneKey, Date.now())
   )
+
+/** Set for a group with members listed: its fold strip, which unfolds them under its row. */
+export type BotGroupRowFold = {
+  open: boolean
+  /** What its listed members are up to, for the folded strip and the name. */
+  signals: BotGroupMemberSignals
+  onToggle: () => void
+}
 
 /** A group in the Bots section: its members' faces, then the room's newest post. */
 export function BotGroupRow({
@@ -46,6 +64,8 @@ export function BotGroupRow({
   onManageMembers,
   onDelete,
   dragHandle = false,
+  dropTarget = false,
+  fold = null,
   beginRename = false,
   onBeginRenameConsumed,
   selection
@@ -59,6 +79,9 @@ export function BotGroupRow({
   onManageMembers: () => void
   onDelete: () => void
   dragHandle?: boolean
+  /** A dragged bot is over the row and would join the group on drop. */
+  dropTarget?: boolean
+  fold?: BotGroupRowFold | null
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
   selection?: BotSidebarRowSelection
@@ -75,7 +98,10 @@ export function BotGroupRow({
   const now = useNow(60_000)
   // Recompute only when agentStatusEpoch or group changes (turn/state updates and freshness ticks).
   const [selectGroupStatus] = useState(createBotGroupStatusSelector)
-  const status = useAppStore((state) => selectGroupStatus(state, group))
+  const status = useAppStoreFields(['agentStatusByPaneKey', 'agentStatusEpoch'], (state) =>
+    selectGroupStatus(state, group)
+  )
+  const hostLabel = useBotHostLabel(group.hostId)
   const line: BotRowLine = {
     kind: 'activity',
     place: null,
@@ -99,8 +125,12 @@ export function BotGroupRow({
       hostId={LOCAL_EXECUTION_HOST_ID}
       status={status}
       isUnread={home.isUnread}
+      // A member's unread bolds the group's name, open or folded.
+      titleUnread={home.isUnread || (fold?.signals.unread ?? false)}
       isActive={isActive && !windowMarkerKey}
+      expanded={fold ? fold.open : undefined}
       dragHandle={dragHandle}
+      dropTarget={dropTarget}
       beginRename={beginRename}
       onBeginRenameConsumed={onBeginRenameConsumed}
       onOpen={() => {
@@ -125,7 +155,28 @@ export function BotGroupRow({
       }}
       age={windowMarkerKey ? null : botRowLineAge(line, now, intlLocale)}
       line={
-        windowMarkerKey ? null : <BotRowLineView line={line} unread={home.isUnread} now={now} />
+        windowMarkerKey ? null : (
+          <BotRowLineView
+            line={line}
+            unread={home.isUnread}
+            now={now}
+            leading={hostLabel ? <BotRowHostIcon label={hostLabel} /> : null}
+          />
+        )
+      }
+      trailing={
+        fold ? (
+          <BotGroupFoldToggle
+            groupName={group.name}
+            open={fold.open}
+            mark={botGroupFoldMark({
+              open: fold.open,
+              roomWorking: status === 'working',
+              members: fold.signals
+            })}
+            onToggle={fold.onToggle}
+          />
+        ) : null
       }
       hoverDetails={() => (
         <BotGroupHoverDetails

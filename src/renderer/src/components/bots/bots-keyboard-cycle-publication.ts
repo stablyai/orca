@@ -10,19 +10,19 @@ import {
   type BotsKeyboardCycleEntry
 } from '@/components/sidebar/worktree-list/navigation/bots-keyboard-cycle-entries'
 import type { Bot } from '../../../../shared/bot-types'
-import { botsListIsCyclable, planBotsCycleRows } from './bots-keyboard-cycle-rows'
+import {
+  botsListIsCyclable,
+  planBotsCycleRows,
+  type BotsCycleListEntry
+} from './bots-keyboard-cycle-rows'
 import { openBotFromSidebar } from './BotRow'
-
-type CycleBotEntry = { id: string; bot: Bot; home: { id: string } }
-/** A list entry: a bot's row, or a group's, which is not a stop. */
-type CycleListEntry = ({ kind: 'bot' } & CycleBotEntry) | { kind: 'group' }
 
 /**
  * Hands the Previous/Next workspace shortcut the Bots rows on screen, in order: one per bot, read
  * at key press so folds, search and reordering apply. Worker lines under a bot are not stops.
  */
 export function useBotsKeyboardCyclePublication(args: {
-  entries: readonly CycleListEntry[]
+  entries: readonly BotsCycleListEntry<Bot>[]
   listRef: React.RefObject<HTMLDivElement | null>
   /** The list is unfolded and has rows. */
   listShown: boolean
@@ -40,7 +40,7 @@ export function useBotsKeyboardCyclePublication(args: {
 }
 
 function readCycleEntries(args: {
-  entries: readonly CycleListEntry[]
+  entries: readonly BotsCycleListEntry<Bot>[]
   listRef: React.RefObject<HTMLDivElement | null>
   listShown: boolean
   onOpenBot: () => void
@@ -54,27 +54,16 @@ function readCycleEntries(args: {
   if (!cyclable || !list) {
     return []
   }
-  const rows = planBotsCycleRows(
-    args.entries
-      .flatMap((entry) => (entry.kind === 'bot' ? [entry] : []))
-      .map((entry) => ({
-        entryKey: entry.id,
-        homeId: entry.home.id,
-        hostId: entry.bot.hostId,
-        bot: entry.bot
-      }))
-  )
+  const rows = planBotsCycleRows(args.entries)
   // A home the store doesn't hold (its server away, a shared agent not listed yet) can't open now,
   // and the row's open reports success before that settles, so it is no stop: neither a press nor a
   // held key's preview lands on it.
   const { getKnownWorktreeById } = useAppStore.getState()
   return rows
     .filter((row) => getKnownWorktreeById(row.worktreeId, row.executionHostId) !== undefined)
-    .map((row) => ({
-      entryKey: row.owner.entryKey,
-      worktreeId: row.worktreeId,
-      executionHostId: row.executionHostId,
-      open: () => openBotFromSidebar(row.owner.bot, args.onOpenBot)
+    .map(({ bot, ...row }) => ({
+      ...row,
+      open: () => openBotFromSidebar(bot, args.onOpenBot)
     }))
 }
 
@@ -84,7 +73,7 @@ function readCycleEntries(args: {
  */
 export function useBotsActiveHome(
   activeWorkspaceId: string | null,
-  entries: readonly CycleListEntry[]
+  entries: readonly BotsCycleListEntry<Bot>[]
 ): {
   keyboardPreview: ReturnType<typeof useRowKeyboardPreview>
   isActiveHome: (bot: Bot, homeId: string) => boolean

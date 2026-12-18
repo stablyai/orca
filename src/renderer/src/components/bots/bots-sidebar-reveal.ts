@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { handPendingRevealToBots } from '@/components/sidebar/worktree-list/navigation/pending-reveal-inputs'
 import {
@@ -11,7 +12,10 @@ import {
   type ScrollToCurrentWorkspaceRevealRequestDetail
 } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { revealElementInScrollContainer } from '@/components/sidebar/worktree-list/navigation/worktree-sidebar-reveal'
-import { readSidebarRevealTarget } from '@/components/sidebar/sidebar-reveal-target-state'
+import {
+  readSidebarRevealTarget,
+  subscribeToSidebarRevealTarget
+} from '@/components/sidebar/sidebar-reveal-target-state'
 import {
   botWorkerLineRowKey,
   sidebarRevealTargetKey
@@ -40,7 +44,6 @@ type LiveRequest = {
   settled: boolean
   sought: boolean
   frames: number[]
-  timers: number[]
 }
 
 /** The Bots section's side of "Reveal current": listens for the request, unfolds the path, and
@@ -51,8 +54,8 @@ export function useBotsSidebarReveal(
   listShown: boolean,
   entries: readonly BotsRevealEntry[],
   homeWorkers: readonly BotHomeWorkersEntry[],
-  /** Runs as a request starts: a search hiding the list ends, so the revealed row shows. */
-  beforeReveal: () => void
+  /** End search and open a folded group holding the requested row. */
+  beforeReveal: (entryKey: string) => void
 ): BotsRevealContextValue {
   const [request, setRequest] = useState<BotsRevealRequest | null>(null)
   const live = useRef<LiveRequest | null>(null)
@@ -70,7 +73,6 @@ export function useBotsSidebarReveal(
       return
     }
     entry.frames.forEach((frame) => window.cancelAnimationFrame(frame))
-    entry.timers.forEach((timer) => window.clearTimeout(timer))
     if (live.current === entry) {
       live.current = null
     }
@@ -89,7 +91,7 @@ export function useBotsSidebarReveal(
       }
       if (finished.target.worker && revealedDepth === 3) {
         const { worker } = finished.target
-        useAppStore.getState().setRenamingWorktreeId({
+        appStoreActions.setRenamingWorktreeId({
           worktreeId: worker.id,
           rowKey: botWorkerLineRowKey(worker.identity)
         })
@@ -165,8 +167,7 @@ export function useBotsSidebarReveal(
         }
       }
       if (last) {
-        revealRow()
-        return
+        return revealRow()
       }
       const frame = window.requestAnimationFrame(() => {
         entry.frames = entry.frames.filter((id) => id !== frame)
@@ -213,12 +214,12 @@ export function useBotsSidebarReveal(
       if (target.section !== 'bots') {
         return
       }
-      beforeRevealRef.current()
-      const store = useAppStore.getState()
+      beforeRevealRef.current(target.entryKey)
+      const { collapsedGroups } = useAppStore.getState()
       const plan = planBotsRevealTarget(target, entriesRef.current)
       for (const key of plan.toUnfold) {
-        if (store.collapsedGroups.has(key)) {
-          store.toggleCollapsedGroup(key)
+        if (collapsedGroups.has(key)) {
+          appStoreActions.toggleCollapsedGroup(key)
         }
       }
       stop(live.current)
@@ -231,7 +232,7 @@ export function useBotsSidebarReveal(
           (detail as { beginRename?: boolean } | undefined)?.beginRename === true &&
           target.worker !== undefined
       }
-      const entry: LiveRequest = {
+      live.current = {
         request: next,
         revealedDepth: 0,
         revealedElement: null,
@@ -239,23 +240,27 @@ export function useBotsSidebarReveal(
         // Nothing lists under a down host's row, and a bot-only target needs nothing below it.
         settled: plan.wanted === 1,
         sought: false,
-        frames: [],
-        timers: []
+        frames: []
       }
-      live.current = entry
-      entry.timers.push(
-        window.setTimeout(() => {
-          attempt(entry, true)
-          finish(entry)
-        }, BOTS_REVEAL_MAX_WAIT_MS)
-      )
       setRequest(next)
     }
     window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
     return () => {
       window.removeEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
     }
-  }, [attempt, finish, stop])
+  }, [stop])
+
+  useEffect(() => {
+    const entry = live.current
+    if (!request || entry?.request.nonce !== request.nonce) {
+      return
+    }
+    const timer = window.setTimeout(() => {
+      attempt(entry, true)
+      finish(entry)
+    }, BOTS_REVEAL_MAX_WAIT_MS)
+    return () => window.clearTimeout(timer)
+  }, [request, attempt, finish])
 
   const pending = useAppStoreFields(['activeView', 'pendingRevealWorktree'], (state) =>
     state.activeView === 'terminal' ? state.pendingRevealWorktree : null
@@ -301,7 +306,7 @@ export function useBotsSidebarReveal(
       return
     }
     const key = sidebarRevealTargetKey(request.target)
-    return useAppStore.subscribe(() => {
+    return subscribeToSidebarRevealTarget(() => {
       const entry = live.current
       if (
         entry?.request.nonce === request.nonce &&

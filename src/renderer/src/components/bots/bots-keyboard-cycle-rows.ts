@@ -2,12 +2,14 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
-/** A bot's row in the list: its entry key, its home, and the computer it runs on. */
-export type BotsCycleOwner = { entryKey: string; homeId: string; hostId: ExecutionHostId }
+export type BotsCycleListEntry<B> =
+  | { kind: 'bot'; id: string; bot: B; home: { id: string } }
+  | { kind: 'group' }
 
 /** One row the shortcut steps through: a bot's own row, which opens its home. */
-export type BotsCycleRow<O extends BotsCycleOwner = BotsCycleOwner> = {
-  owner: O
+export type BotsCycleRow<B> = {
+  entryKey: string
+  bot: B
   worktreeId: string
   executionHostId: ExecutionHostId
 }
@@ -22,15 +24,20 @@ export function botsListIsCyclable(list: {
   return list.shown && list.mounted && !list.underSearchResults
 }
 
-/** One stop per bot, in list order. The worker lines under a bot are not stops: they are reached
- *  by click and by arrow keys in the list, so a bot the virtual list hasn't mounted is never short. */
-export function planBotsCycleRows<O extends BotsCycleOwner>(
-  owners: readonly O[]
-): BotsCycleRow<O>[] {
-  return owners.map((owner) => ({
-    owner,
-    worktreeId: folderWorkspaceKey(owner.homeId),
-    // A paired server's bot opens its home on that server, never on this computer.
-    executionHostId: owner.hostId
-  }))
+/** One stop per visible bot, in list order, including rows the virtual list hasn't mounted yet. */
+export function planBotsCycleRows<B extends { hostId: ExecutionHostId }>(
+  entries: readonly BotsCycleListEntry<B>[]
+): BotsCycleRow<B>[] {
+  return entries.flatMap((entry) =>
+    entry.kind === 'bot'
+      ? [
+          {
+            entryKey: entry.id,
+            bot: entry.bot,
+            worktreeId: folderWorkspaceKey(entry.home.id),
+            executionHostId: entry.bot.hostId
+          }
+        ]
+      : []
+  )
 }

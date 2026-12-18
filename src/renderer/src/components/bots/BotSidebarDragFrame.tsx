@@ -1,10 +1,10 @@
 import type React from 'react'
 import { cn } from '@/lib/class-names'
-import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
 
 /** The Bots section's reorder, which measures each entry, workspaces included, by these attributes. */
 export type BotSidebarEntryDrag = {
   index: number
+  bucket: string
   dragging: boolean
   /** Some bot is dragging, so rows slide to their drop offsets. */
   settling: boolean
@@ -36,8 +36,21 @@ export function BotSidebarDragFrame({
       data-bot-sidebar-entry={id}
       data-project-group-header-id={drag ? id : undefined}
       data-project-group-header-index={drag?.index}
-      data-project-group-header-bucket={drag ? ROOT_PROJECT_GROUP_HEADER_BUCKET : undefined}
-      onPointerDown={drag?.onPointerDown}
+      data-project-group-header-bucket={drag?.bucket}
+      onPointerDown={
+        drag
+          ? (event) => {
+              // A press in an open group's member belongs to the member's frame.
+              if (
+                event.target instanceof Element &&
+                event.target.closest('[data-bot-sidebar-entry]') !== event.currentTarget
+              ) {
+                return
+              }
+              drag.onPointerDown(event)
+            }
+          : undefined
+      }
     >
       {/* Only the content slides, so the drag keeps measuring the frame where it stands. */}
       <div

@@ -35,7 +35,7 @@ import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
@@ -352,6 +352,23 @@ export function BotGroupContextMenuBody({
   )
 }
 
+// Restoring focus can close the editor or cancel a pending rename before its lazy row mounts.
+export function useBotMenuRename(onRename: () => void) {
+  const requested = React.useRef(false)
+  return {
+    onRename: () => {
+      requested.current = true
+      onRename()
+    },
+    onCloseAutoFocus: (event: Event) => {
+      if (requested.current) {
+        requested.current = false
+        event.preventDefault()
+      }
+    }
+  }
+}
+
 /** The bot row's full context menu, shared by the expanded list, folded strip, and search results. */
 export function BotRowContextMenuContent({
   bot,
@@ -367,9 +384,18 @@ export function BotRowContextMenuContent({
     bot.hostId,
     useWindowOwnershipIndex()
   )
+  const rename = useBotMenuRename(onRename)
   return (
-    <ContextMenuContent className={windowKey ? 'w-56' : 'w-52'}>
-      <BotRowContextMenuBody bot={bot} home={home} windowKey={windowKey} onRename={onRename} />
+    <ContextMenuContent
+      className={windowKey ? 'w-56' : 'w-52'}
+      onCloseAutoFocus={rename.onCloseAutoFocus}
+    >
+      <BotRowContextMenuBody
+        bot={bot}
+        home={home}
+        windowKey={windowKey}
+        onRename={rename.onRename}
+      />
     </ContextMenuContent>
   )
 }
@@ -377,10 +403,7 @@ export function BotRowContextMenuContent({
 /** Mounted only while the context menu is open, so closed rows never subscribe to the mute map. */
 function BotNotificationMuteMenuItem({ workspaceId }: { workspaceId: string }): React.JSX.Element {
   const t = useTranslate()
-  const notificationsMuted = useAppStoreKey(
-    'notificationsMutedByWorktree',
-    (notificationsMutedByWorktree) => notificationsMutedByWorktree?.[workspaceId] === true
-  )
+  const notificationsMuted = useAppStoreEntry('notificationsMutedByWorktree', workspaceId) === true
   const toggleWorktreeNotificationsMuted = appStoreActions.toggleWorktreeNotificationsMuted
   return (
     <ContextMenuItem onSelect={() => toggleWorktreeNotificationsMuted(workspaceId)}>

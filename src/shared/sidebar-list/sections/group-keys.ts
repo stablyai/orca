@@ -18,6 +18,13 @@ export const PINNED_GROUP_KEY = 'pinned'
 
 export const BOTS_GROUP_KEY = 'bots'
 
+/** Bot groups start folded and one unfolds at a time, so this key marks the open one, not a fold. */
+export const BOT_GROUP_OPEN_KEY_PREFIX = 'bot-group-open:'
+
+export function getBotGroupOpenKey(groupEntryKey: string): string {
+  return `${BOT_GROUP_OPEN_KEY_PREFIX}${groupEntryKey}`
+}
+
 /** The whole Projects section, foldable while the Bots section sits above it. */
 export const PROJECTS_SECTION_GROUP_KEY = 'projects-section'
 

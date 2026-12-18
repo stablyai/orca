@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { readBotsEnabled } from '@/lib/bot-catalog'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
@@ -17,6 +18,9 @@ type RevealableEntry = {
 
 const READY_DEADLINE_MS = 500
 
+// Cmd+K needs the mounted list's scoped membership before a virtual seek can find a folded bot.
+export const botSidebarGroupUnfolders = new WeakMap<HTMLElement, (id: string) => void>()
+
 // One owner for "show a Bots row": the sidebar search (focuses the row's name) and Cmd+K (never moves focus).
 
 /** Scrolls only the bot list, never its overflow-hidden ancestors, so the sidebar shell can't shift. */
@@ -28,6 +32,10 @@ function scrollListToRow(list: HTMLElement, row: HTMLElement): void {
   } else if (rowBox.bottom > listBox.bottom) {
     list.scrollTop += rowBox.bottom - listBox.bottom
   }
+}
+
+function readBotSidebarList(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-bot-sidebar-list]')
 }
 
 function findListedRow(
@@ -50,7 +58,7 @@ export function revealBotSidebarRow({
   isCurrent,
   focusName,
   defer = true,
-  getList = () => document.querySelector<HTMLElement>('[data-bot-sidebar-list]')
+  getList = readBotSidebarList
 }: {
   /** `botSidebarEntryKey`: the row's `data-bot-sidebar-entry`, host-qualified. */
   sidebarKey: string
@@ -73,9 +81,12 @@ export function revealBotSidebarRow({
   if (!isCurrent()) {
     return cancel
   }
-  const store = useAppStore.getState()
-  if (store.collapsedGroups.has(BOTS_GROUP_KEY)) {
-    store.toggleCollapsedGroup(BOTS_GROUP_KEY)
+  if (useAppStore.getState().collapsedGroups.has(BOTS_GROUP_KEY)) {
+    appStoreActions.toggleCollapsedGroup(BOTS_GROUP_KEY)
+  }
+  const list = getList()
+  if (list) {
+    botSidebarGroupUnfolders.get(list)?.(sidebarKey)
   }
   let retries = defer ? 1 : 0
   let seekDeadline: number | null = null
@@ -173,7 +184,7 @@ function destinationTabHasFocus(tabId: string): boolean {
 }
 
 /**
- * Cmd+K's reveal: once the opened tab has committed and holds focus, scrolls to an already-unfolded row,
+ * Cmd+K's reveal: once the opened tab has committed and holds focus, reveals the row in the open section,
  * never moving focus. Every step re-checks, live: no newer palette opening or selection, still within the
  * deadline, focus still in that tab, and the entry still listed under the current view options.
  */
@@ -201,7 +212,9 @@ export function revealBotSidebarRowAfterOpen({
     if (!live()) {
       return
     }
-    if (!destinationTabHasFocus(destinationTabId)) {
+    // The lazy section's empty placeholder also has a list, but cannot unfold a member.
+    const list = readBotSidebarList()
+    if (!destinationTabHasFocus(destinationTabId) || !list || !botSidebarGroupUnfolders.has(list)) {
       requestAnimationFrame(wait)
       return
     }

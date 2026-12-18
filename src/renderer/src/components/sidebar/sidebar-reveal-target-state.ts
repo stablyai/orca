@@ -1,12 +1,13 @@
 // "Reveal current" over the app's own state: the store, and the bot and group lists.
-import { useCallback, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import {
+  appRuntimeStatusSubscriptions,
   readRuntimeStatuses,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -19,7 +20,7 @@ import {
   getIndexedAllWorktrees,
   getIndexedWorktreeMap
 } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
+import { SEAM_FRONT_TAB_FIELDS, selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { readBotHostIds, readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { isBotHostDown } from '@/lib/bot-host-views'
 import { readBotGroups, subscribeToBotGroupChanges } from '@/lib/bot-group-catalog-snapshot'
@@ -37,10 +38,16 @@ import {
   folderWorkspaceKey,
   getActiveSidebarWorkspaceId
 } from '../../../../shared/workspace/identity/workspace-scope'
-import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  canHidePoppedOut,
+  subscribeWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import { botSidebarHostShown } from '../../../../shared/bots/bot-sidebar-host-filter'
-import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import {
+  isSharedBotHost,
+  subscribeSharedBotHosts
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   buildBotWorkerOwners,
   resolveSidebarRevealTarget,
@@ -52,6 +59,24 @@ import {
   type SidebarWorkspaceOwner,
   type SidebarWorkspaceOwnerInputs
 } from '../../../../shared/sidebar-list/sidebar-reveal-target'
+
+const REVEAL_TARGET_FIELDS = [
+  ...SEAM_FRONT_TAB_FIELDS,
+  'activeWorkspaceExecutionHostId',
+  'settings',
+  'orcaProfileAuthStatus',
+  'hideBotCreatedWorkspaces',
+  'botSidebarView',
+  'botsVisibleHostIds',
+  'folderWorkspaces',
+  'worktreesByRepo',
+  'worktreeLineageById',
+  'crossStoreLineageByStoreKey',
+  'workspaceLineageByChildKey',
+  'ownLineageInstallationId',
+  'removedRuntimeEnvironmentIds'
+] as const
+type RevealTargetState = Pick<AppState, (typeof REVEAL_TARGET_FIELDS)[number]>
 
 type OwnerEntry = {
   kind: 'bot' | 'group'
@@ -107,7 +132,7 @@ function ownerEntries(
 // The sidebar's lineage is read only while a bot could list a worker: some bot, bots on, and
 // Hide bot workspaces on (the Projects list's own rule, useBotHiddenWorktreeIdentities).
 function workerOwners(
-  state: AppState,
+  state: RevealTargetState,
   statuses: RuntimeStatuses,
   entries: readonly OwnerEntry[],
   routed: boolean
@@ -148,7 +173,7 @@ function workerOwners(
 }
 
 function ownerInputs(
-  state: AppState,
+  state: RevealTargetState,
   statuses: RuntimeStatuses,
   bots: readonly Bot[],
   groups: readonly BotGroup[]
@@ -180,7 +205,7 @@ function ownerInputs(
   }
 }
 
-function activeIsArchived(state: AppState, workspaceId: string): boolean {
+function activeIsArchived(state: RevealTargetState, workspaceId: string): boolean {
   const worktreesByRepo = selectWorktreesByRepo(state)
   return (
     getKnownSidebarWorktreeById(
@@ -194,7 +219,7 @@ function activeIsArchived(state: AppState, workspaceId: string): boolean {
 }
 
 function targetFrom(
-  state: AppState,
+  state: RevealTargetState,
   statuses: RuntimeStatuses,
   bots: readonly Bot[],
   groups: readonly BotGroup[]
@@ -218,6 +243,18 @@ export function readSidebarRevealTarget(): SidebarRevealTarget {
   return targetFrom(useAppStore.getState(), readRuntimeStatuses(), readBots(), readBotGroups())
 }
 
+export function subscribeToSidebarRevealTarget(listener: () => void): () => void {
+  const stops = [
+    subscribeAppStoreKeys(REVEAL_TARGET_FIELDS, listener),
+    appRuntimeStatusSubscriptions().subscribeStatuses(listener),
+    subscribeToBotChanges(listener),
+    subscribeToBotGroupChanges(listener),
+    subscribeSharedBotHosts(listener),
+    subscribeWindowOwnershipSnapshot(listener)
+  ]
+  return () => stops.forEach((stop) => stop())
+}
+
 /** Which section lists a workspace, for reveals that name one (activation, rename). */
 export function readSidebarWorkspaceOwner(
   workspaceId: string,
@@ -230,39 +267,17 @@ export function readSidebarWorkspaceOwner(
   )
 }
 
-function subscribeToBotLists(listener: () => void): () => void {
-  const stopBots = subscribeToBotChanges(listener)
-  const stopGroups = subscribeToBotGroupChanges(listener)
-  return () => {
-    stopBots()
-    stopGroups()
-  }
+function readSidebarRevealUnavailableReason(): SidebarRevealNoneReason | null {
+  const target = readSidebarRevealTarget()
+  return target.section === 'none' ? target.reason : null
 }
-
-const readBotListsVersion = (): readonly [readonly Bot[], readonly BotGroup[]] => {
-  const bots = readBots()
-  const groups = readBotGroups()
-  if (!lastLists || lastLists[0] !== bots || lastLists[1] !== groups) {
-    lastLists = [bots, groups]
-  }
-  return lastLists
-}
-let lastLists: readonly [readonly Bot[], readonly BotGroup[]] | null = null
 
 /** Why "Reveal current" has nothing to show, or null when it does. Reads the lists as already
  *  loaded; it never starts a bot read of its own. */
 export function useSidebarRevealUnavailableReason(): SidebarRevealNoneReason | null {
-  const [bots, groups] = useSyncExternalStore(
-    subscribeToBotLists,
-    readBotListsVersion,
-    readBotListsVersion
+  return useSyncExternalStore(
+    subscribeToSidebarRevealTarget,
+    readSidebarRevealUnavailableReason,
+    readSidebarRevealUnavailableReason
   )
-  const select = useCallback(
-    (state: AppState, statuses: RuntimeStatuses): SidebarRevealNoneReason | null => {
-      const target = targetFrom(state, statuses, bots, groups)
-      return target.section === 'none' ? target.reason : null
-    },
-    [bots, groups]
-  )
-  return useAppStoreWithHostStatuses(select)
 }

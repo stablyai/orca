@@ -23,6 +23,15 @@ export function selectActiveTabForWorktree(
   )
 }
 
+export const SEAM_FRONT_TAB_FIELDS = [
+  'activeView',
+  'activeWorkspaceKey',
+  'activeWorktreeId',
+  'activeGroupIdByWorktree',
+  'groupsByWorktree',
+  'unifiedTabsByWorktree'
+] as const
+
 /** The tab in front of the window: the active workspace's, while its tabs are the view. */
 export function selectFrontTab(state: {
   activeView: string
