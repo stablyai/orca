@@ -73,7 +73,6 @@ export function EmulatorPaneToolbar({
         serverLabel={serverLabel}
         onOpenPicker={onOpenPicker}
         onSelectDevice={onSelectDevice}
-        disabled={loading}
       />
       <Tooltip>
         <TooltipTrigger asChild>

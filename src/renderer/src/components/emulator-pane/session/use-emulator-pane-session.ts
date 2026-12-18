@@ -3,6 +3,7 @@ import { useEmulatorDeviceInventory } from '../devices/use-emulator-device-inven
 import { useConfiguredDefaultEmulatorUdid } from './use-configured-default-emulator-udid'
 import { supportsEmulatorOpeningPreferences } from '@/lib/simulator/launch/emulator-opening-preferences-capability'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { pairedAndroidRoute } from '@/lib/simulator/runtime/paired-android-project'
 import { emulatorRuntimeTarget } from '@/lib/simulator/runtime/emulator-runtime-target'
 import {
   assertEmulatorDeviceShownHere,
@@ -138,7 +139,8 @@ export function useEmulatorPaneSession({
 
   const attach = useCallback(
     async (deviceTarget?: string, automatic = false) => {
-      if (loading) {
+      const paired = pairedAndroidRoute(deviceTarget)
+      if (loading && !paired) {
         return
       }
       const request = ++attachRequestRef.current
@@ -150,14 +152,15 @@ export function useEmulatorPaneSession({
       let requestedTarget: string | undefined
       try {
         let list = devices
-        if (list.length === 0) {
+        if (!paired && list.length === 0) {
           list = (await refreshDevices()) ?? []
         }
-        if (list.length === 0 && deviceRefreshErrorRef.current) {
+        if (!paired && list.length === 0 && deviceRefreshErrorRef.current) {
           throw deviceRefreshErrorRef.current
         }
         const runtimeTarget = emulatorRuntimeTarget(worktreeId)
-        const supportsPreferences = await supportsEmulatorOpeningPreferences(runtimeTarget)
+        const supportsPreferences =
+          !paired && (await supportsEmulatorOpeningPreferences(runtimeTarget))
         if (request !== attachRequestRef.current) {
           return
         }
@@ -298,7 +301,6 @@ export function useEmulatorPaneSession({
     refreshDevices,
     devices,
     selectedUdid,
-    setSelectedUdid,
     loading,
     error,
     selectionRequired,

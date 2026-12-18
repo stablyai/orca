@@ -85,16 +85,18 @@ export const PROJECT_ANDROID_METHODS = [
           attached: true,
           info: {
             deviceUdid: device,
+            displayName: row.name,
             backend: 'android',
             streamUrl,
             wsUrl: streamUrl.replace(/^http:/, 'ws:').replace('/stream.scrcpy', '/control.scrcpy')
           }
         }
       }
-      return context.runtime.emulatorAttach(
+      const result = await context.runtime.emulatorAttach(
         { device, backend: 'android', pairedAndroidVideo: true, focus: false },
         emulatorViewerOf(context)
       )
+      return result.info ? { ...result, info: { ...result.info, displayName: row.name } } : result
     }
   })
 ]

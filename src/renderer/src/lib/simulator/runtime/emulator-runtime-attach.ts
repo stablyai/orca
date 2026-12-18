@@ -250,11 +250,13 @@ export async function attachEmulatorOnRuntime<TResult extends { info?: EmulatorS
     }
   }
   if (target.kind === 'local') {
+    const stream = workspaceStream(worktreeId)
+    const generation = ++stream.generation
     const result = await callRuntimeRpc<TResult>(target, 'emulator.attach', {
       ...params,
       worktree: worktreeId
     })
-    if (result.info) {
+    if (result.info && stream.generation === generation) {
       releaseEmulatorStream(worktreeId)
     }
     return result

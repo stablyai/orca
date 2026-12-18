@@ -33,7 +33,6 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     devices,
     refreshDevices,
     selectedUdid,
-    setSelectedUdid,
     loading,
     error,
     selectionRequired,
@@ -99,7 +98,6 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
           paired.refresh()
         }}
         onSelectDevice={(udid) => {
-          setSelectedUdid(udid)
           void attach(udid)
         }}
         onAttach={() => void attach(selectedUdid ?? undefined)}
