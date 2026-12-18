@@ -15,12 +15,17 @@ export type TspFrameResult = { ok: true } | { ok: false; op: number; error: stri
 /** Regions `x keep:true` drops; `main` stays drawn read-only. */
 const LIVE_REGIONS: readonly TspRegion[] = ['dock', 'layer']
 
+/** Relative scrolls kept while no view listens; older ones are stale by the time a view mounts. */
+const MAX_BUFFERED_SCROLLS = 16
+
 export class TspSurfaceDocument implements TspDocumentView {
   readonly surfaceId: string
   readonly #nodes = new Map<string, TspDocNode>()
   readonly #nodeListeners = new Map<string, Set<() => void>>()
   readonly #focusListeners = new Set<() => void>()
   readonly #commandListeners = new Set<(command: TspViewCommand) => void>()
+  /** Commands from frames drawn before any view subscribed: the latest reveal plus the last few scrolls, in order. */
+  #bufferedCommands: TspViewCommand[] = []
   #focus: string | null = null
   #suspended = false
 
@@ -80,7 +85,28 @@ export class TspSurfaceDocument implements TspDocumentView {
 
   subscribeCommands(listener: (command: TspViewCommand) => void): () => void {
     this.#commandListeners.add(listener)
+    const buffered = this.#bufferedCommands
+    this.#bufferedCommands = []
+    for (const command of buffered) {
+      listener(command)
+    }
     return () => this.#commandListeners.delete(listener)
+  }
+
+  #bufferCommand(command: TspViewCommand): void {
+    const buffer = this.#bufferedCommands
+    if (command.type === 'reveal') {
+      const previous = buffer.findIndex((entry) => entry.type === 'reveal')
+      if (previous !== -1) {
+        buffer.splice(previous, 1)
+      }
+    } else if (buffer.filter((entry) => entry.type === 'scroll').length >= MAX_BUFFERED_SCROLLS) {
+      buffer.splice(
+        buffer.findIndex((entry) => entry.type === 'scroll'),
+        1
+      )
+    }
+    buffer.push(command)
   }
 
   /** Applies every op or none: the first rejected op rolls the whole frame back. */
@@ -146,6 +172,9 @@ export class TspSurfaceDocument implements TspDocumentView {
       listener()
     }
     for (const command of tx.commands) {
+      if (this.#commandListeners.size === 0) {
+        this.#bufferCommand(command)
+      }
       for (const listener of this.#commandListeners) {
         listener(command)
       }

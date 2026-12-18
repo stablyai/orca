@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { TspSurfaceView } from './TspSurfaceView'
-import { createStaticTspContext, type TspFixtureNode } from './TspStaticTree'
+import { createStaticTspContext, openTspFixtureLink, type TspFixtureNode } from './TspStaticTree'
 import {
   TSP_COMPOSER_DOCK_TREE,
   TSP_EDITOR_FOCUS_ID,
@@ -132,7 +132,11 @@ function SurfaceFrame({
       className="native-chat-appearance flex flex-col overflow-hidden bg-chat-canvas"
       style={{ height }}
     >
-      <TspSurfaceView session={session} surface={session.getSurfaces()[0]} />
+      <TspSurfaceView
+        session={session}
+        surface={session.getSurfaces()[0]}
+        openLink={openTspFixtureLink}
+      />
     </div>
   )
 }

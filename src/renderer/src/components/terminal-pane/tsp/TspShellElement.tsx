@@ -218,7 +218,8 @@ export function TspShellElement({ node }: { node: TspDocNode }): React.JSX.Eleme
             className="mt-1 px-3 font-sans text-xs text-chat-foreground-faint hover:text-chat-foreground-strong"
           >
             {t('components.terminal-pane.tsp.moreLines', '{{count}} more lines', {
-              count: rows.length - shown.length
+              count: rows.length - shown.length,
+              defaultValue_one: '{{count}} more line'
             })}
           </button>
         ) : null}

@@ -128,12 +128,20 @@ export class TspChunkAssembler {
     }
     if (message.body.length > 0) {
       const { parts } = entry
-      // Merge into the previous part while it is no longer (a binary counter): parts stay O(log n), each byte is copied O(log n) times.
-      let tail = message.body
-      while ((parts.at(-1)?.length ?? Infinity) <= tail.length) {
-        tail = [parts.pop(), tail].join('')
+      // Fold the suffix of parts no longer than the running total into one join: a merged part at least doubles, so each byte is copied O(log n) times.
+      let start = parts.length
+      let length = message.body.length
+      while (start > 0 && parts[start - 1].length <= length) {
+        start--
+        length += parts[start].length
       }
-      parts.push(tail)
+      if (start === parts.length) {
+        parts.push(message.body)
+      } else {
+        const merged = parts.splice(start)
+        merged.push(message.body)
+        parts.push(merged.join(''))
+      }
       entry.bytes += utf8ByteLength(message.body)
     }
     const limit = entry.verb === 'f' ? TSP_MAX_FRAME_BYTES : TSP_MAX_MESSAGE_BYTES
