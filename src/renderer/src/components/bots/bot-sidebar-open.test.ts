@@ -186,6 +186,46 @@ describe('bot sidebar and workspace open', () => {
     }
   )
 
+  it.each([true, false])(
+    'does not complete numbered Home from a delivery receipt (newer navigation: %s)',
+    async (superseded) => {
+      const bot = { ...BOT, chatSessionId: null }
+      const lookup = Promise.withResolvers<{ sessionId: string }>()
+      mocks.rpc.mockImplementation(async (_host, method) =>
+        method === 'bots.chat.open' ? lookup.promise : { bots: [bot] }
+      )
+      const previousApi = window.api
+      const openBot = vi.fn().mockResolvedValue({ ok: true })
+      Object.defineProperty(window, 'api', {
+        configurable: true,
+        value: { ...previousApi, ownership: { openBot } }
+      })
+      try {
+        useAppStore.setState({ activeWorktreeId: HOME_KEY, activeView: 'terminal' })
+        setWindowOwnershipSnapshot(
+          {
+            claims: [],
+            ownerByWorkspace: { [workspaceIdentityOf('local', HOME_KEY)]: 'bot-win-1' }
+          },
+          { hydrated: true }
+        )
+        const opening = openBotHomeTab(bot, { requireHome: true })
+        if (superseded) {
+          useAppStore.setState({ activeWorktreeId: OTHER_HOME_KEY })
+        }
+        lookup.resolve({ sessionId: 'home-chat' })
+
+        await expect(opening).resolves.toBe(false)
+        expect(openBot).toHaveBeenCalledTimes(superseded ? 0 : 1)
+        if (superseded) {
+          expect(useAppStore.getState().activeWorktreeId).toBe(OTHER_HOME_KEY)
+        }
+      } finally {
+        Object.defineProperty(window, 'api', { configurable: true, value: previousApi })
+      }
+    }
+  )
+
   it('preserves a bot’s open non-Home chat when switching to another bot and back from the sidebar', async () => {
     mocks.rpc.mockImplementation(async () => ({}))
     useAppStore.setState({

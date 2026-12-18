@@ -146,9 +146,16 @@ export async function openBotWorkspace(
 export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Promise<boolean> {
   // A shared agent its host hasn't listed yet has no home to open: it opens once listed.
   if (isSharedBotPlaceholder(bot)) {
-    return rememberSharedBotOpen(bot, (listed, current) =>
-      openBotHomeTab(listed, { ...options, current })
-    )
+    const open = (listed: Bot, current: () => boolean): Promise<boolean> =>
+      openBotHomeTab(listed, {
+        ...options,
+        current: () => current() && options?.current?.() !== false
+      })
+    if (options?.requireHome) {
+      const result = Promise.withResolvers<boolean>()
+      return rememberSharedBotOpen(bot, open, result.resolve) ? result.promise : false
+    }
+    return rememberSharedBotOpen(bot, open)
   }
   cancelPendingBotThreadOpen()
   let sessionLookup: Promise<string | null> | undefined
@@ -161,12 +168,19 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
       return null
     }))
   if (!isBotHomeTabOwnedLocally(bot)) {
-    const routed = await routeBotHomeTabToOwner(bot, readChatSessionId, options?.current, {
-      draft: options?.draft,
-      requireHome: options?.requireHome
-    })
-    if (routed !== null) {
-      return routed
+    const routingIntent = options?.requireHome ? watchChatOpenIntent() : undefined
+    try {
+      const routed = await routeBotHomeTabToOwner(
+        bot,
+        readChatSessionId,
+        () => options?.current?.() !== false && !routingIntent?.moved(),
+        { draft: options?.draft, requireHome: options?.requireHome }
+      )
+      if (routed !== null) {
+        return routed
+      }
+    } finally {
+      routingIntent?.stop()
     }
   }
   const intent = watchChatOpenIntent()

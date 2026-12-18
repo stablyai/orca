@@ -127,10 +127,9 @@ export async function routeBotHomeTabToOwner(
       ...(itemId ? { itemId } : {})
     }
     if (options?.requireHome) {
-      const result = Promise.withResolvers<boolean>()
-      if (routeBotOpen(bot, target, result.resolve, false)) {
-        return (await result.promise) && isCurrent?.() !== false
-      }
+      // The main-process receipt only confirms delivery or buffering, not Home activation.
+      routeBotOpen(bot, target, undefined, false)
+      return false
     } else if (routeBotOpen(bot, target)) {
       return true
     }

@@ -33,6 +33,7 @@ import {
 } from '../../../../shared/keybindings/window-shortcut-policy'
 import { createBareOrShiftOnlyKeybindingMatcher } from './global-keybinding-fast-path'
 import {
+  jumpToBotIndexFromShortcut,
   jumpToTabIndexFromShortcut,
   jumpToWorktreeIndexFromShortcut,
   navigateWorktreeHistoryFromShortcut,
@@ -96,6 +97,8 @@ function runWindowShortcutAction(
       return jumpToWorktreeIndexFromShortcut(action.index)
     case 'jumpToTabIndex':
       return jumpToTabIndexFromShortcut(action.index)
+    case 'jumpToBotIndex':
+      return jumpToBotIndexFromShortcut(action.index)
     case 'worktreeHistoryNavigate':
       return navigateWorktreeHistoryFromShortcut(action.direction)
     case 'dictationKeyDown':

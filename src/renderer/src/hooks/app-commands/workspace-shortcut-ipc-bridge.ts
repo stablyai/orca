@@ -102,7 +102,7 @@ export function navigateWorktreeHistoryFromShortcut(direction: 'back' | 'forward
   }
 }
 
-function jumpToBotIndexFromShortcut(index: number): void {
+export function jumpToBotIndexFromShortcut(index: number): void {
   const { activeModal, activeView } = useAppStore.getState()
   if (activeView !== 'settings' && activeModal !== 'worktree-palette' && !isModalBackdropShown()) {
     activateBotNumberShortcut(index)
