@@ -11,6 +11,7 @@ import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { runReleaseWindowClaims } from './window-ownership-close-release'
 
+/** Only bot and workspace claims have a checked landing; any other kind never counts as landing in Main. */
 function landsInMain(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts,
@@ -24,7 +25,7 @@ function landsInMain(
         ? { id: item.workspaceKey, hostId: item.hostId }
         : null
   if (!row) {
-    return true
+    return false
   }
   // Same resolver as botReleaseOwnerByHome, against the roots these windows would commit with.
   const owner = desiredOwners(windows, [row], state.computeRootsForClaims(ports, windows)).get(
@@ -43,6 +44,10 @@ export async function runRelease(
   const { state, ports, windowKey, item } = params
   if (!params.toMain || !item) {
     return (await runReleaseWindowClaims(params)) ? RELEASED : { ok: false, code: 'commit_failed' }
+  }
+  // Tab-window (group) releases commit without refuseMutation, so their landing is never checked.
+  if (params.groups?.isTabWindow(windowKey)) {
+    return REFUSED
   }
   const releasesToMain = (windows: readonly WindowClaims[]): boolean =>
     landsInMain(state, ports, windows, item)

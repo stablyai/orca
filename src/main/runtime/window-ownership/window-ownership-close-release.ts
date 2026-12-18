@@ -130,8 +130,7 @@ export async function runReleaseWindowClaims(params: {
       }
       return false
     }
-    await params.groups.releaseNow(windowKey, item, 'release', false)
-    return true
+    return await params.groups.releaseNow(windowKey, item, 'release', false)
   }
   const claims = state.claimsByWindow.get(windowKey)
   if (!claims || claims.length === 0) {

@@ -416,6 +416,24 @@ describe('tab windows (stage 2 §11 file 3)', () => {
     expect(h.holders.get('pty-b')).toBe(MAIN_WINDOW_KEY)
   })
 
+  it('refuses a Main-targeted release of a group, which lands in its workspace owner instead', async () => {
+    const h = harness()
+    const workspaceClaim: WindowClaim = { kind: 'workspace', hostId: HOST, workspaceKey: WS }
+    const claimed = await h.service.claim(workspaceClaim, 'new-window', { cause: 'user' })
+    const workspaceWindow = claimed.ok ? claimed.windowKey : ''
+    const tabWindow = await h.popOut(h.b)
+    const before = h.service.claimsSnapshot().claims
+    const groupClaim = before.find((entry) => entry.windowKey === tabWindow)?.claims[0]
+    expect(groupClaim?.kind).toBe('group')
+
+    await expect(h.service.release(tabWindow, groupClaim, true)).resolves.toEqual({
+      ok: false,
+      code: 'target_failed'
+    })
+    expect(h.service.claimsSnapshot().claims).toEqual(before)
+    expect(h.service.ownerOf(WS_ID)).toBe(workspaceWindow)
+  })
+
   it('binds a new PTY in a claimed group to the tab window', async () => {
     const h = harness()
     const tabWindow = await h.popOut(h.b)

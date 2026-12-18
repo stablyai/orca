@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import {
+  currentWindowKey,
   focusWindowByKey,
   ownerWindowKeyOfWorkspace,
   useWindowOwnershipSnapshot
@@ -84,8 +85,12 @@ export function BotRowWindowMenuItems({
       .then((result) => {
         if (result === false) {
           toast.error(fallback)
-        } else if (result !== true && !result.ok && result.code !== 'commit_failed') {
-          // commit_failed already raised ownership:moveFailed and its error toast.
+        } else if (
+          result !== true &&
+          !result.ok &&
+          (result.code !== 'commit_failed' || currentWindowKey() !== ownerKey)
+        ) {
+          // commit_failed already toasted in the source window; repeat it only when the move started elsewhere.
           toast.error(
             result.code === 'busy' || result.code === 'item_not_found'
               ? formatBotClaimRefusal(result.code, t)
