@@ -12,6 +12,10 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import {
+  editorPlacementIndex,
+  openFileIndex
+} from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { AppState } from '@/store/types'
 import { isCoveredByRecursiveWatch } from './editor-external-watch-symlink-coverage'
@@ -24,6 +28,7 @@ import {
   type EditorExternalWatchTargetRows
 } from './editor-external-watch-target-rows'
 
+/** The hook's subscription lists these same fields. */
 export type VisibleFileWatchState = Pick<
   AppState,
   | 'openFiles'
@@ -119,15 +124,6 @@ function uncoveredFileTarget(
   }
 }
 
-function activeFileIds(state: VisibleFileWatchState, worktreeId: string): string[] {
-  const activeTabIds = new Set(
-    state.groupsByWorktree[worktreeId]?.map((group) => group.activeTabId)
-  )
-  return (state.unifiedTabsByWorktree[worktreeId] ?? [])
-    .filter((tab) => activeTabIds.has(tab.id))
-    .map((tab) => tab.entityId)
-}
-
 let cachedInputs: readonly unknown[] = []
 let cachedTargets: ReadonlyMap<string, EditorExternalWatchTarget> = new Map()
 
@@ -143,6 +139,8 @@ export function selectVisibleFileWatchTargets(
     ...(floatingVisible ? [FLOATING_TERMINAL_WORKTREE_ID] : [])
   ]
   const inputs = [
+    isLinkWatched,
+    state.settings,
     state.openFiles,
     selectWorktreesByRepo(state),
     state.repos,
@@ -159,10 +157,14 @@ export function selectVisibleFileWatchTargets(
     return cachedTargets
   }
   cachedInputs = inputs
-  const shownIds = new Set(workspaceIds.flatMap((id) => activeFileIds(state, id)))
+  // Why indexes: a tab switch re-selects, and its cost must follow the tabs on screen, not every open file.
+  const tabsById = editorPlacementIndex(state.unifiedTabsByWorktree).tabById
+  const filesById = openFileIndex(state.openFiles)
   const next = new Map<string, EditorExternalWatchTarget>()
-  for (const file of state.openFiles) {
-    const target = shownIds.has(file.id) ? uncoveredFileTarget(state, file, isLinkWatched) : null
+  for (const group of workspaceIds.flatMap((id) => state.groupsByWorktree[id] ?? [])) {
+    const tab = group.activeTabId ? tabsById.get(group.activeTabId) : undefined
+    const file = tab ? filesById.get(tab.entityId) : undefined
+    const target = file ? uncoveredFileTarget(state, file, isLinkWatched) : null
     if (target) {
       next.set(getVisibleFileWatchKey(target), target)
     }

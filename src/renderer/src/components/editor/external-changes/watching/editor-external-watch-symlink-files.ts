@@ -173,6 +173,7 @@ export class SymlinkedTabFiles {
         // Why swallow: a tab that can't be resolved keeps today's behavior, reloading only on its own path.
         .catch(() => [])
         .then((resolved) => {
+          let linked = false
           for (const [index, [tabId, entry]] of pending.entries()) {
             // Why: the tab may have closed or been resolved again while main answered.
             if (this.links.get(tabId) !== entry) {
@@ -181,11 +182,14 @@ export class SymlinkedTabFiles {
             const target = resolved[index]
             if (target) {
               entry.targetKey = normalizeRuntimePathForComparison(target)
+              linked = true
             } else {
               this.links.delete(tabId)
             }
           }
-          this.onResolved()
+          if (linked) {
+            this.onResolved()
+          }
         })
     }
     this.pendingByRoot.clear()

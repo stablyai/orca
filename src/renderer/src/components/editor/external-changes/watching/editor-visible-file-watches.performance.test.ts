@@ -123,7 +123,7 @@ async function settle(): Promise<void> {
 beforeEach(() => {
   vi.useFakeTimers()
   vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' })
-  ;(window as unknown as { api: { fs: FileWatchApi } }).api = { fs: fsApi }
+  Reflect.set(window, 'api', { fs: fsApi })
   window.addEventListener(ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT, onReload)
   const handler = buildEditorExternalWatchEventHandler(() => [])
   dispose = handler.dispose
@@ -153,12 +153,48 @@ describe('visible file watches', () => {
     )
   })
 
-  it('reloads a shown file once on first show, then only when it changed', async () => {
+  it('re-selects on a tab switch without walking the open files', () => {
+    for (const size of [200, 2000]) {
+      const paths = Array.from({ length: size + 1 }, (_, index) => `/outside/f${index}.md`)
+      openFiles(paths, [paths[0]])
+      let fileReads = 0
+      const counted = new Proxy(useAppStore.getState().openFiles, {
+        get(files, key, receiver) {
+          fileReads += typeof key === 'string' && /^\d+$/.test(key) ? 1 : 0
+          return Reflect.get(files, key, receiver)
+        }
+      })
+      let coverageChecks = 0
+      const isLinkWatched = (): boolean => {
+        coverageChecks += 1
+        return false
+      }
+      const select = (): number =>
+        selectVisibleFileWatchTargets(
+          { ...useAppStore.getState(), openFiles: counted },
+          isLinkWatched,
+          0
+        ).size
+      expect(select()).toBe(1)
+      fileReads = 0
+      coverageChecks = 0
+      show([paths[1]])
+      expect(select()).toBe(1)
+      // One shown tab: one look-up and one coverage check, whatever the number of open files.
+      expect({ fileReads, coverageChecks }, `at size ${size}`).toEqual({
+        fileReads: 0,
+        coverageChecks: 1
+      })
+      watches.sync(new Map(), [])
+    }
+  })
+
+  it('leaves a file alone on first show, then reloads it only when it changed', async () => {
     const paths = Array.from({ length: 201 }, (_, index) => `/outside/f${index}.md`)
     openFiles(paths, [paths[0]])
     await settle()
-    // First show: the panel's own read, plus one reload because no earlier snapshot proves it fresh.
-    expect(reloads).toEqual([[paths[0]]])
+    // First show: the panel just read the file, so nothing says it changed.
+    expect(reloads).toEqual([])
 
     let before = io.read()
     useAppStore.setState({

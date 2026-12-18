@@ -260,4 +260,16 @@ describe('file watch owner', () => {
     await vi.waitFor(() => expect(sender.sent).toHaveLength(1))
     expect(io.delta(before).fs).toBe(1)
   })
+
+  it('looks once per rescan the helper asks for while OS events are stalled', async () => {
+    const path = file('stalled.txt')
+    const sender = fakeSender()
+    await watchFile(sender, { id: 'a', filePath: path }, store)
+    writeFileSync(path, 'written during the stall')
+    const before = io.read()
+    subscribes[0].hooks.onOverflow?.()
+    await vi.waitFor(() => expect(sender.sent).toHaveLength(1))
+    expect(sender.sent[0]).toMatchObject({ kind: 'update', snapshot: { state: 'bound' } })
+    expect(io.delta(before).fs).toBe(1)
+  })
 })

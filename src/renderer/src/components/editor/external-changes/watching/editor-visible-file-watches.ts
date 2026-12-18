@@ -34,12 +34,13 @@ const documentKey = (worktreeId: string, filePath: string): string =>
   `${worktreeId}\0${normalizeRuntimePathForComparison(filePath)}`
 
 /**
- * Holds one main file watch per visible uncovered file. A shown file reconciles once unless its
- * snapshot matches the last one reconciled, which catches up a tab that changed while hidden.
+ * Holds one main file watch per visible uncovered file. A file shown again reconciles once when its
+ * snapshot differs from the last one seen, which catches up a tab that changed while hidden.
  */
 export class VisibleFileWatches {
   private readonly held = new Map<string, HeldFileWatch>()
   private readonly reconciled = new Map<string, { snapshot: FileWatchSnapshot; document: string }>()
+  private prunedFor: AppState['openFiles'] | null = null
   private readonly owner = `visible-file-${++nextWatchOwner}`
   private nextId = 0
   private readonly unsubscribe: () => void
@@ -69,7 +70,9 @@ export class VisibleFileWatches {
       }
     }
     // Why: a closed tab's next open reads fresh, so its last snapshot would only hide a change.
-    if (this.reconciled.size > this.held.size) {
+    // Why per open-files change: a tab switch must not walk every open file.
+    if (this.prunedFor !== openFiles && this.reconciled.size > this.held.size) {
+      this.prunedFor = openFiles
       const open = new Set(openFiles.map((file) => documentKey(file.worktreeId, file.filePath)))
       for (const [key, { document }] of this.reconciled) {
         if (!this.held.has(key) && !open.has(document)) {
@@ -101,7 +104,7 @@ export class VisibleFileWatches {
             this.markUnavailable(held)
           }
           if (result.snapshot) {
-            this.settle(key, held, result.snapshot)
+            this.settle(key, held, result.snapshot, false)
           }
         },
         () => {
@@ -117,7 +120,11 @@ export class VisibleFileWatches {
     void window.api.fs.unwatchFile(held.id).catch(() => undefined)
     if (held.unavailable) {
       const path = held.target.documentPath
-      if (![...this.held.values()].some((h) => h.unavailable && h.target.documentPath === path)) {
+      const pathKey = normalizeRuntimePathForComparison(path)
+      const stillFailed = [...this.held.values()].some(
+        (h) => h.unavailable && normalizeRuntimePathForComparison(h.target.documentPath) === pathKey
+      )
+      if (!stillFailed) {
         forgetLocalWatchRoot(path)
       }
     }
@@ -130,11 +137,18 @@ export class VisibleFileWatches {
     setLocalWatchRequestFailed(held.target.documentPath, true)
   }
 
-  private settle(key: string, held: HeldFileWatch, snapshot: FileWatchSnapshot): void {
+  private settle(
+    key: string,
+    held: HeldFileWatch,
+    snapshot: FileWatchSnapshot,
+    changed: boolean
+  ): void {
     const previous = this.reconciled.get(key)?.snapshot
     const { worktreeId, documentPath } = held.target
     this.reconciled.set(key, { snapshot, document: documentKey(worktreeId, documentPath) })
-    if (!sameSnapshot(previous, snapshot)) {
+    // Why not a first look: the tab just read the file, and a change nobody saw would flag unsaved edits as a conflict.
+    const firstLook = previous === undefined && !changed && snapshot.state === 'bound'
+    if (!firstLook && !sameSnapshot(previous, snapshot)) {
       this.reconcileAs(held.target, snapshot.state === 'missing' ? 'delete' : 'update')
     }
   }
@@ -155,7 +169,7 @@ export class VisibleFileWatches {
       if (payload.kind === 'unavailable') {
         this.markUnavailable(held)
       } else if (payload.snapshot) {
-        this.settle(key, held, payload.snapshot)
+        this.settle(key, held, payload.snapshot, true)
       } else {
         this.reconciled.delete(key)
         this.reconcileAs(held.target, payload.kind)

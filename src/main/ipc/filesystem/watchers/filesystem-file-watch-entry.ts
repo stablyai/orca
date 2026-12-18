@@ -166,6 +166,12 @@ function subscribe(entry: FileWatchEntry): Promise<void> {
           void refresh(entry)
         }
       },
+      // The helper asks for a look while OS events are stalled, and once when they return.
+      onOverflow: () => {
+        if (current()) {
+          void refresh(entry)
+        }
+      },
       onTerminalError: (error) => {
         if (current()) {
           void handleWatchEnd(entry, error)

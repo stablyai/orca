@@ -15,7 +15,6 @@ const IGNORED_WATCH_DIRS = new Set([
 ])
 const IGNORED_WATCH_DIRS_FOLDED = new Set([...IGNORED_WATCH_DIRS].map((name) => name.toLowerCase()))
 const RECURSIVE_IGNORE_DIRS = new Set(WATCHER_IGNORE_DIRS)
-const RECURSIVE_IGNORE_DIRS_FOLDED = new Set(WATCHER_IGNORE_DIRS.map((name) => name.toLowerCase()))
 
 /** Whether a workspace watch on `rootPath` reports changes to `filePath`: inside it and below no folder it skips. */
 export function isCoveredByRecursiveWatch(filePath: string, rootPath: string): boolean {
@@ -24,9 +23,8 @@ export function isCoveredByRecursiveWatch(filePath: string, rootPath: string): b
   if (!relative || isWslUncPath(filePath)) {
     return relative !== null
   }
-  const foldCase = isCaseInsensitiveRuntimeRoot(rootPath)
-  const ignored = foldCase ? RECURSIVE_IGNORE_DIRS_FOLDED : RECURSIVE_IGNORE_DIRS
-  return !relative.split('/').some((name) => ignored.has(foldCase ? name.toLowerCase() : name))
+  // Why no case folding: the watcher's filter is case-sensitive, so it does report a file under `Build`.
+  return !relative.split('/').some((name) => RECURSIVE_IGNORE_DIRS.has(name))
 }
 
 /**

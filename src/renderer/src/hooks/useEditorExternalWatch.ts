@@ -24,6 +24,7 @@ import { SymlinkedTabFolderWatches } from '../components/editor/external-changes
 import { selectLocalTabFoldersKey } from '../components/editor/external-changes/watching/editor-external-watch-tab-folders-key'
 import { SymlinkedTabFiles } from '../components/editor/external-changes/watching/editor-external-watch-symlink-files'
 import { selectVisibleFileWatchTargets } from '../components/editor/external-changes/watching/editor-visible-file-watch-targets'
+import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { VisibleFileWatches } from '../components/editor/external-changes/watching/editor-visible-file-watches'
 import { parentDirForWatchPath } from '../components/right-sidebar/file-explorer/watching/file-explorer-watch-path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -76,7 +77,22 @@ export function useEditorExternalWatch(): void {
       symlinkedFolders.watchesFolder(parentDirForWatchPath(file.filePath)),
     [symlinkedFiles, symlinkedFolders]
   )
-  const visibleFileTargets = useAppStore(
+  // Why: which window owns the floating panel lives outside the store and changes what is on screen.
+  useWindowOwnershipIndex()
+  const visibleFileTargets = useAppStoreFields(
+    [
+      'openFiles',
+      'worktreesByRepo',
+      'repos',
+      'folderWorkspaces',
+      'projectGroups',
+      'activeWorktreeId',
+      'groupsByWorktree',
+      'unifiedTabsByWorktree',
+      'settings',
+      'floatingWorkspacePanelOpen',
+      'floatingWorkspaceEnabledForWindow'
+    ],
     useCallback(
       (state) => selectVisibleFileWatchTargets(state, isLinkWatched, linkCoverageVersion),
       [isLinkWatched, linkCoverageVersion]
