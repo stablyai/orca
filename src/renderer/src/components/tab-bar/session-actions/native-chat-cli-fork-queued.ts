@@ -1,5 +1,4 @@
 import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
-import { pendingQueueSendsOnTheirWay } from '@/components/native-chat/queue/structured-agent-session-sending-queued-cards'
 import { getStructuredAgentSessionPendingSends } from '@/components/native-chat/session/structured/delivery/structured-agent-session-pending-sends'
 import { translate } from '@/i18n/i18n'
 import { conversationHostUnavailableError } from '@/lib/agent-session/resume/history/ai-vault-session-fork-startup'
@@ -15,6 +14,7 @@ import type {
   AgentSessionHistoryPage,
   AgentSessionHistoryResult
 } from '../../../../../shared/agent-session/agent-session-wire'
+import { handedOffQueuedMessageIds } from '../../../../../shared/agent-session/view/structured-agent-session-draft-hand-off'
 import { projectQueuedMessageCards } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
 import { queuedMessageIsWaitingAgentMail } from '../../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
@@ -25,41 +25,63 @@ import {
 } from '../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
 
 const QUEUED_PROMPTS_READ_TIMEOUT_MS = 10_000
+// Keep recent tail items so a just-admitted prompt stays in page.submissions after its turn opens.
+const QUEUED_PROMPTS_HISTORY_TAIL_LIMIT = 20
 
 type QueuedPromptCheck =
   | { kind: 'known'; count: number }
   | { kind: 'unknown' }
   | { kind: 'aborted' }
 
-function countLocalInFlightQueuedSends(sessionId: string): number {
-  return getStructuredAgentSessionPendingSends(sessionId).filter(
-    (entry) =>
-      entry.phase === 'sending' &&
-      entry.uploadState === undefined &&
-      entry.delivery === 'queue-if-active'
-  ).length
-}
-
 function countQueuedPromptsForCliFork(
   sessionId: string,
-  page: Pick<AgentSessionHistoryPage, 'queuedMessages' | 'queuePause' | 'submissions' | 'working'>
+  page: Pick<
+    AgentSessionHistoryPage,
+    | 'actionablePromptIds'
+    | 'nextQueuedMessageId'
+    | 'queuedMessages'
+    | 'queuePause'
+    | 'submissions'
+    | 'working'
+  >
 ): number {
   const working = page.working === true
-  const queued = (page.queuedMessages ?? []).filter(
-    (message) => !queuedMessageIsWaitingAgentMail(message)
-  )
+  const rawQueued = page.queuedMessages ?? []
+  const queued = rawQueued.filter((message) => !queuedMessageIsWaitingAgentMail(message))
   const cards = projectQueuedMessageCards(queued, page.submissions, {
     agentWorking: working,
     queuePaused: page.queuePause != null,
     steersInTranscript: true
   })
-  const sending = pendingQueueSendsOnTheirWay(
-    getStructuredAgentSessionPendingSends(sessionId),
-    (page.queuedMessages ?? []).map((message) => message.messageId),
-    working,
-    page.submissions
+  const recorded = new Set([
+    ...rawQueued.map((message) => message.messageId),
+    ...handedOffQueuedMessageIds(page.submissions),
+    ...page.submissions.map((submission) => submission.clientMessageId)
+  ])
+  const unsettled = getStructuredAgentSessionPendingSends(sessionId).filter(
+    (entry) =>
+      entry.phase === 'sending' &&
+      entry.uploadState !== 'failed' &&
+      !recorded.has(entry.clientMessageId)
   )
-  return cards.length + sending.length
+  const hasEligibleWaitingCard =
+    page.nextQueuedMessageId != null ||
+    (page.nextQueuedMessageId === undefined &&
+      rawQueued.some(
+        (message) =>
+          message.state === 'waiting' &&
+          !message.paused &&
+          (page.queuePause == null || message.queuePaused === false)
+      ))
+  // On an idle, unblocked chat, the first dispatched send starts a turn rather than queueing.
+  const hostWillQueueFirstSend =
+    working || hasEligibleWaitingCard || (page.actionablePromptIds?.length ?? 0) > 0
+  const directIndex = unsettled.findIndex((entry) => entry.uploadState === undefined)
+  const firstDispatchedIndex = hostWillQueueFirstSend ? -1 : Math.max(directIndex, 0)
+  const queuedUnsettled = unsettled.filter(
+    (entry, index) => index !== firstDispatchedIndex && entry.delivery === 'queue-if-active'
+  )
+  return cards.length + queuedUnsettled.length
 }
 
 function isUnavailableHostError(error: unknown): boolean {
@@ -118,7 +140,11 @@ async function checkNativeChatCliForkQueuedPrompts(args: {
       callRuntimeRpc<AgentSessionHistoryResult>(
         target,
         'agentSession.history',
-        { sessionId: args.sessionId, direction: 'tail', limit: 1 },
+        {
+          sessionId: args.sessionId,
+          direction: 'tail',
+          limit: QUEUED_PROMPTS_HISTORY_TAIL_LIMIT
+        },
         {
           signal,
           timeoutMs: QUEUED_PROMPTS_READ_TIMEOUT_MS,
@@ -131,7 +157,7 @@ async function checkNativeChatCliForkQueuedPrompts(args: {
     if (args.signal?.aborted) {
       return { kind: 'aborted' }
     }
-    if (!result.ok && result.page.queuedMessages === undefined) {
+    if (result.page.queuedMessages === undefined) {
       return { kind: 'unknown' }
     }
     return { kind: 'known', count: countQueuedPromptsForCliFork(args.sessionId, result.page) }
@@ -142,8 +168,7 @@ async function checkNativeChatCliForkQueuedPrompts(args: {
     if (!deadline.signal.aborted && isUnavailableHostError(error)) {
       throw conversationHostUnavailableError()
     }
-    const localCount = countLocalInFlightQueuedSends(args.sessionId)
-    return localCount > 0 ? { kind: 'known', count: localCount } : { kind: 'unknown' }
+    return { kind: 'unknown' }
   } finally {
     clearTimeout(timer)
   }

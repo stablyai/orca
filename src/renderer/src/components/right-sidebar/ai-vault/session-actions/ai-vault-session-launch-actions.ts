@@ -19,10 +19,7 @@ import {
   prepareAiVaultSessionForTerminalResume
 } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
 import { translate } from '@/i18n/i18n'
-import {
-  describeAiVaultCliForkFailure,
-  prepareAiVaultCliForkStartup
-} from './ai-vault-session-cli-fork'
+import { describeAiVaultCliForkFailure, launchAiVaultCliFork } from './ai-vault-session-cli-fork'
 import { loadDatabaseAiVaultSessionContinuation } from './ai-vault-session-continuation'
 import { prepareAiVaultSessionContinuation } from '../../../../../../shared/ai-vault/resume/ai-vault-session-continuation'
 import { isAiVaultDatabaseSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
@@ -118,7 +115,7 @@ export function useAiVaultSessionLaunchActions({
     (
       session: AiVaultSession,
       targetWorktreeId: string | undefined,
-      prepareStartup: (worktreeId: string) => Promise<AiVaultResumeStartup | null>,
+      prepareStartup: (worktreeId: string) => Promise<AiVaultResumeStartup>,
       describeFailure: (message: string) => string = (message) => message
     ): void => {
       const targetId = resolveAiVaultSessionLaunchTargetOrNotify({
@@ -132,15 +129,12 @@ export function useAiVaultSessionLaunchActions({
         return
       }
       void prepareStartup(targetId.worktreeId)
-        .then((startup) => {
-          if (!startup) {
-            return
-          }
-          return launchAiVaultSessionAndReveal(
+        .then((startup) =>
+          launchAiVaultSessionAndReveal(
             { agent: session.agent, worktreeId: targetId.worktreeId, ...startup },
             describeFailure
           )
-        })
+        )
         .catch((error: unknown) =>
           notifyAiVaultSessionPreparationFailure(error, session.agent, describeFailure)
         )
@@ -170,14 +164,26 @@ export function useAiVaultSessionLaunchActions({
   // Native chat keeps the conversation it owns; the terminal gets a copy (see the fork builder).
   const handleResumeInNewCli = useCallback(
     (session: AiVaultSession, targetWorktreeId: string): void => {
-      launchInTerminal(
-        session,
+      const targetId = resolveAiVaultSessionLaunchTargetOrNotify({
+        sessionFilePath: session.filePath,
+        sessionExecutionHostId: session.executionHostId,
+        activeWorktreeId: activeWorktreeId ?? activeWorktree?.id ?? null,
         targetWorktreeId,
-        (worktreeId) => prepareAiVaultCliForkStartup({ session, worktreeId, confirm }),
-        describeAiVaultCliForkFailure
+        targetState
+      })
+      if (!targetId) {
+        return
+      }
+      void launchAiVaultCliFork({ session, worktreeId: targetId.worktreeId, confirm }).catch(
+        (error: unknown) =>
+          notifyAiVaultSessionPreparationFailure(
+            error,
+            session.agent,
+            describeAiVaultCliForkFailure
+          )
       )
     },
-    [confirm, launchInTerminal]
+    [activeWorktree?.id, activeWorktreeId, confirm, targetState]
   )
 
   const handleResumeInNewChat = useCallback(

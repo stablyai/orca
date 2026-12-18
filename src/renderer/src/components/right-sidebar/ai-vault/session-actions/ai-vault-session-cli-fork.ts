@@ -15,6 +15,7 @@ import {
   prepareAiVaultSessionForFork
 } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
 import { isAiVaultOwnershipRefusal } from '@/lib/agent-session/resume/history/ai-vault-resume-refusal'
+import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
 import { compactIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import {
   onRuntimeEnvironmentsRetired,
@@ -30,10 +31,7 @@ import {
 import { isResumableTuiAgent } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import '@/lib/agent-session/resume/history/ai-vault-resume-command'
-import {
-  getAiVaultAgentProviderSession,
-  type AiVaultResumeStartup
-} from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
+import { getAiVaultAgentProviderSession } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 
 /** Offer a CLI copy only for native-owned sessions with a chat copy route or buildable CLI command (Pi needs a file). */
 export function aiVaultSessionCliForkWorktreeId(
@@ -57,12 +55,12 @@ export function describeAiVaultCliForkFailure(message: string): string {
   return isAiVaultOwnershipRefusal(message) ? aiVaultCliForkHostTooOldMessage() : (code ?? message)
 }
 
-/** Confirm queued prompts before forking a chat-owned history row into a new terminal. */
-export async function prepareAiVaultCliForkStartup(args: {
+/** Confirm queued prompts, fork a chat-owned history row, and hold the shared claim through launch. */
+export async function launchAiVaultCliFork(args: {
   session: AiVaultSession
   worktreeId: string
   confirm: ConfirmationDialogContextValue | null
-}): Promise<AiVaultResumeStartup | null> {
+}): Promise<void> {
   const { session, worktreeId, confirm } = args
   const owner = captureAiVaultCliForkOwner(session.executionHostId)
   const initialState = useAppStore.getState()
@@ -77,7 +75,7 @@ export async function prepareAiVaultCliForkStartup(args: {
       )
     : () => {}
   if (!releaseClaim) {
-    return null
+    return
   }
   const retire = (ids: readonly string[]) => {
     if (owner && ids.includes(owner.environmentId)) {
@@ -108,7 +106,7 @@ export async function prepareAiVaultCliForkStartup(args: {
         confirm
       })
       if (!confirmed && !controller.signal.aborted) {
-        return null
+        return
       }
       if (controller.signal.aborted || (owner && !matchesWebSessionIntentOwner(owner))) {
         throw conversationHostUnavailableError()
@@ -132,7 +130,10 @@ export async function prepareAiVaultCliForkStartup(args: {
         )
       )
     }
-    return startup
+    await launchAiVaultSessionAndReveal(
+      { agent: session.agent, worktreeId, ...startup },
+      describeAiVaultCliForkFailure
+    )
   } finally {
     stopRetirement()
     stopRevision()
