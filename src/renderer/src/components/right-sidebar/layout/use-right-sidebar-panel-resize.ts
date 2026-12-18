@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { getRenderedSidebarWidthCssValue, useSidebarResize } from '@/hooks/useSidebarResize'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { useSizeReadout } from './right-sidebar-resize-handle'
 import { RIGHT_SIDEBAR_MIN_WIDTH } from './right-sidebar-width'
@@ -21,7 +21,7 @@ export function useRightSidebarPanelResize({
   activityBarSideWidth: number
 }) {
   const { maxWidth, renderedWidth } = useRightSidebarPanelWidth()
-  const share = useAppStore((s) => s.rightSidebarTopShare)
+  const share = useAppStoreKey('rightSidebarTopShare')
   const [shellHeight, setShellHeight] = useState(() => window.innerHeight)
   const minSize = stacked ? STACKED_MIN_HEIGHT : RIGHT_SIDEBAR_MIN_WIDTH
   const maxSize = stacked

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 
 function subscribeToWindowSize(onChange: () => void): () => void {
@@ -13,7 +13,7 @@ function isWindowPortrait(): boolean {
 
 /** Whether the right sidebar sits above the workspace instead of beside it. */
 export function useRightSidebarOnTop(): boolean {
-  const placement = useAppStore((s) => s.rightSidebarPlacement)
+  const placement = useAppStoreKey('rightSidebarPlacement')
   const portrait = useSyncExternalStore(subscribeToWindowSize, isWindowPortrait, () => false)
   // `orca plugin shot --width` asks for an exact width, which only the side placement can give.
   const capturesWidth = usePluginViewCaptureStore((s) => s.panelWidth != null)

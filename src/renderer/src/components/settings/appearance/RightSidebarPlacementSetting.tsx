@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { getRightSidebarPlacementEntry } from './appearance-sidebar-search'
@@ -12,7 +12,7 @@ export function RightSidebarPlacementSetting({
   forceVisible: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const placement = useAppStore((state) => state.rightSidebarPlacement)
+  const placement = useAppStoreKey('rightSidebarPlacement')
   const entry = getRightSidebarPlacementEntry()
   return (
     <SearchableSetting {...entry} forceVisible={forceVisible}>
