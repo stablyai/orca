@@ -61,7 +61,7 @@ export class JournalSqlReaderIdleShrink {
     }
     // Retry busy and reserved slots even when no new requests arrive.
     if (fullyIdle) {
-      this.schedule(now + IDLE_WARM_READER_TTL_MS)
+      this.schedule(now + IDLE_BURST_READER_TTL_MS)
     } else if (this.slots.length > keep) {
       this.schedule(Math.min(next, now + IDLE_BURST_READER_TTL_MS))
     } else {
