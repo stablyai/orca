@@ -3334,6 +3334,26 @@ html.native-shell body > .status-bar-change-notice-card {
   }
 }
 
+[data-worktree-card-surface][data-bot-working],
+[data-worktree-card-surface][data-bot-working]:is(
+    :hover,
+    [data-worktree-card-active],
+    [data-worktree-card-selected]
+  ) {
+  --muted-foreground: color-mix(
+    in srgb,
+    var(--worktree-sidebar-foreground) 90%,
+    var(--worktree-sidebar)
+  );
+  background: color-mix(in srgb, var(--agent-working) 32%, var(--worktree-sidebar));
+  border-color: var(--agent-working-text);
+}
+
+[data-bot-working]:is([data-worktree-card-active], [data-worktree-card-selected]) {
+  outline: 2px solid var(--worktree-sidebar-foreground);
+  outline-offset: -2px;
+}
+
 [data-worktree-family-segment='secondary'],
 [data-worktree-card-surface][data-worktree-card-active='secondary'] {
   border-color: color-mix(in srgb, var(--sidebar-ring) 25%, transparent);

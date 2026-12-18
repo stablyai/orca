@@ -19,6 +19,7 @@ import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey
 } from '../../../../shared/workspace/identity/person-workspace-key'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStore } from '@/store'
 import { toast } from 'sonner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -89,6 +90,14 @@ export function BotRow({
   const intlLocale = useIntlLocale()
   const details = useBotRowDetails(bot, home, { skipHostReads: isMarker })
   const { workspaceId, status, hostLabel, down, offline, description, line, limit, now } = details
+  const highlightWorking = useAppStoreKey(
+    'botSidebarView',
+    (view) => view.highlightWorkingBots === true
+  )
+  const working = details.homeWorking || (fold?.folded && fold.counts.working > 0)
+  const live = fold?.folded ? botFoldLiveStatus(fold.counts) : null
+  // A folded workspace's ask keeps the strip even while the bot itself works.
+  const mark = live === 'permission' ? live : !offline && status === 'working' ? 'working' : live
   const isUnread = home.isUnread && !offline
   const upNextNew = useBotUpNextUnseen(isMarker ? null : bot)
   const age = isMarker || offline ? null : botRowLineAge(line, now, intlLocale)
@@ -135,6 +144,11 @@ export function BotRow({
         windowMarkerKey={windowMarkerKey}
         workspaceId={workspaceId}
         hostId={bot.hostId}
+        workingLabel={
+          highlightWorking && !isMarker && !offline && working
+            ? t('bots.options.workingLabel', 'Working')
+            : undefined
+        }
         status={offline ? null : status}
         // The badge alone says it: its tip names the limit and when it resumes.
         stopTip={
@@ -185,15 +199,7 @@ export function BotRow({
             />
           ) : null
         }
-        trailing={
-          fold ? (
-            <BotRowFoldToggle
-              botName={bot.name}
-              fold={fold}
-              working={!offline && status === 'working'}
-            />
-          ) : null
-        }
+        trailing={fold ? <BotRowFoldToggle botName={bot.name} fold={fold} mark={mark} /> : null}
         hoverDetails={(keyboardFocus) => (
           <BotHoverDetails
             bot={bot}
@@ -308,19 +314,15 @@ function BotRowHostIcon({ label }: { label: string }): React.JSX.Element {
 function BotRowFoldToggle({
   botName,
   fold,
-  working
+  mark
 }: {
   botName: string
   fold: BotRowFold
-  /** The bot itself is working: the row's working mark sits here, on the strip. */
-  working: boolean
+  mark: ReturnType<typeof botFoldLiveStatus>
 }): React.JSX.Element {
   const t = useTranslate()
   const statusId = useId()
-  const { folded, counts } = fold
-  const live = folded ? botFoldLiveStatus(counts) : null
-  // One mark: a folded workspace's ask outranks the bot's own work, which outranks the rest.
-  const mark = live === 'permission' ? live : working ? 'working' : live
+  const { folded } = fold
   const label = folded
     ? t('bots.chats.unfold', 'Unfold {{name}}', { name: botName })
     : t('bots.chats.fold', 'Fold {{name}}', { name: botName })

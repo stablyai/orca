@@ -31736,6 +31736,8 @@
       "hidePoppedOut": "隱藏已彈出至獨立視窗的機器人",
       "activeFilters_one": "機器人選項（已啟用 {{count}} 個篩選條件）",
       "hideShared": "隱藏他人分享的機器人",
+      "workingLabel": "執行中",
+      "highlightWorkingBots": "醒目顯示工作中的機器人",
       "hideSleepingBots": "隱藏休眠中的機器人",
       "hideSleepingBotsAria": "隱藏沒有執行中工作、沒有等待你處理也沒有未讀內容的機器人",
       "noneMatch": "沒有符合這些篩選條件的機器人。"

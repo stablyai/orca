@@ -32395,6 +32395,8 @@
       "hideSleepingWorkers": "Ocultar trabajadores inactivos",
       "hideSleepingWorkersAria": "Ocultar los espacios de trabajo de trabajadores de un bot que no tienen nada en ejecución",
       "hideShared": "Ocultar agentes compartidos",
+      "workingLabel": "En curso",
+      "highlightWorkingBots": "Resaltar bots en actividad",
       "hideSleepingBots": "Ocultar bots inactivos",
       "hideSleepingBotsAria": "Ocultar los bots que no tienen nada en ejecución, nada esperándote ni nada sin leer",
       "noneMatch": "Ningún bot coincide con estos filtros.",

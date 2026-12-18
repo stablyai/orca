@@ -33121,6 +33121,8 @@
       "hidePaused": "Hide paused bots",
       "hidePoppedOut": "Hide popped-out bots",
       "hideShared": "Hide shared agents",
+      "workingLabel": "Working",
+      "highlightWorkingBots": "Highlight working bots",
       "hideSleepingBots": "Hide sleeping bots",
       "hideSleepingBotsAria": "Hide bots with nothing running, waiting on you, or unread",
       "hideSleepingWorkers": "Hide sleeping workers",

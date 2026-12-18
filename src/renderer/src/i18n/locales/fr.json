@@ -32161,6 +32161,8 @@
       "hideSleepingWorkers": "Masquer les workers en veille",
       "hideSleepingWorkersAria": "Masquer les espaces de travail de workers d’un bot dans lesquels rien ne s’exécute",
       "hideShared": "Masquer les agents partagés",
+      "workingLabel": "En cours",
+      "highlightWorkingBots": "Mettre en évidence les bots en cours d’activité",
       "hideSleepingBots": "Masquer les bots en veille",
       "hideSleepingBotsAria": "Masquer les bots qui n’exécutent aucune tâche, n’attendent aucune intervention de votre part et n’ont aucun élément non lu",
       "noneMatch": "Aucun bot ne correspond à ces filtres.",

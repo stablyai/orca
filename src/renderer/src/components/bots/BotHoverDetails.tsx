@@ -4,18 +4,15 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
-import { useBotHomeStatus } from './use-bot-home-status'
 import { useBotOthersWorkScope } from '@/lib/bot-own-work'
 import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostDown } from '@/lib/bot-host-views'
-import { useBotPairedServerAsk } from '@/lib/bot-catalog'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { useAppStore } from '@/store'
 import { formatAgentToolPreview } from '../../../../shared/agent-status/presentation/agent-row-tool-preview'
 import { getAgentRowPrimaryText } from '../../../../shared/agent-status/presentation/agent-row-primary-text'
-import { foldBotStatus } from '../../../../shared/bots/bot-row-status'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -40,17 +37,27 @@ export function useBotRowDetails(
 ) {
   const skipHostReads = options?.skipHostReads === true
   const workspaceId = folderWorkspaceKey(home.id)
-  const activity = foldBotStatus(useBotHomeStatus(bot, workspaceId, { skipHostReads }), bot.paused)
-  // A paired server's prompt waits in its Home chat: the row's dot says it needs the owner.
-  const status = useBotPairedServerAsk(bot) && !bot.paused ? 'permission' : activity
   const hostLabel = useBotHostLabel(bot.hostId)
   const down = useBotHostDown(bot.hostId)
   const offline = down !== null
   const description = useBotSoulDescription(
     skipHostReads ? null : { bot, folderPath: home.folderPath }
   )
-  const { line, limit, now } = useBotRowLine(bot, home, undefined, { skipHostReads })
-  return { workspaceId, status, hostLabel, down, offline, description, line, limit, now }
+  const { line, limit, now, status, homeWorking } = useBotRowLine(bot, home, undefined, {
+    skipHostReads
+  })
+  return {
+    workspaceId,
+    homeWorking,
+    status,
+    hostLabel,
+    down,
+    offline,
+    description,
+    line,
+    limit,
+    now
+  }
 }
 
 export function BotHoverDetails({

@@ -31866,6 +31866,8 @@
       "hideSleepingWorkersAria": "ボットのワーカーワークスペースのうち、何も実行していないものを非表示にする",
       "activeFilters_one": "ボットのオプション（{{count}} 件のフィルターが有効）",
       "hideShared": "共有 Agent を非表示",
+      "workingLabel": "作業中",
+      "highlightWorkingBots": "作業中のボットを強調表示",
       "hideSleepingBots": "スリープ中のボットを非表示",
       "hideSleepingBotsAria": "実行中・要確認・未読のないボットを非表示にする",
       "noneMatch": "これらのフィルターに一致するボットはありません。",

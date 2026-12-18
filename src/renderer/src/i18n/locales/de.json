@@ -31673,6 +31673,8 @@
       "hideSleepingWorkers": "Ruhende Worker ausblenden",
       "hideSleepingWorkersAria": "Worker-Arbeitsbereiche eines Bots ausblenden, in denen nichts läuft",
       "hideShared": "Geteilte Agenten ausblenden",
+      "workingLabel": "Aktiv",
+      "highlightWorkingBots": "Aktive Bots hervorheben",
       "hideSleepingBots": "Ruhende Bots ausblenden",
       "hideSleepingBotsAria": "Bots ausblenden, bei denen nichts läuft, auf dich wartet oder ungelesen ist",
       "noneMatch": "Keine Bots entsprechen diesen Filtern.",

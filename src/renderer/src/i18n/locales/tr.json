@@ -33979,6 +33979,8 @@
       "hideSleepingWorkers": "Uykudaki alt ajanları gizle",
       "hideSleepingWorkersAria": "Botun alt ajanlarına ait çalışma alanlarında çalışan bir işlem yoksa bu alanları gizle",
       "hideShared": "Paylaşılan ajanları gizle",
+      "workingLabel": "Çalışıyor",
+      "highlightWorkingBots": "Çalışan botları vurgula",
       "hideSleepingBots": "Uykudaki botları gizle",
       "hideSleepingBotsAria": "Çalışan işi, sizi bekleyen işi veya okunmamış öğesi olmayan botları gizle",
       "noneMatch": "Bu filtrelerle eşleşen bot yok.",

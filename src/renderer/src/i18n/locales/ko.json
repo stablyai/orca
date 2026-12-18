@@ -31827,6 +31827,8 @@
       "hideSleepingWorkersAria": "실행 중인 작업이 없는 봇의 워커 워크스페이스 숨기기",
       "activeFilters_one": "봇 옵션 (필터 {{count}}개 활성)",
       "hideShared": "공유된 에이전트 숨기기",
+      "workingLabel": "작업 중",
+      "highlightWorkingBots": "작업 중인 봇 강조 표시",
       "hideSleepingBots": "절전 중인 봇 숨기기",
       "hideSleepingBotsAria": "실행 중인 작업, 확인이 필요한 항목 또는 읽지 않은 항목이 없는 봇 숨기기",
       "noneMatch": "이 필터와 일치하는 봇이 없습니다.",
