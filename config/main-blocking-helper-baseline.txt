@@ -1311,7 +1311,7 @@
 2 src/main/updater/lifecycle/main-window-updater.ts
 1 src/main/updater/lifecycle/updater-check-state.ts
 1 src/main/updater/lifecycle/updater-download-install.ts
-5 src/main/updater/lifecycle/updater-install-execution.ts
+6 src/main/updater/lifecycle/updater-install-execution.ts # +1 failServeUpdateHandoff: once per macOS Restart the team policy refuses, on supervised serve only; desktop has no handoff file
 2 src/main/updater/lifecycle/updater-remote-status.ts
 4 src/main/updater/lifecycle/updater-setup.ts
 1 src/main/updater/lifecycle/windows-update-install-directory.ts
