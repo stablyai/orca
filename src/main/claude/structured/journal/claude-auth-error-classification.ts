@@ -1,4 +1,8 @@
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
+import {
+  providerDiagnostic,
+  type ProviderDiagnostic
+} from '../../../../shared/agent-session/failures/agent-session-failure'
 
 const CLAUDE_API_ERROR_STATUS_PATTERNS = [
   /\bAPI Error:\s*(\d{3})\b/i,
@@ -165,6 +169,14 @@ export function claudeAssistantText(message: Record<string, unknown>): string {
         })
         .join('\n')
     : ''
+}
+
+/** An API error's words behind its failure Details, or its error code when the frame has none. */
+export function claudeApiErrorDetail(
+  message: Record<string, unknown>,
+  code: string
+): ProviderDiagnostic | undefined {
+  return providerDiagnostic(claudeAssistantText(message).trim() || code, 'log')
 }
 
 /** Only API-error results carry upstream error text in `result`; `error_during_execution` / aborted

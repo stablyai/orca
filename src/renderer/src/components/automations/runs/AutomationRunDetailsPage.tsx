@@ -26,6 +26,7 @@ import type { SelectedAutomationRunHistoryOutcome } from './use-selected-automat
 import {
   AUTOMATION_EDITOR_SECTION_LABEL_CLASS,
   AutomationRunErrorNotice,
+  AutomationRunProviderDetails,
   AutomationRunSetupSkippedNotice,
   formatAutomationDateTime,
   formatAutomationDateTimeWithRelative
@@ -369,6 +370,7 @@ export function AutomationRunDetailsPage({
                 'This run did not start, and no reason was recorded.'
               )
             }
+            details={<AutomationRunProviderDetails key={run.id} run={run} shown={errorText} />}
           />
         ) : null}
 

@@ -1,6 +1,11 @@
 import { expect, it } from 'vitest'
 import { agentSessionFailureFact } from '../failures/agent-session-failure'
-import { structuredAgentSessionRefusalLine } from './structured-agent-session-turn-failure'
+import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
+import {
+  structuredAgentSessionRefusalLine,
+  structuredAgentSessionTurnFailureDetail,
+  structuredAgentSessionTurnFailureLine
+} from './structured-agent-session-turn-failure'
 
 it('names the provider detail once, whether or not the sentence already quotes it', () => {
   const line = (fact: ReturnType<typeof agentSessionFailureFact>) =>
@@ -44,4 +49,45 @@ it('names the provider detail once, whether or not the sentence already quotes i
   ).toBe(
     "The feishu-docs MCP server failed to connect. Reconnect it or remove it. Codex couldn't start: mcp-client(feishu-docs): initial connection or tool synchronization failed"
   )
+})
+
+it("gives a failed turn's provider words on one redacted, bounded line, apart from its sentence", () => {
+  const failedTurn = (text: string): AgentJournalRenderItem[] => [
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields the turn's status rows read
+    {
+      itemId: 'err-1',
+      turnScope: { kind: 'turn', turnItemId: 'turn-1' },
+      body: {
+        kind: 'status',
+        tone: 'error',
+        text: "Codex couldn't respond.",
+        failure: agentSessionFailureFact('providerResponseFailed', {
+          detail: { text, audience: 'log' }
+        })
+      }
+    } as unknown as AgentJournalRenderItem
+  ]
+  const items = failedTurn('Request failed:\n  OPENAI_API_KEY=sk-live123 at /Users/ada/work/app.ts')
+  expect(structuredAgentSessionTurnFailureDetail(items, 'turn-1')).toBe(
+    'Request failed: OPENAI_API_KEY=[redacted] at [redacted-path]'
+  )
+  expect(structuredAgentSessionTurnFailureLine(items, 'turn-1')).not.toContain('Request failed')
+  const providerFrame = [
+    {
+      ...items[0],
+      body: {
+        kind: 'status',
+        tone: 'error',
+        providerFrame: { provider: 'codex', kind: 'error', payload: {} },
+        text: 'x'.repeat(900)
+      }
+    }
+  ]
+  expect(
+    structuredAgentSessionTurnFailureDetail(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a raw provider error row
+      providerFrame as unknown as AgentJournalRenderItem[],
+      'turn-1'
+    )
+  ).toBe(`${'x'.repeat(512)}...`)
 })

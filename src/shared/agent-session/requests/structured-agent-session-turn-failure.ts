@@ -81,6 +81,39 @@ export function structuredAgentSessionTurnFailureLine(
   return undefined
 }
 
+/** The provider's own words behind one turn's failure, redacted and on one line. */
+export function structuredAgentSessionTurnFailureDetail(
+  items: readonly AgentJournalRenderItem[],
+  turnItemId: string
+): string | undefined {
+  for (const body of turnStatusRows(items, turnItemId)) {
+    const fact = readAgentSessionFailureFact(body.failure)
+    if (fact?.kind === 'providerRetrying') {
+      continue
+    }
+    const line = fact
+      ? structuredAgentSessionFailureDetail(fact)
+      : body.tone === 'error' && body.providerFrame
+        ? detailLine(body.text)
+        : undefined
+    if (line) {
+      return line
+    }
+  }
+  return undefined
+}
+
+/** The provider's own words behind one failure fact, redacted and on one line. */
+export function structuredAgentSessionFailureDetail(failure: unknown): string | undefined {
+  const fact = readAgentSessionFailureFact(failure)
+  const text = fact?.kind === 'providerRetrying' ? undefined : agentSessionFailureDetailText(fact)
+  return text ? detailLine(text) : undefined
+}
+
+function detailLine(text: string): string | undefined {
+  return failureLine(text.replace(/\s+/g, ' ')) || undefined
+}
+
 /** One redacted line saying why a send was refused before any turn, such as "Codex couldn't start:
  *  <details>". */
 export function structuredAgentSessionRefusalLine(
