@@ -84,7 +84,11 @@ export async function prepareLarkInboundMessage(input: {
   text: string
   agent?: string
   ensureChat?: () => Promise<unknown> | undefined
+  signal?: AbortSignal
 }): Promise<{ text: string; images: string[] }> {
+  if (input.signal?.aborted) {
+    return { text: '', images: [] }
+  }
   const resolved = await resolveInboundAttachments(
     {
       listAttachments: (ev) => listLarkMessageAttachments(ev.msgType, ev.content),
@@ -104,10 +108,16 @@ export async function prepareLarkInboundMessage(input: {
       }
     },
     input.event,
-    { agent: input.agent, ensureChat: input.ensureChat }
+    { agent: input.agent, ensureChat: input.ensureChat, signal: input.signal }
   )
+  if (input.signal?.aborted) {
+    return { text: '', images: [] }
+  }
   if (resolved.notice) {
     await replyLarkNote(input.client, input.event.messageId, resolved.notice)
+  }
+  if (input.signal?.aborted) {
+    return { text: '', images: [] }
   }
   return {
     text: formatInboundPromptWithAttachments([input.text], resolved.promptLines),

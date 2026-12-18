@@ -63,17 +63,8 @@ export class LarkHostService {
       stateStore: this.stateStore,
       getClient: (appId) => this.clients.get(appId) ?? null,
       listConnectedAppIds: () => [...this.clients.keys()],
-      getBotNameForApp: (appId) => {
-        const app = this.appsCache.get(appId)
-        return this.deps.getBots().find((b) => b.id === app?.botId)?.name ?? app?.botName ?? 'Orca'
-      },
-      resolveLocalBotName: (appId) => {
-        const app = this.appsCache.get(appId)
-        if (!app) {
-          return undefined
-        }
-        return this.deps.getBots().find((b) => b.id === app.botId)?.name ?? app.botName
-      },
+      getBotNameForApp: (appId) => this.resolveLocalBotName(appId) ?? 'Orca',
+      resolveLocalBotName: (appId) => this.resolveLocalBotName(appId),
       resolveActorName: (appId, openId) =>
         resolveLarkActorName(appId, openId, {
           app: this.appsCache.get(appId),
@@ -311,12 +302,22 @@ export class LarkHostService {
     this.connectRetryTimers.set(app.appId, timer)
   }
 
+  private resolveLocalBotName(appId: string): string | undefined {
+    const app = this.appsCache.get(appId)
+    return app
+      ? (this.deps.getBots().find((b) => b.id === app.botId)?.name ?? app.botName)
+      : undefined
+  }
+
   private pauseAll(): void {
     this.connectRetryTimers.forEach((timer) => clearTimeout(timer))
-    this.connectRetryTimers.clear()
-    this.connectAttempts.clear()
+    this.appsCache.forEach((_v, appId) => this.router.clearAppMemory(appId))
     this.wsManager.disconnectAll()
     this.bridge.stopWatching()
-    ;[this.appsCache, this.clients, this.placeNames].forEach((m) => m.clear())
+    this.connectRetryTimers.clear()
+    this.connectAttempts.clear()
+    this.appsCache.clear()
+    this.clients.clear()
+    this.placeNames.clear()
   }
 }

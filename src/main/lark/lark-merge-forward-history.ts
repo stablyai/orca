@@ -36,12 +36,16 @@ export async function expandLarkHistoryMergeForwards(input: {
   maxTotalChars: number
   deadlineAt: number
   maxCount: number
+  signal?: AbortSignal
 }): Promise<{ incomplete: boolean }> {
   const targets = input.entries
     .filter((entry) => entry.msg.msgType === MERGE_FORWARD_MSG_TYPE)
     .slice(-input.maxCount)
   if (targets.length === 0) {
     return { incomplete: false }
+  }
+  if (input.signal?.aborted) {
+    return { incomplete: true }
   }
   const remainingMs = input.deadlineAt - Date.now() - HISTORY_EXPANSION_DEADLINE_MARGIN_MS
   if (remainingMs <= 0) {
@@ -51,9 +55,16 @@ export async function expandLarkHistoryMergeForwards(input: {
   let incomplete = false
   let timedOut = false
   let timer: ReturnType<typeof setTimeout> | undefined
+  const budgetController = new AbortController()
+  const requestSignal = input.signal
+    ? AbortSignal.any([input.signal, budgetController.signal])
+    : budgetController.signal
   const budget = new Promise<'timeout'>((resolve) => {
     timer = setTimeout(() => {
       timedOut = true
+      budgetController.abort(
+        new DOMException('History expansion deadline exceeded.', 'TimeoutError')
+      )
       resolve('timeout')
     }, remainingMs)
     timer.unref?.()
@@ -64,9 +75,10 @@ export async function expandLarkHistoryMergeForwards(input: {
       try {
         const items = await input.client.getMessage(entry.msg.messageId, {
           maxRateLimitRetries: 0,
-          timeoutMs: remainingMs
+          timeoutMs: remainingMs,
+          signal: requestSignal
         })
-        if (timedOut) {
+        if (timedOut || requestSignal.aborted) {
           return
         }
         const children = selectMergeForwardChildren(items, entry.msg.messageId)

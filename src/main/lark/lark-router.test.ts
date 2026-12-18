@@ -627,4 +627,131 @@ describe('LarkRouter', () => {
       { promptId: 'prompt_1', optionId: 'allow', actorOpenId: 'ou_owner_ada' }
     ])
   })
+
+  it('reads updated ownerOpenId for a DM queued while manual pairing is in progress', async () => {
+    const stateStore = new LarkStateStore(':memory:')
+    stores.push(stateStore)
+    const bot = makeTestBot({ id: 'bot-scout', name: 'Scout', members: [] })
+    let currentApp = makeApp({ appId: APP_A, ownerOpenId: undefined, botOpenId: 'ou_bot_a' })
+    const routed: LarkRoutedMessage[] = []
+    const notices: string[] = []
+    let finishPairing!: () => void
+    const pairingStarted = new Promise<void>((resolve) => {
+      finishPairing = resolve
+    })
+    let releasePairing!: () => void
+    const pairingGate = new Promise<void>((resolve) => {
+      releasePairing = resolve
+    })
+
+    const router = new LarkRouter({
+      stateStore,
+      getApp: (id) => (id === APP_A ? currentApp : null),
+      getBot: (id) => (id === bot.id ? bot : null),
+      onAuthorizedMessage: async (msg) => void routed.push(msg),
+      sendNotice: async (_app, _ev, text) => void notices.push(text),
+      onOwnerPaired: async (app, ownerOpenId) => {
+        finishPairing()
+        await pairingGate
+        currentApp = { ...app, ownerOpenId }
+      }
+    })
+    router.setPairingCode(APP_A, '778899')
+
+    const first = router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_pair_code',
+      chatId: 'oc_dm_owner',
+      chatType: 'p2p',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'pair 778899' }),
+      senderOpenId: 'ou_new_owner',
+      senderType: 'user',
+      mentions: []
+    })
+    await pairingStarted
+
+    const followup = router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_after_pair',
+      chatId: 'oc_dm_owner',
+      chatType: 'p2p',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'Hello after pairing' }),
+      senderOpenId: 'ou_new_owner',
+      senderType: 'user',
+      mentions: []
+    })
+
+    releasePairing()
+    await Promise.all([first, followup])
+
+    expect(notices).toEqual([])
+    expect(routed).toHaveLength(1)
+    expect(routed[0]!.text).toBe('Hello after pairing')
+    expect(routed[0]!.app.ownerOpenId).toBe('ou_new_owner')
+    expect(routed[0]!.role).toBe('owner')
+  })
+
+  it('drops queued DM callbacks when clearAppMemory fences a disconnected app', async () => {
+    const stateStore = new LarkStateStore(':memory:')
+    stores.push(stateStore)
+    const bot = makeTestBot({ id: 'bot-scout', name: 'Scout', members: [] })
+    const app = makeApp({ appId: APP_A, ownerOpenId: 'ou_owner_ada', botOpenId: 'ou_bot_a' })
+    const routed: LarkRoutedMessage[] = []
+    let releaseFirst!: () => void
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve
+    })
+    let markFirstEntered!: () => void
+    const firstEntered = new Promise<void>((resolve) => {
+      markFirstEntered = resolve
+    })
+
+    const router = new LarkRouter({
+      stateStore,
+      getApp: (id) => (id === APP_A ? app : null),
+      getBot: (id) => (id === bot.id ? bot : null),
+      onAuthorizedMessage: async (msg) => {
+        routed.push(msg)
+        if (msg.event.messageId === 'om_dm_1') {
+          markFirstEntered()
+          await firstGate
+        }
+      },
+      sendNotice: async () => true
+    })
+
+    const p1 = router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_dm_1',
+      chatId: 'oc_dm_ada',
+      chatType: 'p2p',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'first' }),
+      senderOpenId: 'ou_owner_ada',
+      senderType: 'user',
+      mentions: []
+    })
+    await firstEntered
+
+    const p2 = router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_dm_2',
+      chatId: 'oc_dm_ada',
+      chatType: 'p2p',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'queued before disconnect' }),
+      senderOpenId: 'ou_owner_ada',
+      senderType: 'user',
+      mentions: []
+    })
+
+    // Simulate disconnect (and even immediate reconnect with the same appId still in getApp).
+    router.clearAppMemory(APP_A)
+    releaseFirst()
+    await Promise.all([p1, p2])
+
+    expect(routed.map((m) => m.event.messageId)).toEqual(['om_dm_1'])
+  })
 })

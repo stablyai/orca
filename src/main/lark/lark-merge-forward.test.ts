@@ -157,7 +157,6 @@ describe('merge_forward pure helpers', () => {
       prepared,
       omittedByCount,
       attachmentLinesByChild: new Map([[0, [longLine]]]),
-      resolvedAttachmentCountsByChild: new Map([[0, 1]]),
       app,
       bot,
       names: new Map([['ou_owner_lin', 'Lin']]),
@@ -169,6 +168,76 @@ describe('merge_forward pure helpers', () => {
     )
     expect(totalChars).toBeLessThanOrEqual(100)
     expect(built.omitted).toBe(1)
+  })
+
+  it('keeps dated children chronological when a timestamp is missing and appends undated children in order', () => {
+    const items: LarkListedMessage[] = [
+      { messageId: 'om_root', msgType: 'merge_forward', createTime: '50' },
+      { messageId: 'om_t30', msgType: 'text', createTime: '30', bodyContent: '{"text":"late"}' },
+      { messageId: 'om_missing_1', msgType: 'text', bodyContent: '{"text":"undated 1"}' },
+      {
+        messageId: 'om_t10_a',
+        msgType: 'text',
+        createTime: '10',
+        bodyContent: '{"text":"early a"}'
+      },
+      { messageId: 'om_missing_2', msgType: 'text', bodyContent: '{"text":"undated 2"}' },
+      {
+        messageId: 'om_t10_b',
+        msgType: 'text',
+        createTime: '10',
+        bodyContent: '{"text":"early b"}'
+      }
+    ]
+    expect(selectMergeForwardChildren(items, 'om_root').map((m) => m.messageId)).toEqual([
+      'om_t10_a',
+      'om_t10_b',
+      'om_t30',
+      'om_missing_1',
+      'om_missing_2'
+    ])
+  })
+
+  it('inserts mention names containing replacement tokens like $& literally', () => {
+    const children: LarkListedMessage[] = [
+      {
+        messageId: 'om_dollar',
+        msgType: 'text',
+        senderId: 'ou_owner_lin',
+        senderType: 'user',
+        mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Cost$&' }],
+        bodyContent: JSON.stringify({ text: 'Ask @_user_1 about $1' })
+      }
+    ]
+    const { prepared } = prepareForwardChildren(children)
+    expect(prepared.map((p) => p.text)).toEqual(['Ask @Cost$& about $1'])
+  })
+
+  it('keeps attachment markers in forwarded history posts that also contain text', () => {
+    const children: LarkListedMessage[] = [
+      {
+        messageId: 'om_post_img',
+        msgType: 'post',
+        createTime: '1700000001000',
+        senderId: 'ou_owner_lin',
+        senderType: 'user',
+        bodyContent: JSON.stringify({
+          title: 'Bug report',
+          content: [
+            [{ tag: 'text', text: 'Screenshot attached below' }],
+            [{ tag: 'img', image_key: 'img_v2_hist_1' }]
+          ]
+        })
+      }
+    ]
+    const formatted = formatMergeForwardBody({
+      children,
+      names: new Map([['ou_owner_lin', 'Lin']]),
+      maxTotalChars: 200
+    })
+    expect(formatted).toContain('Bug report\nScreenshot attached below')
+    expect(formatted).toContain('[image]')
+    expect(formatted!.length).toBeLessThanOrEqual(200)
   })
 })
 

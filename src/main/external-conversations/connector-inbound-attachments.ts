@@ -123,6 +123,9 @@ async function fetchAndStore<TMessage>(
     const sig =
       item.kind === 'image' || item.kind === 'file' ? detectImageFileSignature(bytes) : null
     const fileName = storedName(displayName, sig)
+    if (signal.aborted) {
+      return { kind: 'failed', reason: 'failed', size: bytes.byteLength }
+    }
     try {
       const path = await storeFile(fileName, bytes)
       return { kind: 'saved', fileName, path, size: bytes.byteLength, sig }

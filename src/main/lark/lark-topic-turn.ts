@@ -103,6 +103,7 @@ export async function resolveLarkTopicTurnContext(params: {
   stateStore: LarkStateStore
   resolveLocalBotName?: (appId: string) => string | undefined
   timeoutMs?: number
+  signal?: AbortSignal
   now: () => number
 }): Promise<{
   text: string
@@ -217,9 +218,13 @@ export async function deliverLarkTopicTurn(params: {
   stateStore: LarkStateStore
   resolveLocalBotName?: (appId: string) => string | undefined
   timeoutMs?: number
+  signal?: AbortSignal
+  isConnected?: () => boolean
   now: () => number
-}): Promise<{ delivery: Delivery; markAccepted: () => void }> {
+}): Promise<{ delivery: Delivery | null; markAccepted: () => void }> {
   const { seam, host, externalId, routed, images } = params
+  const isFenced = () =>
+    Boolean(params.signal?.aborted || (params.isConnected && !params.isConnected()))
   const buildInput = (turn: Awaited<ReturnType<typeof resolveLarkTopicTurnContext>>) => ({
     agent: routed.bot.agent,
     target: { kind: 'bot' as const, botId: routed.bot.id },
@@ -230,6 +235,9 @@ export async function deliverLarkTopicTurn(params: {
   })
   const ctxParams = { ...params, hasImages: images.length > 0 }
   let topicTurn = await resolveLarkTopicTurnContext(ctxParams)
+  if (isFenced()) {
+    return { delivery: null, markAccepted: () => undefined }
+  }
   const delivery = await deliverLocalMessage(
     seam,
     host,
@@ -238,8 +246,14 @@ export async function deliverLarkTopicTurn(params: {
     buildInput(topicTurn),
     false,
     async () => {
+      if (isFenced()) {
+        throw new DOMException('Lark app disconnected.', 'AbortError')
+      }
       if (topicTurn.usedWatermark) {
         topicTurn = await resolveLarkTopicTurnContext({ ...ctxParams, ignoreWatermark: true })
+      }
+      if (isFenced()) {
+        throw new DOMException('Lark app disconnected.', 'AbortError')
       }
       return buildInput(topicTurn)
     }

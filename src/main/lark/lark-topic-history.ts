@@ -113,6 +113,7 @@ type HistoryDeps = {
   watermarkCreateTime?: string
   resolveLocalBotName?: (appId: string) => string | undefined
   timeoutMs?: number
+  signal?: AbortSignal
 }
 
 const parseMs = (v?: string): number | undefined =>
@@ -141,7 +142,7 @@ function formatHistoryMessage(msg: LarkListedMessage): string | null {
   for (const m of mentions) {
     if (m.name) {
       const esc = m.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      text = text.replace(new RegExp(`${esc}(?![A-Za-z0-9_])`, 'g'), `@${m.name}`)
+      text = text.replace(new RegExp(`${esc}(?![A-Za-z0-9_])`, 'g'), () => `@${m.name}`)
     }
   }
   text = text.replace(/<at\b[^>]*>([^<]+)<\/at>/g, '@$1').trim()
@@ -173,7 +174,8 @@ async function fetchHistory(deps: HistoryDeps, deadlineAt: number): Promise<Lark
   const reqOpts = {
     containerId: event.threadId!,
     containerIdType: 'thread' as const,
-    maxRateLimitRetries: 0
+    maxRateLimitRetries: 0,
+    ...(deps.signal ? { signal: deps.signal } : {})
   }
   const wmMs = parseMs(watermarkCreateTime)
   const currentMs = parseMs(event.createTime)
@@ -283,7 +285,8 @@ async function fetchHistory(deps: HistoryDeps, deadlineAt: number): Promise<Lark
     resolveLocalBotName: deps.resolveLocalBotName,
     maxTotalChars: TOPIC_HISTORY_MAX_MESSAGE_CHARS,
     deadlineAt,
-    maxCount: MAX_HISTORY_MERGE_FORWARDS
+    maxCount: MAX_HISTORY_MERGE_FORWARDS,
+    signal: deps.signal
   })
 
   const items: ConnectorContextItem[] = leadMore ? [{ kind: 'more' }] : []

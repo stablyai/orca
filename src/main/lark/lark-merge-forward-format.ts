@@ -65,6 +65,9 @@ export function selectMergeForwardChildren(
     if (aMs !== undefined && bMs !== undefined && aMs !== bMs) {
       return aMs - bMs
     }
+    if ((aMs === undefined) !== (bMs === undefined)) {
+      return aMs !== undefined ? -1 : 1
+    }
     return a.index - b.index
   })
   return children.map(({ msg }) => msg)
@@ -97,7 +100,7 @@ function extractChildMessageText(msg: LarkListedMessage): string | null {
   for (const mention of mentions) {
     if (mention.name) {
       const escaped = mention.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      text = text.replace(new RegExp(`${escaped}(?![A-Za-z0-9_])`, 'g'), `@${mention.name}`)
+      text = text.replace(new RegExp(`${escaped}(?![A-Za-z0-9_])`, 'g'), () => `@${mention.name}`)
     }
   }
   text = text.replace(/<at\b[^>]*>([^<]+)<\/at>/g, '@$1').trim()
@@ -215,7 +218,7 @@ export function buildMergeForwardContextItems(params: {
   prepared: readonly PreparedForwardChild[]
   omittedByCount: number
   attachmentLinesByChild: ReadonlyMap<number, readonly string[]>
-  resolvedAttachmentCountsByChild: ReadonlyMap<number, number>
+  representedAttachments?: ReadonlySet<InboundAttachmentItem>
   app: LarkAppCredential
   bot: Bot
   names: ReadonlyMap<string, string>
@@ -231,13 +234,9 @@ export function buildMergeForwardContextItems(params: {
   for (let i = 0; i < params.prepared.length; i += 1) {
     const child = params.prepared[i]!
     const resolvedLines = params.attachmentLinesByChild.get(i) ?? []
-    const resolvedCount = params.resolvedAttachmentCountsByChild.get(i) ?? 0
-    const unresolvedStubs =
-      child.attachments.length > resolvedCount
-        ? formatAttachmentStub(child.attachments.slice(resolvedCount))
-        : ''
-    const parts = [child.text, resolvedLines.join('\n'), unresolvedStubs].filter(Boolean)
-    const fullText = parts.join('\n\n')
+    const unresolved = child.attachments.filter((item) => !params.representedAttachments?.has(item))
+    const stub = unresolved.length > 0 ? formatAttachmentStub(unresolved) : ''
+    const fullText = [child.text, resolvedLines.join('\n'), stub].filter(Boolean).join('\n\n')
     if (!fullText) {
       continue
     }
@@ -287,14 +286,14 @@ export function formatMergeForwardBody(params: {
 
   for (let i = 0; i < prepared.length; i += 1) {
     const child = prepared[i]!
-    const body = child.text ?? formatAttachmentStub(child.attachments)
+    const stub = child.attachments.length > 0 ? formatAttachmentStub(child.attachments) : ''
+    const body = [child.text, stub].filter(Boolean).join('\n')
     const sender = resolveChildSenderLabel(child.msg, params.names, params.resolveLocalBotName)
     const block = body.includes('\n') ? `${sender}:\n${body}` : `${sender}: ${body}`
     const remainingAfterThis = prepared.length - i - 1
     const sep = blocks.length > 0 ? 2 : 0
     const nextFooterLen = omissionFooter(omitted + remainingAfterThis).length
     const maxForBlock = maxTotalChars - FORWARDED_HEADER.length - bodyChars - sep - nextFooterLen
-
     if (block.length <= maxForBlock) {
       blocks.push(block)
       bodyChars += sep + block.length
@@ -302,23 +301,20 @@ export function formatMergeForwardBody(params: {
     }
     if (blocks.length === 0) {
       const firstBudget = maxTotalChars - FORWARDED_HEADER.length - nextFooterLen
-      if (firstBudget > 0) {
-        blocks.push(clipForwardText(block, firstBudget))
-        omitted += remainingAfterThis
-      } else {
+      if (firstBudget <= 0) {
         return clipForwardText(`${FORWARDED_HEADER}${block}`, maxTotalChars)
       }
+      blocks.push(clipForwardText(block, firstBudget))
+      omitted += remainingAfterThis
     } else {
       omitted += prepared.length - i
     }
     break
   }
-
-  if (blocks.length === 0) {
-    return null
-  }
-  return clipForwardText(
-    `${FORWARDED_HEADER}${blocks.join('\n\n')}${omissionFooter(omitted)}`,
-    maxTotalChars
-  )
+  return blocks.length > 0
+    ? clipForwardText(
+        `${FORWARDED_HEADER}${blocks.join('\n\n')}${omissionFooter(omitted)}`,
+        maxTotalChars
+      )
+    : null
 }

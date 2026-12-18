@@ -163,11 +163,15 @@ export class LarkRestClient {
 
   async getMessage(
     messageId: string,
-    options: { maxRateLimitRetries?: number; timeoutMs?: number } = {}
+    options: { maxRateLimitRetries?: number; timeoutMs?: number; signal?: AbortSignal } = {}
   ): Promise<LarkListedMessage[]> {
     const path = `/open-apis/im/v1/messages/${enc(messageId)}?user_id_type=open_id`
     const res = await this.transport.authedJson('GET', path, undefined, options)
-    return mapPageItems(asLarkRecord(res.data), decodeListedMessage).items
+    const data = asLarkRecord(res.data)
+    if (!Array.isArray(data?.items)) {
+      throw new Error(`Malformed Lark getMessage response on ${path}: missing data.items`)
+    }
+    return mapPageItems(data, decodeListedMessage).items
   }
 
   async listMessages(input: {
@@ -177,6 +181,7 @@ export class LarkRestClient {
     pageSize?: number
     pageToken?: string
     maxRateLimitRetries?: number
+    signal?: AbortSignal
   }): Promise<PageResult<LarkListedMessage>> {
     const q = pageQuery(
       {

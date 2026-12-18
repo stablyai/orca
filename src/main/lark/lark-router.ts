@@ -44,6 +44,7 @@ export class LarkRouter {
   private readonly now: () => number
   private readonly admission: LocalConnectorAdmission
   private readonly topicQueues = new Map<string, Promise<void>>()
+  private readonly appGenerations = new Map<string, number>()
   private readonly pairingCodes: LarkPairingCodeBook
   readonly promptCards = new ConnectorPromptCards<LarkPendingPrompt>(
     (card) => `${card.appId}:${card.openMessageId}`
@@ -61,7 +62,12 @@ export class LarkRouter {
   ensurePairingCode = (appId: string): string | undefined => this.pairingCodes.ensure(appId)
   clearPairingCode = (appId: string): void => this.pairingCodes.clear(appId)
 
+  private appGeneration(appId: string): number {
+    return this.appGenerations.get(appId) ?? 0
+  }
+
   clearAppMemory(appId: string): void {
+    this.appGenerations.set(appId, this.appGeneration(appId) + 1)
     const prefix = `${appId}:`
     this.pairingCodes.clear(appId)
     this.admission.clearAccount(appId)
@@ -74,29 +80,64 @@ export class LarkRouter {
   }
 
   async handleMessage(event: LarkInboundMessageEvent): Promise<void> {
-    const app = this.deps.getApp(event.appId)
-    const bot = app ? this.deps.getBot(app.botId) : null
+    const initialApp = this.deps.getApp(event.appId)
+    const initialBot = initialApp ? this.deps.getBot(initialApp.botId) : null
     const author = { id: event.senderOpenId, fromBot: event.senderType !== 'user' }
-    if (!app || !bot || this.admission.isIgnoredSender(author, app.botOpenId)) {
+    if (
+      !initialApp ||
+      !initialBot ||
+      this.admission.isIgnoredSender(author, initialApp.botOpenId)
+    ) {
       return
     }
-    this.deps.stateStore.recordSeenPerson(app.appId, event.senderOpenId, '', this.now())
-    const text = extractLarkMessageText(event.msgType, event.content, event.mentions, app.botOpenId)
+    this.deps.stateStore.recordSeenPerson(initialApp.appId, event.senderOpenId, '', this.now())
+    const generation = this.appGeneration(event.appId)
+    const resolveCurrent = () => {
+      if (this.appGeneration(event.appId) !== generation) {
+        return null
+      }
+      const app = this.deps.getApp(event.appId)
+      const bot = app ? this.deps.getBot(app.botId) : null
+      if (!app || !bot || this.admission.isIgnoredSender(author, app.botOpenId)) {
+        return null
+      }
+      const text = extractLarkMessageText(
+        event.msgType,
+        event.content,
+        event.mentions,
+        app.botOpenId
+      )
+      return { app, bot, text }
+    }
     if (event.chatType === 'p2p') {
-      await runSerializedByKey(this.topicQueues, `${app.appId}:${event.chatId}`, async () => {
-        if (text !== null && !bot.paused && (await this.tryManualOwnerPairing(app, event, text))) {
+      await runSerializedByKey(this.topicQueues, `${event.appId}:${event.chatId}`, async () => {
+        const current = resolveCurrent()
+        if (!current) {
           return
         }
-        await this.routeAdmitted(app, bot, event, author, text, false)
+        if (
+          current.text !== null &&
+          !current.bot.paused &&
+          (await this.tryManualOwnerPairing(current.app, event, current.text))
+        ) {
+          return
+        }
+        await this.routeAdmitted(current.app, current.bot, event, author, current.text, false)
       })
       return
     }
     if (event.chatType !== 'group') {
       return
     }
-    const run = () => this.routeAdmitted(app, bot, event, author, text, true)
+    const run = async () => {
+      const current = resolveCurrent()
+      if (!current) {
+        return
+      }
+      await this.routeAdmitted(current.app, current.bot, event, author, current.text, true)
+    }
     await (event.threadId
-      ? runSerializedByKey(this.topicQueues, `${app.appId}:${event.threadId}`, run)
+      ? runSerializedByKey(this.topicQueues, `${event.appId}:${event.threadId}`, run)
       : run())
   }
 

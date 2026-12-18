@@ -108,14 +108,22 @@ export async function prepareLarkMergeForwardMessage(input: {
   resolveLocalBotName?: (appId: string) => string | undefined
   ensureChat?: () => Promise<unknown> | undefined
   timeoutMs?: number
-}): Promise<PreparedLarkInboundContent> {
+  signal?: AbortSignal
+}): Promise<PreparedLarkInboundContent | null> {
+  if (input.signal?.aborted) {
+    return null
+  }
   let items: LarkListedMessage[]
   try {
     items = await input.client.getMessage(input.event.messageId, {
       maxRateLimitRetries: 0,
-      timeoutMs: input.timeoutMs ?? MERGE_FORWARD_FETCH_TIMEOUT_MS
+      timeoutMs: input.timeoutMs ?? MERGE_FORWARD_FETCH_TIMEOUT_MS,
+      signal: input.signal
     })
   } catch (error) {
+    if (input.signal?.aborted) {
+      return null
+    }
     const permission = isLarkReadPermissionError(error)
     console.warn('[lark-bridge] merge_forward expansion failed', {
       appId: input.app.appId,
@@ -134,6 +142,9 @@ export async function prepareLarkMergeForwardMessage(input: {
       images: []
     }
   }
+  if (input.signal?.aborted) {
+    return null
+  }
 
   const children = selectMergeForwardChildren(items, input.event.messageId)
   const names = buildMergeForwardNameMap({
@@ -151,7 +162,7 @@ export async function prepareLarkMergeForwardMessage(input: {
   }
 
   const attachmentLinesByChild = new Map<number, string[]>()
-  const resolvedAttachmentCountsByChild = new Map<number, number>()
+  const representedAttachments = new Set<InboundAttachmentItem>()
   const inlineImageOwners: { path: string; childIndex: number }[] = []
 
   if (attachments.length > 0) {
@@ -172,26 +183,27 @@ export async function prepareLarkMergeForwardMessage(input: {
           })
       },
       attachments,
-      { agent: input.bot.agent, ensureChat: input.ensureChat }
+      { agent: input.bot.agent, ensureChat: input.ensureChat, signal: input.signal }
     )
+    if (input.signal?.aborted) {
+      return null
+    }
     if (resolved.notice) {
       await replyLarkNote(input.client, input.event.messageId, resolved.notice)
     }
+    if (input.signal?.aborted) {
+      return null
+    }
     const capped = attachments.slice(0, MAX_INBOUND_ATTACHMENTS)
     const downloadable = capped.filter(({ item }) => item.kind !== 'unsupported')
-    for (const entry of capped) {
-      resolvedAttachmentCountsByChild.set(
-        entry.childIndex,
-        (resolvedAttachmentCountsByChild.get(entry.childIndex) ?? 0) + 1
-      )
-    }
     let inlineIdx = 0
     for (let i = 0; i < downloadable.length; i += 1) {
       const line = resolved.promptLines[i]
       if (!line) {
         continue
       }
-      const { childIndex } = downloadable[i]!
+      const { childIndex, item } = downloadable[i]!
+      representedAttachments.add(item)
       const lines = attachmentLinesByChild.get(childIndex) ?? []
       lines.push(line)
       attachmentLinesByChild.set(childIndex, lines)
@@ -206,7 +218,7 @@ export async function prepareLarkMergeForwardMessage(input: {
     prepared,
     omittedByCount,
     attachmentLinesByChild,
-    resolvedAttachmentCountsByChild,
+    representedAttachments,
     app: input.app,
     bot: input.bot,
     names,
@@ -234,7 +246,11 @@ export async function prepareLarkInboundContent(input: {
   stateStore: LarkStateStore
   resolveLocalBotName?: (appId: string) => string | undefined
   ensureChat?: () => Promise<unknown> | undefined
+  signal?: AbortSignal
 }): Promise<PreparedLarkInboundContent | null> {
+  if (input.signal?.aborted) {
+    return null
+  }
   const { routed } = input
   if (routed.event.msgType === MERGE_FORWARD_MSG_TYPE) {
     return prepareLarkMergeForwardMessage({
@@ -244,7 +260,8 @@ export async function prepareLarkInboundContent(input: {
       bot: routed.bot,
       stateStore: input.stateStore,
       resolveLocalBotName: input.resolveLocalBotName,
-      ensureChat: input.ensureChat
+      ensureChat: input.ensureChat,
+      signal: input.signal
     })
   }
   if (!hasLarkMessageAttachments(routed.event.msgType, routed.event.content)) {
@@ -255,7 +272,8 @@ export async function prepareLarkInboundContent(input: {
     event: routed.event,
     text: routed.text,
     agent: routed.bot.agent,
-    ensureChat: input.ensureChat
+    ensureChat: input.ensureChat,
+    signal: input.signal
   })
   return prepared.text ? prepared : null
 }
