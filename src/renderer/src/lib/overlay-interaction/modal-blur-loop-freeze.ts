@@ -10,7 +10,8 @@ export function createModalBlurLoopFreeze(doc: Document): {
   sync: (blurred: boolean) => void
   dispose: () => void
 } {
-  const heldRates = new Map<Animation, number>()
+  // Hiding a window cancels CSS loops and restore creates new ones under the same modal.
+  let heldRates: WeakMap<Animation, number> | null = null
   let layout: Element | null = null
   let settleTimer: ReturnType<typeof setTimeout> | null = null
   let scanFrame: number | null = null
@@ -33,6 +34,7 @@ export function createModalBlurLoopFreeze(doc: Document): {
       )
     })
     for (const animation of loops) {
+      heldRates ??= new WeakMap()
       heldRates.set(animation, animation.playbackRate)
       animation.playbackRate = 0
     }
@@ -61,14 +63,21 @@ export function createModalBlurLoopFreeze(doc: Document): {
     }
     layout?.removeEventListener('animationstart', scheduleScan)
     layout = null
-    for (const [animation, rate] of heldRates) {
+    if (!heldRates) {
+      return
+    }
+    for (const animation of doc.getAnimations()) {
+      const rate = heldRates.get(animation)
+      if (rate === undefined || animation.playState === 'idle') {
+        continue
+      }
       animation.playbackRate = rate
       // Still playing (not cancelled or CSS-paused meanwhile): back onto the shared steps.
       if (animation.startTime !== null && isSharedClockAnimation(animation)) {
         animation.startTime = 0
       }
     }
-    heldRates.clear()
+    heldRates = null
   }
 
   return {

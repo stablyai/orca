@@ -64,7 +64,7 @@ export type BotNeedsYouItem = BotItemInChat & { line: string }
 const IDLE_MEMO_MAX = 500
 
 /** A note for a turn, and what to record once the turn has it. */
-export type BotTurnNote = { text: string; idleKey?: string; given: () => void }
+export type BotTurnNote = { text: string; idleKey?: string; turns?: string; given: () => void }
 
 /** A chat's notes for the turn starting now; `message` the person's message that opens it, if any. */
 export type BotTurnNoteRead = (
@@ -72,7 +72,7 @@ export type BotTurnNoteRead = (
   botId: string,
   message?: Pick<AgentJournalMessageItem, 'typedBy' | 'automationRun' | 'from' | 'command'>,
   clientMessageId?: string,
-  recordedIdle?: string | null
+  recorded?: { idleItems?: string | null; personTurns?: string | null }
 ) => Promise<BotTurnNote | null>
 
 /** `given`, recording `note` as had too. */

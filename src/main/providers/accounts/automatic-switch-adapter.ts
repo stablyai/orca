@@ -46,7 +46,7 @@ export const agyCutAccount = ({
   if (!record) {
     return launchedAccountId
   }
-  const launch = usageLimitCutLaunch(record.launchedAccount, cut.fence, cut.launchAccount)
+  const launch = usageLimitCutLaunch(record, cut.fence, cut.launchAccount)
   return launch.route === 'unknown' ? undefined : launch.accountId
 }
 
