@@ -344,7 +344,9 @@ export function MobileHomeAgentsTab(props: {
           testIDPrefix="sessions-segment-"
         />
       </View>
-      {segment === 'workspaces' ? (
+      {segment === 'workspaces' && !workspaceView.ready ? (
+        <MobileStateView loading title={t('homeWorkspaces.loading', 'Loading workspaces…')} />
+      ) : segment === 'workspaces' ? (
         <MobileHomeWorkspaces
           data={data}
           active={props.active}

@@ -19,6 +19,8 @@ import {
   type HomeWorkspaceView
 } from './home-workspace-view'
 
+// Distinct from a completed read that returns the default view.
+const LOADING_VIEW = { ...DEFAULT_HOME_WORKSPACE_VIEW }
 const workspaceWrites: StoredWriteQueue<HomeWorkspaceView> = {}
 
 export type HomeWorkspaceSettings = WorkspaceOptionsModel['settings'] & {
@@ -30,11 +32,12 @@ export type HomeWorkspaceSettings = WorkspaceOptionsModel['settings'] & {
 
 /** Home's workspace view and its setters, mirroring a desktop list's but kept on this phone. */
 export function useHomeWorkspaceView(): {
+  ready: boolean
   value: HomeWorkspaceView
   settings: HomeWorkspaceSettings
 } {
   const stored = useSerializedStoredState(
-    DEFAULT_HOME_WORKSPACE_VIEW,
+    LOADING_VIEW,
     loadHomeWorkspaceView,
     saveHomeWorkspaceView,
     workspaceWrites
@@ -48,6 +51,9 @@ export function useHomeWorkspaceView(): {
 
   const update = useCallback(
     (change: (current: HomeWorkspaceView) => HomeWorkspaceView) => {
+      if (latest.current === LOADING_VIEW) {
+        return
+      }
       const next = change(latest.current)
       latest.current = next
       setValue(next)
@@ -128,5 +134,5 @@ export function useHomeWorkspaceView(): {
     }),
     [setFilter, update, patchView, toggleCollapsed]
   )
-  return { value: stored.value, settings }
+  return { ready: stored.value !== LOADING_VIEW, value: stored.value, settings }
 }
