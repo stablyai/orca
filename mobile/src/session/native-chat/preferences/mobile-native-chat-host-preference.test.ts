@@ -106,3 +106,12 @@ it('does not settle a write with a read sent before it, even one landing after t
   stream.emit({ type: 'changed', value: true })
   expect(reportedAfterWrite()).toBe(true)
 })
+
+it('holds a reconnect read until the write in flight replies, so the host has applied it', () => {
+  const { preference, reads } = setup()
+  const endWrite = preference.beginWrite()
+  reconnect()
+  expect(reads).toHaveLength(1)
+  endWrite()
+  expect(reads).toHaveLength(2)
+})

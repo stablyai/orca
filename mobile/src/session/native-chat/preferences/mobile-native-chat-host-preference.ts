@@ -87,6 +87,8 @@ class MobileNativeChatHostPreference {
   // A write no report has confirmed yet; kept here so a reopened editor stays locked.
   private unverifiedWrite: (() => boolean) | null = null
   private pendingWrites = 0
+  // Nothing orders a read sent now after a write in flight, so it waits for the write's reply.
+  private readAfterWrites: (() => void) | null = null
 
   constructor(
     private readonly client: RpcClient,
@@ -152,6 +154,9 @@ class MobileNativeChatHostPreference {
       if (!ended) {
         ended = true
         this.pendingWrites -= 1
+        const read = this.pendingWrites === 0 ? this.readAfterWrites : null
+        this.readAfterWrites = null
+        read?.()
         this.notifyUnverified()
       }
     }
@@ -223,6 +228,7 @@ class MobileNativeChatHostPreference {
   private connect(): void {
     const connectionVersion = ++this.connectionVersion
     this.readVersion += 1
+    this.readAfterWrites = null
     this.stopStream?.()
     this.stopStream = undefined
     const generation = this.client.getGeneration?.() ?? 0
@@ -232,10 +238,6 @@ class MobileNativeChatHostPreference {
     const current = (): boolean =>
       connectionVersion === this.connectionVersion &&
       generation === (this.client.getGeneration?.() ?? 0)
-    // A cached read can predate a write in flight, yet it would order after that write's reply.
-    if (this.pendingWrites > 0) {
-      invalidateHostSettingsCache(this.client)
-    }
     const read = (): void => {
       const version = ++this.readVersion
       void this.kind.read
@@ -250,7 +252,20 @@ class MobileNativeChatHostPreference {
           // Keep this host's last answer until a change event, or the next connection's ready, repairs it.
         })
     }
-    read()
+    // A read the host answers before applying a write in flight would order after that write's reply.
+    const readAfterWrites = (): void => {
+      if (this.pendingWrites === 0) {
+        read()
+        return
+      }
+      this.readAfterWrites = () => {
+        if (current()) {
+          invalidateHostSettingsCache(this.client)
+          read()
+        }
+      }
+    }
+    readAfterWrites()
     this.stopStream = subscribeSharedClientEvents(this.client, (event) => {
       if (!current()) {
         return
@@ -266,7 +281,7 @@ class MobileNativeChatHostPreference {
           value = snapshot[this.kind.snapshotKey]
         } else {
           invalidateHostSettingsCache(this.client)
-          read()
+          readAfterWrites()
           return
         }
       } else {

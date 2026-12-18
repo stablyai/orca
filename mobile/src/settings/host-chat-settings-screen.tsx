@@ -7,6 +7,7 @@ import type { HostProfile } from '../host-catalog/host-profile'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
+import { isMethodNotFoundRefusal } from '../transport/rpc/rpc-acceptance-policies'
 import { useHostStatusGates } from '../transport/connection/host-status-gates'
 import { subscribeSharedClientEvents } from '../transport/connection/shared-client-events'
 import { useFocusedSettingsHostClients } from './settings-host-client-connections'
@@ -111,7 +112,11 @@ export default function HostChatSettingsScreen({
         // A write that started after this read already replied with newer settings.
         if (!cancelled && writesAtStart === writesStarted.current) {
           // A refused reread reports nothing current: keep what's shown, its lock and Retry.
-          if (!verdict.accepted && settingsOwner.current === client) {
+          // Only a computer without settings.get is too old; any other refusal can be retried.
+          if (
+            !verdict.accepted &&
+            (settingsOwner.current === client || !isMethodNotFoundRefusal(reply))
+          ) {
             setReadFailed(true)
             return
           }
@@ -149,9 +154,13 @@ export default function HostChatSettingsScreen({
     if (!client) {
       return
     }
-    // The computer enforces its own value, so a desktop edit must reach these rows too.
+    // The computer enforces its own value, so a desktop edit must reach these rows too. A fresh
+    // ready may follow changes this stream missed.
     return subscribeSharedClientEvents(client, (event) => {
-      if (event.type === 'settingsChanged' && event.keys.some(isHostChatSettingKey)) {
+      if (
+        (event.type === 'settingsChanged' && event.keys.some(isHostChatSettingKey)) ||
+        (event.type === 'ready' && !('joined' in event))
+      ) {
         setReadAttempt((attempt) => attempt + 1)
       }
     })
