@@ -20,6 +20,7 @@ import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { AgentBrowserBridgePageMenuCommands } from './agent-browser-bridge-page-menu-commands'
 import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
 import { captureRemoteCliBrowserWorkBound } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import { claimBrowserPasswordAgentScript } from '../../../browser-passwords/browser-password-agent-page-guard'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
@@ -76,6 +77,8 @@ export abstract class AgentBrowserBridgeCaptureCommands extends AgentBrowserBrid
       async (_sessionName, target) => {
         throwIfSignalAborted(signal)
         const wc = this.requireTargetWebContents(target)
+        // Same tick as the CDP send: a saved-password fill and agent script never both pass.
+        claimBrowserPasswordAgentScript(target.webContentsId, 'eval')
         let releaseDebugger = (): void => {}
         try {
           releaseDebugger = acquireElectronDebugger(wc).release
