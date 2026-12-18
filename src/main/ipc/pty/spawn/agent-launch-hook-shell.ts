@@ -35,8 +35,7 @@ export function resolveLaunchHookShell(inputs: LaunchShellInputs): AgentStartupS
     resolveLocalWindowsTerminalRuntimeOptions({
       requestedShellOverride: inputs.shellOverride,
       settings: inputs.getSettings?.(),
-      projectRuntime: inputs.projectRuntime,
-      fallbackHostShell: process.env.COMSPEC || 'powershell.exe'
+      projectRuntime: inputs.projectRuntime
     })
   return resolveWindowsShellStartupFamily(
     shellOverride ? (canonicalizeWindowsShellOverride(shellOverride) ?? shellOverride) : undefined
