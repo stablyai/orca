@@ -7,6 +7,8 @@ import {
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import { ClaudeProfileSurfaceError } from './claude-profile-report'
 
@@ -25,21 +27,24 @@ export type ClaudeProfileDescriptor = {
 export type ClaudeProfileRead<T> =
   | { kind: 'present'; value: T }
   | { kind: 'absent' }
-  | { kind: 'unavailable'; error: unknown }
+  // `text` is set when the file was read but did not parse.
+  | { kind: 'unavailable'; error: unknown; text?: string }
 
 function isProfileObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 export function readClaudeProfileObject(file: string): ClaudeProfileRead<Record<string, unknown>> {
+  let text: string | undefined
   try {
-    const value: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    text = readFileSync(file, 'utf8')
+    const value: unknown = parseJsonWithoutByteOrderMark(text)
     if (!isProfileObject(value)) {
       throw new Error('Expected a profile JSON object')
     }
     return { kind: 'present', value }
   } catch (error) {
-    return isDefinitiveAbsence(error) ? { kind: 'absent' } : { kind: 'unavailable', error }
+    return isDefinitiveAbsence(error) ? { kind: 'absent' } : { kind: 'unavailable', error, text }
   }
 }
 
@@ -244,20 +249,34 @@ function assertOutsideDefaultClaudeHomes(
   }
 }
 
-export function readUserClaudeConfigDir(env: NodeJS.ProcessEnv): string | undefined {
-  const user = readUserClaudeConfigDirAsSet(env)
-  return user === undefined ? undefined : resolve(user.trim())
+export function readUserClaudeConfigDir(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): string | undefined {
+  const user = readUserClaudeConfigDirAsSet(env, platform)
+  const pathApi = platform === 'win32' ? hostPath.win32 : hostPath.posix
+  return user === undefined ? undefined : pathApi.resolve(user.trim())
 }
 
 /** Preserve literal spelling for Keychain identity and shell rc comparisons. */
-export function readUserClaudeConfigDirAsSet(env: NodeJS.ProcessEnv): string | undefined {
-  const configDir = env.CLAUDE_CONFIG_DIR
-  const injected = env[CLAUDE_INJECTED_CONFIG_DIR_ENV]?.trim()
+export function readUserClaudeConfigDirAsSet(
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): string | undefined {
+  const configDir = readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', platform)
   if (!configDir?.trim()) {
     return undefined
   }
-  if (injected && resolve(injected) === resolve(configDir.trim())) {
-    return env[CLAUDE_USER_CONFIG_DIR_ENV]?.trim() ? env[CLAUDE_USER_CONFIG_DIR_ENV] : undefined
+  const injected = readEnvironmentVariable(env, CLAUDE_INJECTED_CONFIG_DIR_ENV, platform)?.trim()
+  const pathApi = platform === 'win32' ? hostPath.win32 : hostPath.posix
+  const sameInjected =
+    Boolean(injected) &&
+    (platform === 'win32'
+      ? pathApi.resolve(injected!).toLowerCase() === pathApi.resolve(configDir.trim()).toLowerCase()
+      : pathApi.resolve(injected!) === pathApi.resolve(configDir.trim()))
+  if (sameInjected) {
+    const userDir = readEnvironmentVariable(env, CLAUDE_USER_CONFIG_DIR_ENV, platform)
+    return userDir?.trim() ? userDir : undefined
   }
   return configDir
 }

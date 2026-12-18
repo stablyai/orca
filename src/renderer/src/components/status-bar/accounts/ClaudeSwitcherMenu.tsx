@@ -7,7 +7,7 @@ import {
   accountOwnerFor,
   wslHostDistroForTarget
 } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ChatAccountAction } from './ProviderAccountChatButton'
 import { ClaudeSwitcherForOwner } from './ClaudeSwitcherForOwner'
 import { getAccountOwnerKey } from './owner-account-rows'
@@ -21,6 +21,7 @@ export type ClaudeSwitcherMenuProps = {
   iconOnly?: boolean
   asSubmenu?: boolean
   triggerContent?: React.ReactNode
+  renderTriggerContent?: (rowAction: React.ReactNode) => React.ReactNode
 } & (
   | { chatAction: ChatAccountAction; ownerUsage?: never }
   /** The status bar's owner observation: rows list that owner's accounts and readings. */
@@ -63,12 +64,13 @@ function ChatClaudeSwitcherMenu(
 ): React.JSX.Element | null {
   const target = props.chatAction.target
   // Why: a WSL host chat's accounts are this desktop's distro accounts, as in the status bar.
-  const distro = useAppStore((s) => wslHostDistroForTarget(target, s.runtimeEnvironments))
-  const owner = useMemo(() => accountOwnerFor(target, distro), [target, distro])
-  const ownerUsage = useAccountOwnerUsage(
-    owner,
-    useAppStore((s) => s.rateLimits)
+  const distro = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) =>
+    wslHostDistroForTarget(target, runtimeEnvironments)
   )
+  const owner = useMemo(() => accountOwnerFor(target, distro), [target, distro])
+  const ownerUsage = useAccountOwnerUsage(owner, useAppStoreKey('rateLimits'), null, {
+    includeAntigravity: false
+  })
   return (
     <ClaudeSwitcherForOwner
       {...props}

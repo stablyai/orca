@@ -16,11 +16,11 @@ import {
 } from '../../../../shared/workspace-attachments/workspace-attachments'
 import { legacyWorkspaceAttachments } from '../../../../shared/workspace-attachments/workspace-attachment-legacy'
 import { getWorkspaceReferenceIdentity } from '../../../../shared/workspace-attachments/workspace-reference-identity'
+import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
 import {
-  isPathInsideOrEqual,
   isWslUncPathForCallerLinuxPath,
   isWslUncPathForLinuxMountedPath
-} from '../../../../shared/file-access/cross-platform-path'
+} from '../../../../shared/file-access/wsl-path-aliases'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { branchSelectorMatches, runtimePathsEqual } from '../catalog/runtime-worktree-path-identity'
 import { storedNameMatcher } from '../../../../shared/text/typed-name-normalization'
@@ -136,21 +136,36 @@ export function listWorkspaceReferences(worktree: ReferenceWorkspace): RuntimeRe
   }
 }
 
-/** Selects from the cached listing, then once from a fresh scan: unsaved worktrees and cold-cache
- *  branches only resolve after one. */
+type ReferenceWorktreeListing = {
+  cached: () => readonly Worktree[] | undefined
+  scan: () => Promise<readonly Worktree[]>
+}
+
+/** Rows need the real branch and head, so a cold cache is filled by a scan first. */
+export async function listWarmedReferenceWorkspaces(
+  store: Parameters<typeof listReferenceWorkspaces>[0],
+  listing: ReferenceWorktreeListing
+): Promise<ReferenceWorkspace[]> {
+  return listReferenceWorkspaces(store, listing.cached() ?? (await listing.scan()))
+}
+
+/** Selects from the cached listing, else from one scan; a cache miss rescans once because unsaved
+ *  worktrees only resolve after one. */
 export async function selectWarmedReferenceWorkspace(
   store: Parameters<typeof listReferenceWorkspaces>[0],
-  listing: {
-    cached: () => readonly Worktree[] | undefined
-    scan: () => Promise<readonly Worktree[]>
-  },
+  listing: ReferenceWorktreeListing,
   selector: string,
   cwd?: string
 ): Promise<ReferenceWorkspace> {
+  const cached = listing.cached()
   try {
-    return selectReferenceWorkspace(listReferenceWorkspaces(store, listing.cached()), selector, cwd)
+    return selectReferenceWorkspace(
+      listReferenceWorkspaces(store, cached ?? (await listing.scan())),
+      selector,
+      cwd
+    )
   } catch (error) {
-    if (!(error instanceof Error) || error.message !== 'selector_not_found') {
+    if (!cached || !(error instanceof Error) || error.message !== 'selector_not_found') {
       throw error
     }
     return selectReferenceWorkspace(

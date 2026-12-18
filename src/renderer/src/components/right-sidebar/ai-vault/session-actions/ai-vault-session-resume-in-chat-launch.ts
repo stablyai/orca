@@ -32,6 +32,8 @@ export type AiVaultChatReplacement = {
   afterTabId: string
   /** Told the new tab's id once it opens. */
   focusIntent: NativeChatComposerFocusIntent
+  /** Returns false once the user navigated away so delayed preparation never steals focus. */
+  current?: () => boolean
   /** Called once; null means no launch began. Return true to suppress the already-handled failure toast. */
   onSettled: (settlement: StructuredAgentLaunchSettlement | null) => boolean
 }
@@ -70,6 +72,10 @@ export async function resumeAiVaultSessionInNewChat(
       prepareAiVaultSessionForResume(session),
       adoptingAgentOnHost(rowAgent, worktreeId, executionHostId)
     ])
+    if (replacing?.current?.() === false) {
+      replacing.onSettled(null)
+      return
+    }
     const plan = adoptAgentSessionLaunchVerdict({
       route: 'structured-native-chat',
       requestId,
@@ -84,11 +90,18 @@ export async function resumeAiVaultSessionInNewChat(
       plan,
       hooks: {},
       ...(replacing
-        ? { afterTabId: replacing.afterTabId, focusIntent: replacing.focusIntent }
+        ? {
+            afterTabId: replacing.afterTabId,
+            focusIntent: replacing.focusIntent,
+            ...(replacing.current ? { canOpenAdmitted: replacing.current } : {})
+          }
         : {}),
       beforeOpen: waitForCreate
         ? undefined
         : () => {
+            if (replacing?.current?.() === false) {
+              return false
+            }
             if (
               useAppStore.getState().activeWorktreeId !== worktreeId ||
               structuredLaunchOwner({ route: 'structured-native-chat' }, worktreeId)

@@ -88,7 +88,7 @@ export class EmulatorStartLeaseRegistry {
           includeOrphaned
         })
         if (shutdownDevice) {
-          await backend.shutdownDevice(info.deviceUdid)
+          await backend.shutdownDevice(info.deviceUdid, { onlyIfBootedByOrca: true })
         }
       })
     )

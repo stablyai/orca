@@ -1,3 +1,5 @@
+import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
+import { readCodexNonUserOrigin } from '../../../ai-vault/scanners/codex/session-scanner-codex-non-user-origin'
 import {
   openTranscriptReadStream,
   readTranscriptSlice
@@ -11,8 +13,7 @@ import type { WslTranscriptFsTaskPriority } from '../../../native-chat/transcrip
 
 const ROLLOUT_READ_LIMIT = 64 * 1024
 
-/** Interactive resume uses exact priority; bulk AI Vault scans must not starve it. */
-export async function readCodexRolloutSessionMetaId(
+async function readCodexRolloutFirstLine(
   filePath: string,
   signal?: AbortSignal,
   priority: WslTranscriptFsTaskPriority = 'exact'
@@ -34,6 +35,16 @@ export async function readCodexRolloutSessionMetaId(
     return null
   }
   const firstLine = head.toString('utf8').split(/\r?\n/, 1)[0]?.trim()
+  return firstLine || null
+}
+
+/** Interactive resume uses exact priority; bulk AI Vault scans must not starve it. */
+export async function readCodexRolloutSessionMetaId(
+  filePath: string,
+  signal?: AbortSignal,
+  priority: WslTranscriptFsTaskPriority = 'exact'
+): Promise<string | null> {
+  const firstLine = await readCodexRolloutFirstLine(filePath, signal, priority)
   if (!firstLine) {
     return null
   }
@@ -59,4 +70,43 @@ export async function readCodexRolloutSessionMetaId(
   } catch {
     return null
   }
+}
+
+export type CodexRolloutInternalSourceCheck = 'internal' | 'other' | 'missing'
+
+/** Classifies a rollout head without forcing callers to probe fallback paths when the file exists. */
+export async function checkCodexInternalSourceRollout(
+  filePath: string,
+  signal?: AbortSignal,
+  priority: WslTranscriptFsTaskPriority = 'scan'
+): Promise<CodexRolloutInternalSourceCheck> {
+  const firstLine = await readCodexRolloutFirstLine(filePath, signal, priority)
+  if (!firstLine) {
+    return 'missing'
+  }
+  if (!firstLine.includes('"internal"') && !firstLine.includes('\\u')) {
+    return 'other'
+  }
+  try {
+    const parsed: unknown = JSON.parse(firstLine)
+    const record = asRecord(parsed)
+    if (record?.type !== 'session_meta') {
+      return 'other'
+    }
+    const payload = asRecord(record.payload)
+    return payload !== null && readCodexNonUserOrigin(payload)?.source === 'internal'
+      ? 'internal'
+      : 'other'
+  } catch {
+    return 'other'
+  }
+}
+
+/** True only when the rollout's session_meta classifies its source as `internal`. */
+export async function isCodexInternalSourceRollout(
+  filePath: string,
+  signal?: AbortSignal,
+  priority: WslTranscriptFsTaskPriority = 'scan'
+): Promise<boolean> {
+  return (await checkCodexInternalSourceRollout(filePath, signal, priority)) === 'internal'
 }

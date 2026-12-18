@@ -1,5 +1,6 @@
-import { buildDurableCheckpointSnapshot } from './daemon-durable-history-snapshot'
+import { foldDurableHistorySnapshot } from './daemon-durable-history-snapshot'
 import { DaemonPtyCheckpointScheduler } from './daemon-pty-checkpoint-scheduler'
+import { readDaemonLiveSleepCwd } from '../adapter/daemon-live-sleep-cwd'
 import type { SnapshotCheckpointResult } from '../adapter/daemon-pty-runtime-state'
 import type { GetSnapshotResult, TakePendingOutputResult } from '../../protocol/daemon-rpc-contract'
 
@@ -45,7 +46,7 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
     if (take.overflowed) {
       // Dropped records leave a log gap; re-anchor with a full snapshot.
       if (this.isFullCheckpointCoolingDown(sessionId)) {
-        this.sessionsNeedingFullCheckpoint.add(sessionId)
+        this.deferLiveCheckpoint(sessionId)
         return 'deferred'
       }
       const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
@@ -72,7 +73,7 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
     if (appendResult === 'needs-checkpoint') {
       // The emulator already contains these records; a full snapshot can replace the failed append.
       if (this.isFullCheckpointCoolingDown(sessionId)) {
-        this.sessionsNeedingFullCheckpoint.add(sessionId)
+        this.deferLiveCheckpoint(sessionId)
         return 'deferred'
       }
       const checkpoint = await this.takeSnapshotAndCheckpoint(sessionId, {
@@ -83,8 +84,21 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
         this.sessionsNeedingFullCheckpoint.add(sessionId)
         return 'deferred'
       }
+      return 'done'
+    }
+    if (!this.wslDistrosBySessionId.has(sessionId)) {
+      const probedCwd = await readDaemonLiveSleepCwd(this.client, sessionId)
+      if (probedCwd) {
+        await this.historyManager.recordProbedCwd(sessionId, probedCwd)
+      }
     }
     return 'done'
+  }
+
+  // Drained records are now on neither disk nor the log, so only the live snapshot holds them.
+  private deferLiveCheckpoint(sessionId: string): void {
+    this.sessionsNeedingFullCheckpoint.add(sessionId)
+    this.sessionsNeedingLiveCheckpoint.add(sessionId)
   }
 
   protected async takeSnapshotAndCheckpoint(
@@ -112,8 +126,11 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
                 ? { requiredPreviousPendingOutputSeq: take.seq - 1 }
                 : {})
             })
-      // Set only inside an exclusive final pass (Sleep or quit), so no other checkpoint sees it.
-      const probedCwd = this.probedShellCwds.get(sessionId)
+      const probedCwd =
+        this.probedShellCwds.get(sessionId) ??
+        (!durable.cwd && !this.wslDistrosBySessionId.has(sessionId)
+          ? await readDaemonLiveSleepCwd(this.client, sessionId)
+          : null)
       const snapshot = probedCwd ? { ...durable, cwd: probedCwd } : durable
       const checkpoint = await this.historyManager.checkpoint(sessionId, snapshot, {
         pendingOutputSeq: take.seq
@@ -155,23 +172,14 @@ export abstract class DaemonPtyCheckpointPersistence extends DaemonPtyCheckpoint
       return liveSnapshot
     }
     try {
-      const restoreInfo = await this.historyReader.detectColdRestore(sessionId, {
-        ignoreCleanEnd: true,
-        wslDistro: this.wslDistrosBySessionId.get(sessionId)
-      })
-      if (
-        (!restoreInfo && !opts.isFirstTake) ||
-        (opts.requiredPreviousPendingOutputSeq !== undefined &&
-          restoreInfo?.pendingOutputSeq !== opts.requiredPreviousPendingOutputSeq)
-      ) {
-        console.warn('[history] durable continuity unproven; using live snapshot:', sessionId)
-        return liveSnapshot
-      }
-      return await buildDurableCheckpointSnapshot({
+      return await foldDurableHistorySnapshot({
+        historyReader: this.historyReader,
+        sessionId,
         liveSnapshot,
-        restoreInfo,
         pendingRecords,
         isFirstTake: opts.isFirstTake,
+        requiredPreviousPendingOutputSeq: opts.requiredPreviousPendingOutputSeq,
+        wslDistro: this.wslDistrosBySessionId.get(sessionId),
         resizeModel: this.historyManager?.hostingResizeModel()
       })
     } catch (error) {

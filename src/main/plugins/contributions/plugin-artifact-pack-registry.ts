@@ -1,5 +1,8 @@
 import type { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
-import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
+import {
+  mapWithConcurrency,
+  settleAllOrThrowFirst
+} from '../../../shared/concurrency/map-with-concurrency'
 import {
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,
@@ -21,7 +24,8 @@ export class PluginArtifactPackRegistry<Contribution, Entry> {
     private readonly options: {
       contentVerifier: PluginContentVerifier
       contributions: (plugin: ValidDiscoveredPlugin) => readonly Contribution[]
-      load: (plugin: ValidDiscoveredPlugin, contribution: Contribution) => Promise<Entry>
+      /** Resolve null to validate a contribution without publishing it. */
+      load: (plugin: ValidDiscoveredPlugin, contribution: Contribution) => Promise<Entry | null>
       overlay?(entries: readonly Entry[]): readonly Entry[]
     }
   ) {}
@@ -38,27 +42,20 @@ export class PluginArtifactPackRegistry<Contribution, Entry> {
     discovered: readonly DiscoveredPlugin[],
     isApproved: (plugin: ValidDiscoveredPlugin) => boolean
   ): Promise<void> {
-    const candidates: ValidDiscoveredPlugin[] = []
-    for (const plugin of discovered) {
-      if (
-        !isInvalidDiscoveredPlugin(plugin) &&
-        isApproved(plugin) &&
-        this.options.contributions(plugin).length > 0
-      ) {
-        candidates.push(plugin)
-      }
-    }
+    const candidates = this.candidates(discovered, isApproved)
     const results = await mapWithConcurrency(
       candidates,
       ARTIFACT_PACK_LOAD_CONCURRENCY,
       async (plugin): Promise<ArtifactPackLoadResult<Entry>> => {
         try {
           await this.options.contentVerifier.verify(plugin)
-          const entries = await Promise.all(
+          // Why drain: a fast failure must not leave sibling loads running past this reconcile.
+          const loaded = await settleAllOrThrowFirst(
             this.options
               .contributions(plugin)
               .map((contribution) => this.options.load(plugin, contribution))
           )
+          const entries = loaded.filter((entry): entry is Entry => entry !== null)
           return { pluginKey: plugin.pluginKey, entries }
         } catch (error) {
           return {
@@ -75,5 +72,24 @@ export class PluginArtifactPackRegistry<Contribution, Entry> {
         this.errors.set(result.pluginKey, result.error)
       }
     }
+  }
+
+  protected hasCandidates(
+    discovered: readonly DiscoveredPlugin[],
+    isApproved: (plugin: ValidDiscoveredPlugin) => boolean
+  ): boolean {
+    return this.candidates(discovered, isApproved).length > 0
+  }
+
+  private candidates(
+    discovered: readonly DiscoveredPlugin[],
+    isApproved: (plugin: ValidDiscoveredPlugin) => boolean
+  ): ValidDiscoveredPlugin[] {
+    return discovered.filter(
+      (plugin): plugin is ValidDiscoveredPlugin =>
+        !isInvalidDiscoveredPlugin(plugin) &&
+        isApproved(plugin) &&
+        this.options.contributions(plugin).length > 0
+    )
   }
 }

@@ -1,5 +1,6 @@
 // Where Tab stops inside an item row, for a long group that moves Tab on to the next row.
 import type { BotItem } from '../../../../../shared/bots/bot-items'
+import { revealFocusBelowBotPanelHeader } from '../BotPanelStickyHeader'
 
 /** Which end of a row focus enters at: Tab forward lands on its first control, Shift+Tab on its last. */
 export type BotItemRowEdge = 'first' | 'last'
@@ -22,7 +23,7 @@ export function rowTabStops(row: HTMLElement, inOrder = true): HTMLElement[] {
 
 /** The control a row takes focus on: the row itself while its controls are off, else the end Tab came
  *  in from, else its title. */
-export function rowFocusControl(
+function rowFocusControl(
   row: HTMLElement,
   edge: BotItemRowEdge | undefined,
   disabled: boolean
@@ -36,6 +37,19 @@ export function rowFocusControl(
   }
   const controls = rowTabStops(row, false)
   return (edge === 'first' ? controls[0] : controls.at(-1)) ?? title
+}
+
+export function focusBotItemRow(
+  row: HTMLElement,
+  edge: BotItemRowEdge | undefined,
+  disabled: boolean,
+  quiet: boolean
+): void {
+  const control = rowFocusControl(row, edge, disabled)
+  if (quiet && control) {
+    revealFocusBelowBotPanelHeader(control, row)
+  }
+  control?.focus({ preventScroll: quiet })
 }
 
 /** Tab or Shift+Tab, with no other modifier and not already handled. */
@@ -70,6 +84,43 @@ export function rowTabTarget(
     return null
   }
   return { uid: item.uid, at, edge: event.shiftKey ? 'last' : 'first' }
+}
+
+const NAVIGATION_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End'])
+
+/** The row ArrowUp/ArrowDown/Home/End moves to in a long group; null leaves the key to the panel. */
+export function rowArrowTarget(
+  event: React.KeyboardEvent<HTMLElement>,
+  items: readonly BotItem[]
+): { uid: string; at: number } | null {
+  if (
+    !NAVIGATION_KEYS.has(event.key) ||
+    event.defaultPrevented ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    !(event.target instanceof Element) ||
+    !event.currentTarget.contains(event.target)
+  ) {
+    return null
+  }
+  const count = items.length
+  const at = Number(
+    event.target.closest<HTMLElement>('[data-bot-item-index]')?.dataset.botItemIndex ?? -1
+  )
+  const up = event.key === 'Home' || event.key === 'ArrowUp'
+  if (at < 0 || (up && at === 0) || (!up && at === count - 1)) {
+    return null
+  }
+  const next =
+    event.key === 'Home'
+      ? 0
+      : event.key === 'End'
+        ? count - 1
+        : Math.min(count - 1, Math.max(0, at + (event.key === 'ArrowDown' ? 1 : -1)))
+  const item = items[next]
+  return next !== at && item ? { uid: item.uid, at: next } : null
 }
 
 /** Where focus went as it left a long group's grid: still inside; elsewhere on the page, or to nothing

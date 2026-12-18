@@ -52,13 +52,17 @@ export function appendMobileNativeChatPending(
   images?: string[]
 ): PendingByKey {
   const current = previous[key] ?? []
+  const carriedGluedClaims = [
+    ...new Set(current.flatMap((candidate) => candidate.claimedGluedRowIds ?? []))
+  ]
   const entry = assignNativeChatPendingOccurrence<MobileNativeChatPendingMessage>(current, {
     id,
     text,
     sentAt: origin.sentAt,
     queuedDuringWorkingEpoch: origin.queuedDuringWorkingEpoch,
     ...origin.boundary,
-    ...(images?.length ? { images } : {})
+    ...(images?.length ? { images } : {}),
+    ...(carriedGluedClaims.length > 0 ? { claimedGluedRowIds: carriedGluedClaims } : {})
   })
   return { ...previous, [key]: [...current, entry].slice(-NATIVE_CHAT_PENDING_SEND_LIMIT) }
 }
@@ -96,19 +100,26 @@ export function retireLandedMobileNativeChatPending(
   current: MobileNativeChatPendingMessage[],
   landedImagePendingIds: ReadonlySet<string>
 ): MobileNativeChatPendingMessage[] {
-  const kept = new Set(prunePendingSends(current, messages))
+  const keptById = new Map(prunePendingSends(current, messages).map((item) => [item.id, item]))
   let changed = false
   const next = current.flatMap((item) => {
+    const kept = keptById.get(item.id)
     if (landedImagePendingIds.has(item.id)) {
       changed = true
       // The preview now lives on its row; a caption stays a plain send so it can retire with glued neighbours.
-      if (!kept.has(item) || nativeChatPendingContentKey(item) === 'empty') {
+      if (!kept || nativeChatPendingContentKey(kept) === 'empty') {
         return []
       }
-      const { images: _bound, ...caption } = item
+      const { images: _bound, ...caption } = kept
       return [caption]
     }
-    if (kept.has(item) || item.images?.length) {
+    if (kept) {
+      if (kept !== item) {
+        changed = true
+      }
+      return [kept]
+    }
+    if (item.images?.length) {
       return [item]
     }
     changed = true
@@ -121,7 +132,9 @@ export function visibleMobileNativeChatPending(
   messages: readonly NativeChatMessage[],
   current: MobileNativeChatPendingMessage[]
 ): MobileNativeChatPendingMessage[] {
-  const visible = new Set(visibleNativeChatPendingSends(current, messages))
-  const next = current.filter((item) => visible.has(item) || Boolean(item.images?.length))
+  const visibleIds = new Set(
+    visibleNativeChatPendingSends(current, messages).map((item) => item.id)
+  )
+  const next = current.filter((item) => visibleIds.has(item.id) || Boolean(item.images?.length))
   return next.length === current.length ? current : next
 }

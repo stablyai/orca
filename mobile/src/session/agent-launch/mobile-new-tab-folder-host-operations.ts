@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { salvagingArray } from '../../../../src/shared/validation/zod-salvage'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
@@ -69,6 +70,7 @@ export const newTabFolderRepoListRead = bindDeferredRpcOperation(
         .object({
           repos: z.array(
             z.object({
+              id: z.string(),
               path: z.string(),
               projectGroupId: z.string().nullish(),
               ...connectionFields
@@ -76,6 +78,29 @@ export const newTabFolderRepoListRead = bindDeferredRpcOperation(
           )
         })
         .transform((result) => result.repos)
+    )
+  })
+)
+
+export const newTabProjectListRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'project.new-tab-windows-runtime',
+    method: 'project.list',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'new-tab-projects',
+      z
+        .looseObject({
+          projects: salvagingArray(
+            z.looseObject({
+              id: z.string(),
+              sourceRepoIds: z.array(z.string()).default([]),
+              localWindowsRuntimePreference: z.unknown().optional()
+            })
+          )
+        })
+        .transform((result) => result.projects)
     )
   })
 )

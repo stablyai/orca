@@ -82,7 +82,15 @@ export function emitClaudeStructuredSessionEvent({
     session.events?.publish()
   }
   session?.translator?.handle(event)
-  if (session && event.type === 'message' && claudeAuthRetryStatus(event.message) !== null) {
+  if (
+    session &&
+    event.type === 'message' &&
+    event.message.type === 'system' &&
+    event.message.subtype === 'api_retry' &&
+    claudeAuthRetryStatus(event.message, {
+      externalAuth: session.translator?.usesExternalAuth?.() ?? session.usesExternalAuth
+    }) !== null
+  ) {
     stopClaudeAuthRetries(session, event.sessionId, deps)
   }
   if (event.type !== 'retiring') {

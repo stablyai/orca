@@ -1,6 +1,5 @@
 import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
 import { resolveTerminalWorktreeRoute } from '@/lib/workspace/ownership/terminal-worktree-route'
-import { insertUnifiedTabAfterAnchor } from '@/lib/workspace/tabs/unified-tab-anchor-insertion'
 import { translate } from '@/i18n/i18n'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
 import { useAppStore } from '../../../store/index'
@@ -79,29 +78,31 @@ export function registerTerminalRequestIpcBridge(unsubs: (() => void)[]): void {
                   : {}),
                 ...(data.launchToken ? { launchToken: data.launchToken } : {}),
                 ...(data.launchAgent ? { launchAgent: data.launchAgent } : {}),
+                ...(data.command && data.sessionOptions
+                  ? { launchSessionOptions: data.sessionOptions }
+                  : {}),
                 ...(data.trustWorktreeId ? { trustWorktreeId: data.trustWorktreeId } : {}),
                 ...(data.startupCommandDelivery
                   ? { startupCommandDelivery: data.startupCommandDelivery }
                   : {})
               }
             : undefined
+        const createOptions = {
+          ...tabOptions,
+          ...(pendingStartup ? { pendingStartup } : {}),
+          ...(data.afterTabId ? { afterTabId: data.afterTabId } : {}),
+          // IPC request callers synchronously apply title, reveal, or background mount right after createTab.
+          drawLocally: true
+        }
         const tab = store.createTab(
           worktreeId,
           data.targetGroupId,
           data.shellOverride,
-          pendingStartup ? { ...tabOptions, pendingStartup } : tabOptions
+          createOptions
         )
         if (!shouldActivate) {
           // Why: renderer-backed Codex startup must mount its new TerminalPane without switching UI or connecting every saved tab.
           requestBackgroundTerminalWorktreeMount({ worktreeId, tabIds: [tab.id] })
-        }
-        if (data.afterTabId) {
-          const createdUnifiedTabId = useAppStore
-            .getState()
-            .unifiedTabsByWorktree[worktreeId]?.find((item) => item.entityId === tab.id)?.id
-          if (createdUnifiedTabId) {
-            insertUnifiedTabAfterAnchor(worktreeId, createdUnifiedTabId, data.afterTabId)
-          }
         }
         if (shouldActivate) {
           // After the tab lands: activating prunes the workspace's empty groups, the requested one too.

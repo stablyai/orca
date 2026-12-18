@@ -3,6 +3,7 @@ import type { AppState } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type { GitHubCommentResult } from '../../../../../shared/github/comments/comment-types'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
@@ -94,7 +95,7 @@ export const createConversationCommentActions = (
       inflightCommentsRequests.get(cacheKey)?.postedComments.push(result.comment)
       return result
     } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) }
+      return { ok: false, error: readIpcErrorDetail(err) ?? String(err) }
     }
   }
 })

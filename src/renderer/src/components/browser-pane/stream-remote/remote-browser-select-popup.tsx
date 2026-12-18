@@ -1,28 +1,25 @@
-import { memo, useCallback, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel } from '@/components/ui/select'
-import * as SelectPrimitive from 'radix-ui/select'
+import { RemoteBrowserSelectPopup } from './RemoteBrowserSelectPopup'
 import {
   isRemoteBrowserInputOpenedDialogError,
   isRemoteBrowserPageMissingError
 } from './remote-browser-stream-errors'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
 import type { RemoteBrowserPageInputParams } from './remote-browser-page-input-params'
 import {
   mapRemoteBrowserPageRect,
-  readRemoteBrowserFrameGeometry,
-  type RemoteBrowserRuntimeTarget
+  readRemoteBrowserFrameGeometry
 } from './remote-browser-page-input-model'
 import {
   REMOTE_OPEN_SELECT_POPUP_EXPRESSION,
   REMOTE_SELECT_LIST_OPENED_EXPRESSION,
   buildRemoteSelectOptionChoiceExpression,
-  groupRemoteSelectPopupOptions,
+  RemotePageSelectFocus,
   readRemoteSelectListOpenedResult,
   readRemoteSelectPopupResult,
   type RemoteSelectListOpened,
-  type RemoteSelectPopup,
-  type RemoteSelectPopupGroup
+  type RemoteBrowserPress,
+  type RemoteSelectPopupState
 } from './remote-browser-select-popup-model'
 
 const RPC_OPTIONS = { timeoutMs: 15_000, suppressFeatureInteraction: true }
@@ -36,52 +33,6 @@ const SELECT_OPENING_KEYS = new Set([
   'Alt+ArrowUp'
 ])
 const FOCUS_MOVING_KEYS = new Set(['Tab', 'Shift+Tab', 'Escape'])
-// Script can move focus unseen (a dialog, a reload, an agent), so "not a select" holds only briefly.
-const NOT_SELECT_TRUSTED_MS = 2_000
-
-/** Whether the page's focused element was a select when last read, so keys typed in a text field cost no read. */
-class RemotePageSelectFocus {
-  private known: { page: string; selectFocused: boolean; at: number } | null = null
-  private epoch = 0
-
-  /** A press, Tab or Escape may have moved focus; reads already in flight no longer count. */
-  forget(): void {
-    this.epoch += 1
-    this.known = null
-  }
-
-  currentEpoch(): number {
-    return this.epoch
-  }
-
-  note(page: string, epoch: number, selectFocused: boolean): void {
-    if (epoch === this.epoch) {
-      this.known = { page, selectFocused, at: performance.now() }
-    }
-  }
-
-  /** Steady typing in a text field reads at most once per trust window. */
-  ruledOut(page: string): boolean {
-    const known = this.known
-    return Boolean(
-      known &&
-      !known.selectFocused &&
-      known.page === page &&
-      performance.now() - known.at < NOT_SELECT_TRUSTED_MS
-    )
-  }
-}
-
-type RemoteBrowserPress = {
-  target: RemoteBrowserRuntimeTarget
-  pageId: string
-  operationToken: RemoteBrowserOperationToken
-}
-
-type RemoteSelectPopupState = RemoteSelectPopup &
-  RemoteBrowserPress & {
-    clientRect: { left: number; top: number; width: number; height: number }
-  }
 
 export function useRemoteBrowserSelectPopup({
   busy,
@@ -90,7 +41,7 @@ export function useRemoteBrowserSelectPopup({
   imageRef,
   remoteCssViewportSizeRef,
   remoteViewportSizeRef,
-  frameMetadata,
+  frameMetadataRef,
   runtimeWorktree,
   enqueueRemoteInput,
   isCurrentRemoteOperationToken,
@@ -236,7 +187,7 @@ export function useRemoteBrowserSelectPopup({
           ...readRemoteBrowserFrameGeometry(image, {
             cssViewportSize: remoteCssViewportSizeRef.current,
             requestedViewportSize: remoteViewportSizeRef.current,
-            frameMetadata
+            frameMetadata: frameMetadataRef.current
           })
         })
       : null
@@ -317,85 +268,8 @@ export function useRemoteBrowserSelectPopup({
         popup={selectPopup}
         onChoose={chooseSelectOption}
         onDismiss={dismissSelectPopup}
-        onClosed={refocusFrame}
+        onReturnFocus={refocusFrame}
       />
     ) : null
   }
-}
-
-/** The page's <select> list, drawn under the select box since the frame cannot show it. */
-const RemoteBrowserSelectPopup = memo(function RemoteBrowserSelectPopup({
-  popup,
-  onChoose,
-  onDismiss,
-  onClosed
-}: {
-  popup: RemoteSelectPopupState
-  onChoose: (popup: RemoteSelectPopupState, index: number) => void
-  onDismiss: () => void
-  onClosed: () => void
-}): React.JSX.Element {
-  return (
-    <Select
-      open
-      value={popup.selectedIndex >= 0 ? String(popup.selectedIndex) : undefined}
-      onValueChange={(value) => onChoose(popup, Number(value))}
-      onOpenChange={(open) => {
-        if (!open) {
-          onDismiss()
-        }
-      }}
-    >
-      {/* An unstyled anchor over the page's own select box, which the frame already draws. */}
-      <SelectPrimitive.Trigger
-        aria-hidden
-        tabIndex={-1}
-        className="pointer-events-none fixed opacity-0"
-        style={popup.clientRect}
-      />
-      <SelectContent
-        data-testid="remote-browser-select-popup"
-        position="popper"
-        side="bottom"
-        align="start"
-        onCloseAutoFocus={(event) => {
-          event.preventDefault()
-          onClosed()
-        }}
-        // Tab leaves the list, as natively; the next Tab moves focus in the page.
-        onKeyDown={(event) => {
-          if (event.key === 'Tab') {
-            event.preventDefault()
-            onDismiss()
-          }
-        }}
-      >
-        {groupRemoteSelectPopupOptions(popup.options).map((group) =>
-          group.label === null ? (
-            group.options.map((option) => <RemoteSelectOption key={option.index} option={option} />)
-          ) : (
-            <SelectGroup key={group.options[0]?.index}>
-              <SelectLabel>{group.label}</SelectLabel>
-              {group.options.map((option) => (
-                <RemoteSelectOption key={option.index} option={option} />
-              ))}
-            </SelectGroup>
-          )
-        )}
-      </SelectContent>
-    </Select>
-  )
-})
-
-function RemoteSelectOption({
-  option
-}: {
-  option: RemoteSelectPopupGroup['options'][number]
-}): React.JSX.Element {
-  return (
-    <SelectItem value={String(option.index)} disabled={option.disabled}>
-      {/* An empty option still takes a row natively. */}
-      {option.label || ' '}
-    </SelectItem>
-  )
 }

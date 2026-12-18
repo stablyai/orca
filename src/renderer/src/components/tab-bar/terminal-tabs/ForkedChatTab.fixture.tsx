@@ -95,7 +95,6 @@ export const narrow = defineFixture({
     <Strip>
       <ChatTab id="original" title="Annotate capabilities" forked={false} width={150} />
       <ChatTab id="fork" title="Annotate capabilities" forked active width={150} />
-      <ChatTab id="fork-170" title="Annotate capabilities" forked width={170} />
     </Strip>
   )
 })
@@ -121,7 +120,6 @@ function localized(language: string) {
       <div className="space-y-3">
         <Strip>
           <ChatTab id="fork" title="Annotate capabilities" forked active />
-          <ChatTab id="fork-narrow" title="Annotate capabilities" forked width={170} />
         </Strip>
         <div className="native-chat-appearance bg-background px-4">
           <NativeChatForkedFromContext.Provider value={noop}>
@@ -147,13 +145,3 @@ function localized(language: string) {
 
 export const german = localized('de')
 export const japanese = localized('ja')
-export const russianNarrow = defineFixture({
-  ...localized('ru'),
-  width: 460,
-  render: () => (
-    <Strip>
-      <ChatTab id="fork-200" title="Annotate capabilities" forked active width={200} />
-      <ChatTab id="fork-170" title="Annotate capabilities" forked width={170} />
-    </Strip>
-  )
-})

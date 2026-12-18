@@ -11,6 +11,11 @@ export const PLUGIN_RELATIVE_PATH_RE = new RegExp(`^${PATH_SEGMENT}(?:[\\\\/]${P
 /** A normalized POSIX directory inside a repository: `/` separators only, no dot segments. */
 export const PLUGIN_REPOSITORY_PATH_RE = new RegExp(`^${PATH_SEGMENT}(?:/${PATH_SEGMENT})*$`)
 
+/** Manifest entries may use backslash separators (PLUGIN_RELATIVE_PATH_RE); files and frame URLs key by `/`. */
+export function normalizePluginManifestEntryPath(entry: string): string {
+  return entry.replaceAll('\\', '/')
+}
+
 export function pluginPathSegmentError(segment: string): string | null {
   if (segment.length === 0 || segment === '.' || segment === '..') {
     return 'empty and dot path segments are not allowed'

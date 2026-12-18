@@ -1,5 +1,10 @@
 import { useMemo } from 'react'
 import { useQueryClient, type QueryClient, type UseQueryResult } from '@tanstack/react-query'
+import {
+  hostRepoCatalogQuery,
+  NO_HOST_LIST_INPUT,
+  type HostRepoCatalog
+} from '../../host-screen/catalog/host-list-queries'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { defineHostQuery, useHostQuery } from '../../query/host-query'
@@ -8,9 +13,17 @@ import {
   type HostQueryParams,
   type HostQueryTarget
 } from '../../query/host-query-key'
-import { hostReadClient } from '../../query/host-read-client'
+import { findFreshHostQuery, hostReadClient } from '../../query/host-read-client'
+import { invalidateHostSettingsCache, readHostSettingsReply } from '../../query/host-settings-query'
 import { useHostSettingsChangeSignal } from '../../query/settings-change-signal'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { isSyntheticWorkspaceRoute } from '../synthetic-workspace-route'
+import type { NativeChatDefaultSettings } from '../../../../src/shared/agent-launch/choices/structured-native-chat-launch-route'
+import {
+  normalizeAgentDefaultSurface,
+  normalizeNativeChatProviderChoices
+} from '../../../../src/shared/native-chat/settings/native-chat-providers'
+import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import {
   newTabSettingsRead,
   requestServerAgentPolicy,
@@ -24,7 +37,10 @@ import {
   type MobileAgentRefresh
 } from './mobile-new-tab-agent-loader'
 
-type DetectionInput = { refusesOtherRuntime: boolean }
+type DetectionInput = {
+  refusesOtherRuntime: boolean
+  executionHostId?: ExecutionHostId
+}
 
 // Another runtime's workspace is an answer, not a failure: it replaces any agents listed before.
 export type MobileDetectedAgents =
@@ -35,14 +51,17 @@ async function detectAgents(
   client: RpcClient,
   target: HostQueryTarget,
   input: DetectionInput,
-  refresh?: MobileAgentRefresh
+  refresh?: MobileAgentRefresh,
+  cachedRepos?: HostRepoCatalog['catalog']
 ): Promise<MobileDetectedAgents> {
   try {
     const detected = await loadMobileDetectedAgents({
       client,
       worktreeId: target.worktree ?? '',
       hostRefusesOtherRuntime: input.refusesOtherRuntime,
-      refresh
+      executionHostId: input.executionHostId,
+      refresh,
+      cachedRepos
     })
     return { kind: 'detected', ...detected }
   } catch (error) {
@@ -88,7 +107,7 @@ const newTabSettingsQuery = defineHostQuery({
   signal: { events: ['settingsChanged'] },
   fetch: async (client, _target, _input: typeof NO_INPUT) => {
     const [response, readServerPolicy] = await Promise.all([
-      newTabSettingsRead.request(client),
+      readHostSettingsReply(client),
       requestServerAgentPolicy(client)
     ])
     const readSettings = newTabSettingsRead.interpret(response)
@@ -100,8 +119,10 @@ const newTabSettingsQuery = defineHostQuery({
 export function reloadNewTabSettings(
   queryClient: QueryClient,
   hostId: string,
-  exec: HostQueryTarget['exec']
+  exec: HostQueryTarget['exec'],
+  client?: RpcClient | null
 ): void {
+  invalidateHostSettingsCache(client)
   void queryClient.invalidateQueries(
     { queryKey: hostQueryKey(hostId, newTabSettingsQuery.family, { exec }, NO_INPUT), exact: true },
     { cancelRefetch: false }
@@ -129,10 +150,14 @@ export function useMobileAgentLaunchQueries(args: {
 }): MobileAgentLaunchQueries {
   const { hostId, client, worktreeId, observeLoaded = true } = args
   const queryClient = useQueryClient()
-  const exec = useWorkspaceExecutionHost() ?? 'local'
+  const routeExec = useWorkspaceExecutionHost()
+  const exec = routeExec ?? 'local'
   const refusesOtherRuntime = hostRefusesOtherRuntimeWorkspace(args.hostCapabilities)
   const target = useMemo(() => ({ exec, worktree: worktreeId }), [exec, worktreeId])
-  const input = useMemo(() => ({ refusesOtherRuntime }), [refusesOtherRuntime])
+  const input = useMemo(
+    () => ({ refusesOtherRuntime, ...(routeExec ? { executionHostId: routeExec } : {}) }),
+    [refusesOtherRuntime, routeExec]
+  )
   const settingsTarget = useMemo(() => ({ exec }), [exec])
   // Capabilities pick the detection path and key, so wait for the host's status rather than read twice.
   const statusPending = useOptionalHostProtocolGates()?.statusPending === true
@@ -140,7 +165,32 @@ export function useMobileAgentLaunchQueries(args: {
   const observed = (family: string, queryTarget: HostQueryTarget, params: HostQueryParams) =>
     observeLoaded ||
     queryClient.getQueryData(hostQueryKey(hostId, family, queryTarget, params)) === undefined
-  const detection = useHostQuery(detectedAgentsQuery, { hostId, client }, target, input, {
+  const detectionQuery = useMemo(
+    () => ({
+      ...detectedAgentsQuery,
+      fetch: async (rc: RpcClient, qt: HostQueryTarget, qi: DetectionInput) => {
+        // Folder and floating detection never uses the cached repo rows.
+        if (!qt.worktree || isSyntheticWorkspaceRoute(qt.worktree)) {
+          return detectAgents(rc, qt, qi)
+        }
+        const { entry, freshData } = findFreshHostQuery<HostRepoCatalog>(
+          queryClient,
+          hostQueryKey(hostId, hostRepoCatalogQuery.family, { exec: qt.exec }, NO_HOST_LIST_INPUT)
+        )
+        const repos =
+          freshData?.catalog ??
+          (entry?.state.fetchStatus === 'fetching'
+            ? await entry.promise?.then(
+                (r) => r?.catalog,
+                () => undefined
+              )
+            : undefined)
+        return detectAgents(rc, qt, qi, undefined, repos)
+      }
+    }),
+    [queryClient, hostId]
+  )
+  const detection = useHostQuery(detectionQuery, { hostId, client }, target, input, {
     enabled,
     subscribed: observed(detectedAgentsQuery.family, target, input)
   })
@@ -166,4 +216,28 @@ export function agentLaunchContextOf({
         repo: detection.data.repo
       }
     : null
+}
+
+/** Absent on hosts older than the field, which keep deciding each launch themselves. */
+export function nativeChatDefaultsOf(
+  settings: unknown
+): NativeChatDefaultSettings | null | undefined {
+  if (!settings || typeof settings !== 'object' || !('nativeChatDefaults' in settings)) {
+    return undefined
+  }
+  const defaults = settings.nativeChatDefaults
+  if (defaults === null) {
+    return null
+  }
+  if (!defaults || typeof defaults !== 'object') {
+    return undefined
+  }
+  return {
+    agentDefaultSurface: normalizeAgentDefaultSurface(
+      'agentDefaultSurface' in defaults ? defaults.agentDefaultSurface : undefined
+    ),
+    nativeChatProviders: normalizeNativeChatProviderChoices(
+      'nativeChatProviders' in defaults ? defaults.nativeChatProviders : undefined
+    )
+  }
 }

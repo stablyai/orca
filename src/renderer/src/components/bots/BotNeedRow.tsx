@@ -18,6 +18,8 @@ import { BotItemRowFace } from './items/BotItemRowFace'
 
 /** The bot an ask is from, in a group's merged Needs you; the rows under it show its face. */
 export const NeedRowBot = createContext<Bot | null>(null)
+/** The chat or place an outside ask is from in a group's Everything view. */
+export const NeedRowPlace = createContext<string | null>(null)
 
 export type NeedKind = 'approval' | 'question' | 'sign-in' | 'access' | 'stopped'
 
@@ -76,6 +78,7 @@ export function NeedRow({
   const t = useTranslate()
   useNeedsYouRowCommit()
   const face = useContext(NeedRowBot)
+  const place = useContext(NeedRowPlace)
   const descriptionId = useId()
   // One line like every row; who asks and what sits in the hover card and the description.
   const facts = (
@@ -106,7 +109,14 @@ export function NeedRow({
       </p>
     </>
   )
-  const text = <span className="block truncate text-[13px] leading-5 text-foreground">{title}</span>
+  const text = (
+    <>
+      <span className="block truncate text-[13px] leading-5 text-foreground">{title}</span>
+      {place ? (
+        <span className="block truncate text-xs leading-4 text-muted-foreground">{place}</span>
+      ) : null}
+    </>
+  )
   const body =
     number === null ? (
       text
@@ -141,6 +151,7 @@ export function NeedRow({
         )}
       </BotRowHoverCard>
       <span id={descriptionId} hidden>
+        {place ? `${place} · ` : null}
         {facts}
       </span>
       {action || skip ? (

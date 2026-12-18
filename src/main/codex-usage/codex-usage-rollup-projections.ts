@@ -7,13 +7,41 @@ import type {
   CodexUsageScope,
   CodexUsageSummary
 } from '../../shared/agent-usage/analytics/codex-usage-types'
-import type { CodexLongContextTokens, CodexUsagePersistedState } from './types'
+import type {
+  CodexLongContextTokens,
+  CodexUsageDailyAggregate,
+  CodexUsagePersistedState
+} from './types'
 import { estimateCostUsd } from './codex-usage-cost-estimate'
 import {
   getFilteredDaily,
   getFilteredSessions,
   getScopedSessionModels
 } from './codex-usage-scope-filters'
+
+/** Shared pricing for Stats & Usage and the today read; `visit` lets a caller total its own fields in the same pass. */
+export function priceCodexDailyRows(
+  rows: readonly CodexUsageDailyAggregate[],
+  visit?: (row: CodexUsageDailyAggregate) => void
+): {
+  estimatedCostUsd: number | null
+  hasUnpricedModels: boolean
+} {
+  let estimatedCostUsd = 0
+  let hasAnyBillableCost = false
+  let hasUnpricedModels = false
+  for (const row of rows) {
+    visit?.(row)
+    const cost = estimateCostUsd(row.model, row)
+    if (cost !== null) {
+      hasAnyBillableCost = true
+      estimatedCostUsd += cost
+    } else if (row.model !== null) {
+      hasUnpricedModels = true
+    }
+  }
+  return { estimatedCostUsd: hasAnyBillableCost ? estimatedCostUsd : null, hasUnpricedModels }
+}
 
 export function buildSummary(
   state: CodexUsagePersistedState,
@@ -29,13 +57,10 @@ export function buildSummary(
   let reasoningOutputTokens = 0
   let totalTokens = 0
   let events = 0
-  let estimatedCostUsd = 0
-  let hasAnyBillableCost = false
-  let hasUnpricedModels = false
   const byModel = new Map<string, number>()
   const byProject = new Map<string, number>()
 
-  for (const row of filteredDaily) {
+  const price = priceCodexDailyRows(filteredDaily, (row) => {
     inputTokens += row.inputTokens
     cachedInputTokens += row.cachedInputTokens
     outputTokens += row.outputTokens
@@ -47,14 +72,7 @@ export function buildSummary(
       (byModel.get(row.model ?? 'Unknown model') ?? 0) + row.totalTokens
     )
     byProject.set(row.projectLabel, (byProject.get(row.projectLabel) ?? 0) + row.totalTokens)
-    const cost = estimateCostUsd(row.model, row)
-    if (cost !== null) {
-      hasAnyBillableCost = true
-      estimatedCostUsd += cost
-    } else if (row.model !== null) {
-      hasUnpricedModels = true
-    }
-  }
+  })
 
   const topModel = highestUsageKey(byModel)
   const topProject = highestUsageKey(byProject)
@@ -69,8 +87,7 @@ export function buildSummary(
     outputTokens,
     reasoningOutputTokens,
     totalTokens,
-    estimatedCostUsd: hasAnyBillableCost ? estimatedCostUsd : null,
-    hasUnpricedModels,
+    ...price,
     topModel,
     topProject,
     hasAnyCodexData: filteredSessions.length > 0 || filteredDaily.length > 0

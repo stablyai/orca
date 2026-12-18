@@ -112,6 +112,16 @@ export function hasPendingEntityTab(worktreeId: string | null, entityId: string)
     : Boolean(workspaces?.get(worktreeId)?.size)
 }
 
+/** Whether this workspace is still opening a tab showing this entity. */
+export function isEntityOpenPending(worktreeId: string, entityId: string): boolean {
+  for (const tabId of byEntity.get(entityId)?.get(worktreeId) ?? []) {
+    if (pending.get(tabId)?.ask.kind === 'open') {
+      return true
+    }
+  }
+  return false
+}
+
 /** Snapshot once for a batch that tests many content records. */
 export function pendingEditorEntityIds(): ReadonlySet<string> {
   return new Set(byEntity.keys())

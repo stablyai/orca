@@ -1,9 +1,9 @@
-import { toast } from 'sonner'
 import { Copy } from 'lucide-react'
 import type { BundledSkillRefusalNotice } from '../../../../../shared/skills/bundled/bundled-skill-backup-refusal'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { skillRefusalLines } from './skill-backup-refusal-copy'
 
 /**
@@ -19,17 +19,8 @@ export function SkillRefusalNotice({
 }): React.JSX.Element {
   const t = useTranslate()
   const lines = skillRefusalLines(notice, t)
-  const copyPath = async (): Promise<void> => {
-    try {
-      await window.api.ui.writeClipboardText(lines.path)
-      toast.success(t('auto.components.skills.SkillRow.pathCopied', 'Path copied'))
-    } catch {
-      // The path stays on screen, so the user can select it or try again.
-      toast.error(
-        t('auto.components.skills.skillBackupRefusal.copyFailed', "Couldn't copy the path.")
-      )
-    }
-  }
+  const copyPath = (): Promise<boolean> =>
+    copyPathText(lines.path, t('auto.components.skills.SkillRow.pathCopied', 'Path copied'))
   return (
     <div
       data-backup-refusal={notice.source}

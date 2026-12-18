@@ -1,70 +1,27 @@
-import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelayAnsweredRequests } from './provider-relay-answered-requests'
+import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
+import { ProviderRelayKeptState } from './provider-relay-kept-state'
+import * as lineGate from './provider-relay-pending-line-gate'
+import { mayHideKey } from './provider-relay-pending-line-gate'
 import {
-  leadingJsonEnvelope,
-  type LeadingProperty
-} from '../../../shared/json-stream/json-rpc-record-prefix'
+  isObject,
+  parseObject,
+  ProviderRelayStartApprovals
+} from './provider-relay-start-approvals'
+
+export { mayHideKey }
 
 type JsonObject = Record<string, unknown>
-
-function isObject(value: unknown): value is JsonObject {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function parseObject(line: string): JsonObject | null {
-  try {
-    const value: unknown = JSON.parse(line)
-    return isObject(value) ? value : null
-  } catch {
-    return null
-  }
-}
-
-/**
- * Agent lines are gated by their leading envelope fields (`id`, `method`, `type`), which every
- * supported agent writes before its payload. The scan stops at the first object value and never
- * reads past this many chars, so a notification or a plain Claude frame is never parsed.
- */
-const ENVELOPE_SCAN_CHARS = 4096
-
-const NON_SPACE = /\S/
-/** Envelope fields read before the scan gives up and the substring gate decides. */
-const ENVELOPE_MAX_FIELDS = 32
-
-function rpcId(value: unknown): string | null {
-  return typeof value === 'number' || typeof value === 'string'
-    ? `j:${JSON.stringify(value)}`
-    : null
-}
 
 /** Past these the agent's output pauses until answers come in; a held request is never dropped. */
 const MAX_PENDING_REQUESTS = 256
 const MAX_PENDING_CHARS = 8 * 1024 * 1024
-/** Codex resolves a server request elsewhere (another client, a timeout) and says so with this. */
-const RESOLVED_METHOD = 'serverRequest/resolved'
-const RESOLVED_METHOD_ESCAPED = 'serverRequest\\/resolved'
-/** The envelope keys that decide how a line is handled; a repeat of any other key is irrelevant. */
-const ROUTING_KEYS = new Set(['id', 'method', 'type', 'request_id', 'result', 'error'])
 
 /** A client line longer than this is forwarded but not classified, so it can't grow without bound. */
 const MAX_CLIENT_LINE_CHARS = 256 * 1024 * 1024
-/** JSON may spell a key or method with escapes (`"m\u0065thod"`, `\u002f`); such lines take the slow path. */
-const ESCAPED_LETTER = /\\u00[2-7][0-9a-fA-F]/
-
-export function mayHideKey(line: string): boolean {
-  return line.includes('\\u00') && ESCAPED_LETTER.test(line)
-}
-
-/** A client line without these substrings can't be a request, a cancel or an answer. */
-function mayCarryKey(line: string): boolean {
-  return line.includes('"id"') || line.includes('control_') || mayHideKey(line)
-}
 
 /** A held request and the record it was when its answer was seen. */
 type AnsweredRequest = { key: string; record: ProviderRelayRecord }
-
-const controlId = (value: unknown): string | null =>
-  typeof value === 'string' ? `c:${value}` : null
 
 /**
  * Agent→client requests still unanswered (JSON-RPC server requests, Claude `control_request`s),
@@ -74,6 +31,8 @@ const controlId = (value: unknown): string | null =>
 export class ProviderRelayPendingRequests {
   private readonly pending = new Map<string, ProviderRelayRecord>()
   private pendingChars = 0
+  private readonly extensionUiKeys = new Set<string>()
+  private extensionUiChars = 0
   private initializeKey: string | null = null
   private clientLinePartial = ''
   private skippingClientLine = false
@@ -83,7 +42,14 @@ export class ProviderRelayPendingRequests {
   workMethods: ReadonlySet<string> = new Set()
   /** Those requests still unanswered, by id. */
   readonly working = new Set<string>()
+  /** Session state kept for the next attach, as `relaySpawn` named it. */
+  readonly kept = new ProviderRelayKeptState()
 
+  /** Held requests whose answer from the app is being written. */
+  // Each held request whose answer is being written, by key; a re-sent one replaces it.
+  private readonly writing = new Map<string, ProviderRelayRecord>()
+  /** Writes a line to the agent while no app is attached; false while one is. */
+  toAgent: ((line: string) => boolean) | null = null
   /** Spooled requests already answered, resolved or replaced, so a replay never asks again. */
   readonly answered: ProviderRelayAnsweredRequests
 
@@ -95,36 +61,15 @@ export class ProviderRelayPendingRequests {
     return this.pending.size
   }
 
-  /** Of the waiting requests, those asking to start an item: the item each would start, by key. */
-  private readonly starting = new Map<string, string>()
-  private readonly startingCounts = new Map<string, number>()
-  /** Request methods that ask to start an item (from the detach policy). */
-  private startMethods: ReadonlySet<string> = new Set()
+  private readonly starts = new ProviderRelayStartApprovals()
 
-  /** A policy naming other start methods reclassifies the requests already held (a rare change). */
   setStartMethods(methods: readonly string[]): void {
-    const next = new Set(methods)
-    if (next.size === this.startMethods.size && methods.every((m) => this.startMethods.has(m))) {
-      return
-    }
-    this.startMethods = next
-    this.starting.clear()
-    this.startingCounts.clear()
-    for (const [key, { line }] of this.pending) {
-      const message = parseObject(line)
-      const item =
-        message && typeof message.method === 'string'
-          ? this.startsItem(message.method, message.params)
-          : null
-      if (item !== null) {
-        this.countStart(key, item)
-      }
-    }
+    this.starts.setMethods(methods, this.pending)
   }
 
   /** True while a waiting request asks to start this item: it hasn't started running. */
   awaitingStart(itemId: string): boolean {
-    return this.startingCounts.has(itemId)
+    return this.starts.awaits(itemId)
   }
 
   /** Insertion order is seq order: a re-sent id is removed before it is added again. */
@@ -135,35 +80,38 @@ export class ProviderRelayPendingRequests {
   clear(): void {
     this.working.clear()
     this.pending.clear()
-    this.starting.clear()
-    this.startingCounts.clear()
+    this.writing.clear()
+    this.starts.clear()
     this.pendingChars = 0
+    this.extensionUiKeys.clear()
+    this.extensionUiChars = 0
   }
 
-  private hold(key: string, record: ProviderRelayRecord, startsItem: string | null = null): void {
+  /** Answers a request the keep spec gives a fixed reply, while no app is attached to. */
+  private answerItself(method: string, id: unknown): boolean {
+    const result = this.kept.reply(method)
+    const line = `${JSON.stringify({ jsonrpc: '2.0', id, result })}\n`
+    return result !== undefined && this.toAgent?.(line) === true
+  }
+
+  private hold(key: string, record: ProviderRelayRecord, method?: string, params?: unknown): void {
+    // Re-sent under its id: an answer once being written (maybe failed) is not this one's.
+    this.writing.delete(key)
     this.release(key)
     this.pending.set(key, record)
     this.pendingChars += record.line.length
-    if (startsItem !== null) {
-      this.countStart(key, startsItem)
+    if (lineGate.isExtensionUiKey(key)) {
+      this.extensionUiKeys.add(key)
+      this.extensionUiChars += record.line.length
     }
-  }
-
-  private countStart(key: string, item: string): void {
-    this.starting.set(key, item)
-    this.startingCounts.set(item, (this.startingCounts.get(item) ?? 0) + 1)
-  }
-
-  /** A whole-item start approval names the item; one with an `approvalId` targets a running one. */
-  private startsItem(method: string, params: unknown): string | null {
-    if (!this.startMethods.has(method) || !isObject(params) || params.approvalId !== undefined) {
-      return null
+    if (method !== undefined) {
+      this.starts.hold(key, method, params)
     }
-    return typeof params.itemId === 'string' ? params.itemId : null
   }
 
   /** The agent is owed this many answers that it should wait for before saying more. */
   get full(): boolean {
+    // Kept lines enforce their own cap in ProviderRelayKeptState; counting them here would pause stdout forever on shared servers.
     return this.pending.size >= MAX_PENDING_REQUESTS || this.pendingChars >= MAX_PENDING_CHARS
   }
 
@@ -172,17 +120,43 @@ export class ProviderRelayPendingRequests {
     if (held) {
       this.pending.delete(key)
       this.pendingChars -= held.line.length
+      if (lineGate.isExtensionUiKey(key)) {
+        this.extensionUiKeys.delete(key)
+        this.extensionUiChars -= held.line.length
+      }
       this.answered.add(held.seq)
     }
-    const item = this.starting.get(key)
-    if (item !== undefined) {
-      this.starting.delete(key)
-      const count = (this.startingCounts.get(item) ?? 1) - 1
-      if (count > 0) {
-        this.startingCounts.set(item, count)
-      } else {
-        this.startingCounts.delete(item)
+    this.starts.release(key)
+  }
+
+  private holdExtensionUiDialog(key: string, record: ProviderRelayRecord): void {
+    this.writing.delete(key)
+    this.release(key)
+    if (record.line.length > lineGate.MAX_EXTENSION_UI_CHARS) {
+      return
+    }
+    lineGate.pruneExtensionUiDialogs(
+      this.extensionUiKeys,
+      () =>
+        this.extensionUiKeys.size >= lineGate.MAX_EXTENSION_UI_DIALOGS ||
+        this.extensionUiChars + record.line.length > lineGate.MAX_EXTENSION_UI_CHARS,
+      (oldest) => {
+        const writing = this.writing.delete(oldest)
+        this.release(oldest)
+        if (!writing) {
+          this.toAgent?.(
+            `{"type":"extension_ui_response","id":${oldest.slice(2)},"cancelled":true}\n`
+          )
+        }
       }
+    )
+    this.hold(key, record)
+  }
+
+  private releaseExtensionUiDialogs(): void {
+    for (const key of this.extensionUiKeys) {
+      this.writing.delete(key)
+      this.release(key)
     }
   }
 
@@ -192,6 +166,7 @@ export class ProviderRelayPendingRequests {
    * exactly as the client will read it.
    */
   observeAgentLine(record: ProviderRelayRecord): void {
+    this.kept.observeAgentLine(record)
     if (!this.mayClassify(record.line)) {
       return
     }
@@ -200,18 +175,34 @@ export class ProviderRelayPendingRequests {
       return
     }
     const { method, type } = message
-    if (method === RESOLVED_METHOD) {
-      const key = isObject(message.params) ? rpcId(message.params.requestId) : null
+    if (type === 'extension_ui_request') {
+      if (typeof method === 'string' && !lineGate.EXTENSION_UI_DECORATIONS.has(method)) {
+        const key = lineGate.extensionUiId(message.id)
+        if (key) {
+          this.holdExtensionUiDialog(key, record)
+        }
+      }
+      return
+    }
+    if (type === 'agent_end') {
+      this.releaseExtensionUiDialogs()
+      return
+    }
+    if (method === lineGate.RESOLVED_METHOD) {
+      const key = isObject(message.params) ? lineGate.rpcId(message.params.requestId) : null
       if (key) {
         this.release(key)
       }
     } else if (typeof method === 'string') {
-      const key = rpcId(message.id)
-      if (key) {
-        this.hold(key, record, this.startsItem(method, message.params))
+      const key = lineGate.rpcId(message.id)
+      if (key && this.answerItself(method, message.id)) {
+        // Answered already, so a replay never asks the app again.
+        this.answered.add(record.seq)
+      } else if (key) {
+        this.hold(key, record, method, message.params)
       }
     } else if (type === 'control_request' || type === 'control_cancel_request') {
-      const key = controlId(message.request_id)
+      const key = lineGate.controlId(message.request_id)
       if (key && type === 'control_request') {
         this.hold(key, record)
       } else if (key) {
@@ -224,13 +215,18 @@ export class ProviderRelayPendingRequests {
       }
       if (key) {
         this.working.delete(key)
+        const sid =
+          isObject(message.result) && typeof message.result.sessionId === 'string'
+            ? message.result.sessionId || undefined
+            : undefined
+        this.kept.observeAnswer(key, 'result' in message, record, sid)
       }
     }
   }
 
   /** An answer this table waits for: the first initialize's, or a work request's. */
   private get awaitingAnswer(): boolean {
-    return this.awaitingInitialize || this.working.size > 0
+    return this.awaitingInitialize || this.working.size > 0 || this.kept.awaiting
   }
 
   private get awaitingInitialize(): boolean {
@@ -239,51 +235,11 @@ export class ProviderRelayPendingRequests {
 
   /** False for a line the envelope alone shows is none of those, which is nearly every line. */
   private mayClassify(line: string): boolean {
-    const start = line.search(NON_SPACE)
-    if (start === -1 || line[start] !== '{') {
-      return false
-    }
-    const head = line.slice(start, start + ENVELOPE_SCAN_CHARS)
-    const { properties, complete } = leadingJsonEnvelope(head, {
-      stopAtContainer: true,
-      maxFields: ENVELOPE_MAX_FIELDS
+    return lineGate.mayClassifyAgentLine(line, {
+      awaitingAnswer: this.awaitingAnswer,
+      awaitingInitialize: this.awaitingInitialize,
+      hasExtensionUiDialogs: this.extensionUiKeys.size > 0
     })
-    const routing = properties.filter((property) => ROUTING_KEYS.has(property.key))
-    if (new Set(routing.map((property) => property.key)).size !== routing.length) {
-      // JSON.parse keeps a repeated key's last value, which the envelope gate must not second-guess.
-      return this.mayClassifyBySubstring(line)
-    }
-    if (!complete) {
-      // Cut by the window or the field limit: undecided, so gated by the substring test the base
-      // used for every agent line; such lines are never parsed more often than before.
-      return this.mayClassifyBySubstring(line)
-    }
-    const field = (key: string): LeadingProperty | undefined =>
-      properties.find((property) => property.key === key)
-    const method = field('method')?.value
-    const type = field('type')?.value
-    if (typeof method === 'string') {
-      return method === RESOLVED_METHOD || field('id') !== undefined
-    }
-    if (this.awaitingAnswer && (field('result') || field('error'))) {
-      return true
-    }
-    return (
-      type === 'control_request' ||
-      type === 'control_cancel_request' ||
-      (type === 'control_response' && this.awaitingInitialize)
-    )
-  }
-
-  private mayClassifyBySubstring(line: string): boolean {
-    const maybeRequest =
-      line.includes('"method"') &&
-      (line.includes('"id"') ||
-        line.includes(RESOLVED_METHOD) ||
-        line.includes(RESOLVED_METHOD_ESCAPED))
-    const maybeAnswer =
-      this.awaitingAnswer && (line.includes('"result"') || line.includes('"error"'))
-    return maybeRequest || maybeAnswer || line.includes('control_') || mayHideKey(line)
   }
 
   /**
@@ -300,6 +256,7 @@ export class ProviderRelayPendingRequests {
         const record = key ? this.pending.get(key) : undefined
         if (key && record) {
           answered.push({ key, record })
+          this.writing.set(key, record)
         }
       }
       this.clientLinePartial = ''
@@ -317,9 +274,39 @@ export class ProviderRelayPendingRequests {
     return answered
   }
 
+  /** Once no app is attached: an app's cut-off line is ended (for the agent and for this table),
+   *  and held requests with a fixed reply are answered, but not one whose answer from the app is
+   *  still being written. */
+  answerHeld(): void {
+    this.clientLinePartial = ''
+    this.skippingClientLine = false
+    this.toAgent?.('')
+    const methods = this.kept.replyMethods
+    for (const [key, record] of methods.length > 0 ? this.pending : []) {
+      if (lineGate.isExtensionUiKey(key)) {
+        continue
+      }
+      const named = methods.some(
+        (method) =>
+          record.line.includes(method) || record.line.includes(method.replaceAll('/', '\\/'))
+      )
+      const message = named && !this.writing.has(key) ? parseObject(record.line) : null
+      if (
+        message &&
+        typeof message.method === 'string' &&
+        this.answerItself(message.method, message.id)
+      ) {
+        this.release(key)
+      }
+    }
+  }
+
   /** The answers reached the agent's stdin; a request re-sent under the same id since then stays held. */
   releaseAnswered(answered: AnsweredRequest[]): void {
     for (const { key, record } of answered) {
+      if (this.writing.get(key) === record) {
+        this.writing.delete(key)
+      }
       if (this.pending.get(key) === record) {
         this.release(key)
       }
@@ -327,30 +314,38 @@ export class ProviderRelayPendingRequests {
   }
 
   private observeClientLine(line: string): string | null {
-    if (!mayCarryKey(line)) {
+    if (!lineGate.mayCarryKey(line)) {
       return null
     }
     const message = parseObject(line)
     if (!message) {
       return null
     }
+    if (message.type === 'extension_ui_response') {
+      return lineGate.extensionUiId(message.id)
+    }
     if (typeof message.method === 'string') {
       if (typeof message.id === 'number' && Number.isSafeInteger(message.id)) {
         this.maxClientRequestId = Math.max(this.maxClientRequestId ?? message.id, message.id)
       }
-      const id = rpcId(message.id)
+      const id = lineGate.rpcId(message.id)
       if (id && this.workMethods.has(message.method) && this.working.size < MAX_PENDING_REQUESTS) {
         this.working.add(id)
       }
       if (message.method === 'initialize' && this.initializeKey === null) {
-        this.initializeKey = rpcId(message.id)
+        this.initializeKey = lineGate.rpcId(message.id)
       }
+      const sid =
+        isObject(message.params) && typeof message.params.sessionId === 'string'
+          ? message.params.sessionId || undefined
+          : undefined
+      this.kept.observeRequest(id, message.id, message.method, line, sid)
       return null
     }
     if (message.type === 'control_request') {
       const { request } = message
       if (isObject(request) && request.subtype === 'initialize' && this.initializeKey === null) {
-        this.initializeKey = controlId(message.request_id)
+        this.initializeKey = lineGate.controlId(message.request_id)
       }
       return null
     }
@@ -360,8 +355,8 @@ export class ProviderRelayPendingRequests {
   private responseKey(message: JsonObject): string | null {
     if (message.type === 'control_response') {
       const { response } = message
-      return isObject(response) ? controlId(response.request_id) : null
+      return isObject(response) ? lineGate.controlId(response.request_id) : null
     }
-    return 'result' in message || 'error' in message ? rpcId(message.id) : null
+    return 'result' in message || 'error' in message ? lineGate.rpcId(message.id) : null
   }
 }

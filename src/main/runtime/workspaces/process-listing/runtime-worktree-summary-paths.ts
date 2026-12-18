@@ -1,6 +1,10 @@
 import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import {
+  isPosixAbsolutePath,
+  isWindowsAbsolutePathLike
+} from '../../../../shared/file-access/cross-platform-path'
 import { worktreePathComparisonKey } from '../../../workspaces/catalog/worktree-path-comparison-key'
+import { worktreeRetentionPathComparisonKey } from '../../../workspaces/catalog/worktree-retention-path-comparison'
 import { parseRuntimeWorktreeId } from '../catalog/runtime-worktree-path-identity'
 import {
   getConnectionExecutionHostId,
@@ -8,6 +12,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 
 type RuntimeWorktreeSummaryPathCandidate = { summary: RuntimeWorktreePsSummary; order: number }
 /** One candidate per host, first registration first. */
@@ -46,7 +51,7 @@ export function buildRuntimeWorktreeSummaryPathIndex(
     }
     const platform = platformByRepoId.get(summary.repoId) ?? process.platform
     const candidate = { summary, order: order++ }
-    if (isPosixAbsoluteRuntimeWorktreePath(summary.path)) {
+    if (isPosixAbsolutePath(summary.path)) {
       addRuntimeWorktreePathCandidate(
         index.posixAbsolute,
         runtimeWorktreeSummaryPathKey(summary.repoId, summary.path, platform),
@@ -98,13 +103,26 @@ function pickHostCopy<T extends { summary: RuntimeWorktreePsSummary }>(
 
 export function createRuntimeWorktreePsSummaryLookup(
   summaries: ReadonlyMap<string, RuntimeWorktreePsSummary>,
-  pathIndex: RuntimeWorktreeSummaryPathIndex
+  pathIndexInput: RuntimeWorktreeSummaryPathIndex | (() => RuntimeWorktreeSummaryPathIndex)
 ): RuntimeWorktreePsSummaryLookup {
   const byId = new Map<string, { summary: RuntimeWorktreePsSummary }[]>()
   for (const summary of summaries.values()) {
-    byId.set(summary.worktreeId, [...(byId.get(summary.worktreeId) ?? []), { summary }])
+    const bucket = byId.get(summary.worktreeId)
+    if (bucket) {
+      bucket.push({ summary })
+    } else {
+      byId.set(summary.worktreeId, [{ summary }])
+    }
   }
   const missing = new Set<string>()
+  let resolvedPathIndex: RuntimeWorktreeSummaryPathIndex | null =
+    typeof pathIndexInput === 'function' ? null : pathIndexInput
+  const getPathIndex = (): RuntimeWorktreeSummaryPathIndex => {
+    if (resolvedPathIndex === null) {
+      resolvedPathIndex = typeof pathIndexInput === 'function' ? pathIndexInput() : pathIndexInput
+    }
+    return resolvedPathIndex
+  }
   return (worktreeId, hostId) => {
     const exact = pickHostCopy(byId.get(worktreeId), hostId)
     if (exact !== undefined) {
@@ -118,6 +136,7 @@ export function createRuntimeWorktreePsSummaryLookup(
     if (!parsed) {
       return null
     }
+    const pathIndex = getPathIndex()
     const platform = pathIndex.platformByRepoId.get(parsed.repoId) ?? process.platform
     const indexed = findRuntimeWorktreeSummaryByPath(
       pathIndex,
@@ -141,7 +160,7 @@ export function findRuntimeWorktreeSummaryByPath(
   platform: NodeJS.Platform,
   hostId?: ExecutionHostId
 ): RuntimeWorktreePsSummary | null {
-  if (isPosixAbsoluteRuntimeWorktreePath(worktreePath)) {
+  if (isPosixAbsolutePath(worktreePath)) {
     return (
       pickHostCopy(
         index.posixAbsolute.get(runtimeWorktreeSummaryPathKey(repoId, worktreePath, platform)),
@@ -181,14 +200,34 @@ function addRuntimeWorktreePathCandidate(
   }
 }
 
-function isPosixAbsoluteRuntimeWorktreePath(worktreePath: string): boolean {
-  return worktreePath.startsWith('/') && !worktreePath.startsWith('//')
-}
-
 function runtimeWorktreeSummaryPathKey(
   repoId: string,
   worktreePath: string,
   platform: NodeJS.Platform
 ): string {
-  return `${repoId}\0${worktreePathComparisonKey(worktreePath, platform)}`
+  const key =
+    platform === 'darwin'
+      ? worktreeRetentionPathComparisonKey(worktreePath, platform)
+      : worktreePathComparisonKey(worktreePath, platform)
+  return `${repoId}\0${key}`
+}
+
+/** Mark active workspaces: local-only with host stamp when main owns layout; per-partition when switch is off. */
+export function markActiveWorktreePsSummaries(
+  sessionsByHostId: ReadonlyMap<ExecutionHostId, WorkspaceSessionState>,
+  readSession: (hostId?: ExecutionHostId) => WorkspaceSessionState | undefined,
+  getSummary: RuntimeWorktreePsSummaryLookup
+): void {
+  const localSession =
+    sessionsByHostId.get(LOCAL_EXECUTION_HOST_ID) ?? readSession(LOCAL_EXECUTION_HOST_ID)
+  if (!localSession?.activeWorktreeId) {
+    return
+  }
+  const summary = getSummary(
+    localSession.activeWorktreeId,
+    localSession.activeWorkspaceExecutionHostId ?? LOCAL_EXECUTION_HOST_ID
+  )
+  if (summary) {
+    summary.isActive = true
+  }
 }

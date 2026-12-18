@@ -1,10 +1,14 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { BrowserExpectedUrlMismatch } from './browser-expected-url'
 
 export const BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY = 'automation-v1' as const
 // Older hosts re-parse params and would drop expectUrl, so commands carrying it need this.
 export const BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY = 'expect-url-v1' as const
+// Older client hosts check expectUrl only before mouseClick's press, not before its release.
+export const BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY =
+  'mouse-click-expect-url-v1' as const
 export const BROWSER_CLIENT_AUTOMATION_PARAMS_MAX_BYTES = 256 * 1024
 // Why: sized to a host's 1 MiB inbound frame, which sealing inflates by 4/3.
 export const BROWSER_CLIENT_AUTOMATION_RESULT_MAX_BYTES = 768 * 1024
@@ -156,7 +160,7 @@ export type BrowserClientAutomationResult = z.infer<typeof BrowserClientAutomati
 
 export function truncateBrowserClientAutomationErrorMessage(message: string): string | undefined {
   return message.length > 0
-    ? message.slice(0, BROWSER_CLIENT_AUTOMATION_ERROR_MESSAGE_MAX_LENGTH)
+    ? sliceAtCodeUnitLimit(message, BROWSER_CLIENT_AUTOMATION_ERROR_MESSAGE_MAX_LENGTH)
     : undefined
 }
 

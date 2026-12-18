@@ -1,7 +1,11 @@
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import React, { createContext, useContext, useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { recomputeOn } from '@/lib/recompute-on'
+import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/live-tab-title-store'
+import { useLiveTabTitlesVersion } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 import { hasAwakeStructuredChat } from '@/store/slices/agent-status/structured-sessions/structured-chat-slept-at'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
@@ -65,9 +69,10 @@ export function PaletteLiveStatusProvider({
   children: React.ReactNode
 }): React.JSX.Element {
   const now = useNow(30_000, active)
+  const liveTitlesVersion = useLiveTabTitlesVersion(active)
   const {
     agentStatusByPaneKey,
-    runtimePaneTitlesByTabId,
+    runtimePaneTitlesByTabId: baselineRuntimePaneTitlesByTabId,
     ptyIdsByTabId,
     terminalLayoutsByTabId,
     tabsByWorktree,
@@ -75,7 +80,18 @@ export function PaletteLiveStatusProvider({
     migrationUnsupportedByPtyId,
     unreadTerminalTabs,
     unreadAgentCompletionPanes
-  } = useAppStore(
+  } = useAppStoreFields(
+    [
+      'agentStatusByPaneKey',
+      'runtimePaneTitlesByTabId',
+      'ptyIdsByTabId',
+      'terminalLayoutsByTabId',
+      'tabsByWorktree',
+      'browserTabsByWorktree',
+      'migrationUnsupportedByPtyId',
+      'unreadTerminalTabs',
+      'unreadAgentCompletionPanes'
+    ],
     useShallow((s) =>
       active
         ? {
@@ -92,7 +108,18 @@ export function PaletteLiveStatusProvider({
         : EMPTY_LIVE_INPUTS
     )
   )
-  const statusEpoch = useAppStore((s) => (active ? s.agentStatusEpoch : 0))
+  const runtimePaneTitlesByTabId = useMemo(
+    () =>
+      recomputeOn([liveTitlesVersion], () =>
+        active
+          ? readLiveRuntimePaneTitlesRecord(baselineRuntimePaneTitlesByTabId)
+          : baselineRuntimePaneTitlesByTabId
+      ),
+    [active, baselineRuntimePaneTitlesByTabId, liveTitlesVersion]
+  )
+  const statusEpoch = useAppStoreKey('agentStatusEpoch', (agentStatusEpoch) =>
+    active ? agentStatusEpoch : 0
+  )
 
   const value = useMemo<PaletteLiveStatus>(() => {
     // Share one freshness tick so worktree state and its done dot cannot expire at different times.
@@ -201,8 +228,10 @@ export function PaletteWorktreeStatusDot({
   worktree: Pick<Worktree, 'id'>
 }): React.JSX.Element | null {
   const live = useLiveStatus()
-  const hasStructuredChat = useAppStore((s) =>
-    hasAwakeStructuredChat(s.unifiedTabsByWorktree[worktree.id], s.structuredChatSleptAtByPaneKey)
+  const hasStructuredChat = useAppStoreFields(
+    ['unifiedTabsByWorktree', 'structuredChatSleptAtByPaneKey'],
+    (s) =>
+      hasAwakeStructuredChat(s.unifiedTabsByWorktree[worktree.id], s.structuredChatSleptAtByPaneKey)
   )
   const paneForegroundAgentByPaneKey = useAppStore((s) =>
     selectPaneForegroundAgentsForWorktree(s, worktree.id)

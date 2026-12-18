@@ -59,7 +59,7 @@ describe('Droid Task subagents', () => {
     task({ sessionUpdate: 'tool_call', title: 'Task', status: 'pending', rawInput: input }, 2)
     task({ _meta: { subagent_session_info: { session_id: 'child', message_start_index: 0 } } }, 3)
     task({ status: 'failed', rawOutput: { text: 'Tool execution cancelled by user' } }, 4)
-    lane.promptResult('send-1', { stopReason: 'cancelled' }, 5, true)
+    lane.promptResult('send-1', { stopReason: 'cancelled' }, 5, 'stop')
     expect(states()).toEqual(['working Ping explorer subagent', 'cancelled'])
   })
 })

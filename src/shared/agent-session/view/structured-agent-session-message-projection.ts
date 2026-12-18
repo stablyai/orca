@@ -27,9 +27,10 @@ import {
   structuredAgentSessionEchoRows
 } from './structured-agent-session-echo-rows'
 import {
-  automationResultMarks,
+  clearedAutomationResultIds,
   withAutomationResultMarks
 } from '../../bots/bot-automation-result-marks'
+import { structuredAgentSessionUnreadSteers } from './structured-agent-session-unread-steers'
 import { isActionableStructuredAgentSessionPrompt } from './structured-agent-session-live-turn'
 import {
   agentSessionContextSequenceFor,
@@ -49,6 +50,8 @@ export type StructuredAgentSessionOptimisticMessage = {
   options?: Readonly<Record<string, string>>
   /** Sent while the chat read Stopping: drawn after the turn being stopped. */
   sentWhileStopping?: true
+  /** A steer the host holds until the running turn takes it in. */
+  steers?: true
 }
 
 export function structuredAgentSessionCommandItemIds(
@@ -127,6 +130,22 @@ function startFailureRowsAfter(
   return rows
 }
 
+/** Start-failure rows hidden because a later resend replaced the rejected send they answered. */
+export function structuredAgentSessionReplacedStartFailureRowIds(
+  items: readonly AgentJournalRenderItem[],
+  submissions: readonly AgentJournalSubmission[]
+): Set<string> {
+  if (!submissions.some((submission) => submission.dispatchState === 'rejected')) {
+    return new Set()
+  }
+  const { resent } = structuredAgentSessionRejectedShownInPlace(
+    submissions,
+    structuredAgentSessionCommandItemIds(items),
+    items.filter((item) => isAgentSessionContextClear(item.body)).map((item) => item.sequence)
+  )
+  return resent.size > 0 ? startFailureRowsAfter(items, resent) : resent
+}
+
 export function projectStructuredAgentSessionMessages(
   items: readonly AgentJournalRenderItem[],
   optimistic: readonly StructuredAgentSessionOptimisticMessage[],
@@ -194,7 +213,8 @@ export function projectStructuredAgentSessionMessageRows(
       submission
     ])
   )
-  const marks = automationResultMarks(visibleItems)
+  const unreadSteers = structuredAgentSessionUnreadSteers(visibleItems, submissions)
+  const clearedNotes = clearedAutomationResultIds(visibleItems)
   const delivered: NativeChatMessage[] = []
   const held: NativeChatMessage[] = []
   const shownStopped = new Set<string>()
@@ -206,11 +226,12 @@ export function projectStructuredAgentSessionMessageRows(
         ? {
             ...row,
             deliveryState: submission.dispatchState,
+            ...(unreadSteers.has(row.id) ? { unreadSteer: true as const } : {}),
             ...(submission.queuedMessageId ? { queuedMessageId: submission.queuedMessageId } : {})
           }
         : submission?.queuedMessageId && row.from
           ? deliveredAgentMailRow(row, submission.queuedMessageId)
-          : row
+          : withNotAnswered(row, submission)
     // Until handover, queued sends have no conversation position.
     if (
       submission &&
@@ -219,7 +240,7 @@ export function projectStructuredAgentSessionMessageRows(
     ) {
       held.push({ ...message, queued: true })
     } else if (!placement || !stoppedBeforeStart.has(message.id)) {
-      delivered.push(withAutomationResultMarks(message, marks))
+      delivered.push(withAutomationResultMarks(message, clearedNotes))
     } else {
       const { opensTurn, position } = placement(message.id)
       moved ||= position !== undefined
@@ -301,4 +322,13 @@ export function pendingStructuredSessionPrompts({
       item.body.resolution.state === 'pending' &&
       isActionableStructuredAgentSessionPrompt(item.itemId, actionablePromptIds)
   )
+}
+
+/** A steer a Stop or a close cut off before the agent read it; other marker values are ignored. */
+function withNotAnswered(
+  row: NativeChatMessage,
+  submission: AgentJournalSubmission | undefined
+): NativeChatMessage {
+  const notAnswered = submission?.dispatchState === 'accepted' ? submission.notAnswered : undefined
+  return notAnswered === 'stop' || notAnswered === 'close' ? { ...row, notAnswered } : row
 }

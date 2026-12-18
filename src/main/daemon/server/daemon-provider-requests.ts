@@ -33,5 +33,5 @@ export function answerProviderRequest(
       .catch(() => null)
       .then((outcome) => ({ outcome }))
   }
-  return spawnHostedProvider(request.payload, options.acceptsProviderWork())
+  return spawnHostedProvider(request.payload, options.acceptsProviderWork)
 }

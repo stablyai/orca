@@ -10,10 +10,11 @@ export type PaletteLayout = {
   paletteHeight: number
   left: number
   top: number
-  /** The saved position and top limit this layout was derived for. */
+  /** The saved position, top limit, and extra bottom clearance this layout was derived for. */
   x: number
   y: number
   topMin: number
+  bottomClearance?: number
 }
 
 export function samePaletteLayout(a: PaletteLayout, b: PaletteLayout): boolean {
@@ -26,15 +27,19 @@ export function samePaletteLayout(a: PaletteLayout, b: PaletteLayout): boolean {
     a.top === b.top &&
     a.x === b.x &&
     a.y === b.y &&
-    a.topMin === b.topMin
+    a.topMin === b.topMin &&
+    (a.bottomClearance ?? 0) === (b.bottomClearance ?? 0)
   )
 }
 
 /** Gap kept between the palette and every edge of the page. */
 export const PALETTE_EDGE_INSET_PX = 8
-const KEY_STEP = 0.05
-const KEY_STEP_LARGE = 0.25
-const HINT_GAP_PX = 8
+/** Gap under the palette at its lowest (its default spot), so it floats clear of the page's bottom edge. */
+export const PALETTE_BOTTOM_INSET_PX = 20
+const PALETTE_HINT_GAP_PX = 8
+export const PALETTE_TOOLTIP_OFFSET_PX = 6
+/** Inner trigger inset (p-1 + border = 5px) plus ~5px tooltip arrow and breathing gap above the hint pill. */
+const PALETTE_TOOLTIP_HINT_EXTRA_PX = 12
 /** A one-line hint's height, until the rendered hint is measured. */
 export const PALETTE_HINT_LINE_PX = 24
 /** Releasing this close to the horizontal centre (as a fraction of travel) snaps back to centre. */
@@ -70,18 +75,64 @@ export function paletteRatioForOffset(
   return Math.min(1, Math.max(0, (offset - min) / travel))
 }
 
-/** Fractions the palette shows at now; the vertical one counts from the current top limit. */
+export function paletteCanMoveY(
+  boundsHeight: number,
+  paletteHeight: number,
+  topMin: number,
+  bottomClearance: number = 0
+): boolean {
+  return (
+    boundsHeight - Math.max(0, bottomClearance) - paletteHeight - PALETTE_EDGE_INSET_PX - topMin > 0
+  )
+}
+
+/**
+ * Inverse of vertical placement: saves `1` only at a bottom-clearance ceiling, preserves `fallback`
+ * when clearance leaves no vertical travel, and otherwise uses full `boundsHeight` so releasing above
+ * the ceiling never jumps on the next layout pass.
+ */
+export function paletteVerticalRatioForTop(
+  top: number,
+  boundsHeight: number,
+  paletteHeight: number,
+  fallback: number,
+  topMin: number,
+  bottomClearance: number = 0
+): number {
+  if (!paletteCanMoveY(boundsHeight, paletteHeight, topMin, bottomClearance)) {
+    return fallback
+  }
+  if (wasClampedAtBottomCeiling(top, boundsHeight, paletteHeight, topMin, bottomClearance)) {
+    return 1
+  }
+  return paletteRatioForOffset(top, boundsHeight, paletteHeight, fallback, topMin)
+}
+
+/** Fractions the palette shows at now, matching vertical clamping against any bottom clearance. */
 export function paletteShownPosition(layout: PaletteLayout): AnnotatePalettePosition {
   return {
-    x: paletteRatioForOffset(layout.left, layout.boundsWidth, layout.paletteWidth, 0.5),
-    y: paletteRatioForOffset(
+    x: paletteRatioForOffset(layout.left, layout.boundsWidth, layout.paletteWidth, layout.x),
+    y: paletteVerticalRatioForTop(
       layout.top,
       layout.boundsHeight,
       layout.paletteHeight,
-      0,
-      layout.topMin
+      layout.y,
+      layout.topMin,
+      layout.bottomClearance ?? 0
     )
   }
+}
+
+export function paletteMaxTop(
+  boundsHeight: number,
+  paletteHeight: number,
+  topMin: number,
+  bottomClearance: number = 0
+): number {
+  return Math.max(
+    topMin,
+    boundsHeight - paletteHeight - PALETTE_EDGE_INSET_PX - Math.max(0, bottomClearance)
+  )
 }
 
 /**
@@ -119,9 +170,10 @@ export function paletteHintPlacement(
 ): CSSProperties {
   const { left, top, paletteHeight, paletteWidth, boundsWidth } = layout
   const vertical =
-    layout.boundsHeight - top - paletteHeight < hintHeight + HINT_GAP_PX * 2
-      ? { bottom: `calc(100% - ${top - HINT_GAP_PX}px)` }
-      : { top: top + paletteHeight + HINT_GAP_PX }
+    layout.boundsHeight - (layout.bottomClearance ?? 0) - top - paletteHeight <
+    hintHeight + PALETTE_HINT_GAP_PX * 2
+      ? { bottom: `calc(100% - ${top - PALETTE_HINT_GAP_PX}px)` }
+      : { top: top + paletteHeight + PALETTE_HINT_GAP_PX }
   if (layout.x === 0.5) {
     const centre = left + paletteWidth / 2
     const half = Math.max(0, Math.min(centre, boundsWidth - centre) - PALETTE_EDGE_INSET_PX)
@@ -141,17 +193,44 @@ export function paletteHintPlacement(
   return { ...vertical, left, maxWidth: `calc(100% - ${left + PALETTE_EDGE_INSET_PX}px)` }
 }
 
+/** Tooltip distance from the palette: past the hint and arrow when it sits on their side, so they never cover it. */
+export function paletteTooltipOffset(
+  showHint: boolean,
+  hintPlacement: CSSProperties,
+  hintHeight: number,
+  side: 'top' | 'bottom'
+): number {
+  const hintOnSide = showHint && 'bottom' in hintPlacement === (side === 'top')
+  return (
+    PALETTE_TOOLTIP_OFFSET_PX +
+    (hintOnSide ? hintHeight + PALETTE_HINT_GAP_PX + PALETTE_TOOLTIP_HINT_EXTRA_PX : 0)
+  )
+}
+
+function wasClampedAtBottomCeiling(
+  top: number,
+  boundsHeight: number,
+  paletteHeight: number,
+  topMin: number,
+  bottomClearance: number
+): boolean {
+  if (bottomClearance <= 0) {
+    return false
+  }
+  return top >= paletteMaxTop(boundsHeight, paletteHeight, topMin, bottomClearance) - 0.5
+}
+
 /**
  * The layout for a fresh measurement. A bounds resize, a new saved position or a new top limit re-derives that axis
- * from the saved fraction. A content-only width change (a tool switch, fit compaction) keeps the point at the saved
- * fraction of the palette's width where it was: a centred palette stays centred and a right one keeps its right edge.
- * A palette that had no room to move was pinned, not placed, so it re-derives.
+ * from the saved fraction. Extra bottom clearance acts as a clamp ceiling so mid-page palettes never bounce when
+ * a bottom status bubble toggles.
  */
 export function paletteMeasuredLayout(
   prev: PaletteLayout | null,
   sizes: Pick<PaletteLayout, 'boundsWidth' | 'boundsHeight' | 'paletteWidth' | 'paletteHeight'>,
   saved: AnnotatePalettePosition,
-  topMin: number
+  topMin: number,
+  bottomClearance: number = 0
 ): PaletteLayout {
   const { boundsWidth, boundsHeight, paletteWidth, paletteHeight } = sizes
   const { x, y } = saved
@@ -167,15 +246,26 @@ export function paletteMeasuredLayout(
     boundsWidth,
     paletteWidth
   )
+  const prevClearance = prev?.bottomClearance ?? 0
+  const clearanceDroppedWhileClamped =
+    prev !== null &&
+    bottomClearance < prevClearance &&
+    wasClampedAtBottomCeiling(
+      prev.top,
+      prev.boundsHeight,
+      prev.paletteHeight,
+      prev.topMin,
+      prevClearance
+    )
   const keepTop =
-    prev !== null && prev.boundsHeight === boundsHeight && prev.y === y && prev.topMin === topMin
-  const top = clampPaletteOffset(
-    keepTop ? prev.top : paletteOffsetForRatio(y, boundsHeight, paletteHeight, topMin),
-    boundsHeight,
-    paletteHeight,
-    topMin
-  )
-  const next: PaletteLayout = { ...sizes, left, top, x, y, topMin }
+    prev !== null &&
+    prev.boundsHeight === boundsHeight &&
+    prev.y === y &&
+    prev.topMin === topMin &&
+    !clearanceDroppedWhileClamped
+  const baseTop = keepTop ? prev.top : paletteOffsetForRatio(y, boundsHeight, paletteHeight, topMin)
+  const top = clampPaletteOffset(baseTop, boundsHeight - bottomClearance, paletteHeight, topMin)
+  const next: PaletteLayout = { ...sizes, left, top, x, y, topMin, bottomClearance }
   return prev && samePaletteLayout(prev, next) ? prev : next
 }
 
@@ -187,6 +277,7 @@ export function paletteReanchor(
   axis?: 'x' | 'y'
 ): PaletteLayout {
   const { boundsWidth, boundsHeight, paletteWidth, paletteHeight } = layout
+  const clearance = layout.bottomClearance ?? 0
   return {
     ...layout,
     left: axis === 'y' ? layout.left : paletteOffsetForRatio(saved.x, boundsWidth, paletteWidth),
@@ -195,105 +286,10 @@ export function paletteReanchor(
         ? layout.top
         : clampPaletteOffset(
             paletteOffsetForRatio(saved.y, boundsHeight, paletteHeight, topMin),
-            boundsHeight,
+            boundsHeight - clearance,
             paletteHeight,
             topMin
           ),
     topMin
   }
-}
-
-/** The sizes a drag was measured against, where it started, and the saved position it started from. */
-export type PaletteDragStart = {
-  boundsWidth: number
-  boundsHeight: number
-  paletteWidth: number
-  paletteHeight: number
-  left: number
-  top: number
-  topMin: number
-  saved: AnnotatePalettePosition
-}
-
-/**
- * Where a drag comes to rest and what it saves. `released` is null for a cancelled drag; on each axis it holds the
- * pointer's unclamped end (null where the pointer didn't move), clamped here against the limits current at release:
- * a find bar can close between the last move and the release. Only an axis the pointer moved and that has room to
- * move is written: any other keeps its saved fraction (reading it back from an anchored or pinned edge would drift
- * it), so a press that never moved saves nothing.
- */
-export function paletteDragRest(
-  start: PaletteDragStart,
-  released: { left: number | null; top: number | null } | null,
-  topMin: number
-): { left: number; top: number; save: AnnotatePalettePosition | null; snapped: boolean } {
-  const { boundsWidth, boundsHeight, paletteWidth, paletteHeight, saved } = start
-  // An axis with no room to move is out of the drag whatever the pointer does: snapping or saving it would replace
-  // the place it is kept for (a wider page later) with where the palette is pinned now.
-  const canMoveX = boundsWidth - paletteWidth - PALETTE_EDGE_INSET_PX * 2 > 0
-  const canMoveY = boundsHeight - paletteHeight - PALETTE_EDGE_INSET_PX - topMin > 0
-  const rawLeft = canMoveX ? (released?.left ?? null) : null
-  const releasedLeft =
-    rawLeft === null ? null : clampPaletteOffset(rawLeft, boundsWidth, paletteWidth)
-  const releasedTop = canMoveY ? (released?.top ?? null) : null
-  const rawX =
-    releasedLeft === null
-      ? saved.x
-      : paletteRatioForOffset(releasedLeft, boundsWidth, paletteWidth, saved.x)
-  const x = releasedLeft === null ? saved.x : snapPaletteRatio(rawX)
-  const left =
-    releasedLeft === null
-      ? start.left
-      : x === rawX
-        ? releasedLeft
-        : paletteOffsetForRatio(x, boundsWidth, paletteWidth)
-  // An unmoved top stays put, unless a find bar opened or closed meanwhile: then the saved height goes against the
-  // new limit.
-  const top =
-    releasedTop !== null
-      ? clampPaletteOffset(releasedTop, boundsHeight, paletteHeight, topMin)
-      : topMin === start.topMin
-        ? start.top
-        : clampPaletteOffset(
-            paletteOffsetForRatio(saved.y, boundsHeight, paletteHeight, topMin),
-            boundsHeight,
-            paletteHeight,
-            topMin
-          )
-  const y =
-    releasedTop === null
-      ? saved.y
-      : paletteRatioForOffset(top, boundsHeight, paletteHeight, saved.y, topMin)
-  const moved = releasedLeft !== null || releasedTop !== null
-  return { left, top, save: moved ? { x, y } : null, snapped: x !== rawX }
-}
-
-/**
- * Where a grip key moves the palette: the moved axis steps from where it shows now, the other keeps its saved
- * value (a find bar can push the shown top below the saved one; a sideways key must not save that). `moves` is false
- * for a key against the edge: committing it would overwrite a saved place that an anchored edge hides. Null for keys
- * that don't move it that way.
- */
-export function paletteKeyMove(
-  key: string,
-  large: boolean,
-  shown: AnnotatePalettePosition,
-  saved: AnnotatePalettePosition,
-  canMoveX: boolean,
-  canMoveY: boolean
-): { next: AnnotatePalettePosition; axis: 'x' | 'y'; moves: boolean } | null {
-  const step = large ? KEY_STEP_LARGE : KEY_STEP
-  let next: AnnotatePalettePosition | null = null
-  if (canMoveX && (key === 'ArrowLeft' || key === 'ArrowRight')) {
-    next = { x: key === 'ArrowLeft' ? shown.x - step : shown.x + step, y: saved.y }
-  } else if (canMoveY && (key === 'ArrowUp' || key === 'ArrowDown')) {
-    next = { x: saved.x, y: key === 'ArrowUp' ? shown.y - step : shown.y + step }
-  } else if (canMoveX && (key === 'Home' || key === 'End')) {
-    next = { x: key === 'Home' ? 0 : 1, y: saved.y }
-  }
-  if (next === null) {
-    return null
-  }
-  const axis = key === 'ArrowUp' || key === 'ArrowDown' ? 'y' : 'x'
-  return { next, axis, moves: Math.min(1, Math.max(0, next[axis])) !== shown[axis] }
 }

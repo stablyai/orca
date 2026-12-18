@@ -1,4 +1,5 @@
 import { boundedStoredJson, boundedStoredJsonSql } from './journal-stored-json-bounds'
+import { hydrateJournalItemOwner } from './journal-item-owner-column'
 import type {
   AgentJournalRenderItem,
   AgentJournalSnapshot
@@ -55,7 +56,7 @@ export function readJournalDomainPublication(
         ])
       ]
       const rows = db
-        .prepare(`SELECT item.item_id,item.wire_version,item.wire_json,
+        .prepare(`SELECT item.item_id,item.wire_version,item.wire_json,item.item_owner_json,
           ${boundedStoredJsonSql('item.payload_json', 'payload_json', { shortenColumn: 'item.payload_json' })} FROM json_each(?) wanted
         CROSS JOIN journal_items item INDEXED BY journal_items_visible_position
         WHERE item.session_id=? AND item.epoch=? AND item.hidden=0 AND item.sequence=wanted.value
@@ -75,8 +76,9 @@ export function readJournalDomainPublication(
             sequence: Number(head.last_sequence)
           },
           items: rows.map((row) => {
-            const item = scope.decode<AgentJournalRenderItem>(
-              boundedStoredJson(row, 'payload_json')
+            const item = hydrateJournalItemOwner(
+              scope.decode<AgentJournalRenderItem>(boundedStoredJson(row, 'payload_json')),
+              row.item_owner_json
             )
             return resolveJournalDomainDisplay(
               item,

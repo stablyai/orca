@@ -178,17 +178,19 @@ async function processBundleSheet(
   skipDetection?: boolean
 ): Promise<{ url: string; detected: DetectedSpriteCacheEntry | null } | null> {
   let detected: DetectedSpriteCacheEntry | null = null
+  let canvas: HTMLCanvasElement | null = null
   try {
     const img = await loadImage(srcUrl)
-    const canvas = document.createElement('canvas')
+    canvas = document.createElement('canvas')
     canvas.width = img.naturalWidth
     canvas.height = img.naturalHeight
-    const ctx = canvas.getContext('2d')
+    const sheetCanvas = canvas
+    const ctx = sheetCanvas.getContext('2d')
     if (!ctx) {
       return null
     }
     ctx.drawImage(img, 0, 0)
-    const data = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    const data = ctx.getImageData(0, 0, sheetCanvas.width, sheetCanvas.height)
     keyMagenta(data.data)
     ctx.putImageData(data, 0, 0)
     // Detect after keying so transparent gutters separate frames instead of one whole-sheet frame.
@@ -196,7 +198,7 @@ async function processBundleSheet(
     if (sprite && sprite.frames.length >= 1) {
       // allSettled lets failed crops release successful bitmaps before falling back.
       const results = await Promise.allSettled(
-        sprite.frames.map((f) => createImageBitmap(canvas, f.x, f.y, f.w, f.h))
+        sprite.frames.map((f) => createImageBitmap(sheetCanvas, f.x, f.y, f.w, f.h))
       )
       const rejected = results.some((r) => r.status === 'rejected')
       if (rejected) {
@@ -211,7 +213,7 @@ async function processBundleSheet(
         detected = { frames: sprite.frames, bitmaps, fps: spriteFps ?? 8 }
       }
     }
-    const out = await new Promise<Blob | null>((res) => canvas.toBlob(res, 'image/png'))
+    const out = await new Promise<Blob | null>((res) => sheetCanvas.toBlob(res, 'image/png'))
     if (!out) {
       closeDetectedSpriteCacheEntry(detected)
       return null
@@ -225,6 +227,11 @@ async function processBundleSheet(
   } catch {
     closeDetectedSpriteCacheEntry(detected)
     return null
+  } finally {
+    if (canvas) {
+      canvas.width = 0
+      canvas.height = 0
+    }
   }
 }
 
