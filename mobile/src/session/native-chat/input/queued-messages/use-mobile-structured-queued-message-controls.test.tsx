@@ -5,6 +5,10 @@ import type { AgentJournalRenderItem } from '../../../../../../src/shared/agent-
 import { agentSessionFailureWords } from '../../../../../../src/shared/agent-session/failures/agent-session-failure-words'
 import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
 import { structuredAgentSessionHostSupport } from '../../agent-session/mobile-structured-agent-session-host-support'
+import {
+  useMobileStructuredSends,
+  type MobileStructuredSends
+} from '../../composer/delivery/use-mobile-structured-sends'
 import { useMobileStructuredQueuedMessageControls } from './use-mobile-structured-queued-message-controls'
 import type * as QueueBatch from '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
 
@@ -64,6 +68,12 @@ vi.mock(
     useMobileWaitingAgentMailArrivalAnnouncement: () => {}
   })
 )
+vi.mock('../../composer/drafts/mobile-native-chat-draft-persistence', () => ({
+  saveMobileNativeChatDraft: () => {}
+}))
+vi.mock('../../composer/drafts/mobile-native-chat-draft-store', () => ({
+  returnMobileNativeChatInFlightSend: () => {}
+}))
 
 type Args = Parameters<typeof useMobileStructuredQueuedMessageControls>[0]
 type Mounted = {
@@ -93,6 +103,7 @@ async function show(args: Args) {
 afterEach(() => {
   act(() => view?.unmount())
   view = undefined
+  vi.useRealTimers()
   Object.assign(counts, { offers: 0, builds: 0, clears: 0 })
 })
 
@@ -201,7 +212,7 @@ function turn(fields: Partial<NonNullable<Args['batchTurn']>> & { sending?: bool
     turnId: 'turn-7',
     queueSendsNext: false,
     sendsOut: { sending: () => sending },
-    sends: { unconfirmed: false },
+    sends: { unconfirmed: false, hasUnconfirmed: () => false },
     ...rest
   }
 }
@@ -240,7 +251,7 @@ it('joins the running turn on capable hosts and waits on unconfirmed sends or ol
   expect(sent.at(-1)).toEqual({ liveTurnId: 'turn-7', revision: 'rev', messageIds: ids(2) })
 
   // An unknown earlier send may already be in the turn; the queue about to drain or an older host waits.
-  const unconfirmed = turn({ sends: { unconfirmed: true } })
+  const unconfirmed = turn({ sends: { unconfirmed: true, hasUnconfirmed: () => true } })
   expect((await show({ ...args, batchTurn: unconfirmed })).sendAll?.block).toBe('working')
   expect((await show({ ...args, batchTurn: turn({ queueSendsNext: true }) })).sendAll?.block).toBe(
     'working'
@@ -266,6 +277,47 @@ it('refuses a live batch without building or sending when a composer send starts
   sending = true
   expect(await live.send()).toBe(false)
   expect([counts.builds, sent]).toEqual([0, []])
+})
+
+it('refuses a live batch without building or sending when an unconfirmed send is held before commit', async () => {
+  vi.useFakeTimers()
+  const sent: unknown[] = []
+  let sends!: MobileStructuredSends
+  let queued!: ReturnType<typeof useMobileStructuredQueuedMessageControls>
+  const sendsOut = { sending: () => false }
+  function LiveChat(args: Args): null {
+    sends = useMobileStructuredSends({
+      sessionKey: args.sessionKey,
+      sessionId: args.sessionId,
+      submissions: args.submissions,
+      queuedMessages: args.queuedMessages,
+      onSendError: args.onSendError
+    })
+    queued = useMobileStructuredQueuedMessageControls({
+      ...args,
+      batchTurn: { turnId: 'turn-7', queueSendsNext: false, sendsOut, sends }
+    })
+    return null
+  }
+  const base = liveArgs(sent)
+  await act(async () => {
+    view = create(createElement(LiveChat, base))
+  })
+  const live = queued.sendAll!
+  expect(live.block).toBeUndefined()
+  // Streamed re-renders keep the same sendAll callback identity.
+  await act(async () => {
+    view!.update(createElement(LiveChat, { ...base }))
+  })
+  expect(queued.sendAll!.send).toBe(live.send)
+
+  let accepted: boolean | undefined
+  await act(async () => {
+    sends.holdUnconfirmed('lost', () => {})
+    accepted = await live.send()
+  })
+  expect([accepted, counts.builds, sent]).toEqual([false, 0, []])
+  expect(queued.sendAll?.block).toBe('working')
 })
 
 it.each([51, 510])(

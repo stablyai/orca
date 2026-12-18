@@ -66,12 +66,20 @@ const send = (clientMessageId: string) => ({
 
 it('stays unconfirmed from a lost reply until a late echo or the hand-back', () => {
   vi.useFakeTimers()
-  expect(show(base).unconfirmed).toBe(false)
+  const first = show(base)
+  expect([first.unconfirmed, first.hasUnconfirmed(base.sessionKey)]).toEqual([false, false])
+  let liveBeforeCommit: boolean | undefined
   act(() => {
     sends!.accept(send('lost'))
     sends!.holdUnconfirmed('lost', () => {})
+    liveBeforeCommit = first.hasUnconfirmed(base.sessionKey)
   })
-  expect(sends!.unconfirmed).toBe(true)
+  expect([
+    liveBeforeCommit,
+    first.hasUnconfirmed('chat-b'),
+    sends!.unconfirmed,
+    sends!.hasUnconfirmed === first.hasUnconfirmed
+  ]).toEqual([true, false, true, true])
   // Another chat on the same screen is not held by it.
   expect(show({ ...base, sessionKey: 'chat-b', sessionId: 'chat-b' }).unconfirmed).toBe(false)
   expect(show(base).unconfirmed).toBe(true)
@@ -141,7 +149,8 @@ it.each([51, 510])('answers for its chat without visiting %i unresolved sends', 
     vi.spyOn(Map.prototype, Symbol.iterator)
   ]
   for (let render = 0; render < 100; render += 1) {
-    expect(show(base).unconfirmed).toBe(true)
+    const shown = show(base)
+    expect([shown.unconfirmed, shown.hasUnconfirmed(base.sessionKey)]).toEqual([true, true])
   }
   // Only maps holding the unresolved sends count: React's own bookkeeping maps are tiny.
   const visits = spies

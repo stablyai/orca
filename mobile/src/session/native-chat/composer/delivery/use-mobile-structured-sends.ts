@@ -41,6 +41,8 @@ export type MobileStructuredSends = {
   holdUnconfirmed: (clientMessageId: string, onUnconfirmed: () => void) => void
   /** A send of this chat's whose outcome is unknown: lost reply or saved from before a reopen. */
   unconfirmed: boolean
+  /** Live check for a chat's unconfirmed sends before React commits a hold. */
+  hasUnconfirmed: (sessionKey: string) => boolean
 }
 
 export function useMobileStructuredSends(args: {
@@ -54,16 +56,8 @@ export function useMobileStructuredSends(args: {
   /** Asks the host whether it recorded a send; null where only the loaded pages can say. */
   confirmRecorded?: ((clientMessageId: string) => Promise<boolean> | null) | null
 }): MobileStructuredSends {
-  const {
-    confirmRecorded = null,
-    connected = true,
-    cursor,
-    onSendError,
-    queuedMessages,
-    sessionId = null,
-    sessionKey,
-    submissions
-  } = args
+  const { confirmRecorded = null, connected = true, cursor, onSendError } = args
+  const { queuedMessages, sessionId = null, sessionKey, submissions } = args
   const [sendsBySession, setSendsBySession] = useState<
     Record<string, readonly MobileStructuredSend[]>
   >({})
@@ -80,8 +74,8 @@ export function useMobileStructuredSends(args: {
   // Expired holds whose host lookup is out: a row arriving meanwhile still settles them.
   const [asking] = useState(() => new Set<string>())
   // Every held or still-asked send, so the chat's other controls can wait on it.
-  const unresolved = useMobileUnresolvedSends(sessionKey, holds)
-  const { hold, settle, resolve, noteEchoes, replied, unconfirmed } = unresolved
+  const { hold, settle, resolve, noteEchoes, replied, hasChat, unconfirmed } =
+    useMobileUnresolvedSends(sessionKey, holds)
   useLayoutEffect(() => {
     holds.setConnected(connected)
   }, [connected, holds])
@@ -323,6 +317,7 @@ export function useMobileStructuredSends(args: {
     acknowledge,
     reject,
     holdUnconfirmed,
-    unconfirmed
+    unconfirmed,
+    hasUnconfirmed: hasChat
   }
 }

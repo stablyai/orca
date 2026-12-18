@@ -117,12 +117,14 @@ export function useMobileUnresolvedSends(
     [echoed, held]
   )
   const replied = useCallback((id: string) => echoed.delete(id), [echoed])
+  const hasChat = useCallback((chat: string) => latest.current.chats.has(chat), [latest])
   return {
     hold,
     settle,
     resolve,
     noteEchoes,
     replied,
+    hasChat,
     unconfirmed: unresolved.chats.has(sessionKey)
   }
 }

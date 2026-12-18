@@ -88,7 +88,7 @@ export type MobileQueuedBatchTurn = {
   turnId: string | null
   queueSendsNext: boolean
   sendsOut: { sending: () => boolean }
-  sends: { unconfirmed: boolean }
+  sends: { unconfirmed: boolean; hasUnconfirmed: (sessionKey: string) => boolean }
 }
 
 export function useMobileQueuedBatch(
@@ -109,6 +109,7 @@ export function useMobileQueuedBatch(
   const t = useMobileTranslation()
   const turn = args.batchTurn
   const sendsOut = turn?.sendsOut
+  const hasUnconfirmed = turn?.sends.hasUnconfirmed
   const live = queueBatchLive(
     args.batchLiveCapable === true,
     turn?.turnId,
@@ -132,7 +133,10 @@ export function useMobileQueuedBatch(
   const attemptRef = useRef<{ sessionKey: string; attempt: QueueBatchAttempt } | null>(null)
   const sendAll = useCallback(async (): Promise<boolean> => {
     // Built here, never in render: a disabled control must not allocate its payload.
-    const batch = sendsOut?.sending() === true ? undefined : batchOffer?.buildBatch?.()
+    const batch =
+      sendsOut?.sending() === true || hasUnconfirmed?.(sessionKey) === true
+        ? undefined
+        : batchOffer?.buildBatch?.()
     if (!batch) {
       return false
     }
@@ -156,6 +160,6 @@ export function useMobileQueuedBatch(
       }
     }
     return resolved(result.status === 'accepted')
-  }, [batchOffer, mutate, onSendError, resolved, sendsOut, sessionKey, t])
+  }, [batchOffer, hasUnconfirmed, mutate, onSendError, resolved, sendsOut, sessionKey, t])
   return batchOffer ? { block: batchOffer.block, send: sendAll } : undefined
 }
