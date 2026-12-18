@@ -27,6 +27,16 @@ export function getProbeOnlyTabIds(
   return restriction ? probeOnlyTabs.get(restriction) : undefined
 }
 
+export function carryProbeOnlyTabs(
+  from: ReadonlySet<string> | undefined,
+  to: ReadonlySet<string>
+): void {
+  const probeOnly = getProbeOnlyTabIds(from)
+  if (probeOnly) {
+    probeOnlyTabs.set(to, probeOnly)
+  }
+}
+
 export function activationAdmissionCount(
   restriction: ReadonlySet<string> | null | undefined,
   deferred: ReadonlySet<string> | undefined
@@ -61,10 +71,7 @@ export function carryActivationAdmissionDrained(
   from: ReadonlySet<string>,
   to: ReadonlySet<string>
 ): void {
-  const probeOnly = probeOnlyTabs.get(from)
-  if (probeOnly) {
-    probeOnlyTabs.set(to, probeOnly)
-  }
+  carryProbeOnlyTabs(from, to)
   if (drainedRestrictions.has(from)) {
     drainedRestrictions.add(to)
   }

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
 import {
   activationAdmissionCount,
+  getProbeOnlyTabIds,
   isActivationAdmissionEligible,
   markActivationAdmissionDrained,
   pickNextActivationDeferredTabId,
@@ -63,14 +64,19 @@ export function useActivationDeferredTabAdmission(
       const deferred = activationDeferredMountTabIdsByWorktreeRef.current.get(worktreeId)
       const nextTabId = pickNextActivationDeferredTabId(warmableTabIds, deferred)
       if (!nextTabId) {
-        // A pending probe can still release a live tab. Its capability revision retries admission.
+        const restriction = backgroundMountTabIdsByWorktreeRef.current.get(worktreeId)
+        const probeOnly = getProbeOnlyTabIds(restriction)
+        // Only a probe holding a warmup slot should delay hidden overlays.
         if (
-          tabs.some((tab) => deferred?.has(tab.id) && !isUnboundRestoredTerminalTab(tab, state))
+          tabs.some(
+            (tab) =>
+              deferred?.has(tab.id) &&
+              !probeOnly?.has(tab.id) &&
+              !isUnboundRestoredTerminalTab(tab, state)
+          )
         ) {
           return
         }
-        const restriction = backgroundMountTabIdsByWorktreeRef.current.get(worktreeId)
-        // Only unbound tabs remain; base drained here, so the hidden overlays it gated mount again.
         if (restriction && markActivationAdmissionDrained(restriction)) {
           setBackgroundMountRevision((revision) => revision + 1)
         }
