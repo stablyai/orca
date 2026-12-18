@@ -13,11 +13,43 @@ export function ArtifactAssetReview({
 }: {
   held: PreparedArtifactRequest
   disabled: boolean
-  onConfirm: (url: string) => void
+  onConfirm: (url: string, choice?: 'recover' | 'discard') => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [site, setSite] = useState('')
   const base = publicAssetBase(site)
+  if (held.recoveryConfirmation) {
+    return (
+      <div className="space-y-2">
+        <p className="text-xs leading-5 text-muted-foreground">{held.notice}</p>
+        <Button
+          type="button"
+          className="w-full"
+          size="sm"
+          disabled={disabled}
+          onClick={() => onConfirm('', 'recover')}
+        >
+          {t(
+            'auto.components.artifacts.ArtifactPublishButton.recoverSaved',
+            'Resend saved version and recover link'
+          )}
+        </Button>
+        <Button
+          type="button"
+          className="w-full"
+          size="sm"
+          variant="outline"
+          disabled={disabled}
+          onClick={() => onConfirm('', 'discard')}
+        >
+          {t(
+            'auto.components.artifacts.ArtifactPublishButton.discardAndShare',
+            'Discard recovery and share'
+          )}
+        </Button>
+      </div>
+    )
+  }
   return (
     <div className="space-y-2">
       {held.assetReview?.applyBase && (
@@ -59,22 +91,17 @@ export function ArtifactAssetReview({
         }}
       >
         <Share2 />
-        {held.request.discardPendingCreate
+        {held.assetReview?.originalOnly
           ? t(
-              'auto.components.artifacts.ArtifactPublishButton.discardAndShare',
-              'Discard recovery and share'
+              'auto.components.artifacts.ArtifactPublishButton.shareOriginal',
+              'Share original HTML only'
             )
-          : held.assetReview?.originalOnly
+          : held.assetReview
             ? t(
-                'auto.components.artifacts.ArtifactPublishButton.shareOriginal',
-                'Share original HTML only'
+                'auto.components.artifacts.ArtifactPublishButton.confirmAssets',
+                'Confirm public share'
               )
-            : held.assetReview
-              ? t(
-                  'auto.components.artifacts.ArtifactPublishButton.confirmAssets',
-                  'Confirm public share'
-                )
-              : t('auto.components.artifacts.ArtifactPublishButton.shareAnyway', 'Share anyway')}
+            : t('auto.components.artifacts.ArtifactPublishButton.shareAnyway', 'Share anyway')}
       </Button>
     </div>
   )

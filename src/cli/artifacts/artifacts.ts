@@ -1,4 +1,5 @@
 import { basename, extname } from 'node:path'
+import { MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES } from '../../shared/remote-runtime/rpc/local-runtime-rpc-limits'
 import type {
   ArtifactCloudOperation,
   ArtifactCloudOptions,
@@ -6,7 +7,11 @@ import type {
   ArtifactListItem,
   ArtifactWriteRequest
 } from '../../shared/artifacts/artifacts'
-import { ARTIFACT_CLI_MAX_RPC_BYTES } from '../../shared/artifacts/artifacts'
+import {
+  ARTIFACT_CLI_MAX_RPC_BYTES,
+  artifactWriteRequestByteLength,
+  validArtifactConfirmation
+} from '../../shared/artifacts/artifacts'
 import {
   parseRemoteArtifactInput,
   REMOTE_ARTIFACT_INPUT_ENV
@@ -137,12 +142,24 @@ async function readArtifactRequest(ctx: HandlerContext): Promise<ArtifactWriteRe
     content,
     contentType,
     fileName: remoteInput?.fileName ?? basename(sourceKey),
+    ...(ctx.flags.has('recover-pending')
+      ? { recoverPendingCreate: requireStringFlag(ctx, 'recover-pending') }
+      : {}),
     ...(ctx.flags.has('discard-pending')
       ? { discardPendingCreate: requireStringFlag(ctx, 'discard-pending') }
       : {}),
     ...cloudOptions(ctx)
   }
-  if (Buffer.byteLength(JSON.stringify(request), 'utf8') > ARTIFACT_CLI_MAX_RPC_BYTES) {
+  if (!validArtifactConfirmation(request)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Supply one recovery choice with its confirmation code.'
+    )
+  }
+  if (
+    artifactWriteRequestByteLength(request) > ARTIFACT_CLI_MAX_RPC_BYTES ||
+    Buffer.byteLength(JSON.stringify(request), 'utf8') > MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES
+  ) {
     throw new RuntimeClientError(
       'invalid_argument',
       'Artifact is too large for the Orca CLI transport. Use the browser upload page instead.'

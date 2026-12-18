@@ -59,3 +59,24 @@ it('rejects a same-size replacement even when the open handle can still read the
   })
   expect(await read('img/x.png')).toBeNull()
 })
+
+it.skipIf(process.platform === 'win32')(
+  'rejects a temporary symlink swap even after the original directory is restored',
+  async () => {
+    const readBytes = fileIO.readFileHandleBytes
+    let restored = false
+    vi.spyOn(fileIO, 'readFileHandleBytes').mockImplementationOnce(async (...args) => {
+      const img = join(folder, 'img')
+      const moved = join(folder, 'moved')
+      await rename(img, moved)
+      await symlink('moved', img)
+      const bytes = await readBytes(...args)
+      await rm(img)
+      await rename(moved, img)
+      restored = true
+      return bytes
+    })
+    expect(await read('img/x.png')).toBeNull()
+    expect(restored).toBe(true)
+  }
+)

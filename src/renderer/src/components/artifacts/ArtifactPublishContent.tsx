@@ -32,7 +32,7 @@ export function ArtifactPublishContent({
   currentLookup: PublishedLinkLookup | null
   held: PreparedArtifactRequest | null
   onRetry: () => void
-  onPublish: (base?: string) => void
+  onPublish: (base?: string, choice?: 'recover' | 'discard') => void
   openArtifactsSettings: () => void
 }): React.JSX.Element {
   const t = useTranslate()

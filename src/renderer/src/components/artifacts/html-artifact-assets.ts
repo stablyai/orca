@@ -5,6 +5,7 @@ import {
   ARTIFACT_MAX_CONTENT_BYTES,
   artifactContentByteLength
 } from '../../../../shared/artifacts/artifacts'
+import { rewriteArtifactSrcset } from './artifact-srcset'
 import { publicBaseTag, publicCssUrl } from './artifact-public-base'
 
 type AssetReader = (path: string, maxBytes: number) => Promise<Uint8Array | null>
@@ -99,7 +100,7 @@ async function renderBundle(html: string, fileName: string, read: AssetReader, p
   const edits: Edit[] = []
   let room = ARTIFACT_MAX_CONTENT_BYTES - artifactContentByteLength(html)
   let readBudget = room
-  const cache = new Map<string, { url: string; paths: Set<string> } | null>()
+  const cache = new Map<string, { url: string; paths: Set<string>; changed: boolean } | null>()
   const elements: Element[] = []
   const document = parse(html, { sourceCodeLocationInfo: true })
   const stack: DefaultTreeAdapterTypes.Node[] = [document]
@@ -137,7 +138,13 @@ async function renderBundle(html: string, fileName: string, read: AssetReader, p
     edits.push({ start, end: start, value: publicBaseTag(publicBase) })
   }
 
-  async function asset(raw: string, parent = '', depth = 0, accepted = included): Promise<string> {
+  async function asset(
+    raw: string,
+    parent = '',
+    depth = 0,
+    accepted = included,
+    preserveBytes = false
+  ): Promise<string> {
     const ref = raw.trim()
     if (!local(ref)) {
       return raw
@@ -154,6 +161,7 @@ async function renderBundle(html: string, fileName: string, read: AssetReader, p
           if (bytes) {
             readBudget -= bytes.length
             const paths = new Set([path])
+            let changed = false
             let url: string
             if (mime === 'text/css') {
               const css = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
@@ -161,7 +169,8 @@ async function renderBundle(html: string, fileName: string, read: AssetReader, p
               const before = room
               try {
                 const rewritten = await rewriteCss(css, path, depth + 1, paths)
-                url = dataUrl(new TextEncoder().encode(rewritten), mime)
+                changed = rewritten !== css
+                url = dataUrl(changed ? new TextEncoder().encode(rewritten) : bytes, mime)
               } finally {
                 room = before
               }
@@ -169,12 +178,12 @@ async function renderBundle(html: string, fileName: string, read: AssetReader, p
               url = dataUrl(bytes, mime)
             }
             if (url.length <= room) {
-              entry = { url, paths }
+              entry = { url, paths, changed }
               cache.set(path, entry)
             }
           }
         }
-        if (entry && entry.url.length + hash.length <= room) {
+        if (entry && !(preserveBytes && entry.changed) && entry.url.length + hash.length <= room) {
           room -= entry.url.length + hash.length
           for (const dependency of entry.paths) {
             accepted.add(dependency)
@@ -264,24 +273,17 @@ async function renderBundle(html: string, fileName: string, read: AssetReader, p
           })
           continue
         }
-        next = await asset(value)
+        const preserveBytes =
+          tag === 'link' && el.attrs.some((a) => a.name === 'integrity' && a.value.trim())
+        next = await asset(value, '', 0, included, preserveBytes)
       } else if (name === 'href' && tag === 'a' && local(value.trim())) {
         if (value.split('#')[0].replace(/^\.\//, '') === fileName) {
           next = value.includes('#') ? value.slice(value.indexOf('#')) : '#'
         } else {
           skip(value)
         }
-      } else if (
-        name === 'srcset' &&
-        (tag === 'img' || tag === 'source') &&
-        !value.includes('data:')
-      ) {
-        const candidates = value.split(',')
-        for (let i = 0; i < candidates.length; i++) {
-          const [url, ...descriptor] = candidates[i].trim().split(/\s+/)
-          candidates[i] = [await asset(url), ...descriptor].join(' ')
-        }
-        next = candidates.join(', ')
+      } else if (name === 'srcset' && (tag === 'img' || tag === 'source')) {
+        next = await rewriteArtifactSrcset(value, asset)
       }
       if (next !== value) {
         edits.push({

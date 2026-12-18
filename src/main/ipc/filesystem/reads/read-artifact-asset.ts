@@ -1,5 +1,6 @@
 import { constants, type BigIntStats } from 'node:fs'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import type { FileHandle } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import {
   artifactAssetMime,
   type ArtifactAssetRead
@@ -12,10 +13,13 @@ import {
 } from '../../../filesystem/local-file-io/local-regular-file-read'
 import { isWindowsUnusableEntryName } from '../../../filesystem/windows-entry-name'
 
+// Darwin's O_NOFOLLOW_ANY rejects a symlink anywhere in the path and cannot be combined with O_NOFOLLOW.
+const noFollow = process.platform === 'darwin' ? 0x20000000 : (constants.O_NOFOLLOW ?? 0)
+
 function matches(before: BigIntStats, current: BigIntStats): boolean {
   return (
-    current.isFile() &&
-    current.nlink === 1n &&
+    before.mode === current.mode &&
+    before.nlink === current.nlink &&
     before.dev === current.dev &&
     before.ino === current.ino &&
     before.size === current.size &&
@@ -24,29 +28,66 @@ function matches(before: BigIntStats, current: BigIntStats): boolean {
   )
 }
 
-async function inspect(root: string, parts: string[]) {
-  let path = root
-  for (const part of parts.slice(0, -1)) {
-    path = join(path, part)
-    if (!(await lstatBigInt(path)).isDirectory()) {
+type Directory = { path: string; stats: BigIntStats; handle?: FileHandle }
+
+async function openDirectory(path: string, lookup: string, dirs: Directory[]): Promise<boolean> {
+  const stats = await lstatBigInt(lookup)
+  if (!stats.isDirectory() || stats.ino === 0n) {
+    return false
+  }
+  // Windows cannot open directories with fs.open. Verify each canonical parent and its change times.
+  const handle =
+    process.platform === 'win32'
+      ? undefined
+      : await open(lookup, LOCAL_READ_OPEN_FLAGS | constants.O_DIRECTORY | noFollow)
+  dirs.push({ path, stats, handle })
+  return !handle || matches(stats, await handle.stat({ bigint: true }))
+}
+
+async function unchanged(dirs: Directory[]): Promise<boolean> {
+  for (const { path, stats, handle } of dirs) {
+    if (
+      (handle && !matches(stats, await handle.stat({ bigint: true }))) ||
+      !matches(stats, await lstatBigInt(path)) ||
+      (await realpath(path)) !== path
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+async function inspect(root: string, parts: string[], dirs: Directory[]) {
+  if (!(await openDirectory(root, root, dirs))) {
+    return null
+  }
+  for (const [i, name] of parts.entries()) {
+    const parent = dirs[i]
+    // Linux resolves a single component relative to the pinned parent, even after a rename.
+    const lookup =
+      process.platform === 'linux' && parent.handle
+        ? join('/proc/self/fd', String(parent.handle.fd), name)
+        : join(parent.path, name)
+    const stats = await lstatBigInt(lookup)
+    if (stats.isSymbolicLink() || stats.ino === 0n) {
+      return null
+    }
+    const canonical = await realpath(lookup)
+    if (
+      dirname(canonical) !== parent.path ||
+      basename(canonical).toLowerCase() !== name.toLowerCase() ||
+      !matches(stats, await lstatBigInt(canonical))
+    ) {
+      return null
+    }
+    if (i === parts.length - 1) {
+      return stats.isFile() && stats.nlink === 1n ? { lookup, canonical, stats } : null
+    }
+    if (!(await openDirectory(canonical, lookup, dirs)) || !matches(stats, dirs[i + 1].stats)) {
       return null
     }
   }
-  path = join(root, ...parts)
-  const stats = await lstatBigInt(path)
-  if (!stats.isFile() || stats.nlink !== 1n) {
-    return null
-  }
-  const canonical = await realpath(path)
-  if (
-    path !== canonical &&
-    (path.toLowerCase() !== canonical.toLowerCase() ||
-      stats.ino === 0n ||
-      !matches(stats, await lstatBigInt(canonical)))
-  ) {
-    return null
-  }
-  return { path, stats }
+  return null
 }
 
 export async function readArtifactAsset({
@@ -72,29 +113,29 @@ export async function readArtifactAsset({
   if (parts.some(isWindowsUnusableEntryName)) {
     return null
   }
+  const dirs: Directory[] = []
   try {
     const folder = dirname(resolve(documentPath))
     const root = await realpath(folder)
     if (/^[\\/]{2}/.test(root) || !(await lstatBigInt(documentPath)).isFile()) {
       return null
     }
-    const entry = await inspect(root, parts)
+    const entry = await inspect(root, parts, dirs)
     if (!entry || entry.stats.size <= 0n || entry.stats.size > maxBytes) {
       return null
     }
-    // Bind the whole snapshot to one file, even if another process replaces the path mid-read.
-    const handle = await open(entry.path, LOCAL_READ_OPEN_FLAGS | (constants.O_NOFOLLOW ?? 0))
+    const handle = await open(entry.lookup, LOCAL_READ_OPEN_FLAGS | noFollow)
     try {
-      if (!matches(entry.stats, await handle.stat({ bigint: true }))) {
+      if (!matches(entry.stats, await handle.stat({ bigint: true })) || !(await unchanged(dirs))) {
         return null
       }
       const size = Number(entry.stats.size)
       const bytes = await readFileHandleBytes(handle, 0, size)
-      const after = await inspect(root, parts)
       if (
         bytes.length !== size ||
-        !after ||
-        !matches(entry.stats, after.stats) ||
+        (await realpath(entry.lookup)) !== entry.canonical ||
+        !matches(entry.stats, await lstatBigInt(entry.lookup)) ||
+        !(await unchanged(dirs)) ||
         !matches(entry.stats, await handle.stat({ bigint: true })) ||
         (await realpath(folder)) !== root
       ) {
@@ -106,5 +147,7 @@ export async function readArtifactAsset({
     }
   } catch {
     return null
+  } finally {
+    await Promise.allSettled(dirs.flatMap(({ handle }) => (handle ? [handle.close()] : [])))
   }
 }

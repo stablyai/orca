@@ -138,7 +138,7 @@ export function ArtifactPublishButton({
     }
   }, [busy, open, setOpen])
 
-  const publish = async (base = ''): Promise<void> => {
+  const publish = async (base = '', choice?: 'recover' | 'discard'): Promise<void> => {
     if (blocked || !signedIn || !sharingEnabled) {
       return
     }
@@ -148,10 +148,19 @@ export function ArtifactPublishButton({
       const applyBase = confirmed?.assetReview?.applyBase
       setHeld(null)
       const result = confirmed
-        ? await publishArtifactFromSurface(
-            async () => (applyBase && base ? applyBase(base) : confirmed.request),
-            setHeld
-          )
+        ? await publishArtifactFromSurface(async () => {
+            const token = confirmed.recoveryConfirmation
+            if (token && choice === 'recover') {
+              return { ...confirmed.request, recoverPendingCreate: token }
+            }
+            if (token && choice === 'discard') {
+              return { ...confirmed.request, discardPendingCreate: token }
+            }
+            if (token) {
+              return confirmed
+            }
+            return applyBase && base ? applyBase(base) : confirmed.request
+          }, setHeld)
         : await publishArtifactFromSurface(createRequest, setHeld)
       if (result) {
         if (lookupKey) {
@@ -238,7 +247,7 @@ export function ArtifactPublishButton({
           currentLookup={currentLookup}
           held={held}
           onRetry={() => setLookupRevision((current) => current + 1)}
-          onPublish={(base) => void publish(base)}
+          onPublish={(base, choice) => void publish(base, choice)}
           openArtifactsSettings={openArtifactsSettings}
         />
       </PopoverContent>

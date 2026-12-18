@@ -46,6 +46,7 @@ export function validateArtifactPublishRequest(
 export type PreparedArtifactRequest = {
   request: ArtifactWriteRequest
   notice: string
+  recoveryConfirmation?: string
   assetReview?: {
     originalOnly?: boolean
     applyBase?: (base: string) => Promise<ArtifactWriteRequest | PreparedArtifactRequest>
@@ -115,14 +116,22 @@ export async function publishArtifactFromSurface(
       const confirmation = error.response.error.data
       if (typeof confirmation === 'string' && /^[a-f0-9]{64}$/.test(confirmation)) {
         hold({
-          request: { ...request, discardPendingCreate: confirmation },
+          request,
+          recoveryConfirmation: confirmation,
           notice: translate(
             'auto.components.artifacts.ArtifactPublishButton.pendingWarning',
-            'An earlier version may already be public. Retry that version to recover its link, or check Artifacts and revoke it there. Discarding recovery will leave any earlier link active.'
+            'Recovering the link resends the saved version and may make it public. Share again to update it. Discarding recovery shares the new version and leaves any earlier link active. You can revoke links in Artifacts.'
           )
         })
         return null
       }
+      toast.error(
+        translate(
+          'auto.components.artifacts.ArtifactPublishButton.staleConfirmation',
+          'The pending share changed. Check the current link and try again.'
+        )
+      )
+      return null
     }
     console.error('Failed to publish artifact:', error)
     toast.error(

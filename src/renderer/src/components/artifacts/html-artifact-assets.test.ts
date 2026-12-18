@@ -149,3 +149,26 @@ it('offers the unchanged original when escaping an edited attribute exceeds the 
   expect('notice' in result && result.assetReview?.originalOnly).toBe(true)
   expect('request' in result && result.request.content === content).toBe(true)
 })
+
+it('embeds local srcset candidates alongside data URLs and preserves commas inside URLs', async () => {
+  const result = await bundleHtmlAssets(
+    '<picture><source srcset="data:image/png;base64,AQ== 1x, graph,large.png 2x, absent.png 3x"><img srcset="x.png,  https://example.org/a,b.jpg 2x"></picture>',
+    'index.html',
+    async (path) => (path === 'absent.png' ? null : new Uint8Array([2]))
+  )
+  expect([...result.included]).toEqual(['graph,large.png', 'x.png'])
+  expect([...result.omitted]).toEqual(['absent.png'])
+  expect(result.content).toBe(
+    '<picture><source srcset="data:image/png;base64,AQ== 1x, data:image/png;base64,Ag== 2x, absent.png 3x"><img srcset="data:image/png;base64,Ag==,  https://example.org/a,b.jpg 2x"></picture>'
+  )
+})
+
+it('keeps an integrity-protected stylesheet external if embedding would change its bytes', async () => {
+  const html = '<link rel="stylesheet" href="site.css" integrity="sha256-example">'
+  const result = await bundleHtmlAssets(html, 'index.html', async (path) =>
+    new TextEncoder().encode(path === 'site.css' ? 'a{background:url(x.png)}' : 'x')
+  )
+  expect(result.content).toBe(html)
+  expect([...result.included]).toEqual([])
+  expect([...result.omitted]).toEqual(['site.css'])
+})

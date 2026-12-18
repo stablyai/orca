@@ -1,16 +1,11 @@
-import { createHash } from 'node:crypto'
-import {
-  ARTIFACT_RECOVERY_REQUIRED_CODE,
-  type ArtifactListItem,
-  type ArtifactPublishResult,
-  type ArtifactWriteRequest
+import type {
+  ArtifactListItem,
+  ArtifactPublishResult,
+  ArtifactWriteRequest
 } from '../../shared/artifacts/artifacts'
 import { OrcaCloudRequestError } from '../orca-profiles/cloud-auth/profile-cloud-client'
-import {
-  artifactRequest,
-  type ArtifactWriteBody,
-  artifactWriteBody
-} from './artifact-cloud-request'
+import { artifactRequest, artifactWriteBody } from './artifact-cloud-request'
+import { artifactWriteBodiesMatch, selectPendingCreate } from './artifact-create-recovery'
 import type { ArtifactAuthContext } from './artifact-cloud-auth-context'
 import {
   type ArtifactCreateIntent,
@@ -30,27 +25,6 @@ type ArtifactCreateResponse = ArtifactListItem & { editToken: string }
 type ArtifactCreateOutcome = {
   intent: ArtifactCreateIntent
   result: ArtifactPublishResult
-}
-
-function artifactWriteBodiesMatch(left: ArtifactWriteBody, right: ArtifactWriteBody): boolean {
-  return (
-    left.content === right.content &&
-    left.contentType === right.contentType &&
-    left.fileName === right.fileName &&
-    left.title === right.title
-  )
-}
-
-class PendingArtifactCreateError extends Error {
-  readonly code = ARTIFACT_RECOVERY_REQUIRED_CODE
-  readonly data: string
-
-  constructor(confirmation: string) {
-    super(
-      `An earlier share may already be public. Retry its original content to recover the link, or check "orca artifacts list" and revoke it if needed. To discard recovery and share this revision, add --discard-pending ${confirmation}`
-    )
-    this.data = confirmation
-  }
 }
 
 function discardsCreateIntent(error: unknown): boolean {
@@ -194,16 +168,8 @@ export class ArtifactPublisher {
       request.sourceKey,
       auth.scope
     )
-    if (!pending || artifactWriteBodiesMatch(pending.body, artifactWriteBody(request))) {
+    if (selectPendingCreate(pending, request) !== 'discard' || !pending) {
       return pending
-    }
-    // The server may have committed the earlier create. Never re-upload it or silently lose its key.
-    const confirmation = createHash('sha256')
-      .update(pending.idempotencyKey)
-      .update(JSON.stringify(artifactWriteBody(request)))
-      .digest('hex')
-    if (request.discardPendingCreate !== confirmation) {
-      throw new PendingArtifactCreateError(confirmation)
     }
     auth.assertCanSend()
     await this.removeCreateIntent(request, auth, pending)
@@ -218,7 +184,10 @@ export class ArtifactPublisher {
     idempotencyKey: string,
     pending: ArtifactCreateIntent | null
   ): Promise<ArtifactCreateOutcome> {
-    const body = artifactWriteBody(request)
+    const body =
+      pending && request.recoverPendingCreate
+        ? artifactWriteBody({ ...pending.body, sourceKey: request.sourceKey })
+        : artifactWriteBody(request)
     const replaying = pending !== null
     const intent =
       pending ??
