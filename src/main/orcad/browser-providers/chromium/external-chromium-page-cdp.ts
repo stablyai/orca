@@ -25,6 +25,21 @@ export type ExternalChromiumPageCdpOptions = {
   tab?: AgentBrowserTab
 }
 
+export async function readExternalChromiumBrowserCdpUrl(
+  session: Pick<PageInputSession, 'run'>,
+  options?: { timeoutMs?: number; signal?: AbortSignal }
+): Promise<string> {
+  return AgentBrowserCdpUrl.parse(await session.run(['get', 'cdp-url'], options)).cdpUrl
+}
+
+export function withExternalChromiumBrowserCdp<T>(
+  cdpUrl: string,
+  run: (send: CdpCommandSender) => Promise<T>,
+  deadline: number
+): Promise<T> {
+  return withCdpSocket(cdpUrl, deadline, (call) => run((method, params) => call(method, params)))
+}
+
 /**
  * agent-browser has no raw CDP verb, so commands it lacks (cookie delete by name) open a second
  * CDP client on its browser endpoint, scoped to one page's session, and close it afterwards.
@@ -40,11 +55,7 @@ export async function withExternalChromiumPageCdp<T>(
   if (options?.tab && !options.tab.targetId) {
     throw new BrowserError('browser_tab_not_found', `Browser tab ${agentPageId} is not open.`)
   }
-  const { cdpUrl } = AgentBrowserCdpUrl.parse(
-    await runWithinDeadline(deadline, 'get cdp-url', (timeoutMs, signal) =>
-      session.run(['get', 'cdp-url'], timeoutMs !== undefined ? { timeoutMs, signal } : undefined)
-    )
-  )
+  const cdpUrl = await resolveCdpUrl(session, deadline)
   const tab =
     options?.tab ??
     (
@@ -55,19 +66,40 @@ export async function withExternalChromiumPageCdp<T>(
   if (!tab?.targetId) {
     throw new BrowserError('browser_tab_not_found', `Browser tab ${agentPageId} is not open.`)
   }
-  const socket = await openSocket(cdpUrl, deadline)
-  const { call, didFail } = cdpCaller(socket, deadline)
-  let failed = false
-  try {
+  return withCdpSocket(cdpUrl, deadline, async (call) => {
     const { sessionId } = AttachedSession.parse(
       await call('Target.attachToTarget', { targetId: tab.targetId, flatten: true })
     )
     return await run((method, params) => call(method, params, sessionId), tab)
-  } catch (error) {
-    failed = true
-    throw error
+  })
+}
+
+async function resolveCdpUrl(
+  session: Pick<PageInputSession, 'run'>,
+  deadline: number | undefined
+): Promise<string> {
+  return runWithinDeadline(deadline, 'get cdp-url', (timeoutMs, signal) =>
+    readExternalChromiumBrowserCdpUrl(
+      session,
+      timeoutMs !== undefined ? { timeoutMs, signal } : undefined
+    )
+  )
+}
+
+async function withCdpSocket<T>(
+  cdpUrl: string,
+  deadline: number | undefined,
+  run: (call: ReturnType<typeof cdpCaller>['call']) => Promise<T>
+): Promise<T> {
+  const socket = await openSocket(cdpUrl, deadline)
+  const { call, didFail } = cdpCaller(socket, deadline)
+  let completed = false
+  try {
+    const result = await run(call)
+    completed = true
+    return result
   } finally {
-    if (failed || didFail()) {
+    if (!completed || didFail()) {
       socket.terminate()
     } else {
       socket.close()
@@ -86,7 +118,7 @@ function remainingBudgetMs(deadline: number | undefined, operation: string): num
   return remaining
 }
 
-async function runWithinDeadline<T>(
+export async function runWithinDeadline<T>(
   deadline: number | undefined,
   operation: string,
   task: (timeoutMs: number | undefined, signal?: AbortSignal) => Promise<T>
@@ -139,16 +171,14 @@ function openSocket(url: string, deadline: number | undefined): Promise<WebSocke
       resolve(socket)
     })
     // Kept for the socket's life: an unhandled late error would crash orcad; `close` follows it.
-    socket.on('error', (error) => {
+    socket.on('error', () => {
       if (settled) {
         return
       }
       settled = true
       clearTimeout(timer)
       socket.terminate()
-      reject(
-        new BrowserError('browser_error', `Browser DevTools connection failed: ${error.message}`)
-      )
+      reject(new BrowserError('browser_error', 'Browser DevTools connection failed.'))
     })
     socket.once('close', () => {
       if (settled) {

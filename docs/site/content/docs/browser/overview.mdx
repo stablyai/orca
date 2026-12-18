@@ -50,6 +50,12 @@ Under [Settings → Browser → Remote server workspaces](/docs/settings), choos
 
 For SSH workspaces, **Browse through SSH workspace hosts** controls whether browser traffic and DNS go through the workspace's SSH host or this device. Downloads from a client-hosted remote page stay on the remote workspace host, and uploads are staged there before the page receives them.
 
+### Use an existing Chromium for server automation
+
+Set `ORCA_BROWSER_CDP_URL` in the `orca serve` process environment to the address of a Chromium instance you manage. Use a loopback DevTools discovery URL, such as `http://127.0.0.1:9222`, or a browser-level WebSocket URL from a service that provides a [virtual browser desktop](https://cloudbrowser.tv/virtual-browser#virtual-browser-automation). A bearer link grants control of the browser, so keep it in the server's secret configuration and use a dedicated browser profile.
+
+Orca registers the tabs it creates and closes them during a graceful server shutdown. The source browser and its other tabs remain open. If the last tab belongs to Orca, Orca leaves a fresh blank tab to keep Chromium running. Tabs in the attached browser share its profile, so use different browser instances when you need separate sign-ins or storage. To change or delete cookies in an attached profile, use the browser’s own settings. Watch the automation through the browser's own viewer and control Orca's tabs from the agent or CLI.
+
 ## Link routing
 
 Under [Settings → Browser → Link Routing](/docs/settings), choose whether http(s) links from the terminal, markdown, and editor open in Orca's per-worktree browser or the system browser.

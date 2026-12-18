@@ -35,12 +35,14 @@ const AgentBrowserCurrentUrl = lazyZodSchema(() => z.object({ url: z.string() })
 export class ExternalChromiumBrowserProcess {
   private readonly session: ExternalChromiumBrowserSession
   private readonly tabs: ExternalChromiumTabRegistry
+  private readonly attached: boolean
   private readonly childFrameScopedPages = new Set<string>()
   private readonly heldButtons = { mask: 0 }
   private queue: Promise<void> = Promise.resolve()
   private available = false
 
   constructor(agentBrowserPath: string, launch: ExternalChromiumLaunch, statePath: string) {
+    this.attached = 'cdpEndpoint' in launch
     this.session = new ExternalChromiumBrowserSession(agentBrowserPath, launch, statePath)
     this.tabs = new ExternalChromiumTabRegistry(
       this.session,
@@ -153,6 +155,13 @@ export class ExternalChromiumBrowserProcess {
       throw new BrowserError(
         'browser_certificate_trust_unavailable',
         'This browser provider cannot override certificate failures.'
+      )
+    }
+
+    if (this.attached && (method === 'browserCookieDelete' || method === 'browserCookieSet')) {
+      throw new BrowserError(
+        'browser_command_unavailable',
+        'Cookie changes are disabled for attached Chromium profiles.'
       )
     }
 
@@ -287,7 +296,7 @@ export class ExternalChromiumBrowserProcess {
       const files: unknown[] = Array.isArray(params.files) ? params.files : []
       await assertUploadFilesExist(files.map(String))
     }
-    const command = externalChromiumCommandArguments(method, params)
+    const command = externalChromiumCommandArguments(method, params, { attached: this.attached })
     if (!command) {
       throw new BrowserError(
         'browser_command_unavailable',
