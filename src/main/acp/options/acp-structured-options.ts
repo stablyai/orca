@@ -317,7 +317,7 @@ export class AcpStructuredOptions {
     if (!values) {
       return this.applied.get('permissionMode') ?? null
     }
-    const current = this.select(this.permissionCategory())?.currentValue
+    const current = this.permissionSelect()?.currentValue
     return current
       ? (Object.entries(values).find(([, value]) => value === current)?.[0] ?? null)
       : null
@@ -328,12 +328,14 @@ export class AcpStructuredOptions {
 
   private permissionCategory = (): string => this.dialect.permissionConfig?.category ?? 'mode'
 
-  permissionConfigId = (): string =>
-    this.select(this.permissionCategory())?.id ?? this.dialect.permissionConfig?.defaultId ?? 'mode'
+  private permissionSelect = (): SelectOption | null =>
+    this.select(this.permissionCategory()) ??
+    this.idSelect(this.dialect.permissionConfig?.defaultId)
 
-  hasPermissionConfigOption = (): boolean =>
-    this.select(this.permissionCategory()) !== null ||
-    this.idSelect(this.dialect.permissionConfig?.defaultId) !== null
+  permissionConfigId = (): string =>
+    this.permissionSelect()?.id ?? this.dialect.permissionConfig?.defaultId ?? 'mode'
+
+  hasPermissionConfigOption = (): boolean => this.permissionSelect() !== null
 
   concreteModelId = (): string | undefined => {
     const { model, effort } = this.currentValues()

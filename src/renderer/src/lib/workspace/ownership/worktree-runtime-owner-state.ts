@@ -4,6 +4,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
+import type { AppState } from '@/store/types'
 
 export type WorktreeRuntimeOwnerState = {
   repos?: readonly (Pick<Repo, 'id' | 'connectionId' | 'executionHostId'> &
@@ -48,3 +49,5 @@ export const workspaceOwnerKeys = [
   'runtimeEnvironmentCatalogHydrated',
   'removedRuntimeEnvironmentIds'
 ] as const satisfies readonly (keyof WorktreeRuntimeOwnerState)[]
+
+export type WorkspaceOwnerState = Pick<AppState, (typeof workspaceOwnerKeys)[number]>

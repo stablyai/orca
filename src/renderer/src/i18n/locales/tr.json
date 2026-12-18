@@ -1747,6 +1747,19 @@
       "reasoningEffort": "Akıl yürütme düzeyi",
       "search": {
         "duration": "süre"
+      },
+      "doubaoSignIn": {
+        "doctorReady": "Doubao yüklü ve oturum açık.",
+        "doctorSignedOut": "Doubao oturumu açık değil.",
+        "doctorUnverified": "Doubao oturumu doğrulanamadı.",
+        "doctorLogin": "Bu ortamda `doubao login` komutunu çalıştırın.",
+        "doctorVerify": "Bu ortamda `doubao auth status --verify` komutunu çalıştırın.",
+        "check": "Oturumu denetle",
+        "checking": "Oturum denetleniyor…",
+        "verified": "Bu makinede oturum açık",
+        "signedOut": "Bu makinede oturum açın",
+        "unverified": "Bu makinedeki oturum doğrulanamadı",
+        "copy": "Oturum açma komutunu kopyala"
       }
     },
     "followSymlinkedDirectoriesKeywords": {
@@ -34814,7 +34827,14 @@
     "fewerModels": "Daha az model",
     "openIn": "Şurada aç",
     "surfaceChat": "Sohbet",
-    "surfaceTerminal": "Terminal"
+    "surfaceTerminal": "Terminal",
+    "doubaoSshModels": {
+      "action": "Doubao modellerini görüntüle…",
+      "title": "Bu SSH sunucusundaki Doubao modelleri"
+    },
+    "resumeById": "Oturumu kimlikle sürdür",
+    "doubaoSessionId": "Doubao kapanırken gösterilen oturum kimliği",
+    "resumeTerminal": "Sürdür"
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} bir tarayıcı sekmesini kontrol ediyor",

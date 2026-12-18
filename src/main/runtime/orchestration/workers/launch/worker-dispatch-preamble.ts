@@ -1,5 +1,5 @@
 import type { WorkerSelection } from '../../../../../shared/orchestration/workers/worker-settings'
-import type { OrchestrationCliCommand } from './orchestration-cli-command'
+import type { OrchestrationCliTarget } from './orchestration-cli-command'
 import {
   AGENT_MAIL_ANSWER_RULE,
   AGENT_MAIL_QUOTING_RULE
@@ -9,7 +9,7 @@ import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../../shared/orchestrat
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { windowsSandboxCliEscalationRule } from '../../../../../shared/cli/windows-sandbox-cli-escalation'
 
-export type PreambleParams = {
+export type PreambleParams = Partial<OrchestrationCliTarget> & {
   configured?: WorkerSelection
   taskId: string
   // Dispatch ids fence completion authority across retries of one Task.
@@ -21,12 +21,6 @@ export type PreambleParams = {
   coordinatedFrom?: string
   workerHandle: string
   devMode?: boolean
-  // Packaged Linux desktops and WSL use orca-ide; other hosts retain their existing launcher.
-  cliCommand?: OrchestrationCliCommand
-  // Codex's Windows sandbox account cannot read Orca's install there (#49301).
-  runsOnNativeWindows?: boolean
-  // Antigravity's terminal sandbox blocks Orca runtime metadata/socket access (#55341).
-  runsInAntigravity?: boolean
   // Supply actual preflight drift only; spurious warnings train workers to ignore stale-base evidence.
   baseDrift?: {
     base: string
@@ -62,6 +56,11 @@ function dispatchIdentityLines(params: PreambleParams): string {
     `Your task ID is: ${params.taskId}`,
     ...(isSessionHandle(params.workerHandle)
       ? [`Your Orca session ID is: ${params.workerHandle}`]
+      : []),
+    ...(params.windowsToolShell
+      ? [
+          `For every Orca command below, set both environment variables in its tool shell and invoke the exact cli path from this JSON object: ${JSON.stringify(params.windowsToolShell)}`
+        ]
       : []),
     ...(configured
       ? [`Configured ${configured}. If asked, quote these settings without guessing.`]

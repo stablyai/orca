@@ -117,6 +117,29 @@ function CheckRow({
   index: number
 }): React.JSX.Element {
   const t = useTranslate()
+  let { message, remediation } = check
+  switch (check.id) {
+    case 'agent.doubao.signed-in':
+      message = t('settings.agents.doubaoSignIn.doctorReady', 'Doubao is installed and signed in.')
+      break
+    case 'agent.doubao.signed-out':
+      message = t('settings.agents.doubaoSignIn.doctorSignedOut', 'Doubao is not signed in.')
+      remediation = t(
+        'settings.agents.doubaoSignIn.doctorLogin',
+        'Run `doubao login` in this environment.'
+      )
+      break
+    case 'agent.doubao.unverified':
+      message = t(
+        'settings.agents.doubaoSignIn.doctorUnverified',
+        'Could not verify Doubao sign-in.'
+      )
+      remediation = t(
+        'settings.agents.doubaoSignIn.doctorVerify',
+        'Run `doubao auth status --verify` in this environment.'
+      )
+      break
+  }
   const statusLabel =
     check.status === 'fail'
       ? t('auto.components.worktree.creation.VmBuildSheet.checkStatusFail', 'fail')
@@ -138,12 +161,10 @@ function CheckRow({
         >
           {statusLabel}
         </span>
-        <span className="min-w-0 break-words text-foreground">{check.message}</span>
+        <span className="min-w-0 break-words text-foreground">{message}</span>
       </div>
-      {check.remediation ? (
-        <p className="ml-11 whitespace-pre-wrap break-words text-muted-foreground">
-          {check.remediation}
-        </p>
+      {remediation ? (
+        <p className="ml-11 whitespace-pre-wrap break-words text-muted-foreground">{remediation}</p>
       ) : null}
     </li>
   )

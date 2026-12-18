@@ -135,6 +135,7 @@ export function agentPickerCatalogFailure(error: unknown): 'unsupported' | 'fail
     error !== null &&
     'code' in error &&
     (error.code === 'method_not_found' ||
+      error.code === 'capability_unsupported' ||
       error.code === 'structured_agent_session_unsupported' ||
       error.code === 'forbidden')
   ) {

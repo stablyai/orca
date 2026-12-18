@@ -1747,6 +1747,19 @@
       "reasoningEffort": "推理強度",
       "search": {
         "duration": "持續時間"
+      },
+      "doubaoSignIn": {
+        "doctorReady": "Doubao 已安裝並登入。",
+        "doctorSignedOut": "Doubao 尚未登入。",
+        "doctorUnverified": "無法驗證 Doubao 的登入狀態。",
+        "doctorLogin": "在此環境中執行 `doubao login`。",
+        "doctorVerify": "在此環境中執行 `doubao auth status --verify`。",
+        "check": "檢查登入狀態",
+        "checking": "正在檢查登入狀態…",
+        "verified": "已在此主機登入",
+        "signedOut": "請在此主機登入",
+        "unverified": "無法驗證此主機的登入狀態",
+        "copy": "複製登入指令"
       }
     },
     "followSymlinkedDirectoriesKeywords": {
@@ -23226,6 +23239,7 @@
         "agentSwitchDropsApprovals": "{{targetAgent}} 無法在執行前請求核准，因此此聊天在需要核准時會維持使用 {{agent}}。",
         "agentSwitchFailed": "無法切換代理程式，此聊天會維持使用 {{agent}}。",
         "permissionCheckUnavailable": "{{agent}} 無法檢查工具權限。部分操作未執行。你可以繼續在此聊天中對話。",
+        "doubaoSharedServiceUnavailable": "豆包無法連線至其 CLI 共用服務。等該主機上的其他豆包 CLI 工作階段完成後，結束這些工作階段再重試。",
         "antigravityAuthUnreachable": "Antigravity 無法連線至 Google 以驗證你的登入狀態。"
       },
       "writeNotice": {
@@ -34902,7 +34916,14 @@
     "fewerModels": "收合更多模型",
     "openIn": "開啟方式",
     "surfaceChat": "聊天",
-    "surfaceTerminal": "終端機"
+    "surfaceTerminal": "終端機",
+    "doubaoSshModels": {
+      "action": "檢視 Doubao 模型…",
+      "title": "這部 SSH 主機上的 Doubao 模型"
+    },
+    "resumeById": "依 ID 恢復工作階段",
+    "doubaoSessionId": "Doubao 結束時顯示的工作階段 ID",
+    "resumeTerminal": "恢復"
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} 正在控制一個瀏覽器分頁",

@@ -11,23 +11,39 @@ import { isNativeChatAgent } from '../../../../shared/agent-launch/permissions/a
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { discoverRuntimeCommitMessageModels } from '@/runtime/source-control/git/runtime-git-model-discovery'
 
-/** Agents with no structured chat (Agent Teams counts as Claude) list models through their CLI. */
-export function agentPickerListsCliModels(entry: Pick<AgentPickerEntry, 'agent'>): boolean {
+/** Agents without a structured chat target (or SSH-only Doubao) list models through their CLI. */
+export function agentPickerListsCliModels(
+  entry: Pick<AgentPickerEntry, 'agent'>,
+  connectionId?: string
+): boolean {
   return (
-    !isNativeChatAgent(optionCatalogAgent(entry.agent)) &&
+    ((!connectionId && !isNativeChatAgent(optionCatalogAgent(entry.agent))) ||
+      (Boolean(connectionId) && entry.agent === 'doubao')) &&
     getAgentSessionOptionCatalog(entry.agent)?.listModels !== undefined
   )
 }
 
 export async function readAgentPickerCliModelCatalog(
   agent: AgentPickerEntry['agent'],
-  runtime: RuntimeGitContext
+  runtime: RuntimeGitContext,
+  signal?: AbortSignal
 ): Promise<AgentSessionModelCatalogResult> {
   const catalog = getAgentSessionOptionCatalog(agent)
   if (!catalog) {
     return { origin: 'unknown' }
   }
-  const result = await discoverRuntimeCommitMessageModels(runtime, agent)
+  const result = await discoverRuntimeCommitMessageModels(runtime, agent, signal)
+  if (agent === 'doubao') {
+    if (!result.success) {
+      if (result.unavailable) {
+        return { origin: 'unknown', unavailable: result.unavailable }
+      }
+      throw Object.assign(new Error(result.error), { code: result.code })
+    }
+    if (result.catalogOrigin === 'probe' && !result.models.length) {
+      return { origin: 'probe', models: [], fetchedAt: Date.now() }
+    }
+  }
   // Only a real listing may replace the seed: the picker retires saved picks missing from it.
   const discovered =
     result.success && result.catalogOrigin === 'probe'

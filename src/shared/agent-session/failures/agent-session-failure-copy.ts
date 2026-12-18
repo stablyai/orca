@@ -1,3 +1,4 @@
+import { DOUBAO_SHARED_SERVICE_RECOVERY } from '../../agent-launch/startup/doubao-shared-service-failure'
 import {
   CLAUDE_PROFILE_MISSING_MESSAGE,
   CLAUDE_PROFILE_SETUP_FAILED_MESSAGE
@@ -35,6 +36,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
     '{{agent}} can only fork the latest response in "{{detail}}". Open that chat and fork its latest response once it has finished.',
   unconfirmed: "Couldn't confirm whether this was sent. It hasn't been resent.",
   providerStartFailed: '{{agent}} stopped before it finished starting.',
+  doubaoSharedServiceUnavailable: DOUBAO_SHARED_SERVICE_RECOVERY,
   savedConversationMissing: "{{agent}} couldn't find this chat's saved conversation.",
   runCommandAgain: 'Run /{{command}} again.',
   sendToTryAgain: 'Send your message to try again.',

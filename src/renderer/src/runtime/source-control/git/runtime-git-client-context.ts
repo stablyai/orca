@@ -1,3 +1,4 @@
+import type { AgentSessionUnavailable } from '../../../../../shared/agent-session/failures/agent-session-availability'
 import type {
   CommitMessageAgentCapability,
   CommitMessageModelCapability
@@ -56,7 +57,12 @@ export type RuntimeDiscoverCommitMessageModelsResult =
       /** Missing only when an older remote runtime produced the response. */
       catalogOrigin?: 'probe' | 'spec'
     }
-  | { success: false; error: string }
+  | {
+      success: false
+      error: string
+      unavailable?: AgentSessionUnavailable
+      code?: 'capability_unsupported'
+    }
 
 export type RuntimeGitContext = {
   /** Transport to the worktree's owner. */

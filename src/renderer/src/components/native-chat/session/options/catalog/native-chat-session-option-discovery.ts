@@ -7,7 +7,11 @@ import {
 } from '../../../../../../../shared/source-control/ai/generation/commit-message-host-key'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { hasExplicitTuiLaunchCommand } from '../../../../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
-import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
+import {
+  getConnectionIdForWorktreeCopy,
+  getConnectionIdFromState
+} from '@/lib/workspace/ownership/connection-owner-resolution'
+import type { ExecutionHostId } from '../../../../../../../shared/execution-host/execution-host'
 import {
   getLocalProjectExecutionRuntimeContext,
   getWslDistroFromPath
@@ -17,6 +21,8 @@ import { getRuntimeGitScope } from '@/runtime/source-control/git/runtime-git-cli
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
+import type { WorkspaceOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { selectFileListWorktree } from '@/store/workspaces/selection/known-worktree-selection'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { CatalogModel } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
@@ -67,17 +73,24 @@ export function resolveNativeChatModelDiscoveryContext(
 }
 
 /** How to ask a worktree's owner for models; null when the owner cannot be named. */
+export type WorktreeModelDiscoveryState = WorkspaceOwnerState &
+  Pick<AppState, 'floatingWorkspacePath'>
+
 export function resolveWorktreeModelDiscoveryRuntime(
-  state: ReturnType<typeof useAppStore.getState>,
-  worktreeId: string | null
+  state: WorktreeModelDiscoveryState,
+  worktreeId: string | null,
+  copy?: { hostId: ExecutionHostId; path: string }
 ): RuntimeGitContext | null {
-  const connectionId = getConnectionIdFromState(state, worktreeId)
+  const connectionId =
+    worktreeId && copy
+      ? getConnectionIdForWorktreeCopy(state, worktreeId, copy.hostId)
+      : getConnectionIdFromState(state, worktreeId)
   if (worktreeId && connectionId === undefined) {
     return null
   }
   // Why: discovery asks the worktree's owner; an owner the rows can't name gets no models.
   const target = worktreeId
-    ? runtimeTargetForWorkspaceOwner(state, { workspaceId: worktreeId })
+    ? runtimeTargetForWorkspaceOwner(state, { workspaceId: worktreeId, hostId: copy?.hostId })
     : ({ kind: 'local' } as const)
   if (!target) {
     return null
@@ -86,8 +99,37 @@ export function resolveWorktreeModelDiscoveryRuntime(
     target,
     prefs: state.settings,
     worktreeId,
-    worktreePath: selectFileListWorktree(state, worktreeId)?.path ?? '',
+    worktreePath: copy?.path ?? selectFileListWorktree(state, worktreeId)?.path ?? '',
     ...(connectionId ? { connectionId } : {})
+  }
+}
+
+/** Agent-picker CLI discovery: the selected workspace's owner, else this machine for a repo draft. */
+export function resolveAgentPickerCliDiscovery(
+  state: ReturnType<typeof useAppStore.getState>,
+  draft: {
+    workspaceId?: string
+    hostId?: ExecutionHostId
+    path?: string
+    localRepoPath: string | null
+  }
+): { runtime: RuntimeGitContext | null; connectionId?: string; environmentId: string | null } {
+  const { workspaceId, hostId, path, localRepoPath } = draft
+  const runtime: RuntimeGitContext | null =
+    workspaceId && hostId && path !== undefined
+      ? resolveWorktreeModelDiscoveryRuntime(state, workspaceId, { hostId, path })
+      : localRepoPath === null
+        ? null
+        : {
+            target: { kind: 'local' },
+            prefs: state.settings,
+            worktreeId: null,
+            worktreePath: localRepoPath
+          }
+  return {
+    runtime,
+    connectionId: runtime?.connectionId,
+    environmentId: runtime?.target.kind === 'environment' ? runtime.target.environmentId : null
   }
 }
 

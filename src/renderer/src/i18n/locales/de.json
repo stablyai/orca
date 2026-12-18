@@ -1747,6 +1747,19 @@
       "reasoningEffort": "Denktiefe",
       "search": {
         "duration": "Dauer"
+      },
+      "doubaoSignIn": {
+        "doctorReady": "Doubao ist installiert und angemeldet.",
+        "doctorSignedOut": "Doubao ist nicht angemeldet.",
+        "doctorUnverified": "Die Anmeldung bei Doubao konnte nicht überprüft werden.",
+        "doctorLogin": "Führe in dieser Umgebung `doubao login` aus.",
+        "doctorVerify": "Führe in dieser Umgebung `doubao auth status --verify` aus.",
+        "check": "Anmeldung prüfen",
+        "checking": "Anmeldung wird geprüft…",
+        "verified": "Auf diesem Host angemeldet",
+        "signedOut": "Auf diesem Host anmelden",
+        "unverified": "Anmeldung auf diesem Host konnte nicht geprüft werden",
+        "copy": "Anmeldebefehl kopieren"
       }
     },
     "followSymlinkedDirectoriesKeywords": {
@@ -34890,7 +34903,14 @@
     "fewerModels": "Weniger Modelle",
     "openIn": "Öffnen in",
     "surfaceChat": "Chat",
-    "surfaceTerminal": "Terminal"
+    "surfaceTerminal": "Terminal",
+    "doubaoSshModels": {
+      "action": "Doubao-Modelle anzeigen…",
+      "title": "Doubao-Modelle auf diesem SSH-Host"
+    },
+    "resumeById": "Sitzung per ID fortsetzen",
+    "doubaoSessionId": "Sitzungs-ID, die Doubao beim Beenden anzeigt",
+    "resumeTerminal": "Fortsetzen"
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} steuert einen Browser-Tab",

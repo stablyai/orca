@@ -1,3 +1,7 @@
+import { runHostDoctorCommand } from '../../../../environment-doctor/environment-doctor-host'
+import { hydrateShellPathForAgentDetection } from '../../../../ipc/command-path/agent-detection-shell-path'
+import { homedir } from 'node:os'
+import { checkDoubaoSignIn } from '../../../../environment-doctor/doubao-sign-in-check'
 import { defineMethod } from '../../core'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
@@ -39,6 +43,24 @@ export function hostDetectionOptions(
 }
 
 export const PREFLIGHT_METHODS = [
+  defineMethod({
+    name: 'preflight.checkDoubaoSignIn',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: null,
+    handler: async (_params, { runtime }) => {
+      await hydrateShellPathForAgentDetection()
+      const status = await checkDoubaoSignIn(
+        {
+          run: runHostDoctorCommand,
+          platform: process.platform,
+          agentSettings: runtime.requireStore().getSettings()
+        },
+        homedir()
+      )
+      return { status }
+    }
+  }),
   defineMethod({
     name: 'preflight.installedAgents',
     permission: 'workspace',

@@ -122,9 +122,7 @@ export async function dispatchTaskToWorker(params: {
     gateContext = `\n\n--- DECISION GATE RESOLVED ---\nQuestion: ${latest.question}\nResolution: ${latest.resolution}\n\n---\n`
   }
 
-  const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
-    runsOnNativeWindows: cliTarget?.runsOnNativeWindows
-  })
+  const usesBriefPointer = shouldUseWindowsDispatchBriefPointer(cliTarget)
   if (usesBriefPointer) {
     db.recordDispatchBriefContext(dispatch.id, {
       ...(strippedSpec !== task.spec ? { taskSpecOverride: strippedSpec } : {}),

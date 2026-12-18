@@ -5,6 +5,7 @@ import type {
   AgentSessionFailureWordsContext,
   AgentSessionFailureSurface
 } from './agent-session-failure-words'
+import { isDoubaoSharedServiceStartFailure } from '../../agent-launch/startup/doubao-shared-service-failure'
 import { joinSentences } from '../../text/sentence-joining'
 import { agentSessionSetupFor } from '../lifecycle/launch/agent-session-setup-commands'
 
@@ -44,6 +45,35 @@ export function notSignedInSentence(
     detail && next && !SENTENCE_END.test(detail) ? `${detail.trimEnd()}.` : detail
   return joinSentences(
     [copy, detailSentence, next].filter((sentence): sentence is string => sentence !== undefined)
+  )
+}
+
+/** The next step after a start or restart that failed: the command, or the message, again. */
+export function startRetry(
+  say: AgentSessionFailureSay,
+  { command, retryControl, messageSubmitted }: AgentSessionFailureWordsContext,
+  sendAgain: 'sendToTryAgain' | 'sendAgainToTryOnceMore' = 'sendToTryAgain'
+): string[] {
+  if (retryControl) {
+    return []
+  }
+  return [
+    command
+      ? say('runCommandAgain', { command })
+      : say(messageSubmitted === false ? 'sendToTryAgain' : sendAgain)
+  ]
+}
+
+export function providerStartFailedSentence(
+  context: AgentSessionFailureWordsContext,
+  fact: AgentSessionFailureFact,
+  _surface: AgentSessionFailureSurface,
+  say: AgentSessionFailureSay
+): string {
+  return joinSentences(
+    isDoubaoSharedServiceStartFailure(context.agentName, fact.detail?.text)
+      ? [say('doubaoSharedServiceUnavailable')]
+      : [say('providerStartFailed', agent(say, context)), ...startRetry(say, context)]
   )
 }
 

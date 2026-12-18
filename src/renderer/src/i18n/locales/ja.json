@@ -692,6 +692,19 @@
       "reasoningEffort": "推論レベル",
       "search": {
         "duration": "持続時間"
+      },
+      "doubaoSignIn": {
+        "doctorReady": "Doubao はインストール済みで、サインインしています。",
+        "doctorSignedOut": "Doubao にサインインしていません。",
+        "doctorUnverified": "Doubao のサインイン状態を確認できませんでした。",
+        "doctorLogin": "この環境で `doubao login` を実行してください。",
+        "doctorVerify": "この環境で `doubao auth status --verify` を実行してください。",
+        "check": "ログイン状態を確認",
+        "checking": "ログイン状態を確認中…",
+        "verified": "このホストにログイン済みです",
+        "signedOut": "このホストでログインしてください",
+        "unverified": "このホストのログイン状態を確認できませんでした",
+        "copy": "ログインコマンドをコピー"
       }
     },
     "followSymlinkedDirectoriesKeywords": {
@@ -29992,7 +30005,14 @@
     "fewerModels": "追加のモデルを折りたたむ",
     "openIn": "開く場所",
     "surfaceChat": "チャット",
-    "surfaceTerminal": "ターミナル"
+    "surfaceTerminal": "ターミナル",
+    "doubaoSshModels": {
+      "action": "Doubao のモデルを表示…",
+      "title": "この SSH ホストの Doubao モデル"
+    },
+    "resumeById": "ID でセッションを再開",
+    "doubaoSessionId": "Doubao の終了時に表示されるセッション ID",
+    "resumeTerminal": "再開"
   },
   "wslMove": {
     "entry": {

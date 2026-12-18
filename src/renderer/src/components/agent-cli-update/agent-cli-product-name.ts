@@ -23,6 +23,8 @@ export function agentCliProductName(
       return t('agentCliUpdate.opencodeProduct', NAMES.opencode)
     case 'opencode2':
       return t('agentCliUpdate.opencode2Product', NAMES.opencode2)
+    case 'doubao':
+      return NAMES.doubao
     case 'omp':
       return t('agentCliUpdate.ompProduct', NAMES.omp)
     case 'copilot':

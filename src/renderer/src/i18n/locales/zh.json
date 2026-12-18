@@ -692,6 +692,19 @@
       "reasoningEffort": "推理强度",
       "search": {
         "duration": "持续时间"
+      },
+      "doubaoSignIn": {
+        "doctorReady": "Doubao 已安装并登录。",
+        "doctorSignedOut": "Doubao 尚未登录。",
+        "doctorUnverified": "无法验证 Doubao 的登录状态。",
+        "doctorLogin": "在此环境中运行 `doubao login`。",
+        "doctorVerify": "在此环境中运行 `doubao auth status --verify`。",
+        "check": "检查登录状态",
+        "checking": "正在检查登录状态…",
+        "verified": "已在此主机登录",
+        "signedOut": "请在此主机登录",
+        "unverified": "无法验证此主机的登录状态",
+        "copy": "复制登录命令"
       }
     },
     "followSymlinkedDirectoriesKeywords": {
@@ -22041,6 +22054,7 @@
         "agentSwitchDropsApprovals": "{{targetAgent}} 无法在执行前请求批准，因此在 {{agent}} 请求批准期间，此聊天将继续使用当前智能体。",
         "agentSwitchFailed": "无法切换智能体，此聊天将继续使用 {{agent}}。",
         "permissionCheckUnavailable": "{{agent}} 无法检查工具权限。部分操作未运行。你可以在此聊天中继续。",
+        "doubaoSharedServiceUnavailable": "豆包无法连接其 CLI 共享服务。等待该主机上的其他豆包 CLI 会话完成后，退出这些会话再重试。",
         "antigravityAuthUnreachable": "Antigravity 无法连接到 Google 以验证你的登录状态。"
       },
       "writeNotice": {
@@ -29913,7 +29927,14 @@
     "fewerModels": "收起更多模型",
     "openIn": "打开方式",
     "surfaceChat": "聊天",
-    "surfaceTerminal": "终端"
+    "surfaceTerminal": "终端",
+    "doubaoSshModels": {
+      "action": "查看 Doubao 模型…",
+      "title": "此 SSH 主机上的 Doubao 模型"
+    },
+    "resumeById": "按 ID 恢复会话",
+    "doubaoSessionId": "Doubao 退出时显示的会话 ID",
+    "resumeTerminal": "恢复"
   },
   "wslMove": {
     "entry": {

@@ -692,6 +692,19 @@
       "reasoningEffort": "추론 수준",
       "search": {
         "duration": "기간"
+      },
+      "doubaoSignIn": {
+        "doctorReady": "Doubao가 설치되어 있고 로그인되어 있습니다.",
+        "doctorSignedOut": "Doubao에 로그인되어 있지 않습니다.",
+        "doctorUnverified": "Doubao 로그인 상태를 확인할 수 없습니다.",
+        "doctorLogin": "이 환경에서 `doubao login`을 실행하세요.",
+        "doctorVerify": "이 환경에서 `doubao auth status --verify`를 실행하세요.",
+        "check": "로그인 상태 확인",
+        "checking": "로그인 상태 확인 중…",
+        "verified": "이 호스트에 로그인됨",
+        "signedOut": "이 호스트에서 로그인하세요",
+        "unverified": "이 호스트의 로그인 상태를 확인할 수 없습니다",
+        "copy": "로그인 명령 복사"
       }
     },
     "followSymlinkedDirectoriesKeywords": {
@@ -30011,7 +30024,14 @@
     "fewerModels": "모델 접기",
     "openIn": "열기 방식",
     "surfaceChat": "채팅",
-    "surfaceTerminal": "터미널"
+    "surfaceTerminal": "터미널",
+    "doubaoSshModels": {
+      "action": "Doubao 모델 보기…",
+      "title": "이 SSH 호스트의 Doubao 모델"
+    },
+    "resumeById": "ID로 세션 재개",
+    "doubaoSessionId": "Doubao 종료 시 표시되는 세션 ID",
+    "resumeTerminal": "재개"
   },
   "wslMove": {
     "entry": {

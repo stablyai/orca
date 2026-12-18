@@ -36,6 +36,11 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     loginCommand: ['opencode', 'auth', 'login'],
     installCommand: 'curl -fsSL https://opencode.ai/install | bash'
   },
+  {
+    agent: 'doubao',
+    loginCommand: ['doubao', 'login'],
+    installCommand: 'npm install -g @bytedance/doubao-cli'
+  },
   { agent: 'opencode2', loginCommand: ['opencode2', 'auth', 'login'] },
   { agent: 'pi', loginCommand: ['pi'], slashCommand: '/login' },
   { agent: 'omp', loginCommand: ['omp'], slashCommand: '/login' },

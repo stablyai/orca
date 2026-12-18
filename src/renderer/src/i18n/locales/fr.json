@@ -1329,6 +1329,19 @@
       "reasoningEffort": "Effort de raisonnement",
       "search": {
         "duration": "durée"
+      },
+      "doubaoSignIn": {
+        "doctorReady": "Doubao est installé et la session est ouverte.",
+        "doctorSignedOut": "Aucune session Doubao n’est ouverte.",
+        "doctorUnverified": "Impossible de vérifier la connexion à Doubao.",
+        "doctorLogin": "Exécutez `doubao login` dans cet environnement.",
+        "doctorVerify": "Exécutez `doubao auth status --verify` dans cet environnement.",
+        "check": "Vérifier la connexion",
+        "checking": "Vérification de la connexion…",
+        "verified": "Compte connecté sur cet hôte",
+        "signedOut": "Connectez-vous sur cet hôte",
+        "unverified": "Impossible de vérifier la connexion sur cet hôte",
+        "copy": "Copier la commande de connexion"
       }
     },
     "followSymlinkedDirectoriesKeywords": {
@@ -30558,7 +30571,14 @@
     "fewerModels": "Moins de modèles",
     "openIn": "Ouvrir dans",
     "surfaceChat": "Chat",
-    "surfaceTerminal": "Terminal"
+    "surfaceTerminal": "Terminal",
+    "doubaoSshModels": {
+      "action": "Afficher les modèles Doubao…",
+      "title": "Modèles Doubao sur cet hôte SSH"
+    },
+    "resumeById": "Reprendre une session par ID",
+    "doubaoSessionId": "ID de session affiché à la fermeture de Doubao",
+    "resumeTerminal": "Reprendre"
   },
   "wslMove": {
     "entry": {

@@ -1,6 +1,10 @@
 import { FOREGROUND_COMMAND_READS } from '../../../../shared/terminal/pty/foreground/foreground-command-settle'
 import { createOsc133CommandFinishedScanner } from '../../../../shared/terminal/output/terminal-osc133-command-finished'
 import { terminalSafe } from '../../../../shared/terminal/output/terminal-safe-text'
+import {
+  DOUBAO_SHARED_SERVICE_RECOVERY,
+  isDoubaoSharedServiceFailure
+} from '../../../../shared/agent-launch/startup/doubao-shared-service-failure'
 import { sliceTailAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -50,7 +54,10 @@ export function readLaunchCommandOutput(
   return sliceTailAtCodeUnitLimit(output, LAUNCH_OUTPUT_MAX_CHARS)
 }
 
-export function launchedAgentExitMessage(output: string): string {
+export function launchedAgentExitMessage(output: string, agent?: TuiAgent): string {
+  if (agent === 'doubao' && isDoubaoSharedServiceFailure(output)) {
+    return `${DOUBAO_SHARED_SERVICE_RECOVERY} Its output:\n${output}`
+  }
   return output
     ? `The agent's launch command exited before the agent was ready. Its output:\n${output}`
     : "The agent's launch command exited before the agent was ready, without printing anything."
@@ -58,9 +65,9 @@ export function launchedAgentExitMessage(output: string): string {
 
 export class LaunchedAgentExitedError extends Error {}
 
-function launchedAgentExitError(recentOutput: string | undefined): Error {
+function launchedAgentExitError(recentOutput: string | undefined, agent: TuiAgent): Error {
   return new LaunchedAgentExitedError(
-    launchedAgentExitMessage(readLaunchCommandOutput(recentOutput ?? ''))
+    launchedAgentExitMessage(readLaunchCommandOutput(recentOutput ?? ''), agent)
   )
 }
 
@@ -89,7 +96,7 @@ export function failOnLaunchedAgentExit<T>(
         }
         const foreground = await runtime.readLaunchedAgentForeground(ptyId, agent)
         if (foreground === 'shell' && mark === marks) {
-          reject(launchedAgentExitError(runtime.readRecentTerminalOutput(ptyId)))
+          reject(launchedAgentExitError(runtime.readRecentTerminalOutput(ptyId), agent))
           return
         }
       }

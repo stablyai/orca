@@ -6,7 +6,12 @@ import {
   type SubmissionRejectionKind
 } from './agent-session-failure'
 import type { AgentSessionConversationCommand } from '../conversation-context/agent-session-conversation-command'
-import { cliMissingSentence, notSignedInSentence } from './agent-session-availability-sentences'
+import {
+  cliMissingSentence,
+  notSignedInSentence,
+  providerStartFailedSentence,
+  startRetry
+} from './agent-session-availability-sentences'
 import {
   agentCliInstallationFailureWords,
   sayAgentSessionFailureEnglish,
@@ -91,22 +96,6 @@ function quotingForAgent(
     quotingPersonDetail(say, lead, quotedLead, fact.detail, agent(say, context))
 }
 
-/** The next step after a start or restart that failed: the command, or the message, again. */
-function startRetry(
-  say: AgentSessionFailureSay,
-  { command, retryControl, messageSubmitted }: AgentSessionFailureWordsContext,
-  sendAgain: 'sendToTryAgain' | 'sendAgainToTryOnceMore' = 'sendToTryAgain'
-): string[] {
-  if (retryControl) {
-    return []
-  }
-  return [
-    command
-      ? say('runCommandAgain', { command })
-      : say(messageSubmitted === false ? 'sendToTryAgain' : sendAgain)
-  ]
-}
-
 function couldNot(verb: 'couldNotStart' | 'couldNotRestart'): Sentence {
   return (context, fact, _surface, say) => {
     const installation = agentCliInstallationFailureWords(fact.refusal, say, context.hostName)
@@ -162,8 +151,7 @@ function couldNot(verb: 'couldNotStart' | 'couldNotRestart'): Sentence {
 
 const FAILURE_SENTENCES = {
   ...SETUP_REFUSAL_SENTENCES,
-  providerStartFailed: (context, _fact, _surface, say) =>
-    joinSentences([say('providerStartFailed', agent(say, context)), ...startRetry(say, context)]),
+  providerStartFailed: providerStartFailedSentence,
   savedConversationMissing: (context, _fact, _surface, say) =>
     joinSentences([say('savedConversationMissing', agent(say, context)), say('startNewChat')]),
   claudeBackgroundSessionOwned: (context, _fact, _surface, say) =>

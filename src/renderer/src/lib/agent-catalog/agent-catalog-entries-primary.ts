@@ -4,6 +4,7 @@ import {
   getTuiAgentLaunchCommand,
   TUI_AGENT_CONFIG
 } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { TUI_AGENT_DISPLAY_NAMES } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { translate } from '@/i18n/i18n'
 import type { AgentCatalogEntry } from './agent-catalog'
 
@@ -86,6 +87,13 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'traecli',
       // Why: bare `trae.cn` 404s on Google's favicon service.
       homepageUrl: 'https://docs.trae.cn/cli_get-started-with-trae-cli'
+    },
+    {
+      id: 'doubao',
+      label: TUI_AGENT_DISPLAY_NAMES.doubao,
+      cmd: 'doubao',
+      searchAliases: ['豆包', '豆包 CLI', 'Doubao CLI', 'ByteDance', '字节跳动', '字節跳動'],
+      homepageUrl: 'https://www.npmjs.com/package/@bytedance/doubao-cli'
     },
     {
       id: 'muse',

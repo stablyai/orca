@@ -41,6 +41,11 @@ export const START_FAILURE_PIECES = {
       COPY.providerStartFailed,
       values
     ),
+  doubaoSharedServiceUnavailable: () =>
+    translate(
+      'components.native-chat.failureWords.doubaoSharedServiceUnavailable',
+      COPY.doubaoSharedServiceUnavailable
+    ),
   couldNotStart: (values) =>
     translate('components.native-chat.failureWords.couldNotStart', COPY.couldNotStart, values),
   couldNotRestart: (values) =>

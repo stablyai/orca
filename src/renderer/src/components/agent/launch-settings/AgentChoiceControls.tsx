@@ -25,6 +25,7 @@ import { AgentChoiceMenu } from './AgentChoiceMenu'
 import { sourceControlActionRouteHint } from './agent-choice-route-hint'
 import { useTranslate } from '@/i18n/use-translate'
 import {
+  nativeChatSessionChoiceLabel,
   nativeChatSessionOptionLabel,
   sayNativeChatSessionOptionEnglish,
   type NativeChatSessionOptionSay
@@ -156,6 +157,7 @@ export function AgentChoiceFields({
     // CLI carrier mappings remain available to Args badges without advertising a mode control.
     if (
       (!model && row.option.category === 'mode') ||
+      (agent === 'doubao' && !live && row.option.id === 'effort') ||
       (optionIds && !optionIds.includes(row.option.id))
     ) {
       return []
@@ -248,6 +250,17 @@ export function AgentChoiceFields({
             ? [{ value: current, label: current }]
             : [])
         ]
+        const doubaoEffort = agent === 'doubao' && option.id === 'effort'
+        const labels = doubaoEffort
+          ? menu.map((choice) => ({
+              ...choice,
+              label: nativeChatSessionChoiceLabel(
+                choice,
+                sayNativeChatSessionOptionTranslated,
+                'effort'
+              )
+            }))
+          : menu
         return (
           <AgentChoiceMenu
             key={option.id}
@@ -257,7 +270,7 @@ export function AgentChoiceFields({
             value={current ?? AGENT_DEFAULT_VALUE}
             disabled={disabled || (option.id === 'effort' && effort?.settable === false)}
             onOpenChange={onOpenChange}
-            choices={option.category === 'thought_level' ? orderEffortLevels(menu) : menu}
+            choices={option.category === 'thought_level' ? orderEffortLevels(labels) : labels}
             onChange={(next) => {
               const encoded =
                 next === AGENT_DEFAULT_VALUE

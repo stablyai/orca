@@ -1,3 +1,9 @@
+import { useState } from 'react'
+import {
+  DoubaoSshModelsDialog,
+  DoubaoSshModelsMenuItem
+} from '@/components/agent/DoubaoSshModelsDialog'
+import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -93,6 +99,7 @@ export function WorktreeContextMenuPopup({
     worktree,
     workspaceStatuses
   } = model
+  const [sshModelWorkspace, setSshModelWorkspace] = useState<RuntimeGitContext | null>(null)
   const t = useTranslate()
   useWorktreeContextMenuDeleteShortcut({
     enabled:
@@ -237,6 +244,9 @@ export function WorktreeContextMenuPopup({
                 disabled={isDeleting}
               />
               <WorktreeCopySubMenu model={model} />
+              {!openedFromAgentRow && !isDeleting && (
+                <DoubaoSshModelsMenuItem worktree={worktree} onOpen={setSshModelWorkspace} />
+              )}
               <WorktreeLineageSubMenu model={model} />
               <WorktreeProjectGroupSubMenu model={model} />
               {folderWorkspaceId ? (
@@ -265,6 +275,12 @@ export function WorktreeContextMenuPopup({
         </AgentRowAwareMenuContent>
       </DropdownMenu>
       <WorktreeContextMenuOverlays model={model} />
+      {sshModelWorkspace && (
+        <DoubaoSshModelsDialog
+          workspace={sshModelWorkspace}
+          onClose={() => setSshModelWorkspace(null)}
+        />
+      )}
     </>
   )
 }

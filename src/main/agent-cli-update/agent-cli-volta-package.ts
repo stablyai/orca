@@ -45,6 +45,7 @@ const PUBLIC_VOLTA_NPM_PACKAGES: Readonly<Record<AgentCliUpdateAgent, readonly s
   'qwen-code': ['@qwen-code/qwen-code'],
   devin: [],
   codebuddy: ['@tencent-ai/codebuddy-code'],
+  doubao: ['@bytedance/doubao-cli'],
   antigravity: [],
   dsh: ['@deepseek-ai/dsh']
 }

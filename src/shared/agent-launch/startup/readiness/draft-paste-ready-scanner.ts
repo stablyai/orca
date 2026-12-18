@@ -6,6 +6,7 @@ import {
 } from '../../../terminal/protocol/escape/terminal-synchronized-output-scan'
 import type { DraftPasteReadySignal, TuiAgentConfig } from '../../catalog/tui-agent-config-types'
 import { createOpenCodeAgentRowScanner } from './opencode-agent-row-scanner'
+import { createDoubaoComposerReadyScanner } from './doubao-composer-ready-scanner'
 import { createCodexComposerReadyScanner } from './codex-composer-ready-scanner'
 import {
   advanceAnchorStreamTail,
@@ -57,13 +58,14 @@ type DraftPasteReadySignalSpec = {
 }
 
 // Signals that read the screen's structure, not one marker; a Record so none lacks its scanner.
-type StructuralSignal = 'opencode-agent-row' | 'codex-composer-prompt'
+type StructuralSignal = 'opencode-agent-row' | 'codex-composer-prompt' | 'doubao-composer-ready'
 const STRUCTURAL_SCANNERS: Record<
   StructuralSignal,
   () => { observe: (data: string) => { ready: boolean; readyAfterMs?: number | null } }
 > = {
   'opencode-agent-row': createOpenCodeAgentRowScanner,
-  'codex-composer-prompt': createCodexComposerReadyScanner
+  'codex-composer-prompt': createCodexComposerReadyScanner,
+  'doubao-composer-ready': createDoubaoComposerReadyScanner
 }
 
 type SingleSignal = Exclude<DraftPasteReadySignal, StructuralSignal>
