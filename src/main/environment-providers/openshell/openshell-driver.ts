@@ -69,6 +69,8 @@ export class OpenShellDriver {
 
   /** The active gateway read by prepareCreate, which create then pins. */
   private preparedGateway = ''
+  /** Why prepareCreate could not read it; create then stops before allocating anything. */
+  private prepareFailure: unknown = null
 
   constructor(
     private readonly recipe: OrcaVmRecipe,
@@ -89,8 +91,8 @@ export class OpenShellDriver {
         cli
       )
       return { gateway: this.preparedGateway }
-    } catch {
-      // runCreate reports the missing CLI or disconnected gateway with its own message.
+    } catch (error) {
+      this.prepareFailure = error
       return undefined
     }
   }
@@ -114,6 +116,10 @@ export class OpenShellDriver {
     let gatewayUsed = gateway
     let created = false
     try {
+      // A sandbox made now would have no saved owner, so a crash could orphan it.
+      if (this.prepareFailure) {
+        throw this.prepareFailure
+      }
       const cli = await resolveOpenShell(env, this.repoPath)
       openshell = cli
       if (!gatewayUsed) {
