@@ -45,7 +45,9 @@ const SEARCH_HOLD_ATTRIBUTE = 'data-bots-search-hold'
 function applyBotsCap(section: HTMLElement, size: number): void {
   const height = size > DEFAULT_CAP ? `${size}px` : ''
   section.style.maxHeight = height
-  section.style.flexBasis = height
+  if (section.hasAttribute('data-sidebar-threads-split')) {
+    section.style.flexBasis = height
+  }
 }
 
 /** A resize the user is making while search holds the height moves the hold with it. */
