@@ -1,6 +1,6 @@
 // Bottom tab bar glyphs only: outline when idle, solid when active. Row avatars keep their own icons.
 import Svg, { Ellipse, Path } from 'react-native-svg'
-import type { HomeTabId } from './home-tabs'
+import type { HomeBarTabId } from './home-tabs'
 
 export type HomeTabIconProps = { size: number; color: string; active: boolean }
 
@@ -87,36 +87,15 @@ function UsageIcon({ size, color, active }: HomeTabIconProps) {
   )
 }
 
-function AutomationsIcon({ size, color, active }: HomeTabIconProps) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      {active ? (
-        <Path
-          fill={color}
-          fillRule="evenodd"
-          clipRule="evenodd"
-          d="M14.615 1.595a.75.75 0 0 1 .359.852L12.982 9.75h7.268a.75.75 0 0 1 .548 1.262l-10.5 11.25a.75.75 0 0 1-1.272-.71l1.992-7.302H3.75a.75.75 0 0 1-.548-1.262l10.5-11.25a.75.75 0 0 1 .913-.143Z"
-        />
-      ) : (
-        <Path
-          {...OUTLINE}
-          stroke={color}
-          d="m3.75 13.5 10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75Z"
-        />
-      )}
-    </Svg>
-  )
-}
-
 /** The Bots tab's glyph, for rows that start or name a bot. */
 export function HomeBotIcon({ size, color }: { size: number; color: string }) {
   return <BotsIcon size={size} color={color} active={false} />
 }
 
-export const HOME_TAB_ICONS: Record<HomeTabId, (props: HomeTabIconProps) => React.JSX.Element> = {
-  feed: FeedIcon,
-  bots: BotsIcon,
-  agents: AgentsIcon,
-  usage: UsageIcon,
-  automations: AutomationsIcon
-}
+export const HOME_TAB_ICONS: Record<HomeBarTabId, (props: HomeTabIconProps) => React.JSX.Element> =
+  {
+    feed: FeedIcon,
+    bots: BotsIcon,
+    agents: AgentsIcon,
+    usage: UsageIcon
+  }

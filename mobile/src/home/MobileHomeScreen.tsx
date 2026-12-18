@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router'
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Alert, BackHandler, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -12,7 +12,6 @@ import { getHostListActionSheetActions } from '../host-list-action-sheet-actions
 import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
 import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-context'
 import { useAgentListRowActions } from '../agents/use-agent-list-row-actions'
-import { AgentSpinnerActiveContext } from '../agents/presentation/agent-spinner-visibility'
 import { useOpenMobileTasks } from '../tasks/use-open-mobile-tasks'
 import { useOpenMobileAutomations } from '../automations/use-open-mobile-automations'
 import { spacing } from '../theme/mobile-theme'
@@ -34,6 +33,7 @@ import { handOffPastedPairingCode } from '../pairing/pasted-pairing-code'
 import { useMobileHomeData } from './use-mobile-home-data'
 import { useHomeSparePage } from './use-home-spare-page'
 import { HOME_BAR_TABS, HOME_TABS, type HomeTabId } from './tabs/home-tabs'
+import { MobileHomeActivityTab } from './tabs/MobileHomeActivityTab'
 import { MobileHomeAgentsTab } from './tabs/MobileHomeAgentsTab'
 import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
 import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
@@ -44,7 +44,7 @@ import { useOpenBotHome } from '../bots/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
 import { MobileHomeMoreTab } from './tabs/MobileHomeMoreTab'
-import { HomeTabBarUnderKeyboard, MobileHomeTabBar } from './tabs/MobileHomeTabBar'
+import { HomeTabBarUnderKeyboard, HomeTabPane, MobileHomeTabBar } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
 
 // Floating button height (56), gap above the tab bar, hitSlop (6), and breathing room for trailing controls.
@@ -284,6 +284,12 @@ export function MobileHomeScreen() {
                     bottomInset={spacing.xl}
                     onOpenAccounts={openMobileAccounts}
                   />
+                ) : id === 'activity' ? (
+                  <MobileHomeActivityTab
+                    data={data}
+                    agentHandlers={agentActions.handlers}
+                    active={focused && id === tab}
+                  />
                 ) : (
                   <MobileHomeAutomationsTab
                     active={id === tab}
@@ -321,9 +327,10 @@ export function MobileHomeScreen() {
               onSelect={selectTab}
               trailing={
                 <MobileHomeMoreTab
-                  selected={!HOME_BAR_TABS.includes(tab)}
+                  active={tab}
+                  activityBadge={data.activityNeedsYou}
                   connectedHosts={data.connectedHosts}
-                  onOpenAutomations={() => selectTab('automations')}
+                  onSelect={selectTab}
                 />
               }
             />
@@ -405,20 +412,8 @@ export function MobileHomeScreen() {
   )
 }
 
-function HomeTabPane(props: { visible: boolean; spinnerActive: boolean; children: ReactNode }) {
-  const styles = useThemedStyles(stylesSheet)
-  return (
-    <View style={props.visible ? styles.fill : styles.hidden}>
-      <AgentSpinnerActiveContext value={props.spinnerActive}>
-        {props.children}
-      </AgentSpinnerActiveContext>
-    </View>
-  )
-}
-
 const stylesSheet = themedStyleSheet((colors) => ({
   // Settings' grouped grey, so Home's white groups read in light.
   container: { flex: 1, backgroundColor: colors.groupedPage },
-  fill: { flex: 1 },
-  hidden: { display: 'none' }
+  fill: { flex: 1 }
 }))

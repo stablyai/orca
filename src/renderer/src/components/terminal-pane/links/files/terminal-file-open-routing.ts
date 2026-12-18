@@ -92,7 +92,7 @@ export function openDetectedFilePath(
     if (refuseUnresolvedTerminalHost(fileContext, deps, refuseExplicitNonEditorRoute)) {
       return
     }
-    if (!openWithSystemDefault && !deps.confineToWorktree) {
+    if (!openWithSystemDefault && !deps.confineTo) {
       const worktreeRootLink = resolveKnownWorktreeRootPathLink(
         mappedFilePath,
         useAppStore.getState(),
@@ -119,8 +119,8 @@ export function openDetectedFilePath(
     if (refuseStoppedWslHostFile(fileContext, mappedFilePath, Boolean(deps.onOpenFailure))) {
       return
     }
-    if (deps.confineToWorktree) {
-      statResult = await statConfinedFile(fileContext, mappedFilePath, isCurrentRequest, deps)
+    if (deps.confineTo) {
+      statResult = await statConfinedFile(deps.confineTo, mappedFilePath, isCurrentRequest, deps)
       if (!statResult) {
         return
       }

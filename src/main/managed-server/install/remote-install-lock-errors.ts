@@ -15,3 +15,14 @@ export class RemoteInstallLockGcClaimBusyError extends RemoteInstallLockBusyErro
     this.name = 'RemoteInstallLockGcClaimBusyError'
   }
 }
+
+/** The deadline's busy error; a wait whose last pass lost to a cleanup claim says so. */
+export function installLockBusyError(
+  lockDir: string,
+  timeoutMs: number,
+  lostToGcClaim: boolean
+): RemoteInstallLockBusyError {
+  return lostToGcClaim
+    ? new RemoteInstallLockGcClaimBusyError(lockDir, timeoutMs)
+    : new RemoteInstallLockBusyError(lockDir, timeoutMs)
+}

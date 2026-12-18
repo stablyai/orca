@@ -4,6 +4,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
+import { mobileSessionAccessTarget } from '../session/mobile-session-item-target'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import { useRpcClientContext } from '../transport/connection/client-context'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -30,6 +31,7 @@ type OpenBotHomeOptions = {
   homeDraft?: string
   current?: () => boolean
   item?: number
+  accessRequestId?: string
   /** An existing pane in the bot's home (such as the side chat or thread a row previewed); opens it directly without ensuring Home Chat. */
   paneKey?: string
   /** The bots the computer lists, for an item another of them owns; one it doesn't list isn't there. */
@@ -51,7 +53,7 @@ export function useOpenBotHome({ standalone = false } = {}): (
   const clients = useRpcClientContext()
   return useCallback(
     (place: BotHomePlace, bot: HostBot, options: OpenBotHomeOptions = {}) => {
-      const { homeDraft, current, item, paneKey, hostBots = [] } = options
+      const { homeDraft, current, item, accessRequestId, paneKey, hostBots = [] } = options
       const openHome = (targetPaneKey?: string | null, itemUid?: string, home: HostBot = bot) =>
         openMobileSession({
           hostId: place.pairedHostId,
@@ -63,12 +65,13 @@ export function useOpenBotHome({ standalone = false } = {}): (
               ? { paneKey: targetPaneKey }
               : {}),
           standalone,
+          ...(accessRequestId ? { botItem: mobileSessionAccessTarget(accessRequestId) } : {}),
           ...(homeDraft ? { homeDraft } : {}),
           ...(place.executionHost === LOCAL_EXECUTION_HOST_ID
             ? {}
             : { executionHost: place.executionHost })
         })
-      if (paneKey && item === undefined && !homeDraft) {
+      if ((accessRequestId || paneKey) && item === undefined && !homeDraft) {
         if (current?.() !== false) {
           openHome(paneKey)
         }

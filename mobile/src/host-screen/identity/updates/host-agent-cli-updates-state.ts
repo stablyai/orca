@@ -1,3 +1,7 @@
+import {
+  compareAppVersions,
+  isValidAppVersion
+} from '../../../../../src/shared/app-lifecycle/identity/app-version'
 import type {
   AgentCliChannelLag,
   AgentCliUpdate,
@@ -48,6 +52,8 @@ export function isBusyRun(run: AgentCliUpdateRun | undefined): boolean {
 
 export type InFlightCheck = { promise: Promise<void>; attempt: CheckAttempt }
 
+type LandedUpdate = { revision: number; finishTarget?: string }
+
 export type HostEntry = {
   state: HostAgentCliUpdates
   check: InFlightCheck | null
@@ -56,7 +62,7 @@ export type HostEntry = {
   slots: PrioritySemaphore
   events: HostUpdateEventState
   revision: number
-  updatedAt: Map<AgentCliUpdateAgent, number>
+  updatedAt: Map<AgentCliUpdateAgent, LandedUpdate>
   client: RpcClient | null
 }
 
@@ -164,32 +170,51 @@ export function applyHostCliCheckAnswer(
   }
 }
 
-/** Drops rows for updates that landed on this phone after the check was sent. */
+// A delayed finish from another run can still report the old installation.
+function observedInstall(offer: AgentCliUpdate | AgentCliChannelLag, target?: string): boolean {
+  return (
+    !!target &&
+    isValidAppVersion(target) &&
+    isValidAppVersion(offer.installedVersion) &&
+    compareAppVersions(offer.installedVersion, target) >= 0
+  )
+}
+
 export function filterStaleCheckAnswer(
   answer: AgentCliUpdateCheckResult,
-  updatedAt: ReadonlyMap<AgentCliUpdateAgent, number>,
+  updatedAt: ReadonlyMap<AgentCliUpdateAgent, LandedUpdate>,
   sentAt: number
 ): { updates: AgentCliUpdate[]; channelLags: AgentCliChannelLag[] } {
+  const current = (offer: AgentCliUpdate | AgentCliChannelLag) => {
+    const landed = updatedAt.get(offer.agent)
+    return !landed || landed.revision <= sentAt || observedInstall(offer, landed.finishTarget)
+  }
   return {
-    updates: answer.updates.filter((update) => (updatedAt.get(update.agent) ?? 0) <= sentAt),
-    channelLags: (answer.channelLags ?? []).filter(
-      (lag) => (updatedAt.get(lag.agent) ?? 0) <= sentAt
-    )
+    updates: answer.updates.filter(current),
+    channelLags: (answer.channelLags ?? []).filter(current)
   }
 }
 
 export function applyHostCliRunSuccess(
   host: HostAgentCliUpdates,
   agent: AgentCliUpdateAgent,
-  target: string
+  target: string,
+  refreshed: boolean
 ): HostAgentCliUpdates {
   const runs = { ...host.runs }
   delete runs[agent]
+  const done = { ...host.done, [agent]: target }
+  if (
+    refreshed &&
+    host.updates.some((update) => update.agent === agent && observedInstall(update, target))
+  ) {
+    return { ...host, runs, done }
+  }
   return {
     updates: host.updates.filter((u) => u.agent !== agent),
     ...(host.channelLags?.length ? { channelLags: host.channelLags } : {}),
     runs,
-    done: { ...host.done, [agent]: target },
+    done,
     updated: { ...host.updated, [agent]: true }
   }
 }
