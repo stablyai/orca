@@ -18,7 +18,7 @@ import {
 import { observeTranscriptVisibility } from '../media/images/native-chat-image-visibility'
 import { useNativeChatPaneVisible } from '../pane/ownership/native-chat-pane-lifetime'
 import { MCP_APP_RESERVED_HEIGHT, NativeChatMcpAppFrame } from './NativeChatMcpAppFrame'
-import { readMcpAppDocument, type McpAppRow } from './mcp-app-requests'
+import { McpAppHostUpgradeRequired, readMcpAppDocument, type McpAppRow } from './mcp-app-requests'
 
 let appVersion: Promise<string> | null = null
 function readAppVersion(): Promise<string> {
@@ -28,7 +28,7 @@ function readAppVersion(): Promise<string> {
   return appVersion
 }
 
-type Loaded = { snapshot: McpAppSnapshot; appVersion: string } | 'unavailable' | null
+type Loaded = { snapshot: McpAppSnapshot; appVersion: string } | 'unavailable' | 'upgrade' | null
 
 /** Mount near the viewport, then keep the frame mounted so the app's state survives scrolling away. */
 function NativeChatMcpApp({
@@ -51,7 +51,7 @@ function NativeChatMcpApp({
   const [opened, setOpened] = useState(0)
   const isVisible = useNativeChatPaneVisible()
   // A failed read is tried again when the chat shows again, as well as from its button.
-  if (!isVisible && loaded === 'unavailable') {
+  if (!isVisible && typeof loaded === 'string') {
     setLoaded(null)
   }
   const row = useMemo<McpAppRow>(
@@ -88,9 +88,9 @@ function NativeChatMcpApp({
           setLoaded(snapshot ? { snapshot, appVersion: version } : 'unavailable')
         }
       },
-      () => {
+      (error: unknown) => {
         if (current) {
-          setLoaded('unavailable')
+          setLoaded(error instanceof McpAppHostUpgradeRequired ? 'upgrade' : 'unavailable')
         }
       }
     )
@@ -103,14 +103,19 @@ function NativeChatMcpApp({
   if (disabled) {
     return context
   }
-  if (loaded === 'unavailable') {
+  if (typeof loaded === 'string') {
     return (
       <div ref={boxRef} className="mt-1">
         {context}
         <p className="flex items-center gap-2 text-xs text-chat-foreground-faint">
-          {t('components.native-chat.mcpApp.unavailable', 'The {{server}} app is unavailable', {
-            server: app.server
-          })}
+          {loaded === 'upgrade'
+            ? t(
+                'components.native-chat.mcpApp.upgradeHost',
+                'Update the Orca host to open this interactive app. The tool output remains in the chat.'
+              )
+            : t('components.native-chat.mcpApp.unavailable', 'The {{server}} app is unavailable', {
+                server: app.server
+              })}
           <Button size="xs" variant="ghost" onClick={() => setLoaded(null)}>
             {t('components.native-chat.mcpApp.retry', 'Try again')}
           </Button>

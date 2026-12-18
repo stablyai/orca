@@ -2,7 +2,6 @@
 
 import {
   mcpAppLegacyRow,
-  mcpAppUpgradeNotice,
   journalMcpApp,
   type AgentJournalMcpApp
 } from '../../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
@@ -95,7 +94,14 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     ): Promise<AgentSessionMcpAppDocumentResult> => {
       const app = await capturedApp(ctx, sessionId, itemId)
       if (app?.viewId || app?.previewState || app?.cancelled) {
-        return { ok: true, snapshot: mcpAppUpgradeNotice }
+        return {
+          ok: true,
+          snapshot: {
+            html: '<p>Update Orca on this device to open this interactive app. The tool output remains in the chat.</p>',
+            input: null,
+            result: { content: [] }
+          }
+        }
       }
       if (!app || (legacyRow !== undefined && app.legacyRow !== legacyRow)) {
         return { ok: false, reason: 'not-an-app' }

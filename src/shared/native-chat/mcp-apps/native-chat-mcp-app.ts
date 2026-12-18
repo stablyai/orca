@@ -83,12 +83,6 @@ export function mcpAppLegacyRow(item: { sequence: number; revision: number }): s
   return JSON.stringify([item.sequence, item.revision])
 }
 
-export const mcpAppUpgradeNotice: McpAppSnapshot = {
-  html: '<p>Update the Orca host to open this interactive app. The tool output remains in the chat.</p>',
-  input: null,
-  result: { content: [] }
-}
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
