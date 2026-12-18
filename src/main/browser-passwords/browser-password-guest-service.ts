@@ -17,6 +17,7 @@ import {
   type BrowserPasswordSuggestion
 } from '../../shared/browser/passwords/browser-passwords-types'
 import { browserManager } from '../browser/guest-lifecycle/manager/browser-manager'
+import { registerBrowserPasswordAgentGuest } from './browser-password-agent-guests'
 import { BrowserPasswordLoginTracker } from './browser-password-login-tracker'
 import { toBrowserPasswordOrigin } from './browser-password-origin'
 import {
@@ -78,6 +79,7 @@ export function attachBrowserPasswordGuest(guest: WebContents, domReadyAlreadyFi
     pickerFocusTransfer: false
   }
   guests.set(guest.id, state)
+  registerBrowserPasswordAgentGuest(guest, state.tracker, () => clearFocus(state))
 
   attachBrowserPasswordPickerKeyboard(guest, state)
   const onDomReady = (): void => {
