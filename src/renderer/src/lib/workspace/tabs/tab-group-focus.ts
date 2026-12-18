@@ -32,6 +32,8 @@ export {
 
 const EDITOR_INPUT_SELECTOR =
   '.monaco-editor textarea.inputarea, textarea.inputarea, .ProseMirror[contenteditable="true"], [contenteditable="true"]'
+// Monaco's original side of a diff is read-only, so a diff takes typing in its modified editor.
+const DIFF_MODIFIED_INPUT_SELECTOR = '.monaco-diff-editor .editor.modified textarea.inputarea'
 let focusNavigationSeq = 0
 let splitFocusBrowserPageId: string | null = null
 
@@ -173,7 +175,9 @@ function focusTabGroupSurfaceOnce(
   if (toVisibleTabType(activeTab.contentType) === 'editor') {
     const body =
       typeof document !== 'undefined' ? getTabGroupBodyElement(groupId, worktreeId) : null
-    const editorInput = body?.querySelector<HTMLElement>(EDITOR_INPUT_SELECTOR)
+    const editorInput =
+      body?.querySelector<HTMLElement>(DIFF_MODIFIED_INPUT_SELECTOR) ??
+      body?.querySelector<HTMLElement>(EDITOR_INPUT_SELECTOR)
     if (editorInput) {
       editorInput.focus()
       return null

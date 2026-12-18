@@ -7,14 +7,8 @@ import {
   type MutableRefObject,
   type RefObject
 } from 'react'
-import {
-  consumeBrowserFocusRequest,
-  queueBrowserFocusRequest,
-  ORCA_BROWSER_FOCUS_CANCEL_EVENT,
-  ORCA_BROWSER_FOCUS_REQUEST_EVENT,
-  readBrowserFocusEventPageId,
-  type BrowserFocusRequestDetail
-} from '../../host-guest/input/browser-focus'
+import { queueBrowserFocusRequest } from '../../host-guest/input/browser-focus'
+import { useBrowserPageFocusRequests } from './use-browser-page-focus-requests'
 import type { BrowserChromeShortcutScope } from '../../describe-page/browser-page-types'
 import type { BrowserAddressBarSelection } from '../address-bar/browser-address-bar-edit-session'
 import type { BrowserPageGuestFocus } from './browser-page-guest-focus'
@@ -230,79 +224,13 @@ export function useBrowserPageChromeFocus({
     [browserTabId, focusGuestNow, guestFocus]
   )
 
-  useEffect(() => {
-    if (!isActive) {
-      return
-    }
-    const focusTarget = consumeBrowserFocusRequest(browserTabId)
-    if (!focusTarget) {
-      return
-    }
-    if (focusTarget === 'address-bar') {
-      return startAddressBarFocusGrab()
-    }
-    // Cancel the bar grab as well as its latch or remaining frames will steal page focus back.
-    cancelAddressBarFocusGrab()
-    // Why a frame first: focus can be queued before the pane mounts and is claimed here.
-    const cancelGuestFocus = startGuestFocusRetry({ firstAttempt: 'next-frame' })
-    return () => void cancelGuestFocus()
-  }, [
+  useBrowserPageFocusRequests({
     browserTabId,
-    cancelAddressBarFocusGrab,
     isActive,
+    startGuestFocusRetry,
     startAddressBarFocusGrab,
-    startGuestFocusRetry
-  ])
-
-  useEffect(() => {
-    if (!isActive) {
-      return
-    }
-    const handleBrowserFocusRequest = (event: Event): void => {
-      const detail = (event as CustomEvent<BrowserFocusRequestDetail>).detail
-      if (!detail || detail.pageId !== browserTabId) {
-        return
-      }
-      const focusTarget = consumeBrowserFocusRequest(browserTabId)
-      if (!focusTarget) {
-        return
-      }
-      if (focusTarget === 'address-bar') {
-        // Palette requests need the same bounded retry against delayed focus theft as blank tabs.
-        startAddressBarFocusGrab()
-        return
-      }
-      cancelAddressBarFocusGrab()
-      cancelGuestFocus?.({ requeue: false })
-      // Remote requests can arrive after mounting but before guest attachment; use the same wait path.
-      cancelGuestFocus = startGuestFocusRetry({ firstAttempt: 'now' })
-    }
-    // Split navigation that moves on withdraws its request; a bar grab or guest retry must not steal focus back.
-    const handleBrowserFocusCancel = (event: Event): void => {
-      if (readBrowserFocusEventPageId(event) !== browserTabId) {
-        return
-      }
-      cancelAddressBarFocusGrab()
-      cancelGuestFocus?.({ requeue: false })
-      cancelGuestFocus = null
-    }
-    let cancelGuestFocus: ReturnType<typeof startGuestFocusRetry> | null = null
-    // Why: an already-active page never remounts, so listen for the event to consume the durable focus request immediately.
-    window.addEventListener(ORCA_BROWSER_FOCUS_REQUEST_EVENT, handleBrowserFocusRequest)
-    window.addEventListener(ORCA_BROWSER_FOCUS_CANCEL_EVENT, handleBrowserFocusCancel)
-    return () => {
-      window.removeEventListener(ORCA_BROWSER_FOCUS_REQUEST_EVENT, handleBrowserFocusRequest)
-      window.removeEventListener(ORCA_BROWSER_FOCUS_CANCEL_EVENT, handleBrowserFocusCancel)
-      cancelAddressBarFocusGrab()
-      cancelGuestFocus?.()
-    }
-  }, [
-    browserTabId,
-    cancelAddressBarFocusGrab,
-    isActive,
-    startAddressBarFocusGrab,
-    startGuestFocusRetry
-  ])
+    cancelAddressBarFocusGrab
+  })
 
   // Why an effect event: a split focused mid-retry must not re-run the effect and cancel it.
   const isSplitFocused = useEffectEvent(

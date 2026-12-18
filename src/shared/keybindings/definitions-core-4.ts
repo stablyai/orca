@@ -190,9 +190,9 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     group: 'Tab Navigation',
     scope: 'tabs',
     conflictGroups: ['tabs', 'terminal'],
-    implicitDefaultYields: true,
     searchKeywords: ['shortcut', 'tab', 'split', 'group', 'pane', 'focus', 'left', 'switch'],
-    defaultBindings: platformBindings(['Ctrl+Shift+ArrowLeft']),
+    // Why unbound: Ctrl+Shift+Arrow is word selection and collides with IME composition; users opt in.
+    defaultBindings: platformBindings([]),
     allowInTerminal: true
   },
   {
@@ -201,9 +201,8 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     group: 'Tab Navigation',
     scope: 'tabs',
     conflictGroups: ['tabs', 'terminal'],
-    implicitDefaultYields: true,
     searchKeywords: ['shortcut', 'tab', 'split', 'group', 'pane', 'focus', 'right', 'switch'],
-    defaultBindings: platformBindings(['Ctrl+Shift+ArrowRight']),
+    defaultBindings: platformBindings([]),
     allowInTerminal: true
   },
   {

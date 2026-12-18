@@ -563,6 +563,50 @@ describe('focusTabGroupInDirection', () => {
     })
   })
 
+  it('focuses the modified side when the target editor shows a diff', () => {
+    const { restore } = installFakeDocument()
+    const originalInput = { focus: vi.fn() }
+    const modifiedInput = { focus: vi.fn() }
+    // The generic editor selector would match the read-only original side first.
+    mockGetTabGroupBodyElement.mockReturnValue({
+      querySelector: (selector: string) =>
+        selector.includes('.editor.modified') ? modifiedInput : originalInput
+    })
+    try {
+      mockStoreState.current = {
+        activeGroupIdByWorktree: activeGroupIds('g-left'),
+        groupsByWorktree: {
+          wt1: [
+            { id: 'g-left', activeTabId: 'tab-left' },
+            { id: 'g-diff', activeTabId: 'tab-diff' }
+          ]
+        },
+        layoutByWorktree: {
+          wt1: {
+            type: 'split',
+            direction: 'horizontal',
+            first: { type: 'leaf', groupId: 'g-left' },
+            second: { type: 'leaf', groupId: 'g-diff' }
+          }
+        },
+        unifiedTabsByWorktree: {
+          wt1: [
+            { id: 'tab-left', groupId: 'g-left', contentType: 'terminal', entityId: 'term-1' },
+            { id: 'tab-diff', groupId: 'g-diff', contentType: 'diff', entityId: 'diff-1' }
+          ]
+        },
+        terminalLayoutsByTabId: {},
+        focusGroup: vi.fn()
+      }
+
+      expect(focusTabGroupInDirection('wt1', 'right')).toBe(true)
+      expect(modifiedInput.focus).toHaveBeenCalledTimes(1)
+      expect(originalInput.focus).not.toHaveBeenCalled()
+    } finally {
+      restore()
+    }
+  })
+
   it('hands focus back to the source browser page when its neighbor group closed before the chord arrived', () => {
     const state = {
       activeGroupIdByWorktree: activeGroupIds('g-right'),

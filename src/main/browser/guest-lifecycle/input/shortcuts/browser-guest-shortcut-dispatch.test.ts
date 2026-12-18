@@ -6,6 +6,11 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/i
 import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
 
 const mod = process.platform === 'darwin'
+// Split focus ships unbound; these tests opt in the way a user would in Settings.
+const splitFocusBindings: KeybindingOverrides = {
+  'tab.focusLeftSplit': ['Ctrl+Shift+ArrowLeft'],
+  'tab.focusRightSplit': ['Ctrl+Shift+ArrowRight']
+}
 
 function makeModLInput(): {
   type: 'keyDown'
@@ -175,7 +180,7 @@ describe('forwardGuestShortcutInput worktree navigation', () => {
         browserTabId: 'page-9',
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only focus() and send() are used on the resolved host WebContents.
         resolveRenderer: () => renderer as unknown as Electron.WebContents,
-        getKeybindings: () => ({}),
+        getKeybindings: () => splitFocusBindings,
         getSplitFocusEligibility: () => ({
           hasHorizontalSplit: true,
           canFocusLeft: false,
@@ -221,7 +226,7 @@ describe('forwardGuestShortcutInput worktree navigation', () => {
         browserPage: false,
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only focus() and send() are used on the resolved host WebContents.
         resolveRenderer: () => renderer as unknown as Electron.WebContents,
-        getKeybindings: () => ({}),
+        getKeybindings: () => splitFocusBindings,
         getSplitFocusEligibility: () => ({
           hasHorizontalSplit: true,
           canFocusLeft: true,
@@ -286,7 +291,7 @@ describe('forwardGuestShortcutInput worktree navigation', () => {
           browserTabId: 'page-single',
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only focus() and send() are used on the resolved host WebContents.
           resolveRenderer: () => renderer as unknown as Electron.WebContents,
-          getKeybindings: () => ({}),
+          getKeybindings: () => splitFocusBindings,
           getSplitFocusEligibility: () => ({
             hasHorizontalSplit: false,
             canFocusLeft: false,
@@ -326,7 +331,7 @@ describe('forwardGuestShortcutInput worktree navigation', () => {
         browserTabId: 'page-rightmost',
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only focus() and send() are used on the resolved host WebContents.
         resolveRenderer: () => renderer as unknown as Electron.WebContents,
-        getKeybindings: () => ({}),
+        getKeybindings: () => splitFocusBindings,
         getSplitFocusEligibility: () => ({
           hasHorizontalSplit: true,
           canFocusLeft: true,
