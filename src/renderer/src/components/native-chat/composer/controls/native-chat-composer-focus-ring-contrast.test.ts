@@ -58,16 +58,26 @@ function paintedOpenQuestionFocusRingContrast(args: {
   canvasMixPercent: number
   ringMixPercent: number
   openQuestionTint: number
+  /** When set, also apply Other-row `focus-within:bg-foreground/5` over the block. */
+  focusWithinTint?: number
 }): number {
   const canvas = paintedChannels(mix(args.foreground, args.background, args.canvasMixPercent))
-  const openQuestion = paintedChannels(
+  let surface = paintedChannels(
     over(
       [args.foreground[0], args.foreground[1], args.foreground[2], args.openQuestionTint],
       canvas
     )
   )
+  if (args.focusWithinTint !== undefined) {
+    surface = paintedChannels(
+      over(
+        [args.foreground[0], args.foreground[1], args.foreground[2], args.focusWithinTint],
+        surface
+      )
+    )
+  }
   const ring = paintedChannels(mix(args.foreground, canvas, args.ringMixPercent))
-  return contrastRatio(ring, openQuestion)
+  return contrastRatio(ring, surface)
 }
 
 describe('chat composer focus-ring contrast (#71821)', () => {
@@ -154,7 +164,7 @@ describe('chat composer focus-ring contrast (#71821)', () => {
     expect(checkedContrast).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST)
   })
 
-  it('keeps Solarized Light compact dictation ≥3:1 on the Other-row open-question fill', () => {
+  it('keeps Solarized Light compact dictation ≥3:1 on the Other-row focus-within fill', () => {
     const fg = hexToRgb(SOLARIZED_LIGHT_FOREGROUND)
     const bg = hexToRgb(SOLARIZED_LIGHT_BACKGROUND)
     const probe = (value: string): Rgba | null => {
@@ -166,31 +176,34 @@ describe('chat composer focus-ring contrast (#71821)', () => {
       }
       return null
     }
-    // Composer-only search (~82%) clears the composer but fails the tinted Other row.
-    const composerOnlyMix = 82
-    const composerOnlyOnOpenQuestion = paintedOpenQuestionFocusRingContrast({
+    // Block-only search (~84%) clears the open-question tint but fails focus-within (~2.86:1).
+    const blockOnlyMix = 84
+    const blockOnlyOnFocusedRow = paintedOpenQuestionFocusRingContrast({
       foreground: fg,
       background: bg,
       canvasMixPercent: 0,
-      ringMixPercent: composerOnlyMix,
-      openQuestionTint: 0.035
+      ringMixPercent: blockOnlyMix,
+      openQuestionTint: 0.035,
+      focusWithinTint: 0.05
     })
     const checkedMix = terminalChatFocusRingMix(
       { foreground: SOLARIZED_LIGHT_FOREGROUND, background: SOLARIZED_LIGHT_BACKGROUND },
       'light',
       probe
     )
-    const checkedOnOpenQuestion = paintedOpenQuestionFocusRingContrast({
+    const checkedOnFocusedRow = paintedOpenQuestionFocusRingContrast({
       foreground: fg,
       background: bg,
       canvasMixPercent: 0,
       ringMixPercent: checkedMix,
-      openQuestionTint: 0.035
+      openQuestionTint: 0.035,
+      focusWithinTint: 0.05
     })
 
-    expect(composerOnlyOnOpenQuestion).toBeLessThan(MIN_NON_TEXT_CONTRAST)
-    expect(checkedMix).toBeGreaterThan(composerOnlyMix)
-    expect(checkedOnOpenQuestion).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST)
+    expect(blockOnlyOnFocusedRow).toBeCloseTo(2.86, 1)
+    expect(blockOnlyOnFocusedRow).toBeLessThan(MIN_NON_TEXT_CONTRAST)
+    expect(checkedMix).toBeGreaterThan(blockOnlyMix)
+    expect(checkedOnFocusedRow).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST)
   })
 
   it('clears 3:1 for Match Terminal app-theme Solarized text (readable-corrected fg)', () => {
@@ -252,19 +265,21 @@ describe('chat composer focus-ring contrast (#71821)', () => {
       return null
     }
     const canvasMix = CHAT_CANVAS_MIX.dark
+    // Searching at 0% lift clears the zero-lift surfaces, but fails the focus-within
+    // Other row once the dark 5% canvas lift is painted.
     const naiveMix = terminalChatFocusRingMix(
       { foreground: foregroundHex, background: backgroundHex },
       'dark',
       probe,
       0
     )
-    const naiveContrast = paintedChatFocusRingContrast({
+    const naiveContrast = paintedOpenQuestionFocusRingContrast({
       foreground: fg,
       background: bg,
       canvasMixPercent: canvasMix,
-      composerMixPercent: 4,
       ringMixPercent: naiveMix,
-      ringOpacity: 1
+      openQuestionTint: 0.04,
+      focusWithinTint: 0.05
     })
     const checkedMix = terminalChatFocusRingMix(
       { foreground: foregroundHex, background: backgroundHex },
@@ -272,16 +287,16 @@ describe('chat composer focus-ring contrast (#71821)', () => {
       probe,
       canvasMix
     )
-    const checkedContrast = paintedChatFocusRingContrast({
+    const checkedContrast = paintedOpenQuestionFocusRingContrast({
       foreground: fg,
       background: bg,
       canvasMixPercent: canvasMix,
-      composerMixPercent: 4,
       ringMixPercent: checkedMix,
-      ringOpacity: 1
+      openQuestionTint: 0.04,
+      focusWithinTint: 0.05
     })
 
-    expect(naiveContrast).toBeCloseTo(2.76, 1)
+    expect(naiveContrast).toBeCloseTo(2.8, 1)
     expect(naiveContrast).toBeLessThan(MIN_NON_TEXT_CONTRAST)
     expect(checkedMix).toBeGreaterThan(naiveMix)
     expect(checkedContrast).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST)

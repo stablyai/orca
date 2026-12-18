@@ -95,12 +95,14 @@ let lastTerminalFocusRingMix: { key: string; mix: number } | null = null
  * composer can fall short on this slightly tinted surface (Solarized Light).
  */
 const OPEN_QUESTION_FOREGROUND_TINT = { light: 0.035, dark: 0.04 } as const
+/** Other-row `focus-within:bg-foreground/5` over that block while compact dictation is focused. */
+const OPEN_QUESTION_FOCUS_WITHIN_TINT = 0.05
 
 /**
  * How much terminal foreground the chat focus ring mixes into the canvas so an opaque ring
- * keeps 3:1 on the composer and the open-question block (Solarized Light needs ~84%; the fixed
- * 44%/50% mixes fall short). `canvasMixPercent` is the painted `--chat-canvas-mix` lift (dark
- * app themes keep 5%).
+ * keeps 3:1 on the composer, the open-question block, and that block under focus-within
+ * (Solarized Light needs ~87%; the fixed 44%/50% mixes fall short). `canvasMixPercent` is the
+ * painted `--chat-canvas-mix` lift (dark app themes keep 5%).
  */
 export function terminalChatFocusRingMix(
   colors: { foreground: string; background: string },
@@ -127,11 +129,18 @@ export function terminalChatFocusRingMix(
       canvas
     )
   )
+  const openQuestionFocused = painted(
+    over(
+      [foreground[0], foreground[1], foreground[2], OPEN_QUESTION_FOCUS_WITHIN_TINT],
+      openQuestion
+    )
+  )
   for (let percent = TERMINAL_CHAT_FOCUS_RING_BASE_MIX; percent <= 100; percent++) {
     const ring = painted(mix(foreground, canvas, percent))
     if (
       contrastRatio(ring, composer) >= FOCUS_RING_CONTRAST &&
-      contrastRatio(ring, openQuestion) >= FOCUS_RING_CONTRAST
+      contrastRatio(ring, openQuestion) >= FOCUS_RING_CONTRAST &&
+      contrastRatio(ring, openQuestionFocused) >= FOCUS_RING_CONTRAST
     ) {
       if (probe === browserColorProbe) {
         lastTerminalFocusRingMix = { key, mix: percent }
