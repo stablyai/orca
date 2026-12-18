@@ -19,6 +19,7 @@ import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/c
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import {
+  clientItemPane,
   itemTabChanged,
   confirmItemSession,
   itemPaneSleeping,
@@ -32,10 +33,11 @@ function selectOpenPane(bot: Bot, result: AgentShowResult): boolean {
   if (!result.openPane) {
     return false
   }
-  const { worktreeId, paneKey } = result.openPane
+  const openPane = clientItemPane(result.openPane, bot.hostId)
+  const { worktreeId, paneKey } = openPane
   if (
     hasWorktreeSleepIntent(worktreeId) ||
-    itemPaneSleeping(state.sleepingAgentSessionsByPaneKey, result.openPane) ||
+    itemPaneSleeping(state.sleepingAgentSessionsByPaneKey, openPane) ||
     state.terminalPaneStartsByPaneKey[paneKey]?.status === 'sleeping' ||
     state.agentStatusByPaneKey.get(paneKey)?.paneSleep
   ) {
@@ -70,7 +72,7 @@ function selectOpenPane(bot: Bot, result: AgentShowResult): boolean {
       state.ptyIdsByTabId[pane.tabId],
       state.terminalLayoutsByTabId[pane.tabId]?.ptyIdsByLeafId,
       pane.leafId,
-      result.openPane.ptyId
+      openPane.ptyId
     ) &&
     collectLeafIds(state.terminalLayoutsByTabId[pane.tabId]?.root).includes(pane.leafId)
       ? pane

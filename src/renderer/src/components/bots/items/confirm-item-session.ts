@@ -3,6 +3,26 @@ import {
   type SleepingAgentSessionRecord
 } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentShowResult } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { toClientPaneKey } from '@/runtime/activity-marks/activity-mark-client-pane-key'
+
+type OpenPane = NonNullable<AgentShowResult['openPane']>
+
+/** A paired host answers in its own IDs; its terminal is mirrored here under a client tab and PTY ID. */
+export function clientItemPane(pane: OpenPane, hostId: ExecutionHostId): OpenPane {
+  const host = parseExecutionHostId(hostId)
+  return host?.kind === 'runtime' && pane.terminalHandle
+    ? {
+        ...pane,
+        paneKey: toClientPaneKey(pane.paneKey),
+        ptyId: toRemoteRuntimePtyId(pane.terminalHandle, host.environmentId)
+      }
+    : pane
+}
 
 // Ask the owning main process again before switching. A /clear, move or close in flight
 // invalidates the click even if a different pane now answers the same address.
@@ -31,7 +51,7 @@ export function itemPaneSleeping(
   records: Readonly<
     Record<string, Pick<SleepingAgentSessionRecord, 'worktreeId' | 'origin'> | undefined>
   >,
-  pane: NonNullable<AgentShowResult['openPane']>
+  pane: OpenPane
 ): boolean {
   // A live/quit recovery checkpoint is not an explicit sleep, even on the target pane.
   const record = records[pane.paneKey]

@@ -598,3 +598,23 @@ it('scopes to the group by default and shows outside group and Home Chat sources
   expect(text()).toContain('Home Chat@Home Chat')
   expect(text()).toContain('Rotate staging API keys@Cinder')
 })
+
+it('keeps its page while a pushed screen hides the sheet, and starts over when reopened', async () => {
+  const draw = async (opened: boolean, visible: boolean) =>
+    act(async () => {
+      renderer.update(
+        inDocument(createElement(MobileBotGroupItems, { ...props(), opened, visible }))
+      )
+    })
+  const onFilter = () => renderer.root.findAllByProps({ label: 'Done' }).length > 0
+  await act(async () => {
+    renderer = create(inDocument(createElement(MobileBotGroupItems, props())))
+  })
+  act(() => renderer.root.findByProps({ accessibilityLabel: 'Filter items' }).props.onPress())
+  await draw(true, false)
+  await draw(true, true)
+  expect(onFilter()).toBe(true)
+  await draw(false, false)
+  await draw(true, true)
+  expect(onFilter()).toBe(false)
+})

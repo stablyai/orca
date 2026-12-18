@@ -1,6 +1,10 @@
 import { expect, it } from 'vitest'
 import type { AgentShowResult } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
+import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { buildMirroredTerminalTabs } from '@/runtime/web-session-tabs-sync/tab-projection/terminal-build'
 import {
+  clientItemPane,
   itemTabChanged,
   confirmItemSession,
   itemPaneSleeping,
@@ -68,4 +72,44 @@ it('retires the lookup on a new tab choice inside the original group', async () 
   groups = [{ ...group, activeTabId: 'newer' }]
   expect(await pending).toBeNull()
   expect(changed([{ id: 'other', activeTabId: 'newer' }, group])).toBe(false)
+})
+
+it('finds a paired host terminal under the IDs its mirror has here', () => {
+  const leafId = '11111111-1111-4111-8111-111111111111'
+  const snapshot: RuntimeMobileSessionTabsResult = {
+    worktree: 'folder:desk',
+    publicationEpoch: 'epoch',
+    snapshotVersion: 1,
+    activeGroupId: null,
+    activeTabId: null,
+    activeTabType: null,
+    tabs: [
+      {
+        type: 'terminal',
+        id: `host-tab::${leafId}`,
+        parentTabId: 'host-tab',
+        leafId,
+        title: 'Terminal',
+        status: 'ready',
+        terminal: 'term_live',
+        isActive: true
+      }
+    ]
+  }
+  const [mirror] = buildMirroredTerminalTabs(snapshot, 'studio mac', new Map(), {}, {}, 0, 1)
+  const answer = {
+    worktreeId: 'folder:desk',
+    paneKey: `host-tab:${leafId}`,
+    ptyId: 'host-pty',
+    terminalHandle: 'term_live'
+  }
+  const pane = clientItemPane(answer, 'runtime:studio%20mac')
+  const live = (ptyId?: string) =>
+    itemLeafLive(mirror.ptyIds, mirror.layout.ptyIdsByLeafId, leafId, ptyId)
+
+  expect(parsePaneKey(pane.paneKey)).toMatchObject({ tabId: mirror.tab.id, leafId })
+  expect(live(pane.ptyId)).toBe(true)
+  const replaced = { ...answer, terminalHandle: 'term_old' }
+  expect(live(clientItemPane(replaced, 'runtime:studio%20mac').ptyId)).toBe(false)
+  expect(clientItemPane(answer, 'local')).toBe(answer)
 })

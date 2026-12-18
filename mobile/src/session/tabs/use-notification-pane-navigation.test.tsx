@@ -7,6 +7,7 @@ import { useSessionRouteRequest } from '../use-session-route-request'
 import { SESSION_PANE_INTENT_PARAM } from '../session-pane-intent'
 import { SessionShellRequestScope } from '../session-shell-request'
 import type { MobileSessionTab } from './mobile-session-tabs'
+import { liveItemPaneKey } from './notification-pane-tab'
 import { useNotificationPaneNavigation } from './use-notification-pane-navigation'
 
 const shell = vi.hoisted(
@@ -57,15 +58,17 @@ function nextIntent(): string {
 }
 
 // One session screen: its URL is the route it was pushed or booted at.
-function mountScreen(url: Record<string, string>) {
+function mountScreen(url: Record<string, string>, onUnavailable = () => {}, routeShown = true) {
   shell.url = { hostId: 'host-1', ...url }
   const worktreeId = url.worktreeId
   const openNativeSession = vi.fn(async () => undefined)
+  // The controller spreads its whole session model in, shown flag included.
+  const session = { routeShownRef: { current: routeShown } }
   function Harness() {
     useNotificationPaneNavigation({
+      ...session,
       paneRequest: useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM),
-      onUnavailable: () => {},
-      routeShownRef: { current: true },
+      onUnavailable,
       sessionTabs: [chat],
       terminalsLoaded: true,
       connState: 'connected',
@@ -133,5 +136,21 @@ it('leaves an unclaimed shell request to the screen at its pathname', () => {
 
   const openNativeSession = mountScreen({ worktreeId: 'wt-2' })
 
+  expect(openNativeSession).not.toHaveBeenCalled()
+})
+
+it('reports a missing item session while another screen covers the route', () => {
+  const onUnavailable = vi.fn()
+  const openNativeSession = mountScreen(
+    {
+      worktreeId: 'wt-1',
+      paneKey: liveItemPaneKey(chatPaneKey('closed')),
+      [SESSION_PANE_INTENT_PARAM]: nextIntent()
+    },
+    onUnavailable,
+    false
+  )
+
+  expect(onUnavailable).toHaveBeenCalledTimes(1)
   expect(openNativeSession).not.toHaveBeenCalled()
 })

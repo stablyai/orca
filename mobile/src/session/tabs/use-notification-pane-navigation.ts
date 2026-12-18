@@ -13,7 +13,6 @@ import { liveItemTab, notificationPaneTab } from './notification-pane-tab'
 export function useNotificationPaneNavigation({
   paneRequest: request,
   onUnavailable,
-  routeShownRef,
   sessionTabs,
   terminalsLoaded,
   connState,
@@ -24,7 +23,6 @@ export function useNotificationPaneNavigation({
 }: {
   paneRequest: { value: string } | null
   onUnavailable: (message: string) => void
-  routeShownRef: { current: boolean }
   sessionTabs: MobileSessionTab[]
   terminalsLoaded: boolean
   connState?: string
@@ -54,7 +52,7 @@ export function useNotificationPaneNavigation({
       applied.current = request
       if (live && (connState === undefined || connState === 'connected')) {
         switchSessionTab(live, { activate: false })
-      } else if (routeShownRef.current) {
+      } else {
         onUnavailable(
           t(
             'bots.items.link.sessionUnavailable',
@@ -97,7 +95,6 @@ export function useNotificationPaneNavigation({
     request,
     t,
     onUnavailable,
-    routeShownRef,
     connState,
     sessionTabs,
     switchSessionTab,
