@@ -15,6 +15,7 @@ import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
+  requestBotMentionChats,
   useBotMentionChatsReads,
   useBotMentionChatsWatch
 } from '@/components/bots/bot-mention-chats-read'
@@ -48,7 +49,8 @@ export function AutomationBotRunsInField({
   const refs = useMemo(() => (hostId && botId ? [{ hostId, id: botId }] : []), [hostId, botId])
   useBotMentionChatsWatch(refs, null)
   const readOf = useBotMentionChatsReads(null)
-  const read = refs[0] ? readOf(refs[0]) : null
+  const ref = refs[0]
+  const read = ref ? readOf(ref) : null
   const rows = read?.status === 'ready' ? read.rows : null
   const chats = rows ? botRunsInChats(rows) : []
   const saved = target.chat
@@ -72,6 +74,12 @@ export function AutomationBotRunsInField({
       <Select
         value={botRunsInChoice(target)}
         onValueChange={(next) => onChange(withBotRunsInChoice(target, next, rows ?? []))}
+        onOpenChange={(open) => {
+          // Opening the menu again is the retry for a read that failed.
+          if (open && ref && read?.status === 'error') {
+            requestBotMentionChats(ref, null)
+          }
+        }}
       >
         <SelectTrigger aria-label={label} className="w-full">
           <SelectValue />

@@ -51,7 +51,8 @@ export function savedBotChatState(
   chat: NonNullable<AutomationBotTarget['chat']>,
   rows: readonly BotChatRow[] | null
 ): SavedBotChatState {
-  if (!rows || isBotGroupMemberSession(chat.sessionId)) {
+  // A host whose chat store can't open answers with no chats at all, which proves no deletion.
+  if (!rows || rows.length === 0 || isBotGroupMemberSession(chat.sessionId)) {
     return 'unknown'
   }
   const row = rows.find((entry) => entry.id === chat.sessionId)

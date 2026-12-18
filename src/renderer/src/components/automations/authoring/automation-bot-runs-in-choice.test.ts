@@ -74,6 +74,8 @@ describe('Runs in choices', () => {
     expect(savedBotChatState(chat('ended'), ROWS)).toBe('closed')
     expect(savedBotChatState(chat('deleted'), ROWS)).toBe('gone')
     expect(savedBotChatState(chat('deleted'), null)).toBe('unknown')
+    // An empty list is also what a host whose chat store can't open answers.
+    expect(savedBotChatState(chat('deleted'), [])).toBe('unknown')
     // A group room seat is never in the bot's chat list.
     expect(savedBotChatState(chat('bot-group-member-2'), ROWS)).toBe('unknown')
   })
