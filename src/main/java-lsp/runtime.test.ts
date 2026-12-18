@@ -19,7 +19,7 @@ it('selects the matching Equinox configuration', () => {
 })
 
 it('resolves absolute installations with spaces and never launches a project script', async () => {
-  const tmp = realpathSync(mkdtempSync(join(tmpdir(), 'Orca path Ω ')))
+  const tmp = realpathSync.native(mkdtempSync(join(tmpdir(), 'Orca path Ω ')))
   try {
     const jdk = join(tmp, 'jdk')
     const home = join(tmp, 'language server')

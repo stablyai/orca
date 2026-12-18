@@ -30,7 +30,7 @@ function monitor() {
 }
 const round = (n: number) => Math.round(n * 100) / 100
 async function measure() {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'orca-java-benchmark-')))
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-java-benchmark-')))
   const main = join(dir, 'Java fixture Ω')
   const observer = monitor()
   const source = 'src/main/java/demo/Example.java'
@@ -135,7 +135,8 @@ async function measure() {
     const hover = await owner.run({
       ...base,
       method: 'hover',
-      position: { line: 2, character: 14 }
+      // Inspect the local parameter type without requesting external JDK documentation.
+      position: { line: 2, character: base.text.split('\n')[2].indexOf('value') }
     })
     assert(JSON.stringify(hover.hover)?.includes('String'), 'Missing String hover')
     const line = '  void check(String value) { ArrayLis'

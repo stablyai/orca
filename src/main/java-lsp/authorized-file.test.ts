@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 import { isAuthorizedJavaFile } from './authorized-file'
 
 it('restricts Java requests to canonical files in the chosen project', async () => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'orca-java-')))
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-java-')))
   try {
     const project = join(dir, 'app')
     const sibling = join(dir, 'app-extra')
