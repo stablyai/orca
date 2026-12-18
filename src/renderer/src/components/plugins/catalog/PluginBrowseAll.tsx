@@ -63,7 +63,7 @@ export function PluginBrowseAll({
   if (page.listKey !== listKey) {
     setPage({ listKey, shown: PAGE_SIZE })
   }
-  const { shown } = page
+  const shown = page.listKey === listKey ? page.shown : PAGE_SIZE
   const more = useCallback(() => {
     const next = { listKey, shown: shown + PAGE_SIZE }
     rememberLoaded(next)

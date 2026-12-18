@@ -29,9 +29,20 @@ function isVisible(element: HTMLElement): boolean {
   return element.getClientRects().length > 0
 }
 
-function visibleRowNear(group: string | undefined, index: number): HTMLButtonElement | undefined {
+function visibleRowNear(
+  group: string | undefined,
+  neighbors: readonly (string | undefined)[] = []
+): HTMLButtonElement | undefined {
   const rows = rowNames(group)
-  return rows.slice(index).find(isVisible) ?? rows.slice(0, index).findLast(isVisible)
+  for (const key of neighbors) {
+    const row =
+      key &&
+      rows.find((name) => name.closest<HTMLElement>('[data-plugin-key]')?.dataset.pluginKey === key)
+    if (row && isVisible(row)) {
+      return row
+    }
+  }
+  return rows.find(isVisible)
 }
 
 export type PluginPageNavigation = {
@@ -55,7 +66,7 @@ export function usePluginPageNavigation(
   const historyRef = useRef(history)
   const openKey = history.at(-1) ?? null
   const originGroup = useRef<string | undefined>(undefined)
-  const originIndex = useRef(-1)
+  const neighbors = useRef<(string | undefined)[] | null>(null)
   const [returnKey, setReturnKey] = useState<string | null>(null)
 
   useEffect(() => {
@@ -75,11 +86,9 @@ export function usePluginPageNavigation(
     // Prefer a neighbor so installing a highlight never jumps to its copy far down All plugins.
     const target =
       original ??
-      (originIndex.current < 0
-        ? undefined
-        : visibleRowNear(originGroup.current, originIndex.current)) ??
+      (neighbors.current && visibleRowNear(originGroup.current, neighbors.current)) ??
       visible.at(0) ??
-      visibleRowNear('browse', 0)
+      visibleRowNear('browse')
     target?.focus()
     setReturnKey(null)
   }, [openKey, returnKey])
@@ -93,9 +102,12 @@ export function usePluginPageNavigation(
         originGroup.current =
           document.activeElement?.closest<HTMLElement>('[data-plugin-group]')?.dataset.pluginGroup
         const row = document.activeElement?.closest('[data-plugin-key]')
-        originIndex.current = row
-          ? rowNames(originGroup.current).findIndex((name) => row.contains(name))
-          : -1
+        neighbors.current = row
+          ? [
+              row.nextElementSibling?.getAttribute('data-plugin-key') ?? undefined,
+              row.previousElementSibling?.getAttribute('data-plugin-key') ?? undefined
+            ]
+          : null
       }
       onNavigate?.(pluginKey)
       historyRef.current = [

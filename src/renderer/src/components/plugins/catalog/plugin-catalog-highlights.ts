@@ -70,12 +70,13 @@ function mostInstalled(
 export function pickPopularPlugins(
   entries: readonly PluginListEntry[],
   installCounts: Readonly<Record<string, number>>,
-  orcaVersion: string | null
+  orcaVersion: string | null,
+  limit = PLUGIN_POPULAR_LIMIT
 ): PluginListEntry[] {
   return mostInstalled(
     entries.filter((entry) => isOfferable(entry, orcaVersion) && !isLook(entry)),
     installCounts,
-    entries.length
+    limit
   )
 }
 
