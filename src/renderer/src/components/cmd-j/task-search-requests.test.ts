@@ -8,7 +8,8 @@ import {
 } from '@/store/github/requests/request-coordination'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { EMPTY_PALETTE_FILTER } from './palette-filter'
 import { createCmdJTaskSearchRequests } from './task-search-requests'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
@@ -72,7 +73,8 @@ it('a hung host neither delays healthy rows nor keeps its requests once the quer
   vi.mocked(callRuntimeRpc).mockImplementation(
     (_target, _method, params, options) =>
       new Promise((_resolve, reject) => {
-        const repoId = (params as { repo: string }).repo
+        const repoId =
+          params && typeof params === 'object' && 'repo' in params ? String(params.repo) : ''
         openRemoteCalls.add(repoId)
         options?.signal?.addEventListener('abort', () => {
           openRemoteCalls.delete(repoId)
@@ -88,9 +90,9 @@ it('a hung host neither delays healthy rows nor keeps its requests once the quer
     createCmdJTaskSearchRequests({
       query: 'widget',
       repos: [LOCAL, ...HUNG, DOWN],
-      settings: { visibleTaskProviders: ['github'] } as GlobalSettings,
+      settings: { ...getDefaultSettings('/home/test'), visibleTaskProviders: ['github'] },
       accountBackedTaskSourceHostId: 'local',
-      filter: { hostIds: [], repoIds: [] } as never,
+      filter: EMPTY_PALETTE_FILTER,
       hostLabels: new Map(),
       unreachableHostIds: new Set(['runtime:down']),
       signal
@@ -100,12 +102,16 @@ it('a hung host neither delays healthy rows nor keeps its requests once the quer
   const requests = search(first.signal)
   expect(requests.map((request) => request.id)).toEqual([
     'github:local:local-repo',
-    ...HUNG.map((r) => `github:runtime:hung:${r.id}`)
+    ...HUNG.map((r) => `github:runtime:hung:${r.id}`),
+    'github:runtime:down:down-repo'
   ])
-  const [local, ...hung] = requests.map((request) => request.run())
+  const [local, ...remote] = requests.map((request) => request.run())
+  const hung = remote.slice(0, HUNG.length)
   await expect(local).resolves.toEqual([
     expect.objectContaining({ identifier: '#1', hostLabel: 'local' })
   ])
+  // A known-unreachable host still reports a failure, but is never dialled.
+  await expect(remote.at(-1)).rejects.toThrow()
   await vi.waitFor(() => expect(openRemoteCalls.size).toBe(4))
   // Each open call holds one of the 8 app-wide provider slots.
   expect(callRuntimeRpc).toHaveBeenCalledTimes(4)

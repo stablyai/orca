@@ -32,6 +32,7 @@ import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-sou
 import { searchJiraIssuesByKeyOrText } from '../../../../shared/jira/jira-issue-input-search'
 import { bindTaskPageJiraItemSourceContext } from '../task-page/jira/task-page-jira-item-source-context'
 import { makeCmdJTaskSearchResult, type CmdJTaskSearchResult } from './task-search-results'
+import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
 
 const RESULT_LIMIT = 12
 export type CmdJTaskSearchRequest = {
@@ -49,7 +50,7 @@ export function createCmdJTaskSearchRequests(args: {
   accountBackedTaskSourceHostId: ExecutionHostId
   filter: PaletteFilterState
   hostLabels: ReadonlyMap<string, string>
-  /** Hosts that are not connected: a call there could only fail or hang, holding slots healthy hosts need. */
+  /** Runtime hosts known unreachable: their requests fail without dialling, as on the Tasks page. */
   unreachableHostIds: ReadonlySet<string>
   signal: AbortSignal
 }): CmdJTaskSearchRequest[] {
@@ -68,7 +69,7 @@ export function createCmdJTaskSearchRequests(args: {
         continue
       }
       const source = getTaskPageRepoSourceContext(repo, provider)
-      if (!source || unreachableHostIds.has(source.hostId)) {
+      if (!source) {
         continue
       }
       if (
@@ -90,6 +91,9 @@ export function createCmdJTaskSearchRequests(args: {
         run: async () => {
           if (signal.aborted) {
             return []
+          }
+          if (unreachableHostIds.has(source.hostId)) {
+            throw knownUnreachableRuntimeHostError(`${provider}.listWorkItems`)
           }
           if (provider === 'github') {
             // Why: a search held by a pending source save is obsolete, not empty; re-read once it settles.
@@ -183,7 +187,7 @@ export function createCmdJTaskSearchRequests(args: {
           : parsed.id
       const requestId = `${provider}:${hostId}`
       const target = ipcOrRuntimeTargetForHostId(hostId)
-      if (!target || accountRequestIds.has(requestId) || unreachableHostIds.has(hostId)) {
+      if (!target || accountRequestIds.has(requestId)) {
         continue
       }
       const hostLabel = hostLabels.get(hostId) ?? hostId
@@ -208,6 +212,9 @@ export function createCmdJTaskSearchRequests(args: {
         run: async () => {
           if (signal.aborted) {
             return []
+          }
+          if (unreachableHostIds.has(hostId)) {
+            throw knownUnreachableRuntimeHostError(`${provider}.searchIssues`)
           }
           return provider === 'linear'
             ? searchLinear(source, target, query, signal, initialRepo?.id ?? null, hostLabel)
