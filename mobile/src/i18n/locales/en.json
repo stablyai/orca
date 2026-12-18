@@ -1088,7 +1088,14 @@
       "tasksNeedsComputer": "Connect a computer to see its tasks",
       "settings": "Settings",
       "artifacts": "Artifacts",
-      "artifactsOn": "Open Artifacts on"
+      "artifactsOn": "Open Artifacts on",
+      "alwaysFirst": "Always first",
+      "artifactsNeedsComputer": "Connect a computer with Artifacts to see them",
+      "hostsChanged": "Connected computers changed. Try again.",
+      "inMore": "In More",
+      "reorderExplainer": "Drag to reorder. The top 3 show in your tab bar.",
+      "saveFailed": "Could not save tab order. Previous order restored.",
+      "resetOrder": "Reset"
     }
   },
   "hooks": {
@@ -10187,14 +10194,11 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}} wants to ask {{bot}}",
-      "state": "Access request"
+      "title": "{{person}} wants to ask {{bot}}"
     },
     "options": {
+      "localClear": "Cleared here. Sync with other devices wasn’t confirmed.",
       "clearRead": "Clear read"
-    },
-    "sections": {
-      "updates": "Updates"
     },
     "empty": {
       "itemsFailed": "Couldn’t load some bot items",
@@ -10207,11 +10211,11 @@
       "body": "Agents that need you, finished turns and bot asks show up here."
     },
     "filter": {
-      "unread": "Unread",
-      "all": "All"
+      "unread": "Unread"
     }
   },
   "artifacts": {
+    "checkFailed": "Couldn’t check artifact sharing. Try again to check this computer.",
     "openError": "Couldn’t open the link",
     "back": "Back to artifacts",
     "phone": "Use phone layout",

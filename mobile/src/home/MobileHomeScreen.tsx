@@ -32,7 +32,7 @@ import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-
 import { handOffPastedPairingCode } from '../pairing/pasted-pairing-code'
 import { useMobileHomeData } from './use-mobile-home-data'
 import { useHomeSparePage } from './use-home-spare-page'
-import { HOME_BAR_TABS, HOME_TABS, type HomeTabId } from './tabs/home-tabs'
+import { HOME_TABS, type HomeTabId } from './tabs/home-tabs'
 import { MobileHomeActivityTab } from './tabs/MobileHomeActivityTab'
 import { MobileHomeAgentsTab } from './tabs/MobileHomeAgentsTab'
 import { useHomeSessionsSegment } from './tabs/use-home-sessions-segment'
@@ -44,8 +44,8 @@ import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useOpenBotHome } from '../bots/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
-import { MobileHomeMoreTab } from './tabs/MobileHomeMoreTab'
-import { HomeTabBarUnderKeyboard, HomeTabPane, MobileHomeTabBar } from './tabs/MobileHomeTabBar'
+import { MobileHomeNavigation } from './tabs/MobileHomeNavigation'
+import { HomeTabBarUnderKeyboard, HomeTabPane } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
 
 // Floating button height (56), gap above the tab bar, hitSlop (6), and breathing room for trailing controls.
@@ -320,21 +320,15 @@ export function MobileHomeScreen() {
         </View>
         <View onLayout={(event) => setTabBarHeight(event.nativeEvent.layout.height)}>
           <HomeTabBarUnderKeyboard focused={focused}>
-            <MobileHomeTabBar
-              tabs={HOME_BAR_TABS}
+            <MobileHomeNavigation
+              focused={focused}
               active={tab}
               bottomInset={insets.bottom}
               agentsBadge={data.agentsNeedingYou.length}
               botsBadge={data.bots.needsYou}
+              activityBadge={data.activityNeedsYou}
+              connectedHosts={data.connectedHosts}
               onSelect={selectTab}
-              trailing={
-                <MobileHomeMoreTab
-                  active={tab}
-                  activityBadge={data.activityNeedsYou}
-                  connectedHosts={data.connectedHosts}
-                  onSelect={selectTab}
-                />
-              }
             />
           </HomeTabBarUnderKeyboard>
         </View>

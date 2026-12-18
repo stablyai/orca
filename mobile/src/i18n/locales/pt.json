@@ -10380,14 +10380,11 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}} quer fazer um pedido a {{bot}}",
-      "state": "Solicitação de acesso"
+      "title": "{{person}} quer fazer um pedido a {{bot}}"
     },
     "options": {
+      "localClear": "Removido aqui. A sincronização com outros dispositivos não foi confirmada.",
       "clearRead": "Limpar itens lidos"
-    },
-    "sections": {
-      "updates": "Atualizações"
     },
     "empty": {
       "itemsFailed": "Não foi possível carregar alguns itens dos bots",
@@ -10400,8 +10397,7 @@
       "body": "Aqui aparecem os agentes que precisam da sua atenção, os turnos concluídos e os pedidos dos bots."
     },
     "filter": {
-      "unread": "Não lidas",
-      "all": "Todas"
+      "unread": "Não lidas"
     }
   },
   "homeSessions": {

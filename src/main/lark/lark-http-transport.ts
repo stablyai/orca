@@ -18,6 +18,8 @@ import {
   type LarkRawRecord
 } from './lark-http-response'
 
+import { LarkQuotaPause } from './lark-quota-pause'
+
 export {
   asLarkNumber,
   asLarkRecord,
@@ -31,6 +33,7 @@ export {
   type LarkApiErrorRecord,
   type LarkRawRecord
 } from './lark-http-response'
+export { isLarkQuotaExceededError, LarkQuotaPausedError } from './lark-quota-pause'
 
 const DEFAULT_TIMEOUT_MS = 15_000
 const BINARY_TIMEOUT_MS = 30_000
@@ -70,6 +73,7 @@ export class LarkHttpTransport {
   private tokenCache: { token: string; refreshAt: number } | null = null
   private inflightToken: Promise<string> | null = null
   private readonly errorRing: LarkApiErrorRecord[] = []
+  private readonly quota: LarkQuotaPause
 
   constructor(options: LarkRestClientOptions) {
     this.appId = options.appId
@@ -84,7 +88,10 @@ export class LarkHttpTransport {
     this.sleep = options.sleep ?? defaultSleep
     this.maxRateLimitRetries = options.maxRateLimitRetries ?? DEFAULT_MAX_RATE_LIMIT_RETRIES
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    this.quota = new LarkQuotaPause(this.appId, this.now)
   }
+
+  quotaPause = () => this.quota.delayMs()
 
   lastErrors(): LarkApiErrorRecord[] {
     return [...this.errorRing]
@@ -202,8 +209,10 @@ export class LarkHttpTransport {
     for (let rateAttempt = 0; ; rateAttempt += 1) {
       scope?.check(this.now)
       try {
-        const token = await raceWithSignal(this.getTenantAccessToken(), scope?.signal)
-        return await work(token, scope?.check(this.now))
+        return await this.quota.run(async () => {
+          const token = await raceWithSignal(this.getTenantAccessToken(), scope?.signal)
+          return work(token, scope?.check(this.now))
+        })
       } catch (error) {
         scope?.check(this.now)
         if (!tokenRefreshed && isLarkTokenExpiredError(error)) {

@@ -3,6 +3,7 @@ import {
   readFetchResponseBytesWithinLimit,
   readFetchResponseTextWithinLimit
 } from '../../shared/network/fetch-response-body'
+import { isLarkQuotaExceededError } from './lark-quota-pause'
 
 const ERROR_BODY_LIMIT = 64 * 1024
 const TOKEN_EXPIRED_CODES = new Set([99991661, 99991663, 99991664])
@@ -49,14 +50,15 @@ export const isLarkTokenExpiredError = (error: unknown): boolean =>
   error instanceof LarkApiError && error.code !== null && TOKEN_EXPIRED_CODES.has(error.code)
 
 export const isLarkRateLimitError = (error: LarkApiError): boolean =>
-  error.httpStatus === 429 || error.code === RATE_LIMIT_CODE
+  !isLarkQuotaExceededError(error) && (error.httpStatus === 429 || error.code === RATE_LIMIT_CODE)
 
-/** Network failures, timeouts, 5xx and rate limits; other API refusals won't improve on retry. */
+/** Network failures, timeouts, 5xx, rate limits, and quota exhaustion; other API refusals won't improve on retry. */
 export const isLarkTransientError = (error: unknown): boolean =>
   !(error instanceof LarkApiError) ||
   error.httpStatus >= 500 ||
   error.httpStatus === 408 ||
-  isLarkRateLimitError(error)
+  isLarkRateLimitError(error) ||
+  isLarkQuotaExceededError(error)
 
 export const isLarkAuthErrorCode = (code: number): boolean => AUTH_ERROR_CODES.has(code)
 

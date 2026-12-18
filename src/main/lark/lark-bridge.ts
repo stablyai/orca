@@ -11,9 +11,10 @@ import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { notifyLarkDispatchFailed } from './lark-bridge-delivery'
 import type { LarkBridgeDeps } from './lark-bridge-types'
 import { LarkAppAbortMap } from './lark-http-response'
+import { isLarkQuotaExceededError } from './lark-http-transport'
 import { prepareLarkInboundContent, type PreparedLarkInboundContent } from './lark-merge-forward'
 import { isLarkSendPermissionError } from './lark-send-permission'
-import { larkConversationExternalId } from './lark-message-text'
+import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { sendLarkFiles } from './lark-outbound-files'
 import { answerLarkPrompt } from './lark-prompt-delivery'
 import { LarkReplyDrainer } from './lark-reply-drainer'
@@ -69,6 +70,7 @@ export class LarkBridge {
       replyInThreadDisabled: this.replyInThreadDisabled,
       ...bindStatusCardDrainerCallbacks(this.turnUi, deps.stateStore),
       clearAckReactions: (appId, messageIds) => this.ackReactions.clear(appId, messageIds),
+      onQuotaResume: () => void (this.unwatch && this.startWatching(true)),
       retryBaseMs: deps.outboxRetryBaseMs
     })
   }
@@ -79,9 +81,15 @@ export class LarkBridge {
     const seam = this.unwatch && !replay ? null : this.deps.seam()
     if (seam) {
       this.unwatch = rewatchLocal(seam, this.deps.host(), this.unwatch, (event) => {
-        void this.handleSeamEvent(event).catch((err: unknown) =>
-          console.warn('[lark-bridge] seam event error', err)
-        )
+        void this.handleSeamEvent(event).catch((err: unknown) => {
+          if (isLarkQuotaExceededError(err) && event.kind !== 'snapshot') {
+            void this.drainReplies(
+              parseLarkConversationExternalId(event.conversation.externalId)?.appId
+            )
+          } else {
+            console.warn('[lark-bridge] seam event error', err)
+          }
+        })
       })
     }
   }

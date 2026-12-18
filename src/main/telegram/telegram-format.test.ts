@@ -205,6 +205,9 @@ describe('telegram-format', () => {
     expect(markdownToTelegramHtml('[x](https://a.example/(b) more')).toBe(
       '[x](https://a.example/(b) more'
     )
+    expect(markdownToTelegramHtml('[d](<https://a.example/(b)>)')).toBe(
+      '<a href="https://a.example/(b)">d</a>'
+    )
     expect(markdownToTelegramHtml('[cfg](C:\\Users\\me\\.config)')).toBe('cfg')
     expect(markdownToTelegramHtml('[see [docs](https://a.example/d)')).toBe(
       '[see <a href="https://a.example/d">docs</a>'

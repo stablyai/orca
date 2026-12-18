@@ -10380,14 +10380,11 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}} souhaite solliciter {{bot}}",
-      "state": "Demande d’accès"
+      "title": "{{person}} souhaite solliciter {{bot}}"
     },
     "options": {
+      "localClear": "Effacé ici. Synchronisation avec les autres appareils non confirmée.",
       "clearRead": "Effacer les éléments lus"
-    },
-    "sections": {
-      "updates": "Mises à jour"
     },
     "empty": {
       "itemsFailed": "Impossible de charger certains éléments des bots",
@@ -10400,8 +10397,7 @@
       "body": "Vous trouverez ici les agents qui ont besoin de vous, les tours terminés et les demandes des bots."
     },
     "filter": {
-      "unread": "Non lus",
-      "all": "Tout"
+      "unread": "Non lus"
     }
   },
   "homeSessions": {

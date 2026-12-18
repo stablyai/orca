@@ -53,14 +53,12 @@ const toContent = (c: string | LarkRawRecord): string =>
 const pageQuery = (base: Record<string, string>, pageToken?: string): string =>
   new URLSearchParams({ ...base, ...(pageToken ? { page_token: pageToken } : {}) }).toString()
 
-function parseMessageResult(data: LarkRawRecord | null): LarkMessageResult {
-  return {
-    messageId: asLarkString(data?.message_id) ?? '',
-    threadId: asLarkString(data?.thread_id),
-    rootId: asLarkString(data?.root_id),
-    chatId: asLarkString(data?.chat_id)
-  }
-}
+const parseMessageResult = (data: LarkRawRecord | null): LarkMessageResult => ({
+  messageId: asLarkString(data?.message_id) ?? '',
+  threadId: asLarkString(data?.thread_id),
+  rootId: asLarkString(data?.root_id),
+  chatId: asLarkString(data?.chat_id)
+})
 
 function mapPageItems<T>(
   data: LarkRawRecord | null,
@@ -96,6 +94,7 @@ export class LarkRestClient {
   lastErrors(): LarkApiErrorRecord[] {
     return this.transport.lastErrors()
   }
+  quotaPause = () => this.transport.quotaPause()
   getTenantAccessToken(forceRefresh = false): Promise<string> {
     return this.transport.getTenantAccessToken(forceRefresh)
   }
