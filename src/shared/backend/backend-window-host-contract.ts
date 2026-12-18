@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { ExecutionHostId } from '../execution-host/execution-host'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { isTerminalInputKind } from '../terminal/input/terminal-input-kind'
 import type { BotFoldMove } from '../ui-chrome/bot-fold-carryover'
@@ -98,6 +99,12 @@ const restoredRecordZ = () =>
     payload: cz(isPay),
     title: z.string().nullable()
   })
+const labelsZ = () => z.object({ mainWindow: s(), floatingTerminal: s() })
+const workspaceRefZ = () =>
+  z.object({
+    hostId: z.custom<ExecutionHostId>((v): v is ExecutionHostId => parseExactHostId(v) !== null),
+    workspaceKey: s()
+  })
 
 export const BackendWindowVisibilityStateSchema = lazyZodSchema(() =>
   z.object({
@@ -106,16 +113,21 @@ export const BackendWindowVisibilityStateSchema = lazyZodSchema(() =>
     focused: z.boolean(),
     battery: z.boolean(),
     reconnected: z.boolean().optional(),
+    labels: labelsZ().optional(),
     windows: z.array(rowZ()).default([])
   })
 )
 export type BackendWindowVisibilityState = z.infer<typeof BackendWindowVisibilityStateSchema>
 export type BackendWindowTableRow = BackendWindowVisibilityState['windows'][number]
+export type BackendWindowLabels = NonNullable<BackendWindowVisibilityState['labels']>
 export const BackendWindowOpenResultSchema = lazyZodSchema(() =>
   z.object({ ok: z.boolean(), row: rowZ().optional() })
 )
 export const BackendWindowReleaseResultSchema = lazyZodSchema(() =>
   z.object({ response: relRespZ(), rendererId: u() }).nullable()
+)
+export const BackendWindowMoveWorkspaceResultSchema = lazyZodSchema(() =>
+  z.object({ remoteFolder: workspaceRefZ().optional() }).nullable()
 )
 export const WindowOwnershipSnapshotSchema = lazyZodSchema(() => cz(snap))
 export const BackendWindowRestoreResultSchema = lazyZodSchema(() =>
@@ -145,6 +157,11 @@ export const BackendWindowHostActionSchema = lazyZodSchema(() =>
     z.object({ type: z.literal('moved'), windowKey: s(), notice: cz(isMoved) }),
     z.object({ type: z.literal('moveFailed'), windowKey: s(), notice: cz(isFail) }),
     z.object({ type: z.literal('changed'), snapshot: cz(snap) }),
+    z.object({
+      type: z.literal('titles'),
+      titles: z.record(z.string(), z.string()),
+      needsYou: z.array(z.object({ key: s(), ws: z.custom<WorkspaceIdentity>(str) }))
+    }),
     z.object({ type: z.literal('botMoves'), moves: z.array(cz(isBot)).readonly() }),
     z.object({
       type: z.literal('payload'),
@@ -190,6 +207,11 @@ export const BackendWindowHostCoreCallSchema = lazyZodSchema(() =>
     z.object({
       call: z.literal('rendererGone'),
       args: z.object({ windowKey: s(), rendererId: u().nullable() })
+    }),
+    z.object({ call: z.literal('release'), args: z.object({ windowKey: s() }) }),
+    z.object({
+      call: z.literal('moveWorkspace'),
+      args: z.object({ windowKey: s(), kind: s() })
     })
   ])
 )
