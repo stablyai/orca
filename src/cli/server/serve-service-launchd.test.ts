@@ -1,6 +1,6 @@
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { installServeService, type ServeServiceDeps } from './serve-service'
 
@@ -87,7 +87,7 @@ function makeDeps(root: string, overrides: Partial<ServeServiceDeps> = {}): Serv
     homeDir: join(root, 'home'),
     uid: 501,
     env: {
-      PATH: '/usr/bin:/bin',
+      PATH: ['/usr/bin', '/bin'].join(delimiter),
       ORCA_USER_DATA_PATH: join(root, 'user-data')
     },
     run: async () => ({ code: 1, out: '' }),
@@ -104,7 +104,7 @@ afterEach(() => {
   }
 })
 
-describe('macOS LaunchAgent direct Orca binary launch', () => {
+describe.skipIf(process.platform === 'win32')('macOS LaunchAgent direct Orca binary launch', () => {
   it('unwraps a PATH-discovered symlink to a packaged Orca.app launcher', async () => {
     const root = makeTempRoot()
     const appPath = join(root, 'Applications', 'Orca.app')
@@ -118,7 +118,7 @@ describe('macOS LaunchAgent direct Orca binary launch', () => {
       { command: null, dryRun: true },
       makeDeps(root, {
         env: {
-          PATH: `${pathBin}:/usr/bin:/bin`,
+          PATH: [pathBin, '/usr/bin', '/bin'].join(delimiter),
           ORCA_USER_DATA_PATH: userDataPath
         }
       })
@@ -132,7 +132,7 @@ describe('macOS LaunchAgent direct Orca binary launch', () => {
     expect(content).not.toContain('Resources/bin/orca')
     expect(env).toEqual({
       ELECTRON_RUN_AS_NODE: '1',
-      PATH: `${pathBin}:/usr/bin:/bin`,
+      PATH: [pathBin, '/usr/bin', '/bin'].join(delimiter),
       ORCA_USER_DATA_PATH: userDataPath
     })
   })
@@ -210,7 +210,7 @@ describe('macOS LaunchAgent direct Orca binary launch', () => {
       { command: null, dryRun: true },
       makeDeps(root, {
         env: {
-          PATH: `${binDir}:/usr/bin:/bin`,
+          PATH: [binDir, '/usr/bin', '/bin'].join(delimiter),
           ORCA_USER_DATA_PATH: join(root, 'user-data')
         }
       })
@@ -220,6 +220,46 @@ describe('macOS LaunchAgent direct Orca binary launch', () => {
     expect(parseProgramArguments(content)).toEqual([
       join(stableApp, 'Contents', 'MacOS', 'Orca'),
       join(stableApp, 'Contents', 'Resources', 'app.asar.unpacked', 'out', 'cli', 'index.js'),
+      'serve',
+      '--supervise',
+      '--no-pairing'
+    ])
+    expect(content).not.toContain('versioned/1.4.312')
+    expect(parseEnvironmentVariables(content).ELECTRON_RUN_AS_NODE).toBe('1')
+  })
+
+  it('preserves a stable symlinked .app bundle when invoked through a symlinked parent directory', async () => {
+    const root = makeTempRoot()
+    const versionedApp = join(root, 'versioned', '1.4.312', 'Orca.app')
+    createPackagedApp(versionedApp)
+
+    const stableDir = join(root, 'stable')
+    mkdirSync(stableDir, { recursive: true })
+    const stableApp = join(stableDir, 'Orca.app')
+    symlinkSync(versionedApp, stableApp)
+
+    const toolsBin = join(root, 'tools', 'cli-bin')
+    mkdirSync(dirname(toolsBin), { recursive: true })
+    symlinkSync(join(stableApp, 'Contents', 'Resources', 'bin'), toolsBin)
+
+    const result = await installServeService(
+      { command: join(toolsBin, 'orca'), dryRun: true },
+      makeDeps(root)
+    )
+
+    const content = String(result.content)
+    expect(parseProgramArguments(content)).toEqual([
+      join(stableDir, 'Orca.app', 'Contents', 'MacOS', 'Orca'),
+      join(
+        stableDir,
+        'Orca.app',
+        'Contents',
+        'Resources',
+        'app.asar.unpacked',
+        'out',
+        'cli',
+        'index.js'
+      ),
       'serve',
       '--supervise',
       '--no-pairing'
@@ -290,7 +330,7 @@ describe('macOS LaunchAgent direct Orca binary launch', () => {
       { command: null, dryRun: true },
       makeDeps(root, {
         env: {
-          PATH: `${binDir}:/usr/bin:/bin`,
+          PATH: [binDir, '/usr/bin', '/bin'].join(delimiter),
           ORCA_USER_DATA_PATH: userDataPath
         }
       })
@@ -311,7 +351,7 @@ describe('macOS LaunchAgent direct Orca binary launch', () => {
       { command: join(parentLink, 'orca'), dryRun: true },
       makeDeps(root, {
         env: {
-          PATH: '/usr/bin:/bin',
+          PATH: ['/usr/bin', '/bin'].join(delimiter),
           ORCA_USER_DATA_PATH: userDataPath
         }
       })
@@ -324,6 +364,29 @@ describe('macOS LaunchAgent direct Orca binary launch', () => {
       '--no-pairing'
     ])
     expect(parseEnvironmentVariables(parentContent).ELECTRON_RUN_AS_NODE).toBeUndefined()
+
+    const stableDir = join(root, 'stable-to-user-data')
+    mkdirSync(stableDir, { recursive: true })
+    const stableAppLink = join(stableDir, 'Orca.app')
+    symlinkSync(scopedApp, stableAppLink)
+    const stableAppLauncher = join(stableAppLink, 'Contents', 'Resources', 'bin', 'orca')
+    const stableAppResult = await installServeService(
+      { command: stableAppLauncher, dryRun: true },
+      makeDeps(root, {
+        env: {
+          PATH: ['/usr/bin', '/bin'].join(delimiter),
+          ORCA_USER_DATA_PATH: userDataPath
+        }
+      })
+    )
+    const stableAppContent = String(stableAppResult.content)
+    expect(parseProgramArguments(stableAppContent)).toEqual([
+      stableAppLauncher,
+      'serve',
+      '--supervise',
+      '--no-pairing'
+    ])
+    expect(parseEnvironmentVariables(stableAppContent).ELECTRON_RUN_AS_NODE).toBeUndefined()
   })
 
   it('leaves Linux systemd units untouched without unwrapping .app paths or adding ELECTRON_RUN_AS_NODE', async () => {

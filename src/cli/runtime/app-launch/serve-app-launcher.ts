@@ -106,6 +106,10 @@ function isReadableFile(candidate: string): boolean {
   }
 }
 
+function isAppBundleSegment(segment: string): boolean {
+  return segment.endsWith('.app') && segment.length > '.app'.length
+}
+
 function packagedDarwinAppPathOf(candidate: string): string | null {
   if (basename(candidate) !== 'orca') {
     return null
@@ -114,17 +118,67 @@ function packagedDarwinAppPathOf(candidate: string): string | null {
   const resourcesDir = dirname(binDir)
   const contentsDir = dirname(resourcesDir)
   const appPath = dirname(contentsDir)
-  const appName = basename(appPath)
   if (
     basename(binDir) !== 'bin' ||
     basename(resourcesDir) !== 'Resources' ||
     basename(contentsDir) !== 'Contents' ||
-    !appName.endsWith('.app') ||
-    appName.length <= '.app'.length
+    !isAppBundleSegment(basename(appPath))
   ) {
     return null
   }
   return appPath
+}
+
+function resolvePackagedDarwinAppViaParentLinks(command: string): string | null {
+  let current = resolve(command)
+  const visited = new Set<string>([current])
+  let hops = 0
+  while (hops < MAX_SYMLINK_HOPS) {
+    const segments = current.split('/').filter((segment) => segment.length > 0)
+    let prefix = '/'
+    let expanded = false
+    for (let index = 0; index < segments.length; index += 1) {
+      const segment = segments[index]
+      const next = join(prefix, segment)
+      if (isAppBundleSegment(segment)) {
+        prefix = next
+        continue
+      }
+      let isSymlink = false
+      try {
+        isSymlink = lstatSync(next).isSymbolicLink()
+      } catch {
+        return null
+      }
+      if (!isSymlink) {
+        prefix = next
+        continue
+      }
+      let target: string
+      try {
+        target = resolve(dirname(next), readlinkSync(next))
+      } catch {
+        return null
+      }
+      const candidate = join(target, ...segments.slice(index + 1))
+      const matched = packagedDarwinAppPathOf(candidate)
+      if (matched) {
+        return matched
+      }
+      if (visited.has(candidate)) {
+        return null
+      }
+      visited.add(candidate)
+      current = candidate
+      hops += 1
+      expanded = true
+      break
+    }
+    if (!expanded) {
+      return packagedDarwinAppPathOf(current)
+    }
+  }
+  return null
 }
 
 function resolvePackagedDarwinAppPath(command: string): string | null {
@@ -154,23 +208,23 @@ function resolvePackagedDarwinAppPath(command: string): string | null {
       break
     }
   }
+  return resolvePackagedDarwinAppViaParentLinks(command)
+}
+
+function tryRealpath(path: string): string | null {
   try {
-    return packagedDarwinAppPathOf(realpathSync(command))
+    return realpathSync(path)
   } catch {
     return null
   }
 }
 
 function isVersionScopedPath(dir: string, userData: string): boolean {
-  if (isVersionScopedDir(dir, userData)) {
-    return true
-  }
-  try {
-    const realUserData = realpathSync(userData)
-    return realUserData !== userData && isVersionScopedDir(dir, realUserData)
-  } catch {
-    return false
-  }
+  const realDir = tryRealpath(dir)
+  const realUserData = tryRealpath(userData)
+  const dirs = realDir && realDir !== dir ? [dir, realDir] : [dir]
+  const roots = realUserData && realUserData !== userData ? [userData, realUserData] : [userData]
+  return dirs.some((candidate) => roots.some((root) => isVersionScopedDir(candidate, root)))
 }
 
 /** Unwrap packaged macOS `.app` launchers so launchd attributes TCC to the signed Orca binary. */
