@@ -98,7 +98,7 @@ export class AcpTimelineTranslator {
   }
 
   dispose(): void {
-    this.failures.provisional.dispose()
+    this.failures.dispose()
     this.ownership.dispose()
     this.children.dispose()
     this.backgroundTasks.clear()
@@ -208,7 +208,7 @@ export class AcpTimelineTranslator {
     const { loading } = this.context
     const child = this.children.notification(method, params, extension, loading, open(), at)
     if (child) {
-      return child
+      return this.failures.emptyReasoning.observeEvents(open(), child)
     }
     if (extension?.disposition === 'ignore' || (method !== 'session/update' && !extension)) {
       return []
@@ -284,7 +284,7 @@ export class AcpTimelineTranslator {
     if (read && !this.context.loading) {
       this.beforeRequest?.(read)
     }
-    return this.elicitations.track(translated)
+    return this.failures.observeRequest(this.elicitations.track(translated))
   }
 
   /** The running prompt whose end abandons this request, when the agent never withdraws it. */
@@ -299,7 +299,7 @@ export class AcpTimelineTranslator {
     const events = this.prompts.endCompaction(turn, ending, this.failures) ?? [
       ...this.failures.settlePending(turn, ending.stopReason, this.emitStandardUpdate),
       ...this.agentTurns.background(turn, ending, this.options.sessionId),
-      ...this.failures.ended(turn, ending),
+      ...this.failures.ended(turn, ending, this.prompts.current),
       ...acpTurnEndEvents(this.options.sessionId, turn, this.failures.ending(turn, ending))
     ]
     this.end(turn)
@@ -337,7 +337,7 @@ export class AcpTimelineTranslator {
   }
 
   private end(turn: string): void {
-    this.failures.provisional.clearTurn(turn)
+    this.failures.clearTurn(turn)
     this.ownership.end(turn)
     this.context.clearEmitted()
     if (this.activeTurn === turn) {

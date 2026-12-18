@@ -17,6 +17,7 @@ export type AcpPromptTurn = {
   turn: string
   requestedAt: number
   opened: boolean
+  adopted?: boolean
   durationMs?: number
   compaction?: AcpCompaction
 }
@@ -84,7 +85,13 @@ export class AcpPromptTurns {
       }
     }
     const turn = acpPromptTurnId(clientMessageId)
-    this.current = { clientMessageId, turn, requestedAt: at, opened: adopted }
+    this.current = {
+      clientMessageId,
+      turn,
+      requestedAt: at,
+      opened: adopted,
+      ...(adopted ? { adopted: true } : {})
+    }
     const injected = this.dialect.injectedPromptIdentity === true
     return { promptId: turn, events: injected || adopted ? [] : this.start(turn, at) }
   }

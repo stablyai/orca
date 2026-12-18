@@ -22,6 +22,8 @@ import {
   AcpProvisionalFailureNotices,
   type PendingAcpFailureNotice
 } from './acp-provisional-failure-notices'
+import { AcpEmptyReasoningTurn } from './acp-empty-reasoning-turn'
+import type { AcpPromptTurn } from './acp-prompt-turns'
 
 import {
   acpStopReasonFailed,
@@ -36,6 +38,7 @@ export class AcpTurnFailures {
     maxEntries: 128
   })
   readonly provisional: AcpProvisionalFailureNotices
+  readonly emptyReasoning = new AcpEmptyReasoningTurn()
   private retryRun?: { item: string; turn: string | undefined; attempt: number }
   private retryRuns = 0
   private lost?: Error
@@ -47,6 +50,20 @@ export class AcpTurnFailures {
     private readonly activeTurn: () => string | undefined
   ) {
     this.provisional = new AcpProvisionalFailureNotices(dialect)
+  }
+
+  clearTurn(turn: string): void {
+    this.provisional.clearTurn(turn)
+    this.emptyReasoning.clearTurn(turn)
+  }
+
+  dispose(): void {
+    this.provisional.dispose()
+    this.emptyReasoning.clear()
+  }
+
+  observeRequest<T extends { events: readonly ProviderTimelineEvent[] }>(tracked: T): T {
+    return this.emptyReasoning.observeTracked(this.activeTurn(), tracked)
   }
 
   has(turn: string): boolean {
@@ -171,8 +188,21 @@ export class AcpTurnFailures {
       : reported
   }
 
-  ended(turn: string, ending: AcpTurnEnding): ProviderTimelineEvent[] {
-    return acpStopReasonFailed(ending.stopReason) ? this.row(turn, ending) : []
+  ended(turn: string, ending: AcpTurnEnding, prompt?: AcpPromptTurn): ProviderTimelineEvent[] {
+    if (acpStopReasonFailed(ending.stopReason)) {
+      return this.row(turn, ending)
+    }
+    const finalEnding = this.ending(turn, ending)
+    return prompt?.turn === turn &&
+      prompt.adopted !== true &&
+      prompt.compaction === undefined &&
+      finalEnding.stopReason === 'end_turn' &&
+      finalEnding.cancel === undefined &&
+      finalEnding.nextTurn === undefined &&
+      finalEnding.hookBlock === undefined &&
+      !this.rows.has(turn)
+      ? this.emptyReasoning.notice(turn, this.sessionId, this.agentName)
+      : []
   }
 
   row(turn: string, report: AcpTurnFailureReport): ProviderTimelineEvent[] {
