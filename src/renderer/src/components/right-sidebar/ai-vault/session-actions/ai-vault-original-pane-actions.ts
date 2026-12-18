@@ -22,7 +22,9 @@ import { translate } from '@/i18n/i18n'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { findOriginalAiVaultSessionPane } from './ai-vault-original-pane'
 import {
+  type ExactPaneMatch,
   createLazyAiVaultOriginalPaneIndex,
+  findExactAiVaultSessionPanesInIndex,
   findAiVaultSessionLiveStateInIndex,
   findOriginalAiVaultSessionPaneInIndex
 } from './ai-vault-original-pane-index'
@@ -30,6 +32,7 @@ import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 
 export function useAiVaultOriginalPaneActions(): {
+  getExactPaneMatches: (session: AiVaultSession) => readonly ExactPaneMatch[]
   getOriginalPaneTarget: (
     session: AiVaultSession
   ) => ReturnType<typeof findOriginalAiVaultSessionPane>
@@ -80,6 +83,12 @@ export function useAiVaultOriginalPaneActions(): {
   const getOriginalPaneIndex = useMemo(
     () => createLazyAiVaultOriginalPaneIndex(originalPaneLookupState),
     [originalPaneLookupState]
+  )
+
+  const getExactPaneMatches = useCallback(
+    (session: AiVaultSession) =>
+      findExactAiVaultSessionPanesInIndex(getOriginalPaneIndex(), session),
+    [getOriginalPaneIndex]
   )
 
   const getOriginalPaneTarget = useCallback(
@@ -143,6 +152,7 @@ export function useAiVaultOriginalPaneActions(): {
   }, [])
 
   return {
+    getExactPaneMatches,
     getOriginalPaneTarget,
     getSessionLiveState,
     isStructuredSessionOpen,

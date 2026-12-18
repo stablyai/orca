@@ -210,6 +210,7 @@ export default function AiVaultPanel({
     getSessionResumeActions,
     getSessionResumeInChat
   } = useAiVaultPanelSessionResume({
+    getExactPaneMatches: paneActions.getExactPaneMatches,
     sessions: resolverSessions,
     repos,
     allWorktrees,

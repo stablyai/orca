@@ -1,3 +1,9 @@
+import {
+  normalizeExecutionHostId,
+  toSshExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
 import { agentPaneConversationForEntry } from '@/store/slices/agent-status/conversation/agent-pane-conversation'
@@ -102,6 +108,48 @@ export function createLazyAiVaultOriginalPaneIndex(
     index ??= buildAiVaultOriginalPaneIndex(state)
     return index
   }
+}
+
+export type ExactPaneMatch = { worktreeId: string; hostId: ExecutionHostId | null }
+
+export function findExactAiVaultSessionPanesInIndex(
+  index: AiVaultOriginalPaneIndex,
+  session: Pick<AiVaultSession, 'agent' | 'sessionId'>
+): readonly ExactPaneMatch[] {
+  if (!session.sessionId.trim()) {
+    return []
+  }
+  const key = providerKey(session.agent, session.sessionId)
+  const matches = new Map<string, ExactPaneMatch>()
+  for (const entries of [
+    index.liveByProvider.get(key),
+    index.conversationsByProvider.get(key),
+    index.sleepingByProvider.get(key)
+  ]) {
+    for (const entry of entries ?? []) {
+      const target = resolveOriginalPaneTarget({
+        state: index.state,
+        paneKey: entry.paneKey,
+        worktreeIdHint: entry.worktreeId,
+        tabIdHint: 'tabId' in entry ? entry.tabId : undefined
+      })
+      if (target) {
+        const connectionId = entry.connectionId?.trim()
+        const hostId =
+          'executionHostId' in entry && entry.executionHostId
+            ? normalizeExecutionHostId(entry.executionHostId)
+            : connectionId
+              ? toSshExecutionHostId(connectionId)
+              : null
+        const { worktreeId } = target
+        matches.set(composeWorktreeHostIdentity(hostId ?? undefined, worktreeId), {
+          worktreeId,
+          hostId
+        })
+      }
+    }
+  }
+  return [...matches.values()]
 }
 
 export function findOriginalAiVaultSessionPaneInIndex(

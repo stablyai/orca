@@ -1,4 +1,6 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
+import type { ExactPaneMatch } from './ai-vault-original-pane-index'
+import { createPaneAwareWorktreeResolver } from './ai-vault-pane-session-worktree'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -20,24 +22,35 @@ import {
 import { withAiVaultCurrentWorktreeStatus } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 
 export function useAiVaultPanelSessionResume(args: {
+  getExactPaneMatches?: (session: AiVaultSession) => readonly ExactPaneMatch[]
   sessions: readonly AiVaultSession[]
   repos: readonly Repo[]
   allWorktrees: readonly Worktree[]
   workspaceId: string | null
   resumeTargetState: AiVaultSessionResumeTargetState
 }) {
-  const { repos, allWorktrees, workspaceId, resumeTargetState } = args
+  const { getExactPaneMatches, repos, allWorktrees, workspaceId, resumeTargetState } = args
   // Folder workspaces also own sessions by cwd for resume and jump.
   const ownerWorkspaces = useAiVaultSessionOwnerWorkspaces(allWorktrees, resumeTargetState)
   const resolveSessionWorktree = useAiVaultSessionWorktreeResolver({
     repos,
     worktrees: ownerWorkspaces
   })
+  const resolvePaneOwner = useMemo(
+    () =>
+      createPaneAwareWorktreeResolver({
+        worktrees: allWorktrees,
+        repos,
+        resumeTargetState,
+        resolveSessionWorktree
+      }),
+    [allWorktrees, repos, resumeTargetState, resolveSessionWorktree]
+  )
   // Stamp current per row to preserve the cached ownership resolver across streaming batches.
   const getSessionWorktreeInfo = useCallback(
     (session: AiVaultSession) =>
-      withAiVaultCurrentWorktreeStatus(resolveSessionWorktree(session), workspaceId),
-    [workspaceId, resolveSessionWorktree]
+      withAiVaultCurrentWorktreeStatus(resolvePaneOwner(session, getExactPaneMatches), workspaceId),
+    [workspaceId, resolvePaneOwner, getExactPaneMatches]
   )
   const getSessionRowResumeArgs = useCallback(
     (session: AiVaultSession) => ({
