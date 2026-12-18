@@ -23,14 +23,40 @@ function pickBrowserFiles(): Promise<File[]> {
   })
 }
 
+async function openBrowserTab(url: string, options?: { reportBlocked?: boolean }): Promise<void> {
+  if (!options?.reportBlocked) {
+    window.open(url, '_blank', 'noopener,noreferrer')
+    return
+  }
+  const target = new URL(url)
+  if (target.protocol !== 'https:' && target.protocol !== 'http:') {
+    throw new Error('Expected a web link.')
+  }
+  // With noopener a successful open also returns null. Isolate the blank tab before navigation.
+  const tab = window.open('about:blank', '_blank')
+  if (!tab) {
+    throw new Error('The browser blocked the new tab.')
+  }
+  try {
+    tab.opener = null
+    const link = tab.document.createElement('a')
+    link.href = target.href
+    link.rel = 'noreferrer noopener'
+    link.target = '_self'
+    link.click()
+  } catch (error) {
+    tab.close()
+    throw error
+  }
+}
+
 export function createShellApi(): NonNullable<Partial<PreloadApi>['shell']> {
   const openResult = { ok: true } as const
   return {
-    openPath: (path) =>
-      Promise.resolve(window.open(path, '_blank', 'noopener,noreferrer') as never),
+    openPath: (path) => openBrowserTab(path),
     openInFileManager: () => Promise.resolve(openResult),
     openInExternalEditor: () => Promise.resolve(openResult),
-    openUrl: (url) => Promise.resolve(window.open(url, '_blank', 'noopener,noreferrer') as never),
+    openUrl: openBrowserTab,
     openFilePath: () => Promise.resolve(false),
     openFileUri: (uri) => {
       window.open(uri, '_blank', 'noopener,noreferrer')
