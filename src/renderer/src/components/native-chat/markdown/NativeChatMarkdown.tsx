@@ -9,6 +9,7 @@ import {
   type ComponentProps,
   type ReactNode
 } from 'react'
+import type { Element } from 'hast'
 import CommentMarkdown, {
   type CommentMarkdownExtension
 } from '@/components/comment-markdown/CommentMarkdown'
@@ -37,7 +38,10 @@ import {
   CommentMarkdownCarouselImageContext,
   type CommentMarkdownCarouselImageRenderer
 } from '@/components/comment-markdown/comment-markdown-code-renderers'
-import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
+import {
+  NATIVE_CHAT_PREVIEWED_LINK_PROPERTY,
+  remarkNativeChatFileDestinations
+} from './native-chat-markdown-file-destinations'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
 import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
@@ -131,6 +135,7 @@ function withFileDestinations(
     sanitizeAttributes: {
       ...visualExtension?.sanitizeAttributes,
       ...mentions?.sanitizeAttributes,
+      a: [NATIVE_CHAT_PREVIEWED_LINK_PROPERTY],
       span: [
         ...(visualExtension?.sanitizeAttributes.span ?? []),
         ...(mentions?.sanitizeAttributes.span ?? []),
@@ -158,6 +163,19 @@ function containsImage(children: ReactNode): boolean {
 const HEADING_SPACING =
   'mt-5 mb-2.5 font-semibold first:mt-0 [&+:is(div,pre,blockquote,hr,h1,h2,h3,h4,h5,h6)]:mt-2.5'
 
+// Agents often title a section with a bold-only line. A top-level one spaces like a heading once a
+// block follows it (so a streaming "**Note:**" doesn't jump) and stays tight under a heading or
+// another bold line. `:where` keeps its weight low so cards' own paragraph margins still win.
+const PARAGRAPH_SPACING = 'my-2.5 first:mt-0 last:mb-0'
+const BOLD_LINE_HEADING_SPACING = `${PARAGRAPH_SPACING} [:where(.native-chat-markdown)>&:where(:not(:first-child,:last-child,:is(h1,h2,h3,h4,h5,h6,[data-bold-line])+p))]:mt-5 [:where(.native-chat-markdown)>&+:is(div,pre,blockquote,hr,h1,h2,h3,h4,h5,h6)]:mt-2.5`
+
+function isBoldOnlyParagraph(node: Element | undefined): boolean {
+  const content = node?.children.filter(
+    (child) => child.type !== 'text' || child.value.trim() !== ''
+  )
+  return content?.length === 1 && content[0].type === 'element' && content[0].tagName === 'strong'
+}
+
 function nativeChatHeading(
   Tag: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6',
   className = HEADING_SPACING
@@ -178,11 +196,18 @@ const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] 
   h4: nativeChatHeading('h4'),
   h5: nativeChatHeading('h5'),
   h6: nativeChatHeading('h6'),
-  p: ({ node, children }) => (
-    <p dir={markdownNodeDirection(node)} className="my-2.5 first:mt-0 last:mb-0">
-      {children}
-    </p>
-  ),
+  p: ({ node, children }) => {
+    const boldLine = isBoldOnlyParagraph(node)
+    return (
+      <p
+        dir={markdownNodeDirection(node)}
+        className={boldLine ? BOLD_LINE_HEADING_SPACING : PARAGRAPH_SPACING}
+        data-bold-line={boldLine ? '' : undefined}
+      >
+        {children}
+      </p>
+    )
+  },
   ul: ({ node, children }) => (
     <MarkdownList tag="ul" node={node} className="my-2.5 ms-5 list-disc space-y-0.75">
       {children}
@@ -273,7 +298,12 @@ function createNativeChatImageExtension(
               <a href={props.href}>{children}</a>
             )
           return documentVariant ? (
-            <NativeChatLinkPeek href={props.href}>{anchor}</NativeChatLinkPeek>
+            <NativeChatLinkPeek
+              href={props.href}
+              imageShown={renderImages && 'data-native-chat-image-previewed' in props}
+            >
+              {anchor}
+            </NativeChatLinkPeek>
           ) : (
             anchor
           )

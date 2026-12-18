@@ -52,11 +52,18 @@ export function projectHydratedBrowserSession(
     }
     const hydratedTabs: BrowserWorkspace[] = []
     for (const tab of tabs) {
-      if (options.skipsHostedTabs && tab.clientHost) {
-        continue
-      }
       // Salvage can leave an empty page array; hydrate it like a missing array.
       const storedPages = persistedPagesByWorkspace[tab.id]
+      if (options.skipsHostedTabs && tab.clientHost) {
+        const backedDesktopOnly =
+          tab.clientHost.desktopOnly === true &&
+          storedPages !== undefined &&
+          storedPages.length > 0 &&
+          storedPages.every((page) => page.browserRuntimeEnvironmentId === null)
+        if (!backedDesktopOnly) {
+          continue
+        }
+      }
       const persistedPages: PersistedBrowserPage[] = storedPages?.length
         ? storedPages
         : [
@@ -73,6 +80,7 @@ export function projectHydratedBrowserSession(
               canGoForward: tab.canGoForward,
               loadError: tab.loadError ?? null,
               createdAt: tab.createdAt,
+              ...(tab.clientHost?.desktopOnly ? { browserRuntimeEnvironmentId: null } : {}),
               // Salvaged-away page arrays recover document identity from tab chrome or restore blank New Tabs beneath stale labels.
               docLocation: tab.docLocation ?? null
             } satisfies BrowserPage
@@ -94,7 +102,10 @@ export function projectHydratedBrowserSession(
           // Reassert creation’s URL fence for old/handwritten sessions; persisted grants died with their originating process.
           url: page.docLocation ? ORCA_BROWSER_BLANK_URL : normalizeUrl(page.url),
           loading: false,
-          loadError: page.loadError ?? null
+          loadError: page.loadError ?? null,
+          ...(tab.clientHost?.desktopOnly && persistedPage.browserRuntimeEnvironmentId === undefined
+            ? { browserRuntimeEnvironmentId: null }
+            : {})
         }
       })
       browserPagesByWorkspace[tab.id] = nextPages

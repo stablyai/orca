@@ -122,6 +122,7 @@ export type StructuredMobileSession = Omit<
     unresolvedFailureRows: ReadonlySet<string>
     /** The agent's suggested next message for an empty, idle composer; null when unavailable. */
     promptSuggestion: string | null
+    preWorkAgent: string | null
     harnessSwitch: MobileStructuredHarnessSwitch
   }
 

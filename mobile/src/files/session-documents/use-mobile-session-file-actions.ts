@@ -2,9 +2,10 @@ import { useMobileFileTapHandlers } from './use-mobile-file-tap-handlers'
 import { resolveMobileNativeChatSessionId } from '../../session/native-chat/conversation/mobile-native-chat-eligibility'
 import { useProvideSessionScreenHandlers } from '../../session/session-screen-handlers'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
-import type { MobileSessionTerminalSendActionsModel } from '../../terminal/session/input-controls/use-mobile-session-terminal-send-actions'
+import type { MobileSessionTerminalInputModel } from '../../terminal/session/input-controls/use-mobile-session-terminal-input'
+import { isGestureMouseTrackingMode } from '../../terminal/session/input-controls/terminal-gesture-input-policy'
 
-export function useMobileSessionFileActions(scope: MobileSessionTerminalSendActionsModel) {
+export function useMobileSessionFileActions(scope: MobileSessionTerminalInputModel) {
   const {
     hostId,
     worktreeId,
@@ -16,12 +17,17 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalSendActi
     activeHandleRef,
     activeSessionTab,
     activeSessionTabTypeRef,
+    ptyModesRef,
     switchSessionTabRef,
     switchTab,
     scheduleDelayedAction,
     nativeChatSendError,
     fetchSessionTabs,
-    getSendCompletionGeneration
+    getSendCompletionGeneration,
+    getTerminalInteractionGeneration,
+    getLiveInteractionGeneration,
+    handleTerminalTap,
+    handleTerminalInput
   } = scope
   const { handleFileTap, handleNativeChatFileTap } = useMobileFileTapHandlers<MobileSessionTab>({
     client,
@@ -39,7 +45,17 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalSendActi
     switchSessionTab: (tab) => switchSessionTabRef.current?.(tab),
     scheduleDelayedAction,
     reportChatTapFailure: nativeChatSendError.show,
-    getSendCompletionGeneration
+    getSendCompletionGeneration,
+    getTerminalInteractionGeneration,
+    getLiveInteractionGeneration,
+    onUnresolvedTerminalTap: handleTerminalTap,
+    onUnresolvedTerminalClick: (handle, bytes) => {
+      // Drop deferred click bytes if the TUI exited mouse tracking while the host probe ran.
+      if (!isGestureMouseTrackingMode(ptyModesRef.current.get(handle)?.mouseTrackingMode)) {
+        return
+      }
+      void handleTerminalInput(handle, bytes, { click: true })
+    }
   })
 
   useProvideSessionScreenHandlers(hostId, worktreeId, {
@@ -52,5 +68,5 @@ export function useMobileSessionFileActions(scope: MobileSessionTerminalSendActi
   }
 }
 
-export type MobileSessionFileActionsModel = MobileSessionTerminalSendActionsModel &
+export type MobileSessionFileActionsModel = MobileSessionTerminalInputModel &
   ReturnType<typeof useMobileSessionFileActions>

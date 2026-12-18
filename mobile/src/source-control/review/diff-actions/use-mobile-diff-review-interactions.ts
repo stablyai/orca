@@ -188,7 +188,9 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
         const response = await sourceFileDiffOpenRun.request(client, {
           worktree: `id:${worktreeId}`,
           relativePath: target.relativePath,
-          staged: target.staged
+          staged: target.staged,
+          // A windowless desktop has no held git status to find a staged rename's source.
+          ...(target.staged && currentItem.oldPath ? { oldPath: currentItem.oldPath } : {})
         })
         try {
           sourceFileDiffOpenRun.interpret(response)

@@ -18,7 +18,8 @@ export function editorTabsRetirement(
   set: EditorSet,
   get: EditorGet,
   before: AppState,
-  tabs: readonly Tab[]
+  tabs: readonly Tab[],
+  options?: { readonly discardUnsavedDraft?: boolean }
 ) {
   const files = openFileIndex(before.openFiles)
   const positions = new Map<string, ReturnType<typeof createRecentlyClosedTabPositionIndex>>()
@@ -83,8 +84,15 @@ export function editorTabsRetirement(
     // The tabs already left the strip, so closeFile can no longer name the host's tabs. The last view
     // of a file dirty when the close began (Save with only the host's draft) keeps its host tab.
     for (const { file, tab } of closed) {
-      if (!file.isDirty || placements.workspacesByEntityId.get(tab.entityId)?.has(tab.worktreeId)) {
-        notifyHostOfMirroredEditorClose(before, tab.worktreeId, file.id, tab.id)
+      const discarding = options?.discardUnsavedDraft === true
+      if (
+        discarding ||
+        !file.isDirty ||
+        placements.workspacesByEntityId.get(tab.entityId)?.has(tab.worktreeId)
+      ) {
+        notifyHostOfMirroredEditorClose(before, tab.worktreeId, file.id, tab.id, {
+          force: discarding
+        })
       }
     }
     const released = new Map(closed.map(({ file, tab }) => [file.id, tab.worktreeId]))
@@ -94,8 +102,14 @@ export function editorTabsRetirement(
   }
 }
 
-export function editorTabRetirement(set: EditorSet, get: EditorGet, before: AppState, tab: Tab) {
-  return editorTabsRetirement(set, get, before, [tab])
+export function editorTabRetirement(
+  set: EditorSet,
+  get: EditorGet,
+  before: AppState,
+  tab: Tab,
+  options?: { readonly discardUnsavedDraft?: boolean }
+) {
+  return editorTabsRetirement(set, get, before, [tab], options)
 }
 
 export function releaseUnreferencedEditorContent(

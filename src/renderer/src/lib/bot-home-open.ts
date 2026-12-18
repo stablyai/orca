@@ -10,7 +10,7 @@ import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selec
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen, watchChatOpenIntent } from './agent-session/open/chat-open-intent'
 import { watchChatOpenPickFence } from './agent-session/open/chat-open-still-wanted'
-import { openSharedBotChat } from './agent-session/open/shared-bot-chat-open'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   activateStructuredAgentSessionById,
@@ -227,6 +227,11 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
       if (shared) {
         pickFence.stop()
         intent.stop()
+        // Only a teammate's shared agent opens this way, so its reveal graph loads on demand.
+        const { openSharedBotChat } = await loadChunkWithRetry(
+          () => import('./agent-session/open/shared-bot-chat-open'),
+          { reloadKey: 'shared-bot-chat-open' }
+        )
         if (
           !(await openSharedBotChat(bot, worktreeId, chatSessionId, {
             current: callerCurrent

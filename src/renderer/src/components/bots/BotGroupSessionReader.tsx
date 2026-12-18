@@ -91,6 +91,7 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     agent: turn.agent,
     target,
     isVisible: visible,
+    readRailOutline: false,
     queueFollowUps: true
   })
   const structure = rowsBesideStreamedText(controller.journalItems)

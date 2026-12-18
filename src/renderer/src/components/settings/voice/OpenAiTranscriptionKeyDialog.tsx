@@ -1,3 +1,4 @@
+import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
 import { Loader2, Lock } from 'lucide-react'
 import { Button } from '../../ui/button'
 import {
@@ -34,6 +35,14 @@ export function OpenAiTranscriptionKeyDialog({
   onClear
 }: OpenAiTranscriptionKeyDialogProps): React.JSX.Element {
   const t = useTranslate()
+  const [attempted, setAttempted] = useSubmitAttempt(open)
+  const keyError = useFieldError(attempted && !apiKeyDraft.trim())
+  const save = (): void => {
+    setAttempted(true)
+    if (!pending && apiKeyDraft.trim()) {
+      onSave()
+    }
+  }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -58,6 +67,7 @@ export function OpenAiTranscriptionKeyDialog({
           <Input
             id="openai-speech-api-key"
             type="password"
+            {...keyError.props}
             value={apiKeyDraft}
             placeholder={
               configured
@@ -70,11 +80,12 @@ export function OpenAiTranscriptionKeyDialog({
             disabled={pending}
             onChange={(event) => onApiKeyDraftChange(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && apiKeyDraft.trim()) {
-                onSave()
+              if (event.key === 'Enter') {
+                save()
               }
             }}
           />
+          {keyError.hint}
         </div>
         <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground/70">
           <Lock className="size-3 shrink-0" />
@@ -89,7 +100,7 @@ export function OpenAiTranscriptionKeyDialog({
               {t('auto.components.settings.OpenAiTranscriptionKeyDialog.be6c3f2eba', 'Clear key')}
             </Button>
           )}
-          <Button disabled={pending || !apiKeyDraft.trim()} onClick={onSave}>
+          <Button disabled={pending} onClick={save}>
             {pending ? <Loader2 className="size-4 animate-spin" /> : null}
             {t('auto.components.settings.OpenAiTranscriptionKeyDialog.bce1b6d18a', 'Save key')}
           </Button>

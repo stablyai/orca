@@ -517,4 +517,32 @@ describe('removeInstalledPlugin', () => {
     expect(observed).toEqual(['installed'])
     await expect(readFile(join(pluginsDir, key, 'content'))).rejects.toThrow()
   })
+
+  it('recovers plugin lockfile in memory without mutating disk when persistRecovery is false', async () => {
+    const pluginsDir = await tempRoot('orca-plugin-installs-')
+    const lockPath = join(pluginsDir, 'plugins.lock.json')
+    const staleLock = JSON.stringify(
+      {
+        version: 1,
+        plugins: {
+          'samples.missing': {
+            pluginKey: 'samples.missing',
+            version: '1.0.0',
+            source: { kind: 'local-path', path: '/tmp/missing' },
+            resolvedCommit: null,
+            contentHash: 'a'.repeat(64),
+            consentFingerprint: 'fp',
+            installedAt: 1
+          }
+        }
+      },
+      null,
+      2
+    )
+    await writeFile(lockPath, staleLock)
+
+    const recovered = await readPluginLockfile(pluginsDir, { persistRecovery: false })
+    expect(recovered).toEqual({ version: 1, plugins: {} })
+    await expect(readFile(lockPath, 'utf8')).resolves.toBe(staleLock)
+  })
 })

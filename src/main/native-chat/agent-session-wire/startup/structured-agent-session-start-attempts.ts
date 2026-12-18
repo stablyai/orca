@@ -230,16 +230,15 @@ async function recordStructuredAgentSessionFlightFailure(
   }
   const record = context.deps.store.getRecord(sessionId)
   const failure = failedStart(record, settled)
+  const words = structuredAgentSessionStartFailure(
+    failure.cause,
+    structuredAgentSessionFailureWordsContext(record)
+  )
   await recordStructuredAgentSessionStartFailure(
     { journal: session.journal, fence: record?.lease.runtimeFence ?? 0 },
-    {
-      startKey: key.generation ?? failure.startKey ?? key.startedFor ?? key.attemptId,
-      ...structuredAgentSessionStartFailure(
-        failure.cause,
-        structuredAgentSessionFailureWordsContext(record)
-      )
-    },
-    key.startedFor ?? null
+    { startKey: key.generation ?? failure.startKey ?? key.startedFor ?? key.attemptId, ...words },
+    key.startedFor ?? null,
+    session
   )
 }
 
