@@ -58,7 +58,10 @@ export async function nativeSocketListing(
     return
   }
   const enabled = process.env.ORCA_RUST_WORKERS
-  if (enabled && enabled !== '1' && !enabled.split(',').includes('socket-holders')) {
+  if (!enabled) {
+    return
+  }
+  if (enabled !== '1' && !enabled.split(',').includes('socket-holders')) {
     return fallback('disabled')
   }
   if (!hasWarmSpawnWorker()) {

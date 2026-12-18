@@ -1,5 +1,7 @@
 # Monitor Linux port discovery
 
+The native lookup is opt-in. By default, Orca uses its existing port worker and sends no event for this operation.
+
 Open the [Orca Rust sidecar workers dashboard](https://us.posthog.com/project/406068/dashboard/2525135) after release. The four tiles cover the last 14 days. Look for `socket-holders` on Linux.
 
 ## Read the dashboard
@@ -29,7 +31,9 @@ The dashboard groups `failure`, `timeout` and `invalid` as faults. After a fault
 
 ## Reproduce and roll back
 
-Set `ORCA_RUST_WORKERS=0` and fully restart Orca to use the existing port worker. Remove the variable and restart to restore defaults. Both `1` and a comma-separated list containing `socket-holders` enable the helper on eligible scans. The filesystem watcher is independent.
+Set `ORCA_RUST_WORKERS=socket-holders` in the Linux host launch environment and fully restart Orca. Both `1` and a comma-separated list containing `socket-holders` also enable the helper. A failed helper can delay the first refresh before fallback. A stalled OS spawn can delay other commands on the shared process worker.
+
+To restore the existing port worker, remove the variable or set `ORCA_RUST_WORKERS=0` and restart. The filesystem watcher is independent.
 
 Compare the same Linux build with a seeded profile and a known listening process. Verify ownership on cold and warm scans, then close the listener and refresh. Compare latency and whole-process-tree memory before and after the idle port worker retires.
 
