@@ -68,10 +68,18 @@ export class RuntimeAgentOrchestrationProjection {
       return undefined
     }
     const db = source?.view ?? raw
-    if (!db || (source ? source.rows().next().done : db.hasAnyDispatchContexts?.() === false)) {
+    if (!db) {
       return undefined
     }
     const scope = createOrchestrationProjectionScope(db, deps)
+    const sessionDispatches = scope.sessionDispatches()
+    if (
+      source
+        ? source.rows().next().done && sessionDispatches.size === 0
+        : db.hasAnyDispatchContexts?.() === false
+    ) {
+      return undefined
+    }
     const contexts: Record<string, AgentStatusOrchestrationContext> = {}
     const terminals = new Map<string, Iterable<string>>()
     const terminalCandidates = deps.captureTerminalCandidates?.()
@@ -107,6 +115,7 @@ export class RuntimeAgentOrchestrationProjection {
         ? [
             ...new Set([
               ...terminals.keys(),
+              ...sessionDispatches.keys(),
               ...[...source.rows()].flatMap((row) =>
                 row.assignee_orca_session_id ? [scope.resolve(row.assignee_orca_session_id)] : []
               )
@@ -139,7 +148,7 @@ export class RuntimeAgentOrchestrationProjection {
         }
       }
     }
-    for (const [paneKey, { dispatch }] of scope.sessionDispatches()) {
+    for (const [paneKey, { dispatch }] of sessionDispatches) {
       if (!contexts[paneKey]) {
         contexts[paneKey] = this.projectDispatch(
           dispatch,
