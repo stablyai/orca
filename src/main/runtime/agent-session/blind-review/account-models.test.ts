@@ -1,7 +1,7 @@
 import { mkdtemp, writeFile, mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, onTestFinished, test } from 'vitest'
+import { expect, onTestFinished, test, vi } from 'vitest'
 import { kimiConnection, piConnection } from './account-models'
 import { openCodeConnection } from './opencode-models'
 import { accountProfileConnection, terminalProfileConnection } from './profile-models'
@@ -129,6 +129,11 @@ test('OpenCode cannot apply account credentials to a config URL or reuse a stale
 })
 
 test('Kimi selects the configured alias and never redirects a managed token or copies refresh state', async () => {
+  const nowSeconds = 1_800_000_000
+  vi.useFakeTimers({ toFake: ['Date'], now: nowSeconds * 1000 })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
   const home = await account()
   const config = join(home, 'config.toml')
   const provider =
@@ -139,7 +144,7 @@ test('Kimi selects the configured alias and never redirects a managed token or c
   const login = {
     access_token: 'grant',
     refresh_token: 'private',
-    expires_at: Date.now() / 1000 + 600
+    expires_at: nowSeconds + 121
   }
   await writeFile(token, JSON.stringify(login))
   const read = () => kimiConnection(home, 'demo', {})
@@ -155,7 +160,8 @@ test('Kimi selects the configured alias and never redirects a managed token or c
   await writeFile(config, `${provider}base_url="https://other.invalid"`)
   await expect(read()).rejects.toThrow()
   await writeFile(config, provider)
-  await writeFile(token, JSON.stringify({ ...login, expires_at: 1 }))
+  // A grant expiring at the review deadline is too short.
+  await writeFile(token, JSON.stringify({ ...login, expires_at: nowSeconds + 120 }))
   await expect(read()).rejects.toThrow()
 })
 
