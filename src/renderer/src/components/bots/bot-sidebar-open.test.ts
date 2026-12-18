@@ -132,6 +132,60 @@ afterEach(() => {
 })
 
 describe('bot sidebar and workspace open', () => {
+  it.each([null, 'home-chat'])(
+    'settles a numbered Home request after ownership changes during lookup (%s)',
+    async (sessionId) => {
+      const bot = { ...BOT, chatSessionId: null }
+      const lookup = Promise.withResolvers<{ sessionId: string }>()
+      mocks.rpc.mockImplementation(async (_host, method) => {
+        if (method === 'bots.chat.open') {
+          return lookup.promise
+        }
+        return method === 'bots.list' ? { bots: [bot] } : {}
+      })
+      const previousApi = window.api
+      const select = vi.fn().mockResolvedValue(true)
+      Object.defineProperty(window, 'api', {
+        configurable: true,
+        value: { ...previousApi, ownership: { select } }
+      })
+      try {
+        useAppStore.setState({ activeWorktreeId: HOME_KEY, activeView: 'terminal' })
+        const home = useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+          entityId: 'home-chat',
+          label: 'Home',
+          activate: false
+        })
+        const thread = useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+          entityId: 'thread',
+          label: 'Thread',
+          activate: true
+        })
+        setWindowOwnershipSnapshot(
+          {
+            claims: [],
+            ownerByWorkspace: { [workspaceIdentityOf('local', HOME_KEY)]: 'bot-win-1' }
+          },
+          { hydrated: true }
+        )
+        const opening = openBotHomeTab(bot, { requireHome: true })
+        if (sessionId) {
+          setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: true })
+          lookup.resolve({ sessionId })
+        } else {
+          lookup.reject(new Error('Home is unavailable'))
+        }
+        await expect(opening).resolves.toBe(sessionId !== null)
+        expect(useAppStore.getState().getActiveTab(HOME_KEY)?.id).toBe(
+          sessionId ? home.id : thread.id
+        )
+        expect(select).not.toHaveBeenCalled()
+      } finally {
+        Object.defineProperty(window, 'api', { configurable: true, value: previousApi })
+      }
+    }
+  )
+
   it('preserves a bot’s open non-Home chat when switching to another bot and back from the sidebar', async () => {
     mocks.rpc.mockImplementation(async () => ({}))
     useAppStore.setState({

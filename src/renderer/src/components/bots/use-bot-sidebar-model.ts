@@ -3,14 +3,12 @@ import { useBotHomeWorkspaces } from '@/lib/bot-catalog'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { selectSidebarCycleOrigin } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { botPreviewSignal } from '../../../../shared/bots/bot-collapsed-preview'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
-import {
-  folderWorkspaceKey,
-  getActiveSidebarWorkspaceId
-} from '../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { useBotPreviewFacts } from './BotCollapsedPreview'
 import {
   botSidebarEntryKey,
@@ -25,7 +23,7 @@ export function useBotSidebarModel(
   tabScoped: boolean,
   scopedClaims?: readonly BotWindowClaim[]
 ) {
-  const activeWorkspaceId = useAppStoreFields(
+  const activeRoomId = useAppStoreFields(
     [
       'activeView',
       'activeWorkspaceKey',
@@ -34,14 +32,17 @@ export function useBotSidebarModel(
       'groupsByWorktree',
       'unifiedTabsByWorktree'
     ],
-    (s) =>
-      s.activeView === 'tasks' ||
-      s.activeView === 'activity' ||
-      selectFrontTab(s)?.contentType === 'room'
-        ? null
-        : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
+    (s) => {
+      const tab = selectFrontTab(s)
+      return tab?.contentType === 'room' ? tab.entityId : null
+    }
   )
-  const activeBotMatchWorkspaceId =
+  const cycleOrigin = useAppStoreFields(
+    ['activeView', 'activeWorkspaceKey', 'activeWorktreeId'],
+    selectSidebarCycleOrigin
+  )
+  const activeWorkspaceId = activeRoomId === null ? cycleOrigin : null
+  const botWorkspaceId =
     tabScoped && activeWorkspaceId ? physicalWorkspaceOf(activeWorkspaceId) : activeWorkspaceId
   const scoped = useBotWindowScopedLists(windowScoped, scopedClaims)
   const { bots, groups } = scoped
@@ -92,20 +93,14 @@ export function useBotSidebarModel(
             (fact) =>
               botPreviewSignal(fact) === null &&
               !poppedOutEntryKeys.has(botSidebarEntryKey(fact.bot)) &&
-              activeBotMatchWorkspaceId !== folderWorkspaceKey(fact.home.id) &&
+              botWorkspaceId !== folderWorkspaceKey(fact.home.id) &&
               !homeWorkersByHostIdentity
                 .get(getFolderWorkspaceHostIdentity(fact.home))
                 ?.workers.some((worker) => worker.id === activeWorkspaceId)
           )
           .map((fact) => botSidebarEntryKey(fact.bot))
       ),
-    [
-      savedFacts,
-      poppedOutEntryKeys,
-      activeWorkspaceId,
-      activeBotMatchWorkspaceId,
-      homeWorkersByHostIdentity
-    ]
+    [savedFacts, poppedOutEntryKeys, activeWorkspaceId, botWorkspaceId, homeWorkersByHostIdentity]
   )
   const entries = useBotSidebarArrangement(
     savedEntries,
@@ -115,5 +110,13 @@ export function useBotSidebarModel(
     poppedOutEntryKeys,
     { ignoreFilters: tabScoped }
   )
-  return { ...scoped, activeBotMatchWorkspaceId, savedEntries, savedFacts, entries }
+  return {
+    ...scoped,
+    activeRoomId,
+    botWorkspaceId,
+    savedEntries,
+    homeWorkers: savedHomeWorkers,
+    savedFacts,
+    entries
+  }
 }

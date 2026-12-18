@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 import type * as pty from 'node-pty'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { spawnWithSystemConptyFallback } from '../../windows/bundled-conpty-fallback'
 import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-directory'
 
 const requireFromMain = createRequire(__filename)
@@ -40,7 +41,11 @@ const spawnWslConsole: SpawnWslConsole = (args) => {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: node-pty's installed package implements the declared spawn contract.
   const nodePty = requireFromMain('node-pty') as typeof pty
-  return nodePty.spawn(windowsSystem32Binary('wsl.exe'), args, options)
+  const binary = windowsSystem32Binary('wsl.exe')
+  return spawnWithSystemConptyFallback(
+    (useConptyDll) => nodePty.spawn(binary, args, { ...options, useConptyDll }),
+    binary
+  )
 }
 
 // Non-quiet output: a localized header, then one name per row; the default carries a localized suffix.

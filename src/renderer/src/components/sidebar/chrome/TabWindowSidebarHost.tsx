@@ -1,6 +1,13 @@
-import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import { Archive, Bot as BotIcon, FolderX, Terminal } from 'lucide-react'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import {
@@ -10,7 +17,6 @@ import {
 } from '@/lib/bot-catalog-snapshot'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useBotHostDown } from '@/lib/bot-host-views'
-import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import {
   resolveTabWindowSidebarScope,
   type RememberedTabWindowSource,
@@ -32,16 +38,15 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import { createHostScopedRepoOf } from '../../../../../shared/sidebar-list/feed/sidebar-feed-index'
+import { SidebarLoadingStatus } from '../SidebarLoadingStatus'
 import { ScopedWindowSidebarList } from './ScopedWindowSidebarList'
+import { SidebarBotShortcuts } from '../SidebarBotSections'
+import { readWorktreeListShortcut } from '../worktree-list/navigation/use-keyboard'
+import { watchSidebarInput } from '../worktree-list/navigation/watch-pending-sidebar-rename'
 
-const SidebarBotsSection = lazyWithRetry(() =>
+const SidebarBotsSection = lazyWithPreload(() =>
   import('@/components/bots/SidebarBotsSection').then((module) => ({
     default: module.SidebarBotsSection
-  }))
-)
-const BotShortcutModel = lazyWithRetry(() =>
-  import('@/components/bots/BotShortcutModel').then((module) => ({
-    default: module.BotShortcutModel
   }))
 )
 
@@ -106,53 +111,26 @@ function TabWindowFallbackSidebar({
 }
 
 /** Dispatches popped-out tab, workspace, and project sidebars without mounting tab hooks in non-tab windows. */
-export function ScopedWindowSidebarHost({
-  isTab,
-  shortcutsOnly = false,
-  projectRepoId,
-  onOpenBot,
-  ...listProps
-}: {
-  isTab: boolean
-  shortcutsOnly?: boolean
-  projectRepoId?: string
-  onOpenBot: () => void
-} & React.ComponentProps<typeof ScopedWindowSidebarList>): React.JSX.Element | null {
-  return isTab ? (
-    <TabWindowSidebarHost onOpenBot={onOpenBot} shortcutsOnly={shortcutsOnly} {...listProps} />
-  ) : shortcutsOnly ? null : (
-    <ScopedWindowSidebarList projectRepoId={projectRepoId} {...listProps} />
-  )
+export function ScopedWindowSidebarHost(
+  props: { isTab: boolean; onOpenBot: () => void; shortcutsOnly?: boolean } & React.ComponentProps<
+    typeof ScopedWindowSidebarList
+  >
+): React.JSX.Element | null {
+  return props.isTab ? <TabWindowSidebarHost {...props} /> : <ScopedWindowSidebarList {...props} />
 }
 
 /** Routes a popped-out tab window's sidebar to its source bot, workspace, floating terminal, or unavailable fallback. */
 export function TabWindowSidebarHost({
   onOpenBot,
   shortcutsOnly = false,
-  worktreeScrollOffsetRef,
-  worktreeScrollAnchorRef,
-  workspaceBoardOpen,
-  onWorktreeCardClick,
-  onWorkspaceBoardMenuOpenChange,
-  onWorkspaceBoardDragPreviewStart,
-  onWorkspaceBoardDragPreviewCommit,
-  onWorkspaceBoardDragPreviewCancel,
-  projectsCollapseTarget,
-  onProjectsCollapseTargetChange
+  ...listProps
 }: {
   onOpenBot: () => void
   shortcutsOnly?: boolean
-  worktreeScrollOffsetRef: React.RefObject<number>
-  worktreeScrollAnchorRef: React.RefObject<VirtualizedScrollAnchor>
-  workspaceBoardOpen: boolean
-  onWorktreeCardClick: () => void
-  onWorkspaceBoardMenuOpenChange: (open: boolean) => void
-  onWorkspaceBoardDragPreviewStart: () => void
-  onWorkspaceBoardDragPreviewCommit: () => void
-  onWorkspaceBoardDragPreviewCancel: () => void
-  projectsCollapseTarget: HTMLDivElement | null
-  onProjectsCollapseTargetChange: React.Ref<HTMLDivElement>
-}): React.JSX.Element | null {
+} & Omit<
+  React.ComponentProps<typeof ScopedWindowSidebarList>,
+  'projectRepoId'
+>): React.JSX.Element | null {
   const snapshot = useWindowOwnershipSnapshot()
   const tabRef = useMemo(() => currentWindowWorkspaceRef(snapshot), [snapshot])
   const botsEnabled = useBotsEnabled()
@@ -260,16 +238,33 @@ export function TabWindowSidebarHost({
 
   const botScopedClaims = useMemo(() => (scope.kind === 'bot' ? [scope.claim] : undefined), [scope])
 
+  // null means the shortcut arrived before the tab had a source identity.
+  const [focusSource, setFocusSource] = useState<string | null>()
+  useLayoutEffect(() => {
+    const cancel = () => setFocusSource(undefined)
+    if (shortcutsOnly || scope.kind !== 'pending') {
+      cancel()
+      return
+    }
+    return watchSidebarInput(cancel, (event) => {
+      if (readWorktreeListShortcut(event, true) === 'focus') {
+        event.preventDefault()
+        setFocusSource(tabIdentity)
+      } else {
+        cancel()
+      }
+    })
+  }, [scope.kind, shortcutsOnly, tabIdentity])
+
   if (shortcutsOnly) {
     return botScopedClaims ? (
-      <React.Suspense fallback={null}>
-        <BotShortcutModel
-          onOpenBot={onOpenBot}
-          windowScoped
-          tabScoped
-          scopedClaims={botScopedClaims}
-        />
-      </React.Suspense>
+      <SidebarBotShortcuts
+        botScoped
+        botsShown={false}
+        tabScoped
+        scopedClaims={botScopedClaims}
+        onOpenBot={onOpenBot}
+      />
     ) : null
   }
 
@@ -279,14 +274,13 @@ export function TabWindowSidebarHost({
 
   if (scope.kind === 'bot' && botScopedClaims) {
     return (
-      <React.Suspense fallback={null}>
-        <SidebarBotsSection
-          onOpenBot={onOpenBot}
-          windowScoped
-          tabScoped
-          scopedClaims={botScopedClaims}
-        />
-      </React.Suspense>
+      <SidebarBotsSection.WithFallback
+        fallback={<SidebarLoadingStatus section="bots" />}
+        onOpenBot={onOpenBot}
+        windowScoped
+        tabScoped
+        scopedClaims={botScopedClaims}
+      />
     )
   }
 
@@ -296,16 +290,8 @@ export function TabWindowSidebarHost({
 
   return (
     <ScopedWindowSidebarList
-      worktreeScrollOffsetRef={worktreeScrollOffsetRef}
-      worktreeScrollAnchorRef={worktreeScrollAnchorRef}
-      workspaceBoardOpen={workspaceBoardOpen}
-      onWorktreeCardClick={onWorktreeCardClick}
-      onWorkspaceBoardMenuOpenChange={onWorkspaceBoardMenuOpenChange}
-      onWorkspaceBoardDragPreviewStart={onWorkspaceBoardDragPreviewStart}
-      onWorkspaceBoardDragPreviewCommit={onWorkspaceBoardDragPreviewCommit}
-      onWorkspaceBoardDragPreviewCancel={onWorkspaceBoardDragPreviewCancel}
-      projectsCollapseTarget={projectsCollapseTarget}
-      onProjectsCollapseTargetChange={onProjectsCollapseTargetChange}
+      {...listProps}
+      focusOnMount={focusSource === tabIdentity || focusSource === null}
     />
   )
 }

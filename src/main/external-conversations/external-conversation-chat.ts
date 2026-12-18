@@ -102,7 +102,8 @@ export function sessionProviderOf(
 
 /** A chat's prompt raised or turn ended, as its host's own feed reports it. */
 export type ChatNews =
-  | { kind: 'prompt'; sessionId: string }
+  // promptId: the prompt whose attention hold ended; absent when news only asks for a re-read.
+  | { kind: 'prompt'; sessionId: string; promptId?: string }
   | { kind: 'closed'; sessionId: string }
   | {
       kind: 'turn-ended'
@@ -132,7 +133,11 @@ export function watchChatNews(
       onClosed: (sessionId) => listener({ kind: 'closed', sessionId }),
       emit: (event) => {
         if (event.type === 'prompt') {
-          listener({ kind: 'prompt', sessionId: event.prompt.sessionId })
+          listener({
+            kind: 'prompt',
+            sessionId: event.prompt.sessionId,
+            promptId: event.prompt.promptId
+          })
         } else if (event.type === 'completion') {
           const { sessionId, outcome, completedAt } = event.completion
           listener({

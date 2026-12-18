@@ -110,10 +110,15 @@ export function YoloPermissionsControl({
         </p>
       )}
       <p className="text-xs text-muted-foreground">
-        {t(
-          'components.onboarding.yoloPermissions.ownSettingsDescription',
-          'Off uses each agent’s own settings. Individual agent permissions can override this switch.'
-        )}
+        {yoloPermissions
+          ? t(
+              'components.onboarding.yoloPermissions.overridePrecedence',
+              'Individual agent permissions can override this switch.'
+            )
+          : t(
+              'components.onboarding.yoloPermissions.ownSettingsDescription',
+              'Off uses each agent’s own settings. Individual agent permissions can override this switch.'
+            )}
       </p>
     </div>
   )

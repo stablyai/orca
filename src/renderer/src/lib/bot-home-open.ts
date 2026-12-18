@@ -10,7 +10,7 @@ import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selec
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen, watchChatOpenIntent } from './agent-session/open/chat-open-intent'
 import { watchChatOpenPickFence } from './agent-session/open/chat-open-still-wanted'
-import { openSharedBotChat } from './agent-session/open/shared-bot-chat-open'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   activateStructuredAgentSessionById,
@@ -151,17 +151,19 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
     )
   }
   cancelPendingBotThreadOpen()
+  let sessionLookup: Promise<string | null> | undefined
   const readChatSessionId = (): Promise<string | null> =>
-    openBotChat(bot, options?.rpc).catch((error: unknown) => {
+    (sessionLookup ??= openBotChat(bot, options?.rpc).catch((error: unknown) => {
       if (options?.rpc) {
         throw error
       }
       console.error('Failed to open the bot chat:', error)
       return null
-    })
+    }))
   if (!isBotHomeTabOwnedLocally(bot)) {
     const routed = await routeBotHomeTabToOwner(bot, readChatSessionId, options?.current, {
-      draft: options?.draft
+      draft: options?.draft,
+      requireHome: options?.requireHome
     })
     if (routed !== null) {
       return routed
@@ -212,6 +214,9 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
     if (!stillWanted(chatSessionId)) {
       return false
     }
+    if (options?.requireHome && !chatSessionId) {
+      return activatedSessionId !== null
+    }
     if (!homeOpened) {
       // The home must be in the catalog before it can open.
       await useAppStore.getState().fetchFolderWorkspaces({
@@ -227,6 +232,11 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
       if (shared) {
         pickFence.stop()
         intent.stop()
+        // Only a teammate's shared agent opens this way, so its reveal graph loads on demand.
+        const { openSharedBotChat } = await loadChunkWithRetry(
+          () => import('./agent-session/open/shared-bot-chat-open'),
+          { reloadKey: 'shared-bot-chat-open' }
+        )
         if (
           !(await openSharedBotChat(bot, worktreeId, chatSessionId, {
             current: callerCurrent

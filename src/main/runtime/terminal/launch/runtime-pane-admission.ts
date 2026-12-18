@@ -253,12 +253,16 @@ export async function spawnInAdmittedPane(
     }
     throw error
   }
-  startStatus?.sink.clear(paneKey)
   const { outcome, result } = run
   const started = result.agentSessionEnsure?.owner.surface ?? result.stablePaneOwner
   const elsewhere = started && (started.tabId !== args.tabId || started.leafId !== args.leafId)
-  if (outcome === 'admitted' && elsewhere) {
-    await withdrawRuntimePane(store, args)
+  try {
+    if (outcome === 'admitted' && elsewhere) {
+      // Clearing "starting" while the temporary pane is visible lets a window start it again.
+      await withdrawRuntimePane(store, args)
+    }
+  } finally {
+    startStatus?.sink.clear(paneKey)
   }
   if (elsewhere) {
     resumeOutcomes?.clear(paneKey)

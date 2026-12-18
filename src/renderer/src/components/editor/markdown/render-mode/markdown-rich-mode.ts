@@ -67,7 +67,7 @@ const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
         'Editable only in code mode because this file contains footnotes.'
       )
     },
-    pattern: /^\[\^[^\]]+\]:\s+/m
+    pattern: /^ {0,3}\[\^[^\]]+\]:\s+/m
   },
   {
     reason: 'reference-links',
@@ -78,7 +78,7 @@ const UNSUPPORTED_PATTERNS: UnsupportedMatch[] = [
       )
     },
     // Why: `[label]: ` also opens prose, so the rich parser confirms a real definition.
-    pattern: /^\[[^\]]+\]:\s+\S+/m
+    pattern: /^ {0,3}\[[^\]]+\]:\s+\S+/m
   }
 ]
 
@@ -97,10 +97,12 @@ export function resolveMarkdownRichModeUnsupportedMessage(
 }
 
 export function getMarkdownRichModeUnsupportedReason(
-  content: string
+  content: string,
+  options: { frontMatter?: boolean } = {}
 ): MarkdownRichModeUnsupportedReason | null {
   // Front matter is displayed separately as read-only; only its body enters rich editing.
-  const fm = extractFrontMatter(content)
+  // Text with no front matter (a GitHub description) sends a leading `---` block into rich editing too.
+  const fm = options.frontMatter === false ? null : extractFrontMatter(content)
   const body = fm ? fm.body : content
 
   const contentWithoutCode = stripMarkdownCode(body)
@@ -108,12 +110,15 @@ export function getMarkdownRichModeUnsupportedReason(
   // Only documents containing embedded HTML need a preservation proof.
   const htmlMatcher = UNSUPPORTED_PATTERNS.find((m) => m.reason === 'html-or-jsx')
   const hasHtml = htmlMatcher && hasHtmlOrJsx(contentWithoutCode, htmlMatcher.pattern)
+  // Why: footnote and reference definitions both need `]:`; this literal scan skips their
+  // indent-tolerant line patterns, which V8 cannot prefilter, on ordinary documents.
+  const mayHaveDefinition = contentWithoutCode.includes(']:')
 
   for (const matcher of UNSUPPORTED_PATTERNS) {
     if (matcher.reason === 'html-or-jsx') {
       continue
     }
-    if (!matcher.pattern.test(contentWithoutCode)) {
+    if (!mayHaveDefinition || !matcher.pattern.test(contentWithoutCode)) {
       continue
     }
     if (
@@ -131,14 +136,16 @@ export function getMarkdownRichModeUnsupportedReason(
   }
   if (body.length > FULL_ROUND_TRIP_MAX_CODE_UNITS) {
     const output = getLargeMarkdownRoundTripOutput(body, htmlMatcher!.pattern)
-    return output && preservesEmbeddedHtml(contentWithoutCode, output) ? null : htmlMatcher!.reason
+    return output && preservesEmbeddedHtml(contentWithoutCode, stripInlineCodeByLine(output))
+      ? null
+      : htmlMatcher!.reason
   }
 
   // The proof is all we need on a revisit. Keep the serialized document temporary.
   let preserved = roundTripCache.peek(body)
   if (preserved === undefined) {
     const output = getRichMarkdownRoundTripOutput(body)
-    preserved = !!output && preservesEmbeddedHtml(contentWithoutCode, output)
+    preserved = !!output && preservesEmbeddedHtml(contentWithoutCode, stripInlineCodeByLine(output))
     roundTripCache.set(fm ? ownRetainedString(body) : body, preserved)
   }
   return preserved ? null : htmlMatcher!.reason
@@ -233,16 +240,25 @@ function stripMarkdownCode(content: string): string {
     const isFenceLine = tracker.consumeRange(content, lineStart, lineEnd)
     if (!wasInside && !isFenceLine) {
       const line = content.slice(lineStart, lineEnd)
-      sanitized += stripInlineCode(line)
-    }
-
-    if (index < content.length) {
+      // Keep the line's own `\r\n`: the round trip keeps it inside a multi-line comment.
+      sanitized += stripInlineCode(line) + content.slice(lineEnd, index + 1)
+    } else if (index < content.length) {
       sanitized += '\n'
     }
     lineStart = index + 1
   }
 
   return sanitized
+}
+
+function stripInlineCodeByLine(text: string): string {
+  if (!text.includes('`')) {
+    return text
+  }
+  return text
+    .split(/(?<=\n)/)
+    .map(stripInlineCode)
+    .join('')
 }
 
 function stripInlineCode(line: string): string {

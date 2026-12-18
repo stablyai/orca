@@ -6,7 +6,7 @@ import { applyMobileColorScheme } from './mobile-theme'
 // Same choices as desktop's theme setting; System follows the phone.
 export type MobileAppearancePreference = 'system' | 'light' | 'dark'
 
-const APPEARANCE_KEY = 'orca:appearance'
+export const APPEARANCE_STORAGE_KEY = 'orca:appearance'
 
 let preference: MobileAppearancePreference = 'system'
 // A choice made while the saved one is still loading wins over the stale read.
@@ -37,7 +37,7 @@ function adoptPreference(next: MobileAppearancePreference): void {
 }
 
 // Resolves once the saved choice is applied, so the splash can cover the first themed frame.
-export function startMobileAppearance(): Promise<void> {
+export function startMobileAppearance(prefetchedStored?: Promise<string | null>): Promise<void> {
   if (started !== null) {
     return started
   }
@@ -48,7 +48,7 @@ export function startMobileAppearance(): Promise<void> {
       applyAppearance()
     }
   })
-  started = AsyncStorage.getItem(APPEARANCE_KEY)
+  started = (prefetchedStored ?? AsyncStorage.getItem(APPEARANCE_STORAGE_KEY))
     .then((stored) => {
       if (!chosenThisLaunch && isAppearancePreference(stored) && stored !== preference) {
         adoptPreference(stored)
@@ -61,7 +61,7 @@ export function startMobileAppearance(): Promise<void> {
 export function setMobileAppearancePreference(next: MobileAppearancePreference): Promise<void> {
   chosenThisLaunch = true
   adoptPreference(next)
-  return AsyncStorage.setItem(APPEARANCE_KEY, next)
+  return AsyncStorage.setItem(APPEARANCE_STORAGE_KEY, next)
 }
 
 function subscribePreference(listener: () => void): () => void {

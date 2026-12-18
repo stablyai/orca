@@ -5,12 +5,7 @@ import {
 } from '../../shared/runtime/bun-aot-runtime-contract'
 import { ORCA_DISABLE_BUN_AOT_RUNTIME_ENV } from '../../shared/runtime/desktop-bun-aot-runtime'
 import type { Store } from '../persistence/loading-store/store'
-import {
-  bunAotRuntimeInstallPath,
-  resolveBunAotTarget,
-  syncBunAotCliMarker
-} from '../runtime/bun-aot-runtime-download'
-import { access } from 'node:fs/promises'
+import { createBunAotCliMarkerSync, resolveBunAotTarget } from '../runtime/bun-aot-runtime-download'
 import {
   createBunAotRuntimeLifecycleController,
   setBunAotRuntimePrestageHandler
@@ -84,35 +79,25 @@ export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotR
     state.lifecycleStarted = true
     const userDataPath = app.getPath('userData')
     const appVersion = app.getVersion()
-    const syncMarker = (enabled: boolean, knownPresent?: boolean): void => {
-      const checkPresent =
-        knownPresent !== undefined
-          ? Promise.resolve(knownPresent)
-          : access(bunAotRuntimeInstallPath(userDataPath, appVersion)).then(
-              () => true,
-              () => false
-            )
-      void checkPresent.then((present) =>
-        syncBunAotCliMarker({ userDataPath, appVersion, enabled, binaryPresent: present })
-      )
-    }
-    syncMarker(store.getSettings().experimentalBunAotRuntime === true, binaryPresent)
-    const unsubscribeSettings = store.onSettingsChanged((updates, settings) => {
+    const isEnabled = (): boolean => store.getSettings().experimentalBunAotRuntime === true
+    const syncMarker = createBunAotCliMarkerSync({ userDataPath, appVersion, isEnabled })
+    void syncMarker(binaryPresent)
+    const unsubscribeSettings = store.onSettingsChanged((updates) => {
       if ('experimentalBunAotRuntime' in updates) {
-        syncMarker(settings.experimentalBunAotRuntime === true)
+        void syncMarker()
       }
     })
     const unsubscribeManager = manager.subscribe((status) => {
       if (status.state === 'ready') {
-        syncMarker(store.getSettings().experimentalBunAotRuntime === true, true)
+        void syncMarker(true)
       } else if (status.state === 'not-installed') {
-        syncMarker(false, false)
+        void syncMarker(false)
       }
     })
     const lifecycle = createBunAotRuntimeLifecycleController({
       userDataPath,
       appVersion,
-      isEnabled: () => store.getSettings().experimentalBunAotRuntime === true,
+      isEnabled,
       manager
     })
     setBunAotRuntimePrestageHandler((nextVersion) => lifecycle.prestageForUpdate(nextVersion))

@@ -46,7 +46,7 @@ export function useNativeChatSessionOptions(args: {
   snapshot: SessionOptionDescriptor[]
 } {
   const { agent, terminalTabId, targetPtyId, dispatchCommand, onAgentPicker, paneKey } = args
-  const status = useAgentStatus(paneKey)
+  const status = useAgentStatus(targetPtyId ? paneKey : null)
   const reportedModel = status?.model
   const reportingSessionId = status?.providerSession?.id
   const reportedEffort = status?.providerSession?.effort

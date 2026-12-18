@@ -153,8 +153,8 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         ...(divergedProbeMode ? { divergedProbeMode } : {})
       })
     },
-    fetch: ({ worktreePath, pushTarget }) =>
-      callGitWriteRpc('git.fetch', worktreePath, { pushTarget }),
+    fetch: ({ worktreePath, pushTarget, forSync }) =>
+      callGitWriteRpc('git.fetch', worktreePath, { pushTarget, forSync }),
     syncFork: async ({ worktreePath, expectedUpstream }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       return callRuntimeResult(
@@ -168,8 +168,8 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
     },
     push: ({ worktreePath, publish, forceWithLease, pushTarget }) =>
       callGitWriteRpc('git.push', worktreePath, { publish, forceWithLease, pushTarget }),
-    pull: ({ worktreePath, pushTarget }) =>
-      callGitWriteRpc('git.pull', worktreePath, { pushTarget }),
+    pull: ({ worktreePath, pushTarget, afterFetch }) =>
+      callGitWriteRpc('git.pull', worktreePath, { pushTarget, afterFetch }),
     fastForward: ({ worktreePath, pushTarget }) =>
       callGitWriteRpc('git.fastForward', worktreePath, { pushTarget }),
     rebaseFromBase: async ({ worktreePath, baseRef }) => {

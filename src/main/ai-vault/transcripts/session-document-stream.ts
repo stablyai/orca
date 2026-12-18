@@ -128,7 +128,22 @@ export async function readStreamedSessionDocument<T>(args: {
     64 * 1024,
     () => {
       const key = assembler.isArray ? assembler.arrayIndex + 1 : assembler.key
-      return key !== null && retain([...assembler.path, key])
+      if (key === null) {
+        return false
+      }
+      const path = assembler.path
+      const root = path.length > 0 ? path[0] : key
+      if (typeof root !== 'string') {
+        return false
+      }
+      if (root !== args.arrayKey && fields.has(root)) {
+        return true
+      }
+      if (inFoldedArray && root === args.arrayKey && path.length >= 1) {
+        return true
+      }
+      const child = path.length === 1 ? key : path.length > 1 ? path[1] : undefined
+      return typeof child === 'string' && objectFields.get(root)?.has(child) === true
     },
     Infinity
   )

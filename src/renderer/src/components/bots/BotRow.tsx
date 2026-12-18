@@ -245,7 +245,7 @@ let rowOpenClick = 0
 function startSidebarBotOpen(
   bot: Bot,
   onOpened: () => void,
-  open: typeof openBotWorkspace,
+  open: typeof openBotHomeTab,
   current: () => boolean
 ): void {
   void open(bot, { current })
@@ -273,7 +273,10 @@ function openSidebarBotTarget(
   onOpened: () => void,
   target: 'workspace' | 'home'
 ): boolean {
-  const open = target === 'home' ? openBotHomeTab : openBotWorkspace
+  const open: typeof openBotHomeTab =
+    target === 'home'
+      ? (bot, options) => openBotHomeTab(bot, { ...options, requireHome: true })
+      : openBotWorkspace
   endSharedBotPendingOpen()
   rowOpenClick += 1
   const home = folderWorkspaceKey(bot.folderWorkspaceId)
@@ -291,7 +294,10 @@ function openSidebarBotTarget(
     return true
   }
   // A shared agent its host hasn't listed has no home to open yet: it opens once listed.
-  if (rememberSharedBotOpen(bot, (listed, current) => open(listed, { current }))) {
+  if (
+    target === 'workspace' &&
+    rememberSharedBotOpen(bot, (listed, current) => open(listed, { current }))
+  ) {
     onOpened()
     return true
   }

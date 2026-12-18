@@ -5,6 +5,7 @@ import { waitForTerminalReplayWritesParsed } from '../../snapshots/replay-guard'
 import {
   POST_REPLAY_LIVE_AGENT_SNAPSHOT_RESET,
   POST_REPLAY_LIVE_SNAPSHOT_RESET,
+  POST_REPLAY_LIVE_TUI_RESET,
   POST_REPLAY_DEAD_TUI_RESET,
   POST_REPLAY_REATTACH_RESET,
   RESET_AFTER_BYTE_GAP,
@@ -173,15 +174,19 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
             }
           }
           const hasLiveAgent = session.hasLiveAgentReattachStatusOrTitleSignal(snapshot.lastTitle)
-          // Match reattach’s live-pane fallback when alternateScreen is absent; even same-buffer ?1049l runs cursor restore.
+          // Match reattach’s fallback when alternateScreen is absent: xterm's buffer predates the queued replay, while the mirror has scanned the gap and this snapshot.
+          const alternateScreen =
+            snapshot.alternateScreen ?? session.kittyKeyboardModes.isAlternateScreen
           const postReplayReset =
             snapshot.terminalOwner === 'shell'
-              ? (snapshot.alternateScreen ?? session.isPaneOnAlternateScreen())
+              ? alternateScreen
                 ? POST_REPLAY_DEAD_TUI_RESET
                 : POST_REPLAY_REATTACH_RESET
               : hasLiveAgent
                 ? POST_REPLAY_LIVE_AGENT_SNAPSHOT_RESET
-                : POST_REPLAY_LIVE_SNAPSHOT_RESET
+                : alternateScreen
+                  ? POST_REPLAY_LIVE_TUI_RESET
+                  : POST_REPLAY_LIVE_SNAPSHOT_RESET
           session.writeReplayEpilogue(postReplayReset)
           // The image cannot carry palette mutations the program made while this pane missed its bytes.
           writeTerminalColorState(session.pane.terminal, snapshot.colorState)

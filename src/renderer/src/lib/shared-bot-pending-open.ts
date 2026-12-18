@@ -21,6 +21,7 @@ import {
  *  wanted, as when the user went elsewhere while a remembered click was handing off. */
 export type BotHomeOpenOptions = {
   draft?: string
+  requireHome?: boolean
   current?: () => boolean
   rpc?: Parameters<typeof callRuntimeRpc>[3]
 }
@@ -139,9 +140,12 @@ export function useSharedBotPendingOpen(): SharedBotPendingOpen | null {
 }
 
 /** The bot a remembered click waits on, as its row shows it. */
+export function readSharedBotPendingBot(open = readSharedBotPendingOpen()): Bot | null {
+  return open ? (readHostBots(open.hostId).find((bot) => bot.id === open.botId) ?? null) : null
+}
+
 export function useSharedBotPendingBot(): Bot | null {
   const open = useSharedBotPendingOpen()
-  const read = (): Bot | null =>
-    open ? (readHostBots(open.hostId).find((bot) => bot.id === open.botId) ?? null) : null
+  const read = () => readSharedBotPendingBot(open)
   return useSyncExternalStore(subscribeToBotChanges, read, read)
 }

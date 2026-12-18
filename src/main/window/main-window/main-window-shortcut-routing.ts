@@ -22,11 +22,11 @@ import type { MainWindowFocusLifecycle } from './main-window-focus-lifecycle'
 import { sendResolvedWindowShortcutAction } from './main-window-shortcut-actions'
 import { isMacAppPasteInput } from '../editing/mac-app-paste-input'
 import { sendAppMenuPasteRequest } from '../editing/app-menu-paste-request'
-import { dictationShortcutMode } from '../../../shared/speech/dictation/dictation-shortcut-mode'
 import {
   textInputOwnsComposition,
   type TextShortcutInput
 } from '../../../shared/keybindings/text-input-shortcut-policy'
+import { resolveWindowShortcutDispatch } from '../../../shared/keybindings/window-shortcut-dispatch'
 
 export function installMainWindowShortcutRouting(args: {
   focus: MainWindowFocusLifecycle
@@ -48,74 +48,27 @@ export function installMainWindowShortcutRouting(args: {
     }
   ): boolean => {
     const { focusedShortcutContext, isAutoRepeat } = options
-    if (
-      focus.isFloatingTerminalInputFocused() &&
-      (action.type === 'toggleLeftSidebar' || action.type === 'toggleRightSidebar')
-    ) {
+    const dispatch = resolveWindowShortcutDispatch(action, {
+      input: options.input,
+      isAutoRepeat,
+      floatingTerminalInputFocused: focus.isFloatingTerminalInputFocused(),
+      floatingPanelFocused: focus.isFloatingPanelFocused(),
+      voice: nativeSettings?.getSettings().voice
+    })
+    if (dispatch === 'pass') {
       return false
     }
-
-    const isPanelIndexJump =
-      action.type === 'jumpToWorktreeIndex' || action.type === 'jumpToTabIndex'
-    if ((isPanelIndexJump || action.type === 'jumpToBotIndex') && isAutoRepeat) {
-      // Renderer index handlers skip repeats; contain them here or raw keys leak to xterm/DOM.
-      event.preventDefault()
+    event.preventDefault()
+    if (dispatch === 'consume') {
       return true
     }
-
-    // Floating panels handle workspace and tab digits, but not global bot shortcuts.
-    if (focus.isFloatingPanelFocused() && isPanelIndexJump) {
-      return false
-    }
-
-    const capturedTerminalActionId =
+    if (
       focusedShortcutContext.context === 'terminal' &&
       focusedShortcutContext.terminalShortcutPolicy === 'orca-first' &&
       windowShortcutActionCapturesTerminal(action)
-        ? getWindowShortcutActionId(action)
-        : null
-
-    // Hold and Auto need renderer keyup; consume only single-keydown toggles in main.
-    if (action.type === 'dictationKeyDown') {
-      const voiceSettings = nativeSettings?.getSettings().voice
-      // No model still forwards: the renderer's startDictation shows the setup toast.
-      if (!voiceSettings?.enabled || textInputOwnsComposition(options.input)) {
-        return false
-      }
-      const dictationMode = dictationShortcutMode(voiceSettings)
-      // A double tap has no release to hold, so Auto toggles on it.
-      const toggles =
-        dictationMode === 'toggle' ||
-        (dictationMode === 'auto' && options.input.doubleTapModifier !== undefined)
-      if (!toggles) {
-        return false
-      }
-      if (isAutoRepeat) {
-        event.preventDefault()
-        return true
-      }
-      event.preventDefault()
-      if (capturedTerminalActionId) {
-        mainWindow.webContents.send('ui:terminalShortcutCaptured', {
-          actionId: capturedTerminalActionId
-        })
-      }
-      mainWindow.webContents.send('ui:dictationKeyDown')
-      return true
-    }
-
-    if (
-      (action.type === 'toggleQuickCommandsMenu' || action.type === 'toggleQuickOpen') &&
-      isAutoRepeat
     ) {
-      event.preventDefault()
-      return true
-    }
-
-    event.preventDefault()
-    if (capturedTerminalActionId) {
       mainWindow.webContents.send('ui:terminalShortcutCaptured', {
-        actionId: capturedTerminalActionId
+        actionId: getWindowShortcutActionId(action)
       })
     }
 
@@ -135,6 +88,10 @@ export function installMainWindowShortcutRouting(args: {
   }
 
   mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (event.defaultPrevented) {
+      doubleTapDetector.reset()
+      return
+    }
     if (focus.isShortcutRecorderFocused()) {
       return
     }

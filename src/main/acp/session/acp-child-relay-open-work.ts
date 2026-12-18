@@ -129,7 +129,8 @@ export function acpChildReconcileStaleWork(
 export async function acpChildKeptLaunchOutgrown(
   session: AcpStructuredChild | undefined,
   toolsOutdated: boolean,
-  owesWork: () => Promise<boolean>
+  owesWork: () => Promise<boolean>,
+  backgroundCompaction?: () => boolean
 ): Promise<boolean | 'pending' | undefined> {
   const kept = isAcpReadySession(session) ? session.connection.kept : null
   // OMP background work is invisible once its turn ends, so no tools refresh ends a kept agent
@@ -148,7 +149,19 @@ export async function acpChildKeptLaunchOutgrown(
       return false
     }
   }
-  return kept?.launchOutgrown
+  if (kept?.launchOutgrown !== undefined) {
+    return kept.launchOutgrown
+  }
+  if (
+    isAcpReadySession(session) &&
+    !session.ended &&
+    session.backgroundCompactionApplied !== undefined &&
+    backgroundCompaction !== undefined &&
+    session.backgroundCompactionApplied !== backgroundCompaction()
+  ) {
+    return !(await owesWork())
+  }
+  return undefined
 }
 
 /** Account key a running ACP child should match: forces a replacement at idle or next send once
