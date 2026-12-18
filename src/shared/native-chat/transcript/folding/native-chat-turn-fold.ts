@@ -26,8 +26,7 @@ import {
   isToolCallBlock,
   isSubagentGroupBlock,
   type NativeChatBlock,
-  type NativeChatMessage,
-  type NativeChatRole
+  type NativeChatMessage
 } from '../../native-chat-types'
 import { isNativeChatOrcaCard } from '../../native-chat-orca-card'
 
@@ -38,7 +37,7 @@ export type NativeChatTurnFoldRow = {
   toolRun?: boolean
   /** The turn this row belongs to; undefined before the first user message. */
   turnKey: string | undefined
-  role: NativeChatRole
+  role: NativeChatMessage['role']
   /** Whether the row draws prose — the only thing that can be an answer. */
   rendersProse: boolean
   /** Invisible rows cannot justify a disclosure: they hide nothing. */
@@ -226,6 +225,7 @@ export function nativeChatTurnAnswerRows(
   const previousDrawn = new Map<string, number>()
   const lastThought = new Map<string, number>()
   const beforeMarker = new Map<number, number>()
+  const toolAfterDelivery = new Map<number, number>()
   const retainReply = (index: number) => {
     answers.add(index)
     const report = reportBeforeMarker(rows, beforeMarker, index)
@@ -259,6 +259,9 @@ export function nativeChatTurnAnswerRows(
       if (previous !== undefined && row.quietMarker && latest.has(row.turnKey)) {
         beforeMarker.set(index, previous)
       }
+      if (row.toolRun && previous !== undefined && rows[previous]?.beforeDelivery) {
+        toolAfterDelivery.set(previous, index)
+      }
       // Back-to-back replies within a turn all stay visible; a reply that work follows folds.
       if (previous !== undefined && rows[previous]?.replyEnd === 'words' && row.replyEnd) {
         if ((lastThought.get(row.turnKey) ?? -1) > previous) {
@@ -281,15 +284,12 @@ export function nativeChatTurnAnswerRows(
       answers.add(asker)
     }
   }
-  for (const [turnKey, index] of latest) {
+  for (const index of latest.values()) {
     retainReply(index)
     // A delivery without another reply leaves its trailing tool run visible.
-    let next = index + 1
-    while (rows[next]?.turnKey === turnKey && !rows[next].draws) {
-      next++
-    }
-    if (rows[index]?.beforeDelivery && rows[next]?.turnKey === turnKey && rows[next].toolRun) {
-      answers.add(next)
+    const run = toolAfterDelivery.get(index)
+    if (run !== undefined) {
+      answers.add(run)
     }
   }
   for (const answer of answers) {
