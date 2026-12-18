@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Bot, UserRound, X } from 'lucide-react'
+import { Bot, UserRound, Users, X } from 'lucide-react'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotConnectorPaged } from './bot-connector-page'
@@ -84,7 +84,7 @@ export function BotOwnerAvatar({
 export const discordRoleColorHex = (color?: number): string | null =>
   color && color > 0 ? `#${(color & 0xffffff).toString(16).padStart(6, '0')}` : null
 
-/** A person with access: their picture, else their initials; a role as a color dot; an app as a bot icon. */
+/** A person with access: their picture, else their initials; a role as a color dot; an app or group as an icon. */
 export function BotMemberAvatar({
   member,
   roleColor,
@@ -106,6 +106,16 @@ export function BotMemberAvatar({
           className={muted ? 'size-2 rounded-full bg-muted-foreground/40' : 'size-2 rounded-full'}
           style={hex ? { backgroundColor: hex } : undefined}
         />
+      </span>
+    )
+  }
+  if (member.kind === 'group') {
+    return (
+      <span
+        aria-hidden
+        className="flex size-full items-center justify-center rounded-full bg-muted text-muted-foreground"
+      >
+        <Users className="size-3" />
       </span>
     )
   }
@@ -195,8 +205,8 @@ export function BotPeopleChips({
     <ul
       className={
         expanded
-          ? 'scrollbar-sleek mt-1 flex max-h-40 flex-wrap content-start gap-1.5 overflow-y-auto pr-1'
-          : 'mt-1 flex flex-wrap gap-1.5'
+          ? 'scrollbar-sleek mt-1 flex max-h-40 flex-wrap content-start items-center gap-1.5 overflow-y-auto pr-1'
+          : 'mt-1 flex flex-wrap items-center gap-1.5'
       }
     >
       <li className={CHIP_CLASSES}>

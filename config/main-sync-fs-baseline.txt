@@ -40,12 +40,10 @@
 1 src/main/browser/client-hosts/file-transfers/browser-client-upload-staging.ts
 2 src/main/browser/client-hosts/leases/browser-host-client-identity.ts
 1 src/main/browser/cookies/browser-cookie-import-diagnostics.ts
-2 src/main/browser/cookies/chromium/chromium-cookie-path.ts
 4 src/main/browser/cookies/chromium/chromium-cookie-snapshot.ts
 1 src/main/browser/cookies/chromium/import-cookies.ts
 1 src/main/browser/cookies/sources/browser-cookie-safari-import.ts
 1 src/main/browser/cookies/sources/browser-cookie-source-profiles.ts
-11 src/main/browser/cookies/staging/browser-session-cookie-staging.ts
 1 src/main/browser/downloads/browser-download-destination.ts
 2 src/main/browser/electron-fixtures/popup-identity-electron-probe.ts
 1 src/main/browser/extensions/api-runtime/browser-extension-worker-shim-source.ts
@@ -59,7 +57,6 @@
 2 src/main/browser/identity/mode/browser-identity-mode-store.ts
 5 src/main/browser/routing/partitions/browser-route-partition-binding-file.ts
 3 src/main/browser/routing/partitions/browser-route-partition-binding-store.ts
-4 src/main/browser/routing/partitions/browser-route-partition-pending-deletes.ts
 4 src/main/browser/sessions/profiles/browser-session-meta-store.ts
 2 src/main/browser/site-settings/browser-profile-site-store.ts
 2 src/main/claude-accounts/profiles/claude-profile-homes.ts
@@ -67,7 +64,7 @@
 1 src/main/claude-accounts/profiles/routing/claude-observed-config-dirs.ts
 1 src/main/claude-accounts/profiles/routing/claude-profile-launch-preparation.ts
 5 src/main/claude-accounts/profiles/routing/claude-profile-router.ts
-5 src/main/claude-accounts/profiles/setup/claude-profile-history.ts
+1 src/main/claude-accounts/profiles/setup/claude-profile-history.ts
 26 src/main/claude-accounts/profiles/setup/claude-profile-prompt-history.ts
 4 src/main/claude-accounts/profiles/setup/claude-profile-provisioning.ts
 1 src/main/claude-accounts/profiles/setup/claude-profile-settings.ts
@@ -152,7 +149,7 @@
 3 src/main/daemon/endpoint/identity/daemon-pid-identity.ts
 2 src/main/daemon/endpoint/identity/daemon-pid-record-quarantine.ts
 3 src/main/daemon/endpoint/identity/daemon-process-start-time.ts # one-shot cached /proc/self/auxv AT_CLKTCK read replacing execFileSync('getconf', ['CLK_TCK'])
-2 src/main/daemon/endpoint/identity/daemon-ready-identity.ts
+1 src/main/daemon/endpoint/identity/daemon-ready-identity.ts
 3 src/main/daemon/endpoint/publication/daemon-endpoint-lifecycle.ts
 7 src/main/daemon/endpoint/publication/daemon-endpoint-ownership.ts
 3 src/main/daemon/endpoint/publication/daemon-private-file-modes.ts
@@ -170,12 +167,10 @@
 8 src/main/daemon/history/storage/terminal-history-recovery-quarantine.ts
 1 src/main/daemon/history/storage/terminal-history-session-files.ts
 1 src/main/daemon/launch/daemon-bundle-staleness.ts
-1 src/main/daemon/launch/daemon-endpoint-adoption.ts
 1 src/main/daemon/launch/daemon-generation-liveness.ts
 1 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-legacy-process-liveness.ts
-11 src/main/daemon/launch/daemon-spawner.ts
-1 src/main/daemon/launch/daemon-stale-kill.ts
+8 src/main/daemon/launch/daemon-spawner.ts
 1 src/main/daemon/observability/daemon-file-log.ts
 3 src/main/daemon/permissions/daemon-tcc-attribution.ts
 5 src/main/daemon/process-scopes/daemon-cgroup-scope.ts
@@ -194,7 +189,7 @@
 1 src/main/emulator/emulator-probe.ts
 2 src/main/emulator/serve-sim-detached-session.ts
 7 src/main/emulator/serve-sim-execution.ts
-17 src/main/emulator/serve-sim-runtime-materializer.ts
+19 src/main/emulator/serve-sim-runtime-materializer.ts # once per session on the first simulator command: compare bundled and cached serve-sim manifests (+2, #50283)
 12 src/main/external-editors/external-editor-launch.ts
 12 src/main/filesystem/atomic-file-publication.ts
 9 src/main/filesystem/durable-file-write.ts
@@ -202,7 +197,6 @@
 2 src/main/filesystem/local-file-io/filesystem-path-containment.ts
 2 src/main/filesystem/rolling-file-backup.ts # +1 Windows-only chmod inside the existing sync backup copy: clears the read-only attribute so a later rename over the backup cannot fail (STA-16113)
 2 src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry-path.ts
-1 src/main/foreign-sqlite-readers/foreign-sqlite-reader-spawn.ts
 4 src/main/git/repositories/discovery/repo-detection.ts
 13 src/main/git/repositories/discovery/repo-git-marker-scan.ts
 1 src/main/google/google-pdf-text-client.ts
@@ -295,6 +289,7 @@
 16 src/main/orcad/instance-lock/orcad-instance-lock-reclaim.ts
 4 src/main/orcad/instance-lock/orcad-instance-lock.ts
 1 src/main/orcad/instance-lock/orcad-lock-clone-machine.ts
+8 src/main/orcad/instance-lock/orcad-lock-ended-pid-namespace.ts # one-shot orcad start (and the stale-lock reclaim tool): stats the data root and / for their device, reads /proc (self status, then each pid's comm, cmdline, status, owner and ns link) only for a same-boot lock from another PID namespace on a WSL host orcad
 6 src/main/orcad/instance-lock/orcad-process-start-time.ts
 3 src/main/orcad/instance-lock/orcad-stale-lock-reclaim.ts
 1 src/main/orcad/instance-lock/orcad-wsl-holder-release.ts
@@ -379,7 +374,7 @@
 12 src/main/pty/scrollback/overlay-mirror.ts
 7 src/main/pty/scrollback/terminal-scrollback-snapshots.ts
 2 src/main/pty/shell-startup/codex-shell-launch-preflight.ts
-7 src/main/pty/shell-startup/git-bash.ts
+4 src/main/pty/shell-startup/git-bash.ts
 3 src/main/pty/shell-startup/legacy-terminal-posix-tombstone.ts
 9 src/main/pty/shell-startup/legacy-terminal-shim-dir.ts
 1 src/main/pty/shell-startup/managed-ssh-host-login-shell.ts
@@ -443,6 +438,7 @@
 2 src/main/startup/configure-process.ts
 1 src/main/startup/diagnostics/startup-diagnostics.ts
 4 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
+2 src/main/startup/linux-display/single-i915-gpu.ts # one-shot sysfs probe before Wayland GPU startup
 7 src/main/startup/linux-display/x-display-artifacts.ts
 1 src/main/startup/linux-runtime/linux-dev-shm-policy.ts
 4 src/main/startup/linux-runtime/linux-realtime-scheduling-guard.ts

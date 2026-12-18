@@ -1,7 +1,8 @@
 import type { ChatApproval } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
-import type {
-  WorkerApprovalDecision,
-  WorkerApprovalPayload
+import {
+  workerApprovalOfferedDecisions,
+  type WorkerApprovalAnswerDecision,
+  type WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 import type { Translate } from '@/i18n/use-translate'
 import {
@@ -20,18 +21,20 @@ export function workerApprovalCard(approval: WorkerApprovalPayload, t: Translate
     title,
     ...(reason ? { decisionReason: reason } : {}),
     ...(detail ? { detail } : {}),
-    options: approval.allowedActions.map((decision) => ({
+    options: workerApprovalOfferedDecisions(approval).map((decision) => ({
       label:
         decision === 'allow'
           ? t('components.native-chat.approval.allow', 'Allow')
-          : t('components.native-chat.approval.deny', 'Deny'),
+          : decision === 'allowForSession'
+            ? t('components.native-chat.approval.allowForSession', 'Allow for this session')
+            : t('components.native-chat.approval.deny', 'Deny'),
       send: decision
     }))
   }
 }
 
-export function isWorkerApprovalDecision(value: string): value is WorkerApprovalDecision {
-  return value === 'allow' || value === 'deny'
+export function isWorkerApprovalDecision(value: string): value is WorkerApprovalAnswerDecision {
+  return value === 'allow' || value === 'allowForSession' || value === 'deny'
 }
 
 const RECORD_SENTENCES: Record<WorkerApprovalRecordSentence, (t: Translate) => string> = {
