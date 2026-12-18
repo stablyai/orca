@@ -114,15 +114,26 @@ function mergeNonClobberingFrameDrawnState(
     workspaceKeys.flatMap((ws) => (session.browserTabsByWorktree?.[ws] ?? []).map((t) => t.id))
   )
   let nextBrowserPages: AppState['browserPagesByWorkspace'] | null = null
+  let nextAnnotations: AppState['browserAnnotationsByPageId'] | null = null
   for (const bwId of bwIds) {
     const savedPages = session.browserPagesByWorkspace?.[bwId]
     if (savedPages && savedPages.length > 0 && !(bwId in fresh.browserPagesByWorkspace)) {
       nextBrowserPages ??= { ...fresh.browserPagesByWorkspace }
-      nextBrowserPages[bwId] = savedPages
+      // The store keeps a saved page's unsent notes beside its record, as session hydration does.
+      nextBrowserPages[bwId] = savedPages.map(({ annotations, ...page }) => {
+        if (annotations?.length && !(page.id in fresh.browserAnnotationsByPageId)) {
+          nextAnnotations ??= { ...fresh.browserAnnotationsByPageId }
+          nextAnnotations[page.id] = annotations
+        }
+        return page
+      })
     }
   }
   if (nextBrowserPages) {
     patch.browserPagesByWorkspace = nextBrowserPages
+  }
+  if (nextAnnotations) {
+    patch.browserAnnotationsByPageId = nextAnnotations
   }
   let nextFrontmatter: AppState['markdownFrontmatterVisible'] | null = null
   for (const [fileId, visible] of Object.entries(session.markdownFrontmatterVisible ?? {})) {
