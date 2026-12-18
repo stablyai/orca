@@ -1,10 +1,12 @@
 import { MessageSquarePlus } from 'lucide-react'
 import { ContextMenuItem, ContextMenuShortcut } from '@/components/ui/context-menu'
-import { TOGGLE_SIDE_CHAT_EVENT, type ToggleSideChatDetail } from '@/constants/terminal'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { tabHasSideChatAgentPane } from '../../terminal-pane/side-chat/side-chat-actions'
+import {
+  requestSideChatInTab,
+  tabHasSideChatAgentPane
+} from '../../terminal-pane/side-chat/side-chat-tab-open'
 
 /** The tab menu's route to a side chat; the mounted pane picks which agent pane it forks. */
 export function SideChatTabMenuItem({
@@ -28,8 +30,7 @@ export function SideChatTabMenuItem({
     if (!isActive) {
       onActivate(tabId)
     }
-    const detail: ToggleSideChatDetail = { tabId }
-    window.dispatchEvent(new CustomEvent(TOGGLE_SIDE_CHAT_EVENT, { detail }))
+    requestSideChatInTab(tabId)
   }
   return (
     <ContextMenuItem onSelect={openSideChat}>

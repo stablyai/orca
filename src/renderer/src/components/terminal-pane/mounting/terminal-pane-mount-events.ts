@@ -2,8 +2,8 @@ import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import {
   CLOSE_TERMINAL_PANE_EVENT,
   SET_TERMINAL_PANE_TITLE_EVENT,
-  TOGGLE_SIDE_CHAT_EVENT,
-  type ToggleSideChatDetail,
+  OPEN_SIDE_CHAT_EVENT,
+  type OpenSideChatDetail,
   type CloseTerminalPaneDetail,
   type SetTerminalPaneTitleDetail
 } from '@/constants/terminal'
@@ -27,15 +27,15 @@ import {
   resolvePaneMoveTargetGroup
 } from '../layout/detach/terminal-pane-move-request-routing'
 import { createTabWindowEventRouter } from './terminal-tab-window-event-router'
-import { toggleSideChatInTab } from '../side-chat/side-chat-actions'
+import { openSideChatInTab, takePendingSideChatInTab } from '../side-chat/side-chat-tab-open'
 
 const registerSetPaneTitleHandler = createTabWindowEventRouter<SetTerminalPaneTitleDetail>(
   SET_TERMINAL_PANE_TITLE_EVENT
 )
 const registerClosePaneHandler =
   createTabWindowEventRouter<CloseTerminalPaneDetail>(CLOSE_TERMINAL_PANE_EVENT)
-const registerToggleSideChatHandler =
-  createTabWindowEventRouter<ToggleSideChatDetail>(TOGGLE_SIDE_CHAT_EVENT)
+const registerOpenSideChatHandler =
+  createTabWindowEventRouter<OpenSideChatDetail>(OPEN_SIDE_CHAT_EVENT)
 
 export function installTerminalPaneMountEvents(args: {
   manager: PaneManager
@@ -153,16 +153,24 @@ export function installTerminalPaneMountEvents(args: {
     }
   })
 
-  const unregisterToggleSideChatHandler = registerToggleSideChatHandler(deps.tabId, () => {
+  const openSideChat = (): void => {
     const manager = deps.managerRef.current
     if (manager) {
-      toggleSideChatInTab({ manager, tabId: deps.tabId, worktreeId: deps.worktreeId })
+      openSideChatInTab({ manager, tabId: deps.tabId, worktreeId: deps.worktreeId })
     }
-  })
+  }
+  const unregisterOpenSideChatHandler = registerOpenSideChatHandler(deps.tabId, openSideChat)
+  // A parked tab's menu asked before this mount; its panes connect after this install.
+  const pendingSideChatTimer = takePendingSideChatInTab(deps.tabId)
+    ? setTimeout(openSideChat, 0)
+    : null
 
   return () => {
     unregisterSetPaneTitleHandler()
-    unregisterToggleSideChatHandler()
+    unregisterOpenSideChatHandler()
+    if (pendingSideChatTimer !== null) {
+      clearTimeout(pendingSideChatTimer)
+    }
     unregisterPaneMoveHandler()
     unregisterTerminalPaneSplitRequestHandler()
     unregisterClosePaneHandler()

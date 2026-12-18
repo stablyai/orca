@@ -5,6 +5,7 @@ import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { translate } from '@/i18n/i18n'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '@/store'
+import { TOGGLE_TERMINAL_PANE_EXPAND_EVENT } from '@/constants/terminal'
 import type { AppState } from '@/store/types'
 import {
   findSideChatBySide,
@@ -75,7 +76,19 @@ export function sideChatMenuMode(
   return isSideChatAgent(paneStatus(tabId, leafId, state)?.agentType) ? 'open' : null
 }
 
-function focusLeaf(manager: PaneManager, leafId: string): ManagedPane | null {
+/** An expanded pane hides its siblings, so neither the side chat nor its parent would show. */
+function collapseExpandedPane(manager: PaneManager, tabId: string): void {
+  const leafId = useAppStore.getState().terminalLayoutsByTabId[tabId]?.expandedLeafId
+  const paneId = leafId ? manager.getNumericIdForLeaf(leafId) : null
+  if (paneId === null) {
+    return
+  }
+  // The expand toggle acts on the active pane.
+  manager.setActivePane(paneId, { focus: false })
+  window.dispatchEvent(new CustomEvent(TOGGLE_TERMINAL_PANE_EXPAND_EVENT, { detail: { tabId } }))
+}
+
+export function focusLeaf(manager: PaneManager, leafId: string): ManagedPane | null {
   const paneId = manager.getNumericIdForLeaf(leafId)
   if (paneId === null) {
     return null
@@ -89,6 +102,7 @@ export function toggleSideChatFromPane(
   args: SideChatPaneArgs & { draftPrompt?: string | null }
 ): void {
   const { manager, pane, tabId, worktreeId } = args
+  collapseExpandedPane(manager, tabId)
   const asSide = findSideChatBySide(tabId, pane.leafId)
   if (asSide) {
     focusLeaf(manager, asSide.parentLeafId)
@@ -114,9 +128,17 @@ export function toggleSideChatFromPane(
     }
     // Main is still drawing it; asking again must not fork a second one.
     if (isSideChatPending(existing)) {
+      if (args.draftPrompt?.trim()) {
+        toast.info(
+          translate(
+            'components.sideChat.stillOpening',
+            'Side chat is still opening. Try again in a moment.'
+          )
+        )
+      }
       return
     }
-    // The split never landed; drop the stale pairing and start a new side chat.
+    // Its pane was drawn and is gone; the next sync drops the pairing, so drop it now.
     unregisterSideChat(existing)
   }
 
@@ -151,7 +173,14 @@ export function toggleSideChatFromPane(
     return
   }
   const sideLeafId = mintStablePaneId()
-  registerSideChat({ tabId, worktreeId, parentLeafId: pane.leafId, sideLeafId })
+  const sideChat = {
+    tabId,
+    worktreeId,
+    parentLeafId: pane.leafId,
+    sideLeafId,
+    parentSessionId: status.providerSession?.id ?? ''
+  }
+  registerSideChat(sideChat)
   const request: SplitInMainRequest = {
     worktreeId,
     tabId,
@@ -163,10 +192,12 @@ export function toggleSideChatFromPane(
     command: startup.command,
     ...(startup.env ? { env: startup.env } : {}),
     newLeafId: sideLeafId,
-    telemetry: { source: 'context_menu' }
+    telemetry: { source: 'context_menu' },
+    // A refused split leaves no pane, so the next request starts a new side chat.
+    onFailed: () => unregisterSideChat(sideChat)
   }
   // Main starts the side pane and its frame draws it; a window-owned workspace splits here.
-  const splitInWindow = (): void =>
+  const splitInWindow = (): void => {
     dispatchTerminalPaneSplitRequest({
       tabId,
       worktreeId,
@@ -178,6 +209,11 @@ export function toggleSideChatFromPane(
       newLeafId: sideLeafId,
       telemetrySource: 'context_menu'
     })
+    // The window splits synchronously; no pane means no mounted tab took the request.
+    if (manager.getNumericIdForLeaf(sideLeafId) === null) {
+      unregisterSideChat(sideChat)
+    }
+  }
   if (!splitPaneInMain(request, splitInWindow) && !splitServerPane(request)) {
     splitInWindow()
   }
@@ -230,34 +266,4 @@ export function useSideChatMenuActions(args: {
     }),
     [resolveMenuPane, run, tabId]
   )
-}
-
-/** Tab menus have no pane under the pointer: use the active pane when it takes part, else the tab's first Claude or omp pane. */
-export function toggleSideChatInTab(args: Omit<SideChatPaneArgs, 'pane'>): void {
-  const state = useAppStore.getState()
-  const panes = args.manager.getPanes()
-  const active = args.manager.getActivePane()
-  const pane =
-    active && sideChatMenuMode(state, args.tabId, active.leafId)
-      ? active
-      : panes.find((candidate) => sideChatMenuMode(state, args.tabId, candidate.leafId) === 'open')
-  if (pane) {
-    toggleSideChatFromPane({ ...args, pane })
-  }
-}
-
-export function tabHasSideChatAgentPane(
-  statuses: AppState['agentStatusByPaneKey'],
-  tabId: string
-): boolean {
-  for (const paneKey of statuses.keysForTab(tabId)) {
-    const entry = statuses.get(paneKey)
-    if (
-      isSideChatAgent(entry?.agentType) &&
-      !isSideChatProviderSession(entry?.agentType, entry?.providerSession)
-    ) {
-      return true
-    }
-  }
-  return false
 }

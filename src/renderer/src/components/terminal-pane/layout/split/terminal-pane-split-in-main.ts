@@ -27,6 +27,8 @@ export type SplitInMainRequest = {
   newLeafId?: TerminalLeafId
   /** The user's split; startup splits record no interaction. */
   telemetry?: { source: TerminalPaneSplitSource }
+  /** Main refused the split and left no pane; a refusal the caller's window split took over is not one. */
+  onFailed?: () => void
   /** Focus stays on the source pane when the new pane mounts, as a startup split's does. */
   keepSourceFocused?: true
 }
@@ -106,6 +108,7 @@ function sendPaneSplit(
       }
       // A start that failed keeps its pane, which shows why; anything else left no pane.
       console.warn('[layout-owner] split refused:', message)
+      request.onFailed?.()
     }
   )
 }

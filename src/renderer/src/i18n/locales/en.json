@@ -26973,6 +26973,7 @@
       "nested": "A side chat cannot open another side chat. Return to the main chat first.",
       "notStarted": "Side chat is available once this conversation has started. Send a message first, then try again.",
       "unavailable": "This conversation cannot open a side chat.",
+      "stillOpening": "Side chat is still opening. Try again in a moment.",
       "open": "Open Side Chat",
       "askSelection": "Ask in Side Chat",
       "returnToMain": "Back to Main Chat"

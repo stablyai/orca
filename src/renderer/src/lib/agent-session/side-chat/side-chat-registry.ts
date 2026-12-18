@@ -8,6 +8,9 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
+import { hasRegisteredRuntimeTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { isTabOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { AppState } from '@/store/types'
 import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
@@ -19,12 +22,11 @@ export type SideChat = {
   worktreeId: string
   parentLeafId: string
   sideLeafId: string
+  /** The conversation it forked; a parent that moves to another one leaves it behind. */
+  parentSessionId: string
 }
 
-type TrackedSideChat = SideChat & { mounted: boolean; title: string | null; registeredAt: number }
-
-// How long a side pane main has not drawn yet counts as on its way rather than lost.
-const SIDE_CHAT_SPLIT_GRACE_MS = 15_000
+type TrackedSideChat = SideChat & { mounted: boolean; title: string | null }
 
 // Why in memory only: side chats are ephemeral, so a restart must not bring the pairing back.
 const sideChatsBySideKey = new Map<string, TrackedSideChat>()
@@ -49,17 +51,14 @@ export function registerSideChat(sideChat: SideChat): void {
   sideChatsBySideKey.set(makePaneKey(sideChat.tabId, sideChat.sideLeafId), {
     ...sideChat,
     mounted: false,
-    title: null,
-    registeredAt: Date.now()
+    title: null
   })
 }
 
-/** Registered moments ago and not drawn yet: main is still starting its pane. */
+/** Not drawn yet and its split not refused: main is still starting its pane. */
 export function isSideChatPending(sideChat: SideChat): boolean {
   const tracked = sideChatsBySideKey.get(makePaneKey(sideChat.tabId, sideChat.sideLeafId))
-  return Boolean(
-    tracked && !tracked.mounted && Date.now() - tracked.registeredAt < SIDE_CHAT_SPLIT_GRACE_MS
-  )
+  return tracked !== undefined && !tracked.mounted
 }
 
 export function unregisterSideChat(sideChat: SideChat): void {
@@ -108,11 +107,12 @@ function layoutHasLeaf(state: AppState, tabId: string, leafId: string): boolean 
 
 const pendingCloses = new Set<string>()
 
+/** A mounted tab closes it as the user would; a parked tab has no pane to take that, so main closes it there. */
 function closePane(
-  tabId: string,
-  leafId: string,
+  pane: { worktreeId: string; tabId: string; leafId: string },
   lastPaneCloseReason: CloseTerminalPaneDetail['lastPaneCloseReason']
 ): void {
+  const { worktreeId, tabId, leafId } = pane
   const key = makePaneKey(tabId, leafId)
   if (pendingCloses.has(key)) {
     return
@@ -121,8 +121,20 @@ function closePane(
   // Why deferred: closing re-enters the store, which is mid-notification here.
   setTimeout(() => {
     pendingCloses.delete(key)
-    const detail: CloseTerminalPaneDetail = { tabId, leafId, lastPaneCloseReason }
-    window.dispatchEvent(new CustomEvent(CLOSE_TERMINAL_PANE_EVENT, { detail }))
+    const closeInWindow = (): void => {
+      const detail: CloseTerminalPaneDetail = { tabId, leafId, lastPaneCloseReason }
+      window.dispatchEvent(new CustomEvent(CLOSE_TERMINAL_PANE_EVENT, { detail }))
+    }
+    if (
+      hasRegisteredRuntimeTerminalTab(tabId, worktreeId) ||
+      !sendLayoutCommandToOwner(
+        worktreeId,
+        { type: 'closePane', tabId, leafId },
+        { apply: () => {}, asToday: closeInWindow }
+      )
+    ) {
+      closeInWindow()
+    }
   }, 0)
 }
 
@@ -167,15 +179,21 @@ function syncTrackedSideChats(state: AppState): void {
       continue
     }
     sideChat.mounted = true
-    if (!layoutHasLeaf(state, sideChat.tabId, sideChat.parentLeafId)) {
+    const parent = state.agentStatusByPaneKey.get(
+      makePaneKey(sideChat.tabId, sideChat.parentLeafId)
+    )
+    const parentSessionId = parent?.providerSession?.id
+    // A parent closed, or moved to another conversation in place, discards its side chat.
+    if (
+      !layoutHasLeaf(state, sideChat.tabId, sideChat.parentLeafId) ||
+      (parentSessionId !== undefined && parentSessionId !== sideChat.parentSessionId)
+    ) {
       sideChatsBySideKey.delete(sideKey)
-      // Discarding the side chat is a consequence of closing its parent, so a paired host ends it too.
-      closePane(sideChat.tabId, sideChat.sideLeafId, 'user')
+      // Discarding the side chat is a consequence of the user's action, so a paired host ends it too.
+      closePane({ ...sideChat, leafId: sideChat.sideLeafId }, 'user')
       continue
     }
-    const title = sideChatTitle(
-      state.agentStatusByPaneKey.get(makePaneKey(sideChat.tabId, sideChat.parentLeafId))
-    )
+    const title = sideChatTitle(parent)
     if (title !== sideChat.title) {
       sideChat.title = title
       showSideChatTitle(sideChat, title)
@@ -193,8 +211,17 @@ function closeOrphanedSideChats(state: AppState): void {
       continue
     }
     const pane = parsePaneKey(paneKey)
-    if (pane && layoutHasLeaf(state, pane.tabId, pane.leafId)) {
-      closePane(pane.tabId, pane.leafId, 'cleanup')
+    const worktreeId = entry.worktreeId
+    // Only the window that owns a local tab sweeps it: a paired client or another window may show a
+    // side chat it did not open, and the execution host owns that pane.
+    if (
+      pane &&
+      worktreeId &&
+      layoutHasLeaf(state, pane.tabId, pane.leafId) &&
+      !runtimeEnvironmentIdUnlessTwin(state, worktreeId) &&
+      isTabOwnedByThisWindow(worktreeId, pane.tabId)
+    ) {
+      closePane({ worktreeId, ...pane }, 'cleanup')
     }
   }
 }
