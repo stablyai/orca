@@ -1,4 +1,8 @@
 import { z } from 'zod'
+import {
+  PLUGIN_CHAT_BLOCK_SINCE,
+  pluginChatBlockContributionSchema
+} from './plugin-chat-block-contribution'
 import type { PluginCatalogType } from '../catalog/plugin-catalog-types'
 import {
   PLUGIN_COMMAND_LIMIT,
@@ -77,6 +81,7 @@ export const PLUGIN_CONTRIBUTION_POINTS = [
   'customEditors',
   'newFiles',
   'settings',
+  'chatBlocks',
   'statusBarItems',
   'mcpServers'
 ] as const
@@ -233,6 +238,12 @@ export const pluginContributesFields = {
     'Settings Orca shows under the plugin in Settings; code reads them with `settings.get` (`settings:own`).',
     PLUGIN_PANEL_BRIDGE_SINCE
   ),
+  chatBlocks: contributionList(
+    pluginChatBlockContributionSchema,
+    16,
+    'Offline previews of completed fenced blocks in native chat assistant replies. Requires sandboxed-ui or above.',
+    PLUGIN_CHAT_BLOCK_SINCE
+  ),
   statusBarItems: contributionList(
     pluginStatusBarItemContributionSchema,
     PLUGIN_STATUS_BAR_ITEM_LIMIT,
@@ -292,6 +303,7 @@ export const PLUGIN_CONTRIBUTION_POINT_POLICY: Record<
   newFiles: { execution: 'data', catalogType: null, bindsContent: false },
   // Why sandboxed-ui: only code reads a setting, and panels are the least code there is.
   settings: { execution: 'sandboxed-ui', catalogType: null, bindsContent: false },
+  chatBlocks: { execution: 'sandboxed-ui', catalogType: null, bindsContent: false },
   // Why declarative: a static item only names its own command; updating it needs a worker.
   statusBarItems: { execution: 'declarative', catalogType: null, bindsContent: false },
   // Why bound: a command server runs on the host for every agent session, so approval names it.

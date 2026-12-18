@@ -270,6 +270,7 @@ export async function buildPluginList(
           keybindings: command.keybindings,
           ...(command.replaces ? { replaces: command.replaces } : {})
         })),
+        chatBlocks: plugin.manifest.contributes.chatBlocks.map(({ language }) => ({ language })),
         statusBarItems: plugin.manifest.contributes.statusBarItems,
         hooks: plugin.manifest.contributes.hooks.map((hook) => hook.event),
         hasWorker: Boolean(plugin.manifest.main),

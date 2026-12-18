@@ -207,7 +207,16 @@ function buildPluginManifestSchema(enforceEngineFloor: boolean) {
   return z.preprocess(
     upgradePluginManifestV1Names,
     z.discriminatedUnion('manifestVersion', [
-      pluginManifestV1Object.superRefine(validatePluginManifestContributions),
+      pluginManifestV1Object.superRefine((manifest, ctx) => {
+        validatePluginManifestContributions(manifest, ctx)
+        if (manifest.contributes.chatBlocks.length) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['contributes', 'chatBlocks'],
+            message: 'chat blocks require manifestVersion 2'
+          })
+        }
+      }),
       pluginManifestV2Object.superRefine((manifest, ctx) => {
         validatePluginManifestContributions(manifest, ctx)
         validatePluginExecutionProfile(manifest, ctx)

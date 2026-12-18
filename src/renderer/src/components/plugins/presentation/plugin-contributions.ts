@@ -1,5 +1,4 @@
 import type { PluginCatalogType } from '../../../../../shared/plugins/catalog/plugin-catalog-release'
-import { PLUGIN_LANGUAGE_PACK_MIN_COVERAGE } from '../../../../../shared/plugins/languages/plugin-language-pack-usability'
 import type { PluginContributionSummaryItem } from '../../../../../shared/plugins/contributions/plugin-contribution-summary'
 import {
   PLUGIN_CONTRIBUTION_POINT_POLICY,
@@ -13,6 +12,7 @@ import { languageDisplayName } from '@/i18n/ui-intl-formatters'
 import { customEditorTakeover } from './plugin-custom-editor-takeover'
 import { fileList } from './plugin-contribution-file-list'
 import {
+  languageDetail,
   fontContributionRows,
   mcpServerContributionRows,
   statusBarContributionRows,
@@ -63,6 +63,7 @@ export type PluginContributionSource = {
   }[]
   vmRecipes: readonly string[]
   newFiles: readonly { title: string; extension: string }[]
+  chatBlocks: readonly string[]
   statusBarItems: readonly string[]
   /** Each server's name with its URL or the command line that starts it. */
   mcpServers: readonly { name: string; detail: string }[]
@@ -79,6 +80,7 @@ export const EMPTY_CONTRIBUTION_SOURCE: PluginContributionSource = {
   customEditors: [],
   vmRecipes: [],
   newFiles: [],
+  chatBlocks: [],
   statusBarItems: [],
   mcpServers: []
 }
@@ -115,6 +117,7 @@ export function manifestContributionSource(manifest: PluginManifest): PluginCont
     })),
     vmRecipes: contributes.vmRecipes.map((recipe) => nameFromContributionPath(recipe.path)),
     newFiles: contributes.newFiles,
+    chatBlocks: contributes.chatBlocks.map((item) => item.language),
     statusBarItems: statusBarItemTitles(contributes.statusBarItems),
     mcpServers: contributes.mcpServers.map(pluginMcpServerListing)
   }
@@ -156,41 +159,11 @@ export function summaryContributionSource(
     })),
     vmRecipes: of('vmRecipes').map((item) => nameFromContributionPath(item.name)),
     newFiles: of('newFiles').map((item) => ({ title: item.name, extension: item.detail ?? '' })),
+    chatBlocks: of('chatBlocks').map((item) => item.name),
     statusBarItems: of('statusBarItems').map((item) => item.name),
     // Why no detail: install checks a summary's names, not its details, so a catalog's address or
     // command line could differ from what runs.
     mcpServers: of('mcpServers').map((item) => ({ name: item.name, detail: '' }))
-  }
-}
-
-function languageDetail(
-  coverage: number | undefined,
-  t: Translate = translate
-): Pick<PluginContribution, 'detail' | 'tone'> {
-  const label = t(
-    'auto.components.settings.PluginDetailSections.typeLanguagePack',
-    'Interface language'
-  )
-  if (coverage === undefined) {
-    return { detail: label, tone: 'default' }
-  }
-  if (coverage < PLUGIN_LANGUAGE_PACK_MIN_COVERAGE) {
-    return {
-      detail: t(
-        'auto.components.settings.pluginContributions.languageIncomplete',
-        '{{value0}}% translated, too incomplete to use as Orca’s language',
-        { value0: coverage }
-      ),
-      tone: 'warning'
-    }
-  }
-  return {
-    detail: t(
-      'auto.components.settings.pluginContributions.languageCoverage',
-      'Interface language · {{value0}}% translated',
-      { value0: coverage }
-    ),
-    tone: 'default'
   }
 }
 
@@ -298,6 +271,15 @@ export function describePluginContributions(
       kind: 'newFiles',
       title: newFile.title,
       detail: newFile.extension ? `${label} · ${newFile.extension}` : label,
+      tone: 'default'
+    })
+  }
+  for (const language of source.chatBlocks) {
+    rows.push({
+      key: `chatBlocks:${language}`,
+      kind: 'chatBlocks',
+      title: language,
+      detail: t('plugins.chatBlock', 'Chat code block preview'),
       tone: 'default'
     })
   }

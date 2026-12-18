@@ -115,6 +115,7 @@ export type PluginHostListEntry = {
     /** Another plugin, installed earlier, replaces the same action, so this one does not. */
     replacedBy?: string
   }[]
+  chatBlocks?: { language: string }[]
   /** The manifest's status bar items; a worker's changes arrive separately. Absent on older hosts. */
   statusBarItems?: PluginStatusBarItemContribution[]
   /** The hooks its manifest lists, so a window can skip asking when none applies. Absent on older

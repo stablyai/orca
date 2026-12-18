@@ -8,7 +8,7 @@ import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButto
 import { NativeChatMarkdownCodeBlockContext } from '../native-chat-markdown-code-block-context'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatHighlightedCode } from './NativeChatHighlightedCode'
-import { NativeChatHtmlPreview, NativeChatHtmlViewToggle } from './NativeChatHtmlPreview'
+import { NativeChatHtmlPreview, NativeChatCodeViewToggle } from './NativeChatHtmlPreview'
 import { isHtmlDocumentCodeBlock } from '../../../../../../shared/markdown/html-document-fences'
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
 
@@ -18,6 +18,8 @@ export function NativeChatCodeBlock({
   language,
   sourceLine,
   fenceClosed = false,
+  previewName,
+  preview,
   plain = false,
   deferHighlight = false
 }: {
@@ -25,6 +27,8 @@ export function NativeChatCodeBlock({
   language?: string
   sourceLine?: number
   fenceClosed?: boolean
+  previewName?: string
+  preview?: React.ReactNode
   plain?: boolean
   /** Color only once on screen (an item's clamped, unvirtualized text); chat colors at once. */
   deferHighlight?: boolean
@@ -40,18 +44,30 @@ export function NativeChatCodeBlock({
     false
   )
   const htmlDocument = !plain && isHtmlDocumentCodeBlock(language, code)
-  const { open: previewOpen, setOpen: setPreviewing } = useNativeChatDisclosure(
-    blockKey && `code-preview:${blockKey}`,
+  const { open: alternateView, setOpen: setAlternateView } = useNativeChatDisclosure(
+    blockKey && (previewName ? `plugin-code-source:${blockKey}` : `code-preview:${blockKey}`),
     false
   )
+  const hasPreview = htmlDocument || Boolean(preview)
   const previewAvailable = !growing || fenceClosed
-  const previewing = htmlDocument && previewAvailable && previewOpen
+  const previewing =
+    previewAvailable && (htmlDocument ? alternateView : Boolean(preview) && !alternateView)
   const content = useRef<HTMLPreElement | null>(null)
   const highlights = Boolean(language && code && !plain)
   const colored = useSeenOnScreen(content, highlights && deferHighlight && !previewing)
   const actions = code ? (
     <>
-      <NativeChatCodeWrapButton wrapped={wrapped} onToggle={() => setWrapped(!wrapped)} />
+      {preview && previewing ? (
+        <span
+          data-native-chat-find-skip
+          className="mr-1 max-w-24 truncate font-sans text-xs text-chat-foreground-faint"
+          title={previewName}
+        >
+          {previewName}
+        </span>
+      ) : (
+        <NativeChatCodeWrapButton wrapped={wrapped} onToggle={() => setWrapped(!wrapped)} />
+      )}
       <NativeChatCopyButton
         platformLineEndings
         text={code}
@@ -70,14 +86,15 @@ export function NativeChatCodeBlock({
         <div
           className={cn(
             'flex items-center justify-between px-3',
-            htmlDocument ? 'h-8.5 gap-2' : 'h-7.5'
+            hasPreview ? 'h-8.5 gap-2' : 'h-7.5'
           )}
         >
-          {htmlDocument ? (
-            <NativeChatHtmlViewToggle
+          {hasPreview ? (
+            <NativeChatCodeViewToggle
               previewing={previewing}
               previewAvailable={previewAvailable}
-              onChange={setPreviewing}
+              label={htmlDocument ? undefined : language}
+              onChange={(open) => setAlternateView(htmlDocument ? open : !open)}
             />
           ) : (
             <span
@@ -92,7 +109,7 @@ export function NativeChatCodeBlock({
           {code ? <div className="flex shrink-0 items-center gap-0.5">{actions}</div> : null}
         </div>
       ) : null}
-      {previewing ? <NativeChatHtmlPreview code={code} /> : null}
+      {previewing ? htmlDocument ? <NativeChatHtmlPreview code={code} /> : preview : null}
       <pre
         ref={content}
         data-native-chat-code-content
@@ -190,7 +207,7 @@ export function NativeChatPlainCodeBlock(props: {
   return <NativeChatCodeBlock {...props} plain />
 }
 
-function extractCodeText(node: React.ReactNode): string {
+export function extractCodeText(node: React.ReactNode): string {
   if (typeof node === 'string' || typeof node === 'number') {
     return String(node)
   }

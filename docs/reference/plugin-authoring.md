@@ -54,7 +54,8 @@ asked to approve:
   whose surfaces list `panel` or `editor`.
   Orca's colors reach frame CSS as `--orca-background`, `--orca-foreground`, `--orca-primary`
   and the rest of its [frame variables](plugin-theme-tokens.md#frame-css-variables), so they never
-  collide with a frame's own variables.
+  collide with a frame's own variables. [Native chat previews](#native-chat-previews) also
+  use this profile and run in a separate worker with no frame bridge.
 - `trusted-worker`: `main` runs in a separate Node process and can call every host method its
   `capabilities` allow. There is no global switch for these full-access plugins: each one runs
   only after the user approves it on install. An enterprise policy to block full-access plugins
@@ -458,6 +459,62 @@ test('keeps an agent write', async () => {
   host.dispose()
 })
 ```
+
+### Native chat previews
+
+Use `contributes.chatBlocks` to show a local preview for a fenced code block in an assistant
+reply. For example, a plugin can turn a `timeline` fence into a colored sequence of events.
+It works across projects and on older replies when opened. Orca owns the preview controls.
+**Code** shows the original block and **Copy** always copies the source.
+
+```json
+{
+  "manifestVersion": 2,
+  "id": "timeline",
+  "name": "Timeline",
+  "version": "0.1.0",
+  "execution": "sandboxed-ui",
+  "engines": { "orca": ">=1.4.315" },
+  "contributes": {
+    "chatBlocks": [{ "language": "timeline", "entry": "timeline.wasm" }]
+  }
+}
+```
+
+Declare each language once, in lower case. `html`, `htm`, `mermaid`, `carousel` and `math` are
+reserved. If two enabled plugins claim the same language, Orca shows source. A preview waits
+for a closing fence. A streaming reply also needs a line break after the closing fence.
+
+Each block gets a fresh worker. The WebAssembly module (up to 2 MiB) can import only
+`env.memory`, `env.text` and `env.image`. It receives no other messages, file paths, network
+access, WASI functions or host APIs. Even a plugin with a Node worker uses this isolated
+interface for previews. No private memories or tables are allowed.
+
+This minimal renderer displays the source in the positive text color. Save it as
+`timeline.wat` and run `wat2wasm timeline.wat -o timeline.wasm` with [WABT](https://github.com/WebAssembly/wabt).
+
+```wat
+(module
+  (import "env" "memory" (memory 256 256))
+  (import "env" "text" (func $text (param i32 i32 i32)))
+  (func (export "render") (param $ptr i32) (param $len i32)
+    (param $dark i32) (param $langPtr i32) (param $langLen i32)
+    (call $text (local.get $ptr) (local.get $len) (i32.const 3))))
+```
+
+Orca calls `render` with UTF-8 byte ranges for the block and its lower-case language.
+`dark` is 1 for dark backgrounds and 0 for light. Reserve the last two pages of the fixed
+16 MiB memory for these inputs. Use **one** output format per call.
+
+- `env.text(offset, length, tone)` appends a UTF-8 string. Up to 1,024 runs and 64 KiB total.
+  Tones 0–5 are normal, muted, strong, positive, warning and negative, in that order.
+  Orca renders text literally, including any markup.
+- `env.image(offset, width, height)` supplies one row-major RGBA bitmap with four bytes per
+  pixel, up to 2,048 pixels per side and 1,048,576 pixels total. Orca draws it on a canvas.
+
+Blocks over 64 KiB, missing or invalid output, traps and timeouts (two seconds including
+loading) leave the source visible. Disabling the plugin restores source without editing
+the conversation. Terminals, user messages, approvals and Markdown files are unaffected.
 
 ### MCP servers
 

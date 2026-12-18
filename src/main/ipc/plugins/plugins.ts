@@ -23,6 +23,7 @@ const PLUGIN_FRAME_ENTRY_IPC_CHANNELS = [
 ] as const
 let stopActiveKillListWatch: (() => void) | null = null
 const PLUGIN_MANAGEMENT_IPC_CHANNELS = [
+  'plugins:readChatBlock',
   'plugins:readNewFileTemplate',
   'plugins:panelImage',
   'plugins:resolveGitSource',

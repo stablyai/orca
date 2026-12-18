@@ -12,6 +12,7 @@ import { withLegacyNativeChatIdeasAsList } from '../../../../../../shared/native
 import { NativeChatPacedMarkdown } from '../../markdown/NativeChatPacedMarkdown'
 import { NATIVE_CHAT_QUOTE_SOURCE_PROPS } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { NativeChatToolRun } from '../../tools/runs/NativeChatToolRun'
+import { NativeChatReplyCodeBlock } from '../../markdown/code/NativeChatReplyCodeBlock'
 import {
   NativeChatCodeBlock,
   NativeChatPlainCodeBlock
@@ -75,6 +76,12 @@ export function NativeChatAssistantMessageRow({
     inAutomationTurn: props.inAutomationTurn === true,
     inActingTurn: props.inActingTurn === true
   })
+  const renderCodeBlock =
+    message.role === 'assistant'
+      ? NativeChatReplyCodeBlock
+      : isSystem
+        ? NativeChatPlainCodeBlock
+        : NativeChatCodeBlock
   const shownWords = withLegacyNativeChatIdeasAsList(quiet.words)
   // Hide controls on system asides and the still-working frontier, where more content may arrive. In
   // a turn they belong to its holder, which may draw only images when folding hid its words.
@@ -113,7 +120,7 @@ export function NativeChatAssistantMessageRow({
           content={shownWords}
           variant="document"
           className="text-sm"
-          renderCodeBlock={isSystem ? NativeChatPlainCodeBlock : NativeChatCodeBlock}
+          renderCodeBlock={renderCodeBlock}
           linkifyFilePaths
           {...(isSystem ? {} : NATIVE_CHAT_QUOTE_SOURCE_PROPS)}
           visualMessageId={message.role === 'assistant' ? message.id : undefined}

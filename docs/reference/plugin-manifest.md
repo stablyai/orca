@@ -45,6 +45,7 @@ Add `"$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schem
 | `contributes.customEditors` | [CustomEditorContribution](#customeditorcontribution)[] | no | 1.4.245 | Editors that open files of given types in the editor tab. At most 16. |
 | `contributes.newFiles` | [NewFileContribution](#newfilecontribution)[] | no | 1.4.245 | Untitled files the user can create from the + menu and the command palette. At most 16. |
 | `contributes.settings` | [SettingContribution](#settingcontribution)[] | no | 1.4.246 | Settings Orca shows under the plugin in Settings; code reads them with `settings.get` (`settings:own`). At most 64. |
+| `contributes.chatBlocks` | [ChatBlockContribution](#chatblockcontribution)[] | no | 1.4.315 | Offline previews of completed fenced blocks in native chat assistant replies. Requires sandboxed-ui or above. At most 16. |
 | `contributes.statusBarItems` | [StatusBarItemContribution](#statusbaritemcontribution)[] | no | 1.4.248 | Items in the status bar; pressing one runs its `command`, and a worker changes them with `statusBar.update`. With `main`, the worker runs for as long as the plugin is enabled. At most 8. |
 | `contributes.mcpServers` | [McpServerContribution](#mcpservercontribution)[] | no | 1.4.276 | MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers. At most 16. |
 | `contributes.agentHarnesses` | any[] | no | 1.4.245 | Reserved for coding-agent harness definitions; must be empty until their format is defined. |
@@ -218,6 +219,15 @@ A setting shown under the plugin in Settings. Requires the `settings:own` capabi
 | `maxLength` | integer | no | 1.4.246 | Strings: most characters. |
 | `multiline` | boolean | no | 1.4.246 | Strings: a multi-line text box. |
 | `placeholder` | string | no | 1.4.246 | Strings and numbers: hint shown while empty. |
+
+## ChatBlockContribution
+
+An inline preview for one native chat fence language.
+
+| Field | Type | Required | Since | Description |
+| --- | --- | --- | --- | --- |
+| `language` | string | yes | 1.4.315 | Unique lower-case fence language in assistant replies. Built-in previews are reserved. Example: `"timeline"` |
+| `entry` | string | yes | 1.4.315 | Local WebAssembly renderer, at most 2 MiB. Runs offline with only the matched block and display theme. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused. Example: `"timeline.wasm"` |
 
 ## StatusBarItemContribution
 

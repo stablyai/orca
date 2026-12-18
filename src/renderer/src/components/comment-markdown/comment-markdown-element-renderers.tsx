@@ -70,6 +70,7 @@ export type DocumentCodeBlockRenderer = (props: {
   language?: string
   /** Whole-document fence line stays stable while streaming only escapes within lines or appends text. */
   sourceLine?: number
+  hasClosingFence?: boolean
   fenceClosed?: boolean
 }) => React.JSX.Element
 
