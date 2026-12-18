@@ -12,6 +12,7 @@ import type { GitWorktreeExecOptions } from '../worktree-operation-options'
 import { WORKTREE_LIST_TIMEOUT_MS, gitExecOptions } from '../worktree-operation-options'
 import {
   areWorktreePathsEqual,
+  isWorktreePathForCommonDir,
   resolveRevParsePath,
   translateWorktreePath
 } from './worktree-path-comparison'
@@ -175,11 +176,15 @@ async function normalizeMainWorktreePath(
   }
 
   // Only separate-git-dir/submodule main rows need their common-dir path replaced with the toplevel.
-  if (!areWorktreePathsEqual(mainWorktree.path, location.commonDir)) {
+  // Git folds a trailing `/.git` off separate-git-dir main rows, so accept the folded parent too.
+  if (!isWorktreePathForCommonDir(mainWorktree.path, location.commonDir)) {
     return worktrees
   }
   // A linked caller's toplevel is its own folder; using it would duplicate the main row.
   if (!areWorktreePathsEqual(location.gitDir, location.commonDir)) {
+    return worktrees
+  }
+  if (areWorktreePathsEqual(mainWorktree.path, location.topLevel)) {
     return worktrees
   }
 

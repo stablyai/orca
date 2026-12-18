@@ -109,6 +109,50 @@ export function areWorktreePathsEqual(
   )
 }
 
+/**
+ * Parent key of a nested `.git` segment on a canonical worktree key, or `null` when the key is at
+ * a filesystem/share/distro root or does not end in a `.git` segment.
+ */
+function stripNestedDotGitSegmentKey(commonKey: string): string | null {
+  if (commonKey.startsWith('//wsl.localhost/')) {
+    if (!commonKey.endsWith('/.git')) {
+      return null
+    }
+    const parent = commonKey.slice(0, -'/.git'.length)
+    return parent.includes('/', '//wsl.localhost/'.length) ? parent : null
+  }
+  const { root, dir, base } = commonKey.startsWith('/')
+    ? posix.parse(commonKey)
+    : win32.parse(commonKey)
+  return base === '.git' && dir !== root ? dir : null
+}
+
+/**
+ * Whether `worktreePath` names `commonDir`, either directly or after Git folds a trailing `/.git`
+ * segment (`--separate-git-dir <store>/.git` lists `<store>` while `--git-common-dir` reports
+ * `<store>/.git`).
+ */
+export function isWorktreePathForCommonDir(
+  worktreePath: string,
+  commonDir: string,
+  platform = process.platform
+): boolean {
+  if (worktreePath === commonDir) {
+    return true
+  }
+  const keyPlatform = sharedComparisonPlatform(worktreePath, commonDir, platform)
+  if (keyPlatform === null) {
+    return false
+  }
+  const worktreeKey = canonicalWorktreePath(worktreePath, keyPlatform)
+  const commonKey = canonicalWorktreePath(commonDir, keyPlatform)
+  if (worktreeKey === commonKey) {
+    return true
+  }
+  const foldedCommonKey = stripNestedDotGitSegmentKey(commonKey)
+  return foldedCommonKey !== null && worktreeKey === foldedCommonKey
+}
+
 /** Strict containment under the same keys as areWorktreePathsEqual. */
 export function isWorktreePathDescendant(
   childPath: string,
