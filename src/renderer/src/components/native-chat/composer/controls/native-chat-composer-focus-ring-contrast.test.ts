@@ -186,6 +186,8 @@ describe('chat composer focus-ring contrast (#71821)', () => {
       openQuestionTint: 0.035,
       focusWithinTint: 0.05
     })
+    // Fixture-measured Tailwind oklab composite of the focused Other row (Solarized Light).
+    const fixtureFocusedRow: Rgba = [240, 234, 219, 1]
     const checkedMix = terminalChatFocusRingMix(
       { foreground: SOLARIZED_LIGHT_FOREGROUND, background: SOLARIZED_LIGHT_BACKGROUND },
       'light',
@@ -199,11 +201,15 @@ describe('chat composer focus-ring contrast (#71821)', () => {
       openQuestionTint: 0.035,
       focusWithinTint: 0.05
     })
+    const canvas = paintedChannels(mix(fg, bg, 0))
+    const ring = paintedChannels(mix(fg, canvas, checkedMix))
+    const checkedOnFixtureRow = contrastRatio(ring, fixtureFocusedRow)
 
     expect(blockOnlyOnFocusedRow).toBeCloseTo(2.86, 1)
     expect(blockOnlyOnFocusedRow).toBeLessThan(MIN_NON_TEXT_CONTRAST)
     expect(checkedMix).toBeGreaterThan(blockOnlyMix)
     expect(checkedOnFocusedRow).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST)
+    expect(checkedOnFixtureRow).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST)
   })
 
   it('clears 3:1 for Match Terminal app-theme Solarized text (readable-corrected fg)', () => {
@@ -296,7 +302,7 @@ describe('chat composer focus-ring contrast (#71821)', () => {
       focusWithinTint: 0.05
     })
 
-    expect(naiveContrast).toBeCloseTo(2.8, 1)
+    expect(naiveContrast).toBeCloseTo(2.9, 1)
     expect(naiveContrast).toBeLessThan(MIN_NON_TEXT_CONTRAST)
     expect(checkedMix).toBeGreaterThan(naiveMix)
     expect(checkedContrast).toBeGreaterThanOrEqual(MIN_NON_TEXT_CONTRAST)

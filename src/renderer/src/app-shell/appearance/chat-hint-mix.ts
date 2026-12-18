@@ -16,8 +16,12 @@ export const TERMINAL_CHAT_MUTED_MIX = 62
 export const TERMINAL_CHAT_FOCUS_RING_BASE_MIX = 50
 // Why 3:1: paler than faint text, so the idle hint recedes, yet still legible on the composer.
 const HINT_CONTRAST = 3
-/** Non-text UI focus rings on the composer (native-chat styleguide / #71821). */
-const FOCUS_RING_CONTRAST = 3
+/**
+ * Non-text UI focus rings (native-chat styleguide / #71821). Slightly above 3:1 so Tailwind's
+ * oklab `bg-foreground/5` focus-within composite on the Other row still clears after browser paint
+ * (a bare 3.0 color-mix model can land ~2.96:1 on Solarized Light).
+ */
+const FOCUS_RING_CONTRAST = 3.05
 
 // Why round: the browser paints 8-bit channels, which can drop a just-passing mix under 3:1.
 const painted = ([r, g, b, a]: Rgba): Rgba => [Math.round(r), Math.round(g), Math.round(b), a]
@@ -100,8 +104,8 @@ const OPEN_QUESTION_FOCUS_WITHIN_TINT = 0.05
 
 /**
  * How much terminal foreground the chat focus ring mixes into the canvas so an opaque ring
- * keeps 3:1 on the composer, the open-question block, and that block under focus-within
- * (Solarized Light needs ~87%; the fixed 44%/50% mixes fall short). `canvasMixPercent` is the
+ * keeps ≥3.05:1 on the composer, the open-question block, and that block under focus-within
+ * (Solarized Light needs ~88%; the fixed 44%/50% mixes fall short). `canvasMixPercent` is the
  * painted `--chat-canvas-mix` lift (dark app themes keep 5%).
  */
 export function terminalChatFocusRingMix(
