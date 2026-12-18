@@ -163,6 +163,16 @@ export type AiVaultSession = {
   }
   /** The client's pairing with the listing server when it listed this row; host mutations are fenced to it. */
   hostPairingRevision?: number
+  /** How the provider's own app records this session; absent when Orca could not read that record. */
+  providerApp?: AiVaultSessionProviderApp
+  /** Every turn came from a headless run (Claude `-p` or the Agent SDK), never an interactive client. */
+  launchedHeadless?: true
+}
+
+export type AiVaultSessionProviderApp = {
+  /** Started by a schedule or a headless run (Claude scheduled task, `codex exec`), not a person. */
+  automation: boolean
+  archived: boolean
 }
 
 export type AiVaultSubagentListArgs = {

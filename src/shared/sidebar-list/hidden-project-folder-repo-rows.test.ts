@@ -124,6 +124,7 @@ function renderedSidebar(repos: Repo[], rows: Worktree[], parentOf: [Worktree, W
         case 'new-external-worktrees-inbox':
         case 'pending-creation':
         case 'project-window-marker':
+        case 'provider-app-chat':
           return []
       }
     })

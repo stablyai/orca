@@ -17,6 +17,7 @@ import {
   aiVaultLocalScanScopeKey
 } from '../../../shared/ai-vault/scanning/ai-vault-local-scan-key'
 import { AiVaultScanCoordinator } from '../scan-lifecycle/ai-vault-scan-coordinator'
+import { withProviderAppStates } from '../provider-app-state/provider-app-session-state'
 import {
   resetAiVaultSessionSourcesForTests,
   resolveLocalAiVaultScanRoots
@@ -84,13 +85,15 @@ export async function listAiVaultSessions(
   const cachedList =
     args?.force === true ? undefined : servingCachedList([key, fullKey], depth, args, now)
   if (cachedList) {
-    return truncateAiVaultListResult(cachedList.result, depth, args?.scopePaths)
+    return withProviderAppStates(
+      truncateAiVaultListResult(cachedList.result, depth, args?.scopePaths)
+    )
   }
   // Capture before the coordinator's start microtask so intervening invalidation still rejects the result.
   const startGeneration = cacheGeneration
   const startForcedRefresh = forcedRefreshEpoch
   let progress: LocalAiVaultScanProgressHandle | null = null
-  return scanCoordinator.run({
+  const scanned = scanCoordinator.run({
     // Isolate invalidated scans without changing the key used by progress readers.
     key: JSON.stringify({ scanKey, generation: startGeneration }),
     force: args?.force,
@@ -175,6 +178,7 @@ export async function listAiVaultSessions(
       return result
     }
   })
+  return withProviderAppStates(await scanned)
 }
 
 /** The fresh entry for the first key that serves this depth; a hit becomes the most recent. */

@@ -224,12 +224,14 @@ export function VaultViewMenu({
   agents,
   group,
   hideEmptySessions,
+  hideAutomationAndArchived,
   sessionLimit,
   adjustmentCount,
   onAgentEnabledChange,
   onAllAgentsEnabledChange,
   onGroupChange,
   onHideEmptySessionsChange,
+  onHideAutomationAndArchivedChange,
   onSessionLimitChange,
   onReset
 }: {
@@ -237,12 +239,14 @@ export function VaultViewMenu({
   agents: readonly AiVaultAgent[]
   group: AiVaultGroup
   hideEmptySessions: boolean
+  hideAutomationAndArchived: boolean
   sessionLimit: AiVaultSessionLimit
   adjustmentCount: number
   onAgentEnabledChange: (agent: AiVaultAgent, enabled: boolean) => void
   onAllAgentsEnabledChange: (enabled: boolean) => void
   onGroupChange: (group: AiVaultGroup) => void
   onHideEmptySessionsChange?: (hideEmptySessions: boolean) => void
+  onHideAutomationAndArchivedChange: (hide: boolean) => void
   onSessionLimitChange: (limit: AiVaultSessionLimit) => void
   onReset: () => void
 }): React.JSX.Element {
@@ -360,6 +364,16 @@ export function VaultViewMenu({
                 )}
               </DropdownMenuCheckboxItem>
             ) : null}
+            <DropdownMenuCheckboxItem
+              checked={hideAutomationAndArchived}
+              onCheckedChange={(checked) => onHideAutomationAndArchivedChange(checked === true)}
+              onSelect={(event) => event.preventDefault()}
+            >
+              {t(
+                'auto.components.right.sidebar.AiVaultPanelControls.hideAutomationAndArchived',
+                'Hide automation & archived'
+              )}
+            </DropdownMenuCheckboxItem>
             <AiVaultSessionLimitMenu
               sessionLimit={sessionLimit}
               onSessionLimitChange={onSessionLimitChange}

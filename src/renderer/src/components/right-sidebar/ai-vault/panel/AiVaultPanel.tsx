@@ -100,11 +100,13 @@ export default function AiVaultPanel({
     searchSort,
     group,
     hideEmptySessions,
+    hideAutomationAndArchived,
     sessionLimit,
     setSort,
     setSearchSort,
     setGroup,
     setHideEmptySessions,
+    setHideAutomationAndArchived,
     setSessionLimit,
     setAgentEnabled,
     setAllAgentsEnabled,
@@ -230,6 +232,7 @@ export default function AiVaultPanel({
     hideEmptySessions: alwaysHideEmptySessions
       ? DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS
       : hideEmptySessions,
+    hideAutomationAndArchived,
     sessionLimit
   })
 
@@ -243,6 +246,7 @@ export default function AiVaultPanel({
     sessionProjectById,
     projectLabelByKey,
     hideEmptySessions,
+    hideAutomationAndArchived,
     alwaysHideEmptySessions,
     searchHits,
     titleFallback,
@@ -290,6 +294,7 @@ export default function AiVaultPanel({
         agents={agents}
         group={group}
         hideEmptySessions={hideEmptySessions}
+        hideAutomationAndArchived={hideAutomationAndArchived}
         sessionLimit={sessionLimit}
         adjustmentCount={viewAdjustmentCount}
         searchInputRef={searchInputRef}
@@ -304,6 +309,7 @@ export default function AiVaultPanel({
         onAllAgentsEnabledChange={setAllAgentsEnabled}
         onGroupChange={setGroup}
         onHideEmptySessionsChange={alwaysHideEmptySessions ? undefined : setHideEmptySessions}
+        onHideAutomationAndArchivedChange={setHideAutomationAndArchived}
         onSessionLimitChange={setSessionLimit}
         onReset={resetViewOptions}
         onRefresh={() => (searching ? search.retry() : void refresh({ force: true }))}

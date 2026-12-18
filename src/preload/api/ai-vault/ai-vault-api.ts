@@ -1,3 +1,4 @@
+import type { ProviderAppChatList } from '../../../shared/ai-vault/contracts/provider-app-chat-types'
 import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,
@@ -61,6 +62,8 @@ export type AiVaultApi = {
   /** Saves a database-backed session's full conversation on its own host for a hand-off. */
   prepareSessionHandoff: (args: AiVaultSessionHandoffArgs) => Promise<AiVaultSessionHandoffResult>
   listSubagentSessions: (args: AiVaultSubagentListArgs) => Promise<AiVaultSubagentListResult>
+  /** The chats the Claude and Codex apps on this computer list, from their own records. */
+  listProviderAppChats: () => Promise<ProviderAppChatList>
   getFirstUserPrompt: (args: AiVaultFirstUserPromptArgs) => Promise<AiVaultFirstUserPromptResult>
   /** Moves a deletable session's transcript to the OS trash; local sessions only. */
   deleteSession: (args: AiVaultDeleteSessionArgs) => Promise<AiVaultDeleteSessionResult>

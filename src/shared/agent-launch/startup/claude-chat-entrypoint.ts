@@ -2,6 +2,8 @@ import { overlayEnvironmentVariables } from '../../shell/launch/environment-over
 
 export const CLAUDE_ENTRYPOINT_ENV = 'CLAUDE_CODE_ENTRYPOINT'
 const ORCA_CLAUDE_CHAT_ENTRYPOINT = 'orca'
+/** Claude Code's default for `claude -p` and Agent SDK runs; transcripts record it per turn. */
+export const CLAUDE_HEADLESS_ENTRYPOINT = 'sdk-cli'
 const CLAUDE_VSCODE_ENTRYPOINT = 'claude-vscode'
 
 export function buildWindowsClaudeVSCodeHookGuardLines(): string[] {
@@ -22,4 +24,11 @@ export function withOrcaClaudeChatEntrypoint(
     { [CLAUDE_ENTRYPOINT_ENV]: ORCA_CLAUDE_CHAT_ENTRYPOINT },
     platform
   )
+}
+
+/** Null until a turn names its entrypoint; false once any turn came from an interactive client. */
+export function stillHeadless(headless: boolean | null, entrypoint: unknown): boolean | null {
+  return typeof entrypoint === 'string'
+    ? (headless ?? true) && entrypoint === CLAUDE_HEADLESS_ENTRYPOINT
+    : headless
 }

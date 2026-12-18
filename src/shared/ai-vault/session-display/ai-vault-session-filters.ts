@@ -33,6 +33,11 @@ export function isAiVaultSessionEmpty(session: AiVaultSession): boolean {
   return !isAiVaultSessionResumableContent(session) && !isAiVaultSessionRecoverableEmpty(session)
 }
 
+/** Scheduled or headless runs, and sessions archived in the provider's own app. */
+export function isAiVaultSessionHiddenByProviderApp(session: AiVaultSession): boolean {
+  return session.providerApp?.automation === true || session.providerApp?.archived === true
+}
+
 // Move the plain descriptor type without importing renderer project-attribution runtime.
 export type AiVaultSessionProject = {
   kind: 'repo' | 'folder' | 'unknown'
@@ -53,6 +58,8 @@ export type AiVaultSessionFilterState = {
   sessionProjectById?: ReadonlyMap<string, AiVaultSessionProject>
   projectLabelByKey?: ReadonlyMap<string, string>
   hideEmptySessions: boolean
+  /** Hide automation runs and sessions archived in the provider's app; off when omitted. */
+  hideAutomationAndArchived?: boolean
 }
 
 export type AiVaultSessionGroup = {
@@ -95,6 +102,9 @@ export function filterAiVaultSessions(
       return false
     }
     if (filters.hideEmptySessions && isAiVaultSessionEmpty(session)) {
+      return false
+    }
+    if (filters.hideAutomationAndArchived && isAiVaultSessionHiddenByProviderApp(session)) {
       return false
     }
     if (filters.scope === 'workspace') {

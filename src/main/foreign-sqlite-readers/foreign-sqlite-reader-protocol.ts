@@ -3,6 +3,7 @@
 import type { BrowserHistorySqliteFormat } from './browser-history-result'
 import type { OpenCodeSessionCursor } from './opencode-binder-sessions-result'
 import type { OpenCodePromptFailureQuery } from './opencode-prompt-failure-result'
+import type { CodexThreadStatesQuery } from './codex-thread-states-result'
 
 type CursorProfileRequest = {
   id: number
@@ -173,11 +174,17 @@ type BrowserSiteCookieSourceRequest = {
   nowMs: number
 }
 
+type CodexThreadStatesRequest = CodexThreadStatesQuery & {
+  id: number
+  kind: 'codexThreadStates'
+}
+
 export type ForeignSqliteReaderRequest =
   | CursorProfileRequest
   | OpenCodeBinderSessionsRequest
   | OpenCodePromptFailureRequest
   | OpenCodeGoCredentialRequest
+  | CodexThreadStatesRequest
   | CodexStateThreadInfoRequest
   | CodexThreadGoalStatusRequest
   | CodexGoneRunRolloutRequest

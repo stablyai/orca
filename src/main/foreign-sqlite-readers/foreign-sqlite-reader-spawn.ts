@@ -13,6 +13,8 @@ import { ForeignSqliteReaderClient } from './foreign-sqlite-reader-client'
 import { FOREIGN_SQLITE_READER_ENTRY_FILENAME } from './foreign-sqlite-reader-entry-path'
 import type { BinderSessionRow, OpenCodeSessionCursor } from './opencode-binder-sessions-result'
 import type { OpenCodeGoStoredCredentialRead } from './opencode-go-credential-result'
+import type { CodexThreadStatesQuery, CodexThreadStatesRead } from './codex-thread-states-result'
+import { createCodexThreadStatesReader } from './codex-thread-states-reader'
 import type {
   OpenCodePromptFailureQuery,
   OpenCodePromptFailureResult
@@ -36,6 +38,7 @@ function defaultWorkerFactory(): Worker {
 const sharedClient = new ForeignSqliteReaderClient({
   workerFactory: defaultWorkerFactory
 })
+const codexThreadStatesReader = createCodexThreadStatesReader(defaultWorkerFactory)
 
 export function readCursorDesktopProfile(dbPath: string): Promise<CursorDesktopProfileReadResult> {
   return sharedClient.readCursorProfile(dbPath)
@@ -43,6 +46,13 @@ export function readCursorDesktopProfile(dbPath: string): Promise<CursorDesktopP
 
 export function readOpenCodeGoCredential(dbPath: string): Promise<OpenCodeGoStoredCredentialRead> {
   return sharedClient.readOpenCodeGoCredential(dbPath)
+}
+
+/** Codex's thread table changes on every turn, so every read goes to the worker. */
+export function readCodexThreadStatesInWorker(
+  query: CodexThreadStatesQuery
+): Promise<CodexThreadStatesRead> {
+  return codexThreadStatesReader.read(query)
 }
 
 export function readOpenCodePromptFailure(

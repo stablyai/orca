@@ -10405,6 +10405,10 @@
           "environment": "Couldn’t start the naming agent",
           "emptyName": "The agent returned no usable name",
           "unknown": "The naming agent hit an error"
+        },
+        "ProviderAppChatRow": {
+          "transcriptMissing": "Orca could not find this chat’s transcript on disk.",
+          "noWorkspace": "Add a workspace for this project before opening its chats."
         }
       },
       "shared": {
@@ -18197,6 +18201,7 @@
             "agent": "Agent",
             "resetView": "Reset view",
             "hideEmptySessions": "Hide empty sessions",
+            "hideAutomationAndArchived": "Hide automation & archived",
             "workspaceScope": "Workspace",
             "projectScope": "Project",
             "currentProjectLower": "current project",
