@@ -2,6 +2,7 @@ import type { ChunkedStoreApi } from './create-chunked-store'
 import { invalidateWorkspaceNavigation } from '@/lib/workspace/activation/deferred-workspace-navigation'
 import { onWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
 import {
+  isAutomaticDeselection,
   isAutomaticWorktreeClear,
   subscribeWorktreeDeselectionIntent
 } from './workspaces/selection/active-worktree-deselection-intent'
@@ -30,7 +31,12 @@ function installWorkspaceNavigationGuard(
     ['activeWorkspaceKey', 'activeWorktreeId', 'activeWorkspaceExecutionHostId'],
     (next, prev) => {
       // A removal can drop the row and clear selection in one write or separate writes.
-      if (!isAutomaticWorktreeClear(next, prev)) {
+      const selectedSurvivor =
+        isAutomaticDeselection() &&
+        next.activeWorktreeId !== null &&
+        next.activeWorktreeId === prev.activeWorktreeId &&
+        next.activeWorkspaceKey === prev.activeWorkspaceKey
+      if (!selectedSurvivor && !isAutomaticWorktreeClear(next, prev)) {
         invalidateWorkspaceNavigation()
       }
     }

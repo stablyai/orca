@@ -10,6 +10,7 @@ import {
   canGoForwardWorktreeHistory
 } from '@/store/slices/ui/workspace-navigation-history'
 import {
+  selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -64,6 +65,7 @@ function didAvailabilityInputsChange(
     next.repos !== prev.repos ||
     next.worktreeNavHistoryIndex !== prev.worktreeNavHistoryIndex ||
     selectWorktreesByRepo(next) !== selectWorktreesByRepo(prev) ||
+    selectDetectedWorktreesByRepo(next) !== selectDetectedWorktreesByRepo(prev) ||
     selectFolderWorkspaces(next) !== selectFolderWorkspaces(prev)
   )
 }

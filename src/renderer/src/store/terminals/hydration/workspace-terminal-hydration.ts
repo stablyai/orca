@@ -245,7 +245,8 @@ export function createWorkspaceTerminalHydrationActions(
                     folderWorkspaces: selectFolderWorkspaces(s),
                     projectGroups: s.projectGroups,
                     repos: runtimeSessionPlaceholders.repos,
-                    worktreesByRepo
+                    worktreesByRepo,
+                    detectedWorktreesByRepo
                   },
                   activeWorktreeId,
                   activeWorkspaceExecutionHostId

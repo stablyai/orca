@@ -9,13 +9,21 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   parseExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { worktreeWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { resolveWorkspaceCleanupRemovalHostId } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
-import { rememberAuthoritativelyRemovedWorktrees } from '../listing/authoritative-worktree-removal-memory'
+import {
+  forgetAuthoritativelyRemovedWorktrees,
+  rememberAuthoritativelyRemovedWorktrees
+} from '../listing/authoritative-worktree-removal-memory'
 import { unhostedWorktreesMatchRefreshHost } from '../listing/worktree-host-ownership'
+import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
+import { resolveExactWorktreeRoute } from '@/lib/workspace/ownership/worktree-owner-route'
+import type { WorktreeOperationOwnerRecord } from '@/lib/workspace/ownership/worktree-operation-route'
 import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
+import { runAsAutomaticDeselection } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
 import { removeDeleteStatesForWorktreeIds } from './worktree-delete-state'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -32,25 +40,70 @@ function ownerRows(state: RemovalState, worktreeId: string) {
   ]
 }
 
-// A refresh can drop the paired row while the backend is removing it. Keep its aliases until teardown.
+// Capture once. A later catalog can reuse either the SSH target or its publisher.
 export function removalHostIds(
   state: RemovalState,
   worktreeId: string,
-  hostId: ExecutionHostId | null | undefined,
-  admitted?: ReadonlySet<ExecutionHostId>
+  hostId: ExecutionHostId | null | undefined
 ): ReadonlySet<ExecutionHostId> {
-  const hosts = new Set(admitted)
-  if (!hostId) {
-    return hosts
-  }
-  hosts.add(hostId)
-  for (const row of ownerRows(state, worktreeId)) {
-    const aliases = worktreeOwnerHostIds(row)
-    if (aliases.includes(hostId)) {
-      aliases.forEach((alias) => hosts.add(alias))
+  const hosts = new Set<ExecutionHostId>()
+  if (hostId) {
+    const owner = resolveOwner(state, { workspaceId: worktreeId, hostId })
+    if (owner.kind !== 'resolved') {
+      return hosts
+    }
+    hosts.add(hostId)
+    const { endpoint, at } = owner.owner
+    if (endpoint.kind === 'environment') {
+      hosts.add(toRuntimeExecutionHostId(endpoint.environmentId))
+    }
+    if (at !== 'local') {
+      hosts.add(at)
     }
   }
   return hosts
+}
+
+function survivingRowHost(
+  state: RemovalState,
+  row: WorktreeOperationOwnerRecord,
+  hostId: ExecutionHostId,
+  removedHosts: ReadonlySet<ExecutionHostId>
+): ExecutionHostId | null {
+  if (!row.hostId && !row.runtimeOwnerEnvironmentId) {
+    return unhostedWorktreesMatchRefreshHost(state, row.repoId, hostId) ? null : 'local'
+  }
+  const aliases = worktreeOwnerHostIds(row)
+  const otherHost = aliases.find((alias) => !removedHosts.has(alias))
+  if (otherHost) {
+    return otherHost
+  }
+  // A direct SSH row is distinct from the same target behind a server.
+  if (!row.runtimeOwnerEnvironmentId && row.hostId?.startsWith('ssh:')) {
+    const route = resolveExactWorktreeRoute(state, row)
+    const publisher = route.kind === 'resolved' && route.route.runtimeEnvironmentId
+    if (publisher) {
+      const runtime = toRuntimeExecutionHostId(publisher)
+      return removedHosts.has(runtime) ? null : runtime
+    }
+    if (removedHosts.size > 1 || route.kind === 'ambiguous') {
+      return row.hostId
+    }
+  }
+  return null
+}
+
+export function hasConflictingRemovalOwner(
+  state: RemovalState,
+  worktreeId: string,
+  hostId: ExecutionHostId,
+  removedHosts: ReadonlySet<ExecutionHostId>
+): boolean {
+  return ownerRows(state, worktreeId).some(
+    (row) =>
+      worktreeOwnerHostIds(row).includes(hostId) &&
+      survivingRowHost(state, row, hostId, removedHosts) !== null
+  )
 }
 
 export function resolveSameIdSurvivingHostId(
@@ -65,14 +118,7 @@ export function resolveSameIdSurvivingHostId(
     return null
   }
   for (const row of ownerRows(state, worktreeId)) {
-    if (
-      !row.hostId &&
-      !row.runtimeOwnerEnvironmentId &&
-      unhostedWorktreesMatchRefreshHost(state, row.repoId, requiredExecutionHostId)
-    ) {
-      continue
-    }
-    const survivor = worktreeOwnerHostIds(row).find((id) => !removedHosts.has(id))
+    const survivor = survivingRowHost(state, row, requiredExecutionHostId, removedHosts)
     if (survivor) {
       return survivor
     }
@@ -102,13 +148,9 @@ export function removeWorktreeCatalogRows(
   admitted?: ReadonlySet<ExecutionHostId>,
   onRemoveVisible?: (row: Worktree) => void
 ) {
-  const removedHosts = removalHostIds(state, worktreeId, hostId, admitted)
+  const removedHosts = admitted ?? removalHostIds(state, worktreeId, hostId)
   const matches = (row: Worktree) =>
-    row.id === worktreeId &&
-    (!hostId ||
-      (row.hostId || row.runtimeOwnerEnvironmentId
-        ? worktreeOwnerHostIds(row).every((id) => removedHosts.has(id))
-        : unhostedWorktreesMatchRefreshHost(state, row.repoId, hostId)))
+    row.id === worktreeId && (!hostId || !survivingRowHost(state, row, hostId, removedHosts))
   function withoutRemoved<T extends Worktree>(rows: T[], removed?: (row: Worktree) => void): T[] {
     if (!rows.some(matches)) {
       return rows
@@ -170,9 +212,16 @@ export function dropConfirmedHostRow(
   admitted?: ReadonlySet<ExecutionHostId>
 ): boolean {
   let sameIdSurvives = false
+  let sharedHost = false
   requestVirtualizedScrollAnchorRecord('[data-worktree-sidebar]')
-  set((state) => {
-    const removedHosts = removalHostIds(state, worktreeId, requiredExecutionHostId, admitted)
+  const dropRow = (state: RemovalState) => {
+    const removedHosts = admitted ?? removalHostIds(state, worktreeId, requiredExecutionHostId)
+    const exclusiveHosts = new Set(
+      [...removedHosts].filter(
+        (host) => !hasConflictingRemovalOwner(state, worktreeId, host, removedHosts)
+      )
+    )
+    sharedHost = !exclusiveHosts.has(requiredExecutionHostId)
     const survivingHostId = resolveSameIdSurvivingHostId(
       state,
       worktreeId,
@@ -185,16 +234,19 @@ export function dropConfirmedHostRow(
     const removedActiveHost =
       state.activeWorktreeId === worktreeId &&
       state.activeWorkspaceExecutionHostId !== null &&
-      removedHosts.has(state.activeWorkspaceExecutionHostId)
+      exclusiveHosts.has(state.activeWorkspaceExecutionHostId)
     const removedStampTargets: ({ id: string; hostId: ExecutionHostId } | { identity: string })[] =
-      [...removedHosts].map((hostId) => ({ id: worktreeId, hostId }))
+      [...exclusiveHosts].map((hostId) => ({ id: worktreeId, hostId }))
     const catalog = removeWorktreeCatalogRows(
       state,
       worktreeId,
       requiredExecutionHostId,
       removedHosts,
-      (row) =>
-        removedStampTargets.push({ identity: composeWorktreeHostIdentity(row.hostId, row.id) })
+      (row) => {
+        if (!row.hostId) {
+          removedStampTargets.push({ identity: composeWorktreeHostIdentity(row.hostId, row.id) })
+        }
+      }
     )
     return {
       ...catalog,
@@ -212,9 +264,14 @@ export function dropConfirmedHostRow(
         : {}),
       sortEpoch: state.sortEpoch + 1
     }
-  })
+  }
+  runAsAutomaticDeselection(() => set(dropRow))
   if (parseExecutionHostId(requiredExecutionHostId)?.kind === 'ssh') {
-    rememberAuthoritativelyRemovedWorktrees(requiredExecutionHostId, [worktreeId])
+    if (sharedHost) {
+      forgetAuthoritativelyRemovedWorktrees(requiredExecutionHostId, [worktreeId])
+    } else {
+      rememberAuthoritativelyRemovedWorktrees(requiredExecutionHostId, [worktreeId])
+    }
   }
   return sameIdSurvives
 }

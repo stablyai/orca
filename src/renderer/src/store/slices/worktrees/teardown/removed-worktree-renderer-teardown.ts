@@ -29,12 +29,18 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   hostId: ExecutionHostId | undefined
   requiredExecutionHostId: ExecutionHostId | null
   removedHosts: ReadonlySet<ExecutionHostId>
+  preserveSurvivor: () => boolean
   beforeRemoval: WorktreeStateBeforeRemoval
   /** The catalog the host's removal produced, when the host stamps it. */
   catalogVersion?: WorktreeCatalogVersion
   confirmedDiscards?: ConfirmedUnsavedDiscards
 }): Promise<void> {
   const { set, get, worktreeId, hostId, requiredExecutionHostId, beforeRemoval } = args
+  // A catalog refresh can publish a different owner during any teardown await.
+  const { preserveSurvivor } = args
+  if (preserveSurvivor()) {
+    return
+  }
   // Record removal version before await so earlier listings cannot restore its row.
   if (hostId && args.catalogVersion) {
     const catalogVersion = args.catalogVersion
@@ -63,6 +69,9 @@ export async function tearDownRemovedWorktreeRendererState(args: {
   await Promise.resolve(
     get().shutdownWorktreeBrowsers(worktreeId, { preserveWorktreeSelection: true })
   )
+  if (preserveSurvivor()) {
+    return
+  }
   // Why here too: an SSH or paired workspace's pages use this desktop's profile, which that host's removal never reaches.
   void get().deleteManagedBrowserSessionProfile({ kind: 'worktree', id: worktreeId })
   await get().shutdownWorktreeTerminals(worktreeId, {
@@ -70,6 +79,9 @@ export async function tearDownRemovedWorktreeRendererState(args: {
     // The backend removal above already killed the workspace's PTYs.
     backendOwnsPtyTeardown: true
   })
+  if (preserveSurvivor()) {
+    return
+  }
   // Why: dispose the SSH relay AFTER terminal teardown so a still-mounted pane can't hit a gone relay and toast "SSH not active".
   const runtimeCleanup = await cleanupEphemeralVmRuntimesForDeleted(
     requiredExecutionHostId
@@ -80,6 +92,9 @@ export async function tearDownRemovedWorktreeRendererState(args: {
         }
       : { workspaceIds: [worktreeId] }
   )
+  if (preserveSurvivor()) {
+    return
+  }
   const tabs = get().tabsByWorktree[worktreeId] ?? []
   const tabIds = new Set(tabs.map((t) => t.id))
 

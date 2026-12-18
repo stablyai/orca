@@ -16,9 +16,10 @@ import {
 import {
   resolveSameIdSurvivingHostId,
   dropConfirmedHostRow,
-  removalHostIds
+  hasConflictingRemovalOwner
 } from './host-qualified-worktree-row-removal'
 import '../../../../../../shared/git/branches/preserved-branch-cleanup'
+import { getWorktreeRemovalHostChangedError } from '../listing/worktree-slice-constants'
 import { keepReplaced } from './worktree-delete-state'
 import { pruneHostedReviewLinkMutationGenerations } from '../metadata/hosted-review-link-mutation'
 import { rememberAuthoritativelyRemovedWorktrees } from '../listing/authoritative-worktree-removal-memory'
@@ -71,7 +72,7 @@ export function createCompleteWorktreeRemoval(
     hostId,
     removalGenerationGuard,
     sameIdSurvivingHostId,
-    removedHosts: admittedHosts,
+    removedHosts,
     deleteStateKey
   }) => {
     const repoId = getRepoIdFromWorktreeId(worktreeId)
@@ -84,6 +85,11 @@ export function createCompleteWorktreeRemoval(
       removalRoute?.runtimeEnvironmentId
     )
 
+    const sharesConfirmedHost = () =>
+      !!hostId && hasConflictingRemovalOwner(get(), worktreeId, hostId, removedHosts)
+    if (sharesConfirmedHost()) {
+      throw new Error(getWorktreeRemovalHostChangedError())
+    }
     const worktreeBeforeRemoval = findWorktreeOnConfirmedHost(
       get,
       worktreeId,
@@ -155,10 +161,6 @@ export function createCompleteWorktreeRemoval(
       return keepReplaced(set, deleteStateKey, removalResult)
     }
 
-    const targetHostId = requiredExecutionHostId ?? hostId
-    retireRemovedWorktreeCommitDrafts(worktreeId, targetHostId)
-    beforeRemoval = retireWorktreeDraftOwners(beforeRemoval)
-
     if (!snapshotPruneHandledByLocalMain) {
       await recordRemovedWorktreeSnapshotPrune({
         worktreeId,
@@ -168,44 +170,45 @@ export function createCompleteWorktreeRemoval(
     }
 
     // Same-ID survivor keeps shared surfaces; remove only confirmed host row, but still clean its unshared VM (completeSameIdHostScopedRemoval).
-    const removedHosts = removalHostIds(get(), worktreeId, targetHostId, admittedHosts)
-    if (requiredExecutionHostId) {
-      const ignoreScan = options?.ignoreWorkspaceCleanupScanSurvivors === true
+    const sharedHost = sharesConfirmedHost()
+    if (!sharedHost) {
+      retireRemovedWorktreeCommitDrafts(worktreeId, hostId)
+      beforeRemoval = retireWorktreeDraftOwners(beforeRemoval)
+    }
+    const ignoreScan = options?.ignoreWorkspaceCleanupScanSurvivors === true
+    const preserveSurvivor = () => {
+      if (!hostId) {
+        return false
+      }
       const survivor = resolveSameIdSurvivingHostId(
         get(),
         worktreeId,
-        requiredExecutionHostId,
+        hostId,
         ignoreScan,
         removedHosts,
         sameIdSurvivingHostId,
         options?.sameIdSurvivingHostId
       )
-      if (
-        survivor &&
-        dropConfirmedHostRow(
-          set,
-          worktreeId,
-          requiredExecutionHostId,
-          survivor,
-          ignoreScan,
-          removedHosts
-        )
-      ) {
-        const scopedResult = await completeSameIdHostScopedRemoval({
-          set,
-          get,
-          worktreeId,
-          requiredExecutionHostId,
-          removalResult,
-          removalRoute,
-          target,
-          worktreeBeforeRemoval,
-          suppressPreservedBranchToast: options?.suppressPreservedBranchToast === true,
-          rowAlreadyDropped: true
-        })
-        archiveHook.warn(removalResult)
-        return scopedResult
-      }
+      return (
+        !!survivor &&
+        dropConfirmedHostRow(set, worktreeId, hostId, survivor, ignoreScan, removedHosts)
+      )
+    }
+    if (hostId && preserveSurvivor()) {
+      const scopedResult = await completeSameIdHostScopedRemoval({
+        set,
+        get,
+        worktreeId,
+        requiredExecutionHostId: hostId,
+        removalResult,
+        removalRoute,
+        target,
+        worktreeBeforeRemoval,
+        suppressPreservedBranchToast: options?.suppressPreservedBranchToast === true,
+        sharedHost
+      })
+      archiveHook.warn(removalResult)
+      return scopedResult
     }
 
     // Why: invalidate stale probes once deletion is authoritative, so an old toast can't mutate a same-path replacement.
@@ -237,6 +240,7 @@ export function createCompleteWorktreeRemoval(
       hostId,
       requiredExecutionHostId,
       removedHosts,
+      preserveSurvivor,
       beforeRemoval,
       catalogVersion: removalResult?.catalogVersion,
       confirmedDiscards: options?.confirmedDiscards

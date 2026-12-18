@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getAiVaultResumeWorkspaceExecutionHostId } from '@/lib/agent-session/resume/history/ai-vault-resume-target'
 import { resolveWorkspaceHistoryEntry } from '@/store/slices/ui/workspace-navigation-live-entry'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   readRuntimeHostContact,
   type RuntimeHostContact
@@ -120,15 +121,28 @@ export function useAiVaultPanelHostScope(
     [runtimeHostOptions]
   )
   // Why: closing the last tab leaves no workspace, which says nothing about the host; keep the last one's (#40727).
-  const navHistory = useAppStoreKey('worktreeNavHistory')
-  const navHistoryIndex = useAppStoreKey('worktreeNavHistoryIndex')
-  const lastVisit = useMemo(() => {
-    const entry =
-      workspaceId === null
-        ? findLastVisitedLiveWorkspaceEntry(navHistory, navHistoryIndex, resumeTargetState)
-        : null
-    return entry ? resolveWorkspaceHistoryEntry(entry, resumeTargetState) : undefined
-  }, [navHistory, navHistoryIndex, resumeTargetState, workspaceId])
+  const lastVisit = useAppStoreFieldsWhen(
+    workspaceId === null,
+    [
+      'worktreeNavHistory',
+      'worktreeNavHistoryIndex',
+      'folderWorkspaces',
+      'projectGroups',
+      'repos',
+      'worktreesByRepo',
+      'detectedWorktreesByRepo',
+      'deleteStateByWorktreeId'
+    ],
+    useShallow((state) => {
+      const entry = findLastVisitedLiveWorkspaceEntry(
+        state.worktreeNavHistory,
+        state.worktreeNavHistoryIndex,
+        state
+      )
+      return entry ? resolveWorkspaceHistoryEntry(entry, state) : undefined
+    }),
+    undefined
+  )
   const hostScope = useAiVaultExecutionHostScope({
     activeWorktreeId: workspaceId ?? lastVisit?.id ?? null,
     visitedHostId: lastVisit?.hostId,

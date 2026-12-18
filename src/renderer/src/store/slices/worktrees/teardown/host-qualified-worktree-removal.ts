@@ -8,7 +8,11 @@ import {
 } from '@/lib/workspace/ownership/worktree-operation-route'
 import { captureWorktreeOperationGenerationGuard } from '@/lib/workspace/ownership/worktree-operation-generation'
 import { getWorktreeRemovalHostChangedError } from '../listing/worktree-slice-constants'
-import { removalHostIds, resolveSameIdSurvivingHostId } from './host-qualified-worktree-row-removal'
+import {
+  hasConflictingRemovalOwner,
+  removalHostIds,
+  resolveSameIdSurvivingHostId
+} from './host-qualified-worktree-row-removal'
 import { ambiguousWorkspaceOwnerMessage } from '@/lib/workspace/ownership/duplicate-paired-servers'
 
 /** Resolve confirmed host when given, otherwise use focus-free owner routing. */
@@ -48,9 +52,15 @@ export function beginHostQualifiedRemoval(
   const resolveRemovalRoute = (): WorktreeOperationRoute | null =>
     resolveHostQualifiedRemovalRoute(get, worktreeId, requiredExecutionHostId)
   const removalRoute = resolveRemovalRoute()
-  if (!removalRoute && (!forgetLocalOnly || !requiredExecutionHostId)) {
+  const hostId = requiredExecutionHostId ?? removalRoute?.executionHostId ?? undefined
+  const removedHosts = removalHostIds(get(), worktreeId, hostId)
+  if (
+    (!removalRoute && (!forgetLocalOnly || !requiredExecutionHostId)) ||
+    (hostId &&
+      (!removedHosts.size || hasConflictingRemovalOwner(get(), worktreeId, hostId, removedHosts)))
+  ) {
     // Early refusal bypasses removal’s catch; clear optimistic deleting state or its spinner outlives the toast.
-    get().clearWorktreeDeleteState(worktreeId)
+    get().clearWorktreeDeleteState(worktreeId, requiredExecutionHostId ?? undefined)
     return { ok: false, error: ambiguousWorkspaceOwnerMessage(get(), worktreeId) }
   }
   // Fail closed rather than delete on a host the caller never confirmed.
@@ -59,10 +69,9 @@ export function beginHostQualifiedRemoval(
     removalRoute &&
     removalRoute.executionHostId !== requiredExecutionHostId
   ) {
-    get().clearWorktreeDeleteState(worktreeId)
+    get().clearWorktreeDeleteState(worktreeId, requiredExecutionHostId ?? undefined)
     return { ok: false, error: getWorktreeRemovalHostChangedError() }
   }
-  const removedHosts = removalHostIds(get(), worktreeId, requiredExecutionHostId)
   const sameIdSurvivingHostId = resolveSameIdSurvivingHostId(
     get(),
     worktreeId,
@@ -73,7 +82,7 @@ export function beginHostQualifiedRemoval(
   return {
     ok: true,
     removalRoute,
-    hostId: removalRoute?.executionHostId ?? requiredExecutionHostId ?? undefined,
+    hostId,
     removalGenerationGuard: removalRoute
       ? captureWorktreeOperationGenerationGuard(
           get,

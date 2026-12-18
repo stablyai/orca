@@ -18,7 +18,6 @@ import { completePreservedBranchCleanup } from './complete-preserved-branch-clea
 import { preservedBranchCleanupKey } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
 import { preservedBranchRuntimeTargetByCleanupKey } from './preserved-branch-cleanup-target'
 import { worktreeHostMatchOptions, worktreeMatchesHost } from '../listing/worktree-host-ownership'
-import { dropConfirmedHostRow } from './host-qualified-worktree-row-removal'
 
 type PreservedBranchWorktree = Pick<Worktree, 'displayName' | 'isMainWorktree'> | undefined
 type RemoveWorktreeSliceResult = Awaited<ReturnType<WorktreeSlice['removeWorktree']>>
@@ -74,7 +73,7 @@ export async function completeSameIdHostScopedRemoval(args: {
   target: RuntimeClientTarget
   worktreeBeforeRemoval: PreservedBranchWorktree
   suppressPreservedBranchToast: boolean
-  rowAlreadyDropped?: boolean
+  sharedHost: boolean
 }): Promise<Awaited<RemoveWorktreeSliceResult>> {
   const {
     set,
@@ -87,24 +86,24 @@ export async function completeSameIdHostScopedRemoval(args: {
     worktreeBeforeRemoval,
     suppressPreservedBranchToast
   } = args
-  // Why first: a listing scanned before this removal must not restore the dropped host row.
-  const catalogVersion = removalResult?.catalogVersion
-  if (catalogVersion) {
-    set((s) =>
-      appliedWorktreeCatalogVersionPatch(
-        s,
-        getRepoIdFromWorktreeId(worktreeId),
-        requiredExecutionHostId,
-        catalogVersion
+  // A reused physical host cannot identify which publisher owns a VM or catalog version.
+  if (!args.sharedHost) {
+    // Why first: a listing scanned before this removal must not restore the dropped host row.
+    const catalogVersion = removalResult?.catalogVersion
+    if (catalogVersion) {
+      set((s) =>
+        appliedWorktreeCatalogVersionPatch(
+          s,
+          getRepoIdFromWorktreeId(worktreeId),
+          requiredExecutionHostId,
+          catalogVersion
+        )
       )
-    )
-  }
-  const runtimeCleanup = await cleanupEphemeralVmRuntimesForDeleted({
-    hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: requiredExecutionHostId }]
-  })
-  await purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)
-  if (!args.rowAlreadyDropped) {
-    dropConfirmedHostRow(set, worktreeId, requiredExecutionHostId)
+    }
+    const runtimeCleanup = await cleanupEphemeralVmRuntimesForDeleted({
+      hostScopedWorkspaces: [{ workspaceId: worktreeId, executionHostId: requiredExecutionHostId }]
+    })
+    await purgeOrphanedRuntimeSshProjects(get, runtimeCleanup.destroyedSshTargetIds)
   }
   const preservedBranch = removalResult?.preservedBranch
   if (!preservedBranch) {

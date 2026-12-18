@@ -26,19 +26,28 @@ export function registerWorktreeActivationIpcBridge(
       }
       const { repoId, worktreeId, executionHostId, tabId, providesInitialSurface } = request
       const state = useAppStore.getState()
+      const active = state.activeWorktreeId === worktreeId
+      const direct = parseWorkspaceKey(worktreeId)?.type === 'folder' || !repoId
+      const host =
+        executionHostId ?? (tabId && active ? state.activeWorkspaceExecutionHostId : null)
+      const target = workspaceRevealTarget(
+        useAppStore.getState,
+        { worktreeId, executionHostId: host ?? (direct ? undefined : 'local') },
+        controller.signal
+      )
       if (
         tabId &&
-        state.activeWorktreeId === worktreeId &&
-        (!executionHostId || executionHostId === state.activeWorkspaceExecutionHostId)
+        active &&
+        (!host || host === state.activeWorkspaceExecutionHostId) &&
+        target.isLive()
       ) {
         invalidateWorkspaceNavigation()
         state.setActiveView('terminal')
-        if (selectRevealedTabInWorktree(worktreeId, tabId)) {
+        if (selectRevealedTabInWorktree(target, tabId)) {
           return
         }
       }
-      if (parseWorkspaceKey(worktreeId)?.type === 'folder' || !repoId) {
-        const target = workspaceRevealTarget(useAppStore.getState, request, controller.signal)
+      if (direct) {
         navigateWithActivation(({ activateAndRevealWorkspace }) => {
           const activated = activateAndRevealWorkspace(worktreeId, {
             executionHostId: target.executionHostId,
@@ -46,21 +55,29 @@ export function registerWorktreeActivationIpcBridge(
             fromOwnerRouting: true
           })
           if (tabId && activated !== false) {
-            selectRevealedTabInWorktree(worktreeId, tabId)
+            selectRevealedTabInWorktree(target, tabId)
           }
         }, target.isLive)
         return
       }
-      const allowRuntimeEnvironment = Boolean(executionHostId?.startsWith('runtime:'))
+      // A new CLI checkout can first acquire its publisher during discovery.
+      const onActivated = tabId
+        ? () => {
+            const discovered = target.known
+              ? target
+              : workspaceRevealTarget(useAppStore.getState, target, controller.signal)
+            selectRevealedTabInWorktree(discovered, tabId)
+          }
+        : undefined
       void worktreeRuntime
         .activateNotifiedWorktree(
           { ...request, type: 'activateWorktree', repoId },
           {
-            allowRuntimeEnvironment,
-            ...(executionHostId ? { executionHostId } : {}),
+            allowRuntimeEnvironment: target.executionHostId.startsWith('runtime:'),
+            ...(host ? { executionHostId: host } : {}),
             fromOwnerRouting: true,
-            isCurrent: () => !controller.signal.aborted,
-            ...(tabId ? { onActivated: () => selectRevealedTabInWorktree(worktreeId, tabId) } : {})
+            isCurrent: target.known ? target.isLive : () => !controller.signal.aborted,
+            onActivated
           }
         )
         .catch((error) => console.error('Failed to activate CLI-created worktree:', error))
