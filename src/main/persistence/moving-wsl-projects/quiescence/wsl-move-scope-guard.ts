@@ -24,7 +24,7 @@ export class WslMoveProjectFencedError extends Error {
   constructor(hostDistro?: string | null) {
     super(
       hostDistro
-        ? `This project now runs on its ${hostDistro} WSL host, so its terminals open there. Use it on this computer again to open one here.`
+        ? `This project now runs on its ${hostDistro} WSL host. Open it from that host instead.`
         : 'This project is moving to its WSL host. Try again when the move finishes.'
     )
     this.name = 'WslMoveProjectFencedError'
@@ -157,7 +157,7 @@ export function assertWslMoveProjectWritable(
   ref: WslMoveProjectRef | null
 ): void {
   if (isWslMoveProjectBlocked(store, ref)) {
-    throw new WslMoveProjectFencedError()
+    throw new WslMoveProjectFencedError(wslMoveHostDistro(ref))
   }
 }
 
@@ -249,7 +249,7 @@ export function shouldDropWslMoveProjectUpdate(
     return false
   }
   if (!isPassiveWorkspaceUpdate(updates)) {
-    throw new WslMoveProjectFencedError()
+    throw new WslMoveProjectFencedError(wslMoveHostDistro(ref))
   }
   return true
 }
@@ -303,8 +303,9 @@ export function assertWslMoveWorkspaceWritable(
   store: ProjectStore | undefined,
   workspaceId: string | null | undefined
 ): void {
-  if (isWslMoveWorkspaceBlocked(store, workspaceId)) {
-    throw new WslMoveProjectFencedError()
+  const ref = workspaceId ? wslMoveProjectRefForWorkspace(workspaceId) : null
+  if (isWslMoveProjectBlocked(store, ref)) {
+    throw new WslMoveProjectFencedError(wslMoveHostDistro(ref))
   }
 }
 
