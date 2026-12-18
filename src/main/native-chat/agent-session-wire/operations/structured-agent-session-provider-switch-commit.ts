@@ -198,8 +198,10 @@ export async function commitProviderSwitchOnRecord(
       : undefined
   const fromModel = record.options?.model
   const model = target.options?.model
-  const label = (agent: StructuredAgentId, m?: string) =>
-    resolveSwitchModelDisplayLabel(context.deps, agent, m, sessionId, record.launchDirectory)
+  const label = (agent: StructuredAgentId, m?: string) => {
+    const sid = agent === record.provider ? sessionId : undefined
+    return resolveSwitchModelDisplayLabel(context.deps, agent, m, sid, record.launchDirectory)
+  }
   const [fromModelLabel, toModelLabel] = hasHistory
     ? await Promise.all([label(record.provider, fromModel), label(target.provider, model)])
     : [undefined, undefined]

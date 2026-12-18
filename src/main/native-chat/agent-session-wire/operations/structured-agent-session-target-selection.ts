@@ -192,13 +192,12 @@ export async function stageTargetOnRecord(
     return fail(refusal)
   }
   const options = filterSupportedSwitchOptions(deps.agents, target.agent, target.options)
-  const dir = rec.launchDirectory
   const modelLabel = await resolveSwitchModelDisplayLabel(
     deps,
     target.agent,
     options?.model,
-    sessionId,
-    dir
+    undefined,
+    rec.launchDirectory
   )
   const staged: ps.StructuredAgentSessionStagedTargetSelection = {
     agent: target.agent,

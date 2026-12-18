@@ -135,10 +135,7 @@ export function createHostSwitchHandoverHooks(
             : undefined
           : ps.isExternalStagedTarget(r.stagedTargetSelection)
             ? r.stagedTargetSelection
-            : !r.stagedTargetSelection &&
-                r.defaultSwitchDismissedAt === undefined &&
-                defTarget &&
-                !defTarget(r)
+            : r.defaultSwitchDismissedAt === undefined && defTarget && !defTarget(r)
               ? undefined
               : explicitMeta
       const candidate = derived || admittedExternal ? resolveDynamic(record) : explicitTarget
@@ -267,15 +264,15 @@ export function createHostSwitchHandoverHooks(
       lookups.delete(sessionId)
       const opts = filterSupportedSwitchOptions(ctx.deps.agents, target.agent, target.options)
       const st = latest.stagedTargetSelection
+      const stExt = ps.isExternalStagedTarget(st)
       const match =
         st !== undefined && ps.structuredTargetSelectionsEqual({ ...target, options: opts }, st)
-      const ext = admittedExternal || (match && ps.isExternalStagedTarget(st))
       const changedBy = admittedExternal
-        ? (ps.isExternalStagedTarget(st) ? st : explicitMeta)?.changedBy
-        : match && (!derived || ext)
+        ? (stExt ? st : explicitMeta)?.changedBy
+        : match && (derived ? stExt : !stExt)
           ? st.changedBy
           : undefined
-      const source = derived || ext ? ('default-follow' as const) : undefined
+      const source = derived || admittedExternal ? ('default-follow' as const) : undefined
       await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
         provider: target.agent,
         accountHome: existing.accountHome,

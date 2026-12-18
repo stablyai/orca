@@ -187,7 +187,7 @@ export async function resolveSwitchModelDisplayLabel(
   deps: Parameters<typeof savedAgentSessionCatalogModels>[0],
   agent: StructuredAgentId,
   modelId: string | undefined,
-  sessionId: string,
+  sessionId?: string,
   workspacePath?: string | null
 ): Promise<string | undefined> {
   type R = { id: string; label?: string; isDefault?: boolean; resolvedModel?: string | null }
