@@ -3,7 +3,12 @@
  * it, so a one-off registry miss can't make the act and a gate disagree on which distro it is.
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { getCachedWslDistros, listWslDistrosAsync } from './distro-catalog'
+import {
+  getDefaultWslDistro,
+  getWslDistroCatalogRevision,
+  listWslDistrosAsync,
+  rememberWslDefaultDistro
+} from './distro-catalog'
 import { readLxssRegistry } from './wsl-distro-registry-id'
 
 /** WSL couldn't say which distro is the default (registry and `wsl --list` both failed). */
@@ -13,7 +18,7 @@ export type WslDefaultDistro = string | null | typeof UNRESOLVED_WSL_DEFAULT
 // Short: a `--set-default` counts within seconds, and checks in a burst share one reg.exe.
 export const WSL_DEFAULT_DISTRO_TTL_MS = 5_000
 
-let cached: { value: WslDefaultDistro; at: number; list: readonly string[] | null } | null = null
+let cached: { value: WslDefaultDistro; at: number; revision: number } | null = null
 let inFlight: Promise<WslDefaultDistro> | null = null
 const pinned = new AsyncLocalStorage<{ value: WslDefaultDistro; active: boolean }>()
 
@@ -36,13 +41,23 @@ async function readRegistryDefault(): Promise<{ distro: string | null } | 'unrea
 }
 
 async function readDefault(): Promise<WslDefaultDistro> {
+  const revision = getWslDistroCatalogRevision()
   const registry = await readRegistryDefault()
-  if (registry !== 'unreadable') {
-    return registry.distro
+  let value: WslDefaultDistro
+  if (revision !== getWslDistroCatalogRevision()) {
+    value = getDefaultWslDistro({ cachedOnly: true }) ?? UNRESOLVED_WSL_DEFAULT
+  } else if (registry !== 'unreadable') {
+    rememberWslDefaultDistro(registry.distro)
+    value = registry.distro
+  } else {
+    // When the registry is blocked, the list must still confirm there are installed distros.
+    const listed = await listWslDistrosAsync().catch(() => [])
+    const distro = listed.length ? getDefaultWslDistro({ cachedOnly: true }) : null
+    value = distro ?? UNRESOLVED_WSL_DEFAULT
   }
-  // Registry blocked (policy, timeout) but wsl.exe may work: `--list` names the default first.
-  const listed = await listWslDistrosAsync().catch(() => [])
-  return listed[0] ?? UNRESOLVED_WSL_DEFAULT
+  // Capture the revision alongside the answer, before a later removal can supersede it.
+  cached = { value, at: performance.now(), revision: getWslDistroCatalogRevision() }
+  return value
 }
 
 /** The default distro: the act's pinned answer inside one, else a short-lived shared read. */
@@ -58,24 +73,13 @@ export async function resolveWslDefaultDistro(): Promise<WslDefaultDistro> {
   if (
     cached &&
     performance.now() - cached.at < WSL_DEFAULT_DISTRO_TTL_MS &&
-    cached.list === getCachedWslDistros()
+    cached.revision === getWslDistroCatalogRevision()
   ) {
     return cached.value
   }
-  if (!inFlight) {
-    const read = readDefault()
-    inFlight = read
-    void read
-      .then((value) => {
-        // After the read: its own `--list` fallback may have refreshed the list.
-        cached = { value, at: performance.now(), list: getCachedWslDistros() }
-      })
-      .finally(() => {
-        if (inFlight === read) {
-          inFlight = null
-        }
-      })
-  }
+  inFlight ??= readDefault().finally(() => {
+    inFlight = null
+  })
   return inFlight
 }
 

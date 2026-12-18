@@ -3,10 +3,12 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import { toWslExecutionSpace } from '../../../shared/file-access/wsl-paths'
 import {
   currentClaudeTarget,
+  PendingClaudeReceipts,
   matchesClaudeTarget,
   sameClaudeTarget,
   type ClaudeUsageTarget
 } from './claude-usage-target'
+import { resolveWslDefaultDistro } from '../../wsl/discovery/wsl-default-distro'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { RateLimitServiceLiveUsage, matchesClaudeUsageAccount } from './service-live-usage'
 import { hasUsageWindows } from './service-result-policy'
@@ -38,15 +40,9 @@ import {
   normalizeClaudeConfigDir
 } from './service-types'
 
-const MAX_PENDING_CLAUDE_RECEIPTS = 64
-
-type PendingClaudeReceipts = {
-  receipts: { event: ClaudeStatusLineRateLimits; source: ClaudeUsageTarget }[]
-  lookup?: ClaudeUsageTarget
-}
-
 export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsage {
   protected pendingClaudeReceipts?: PendingClaudeReceipts
+  protected checkingClaudeDefault?: PendingClaudeReceipts
 
   claudeSelectionKey(settings: GlobalSettings): string {
     const target = currentClaudeTarget(
@@ -71,6 +67,7 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
 
   protected selectClaudeTarget(target?: ClaudeAccountSelectionTarget) {
     const previous = this.resolvedClaudeTarget
+    this.checkingClaudeDefault = undefined
     this.claudeFetchTarget = normalizeClaudeAccountSelectionTarget(target)
     this.claudeFetchGeneration += 1
     const next = currentClaudeTarget(this.claudeFetchTarget, this.selectedClaudeAccountId)
@@ -119,26 +116,23 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
       return previous
     }
     const target = currentClaudeTarget(this.claudeFetchTarget, this.selectedClaudeAccountId)
-    if (sameClaudeTarget(previous, target)) {
-      return previous
-    }
-    this.resolvedClaudeTarget = target
-    const pending = this.pendingClaudeReceipts
     if (!previous.wslDistro) {
+      this.resolvedClaudeTarget = target
+      const pending = this.pendingClaudeReceipts
       if (pending) {
-        pending.receipts = pending.receipts.filter(({ source }) =>
-          matchesClaudeTarget(target, source)
-        )
-        if (!pending.receipts.length) {
-          this.pendingClaudeReceipts = undefined
-        } else if (!pending.lookup) {
-          // Discovery may complete synchronously inside the lookup for this receipt.
-          void this.resolvePendingClaudeReceipts(pending, target)
+        // A removal can retire part of an unresolved batch without changing the target.
+        const kept = pending.forTarget(target)
+        this.pendingClaudeReceipts = kept
+        if (kept && !kept.lookup && (target.wslDistro || pending.lookup)) {
+          void this.resolvePendingClaudeReceipts(kept, target)
         }
       }
       return target
     }
-    // Every queued receipt was admitted for the outgoing account. Retire its lookup too.
+    if (sameClaudeTarget(previous, target)) {
+      return previous
+    }
+    this.resolvedClaudeTarget = target
     this.claudeFetchGeneration += 1
     this.lastClaudeCheckCompletedAt = null
     this.activeFailureStreakByProvider.claude = 0
@@ -191,29 +185,54 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
       return
     }
     const target = this.reconcileClaudeTarget()
-    const matchesSource = matchesClaudeTarget(target, source, !this.claudeFetchTarget.wslDistro)
+    const selection = this.claudeFetchTarget
+    if (!matchesClaudeTarget(target, source, !selection.wslDistro)) {
+      if (
+        process.platform === 'win32' &&
+        target.wslDistro &&
+        matchesClaudeTarget(selection, source, true)
+      ) {
+        const pending = this.checkingClaudeDefault ?? new PendingClaudeReceipts()
+        pending.add(event, { ...source, accountId: this.selectedClaudeAccountId?.(source) })
+        if (!this.checkingClaudeDefault) {
+          this.checkingClaudeDefault = pending
+          void this.checkClaudeDefault(pending)
+        }
+      }
+      return
+    }
     if (
       this.lastClaudeAuthSnapshot &&
       matchesClaudeTarget(target, this.lastClaudeAuthSnapshot.readingAccount)
     ) {
-      if (matchesSource) {
-        this.acceptLiveClaudeRateLimits(event)
-      }
+      this.acceptLiveClaudeRateLimits(event)
       return
     }
-    if (!matchesSource || !this.claudeAuthPreparationResolver) {
+    if (!this.claudeAuthPreparationResolver) {
       return
     }
-    const pending: PendingClaudeReceipts = (this.pendingClaudeReceipts ??= { receipts: [] })
-    if (pending.receipts.length >= MAX_PENDING_CLAUDE_RECEIPTS) {
-      pending.receipts.shift()
-    }
+    const pending = (this.pendingClaudeReceipts ??= new PendingClaudeReceipts())
     const accountId =
       target.runtime === 'wsl' && !target.wslDistro
         ? this.selectedClaudeAccountId?.(source)
         : target.accountId
-    pending.receipts.push({ event, source: { ...source, accountId } })
+    pending.add(event, { ...source, accountId })
     void this.resolvePendingClaudeReceipts(pending, target)
+  }
+
+  // The first report from a different distro may be the only hint of --set-default.
+  private async checkClaudeDefault(pending: PendingClaudeReceipts): Promise<void> {
+    await resolveWslDefaultDistro().catch(() => null)
+    if (this.checkingClaudeDefault !== pending) {
+      return
+    }
+    this.checkingClaudeDefault = undefined
+    const target = this.reconcileClaudeTarget()
+    for (const { event, source } of pending.receipts) {
+      if (matchesClaudeTarget(target, source)) {
+        this.ingestLiveClaudeRateLimits(event, source)
+      }
+    }
   }
 
   private async resolvePendingClaudeReceipts(

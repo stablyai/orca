@@ -111,6 +111,23 @@ it('keeps newer usage for the Ubuntu slot resolved by an unnamed WSL target on r
   expect(published[0].claude?.session?.usedPercent).toBe(65)
 })
 
+it('settles a first live report against a fresh snapshot when the default was unnamed', async () => {
+  const claudeTarget = { runtime: 'wsl', wslDistro: null } as const
+  const live = reading(20, { accountId: null, runtime: 'wsl', wslDistro: 'Ubuntu' })
+  let state = createEmptyRateLimitState({ claudeTarget })
+  const published: RateLimitState[] = []
+  const initial = createInitialUsageSnapshot(
+    async () => state,
+    (snapshot) => published.push(snapshot),
+    () => {}
+  )
+  const pending = initial.setDemand(true)
+  state = { ...state, claude: live }
+  initial.remember([{ provider: 'claude', accountId: null, isFetching: false, rateLimits: live }])
+  await pending
+  expect(published).toEqual([state])
+})
+
 it('keeps a newer inactive host reading across a retry with WSL selected', async () => {
   const { initial, published, attempt, disconnect } = setup()
   const host = { accountId: 'local', runtime: 'host', wslDistro: null } as const

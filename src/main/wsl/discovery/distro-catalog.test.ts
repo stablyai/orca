@@ -49,6 +49,20 @@ it('keeps a distro name outside ASCII on the sync wsl.exe --list path', async ()
   expect(listWslDistros()).toEqual(['开发环境', 'Ubuntu'])
 })
 
+it('does not let the first list undo a newer registry removal', async () => {
+  const { forgetUnregisteredWslDistro, getDefaultWslDistro, listWslDistrosAsync } =
+    await loadCatalog()
+  const { isWslDistroForgotten } = await import('./wsl-forgotten-distros')
+  const old = Promise.withResolvers<string>()
+  vi.mocked(runWslExe).mockReturnValueOnce(old.promise)
+  const first = listWslDistrosAsync()
+  forgetUnregisteredWslDistro('ubuntu')
+  old.resolve('Ubuntu\r\nDebian\r\n')
+  await first
+  expect(isWslDistroForgotten('Ubuntu')).toBe(true)
+  expect(getDefaultWslDistro({ cachedOnly: true })).not.toBe('Ubuntu')
+})
+
 it('drops a forgotten distro without listing again, and lists it again once re-imported', async () => {
   vi.useFakeTimers({ now: 1_000_000 })
   const { forgetUnregisteredWslDistro, listWslDistros, listWslDistrosAsync } = await loadCatalog()

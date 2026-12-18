@@ -228,7 +228,10 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   start(options: { fetchImmediately?: boolean } = {}): void {
     this.publicationStopped = false
-    this.stopWslDiscovery ??= onWslDiscoveryChanged(() => this.reconcileClaudeTarget())
+    this.stopWslDiscovery ??= onWslDiscoveryChanged(() => {
+      this.checkingClaudeDefault?.retain(this.claudeFetchTarget)
+      this.reconcileClaudeTarget()
+    })
     this.reconcileClaudeTarget()
     this.pollScheduler.start()
     if (options.fetchImmediately !== false) {
@@ -251,6 +254,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.stopWslDiscovery?.()
     this.stopWslDiscovery = undefined
     this.pendingClaudeReceipts = undefined
+    this.checkingClaudeDefault = undefined
     this.cursorRefresh = undefined
     this.usagePublication.clear()
     this.abortActiveFetchCycle()

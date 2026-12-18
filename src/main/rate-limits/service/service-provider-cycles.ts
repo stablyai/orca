@@ -141,10 +141,19 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     const claudeAuthPreparation = await this.claudeAuthPreparationResolver?.(claudeTarget)
     if (
       signal.aborted ||
-      (!allowDisabled &&
-        (claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude'))) ||
-      claudeGeneration !== this.claudeFetchGeneration
+      (!allowDisabled && (claudeProviderSignal.aborted || !this.isProviderUsageEnabled('claude')))
     ) {
+      return
+    }
+    if (claudeGeneration !== this.claudeFetchGeneration) {
+      // The auth read itself may have discovered a new default before we started the fetch.
+      if (
+        claudeTarget === this.claudeFetchTarget &&
+        claudeTarget.runtime === 'wsl' &&
+        !claudeTarget.wslDistro
+      ) {
+        this.claudeOnlyFetchQueued ||= allowDisabled ? 'allow-disabled' : 'gated'
+      }
       return
     }
     this.rememberClaudeAuthSnapshot(claudeAuthPreparation, claudeGeneration, claudeTarget)

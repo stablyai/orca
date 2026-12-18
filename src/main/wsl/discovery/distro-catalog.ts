@@ -23,6 +23,7 @@ import { getCachedWslHome, rememberWslHome } from './wsl-home-cache'
 import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
 import { notifyWslDiscoveryChanged } from './wsl-discovery-change'
 import {
+  isWslDistroForgotten,
   noteWslDistroForgotten,
   settleForgottenWslDistros,
   takeForgottenWslDistroRecheck
@@ -36,6 +37,8 @@ import {
 } from './wsl-installation'
 
 let wslDistroCache: string[] | null = null
+let wslDefaultDistro: string | null = null
+let wslDefaultSequence = 0
 let wslDistroListInFlight: Promise<string[]> | null = null
 
 // Empty and failed probes stay retryable, with capped backoff to avoid repeatedly spawning wsl.exe.
@@ -50,6 +53,7 @@ let wslInstallationAbsent = false
 function rememberWslInstallationAbsent(): string[] {
   wslInstallationAbsent = true
   wslDistroCache = []
+  wslDefaultDistro = null
   wslDistroListRetryAfterMs = 0
   return wslDistroCache
 }
@@ -70,7 +74,7 @@ function cacheWslDistroList(rawDistros: string[], probeSequence: number): string
   // An older positive result must not replace the newer lifetime-stable list.
   if (
     probeSequence < wslDistroCacheSequence &&
-    (userDistros.length === 0 || (wslDistroCache?.length ?? 0) > 0)
+    (userDistros.length === 0 || wslDistroCache?.length || userDistros.some(isWslDistroForgotten))
   ) {
     return wslDistroCache ?? []
   }
@@ -80,7 +84,12 @@ function cacheWslDistroList(rawDistros: string[], probeSequence: number): string
   }
   wslDistroCacheSequence = probeSequence
   settleForgottenWslDistros(userDistros)
-  const changed = wslDistroCache?.join('\0') !== userDistros.join('\0')
+  const previous = wslDefaultDistro
+  if (probeSequence > wslDefaultSequence && userDistros.length) {
+    wslDefaultDistro = userDistros[0]
+  }
+  const changed =
+    previous !== wslDefaultDistro || wslDistroCache?.join('\0') !== userDistros.join('\0')
   wslDistroCache = userDistros
   // After the list is written, so route reconciliation never sees half-updated discovery.
   if (userDistros.length > 0) {
@@ -232,15 +241,17 @@ async function runningFromList(output: string): Promise<string[]> {
 /** The registry confirmed `distro` unregistered: drop it from the lifetime list until it is listed again. */
 export function forgetUnregisteredWslDistro(distro: string): void {
   const key = distro.trim().toLowerCase()
-  const remaining = wslDistroCache?.filter((name) => name.trim().toLowerCase() !== key)
-  if (!remaining || remaining.length === wslDistroCache?.length) {
+  if (!key || isWslDistroForgotten(distro)) {
     return
   }
   noteWslDistroForgotten(distro)
-  wslDistroCache = remaining
+  wslDistroCache = wslDistroCache?.filter((name) => name.trim().toLowerCase() !== key) ?? null
+  if (wslDefaultDistro?.toLowerCase() === key) {
+    wslDefaultDistro = wslDistroCache?.[0] ?? null
+  }
   // Newer than any probe in flight, so a late answer that still lists it can't restore it.
   wslDistroCacheSequence = ++wslDistroProbeSequence
-  if (remaining.length === 0) {
+  if (wslDistroCache?.length === 0) {
     armWslDistroListRetry()
   }
   notifyWslDiscoveryChanged()
@@ -256,7 +267,23 @@ export function getCachedWslDistros(): string[] | null {
 }
 
 export function getDefaultWslDistro(options?: { cachedOnly?: boolean }): string | null {
-  return (options?.cachedOnly ? wslDistroCache : listWslDistros())?.[0] ?? null
+  if (!options?.cachedOnly && !wslDefaultDistro) {
+    listWslDistros()
+  }
+  return wslDefaultDistro
+}
+
+export function getWslDistroCatalogRevision(): number {
+  return wslDistroCacheSequence
+}
+
+/** A registry read can see --set-default without a new installed-distro list. */
+export function rememberWslDefaultDistro(distro: string | null): void {
+  wslDefaultSequence = ++wslDistroProbeSequence
+  if (wslDefaultDistro !== distro) {
+    wslDefaultDistro = distro
+    notifyWslDiscoveryChanged()
+  }
 }
 
 /** Cache successful distro-home probes as Windows UNC paths. */

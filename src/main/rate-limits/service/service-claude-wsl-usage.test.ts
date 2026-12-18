@@ -11,6 +11,9 @@ import { notifyWslDiscoveryChanged } from '../../wsl/discovery/wsl-discovery-cha
 import { RateLimitService } from './rate-limit-service'
 
 const catalog = vi.hoisted((): { distro: string | null } => ({ distro: 'Ubuntu' }))
+vi.mock('../../wsl/discovery/wsl-default-distro', () => ({
+  resolveWslDefaultDistro: async () => catalog.distro
+}))
 vi.mock('../../wsl/discovery/distro-catalog', async (original) => ({
   ...(await original<object>()),
   getDefaultWslDistro: () => catalog.distro,
@@ -27,9 +30,8 @@ let limits: RateLimitService
 
 function start(running: () => Promise<boolean>) {
   const settings = getDefaultSettings(getAppEnvironment().getPath('userData'))
-  const platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
   const auth = new ClaudeRuntimeAuthService({ getSettings: () => settings }, running)
-  platform.mockRestore()
   limits = new RateLimitService()
   limits.setClaudeOAuthUsageEnabledResolver(() => false)
   limits.setClaudeFetchTarget(target)
@@ -51,6 +53,7 @@ function post(distro: string, session: number, weekly?: number) {
 
 afterEach(() => {
   limits?.stop()
+  vi.restoreAllMocks()
   vi.useRealTimers()
   catalog.distro = 'Ubuntu'
   installClaudeProfileRouter(undefined)
@@ -90,12 +93,10 @@ it.each([true, false])(
   'keeps a pending receipt across a same-target refresh (running=%s)',
   async (running) => {
     const awake = Promise.withResolvers<boolean>()
-    let probe = Promise.resolve(false)
-    start(() => probe)
+    const probes = [Promise.resolve(false), awake.promise]
+    start(() => probes.shift() ?? Promise.resolve(running))
     await settle()
-    probe = awake.promise
     post('Ubuntu', 46)
-    probe = Promise.resolve(running)
     await limits.refreshClaudeForTarget(target, true)
     awake.resolve(true)
     await settle()
@@ -149,6 +150,7 @@ it('ignores auth for the former default while the new distro resolves', async ()
   const debian = Promise.withResolvers<boolean>()
   let probe = ubuntu.promise
   start(() => probe)
+  await settle()
   catalog.distro = 'Debian'
   probe = debian.promise
   post('Debian', 54)

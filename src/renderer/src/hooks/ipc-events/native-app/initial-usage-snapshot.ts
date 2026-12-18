@@ -15,7 +15,7 @@ function usageSlot(reading: ProviderRateLimits | null | undefined) {
   return meta?.readingAccount ?? meta?.attemptedAccount ?? meta?.authFailureAccount
 }
 
-function newerThanSnapshot(state: RateLimitState, update: AccountUsageUpdate): boolean {
+function newerThanSnapshot(state: RateLimitState, update: AccountUsageUpdate): boolean | 'reread' {
   const { provider, accountId, rateLimits } = update
   const target = provider === 'claude' ? state.claudeTarget : state.codexTarget
   const rows = provider === 'claude' ? state.inactiveClaudeAccounts : state.inactiveCodexAccounts
@@ -23,11 +23,20 @@ function newerThanSnapshot(state: RateLimitState, update: AccountUsageUpdate): b
   const row = accountId === null ? undefined : rows.find((item) => item.accountId === accountId)
   const current = accountId === null ? selected : row?.rateLimits
   const slot = usageSlot(rateLimits)
+  const previous = usageSlot(current)
+  const defaultWsl = accountId === null && target.runtime === 'wsl' && target.wslDistro == null
+  if (
+    defaultWsl &&
+    slot?.runtime === 'wsl' &&
+    slot.wslDistro &&
+    !isSameUsageSlot(previous, slot) &&
+    (!current || rateLimits.updatedAt >= current.updatedAt)
+  ) {
+    return 'reread'
+  }
   if (current && rateLimits.updatedAt <= Math.max(current.updatedAt, row?.updatedAt ?? 0)) {
     return false
   }
-  const previous = usageSlot(current)
-  const defaultWsl = accountId === null && target.runtime === 'wsl' && target.wslDistro == null
   // Older hosts omit attribution. Never replace an attributed reading with an anonymous one.
   if (!slot) {
     return !previous && !defaultWsl
@@ -92,6 +101,7 @@ export function createInitialUsageSnapshot(
     }
     reading = true
     const started = activation
+    const before = new Map(updates)
     let state: RateLimitState
     try {
       state = await fetchSnapshot()
@@ -110,8 +120,14 @@ export function createInitialUsageSnapshot(
     reading = false
     if (!done && demanded) {
       const newer = new Map<string, AccountUsageUpdate>()
-      for (const delta of updates.values()) {
-        if (newerThanSnapshot(state, delta)) {
+      for (const [key, delta] of updates) {
+        const newerUsage = newerThanSnapshot(state, delta)
+        if (newerUsage === 'reread') {
+          // A read started after this delta can authoritatively settle an unnamed target.
+          if (before.get(key) !== delta) {
+            return read()
+          }
+        } else if (newerUsage) {
           rememberNewest(newer, accountUsageUpdateKey(delta), delta)
         }
       }

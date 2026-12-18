@@ -5,6 +5,7 @@ import { resolveLocalAccountRuntimeTarget } from '../../shared/agent-accounts/lo
 import type { Store } from '../persistence/loading-store/store'
 import { isWslDistroRunning } from '../wsl/discovery/wsl-background-distro-gate'
 import { getDefaultWslDistro, getWslHome } from '../wsl/discovery/distro-catalog'
+import { resolveWslDefaultDistro } from '../wsl/discovery/wsl-default-distro'
 import { ClaudeProfileRouter } from './profiles/routing/claude-profile-router'
 import { ClaudeWslProfileRouter } from './profiles/wsl/claude-profile-wsl-router'
 import {
@@ -52,11 +53,15 @@ export class ClaudeRuntimeAuthService {
   async prepareForRateLimitFetch(
     target?: ClaudeAccountSelectionTarget
   ): Promise<ClaudeRuntimeAuthPreparation> {
-    const effective = this.resolveTarget(target)
+    const effective = this.requestedTarget(target)
     try {
       if (effective.runtime === 'wsl') {
-        const distro = effective.wslDistro?.trim()
-        if (!distro || !this.wslRouter) {
+        const distro =
+          effective.wslDistro?.trim() ||
+          (process.platform === 'win32'
+            ? await resolveWslDefaultDistro()
+            : getDefaultWslDistro({ cachedOnly: true }))
+        if (typeof distro !== 'string' || !distro || !this.wslRouter) {
           throw new Error('WSL distro unavailable for Claude usage.')
         }
         // Background quota polls must not boot stopped distros.
@@ -155,14 +160,19 @@ export class ClaudeRuntimeAuthService {
     return this.wslRouter && distro ? { router: this.wslRouter, distro } : null
   }
 
-  /** An unspecified WSL distro uses the default, matching Claude launches. */
-  private resolveTarget(target?: ClaudeAccountSelectionTarget): ClaudeAccountSelectionTarget {
-    const effective =
+  private requestedTarget(target?: ClaudeAccountSelectionTarget): ClaudeAccountSelectionTarget {
+    return (
       target ??
       // Ignore stale cross-platform WSL pins outside Windows.
       (process.platform === 'win32'
         ? resolveLocalAccountRuntimeTarget(this.store.getSettings())
-        : { runtime: 'host' as const })
+        : { runtime: 'host' })
+    )
+  }
+
+  /** An unspecified WSL distro uses the default, matching Claude launches. */
+  private resolveTarget(target?: ClaudeAccountSelectionTarget): ClaudeAccountSelectionTarget {
+    const effective = this.requestedTarget(target)
     if (effective.runtime !== 'wsl' || effective.wslDistro?.trim()) {
       return effective
     }

@@ -317,11 +317,12 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
       this.providerUsageGate.clearSuspendedReading('claude')
       this.clearAccountObservationState('claude')
     }
+    const previous = targetChanged ? null : this.claudeReadingForTarget(this.usageReading('claude'))
     if (!explicit && !this.isProviderUsageEnabled('claude')) {
+      this.providerUsageGate.suspendReading('claude', previous)
       this.updateState({ ...this.state, claude: providerDisabledUsageSnapshot('claude') })
       return this.getState()
     }
-    const previous = targetChanged ? null : this.claudeReadingForTarget(this.usageReading('claude'))
     this.updateState({ ...this.state, claude: this.withFetchingStatus(previous, 'claude') })
     await this.fetchClaudeOnly({ force: true, allowDisabled: explicit })
     return this.getState()

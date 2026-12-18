@@ -1,4 +1,5 @@
 import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
+import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type { RateLimitRuntimeTarget } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getDefaultWslDistro } from '../../wsl/discovery/distro-catalog'
 import { isWslDistroForgotten } from '../../wsl/discovery/wsl-forgotten-distros'
@@ -44,4 +45,37 @@ export function matchesClaudeTarget(
           source.accountId === undefined ||
           target.accountId === source.accountId)))
   )
+}
+
+const MAX_PENDING_CLAUDE_RECEIPTS = 64
+
+export class PendingClaudeReceipts {
+  lookup?: ClaudeUsageTarget
+  receipts: { event: ClaudeStatusLineRateLimits; source: ClaudeUsageTarget }[] = []
+
+  add(event: ClaudeStatusLineRateLimits, source: ClaudeUsageTarget): void {
+    if (this.receipts.length >= MAX_PENDING_CLAUDE_RECEIPTS) {
+      this.receipts.shift()
+    }
+    this.receipts.push({ event, source })
+  }
+
+  retain(target: ClaudeUsageTarget): void {
+    this.receipts = this.receipts.filter(({ source }) => matchesClaudeTarget(target, source, true))
+  }
+
+  forTarget(target: ClaudeUsageTarget): PendingClaudeReceipts | undefined {
+    const count = this.receipts.length
+    this.retain(target)
+    if (!this.receipts.length) {
+      return undefined
+    }
+    if (target.wslDistro || this.receipts.length === count) {
+      return this
+    }
+    // Replacing the batch fences the old lookup across a same-name reimport.
+    const kept = new PendingClaudeReceipts()
+    kept.receipts = this.receipts
+    return kept
+  }
 }
