@@ -13,6 +13,9 @@ export const BOT_TELEGRAM_ACTION_METHOD_NAMES = [
   'bots.telegram.find'
 ] as const
 
+/** A table's cards repeat its headers, so a short text can grow into thousands of messages. */
+export const TELEGRAM_POST_MAX_MESSAGES = 20
+
 /** telegram:<telegramBotId>/<chatId>[:topic:<threadId>][:<messageId>], and whom or what it names. */
 export type TelegramRefView = { ref: string; label: string }
 

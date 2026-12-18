@@ -2,12 +2,13 @@
 // Telegram bot, sent by its host straight to Telegram.
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { CONNECTOR_REPLY_MAX_FILES } from '../../shared/connector-action-contract'
-import type {
-  BOT_TELEGRAM_ACTION_METHOD_NAMES,
-  TelegramCheckResult,
-  TelegramFindResult,
-  TelegramPostResult,
-  TelegramRefView
+import {
+  TELEGRAM_POST_MAX_MESSAGES,
+  type BOT_TELEGRAM_ACTION_METHOD_NAMES,
+  type TelegramCheckResult,
+  type TelegramFindResult,
+  type TelegramPostResult,
+  type TelegramRefView
 } from '../../shared/telegram-actions-contract'
 import {
   getOptionalPositiveIntegerFlag,
@@ -32,12 +33,8 @@ type TelegramMethod = (typeof BOT_TELEGRAM_ACTION_METHOD_NAMES)[number]
 const ACT_TIMEOUT_MS = 60_000
 // Two minutes a try: a photo Telegram refuses goes again as a document, each with and without formatting.
 const UPLOAD_TIMEOUT_MS = 480_000
-// A long text goes as messages of up to 4,096 characters, split at line ends.
-const MIN_MESSAGE_CHARS = 2_000
-
-/** The host sends a post's messages one after another, then answers. */
-const postTimeoutMs = (text: string, files: number): number =>
-  Math.ceil(text.length / MIN_MESSAGE_CHARS) * ACT_TIMEOUT_MS + files * UPLOAD_TIMEOUT_MS
+// The host sends a post's messages one after another, then answers.
+const POST_TIMEOUT_MS = TELEGRAM_POST_MAX_MESSAGES * ACT_TIMEOUT_MS
 
 async function act<T>(
   { client, json }: Pick<HandlerContext, 'client' | 'json'>,
@@ -80,14 +77,14 @@ const post: CommandHandler = async (context) => {
       `A post takes up to ${CONNECTOR_REPLY_MAX_FILES} files; send the rest in another post.`
     )
   }
-  const text = (await readMessageText(flags, cwd, true)) ?? ''
+  const params = { ...destination(flags), text: await readMessageText(flags, cwd, true) }
   const files = await Promise.all(paths.map((path) => hostFile(cwd, path)))
   await act<TelegramPostResult>(
     context,
     'bots.telegram.post',
-    { ...destination(flags), text, ...(files.length > 0 ? { files } : {}) },
+    { ...params, ...(files.length > 0 ? { files } : {}) },
     formatTelegramPost,
-    postTimeoutMs(text, files.length)
+    POST_TIMEOUT_MS + files.length * UPLOAD_TIMEOUT_MS
   )
 }
 

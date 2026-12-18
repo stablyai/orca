@@ -81,6 +81,9 @@ async function asCallingBot<T>(
   return answer.value
 }
 
+const stillAllowed = (context: RpcContext, host: TelegramHostService, place: TelegramPlace) => () =>
+  requireStillAllowed(host, callingBot(context, false), place)
+
 const atPlace = <T>(
   context: RpcContext,
   { target, topic }: { target?: string; topic?: number },
@@ -100,7 +103,7 @@ export const BOT_TELEGRAM_ACTION_METHODS = [
           place,
           params.text,
           await prepareOutboundFiles('telegram', params.files ?? []),
-          () => requireStillAllowed(host, callingBot(context, false), place)
+          stillAllowed(context, host, place)
         )
       )
   }),
@@ -112,7 +115,13 @@ export const BOT_TELEGRAM_ACTION_METHODS = [
     handler: (params, context) =>
       atPlace(context, params, async (host, place) => {
         const [file] = await prepareOutboundFiles('telegram', [params.file])
-        return attachTelegramFile(host, place, file!, params.text)
+        return attachTelegramFile(
+          host,
+          place,
+          file!,
+          params.text,
+          stillAllowed(context, host, place)
+        )
       })
   }),
   defineMethod({

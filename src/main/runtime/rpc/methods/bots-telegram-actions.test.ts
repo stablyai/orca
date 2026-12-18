@@ -9,6 +9,7 @@ import { BOT_TELEGRAM_ACTION_METHOD_NAMES } from '../../../../shared/telegram-ac
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { FakeTelegramServer } from '../../../telegram/__tests__/fake-telegram-server'
+import { TelegramApiError } from '../../../telegram/telegram-api-types'
 import { TelegramCredentialStore } from '../../../telegram/telegram-credential-store'
 import { TelegramHostService } from '../../../telegram/telegram-host-service'
 import { TelegramStateStore } from '../../../telegram/telegram-state-store'
@@ -444,6 +445,36 @@ describe('orca telegram RPCs', () => {
     expect(calls().map(({ method }) => method)).toEqual(['sendMessage', 'sendMessage'])
     // That message landed after the link's records were purged, so they stay gone.
     expect(host.stateStore.isPostedMessage(SCOUT, OWNER, 1001)).toBe(false)
+  })
+
+  it('sends no second try of a file once its chat is taken away', async () => {
+    const photo = join(dir, 'chart.png')
+    await writeFile(photo, PNG)
+    const client = host.getClient(SCOUT)!
+    vi.spyOn(client, 'sendPhoto').mockImplementationOnce(async () => {
+      bot = { ...bot, members: [] }
+      throw new TelegramApiError({
+        httpStatus: 400,
+        errorCode: 400,
+        description: 'Bad Request: PHOTO_INVALID_DIMENSIONS',
+        method: 'sendPhoto'
+      })
+    })
+    expect(
+      await refusal('bots.telegram.attach', {
+        target: '@sam',
+        file: { path: photo, name: 'chart.png' }
+      })
+    ).toMatchObject({ code: 'connector_refused' })
+    expect(calls()).toEqual([])
+  })
+
+  it('posts nothing when a table would take thousands of messages', async () => {
+    const table = `| id | ${'h'.repeat(9_000)} |\n| --- | --- |\n${'| 1 | x |\n'.repeat(500)}`
+    expect(await refusal('bots.telegram.post', { text: table })).toMatchObject({
+      code: 'connector_invalid_request'
+    })
+    expect(calls()).toEqual([])
   })
 
   it('says a post whose answer was lost may have gone, and never shows the token', async () => {

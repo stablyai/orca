@@ -1,8 +1,9 @@
 // What `orca telegram` does once its target is resolved: posts, files, edits, deletes, reactions, pins.
-import type {
-  TelegramPostedMessage,
-  TelegramPostResult,
-  TelegramRefView
+import {
+  TELEGRAM_POST_MAX_MESSAGES,
+  type TelegramPostedMessage,
+  type TelegramPostResult,
+  type TelegramRefView
 } from '../../shared/telegram-actions-contract'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { ConnectorActError } from '../runtime/rpc/methods/connector-act-error'
@@ -26,6 +27,8 @@ import {
 import { sendAsPhotoOrDocument } from './telegram-outbound-files'
 
 type Words = { html: string; plainFallback: string }
+/** Throws once the owner has taken the chat or the link away; asked before every request that posts. */
+type StillAllowed = () => void
 
 const invalid = (message: string) => new ConnectorActError('connector_invalid_request', message)
 const emptyText = () => invalid('The text is empty.')
@@ -80,17 +83,21 @@ async function recordPost(
   }
 }
 
-/** `stillAllowed` throws once the owner has taken the chat or the link away, so no later part is sent. */
 export async function postTelegramText(
   host: TelegramActionHost,
   place: TelegramPlace,
   text: string,
   files: readonly OutboundFileItem[],
-  stillAllowed: () => void
+  stillAllowed: StillAllowed
 ): Promise<TelegramPostResult> {
   const chunks = chunkTelegramHtml(markdownToTelegramHtml(text), TELEGRAM_MAX_MESSAGE_CHARS)
   if (chunks.length === 0) {
     throw emptyText()
+  }
+  if (chunks.length > TELEGRAM_POST_MAX_MESSAGES) {
+    throw invalid(
+      `Nothing was posted: the text takes ${chunks.length} Telegram messages, and a post takes up to ${TELEGRAM_POST_MAX_MESSAGES}. Send it as a file with \`orca telegram attach\`.`
+    )
   }
   const sent: TelegramPostedMessage[] = []
   const sentFiles: { name: string; ref: string }[] = []
@@ -108,12 +115,14 @@ export async function postTelegramText(
   let next = place
   for (const html of chunks) {
     try {
-      stillAllowed()
-      const message = await place.link.client.sendMessageWithHtmlFallback({
-        ...destination(next),
-        html,
-        plainFallback: stripTelegramHtml(html),
-        disableWebPagePreview: true
+      const words = { html, plainFallback: stripTelegramHtml(html) }
+      const message = await withHtmlFallback(words, (body) => {
+        stillAllowed()
+        return place.link.client.sendMessage({
+          ...destination(next),
+          ...body,
+          disableWebPagePreview: true
+        })
       })
       const post = await recordPost(host, next, message)
       sent.push(post)
@@ -124,8 +133,7 @@ export async function postTelegramText(
   }
   for (const file of files) {
     try {
-      stillAllowed()
-      const { ref } = await sendTelegramFile(host, next, file)
+      const { ref } = await sendTelegramFile(host, next, file, stillAllowed)
       sentFiles.push({ name: file.name, ref })
     } catch (error) {
       throw failure(error, file.name)
@@ -142,7 +150,8 @@ export async function attachTelegramFile(
   host: TelegramActionHost,
   place: TelegramPlace,
   file: OutboundFileItem,
-  text: string | undefined
+  text: string | undefined,
+  stillAllowed: StillAllowed
 ): Promise<TelegramPostResult> {
   const caption =
     text === undefined
@@ -153,7 +162,7 @@ export async function attachTelegramFile(
           "Nothing was posted: post longer words with `orca telegram post --file`. A file's text"
         )
   try {
-    return await sendTelegramFile(host, place, file, caption)
+    return await sendTelegramFile(host, place, file, stillAllowed, caption)
   } catch (error) {
     throw telegramActionFailure(error, { at: place, kind: 'post', what: file.name })
   }
@@ -163,11 +172,13 @@ async function sendTelegramFile(
   host: TelegramActionHost,
   place: TelegramPlace,
   file: OutboundFileItem,
+  stillAllowed: StillAllowed,
   caption?: Words
 ) {
   const { client } = place.link
   const outcome = await sendAsPhotoOrDocument(file, ({ photo, blob }) => {
-    const send = (body?: TelegramMessageBody) => {
+    const send = async (body?: TelegramMessageBody) => {
+      stillAllowed()
       const upload = {
         ...destination(place),
         filename: file.name,
