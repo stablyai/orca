@@ -12,9 +12,12 @@ describe('worktree create --mute-notifications', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mute only uses `call`.
     const client = { call } as unknown as RuntimeClient
     const warn = vi.spyOn(console, 'error').mockImplementation(() => {})
-    await expect(
-      muteCreated(client, 'repo::/wt', new Map([['mute-notifications', true]]))
-    ).resolves.toEqual({ notificationsMuted: false })
-    warn.mockRestore()
+    try {
+      await expect(
+        muteCreated(client, 'repo::/wt', new Map([['mute-notifications', true]]))
+      ).resolves.toEqual({ notificationsMuted: false })
+    } finally {
+      warn.mockRestore()
+    }
   })
 })
