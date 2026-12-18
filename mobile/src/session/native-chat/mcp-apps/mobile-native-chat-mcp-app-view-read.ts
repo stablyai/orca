@@ -141,10 +141,10 @@ export async function readMobileNativeChatMcpAppView(
   revision: string | undefined,
   viewId: string | undefined
 ): Promise<MobileNativeChatMcpAppViewRead> {
-  if (!viewId && !source.legacyRow) {
-    return { kind: 'refused', error: 'unsupported' }
+  let error = viewId || source.legacyRow ? 'not_found' : 'unsupported'
+  if (error === 'unsupported') {
+    return { kind: 'refused', error }
   }
-  let error = 'not_found'
   try {
     const view = await readMcpAppPages(revision, async (page) => {
       const response = await viewRead.request(
