@@ -104,8 +104,7 @@ export async function readAntigravityWindowUsage(
   }
   // One source per conversation: a full transcript repeats the compact one's steps.
   const parts = await Promise.all(found.source.files.map((path) => readFile(path, 'utf8')))
-  return sumAntigravityTranscriptUsage(parts.join('
-'), from, to, takeFirstSecond, afterStep)
+  return sumAntigravityTranscriptUsage(parts.join('\n'), from, to, takeFirstSecond, afterStep)
 }
 
 // The newest step each conversation's last bot turn counted. A chat's turns are back to back and agy

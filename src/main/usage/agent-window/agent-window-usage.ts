@@ -248,6 +248,8 @@ export async function collectAgentWindowUsage(
       `${label} usage store is unavailable.`
     )
   }
+  // Read before the backend wait: a later turn of the chat must not enter this run's window.
+  const live = liveChatWindowUsage(provider, input)
   const usage = await client
     .getAutomationRunUsage(input)
     .catch(() =>
@@ -261,7 +263,6 @@ export async function collectAgentWindowUsage(
   if (usage.unavailableReason !== 'usage_not_enabled') {
     return usage
   }
-  const live = liveChatWindowUsage(provider, input)
   return live?.status === 'known' ? live : usage
 }
 

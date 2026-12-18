@@ -290,24 +290,33 @@ describe('Claude chat window usage with usage tracking off', () => {
       outputTokens: 40
     })
     const disabled = {
-      getAutomationRunUsage: async () => ({
-        status: 'unavailable' as const,
-        provider: 'claude' as const,
-        model: null,
-        inputTokens: null,
-        outputTokens: null,
-        cacheReadTokens: null,
-        cacheWriteTokens: null,
-        reasoningOutputTokens: null,
-        totalTokens: null,
-        estimatedCostUsd: null,
-        estimatedCostSource: null,
-        providerSessionId: null,
-        attribution: null,
-        collectedAt: start,
-        unavailableReason: 'usage_not_enabled' as const,
-        unavailableMessage: 'Claude usage tracking is not enabled.'
-      })
+      getAutomationRunUsage: async () => {
+        // The chat takes another turn while the backend answers.
+        recordChatResponseUsage('claude-session', start + 20_000, {
+          inputTokens: 900,
+          cacheReadInputTokens: 1_000,
+          cacheCreationInputTokens: 0,
+          outputTokens: 5
+        })
+        return {
+          status: 'unavailable' as const,
+          provider: 'claude' as const,
+          model: null,
+          inputTokens: null,
+          outputTokens: null,
+          cacheReadTokens: null,
+          cacheWriteTokens: null,
+          reasoningOutputTokens: null,
+          totalTokens: null,
+          estimatedCostUsd: null,
+          estimatedCostSource: null,
+          providerSessionId: null,
+          attribution: null,
+          collectedAt: start,
+          unavailableReason: 'usage_not_enabled' as const,
+          unavailableMessage: 'Claude usage tracking is not enabled.'
+        }
+      }
     }
     const result = await collectAgentWindowUsage(
       'claude',
