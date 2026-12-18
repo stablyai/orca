@@ -7,7 +7,7 @@ export function readMemberPreferences(
   memberIds: readonly string[],
   requiredId?: string
 ): Preferences {
-  const defaults = { expanded: false }
+  const defaults = { expanded: false, selectedGitMemberIds: [...memberIds] }
   try {
     const raw = localStorage.getItem(key)
     if (!raw) {
@@ -27,10 +27,11 @@ export function readMemberPreferences(
       )
     )
     // Never silently widen a previous selection if the project membership changed.
-    const selectedGitMemberIds =
-      selected && memberIds.filter((id) => id === requiredId || selected.includes(id))
+    const selectedGitMemberIds = selected
+      ? memberIds.filter((id) => id === requiredId || selected.includes(id))
+      : defaults.selectedGitMemberIds
     return {
-      expanded: saved.expanded === true || selectedGitMemberIds?.length === 0,
+      expanded: saved.expanded === true || selectedGitMemberIds.length === 0,
       selectedGitMemberIds,
       memberBaseBranches
     }

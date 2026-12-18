@@ -21,9 +21,15 @@ it('keeps only current members and their branch overrides, with a required ancho
   })
 })
 
-it('does not silently select every repo when the last selected member disappears', () => {
+it('persists the initial selection so a replacement repository requires opt-in', () => {
+  const initial = readMemberPreferences(key, ['api', 'web'])
+  saveMemberPreferences(key, { ...initial, expanded: true })
+  expect(readMemberPreferences(key, ['web', 'new']).selectedGitMemberIds).toEqual(['web'])
+})
+
+it('keeps an empty selection when only one unselected repository remains', () => {
   saveMemberPreferences(key, { selectedGitMemberIds: ['old'], expanded: false })
-  const restored = readMemberPreferences(key, ['api', 'web'])
+  const restored = readMemberPreferences(key, ['api'])
   expect(restored.selectedGitMemberIds).toEqual([])
   expect(restored.expanded).toBe(true)
   saveMemberPreferences(key, restored)

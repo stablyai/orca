@@ -32,7 +32,7 @@ export function MemberBaseBranchPicker({
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<string[] | null>(null)
+  const [results, setResults] = useState<string[] | 'error' | null>(null)
   const typed = query.trim()
   const withinLimit = isRuntimeRepoRefSearchQueryWithinLimit(typed)
 
@@ -58,7 +58,7 @@ export function MemberBaseBranchPicker({
           })
           .catch(() => {
             if (!cancelled) {
-              setResults([])
+              setResults('error')
             }
           })
       },
@@ -70,7 +70,7 @@ export function MemberBaseBranchPicker({
     }
   }, [open, repoId, memberId, typed, withinLimit])
 
-  const refs = results ?? []
+  const refs = Array.isArray(results) ? results : []
   const labels = branchRefLabels(refs)
   const display = value ? branchRefLabel(value) : placeholder
   const custom =
@@ -160,10 +160,15 @@ export function MemberBaseBranchPicker({
                 ))}
                 {!refs.length && (
                   <div role="status" className="p-3 text-xs text-muted-foreground">
-                    {t(
-                      'auto.components.automations.CreateFromPicker.79512f22a7',
-                      'No branches found.'
-                    )}
+                    {results === 'error'
+                      ? t(
+                          'components.toastFallbacks.baseBranchLookupFailedTitle',
+                          'Could not look up the base branch'
+                        )
+                      : t(
+                          'auto.components.automations.CreateFromPicker.79512f22a7',
+                          'No branches found.'
+                        )}
                   </div>
                 )}
                 {custom && (

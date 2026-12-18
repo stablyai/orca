@@ -108,7 +108,7 @@ export function ComposerMemberBaseBranchesSection({
     !isWebClientLocation() &&
     !!anchorRepo &&
     getRepoExecutionHostId(anchorRepo) === LOCAL_EXECUTION_HOST_ID
-  const selectable = local && gitMembers.length > 1
+  const selectable = local && gitMembers.some((member) => member !== anchor)
   const key =
     local && activeProjectId && gitMembers.length
       ? JSON.stringify(['orca.workspaceMembers.v1', activeProjectId, repoId])
@@ -130,14 +130,11 @@ export function ComposerMemberBaseBranchesSection({
         anchor?.id
       )
       setExpanded(wasExpanded)
-      restoreComposerMemberDraft(activeProjectId, {
-        ...saved,
-        selectedGitMemberIds: selectable ? saved.selectedGitMemberIds : undefined
-      })
+      restoreComposerMemberDraft(activeProjectId, saved)
     } else if (getComposerMemberDraft(activeProjectId) === drafts) {
       saveMemberPreferences(key, { ...drafts, expanded })
     }
-  }, [activeProjectId, anchor, drafts, emptyDraft, expanded, gitMembers, key, selectable])
+  }, [activeProjectId, anchor, drafts, emptyDraft, expanded, gitMembers, key])
 
   if (!activeProjectId || gitMembers.length === 0) {
     return null

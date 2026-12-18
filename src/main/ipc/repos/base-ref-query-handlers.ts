@@ -21,6 +21,7 @@ import { getDefaultBaseRefAsync as getBaseRefDefault } from '../../git/refs/reso
 import { getRemoteCount } from '../../git/remotes/repo-remote-queries'
 import { searchBaseRefDetails } from '../../git/refs/resolution/repo-base-ref-search'
 import { getProjectRuntimeReadGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
+import { resolveProjectGitMemberPath } from '../../runtime/workspaces/task-folder/project-member-source'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 
 type BaseRefQueryArgs = {
@@ -103,18 +104,11 @@ async function searchBaseRefDetailsForRepo(
       return []
     }
     // A disk member need not be a registered repository. Resolve its path on the host.
-    const { resolveProjectPrimaryMembersForWorktree } =
-      await import('../../runtime/workspaces/task-folder/project-worktree-companion-members')
-    const plan = resolveProjectPrimaryMembersForWorktree(store, repo)
-    const member =
-      plan &&
-      [plan.anchor, ...plan.companions].find(
-        (candidate) => candidate.memberId === args.memberId && candidate.kind === 'git'
-      )
-    if (!member) {
+    const memberPath = resolveProjectGitMemberPath(store, repo, args.memberId)
+    if (!memberPath) {
       return []
     }
-    path = member.sourcePath
+    path = memberPath
   }
   return searchBaseRefDetails(
     path,
