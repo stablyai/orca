@@ -5,7 +5,6 @@ import type {
 import type { TuiAgent } from '../catalog/tui-agent'
 import { ompTranscriptProfileArgs } from './omp-profile'
 import { hermesStateDbProfileArgs } from './hermes-profile'
-import { isAgentProfileName } from '../profiles/agent-profiles'
 
 /** Launch choices that the resume command must retain instead of the current picker defaults. */
 export function getAgentResumeLaunchModelArgs(
@@ -25,17 +24,6 @@ export function getAgentResumeLaunchModelArgs(
     }
   }
   return []
-}
-
-/** The profile flag a launch must replay when the resume locator does not name its profile store. */
-export function getAgentResumeProfileArgs(
-  agent: TuiAgent,
-  values: Readonly<Record<string, unknown>> | null | undefined
-): string[] {
-  const profile = values?.profile
-  return agent === 'codex' && typeof profile === 'string' && isAgentProfileName(agent, profile)
-    ? ['--profile', profile]
-    : []
 }
 
 /** Keep per-agent resume argv separate from session metadata; type-only imports avoid runtime cycles. */

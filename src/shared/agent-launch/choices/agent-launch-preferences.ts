@@ -10,11 +10,7 @@ import {
   composeAgentLaunchModel,
   hasIndependentAgentLaunchOptions
 } from '../../agent-session/options/launch/agent-session-option-launch'
-import {
-  AGENT_PROFILE_OPTION_ID,
-  isAgentProfileName,
-  supportsAgentProfiles
-} from '../profiles/agent-profiles'
+import { AGENT_PROFILE_OPTION_ID, supportsAgentProfiles } from '../profiles/agent-profiles'
 
 /** Compose model/effort for this terminal; send permission mode only where the agent has a flag. */
 export function toAgentLaunchPreferences(
@@ -34,9 +30,7 @@ export function toAgentLaunchPreferences(
   const mode = readLaunchPermissionChoice(sessionOptions)
   const rawProfile = sessionOptions[AGENT_PROFILE_OPTION_ID]
   const profile =
-    typeof rawProfile === 'string' &&
-    supportsAgentProfiles(agent) &&
-    isAgentProfileName(agent, rawProfile)
+    typeof rawProfile === 'string' && rawProfile && supportsAgentProfiles(agent)
       ? rawProfile
       : undefined
   const preferences: AgentLaunchPreferences = {

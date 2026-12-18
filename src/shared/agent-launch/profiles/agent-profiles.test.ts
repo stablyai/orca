@@ -9,6 +9,7 @@ import {
 import { agentPickerPanelArguments } from '../picker/agent-launch-picker-arguments'
 import { applyAgentPickerEdit } from '../picker/agent-launch-picker-edits'
 import { toAgentLaunchPreferences } from '../choices/agent-launch-preferences'
+import { isAgentProfileName } from './agent-profiles'
 import type { TuiAgent } from '../catalog/tui-agent'
 
 function tokens(command: string): string[] {
@@ -32,7 +33,7 @@ function launch(agent: TuiAgent, profile: string, agentArgs = '') {
 }
 
 describe('agent profile launch choices', () => {
-  it.each(['hermes', 'codex', 'omp'] as const)(
+  it.each(['hermes', 'omp'] as const)(
     'launches %s with the selected profile before user arguments',
     (agent) => {
       const result = launch(agent, 'work', '--search')
@@ -51,7 +52,7 @@ describe('agent profile launch choices', () => {
 
   it('omits the profile flag for the default choice and rejects invalid names', () => {
     const none = resolveAgentLaunchCommand({
-      agent: 'codex',
+      agent: 'omp',
       cmdOverrides: {},
       platform: 'linux',
       shell: 'posix',
@@ -60,12 +61,13 @@ describe('agent profile launch choices', () => {
       sessionOptionsOverrideAgentArgs: true
     })
     expect(none.ok && tokens(none.command)).not.toContain('--profile')
-    const invalid = launch('codex', '../escape')
+    const invalid = launch('omp', '../escape')
     expect(invalid.ok && tokens(invalid.command)).not.toContain('--profile')
+    expect(isAgentProfileName('codex', '../escape')).toBe(false)
   })
 
   it('replaces an explicit profile in saved arguments', () => {
-    const result = launch('codex', 'work', '--profile old --search')
+    const result = launch('omp', 'work', '--profile old --search')
     expect(result.ok).toBe(true)
     if (!result.ok) {
       return
@@ -74,17 +76,6 @@ describe('agent profile launch choices', () => {
     expect(argv.filter((token) => token === '--profile')).toHaveLength(1)
     expect(argv).not.toContain('old')
     expect(argv).toContain('--search')
-  })
-
-  it('replays a Codex profile when resuming', () => {
-    const result = launch('codex', 'work', '--search')
-    expect(result.ok).toBe(true)
-    if (!result.ok) {
-      return
-    }
-    expect(tokens(result.resumeLaunch.agentCommand)).toEqual(
-      expect.arrayContaining(['--profile', 'work'])
-    )
   })
 
   it('picking a profile applies it to the next terminal launch', () => {
@@ -128,6 +119,30 @@ describe('agent profile launch choices', () => {
   })
   it('carries the profile through launch preferences', () => {
     expect(toAgentLaunchPreferences({ profile: 'work' }, 'codex')).toEqual({ profile: 'work' })
+    expect(toAgentLaunchPreferences({ profile: 'work' }, 'omp')).toEqual({ profile: 'work' })
     expect(toAgentLaunchPreferences({ profile: 'work' }, 'claude')).toBeUndefined()
+  })
+  it('hands a Codex profile choice to the #69700 command-head launch contract', () => {
+    const entry = {
+      agent: 'codex',
+      label: 'Codex',
+      rows: [],
+      surfaces: ['chat', 'terminal'],
+      defaultSurface: 'chat',
+      terminal: {},
+      structured: {},
+      catalog: { origin: 'unknown' },
+      draftTarget: { key: 'local', executionHostId: 'local' }
+    } satisfies AgentPickerEntry
+    const picked = applyAgentPickerEdit(
+      entry,
+      { agent: 'codex', surface: 'chat', choices: {} },
+      { kind: 'choice', patch: { options: { profile: 'work' } } }
+    )
+    expect(picked.surface).toBe('terminal')
+    expect(
+      agentPickerFreshLaunchInputs(picked, { surface: 'terminal', executionHostId: 'local' }, entry)
+        .sessionOptions
+    ).toEqual({ profile: 'work' })
   })
 })
