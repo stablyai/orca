@@ -1,0 +1,9 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Orca usa la fotocamera per leggere i codici QR.",
+    "NSLocalNetworkUsageDescription": "Orca si collega all’app desktop sulla rete locale.",
+    "NSMicrophoneUsageDescription": "Orca usa il microfono per il dettato vocale, trascritto su questo telefono o sul computer abbinato.",
+    "NSPhotoLibraryAddUsageDescription": "Orca può salvare in Foto le immagini delle tue sessioni.",
+    "NSPhotoLibraryUsageDescription": "Orca può allegare foto della libreria a una sessione del terminale sul desktop abbinato."
+  }
+}

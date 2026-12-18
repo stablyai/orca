@@ -1341,7 +1341,8 @@
         "portuguese": "Português (Brasil)",
         "russian": "Русский",
         "turkish": "Türkçe",
-        "german": "Deutsch"
+        "german": "Deutsch",
+        "italian": "Italiano"
       },
       "statusBar": {
         "claudeToggleDescription": "Токены и стоимость для активного рабочего пространства.",

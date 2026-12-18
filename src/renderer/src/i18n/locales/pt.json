@@ -2182,7 +2182,8 @@
         "portuguese": "Português (Brasil)",
         "russian": "Русский",
         "turkish": "Türkçe",
-        "german": "Deutsch"
+        "german": "Deutsch",
+        "italian": "Italiano"
       },
       "statusBar": {
         "claudeToggleDescription": "Tokens e custo do espaço de trabalho ativo.",
