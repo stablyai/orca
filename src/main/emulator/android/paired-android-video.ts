@@ -1,7 +1,6 @@
 import { servePairedAndroidControl } from './paired-android-control'
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
-import type { AddressInfo } from 'node:net'
 import type { ScrcpyVideoRegistry } from '../scrcpy-video-registry'
 
 /** An attach-scoped URL for an owner's existing scrcpy stream. ADB stays on the device host. */
@@ -49,7 +48,12 @@ export async function listenForPairedAndroidVideo(
     server.listen(0, '127.0.0.1', resolve)
   })
   server.unref()
-  const port = (server.address() as AddressInfo).port
+  const address = server.address()
+  if (!address || typeof address === 'string') {
+    server.close()
+    throw new Error('The Android video listener has no TCP address.')
+  }
+  const { port } = address
   return {
     port,
     url: `http://127.0.0.1:${port}${path}`,

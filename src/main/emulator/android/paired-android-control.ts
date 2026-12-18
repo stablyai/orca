@@ -1,6 +1,7 @@
 import { WebSocketServer } from 'ws'
 import type { Server } from 'node:http'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { sendScrcpyTouch } from './scrcpy-control-input'
 import {
   sendScrcpyHidKey,
@@ -10,14 +11,16 @@ import {
 } from './scrcpy-input-queue'
 import type { ScrcpyControlTarget } from './scrcpy-stream-session'
 
-const coordinate = z.number().min(0).max(1)
-const touch = z.object({ type: z.enum(['begin', 'move', 'end']), x: coordinate, y: coordinate })
-const hid = z.object({ usage: z.number().int().min(0).max(255), shift: z.boolean() }).optional()
-const input = z.union([
-  touch,
-  z.object({ text: z.string(), paste: z.boolean().optional(), hid }),
-  z.object({ key: z.string(), shift: z.boolean(), hid })
-])
+const input = lazyZodSchema(() => {
+  const coordinate = z.number().min(0).max(1)
+  const touch = z.object({ type: z.enum(['begin', 'move', 'end']), x: coordinate, y: coordinate })
+  const hid = z.object({ usage: z.number().int().min(0).max(255), shift: z.boolean() }).optional()
+  return z.union([
+    touch,
+    z.object({ text: z.string(), paste: z.boolean().optional(), hid }),
+    z.object({ key: z.string(), shift: z.boolean(), hid })
+  ])
+})
 
 export function servePairedAndroidControl(
   server: Server,
@@ -36,7 +39,7 @@ export function servePairedAndroidControl(
       return
     }
     sockets.handleUpgrade(req, socket, head, (ws) => {
-      let held: z.infer<typeof touch> | undefined
+      let held: Extract<z.infer<typeof input>, { type: string }> | undefined
       ws.on('error', () => ws.terminate())
       ws.on('close', () => {
         const point = held
