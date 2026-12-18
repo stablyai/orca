@@ -158,9 +158,9 @@ export function MobileNativeChatPageList({
   // Read latest committed geometry from event handlers between renders.
   const { heights } = rowHeights
   const commit = { first, last, opening, n, rows, keys, indexOf, layoutKey, rowKeys, heights }
-  const latest = useRef({ ...commit, rowHeights, resolveRow: resolve })
+  const latest = useRef({ ...commit, paused, rowHeights, resolveRow: resolve })
   useLayoutEffect(() => {
-    latest.current = { ...commit, rowHeights, resolveRow: resolve }
+    latest.current = { ...commit, paused, rowHeights, resolveRow: resolve }
     ask.current = onNearTop
     live.current = liveSnap
     if (heldRef.current && heldRef.current.layoutKey !== layoutKey) {
@@ -241,7 +241,7 @@ export function MobileNativeChatPageList({
 
   const drawAndFetch = useCallback(
     (s: Scroller, freshTail = false, fromLayout = false) => {
-      if (paused) {
+      if (latest.current.paused) {
         return
       }
       const cur = latest.current
@@ -266,7 +266,7 @@ export function MobileNativeChatPageList({
         ask.current?.()
       }
     },
-    [isFollowing, paused, redraw, resting, stepGate]
+    [isFollowing, redraw, resting, stepGate]
   )
 
   useImperativeHandle(
