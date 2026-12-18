@@ -314,6 +314,7 @@ describe('parseResumeInvocations CLI command aliases', () => {
     ['dst --resume sess-1', 'dsh', 'sess-1'],
     ['kimi-code --session sess-1', 'kimi', 'sess-1'],
     ['cbc --resume sess-1', 'codebuddy', 'sess-1'],
+    ['qoder --resume sess-1', 'qoder', 'sess-1'],
     ['qodercn --resume sess-1', 'qoder-cn', 'sess-1']
   ] as const)('matches %s to provider %s', (command, provider, target) => {
     expect(targets(command)).toEqual([{ provider, target }])

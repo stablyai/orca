@@ -3,7 +3,7 @@ import { listedModelDescribing } from '../../../shared/agent-session/options/mod
 import { antigravityListedFamilySelection } from '../../acp/acp-dialects/antigravity-dialect'
 import { CURSOR_ACP_DIALECT } from '../../acp/acp-dialects/cursor-dialect'
 import { DSH_ACP_DIALECT } from '../../acp/acp-dialects/dsh-dialect'
-import { QODER_CN_ACP_DIALECT } from '../../acp/acp-dialects/qoder-cn-dialect'
+import { QODER_ACP_DIALECT } from '../../acp/acp-dialects/qoder-dialect'
 
 export type ListedModelMatch = {
   row: AgentSessionModelOption
@@ -43,8 +43,8 @@ export function matchListedModel(
         }
       : null
   }
-  if (agent === 'dsh' || agent === 'qoder-cn') {
-    const dialect = agent === 'dsh' ? DSH_ACP_DIALECT : QODER_CN_ACP_DIALECT
+  if (agent === 'dsh' || agent === 'qoder' || agent === 'qoder-cn') {
+    const dialect = agent === 'dsh' ? DSH_ACP_DIALECT : QODER_ACP_DIALECT
     const row = find(dialect.unlistedChatModel?.(modelId, models)?.model)
     return row ? { row } : null
   }
