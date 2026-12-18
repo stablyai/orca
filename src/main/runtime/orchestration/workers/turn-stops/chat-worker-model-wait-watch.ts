@@ -76,9 +76,12 @@ export function isWatchPassivelyResting(
   sessionId: string,
   watch: ChatWorkerModelWaitWatch
 ): boolean {
+  if (watch.tools.size > 0) {
+    return false
+  }
   return (
     watch.turnEnded ||
-    (watch.passiveWaitTools.size > 0 && watch.tools.size === 0) ||
+    watch.passiveWaitTools.size > 0 ||
     (watch.turnItemId === undefined && deps.chatWaitsOnBackground?.(sessionId) === true)
   )
 }

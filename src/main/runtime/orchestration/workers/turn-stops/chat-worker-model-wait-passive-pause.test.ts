@@ -207,3 +207,45 @@ it('still monitors a parallel active tool while schedule is running and pauses o
   await vi.advanceTimersByTimeAsync(30 * MINUTE)
   expect(worker.mail()).toHaveLength(1)
 })
+
+it('monitors a live non-passive thread-scoped tool that starts after a root turn ends and returns to passive rest when it finishes', async () => {
+  const worker = passiveChatWorker()
+  worker.write('turn-1', { kind: 'turn', turnId: 'turn-1', state: 'running' })
+  worker.write('turn-1', { kind: 'turn', turnId: 'turn-1', state: 'completed' })
+  expect(worker.activeTimers()).toBe(0)
+
+  // Stale tool updates scoped to the ended turn remain ignored.
+  worker.write('stale-bash', bashTool('running'), {
+    turnScope: { kind: 'turn', turnItemId: 'turn-1' }
+  })
+  expect(worker.activeTimers()).toBe(0)
+
+  // A passive wait tool arriving after turn end keeps the watch paused.
+  worker.write('grace-schedule', {
+    kind: 'tool-call',
+    name: 'schedule',
+    input: { DurationSeconds: 1200 },
+    state: 'running'
+  })
+  expect(worker.activeTimers()).toBe(0)
+
+  // A live non-passive thread-scoped tool (e.g. starting inside the stop grace window) arms the 15-minute quiet-tool timer.
+  worker.write('grace-bash', bashTool('running'))
+  expect(worker.activeTimers()).toBe(1)
+
+  await vi.advanceTimersByTimeAsync(15 * MINUTE - 1)
+  expect(worker.mail()).toEqual([])
+  await vi.advanceTimersByTimeAsync(1)
+  expect(worker.mail().map(({ subject, body }) => ({ subject, body }))).toEqual([
+    {
+      subject: 'Worker tool has gone quiet',
+      body: expect.stringContaining('no tool output from Bash')
+    }
+  ])
+
+  // Once the trailing tool finishes without a new root turn starting, the watch returns to passive rest.
+  worker.write('grace-bash', bashTool('completed'))
+  expect(worker.activeTimers()).toBe(0)
+  await vi.advanceTimersByTimeAsync(30 * MINUTE)
+  expect(worker.mail()).toHaveLength(1)
+})

@@ -3,6 +3,7 @@ import { listSessionDispatchesForPresentation } from './dispatch-presentation'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { DispatchContextRow } from '../orchestration-records'
 import {
+  CREATOR_PANE_KEY_MATCH_SUFFIX_SQL,
   DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL,
   isEquivalentPaneKey,
   paneKeyMatchSuffix
@@ -21,6 +22,8 @@ const assigneeSql = (where: string, status: string) =>
        WHERE ${where} ${status} ORDER BY rowid DESC LIMIT 1`
 const BY_PANE_SUFFIX = `assignee_pane_key IS NOT NULL AND instr(assignee_pane_key, ':') > 1
          AND ${DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL} = ?`
+const BY_CREATOR_PANE_SUFFIX = `creator_pane_key IS NOT NULL AND instr(creator_pane_key, ':') > 1
+         AND ${CREATOR_PANE_KEY_MATCH_SUFFIX_SQL} = ?`
 const assigneeLookups = (status: string) => ({
   // Unary + on the binding avoids recompiling ordered reads when the handle changes.
   byHandle: assigneeSql('assignee_handle = +?', status),
@@ -203,7 +206,7 @@ function hasOpenDispatchCreatedBy(
   column: 'creator_orca_session_id' | 'creator_pane_key' | 'creator_handle',
   value: string
 ): boolean {
-  return (
+  if (
     db.db
       .prepare(
         `SELECT 1 FROM dispatch_contexts
@@ -217,6 +220,28 @@ function hasOpenDispatchCreatedBy(
          LIMIT 1`
       )
       .get(value) !== undefined
+  ) {
+    return true
+  }
+  if (column !== 'creator_pane_key' || !parsePaneKey(value)) {
+    return false
+  }
+  const suffix = paneKeyMatchSuffix(value)
+  return (
+    db.db
+      .prepare(
+        `SELECT 1 FROM dispatch_contexts
+         WHERE ${BY_CREATOR_PANE_SUFFIX} AND id <> ? AND status IN ('pending', 'dispatched')
+         LIMIT 1`
+      )
+      .get(suffix, excludeDispatchId) !== undefined ||
+    db.db
+      .prepare(
+        `SELECT 1 FROM remote_dispatches
+         WHERE ${BY_CREATOR_PANE_SUFFIX} AND status IN ('pending', 'dispatched') AND task_settled_here = 0
+         LIMIT 1`
+      )
+      .get(suffix) !== undefined
   )
 }
 
