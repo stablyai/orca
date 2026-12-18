@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  compareCodePoints,
+  createSidebarTextComparator
+} from '../../sidebar-list/sorting/text-order'
+import { getWorktreePathBasenameFromId } from '../id'
+import {
   planCreatedWorktreeManualOrder,
   type CreatedWorktreeManualOrderPlan,
   type ManualOrderSiblingRow
@@ -19,9 +24,21 @@ function applyPlan(
 }
 
 function orderedIds(rows: readonly ManualOrderSiblingRow[]): string[] {
+  const compareText = createSidebarTextComparator()
   return [...rows]
     .filter((row) => !row.isArchived && !row.isPinned)
-    .sort((a, b) => (b.manualOrder ?? b.sortOrder ?? 0) - (a.manualOrder ?? a.sortOrder ?? 0))
+    .sort((a, b) => {
+      const rankA = a.manualOrder ?? a.sortOrder ?? 0
+      const rankB = b.manualOrder ?? b.sortOrder ?? 0
+      return (
+        (rankA > rankB ? -1 : rankA < rankB ? 1 : 0) ||
+        compareText(
+          a.sortLabel ?? getWorktreePathBasenameFromId(a.id) ?? a.id,
+          b.sortLabel ?? getWorktreePathBasenameFromId(b.id) ?? b.id
+        ) ||
+        compareCodePoints(a.sortIdentity ?? a.id, b.sortIdentity ?? b.id)
+      )
+    })
     .map((row) => row.id)
 }
 
@@ -174,6 +191,170 @@ describe('planCreatedWorktreeManualOrder', () => {
       now: 20_000
     })
     expect(fromNestedAnchor).toEqual({ manualOrder: 1500, companionUpdates: [] })
+  })
+
+  it('keeps unpinned descendants of pinned ancestors out of natural ranks and falls back to main', () => {
+    const siblings: ManualOrderSiblingRow[] = [
+      { id: 'r1::/repo/pinned-parent', isMainWorktree: false, isPinned: true, manualOrder: 10_000 },
+      {
+        id: 'r1::/repo/unpinned-child',
+        isMainWorktree: false,
+        manualOrder: 9000,
+        parentWorktreeId: 'r1::/repo/pinned-parent'
+      },
+      { id: 'r1::/repo', isMainWorktree: true, manualOrder: 3000 },
+      { id: 'r1::/repo/wt-a', isMainWorktree: false, manualOrder: 2000 }
+    ]
+
+    expect(
+      planCreatedWorktreeManualOrder({
+        siblings,
+        anchorWorktreeId: 'r1::/repo/unpinned-child',
+        now: 20_000
+      })
+    ).toEqual({ manualOrder: 2500, companionUpdates: [] })
+
+    expect(
+      planCreatedWorktreeManualOrder({
+        siblings,
+        anchorWorktreeId: 'r1::/repo/pinned-parent',
+        now: 20_000
+      })
+    ).toEqual({ manualOrder: 2500, companionUpdates: [] })
+
+    expect(planCreatedWorktreeManualOrder({ siblings, now: 20_000 })).toEqual({
+      manualOrder: 2500,
+      companionUpdates: []
+    })
+  })
+
+  it('bridges archived intermediates under pinned ancestors just like sidebar placement', () => {
+    const siblings: ManualOrderSiblingRow[] = [
+      { id: 'r1::/repo/pinned-root', isMainWorktree: false, isPinned: true, manualOrder: 10_000 },
+      {
+        id: 'r1::/repo/archived-mid',
+        isMainWorktree: false,
+        isArchived: true,
+        manualOrder: 9500,
+        parentWorktreeId: 'r1::/repo/pinned-root'
+      },
+      {
+        id: 'r1::/repo/unpinned-grandchild',
+        isMainWorktree: false,
+        manualOrder: 9000,
+        parentWorktreeId: 'r1::/repo/archived-mid'
+      },
+      { id: 'r1::/repo', isMainWorktree: true, manualOrder: 3000 },
+      { id: 'r1::/repo/wt-a', isMainWorktree: false, manualOrder: 2000 }
+    ]
+
+    expect(
+      planCreatedWorktreeManualOrder({
+        siblings,
+        anchorWorktreeId: 'r1::/repo/unpinned-grandchild',
+        now: 20_000
+      })
+    ).toEqual({ manualOrder: 2500, companionUpdates: [] })
+  })
+
+  it('preserves sidebar label and identity tie-break order for equal ranks before reindexing', () => {
+    const siblings: ManualOrderSiblingRow[] = [
+      { id: 'r1::/repo', isMainWorktree: true, manualOrder: 3000, sortLabel: 'main' },
+      { id: 'r1::/repo/a', isMainWorktree: false, manualOrder: 2000, sortLabel: 'Z' },
+      { id: 'r1::/repo/b', isMainWorktree: false, manualOrder: 2000, sortLabel: 'A' }
+    ]
+
+    // Sidebar renders: main (3000), /b (2000, "A"), /a (2000, "Z").
+    const belowA = planCreatedWorktreeManualOrder({
+      siblings,
+      anchorWorktreeId: 'r1::/repo/a',
+      now: 10_000
+    })
+    expect(belowA).toEqual({ manualOrder: 1000, companionUpdates: [] })
+    expect(orderedIds(applyPlan(siblings, 'r1::/repo/new', belowA))).toEqual([
+      'r1::/repo',
+      'r1::/repo/b',
+      'r1::/repo/a',
+      'r1::/repo/new'
+    ])
+
+    // Creating from /b hits the zero gap to /a and reindexes preserving main, /b, new, /a.
+    const belowB = planCreatedWorktreeManualOrder({
+      siblings,
+      anchorWorktreeId: 'r1::/repo/b',
+      now: 10_000
+    })
+    expect(belowB.companionUpdates).toEqual([
+      { worktreeId: 'r1::/repo', manualOrder: 10_000 },
+      { worktreeId: 'r1::/repo/b', manualOrder: 9000 },
+      { worktreeId: 'r1::/repo/a', manualOrder: 7000 }
+    ])
+    expect(belowB.manualOrder).toBe(8000)
+    expect(orderedIds(applyPlan(siblings, 'r1::/repo/new', belowB))).toEqual([
+      'r1::/repo',
+      'r1::/repo/b',
+      'r1::/repo/new',
+      'r1::/repo/a'
+    ])
+
+    // With /c right below /a, creating from /a reindexes preserving main, /b, /a, new, /c.
+    const withTrailing: ManualOrderSiblingRow[] = [
+      ...siblings,
+      { id: 'r1::/repo/c', isMainWorktree: false, manualOrder: 1999.5, sortLabel: 'C' }
+    ]
+    const belowAWithC = planCreatedWorktreeManualOrder({
+      siblings: withTrailing,
+      anchorWorktreeId: 'r1::/repo/a',
+      now: 10_000
+    })
+    expect(orderedIds(applyPlan(withTrailing, 'r1::/repo/new', belowAWithC))).toEqual([
+      'r1::/repo',
+      'r1::/repo/b',
+      'r1::/repo/a',
+      'r1::/repo/new',
+      'r1::/repo/c'
+    ])
+  })
+
+  it('uses sidebar natural text order and sortIdentity tie-breaks when ranks and labels collide', () => {
+    const siblings: ManualOrderSiblingRow[] = [
+      { id: 'r1::/repo', isMainWorktree: true, manualOrder: 3000, sortLabel: 'main' },
+      {
+        id: 'r1::/repo/w10',
+        isMainWorktree: false,
+        manualOrder: 2000,
+        sortLabel: 'w10',
+        sortIdentity: 'local|r1::/repo/w10'
+      },
+      {
+        id: 'r1::/repo/w2',
+        isMainWorktree: false,
+        manualOrder: 2000,
+        sortLabel: 'w2',
+        sortIdentity: 'local|r1::/repo/w2'
+      },
+      {
+        id: 'r1::/repo/w2-copy',
+        isMainWorktree: false,
+        manualOrder: 2000,
+        sortLabel: 'w2',
+        sortIdentity: 'local|r1::/repo/w2-a'
+      }
+    ]
+
+    // Sidebar natural order: main, w2 (id .../w2), w2 (id .../w2-a), w10.
+    const plan = planCreatedWorktreeManualOrder({
+      siblings,
+      anchorWorktreeId: 'r1::/repo/w2',
+      now: 10_000
+    })
+    expect(orderedIds(applyPlan(siblings, 'r1::/repo/new', plan))).toEqual([
+      'r1::/repo',
+      'r1::/repo/w2',
+      'r1::/repo/new',
+      'r1::/repo/w2-copy',
+      'r1::/repo/w10'
+    ])
   })
 
   it('ignores archived and globally pinned rows and matches Windows path-separator variants', () => {

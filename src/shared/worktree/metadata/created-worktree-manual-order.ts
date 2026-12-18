@@ -1,4 +1,9 @@
-import { worktreeIdsEqual } from '../id'
+import { getLineagePlacementRows } from '../../sidebar-list/lineage/worktree-lineage-placement'
+import {
+  compareCodePoints,
+  createSidebarTextComparator
+} from '../../sidebar-list/sorting/text-order'
+import { getWorktreePathBasenameFromId, worktreeIdentityKey } from '../id'
 
 const MANUAL_ORDER_STRIDE = 1000
 
@@ -10,6 +15,10 @@ export type ManualOrderSiblingRow = {
   manualOrder?: number
   sortOrder?: number
   parentWorktreeId?: string | null
+  /** Sidebar tie-break label (`getWorktreeSortLabel`); falls back to path basename / id when omitted. */
+  sortLabel?: string
+  /** Sidebar tie-break identity (`getWorktreeHostIdentity`); falls back to `id` when omitted. */
+  sortIdentity?: string
 }
 
 export type ManualOrderRankUpdate = {
@@ -22,10 +31,18 @@ export type CreatedWorktreeManualOrderPlan = {
   companionUpdates: readonly ManualOrderRankUpdate[]
 }
 
+/** Client hint asking the host to plan and commit Manual-sort below-anchor placement atomically. */
+export type CreatedWorktreeManualOrderPlacement = {
+  anchorWorktreeId?: string | null
+}
+
 type RankedSibling = {
   id: string
+  identityKey: string
   isMainWorktree: boolean
   rank: number
+  label: string
+  identity: string
 }
 
 function finiteRank(row: Pick<ManualOrderSiblingRow, 'manualOrder' | 'sortOrder'>): number | null {
@@ -38,56 +55,34 @@ function finiteRank(row: Pick<ManualOrderSiblingRow, 'manualOrder' | 'sortOrder'
   return null
 }
 
-function findMatchingRow(
-  rows: readonly ManualOrderSiblingRow[],
-  worktreeId: string
-): ManualOrderSiblingRow | undefined {
-  return rows.find((row) => row.id === worktreeId || worktreeIdsEqual(row.id, worktreeId))
-}
-
-/** Walks same-repo lineage links to the top-level root; breaks on cycles. */
-function resolveTopLevelAncestorId(
-  rows: readonly ManualOrderSiblingRow[],
-  startId: string
-): string | null {
-  let current = findMatchingRow(rows, startId)
-  if (!current) {
-    return null
-  }
-  const visited = new Set<string>([current.id])
-  while (current.parentWorktreeId) {
-    const parent = findMatchingRow(rows, current.parentWorktreeId)
-    if (!parent || visited.has(parent.id)) {
-      break
+function buildLineageChildren(
+  siblings: readonly ManualOrderSiblingRow[]
+): Map<string, ManualOrderSiblingRow[]> {
+  const rowByKey = new Map<string, ManualOrderSiblingRow>()
+  for (const row of siblings) {
+    const key = worktreeIdentityKey(row.id)
+    if (!rowByKey.has(key)) {
+      rowByKey.set(key, row)
     }
-    visited.add(parent.id)
-    current = parent
   }
-  return current.id
-}
-
-function isNestedUnderVisibleSibling(
-  rows: readonly ManualOrderSiblingRow[],
-  row: ManualOrderSiblingRow
-): boolean {
-  if (!row.parentWorktreeId) {
-    return false
-  }
-  const parent = findMatchingRow(rows, row.parentWorktreeId)
-  if (!parent || parent.id === row.id) {
-    return false
-  }
-  // Treat cycles as top-level so cyclic metadata cannot hide an entire chain.
-  const visited = new Set<string>([row.id])
-  let cursor: ManualOrderSiblingRow | undefined = parent
-  while (cursor) {
-    if (visited.has(cursor.id)) {
-      return false
+  const childrenByParentKey = new Map<string, ManualOrderSiblingRow[]>()
+  for (const row of siblings) {
+    if (!row.parentWorktreeId) {
+      continue
     }
-    visited.add(cursor.id)
-    cursor = cursor.parentWorktreeId ? findMatchingRow(rows, cursor.parentWorktreeId) : undefined
+    const rowKey = worktreeIdentityKey(row.id)
+    const parentKey = worktreeIdentityKey(row.parentWorktreeId)
+    if (parentKey === rowKey || !rowByKey.has(parentKey)) {
+      continue
+    }
+    const children = childrenByParentKey.get(parentKey)
+    if (children) {
+      children.push(row)
+    } else {
+      childrenByParentKey.set(parentKey, [row])
+    }
   }
-  return true
+  return childrenByParentKey
 }
 
 /** Plans the manualOrder for a newly created top-level workspace in Manual sort.
@@ -98,35 +93,62 @@ export function planCreatedWorktreeManualOrder(args: {
   anchorWorktreeId?: string | null
   now: number
 }): CreatedWorktreeManualOrderPlan {
-  const activeRows = args.siblings.filter((row) => !row.isArchived && !row.isPinned)
+  const visibleRows = args.siblings.filter((row) => !row.isArchived)
+  // Classify pinned + natural lineage before excluding pinned rows so unpinned children of
+  // pinned ancestors stay in the pinned section instead of appearing as top-level natural rows.
+  const placement = getLineagePlacementRows({
+    rows: visibleRows,
+    childrenByParentIdentity: buildLineageChildren(args.siblings),
+    identityOf: (row) => worktreeIdentityKey(row.id),
+    isPinned: (row) => row.isPinned === true,
+    duplicatePinned: false
+  })
+
   const topLevelRanked: RankedSibling[] = []
-  for (const row of activeRows) {
-    if (isNestedUnderVisibleSibling(activeRows, row)) {
+  for (const row of placement.natural) {
+    const identityKey = worktreeIdentityKey(row.id)
+    if (placement.displayRootByIdentity.has(identityKey)) {
       continue
     }
     const rank = finiteRank(row)
     if (rank === null) {
       continue
     }
-    topLevelRanked.push({ id: row.id, isMainWorktree: row.isMainWorktree, rank })
+    topLevelRanked.push({
+      id: row.id,
+      identityKey,
+      isMainWorktree: row.isMainWorktree,
+      rank,
+      label: row.sortLabel ?? getWorktreePathBasenameFromId(row.id) ?? row.id,
+      identity: row.sortIdentity ?? row.id
+    })
   }
   if (topLevelRanked.length === 0) {
     return { manualOrder: args.now, companionUpdates: [] }
   }
 
+  const compareText = createSidebarTextComparator()
   topLevelRanked.sort(
     (left, right) =>
-      right.rank - left.rank ||
-      Number(right.isMainWorktree) - Number(left.isMainWorktree) ||
-      (left.id < right.id ? -1 : left.id > right.id ? 1 : 0)
+      (left.rank > right.rank ? -1 : left.rank < right.rank ? 1 : 0) ||
+      compareText(left.label, right.label) ||
+      compareCodePoints(left.identity, right.identity)
   )
 
-  const resolvedAnchorId = args.anchorWorktreeId
-    ? resolveTopLevelAncestorId(activeRows, args.anchorWorktreeId)
-    : null
+  let resolvedAnchorKey: string | null = null
+  if (args.anchorWorktreeId) {
+    const requestedKey = worktreeIdentityKey(args.anchorWorktreeId)
+    const matchedNatural = placement.natural.find(
+      (row) => worktreeIdentityKey(row.id) === requestedKey
+    )
+    if (matchedNatural) {
+      const displayRoot = placement.displayRootByIdentity.get(requestedKey) ?? matchedNatural
+      resolvedAnchorKey = worktreeIdentityKey(displayRoot.id)
+    }
+  }
   let anchorIndex = -1
-  if (resolvedAnchorId) {
-    anchorIndex = topLevelRanked.findIndex((row) => row.id === resolvedAnchorId)
+  if (resolvedAnchorKey) {
+    anchorIndex = topLevelRanked.findIndex((row) => row.identityKey === resolvedAnchorKey)
   }
   if (anchorIndex === -1 && topLevelRanked[0]!.isMainWorktree) {
     anchorIndex = 0

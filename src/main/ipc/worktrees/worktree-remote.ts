@@ -1,5 +1,6 @@
 import { readableWslDistroHoldText } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creation/runtime-worktree-create-git'
+import { persistRuntimeCreatedWorktreeMeta } from '../../runtime/workspaces/creation/runtime-created-worktree-manual-order'
 /* eslint-disable max-lines */
 
 import { worktreeCreateGit } from '../../git/worktrees/creation/worktree-create-git-executor'
@@ -223,7 +224,6 @@ import {
   type HostWorktreeTarget
 } from '../../../shared/worktree/host-qualified-identity'
 import {
-  hostWorktreeTargetForRepo,
   readAllWorktreeMetaForHost,
   readWorktreeMetaForHost,
   worktreeRowTarget
@@ -1955,7 +1955,6 @@ async function performLocalWorktreeCreate(
     ...(args.linkedLinearIssueOrganizationUrlKey !== undefined
       ? { linkedLinearIssueOrganizationUrlKey: args.linkedLinearIssueOrganizationUrlKey }
       : {}),
-    ...(args.manualOrder !== undefined ? { manualOrder: args.manualOrder } : {}),
     ...(args.linkedGitLabIssue !== undefined ? { linkedGitLabIssue: args.linkedGitLabIssue } : {}),
     ...(args.linkedGitLabMR !== undefined ? { linkedGitLabMR: args.linkedGitLabMR } : {}),
     ...(args.linkedBitbucketPR !== undefined ? { linkedBitbucketPR: args.linkedBitbucketPR } : {}),
@@ -1970,13 +1969,33 @@ async function performLocalWorktreeCreate(
       : {}),
     ...(args.workspaceStatus !== undefined ? { workspaceStatus: args.workspaceStatus } : {})
   }
+  const isNested = Boolean(
+    args.parentWorkspace || args.crossStoreParent || (noteLineage && noteLineage.kind !== 'none')
+  )
   let worktree: Worktree
+  let companionManualOrderUpdates: ReturnType<
+    typeof persistRuntimeCreatedWorktreeMeta
+  >['companionManualOrderUpdates'] = []
   try {
     const persisted = timing.timeSync('persist_metadata', () => {
-      const meta = store.setWorktreeMeta(hostWorktreeTargetForRepo(worktreeId, repo), metaUpdates)
-      return { worktree: mergeWorktree(repo.id, created, meta) }
+      const { meta, companionManualOrderUpdates: companionUpdates } =
+        persistRuntimeCreatedWorktreeMeta(
+          store,
+          repo,
+          worktreeId,
+          {
+            manualOrder: args.manualOrder,
+            manualOrderPlacement: args.manualOrderPlacement
+          },
+          now,
+          metaUpdates,
+          isNested,
+          listingComplete ? gitWorktrees : undefined
+        )
+      return { worktree: mergeWorktree(repo.id, created, meta), companionUpdates }
     })
     worktree = persisted.worktree
+    companionManualOrderUpdates = persisted.companionUpdates
   } catch (error) {
     if (materializedTaskFolder) {
       await removeWorktree(repo.path, created.path, true, {
@@ -2217,6 +2236,7 @@ async function performLocalWorktreeCreate(
     ...(baseFallback ? { baseFallback } : {}),
     ...(setupTrustMismatch ? { setupTrustMismatch } : {}),
     ...(createWarning ? { warning: createWarning } : {}),
+    ...(companionManualOrderUpdates.length > 0 ? { companionManualOrderUpdates } : {}),
     timing: timing.finish()
   }
 }

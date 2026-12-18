@@ -10,6 +10,7 @@ import {
   worktreeMatchesHost
 } from '../listing/worktree-host-ownership'
 import { lineageStoreKeyOfRow } from '../../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
+import { worktreeIdentityKey } from '../../../../../../shared/worktree/id'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 
 /** Folds a fresh create result into the worktree, lineage and base-status maps. */
@@ -32,13 +33,32 @@ export function applyCreatedWorktree(
     const current = s.worktreesByRepo[repoId] ?? []
     // Why host-scoped: a same-id twin on another host must neither absorb nor lend its stamp.
     const matchOptions = worktreeHostMatchOptions(s, repoId, hostId)
+    const companionRanks =
+      result.companionManualOrderUpdates && result.companionManualOrderUpdates.length > 0
+        ? new Map(
+            result.companionManualOrderUpdates.map((update) => [
+              worktreeIdentityKey(update.worktreeId),
+              update.manualOrder
+            ])
+          )
+        : undefined
     const nextWorktrees: typeof current = []
     let merged = false
     for (const worktree of current) {
-      const sameCopy =
-        worktree.id === createdWorktree.id && worktreeMatchesHost(worktree, hostId, matchOptions)
-      nextWorktrees.push(sameCopy ? { ...worktree, ...createdWorktree } : worktree)
-      merged ||= sameCopy
+      const matchesHost = worktreeMatchesHost(worktree, hostId, matchOptions)
+      const sameCopy = worktree.id === createdWorktree.id && matchesHost
+      if (sameCopy) {
+        nextWorktrees.push({ ...worktree, ...createdWorktree })
+        merged = true
+        continue
+      }
+      const companionRank =
+        matchesHost && companionRanks
+          ? companionRanks.get(worktreeIdentityKey(worktree.id))
+          : undefined
+      nextWorktrees.push(
+        companionRank !== undefined ? { ...worktree, manualOrder: companionRank } : worktree
+      )
     }
     if (!merged) {
       nextWorktrees.push(createdWorktree)

@@ -2,37 +2,39 @@ import {
   canonicalExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import { getWorktreeSortLabel } from '../../../../../../shared/sidebar-list/sorting/smart-sort'
+import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
   planCreatedWorktreeManualOrder,
-  type CreatedWorktreeManualOrderPlan,
   type ManualOrderSiblingRow
 } from '../../../../../../shared/worktree/metadata/created-worktree-manual-order'
 import type { AppState } from '../../../types'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
 import { getIndexedAllWorktrees } from '../listing/worktree-catalog-index'
 
-/** Computes initial manualOrder for a desktop UI worktree create when Manual sort is active. */
-export function planRendererCreatedWorktreeManualOrder(
-  state: Pick<
-    AppState,
-    | 'sortBy'
-    | 'worktreesByRepo'
-    | 'worktreeLineageById'
-    | 'activeWorktreeId'
-    | 'activeWorkspaceExecutionHostId'
-  >,
+/** Captures the active creating workspace on `executionHostId` for host-planned Manual-sort placement. */
+export function resolveRendererCreatedWorktreeManualOrderAnchor(
+  state: Pick<AppState, 'activeWorktreeId' | 'activeWorkspaceExecutionHostId'>,
+  executionHostId: ExecutionHostId
+): string | null {
+  const activeHost = canonicalExecutionHostId(state.activeWorkspaceExecutionHostId) ?? 'local'
+  return activeHost === executionHostId ? state.activeWorktreeId : null
+}
+
+/** Legacy fallback for paired remote hosts predating `worktree.create.manual-order-placement.v1`.
+ * Only returns a single atomic `manualOrder` (never issuing split/stale companion writes). */
+export function planLegacyRendererCreatedWorktreeManualOrder(
+  state: Pick<AppState, 'worktreesByRepo' | 'worktreeLineageById'>,
   args: {
     repoId: string
     executionHostId: ExecutionHostId
+    anchorWorktreeId: string | null
     isNested: boolean
     now: number
   }
-): CreatedWorktreeManualOrderPlan | undefined {
-  if (state.sortBy !== 'manual') {
-    return undefined
-  }
+): number {
   if (args.isNested) {
-    return { manualOrder: args.now, companionUpdates: [] }
+    return args.now
   }
   const siblings: ManualOrderSiblingRow[] = []
   for (const worktree of getIndexedAllWorktrees(selectWorktreesByRepo(state))) {
@@ -49,14 +51,15 @@ export function planRendererCreatedWorktreeManualOrder(
       isArchived: worktree.isArchived,
       manualOrder: worktree.manualOrder,
       sortOrder: worktree.sortOrder,
-      parentWorktreeId: state.worktreeLineageById[worktree.id]?.parentWorktreeId
+      parentWorktreeId: state.worktreeLineageById[worktree.id]?.parentWorktreeId,
+      sortLabel: getWorktreeSortLabel(worktree),
+      sortIdentity: getWorktreeHostIdentity(worktree)
     })
   }
-  const activeHost = canonicalExecutionHostId(state.activeWorkspaceExecutionHostId) ?? 'local'
-  const anchorWorktreeId = activeHost === args.executionHostId ? state.activeWorktreeId : null
-  return planCreatedWorktreeManualOrder({
+  const plan = planCreatedWorktreeManualOrder({
     siblings,
-    anchorWorktreeId,
+    anchorWorktreeId: args.anchorWorktreeId,
     now: args.now
   })
+  return plan.companionUpdates.length === 0 ? plan.manualOrder : args.now
 }

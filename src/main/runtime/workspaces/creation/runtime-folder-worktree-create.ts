@@ -107,7 +107,7 @@ export async function createRuntimeFolderWorktree(args: {
     selectedGitMemberIds: request.selectedGitMemberIds,
     fallbackId: instanceId
   })
-  const meta = await persistWithTaskFolderRollback(materializedTaskFolder, () =>
+  const persisted = await persistWithTaskFolderRollback(materializedTaskFolder, () =>
     persistRuntimeCreatedWorktreeMeta(deps.store, repo, worktreeId, request, now, {
       instanceId,
       ...getProjectHostSetupWorktreeMeta(deps.store.getProjectHostSetups?.() ?? [], repo),
@@ -160,6 +160,7 @@ export async function createRuntimeFolderWorktree(args: {
       ...(request.workspaceStatus !== undefined ? { workspaceStatus: request.workspaceStatus } : {})
     })
   )
+  const { meta, companionManualOrderUpdates } = persisted
   args.onWorkspaceCreated?.(worktreeId)
   const worktree = mergeRuntimeFolderWorkspace(repo, worktreeId, meta)
   deps.invalidateResolvedWorktrees()
@@ -182,9 +183,16 @@ export async function createRuntimeFolderWorktree(args: {
       })
     : undefined
   const preparedSetup = isPreparedFolderSetup(setupResult) ? setupResult : undefined
-  const warnings = (message?: string) => {
+  const formatTerminalError = (error: unknown): string =>
+    readableWslDistroHoldText(
+      formatTerminalStartFailure(error) ?? (error instanceof Error ? error.message : String(error))
+    )
+  const resultExtras = (message?: string) => {
     const warning = [message, materializedTaskFolder?.staleBaseWarning].filter(Boolean).join(' ')
-    return warning ? { warning } : {}
+    return {
+      ...(companionManualOrderUpdates.length > 0 ? { companionManualOrderUpdates } : {}),
+      ...(warning ? { warning } : {})
+    }
   }
   if (preparedSetup?.setup && deps.setup) {
     const terminals = await startRuntimeFolderWorktreeSetupTerminals({
@@ -203,7 +211,7 @@ export async function createRuntimeFolderWorktree(args: {
     return {
       worktree: folderCreateResultWorktree(worktree),
       ...terminals,
-      ...warnings(terminals.warning)
+      ...resultExtras(terminals.warning)
     }
   }
   const shouldActivate = request.activate === true || request.runHooks === true
@@ -251,11 +259,7 @@ export async function createRuntimeFolderWorktree(args: {
         surface: 'background'
       }
     } catch (error) {
-      const message = readableWslDistroHoldText(
-        formatTerminalStartFailure(error) ??
-          (error instanceof Error ? error.message : String(error))
-      )
-      warning = `Failed to create the startup terminal for ${worktree.path}: ${message}`
+      warning = `Failed to create the startup terminal for ${worktree.path}: ${formatTerminalError(error)}`
       console.warn(`[worktree-create] ${warning}`)
     }
   }
@@ -274,10 +278,7 @@ export async function createRuntimeFolderWorktree(args: {
     try {
       await deps.terminals.createTerminal(`id:${worktree.id}`, { surfaceOwner: false })
     } catch (error) {
-      const message = readableWslDistroHoldText(
-        formatTerminalStartFailure(error) ??
-          (error instanceof Error ? error.message : String(error))
-      )
+      const message = formatTerminalError(error)
       const initialWarning = `Failed to create the initial terminal for ${worktree.path}: ${message}`
       warning = warning
         ? `${warning} Also failed to create the initial terminal for ${worktree.path}: ${message}`
@@ -305,6 +306,6 @@ export async function createRuntimeFolderWorktree(args: {
     ...(preparedSetup?.setupTrustMismatch
       ? { setupTrustMismatch: preparedSetup.setupTrustMismatch }
       : {}),
-    ...warnings(warning)
+    ...resultExtras(warning)
   }
 }

@@ -29,6 +29,7 @@ import {
   materializeCompanionMembersForWorktree,
   type ProjectMultiMemberWorktreePlan
 } from '../task-folder/project-worktree-companion-members'
+import type { ManualOrderRankUpdate } from '../../../../shared/worktree/metadata/created-worktree-manual-order'
 import { persistRuntimeCreatedWorktreeMeta } from './runtime-created-worktree-manual-order'
 
 export async function materializeRuntimeLocalWorktree<T>(args: {
@@ -59,6 +60,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
 }): Promise<{
   worktree: Worktree
   metadataResult: T
+  companionManualOrderUpdates: readonly ManualOrderRankUpdate[]
   staleBaseWarning?: string
   includeCopyWarning?: string
 }> {
@@ -114,9 +116,9 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     displayNameKind,
     { requestedName: effectiveRequestedName, sanitizedName: effectiveSanitizedName }
   )
-  let meta: ReturnType<RuntimeStore['setWorktreeMeta']>
+  let persistedMeta: ReturnType<typeof persistRuntimeCreatedWorktreeMeta>
   try {
-    meta = timing.timeSync('persist_metadata', () =>
+    persistedMeta = timing.timeSync('persist_metadata', () =>
       persistRuntimeCreatedWorktreeMeta(
         store,
         repo,
@@ -223,6 +225,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     }
     throw error
   }
+  const { meta, companionManualOrderUpdates } = persistedMeta
   const worktree = {
     ...mergeWorktree(repo.id, created, meta),
     hostId: meta.hostId ?? getRepoExecutionHostId(repo)
@@ -237,6 +240,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
   return {
     worktree,
     metadataResult,
+    companionManualOrderUpdates,
     ...(materializedTaskFolder?.staleBaseWarning
       ? { staleBaseWarning: materializedTaskFolder.staleBaseWarning }
       : {}),
