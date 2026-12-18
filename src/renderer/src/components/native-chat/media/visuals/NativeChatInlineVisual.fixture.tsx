@@ -74,8 +74,8 @@ function pointer(type: string, x: number, y: number): PointerEvent {
     pointerId: 1,
     pointerType: 'mouse',
     isPrimary: true,
-    button: 0,
-    buttons: type === 'pointerup' ? 0 : 1,
+    button: 2,
+    buttons: type === 'pointerup' ? 0 : 2,
     clientX: x,
     clientY: y
   })

@@ -29,8 +29,13 @@ export function ArtifactDetailDrawer({
   const [zoom, setZoom] = useState({ slug: '', value: 1 })
   const slug = item?.artifact.slug ?? ''
   const zoomValue = zoom.slug === slug ? zoom.value : 1
+  const close = (): void => {
+    // Reopening the same artifact starts at actual size again.
+    setZoom({ slug: '', value: 1 })
+    onClose()
+  }
   return (
-    <Sheet open={item !== null} onOpenChange={(open) => !open && onClose()}>
+    <Sheet open={item !== null} onOpenChange={(open) => !open && close()}>
       <SheetContent
         side="right"
         showCloseButton={false}
@@ -67,7 +72,7 @@ export function ArtifactDetailDrawer({
                   onZoomChange={(value) => setZoom({ slug, value })}
                 />
               }
-              onClose={onClose}
+              onClose={close}
               onDelete={onDelete}
             />
             <ArtifactPreview shareUrl={item.shareUrl} zoom={zoomValue} />

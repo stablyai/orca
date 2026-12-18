@@ -38,7 +38,11 @@ function attachArtifactWebview({
 }): () => void {
   const webview = document.createElement('webview') as Electron.WebviewTag
   webview.setAttribute('partition', partition)
-  webview.setAttribute('webpreferences', ORCA_BROWSER_GUEST_WEB_PREFERENCES_ATTRIBUTE)
+  // Isolated so an artifact's zoom never leaks to other pages on the same origin.
+  webview.setAttribute(
+    'webpreferences',
+    `${ORCA_BROWSER_GUEST_WEB_PREFERENCES_ATTRIBUTE},zoomMode=isolated`
+  )
   webview.setAttribute(
     'aria-label',
     translate('auto.components.artifacts.preview', 'Artifact preview')

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { cn } from '@/lib/class-names'
 import { openHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import {
   NATIVE_CHAT_VISUAL_FRAME_NAME_PREFIX,
@@ -260,12 +261,16 @@ export function NativeChatVisualFrame({
         // Above the page while zoomed: the frame would otherwise swallow the drag and the pinch.
         <div
           ref={overlayRef}
-          className="absolute inset-0 cursor-grab touch-none active:cursor-grabbing"
+          className={cn(
+            'absolute inset-0 touch-none',
+            dragging ? 'cursor-grabbing' : 'cursor-grab'
+          )}
           style={{ pointerEvents: dragPassthrough ? 'none' : undefined }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
+          onContextMenu={(event) => event.preventDefault()}
           onDoubleClick={() => onZoomChange?.(1)}
         />
       ) : null}

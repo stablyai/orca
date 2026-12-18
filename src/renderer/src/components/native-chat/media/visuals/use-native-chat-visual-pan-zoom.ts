@@ -20,7 +20,10 @@ function focusFor(offset: Point, zoom: number, width: number, height: number): P
   return { x: (width / 2 - offset.x) / zoom, y: (height / 2 - offset.y) / zoom }
 }
 
-/** Pan and zoom a page inside a fixed box: drag pans, Ctrl+wheel or pinch zooms at the pointer. */
+const SECONDARY_BUTTON = 2
+const SECONDARY_BUTTONS_MASK = 2
+
+/** Pan and zoom a page inside a fixed box: right-button drag pans, Ctrl+wheel or pinch zooms at the pointer. */
 export function useNativeChatVisualPanZoom({
   zoom,
   onZoomChange,
@@ -43,7 +46,10 @@ export function useNativeChatVisualPanZoom({
   const [width, setWidth] = useState(0)
   // Stored as a page point so button zooms keep the same spot centered without adjusting state.
   const [focus, setFocus] = useState<Point | null>(null)
-  const [dragging, setDragging] = useState(false)
+  const [dragState, setDragging] = useState(false)
+  const overlayActive = zoom > 1
+  // The overlay that owns the release handler unmounts at zoom <= 1, so a drag cannot outlive it.
+  const dragging = dragState && overlayActive
   const offset = offsetFor(focus, zoom, width, height)
   const dragRef = useRef<{ pointerId: number; start: Point; offset: Point } | null>(null)
   const latestRef = useRef({ zoom, offset, width, height, onZoomChange })
@@ -62,7 +68,6 @@ export function useNativeChatVisualPanZoom({
   }, [])
 
   // Non-passive so Ctrl+wheel zooms the visual instead of the whole window.
-  const overlayActive = zoom > 1
   useEffect(() => {
     const overlay = overlayRef.current
     if (!overlay || !overlayActive) {
@@ -85,7 +90,14 @@ export function useNativeChatVisualPanZoom({
         y: (anchor.y - latest.offset.y) / latest.zoom
       }
       const nextOffset = { x: anchor.x - page.x * next, y: anchor.y - page.y * next }
-      setFocus(focusFor(nextOffset, next, latest.width, latest.height))
+      const nextFocus = focusFor(nextOffset, next, latest.width, latest.height)
+      setFocus(nextFocus)
+      // Rebase an active drag so its next move starts from the zoomed offset, not the old one.
+      const drag = dragRef.current
+      if (drag) {
+        drag.start = { x: event.clientX, y: event.clientY }
+        drag.offset = offsetFor(nextFocus, next, latest.width, latest.height)
+      }
       latest.onZoomChange?.(next)
     }
     overlay.addEventListener('wheel', onWheel, { passive: false })
@@ -98,7 +110,7 @@ export function useNativeChatVisualPanZoom({
     offset,
     dragging,
     onPointerDown: (event) => {
-      if (event.button !== 0) {
+      if (event.button !== SECONDARY_BUTTON) {
         return
       }
       event.currentTarget.setPointerCapture(event.pointerId)
@@ -112,6 +124,12 @@ export function useNativeChatVisualPanZoom({
     onPointerMove: (event) => {
       const drag = dragRef.current
       if (!drag || drag.pointerId !== event.pointerId) {
+        return
+      }
+      // A release we never saw (window blur, unmount) must not keep panning on hover.
+      if ((event.buttons & SECONDARY_BUTTONS_MASK) === 0) {
+        dragRef.current = null
+        setDragging(false)
         return
       }
       const moved = {
