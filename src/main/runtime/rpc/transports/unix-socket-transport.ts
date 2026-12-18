@@ -6,6 +6,7 @@ import { chmodSync, existsSync, rmSync } from 'node:fs'
 import type { RpcMessageContext, RpcTransport } from '../transport'
 import type { RpcBinarySender } from './rpc-binary-sender'
 import { MAX_LOCAL_RUNTIME_RPC_MESSAGE_BYTES } from '../../../../shared/remote-runtime/rpc/local-runtime-rpc-limits'
+import { LOCAL_RUNTIME_STREAMING_METHODS } from '../../../../shared/remote-runtime/rpc/local-runtime-streaming-methods'
 
 const RUNTIME_RPC_SOCKET_IDLE_TIMEOUT_MS = 30_000
 // Drop non-critical streaming binary frames when the local socket buffer backs up.
@@ -176,11 +177,14 @@ export class UnixSocketTransport implements RpcTransport {
     inflight: Set<() => void>,
     rearmIdleTimer: () => void
   ): void {
+    const streamMethod = /"stream"\s*:\s*true/.test(rawMessage)
+      ? streamOptInMethod(rawMessage)
+      : null
+    // A CLI stream lives until its socket closes, so its abort must outlast the handler's return.
+    const heldUntilClose =
+      streamMethod !== null && LOCAL_RUNTIME_STREAMING_METHODS.has(streamMethod)
     const streaming =
-      this.allowStreaming &&
-      rawMessage.includes('"browser.screencast"') &&
-      /"stream"\s*:\s*true/.test(rawMessage) &&
-      hasStreamOptIn(rawMessage)
+      heldUntilClose || (this.allowStreaming && streamMethod === 'browser.screencast')
     let replied = false
     let keepaliveTimer: NodeJS.Timeout | null = null
     // Each dispatch owns abort/timer cleanup; socket close runs all without affecting already-completed siblings.
@@ -256,7 +260,7 @@ export class UnixSocketTransport implements RpcTransport {
       connectionId,
       ...(streaming ? { sendBinary } : {})
     })
-    if (streaming) {
+    if (streaming && !heldUntilClose) {
       Promise.resolve(result)
         .catch(() => {})
         .finally(() => cleanupDispatch(false))
@@ -264,13 +268,18 @@ export class UnixSocketTransport implements RpcTransport {
   }
 }
 
-function hasStreamOptIn(rawMessage: string): boolean {
+function streamOptInMethod(rawMessage: string): string | null {
   try {
     const parsed: unknown = JSON.parse(rawMessage)
-    return (
-      typeof parsed === 'object' && parsed !== null && 'stream' in parsed && parsed.stream === true
-    )
+    return typeof parsed === 'object' &&
+      parsed !== null &&
+      'stream' in parsed &&
+      parsed.stream === true &&
+      'method' in parsed &&
+      typeof parsed.method === 'string'
+      ? parsed.method
+      : null
   } catch {
-    return false
+    return null
   }
 }

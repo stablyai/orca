@@ -53,7 +53,8 @@ import { relayedWslRouteFor, type RelayedWslRoute } from './connection/relayed-w
 export class RuntimeClient {
   readonly userDataPath: string
   private remote: Promise<PairedRuntimeConnection | null> | undefined
-  private readonly resolveRemote: () => Promise<PairedRuntimeConnection | null>
+  // Public for streams, which dial the paired host themselves.
+  readonly resolveRemote: () => Promise<PairedRuntimeConnection | null>
   private readonly remoteSelected: boolean
   private readonly relayed: RelayedWslRoute | null
   readonly environmentSelector: string | null
