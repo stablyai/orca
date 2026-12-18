@@ -106,7 +106,7 @@ export async function prepareDaemonReplacement(
         currentHealth === 'healthy' ? undefined : 'degraded-new-pty-fallback'
       )
     } catch (error) {
-      return wrapPreserveError(error, unprovenOwners)
+      return wrapPreserveError(error, unprovenOwners, true)
     }
   }
   const retireIdle = async (reason: DaemonReplaceReason): Promise<DaemonProcessHandle | null> => {
@@ -148,7 +148,8 @@ export async function prepareDaemonReplacement(
           0
         )
         options.onIncumbentReplaced?.(expected, { provenStopped: false })
-      }
+      },
+      onLiveOwnerObserved: (o) => options.onIncumbentReplaced?.(o, { unprovenLiveOwner: true })
     })
     if (!cleaned) {
       return reprobeOwner(expected)
@@ -163,7 +164,7 @@ export async function prepareDaemonReplacement(
     !incarnation.sameEndpointIdentity(adoptionIdentity, pidRecord)
   ) {
     releaseAdoptionClient()
-    return reprobeOwner(adoptionIdentity, pidRecord)
+    return reprobeOwner(incumbent, adoptionIdentity, pidRecord)
   }
   const observed = adoptionIdentity ?? pidRecord
   if (observed && (!incumbent || !incarnation.sameEndpointIdentity(incumbent, observed))) {

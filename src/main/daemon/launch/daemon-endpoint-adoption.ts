@@ -129,6 +129,7 @@ export async function holdDaemonAdoptionLease(
     pidPath: string
     connectedClient?: DaemonClient
     expectedIdentity?: DaemonEndpointIdentity
+    onLiveOwnerObserved?: (owner: DaemonEndpointIdentity) => void
   }
 ): Promise<DaemonProcessHandle> {
   const { socketPath, tokenPath, pidPath, connectedClient, expectedIdentity } = options
@@ -140,6 +141,9 @@ export async function holdDaemonAdoptionLease(
       expectedIdentity &&
       (!actualIdentity || !sameEndpointIdentity(expectedIdentity, actualIdentity))
     ) {
+      if (actualIdentity) {
+        options.onLiveOwnerObserved?.(actualIdentity)
+      }
       throw new DaemonEndpointOwnershipError('Daemon endpoint ownership changed during startup')
     }
     await reconcileDaemonPidOwnership(client, pidPath)

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import * as childSpawn from './daemon-launched-child-spawn'
 import { beginDaemonAdoption, holdDaemonAdoptionLease } from './daemon-endpoint-adoption'
-import { assertNoLiveGuardBeforeSpawn, leaseOrCleanupLaunchedChild } from './daemon-preflight-guard'
+import * as preflightGuard from './daemon-preflight-guard'
 import type { DaemonClient } from '../transport/client/daemon-client'
 import { createPreservedDaemonHandle } from './daemon-preserved-handle'
 import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../startup/pty-startup/first-window-startup-services'
@@ -60,24 +60,21 @@ export function createOutOfProcessLauncher(
       ensureDaemonSocketDir(socketPath)
       const { initialOwner, adoptionIdentity, takeAdoptionClient, releaseAdoptionClient } =
         await beginDaemonAdoption(socketPath, tokenPath, pidPath, recoveryDeadlineMs)
+      const onLiveOwnerObserved = (o: DaemonEndpointIdentity) =>
+        onIncumbentReplaced?.(o, { unprovenLiveOwner: true })
+      const leaseBase = { socketPath, tokenPath, pidPath }
       const leaseHandle = (
         handle: DaemonProcessHandle,
         extra?: { expectedIdentity?: DaemonEndpointIdentity }
       ): Promise<DaemonProcessHandle> =>
-        holdDaemonAdoptionLease(handle, { socketPath, tokenPath, pidPath, ...extra })
-
+        holdDaemonAdoptionLease(handle, { ...leaseBase, onLiveOwnerObserved, ...extra })
       const preserveDaemon = (
         mode?: 'degraded-new-pty-fallback',
         reusedClient?: DaemonClient
       ): Promise<DaemonProcessHandle> =>
         holdDaemonAdoptionLease(
-          (identity) => createPreservedDaemonHandle(runtimeDir, pidPath, identity, mode),
-          {
-            socketPath,
-            tokenPath,
-            pidPath,
-            connectedClient: reusedClient ?? takeAdoptionClient() ?? undefined
-          }
+          (id) => createPreservedDaemonHandle(runtimeDir, pidPath, id, mode),
+          { ...leaseBase, connectedClient: reusedClient ?? takeAdoptionClient() ?? undefined }
         )
       try {
         const environment = getAppEnvironment()
@@ -102,7 +99,7 @@ export function createOutOfProcessLauncher(
           spawnAdmission
         }
         const assertNoLiveGuard = () =>
-          assertNoLiveGuardBeforeSpawn(getKnownOwner, onIncumbentReplaced)
+          preflightGuard.assertNoLiveGuardBeforeSpawn(getKnownOwner, onIncumbentReplaced)
         const spawnDaemonProcess = async (
           overrides: Partial<typeof launchParams> & {
             macLabelSuffix?: string
@@ -119,20 +116,22 @@ export function createOutOfProcessLauncher(
             assertNoLiveGuard()
           }
           const targetParams = { ...launchParams, ...overrides }
+          const macRecovery =
+            restartOwner && isRestartCanceled
+              ? {
+                  owner: restartOwner,
+                  isCanceled: () => signal?.aborted === true || isRestartCanceled()
+                }
+              : undefined
           const macResult = await launchMacDaemonFromStableBundle(
             {
               ...targetParams,
-              recovery:
-                restartOwner && isRestartCanceled
-                  ? {
-                      owner: restartOwner,
-                      isCanceled: () => signal?.aborted === true || isRestartCanceled()
-                    }
-                  : undefined,
+              recovery: macRecovery,
               runtimeDir,
               macLaunchdLabelSuffix: overrides.macLabelSuffix,
               stagedMacHandover: overrides.stagedMacHandover,
-              entryFileName: policy.entryFileName
+              entryFileName: policy.entryFileName,
+              beforeSpawn: overrides.checkLiveGuard ? assertNoLiveGuard : undefined
             },
             overrides.macDeadlineMs,
             signal
@@ -155,7 +154,7 @@ export function createOutOfProcessLauncher(
           const [fdClosingExec, rustPtyHostBin] = await Promise.all([
             resolveDaemonFdClosingExec(),
             policy.entryFileName === 'daemon-relay-entry.js'
-              ? Promise.resolve(undefined)
+              ? undefined
               : childSpawn.resolveAotDaemonRustPtyHostBin(relocatedHost?.execPath)
           ])
           signal?.throwIfAborted()
@@ -194,16 +193,16 @@ export function createOutOfProcessLauncher(
                 tokenPath,
                 pidPath,
                 leaseHandle,
-                launchStaged: async (socketPath, tokenPath, pidPath, launchOptions) => {
+                launchStaged: async (sPath, tPath, pPath, launchOpts) => {
                   const staged = await spawnDaemonProcess({
-                    socketPath,
-                    tokenPath,
-                    pidPath,
+                    socketPath: sPath,
+                    tokenPath: tPath,
+                    pidPath: pPath,
                     launchNonce: randomUUID(),
                     macLabelSuffix: policy.macLaunchdLabelSuffix,
                     stagedMacHandover: true,
                     incumbentIsMacLaunchd: macFork.isMacLaunchdIncumbentIdentity(
-                      launchOptions?.incumbentIdentity,
+                      launchOpts?.incumbentIdentity,
                       launchParams.userDataPath
                     ),
                     macDeadlineMs: launchStartedAtMs + MAC_STABLE_LAUNCH_HANDOFF_MS,
@@ -281,8 +280,7 @@ export function createOutOfProcessLauncher(
           )
           return await preserveDaemon()
         }
-
-        return await leaseOrCleanupLaunchedChild({
+        return await preflightGuard.leaseOrCleanupLaunchedChild({
           launched,
           pidPath,
           leaseHandle,
@@ -290,20 +288,14 @@ export function createOutOfProcessLauncher(
         })
       } catch (error) {
         releaseAdoptionClient()
-        if (signal?.aborted) {
-          throw error
-        }
-        // A publisher refuses endpoints it cannot prove dead; try adopting the owner before falling back to local PTYs.
-        // Recovery time bounds the replacement decision; rescue adoption needs its own usable probe budget.
-        if (await probeSocket(socketPath)) {
-          console.warn(
-            '[daemon] DEGRADED MODE: adopting the daemon that owns the endpoint after a replacement could not publish onto it. Existing sessions keep working; fresh terminals run on the local provider WITHOUT daemon persistence until you restart the daemon (Manage Sessions → Restart).'
-          )
-          try {
-            return await preserveDaemon('degraded-new-pty-fallback')
-          } catch {
-            // Rescue adoption failed; preserve the original launch error.
-          }
+        const rescued = await preflightGuard.rescuePreserveAfterLaunchError({
+          socketPath,
+          signal,
+          probeSocket,
+          preserveDaemon
+        })
+        if (rescued) {
+          return rescued
         }
         throw error
       }

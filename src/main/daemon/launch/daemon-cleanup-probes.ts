@@ -8,13 +8,9 @@ import { getDaemonExitClassification, takeLastDaemonExit } from './daemon-exit-r
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import * as errors from '../protocol/daemon-errors'
 
-import type {
-  CleanupDaemonForProtocolOptions,
-  OrphanedDaemonCleanupResult
-} from './daemon-spawner-types'
+import type * as spawnerTypes from './daemon-spawner-types'
 
-export type { CleanupDaemonForProtocolOptions }
-
+export type CleanupDaemonForProtocolOptions = spawnerTypes.CleanupDaemonForProtocolOptions
 export const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
 const OWNERSHIP_CHANGED_ERROR =
   'Daemon cleanup aborted: the endpoint is owned by a different daemon than expected'
@@ -175,7 +171,7 @@ export async function probePreConnectCleanupResult(params: {
   observedPid?: number
   preProbeLegacyPid: { owner: { pid: number }; contents: string } | null
   options?: CleanupDaemonForProtocolOptions
-}): Promise<OrphanedDaemonCleanupResult | null> {
+}): Promise<spawnerTypes.OrphanedDaemonCleanupResult | null> {
   const probeOutcome = await probe.probeSocketConnect(params.socketPath)
   const target = typeof params.expectedOwner === 'object' ? params.expectedOwner : null
   if (params.idleOnly) {
@@ -184,7 +180,8 @@ export async function probePreConnectCleanupResult(params: {
         params.socketPath,
         params.pidPath,
         params.observedPid,
-        params.idleErrorExitWaitMs
+        params.idleErrorExitWaitMs,
+        { onLiveOwner: (owner) => safeCallback(() => params.options?.onLiveOwnerObserved?.(owner)) }
       )
       if (waitStatus === 'exited') {
         safeCallback(params.options?.onTargetStopped)
@@ -270,7 +267,7 @@ export async function probePreConnectCleanupResult(params: {
 export const toUnackedExitResult = (
   waitStatus: 'exited' | 'replaced' | 'timeout',
   exitedOutcome?: 'retired'
-): OrphanedDaemonCleanupResult =>
+): spawnerTypes.OrphanedDaemonCleanupResult =>
   waitStatus === 'exited'
     ? { cleaned: true, killedCount: 0, ...(exitedOutcome ? { idleOutcome: exitedOutcome } : {}) }
     : {
@@ -298,11 +295,13 @@ export function isIdleCleanupDisconnectError(error: unknown): boolean {
       error.message === 'Control socket closed during connection'
     )
   }
-  const code =
-    typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
-      ? error.code
-      : ''
-  return IDLE_DISCONNECT_CODES.has(code)
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof error.code === 'string' &&
+    IDLE_DISCONNECT_CODES.has(error.code)
+  )
 }
 
 export async function readPidRecord(pidPath: string) {

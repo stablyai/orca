@@ -230,9 +230,12 @@ export async function launchMacDaemonFromStableBundle(
     signal?.throwIfAborted()
     return fallBackToFork(timeoutSignal.aborted ? 'deadline' : 'prepare-failed', error, deadlineMs)
   }
-  if (signal?.aborted) {
+  try {
+    signal?.throwIfAborted()
+    options.beforeSpawn?.()
+  } catch (error) {
     await removeJobFile()
-    signal.throwIfAborted()
+    throw error
   }
   // Do not inherit the preparation abort signal: interrupted bootstrap leaves job ownership unknown.
   const healthProbe = startBunAotHelperHealthProbe('daemon', false)

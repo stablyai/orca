@@ -82,7 +82,9 @@ export async function replaceStaleOrMismatchedDaemon(
           if (params.expectedOwner) {
             params.onIncumbentReplaced?.(params.expectedOwner, { provenStopped: false })
           }
-        }
+        },
+        onLiveOwnerObserved: (owner) =>
+          params.onIncumbentReplaced?.(owner, { unprovenLiveOwner: true })
       }
     )
     if (!cleaned) {

@@ -46,13 +46,14 @@ export function throwPreflightPreserveError(params: {
   ownershipError: (message: string) => DaemonEndpointOwnershipError
   onIncumbentReplaced?: OnIncumbentReplacedCallback
 }): never {
-  let hasOwner = false
+  const seen: DaemonPidOwner[] = []
   for (const owner of params.unprovenOwners ?? []) {
-    if (owner) {
-      hasOwner = true
+    if (owner && !seen.some((prev) => sameEndpointIdentity(prev, owner))) {
+      seen.push(owner)
       params.onIncumbentReplaced?.(owner, { unprovenLiveOwner: true })
     }
   }
+  const hasOwner = seen.length > 0
   params.signal?.throwIfAborted()
   if (
     params.blocked ||
@@ -123,5 +124,24 @@ export async function leaseOrCleanupLaunchedChild(params: {
       onIncumbentReplaced?.(launched.identity, { unprovenLiveOwner: true })
     }
     throw error
+  }
+}
+
+export async function rescuePreserveAfterLaunchError(params: {
+  socketPath: string
+  signal?: AbortSignal
+  probeSocket: (socketPath: string) => Promise<boolean>
+  preserveDaemon: (mode?: 'degraded-new-pty-fallback') => Promise<DaemonProcessHandle>
+}): Promise<DaemonProcessHandle | null> {
+  if (params.signal?.aborted || !(await params.probeSocket(params.socketPath))) {
+    return null
+  }
+  console.warn(
+    '[daemon] DEGRADED MODE: adopting the daemon that owns the endpoint after a replacement could not publish onto it. Existing sessions keep working; fresh terminals run on the local provider WITHOUT daemon persistence until you restart the daemon (Manage Sessions → Restart).'
+  )
+  try {
+    return await params.preserveDaemon('degraded-new-pty-fallback')
+  } catch {
+    return null
   }
 }
