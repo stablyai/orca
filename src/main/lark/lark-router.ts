@@ -83,10 +83,12 @@ export class LarkRouter {
     this.deps.stateStore.recordSeenPerson(app.appId, event.senderOpenId, '', this.now())
     const text = extractLarkMessageText(event.msgType, event.content, event.mentions, app.botOpenId)
     if (event.chatType === 'p2p') {
-      if (text !== null && !bot.paused && (await this.tryManualOwnerPairing(app, event, text))) {
-        return
-      }
-      await this.routeAdmitted(app, bot, event, author, text, false)
+      await runSerializedByKey(this.topicQueues, `${app.appId}:${event.chatId}`, async () => {
+        if (text !== null && !bot.paused && (await this.tryManualOwnerPairing(app, event, text))) {
+          return
+        }
+        await this.routeAdmitted(app, bot, event, author, text, false)
+      })
       return
     }
     if (event.chatType !== 'group') {

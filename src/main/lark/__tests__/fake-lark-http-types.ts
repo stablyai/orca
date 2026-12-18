@@ -31,6 +31,7 @@ export type FakeLarkAppConfig = {
   threadMessages?: Record<string, Record<string, unknown>[]>
   messagesById?: Record<string, Record<string, unknown>[]>
   getMessageErrors?: Record<string, { httpStatus: number; code: number; msg: string }>
+  getMessageDelayMs?: Record<string, number>
   listMessagesError?: { httpStatus: number; code: number; msg: string; delayMs?: number }
   listMessagesDelayMs?: number
 }

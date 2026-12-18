@@ -96,6 +96,8 @@ export async function resolveLarkTopicTurnContext(params: {
   routed: LarkRoutedMessage
   text: string
   hasImages: boolean
+  forwardedContext?: readonly ConnectorContextItem[]
+  forwardedNote?: string
   existingThread: { lastHandledCreateTime?: string } | null
   ignoreWatermark?: boolean
   stateStore: LarkStateStore
@@ -115,6 +117,7 @@ export async function resolveLarkTopicTurnContext(params: {
   let context: ConnectorContextItem[] | undefined
   let senderName = routed.senderName
   let historyFailed = false
+  let incompleteHistory = false
   let usedWatermark = false
   let resettingChat = false
   if (routed.isGroup && routed.event.threadId) {
@@ -135,6 +138,7 @@ export async function resolveLarkTopicTurnContext(params: {
     const history = await readLarkTopicHistory({ ...params, watermarkCreateTime })
     if (history.status === 'ok') {
       loggedHistoryFailure.delete(routed.app.appId)
+      incompleteHistory = history.incompleteExpansion === true
       const buffered = routed.teammateContext.filter(
         (line) =>
           !history.items.some(
@@ -162,16 +166,24 @@ export async function resolveLarkTopicTurnContext(params: {
       ]
     }
   }
+  if (params.forwardedContext && params.forwardedContext.length > 0) {
+    const baseContext =
+      context ?? routed.teammateContext.map((line) => localConnectorContextItem(line, null))
+    context = [...baseContext, ...params.forwardedContext]
+  }
   let note: string | undefined
   if (routed.isGroup && routed.mentionedBot && !text && !params.hasImages) {
     text = `@${routed.bot.name}`
     note = bareMentionNote(context)
   }
+  if (params.forwardedNote) {
+    note = note ? `${note}\n\n${params.forwardedNote}` : params.forwardedNote
+  }
   const markAccepted = () => {
     if (!routed.isGroup) {
       return
     }
-    if (historyFailed) {
+    if (historyFailed || incompleteHistory) {
       if (resettingChat) {
         stateStore.recordThreadHandled(routed.app.appId, containerId, null, params.now())
       }
@@ -199,6 +211,8 @@ export async function deliverLarkTopicTurn(params: {
   routed: LarkRoutedMessage
   text: string
   images: string[]
+  forwardedContext?: readonly ConnectorContextItem[]
+  forwardedNote?: string
   existingThread: { lastHandledCreateTime?: string } | null
   stateStore: LarkStateStore
   resolveLocalBotName?: (appId: string) => string | undefined

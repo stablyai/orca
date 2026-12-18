@@ -164,7 +164,7 @@ export class LarkBridge {
     if (!prepared) {
       return
     }
-    const { text, images } = prepared
+    const { text, images, context: forwardedContext, note: forwardedNote } = prepared
     const { appId } = routed.app
     const { messageId } = routed.event
     this.startWatching()
@@ -203,6 +203,8 @@ export class LarkBridge {
       routed,
       text,
       images,
+      forwardedContext,
+      forwardedNote,
       existingThread,
       timeoutMs: this.deps.topicHistoryTimeoutMs,
       now: this.now

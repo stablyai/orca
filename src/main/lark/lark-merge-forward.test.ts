@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { makeTestBot } from '../bots/bot.test-fixture'
@@ -11,7 +12,15 @@ import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attach
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { LarkHostService } from './lark-host-service'
-import { selectMergeForwardChildren } from './lark-merge-forward'
+import {
+  buildMergeForwardContextItems,
+  clipForwardText,
+  formatMergeForwardBody,
+  MAX_MERGE_FORWARD_MESSAGE_CHARS,
+  MAX_MERGE_FORWARD_TOTAL_CHARS,
+  prepareForwardChildren,
+  selectMergeForwardChildren
+} from './lark-merge-forward-format'
 import { LarkRestClient, type LarkListedMessage } from './lark-rest-client'
 
 const APP_SCOUT = 'cli_f4a9b2c1d8e70002'
@@ -19,7 +28,16 @@ const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Array(32).fill(7)])
 const PDF = Buffer.from('%PDF-1.7 forwarded spec')
 
-describe('selectMergeForwardChildren', () => {
+function isRangeQuoted(text: string, needle: string, quoted: readonly [number, number][]): boolean {
+  const start = text.indexOf(needle)
+  if (start === -1) {
+    return false
+  }
+  const end = start + needle.length
+  return quoted.some(([qStart, qEnd]) => qStart <= start && end <= qEnd)
+}
+
+describe('merge_forward pure helpers', () => {
   it('filters root, nested merge_forward shells, and deleted entries, keeping chronological order', () => {
     const items: LarkListedMessage[] = [
       {
@@ -62,6 +80,95 @@ describe('selectMergeForwardChildren', () => {
       'om_early',
       'om_late'
     ])
+  })
+
+  it('keeps clipped text within maxChars including ellipsis and bounds complete formatted output including wrapper and footer', () => {
+    const clipped = clipForwardText(
+      'a'.repeat(MAX_MERGE_FORWARD_MESSAGE_CHARS + 1),
+      MAX_MERGE_FORWARD_MESSAGE_CHARS
+    )
+    expect(clipped.length).toBeLessThanOrEqual(MAX_MERGE_FORWARD_MESSAGE_CHARS)
+    expect(clipped.endsWith('…')).toBe(true)
+
+    const tenLarge: LarkListedMessage[] = Array.from({ length: 10 }, (_, idx) => ({
+      messageId: `om_big_${idx}`,
+      msgType: 'text',
+      createTime: String(1_700_000_000_000 + idx),
+      senderId: 'ou_owner_lin',
+      senderType: 'user',
+      bodyContent: JSON.stringify({ text: 'x'.repeat(1_993) })
+    }))
+    const formatted = formatMergeForwardBody({
+      children: tenLarge,
+      names: new Map([['ou_owner_lin', 'Lin']]),
+      maxTotalChars: MAX_MERGE_FORWARD_TOTAL_CHARS
+    })
+    expect(formatted).not.toBeNull()
+    expect(formatted!.length).toBeLessThanOrEqual(MAX_MERGE_FORWARD_TOTAL_CHARS)
+    expect(formatted).toContain('omitted')
+
+    // First block itself is also clipped when larger than maxTotalChars.
+    const tiny = formatMergeForwardBody({
+      children: [tenLarge[0]!],
+      names: new Map([['ou_owner_lin', 'Lin']]),
+      maxTotalChars: 40
+    })
+    expect(tiny).not.toBeNull()
+    expect(tiny!.length).toBeLessThanOrEqual(40)
+  })
+
+  it('preserves bot mentions in forwarded child text and bounds total context chars including attachment lines', () => {
+    const bot = makeTestBot({ id: 'bot-scout', name: 'Scout' })
+    const app = {
+      appId: APP_SCOUT,
+      botId: bot.id,
+      appSecret: 'sec',
+      region: 'feishu' as const,
+      botOpenId: 'ou_bot_scout',
+      ownerOpenId: 'ou_owner_lin',
+      ownerName: 'Lin',
+      installationId: 'inst_1',
+      updatedAt: '2026-12-18T00:00:00.000Z'
+    }
+    const children: LarkListedMessage[] = [
+      {
+        messageId: 'om_m1',
+        msgType: 'text',
+        senderId: 'ou_owner_lin',
+        senderType: 'user',
+        mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }],
+        bodyContent: JSON.stringify({ text: 'Please ask @_user_1' })
+      },
+      {
+        messageId: 'om_m2',
+        msgType: 'text',
+        senderId: 'ou_owner_lin',
+        senderType: 'user',
+        mentions: [{ key: '@_user_1', openId: 'ou_bot_scout', name: 'Scout' }],
+        bodyContent: JSON.stringify({ text: '@_user_1' })
+      }
+    ]
+    const { prepared, omittedByCount } = prepareForwardChildren(children)
+    expect(prepared.map((p) => p.text)).toEqual(['Please ask @Scout', '@Scout'])
+
+    // Attachment lines are counted inside the total character budget.
+    const longLine = `[file: report.pdf (application/pdf, 123 bytes), saved at /tmp/${'p'.repeat(120)}]`
+    const built = buildMergeForwardContextItems({
+      prepared,
+      omittedByCount,
+      attachmentLinesByChild: new Map([[0, [longLine]]]),
+      resolvedAttachmentCountsByChild: new Map([[0, 1]]),
+      app,
+      bot,
+      names: new Map([['ou_owner_lin', 'Lin']]),
+      maxTotalChars: 100
+    })
+    const totalChars = built.items.reduce(
+      (sum, item) => sum + ('text' in item ? item.text.length : 0),
+      0
+    )
+    expect(totalChars).toBeLessThanOrEqual(100)
+    expect(built.omitted).toBe(1)
   })
 })
 
@@ -110,10 +217,14 @@ describe('Lark merge_forward expansion (real LarkHostService + FakeLarkServer)',
   })
 
   async function boot(
-    options: { threadMessages?: Record<string, Record<string, unknown>[]> } = {}
+    options: {
+      threadMessages?: Record<string, Record<string, unknown>[]>
+      topicHistoryTimeoutMs?: number
+    } = {}
   ) {
     const messagesById: Record<string, Record<string, unknown>[]> = {}
     const getMessageErrors: Record<string, { httpStatus: number; code: number; msg: string }> = {}
+    const getMessageDelayMs: Record<string, number> = {}
     server = new FakeLarkServer()
     server.registerApp({
       appId: APP_SCOUT,
@@ -122,7 +233,8 @@ describe('Lark merge_forward expansion (real LarkHostService + FakeLarkServer)',
       botName: 'Scout',
       threadMessages: options.threadMessages,
       messagesById,
-      getMessageErrors
+      getMessageErrors,
+      getMessageDelayMs
     })
     await server.start()
 
@@ -183,7 +295,8 @@ describe('Lark merge_forward expansion (real LarkHostService + FakeLarkServer)',
       seam: () => seam,
       host: () => ({}),
       getBots: () => [bot],
-      isEnabled: () => true
+      isEnabled: () => true,
+      topicHistoryTimeoutMs: options.topicHistoryTimeoutMs
     })
     await service.credentialStore.saveApp({
       botId: bot.id,
@@ -197,10 +310,10 @@ describe('Lark merge_forward expansion (real LarkHostService + FakeLarkServer)',
     })
     await service.start()
     await server.waitForClient(APP_SCOUT)
-    return { server, deliveries, messagesById, getMessageErrors }
+    return { server, deliveries, messagesById, getMessageErrors, getMessageDelayMs }
   }
 
-  it('expands a DM merge_forward message with child text, images, and files in chronological order', async () => {
+  it('expands a DM merge_forward into quoted context with provenance, images, files, and preserved bot mentions', async () => {
     const { server: srv, deliveries, messagesById } = await boot()
 
     messagesById.om_fwd_1 = [
@@ -224,9 +337,9 @@ describe('Lark merge_forward expansion (real LarkHostService + FakeLarkServer)',
         upper_message_id: 'om_fwd_1',
         msg_type: 'text',
         create_time: '1700000001000',
-        sender: { id: 'ou_owner_lin', sender_type: 'user' },
-        mentions: [{ key: '@_user_1', id: 'ou_member_kai', name: 'Kai' }],
-        body: { content: JSON.stringify({ text: '@_user_1 please inspect this crash' }) }
+        sender: { id: 'ou_outsider_zoe', sender_type: 'user' },
+        mentions: [{ key: '@_user_1', id: 'ou_bot_scout', name: 'Scout' }],
+        body: { content: JSON.stringify({ text: 'Please ask @_user_1 to inspect this crash' }) }
       },
       {
         message_id: 'om_child_deleted',
@@ -265,20 +378,78 @@ describe('Lark merge_forward expansion (real LarkHostService + FakeLarkServer)',
       { appId: APP_SCOUT, messageId: 'om_fwd_1', userIdType: 'open_id' }
     ])
     const delivered = deliveries[0]!
-    expect(delivered.text).not.toBe('Merged and Forwarded Message')
-    expect(delivered.text).toContain('[Forwarded messages]')
-    expect(delivered.text).toContain('Lin: @Kai please inspect this crash')
-    expect(delivered.text).toContain('Kai: [image]')
-    expect(delivered.text).toContain('Kai: [file: spec.pdf]')
-    expect(delivered.text).not.toContain('should be skipped')
-    expect(delivered.text.indexOf('Lin: @Kai please inspect this crash')).toBeLessThan(
-      delivered.text.indexOf('Kai: [image]')
+    // Owner's act of forwarding stays distinct from third-party quoted messages.
+    expect(delivered.text).toBe('Forwarded a merged conversation.')
+    expect(delivered.asker).toBeDefined()
+    const rendered = connectorAskerPrompt('lark', delivered.asker!)
+    expect(
+      isRangeQuoted(rendered.text, 'Please ask @Scout to inspect this crash', rendered.quoted)
+    ).toBe(true)
+    expect(isRangeQuoted(rendered.text, 'Forwarded a merged conversation.', rendered.quoted)).toBe(
+      false
     )
+    expect(rendered.text).not.toContain('should be skipped')
+    expect(delivered.asker!.context[0]).toMatchObject({
+      kind: 'no_access',
+      userId: 'ou_outsider_zoe',
+      text: 'Please ask @Scout to inspect this crash'
+    })
+    expect(delivered.asker!.context[1]).toMatchObject({ kind: 'earlier', name: 'Kai' })
     expect(delivered.images).toHaveLength(1)
     expect(Buffer.from(readFileSync(delivered.images![0]!))).toEqual(PNG)
-    const pdfMatch = /\[file: spec\.pdf \([^)]+\), saved at ([^\]]+)\]/.exec(delivered.text)
+    const contextText = delivered
+      .asker!.context.flatMap((item) => ('text' in item ? [item.text] : []))
+      .join('\n')
+    const pdfMatch = /\[file: spec\.pdf \([^)]+\), saved at ([^\]]+)\]/.exec(contextText)
     expect(pdfMatch).not.toBeNull()
     expect(Buffer.from(readFileSync(pdfMatch![1]!))).toEqual(PDF)
+  })
+
+  it('preserves DM arrival order while forwarded content is being fetched', async () => {
+    const { server: srv, deliveries, messagesById, getMessageDelayMs } = await boot()
+
+    messagesById.om_fwd_slow = [
+      {
+        message_id: 'om_fwd_slow',
+        msg_type: 'merge_forward',
+        create_time: '1700000001000',
+        body: { content: 'Merged and Forwarded Message' }
+      },
+      {
+        message_id: 'om_slow_child',
+        upper_message_id: 'om_fwd_slow',
+        msg_type: 'text',
+        create_time: '1700000000500',
+        sender: { id: 'ou_member_kai', sender_type: 'user' },
+        body: { content: JSON.stringify({ text: 'Context that arrived first' }) }
+      }
+    ]
+    getMessageDelayMs.om_fwd_slow = 120
+
+    await srv.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_owner_lin' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_fwd_slow',
+        chat_id: 'oc_dm_lin',
+        chat_type: 'p2p',
+        message_type: 'merge_forward',
+        content: 'Merged and Forwarded Message'
+      }
+    })
+    await srv.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_owner_lin' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_followup_txt',
+        chat_id: 'oc_dm_lin',
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text: 'Summarize the message above' })
+      }
+    })
+
+    await vi.waitFor(() => expect(deliveries).toHaveLength(2))
+    expect(deliveries[0]!.text).toBe('Forwarded a merged conversation.')
+    expect(deliveries[1]!.text).toBe('Summarize the message above')
   })
 
   it('falls back to the container message_id for child resources on 404 and still delivers text when a resource cannot be downloaded', async () => {
@@ -334,9 +505,12 @@ describe('Lark merge_forward expansion (real LarkHostService + FakeLarkServer)',
     })
 
     await vi.waitFor(() => expect(deliveries).toHaveLength(1))
-    expect(deliveries[0]!.text).toContain('Error details\nScreenshot attached below')
+    const contextText = deliveries[0]!
+      .asker!.context.flatMap((item) => ('text' in item ? [item.text] : []))
+      .join('\n')
+    expect(contextText).toContain('Error details\nScreenshot attached below')
     expect(deliveries[0]!.images).toHaveLength(1)
-    expect(deliveries[0]!.text).toContain('not attached: could not be downloaded')
+    expect(contextText).toContain('not attached: could not be downloaded')
     expect(
       srv.resourceRequests.some(
         (r) => r.messageId === 'om_sub_img' && r.fileKey === 'img_v2_container_owned'
@@ -352,7 +526,6 @@ describe('Lark merge_forward expansion (real LarkHostService + FakeLarkServer)',
   it('falls back with message_id and a user note when getMessage fails, and blocks strangers before fetching', async () => {
     const { server: srv, deliveries, messagesById, getMessageErrors } = await boot()
 
-    // 1) Missing read permission returns a helpful fallback with message_id and a note card.
     getMessageErrors.om_fwd_denied = {
       httpStatus: 403,
       code: 99991672,
@@ -380,7 +553,6 @@ describe('Lark merge_forward expansion (real LarkHostService + FakeLarkServer)',
       )
     ).toBe(true)
 
-    // 2) Stranger sending a merge_forward DM is refused with zero getMessage calls.
     const getCallsBefore = srv.getMessageRequests.length
     messagesById.om_fwd_stranger = [
       {
@@ -409,9 +581,17 @@ describe('Lark merge_forward expansion (real LarkHostService + FakeLarkServer)',
     expect(srv.getMessageRequests).toHaveLength(getCallsBefore)
   })
 
-  it('expands an earlier merge_forward message when reading group topic history', async () => {
+  it('keeps loaded topic history on expansion timeout, holds the watermark, and expands on a later turn after recovery', async () => {
     const threadMessages: Record<string, Record<string, unknown>[]> = {
       omt_fwd_topic: [
+        {
+          message_id: 'om_topic_plain',
+          thread_id: 'omt_fwd_topic',
+          msg_type: 'text',
+          create_time: '1700000000500',
+          sender: { id: 'ou_member_kai', sender_type: 'user' },
+          body: { content: JSON.stringify({ text: 'Ordinary earlier note' }) }
+        },
         {
           message_id: 'om_topic_fwd',
           thread_id: 'omt_fwd_topic',
@@ -421,18 +601,26 @@ describe('Lark merge_forward expansion (real LarkHostService + FakeLarkServer)',
           body: { content: 'Merged and Forwarded Message' }
         },
         {
-          message_id: 'om_topic_ask',
+          message_id: 'om_topic_ask_1',
           thread_id: 'omt_fwd_topic',
-          root_id: 'om_topic_fwd',
+          root_id: 'om_topic_plain',
           msg_type: 'text',
           create_time: '1700000002000',
           sender: { id: 'ou_owner_lin', sender_type: 'user' },
           mentions: [{ key: '@_user_1', id: 'ou_bot_scout', name: 'Scout' }],
-          body: { content: JSON.stringify({ text: '@_user_1 summarize the forwarded thread' }) }
+          body: { content: JSON.stringify({ text: '@_user_1 first check' }) }
         }
       ]
     }
-    const { server: srv, deliveries, messagesById } = await boot({ threadMessages })
+    const {
+      server: srv,
+      deliveries,
+      messagesById,
+      getMessageDelayMs
+    } = await boot({
+      threadMessages,
+      topicHistoryTimeoutMs: 200
+    })
     messagesById.om_topic_fwd = [
       {
         message_id: 'om_topic_fwd',
@@ -457,26 +645,64 @@ describe('Lark merge_forward expansion (real LarkHostService + FakeLarkServer)',
         body: { content: JSON.stringify({ text: 'Rolling back to v2.3 now' }) }
       }
     ]
+    // Simulate slow merge_forward expansion exceeding topicHistoryTimeoutMs.
+    getMessageDelayMs.om_topic_fwd = 600
 
     await srv.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
       sender: { sender_id: { open_id: 'ou_owner_lin' }, sender_type: 'user' },
       message: {
-        message_id: 'om_topic_ask',
+        message_id: 'om_topic_ask_1',
         chat_id: 'oc_group_eng',
         chat_type: 'group',
         thread_id: 'omt_fwd_topic',
-        root_id: 'om_topic_fwd',
+        root_id: 'om_topic_plain',
+        create_time: '1700000002000',
+        message_type: 'text',
+        mentions: [{ key: '@_user_1', id: { open_id: 'ou_bot_scout' }, name: 'Scout' }],
+        content: JSON.stringify({ text: '@_user_1 first check' })
+      }
+    })
+
+    await vi.waitFor(() => expect(deliveries).toHaveLength(1))
+    const firstContext = deliveries[0]!.asker?.context ?? []
+    expect(firstContext.some((item) => item.kind === 'unreadable')).toBe(false)
+    const firstTexts = firstContext.flatMap((item) => ('text' in item ? [item.text] : []))
+    expect(firstTexts).toContain('Ordinary earlier note')
+    expect(firstTexts).toContain('Merged and Forwarded Message')
+
+    // Once the API recovers, a follow-up turn re-reads and expands the unacknowledged forward.
+    getMessageDelayMs.om_topic_fwd = 0
+    threadMessages.omt_fwd_topic!.push({
+      message_id: 'om_topic_ask_2',
+      thread_id: 'omt_fwd_topic',
+      root_id: 'om_topic_plain',
+      msg_type: 'text',
+      create_time: '1700000003000',
+      sender: { id: 'ou_owner_lin', sender_type: 'user' },
+      mentions: [{ key: '@_user_1', id: 'ou_bot_scout', name: 'Scout' }],
+      body: { content: JSON.stringify({ text: '@_user_1 summarize the forwarded thread' }) }
+    })
+    await srv.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_owner_lin' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_topic_ask_2',
+        chat_id: 'oc_group_eng',
+        chat_type: 'group',
+        thread_id: 'omt_fwd_topic',
+        root_id: 'om_topic_plain',
+        create_time: '1700000003000',
         message_type: 'text',
         mentions: [{ key: '@_user_1', id: { open_id: 'ou_bot_scout' }, name: 'Scout' }],
         content: JSON.stringify({ text: '@_user_1 summarize the forwarded thread' })
       }
     })
 
-    await vi.waitFor(() => expect(deliveries).toHaveLength(1))
-    const context = deliveries[0]!.asker?.context ?? []
-    const texts = context.flatMap((item) => ('text' in item ? [item.text] : []))
-    expect(texts.some((t) => t.includes('Deploy v2.4 failed on staging'))).toBe(true)
-    expect(texts.some((t) => t.includes('Rolling back to v2.3 now'))).toBe(true)
+    await vi.waitFor(() => expect(deliveries).toHaveLength(2))
+    const secondTexts = (deliveries[1]!.asker?.context ?? []).flatMap((item) =>
+      'text' in item ? [item.text] : []
+    )
+    expect(secondTexts.some((t) => t.includes('Deploy v2.4 failed on staging'))).toBe(true)
+    expect(secondTexts.some((t) => t.includes('Rolling back to v2.3 now'))).toBe(true)
   })
 
   it('LarkRestClient.getMessage parses upper_message_id and sends user_id_type=open_id', async () => {

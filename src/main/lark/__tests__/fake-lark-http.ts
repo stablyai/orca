@@ -227,15 +227,26 @@ export function handleFakeLarkHttp(
     const userIdType =
       new URL(req.url ?? '/', state.baseUrl).searchParams.get('user_id_type') ?? undefined
     state.getMessageRequests.push({ appId: app.appId, messageId, userIdType })
-    const err = app.getMessageErrors?.[messageId]
-    if (err) {
-      return sendJson(res, err.httpStatus, { code: err.code, msg: err.msg })
+    const respond = () => {
+      const err = app.getMessageErrors?.[messageId]
+      if (err) {
+        sendJson(res, err.httpStatus, { code: err.code, msg: err.msg })
+        return
+      }
+      const items = app.messagesById?.[messageId]
+      if (!items) {
+        sendJson(res, 404, { code: 230011, msg: 'message not found' })
+        return
+      }
+      sendJson(res, 200, { code: 0, data: { items } })
     }
-    const items = app.messagesById?.[messageId]
-    if (!items) {
-      return sendJson(res, 404, { code: 230011, msg: 'message not found' })
+    const delayMs = app.getMessageDelayMs?.[messageId] ?? 0
+    if (delayMs > 0) {
+      setTimeout(respond, delayMs).unref?.()
+    } else {
+      respond()
     }
-    return sendJson(res, 200, { code: 0, data: { items } })
+    return
   }
   if (msgMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
     if (req.method === 'PATCH' && app.patchError) {

@@ -3,7 +3,7 @@ import { botMemberSource } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { localSenderRole } from '../local-connectors/admission'
 import { asLarkRecord, asLarkString } from './lark-http-transport'
-import { expandLarkMergeForwardForHistory, MERGE_FORWARD_MSG_TYPE } from './lark-merge-forward'
+import { expandLarkHistoryMergeForwards } from './lark-merge-forward-history'
 import { extractLarkMessageText } from './lark-message-text'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
@@ -98,9 +98,13 @@ function loadChatMembers(
   return pending
 }
 
-export type LarkTopicHistoryResult =
-  | { status: 'ok'; items: ConnectorContextItem[]; senderName?: string }
-  | { status: 'failed'; error: unknown }
+export type LarkTopicHistoryOk = {
+  status: 'ok'
+  items: ConnectorContextItem[]
+  senderName?: string
+  incompleteExpansion?: boolean
+}
+export type LarkTopicHistoryResult = LarkTopicHistoryOk | { status: 'failed'; error: unknown }
 
 type HistoryDeps = {
   client: LarkRestClient
@@ -146,12 +150,13 @@ function formatHistoryMessage(msg: LarkListedMessage): string | null {
 
 export async function readLarkTopicHistory(deps: HistoryDeps): Promise<LarkTopicHistoryResult> {
   const timeoutMs = deps.timeoutMs ?? TOPIC_HISTORY_TIMEOUT_MS
+  const deadlineAt = Date.now() + timeoutMs
   let timer: ReturnType<typeof setTimeout> | undefined
   const deadline = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error('lark_topic_history_timeout')), timeoutMs)
     timer.unref?.()
   })
-  const work = fetchHistory(deps)
+  const work = fetchHistory(deps, deadlineAt)
   work.catch(() => undefined)
   try {
     return await Promise.race([work, deadline])
@@ -162,9 +167,7 @@ export async function readLarkTopicHistory(deps: HistoryDeps): Promise<LarkTopic
   }
 }
 
-async function fetchHistory(
-  deps: HistoryDeps
-): Promise<{ status: 'ok'; items: ConnectorContextItem[]; senderName?: string }> {
+async function fetchHistory(deps: HistoryDeps, deadlineAt: number): Promise<LarkTopicHistoryOk> {
   const { client, routed, stateStore, watermarkCreateTime } = deps
   const { app, bot, event } = routed
   const reqOpts = {
@@ -270,28 +273,18 @@ async function fetchHistory(
     fetched.forEach((name, id) => addName(id, name))
   }
 
-  const mergeForwardEntries = selected
-    .filter((entry) => entry.msg.msgType === MERGE_FORWARD_MSG_TYPE)
-    .slice(-MAX_HISTORY_MERGE_FORWARDS)
-  if (mergeForwardEntries.length > 0) {
-    await Promise.all(
-      mergeForwardEntries.map(async (entry) => {
-        const expanded = await expandLarkMergeForwardForHistory({
-          client,
-          messageId: entry.msg.messageId,
-          app,
-          bot,
-          stateStore,
-          names,
-          resolveLocalBotName: deps.resolveLocalBotName,
-          maxTotalChars: TOPIC_HISTORY_MAX_MESSAGE_CHARS
-        })
-        if (expanded) {
-          entry.text = clipTopicText(expanded)
-        }
-      })
-    )
-  }
+  const expansion = await expandLarkHistoryMergeForwards({
+    entries: selected,
+    client,
+    app,
+    bot,
+    stateStore,
+    names,
+    resolveLocalBotName: deps.resolveLocalBotName,
+    maxTotalChars: TOPIC_HISTORY_MAX_MESSAGE_CHARS,
+    deadlineAt,
+    maxCount: MAX_HISTORY_MERGE_FORWARDS
+  })
 
   const items: ConnectorContextItem[] = leadMore ? [{ kind: 'more' }] : []
   selected.forEach(({ msg, text }, idx) => {
@@ -314,5 +307,10 @@ async function fetchHistory(
     }
   })
 
-  return { status: 'ok', items, senderName: names.get(event.senderOpenId) }
+  return {
+    status: 'ok',
+    items,
+    senderName: names.get(event.senderOpenId),
+    ...(expansion.incomplete ? { incompleteExpansion: true } : {})
+  }
 }
