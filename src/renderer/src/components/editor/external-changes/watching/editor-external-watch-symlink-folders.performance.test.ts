@@ -339,3 +339,16 @@ it('plans in time linear in the folders a change touches', async () => {
   expect(restore10 / restore).toBeLessThan(12)
   expect(swap10 / swap).toBeLessThan(12)
 })
+
+it('answers whether a tab folder sits behind a link, and stops once it closes', async () => {
+  const folders = new SymlinkedTabFolderWatches(() => {})
+  const held: HeldWatchRoots = new Map()
+  const linked = `${OUTER}/pkg-0/src`
+  folders.sync(tabsIn([linked, `${ROOT}/plain`]), TARGETS, held)
+  await settle()
+  expect(folders.watchesFolder(linked)).toBe(true)
+  expect(folders.watchesFolder(`${ROOT}/plain`)).toBe(false)
+  folders.sync(tabsIn([`${ROOT}/plain`]), TARGETS, held)
+  await settle()
+  expect(folders.watchesFolder(linked)).toBe(false)
+})
