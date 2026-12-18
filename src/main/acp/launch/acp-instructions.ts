@@ -333,12 +333,17 @@ export async function writeAcpInstructionsFolder(
 }
 
 /** Removes a tree, unlinking links and junctions rather than descending into them (#1083). */
-async function removeTreeKeepingLinkTargets(path: string): Promise<void> {
+export async function removeTreeKeepingLinkTargets(path: string): Promise<void> {
   const stats = await lstat(path).catch(() => null)
   if (!stats) {
     return
   }
-  if (stats.isSymbolicLink() || !stats.isDirectory()) {
+  if (stats.isSymbolicLink()) {
+    // A Windows directory link or junction is removed with rmdir rather than unlink.
+    await unlink(path).catch(() => rmdir(path).catch(() => undefined))
+    return
+  }
+  if (!stats.isDirectory()) {
     await unlink(path).catch(() => undefined)
     return
   }
