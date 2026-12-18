@@ -29,9 +29,12 @@ const CREDENTIAL_URL_PATTERN = /\b[A-Za-z0-9._%+-]+:[A-Za-z0-9._%+-]+@(?=[^/\s]+
 const SECRET_KEY = String.raw`(?:[A-Za-z0-9_]+_)?(?:token|access[_-]?token|refresh[_-]?token|api[_-]?key|client[_-]?secret|secret|password|account[_-]?key|access[_-]?key|private[_-]?key)`
 const SECRET_KEY_END = String.raw`(?:\\?["'])?\s*[:=]`
 // An escaped quote never carries a value past the next assignment, which keeps its own redaction.
-const BEFORE_NEXT_SECRET = String.raw`(?![\s,;&{]{0,8}\\?["']?\b${SECRET_KEY}${SECRET_KEY_END})`
+const NEXT_SECRET = String.raw`[\s,;&{]{0,8}\\?["']?\b${SECRET_KEY}${SECRET_KEY_END}`
+const BEFORE_NEXT_SECRET = String.raw`(?!${NEXT_SECRET})`
+// Unclosed quotes cut at EOL/EOF still redact through line end without eating the newline.
+const QUOTED_VALUE_END = String.raw`(?=\r|\n|$)`
 const SECRET_ASSIGNMENT_PATTERN = new RegExp(
-  String.raw`\b(${SECRET_KEY})${SECRET_KEY_END}\s*(?:\\"(?:${BEFORE_NEXT_SECRET}(?:\\[^"]|[^"\\\r\n]))*\\"|"(?:${BEFORE_NEXT_SECRET}(?:\\.|[^"\\\r\n]))*"|"[^"\r\n]*"|'[^'\r\n]*'|(?:Bearer[ \t]+)?[^&\s,;]+)`,
+  String.raw`\b(${SECRET_KEY})${SECRET_KEY_END}\s*(?:\\"(?:${BEFORE_NEXT_SECRET}(?:\\[^"\r\n]|[^"\\\r\n]))*(?:\\"|\\?${QUOTED_VALUE_END}|(?=${NEXT_SECRET}))|"(?:${BEFORE_NEXT_SECRET}(?:\\.|[^"\\\r\n]))*(?:"|${QUOTED_VALUE_END})|"[^"\r\n]*(?:"|${QUOTED_VALUE_END})|'[^'\r\n]*(?:'|${QUOTED_VALUE_END})|(?:Bearer[ \t]+)?[^&\s,;]+)`,
   'gi'
 )
 

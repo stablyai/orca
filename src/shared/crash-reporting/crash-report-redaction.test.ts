@@ -52,6 +52,31 @@ it('redacts Bearer tokens across header, quoted, unquoted, assignment-overlap, a
   expect(sanitizeCrashReportString(multiline)).toBe('access_token=[redacted]\nsafe text')
 })
 
+it('redacts unclosed quoted secret assignments through EOL/EOF while preserving closed-quote boundaries', () => {
+  expect(redactSecretLike('PASSWORD="first second secr')).toBe('PASSWORD=[redacted]')
+  expect(redactSecretLike("PASSWORD='first second secr")).toBe('PASSWORD=[redacted]')
+  expect(redactSecretLike('\\"PASSWORD\\":\\"first second secr')).toBe('\\"PASSWORD=[redacted]')
+  expect(redactSecretLike('\\"PASSWORD\\":\\"first second secr\\')).toBe('\\"PASSWORD=[redacted]')
+  expect(redactSecretLike('PASSWORD="first second secr\nsafe next line')).toBe(
+    'PASSWORD=[redacted]\nsafe next line'
+  )
+  expect(redactSecretLike("PASSWORD='first second secr\r\nsafe next line")).toBe(
+    'PASSWORD=[redacted]\r\nsafe next line'
+  )
+  expect(redactSecretLike('\\"PASSWORD\\":\\"first second secr\nsafe next line')).toBe(
+    '\\"PASSWORD=[redacted]\nsafe next line'
+  )
+  expect(redactSecretLike('password="secret" safe text')).toBe('password=[redacted] safe text')
+  expect(redactSecretLike("password='secret' safe text")).toBe('password=[redacted] safe text')
+  expect(redactSecretLike('\\"password\\":\\"secret\\",\\"other\\":\\"visible\\"')).toBe(
+    '\\"password=[redacted],\\"other\\":\\"visible\\"'
+  )
+  expect(redactSecretLike('password="first" token="second"')).toBe(
+    'password=[redacted] token=[redacted]'
+  )
+  expect(redactSecretLike('password="a, token=b" safe text')).toBe('password=[redacted] safe text')
+})
+
 it.each([
   {
     name: 'unquoted //wsl.localhost and //wsl$ roots',

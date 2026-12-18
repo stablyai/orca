@@ -12,7 +12,6 @@ const FRAME_MESSAGE_KEYS = [
 ] as const
 
 const FRAME_MESSAGE_KEY_SET: ReadonlySet<string> = new Set(FRAME_MESSAGE_KEYS)
-const MAX_TRUNCATED_JSON_STRING_CHARS = 2_048
 const JSON_SIMPLE_ESCAPES: Record<string, string> = {
   '"': '"',
   '\\': '\\',
@@ -107,7 +106,7 @@ function readJsonEscape(cursor: JsonScanCursor): string | null | undefined {
 
 function readJsonString(
   cursor: JsonScanCursor,
-  maxChars: number
+  maxChars = Number.POSITIVE_INFINITY
 ): { value: string; closed: boolean; invalid?: boolean } {
   const { source } = cursor
   cursor.pos += 1
@@ -222,7 +221,7 @@ function readTruncatedJsonObject(
     const isMessageKey = FRAME_MESSAGE_KEY_SET.has(key.value)
     const isTurnKey = allowTurn && key.value === 'turn'
     if (isMessageKey && next === '"') {
-      const str = readJsonString(cursor, MAX_TRUNCATED_JSON_STRING_CHARS)
+      const str = readJsonString(cursor)
       if (str.invalid) {
         return undefined
       }

@@ -305,6 +305,21 @@ it('extracts readable error text from truncated providerFrame JSON while ignorin
     'Turn error over limit'
   )
 
+  const longPathBeforeSecret = JSON.stringify({
+    error: {
+      message: `failed at /home/ada/${'a/'.repeat(1000)} PASSWORD="first second secret"`,
+      extra: 'x'.repeat(14_000)
+    }
+  }).slice(0, 16_000)
+  expect(
+    structuredAgentSessionTurnFailureDetail(frameItems(longPathBeforeSecret, true), 'turn-1')
+  ).toBe('failed at [redacted-path] PASSWORD=[redacted]')
+
+  const truncatedCredential = '{"message":"failed: PASSWORD=\\"first second secr'
+  expect(
+    structuredAgentSessionTurnFailureDetail(frameItems(truncatedCredential, true), 'turn-1')
+  ).toBe('failed: PASSWORD=[redacted]')
+
   expect(
     structuredAgentSessionTurnFailureDetail(frameItems(nested, false), 'turn-1')
   ).toBeUndefined()
