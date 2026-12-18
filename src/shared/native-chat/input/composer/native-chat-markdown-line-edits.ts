@@ -4,6 +4,7 @@ import {
   fencedLines,
   type FencedBlock,
   leadingSpace,
+  type Line,
   lineAt,
   mapOffset,
   type MarkdownTextChange
@@ -59,27 +60,22 @@ function containerPrefix(line: string, column: number): number {
   return length
 }
 
-function indentCode(
-  text: string,
-  start: number,
-  end: number,
-  block: FencedBlock,
-  outdent: boolean
-) {
+function selectionStop(text: string, start: number, end: number): number {
   // A selection ending at a line's start leaves that line alone, as in a code editor.
-  const stop = end > start && lineAt(text, end).start === end ? end - 1 : end
-  const first = lineAt(text, start)
-  const last = stop === start ? block : codeBlockAt(text, stop)
-  if (first.start === block.open.start || last?.open.start !== block.open.start) {
-    return null
-  }
-  if (start === end && !outdent) {
-    return [{ from: start, to: start, text: INDENT }]
-  }
+  return end > start && lineAt(text, end).start === end ? end - 1 : end
+}
+
+function indentLines(
+  text: string,
+  first: Line,
+  stop: number,
+  outdent: boolean,
+  container = 0
+): MarkdownTextChange[] {
   const changes: MarkdownTextChange[] = []
   for (let line = first; ; line = lineAt(text, line.end + 1)) {
-    // Outdenting keeps the list item's indent that holds the line in its block.
-    const kept = outdent ? containerPrefix(line.text, block.container) : 0
+    // Outdenting inside a code block keeps the list item's indent that holds the line in its block.
+    const kept = outdent && container > 0 ? containerPrefix(line.text, container) : 0
     const cut = outdent ? (/^(?: {1,2}|\t)/.exec(line.text.slice(kept))?.[0].length ?? 0) : 0
     if (cut > 0 || (!outdent && line.text !== '')) {
       const from = line.start + kept
@@ -89,6 +85,39 @@ function indentCode(
       return changes
     }
   }
+}
+
+function indentCode(
+  text: string,
+  start: number,
+  end: number,
+  block: FencedBlock,
+  outdent: boolean
+) {
+  const stop = selectionStop(text, start, end)
+  const first = lineAt(text, start)
+  const last = stop === start ? block : codeBlockAt(text, stop)
+  if (first.start === block.open.start || last?.open.start !== block.open.start) {
+    return null
+  }
+  if (start === end && !outdent) {
+    return [{ from: start, to: start, text: INDENT }]
+  }
+  return indentLines(text, first, stop, outdent, block.container)
+}
+
+function indentSelection(
+  text: string,
+  start: number,
+  end: number,
+  outdent: boolean
+): MarkdownTextChange[] | null {
+  const stop = selectionStop(text, start, end)
+  const first = lineAt(text, start)
+  if (first.start === lineAt(text, stop).start) {
+    return null
+  }
+  return indentLines(text, first, stop, outdent)
 }
 
 export type MarkdownKey = 'Enter' | 'Tab' | 'ArrowDown' | 'ArrowRight'
@@ -122,9 +151,10 @@ function exitTrailingCodeBlock(
 }
 
 /** Enter in a fenced code block adds a line instead of sending; Shift+Enter (a phone's Return) also
- *  continues a list. Tab and Shift+Tab indent a code block's selected lines or nest the list item at
- *  the caret. ArrowDown/ArrowRight on a trailing closing fence steps below the block. Null leaves
- *  the key's default: send, a plain newline, cursor move, or focus moving. */
+ *  continues a list. Tab and Shift+Tab indent a code block's selected lines, indent or outdent
+ *  multi-line selections outside code blocks, or nest the list item at the caret.
+ *  ArrowDown/ArrowRight on a trailing closing fence steps below the block. Null leaves the key's
+ *  default: send, a plain newline, cursor move, or focus moving. */
 export function markdownKeyEdit(
   text: string,
   start: number,
@@ -144,6 +174,8 @@ export function markdownKeyEdit(
         : codeLineBreak(text, start, end, block)
   } else if (start === end && (key === 'Tab' || shift)) {
     changes = key === 'Tab' ? indentListItem(text, start, shift) : listLineBreak(text, start)
+  } else if (key === 'Tab' && start !== end) {
+    changes = indentSelection(text, start, end, shift)
   }
   if (!changes?.length) {
     return null

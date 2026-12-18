@@ -164,4 +164,31 @@ describe('markdown line edits', () => {
     expect(shiftTab('- ```js\n    code|')).toBe('- ```js\n  code|')
     expect(tab('«```\na»')).toBeNull()
   })
+
+  it('indents and outdents multi-line selections outside code blocks with Tab and Shift+Tab', () => {
+    expect(tab('«one\ntwo»')).toBe('  «one\n  two»')
+    expect(shiftTab('  «one\n  two»')).toBe('«one\ntwo»')
+    expect(tab('a«bc\nd»ef')).toBe('  a«bc\n  d»ef')
+    expect(shiftTab('  a«bc\n  d»ef')).toBe('a«bc\nd»ef')
+    expect(shiftTab(' «one\n\ttwo»')).toBe('«one\ntwo»')
+
+    expect(tab('«one\n\ntwo»')).toBe('  «one\n\n  two»')
+    expect(shiftTab('  «one\n\n  two»')).toBe('«one\n\ntwo»')
+
+    expect(tab('«one\ntwo\n»three')).toBe('  «one\n  two\n»three')
+    expect(shiftTab('  «one\n  two\n»three')).toBe('«one\ntwo\n»three')
+
+    expect(tab('«- a\n- b»')).toBe('  «- a\n  - b»')
+    expect(shiftTab('  «- a\n  - b»')).toBe('«- a\n- b»')
+
+    // Caret, single-line, and no-op selections keep Tab/Shift+Tab moving focus.
+    expect(tab('plain|')).toBeNull()
+    expect(shiftTab('  plain|')).toBeNull()
+    expect(tab('«plain»')).toBeNull()
+    expect(shiftTab('  «plain»')).toBeNull()
+    expect(tab('«one\n»two')).toBeNull()
+    expect(shiftTab('  «one\n»two')).toBeNull()
+    expect(shiftTab('«one\ntwo»')).toBeNull()
+    expect(tab('«\n\n»')).toBeNull()
+  })
 })
