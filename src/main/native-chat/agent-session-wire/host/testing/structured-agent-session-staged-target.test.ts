@@ -219,6 +219,21 @@ describe('staged target selection for non-composer wakes', () => {
     }
   )
 
+  it.each([false, true])(
+    'preserves an explicit Home re-pick across restart (chat only: %s)',
+    async (chatOnly) => {
+      const current = await createIdleRig()
+      expect((await stageTarget(current, AGY_PICK)).ok).toBe(true)
+      const provider = current.store.getRecord(SESSION)!.provider
+      expect((await stageTarget(current, null, undefined, undefined, chatOnly)).ok).toBe(true)
+      await current.crashRestartHostFromDisk()
+      const saved = current.store.getRecord(SESSION)!
+      expect(saved.provider).toBe(provider)
+      expect(saved.stagedTargetSelection).toBeUndefined()
+      expect(saved.botChatOverride).toBe(chatOnly || undefined)
+    }
+  )
+
   it('blocks sends and competing picks until the bot switch is committed', async () => {
     const current = await createIdleRig()
     const open = () => openBotSwitchJournal(current.store, current.root, () => undefined)

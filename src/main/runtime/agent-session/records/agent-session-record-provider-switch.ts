@@ -170,6 +170,7 @@ export type AgentSessionProviderSwitchCommand =
   | {
       kind: 'staged-target-selection'
       targetSelection: StructuredAgentSessionTargetSelection | null
+      keepActiveProvider?: boolean
       onlyIfAgent?: StructuredAgentId
       now: number
     }
@@ -187,12 +188,15 @@ export function applyAgentSessionProviderSwitchCommand(
       ? clearAgentSessionProviderHandoff(record, command.now)
       : record
   }
-  return setAgentSessionStagedTargetSelection(
+  const next = setAgentSessionStagedTargetSelection(
     record,
     command.targetSelection,
     command.now,
     command.onlyIfAgent
   )
+  return command.keepActiveProvider && command.targetSelection === null && next !== record
+    ? { ...next, botChatOverride: true }
+    : next
 }
 
 export function setAgentSessionStagedTargetSelection(

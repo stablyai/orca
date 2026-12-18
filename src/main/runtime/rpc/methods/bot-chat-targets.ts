@@ -278,7 +278,7 @@ async function stageOne(
   const result = await host.mutations.setTargetSelection(sessions.structuredCallerFor(ctx), {
     ...params,
     switchOwner,
-    botChatOnly: expected?.botChatOnly,
+    botChatOnly: before.scope === 'home',
     acceptCurrent: () => !ctx.signal?.aborted && read()?.revision === revision
   })
   if (!result.ok) {

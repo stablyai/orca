@@ -184,6 +184,9 @@ export async function setStructuredAgentSessionTargetSelection(
             await context.deps.store.updateRecord(ctx.sessionId, {
               kind: 'staged-target-selection',
               targetSelection: null,
+              // A bot-wide rollback only journals staged selections. It must
+              // never create an independent override on the active provider.
+              keepActiveProvider: params.botChatOnly && !params.switchOwner,
               now: ctx.now()
             })
             if (!params.switchOwner) {
