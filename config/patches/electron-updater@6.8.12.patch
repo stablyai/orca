@@ -146,10 +146,42 @@ index 452e93f819eaeb5e6532a831255adc70d854df4b..1039ce8037b072a5bd0c6511020a8757
          return true;
      }
 diff --git a/out/MacUpdater.js b/out/MacUpdater.js
-index 78b89a7ac91d2158583f642f6c608cbef8d5e711..1e5c5157d76a14575ef9b30339d6c9e1105a0997 100644
+index 78b89a7ac91d2158583f642f6c608cbef8d5e711..77726b0b380f3cf9d2795ee0cf7499e9f74eacba 100644
 --- a/out/MacUpdater.js
 +++ b/out/MacUpdater.js
-@@ -244,7 +244,10 @@ class MacUpdater extends AppUpdater_1.AppUpdater {
+@@ -19,8 +19,9 @@ class MacUpdater extends AppUpdater_1.AppUpdater {
+             this._logger.warn(it);
+             this.emit("error", it);
+         });
+-        this.nativeUpdater.on("update-downloaded", () => {
+-            this.squirrelDownloadedUpdate = true;
++        this.nativeUpdater.on("update-downloaded", (_event, _notes, _name, _date, url) => {
++            this.squirrelDownloadedUpdate = this.handedOver != null;
++            this.prepared = url === this.handedOver?.url ? this.handedOver : null;
+             this.debug("nativeUpdater.update-downloaded");
+         });
+     }
+@@ -217,12 +218,19 @@ class MacUpdater extends AppUpdater_1.AppUpdater {
+                 });
+                 // The update has been downloaded and is ready to be served to Squirrel
+                 this.dispatchUpdateDownloaded(event);
++                const { sha512 } = zipFileInfo.info;
+                 if (this.autoInstallOnAppQuit) {
++                    // Orca: preparing this archive removes whatever macOS prepared before it.
++                    this.handedOver = { url: `${getServerUrl(this.server)}${fileUrl}`, sha512 };
++                    this.prepared = null;
+                     this.nativeUpdater.once("error", reject);
+                     // This will trigger fetching and installing the file on Squirrel side
+                     this.nativeUpdater.checkForUpdates();
+                 }
+                 else {
++                    // Orca: Restart may only reuse what macOS prepared if it is this exact archive.
++                    this.handedOver = null;
++                    this.squirrelDownloadedUpdate = !!sha512 && sha512 === this.prepared?.sha512;
+                     resolve([]);
+                 }
+             });
+@@ -244,12 +252,16 @@ class MacUpdater extends AppUpdater_1.AppUpdater {
          }
          else {
              // Quit and install as soon as Squirrel get the update
@@ -161,6 +193,12 @@ index 78b89a7ac91d2158583f642f6c608cbef8d5e711..1e5c5157d76a14575ef9b30339d6c9e1
              if (!this.autoInstallOnAppQuit) {
                  /**
                   * If this was not `true` previously then MacUpdater.doDownloadUpdate()
+                  * would not actually initiate the downloading by electron's autoUpdater
+                  */
++                this.prepared = null;
+                 this.nativeUpdater.checkForUpdates();
+             }
+         }
 diff --git a/out/windowsExecutableCodeSignatureVerifier.js b/out/windowsExecutableCodeSignatureVerifier.js
 index c9a579eb3a7a21504ad89e663afc0f97399ac169..f1eefdb02d03049f7fa24c8344747f534ecc9ccb 100644
 --- a/out/windowsExecutableCodeSignatureVerifier.js
