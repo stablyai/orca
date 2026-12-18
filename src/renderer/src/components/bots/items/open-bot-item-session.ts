@@ -8,7 +8,6 @@ import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-f
 import { isTabOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
-import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { useAppStore } from '@/store/index'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { AgentShowResult } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
@@ -16,7 +15,7 @@ import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/c
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
-import { confirmItemSession } from './confirm-item-session'
+import { confirmItemSession, itemPaneSleeping } from './confirm-item-session'
 
 // Only select mounted surfaces. History reveal republishes closed tabs, and workspace reveal
 // resumes sleeping sessions. Neither is appropriate for a shortcut to an already open pane.
@@ -28,7 +27,7 @@ function selectOpenPane(bot: Bot, result: AgentShowResult): boolean {
   const { worktreeId, paneKey } = result.openPane
   if (
     hasWorktreeSleepIntent(worktreeId) ||
-    workspaceHasSleepingAgentSessions(state, worktreeId) ||
+    itemPaneSleeping(state.sleepingAgentSessionsByPaneKey, result.openPane) ||
     state.terminalPaneStartsByPaneKey[paneKey]?.status === 'sleeping' ||
     state.agentStatusByPaneKey.get(paneKey)?.paneSleep
   ) {
@@ -44,6 +43,15 @@ function selectOpenPane(bot: Bot, result: AgentShowResult): boolean {
           target: botTarget(bot)
         })
       : null
+  if (
+    chat &&
+    state.unifiedTabsByWorktree[worktreeId]?.some(
+      (tab) =>
+        tab.id !== chat.id && tab.contentType === 'agent-session' && tab.entityId === sessionId
+    )
+  ) {
+    return false
+  }
   const terminal =
     result.kind === 'terminal' &&
     !sessionId &&

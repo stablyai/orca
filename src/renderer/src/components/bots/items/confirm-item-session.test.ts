@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { AgentShowResult } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
-import { confirmItemSession } from './confirm-item-session'
+import { confirmItemSession, itemPaneSleeping } from './confirm-item-session'
 
 const open: AgentShowResult = {
   kind: 'chat',
@@ -34,4 +34,13 @@ it('discards a late answer after another navigation', async () => {
   moved = true
   expect(await pending).toBeNull()
   expect(await confirmItemSession(async () => open, current)).toEqual(open)
+})
+
+it('keeps sleep local to the addressed pane when a workspace is partially awake', () => {
+  const records = {
+    sleeping: { worktreeId: 'folder:desk', origin: 'worktree-sleep' },
+    awake: { worktreeId: 'folder:desk', origin: 'live' }
+  } as const
+  expect(itemPaneSleeping(records, { worktreeId: 'folder:desk', paneKey: 'awake' })).toBe(false)
+  expect(itemPaneSleeping(records, { worktreeId: 'folder:desk', paneKey: 'sleeping' })).toBe(true)
 })
