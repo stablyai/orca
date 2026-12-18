@@ -1,5 +1,5 @@
 import { hasByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
-import { parseTextCellAttachments, type ParsedIpynb } from './ipynb-parse'
+import { restoreTextAttachments, type ParsedIpynb } from './ipynb-parse'
 
 // Only walk text already validated by JSON.parse. Re-encoding an untouched number can round it.
 const PRIMITIVE = /[^,\s}\]]+/y
@@ -245,9 +245,8 @@ export function editIpynbJson(
     if (patch.cell_type === 'code') {
       const stored: Members = {}
       if (storage && 'write' in storage) {
-        if (storage.preserve) {
-          // Leave a lookalike entry in metadata on the return trip.
-          stored[storage.write] = JSON.stringify({ version: 1, preserve: storage.preserve })
+        if (storage.guard) {
+          stored[storage.write] = JSON.stringify(storage.guard)
         } else {
           const json = attachmentJson(start)
           if (json !== undefined) {
@@ -259,16 +258,13 @@ export function editIpynbJson(
       changes.metadata = (pos, d) => codeMetadata(pos, d, stored)
       changes.outputs = keepOrDefault((token) => token === '[', '[]')
       changes.execution_count = keepOrDefault((token) => /[-0-9]/.test(token), 'null')
-    } else if (
-      storage &&
-      'remove' in storage &&
-      (storage.json === undefined || parseTextCellAttachments(storage.json))
-    ) {
-      changes.attachments = storage.json ?? null
-      changes.metadata = (pos, d) =>
-        text[pos] === '{'
-          ? object(pos, { [storage.remove]: null }, d)
-          : { end: afterValue(text, pos), text: null }
+    } else if (storage && 'restore' in storage) {
+      const restore = restoreTextAttachments(storage.restore)
+      if (restore) {
+        changes.attachments = restore.json ?? null
+        const value = restore.guard ? JSON.stringify(restore.guard) : null
+        changes.metadata = (pos, d) => object(pos, { [restore.key]: value }, d)
+      }
     }
     return object(start, changes, depth)
   }

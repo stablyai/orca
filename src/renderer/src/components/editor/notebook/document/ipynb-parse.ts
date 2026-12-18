@@ -21,7 +21,9 @@ export type IpynbCell = {
   outputs: IpynbOutput[]
   /** Images a markdown cell references as `attachment:<name>`, keyed by name. */
   attachments?: Record<string, unknown>
-  textAttachmentStorage?: { write: string; preserve?: string } | { remove: string; json?: string }
+  textAttachmentStorage?:
+    | { write: string; guard?: AttachmentGuard }
+    | { restore: AttachmentField[] }
 }
 
 export type ParsedIpynb = {
@@ -162,8 +164,11 @@ export function parseIpynbOutput(rawOutput: unknown): IpynbOutput | null {
 // Code cells forbid attachments. Cell metadata follows a move even when the notebook has no IDs.
 const TEXT_ATTACHMENTS = 'orca.textCellAttachments'
 
-function isAttachmentRecord(value: unknown): value is Record<string, unknown> {
-  return isRecord(value) && value.version === 1 && Object.keys(value).length === 2
+type AttachmentField = { key: string; value: unknown }
+type AttachmentGuard = { version: 1; preserve: string; depth: number }
+
+function isAttachmentRecord(value: unknown, fields: number): value is Record<string, unknown> {
+  return isRecord(value) && value.version === 1 && Object.keys(value).length === fields
 }
 
 function cellAttachments(
@@ -175,42 +180,88 @@ function cellAttachments(
     return attachments ? { attachments } : {}
   }
 
-  // Use the longest suffix so a pre-existing field survives even if a serializer reorders the keys.
-  let key = TEXT_ATTACHMENTS
-  for (const name of Object.keys(metadata)) {
-    if (name.length > key.length && /^orca\.textCellAttachments_+$/.test(name)) {
-      key = name
-    }
+  const keys = Object.keys(metadata).filter((key) => /^orca\.textCellAttachments_*$/.test(key))
+  if (!keys.length) {
+    return attachments ? { attachments, textAttachmentStorage: { write: TEXT_ATTACHMENTS } } : {}
   }
+  // Reserve every occupied name, even when another writer owns it. Read only valid records.
+  keys.sort((a, b) => b.length - a.length)
+  const free = `${keys[0]}_`
   if (attachments) {
-    const free = Object.hasOwn(metadata, key) ? `${key}_` : key
     return { attachments, textAttachmentStorage: { write: free } }
   }
-  const marker = metadata[key]
-  if (!isAttachmentRecord(marker)) {
-    return {}
-  }
-  const keep = key.endsWith('_') && marker.preserve === key.slice(0, -1)
-  const value = keep ? metadata[key.slice(0, -1)] : marker
-  if (!isAttachmentRecord(value) || typeof value.json !== 'string') {
-    return {}
-  }
+  const records = keys.map((key) => ({ key, value: metadata[key] }))
   if (cell.cell_type === 'code') {
-    return { textAttachmentStorage: { remove: key, json: keep ? undefined : value.json } }
+    return { textAttachmentStorage: { restore: records } }
   }
 
-  // Older editors can change the kind without restoring the images. Read them in place.
-  const fallback = parseTextCellAttachments(value.json)
-  if (!fallback || keep) {
-    return { attachments: fallback }
+  // Older editors can switch the kind back without restoring the images. Leave the original in place.
+  const saved = storedTextAttachments(records)
+  if (!saved) {
+    return {}
   }
+  const guard = attachmentGuard(records, saved.key)
+  const previous = guard && guard.depth < Number.MAX_SAFE_INTEGER ? guard : undefined
   return {
-    attachments: fallback,
-    textAttachmentStorage: { write: `${key}_`, preserve: key }
+    attachments: saved.attachments,
+    textAttachmentStorage: {
+      write: previous?.key ?? free,
+      guard: { version: 1, preserve: saved.key, depth: (previous?.depth ?? 0) + 1 }
+    }
   }
 }
 
-export function parseTextCellAttachments(json: string): Record<string, unknown> | undefined {
+function storedTextAttachments(
+  records: AttachmentField[]
+): { key: string; json: string; attachments: Record<string, unknown> } | undefined {
+  for (const { key, value } of records) {
+    if (!isAttachmentRecord(value, 2) || typeof value.json !== 'string') {
+      continue
+    }
+    const attachments = parseTextCellAttachments(value.json)
+    if (attachments) {
+      return { key, json: value.json, attachments }
+    }
+  }
+  return undefined
+}
+
+// Count outstanding conversions so older editors can return to text without accumulating extra fields.
+function attachmentGuard(
+  records: AttachmentField[],
+  saved: string
+): { key: string; depth: number } | undefined {
+  for (const { key, value } of records) {
+    if (
+      key.length > saved.length &&
+      isAttachmentRecord(value, 3) &&
+      value.preserve === saved &&
+      typeof value.depth === 'number' &&
+      Number.isSafeInteger(value.depth) &&
+      value.depth > 0
+    ) {
+      return { key, depth: value.depth }
+    }
+  }
+  return undefined
+}
+
+export function restoreTextAttachments(
+  records: AttachmentField[]
+): { key: string; json?: string; guard?: AttachmentGuard } | undefined {
+  const saved = storedTextAttachments(records)
+  if (!saved) {
+    return undefined
+  }
+  const guard = attachmentGuard(records, saved.key)
+  if (!guard) {
+    return { key: saved.key, json: saved.json }
+  }
+  const depth = guard.depth - 1
+  return { key: guard.key, guard: depth ? { version: 1, preserve: saved.key, depth } : undefined }
+}
+
+function parseTextCellAttachments(json: string): Record<string, unknown> | undefined {
   try {
     const attachments: unknown = JSON.parse(json)
     if (

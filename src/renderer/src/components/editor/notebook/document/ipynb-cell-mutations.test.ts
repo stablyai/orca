@@ -93,12 +93,21 @@ it('keeps attachments through a code edit without leaving them on an ID-less cod
   const code = updateIpynbCellKind(input, 0, 'code')
   expect(cellAt(code, 0)).not.toHaveProperty('attachments')
   const edited = updateIpynbCellSource(code, 0, 'Revised')
-  const restored = updateIpynbCellKind(edited, 0, 'markdown')
-  expect(cellAt(restored, 0)).toEqual({ ...cell, source: ['Revised'] })
+  const reopened: { cells: { metadata: Record<string, unknown> }[] } = JSON.parse(edited)
+  reopened.cells[0].metadata['orca.textCellAttachments__'] = 'leave alone'
+  const restored = updateIpynbCellKind(JSON.stringify(reopened), 0, 'markdown')
+  expect(cellAt(restored, 0)).toEqual({
+    ...cell,
+    metadata: { ...metadata, 'orca.textCellAttachments__': 'leave alone' },
+    source: ['Revised']
+  })
 })
 
 it('leaves attachment-like metadata on a text cell that never had attachments', () => {
-  const metadata = { 'orca.textCellAttachments': { version: 1, json: '{}' } }
+  const metadata = {
+    'orca.textCellAttachments': { version: 1, json: '{}' },
+    'orca.textCellAttachments_': { version: 1, preserve: 'orca.textCellAttachments' }
+  }
   const cell = { cell_type: 'markdown', source: ['text'], metadata }
   const input = JSON.stringify({ nbformat: 4, nbformat_minor: 4, metadata: {}, cells: [cell] })
   const code = updateIpynbCellKind(input, 0, 'code')
