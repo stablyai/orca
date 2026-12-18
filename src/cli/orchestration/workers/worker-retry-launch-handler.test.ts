@@ -69,4 +69,36 @@ describe('CLI orchestration worker-start --retry-of params', () => {
       output.mockRestore()
     }
   })
+
+  it('rejects a blank --retry-of instead of silently starting a new task', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the CLI worker-start handler calls only client.call.
+    const client = {
+      call: async (method: string, _params?: Record<string, unknown>) => {
+        if (method === 'status.get') {
+          return {
+            result: { capabilities: [ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY] },
+            meta: { runtimeId: 'rt_cli' }
+          }
+        }
+        return {
+          result: { dispatchId: 'ctx_new', taskId: 'task_1', state: 'ready' },
+          meta: { runtimeId: 'rt_cli' }
+        }
+      }
+    } as unknown as RuntimeClient
+    await expect(
+      ORCHESTRATION_WORKER_LAUNCH_HANDLER['orchestration worker-start']({
+        flags: new Map<string, string | boolean>([
+          ['retry-of', ''],
+          ['spec', 'check'],
+          ['agent', 'claude'],
+          ['from', 'term_coord'],
+          ['full', true]
+        ]),
+        client,
+        cwd: '/tmp',
+        json: true
+      })
+    ).rejects.toThrow('Missing value for --retry-of')
+  })
 })
