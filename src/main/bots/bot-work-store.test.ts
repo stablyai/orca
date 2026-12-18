@@ -34,6 +34,7 @@ describe('BotWorkStore', () => {
     return store
   }
   afterEach(() => {
+    vi.useRealTimers()
     for (const store of stores.splice(0)) {
       store.dispose()
     }
@@ -91,7 +92,20 @@ describe('BotWorkStore', () => {
     expect(store.live('bot-1', THREAD)?.rowId).toBe(first.rowId)
   })
 
+  it('hides expired work even if an older build already pruned its reset marker', () => {
+    const store = openStore(':memory:')
+    const now = Date.parse('2026-06-01T12:00:00.000Z')
+    vi.useFakeTimers({ toFake: ['Date'], now })
+    const old = store.makeCurrent(bind(), 1)!
+    store.close(old, 'stopped', now - BOT_WORK_CLOSED_RETENTION_MS - 1)
+    const fresh = store.makeCurrent(bind({ dispatchId: 'recent' }), now)!
+    store.close(fresh, 'stopped', now - BOT_WORK_CLOSED_RETENTION_MS)
+    expect(store.recentClosedRows('bot-1').map((row) => row.dispatchId)).toEqual(['recent'])
+    expect(store.pruneClosed(now)).toBe(1)
+  })
+
   it('hides closed work tied with a legacy reset even when only an older generation was live', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 100 })
     const store = openStore(':memory:')
     const old = store.makeCurrent(bind(), 1)!
     const newer = store.makeCurrent(bind({ dispatchId: 'closed' }), 2)!
@@ -103,6 +117,7 @@ describe('BotWorkStore', () => {
   })
 
   it('does not reveal hidden closed work when a prune batch ends at a legacy reset', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 100 })
     const store = openStore(':memory:')
     const old = store.makeCurrent(bind(), 1)!
     const newer = store.makeCurrent(bind({ dispatchId: 'closed' }), 2)!

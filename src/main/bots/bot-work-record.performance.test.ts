@@ -146,6 +146,7 @@ describe('bot_work open-row storm performance contract', () => {
   })
 
   it('reads closed workspaces concurrently within the live-read limit and keeps newest first', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 100 })
     const { store } = openCountedWorkerStore()
     const ids = Array.from({ length: 12 }, (_, i) => String(i))
     for (const [i, id] of ids.entries()) {

@@ -134,10 +134,13 @@ export class BotWorkStore {
   }
 
   recentClosedRows(botId: string): BotWorkRow[] {
-    return this.db
-      .prepare(RECENT_CLOSED_WORK)
-      .all(botId)
-      .flatMap((row) => rowOf(row) ?? [])
+    return (
+      this.db
+        // A previous build may have pruned a reset marker before its expired rows.
+        .prepare(RECENT_CLOSED_WORK)
+        .all(botId, Date.now() - BOT_WORK_CLOSED_RETENTION_MS)
+        .flatMap((row) => rowOf(row) ?? [])
+    )
   }
 
   /** Both sides of --all must reflect the same close or forget, including across connections. */

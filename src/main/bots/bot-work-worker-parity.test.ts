@@ -45,6 +45,7 @@ describe('the work record through the bots DB worker', () => {
   const dirs: string[] = []
   const opened: { dispose: () => void }[] = []
   afterEach(() => {
+    vi.useRealTimers()
     vi.restoreAllMocks()
     for (const store of opened.splice(0)) {
       store.dispose()
@@ -161,6 +162,7 @@ describe('the work record through the bots DB worker', () => {
   })
 
   it('does not attribute a reused workspace’s current PR to the closed dispatch', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 100 })
     const work = workerBotWork(storePath())
     opened.push(work)
     const row = await work.store.makeCurrent(
@@ -184,6 +186,7 @@ describe('the work record through the bots DB worker', () => {
   })
 
   it('lists work as history once when it closes during the live listing', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 100 })
     const work = workerBotWork(storePath())
     opened.push(work)
     await work.store.makeCurrent({ botId: 'bot-1', address: THREAD, ...start('d-live') }, 1)
@@ -218,6 +221,7 @@ describe('the work record through the bots DB worker', () => {
   })
 
   it('forgets newer closed work alongside a superseded live row in the same conversation', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 100 })
     const work = workerBotWork(storePath())
     opened.push(work)
     const turn = { botId: 'bot-1', address: THREAD }

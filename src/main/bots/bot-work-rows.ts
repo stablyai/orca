@@ -67,7 +67,7 @@ DROP TABLE IF EXISTS bot_pr_flushed;
 
 // Older resets recorded a date and generation instead of marking the whole conversation.
 export const RECENT_CLOSED_WORK = `SELECT work.* FROM bot_work AS work
-         WHERE work.bot_id = ? AND work.closed_at IS NOT NULL AND work.forgotten = 0
+         WHERE work.bot_id = ? AND work.closed_at >= ? AND work.forgotten = 0
            AND work.close_reason IN ('stopped', 'start_failed', 'workspace_gone', 'task_gone')
            AND NOT EXISTS (
              SELECT 1 FROM bot_work AS reset
@@ -148,12 +148,11 @@ export function forgetBotWork(
            WHERE bot_id = ? AND source = ? AND external_id = ? AND forgotten = 0`
         )
         .run(now, botId, address.source, address.externalId).changes > 0
-    if (changed) {
-      db.prepare(
-        `INSERT INTO bot_work_resets (address_hash, token) VALUES (?, ?)
-         ON CONFLICT(address_hash) DO UPDATE SET token = excluded.token`
-      ).run(resetKey(botId, address), randomUUID())
-    }
+    // A launch prepared before an empty forget can still register after this transaction.
+    db.prepare(
+      `INSERT INTO bot_work_resets (address_hash, token) VALUES (?, ?)
+       ON CONFLICT(address_hash) DO UPDATE SET token = excluded.token`
+    ).run(resetKey(botId, address), randomUUID())
     db.exec('COMMIT')
     return changed
   } catch (error) {

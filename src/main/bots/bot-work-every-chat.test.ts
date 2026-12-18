@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import SyncDatabase from '../sqlite/sync-database'
 import { BotWorkRecord, type BotTurnAddress, type BotWorkWorker } from './bot-work-record'
@@ -40,6 +40,7 @@ describe('the work record across a bot chats', () => {
   const dirs: string[] = []
   const opened: { dispose: () => void }[] = []
   afterEach(() => {
+    vi.useRealTimers()
     for (const store of opened.splice(0)) {
       store.dispose()
     }
@@ -82,6 +83,7 @@ describe('the work record across a bot chats', () => {
   }
 
   it('keeps a late close but drops a forgotten address while history metadata is loading', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 100 })
     const { store, start } = setup()
     await start(HOME, 'private')
     const [previous] = await store.liveRows(BOT.id)
@@ -107,6 +109,7 @@ describe('the work record across a bot chats', () => {
   })
 
   it('does not report closed work past the history limit as live', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: 100 })
     const { record, store } = setup()
     for (let i = 0; i < 52; i++) {
       await store.makeCurrent(
@@ -160,6 +163,20 @@ describe('the work record across a bot chats', () => {
     expect(await record.forget(HOME.sessionId)).toBe(true)
     await delayed({ taskId: 'delayed', dispatchId: 'stale' })
     expect(await store.liveRows()).toEqual([])
+  })
+
+  it('fences pending launches even when forgetting an empty or already forgotten thread', async () => {
+    const turn = { botId: BOT.id, address: THREAD }
+    const { record, store, start } = setup(turn)
+    record.handedOver(HOME.sessionId, { origin: 'connector' })
+    for (const id of ['first', 'repeat']) {
+      const delayed = await record.prepareStart(HOME.sessionId, turn)
+      expect(await record.forget(HOME.sessionId)).toBe(false)
+      await delayed({ taskId: id, dispatchId: id, host: 'local' })
+      expect(await store.liveRows()).toEqual([])
+      await start(HOME, `fresh-${id}`)
+      expect(await record.forget(HOME.sessionId)).toBe(true)
+    }
   })
 
   it('rejects an earlier launch that registers after reset but keeps a later launch', async () => {
