@@ -73,6 +73,39 @@ export const closedFolded = defineFixture({
   )
 })
 
+// Closed unfolded past its five-row preview via "Show 3 more": shows "Show fewer" below the rows.
+export const closedExpanded = defineFixture({
+  width: 340,
+  render: () => (
+    <div className="@container bg-sidebar p-1">
+      <BotItemsList
+        bot={bot}
+        groups={groupBotItems(items, null, now, 'e10')}
+        seenEventId="e10"
+        closedTotal={closedTitles.length}
+        onMoreClosed={null}
+        staleDays={null}
+        now={now}
+        onOpen={() => {}}
+      />
+    </div>
+  ),
+  interact: async (frame) => {
+    const header = [...frame.querySelectorAll<HTMLButtonElement>('button[aria-expanded]')].find(
+      (button) => button.parentElement?.textContent?.trim().startsWith('Closed')
+    )
+    if (header?.getAttribute('aria-expanded') === 'false') {
+      header.click()
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const showMore = [...frame.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+      /^Show \d+ more$/.test(button.textContent?.trim() ?? '')
+    )
+    showMore?.click()
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+})
+
 const hour = 60 * min
 const snoozeItems = [
   makeTestBotItem(41, {
