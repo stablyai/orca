@@ -7,6 +7,7 @@ import { isHostCommandMissing } from './github-cli-host-fallback'
 import { execFileCaptureToTermination } from '../process-capture/exec-file-capture'
 import { withBridgeCliDistroSlot } from './bridge-cli-distro-gate'
 import { logHostedCliDeadlineKill } from './hosted-cli-deadline-log'
+import { retryGlabProjectReadById } from './glab-project-id-fallback'
 import type { GitExecOptions } from '../git-exec-options'
 import { argsLookIdempotent } from './gh-idempotency'
 import {
@@ -53,6 +54,17 @@ export async function glabExecFileAsync(
   options: GlabExecOptions = {}
 ): Promise<{ stdout: string; stderr: string; stdoutTruncated?: boolean }> {
   ;({ args, options } = redirectPortedHostnameToEnv(args, options))
+  try {
+    return await execGlabWithRetries(args, options)
+  } catch (error) {
+    return retryGlabProjectReadById(args, options, error, execGlabWithRetries)
+  }
+}
+
+async function execGlabWithRetries(
+  args: string[],
+  options: GlabExecOptions
+): Promise<{ stdout: string; stderr: string }> {
   // WSLENV is not extended, so wsl.exe-routed glab keeps the distro's proxy like WSL terminals.
   const env = withConfiguredProxyEnv(options.env)
   let resolved = resolveCommand('glab', args, options.cwd, options.wslDistro, { env })
