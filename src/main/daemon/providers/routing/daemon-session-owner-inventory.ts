@@ -1,3 +1,4 @@
+import { awaitDaemonValueWithinCallerDeadline } from '../../launch/daemon-request-deadline'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import type { DaemonSessionOwnerResolution } from './daemon-session-owner-resolution'
@@ -19,6 +20,55 @@ export type OwnerInventory<T extends IPtyProvider> = {
   failure?: { error: unknown }
 }
 
+const FAILED_PROVIDER_COOLDOWN_MS = 1_000
+
+export async function withinInventoryDeadline<T>(
+  pending: Promise<T>,
+  deadlineMs?: number
+): Promise<T> {
+  if (deadlineMs === undefined) {
+    return pending
+  }
+  const result = await awaitDaemonValueWithinCallerDeadline(pending, deadlineMs)
+  if (!result.completed || Date.now() >= deadlineMs) {
+    throw new TerminalSessionOwnerUnverifiedError('inventory deadline')
+  }
+  return result.value
+}
+
+export function readDaemonOwnerInventory<T extends IPtyProvider>(args: {
+  providers: readonly T[]
+  deadlineMs: number
+  retryFailedProviders: boolean
+  cooldowns: Map<T, number>
+  isCurrent: () => boolean
+  isGone?: (provider: T, error: unknown) => boolean
+  forget: (provider: T) => void
+}): Promise<ProviderInventory<T>[]> {
+  const { providers, cooldowns, deadlineMs } = args
+  return Promise.all(
+    providers.map(async (provider): Promise<ProviderInventory<T>> => {
+      if (!args.retryFailedProviders && (cooldowns.get(provider) ?? 0) > Date.now()) {
+        return { provider, processes: null }
+      }
+      cooldowns.delete(provider)
+      try {
+        return { provider, processes: await provider.listProcesses({ deadlineMs }) }
+      } catch (error) {
+        // A provider proven gone owns nothing; leaving it would keep every attach unverifiable.
+        if (args.isGone?.(provider, error)) {
+          args.forget(provider)
+          return { provider, processes: [] }
+        }
+        if (args.isCurrent() && providers.includes(provider)) {
+          cooldowns.set(provider, Date.now() + FAILED_PROVIDER_COOLDOWN_MS)
+        }
+        return { provider, processes: null, failure: { error } }
+      }
+    })
+  )
+}
+
 const inventorySourceIds = new WeakMap<IPtyProvider, string>()
 
 function inventorySourceId(provider: IPtyProvider): string {
@@ -35,12 +85,19 @@ export function indexDaemonOwnerInventory<T extends IPtyProvider>(
   entries: ProviderInventory<T>[],
   epoch: number,
   currentEpoch: number,
-  recordRoute: (id: string, provider: T, incarnationId?: string) => void,
-  forgetIncarnation: (id: string) => void,
-  readRoute: (id: string) => { provider: IPtyProvider; incarnationId?: string } | undefined,
+  routes: Map<string, IPtyProvider>,
+  incarnations: Map<string, string | undefined>,
   replaceEstablishedRoutes = false
 ): OwnerInventory<T> {
   const candidatesBySessionId = new Map<string, OwnerCandidate<T>[]>()
+  if (epoch !== currentEpoch) {
+    return {
+      candidatesBySessionId,
+      complete: false,
+      epoch,
+      failure: entries.find((entry) => entry.failure)?.failure
+    }
+  }
   let complete = true
   for (const entry of entries) {
     if (!entry.processes) {
@@ -59,24 +116,26 @@ export function indexDaemonOwnerInventory<T extends IPtyProvider>(
     epoch,
     failure: entries.find((entry) => entry.failure)?.failure
   }
-  if (complete && epoch === currentEpoch) {
+  if (complete) {
     for (const [sessionId, candidates] of candidatesBySessionId) {
-      const route = readRoute(sessionId)
+      const route = routes.get(sessionId)
+      const incarnation = incarnations.get(sessionId)
       let owner = selectInventoryOwner(candidates, complete)
       if (!owner) {
         // Match the recorded incarnation to disambiguate ownership.
-        const exact = route?.incarnationId
-          ? selectInventoryOwner(candidates, complete, route.incarnationId, true)
+        const exact = incarnation
+          ? selectInventoryOwner(candidates, complete, incarnation, true)
           : undefined
-        if (exact?.provider === route?.provider) {
+        if (exact?.provider === route) {
           owner = exact
         }
       }
-      if (owner && (!route || route.provider === owner.provider || replaceEstablishedRoutes)) {
-        recordRoute(sessionId, owner.provider, owner.process.incarnationId)
+      if (owner && (!route || route === owner.provider || replaceEstablishedRoutes)) {
+        routes.set(sessionId, owner.provider)
+        incarnations.set(sessionId, owner.process.incarnationId)
       } else {
         // Inventory ambiguity revokes generation proof, not established input authority.
-        forgetIncarnation(sessionId)
+        incarnations.delete(sessionId)
       }
     }
   }

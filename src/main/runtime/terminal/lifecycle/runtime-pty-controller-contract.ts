@@ -168,14 +168,16 @@ export type RuntimePtyController = {
     ptyId: string,
     data: string,
     inputKind: TerminalInputKind,
-    canDispatch?: () => boolean
+    canDispatch?: () => boolean,
+    afterWait?: () => Promise<boolean>
   ): boolean | Promise<boolean>
   /** Three-valued settlement; local providers settle synchronously. */
   writeWithSettlement?(
     ptyId: string,
     data: string,
     inputKind: TerminalInputKind,
-    canDispatch?: () => boolean
+    canDispatch?: () => boolean,
+    afterWait?: () => Promise<boolean>
   ): WriteSettlement | Promise<WriteSettlement>
   /** Attach existing local daemon output without creating, resizing or focusing; refuse uncertain, SSH-scoped or non-daemon sessions. */
   attach?(ptyId: string): Promise<boolean>

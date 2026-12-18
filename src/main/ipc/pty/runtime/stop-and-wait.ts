@@ -70,7 +70,7 @@ async function stopAndWaitPty(
       await startupPromise
     }
   }
-  if (!current()) {
+  if (!current() || (deadlineMs !== undefined && Date.now() >= deadlineMs)) {
     return false
   }
   let provider: IPtyProvider

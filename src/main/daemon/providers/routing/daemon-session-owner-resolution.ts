@@ -4,7 +4,8 @@ import {
   resolveDaemonInventoryTerminationOwner,
   selectListedDaemonProcesses,
   type OwnerInventory,
-  type ProviderInventory
+  readDaemonOwnerInventory,
+  withinInventoryDeadline
 } from './daemon-session-owner-inventory'
 import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
@@ -13,7 +14,6 @@ import { TerminalSessionOwnerUnverifiedError } from '../../protocol/daemon-error
 import { spawnDaemonAttachOnly } from './daemon-session-owner-attach'
 import { resolveDaemonSessionOwnerForAttach } from './daemon-session-owner-attach-lookup'
 import { probeDaemonSessionOwner } from './daemon-session-owner-liveness'
-import { awaitDaemonWorkWithinCallerDeadline } from '../../launch/daemon-request-deadline'
 
 export type DaemonSessionOwnerResolution<T extends IPtyProvider> =
   | { kind: 'owner'; provider: T }
@@ -22,7 +22,6 @@ export type DaemonSessionOwnerResolution<T extends IPtyProvider> =
 
 const OWNER_RESOLUTION_TIMEOUT_MS = 2_000
 const OWNER_INVENTORY_CACHE_MS = 1_000
-const FAILED_PROVIDER_COOLDOWN_MS = 1_000
 
 export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
   private inventoryInFlight: Promise<OwnerInventory<T>> | null = null
@@ -142,13 +141,14 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
     return resolution
   }
 
-  resolveTermination = async (sessionId: string, incarnationId: string) => {
+  resolveTermination = async (sessionId: string, incarnationId: string, deadlineMs?: number) => {
     const routed = this.providers.find((provider) => provider === this.routes.get(sessionId))
     if (routed && this.routeIncarnations.get(sessionId) === incarnationId) {
       return { kind: 'owner' as const, provider: routed }
     }
     // Another session's cached inventory cannot prove this one exited.
-    const inventory = await this.inventory(false)
+    const pending = this.inventory(false, { deadlineMs })
+    const inventory = await withinInventoryDeadline(pending, deadlineMs)
     if (inventory.epoch !== this.epoch) {
       return { kind: 'unknown' as const }
     }
@@ -173,16 +173,7 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
     opts?: Parameters<IPtyProvider['listProcesses']>[0]
   ): Promise<PtyProcessInfo[]> {
     const pending = this.inventory(false, opts, true)
-    if (
-      opts?.deadlineMs !== undefined &&
-      !(await awaitDaemonWorkWithinCallerDeadline(
-        pending.then(() => {}),
-        opts.deadlineMs
-      ))
-    ) {
-      throw new TerminalSessionOwnerUnverifiedError('inventory deadline')
-    }
-    const inventory = await pending
+    const inventory = await withinInventoryDeadline(pending, opts?.deadlineMs)
     // A provider failure outranks staleness, so callers that re-read stale listings don't repeat it.
     if (inventory.failure) {
       throw inventory.failure.error
@@ -203,6 +194,15 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
     }
     this.invalidateInventory()
     this.setRoute(sessionId, provider, incarnationId)
+  }
+
+  supportsGracefulFencedShutdown(id: string, incarnation?: string): boolean {
+    const route = this.getVerifiedRoute(id)
+    const known = route && (!incarnation || this.getRouteIncarnation(id) === incarnation)
+    const candidates = known ? [route] : this.providers
+    return candidates.every(
+      (provider) => provider.supportsGracefulFencedShutdown?.(id, incarnation) !== false
+    )
   }
 
   getRouteIncarnation = (sessionId: string): string | undefined =>
@@ -270,31 +270,25 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
       Date.now() + OWNER_RESOLUTION_TIMEOUT_MS
     )
     const epoch = this.epoch
-    const inventory = Promise.all(
-      this.providers.map(async (provider): Promise<ProviderInventory<T>> => {
-        if (
-          !retryFailedProviders &&
-          (this.failedProviderCooldowns.get(provider) ?? 0) > Date.now()
-        ) {
-          return { provider, processes: null }
-        }
-        this.failedProviderCooldowns.delete(provider)
-        try {
-          return { provider, processes: await provider.listProcesses({ deadlineMs }) }
-        } catch (error) {
-          // A provider proven gone owns nothing; leaving it would keep every attach unverifiable.
-          if (this.isProviderProvenGone?.(provider, error)) {
-            this.forgetProvider(provider)
-            return { provider, processes: [] }
-          }
-          if (epoch === this.epoch && this.providers.includes(provider)) {
-            this.failedProviderCooldowns.set(provider, Date.now() + FAILED_PROVIDER_COOLDOWN_MS)
-          }
-          return { provider, processes: null, failure: { error } }
-        }
-      })
-    )
-      .then((entries) => this.indexInventory(entries, epoch, replaceEstablishedRoutes))
+    const inventory = readDaemonOwnerInventory({
+      providers: this.providers,
+      deadlineMs,
+      retryFailedProviders,
+      cooldowns: this.failedProviderCooldowns,
+      isCurrent: () => epoch === this.epoch,
+      isGone: this.isProviderProvenGone,
+      forget: (provider) => this.forgetProvider(provider)
+    })
+      .then((entries) =>
+        indexDaemonOwnerInventory(
+          entries.filter(({ provider }) => this.providers.includes(provider)),
+          epoch,
+          this.epoch,
+          this.routes,
+          this.routeIncarnations,
+          replaceEstablishedRoutes
+        )
+      )
       .finally(() => {
         if (this.inventoryInFlight === inventory) {
           this.inventoryInFlight = null
@@ -302,34 +296,5 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
       })
     this.inventoryInFlight = inventory
     return inventory
-  }
-
-  private indexInventory(
-    entries: ProviderInventory<T>[],
-    epoch: number,
-    replaceEstablishedRoutes = false
-  ): OwnerInventory<T> {
-    const activeEntries = entries.filter((entry) => this.providers.includes(entry.provider))
-    // Every reader discards an outdated inventory, so indexing its rows would be wasted work.
-    if (epoch !== this.epoch) {
-      return {
-        candidatesBySessionId: new Map(),
-        complete: false,
-        epoch,
-        failure: activeEntries.find((entry) => entry.failure)?.failure
-      }
-    }
-    return indexDaemonOwnerInventory(
-      activeEntries,
-      epoch,
-      this.epoch,
-      (id, provider, incarnationId) => this.setRoute(id, provider, incarnationId),
-      (id) => this.routeIncarnations.delete(id),
-      (id) => {
-        const provider = this.routes.get(id)
-        return provider ? { provider, incarnationId: this.routeIncarnations.get(id) } : undefined
-      },
-      replaceEstablishedRoutes
-    )
   }
 }

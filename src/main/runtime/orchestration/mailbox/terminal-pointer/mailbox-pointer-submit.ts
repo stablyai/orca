@@ -102,6 +102,17 @@ export function submitOrchestrationMailboxPointer(
       const revision = input.resumedFromDeferral
         ? deps.readTypedInputRevision?.(input.ptyId)
         : input.flight.typedInputRevisionAtWrite
+      const deferEnter = (unreadableResumes = input.unreadableResumes ?? 0): void => {
+        deps.state.deferFlightUntilIdle(input.ptyId)
+        input.flight.submitEnter = () =>
+          submitOrchestrationMailboxPointer(deps, {
+            ...input,
+            resumedFromDeferral: true,
+            unreadableResumes
+          })
+        deferredUntilIdle = true
+        deps.armDeliveryRecheck?.(input.ptyId)
+      }
       const readyTerminal = () => {
         if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
           finalizeReservation = false
@@ -116,7 +127,6 @@ export function submitOrchestrationMailboxPointer(
         const sameMailbox =
           terminal &&
           deps.mailboxOwner.resolve(terminal, input.mailboxHandle) === input.mailboxHandle
-        const queueSafe = !!terminal && isMailboxTerminalTakingInput(terminal)
         const typedSinceWrite =
           revision !== undefined && deps.readTypedInputRevision?.(input.ptyId) !== revision
         const blockedBeforeEnter =
@@ -126,28 +136,10 @@ export function submitOrchestrationMailboxPointer(
             : deps.isPtyBlockedBeforeEnter
               ? deps.isPtyBlockedBeforeEnter(input.ptyId)
               : deps.isPtyAwaitingUserInput(input.ptyId))
-        const deferEnter = (unreadableResumes = input.unreadableResumes ?? 0): void => {
-          deps.state.deferFlightUntilIdle(input.ptyId)
-          input.flight.submitEnter = () =>
-            submitOrchestrationMailboxPointer(deps, {
-              ...input,
-              resumedFromDeferral: true,
-              unreadableResumes
-            })
-          deferredUntilIdle = true
-          deps.armDeliveryRecheck?.(input.ptyId)
-        }
         if (!terminal || !sameMailbox) {
           clearAndRedrive = true
-        } else if (
-          (terminal.lastAgentStatusObservedLive && terminal.lastAgentStatus === null) ||
-          blockedBeforeEnter
-        ) {
-          // A neutral title can outlive the foreground check, and an open dialog (or unreadable agy
-          // screen) would take the Enter as its answer; no Enter has been attempted yet.
+        } else if (blockedBeforeEnter || !isMailboxTerminalTakingInput(terminal)) {
           deferEnter()
-        } else if (!queueSafe) {
-          releaseWithoutRedrive = true
         } else {
           if (input.resumedFromDeferral && deps.verifyDeferredPointerInComposer) {
             const composerState = deps.verifyDeferredPointerInComposer(input.ptyId, input.pointer)
@@ -177,7 +169,9 @@ export function submitOrchestrationMailboxPointer(
       if (!terminal) {
         return
       }
-      const attempt: { confirm?: (() => Promise<boolean>) | null } = {}
+      const attempt: { admitted: boolean; confirm?: (() => Promise<boolean>) | null } = {
+        admitted: false
+      }
       const enterSettlement = await deps.writePty(input.ptyId, '\r', () => {
         if (!readyTerminal()) {
           return false
@@ -199,14 +193,20 @@ export function submitOrchestrationMailboxPointer(
             deps.resolveSubmitTarget(input.ptyId)?.processIncarnation ===
               input.expectedTarget.processIncarnation
         )
+        attempt.admitted = true
         return true
       })
-      if (
-        deferredUntilIdle ||
-        clearAndRedrive ||
-        !finalizeReservation ||
-        (preserveAmbiguousDelivery && attempt.confirm === undefined)
-      ) {
+      if (!attempt.admitted) {
+        // The queue may refuse before calling the guard. A staged pointer still needs its Enter.
+        if (
+          !preserveAmbiguousDelivery &&
+          !deferredUntilIdle &&
+          !clearAndRedrive &&
+          finalizeReservation &&
+          readyTerminal()
+        ) {
+          deferEnter()
+        }
         return
       }
       submitted = enterSettlement.outcome === 'accepted'

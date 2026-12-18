@@ -129,50 +129,52 @@ export function pasteStartupDraftInCustody(
         finalText = hooked.text ?? ''
         shouldSubmit = hooked.enter === true
       }
-      assertOriginal()
-      if (host.isStopRequested(target.ptyId)) {
-        throw new Error('terminal_not_writable')
+      const assertWritable = () => {
+        assertOriginal()
+        if (host.isStopRequested(target.ptyId)) {
+          throw new Error('terminal_not_writable')
+        }
+        return true
       }
-      if (shouldSubmit) {
-        // Hook-added Enter turns a draft into command execution; require positive agent foreground proof.
+      const checkForeground = async (enter: boolean): Promise<boolean> => {
+        assertWritable()
         const foreground = await confirmHookSubmitForeground(
           host.readForeground,
           target.ptyId,
           draft.agent,
           stop.signal
         )
-        assertOriginal()
-        if (host.isStopRequested(target.ptyId)) {
-          throw new Error('terminal_not_writable')
+        assertWritable()
+        if (foreground !== 'agent') {
+          shouldSubmit = false
+          console.warn('[worktree-create] withholding startup draft submission', {
+            ptyId: target.ptyId,
+            agent: draft.agent,
+            foreground
+          })
         }
-        if (foreground === 'shell') {
-          console.warn(
-            '[worktree-create] refusing startup draft with hook-added Enter: shell replaced agent',
-            { ptyId: target.ptyId, agent: draft.agent }
-          )
+        return foreground !== 'shell' && (!enter || shouldSubmit)
+      }
+      const write = (data: string, afterWait?: () => Promise<boolean>) => {
+        assertWritable()
+        return host.readiness.write(target.ptyId, data, 'launch', assertWritable, afterWait)
+      }
+      if (finalText.length > 0) {
+        const checkPaste = shouldSubmit ? () => checkForeground(false) : undefined
+        if (checkPaste && !(await checkPaste())) {
+          onNotPasted?.()
           return
         }
-        if (foreground !== 'agent') {
-          console.warn(
-            '[worktree-create] withholding hook-added Enter on startup draft: foreground agent not confirmed',
-            { ptyId: target.ptyId, agent: draft.agent, foreground }
-          )
-          shouldSubmit = false
-        }
-      }
-
-      // As the window's own draft paste: neutralised ESC, CR line endings, written in chunks.
-      if (finalText.length > 0) {
         for (const chunk of iterateAgentDraftPasteContentChunks(finalText)) {
-          const written = host.readiness.write(target.ptyId, chunk, 'launch')
+          const written = write(chunk, checkPaste)
           if (written === false || (written instanceof Promise && !(await written))) {
             throw new Error('terminal_not_writable')
           }
-          assertOriginal()
         }
       }
-      if (shouldSubmit) {
-        if ((await host.readiness.write(target.ptyId, '\r', 'launch')) === false) {
+      // A hook-added Enter can execute shell input even when the PTY incarnation never changed.
+      if (shouldSubmit && (await checkForeground(true))) {
+        if ((await write('\r', () => checkForeground(true))) === false && shouldSubmit) {
           throw new Error('terminal_not_writable')
         }
       }

@@ -1,8 +1,10 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { Store } from '../../../persistence/loading-store/store'
-import { savedPtyBinding } from './restored-shutdown'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import { resolveRestoredPtyIncarnation, savedPtyBinding } from './restored-shutdown'
 import { ptyIncarnationById, ptyOwnership } from './ownership-state'
 import {
+  tryGetProviderForPty,
   localProviderGeneration,
   resolvePtyExecutionHost,
   startupFallbackGeneration
@@ -22,6 +24,8 @@ export function capturePtyControlTarget(
   return () => {
     const live = savedPtyBinding(id, store)
     return (
+      saved !== null &&
+      live !== null &&
       saved?.worktreeId === live?.worktreeId &&
       saved?.paneKey === live?.paneKey &&
       saved?.incarnationId === live?.incarnationId &&
@@ -32,5 +36,26 @@ export function capturePtyControlTarget(
         generation === localProviderGeneration ||
         (startup !== undefined && !owned && startupFallbackGeneration === generation))
     )
+  }
+}
+
+export async function dispatchRoutedPtyControl(
+  id: string,
+  store: Store | undefined,
+  current: () => boolean,
+  dispatch: (provider: IPtyProvider) => void | Promise<void>
+): Promise<void> {
+  const provider = tryGetProviderForPty(id)
+  if (!provider || !current()) {
+    return
+  }
+  let incarnation
+  try {
+    incarnation = await resolveRestoredPtyIncarnation(provider, id, store, undefined, true)
+  } catch {
+    return
+  }
+  if (current() && provider.matchesPtyRoute?.(id, incarnation) !== false) {
+    await dispatch(provider)
   }
 }

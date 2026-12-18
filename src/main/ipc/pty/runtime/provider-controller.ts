@@ -83,17 +83,24 @@ export function installPtyProviderController(
       await deps.getLocalPtyStartupPromise(LOCAL_EXECUTION_HOST_ID)
       return resumeLocalAutomaticWork(getLocalPtyProvider(), preview)
     },
-    write: (ptyId, data, inputKind, canDispatch) => {
+    write: (ptyId, data, inputKind, canDispatch, afterWait) => {
       if (onActivity?.() === false) {
         return false
       }
-      return writePtyFromRuntimeController(deps, ptyId, data, inputKind, canDispatch)
+      return writePtyFromRuntimeController(deps, ptyId, data, inputKind, canDispatch, afterWait)
     },
-    writeWithSettlement: (ptyId, data, inputKind, canDispatch) => {
-      return writePtyFromRuntimeController(deps, ptyId, data, inputKind, {
-        waitForSettlement: true,
-        canDispatch
-      })
+    writeWithSettlement: (ptyId, data, inputKind, canDispatch, afterWait) => {
+      return writePtyFromRuntimeController(
+        deps,
+        ptyId,
+        data,
+        inputKind,
+        {
+          waitForSettlement: true,
+          canDispatch
+        },
+        afterWait
+      )
     },
     probePtyLiveness: (ptyId) => probePtyLivenessFromRuntimeController(deps, ptyId),
     kill: (ptyId) => killPtyFromRuntimeController(deps, ptyId),

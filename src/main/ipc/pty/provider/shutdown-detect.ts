@@ -97,7 +97,7 @@ export async function shutdownPtyTarget(
     let source: PtyExitProofSource = 'shutdown-acknowledged'
     const validate = () => {
       options.validateOwner?.()
-      if (!current()) {
+      if (!current() || (options.deadlineMs !== undefined && Date.now() >= options.deadlineMs)) {
         throw new TerminalSessionOwnerUnverifiedError(id)
       }
     }

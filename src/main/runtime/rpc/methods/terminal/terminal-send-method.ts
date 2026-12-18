@@ -14,6 +14,7 @@ import {
   commitMobileInputFloorClaim,
   getTerminalSendGuardRefusedReason,
   terminalInputSourceForClient,
+  terminalSendDispatchGuard,
   isTerminalSendGuardNotWritable,
   resolveMobileFloorClientId,
   validateMobileQueryReplyClientId,
@@ -171,28 +172,16 @@ export const TERMINAL_SEND_METHODS = [
             return refusedSend(params.terminal, refusedReason)
           }
         }
-        const { requireStartupDialog } = params
-        // Checked right before the bytes go out: the card's keys are aimed from the screen it was read off.
-        const assertStartupDialogCurrent =
-          requireStartupDialog !== undefined
-            ? (ptyId?: string): void => {
-                if (!ptyId || !runtime.claimStartupDialogChoice(ptyId, requireStartupDialog)) {
-                  throw new Error('terminal_guard_not_writable')
-                }
-              }
-            : undefined
         const mobileFloorClientId = resolveMobileFloorClientId(driver, canonicalClient)
         const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }
         const beforeWrite =
           assertSequenceBinding ||
           assertSendPreconditions ||
-          assertStartupDialogCurrent ||
           (orchestrationMutation && params.agentPrompt === true)
             ? async (ptyId?: string): Promise<void> => {
                 assertSequenceBinding?.(ptyId)
                 await assertSendPreconditions?.(ptyId)
                 assertSequenceBinding?.(ptyId)
-                assertStartupDialogCurrent?.(ptyId)
                 if (orchestrationMutation && params.agentPrompt === true) {
                   markMutationEffectPossible?.()
                 }
@@ -247,6 +236,8 @@ export const TERMINAL_SEND_METHODS = [
                 },
                 {
                   beforeWrite,
+                  canDispatch: terminalSendDispatchGuard(runtime, params, assertSequenceBinding),
+                  revalidateAfterWait: assertSendPreconditions,
                   inputSource,
                   signal,
                   // Why: a wire write carries no provenance beyond a client's own query reply.

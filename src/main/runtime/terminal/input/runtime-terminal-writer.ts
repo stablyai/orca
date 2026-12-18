@@ -1,3 +1,4 @@
+import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import {
   getAgentPromptSubmitDelayMs,
   getWindowsInputRecordPasteBurstMs,
@@ -23,7 +24,8 @@ export type RuntimeTerminalWriteOptions = {
   /** performance.now() at arrival; bounds a queued frame's endpoint re-attach wait. */
   arrivedAt?: number
   beforeWrite?: (ptyId: string, data?: string) => void | Promise<void>
-  canDispatch?: () => boolean
+  canDispatch?: (ptyId: string) => boolean
+  revalidateAfterWait?: (ptyId: string) => Promise<void>
   reserveWrite?: (ptyId: string) => void
   afterWrite?: (ptyId: string) => void | Promise<void>
   suffixFailureError?: string
@@ -34,20 +36,11 @@ export type RuntimeTerminalWriteOptions = {
 
 export class RuntimeTerminalWriter {
   constructor(
-    private readonly write: (
-      ptyId: string,
-      data: string,
-      inputKind: TerminalInputKind,
-      canDispatch?: () => boolean
-    ) => boolean | Promise<boolean>,
+    private readonly write: RuntimePtyController['write'],
     private readonly getWriteHostPlatform: (ptyId: string) => NodeJS.Platform = () =>
       process.platform,
     private readonly getAgent: (ptyId: string) => TerminalAgent | null = () => null,
-    private readonly writeWithSettlement?: (
-      ptyId: string,
-      data: string,
-      inputKind: TerminalInputKind
-    ) => WriteSettlement | Promise<WriteSettlement>,
+    private readonly writeWithSettlement?: RuntimePtyController['writeWithSettlement'],
     private readonly claimIdleShellPrompt: (ptyId: string) => Promise<boolean> = async () => false
   ) {}
 
@@ -181,9 +174,38 @@ export class RuntimeTerminalWriter {
     data: string,
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
+    let denied: { error: unknown } | undefined
+    const canDispatch = () => {
+      try {
+        return !options.signal?.aborted && (options.canDispatch?.(ptyId) ?? true)
+      } catch (error) {
+        denied = { error }
+        return false
+      }
+    }
+    const afterWait = options.revalidateAfterWait
+      ? async () => {
+          if (options.signal?.aborted) {
+            return false
+          }
+          try {
+            await options.revalidateAfterWait?.(ptyId)
+            return true
+          } catch (error) {
+            denied = { error }
+            return false
+          }
+        }
+      : undefined
     if (!options.requireWriteSettlement) {
-      const accepted = this.write(ptyId, data, options.inputKind, options.canDispatch)
+      const accepted = this.write(ptyId, data, options.inputKind, canDispatch, afterWait)
       if (!(typeof accepted === 'boolean' ? accepted : await accepted)) {
+        if (denied) {
+          throw denied.error
+        }
+        if (options.signal?.aborted) {
+          throw new Error('request_aborted')
+        }
         throw new Error(options.suffixFailureError ?? 'terminal_not_writable')
       }
       return undefined
@@ -191,11 +213,22 @@ export class RuntimeTerminalWriter {
     if (!this.writeWithSettlement) {
       return writeRefused('provider_cannot_settle')
     }
+    let settlement
     try {
-      return await this.writeWithSettlement(ptyId, data, options.inputKind)
+      settlement = await this.writeWithSettlement(
+        ptyId,
+        data,
+        options.inputKind,
+        canDispatch,
+        afterWait
+      )
     } catch {
       return writeUnverifiable('provider_threw_after_handoff', true)
     }
+    if (denied) {
+      throw denied.error
+    }
+    return settlement
   }
 }
 

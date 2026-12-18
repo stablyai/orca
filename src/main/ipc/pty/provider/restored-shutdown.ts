@@ -1,3 +1,6 @@
+import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { getPtySshConnectionId } from './registry'
 import { TerminalSessionOwnerUnverifiedError } from '../../../daemon/protocol/daemon-errors'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
@@ -10,7 +13,11 @@ export function hasAttachedPtyIdentity(id: string): boolean {
 
 export function savedPtyBinding(id: string, store?: Store) {
   if (store && !hasAttachedPtyIdentity(id)) {
-    return indexPersistedPtySurfaceBindings(store.getWorkspaceSession?.()).get(id)
+    const partition = paneSessionPartition(
+      parsePtySessionId(id).worktreeId ?? '',
+      getPtySshConnectionId(id)
+    )
+    return indexPersistedPtySurfaceBindings(store.getWorkspaceSession?.(partition)).get(id)
   }
   return undefined
 }
@@ -22,7 +29,11 @@ export async function resolveRestoredPtyIncarnation(
   deadlineMs?: number,
   routedOnly = false
 ): Promise<string> {
-  const saved = savedPtyBinding(id, store)?.incarnationId
+  const binding = savedPtyBinding(id, store)
+  if (binding === null) {
+    throw new TerminalSessionOwnerUnverifiedError(id)
+  }
+  const saved = binding?.incarnationId
   const expected = ptyIncarnationById.get(id) ?? saved
   let rows
   try {

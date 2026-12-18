@@ -2,12 +2,8 @@ import { types } from 'node:util'
 import { isHostShuttingDown, onHostShutdown } from '../../startup/quit/host-shutdown-state'
 import { capturePtyControlTarget } from './provider/control-target'
 
-export function capturePtyTarget(id: string): () => boolean {
-  return capturePtyControlTarget(id)
-}
-
 export function capturePtyInputTarget(id: string): () => boolean {
-  const isCurrent = capturePtyTarget(id)
+  const isCurrent = capturePtyControlTarget(id)
   return () => !isHostShuttingDown() && isCurrent()
 }
 
@@ -21,7 +17,8 @@ export class PtyInputQueue {
     id: string,
     write: () => T | Promise<T>,
     refuse: () => T,
-    claim?: Promise<boolean>
+    claim?: Promise<boolean>,
+    afterWait?: () => Promise<boolean>
   ): T | Promise<T> {
     if (isHostShuttingDown()) {
       return refuse()
@@ -50,11 +47,15 @@ export class PtyInputQueue {
     }
     const cancel = () => finish(false)
     unsubscribe = onHostShutdown(cancel)
-    const send = () => {
-      if (claim) {
-        void claim.then(finish, cancel)
-      } else {
-        finish(true)
+    const send = async () => {
+      try {
+        if (claim && !(await claim)) {
+          return cancel()
+        }
+        // A delayed proof owns this queue slot. Recheck identity again after the read.
+        finish(!afterWait || (pending && isCurrent() && (await afterWait())))
+      } catch {
+        cancel()
       }
     }
     const dispatch = () => {
@@ -62,7 +63,7 @@ export class PtyInputQueue {
         return
       }
       const prior = this.tails.get(id)
-      if (!prior && !claim) {
+      if (!prior && !claim && !afterWait) {
         finish(true, true)
         return
       }
@@ -70,7 +71,7 @@ export class PtyInputQueue {
       if (prior) {
         void prior.then(send)
       } else {
-        send()
+        void send()
       }
     }
     if (ready) {

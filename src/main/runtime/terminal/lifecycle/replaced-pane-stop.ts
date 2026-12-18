@@ -35,7 +35,6 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
     ptyIds: readonly string[]
   ): boolean {
     return stopReplacedTerminals(ptyIds, (ptyId) => {
-      this.forgetRestoredPaneStart(ptyId)
       const verdict = this.getPtyLivenessVerdict(ptyId)
       const pty = this.ptysById.get(ptyId)
       // Require proven exit before skipping kill; daemon hasPty only covers attached sessions, not surviving unattached ones.
@@ -45,13 +44,16 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
           !pty.connected &&
           pty.lastExitCode !== null &&
           isProvenProcessExit(pty.lastExitCode))
-      if (alreadyStopped) {
-        return true
+      if (!alreadyStopped) {
+        const settleStop = this.markReplacedPaneStop(command, ptyId)
+        const killed = this.ptyController?.kill(ptyId) ?? false
+        settleStop(killed)
+        if (!killed) {
+          return false
+        }
       }
-      const settleStop = this.markReplacedPaneStop(command, ptyId)
-      const killed = this.ptyController?.kill(ptyId) ?? false
-      settleStop(killed)
-      return killed
+      this.forgetRestoredPaneStart(ptyId)
+      return true
     })
   }
 

@@ -12,6 +12,7 @@ import {
   createDatabase,
   temporaryDirectories
 } from '../../runtime/orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
+import { ptyIncarnationById } from './provider/ownership-state'
 import { attach, cleanup, id } from './lazy-pty-test-harness'
 
 afterEach(() => {
@@ -21,7 +22,7 @@ afterEach(() => {
   }
 })
 
-it.each(['dialog', 'typing', 'draft'])(
+it.each(['dialog', 'typing', 'draft', 'replacement'])(
   'leaves Enter unattempted when %s changes in the queue',
   async (change) => {
     const { controller, provider, main, ipc } = await attach()
@@ -38,6 +39,7 @@ it.each(['dialog', 'typing', 'draft'])(
       return WRITE_ACCEPTED
     }
     try {
+      ptyIncarnationById.set(id, 'A')
       const blocker = controller.writeWithSettlement!(id, 'prior', 'orchestration')
       const handle = 'term_recipient'
       const target = { ptyId: id, processIncarnation: 'A' }
@@ -75,7 +77,10 @@ it.each(['dialog', 'typing', 'draft'])(
           mailboxOwner,
           state,
           getDb,
-          resolveSubmitTarget: () => expectedTarget,
+          resolveSubmitTarget: () =>
+            changed && change === 'replacement'
+              ? { terminal, processIncarnation: 'B' }
+              : expectedTarget,
           isLeafPtyProvenAbsent: async () => false,
           isPtyAwaitingUserInput: () => changed && change === 'dialog',
           readTypedInputRevision: () => (changed && change === 'typing' ? 1 : 0),
@@ -108,14 +113,17 @@ it.each(['dialog', 'typing', 'draft'])(
       )
       await queued.promise
       changed = true
+      if (change === 'replacement') {
+        ptyIncarnationById.set(id, 'B')
+      }
       prior.resolve(WRITE_ACCEPTED)
       await blocker
       await new Promise((resolve) => setImmediate(resolve))
       expect(sent).toEqual([])
-      expect(state.isDeferred(id)).toBe(true)
+      expect(state.isDeferred(id)).toBe(change !== 'replacement')
       expect(db.getMessageById(message.id)).toMatchObject({
         delivered_at: null,
-        pointer_enter_pending: 2
+        pointer_enter_pending: change === 'replacement' ? 0 : 2
       })
     } finally {
       prior.resolve(WRITE_ACCEPTED)

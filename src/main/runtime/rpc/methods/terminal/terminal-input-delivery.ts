@@ -233,3 +233,32 @@ export function assertTerminalSendExactPtyBinding(
   }
   throw new Error('terminal_guard_not_writable')
 }
+
+export function terminalSendDispatchGuard(
+  runtime: OrcaRuntimeService,
+  {
+    terminal,
+    requireStartupDialog,
+    requireAgentStatus
+  }: {
+    terminal: string
+    requireStartupDialog?: string
+    requireAgentStatus?: 'sendable'
+  },
+  assertSequenceBinding?: (ptyId: string) => void
+): (ptyId: string) => boolean {
+  let claimed = false
+  return (ptyId) => {
+    assertSequenceBinding?.(ptyId)
+    if (requireAgentStatus || requireStartupDialog) {
+      assertTerminalSendExactPtyBinding(runtime, terminal, ptyId)
+    }
+    if (requireStartupDialog) {
+      if (claimed || !runtime.claimStartupDialogChoice(ptyId, requireStartupDialog)) {
+        throw new Error('terminal_guard_not_writable')
+      }
+      claimed = true
+    }
+    return true
+  }
+}

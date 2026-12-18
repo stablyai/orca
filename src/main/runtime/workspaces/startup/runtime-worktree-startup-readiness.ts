@@ -38,7 +38,9 @@ export type WorktreeStartupReadinessHost = {
   write: (
     ptyId: string,
     data: string,
-    inputKind: TerminalInputKind
+    inputKind: TerminalInputKind,
+    canDispatch?: () => boolean,
+    afterWait?: () => Promise<boolean>
   ) => boolean | Promise<boolean> | void
 }
 

@@ -38,12 +38,16 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionAccess {
     this.listingDaemons = daemons
   }
 
+  supportsGracefulFencedShutdown(): boolean {
+    return this.protocolVersion >= GRACEFUL_FENCED_TERMINATION_PROTOCOL_VERSION
+  }
+
   async shutdown(id: string, opts: Parameters<IPtyProvider['shutdown']>[1]): Promise<void> {
     if (
       opts.expectedIncarnationId !== undefined &&
       (!opts.expectedIncarnationId ||
         !supportsDaemonFencedTermination(this.protocolVersion) ||
-        (!opts.immediate && this.protocolVersion < GRACEFUL_FENCED_TERMINATION_PROTOCOL_VERSION))
+        (!opts.immediate && !this.supportsGracefulFencedShutdown()))
     ) {
       throw new TerminalSessionOwnerUnverifiedError(id)
     }
@@ -158,6 +162,9 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionAccess {
     try {
       opts.validateOwner?.()
       assertOwner()
+      if (opts.deadlineMs !== undefined && Date.now() >= opts.deadlineMs) {
+        throw new TerminalSessionOwnerUnverifiedError(id)
+      }
       const result = await this.client.request<unknown>(
         'kill',
         {

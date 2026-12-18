@@ -1,3 +1,4 @@
+import { savedPtyBinding } from '../provider/restored-shutdown'
 import { capturePtyControlTarget } from '../provider/control-target'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
@@ -7,7 +8,8 @@ import { isCurrentPtyExit, ptyIncarnationById, ptyOwnership } from '../provider/
 import {
   getProviderForPty,
   getPtySshConnectionId,
-  resolvePtyExecutionHost
+  resolvePtyExecutionHost,
+  tryGetProviderForPty
 } from '../provider/registry'
 import { delay } from '../provider/liveness'
 import type { PtyRuntimeControllerDeps } from './controller-deps'
@@ -65,6 +67,18 @@ export function stopLegacyRelayBridgedPty(
 export function killPtyFromRuntimeController(deps: PtyRuntimeKillDeps, ptyId: string): boolean {
   const { runtime, store, finishPtyShutdown, retiredRejectedPtyIds } = deps
   const connectionId = getPtySshConnectionId(ptyId)
+  // Layout replacement commits synchronously on admission and must retain a force-only owner's pane.
+  const saved = connectionId ? undefined : savedPtyBinding(ptyId, store)
+  const incarnation = ptyIncarnationById.get(ptyId)
+  const supported = () =>
+    connectionId !== null ||
+    tryGetProviderForPty(ptyId)?.supportsGracefulFencedShutdown?.(
+      ptyId,
+      incarnation ?? saved?.incarnationId
+    ) !== false
+  if (saved === null || !supported()) {
+    return false
+  }
   const settle = beginPtyStop(runtime, ptyId)
   if (stopLegacyRelayBridgedPty(ptyId, connectionId)) {
     settle(true)
@@ -72,7 +86,6 @@ export function killPtyFromRuntimeController(deps: PtyRuntimeKillDeps, ptyId: st
   }
   const startup = deps.getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(ptyId))
   const current = capturePtyControlTarget(ptyId, startup, store)
-  const incarnation = ptyIncarnationById.get(ptyId)
   const reportStopFailure = (err: unknown): void => {
     settle(false)
     if (!current()) {
@@ -109,7 +122,7 @@ export function killPtyFromRuntimeController(deps: PtyRuntimeKillDeps, ptyId: st
   if (startup) {
     void startup
       .then(() => {
-        if (current()) {
+        if (current() && supported()) {
           killWithCurrentProvider()
         } else {
           settle(false)

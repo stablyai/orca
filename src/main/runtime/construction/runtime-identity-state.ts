@@ -87,9 +87,8 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeSessionIdentitySta
     (...args) => this.ptyController?.write(...args) ?? false,
     (ptyId) => this.getPtyWriteHostPlatform(ptyId),
     (ptyId) => this.getPtyAgent(ptyId),
-    (ptyId, data, inputKind) =>
-      this.ptyController?.writeWithSettlement?.(ptyId, data, inputKind) ??
-      writeRefused('provider_cannot_settle'),
+    (...args) =>
+      this.ptyController?.writeWithSettlement?.(...args) ?? writeRefused('provider_cannot_settle'),
     (ptyId) => this.claimIdleShellPromptForPty(ptyId)
   ])
 

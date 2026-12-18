@@ -20,21 +20,24 @@ export function writePtyFromRuntimeController(
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  canDispatch?: () => boolean
+  canDispatch?: () => boolean,
+  afterWait?: () => Promise<boolean>
 ): boolean | Promise<boolean>
 export function writePtyFromRuntimeController(
   deps: RuntimeWriteDeps,
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  options: { waitForSettlement: true; canDispatch?: () => boolean }
+  options: { waitForSettlement: true; canDispatch?: () => boolean },
+  afterWait?: () => Promise<boolean>
 ): WriteSettlement | Promise<WriteSettlement>
 export function writePtyFromRuntimeController(
   deps: RuntimeWriteDeps,
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  options?: { waitForSettlement: true; canDispatch?: () => boolean } | (() => boolean)
+  options?: { waitForSettlement: true; canDispatch?: () => boolean } | (() => boolean),
+  afterWait?: () => Promise<boolean>
 ): boolean | Promise<boolean> | WriteSettlement | Promise<WriteSettlement> {
   const settle = typeof options === 'object' && options.waitForSettlement
   const provider = tryGetProviderForPty(ptyId)
@@ -87,7 +90,13 @@ export function writePtyFromRuntimeController(
   }
 
   if (settle) {
-    return deps.inputQueue.run(ptyId, executeSettled, () => writeRefused('provider_unavailable'))
+    return deps.inputQueue.run(
+      ptyId,
+      executeSettled,
+      () => writeRefused('provider_unavailable'),
+      undefined,
+      afterWait
+    )
   }
-  return deps.inputQueue.run(ptyId, executeFireAndForget, () => false)
+  return deps.inputQueue.run(ptyId, executeFireAndForget, () => false, undefined, afterWait)
 }

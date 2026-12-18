@@ -1,4 +1,5 @@
-import { capturePtyTarget } from '../input-queue'
+import { capturePtyControlTarget, dispatchRoutedPtyControl } from '../provider/control-target'
+import { resolvePtyExecutionHost } from '../provider/registry'
 import { captureReplacementAuthority } from './pane-authority'
 import { captureKillAuthority } from './kill-authority'
 import { getDaemonProvider } from '../../../daemon/providers/lifecycle/daemon-provider-state'
@@ -135,22 +136,26 @@ export function createLazyPtyChannels(
         return
       }
       const generation = slot.documentGeneration
-      const current =
+      const deliver = () => {
+        if (slot.documentGeneration === generation) {
+          listeners.get(channel)!(event, ...args)
+        }
+      }
+      if (
         typeof id === 'string' &&
         (channel === 'pty:signal' ||
           channel === 'pty:clearBuffer' ||
           channel === 'pty:resetInputModes')
-          ? capturePtyTarget(id)
-          : undefined
-      // Register reactions on the same promise in receive order. Never await a spawn's result
-      // before dispatching the next message: its serializer or cancellation may be that message.
-      void load()
-        .then(() => {
-          if (slot.documentGeneration === generation && (!current || current())) {
-            listeners.get(channel)!(event, ...args)
-          }
-        })
-        .catch(reportError)
+      ) {
+        const handoff = startup.getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(id))
+        const current = capturePtyControlTarget(id, handoff, store)
+        void Promise.all([load(), handoff])
+          .then(() => dispatchRoutedPtyControl(id, store, current, deliver))
+          .catch(reportError)
+        return
+      }
+      // Register reactions in receive order without waiting for a spawn's serializer or cancellation.
+      void load().then(deliver).catch(reportError)
     })
   }
 
