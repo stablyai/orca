@@ -1516,7 +1516,7 @@
     "artifacts": {
       "teamDisabled": "Tu equipo desactivó el uso compartido de artefactos.",
       "hostReadFailed": "No se pudo cargar desde {{host}} la configuración de publicación de artefactos.",
-      "hostUnsupported": "La publicación de artefactos no está disponible en {{host}}."
+      "hostUnsupported": "{{host}} necesita una versión más reciente de Orca para publicar artefactos. Actualiza Orca en {{host}}."
     },
     "navigation": {
       "browse": "Explorar ajustes",
@@ -2041,7 +2041,7 @@
     },
     "shareSkills": {
       "hostReadFailed": "No se pudo cargar la configuración de publicación de habilidades desde {{host}}.",
-      "hostUnsupported": "La publicación de habilidades no está disponible en {{host}}."
+      "hostUnsupported": "{{host}} necesita una versión más reciente de Orca para compartir habilidades. Actualiza Orca en {{host}}."
     },
     "linkedAccounts": {
       "unlink": "Desvincular",
