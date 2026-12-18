@@ -19,6 +19,14 @@ import { DictationCopy, FIELD_TEXT_STYLE } from './MobileNativeChatComposerDicta
 import * as promptDoc from './mobile-bot-prompt-document.web'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
 import { mobileNativeChatComposerFieldKeyAction } from './mobile-native-chat-composer-field-key'
+import { flushDomObserver, revealCaret } from './mobile-native-chat-composer-field-dom'
+import { useChatHardwareEnterToSend } from '../../preferences/mobile-chat-keyboard-settings'
+import {
+  bindHardwareEnterField,
+  sendHardwareComposerReturn,
+  takeHardwareComposerKey,
+  writeHardwareEnterEnabled
+} from './mobile-chat-keyboard-submit'
 import {
   PromptSuggestionSwipeOverflow,
   promptSuggestionSwipeStyle
@@ -33,29 +41,14 @@ const DELETE_KEYS: Record<string, 'Backspace' | 'Delete'> = {
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RN Web's TextInput instance is its DOM node; callers focus, blur, measure or register it.
 const asTextInput = (node: HTMLElement) => node as unknown as TextInputInstance
 
-function flushDomObserver(view: EditorView): void {
-  const obs: unknown = Reflect.get(view, 'domObserver')
-  const fn: unknown = obs && typeof obs === 'object' ? Reflect.get(obs, 'forceFlush') : null
-  if (typeof fn === 'function') {
-    Reflect.apply(fn, obs, [true])
-  }
-}
-
-function revealCaret(view: EditorView): void {
-  const box = view.dom.getBoundingClientRect()
-  if (box.bottom > box.top) {
-    const c = view.coordsAtPos(view.state.selection.head)
-    view.dom.scrollTop +=
-      c.top < box.top ? c.top - box.top : c.bottom > box.bottom ? c.bottom - box.bottom : 0
-  }
-}
-
 export function MobileNativeChatComposerField(props: MobileNativeChatComposerFieldProps) {
   const { value, skillToken, dictationPreview, placeholder, ref, mentionBots, draftScopeKey } =
     props
   const { selection, editable, minHeight, maxHeight, placeholderTextColor } = props
   const colors = useMobileColors()
   const allocation = useMobileNativeChatComposerAllocation()
+  const enterToSend = useChatHardwareEnterToSend()
+  const dictating = Boolean(props.dictating) || Boolean(dictationPreview)
   const mountRef = useRef<HTMLDivElement>(null)
   const [pills] = useState(promptDoc.createBotPillViews)
   const pillViews = useSyncExternalStore(pills.subscribe, pills.read, pills.read)
@@ -107,13 +100,29 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       props.onChangeText?.(promptDoc.promptText(view.state.doc))
     }
   })
-  const submit = useEffectEvent((afterDraftInHold: boolean) =>
-    props.onKeyboardSubmit?.(afterDraftInHold)
+  const hardwareReturnState = (view: EditorView) => ({
+    enterToSend,
+    composing: view.composing || composingText.current !== '',
+    dictating,
+    submit: () => {
+      flushSync(() => flushDomObserver(view))
+      props.onKeyboardSubmit?.(false, true)
+    }
+  })
+  const hardwareReturn = useEffectEvent((view: EditorView) =>
+    sendHardwareComposerReturn(hardwareReturnState(view))
   )
   const keyDown = useEffectEvent((view: EditorView, event: KeyboardEvent): void => {
     const primaryModifier = primaryModifierKey()
     if (event.key === primaryModifier && !event.repeat) {
       submittedInHold.current = false
+    }
+    if (
+      !event.metaKey &&
+      !event.ctrlKey &&
+      takeHardwareComposerKey(event, hardwareReturnState(view))
+    ) {
+      return
     }
     const action = mobileNativeChatComposerFieldKeyAction(event, {
       composingText: composingText.current,
@@ -127,8 +136,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     event.preventDefault()
     if (action === 'submit') {
       flushSync(() => flushDomObserver(view))
-      const afterDraftInHold = submittedInHold.current
-      if (submit(afterDraftInHold) === true) {
+      if (props.onKeyboardSubmit?.(submittedInHold.current) === true) {
         submittedInHold.current = true
       }
     } else if (action === 'accept-suggestion') {
@@ -217,6 +225,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     const onKeyDown = (event: KeyboardEvent) =>
       void (!event.defaultPrevented && keyDown(instance.view, event))
     dom.addEventListener('keydown', onKeyDown, true)
+    const unbindReturn = bindHardwareEnterField(dom, () => hardwareReturn(instance.view))
     let size = ''
     const resize =
       typeof ResizeObserver === 'function'
@@ -236,6 +245,8 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     setEditor(instance)
     return () => {
       resize?.disconnect()
+      unbindReturn()
+      writeHardwareEnterEnabled(dom, false)
       dom.removeEventListener('keydown', onKeyDown, true)
       if (document.activeElement === dom) {
         TextInput.State?.blurTextInput?.(asTextInput(dom))
@@ -314,6 +325,10 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     }
     promptDoc.syncFieldState(view, skillToken, editable === false)
     const field = view.dom
+    writeHardwareEnterEnabled(
+      field,
+      enterToSend && props.onKeyboardSubmit !== undefined && !dictating
+    )
     const shrunk = resolvedMaxHeight < prevMaxHeight.current
     prevMaxHeight.current = resolvedMaxHeight
     Object.assign(field.style, {
