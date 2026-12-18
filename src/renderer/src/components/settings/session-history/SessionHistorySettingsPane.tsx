@@ -276,11 +276,16 @@ export function SessionHistorySettingsPane({
           'Open Jump to... across every host, not only the current workspace’s host.'
         )}
         checked={settings.jumpPaletteSearchAllHostsByDefault === true}
-        onChange={() =>
+        onChange={() => {
+          setError(null)
           void updateSettings({
             jumpPaletteSearchAllHostsByDefault: settings.jumpPaletteSearchAllHostsByDefault !== true
-          }).catch(() => setError(saveErrorMessage()))
-        }
+          }).catch(() => {
+            if (mounted.current) {
+              setError(saveErrorMessage())
+            }
+          })
+        }}
       />
       <SessionSearchAdvancedSection
         enabled={policy.enabled}
