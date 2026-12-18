@@ -7312,7 +7312,11 @@
             "7c129b08ff": "Loading host…"
           },
           "nativeChatCliFork": {
-            "cannotOpenInCli": "This session cannot be opened in the CLI."
+            "cannotOpenInCli": "This session cannot be opened in the CLI.",
+            "queuedPromptsTitle": "Queued prompts won't move to terminal",
+            "queuedPromptsDescription_one": "This chat has {{count}} queued prompt. Terminal sessions can't carry over Orca's prompt queue — it stays in the chat and may still run there.",
+            "queuedPromptsDescription_other": "This chat has {{count}} queued prompts. Terminal sessions can't carry over Orca's prompt queue — they stay in the chat and may still run there.",
+            "queuedPromptsUnknownDescription": "Orca couldn't check whether this chat has queued prompts. Terminal sessions can't carry over Orca's prompt queue — any queued prompts stay in the chat and may still run there."
           },
           "tabCreateEntry": {
             "fileNotFound": "File not found: {{path}}",
