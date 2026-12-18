@@ -9,6 +9,7 @@ import type {
   KeybindingOverrides,
   PluginKeybindingActionId
 } from './types'
+import { platformBindings } from './definitions-support'
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import { KEYBINDING_DEFINITION_CORE_1 } from './definitions-core-1'
 import { KEYBINDING_DEFINITION_CORE_2 } from './definitions-core-2'
@@ -38,9 +39,29 @@ function buildAgentTabKeybindingDefinitions(): KeybindingDefinition[] {
   }))
 }
 
+export const SPLIT_FOCUS_SHORTCUTS = [
+  ['tab.focusSplitLeft', 'left', 'ArrowLeft', 'Focus left'],
+  ['tab.focusSplitRight', 'right', 'ArrowRight', 'Focus right'],
+  ['tab.focusSplitUp', 'up', 'ArrowUp', 'Focus above'],
+  ['tab.focusSplitDown', 'down', 'ArrowDown', 'Focus below']
+] as const
+
+const SPLIT_FOCUS_DEFINITIONS = SPLIT_FOCUS_SHORTCUTS.map<KeybindingDefinition>(
+  ([id, side, key, title]) => ({
+    id,
+    title,
+    group: 'Tab Navigation',
+    scope: 'tabs',
+    searchKeywords: ['shortcut', 'focus', 'split', 'panel', 'pane', 'terminal', 'tab group', side],
+    defaultBindings: platformBindings([`Mod+Alt+Shift+${key}`]),
+    allowInTerminal: true
+  })
+)
+
 export const KEYBINDING_DEFINITIONS: readonly KeybindingDefinition[] = [
   ...KEYBINDING_DEFINITION_CORE_1,
   ...KEYBINDING_DEFINITION_CORE_2,
+  ...SPLIT_FOCUS_DEFINITIONS,
   ...KEYBINDING_DEFINITION_CORE_3,
   ...KEYBINDING_DEFINITION_CORE_4,
   ...buildAgentTabKeybindingDefinitions()

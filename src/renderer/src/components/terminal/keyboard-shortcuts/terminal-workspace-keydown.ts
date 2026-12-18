@@ -1,3 +1,5 @@
+import { SPLIT_FOCUS_SHORTCUTS } from '../../../../../shared/keybindings/definitions'
+import { focusWorkspaceSplit } from '@/lib/keyboard/focus-workspace-split'
 import { reopenClosedWorkspaceTab } from '../tab-lifecycle/reopen-closed-workspace-tab'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
@@ -223,6 +225,17 @@ export function handleTerminalWorkspaceKeyDown(
     event.stopPropagation()
     event.stopImmediatePropagation()
     return !event.repeat && !(modalCoversWorkspace ??= isModalBackdropShown())
+  }
+  for (const [action, side] of SPLIT_FOCUS_SHORTCUTS) {
+    if (matchShortcut(action)) {
+      const workspaceId = floatingWorkspaceFocused
+        ? FLOATING_TERMINAL_WORKTREE_ID
+        : activeWorktreeId
+      if (claimTabSwitch() && workspaceId) {
+        focusWorkspaceSplit(workspaceId, side)
+      }
+      return
+    }
   }
   if (matchShortcut('tab.previousRecent')) {
     if (claimTabSwitch()) {
