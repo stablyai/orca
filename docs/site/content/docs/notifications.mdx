@@ -53,28 +53,31 @@ sends to paired phones. The change applies to the next push; no restart is neede
   with no project names, paths, agent output or navigation identifiers.
 - **Off**: no alert, badge or test sends and no new push registration from this
   computer. Switching to Off sends one last badge update that zeroes this
-  computer's share of the phone's icon badge. Existing registration deletion and queued cleanup still run. This does
-  not itself erase historical gateway/provider records or disable live in-app events.
+  computer's share of the phone's icon badge. Existing registration deletion and
+  queued cleanup still run. This does not itself erase historical gateway/provider
+  records or disable live in-app events.
 
-A push still waiting for its retry is resent in the mode you chose since, or dropped
-if you switched to Off. Alerts already on the phone stay there. Redacted never sends
+A push still waiting for its retry is resent in the mode in effect when the retry
+runs, or dropped if that mode is Off. Alerts already on the phone stay there. Redacted never sends
 the original notification id, so after switching from Full to Redacted a phone may
 not clear an alert it received before the switch. Alerts sent redacted are still
 cleared after switching back to Full.
 
-If Orca cannot read its settings, or finds a mode it does not recognize (for example
-one saved by a newer version), it sends nothing until the setting is readable again.
+When `ORCA_MOBILE_PUSH_MODE` is not set and Orca cannot read its settings, or finds a
+mode it does not recognize (for example one saved by a newer version), it sends
+nothing until the setting is readable again. An unrecognized saved mode is kept as is.
 
 The setting covers this computer only. For a paired Orca Server or any other host,
 set `ORCA_MOBILE_PUSH_MODE` (`full`, `redacted` or `disabled`) in the environment of
 that runtime and restart it. When the variable is set on this computer, it overrides
-the setting and Settings shows its value read-only. An unrecognized nonempty value
-disables push delivery.
+the setting and Settings shows its value read-only. An empty or whitespace-only value
+counts as unset. Any other unrecognized value disables push delivery.
 
 This is a host configuration, not a centrally enforced organization policy. Users who
 control the host can change it. It applies to that host's push gateway traffic, not
 local desktop notifications or direct/Relay application content. Every sending host
-needs the setting; older Orca versions do not implement it. OS notification permissions
+needs the setting; older Orca versions do not implement it and send Full content
+regardless of this setting, so set `ORCA_MOBILE_PUSH_MODE` before downgrading. OS notification permissions
 and lock-screen preview settings are separate controls.
 
 In Full mode, push may include project/agent text and identifiers. Disabling phone

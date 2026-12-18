@@ -20,6 +20,14 @@ export function isMobilePushMode(value: unknown): value is MobilePushMode {
   return value === 'full' || value === 'redacted' || value === 'disabled'
 }
 
+/** Absent or blank means Full; anything else unrecognized (e.g. a newer build's mode) fails closed. */
+export function resolveSavedMobilePushMode(saved: unknown): MobilePushMode {
+  if (saved === undefined || saved === null || saved === '') {
+    return 'full'
+  }
+  return isMobilePushMode(saved) ? saved : 'disabled'
+}
+
 export type NotificationSettings = {
   enabled: boolean
   /** An agent finished its turn; permission and question prompts use agentNeedsInput. */
@@ -48,8 +56,9 @@ export type NotificationSettings = {
   notifyHiddenWorkspaces: boolean
   /** macOS Dock unread-workspace count. Local only. */
   dockUnreadBadge: boolean
-  /** Phone push content this host sends; `ORCA_MOBILE_PUSH_MODE` overrides it. Absent means full. */
-  mobilePushMode?: MobilePushMode
+  /** Phone push content this host sends; `ORCA_MOBILE_PUSH_MODE` overrides it. Absent means full.
+   * Another string is a newer build's mode: kept on disk, read as Off via `resolveSavedMobilePushMode`. */
+  mobilePushMode?: MobilePushMode | (string & {})
 }
 
 /** The switches a host applies to its own phone pushes; sounds and per-source mutes stay with each client. */

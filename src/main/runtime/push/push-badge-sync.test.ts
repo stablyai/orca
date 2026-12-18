@@ -499,4 +499,63 @@ describe('PushBadgeSync', () => {
     await vi.advanceTimersByTimeAsync(1_000)
     expect(sent).toHaveLength(afterClear)
   })
+
+  it('ignores a badge send that was in flight across Off and back on', async () => {
+    vi.useFakeTimers()
+    const later = Date.now() + 60_000
+    const devices = Array.from({ length: 25 }, (_, index) => ({
+      deviceId: `phone-${index}`,
+      pushRegistration: {
+        registrationId: `reg-${index}`,
+        filter: { badge: true },
+        expiresAt: later,
+        tokenDigest: `digest-${index}`
+      }
+    }))
+    const sent: { ids: string[]; badge: number | undefined }[] = []
+    let release: (() => void) | undefined
+    const sync = new PushBadgeSync({
+      client: {
+        send: async ({ registrationIds, notification }) => {
+          sent.push({ ids: [...registrationIds], badge: notification.badge })
+          if (sent.length === 1) {
+            await new Promise<void>((resolve) => {
+              release = resolve
+            })
+          }
+          return {
+            ok: true,
+            results: registrationIds.map((registrationId) => ({
+              registrationId,
+              status: 'queued'
+            }))
+          }
+        }
+      },
+      registry: { listDevices: () => devices, setPushRegistration: () => true },
+      runtime: {
+        botItems: {
+          needsYouCounts: async (now: number) => ({ counts: { b: 2 }, othersLast: {}, at: now })
+        }
+      }
+    })
+
+    sync.start()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(sent).toHaveLength(1)
+    const clearing = sync.stopForModeOff()
+    sync.start()
+    release!()
+    await clearing
+    // Neither the pre-Off flush nor the obsolete zero clear may send further batches.
+    const afterRelease = sent.length
+    await vi.advanceTimersByTimeAsync(0)
+    expect(sent.slice(afterRelease)).toEqual([])
+    expect(sent.filter((entry) => entry.badge === 2 && entry.ids.includes('reg-20'))).toEqual([])
+
+    await vi.advanceTimersByTimeAsync(1_000)
+    const resumed = sent.slice(afterRelease).filter((entry) => entry.badge === 2)
+    expect(resumed.flatMap((entry) => entry.ids)).toHaveLength(25)
+    sync.stop()
+  })
 })

@@ -184,7 +184,12 @@ export class DesktopPushService {
       return { registered: false, reason: 'gateway_unreachable' }
     }
     const previous = this.registry.getDevice(input.deviceId)?.pushRegistration
-    const result = await this.client.registerDevice(input)
+    // Off may have been chosen while this waited behind cleanup; recheck right before the token leaves.
+    const allowed = (): boolean => !this.stopped && this.mode.current() !== 'disabled'
+    if (!allowed()) {
+      return { registered: false, reason: 'gateway_rejected' }
+    }
+    const result = await this.client.registerDevice({ ...input, stillAllowed: allowed })
     if (!result.ok) {
       return {
         registered: false,

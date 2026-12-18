@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { Smartphone } from 'lucide-react'
 import {
   isMobilePushMode,
+  resolveSavedMobilePushMode,
   type MobilePushMode
 } from '../../../../../shared/notifications/notification-settings-types'
 import { Label } from '../../ui/label'
@@ -9,7 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { useTranslate } from '@/i18n/use-translate'
 
 type MobilePushModeSettingProps = {
-  value: MobilePushMode | undefined
+  /** The saved value; an unrecognized one shows as Off, as the push service reads it. */
+  value: string | undefined
   onChange: (mode: MobilePushMode) => void
 }
 
@@ -20,24 +22,33 @@ export function MobilePushModeSetting({
 }: MobilePushModeSettingProps): React.JSX.Element {
   const t = useTranslate()
   const labelId = useId()
-  const [override, setOverride] = useState<MobilePushMode | null>(null)
+  // Until main answers, a choice here could be silently overridden by the environment.
+  const [overrideState, setOverrideState] = useState<{
+    checked: boolean
+    override: MobilePushMode | null
+  }>(() => ({
+    checked: !window.api.notifications.getMobilePushModeOverride,
+    override: null
+  }))
+  const { checked, override } = overrideState
 
   useEffect(() => {
     let cancelled = false
+    const settle = (mode: unknown): void => {
+      if (!cancelled) {
+        setOverrideState({ checked: true, override: isMobilePushMode(mode) ? mode : null })
+      }
+    }
     void window.api.notifications
       .getMobilePushModeOverride?.()
-      .then((mode) => {
-        if (!cancelled) {
-          setOverride(isMobilePushMode(mode) ? mode : null)
-        }
-      })
-      .catch(() => undefined)
+      .then(settle)
+      .catch(() => settle(null))
     return () => {
       cancelled = true
     }
   }, [])
 
-  const effectiveMode = override ?? value ?? 'full'
+  const effectiveMode = override ?? resolveSavedMobilePushMode(value)
   const options: { value: MobilePushMode; label: string }[] = [
     { value: 'full', label: t('settings.notifications.mobilePushMode.full', 'Full') },
     { value: 'redacted', label: t('settings.notifications.mobilePushMode.redacted', 'Redacted') },
@@ -70,7 +81,7 @@ export function MobilePushModeSetting({
       </div>
       <Select
         value={effectiveMode}
-        disabled={override !== null}
+        disabled={!checked || override !== null}
         onValueChange={(next) => {
           if (isMobilePushMode(next)) {
             onChange(next)

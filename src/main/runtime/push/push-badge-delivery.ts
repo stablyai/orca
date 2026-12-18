@@ -17,7 +17,7 @@ export async function deliverBadgeBatches(args: {
   count: number
   epoch: string
   nextSeq: () => number
-  /** Checked right before each send, so a stopped sync sends no further batches. */
+  /** Checked before each send and after each reply, so a stopped run neither sends nor records. */
   cancelled?: () => boolean
 }): Promise<'ok' | 'retry' | 'refused'> {
   let retry = false
@@ -41,14 +41,19 @@ export async function deliverBadgeBatches(args: {
         body: ''
       }
     })
+    const cancelled = args.cancelled?.() === true
     if (!result.ok) {
+      if (cancelled) {
+        return 'ok'
+      }
       if (result.reason === 'rejected') {
         return 'refused'
       }
       retry = true
       continue
     }
-    for (const entry of result.results) {
+    // A run stopped meanwhile must not record its count: Off may have cleared the badge since.
+    for (const entry of cancelled ? [] : result.results) {
       if (entry.status === 'queued' && !args.reregistered.has(entry.registrationId)) {
         args.accepted.set(entry.registrationId, args.count)
       } else if (entry.status !== 'queued' && entry.status !== 'dead') {
@@ -56,20 +61,28 @@ export async function deliverBadgeBatches(args: {
       }
     }
     dropDeadPushRegistrations(args.registry, batch, result.results)
+    if (cancelled) {
+      return 'ok'
+    }
   }
   return retry ? 'retry' : 'ok'
 }
 
-/** Sends a zero count to every live badge registration once, without tracking or retries. */
+export function liveBadgeTargets(registry: PushDispatcherRegistry, now: number) {
+  return livePushTargets(registry.listDevices(), now).filter(
+    (target) => target.registration.filter.badge === true
+  )
+}
+
+/** Sends a zero count to every live badge registration once, without tracking or retries; never throws. */
 export async function clearBadgeShare(args: {
   client: Pick<PushGatewayClient, 'send'>
   registry: PushDispatcherRegistry
   epoch: string
   nextSeq: () => number
+  cancelled: () => boolean
 }): Promise<void> {
-  const live = livePushTargets(args.registry.listDevices(), Date.now()).filter(
-    (target) => target.registration.filter.badge === true
-  )
+  const live = liveBadgeTargets(args.registry, Date.now())
   if (live.length === 0) {
     return
   }
@@ -79,5 +92,7 @@ export async function clearBadgeShare(args: {
     reregistered: new Set(),
     stale: live,
     count: 0
-  })
+  }).catch((error: unknown) =>
+    console.warn('[push] Failed to clear the Needs You badge count:', error)
+  )
 }

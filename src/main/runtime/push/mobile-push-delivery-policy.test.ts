@@ -26,12 +26,17 @@ describe('mobile push delivery mode', () => {
     expect(resolve('nope', 'full')).toBe('disabled')
   })
 
-  it('reads an unrecognized saved mode as Off without rewriting the profile', () => {
+  it('keeps an unrecognized saved mode on disk while reading it as Off', () => {
     const raw = { ...normalizeNotificationSettings(undefined), mobilePushMode: 'summary' }
     const normalized = normalizeNotificationSettings(raw)
 
-    expect(normalized.mobilePushMode).toBe('disabled')
+    expect(resolveMobilePushDeliveryMode(null, normalized.mobilePushMode)).toBe('disabled')
     expect(persistedNotificationSettingsRepaired(raw, normalized)).toBe(false)
+    // Another repair saves the normalized block; the unknown mode must survive it.
+    expect(normalizeNotificationSettings({ ...raw, customSoundVolume: 200 }).mobilePushMode).toBe(
+      'summary'
+    )
+    expect(normalizeNotificationSettings({ mobilePushMode: 42 }).mobilePushMode).toBe('disabled')
     expect(normalizeNotificationSettings({}).mobilePushMode).toBe('full')
   })
 })

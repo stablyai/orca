@@ -3,6 +3,7 @@ import type { MobileNotificationEvent } from './notifications/runtime-mobile-not
 import type { PushSendNotification } from './push-gateway-client'
 import {
   isMobilePushMode,
+  resolveSavedMobilePushMode,
   type MobilePushMode
 } from '../../../shared/notifications/notification-settings-types'
 
@@ -35,13 +36,7 @@ export function resolveMobilePushDeliveryMode(
   override: MobilePushDeliveryMode | null,
   saved: unknown
 ): MobilePushDeliveryMode {
-  if (override) {
-    return override
-  }
-  if (saved === undefined || saved === null || saved === '') {
-    return 'full'
-  }
-  return isMobilePushMode(saved) ? saved : 'disabled'
+  return override ?? resolveSavedMobilePushMode(saved)
 }
 
 export const REDACTED_MOBILE_PUSH_NOTIFICATION_ID_PREFIX = 'redacted:'

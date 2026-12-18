@@ -177,6 +177,8 @@ export class PushDispatcher {
     if (this.readDeliveryMode() === 'disabled') {
       return null
     }
+    // Fixed per event, so a same-mode retry replays the identical payload the gateway may already hold.
+    const expiresAt = Date.now() + 300_000
     if (event.type === 'dismiss') {
       const target = event.dismissedDelivery ?? event
       if (target.notificationSeq === undefined || !target.notificationEpoch) {
@@ -187,7 +189,7 @@ export class PushDispatcher {
         targets: livePushTargets(this.registry.listDevices(), Date.now()),
         build: (mode) => ({
           kind: 'dismiss',
-          expiresAt: Date.now() + 300_000,
+          expiresAt,
           notificationId: this.sentAlertModes.dismissNotificationId(notificationId, mode),
           notificationSeq,
           notificationEpoch,
@@ -227,7 +229,7 @@ export class PushDispatcher {
         if (event.notificationId) {
           this.sentAlertModes.record(event.notificationId, mode)
         }
-        return buildMobilePushNotificationPayload(mode, event, content)
+        return { ...buildMobilePushNotificationPayload(mode, event, content), expiresAt }
       }
     }
   }
@@ -258,7 +260,8 @@ export class PushDispatcher {
       const result = await this.client.send({
         registrationIds: currentTargets.map((target) => target.registration.registrationId),
         // A retry is rebuilt, so it never carries content the user has since chosen to hide.
-        notification: build(mode)
+        notification: build(mode),
+        stillAllowed: () => !this.stopped && this.readDeliveryMode() === mode
       })
       if (this.stopped) {
         return NOTHING_QUEUED

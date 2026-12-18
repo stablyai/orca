@@ -393,4 +393,71 @@ describe('PushDispatcher', () => {
     dispatcher.enqueue(dismiss('agent:/Users/alice/secret-repo:2', 4))
     expect(sent[3].notificationId).not.toContain('secret-repo')
   })
+
+  it('replays an unchanged retry byte for byte and lets the gateway skip a send the mode no longer allows', async () => {
+    const devices = [
+      {
+        deviceId: 'phone',
+        pushRegistration: {
+          registrationId: 'reg',
+          filter: { onlyWhenDesktopAway: false },
+          expiresAt: NOW + 600_000
+        }
+      }
+    ]
+    const sent: PushSendNotification[] = []
+    let mode: 'full' | 'redacted' = 'full'
+    let onAttempt: (() => void) | undefined
+    const client: Pick<PushGatewayClient, 'send'> = {
+      send: async ({ registrationIds, notification, stillAllowed }) => {
+        // Stands in for the client's session wait or 401 re-auth before the request leaves.
+        onAttempt?.()
+        if (stillAllowed && !stillAllowed()) {
+          return { ok: false, reason: 'unreachable' }
+        }
+        sent.push(notification)
+        return sent.length === 1
+          ? { ok: false, reason: 'unreachable' }
+          : {
+              ok: true,
+              results: registrationIds.map((registrationId) => ({
+                registrationId,
+                status: 'queued'
+              }))
+            }
+      }
+    }
+    let retry: (() => void) | undefined
+    const dispatcher = new PushDispatcher({
+      client,
+      registry: { listDevices: () => devices, setPushRegistration: () => true },
+      readDeliveryMode: () => mode,
+      scheduleRetry: (run) => {
+        retry = run
+      }
+    })
+    dispatcher.start()
+    const event = {
+      type: 'notification' as const,
+      source: 'agent-task-complete' as const,
+      title: 'secret-repo',
+      body: 'Agent finished',
+      desktopAway: true,
+      notificationSeq: 1,
+      notificationEpoch: 'epoch'
+    }
+    dispatcher.enqueue(event)
+    await vi.waitFor(() => expect(retry).toBeDefined())
+    vi.setSystemTime(NOW + 2_000)
+    retry!()
+    await vi.waitFor(() => expect(sent).toHaveLength(2))
+    expect(sent[1]).toEqual(sent[0])
+
+    onAttempt = () => {
+      mode = 'redacted'
+    }
+    dispatcher.enqueue({ ...event, notificationSeq: 2 })
+    await Promise.resolve()
+    expect(sent).toHaveLength(2)
+  })
 })
