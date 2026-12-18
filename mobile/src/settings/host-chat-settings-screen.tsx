@@ -26,7 +26,7 @@ import { hostChatSettingsRead, hostChatSettingWrite } from './host-chat-settings
 import { useHostChatQueueFollowUps } from './host-chat-queue-follow-ups'
 import { WriteNoticeSection, type WriteNotice } from './host-chat-settings-write-notes'
 import {
-  cleanupOffUnsaved,
+  deletionKeys,
   isCleanupOptOut,
   useHostWorkspaceSettingsSections
 } from './host-workspace-settings-sections'
@@ -165,8 +165,8 @@ export default function HostChatSettingsScreen({
     }
   }, [client, readAttempt])
 
-  // Only a snapshot the host sent clears this, so a later change elsewhere can't hide it.
-  const cleanupRetry = cleanupOffUnsaved(settings)
+  // The host reports a cleanup change it hasn't saved, whichever way the switches point.
+  const cleanupRetry = settings?.historyCleanupUnsaved === true
 
   // One change at a time, so a rollback snapshot never holds another pending change.
   function mutate(run: () => Promise<void>): Promise<void> {
@@ -197,14 +197,19 @@ export default function HostChatSettingsScreen({
       }
       // Only writes that reply with full settings make an earlier read stale.
       writesStarted.current += 1
-      showSettings({ ...previous, ...change })
+      const guess = { ...previous, ...change }
+      showSettings(guess)
       const reply = await hostChatSettingWrite.request(client, change).catch(() => null)
       const verdict = reply ? hostChatSettingWrite.interpret(reply) : null
       const kept = verdict?.accepted ? verdict.value : undefined
-      // A queued write can replace an opt-out before it is saved; the reply then shows it still on.
-      if (kept && !(optOut !== null && kept[optOut] !== false)) {
+      if (kept) {
         showSettings(kept)
         setRereadPending(false)
+        // A retry asks to keep the cleanup choices shown; another editor's value may have replaced them.
+        const chosen = key === undefined ? deletionKeys(previous) : [key]
+        if (chosen.some((name) => kept[name] !== guess[name])) {
+          setWriteNotice('unconfirmed')
+        }
         return
       }
       if (optOut !== null && settingsRef.current) {

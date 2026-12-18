@@ -103,7 +103,14 @@ it('reports an applied Off as unsaved until a save lands; an empty update retrie
     historyCleanupUnsaved: true
   })
 
+  // An unrelated update neither waits for nor fails on the pending save.
+  flush.mockClear().mockRejectedValueOnce(new Error('disk full'))
+  await controller.update({ nestWorkspaces: true })
+  expect(flush).not.toHaveBeenCalled()
+  expect(controller.get().historyCleanupUnsaved).toBe(true)
+
   // Retry names no value, so it cannot overwrite a later choice made elsewhere.
+  flush.mockRestore()
   await controller.update({})
   expect(controller.get().historyCleanupUnsaved).toBeUndefined()
   expect(readPersistedState().settings.deleteOrcaChatsWithWorkspace).toBe(false)

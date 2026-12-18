@@ -26,14 +26,6 @@ export function isCleanupOptOut(key: HostChatSettingKey, value: unknown): boolea
   return value === false && DELETION_KEYS.some((deletionKey) => deletionKey === key)
 }
 
-/** A cleanup switch shows Off while the host reports a cleanup change it hasn’t saved yet. */
-export function cleanupOffUnsaved(settings: HostChatSettings | null): boolean {
-  return (
-    settings?.historyCleanupUnsaved === true &&
-    deletionKeys(settings).some((key) => settings[key] === false)
-  )
-}
-
 type Write = <K extends HostChatSettingKey>(key: K, value: HostChatSettings[K]) => void
 
 const BRANCH_PREFIXES: readonly BranchPrefix[] = ['git-username', 'custom', 'none']
@@ -109,7 +101,7 @@ function deletionCopy(key: DeletionKey, t: Translate): DeletionCopy {
 }
 
 /** An older host has only the combined switch; show it so it can still be turned off. */
-function deletionKeys(settings: HostChatSettings): DeletionKey[] {
+export function deletionKeys(settings: HostChatSettings): DeletionKey[] {
   const split: DeletionKey[] = []
   if (settings.deleteOrcaChatsWithWorkspace !== undefined) {
     split.push('deleteOrcaChatsWithWorkspace')

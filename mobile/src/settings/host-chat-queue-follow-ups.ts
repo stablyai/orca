@@ -10,7 +10,7 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 const unreported = (): boolean | null => null
 const noSubscription = (): (() => void) => () => {}
 
-/** Unconfirmed: the host may have applied it, even before an error reply, so its reported value decides. */
+/** Unconfirmed: the host may have applied it, even before an error reply, or kept another value; its reported value decides. */
 export type HostChatQueueFollowUpsWriteResult = 'saved' | 'refused' | 'unconfirmed'
 
 /**
@@ -63,12 +63,14 @@ export function useHostChatQueueFollowUps(
         if (!verdict.accepted || verdict.value === null) {
           throw new Error('refused')
         }
+        const hostReported =
+          reports.current !== reportsAtStart || verdict.value === preference.getReportedSnapshot()
         if (id === latestWrite.current) {
-          const hostReported =
-            reports.current !== reportsAtStart || verdict.value === preference.getReportedSnapshot()
           setPick(hostReported ? null : verdict.value)
         }
-        return 'saved'
+        // Another editor's value may have replaced this pick before the host replied.
+        const shown = hostReported ? preference.getReportedSnapshot() : verdict.value
+        return shown === next ? 'saved' : 'unconfirmed'
       } catch {
         if (id === latestWrite.current) {
           setPick(null)
