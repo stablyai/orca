@@ -208,6 +208,7 @@ export const QueuedMessagesSendAllParams = lazyZodSchema(() =>
       envelope: MutationEnvelope,
       batch: z
         .object({
+          liveTurnId: Identifier('Invalid turn id').optional(),
           revision: z.string().min(1).max(1024),
           messageIds: z.array(Identifier('Invalid queued message id')).min(2).max(16384)
         })
