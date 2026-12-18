@@ -62,7 +62,7 @@ export function listLarkMessageAttachments(
 export const hasLarkMessageAttachments = (msgType: string, content: string): boolean =>
   listLarkMessageAttachments(msgType, content).length > 0
 
-function mapLarkDownloadError(error: unknown): InboundAttachmentError {
+export function mapLarkDownloadError(error: unknown): InboundAttachmentError {
   if (error instanceof FetchResponseBodyTooLargeError) {
     return new InboundAttachmentError('too_large', error.message)
   }

@@ -7,6 +7,46 @@ export type LarkMessageMention = {
   name?: string
 }
 
+export type LarkListedMessage = {
+  messageId: string
+  rootId?: string
+  parentId?: string
+  upperMessageId?: string
+  threadId?: string
+  chatId?: string
+  msgType: string
+  createTime?: string
+  deleted?: boolean
+  senderId?: string
+  senderType?: string
+  bodyContent?: string
+  mentions?: LarkMessageMention[]
+}
+
+export function decodeListedMessage(rec: LarkRawRecord): LarkListedMessage | null {
+  const messageId = asLarkString(rec.message_id)
+  if (!messageId) {
+    return null
+  }
+  const sender = asLarkRecord(rec.sender)
+  const mentions = decodeLarkMentions(rec.mentions)
+  return {
+    messageId,
+    rootId: asLarkString(rec.root_id),
+    parentId: asLarkString(rec.parent_id),
+    upperMessageId: asLarkString(rec.upper_message_id),
+    threadId: asLarkString(rec.thread_id),
+    chatId: asLarkString(rec.chat_id),
+    msgType: asLarkString(rec.msg_type) ?? 'text',
+    createTime: asLarkString(rec.create_time),
+    ...(rec.deleted === true ? { deleted: true } : {}),
+    senderId: asLarkString(sender?.id),
+    senderType: asLarkString(sender?.sender_type),
+    bodyContent: asLarkString(asLarkRecord(rec.body)?.content),
+    ...(mentions.length > 0 ? { mentions } : {})
+  }
+}
+
 export type LarkInboundMessageEvent = {
   appId: string
   eventId?: string

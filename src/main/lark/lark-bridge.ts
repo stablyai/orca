@@ -10,7 +10,7 @@ import { ConnectorAckReactions } from '../external-conversations/connector-ack-r
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { clearTrailingPatchTimer, dispatchLarkActivityPatch } from './lark-activity-patch'
-import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
+import { prepareLarkInboundContent } from './lark-merge-forward'
 import { notifyLarkDispatchFailed } from './lark-bridge-delivery'
 import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
@@ -154,21 +154,17 @@ export class LarkBridge {
     if (!seam || !client) {
       return
     }
-    let text = routed.text
-    let images: string[] = []
-    if (hasLarkMessageAttachments(routed.event.msgType, routed.event.content)) {
-      const prepared = await prepareLarkInboundMessage({
-        client,
-        event: routed.event,
-        text,
-        agent: routed.bot.agent,
-        ensureChat: () => this.deps.host().chat?.ensure()
-      })
-      if (!prepared.text) {
-        return
-      }
-      ;({ text, images } = prepared)
+    const prepared = await prepareLarkInboundContent({
+      client,
+      routed,
+      stateStore: this.deps.stateStore,
+      resolveLocalBotName: this.deps.resolveLocalBotName,
+      ensureChat: () => this.deps.host().chat?.ensure()
+    })
+    if (!prepared) {
+      return
     }
+    const { text, images } = prepared
     const { appId } = routed.app
     const { messageId } = routed.event
     this.startWatching()

@@ -50,6 +50,7 @@ export class FakeLarkServer {
   readonly endpointOverrides: FakeLarkEndpointOverride[] = []
   readonly endpointCalls: { appId: string; locale?: string }[] = []
   readonly listMessagesRequests: FakeLarkListMessagesRequest[] = []
+  readonly getMessageRequests: { appId: string; messageId: string; userIdType?: string }[] = []
   readonly chatMemberRequests: { appId: string; chatId: string }[] = []
   wsClientConfig: FakeLarkWsClientConfig = {
     PingInterval: 30,
@@ -83,6 +84,7 @@ export class FakeLarkServer {
             endpointOverrides: this.endpointOverrides,
             endpointCalls: this.endpointCalls,
             listMessagesRequests: this.listMessagesRequests,
+            getMessageRequests: this.getMessageRequests,
             chatMemberRequests: this.chatMemberRequests
           },
           req,

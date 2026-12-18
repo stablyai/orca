@@ -222,6 +222,21 @@ export function handleFakeLarkHttp(
     return void res.end(resource.bytes)
   }
   const msgMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)$/.exec(path)
+  if (msgMatch && req.method === 'GET') {
+    const messageId = decodeURIComponent(msgMatch[1]!)
+    const userIdType =
+      new URL(req.url ?? '/', state.baseUrl).searchParams.get('user_id_type') ?? undefined
+    state.getMessageRequests.push({ appId: app.appId, messageId, userIdType })
+    const err = app.getMessageErrors?.[messageId]
+    if (err) {
+      return sendJson(res, err.httpStatus, { code: err.code, msg: err.msg })
+    }
+    const items = app.messagesById?.[messageId]
+    if (!items) {
+      return sendJson(res, 404, { code: 230011, msg: 'message not found' })
+    }
+    return sendJson(res, 200, { code: 0, data: { items } })
+  }
   if (msgMatch && (req.method === 'PATCH' || req.method === 'DELETE')) {
     if (req.method === 'PATCH' && app.patchError) {
       const { httpStatus, code, msg } = app.patchError

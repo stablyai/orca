@@ -29,6 +29,8 @@ export type FakeLarkAppConfig = {
   chatMembersPageSize?: number
   chatMembersError?: { httpStatus: number; code: number; msg: string }
   threadMessages?: Record<string, Record<string, unknown>[]>
+  messagesById?: Record<string, Record<string, unknown>[]>
+  getMessageErrors?: Record<string, { httpStatus: number; code: number; msg: string }>
   listMessagesError?: { httpStatus: number; code: number; msg: string; delayMs?: number }
   listMessagesDelayMs?: number
 }
@@ -90,5 +92,6 @@ export type FakeLarkHttpState = {
   endpointOverrides: FakeLarkEndpointOverride[]
   endpointCalls: { appId: string; locale?: string }[]
   listMessagesRequests: FakeLarkListMessagesRequest[]
+  getMessageRequests: { appId: string; messageId: string; userIdType?: string }[]
   chatMemberRequests: { appId: string; chatId: string }[]
 }
