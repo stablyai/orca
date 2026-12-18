@@ -1,8 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
 import {
-  activationAdmissionCount,
-  getProbeOnlyTabIds,
   isActivationAdmissionEligible,
   markActivationAdmissionDrained,
   pickNextActivationDeferredTabId,
@@ -10,10 +8,7 @@ import {
 } from './activation-deferred-tab-admission'
 import { revealActivationDeferredTabs } from './background-terminal-worktree-mount'
 import type { TerminalColdActivationController } from './terminal-cold-activation'
-import {
-  isUnboundRestoredTerminalTab,
-  shouldDeferHiddenRestoredTab
-} from './unbound-restored-terminal-tab'
+import { isUnboundRestoredTerminalTab } from './unbound-restored-terminal-tab'
 
 /** Warm one deferred tab per idle effect pass after reveal; mount revision schedules the next pass without blocking the switch frame. */
 export function useActivationDeferredTabAdmission(
@@ -25,8 +20,7 @@ export function useActivationDeferredTabAdmission(
     backgroundMountRevision,
     backgroundMountTabIdsByWorktreeRef,
     renderedActiveWorktreeId,
-    setBackgroundMountRevision,
-    terminalProviderSnapshotCapabilityRevision
+    setBackgroundMountRevision
   } = controller
   // Track peak deferral size so draining cannot make over-cap plans eligible; recheck growth because startup hydration initially exposes an empty plan.
   const admissionRef = useRef<{ worktreeId: string; maxDeferredTabCount: number } | null>(null)
@@ -36,10 +30,8 @@ export function useActivationDeferredTabAdmission(
     if (!worktreeId) {
       return
     }
-    const deferredTabCount = activationAdmissionCount(
-      backgroundMountTabIdsByWorktreeRef.current.get(worktreeId),
-      activationDeferredMountTabIdsByWorktreeRef.current.get(worktreeId)
-    )
+    const deferredTabCount =
+      activationDeferredMountTabIdsByWorktreeRef.current.get(worktreeId)?.size ?? 0
     if (deferredTabCount === 0) {
       return
     }
@@ -59,24 +51,15 @@ export function useActivationDeferredTabAdmission(
       const allTabIds = tabs.map((tab) => tab.id)
       // Unbound saved tabs spawn nothing while hidden, so warming them only leaves an empty xterm that can never park; they mount when shown.
       const warmableTabIds = tabs
-        .filter((tab) => !shouldDeferHiddenRestoredTab(tab, state))
+        .filter((tab) => !isUnboundRestoredTerminalTab(tab, state))
         .map((tab) => tab.id)
-      const deferred = activationDeferredMountTabIdsByWorktreeRef.current.get(worktreeId)
-      const nextTabId = pickNextActivationDeferredTabId(warmableTabIds, deferred)
+      const nextTabId = pickNextActivationDeferredTabId(
+        warmableTabIds,
+        activationDeferredMountTabIdsByWorktreeRef.current.get(worktreeId)
+      )
       if (!nextTabId) {
         const restriction = backgroundMountTabIdsByWorktreeRef.current.get(worktreeId)
-        const probeOnly = getProbeOnlyTabIds(restriction)
-        // Only a probe holding a warmup slot should delay hidden overlays.
-        if (
-          tabs.some(
-            (tab) =>
-              deferred?.has(tab.id) &&
-              !probeOnly?.has(tab.id) &&
-              !isUnboundRestoredTerminalTab(tab, state)
-          )
-        ) {
-          return
-        }
+        // Only unbound tabs remain; base drained here, so the hidden overlays it gated mount again.
         if (restriction && markActivationAdmissionDrained(restriction)) {
           setBackgroundMountRevision((revision) => revision + 1)
         }
@@ -98,7 +81,6 @@ export function useActivationDeferredTabAdmission(
     backgroundMountRevision,
     backgroundMountTabIdsByWorktreeRef,
     renderedActiveWorktreeId,
-    setBackgroundMountRevision,
-    terminalProviderSnapshotCapabilityRevision
+    setBackgroundMountRevision
   ])
 }

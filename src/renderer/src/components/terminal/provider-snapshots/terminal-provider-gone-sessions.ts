@@ -40,9 +40,9 @@ export async function probeTerminalProviderGoneSessions(
         continue
       }
       pendingProbeByPtyId.delete(id)
-      if (gone.has(id) && !goneSessionPtyIds.has(id)) {
+      changedPtyIds.add(id)
+      if (gone.has(id)) {
         goneSessionPtyIds.add(id)
-        changedPtyIds.add(id)
       }
     }
     // Even an inconclusive answer releases sleeping panes waiting for this batch.

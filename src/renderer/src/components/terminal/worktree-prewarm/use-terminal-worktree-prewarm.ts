@@ -5,7 +5,6 @@ import type { TerminalTab } from '../../../../../shared/workspace-layout/termina
 import { hasRegisteredRuntimeTerminalTab } from '../../../runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import '../../terminal-pane/parking/output-watchers/terminal-parked-tab-watchers'
 import { canWatcherCoverParkedTerminalTab } from '../../terminal-pane/parking/output-watchers/parked-terminal-tab-coverage'
-import { carryProbeOnlyTabs } from '../workspace-mounting/activation-deferred-tab-admission'
 import { canAdmitTerminalTabsForStartup } from '../workspace-mounting/background-terminal-worktree-mount'
 import {
   getTerminalPrewarmWorktrees,
@@ -184,9 +183,9 @@ export function useTerminalWorktreePrewarm(controller: TerminalColdActivationCon
       const parked = c.effectiveParkedTerminalWorktreeIds.has(worktreeId)
       // A retained surface can hold individually parked tabs; measuring bypasses tab parking, so admit only what the reveal needs.
       const tabs = state.tabsByWorktree[worktreeId] ?? []
-      const isTabLive = (tabId: string): boolean =>
-        hasRegisteredRuntimeTerminalTab(tabId, worktreeId)
-      const hasNonLiveTab = tabs.some((tab) => !isTabLive(tab.id))
+      const isTabLive = (id: string): boolean => hasRegisteredRuntimeTerminalTab(id, worktreeId)
+      const waiting = c.probeHoldsByWorktreeRef.current.get(worktreeId)?.tabIds
+      const hasNonLiveTab = tabs.some((tab) => !waiting?.has(tab.id) && !isTabLive(tab.id))
       const needsTabPlan = !mounted || restrictions.has(worktreeId) || parked || hasNonLiveTab
       // Narrowing a live unrestricted mount is temporary (undone on release).
       const narrowsLiveMount = mounted && !restrictions.has(worktreeId) && !parked && hasNonLiveTab
@@ -225,7 +224,6 @@ export function useTerminalWorktreePrewarm(controller: TerminalColdActivationCon
         if (!plan) {
           return
         }
-        carryProbeOnlyTabs(restrictions.get(worktreeId), plan.allowedTabIds)
         restrictions.set(worktreeId, plan.allowedTabIds)
         const deferred = c.activationDeferredMountTabIdsByWorktreeRef.current
         if (narrowsLiveMount) {

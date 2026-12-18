@@ -1,3 +1,4 @@
+import { reconcileTerminalProbeHolds } from './terminal-provider-probe-holds'
 import { useAppStore } from '../../../store/index'
 import {
   canAdmitTerminalTabsForStartup,
@@ -24,7 +25,6 @@ import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-g
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
-import { getProbeOnlyTabIds, recordProbeOnlyTabs } from './activation-deferred-tab-admission'
 import {
   isUnboundRestoredTerminalTab,
   shouldDeferHiddenRestoredTab
@@ -100,6 +100,7 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
     mountedWorktreeIdsRef,
     pairedRuntimeParkingEnvironmentIds,
     pendingStartupByTabId,
+    probeHoldsByWorktreeRef,
     renderedActiveWorktreeId,
     startupTerminalTabHoldRef,
     startupWorktreeRefreshCompleted,
@@ -142,6 +143,13 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
       activityTerminalPortals,
       pendingStartupByTabId
     })
+    const holds = probeHoldsByWorktreeRef.current
+    const hold = holds.get(renderedActiveWorktreeId)
+    if (hold) {
+      for (const id of immediateTabIds) {
+        hold.tabIds.delete(id)
+      }
+    }
     const activationHostSupportsDeferral = canDeferColdActivationTabsForHost({
       executionHostId: activeWorktreeDeferralHostId,
       pairedRuntimeParkingEnvironmentIds
@@ -150,7 +158,7 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
     const heldUnboundTabIds = new Set(
       worktreeTabs
         .filter(
-          (tab) => !immediateTabIds.has(tab.id) && shouldDeferHiddenRestoredTab(tab, storeState)
+          (tab) => !immediateTabIds.has(tab.id) && isUnboundRestoredTerminalTab(tab, storeState)
         )
         .map((tab) => tab.id)
     )
@@ -162,8 +170,8 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
         : terminalProviderAllowsParking(ptyId)
     if (lastActivationWorktreeIdRef.current !== renderedActiveWorktreeId) {
       lastActivationWorktreeIdRef.current = renderedActiveWorktreeId
+      const waiting = hold?.tabIds ?? new Set<string>()
       const tabById = new Map(worktreeTabs.map((tab) => [tab.id, tab]))
-      const probeOnly = new Set<string>()
       const installedDeferralPlan = planColdActivationTabDeferral({
         restrictions: backgroundMountTabIdsByWorktreeRef.current,
         deferredMountTabIdsByWorktree: activationDeferredMountTabIdsByWorktreeRef.current,
@@ -172,35 +180,31 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
         isTabLive: (tabId, worktreeId) => hasRegisteredRuntimeTerminalTab(tabId, worktreeId),
         // Why the coverage gate: parked byte watchers own an unmounted tab's bells/titles/completions, so a tab they can't cover must mount immediately.
         isTabDeferrable: (tabId) => {
-          const tab = tabById.get(tabId)
-          if (!tab) {
-            return false
-          }
-          const held = heldUnboundTabIds.has(tabId)
-          if (held && isUnboundRestoredTerminalTab(tab, storeState)) {
+          if (heldUnboundTabIds.has(tabId)) {
             return true
           }
-          const covered =
+          const tab = tabById.get(tabId)
+          if (tab && shouldDeferHiddenRestoredTab(tab, storeState)) {
+            waiting.add(tabId)
+          }
+          return (
             coldActivationDeferralEnabled &&
             activationHostSupportsDeferral &&
+            tab !== undefined &&
             canWatcherCoverParkedTerminalTab(
               renderedActiveWorktreeId,
               tab,
               isColdActivationPtyEligible
             )
-          if (held && !covered) {
-            probeOnly.add(tabId)
-          }
-          return covered || held
+          )
         },
         immediateTabIds
       })
+      if (waiting.size && !hold) {
+        holds.set(renderedActiveWorktreeId, { tabIds: waiting })
+      }
       // Installing mutates refs only; advance a revision so the admission effect can drain the plan.
       if (installedDeferralPlan) {
-        recordProbeOnlyTabs(
-          backgroundMountTabIdsByWorktreeRef.current.get(renderedActiveWorktreeId),
-          probeOnly
-        )
         activationDeferralPlanRevisionRef.current += 1
       }
     } else if (
@@ -211,15 +215,11 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
       activationDeferredMountTabIdsByWorktreeRef.current.delete(renderedActiveWorktreeId)
     } else {
       const parkingDeferralEnabled = coldActivationDeferralEnabled && activationHostSupportsDeferral
-      const probeOnly = getProbeOnlyTabIds(
-        backgroundMountTabIdsByWorktreeRef.current.get(renderedActiveWorktreeId)
-      )
       for (const tab of worktreeTabs) {
         if (heldUnboundTabIds.has(tab.id)) {
           continue
         }
         if (
-          probeOnly?.has(tab.id) ||
           !parkingDeferralEnabled ||
           !canWatcherCoverParkedTerminalTab(
             renderedActiveWorktreeId,
@@ -267,6 +267,7 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
     }
   }
   reconcileMountedWorktreeLruEviction(controller, startupHeldWorktreeId)
+  reconcileTerminalProbeHolds(controller)
   const anyMountedWorktreeHasLayout = computeAnyMountedWorktreeHasLayout(
     workspaceSurfaceIds,
     mountedWorktreeIdsRef.current,
