@@ -1,7 +1,7 @@
 import { claudeBackgroundArgs } from '../../../text-generation/launch/claude-background-run-isolation'
 import { assertJsonTextStructureWithinLimits } from '../../../json-stream/json-text-structure-limit'
 import { withoutTerminalEscapePrefix } from '../../../json-stream/terminal-escape-prefix'
-import { labelFromModelId, withoutClaudeVendor } from './model-id-label'
+import { baseModelId, labelFromModelId, withoutClaudeVendor } from './model-id-label'
 
 // claude models starts chat; list_models over --print stream-json reads the picker without an API turn. Older CLIs return error with exit 0; keep seed models.
 export const CLAUDE_MODEL_LIST_STDIN = `${JSON.stringify({
@@ -185,14 +185,16 @@ export function parseClaudeModelList(stdout: string): ClaudeListedModel[] {
         ...model,
         id,
         ...(resolved ? { resolvedModel: resolved } : {}),
-        ...(resolved && resolved !== model.id ? { label: claudeListedModelLabel(resolved) } : {}),
+        ...(resolved && baseModelId(resolved) !== baseModelId(model.id)
+          ? { label: claudeListedModelLabel(resolved) }
+          : {}),
         ...(defaultRuns !== null && id === defaultRuns ? { isDefault: true as const } : {})
       })
     }
     for (const entry of rows) {
       const model = toListedModel(entry)
       const resolved = resolvedModelOf(entry)
-      if (model && !listed.some((row) => row.id === model.id)) {
+      if (model && !listed.some((row) => baseModelId(row.id) === baseModelId(model.id))) {
         listed.push({
           ...model,
           label: claudeAliasLabel(model.id, model.label, listed),

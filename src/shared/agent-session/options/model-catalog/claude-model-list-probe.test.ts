@@ -71,6 +71,23 @@ describe('parseClaudeModelList labels', () => {
     ])
   })
 
+  it('keeps the CLI name when a gateway row only adds a context-window suffix', () => {
+    const rows = parseClaudeModelList(
+      claudeModelListing([
+        {
+          value: 'gateway/claude/claude-opus-5-5[1m]',
+          displayName: 'Claude Opus 5.5',
+          resolvedModel: 'gateway/claude/claude-opus-5-5'
+        },
+        { value: 'gateway/codex/gpt-6.3-astra', displayName: 'GPT-6.3 Astra' }
+      ])
+    )
+    expect(rows.map((row) => [row.id, row.label])).toEqual([
+      ['gateway/claude/claude-opus-5-5', 'Opus 5.5'],
+      ['gateway/codex/gpt-6.3-astra', 'GPT-6.3 Astra']
+    ])
+  })
+
   it('disambiguates further when the alias fallback label is also taken by another listed row', () => {
     const rows = parseClaudeModelList(
       claudeModelListing([
