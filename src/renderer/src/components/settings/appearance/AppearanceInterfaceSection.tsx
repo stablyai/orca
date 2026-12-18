@@ -367,7 +367,7 @@ export function AppearanceInterfaceSection({
                 'Show agents from menu bar icon'
               )}
               description={menuBarAgentPanelEntry?.description}
-              keywords={menuBarAgentPanelEntry?.keywords ?? ['menu bar', 'agents', 'panel']}
+              keywords={menuBarAgentPanelEntry?.keywords}
             >
               <SettingsSwitchRow
                 label={t(
