@@ -3,7 +3,11 @@ import { describe, expect, it } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import { Terminal } from '@xterm/headless'
 import { TerminalTspPaneHost } from './terminal-tsp-pane-host'
-import { registerTspPaneHost, useTspCoveredPaneIds } from './tsp-pane-host-registry'
+import {
+  registerTspPaneHost,
+  useTspCoveredPaneIds,
+  useTspTabDisplayTitle
+} from './tsp-pane-host-registry'
 
 const HELLO = JSON.stringify({ q: 'hello', v: [1], app: 'omp', features: [] })
 const OPEN = JSON.stringify({ id: 's1', mode: 'inline' })
@@ -43,7 +47,7 @@ describe('useTspCoveredPaneIds', () => {
     const host = makeHost(terminal)
     let unregister = (): void => {}
     act(() => {
-      unregister = registerTspPaneHost(terminal, host)
+      unregister = registerTspPaneHost(terminal, host, 'tab-1')
     })
     await act(() => write(terminal, `\x1b_tsp;q;${HELLO}\x1b\\\x1b_tsp;o;${OPEN}\x1b\\`))
     expect([...result.current]).toEqual([7])
@@ -51,6 +55,30 @@ describe('useTspCoveredPaneIds', () => {
     act(() => host.handlePtyExit())
     expect(result.current.size).toBe(0)
     unregister()
+    host.dispose()
+  })
+})
+
+describe('useTspTabDisplayTitle', () => {
+  it('shows text for Nerd Font glyphs only in a tab whose pane speaks TSP, whoever wrote the title', async () => {
+    const terminal = new Terminal({ allowProposedApi: true })
+    const host = makeHost(terminal)
+    const unregister = registerTspPaneHost(terminal, host, 'tab-tsp')
+    // A main-reported raw title, as a layout frame or agent-status event writes it.
+    const raw = `π - \u{e001}LS: Run ls`
+    const tsp = renderHook(({ title }) => useTspTabDisplayTitle('tab-tsp', title), {
+      initialProps: { title: raw }
+    })
+    const other = renderHook(() => useTspTabDisplayTitle('tab-plain', raw))
+    expect(tsp.result.current).toBe(raw)
+
+    await act(() => write(terminal, `\x1b_tsp;q;${HELLO}\x1b\\`))
+    tsp.rerender({ title: `${raw} ` })
+    expect(tsp.result.current).toBe('π - LS: Run ls')
+    expect(other.result.current).toBe(raw)
+
+    act(() => unregister())
+    expect(tsp.result.current).toBe(`${raw} `)
     host.dispose()
   })
 })

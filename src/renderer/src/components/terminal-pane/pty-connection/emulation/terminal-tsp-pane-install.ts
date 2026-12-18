@@ -19,7 +19,7 @@ export function installPaneTspHost(session: ConnectPanePtySession): void {
     replyEncoding: session.isNativeWindowsConpty ? 'osc877' : 'apc',
     isEnabled: () => useAppStore.getState().settings?.experimentalTspSurfaces === true
   })
-  const unregister = registerTspPaneHost(session.pane.terminal, host)
+  const unregister = registerTspPaneHost(session.pane.terminal, host, session.deps.tabId)
   session.tspPaneHost = host
   session.disposeTspPaneHost = (): void => {
     unregister()
