@@ -103,6 +103,15 @@ export function TabGroupHeaderStrip({
       {/* Why: app regions apply in DOM order, ignoring z-index, so the floating header's drag area and no-drag
           buttons only survive when this strip's drag surface starts after the spacer. */}
       {reserveCollapsedSidebarHeaderSpace && !sidebarOpen ? <CollapsedSidebarHeaderSpacer /> : null}
+      {reserveCollapsedSidebarHeaderSpace ? (
+        // Keep breathing room between the sidebar header (or its collapsed floating header) and the first
+        // tab; the strip's own inset lives inside the scroller, where a docked active tab covers it.
+        <div
+          aria-hidden
+          className="w-tab-strip-inset shrink-0"
+          data-shell-top-strip-leading-gutter=""
+        />
+      ) : null}
       {leading}
       <div
         className="flex min-w-0 flex-1 items-stretch overflow-hidden pr-1"
