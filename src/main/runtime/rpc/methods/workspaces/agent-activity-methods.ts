@@ -153,7 +153,9 @@ export const AGENT_ACTIVITY_METHODS = [
     share: 'not-shared',
     params: AgentActivityClearParams,
     handler: async (params, context) => {
-      const { paneKeys, upToTimestamp } = params
+      const { paneKeys } = params
+      const upToTimestamp =
+        params.upToTimestamp === undefined ? undefined : Math.min(params.upToTimestamp, Date.now())
       await applyOrMarkWithoutWindow(
         context,
         { kind: 'clear', paneKeys, ...(upToTimestamp !== undefined ? { upToTimestamp } : {}) },

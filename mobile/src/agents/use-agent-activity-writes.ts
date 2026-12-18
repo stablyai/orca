@@ -70,7 +70,11 @@ export async function sendAgentActivity(
 function activityBatches(rows: readonly AgentListRow[], change: AgentActivityChange) {
   const batches = new Map<number | undefined, string[]>()
   for (const row of rows) {
-    const cutoff = 'unread' in change && change.unread ? undefined : row.timeAt
+    // Match withFallbackActivity even when a session boundary postdates the last event.
+    const cutoff =
+      'unread' in change && change.unread
+        ? undefined
+        : Math.max(row.timeAt, row.entry.agent.stateStartedAt)
     const keys = batches.get(cutoff) ?? []
     keys.push(row.entry.agent.paneKey)
     batches.set(cutoff, keys)

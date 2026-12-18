@@ -94,7 +94,7 @@ export function useActivityProjects(
       const [hostId = '', execId] = place.split('\n')
       const exec = normalizeExecutionHostId(execId) ?? LOCAL_EXECUTION_HOST_ID
       const client = byHost.get(hostId) ?? null
-      return hostObserverOptions(
+      const options = hostObserverOptions(
         exec === LOCAL_EXECUTION_HOST_ID ? hostRepoCatalogQuery : relayedHostRepoCatalogQuery,
         client && exec !== LOCAL_EXECUTION_HOST_ID
           ? scopeRpcClientToExecutionHost(client, exec)
@@ -103,6 +103,7 @@ export function useActivityProjects(
         { exec },
         NO_HOST_LIST_INPUT
       )
+      return exec === LOCAL_EXECUTION_HOST_ID ? options : { ...options, refetchInterval: 60_000 }
     })
   }, [places, clients])
   const combine = useCallback(
