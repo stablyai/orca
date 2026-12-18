@@ -230,7 +230,12 @@ export async function startGoogleSetupInChat(
   bot: Pick<Bot, 'id'> & Parameters<typeof openBotHomeTab>[0],
   from: (typeof GOOGLE_SETUP_STARTED_FROM)[number],
   options?: { newApp?: true }
-): Promise<void> {
-  await callBotRpc(bot, 'bots.googleSetup.start', { botId: bot.id, from, ...options })
+): Promise<GoogleSetupRun | null> {
+  const result = await callBotRpc<{ run?: GoogleSetupRun }>(bot, 'bots.googleSetup.start', {
+    botId: bot.id,
+    from,
+    ...options
+  })
   await openBotHomeTab(bot)
+  return result.run ?? null
 }
