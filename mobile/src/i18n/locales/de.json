@@ -10068,7 +10068,7 @@
     "transcriptUnavailable": "Transkript nicht verfügbar",
     "mcpServerRemoved": "Orca hat diesen Server entfernt. Deine nächste Nachricht startet den Chat ohne ihn neu.",
     "mcpSettingSaved": "Die Einstellung wurde gespeichert. Aktualisiere die Serverliste, um den Status zu prüfen. {{detail}}",
-    "mcpSourceSettingSaved": "Codex hat die Einstellung im Quellprofil gespeichert. Versuche es erneut, um sie mit diesem Chat zu synchronisieren. {{detail}}",
+    "mcpSourceSettingSaved": "Codex hat die Einstellung im Quellprofil gespeichert. Betätige den Schalter für den Server erneut, um die Einstellung für diesen Chat zu übernehmen. {{detail}}",
     "antigravitySigningInSelectLater": "Antigravity meldet sich gerade an. Wähle ein Konto aus, sobald die Anmeldung abgeschlossen ist.",
     "antigravityIdentifyUnreachable": "Google konnte nicht erreicht werden, um das Antigravity-Konto zu identifizieren; es wurde nichts gespeichert.",
     "antigravityKeychainUnanswered": "Der Schlüsselbund hat nicht geantwortet. Entsperre ihn und versuche es erneut.",

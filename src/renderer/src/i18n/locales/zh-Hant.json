@@ -35762,7 +35762,7 @@
     "transcriptUnavailable": "無法取得對話紀錄",
     "mcpServerRemoved": "Orca 已移除此伺服器。你的下一則訊息將在不含此伺服器的情況下重新啟動聊天。",
     "mcpSettingSaved": "已儲存設定。請重新整理伺服器清單以查看狀態。{{detail}}",
-    "mcpSourceSettingSaved": "Codex 已將設定儲存至來源設定檔。請重試以將其同步到此聊天。{{detail}}",
+    "mcpSourceSettingSaved": "Codex 已將設定儲存至來源設定檔。請再次切換伺服器開關，將設定套用至此聊天。{{detail}}",
     "skillSourceRepo": "存放庫 {{name}}",
     "skillSourceClaudePlugin": "Claude 外掛 {{plugin}}",
     "skillSourceAntigravityPlugin": "Antigravity 外掛 {{plugin}}",

@@ -36989,7 +36989,7 @@
     "transcriptUnavailable": "Расшифровка недоступна",
     "mcpServerRemoved": "Orca удалил этот сервер. Следующее сообщение перезапустит чат без него.",
     "mcpSettingSaved": "Настройка сохранена. Обновите список серверов, чтобы проверить статус. {{detail}}",
-    "mcpSourceSettingSaved": "Codex сохранил настройку в исходном профиле. Повторите попытку, чтобы применить её в этом чате. {{detail}}",
+    "mcpSourceSettingSaved": "Codex сохранил настройку в исходном профиле. Чтобы применить её в этом чате, ещё раз нажмите на переключатель сервера. {{detail}}",
     "skillSourceRepo": "Репозиторий {{name}}",
     "skillSourceClaudePlugin": "Плагин Claude {{plugin}}",
     "skillSourceAntigravityPlugin": "Плагин Antigravity {{plugin}}",

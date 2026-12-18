@@ -10276,7 +10276,7 @@
     "transcriptUnavailable": "Transcripción no disponible",
     "mcpServerRemoved": "Orca eliminó este servidor. Tu próximo mensaje reiniciará el chat sin él.",
     "mcpSettingSaved": "Se guardó la configuración. Actualiza la lista de servidores para comprobar el estado. {{detail}}",
-    "mcpSourceSettingSaved": "Codex guardó la configuración en el perfil de origen. Vuelve a intentarlo para sincronizarla con este chat. {{detail}}",
+    "mcpSourceSettingSaved": "Codex guardó la configuración en el perfil de origen. Vuelve a usar el interruptor del servidor para aplicarla a este chat. {{detail}}",
     "antigravitySigningInSelectLater": "Antigravity está iniciando sesión. Selecciona una cuenta cuando termine.",
     "antigravityIdentifyUnreachable": "No se pudo conectar con Google para identificar la cuenta de Antigravity; no se guardó nada.",
     "antigravityKeychainUnanswered": "El llavero no respondió. Desbloquéalo e inténtalo de nuevo.",

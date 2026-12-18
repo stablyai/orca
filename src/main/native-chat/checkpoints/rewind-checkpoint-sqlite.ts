@@ -50,7 +50,7 @@ const SELECT_COLUMNS =
 const SELECT_R_COLUMNS =
   'r.session_id, r.item_id, r.checkpoint_ref, r.cwd, r.wsl_distro, r.git_common_dir, r.status, r.captured_at'
 
-// Older hosts treat unknown statuses as unavailable and only reuse 'ready' refs.
+// The previous SQLite reader maps unknown statuses to 'error' and only reuses 'ready' rows.
 const SCOPED_READY = 'ready-scoped'
 
 function decodeRow(raw: Record<string, unknown>): RewindCheckpointRow {

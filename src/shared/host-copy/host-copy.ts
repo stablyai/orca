@@ -11,7 +11,7 @@ export const HOST_COPY = {
   mcpServerRemoved: 'Orca removed this server. Your next message restarts the chat without it.',
   mcpSettingSaved: 'The setting was saved. Refresh the server list to check its status. {{detail}}',
   mcpSourceSettingSaved:
-    'Codex saved the setting in the source profile. Retry to sync it to this chat. {{detail}}',
+    'Codex saved the setting in the source profile. Use the server switch again to apply it to this chat. {{detail}}',
   claudeUnrenderableContent: 'Claude sent content Orca cannot display yet',
   commandNotStarted: 'The command has not started yet.',
   piDialogTooLarge:

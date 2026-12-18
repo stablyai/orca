@@ -36349,7 +36349,7 @@
     "transcriptUnavailable": "Transcrição indisponível",
     "mcpServerRemoved": "O Orca removeu este servidor. Sua próxima mensagem reiniciará o chat sem ele.",
     "mcpSettingSaved": "A configuração foi salva. Atualize a lista de servidores para verificar o status. {{detail}}",
-    "mcpSourceSettingSaved": "O Codex salvou a configuração no perfil de origem. Tente novamente para sincronizá-la com este chat. {{detail}}",
+    "mcpSourceSettingSaved": "O Codex salvou a configuração no perfil de origem. Use o interruptor do servidor novamente para aplicá-la a este chat. {{detail}}",
     "skillSourceRepo": "Repositório {{name}}",
     "skillSourceClaudePlugin": "Plugin do Claude {{plugin}}",
     "skillSourceAntigravityPlugin": "Plugin do Antigravity {{plugin}}",

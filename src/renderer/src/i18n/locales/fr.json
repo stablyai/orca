@@ -36342,7 +36342,7 @@
     "transcriptUnavailable": "Transcription indisponible",
     "mcpServerRemoved": "Orca a supprimé ce serveur. Votre prochain message redémarrera la discussion sans lui.",
     "mcpSettingSaved": "Le paramètre a été enregistré. Actualisez la liste des serveurs pour vérifier son état. {{detail}}",
-    "mcpSourceSettingSaved": "Codex a enregistré le paramètre dans le profil source. Réessayez pour le synchroniser avec cette conversation. {{detail}}",
+    "mcpSourceSettingSaved": "Codex a enregistré le paramètre dans le profil source. Utilisez à nouveau le bouton à bascule du serveur pour l’appliquer à cette conversation. {{detail}}",
     "skillSourceRepo": "Dépôt {{name}}",
     "skillSourceClaudePlugin": "Plugin Claude {{plugin}}",
     "skillSourceAntigravityPlugin": "Plugin Antigravity {{plugin}}",
