@@ -40,12 +40,24 @@ export type AgentSessionRewindParams = {
   /** Only sent to hosts advertising agent-session.rewind-files.v1. */
   restoreFiles?: boolean
 }
-export type AgentSessionRewindResult = {
+export type AgentSessionRewindFiles = {
+  filesRestored?: boolean
+  filesRollbackIncomplete?: boolean
+  /** Display only. Never use a path from a receipt to write files. */
+  filesBackupDir?: string
+}
+export type AgentSessionRewindResult = AgentSessionRewindFiles & {
   itemId: string
   epoch: string
   sequence?: number
-  filesRestored?: boolean
-  filesRollbackIncomplete?: boolean
+}
+
+export function rewindFileResult(record: AgentSessionRewindFiles): AgentSessionRewindFiles {
+  return {
+    ...(record.filesRestored !== undefined ? { filesRestored: record.filesRestored } : {}),
+    ...(record.filesRollbackIncomplete ? { filesRollbackIncomplete: true } : {}),
+    ...(record.filesBackupDir ? { filesBackupDir: record.filesBackupDir } : {})
+  }
 }
 
 const Key = lazyZodSchema(() => z.string().min(1).max(4096))
@@ -59,6 +71,7 @@ export const AgentSessionRewindRecordSchema = lazyZodSchema(() =>
     restoreFiles: z.boolean().optional(),
     filesRestored: z.boolean().optional(),
     filesRollbackIncomplete: z.boolean().optional(),
+    filesBackupDir: z.string().optional(),
     contextClearOperationId: Key.optional(),
     contextClearSequence: z.number().int().positive().optional(),
     phase: z.enum(['prepared', 'provider-succeeded', 'completed', 'refused']),

@@ -5,6 +5,7 @@ import {
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
   portableRewindContextId,
+  rewindFileResult,
   type AgentSessionRewindRecord
 } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionStoreState } from './agent-session-store-state'
@@ -115,8 +116,7 @@ export function commitAgentSessionRewindCompletion(
         itemId: rewind.itemId,
         epoch: cursor.epoch,
         ...(rewind.contextClearOperationId ? { sequence: cursor.sequence } : {}),
-        ...(rewind.filesRestored !== undefined ? { filesRestored: rewind.filesRestored } : {}),
-        ...(rewind.filesRollbackIncomplete ? { filesRollbackIncomplete: true } : {})
+        ...rewindFileResult(rewind)
       }
     }
   })

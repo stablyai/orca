@@ -13,7 +13,7 @@ function folderIdentity(info: BigIntStats): string {
   return `${info.dev}:${info.ino}:${info.birthtimeNs}`
 }
 
-async function hasStableFolderIdentity(info: BigIntStats): Promise<boolean> {
+export async function hasStableFolderIdentity(info: BigIntStats): Promise<boolean> {
   if (info.ino === 0n || info.birthtimeNs <= 0n) {
     return false
   }
@@ -21,7 +21,8 @@ async function hasStableFolderIdentity(info: BigIntStats): Promise<boolean> {
     return true
   }
   // A new directory can have equal timestamps. Without statx even procfs reports ctime as birth time.
-  return (await lstat('/proc/self', { bigint: true })).birthtimeNs === 0n
+  const proc = await lstat('/proc/self', { bigint: true }).catch(() => null)
+  return proc?.birthtimeNs === 0n
 }
 
 /** Leave the original paths and modes beside retained bytes. Never replay paths from disk. */

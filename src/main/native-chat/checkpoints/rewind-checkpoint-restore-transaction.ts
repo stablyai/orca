@@ -96,13 +96,11 @@ export async function executeRewindCheckpointRestore(input: {
       itemId: input.itemId,
       error
     })
-    let rollbackIncomplete = false
     if (backup) {
       const outcome = await backup.rollback()
       if (outcome.failed === 0) {
         await backup.cleanup()
       } else {
-        rollbackIncomplete = true
         // Keep the raw backup directory on disk as the only copy of the user's pre-rewind files.
         logger.warn('failed to roll back workspace after rewind failure; raw backup kept', {
           scope: 'rewind-checkpoint-rollback',
@@ -112,10 +110,9 @@ export async function executeRewindCheckpointRestore(input: {
           failedEntries: outcome.failed,
           error: outcome.errors[0]
         })
+        return { ok: false, reason, rollbackIncomplete: true, backupDir: backup.backupDir }
       }
     }
-    return rollbackIncomplete
-      ? { ok: false, reason, rollbackIncomplete: true }
-      : { ok: false, reason }
+    return { ok: false, reason }
   }
 }

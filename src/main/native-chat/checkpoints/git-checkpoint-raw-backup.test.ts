@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import {
+  lstat,
   mkdir,
   mkdtemp,
   readFile,
@@ -14,7 +15,11 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, expect, it, vi } from 'vitest'
-import { checkpointDirectorySuffix, verifyCheckpointDirectory } from './git-checkpoint-directory'
+import {
+  checkpointDirectorySuffix,
+  hasStableFolderIdentity,
+  verifyCheckpointDirectory
+} from './git-checkpoint-directory'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
 
 const roots: string[] = []
@@ -38,6 +43,12 @@ it('recovers original bytes after Git goes offline but never through a redirecte
   await mkdir(web)
   await writeFile(path.join(api, 'file'), 'api edits')
   await writeFile(path.join(web, 'file'), 'checkpoint')
+  if (!(await hasStableFolderIdentity(await lstat(api, { bigint: true })))) {
+    await expect(checkpointDirectorySuffix(api)).rejects.toThrow(
+      'Cannot verify the chat folder for file rewind.'
+    )
+    return
+  }
   const ref = `refs/orca/test${await checkpointDirectorySuffix(api)}`
   const backup = await RawWorkspaceBackup.create(
     root,

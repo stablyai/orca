@@ -1,4 +1,7 @@
-import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type {
+  AgentSessionRewindFiles,
+  AgentSessionRewindRecord
+} from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { persistRewindRecord } from './structured-rewind-record'
@@ -40,29 +43,30 @@ export async function finalizeStructuredRewindFiles(
   fence: number,
   prepared: AgentSessionRewindRecord,
   restoreFiles: boolean
-): Promise<{ filesRestored?: boolean; filesRollbackIncomplete: boolean }> {
+): Promise<AgentSessionRewindFiles> {
   const { store } = context.deps
   await persistRewindRecord(store, sessionId, fence, {
     ...prepared,
     phase: 'provider-succeeded'
   })
   if (!restoreFiles || !context.rewindCheckpoints) {
-    return { filesRollbackIncomplete: false }
+    return restoreFiles ? { filesRestored: false } : {}
   }
   const restored = await context.rewindCheckpoints.restoreForRewind(
     sessionId,
     prepared.itemId,
     prepared.operationId
   )
-  const filesRollbackIncomplete = !restored.ok && restored.rollbackIncomplete === true
+  const files = {
+    filesRestored: restored.ok,
+    ...(!restored.ok && restored.rollbackIncomplete
+      ? { filesRollbackIncomplete: true, filesBackupDir: restored.backupDir }
+      : {})
+  }
   await persistRewindRecord(store, sessionId, fence, {
     ...prepared,
     phase: 'provider-succeeded',
-    filesRestored: restored.ok,
-    ...(filesRollbackIncomplete ? { filesRollbackIncomplete: true } : {})
+    ...files
   })
-  return {
-    filesRestored: restored.ok,
-    filesRollbackIncomplete
-  }
+  return files
 }

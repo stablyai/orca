@@ -36,7 +36,12 @@ export type RewindCheckpointWorkspaceBusyCheck = (
 
 export type RewindFileRestoreOutcome =
   | { ok: true }
-  | { ok: false; reason: AgentSessionRewindReason; rollbackIncomplete?: boolean }
+  | {
+      ok: false
+      reason: AgentSessionRewindReason
+      rollbackIncomplete?: boolean
+      backupDir?: string
+    }
 
 function scopeHash(sessionId: string): string {
   return createHash('sha256').update(sessionId).digest('hex').slice(0, 24)

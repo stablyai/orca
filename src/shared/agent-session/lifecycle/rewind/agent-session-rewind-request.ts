@@ -244,12 +244,16 @@ export function createAgentSessionRewindHook(
           }
           if (outcome.kind === 'done') {
             if (restoreFiles === true && outcome.value.filesRestored === false) {
+              const { filesRollbackIncomplete, filesBackupDir } = outcome.value
+              const notice = say(
+                filesRollbackIncomplete
+                  ? 'files-restore-partial-after-rewind'
+                  : 'files-restore-failed-after-rewind'
+              )
               latest.current.notify.error(
-                say(
-                  outcome.value.filesRollbackIncomplete
-                    ? 'files-restore-partial-after-rewind'
-                    : 'files-restore-failed-after-rewind'
-                )
+                filesRollbackIncomplete && typeof filesBackupDir === 'string'
+                  ? `${notice}\n${filesBackupDir}`
+                  : notice
               )
             }
             return

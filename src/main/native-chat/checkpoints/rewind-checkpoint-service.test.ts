@@ -27,6 +27,7 @@ import { migrateJournalDomainSchema } from '../agent-session-journal/journal-dom
 import { readJournalSqlDatabase } from '../agent-session-journal/journal-sql-database-read'
 import { applyJournalWriterEffect } from '../agent-session-journal/journal-writer-effects'
 import { hasGitCheckpointRef } from './git-checkpoint-restore'
+import { hasStableFolderIdentity } from './git-checkpoint-directory'
 import {
   RewindCheckpointService,
   checkpointScopeRefPrefix,
@@ -146,6 +147,13 @@ describe('RewindCheckpointService', () => {
     const input = { sessionId: 'chat', itemId: 'turn', isWorkspaceBusy: notBusy }
     const service = new RewindCheckpointService(storage, silentLogger)
     await service.captureTurnBaseline({ ...input, cwd, workspaceRoot: repo, wslDistro: null })
+    if (!(await hasStableFolderIdentity(await stat(cwd, { bigint: true })))) {
+      expect(await service.checkRewindCheckpoint(input)).toEqual({
+        canRestoreFiles: false,
+        reason: 'capture-failed'
+      })
+      return
+    }
     expect(await service.preflightRestoreForRewind(input)).toBeNull()
 
     await rename(cwd, path.join(repo, 'moved'))
@@ -164,6 +172,9 @@ describe('RewindCheckpointService', () => {
     const repo = await realpath(await createRepo(workspace))
     const pin = path.join(repo, 'api')
     await mkdir(pin)
+    const scopedPreflight = (await hasStableFolderIdentity(await stat(pin, { bigint: true })))
+      ? null
+      : 'checkpoint-unavailable'
     const writer = agentSessionRecordFixture({
       sessionId: 'writer',
       location: { workspaceId: 'other', workspaceKind: 'git-worktree' },
@@ -197,7 +208,7 @@ describe('RewindCheckpointService', () => {
     await checkpoints.captureTurnBaseline('writer', 'turn')
     const file = path.join(repo, 'tracked.txt')
     await writeFile(file, 'in progress')
-    expect(await checkpoints.preflightRestoreForRewind('writer', item)).toBeNull()
+    expect(await checkpoints.preflightRestoreForRewind('writer', item)).toBe(scopedPreflight)
     expect(await checkpoints.preflightRestoreForRewind('target', item)).toBe('workspace-busy')
     expect(await checkpoints.restoreForRewind('target', item, 'op')).toEqual({
       ok: false,
@@ -221,7 +232,7 @@ describe('RewindCheckpointService', () => {
         'writer',
         agentJournalSubmissionKey('unremembered')
       )
-    ).toBeNull()
+    ).toBe(scopedPreflight)
     online = false
     const launch = (root: string) =>
       resolveAgentSessionLaunchDirectory(
@@ -233,7 +244,7 @@ describe('RewindCheckpointService', () => {
     await checkpoints.captureTurnBaseline('writer', 'legacy')
     expect(
       await checkpoints.preflightRestoreForRewind('writer', agentJournalSubmissionKey('legacy'))
-    ).toBeNull()
+    ).toBe(scopedPreflight)
     await rm(pin, { recursive: true })
     await symlink(separate, pin, 'junction')
     await checkpoints.captureTurnBaseline('writer', 'redirected')
@@ -251,7 +262,7 @@ describe('RewindCheckpointService', () => {
     await checkpoints.captureTurnBaseline('writer', 'scoped')
     expect(
       await checkpoints.preflightRestoreForRewind('writer', agentJournalSubmissionKey('scoped'))
-    ).toBeNull()
+    ).toBe(scopedPreflight)
     expect(await checkpoints.preflightRestoreForRewind('target', item)).toBe('workspace-busy')
   })
 
