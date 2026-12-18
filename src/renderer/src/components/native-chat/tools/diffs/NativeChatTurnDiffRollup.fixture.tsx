@@ -6,8 +6,12 @@ import {
   useNativeChatDisclosures
 } from '../../messages/disclosure/native-chat-disclosure-store'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
-import { nativeChatTurnDiffs } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import {
+  nativeChatTurnDiffs,
+  type NativeChatTurnDiff,
+  type NativeChatTurnDiffFile
+} from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 
 const messages: NativeChatMessage[] = [
   {
@@ -63,6 +67,15 @@ const diff = nativeChatTurnDiffs(
   messages.map(() => 'turn')
 ).get('turn')!
 
+function FixtureTurnDiff({ diff }: { diff: NativeChatTurnDiff }): React.JSX.Element {
+  const disclosures = useNativeChatDisclosures()
+  return (
+    <NativeChatDisclosureContext.Provider value={disclosures}>
+      <NativeChatTurnDiffRollup diff={diff} turnKey="fixture-turn" />
+    </NativeChatDisclosureContext.Provider>
+  )
+}
+
 function fixtureButton(frame: HTMLElement, selector: string): HTMLButtonElement {
   const button = frame.querySelector<HTMLButtonElement>(selector)
   if (!button) {
@@ -93,66 +106,75 @@ function focusHide(frame: HTMLElement): void {
 
 export const settled = defineFixture({
   width: 560,
-  render: () => <NativeChatTurnDiffRollup diff={diff} />
+  render: () => <FixtureTurnDiff diff={diff} />
 })
 export const opened = defineFixture({
   width: 560,
-  render: () => <NativeChatTurnDiffRollup diff={diff} />,
+  render: () => <FixtureTurnDiff diff={diff} />,
   interact: openGreetingDiff
 })
 export const hideShown = defineFixture({
   width: 560,
-  render: () => <NativeChatTurnDiffRollup diff={diff} />,
+  render: () => <FixtureTurnDiff diff={diff} />,
   // Keyboard focus shows the Hide button, as card hover does, without a pointer in the headless shot.
   interact: focusHide
 })
 export const collapsed = defineFixture({
   width: 560,
-  render: () => <NativeChatTurnDiffRollup diff={diff} />,
+  render: () => <FixtureTurnDiff diff={diff} />,
   interact: collapseCard
 })
-export const collapsedHideShown = defineFixture({
+
+const [greeting] = diff.files
+const singleDiff = {
+  files: [greeting],
+  added: greeting.added,
+  removed: greeting.removed,
+  truncated: false
+}
+export const singleFile = defineFixture({
   width: 560,
-  render: () => <NativeChatTurnDiffRollup diff={diff} />,
+  render: () => <FixtureTurnDiff diff={singleDiff} />
+})
+export const narrow = defineFixture({
+  width: 272,
+  render: () => <FixtureTurnDiff diff={{ ...singleDiff, truncated: true }} />,
   interact: (frame) => {
     collapseCard(frame)
     focusHide(frame)
   }
 })
-export const narrow = defineFixture({
-  width: 272,
-  render: () => <NativeChatTurnDiffRollup diff={{ ...diff, truncated: true }} />,
-  interact: collapseCard
-})
 
-const longListMessages = Array.from({ length: 23 }, (_, index): NativeChatMessage => ({
-  id: `edit-${index}`,
-  role: 'assistant',
-  source: 'transcript',
-  timestamp: index,
-  blocks: [
-    { type: 'tool-call', name: 'Diff', input: { path: `src/components/file-${index + 1}.ts` } },
-    {
-      type: 'tool-result',
-      output: '@@ -1 +1 @@\n-export const ready = false\n+export const ready = true'
-    }
-  ]
-}))
-const longListDiff = nativeChatTurnDiffs(
-  longListMessages,
-  longListMessages.map(() => 'long-turn')
-).get('long-turn')!
-
-function LongList(): React.JSX.Element {
-  const disclosures = useNativeChatDisclosures()
-  return (
-    <NativeChatDisclosureContext.Provider value={disclosures}>
-      <NativeChatTurnDiffRollup diff={longListDiff} turnKey="long-turn" />
-    </NativeChatDisclosureContext.Provider>
-  )
+function mockFile(
+  path: string,
+  added: number,
+  removed: number,
+  deleted = false
+): NativeChatTurnDiffFile {
+  return { ...greeting, path, added, removed, deleted }
 }
-
-export const longList = defineFixture({ width: 560, render: () => <LongList /> })
+const manyFiles = [
+  mockFile('mobile/src/home/more/MobileHomeMoreTabSettingsSectionHeader.tsx', 134, 0),
+  mockFile('src/legacy/OldHomeTabs.tsx', 0, 58, true),
+  mockFile('mobile/src/i18n/locales/en.json', 4, 0),
+  ...Array.from({ length: 21 }, (_, index) =>
+    mockFile(`mobile/src/home/tabs/HomeTab${index + 1}.tsx`, 12 + index, index % 3)
+  )
+]
+const manyDiff = {
+  files: manyFiles,
+  added: manyFiles.reduce((sum, file) => sum + file.added, 0),
+  removed: manyFiles.reduce((sum, file) => sum + file.removed, 0),
+  truncated: false
+}
+export const twentyFourFiles = defineFixture({
+  width: 560,
+  render: () => <FixtureTurnDiff diff={manyDiff} />
+})
+export const twentyFourFilesNarrow = defineFixture({
+  width: 320,
+  render: () => <FixtureTurnDiff diff={manyDiff} />
+})
 
 const session: NativeChatLiveSession = {
   messages,

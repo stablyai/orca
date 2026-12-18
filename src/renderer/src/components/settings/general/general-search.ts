@@ -22,7 +22,7 @@ export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() =>
     title: translate('auto.components.settings.general.search.0e030ce4e3', 'Workspace directory'),
     description: translate(
       'auto.components.settings.general.search.d0bc793689',
-      'Root directory where workspace folders are created.'
+      'Where Orca creates workspace folders.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.general.search.7baf524b04', 'workspace'),
@@ -82,7 +82,7 @@ export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() =>
     title: translate('auto.components.settings.general.search.da5c42780e', 'Open in apps'),
     description: translate(
       'auto.components.settings.general.search.a916662068',
-      "Choose apps available from a workspace's Open in menu."
+      'Choose apps for the workspace’s Open in menu.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.general.search.b8093e9a93', 'open in'),
@@ -113,7 +113,7 @@ export const getGeneralPreviewTabsSearchEntry = createLocalizedCatalog((): Setti
   title: translate('settings.general.previewTabs.title', 'Preview tabs'),
   description: translate(
     'settings.general.previewTabs.description',
-    'Single-clicking a file reuses one preview tab until you edit or pin it.'
+    'Single-click to reuse a preview tab until you edit or pin it.'
   ),
   keywords: [
     ...translateSearchKeyword(

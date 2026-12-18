@@ -35,13 +35,20 @@ async function hasAbandonedDomainImportDirectory(stateDirectory: string): Promis
   }
 }
 
-async function hasPersistedChatJournalFiles(stateDirectory: string): Promise<boolean> {
-  const legacyPath = journalDatabasePath(stateDirectory)
+export async function hasExistingChatJournal(
+  stateDirectory = getProfileUserDataPath()
+): Promise<boolean> {
   return (
     (await legacyFilePresent(journalDomainDatabasePath(stateDirectory))) ||
-    (await legacyFilePresent(legacyPath)) ||
+    (await legacyFilePresent(journalDatabasePath(stateDirectory)))
+  )
+}
+
+async function hasPersistedChatJournalFiles(stateDirectory: string): Promise<boolean> {
+  return (
+    (await hasExistingChatJournal(stateDirectory)) ||
     (await hasAbandonedDomainImportDirectory(stateDirectory)) ||
-    (await legacyCompanionsPresent(legacyPath))
+    (await legacyCompanionsPresent(journalDatabasePath(stateDirectory)))
   )
 }
 

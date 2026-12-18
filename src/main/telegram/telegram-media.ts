@@ -1,10 +1,12 @@
 // Telegram attachment adapter (20 MB Bot API limit) on the shared inbound pipeline, and reply.md upload.
+import type { ConnectorStartInput } from '../external-conversations/external-conversation-types'
 import {
   formatInboundPromptWithAttachments,
   InboundAttachmentError,
   resolveInboundAttachments,
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
+import { telegramReplyAccount, type TelegramRoutedMessage } from './telegram-addressing'
 import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
@@ -147,6 +149,28 @@ export async function prepareInboundTelegramText(
   }
 }
 
+export async function dispatchAttachmentWithRetry(
+  run: () => Promise<void>,
+  isLive: () => boolean,
+  onError: (err: unknown) => void,
+  release: () => Promise<void>
+): Promise<void> {
+  for (let i = 1; i <= 3 && isLive(); i += 1) {
+    try {
+      return await run()
+    } catch (error) {
+      onError(error)
+      if (!isLive()) {
+        return
+      }
+      await release().catch(() => undefined)
+      if (i < 3) {
+        await new Promise<void>((r) => setTimeout(r, 100 * i).unref?.())
+      }
+    }
+  }
+}
+
 /** Sends a long answer as reply.md with a short summary caption. */
 export function sendReplyDocument(
   p: { client: TelegramBotApiClient; target: { chatId: number }; markdown: string },
@@ -171,4 +195,29 @@ export function sendReplyDocument(
     messageThreadId,
     replyToMessageId
   })
+}
+
+export function buildTelegramStartInput(
+  routed: TelegramRoutedMessage,
+  text: string,
+  images: string[]
+): ConnectorStartInput {
+  return {
+    agent: routed.bot.agent,
+    target: { kind: 'bot', botId: routed.bot.id },
+    prompt: text,
+    asker: {
+      userId: routed.senderId,
+      name: routed.senderName,
+      role: routed.role,
+      place: {
+        kind: routed.isDm ? 'direct_message' : 'group_message',
+        id: routed.message.chat.title ?? `@${routed.botRef.botUsername}`
+      },
+      text,
+      context: routed.context
+    },
+    reply: { account: telegramReplyAccount(routed.target.telegramBotId) },
+    ...(images.length > 0 ? { images } : {})
+  }
 }

@@ -13,6 +13,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionLaunchedAccount } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
 import { journalContextEpoch } from './context-epochs/journal-context-epoch'
@@ -43,6 +44,7 @@ export class JournalSqlStatusContext {
         displayed: AgentJournalRenderItem
         hidden: boolean
         fence: number
+        launchAccount?: AgentSessionLaunchedAccount
       }
     | undefined
   >()
@@ -90,7 +92,7 @@ export class JournalSqlStatusContext {
     if (!this.items.has(id)) {
       const row = this.scope.db
         .prepare(`SELECT payload_json,wire_version,wire_json,
-        hidden,COALESCE(execution_owner,owner_fence) AS fence
+        hidden,COALESCE(execution_owner,owner_fence) AS fence,launch_account_json
         FROM journal_items WHERE session_id=? AND epoch=? AND item_id=?`)
         .get(...this.scope.prefix, id)
       if (row) {
@@ -272,6 +274,8 @@ export class JournalSqlStatusContext {
   }
 
   itemFence = (id: string) => this.current(id)?.fence
+
+  itemLaunchAccount = (id: string) => this.current(id)?.launchAccount
 
   runningTurn = () => {
     const item = this.select({ kind: 'boundary', raw: true })[Symbol.iterator]().next().value?.item

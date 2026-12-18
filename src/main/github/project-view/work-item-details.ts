@@ -9,7 +9,7 @@ import {
   type WorkItemCommentConnection
 } from './work-item-comment-pages'
 import { normalizePRCheckHeadSha } from '../../../shared/github/checks/pr-check-head'
-import { normalizeIssueStateReason } from '../client/map/work-item-field-coercion'
+import { issueStateReasonFieldFromUnknown } from '../client/map/work-item-field-coercion'
 import type { PRComment } from '../../../shared/github/comments/comment-types'
 import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItemDetails } from '../../../shared/github/work-items/work-item-types'
@@ -158,7 +158,6 @@ async function mapWorkItemDetails(
     }
   }
   const headSha = args.type === 'pr' ? normalizePRCheckHeadSha(raw.headRefOid) : undefined
-  const stateReason = args.type === 'issue' ? normalizeIssueStateReason(raw.stateReason) : undefined
   const state: 'open' | 'closed' | 'merged' | 'draft' =
     args.type === 'pr'
       ? raw.isDraft
@@ -178,7 +177,7 @@ async function mapWorkItemDetails(
       number: typeof raw.number === 'number' ? raw.number : args.number,
       title: typeof raw.title === 'string' ? raw.title : '',
       state,
-      ...(stateReason !== undefined ? { stateReason } : {}),
+      ...(args.type === 'issue' ? issueStateReasonFieldFromUnknown(raw.stateReason) : {}),
       url: typeof raw.url === 'string' ? raw.url : '',
       labels,
       updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : '',

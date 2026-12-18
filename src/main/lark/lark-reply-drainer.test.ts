@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
-import { larkReplyAccount, LarkReplyDrainer, type LarkReplyDrainerDeps } from './lark-reply-drainer'
+import { FakeLarkServer } from './__tests__/fake-lark-server'
+import { larkReplyAccount } from './lark-message-text'
+import { LarkReplyDrainer, type LarkReplyDrainerDeps } from './lark-reply-drainer'
 import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
 
@@ -284,5 +286,275 @@ describe('LarkReplyDrainer', () => {
     expect(sent.has(sentKey('d_empty_tools'))).toBe(true)
     drainer.stop()
     store.close()
+  })
+
+  it('marks documented permanent Feishu refusals done and keeps retrying rate limits, file-upload scope refusals, and codeless 403/404', async () => {
+    const server = new FakeLarkServer()
+    await server.start()
+    server.registerApp({
+      appId: APP,
+      appSecret: 'sec_test_1',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout',
+      sendErrors: [
+        {
+          httpStatus: 400,
+          code: 99991672,
+          msg: 'Access denied. One of the following scopes is required: [im:message:send_as_bot].'
+        },
+        { httpStatus: 400, code: 230027, msg: 'Lack of necessary permissions' },
+        { httpStatus: 400, code: 230002, msg: 'The bot can not be outside the group' },
+        { httpStatus: 400, code: 232009, msg: 'chat already dissolved' },
+        { httpStatus: 400, code: 230020, msg: 'This operation triggers the frequency limit.' },
+        { httpStatus: 403, code: null, msg: 'Forbidden', rawBody: '<html>Proxy 403</html>' },
+        { httpStatus: 404, code: null, msg: 'Not Found', rawBody: '<html>Proxy 404</html>' },
+        { httpStatus: 400, code: 230006, msg: 'bot ability is not activated' }
+      ],
+      fileUploadErrors: [
+        {
+          httpStatus: 400,
+          code: 99991672,
+          msg: 'Access denied. One of the following scopes is required: [im:resource].'
+        }
+      ]
+    })
+    const answerRow = (
+      id: string,
+      chat: string,
+      prose = `Reply ${id}`
+    ): JournalConnectorReplyRow => ({
+      account: larkReplyAccount(APP),
+      deliveryId: id,
+      conversation: { source: 'lark', externalId: `${APP}:${chat}` },
+      sessionId: 's1',
+      epoch: 'e1',
+      messageId: id,
+      queued: false,
+      fill: { outcome: 'answered', prose, answerDeliveryId: id, filledAt: 1 }
+    })
+    const longProse = 'x'.repeat(26_000)
+    const owed = [
+      answerRow('d_01_perm_99991672', 'oc_perm1'),
+      answerRow('d_02_perm_230027', 'oc_perm2'),
+      answerRow('d_03_not_in_chat', 'oc_kicked'),
+      answerRow('d_04_dissolved', 'oc_dissolved'),
+      answerRow('d_05_rate_230020', 'oc_rate'),
+      answerRow('d_06_proxy_403', 'oc_403'),
+      answerRow('d_07_proxy_404', 'oc_404'),
+      answerRow('d_08_bot_off', 'oc_off'),
+      answerRow('d_09_file_perm', 'oc_file', longProse)
+    ]
+    const sent = new Set<string>()
+    const journal: ConnectorReplyJournal = {
+      read: async () => [],
+      readOwed: async (account, after, limit) =>
+        owed
+          .filter((row) => row.account === account && !sent.has(`${account}:${row.deliveryId}`))
+          .filter((row) => after === null || row.deliveryId > after)
+          .slice(0, limit),
+      fillOutcomes: async () => true,
+      sent: async (keys) => {
+        keys.forEach((key) => sent.add(`${key.account}:${key.deliveryId}`))
+      }
+    }
+    const outcomes: string[] = []
+    const store = new LarkStateStore(':memory:')
+    const client = new LarkRestClient({
+      appId: APP,
+      appSecret: 'sec_test_1',
+      region: 'feishu',
+      baseUrl: server.baseUrl
+    })
+    const drainer = new LarkReplyDrainer({
+      stateStore: store,
+      getClient: () => client,
+      listConnectedAppIds: () => [APP],
+      getBotNameForApp: () => 'Scout',
+      replyJournal: () => journal,
+      replyInThreadDisabled: new Set(),
+      recallStatusCard: async () => {},
+      onSendOutcome: (_appId, outcome) => outcomes.push(outcome),
+      retryBaseMs: 25
+    })
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      await drainer.drain(APP)
+      // Documented permanent refusals are marked done immediately; only 99991672 flips card.
+      expect(sent.has(sentKey('d_01_perm_99991672'))).toBe(true)
+      expect(sent.has(sentKey('d_03_not_in_chat'))).toBe(true)
+      expect(sent.has(sentKey('d_04_dissolved'))).toBe(true)
+      expect(outcomes).toEqual(['missing_permission'])
+
+      // 230027 (can be external-group capability), rate limit 230020, codeless 403/404, 230006,
+      // and file-upload 99991672 stay owed and retry without flipping the app-wide card.
+      for (const id of [
+        'd_02_perm_230027',
+        'd_05_rate_230020',
+        'd_06_proxy_403',
+        'd_07_proxy_404',
+        'd_08_bot_off',
+        'd_09_file_perm'
+      ]) {
+        expect(sent.has(sentKey(id))).toBe(false)
+      }
+
+      // Scheduled retry delivers all 6 retried rows cleanly.
+      await vi.waitFor(() => expect(sent.size).toBe(owed.length))
+      expect(server.ops.map((op) => op.targetId)).toContain('oc_perm2')
+      expect(server.ops.map((op) => op.targetId)).toContain('oc_rate')
+      expect(server.ops.map((op) => op.targetId)).toContain('oc_403')
+      expect(server.ops.map((op) => op.targetId)).toContain('oc_404')
+      expect(server.ops.map((op) => op.targetId)).toContain('oc_off')
+      expect(server.ops.map((op) => op.targetId)).toContain('oc_file')
+      expect(outcomes.at(-1)).toBe('sent')
+    } finally {
+      warnSpy.mockRestore()
+      drainer.stop()
+      store.close()
+      await server.close()
+    }
+  })
+
+  it('journals replies and delivers other chats without waiting for stalled reaction deletes, and caps deleteReaction retries and timeout', async () => {
+    const order: string[] = []
+    const deleteGate = Promise.withResolvers<void>()
+    let deleteMode: 'hold' | '429' | 'hang' = 'hold'
+    let deleteAttempts = 0
+    const sleeps: number[] = []
+    const jsonResp = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+      new Response(JSON.stringify(body), {
+        status,
+        headers: { 'content-type': 'application/json', ...headers }
+      })
+
+    const client = new LarkRestClient({
+      appId: APP,
+      appSecret: 'sec_test_1',
+      region: 'lark',
+      fetchImpl: async (input, init) => {
+        const url = new URL(String(input))
+        const method = init?.method ?? 'GET'
+        if (url.pathname.includes('/tenant_access_token/')) {
+          return jsonResp({ code: 0, tenant_access_token: 'tok-1', expire: 7200 })
+        }
+        if (method === 'DELETE' && url.pathname.includes('/reactions/')) {
+          deleteAttempts += 1
+          const msgId = url.pathname.split('/')[5] ?? ''
+          order.push(`delete:${msgId}:start`)
+          if (deleteMode === 'hold') {
+            await deleteGate.promise
+            order.push(`delete:${msgId}:end`)
+            return jsonResp({ code: 0, data: {} })
+          }
+          if (deleteMode === '429') {
+            return jsonResp({ code: 99991400, msg: 'rate limited' }, 429, {
+              'x-ogw-ratelimit-reset': '1'
+            })
+          }
+          return await new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener(
+              'abort',
+              () => reject(new DOMException('aborted', 'AbortError')),
+              { once: true }
+            )
+          })
+        }
+        if (method === 'POST' && url.pathname.includes('/open-apis/im/v1/messages')) {
+          const parsed: unknown = init?.body ? JSON.parse(String(init.body)) : null
+          const receiveId =
+            typeof parsed === 'object' &&
+            parsed !== null &&
+            'receive_id' in parsed &&
+            typeof parsed.receive_id === 'string'
+              ? parsed.receive_id
+              : ''
+          order.push(`send:${receiveId}`)
+          return jsonResp({ code: 0, data: { message_id: `om_out_${order.length}` } })
+        }
+        return jsonResp({ code: 0, data: {} })
+      },
+      sleep: async (ms) => {
+        sleeps.push(ms)
+      }
+    })
+
+    const row = (id: string, chatId: string, prose: string): JournalConnectorReplyRow => ({
+      account: larkReplyAccount(APP),
+      deliveryId: id,
+      conversation: { source: 'lark', externalId: `${APP}:${chatId}` },
+      sessionId: `s-${chatId}`,
+      epoch: 'e1',
+      messageId: id,
+      queued: false,
+      fill: { outcome: 'answered', prose, answerDeliveryId: id, filledAt: 1 }
+    })
+    const owed = [row('om_a', 'oc_a', 'Answer A'), row('om_b', 'oc_b', 'Answer B')]
+    const sent = new Set<string>()
+    const journal: ConnectorReplyJournal = {
+      read: async () => [],
+      readOwed: async (account, after, limit) =>
+        owed
+          .filter((r) => r.account === account && !sent.has(r.deliveryId))
+          .filter((r) => after === null || r.deliveryId > after)
+          .slice(0, limit),
+      fillOutcomes: async () => true,
+      sent: async (keys) => {
+        for (const key of keys) {
+          sent.add(key.deliveryId)
+          order.push(`sent:${key.deliveryId}`)
+        }
+      }
+    }
+    const store = new LarkStateStore(':memory:')
+    const drainer = new LarkReplyDrainer({
+      stateStore: store,
+      getClient: () => client,
+      listConnectedAppIds: () => [APP],
+      getBotNameForApp: () => 'Scout',
+      replyJournal: () => journal,
+      replyInThreadDisabled: new Set(),
+      recallStatusCard: async () => {},
+      clearAckReactions: async (_appId, messageIds) => {
+        for (const id of messageIds) {
+          await client.deleteReaction(id, `rx_${id}`)
+        }
+      }
+    })
+
+    try {
+      // 1. Stalled DELETE on chat A must not block journal.sent(om_a) or chat B's reply.
+      await drainer.drain(APP)
+      await vi.waitFor(() => expect(order).toContain('delete:om_a:start'))
+      expect(order.indexOf('sent:om_a')).toBeGreaterThan(-1)
+      expect(order.indexOf('sent:om_a')).toBeLessThan(order.indexOf('delete:om_a:start'))
+      expect(order).toContain('send:oc_b')
+      expect(order).toContain('sent:om_b')
+      expect(order).not.toContain('delete:om_a:end')
+
+      deleteGate.resolve()
+      await vi.waitFor(() => expect(order).toContain('delete:om_a:end'))
+
+      // 2. deleteReaction must not retry 429s (maxRateLimitRetries: 0).
+      deleteMode = '429'
+      deleteAttempts = 0
+      await expect(client.deleteReaction('om_429', 'rx_429')).rejects.toThrow(/rate limited/)
+      expect(deleteAttempts).toBe(1)
+      expect(sleeps).toEqual([])
+
+      // 3. deleteReaction must abort at 5 s instead of the default 15 s transport timeout.
+      deleteMode = 'hang'
+      vi.useFakeTimers()
+      try {
+        const pending = client.deleteReaction('om_hang', 'rx_hang')
+        const rejection = expect(pending).rejects.toThrow(/aborted/)
+        await vi.advanceTimersByTimeAsync(5_000)
+        await rejection
+      } finally {
+        vi.useRealTimers()
+      }
+    } finally {
+      drainer.stop()
+      store.close()
+    }
   })
 })

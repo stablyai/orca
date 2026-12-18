@@ -113,7 +113,7 @@ describe('createNdjsonParser', () => {
     expect(records).toEqual([{ queued: true }, { after: true }])
   })
 
-  it('does not dispatch a pending suffix ahead of queued records after re-pause', () => {
+  it.each(['resume', 'feed'])('keeps a pending suffix when %s pauses again', (next) => {
     const records: unknown[] = []
     let paused = true
     const framer = createIncrementalNdjsonFramer(
@@ -131,14 +131,18 @@ describe('createNdjsonParser', () => {
 
     framer.feed('{"index":0}\n{"index":1}\n{"index":2}\n{"index":')
     paused = false
-    framer.resume()
+    if (next === 'feed') {
+      framer.feed('3')
+    } else {
+      framer.resume()
+    }
 
     expect(records).toEqual([{ index: 0 }, { index: 1 }])
     paused = false
     framer.resume()
     expect(records).toEqual([{ index: 0 }, { index: 1 }, { index: 2 }])
 
-    framer.feed('3}\n')
+    framer.feed(next === 'feed' ? '}\n' : '3}\n')
     expect(records).toEqual([{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }])
   })
 

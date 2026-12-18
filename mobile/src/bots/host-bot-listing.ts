@@ -84,34 +84,23 @@ export type HostBotUnreachableReason =
   | 'wsl-stopped'
   | 'wsl-unavailable'
 
+type NamedHost = { hostId: ExecutionHostId; hostLabel: string }
+
 /** One host's bots as the phone read them; `update-needed` is a host too old to serve them,
  *  `unreachable` a confirmed server that cannot serve bots right now, and `read-failed` an
  *  exhausted first read failure. */
 export type HostBotListing =
   | ListedHostBots
-  | { kind: 'update-needed'; hostId: ExecutionHostId; hostLabel: string; installationId?: string }
-  | {
-      kind: 'unreachable'
-      hostId: ExecutionHostId
-      hostLabel: string
-      reason: HostBotUnreachableReason
-    }
-  | {
-      kind: 'read-failed'
-      hostId: ExecutionHostId
-      hostLabel: string
-      /** Ready servers leave their folders in Projects when their bot listing read fails. */
-      keepFoldersInProjects?: true
-    }
+  | (NamedHost & { kind: 'update-needed'; installationId?: string })
+  | (NamedHost & { kind: 'unreachable'; reason: HostBotUnreachableReason })
+  | (NamedHost & { kind: 'read-failed'; keepFoldersInProjects?: true })
 
 /** Merges a fresh listing into the previous list, retaining groups/thread facts only for the same installation. */
 export function mergeHostBotListing(
-  previous: readonly HostBotListing[],
-  hostId: ExecutionHostId,
+  last: HostBotListing | undefined,
   listing: HostBotListing,
   threads: boolean
-): readonly HostBotListing[] {
-  const last = previous.find((entry) => entry.hostId === hostId)
+): HostBotListing {
   const sameInstall =
     listing.kind === 'listed' &&
     last?.kind === 'listed' &&
@@ -121,15 +110,15 @@ export function mergeHostBotListing(
   // A read without own work, or whose own-work read failed, keeps the last: a failed refresh
   // never falls back to counting everyone's work.
   const keepOwnWork = kept && listing.kind === 'listed' && !listing.ownChats
+  if (!groups && !keepOwnWork && (threads || !kept?.links)) {
+    return listing
+  }
   const threadFacts = {
     ...(kept && !threads && kept.links ? { links: kept.links } : {}),
     ...(keepOwnWork && kept.ownChats ? { ownChats: kept.ownChats } : {}),
     ...(keepOwnWork && kept.othersWork ? { othersWork: kept.othersWork } : {})
   }
-  return [
-    ...previous.filter((entry) => entry.hostId !== hostId),
-    { ...listing, ...threadFacts, ...(groups ? { groups } : {}) }
-  ]
+  return { ...listing, ...threadFacts, ...(groups ? { groups } : {}) }
 }
 
 /** A down server's word, as its workspace pill says it; a computer that's simply away is "Offline",
@@ -175,6 +164,7 @@ export type ShownHostBotListingsOptions = {
   confirmedServerHosts?: readonly MobileRelayHost[] | null
   hydratedServerIds?: ReadonlySet<ExecutionHostId>
   failedHostIds?: ReadonlySet<ExecutionHostId>
+  relaysCreate?: boolean
   localHostLabel?: string
 }
 
@@ -208,20 +198,20 @@ export function shownHostBotListings(
   options: ShownHostBotListingsOptions = {}
 ): HostBotListing[] {
   const { confirmedServerHosts, hydratedServerIds, failedHostIds, localHostLabel } = options
-  const storedLocal = stored.find((listing) => listing.hostId === LOCAL_EXECUTION_HOST_ID)
+  const byHost = new Map(stored.map((l) => [l.hostId, l]))
+  const storedLocal = byHost.get(LOCAL_EXECUTION_HOST_ID)
   const local: HostBotListing | undefined =
-    storedLocal ??
+    (storedLocal && localHostLabel !== undefined
+      ? { ...storedLocal, hostLabel: localHostLabel }
+      : storedLocal) ??
     (failedHostIds?.has(LOCAL_EXECUTION_HOST_ID)
       ? { kind: 'read-failed', hostId: LOCAL_EXECUTION_HOST_ID, hostLabel: localHostLabel ?? '' }
       : undefined)
   const hasConfirmed = confirmedServerHosts !== null
-  const listedServers =
-    confirmedServerHosts !== undefined && confirmedServerHosts !== null
-      ? confirmedServerHosts
-      : serverHosts
+  const listedServers = confirmedServerHosts ?? serverHosts
   const servers = listedServers.flatMap((host): HostBotListing[] => {
     const named = { hostId: host.hostId, hostLabel: host.label }
-    const last = stored.find((listing) => listing.hostId === host.hostId)
+    const last = byHost.get(host.hostId)
     const kept =
       (last?.kind === 'listed' || last?.kind === 'update-needed') &&
       last.installationId !== host.installationId
@@ -241,7 +231,15 @@ export function shownHostBotListings(
     const hydrated = hydratedServerIds === undefined || hydratedServerIds.has(host.hostId)
     if (!down) {
       if (kept) {
-        return [kept.kind === 'listed' ? { ...kept, hostLabel: host.label } : kept]
+        return [
+          {
+            ...kept,
+            hostLabel: host.label,
+            ...(kept.kind === 'listed' && !kept.createRefusal && options.relaysCreate === false
+              ? { createRefusal: 'update-desktop' as const }
+              : {})
+          }
+        ]
       }
       return hydrated && failedHostIds?.has(host.hostId)
         ? [{ kind: 'read-failed', ...named, keepFoldersInProjects: true }]

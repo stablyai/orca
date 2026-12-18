@@ -35,7 +35,7 @@ import {
   normalizeClaudeStatusRuntimeTarget,
   resolveClaudeStatusAccountState
 } from './status-bar-claude-accounts'
-import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
+import { handleRunningClaudeSessionsAfterSwitchLazily } from '@/lib/provider-accounts/claude-account-switch-prompt'
 import { AccountRuntimeToggle } from '../composition/StatusBarAccountControls'
 import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
 import { isClaudeAccountNotChecked, renderClaudeRowUsage } from './AccountUsageGauge'
@@ -52,7 +52,6 @@ import {
   useOpenClaudeAccountSettings
 } from './claude-account-card-sign-in'
 import { useClaudeResetSlots } from './claude-reset-slots'
-import { isAccountPaused } from './use-host-paused-accounts'
 import { appStoreActions } from '@/store/actions'
 
 const EMPTY_CLAUDE_ACCOUNTS = emptyClaudeAccountsState()
@@ -83,8 +82,10 @@ export function ClaudeSwitcherForOwner({
   const openAccountSettings = useOpenClaudeAccountSettings(runtimeTarget, Boolean(chatAction))
   const activeRuntimeEnvironmentId = runtimeTargetEnvironmentId(runtimeTarget)
   const hasActiveRuntimeEnvironment = activeRuntimeEnvironmentId !== null
-  const { settings, ownHostName, accountSettings, claudeAccountSyncKey, pausedAccounts } =
-    useClaudeSwitcherState(chatAction, activeRuntimeEnvironmentId, open && wslHostDistro === null)
+  const { settings, ownHostName, accountSettings, claudeAccountSyncKey } = useClaudeSwitcherState(
+    chatAction,
+    activeRuntimeEnvironmentId
+  )
   const providerAccountHostLabel = hasActiveRuntimeEnvironment
     ? (ownHostName ?? t('auto.components.status.bar.StatusBar.remoteServerLabel', 'Remote server'))
     : undefined
@@ -173,7 +174,7 @@ export function ClaudeSwitcherForOwner({
           }
           const nextActiveAccountId = getClaudeStatusActiveId(next, target)
           if (runningSessions || (!chatAction && previousActiveAccountId !== nextActiveAccountId)) {
-            void handleRunningClaudeSessionsAfterSwitch({
+            handleRunningClaudeSessionsAfterSwitchLazily({
               owner: runtimeTarget,
               target,
               before: { state: accountState, accountId: previousActiveAccountId ?? null },
@@ -294,8 +295,10 @@ export function ClaudeSwitcherForOwner({
       detail={target.detail ?? target.hint}
       active={target.active}
       paused={
+        owner.wslHostDistro === null &&
         target.runtimeTarget.runtime === 'host' &&
-        isAccountPaused(pausedAccounts, 'claude', target.id)
+        target.id !== null &&
+        ownerUsage.pausedAccounts?.claude?.has(target.id)
       }
       key={`${selectedGroup?.key}:${target.id ?? 'system'}`}
       aria-description={

@@ -61,7 +61,7 @@ export class DaemonServer {
   private readonly relays: ProviderRelayHost
   private stopStreamBacklogProbe: () => void = () => {}
   private readonly terminalPolicy: HostTerminalPolicy
-  private terminalPolicyNonce = ''
+  private readonly daemonNonce: string
   private readonly handover: DaemonHandoverController
   private readonly handoverCtx: ReturnType<typeof buildDaemonHandoverContext>
 
@@ -110,7 +110,7 @@ export class DaemonServer {
     const launchNonce = options.launchNonce ?? (hasIdentity ? randomUUID() : null)
     const startedAtMs =
       options.startedAtMs ?? (hasIdentity ? Date.now() - process.uptime() * 1000 : null)
-    this.terminalPolicyNonce = launchNonce ?? randomUUID()
+    this.daemonNonce = launchNonce ?? randomUUID()
     const token = randomUUID()
     const canAdmit = () => this.lifecycle.isAcceptingWork() && this.handover.acceptsNewWork
     const acceptsWork = () => canAdmit() && !this.endpoint.hasLostOwnership()
@@ -295,12 +295,12 @@ export class DaemonServer {
         answerTerminalLimitRequest(
           request,
           this.terminalPolicy,
-          this.terminalPolicyNonce,
+          this.daemonNonce,
           this.providerWork.acceptsProviderWork
         ) ??
         answerProviderRequest(request, this.connections.get(clientId), socket, this.providerWork) ??
         answerProviderRelayRequest(request, this.connections.get(clientId), socket, this.relays) ??
-        answerAutomaticWorkRequest(request, this.automaticWork, this.endpoint) ??
+        answerAutomaticWorkRequest(request, this.automaticWork, this.endpoint, this.daemonNonce) ??
         this.handover.answer(request, clientId, this.handoverCtx) ??
         this.requestRouter.route(clientId, request),
       () => this.lifecycle.startPendingShutdownReply(clientId, request.id)

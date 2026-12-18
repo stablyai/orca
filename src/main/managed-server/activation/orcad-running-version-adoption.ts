@@ -6,6 +6,7 @@ import { OrcadActiveReadinessError, probeActiveOrcadReadiness } from './orcad-ac
 import type { OrcadActivationRecord } from './orcad-activation-record'
 import { readOrcadActivationRecord } from './orcad-activation-record-store'
 import { wakeStoppedManagedOrcad } from '../lifecycle/orcad-managed-wake'
+import { refreshManagedOrcadSshAuthSock } from '../install/orcad-ssh-auth-sock'
 import { resolveOrcadSlotIdentity, type OrcadSlotOptions } from './orcad-recovery-slot'
 
 export type OrcadRunningAdoption = {
@@ -48,6 +49,13 @@ export async function adoptRunningOrcadVersion(
     case 'recovery-refused':
       throw new Error(wake.reason)
     case 'serving':
+      await refreshManagedOrcadSshAuthSock({
+        connection: slot.conn,
+        host: slot.host,
+        userDataDir: slot.userDataDir,
+        signal: slot.signal
+      })
+      break
     case 'started':
       break
   }

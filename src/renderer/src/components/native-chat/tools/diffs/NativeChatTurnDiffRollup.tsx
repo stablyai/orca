@@ -1,14 +1,12 @@
 import { ChevronRight } from 'lucide-react'
-import { useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import { NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID } from '../../../settings/chat/native-chat-turn-diff-setting-target'
 import { DiffLineCounts } from '../../../right-sidebar/source-control/listing/diff-line-counts'
 import { NativeChatDiffCard } from './NativeChatDiffCard'
 import { warmNativeChatDiffCard } from './native-chat-diff-card-body-preload'
-import { NativeChatFileCard, nativeChatFileType } from '../../files/NativeChatFileCard'
+import { NativeChatFileCard } from '../../files/NativeChatFileCard'
 import { useNativeChatChangedFileOpen } from '../../files/use-native-chat-changed-file-open'
 import { useNativeChatFileOpen } from '../../links/actions/native-chat-link-click-context'
 import { getRelativePathInsideRoot } from '@/lib/path'
@@ -19,9 +17,9 @@ import {
 } from '../../messages/disclosure/NativeChatCardHideButton'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { nativeChatEditFileBaseName } from '../../../../../../shared/native-chat/tools/native-chat-edit-model'
+import { NATIVE_CHAT_TURN_DIFF_SHOWN_FILES } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import {
   nativeChatTurnDiffEditFile,
-  NATIVE_CHAT_TURN_DIFF_FILE_LIMIT,
   type NativeChatTurnDiff,
   type NativeChatTurnDiffFile
 } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
@@ -29,7 +27,7 @@ import { visibleWithOverflow } from '../../../../../../shared/list-overflow'
 
 function TurnDiffFilePatches({ file }: { file: NativeChatTurnDiffFile }): React.JSX.Element {
   return (
-    <div className="pl-2">
+    <div className="pl-1.5">
       {file.edits.map((edit) => {
         const patch = nativeChatTurnDiffEditFile(edit)
         return patch ? (
@@ -45,7 +43,13 @@ function TurnDiffFilePatches({ file }: { file: NativeChatTurnDiffFile }): React.
   )
 }
 
-function TurnDiffFileRow({ file }: { file: NativeChatTurnDiffFile }): React.JSX.Element {
+function TurnDiffFileRow({
+  file,
+  hideButton
+}: {
+  file: NativeChatTurnDiffFile
+  hideButton?: React.ReactNode
+}): React.JSX.Element {
   const t = useTranslate()
   const name = nativeChatEditFileBaseName(file.path)
   const disclosureKey = `turn-diff:${file.edits[0]?.target.messageId}:${file.path}`
@@ -65,17 +69,15 @@ function TurnDiffFileRow({ file }: { file: NativeChatTurnDiffFile }): React.JSX.
           detail={shownPath.slice(0, -name.length)}
           meta={
             <>
+              {file.deleted ? (
+                <span>{t('components.native-chat.turnDiff.deleted', 'Deleted')}</span>
+              ) : null}
               <DiffLineCounts added={file.added} removed={file.removed} />
-              <span>
-                {'· '}
-                {file.deleted
-                  ? t('components.native-chat.turnDiff.deleted', 'Deleted')
-                  : nativeChatFileType(file.path)}
-              </span>
             </>
           }
           action={openAction}
         />
+        {hideButton}
         <Button
           variant="ghost"
           size="icon-xs"
@@ -107,15 +109,15 @@ function TurnDiffFileList({ diff }: { diff: NativeChatTurnDiff }): React.JSX.Ele
   )
   const { visible: files, hiddenCount: remaining } = visibleWithOverflow(
     diff.files,
-    showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_FILE_LIMIT
+    showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_SHOWN_FILES
   )
   return (
-    <div className="flex flex-col gap-0.5 pt-1">
+    <div className="space-y-0.5 pt-1">
       {files.map((file) => (
         <TurnDiffFileRow key={file.path} file={file} />
       ))}
       {remaining > 0 ? (
-        <Button variant="ghost" size="xs" className="self-start" onClick={() => setShowAll(true)}>
+        <Button variant="ghost" size="xs" onClick={() => setShowAll(true)}>
           {t('components.native-chat.turnDiff.showMoreFiles', 'Show {{count}} more', {
             count: remaining
           })}
@@ -133,27 +135,39 @@ export function NativeChatTurnDiffRollup({
   turnKey?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const listId = useId()
   const { open, setOpen } = useNativeChatDisclosure(
     turnKey === undefined ? undefined : `turn-diff-open:${turnKey}`,
     true
   )
+  const cardClassName = `${NATIVE_CHAT_HIDEABLE_CARD_CLASS} rounded-lg border border-chat-code-border text-xs text-chat-foreground-faint`
+  const hideButton = (
+    <NativeChatCardHideButton
+      updates={{ nativeChatTurnDiffSummary: false }}
+      settingSectionId={NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID}
+      hiddenMessage={t(
+        'components.native-chat.turnDiff.hidden',
+        "Orca won't show turn diffs anymore"
+      )}
+    />
+  )
+  if (diff.files.length === 1 && !diff.truncated) {
+    return (
+      <div className={`${cardClassName} p-1`}>
+        <TurnDiffFileRow file={diff.files[0]} hideButton={hideButton} />
+      </div>
+    )
+  }
+
   return (
     <Collapsible open={open} onOpenChange={setOpen} asChild>
-      <div
-        className={cn(
-          NATIVE_CHAT_HIDEABLE_CARD_CLASS,
-          'rounded-lg border border-chat-code-border p-2 text-xs text-chat-foreground-faint'
-        )}
-      >
-        {/* Preserve the Hide button's right inset. */}
-        <div className="flex min-w-0 items-center pr-6">
-          <CollapsibleTrigger asChild aria-controls={listId}>
+      <div className={`${cardClassName} p-2`}>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-0.5">
+          <CollapsibleTrigger asChild>
             <button
               type="button"
-              className="group flex min-h-6 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-1 text-left hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              className="group col-span-full row-start-1 grid h-6 min-w-0 cursor-pointer grid-cols-subgrid items-center rounded-md text-left hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
-              <span className="flex min-w-0 items-baseline gap-1.5 overflow-x-clip">
+              <span className="flex min-w-0 items-baseline gap-1.5 overflow-x-clip whitespace-nowrap px-1.5">
                 <span className="min-w-0 truncate">
                   {t('components.native-chat.turnDiff.changedFiles', '{{count}} changed files', {
                     count: diff.files.length,
@@ -167,22 +181,17 @@ export function NativeChatTurnDiffRollup({
                   </span>
                 ) : null}
               </span>
-              <ChevronRight
-                aria-hidden
-                className="size-3.5 shrink-0 text-chat-foreground-faint transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
-              />
+              <span className="col-start-3 flex size-6 items-center justify-center">
+                <ChevronRight
+                  aria-hidden
+                  className="size-3.5 text-chat-foreground-faint transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
+                />
+              </span>
             </button>
           </CollapsibleTrigger>
-          <NativeChatCardHideButton
-            updates={{ nativeChatTurnDiffSummary: false }}
-            settingSectionId={NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID}
-            hiddenMessage={t(
-              'components.native-chat.turnDiff.hidden',
-              "Orca won't show turn diffs anymore"
-            )}
-          />
+          <div className="relative col-start-2 row-start-1 flex">{hideButton}</div>
         </div>
-        <CollapsibleContent id={listId}>
+        <CollapsibleContent>
           <TurnDiffFileList diff={diff} />
         </CollapsibleContent>
       </div>

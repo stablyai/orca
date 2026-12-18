@@ -8,3 +8,10 @@ export const TerminalDaemonRestartSeveredParams = lazyZodSchema(() =>
     bootId: z.string().min(1).max(64)
   })
 )
+
+export const AutomaticWorkResumeParams = lazyZodSchema(() =>
+  z.object({
+    daemonNonce: z.string().min(1).max(128).optional(),
+    legacyDaemonNonces: z.array(z.string().min(1).max(128)).max(128).optional()
+  })
+)

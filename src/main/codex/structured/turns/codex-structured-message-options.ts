@@ -12,6 +12,7 @@ import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-s
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
 import {
+  CODEX_MESSAGE_CONTROL_KEYS,
   compileCodexMessageOptions,
   codexMessageInputOptions,
   type StructuredMessageSteeringInputs
@@ -67,7 +68,21 @@ export function readCodexMessageSteeringInputs(
   ) {
     return { kind: 'codex-unavailable' }
   }
-  return { kind: 'codex', compiler: captureCodexMessageCompilerInputs(session) }
+  const defaults: Record<string, string> = {}
+  for (const key of [...CODEX_MESSAGE_CONTROL_KEYS, 'fastMode']) {
+    const value = session.options.get(key)
+    if (value !== undefined) {
+      defaults[key] = value
+    }
+  }
+  return {
+    kind: 'codex',
+    compiler: {
+      defaults,
+      active: { ...session.appliedTurnOptions },
+      activeInput: { ...session.appliedTurnInputOptions }
+    }
+  }
 }
 
 /** Check the live binding after options settle and again whenever the provider is about to write. */

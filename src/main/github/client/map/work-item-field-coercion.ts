@@ -2,9 +2,9 @@ import type {
   PRMergeableState,
   PRReviewDecision
 } from '../../../../shared/github/pull-requests/pull-request-types'
-import type {
-  GitHubIssueStateReason,
-  GitHubWorkItem
+import {
+  GITHUB_ISSUE_STATE_REASONS,
+  type GitHubWorkItem
 } from '../../../../shared/github/work-items/work-item-types'
 import { summarizeProviderChecks } from '../../../../shared/source-control/checks/provider-check-summary'
 // The renderer supplies repoId after IPC; main knows only the repository path.
@@ -179,25 +179,18 @@ export function normalizePRMergeable(value: unknown): PRMergeableState | undefin
   return undefined
 }
 
-export function normalizeIssueStateReason(
+export function issueStateReasonFieldFromUnknown(
   value: unknown
-): GitHubIssueStateReason | null | undefined {
+): Pick<MainWorkItem, 'stateReason'> {
   if (value === null) {
-    return null
+    return { stateReason: null }
   }
   if (typeof value !== 'string') {
-    return undefined
+    return {}
   }
   const normalized = value.toLowerCase()
-  if (
-    normalized === 'completed' ||
-    normalized === 'not_planned' ||
-    normalized === 'duplicate' ||
-    normalized === 'reopened'
-  ) {
-    return normalized
-  }
-  return undefined
+  const stateReason = GITHUB_ISSUE_STATE_REASONS.find((reason) => reason === normalized)
+  return stateReason ? { stateReason } : {}
 }
 
 export function normalizeReviewDecision(value: unknown): PRReviewDecision | null {

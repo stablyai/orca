@@ -2,15 +2,21 @@ import { resolve } from 'node:path'
 import type { Plugin, Rollup } from 'vite'
 import { SUPPORTED_UI_LOCALES } from '../../src/shared/i18n/ui-locale'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
+import { maxUnpackedMainChunks } from './main-chunk-budget.json'
 import { MAIN_BUILD_ENTRY_POINTS } from './main-build-entry-points'
+import { classifyMainBuildModule, type MainChunkGraphSets } from './main-chunk-classification'
 import {
+  AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES,
+  ORCHESTRATION_DB_ROOT_SUFFIXES,
+  WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES,
+  TERMINAL_EMULATION_ROOT_SUFFIXES,
   BACKEND_READY_BOOT_ROOT_SUFFIXES,
-  classifyMainBuildModule,
   DESKTOP_BOOT_ROOT_SUFFIXES,
   DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES,
+  PLUGIN_CATALOG_ROOT_SUFFIXES,
   PLUGIN_STARTUP_ROOT_SUFFIXES,
-  type MainChunkGraphSets
-} from './main-chunk-classification'
+  PRE_READY_LEAF_ROOT_SUFFIXES
+} from './main-chunk-classification-rules'
 import {
   collectReachableModules,
   LIGHTWEIGHT_CORE_ENTRY_NAMES,
@@ -19,6 +25,7 @@ import {
   MAIN_LAZY_DOMAIN_RULES,
   type ModuleInfoLookup,
   normalizeModulePath,
+  PACKED_BACKEND_LAZY_CHUNK_PREFIX,
   PACKED_BACKEND_LAZY_DOMAIN_CHUNKS,
   PACKED_LAZY_CHUNK_PREFIX,
   SESSION_SCANNER_WORKER_ENTRY_NAMES,
@@ -37,6 +44,7 @@ import { GUARDED_ENTRY_NAMES } from './plain-node-entry-guard'
 export {
   LIGHTWEIGHT_CORE_ENTRY_NAMES,
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
+  PACKED_BACKEND_LAZY_CHUNK_PREFIX,
   PACKED_LAZY_CHUNK_PREFIX,
   SESSION_SCANNER_WORKER_ENTRY_NAMES,
   UNPACKED_CHUNK_PREFIX,
@@ -48,13 +56,14 @@ export {
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 }
 
-export const MAX_UNPACKED_MAIN_CHUNKS = 28
+// +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot, +1 daemon-emulation.
+export const MAX_UNPACKED_MAIN_CHUNKS = maxUnpackedMainChunks
 export const MAX_PRE_WHEN_READY_CHUNKS = 27
 // One packed catalog per non-English language. English uses caller fallbacks.
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
-// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks.
+// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation).
 export const MAX_TOTAL_MAIN_CHUNKS =
-  49 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
+  58 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -137,6 +146,23 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           false
         )
 
+      // Runner modules other code also imports stay in deferred startup, so no other chunk requires the runner's.
+      const workspaceCleanupRunnerIds = staticClosureForSuffixes(
+        WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES
+      )
+      const cleanupRootIds = new Set(WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES.map(findModuleBySuffix))
+      const sharedCleanupIds = collectReachableModules(
+        [...workspaceCleanupRunnerIds].filter(
+          (id) =>
+            !cleanupRootIds.has(id) &&
+            getModuleInfo(id)?.importers.some(
+              (importer) => !workspaceCleanupRunnerIds.has(importer)
+            )
+        ),
+        getModuleInfo,
+        false
+      )
+
       const cliEntryIds = new Set(idsFor([...CLI_ENTRY_SET]))
       const backendIds = reachableFor(['backend-entry'])
       const usageServiceModuleId = [...backendIds].find((id) =>
@@ -145,16 +171,26 @@ export function createMainChunkGrouping(): MainChunkGrouping {
 
       const sets: MainChunkGraphSets = {
         rawMainStaticIds,
+        // Tiny pre-whenReady leaf helpers stay isolated from controller/menu backend-ready chunks.
+        mainPreReadyLeafStaticIds: staticClosureForSuffixes(PRE_READY_LEAF_ROOT_SUFFIXES),
         // Backend-owned desktop boot (`ORCA_DESKTOP_CORE_OWNER=backend`) stays separate from main's desktop core.
         mainBackendReadyStaticIds: staticClosureForSuffixes(BACKEND_READY_BOOT_ROOT_SUFFIXES),
         // Normal desktop post-whenReady boot static closure; dynamic imports stay in lazy domain chunks.
         mainBootStaticIds: staticClosureForSuffixes(DESKTOP_BOOT_ROOT_SUFFIXES),
         // Post-first-paint startup maintenance, diagnostics, and push helpers stay off heavy lazy domains.
-        mainDeferredStartupStaticIds: staticClosureForSuffixes(
-          DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES
-        ),
+        mainDeferredStartupStaticIds: new Set([
+          ...staticClosureForSuffixes(DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES),
+          ...sharedCleanupIds
+        ]),
         // Core plugin runtime startup stays isolated from marketplace/skills/capture/misc lazy domains.
         mainPluginStartupStaticIds: staticClosureForSuffixes(PLUGIN_STARTUP_ROOT_SUFFIXES),
+        mainPluginCatalogStaticIds: staticClosureForSuffixes(PLUGIN_CATALOG_ROOT_SUFFIXES),
+        agentSessionStartupRpcIds: staticClosureForSuffixes(
+          AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES
+        ),
+        orchestrationDbIds: staticClosureForSuffixes(ORCHESTRATION_DB_ROOT_SUFFIXES),
+        workspaceCleanupRunnerIds,
+        terminalEmulationIds: staticClosureForSuffixes(TERMINAL_EMULATION_ROOT_SUFFIXES),
         workerCoreIds: reachableFor(LIGHTWEIGHT_CORE_ENTRY_NAMES),
         lightweightWorkerIds: reachableFor(LIGHTWEIGHT_WORKER_ENTRY_NAMES),
         watchdogWorkerIds: reachableFor(WATCHDOG_WORKER_ENTRY_NAMES),

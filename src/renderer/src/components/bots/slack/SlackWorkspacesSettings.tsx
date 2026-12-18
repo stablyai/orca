@@ -12,6 +12,10 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostLabel } from '../use-bot-host-label'
 import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
+import {
+  SETTINGS_GROUP_BLOCK_CLASS,
+  SettingsGroupInsetList
+} from '@/components/settings/section-layout/SettingsGroup'
 import { useBots, useHostBots } from '@/lib/bot-catalog'
 import { useBotHostPagesOpen } from '@/lib/bot-host-page'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
@@ -251,10 +255,11 @@ export function SlackWorkspacesSettings({
   if (workspaces.length === 0) {
     return null
   }
+  const title = t('bots.slack.workspaces.title', 'Slack workspaces')
   return (
-    <section className="space-y-3">
+    <section className={SETTINGS_GROUP_BLOCK_CLASS}>
       <SettingsSubsectionHeader
-        title={t('bots.slack.workspaces.title', 'Slack workspaces')}
+        title={title}
         description={
           account
             ? t(
@@ -268,10 +273,10 @@ export function SlackWorkspacesSettings({
               )
         }
       />
-      <div className="divide-y divide-border rounded-md border border-border">
+      <SettingsGroupInsetList rowCount={workspaces.length} label={title}>
         {workspaces.map(({ teamId, bots: teamBots }) => (
-          <div key={teamId} className="flex items-center gap-3 px-3 py-2">
-            <div className="min-w-0 flex-1">
+          <div key={teamId} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
+            <div className="min-w-0 grow basis-40">
               <p className="truncate text-sm font-medium">
                 <SlackTeamLabel bot={teamBots[0]} teamId={teamId} />
               </p>
@@ -289,7 +294,7 @@ export function SlackWorkspacesSettings({
             </Button>
           </div>
         ))}
-      </div>
+      </SettingsGroupInsetList>
       <ReconnectDialog
         hostId={hostId}
         teamId={reconnecting}

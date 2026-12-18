@@ -282,6 +282,8 @@ orca serve --pairing-address 100.64.1.20 --mobile-pairing
 orca-ide serve --pairing-address 100.64.1.20 --mobile-pairing
 ```
 
+Without `--pairing-address`, the QR code uses this machine's LAN or Tailscale address, the same one `orca pair --mobile` picks. Pass `--pairing-address` to choose another, such as a reverse proxy URL.
+
 Keep the phone on the same tailnet, open Orca Mobile, choose **Pair**, and scan the terminal QR code or paste the printed link.
 
 ### Pair without restarting the server

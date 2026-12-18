@@ -211,6 +211,9 @@ async function deployHeldOrcad(
       candidateVersion: deployResult.fullVersion,
       code: deployResult.code,
       reason: deployResult.reason,
+      ...(deployResult.liveTerminals !== undefined
+        ? { liveTerminals: deployResult.liveTerminals }
+        : {}),
       forceable:
         isForceableOrcadDeferral(deployResult) ||
         deployResult.code === ORCAD_ACTIVATION_POLICY_REFUSED_CODE

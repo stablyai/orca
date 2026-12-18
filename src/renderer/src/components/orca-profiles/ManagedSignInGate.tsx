@@ -1,14 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { AlertTriangle, Loader2, RefreshCw, ShieldCheck } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { SecuritySurface } from '@/components/ui/security-surface'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { OrcaManagedAuthGateState } from '../../../../shared/orca-profiles/orca-managed-policy'
 import { isManagedAuthBlocked } from '../../../../shared/orca-profiles/orca-managed-auth-gate'
 import { OrcaSignInButton, OrcaSignInWaitNotice } from './OrcaSignInProgress'
 import { ManagedSignInGateStatusError } from './ManagedSignInGateStatusError'
+import { useManagedAuthStatus } from './managed-auth-status-request'
 import { appStoreActions } from '@/store/actions'
 import { managedPolicyErrorText } from './managed-policy-error-copy'
 
@@ -82,22 +82,13 @@ export function ManagedSignInGate({
   contained?: boolean
 } = {}): React.JSX.Element | null {
   const t = useTranslate()
-  const authStatus = useAppStoreKey('orcaProfileAuthStatus')
-  const authStatusError = useAppStoreKey('orcaProfileAuthStatusError')
-  const fetchAuthStatus = appStoreActions.fetchOrcaProfileAuthStatus
+  const { authStatus, authStatusError, retrying, retry } = useManagedAuthStatus()
   const refreshAuth = appStoreActions.refreshCurrentOrcaProfileAuth
   const selectOrg = appStoreActions.selectOrcaProfileOrg
   const signOut = appStoreActions.signOutCurrentOrcaProfile
-  const [retryingStatus, setRetryingStatus] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [switchingOrg, setSwitchingOrg] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
-
-  useEffect(() => {
-    if (authStatus === null) {
-      void fetchAuthStatus()
-    }
-  }, [authStatus, fetchAuthStatus])
 
   if (authStatus === null && window.api.orcaProfiles?.initialManagedDevice === true) {
     if (authStatusError) {
@@ -105,13 +96,8 @@ export function ManagedSignInGate({
         <ManagedSignInGateStatusError
           contained={contained}
           error={authStatusError}
-          retrying={retryingStatus}
-          onRetry={() => {
-            setRetryingStatus(true)
-            void fetchAuthStatus().finally(() => {
-              setRetryingStatus(false)
-            })
-          }}
+          retrying={retrying}
+          onRetry={retry}
         />
       )
     }

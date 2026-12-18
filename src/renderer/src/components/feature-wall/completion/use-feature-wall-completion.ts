@@ -20,6 +20,7 @@ import {
 import { hasFeatureWallUsageTracking } from './feature-wall-usage-tracking'
 import { usePersistedFeatureWallCompletion } from './use-persisted-feature-wall-completion'
 import { useFeatureWallSessionDepth } from './use-feature-wall-session-depth'
+import { useVerifiedGithubConnection } from './use-verified-github-connection'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { appStoreActions } from '@/store/actions'
 
@@ -47,11 +48,8 @@ export function useFeatureWallCompletion(
   const { onTourDepthSummaryChange } = options
   const settings = useAppStoreKey('settings')
   const mountedRef = useMountedRef()
-  const preflightStatus = useAppStoreKey('preflightStatus')
   const rateLimits = useAppStoreKey('rateLimits')
   const fetchRateLimits = appStoreActions.fetchRateLimits
-  const githubConfigured =
-    preflightStatus?.gh.installed === true && preflightStatus.gh.authenticated === true
   const commitMessageAi = settings?.commitMessageAi
   const resolvedCommitMessageAgent =
     settings && commitMessageAi?.enabled === true
@@ -90,6 +88,14 @@ export function useFeatureWallCompletion(
     markWorkbenchStepCompleted,
     markReviewStepCompleted
   } = persistedCompletion
+
+  const githubConfigured = useVerifiedGithubConnection(
+    isOpen && visitedReviewSteps.has('pr-view') && !completedReviewSteps.has('pr-view'),
+    isOpen &&
+      visitedWorkflows.has('tasks') &&
+      !completedWorkflows.has('tasks') &&
+      !hasConnectedTaskSource
+  )
 
   const readUsageAccountState = useCallback(async (): Promise<boolean> => {
     const [claude, codex] = await Promise.all([

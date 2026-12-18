@@ -279,7 +279,9 @@ describe('an Antigravity chat open', () => {
   it('retires a resumed corrupted conversation without retiring its fresh replacement on the same failure', async () => {
     const resumed = await openAntigravityChat({ modelOffered: true })
     expect(resumed.lost).toHaveLength(1)
-    expect(ANTIGRAVITY_LAUNCH_SPEC.dialect.replacesPoisonedSession?.(resumed.lost[0]!)).toBe(true)
+    expect(ANTIGRAVITY_LAUNCH_SPEC.dialect.replacesPoisonedSession?.(resumed.lost[0]!, true)).toBe(
+      true
+    )
     const replaced = await openAntigravityChat({ poisoned: true, modelOffered: true })
     expect(replaced.link?.replaces?.reason).toBe('poisoned')
     expect(replaced.lost).toEqual([])

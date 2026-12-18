@@ -65,15 +65,11 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
   ): EnrichedAgentHookEventPayload | undefined {
     const previous = this.observedLocalHook
     const context = { accepted: false, receivedAt }
-    this.observedLocalHook =
-      incoming.payload.agentType === 'claude' && incoming.connectionId === null
-        ? context
-        : undefined
+    const isLocalClaude = incoming.payload.agentType === 'claude' && incoming.connectionId === null
+    this.observedLocalHook = isLocalClaude ? context : undefined
+    const accept = () => (onAccepted?.(), (context.accepted = true))
     try {
-      return this.applyNormalizedStatus(incoming, () => {
-        onAccepted?.()
-        context.accepted = true
-      })
+      return this.applyNormalizedStatus(incoming, accept, 'hook', receivedAt)
     } finally {
       this.observedLocalHook = previous
     }
