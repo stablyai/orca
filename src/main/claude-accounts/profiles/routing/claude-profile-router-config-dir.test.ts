@@ -350,6 +350,32 @@ describe('Managed account config folder', () => {
     await expect(router.prepareLaunch()).rejects.toThrow(`Folder not found: ${missing}`)
   })
 
+  it('gives up a launch when the selection keeps moving during its checks', async () => {
+    const { router, store } = managedRouter(undefined)
+    signIn(router)
+    vi.spyOn(router.configDirs, 'assertUsable').mockImplementation(async () => {
+      const active = store.getSettings().activeClaudeManagedAccountId
+      store.updateSettings({ activeClaudeManagedAccountId: active ? null : 'acct' })
+    })
+    await expect(router.prepareLaunch()).rejects.toThrow(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)
+  })
+
+  it('sets the account up on the restored folder after a refused save', async () => {
+    const folders: (string | undefined)[] = []
+    const { router, store, work, personal } = managedRouter(async (job) => {
+      folders.push(job.accountConfigDir)
+      return folders.length === 1
+        ? { outcome: 'prepared', switchPending: true, surfaces: {}, warnings: [] }
+        : { outcome: 'prepared', surfaces: {}, warnings: [] }
+    })
+    signIn(router)
+    installClaudeProfileRouter(router)
+    await expect(
+      saveClaudeConfigDir(store, () => ({ accounts: [], activeAccountId: null }), 'acct', personal)
+    ).rejects.toThrow()
+    expect(folders).toEqual([personal, work])
+  })
+
   it('rejects a folder save and a launch while links into the old folder remain', async () => {
     const { router, store, work, personal } = managedRouter(
       async () => ({ outcome: 'prepared', switchPending: true, surfaces: {}, warnings: [] }),

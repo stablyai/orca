@@ -237,6 +237,10 @@ async function applyClaudeConfigDirSave(
         },
         { notifyListeners: true }
       )
+      // Re-point back now: a refused switch can leave links into the refused folder.
+      if (accountId !== null) {
+        await router.repointAccount(accountId).catch(() => {})
+      }
     }
     throw error
   }
