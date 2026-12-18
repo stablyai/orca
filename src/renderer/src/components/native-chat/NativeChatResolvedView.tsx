@@ -1,3 +1,4 @@
+import { useNativeChatTabOwnerWorktreeId } from './pane/ownership/use-native-chat-tab-owner'
 import { useAgentStatus } from '@/runtime/agent-status/use-agent-status'
 import { useNativeChatDeliveryProjection } from './session/terminal/delivery/use-native-chat-delivery-projection'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -71,6 +72,7 @@ export function NativeChatResolvedView({
   // Route reads/subscriptions through the pane’s runtime owner; null retains local routing.
   const selectOwner = useMemo(() => createNativeChatRuntimeSelector(terminalTabId), [terminalTabId])
   const runtimeEnvironmentId = useAppStore(selectOwner)
+  const workspaceId = useNativeChatTabOwnerWorktreeId(terminalTabId)
   const imageRuntimeContext = useNativeChatImageRuntimeContext(terminalTabId)
   const session = useNativeChatRetainedSession({
     paneKey,
@@ -310,6 +312,8 @@ export function NativeChatResolvedView({
               {...turnTiming}
               awaitingInput={awaitingInput}
               deliveryNotices={deliveryNotices}
+              workspaceId={workspaceId}
+              replyLinkContext={fileLinkContext}
               runtimeContext={imageRuntimeContext}
             />
           )}

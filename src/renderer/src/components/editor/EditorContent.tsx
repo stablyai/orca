@@ -1,3 +1,4 @@
+import { AgentReplyTab } from './panel/AgentReplyTab'
 import { GitGraphTab } from './git-graph/git-graph-tab'
 import { PullRequestTab } from '../right-sidebar/checks-panel/ChecksPanel'
 import type { ActivePluginCustomEditor } from '@/store/plugins/file-editors/plugin-custom-editors'
@@ -141,6 +142,17 @@ export function EditorContent({
       activeFile.diffSource === 'combined-uncommitted' ||
       activeFile.diffSource === 'combined-branch' ||
       activeFile.diffSource === 'combined-commit')
+
+  if (activeFile.mode === 'agent-reply') {
+    return (
+      <AgentReplyTab
+        key={viewStateScopeId}
+        file={activeFile}
+        viewStateId={viewStateScopeId}
+        isVisible={isVisible}
+      />
+    )
+  }
 
   if (activeFile.mode === 'git-graph') {
     return (

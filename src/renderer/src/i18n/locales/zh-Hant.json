@@ -23073,6 +23073,12 @@
       "useKnownId": "使用已知的使用者 ID「{{value0}}」"
     },
     "native-chat": {
+      "agentReplyTab": {
+        "open": "在 Markdown 分頁中開啟回覆",
+        "title": "Agent 回覆",
+        "unavailable": "此視窗中無法查看此回覆。",
+        "upgradeHost": "請更新工作區主機，以便在 Markdown 分頁中開啟回覆。"
+      },
       "install": {
         "checking": "正在檢查 {{agent}} 是否已在此主機上準備就緒…",
         "cliInstall": "安裝",

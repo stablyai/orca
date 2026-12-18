@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
+import { makeTabGroup, makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
@@ -107,6 +108,7 @@ describe('restored editors a server gate re-owns first', () => {
       environmentId: ENV,
       getState: () => store.getState(),
       serverLayout: () => undefined,
+      supportsAgentReply: () => false,
       onAnswered: () => {}
     })
 
@@ -120,6 +122,38 @@ describe('restored editors a server gate re-owns first', () => {
 
     expect(handover.admits(WT)).toBe(true)
     expect(handover.waitsOnFiles()).toBe(false)
+  })
+
+  it('admits an older server without sending a reply opened before the route was ready', () => {
+    const id = 'agent-reply::before-handover'
+    const store = serverStore([file(id, { filePath: id, mode: 'agent-reply', isDirty: false })])
+    store.setState({
+      unifiedTabsByWorktree: {
+        [WT]: [
+          makeUnifiedTab({
+            id,
+            worktreeId: WT,
+            groupId: 'group',
+            contentType: 'editor',
+            label: 'Agent reply'
+          })
+        ]
+      },
+      groupsByWorktree: {
+        [WT]: [makeTabGroup({ id: 'group', worktreeId: WT, activeTabId: id, tabOrder: [id] })]
+      }
+    })
+    const handover = createServerEditorHandover({
+      environmentId: ENV,
+      getState: store.getState,
+      serverLayout: () => undefined,
+      supportsAgentReply: () => false,
+      onAnswered: () => {}
+    })
+
+    expect(handover.admits(WT)).toBe(true)
+    expect(handover.hasPending()).toBe(false)
+    handover.close()
   })
 
   it('asks again when a folder workspace arrives, since its files route through it', () => {

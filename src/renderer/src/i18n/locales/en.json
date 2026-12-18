@@ -23091,6 +23091,12 @@
       "useKnownId": "Use known user ID \"{{value0}}\""
     },
     "native-chat": {
+      "agentReplyTab": {
+        "open": "Open reply in Markdown tab",
+        "title": "Agent reply",
+        "unavailable": "This reply is unavailable in this window.",
+        "upgradeHost": "Update the workspace host to open replies in Markdown tabs."
+      },
       "install": {
         "checking": "Checking whether {{agent}} is ready on this host…",
         "cliInstall": "Install",

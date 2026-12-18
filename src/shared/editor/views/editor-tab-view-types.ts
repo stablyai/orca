@@ -106,6 +106,7 @@ export type EditorTabView =
       markdownPreviewAnchor?: string
     }
   | { mode: 'conflict-review'; conflictReview?: ConflictReviewState }
+  | { mode: 'agent-reply' }
   | { mode: 'git-graph' }
   | { mode: 'pull-request' }
   | { mode: 'check-details'; checkRunDetails?: OpenCheckRunDetailsState }

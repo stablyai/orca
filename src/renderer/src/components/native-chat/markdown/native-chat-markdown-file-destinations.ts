@@ -133,7 +133,8 @@ function fileRewrite(url: string | undefined): FileRewrite | null {
  */
 function rewriteFileDestinations(
   node: MarkdownNode,
-  definitions: Map<string, ResolvedDefinition>
+  definitions: Map<string, ResolvedDefinition>,
+  previewLinkedImages: boolean
 ): void {
   const definition =
     (node.type === 'linkReference' || node.type === 'imageReference') && node.identifier
@@ -158,8 +159,11 @@ function rewriteFileDestinations(
   // One pass builds the new child list, so many previewing paragraphs stay linear.
   let children: MarkdownNode[] | undefined
   node.children.forEach((child, index) => {
-    const previews = child.type === 'paragraph' ? linkedImagePreviews(child, definitions) : null
-    rewriteFileDestinations(child, definitions)
+    const previews =
+      previewLinkedImages && child.type === 'paragraph'
+        ? linkedImagePreviews(child, definitions)
+        : null
+    rewriteFileDestinations(child, definitions, previewLinkedImages)
     if (previews && !children) {
       children = node.children!.slice(0, index)
     }
@@ -174,7 +178,9 @@ function rewriteFileDestinations(
   }
 }
 
-export function remarkNativeChatFileDestinations(): (tree: MarkdownNode) => void {
+export function remarkNativeChatFileDestinations({ previewLinkedImages = true } = {}): (
+  tree: MarkdownNode
+) => void {
   return (tree) => {
     const definitions = new Map<string, ResolvedDefinition>()
     function collectDefinitions(node: MarkdownNode): void {
@@ -193,6 +199,6 @@ export function remarkNativeChatFileDestinations(): (tree: MarkdownNode) => void
       }
     }
     collectDefinitions(tree)
-    rewriteFileDestinations(tree, definitions)
+    rewriteFileDestinations(tree, definitions, previewLinkedImages)
   }
 }

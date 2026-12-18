@@ -112,7 +112,7 @@ export function closedTabRecordOf(
   }
   const view = workspace.editorViews?.[tab.id]
   // A rendered preview is a throwaway view of another file, as the window's stack skips it.
-  if (view?.view.mode === 'markdown-preview') {
+  if (view?.view.mode === 'markdown-preview' || view?.view.mode === 'agent-reply') {
     return null
   }
   const file = editorTabFile(workspace, tab.entityId)

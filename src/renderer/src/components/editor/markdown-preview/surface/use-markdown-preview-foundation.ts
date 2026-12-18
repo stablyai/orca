@@ -24,6 +24,7 @@ export function useMarkdownPreviewFoundation({
   showTableOfContents,
   markdownDocuments,
   markdownAnnotationsEnabled,
+  disableImages = false,
   largePreview = false
 }: {
   content: string
@@ -33,6 +34,7 @@ export function useMarkdownPreviewFoundation({
   sourceRuntimeEnvironmentId: string | null | undefined
   showTableOfContents: boolean
   markdownDocuments: MarkdownDocument[]
+  disableImages?: boolean
   largePreview?: boolean
   markdownAnnotationsEnabled: boolean
 }) {
@@ -44,7 +46,7 @@ export function useMarkdownPreviewFoundation({
     sourceFileId,
     sourceWorktreeId,
     sourceRuntimeEnvironmentId,
-    prewarmImages: !largePreview
+    prewarmImages: !disableImages && !largePreview
   })
   const {
     rootRef,

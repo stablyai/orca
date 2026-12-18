@@ -23,6 +23,9 @@ const EMPTY_MARKDOWN_DOCUMENTS: MarkdownDocument[] = []
 
 export default function MarkdownPreview({
   content,
+  disableImages = false,
+  nativeChatFileLinks = false,
+  linkClickOverride,
   filePath,
   sourceFileId = null,
   sourceWorktreeId = null,
@@ -48,6 +51,7 @@ export default function MarkdownPreview({
     showTableOfContents,
     markdownDocuments,
     markdownAnnotationsEnabled,
+    disableImages,
     largePreview: incomingLargePreview
   })
   const { rootRef } = foundation
@@ -58,7 +62,8 @@ export default function MarkdownPreview({
   const documentState = useMarkdownPreviewDocument(
     foundation.renderedContent,
     largePreview,
-    recordBeforeSwap
+    recordBeforeSwap,
+    nativeChatFileLinks
   )
   const annotationsEnabled = markdownAnnotationsEnabled && !documentState.refreshing
   const largeDocument = documentState.status === 'ready' ? documentState.document : null
@@ -89,7 +94,9 @@ export default function MarkdownPreview({
     foundation,
     viewport,
     filePath,
-    onOpenDocument
+    onOpenDocument,
+    disableImages,
+    linkClickOverride
   })
 
   // The open file's own workspace and path, so folder workspaces get the action too.
@@ -109,6 +116,7 @@ export default function MarkdownPreview({
           viewport={viewport}
           reviewActions={reviewActions}
           components={components}
+          nativeChatFileLinks={nativeChatFileLinks}
           filePath={filePath}
           showTableOfContents={showTableOfContents}
           onCloseTableOfContents={onCloseTableOfContents}

@@ -8,6 +8,7 @@ import {
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
 import {
+  LAYOUT_AGENT_REPLY_CAPABILITY,
   LAYOUT_EMPTY_GROUPS_CAPABILITY,
   LAYOUT_INTENTS_RUNTIME_CAPABILITY,
   LAYOUT_REMOTE_CLIENT_CAPABILITY
@@ -147,6 +148,7 @@ export function createServerLayoutApplyRoute(options: {
     serverTabId: (desktopTabId) => translator.serverTabId(worktreeId, desktopTabId),
     desktopTabId: (serverTabId) => translator.desktopTabId(worktreeId, serverTabId),
     redraw,
+    supportsAgentReply: capabilities.includes(LAYOUT_AGENT_REPLY_CAPABILITY),
     holdsEmptyGroups: capabilities.includes(LAYOUT_EMPTY_GROUPS_CAPABILITY),
     serverLayout: () => translator.serverLayout(worktreeId)
   }

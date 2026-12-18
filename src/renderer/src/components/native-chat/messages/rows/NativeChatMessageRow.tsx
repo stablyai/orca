@@ -100,6 +100,7 @@ export type MessageRowProps = {
   inActingTurn?: boolean
   /** In a turn: whether this row holds the response's actions (its last words, else its last images). */
   endsResponse?: boolean
+  onOpenReply?: (message: NativeChatMessage) => void
   latestResponse?: boolean
   /** Align this message's top to the top of the scroll viewport. */
   onScrollMessageToTop: (el: HTMLElement) => void

@@ -27,7 +27,7 @@ export type MarkdownPreviewDocument = {
 export type MarkdownPreviewRenderedBlock = { index: number; tree: Root; oversized: boolean }
 export type MarkdownPreviewDocumentMatch = { block: number; occurrence: number }
 export type MarkdownPreviewWorkerRequest =
-  | { id: number; type: 'load'; content: string }
+  | { id: number; type: 'load'; content: string; nativeChatFileLinks?: boolean }
   | { id: number; type: 'blocks'; indices: number[] }
   | { id: number; type: 'search'; query: string }
   | { id: number; type: 'cancel-search' }

@@ -21878,6 +21878,12 @@
   },
   "components": {
     "native-chat": {
+      "agentReplyTab": {
+        "open": "在 Markdown 标签页中打开回复",
+        "title": "Agent 回复",
+        "unavailable": "此窗口中无法查看该回复。",
+        "upgradeHost": "请更新工作区主机，以便在 Markdown 标签页中打开回复。"
+      },
       "install": {
         "checking": "正在检查 {{agent}} 是否已在此主机上就绪…",
         "cliInstall": "安装",

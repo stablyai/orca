@@ -2,6 +2,8 @@
 
 import type { Tab, TabContentType } from '../tab-groups/tab-types'
 
+export const AGENT_REPLY_TAB_PREFIX = 'agent-reply::'
+
 /** Diff, conflict and check tabs: their documents live in memory only and are never saved. */
 export function isTransientEditorContentType(contentType: TabContentType): boolean {
   return (
@@ -20,6 +22,9 @@ export function restoresSavedContentTab(
 ): boolean {
   if (tab.contentType === 'editor' && tab.entityId.startsWith('html-preview::')) {
     return false
+  }
+  if (tab.contentType === 'editor' && tab.entityId.startsWith(AGENT_REPLY_TAB_PREFIX)) {
+    return keepsView()
   }
   if (!isTransientEditorContentType(tab.contentType)) {
     return true

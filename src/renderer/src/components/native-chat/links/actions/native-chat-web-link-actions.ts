@@ -2,7 +2,8 @@ import type { LinkActionRequest } from '@/components/link-actions/link-action-re
 // Chat shares the terminal's link-click vocabulary: plain click asks, modifier click opens.
 import {
   isTerminalLinkActionActivation,
-  isTerminalLinkDirectActivation
+  isTerminalLinkDirectActivation,
+  isTerminalMiddleClickActivation
 } from '@/components/terminal-pane/links/gestures/terminal-link-activation'
 import type { TerminalLinkClickBehavior } from '@/components/terminal-pane/links/gestures/terminal-link-click-behavior'
 import {
@@ -24,6 +25,7 @@ export type NativeChatWebLinkDeps = {
   destinations: HttpLinkActionDestinations
   /** Off: a plain click opens the routed destination outright, as it did before actions existed. */
   actionsEnabled: boolean
+  opensInSystemBrowserOnMiddleClick?: boolean
   plainClickBehavior?: TerminalLinkClickBehavior
   restoreFocus: () => void
   request: (request: LinkActionRequest) => void
@@ -71,6 +73,11 @@ export function handleNativeChatWebLink(
   const open = (destination: HttpLinkDestination | undefined): void =>
     openNativeChatWebLink(url, deps, destination)
 
+  if (deps.opensInSystemBrowserOnMiddleClick && isTerminalMiddleClickActivation(event)) {
+    event.preventDefault()
+    open('system')
+    return true
+  }
   if (isTerminalLinkDirectActivation(event)) {
     event.preventDefault()
     open(httpLinkDirectClickDestination(deps.destinations, event.shiftKey))

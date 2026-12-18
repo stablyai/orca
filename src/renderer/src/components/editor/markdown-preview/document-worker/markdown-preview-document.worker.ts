@@ -34,7 +34,11 @@ self.onmessage = async (event: MessageEvent<MarkdownPreviewWorkerRequest>): Prom
     const engine = await enginePromise
     switch (request.type) {
       case 'load':
-        send({ id: request.id, type: 'loaded', document: engine.load(request.content) })
+        send({
+          id: request.id,
+          type: 'loaded',
+          document: engine.load(request.content, request.nativeChatFileLinks)
+        })
         break
       case 'blocks':
         if (!isPierreHighlightsReady() && engine.hasCodeBlocks(request.indices)) {

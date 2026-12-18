@@ -302,5 +302,7 @@ function editorTabReopenRecord(
 ): 'user' | 'cleanup' {
   const file = state.openFiles.find((entry) => entry.id === tab.entityId)
   const placeholder = file?.isUntitled && !file.isDirty && !state.editorDrafts[file.id]
-  return placeholder || file?.mode === 'markdown-preview' ? 'cleanup' : 'user'
+  return placeholder || file?.mode === 'markdown-preview' || file?.mode === 'agent-reply'
+    ? 'cleanup'
+    : 'user'
 }

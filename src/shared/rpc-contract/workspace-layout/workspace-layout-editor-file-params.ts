@@ -27,6 +27,7 @@ const EDITOR_VIEW_MODES: ReadonlySet<unknown> = new Set<EditorTabView['mode']>([
   'edit',
   'diff',
   'markdown-preview',
+  'agent-reply',
   'conflict-review',
   'check-details',
   'git-graph',

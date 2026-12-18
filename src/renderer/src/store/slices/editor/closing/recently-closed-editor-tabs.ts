@@ -195,7 +195,11 @@ export function createRecentlyClosedEditorTabs(
           const positionIndex = createRecentlyClosedTabPositionIndex(records, activeWorktreeId)
           for (const f of [...capturedFiles].toReversed()) {
             // Skip deleted empty placeholders, ephemeral previews and chat visuals so undo retains useful paths only.
-            if (untitledIdsToDelete.has(f.id) || f.mode === 'markdown-preview') {
+            if (
+              untitledIdsToDelete.has(f.id) ||
+              f.mode === 'markdown-preview' ||
+              f.mode === 'agent-reply'
+            ) {
               continue
             }
             const snap = closedEditorFileSnapshot(f)

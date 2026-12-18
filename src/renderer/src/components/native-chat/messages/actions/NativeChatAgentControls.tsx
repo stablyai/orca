@@ -1,5 +1,5 @@
 import { useContext } from 'react'
-import { ArrowUp } from 'lucide-react'
+import { ArrowUp, Glasses } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '../../../../lib/class-names'
 import { useTranslate } from '../../../../i18n/use-translate'
@@ -17,6 +17,7 @@ export function NativeChatAgentControls({
   messageId,
   timestamp,
   onScrollToTop,
+  onOpenReply,
   action,
   className
 }: {
@@ -25,12 +26,17 @@ export function NativeChatAgentControls({
   messageId?: string
   timestamp: number | null
   onScrollToTop: () => void
+  onOpenReply?: () => void
   /** A row action of its own, drawn beside Copy (Fork). */
   action?: React.ReactNode
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const replyBot = useContext(NativeChatReplyBotContext)
+  const openReplyLabel = t(
+    'components.native-chat.agentReplyTab.open',
+    'Open reply in Markdown tab'
+  )
   const scrollToTopLabel = t(
     'components.native-chat.scrollMessageToTop',
     'Scroll this message to top'
@@ -60,6 +66,23 @@ export function NativeChatAgentControls({
           }}
           className={ROW_ACTION_TONE}
         />
+      ) : null}
+      {onOpenReply ? (
+        <Tooltip>
+          <TooltipTrigger asChild aria-describedby={undefined}>
+            <button
+              type="button"
+              onClick={onOpenReply}
+              aria-label={openReplyLabel}
+              className="flex size-6 shrink-0 items-center justify-center rounded-md text-chat-hint transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <Glasses className="size-3.5" aria-hidden="true" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={4}>
+            {openReplyLabel}
+          </TooltipContent>
+        </Tooltip>
       ) : null}
       {action}
       <Tooltip>

@@ -1,8 +1,12 @@
+import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 
 export type MarkdownPreviewProps = {
   content: string
+  disableImages?: boolean
+  nativeChatFileLinks?: boolean
+  linkClickOverride?: CommentMarkdownLinkClickHandler | null
   filePath: string
   sourceFileId?: string | null
   sourceWorktreeId?: string | null

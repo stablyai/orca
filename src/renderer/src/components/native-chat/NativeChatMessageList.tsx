@@ -1,3 +1,4 @@
+import { useOpenNativeChatReply } from './messages/actions/use-open-native-chat-reply'
 import type { NativeChatMessageListProps } from './native-chat-message-list-props'
 import { nativeChatTranscriptOuterClass } from './appearance/native-chat-appearance-style'
 import { NativeChatTranscriptViewport } from './NativeChatTranscriptViewport'
@@ -81,6 +82,8 @@ export function NativeChatMessageList({
   turnActivity,
   stopping = false,
   runtimeContext,
+  workspaceId,
+  replyLinkContext,
   botHome,
   turnBot,
   structuredAttachments = false,
@@ -309,6 +312,7 @@ export function NativeChatMessageList({
     slots: allSlots
   })
 
+  const openReply = useOpenNativeChatReply(workspaceId, replyLinkContext)
   const rowContext = useNativeChatTranscriptRowContext({
     session,
     turnBot,
@@ -323,6 +327,7 @@ export function NativeChatMessageList({
     runtimeContext,
     onToggleExpandedTurn: toggleExpandedTurn,
     onOpenSubagent: scope.open,
+    onOpenReply: openReply,
     onScrollMessageToTop: scrollMessageToTop,
     onRevealDiff: navigation.revealDiff
   })

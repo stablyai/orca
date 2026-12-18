@@ -60,10 +60,11 @@ function closeServerTab(environmentId: string, key: string, tab: HandedOver): Pr
 function desktopOnlyHandovers(
   state: AppState,
   key: string,
-  layout: PublishedWorkspaceLayout | undefined
+  layout: PublishedWorkspaceLayout | undefined,
+  supportsAgentReply: boolean
 ): DesktopTabHandover[] {
   return [
-    ...desktopOnlyEditorOpens(state, key, layout).map((open) => ({
+    ...desktopOnlyEditorOpens(state, key, layout, supportsAgentReply).map((open) => ({
       tabId: open.tabId,
       entityId: open.fileId,
       commands: [serverEditorOpen(key, open)],
@@ -92,7 +93,8 @@ export type ServerEditorHandover = {
 function desktopOnlyEditorOpens(
   state: AppState,
   key: string,
-  layout: PublishedWorkspaceLayout | undefined
+  layout: PublishedWorkspaceLayout | undefined,
+  supportsAgentReply: boolean
 ): EditorOpen[] {
   const listed = new Set(layout?.tabs.map((tab) => tab.id))
   const tabs = new Map((state.unifiedTabsByWorktree[key] ?? []).map((tab) => [tab.id, tab]))
@@ -103,7 +105,11 @@ function desktopOnlyEditorOpens(
       return []
     }
     const file = state.openFiles.find((open) => open.id === tab.entityId && open.worktreeId === key)
-    if (!file || file.mirroredFromRuntimeSession === true) {
+    if (
+      !file ||
+      file.mirroredFromRuntimeSession === true ||
+      (file.mode === 'agent-reply' && !supportsAgentReply)
+    ) {
       return []
     }
     return [
@@ -140,6 +146,7 @@ export function createServerEditorHandover(options: {
   environmentId: string
   getState: () => AppState
   serverLayout: (key: string) => PublishedWorkspaceLayout | undefined
+  supportsAgentReply: () => boolean
   /** A workspace's hand-overs all answered: it may gate now. */
   onAnswered: () => void
 }): ServerEditorHandover {
@@ -247,9 +254,12 @@ export function createServerEditorHandover(options: {
         return false
       }
       const tabs = handedOver.get(key)
-      const opens = desktopOnlyHandovers(state, key, options.serverLayout(key)).filter(
-        (open) => !tabs?.has(open.tabId)
-      )
+      const opens = desktopOnlyHandovers(
+        state,
+        key,
+        options.serverLayout(key),
+        options.supportsAgentReply()
+      ).filter((open) => !tabs?.has(open.tabId))
       // Handed over, then closed here before the gate: the server's frames would draw it back.
       const closedSince = [...(tabs?.values() ?? [])].filter(
         (tab) => !showsDesktopTab(state, key, tab)

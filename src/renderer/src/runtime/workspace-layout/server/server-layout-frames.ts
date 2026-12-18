@@ -5,7 +5,10 @@
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { LAYOUT_REOPEN_HELD_PANES_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
+import {
+  LAYOUT_AGENT_REPLY_CAPABILITY,
+  LAYOUT_REOPEN_HELD_PANES_CAPABILITY
+} from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import { followServerHandles } from './server-handle-wait'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import { routingInputs, sameValues } from './server-layout-frame-routing-inputs'
@@ -89,6 +92,7 @@ function openServerFrames(
       environmentId,
       getState: () => store.getState(),
       serverLayout: (key) => translator.serverLayout(key),
+      supportsAgentReply: () => serverCapabilities().includes(LAYOUT_AGENT_REPLY_CAPABILITY),
       onAnswered: () => admitNew()
     })
   /** Per connection: a workspace a refusal kept on the mirror tries again on the next one. */
