@@ -131,20 +131,28 @@ async function copyToHost(
   udid: string,
   clipboard: SimulatorHostClipboard,
   watching: () => boolean,
-  hostAtChange: Promise<HostClipboardState | null>
+  countAtChange: Promise<number | null>
 ): Promise<void> {
   const allowed = (): boolean => watching() && clipboard.enabled()
   if (!allowed()) {
     return
   }
-  const hostBefore = await hostAtChange
+  const before = await countAtChange
+  // A count past the snapshot is a newer host copy, unless it is Orca's own last write.
+  const unchanged = (count: number | null | undefined): boolean =>
+    before !== null && count != null && (count === before || count === ownWriteChangeCount)
   // Loaded here so registering the emulator handlers at startup does not load the paste code.
   const { orcaStagedSimulatorTextCheck, readSimulatorPasteboard } =
     await import('./simulator-text-input')
   const isOrcaStaged = orcaStagedSimulatorTextCheck(udid)
   const text = await readSimulatorPasteboard(udid)
-  // Simulator.app syncs host copies in; writing one back as plain text would drop its rich content.
-  if (!hostBefore || !text || isOrcaStaged(text) || hostBefore.text === text || !allowed()) {
+  if (before === null || !text || isOrcaStaged(text) || !allowed()) {
+    return
+  }
+  // Host text is read only now, for a real guest copy. Simulator.app syncs host copies in; writing
+  // one back as plain text would drop its rich content.
+  const host = await readHostClipboard()
+  if (!host || !unchanged(host.changeCount) || host.text === text || !allowed()) {
     return
   }
   // Rechecked in the queue: the pane, the setting or the host clipboard may have changed meanwhile.
@@ -153,11 +161,7 @@ async function copyToHost(
     if (!allowed()) {
       return false
     }
-    const count = await readHostChangeCount()
-    written =
-      allowed() &&
-      count !== null &&
-      (count === hostBefore.changeCount || count === ownWriteChangeCount)
+    written = unchanged(await readHostChangeCount()) && allowed()
     return written
   })
   if (written) {
@@ -172,14 +176,14 @@ function startWatch(udid: string, clipboard: SimulatorHostClipboard): () => void
   let respawnTimer: ReturnType<typeof setTimeout> | null = null
   let respawnDelay = RESPAWN_MIN_MS
   let reading = false
-  let hostAtLatestChange: Promise<HostClipboardState | null> | null = null
+  let hostAtLatestChange: Promise<number | null> | null = null
 
   const onChanged = (): void => {
     if (stopped || !clipboard.enabled()) {
       return
     }
     // Snapshot now so a later host copy wins; a burst reuses the waiting snapshot, which only drops more.
-    hostAtLatestChange ??= readHostClipboard()
+    hostAtLatestChange ??= readHostChangeCount()
     if (reading) {
       return
     }

@@ -12,7 +12,8 @@ const device = vi.hoisted(() => ({
   simulatorReadGate: Promise.resolve(),
   copyReachesSimulator: true,
   readBackFails: false,
-  countReadFails: false,
+  // Count reads that succeed before the rest fail; Infinity never fails.
+  countReadsLeft: Number.POSITIVE_INFINITY,
   children: new Array<FakeChild>()
 }))
 
@@ -23,7 +24,7 @@ vi.mock('@orca/process-host', () => ({
     if (spec.program === '/usr/bin/osascript') {
       device.hostReads += 1
       const countOnly = !spec.args.some((arg) => arg.includes('stringForType'))
-      if (countOnly && device.countReadFails) {
+      if (countOnly && device.countReadsLeft-- <= 0) {
         return { code: 1, stdout: '', timedOut: false, stdoutTruncated: false }
       }
       return {
@@ -125,12 +126,13 @@ describe('watchSimulatorClipboard', () => {
     device.simulatorReadGate = Promise.resolve()
     device.copyReachesSimulator = true
     device.readBackFails = false
-    device.countReadFails = false
+    device.countReadsLeft = Number.POSITIVE_INFINITY
   })
 
   it('writes nothing when the host clipboard cannot be read right before the write', async () => {
     const release = showSimulator()
-    device.countReadFails = true
+    // The snapshot's count read succeeds; the one in the queue fails.
+    device.countReadsLeft = 1
     copyInSimulator('copied by the person')
 
     await vi.waitFor(() => expect(decisions).toEqual([false]))
@@ -143,9 +145,11 @@ describe('watchSimulatorClipboard', () => {
     const finishFirstRead = await copyTwiceWhileFirstIsRead()
     device.host = { changeCount: 2, text: 'newer host copy' }
     finishFirstRead()
+    await vi.waitFor(() => expect(device.simulatorReads).toBe(2))
+    // Passes run one at a time, so a later copy syncing means both earlier ones were dropped.
+    copyInSimulator('later copy')
 
-    await vi.waitFor(() => expect(decisions).toEqual([false, false]))
-    expect(written).toEqual([])
+    await vi.waitFor(() => expect(written).toEqual(['later copy']))
     release()
   })
 
