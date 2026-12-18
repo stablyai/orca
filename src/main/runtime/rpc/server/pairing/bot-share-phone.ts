@@ -40,12 +40,22 @@ export async function provisionBotSharePhone(
   if (!share) {
     throw new Error('share_phone_refused')
   }
-  const { device, added } = await bindBotShareDevice(deps, {
-    botId,
-    accountId,
-    devicePublicKey: params.devicePublicKey,
-    phone: { parentDeviceId, shareId: share.shareId }
-  })
+  // Runs in the write turn: behind the computer's ID replacement, an add would orphan the phone.
+  const assertParentCurrent = () => {
+    deps.assertCurrent()
+    if (deps.store.get(parentDeviceId) !== parent.device) {
+      throw new Error('share_phone_refused')
+    }
+  }
+  const { device, added } = await bindBotShareDevice(
+    { ...deps, assertCurrent: assertParentCurrent },
+    {
+      botId,
+      accountId,
+      devicePublicKey: params.devicePublicKey,
+      phone: { parentDeviceId, shareId: share.shareId }
+    }
+  )
   let offer: BotTeamShareOffer | undefined
   if (!added) {
     offer = await inviteBotShareDevice(deps, device)

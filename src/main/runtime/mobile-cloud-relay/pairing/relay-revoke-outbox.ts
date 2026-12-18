@@ -4,7 +4,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   hardenExistingSecureFile,
-  writeSecureJsonFile
+  writeSecureFile
 } from '../../../../shared/secure-storage/secure-file'
 import { retryFileWriterLock, withFileWriterLock } from '../../../sqlite/file-writer-lock'
 
@@ -101,33 +101,54 @@ export class RelayRevokeOutbox {
 
   private save(items: readonly unknown[]): void {
     this.cached = undefined
-    writeSecureJsonFile(this.path, items)
+    this.write(this.path, JSON.stringify(items, null, 2))
   }
 
-  // Preserve unknown rows on mutation and refuse to replace an unreadable outbox.
+  // Synced before the rename, so a crash cannot leave a truncated file.
+  private write(path: string, contents: string): void {
+    writeSecureFile(path, contents, { durable: true })
+  }
+
+  // Preserve unknown rows on mutation; only content that was read may ever be replaced.
   private read(cacheForDemand = false): unknown[] {
     if (cacheForDemand) {
       this.cached = undefined
     }
+    let stamp: string | false | undefined
+    let text: string | undefined
+    let items: unknown[] | undefined
     try {
       hardenExistingSecureFile(this.path)
       // Stamp after hardening (chmod changes ctime), before reading a possible sibling rename.
-      const stamp = cacheForDemand && this.stamp()
-      const parsed: unknown = JSON.parse(readFileSync(this.path, 'utf-8'))
+      stamp = cacheForDemand && this.stamp()
+      text = readFileSync(this.path, 'utf-8')
+      const parsed: unknown = JSON.parse(text)
       if (Array.isArray(parsed)) {
-        if (stamp) {
-          this.cached = { stamp, byOwner: indexPending(parsed) }
-        }
-        return parsed
+        items = parsed
       }
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
         return []
       }
     }
-    throw new Error(
-      `Cannot read the relay revoke outbox at ${this.path}. Refusing to overwrite it.`
-    )
+    if (!items) {
+      // Unread content cannot be set aside, so it must not be replaced either.
+      if (text === undefined) {
+        throw new Error(
+          `Cannot read the relay revoke outbox at ${this.path}. Refusing to overwrite it.`
+        )
+      }
+      items = []
+      // Read but corrupt: under the writer lock, keep one copy and restart empty.
+      if (!cacheForDemand) {
+        this.write(`${this.path}.corrupt-${Date.now()}`, text)
+        this.save(items)
+      }
+    }
+    if (stamp) {
+      this.cached = { stamp, byOwner: indexPending(items) }
+    }
+    return items
   }
 }
 

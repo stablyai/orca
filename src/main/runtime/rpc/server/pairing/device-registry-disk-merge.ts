@@ -268,7 +268,8 @@ export class DeviceRegistryWriter {
       // Still being written by someone else; a torn read proves nothing, so wait and re-read.
       return { kind: 'torn' }
     }
-    if (options.revocation && (disk.unreadable || disk.corruptFilePending)) {
+    // A corrupt file falls through to quarantine and rewrite; refusing it only blocked the revoke.
+    if (options.revocation && disk.unreadable) {
       throw new Error('Cannot verify the device revocation against an unreadable registry')
     }
     if (options.backupCorrupt && !state.backedUpCorrupt) {

@@ -1,12 +1,13 @@
 // An admin's device removal on the host (or the pairing CLI's add) lands in the file while orcad
 // runs; a later save from orcad's memory must never resurrect a removed device.
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { removeTreeSync } from '../../../../../shared/file-write/windows-transient-lock-removal'
 import { DeviceRegistry } from './device-registry'
+import { DeviceRevocation } from './device-revocation-plan'
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 
 let dir: string
@@ -81,6 +82,28 @@ describe('device registry saves over an externally edited file', () => {
     await vi.waitFor(() => expect(registry.getDevice(desktop.deviceId)).toBeNull())
     expect(fileIds()).toEqual([phone.deviceId])
     expect(registry.validateToken(desktop.token)).toBeNull()
+  })
+
+  // Refusing this left the device paired until some unrelated save set the file aside.
+  it('revokes a device when the registry file needs quarantine', () => {
+    const { desktop, phone } = pairedRegistry()
+    const path = join(dir, DEVICE_REGISTRY_FILENAME)
+    const rows: unknown[] = JSON.parse(readFileSync(path, 'utf8'))
+    writeFileSync(path, JSON.stringify([...rows, { deviceId: 'unreadable-row', bogus: true }]))
+    const registry = new DeviceRegistry(dir)
+    const target = registry.getDevice(desktop.deviceId)
+    if (!target) {
+      throw new Error('expected the desktop row')
+    }
+
+    expect(registry.revokeDevices(new DeviceRevocation([target], () => true))).toBe(true)
+
+    const reloaded = new DeviceRegistry(dir)
+    expect(reloaded.validateToken(desktop.token)).toBeNull()
+    expect(reloaded.validateToken(phone.token)?.deviceId).toBe(phone.deviceId)
+    const copies = readdirSync(dir).filter((name) => name.includes('.corrupt-'))
+    expect(copies).toHaveLength(1)
+    expect(readFileSync(join(dir, copies[0]!), 'utf8')).toContain('unreadable-row')
   })
 
   it('keeps a device another writer added, and removes what this process removes', () => {
