@@ -6,6 +6,7 @@ import {
   isDshSessionLogPath,
   selectDshCanonicalGenerationFiles
 } from '../../shared/dsh-session-log'
+import { getDshHome } from './hook-settings'
 
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
 
@@ -66,8 +67,9 @@ async function canonicalDshLogInDir(sessionDir: string): Promise<string | null> 
 /** DSH persists `<dshHome>/sessions/<encoded-cwd>/<session-id>/session(.vN)?.jsonl(.zstd)?`. */
 export const DSH_TRANSCRIPT_IMPORT = directoryTranscriptImport({
   conversationStore: ({ accountHomePath }) => join(accountHomePath, 'sessions'),
+  // The chat's own home, then the roots Session History lists DSH conversations from.
   accountHomeCandidates: ({ selectedAccountHomePath }) => [
-    ...new Set([selectedAccountHomePath, join(homedir(), '.dsh')])
+    ...new Set([selectedAccountHomePath, getDshHome(), join(homedir(), '.dsh')])
   ],
   findTranscript: async ({ providerSessionId, store, workspaceCwd }) => {
     if (!SESSION_ID.test(providerSessionId)) {
