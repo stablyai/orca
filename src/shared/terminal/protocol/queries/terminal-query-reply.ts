@@ -10,6 +10,9 @@ const CPR_OR_DSR_PREFIX_RE = new RegExp('^\\u001b\\[\\??[0-9;]*[Rn]')
 const DEVICE_ATTRIBUTES_PREFIX_RE = new RegExp('^\\u001b\\[[?>=]?[0-9;]*c')
 // 4/6 = pixel-size reports, 8 = text-area size in characters (answer to CSI 18t).
 const WINDOW_SIZE_REPORT_PREFIX_RE = new RegExp('^\\u001b\\[[468];[0-9]+;[0-9]+t')
+const SIXEL_GRAPHICS_REPORT_PREFIX_RE = new RegExp(
+  '^\\u001b\\[\\?(?:1;0;[0-9]+|2;0;[0-9]+;[0-9]+)S'
+)
 // `?` optional: private-mode reports carry it (DECRPM), ANSI-mode reports don't.
 const DECRPM_PREFIX_RE = new RegExp('^\\u001b\\[\\??[0-9;]*\\$y')
 // The ? distinguishes Kitty flag replies from Kitty keystrokes, which must stay batched.
@@ -40,6 +43,7 @@ const QUERY_REPLY_PREFIX_RES = [
   CPR_OR_DSR_PREFIX_RE,
   DEVICE_ATTRIBUTES_PREFIX_RE,
   WINDOW_SIZE_REPORT_PREFIX_RE,
+  SIXEL_GRAPHICS_REPORT_PREFIX_RE,
   DECRPM_PREFIX_RE,
   KITTY_FLAGS_PREFIX_RE,
   KITTY_GRAPHICS_PREFIX_RE,

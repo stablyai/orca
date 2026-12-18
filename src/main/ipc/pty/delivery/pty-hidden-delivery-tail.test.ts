@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { PtyModelRestoreNeededEvent } from '../../../../shared/terminal/replay/pty-model-restore-marker'
+import {
+  advancePartialEscapeTailWithState,
+  GROUND_PARTIAL_ESCAPE_TAIL_STATE
+} from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { createPtyIpcSession, type PtyRendererDelivery } from '../session'
 import { acceptPtyDataForRenderer } from './accept'
@@ -12,6 +16,7 @@ import {
   resetRendererScopedHiddenPtyDeliveryStateForPredicate
 } from './pty-hidden-delivery-gate'
 import { getRetainedHiddenPtyTailChars, HIDDEN_TAIL_MAX_CHARS } from './pty-hidden-delivery-tail'
+import { _resetPtyEscapeBoundaryForTest } from './pty-escape-boundary'
 import { ptySizes } from './visibility-state'
 import { wirePtyIpcSession } from './wire-session'
 
@@ -32,10 +37,13 @@ function isDataPayload(value: unknown): value is { data: string } {
   )
 }
 
-function createPane(options: { tailReplayEnabled?: boolean; retainTail?: boolean } = {}) {
-  const { tailReplayEnabled = true, retainTail = true } = options
+function createPane(
+  options: { tailReplayEnabled?: boolean; retainTail?: boolean; inlineImagesEnabled?: boolean } = {}
+) {
+  const { tailReplayEnabled = true, retainTail = true, inlineImagesEnabled = true } = options
   const sent: { channel: string; payload: unknown }[] = []
   let seq = 0
+  let escapeTail = GROUND_PARTIAL_ESCAPE_TAIL_STATE
   const session = createPtyIpcSession({
     mainWindow: testDouble<PtyRendererDelivery>({
       isDestroyed: () => false,
@@ -50,12 +58,24 @@ function createPane(options: { tailReplayEnabled?: boolean; retainTail?: boolean
         removeListener: () => {}
       }
     }),
-    runtime: testDouble<OrcaRuntimeService>({ getPtyOutputSequence: () => seq }),
+    runtime: testDouble<OrcaRuntimeService>({
+      getPtyOutputSequence: () => seq,
+      consumeLastPtyEscapeBoundary: (_id: string, data: string) => {
+        const previous = escapeTail
+        escapeTail = advancePartialEscapeTailWithState(previous.tail, data)
+        return {
+          beforeTail: previous.tail,
+          beforeStatePrefix: previous.statePrefix,
+          afterStatePrefix: escapeTail.statePrefix
+        }
+      }
+    }),
     getSettings: () =>
       testDouble<GlobalSettings>({
         terminalMainSideEffectAuthority: true,
         terminalHiddenDeliveryGate: true,
-        terminalHiddenOutputTailReplay: tailReplayEnabled
+        terminalHiddenOutputTailReplay: tailReplayEnabled,
+        terminalInlineImages: inlineImagesEnabled
       })
   })
   wirePtyIpcSession(session)
@@ -104,6 +124,27 @@ describe('hidden delivery tail', () => {
     vi.useRealTimers()
     ptySizes.delete(PTY)
     _resetHiddenRendererPtyDeliveryGateForTest()
+    _resetPtyEscapeBoundaryForTest()
+  })
+
+  it('preserves complete and split SIXEL reads while dropping ordinary output and palette changes', () => {
+    const pane = createPane({ retainTail: false })
+    pane.print('hidden text\x1b[?2;1;')
+    vi.runOnlyPendingTimers()
+    expect(pane.deliveredData()).toBe('visible\r\n')
+
+    pane.print('0S\x1b[?1;3;16S')
+    pane.print('more hidden text\x1b[?1;1;0;0S')
+    pane.print('last hidden text')
+    vi.runOnlyPendingTimers()
+    expect(pane.deliveredData()).toBe('visible\r\n\x1b[?2;1;0S\x1b[?1;1;0;0S')
+  })
+
+  it('does not forward SIXEL reads when inline images are disabled', () => {
+    const pane = createPane({ inlineImagesEnabled: false })
+    pane.print('\x1b[?2;1;0S\x1b[?1;1;0;0S')
+    vi.runOnlyPendingTimers()
+    expect(pane.deliveredData()).toBe('visible\r\n')
   })
 
   it('reveals a small hidden delta as one unhide marker carrying every dropped byte', () => {
