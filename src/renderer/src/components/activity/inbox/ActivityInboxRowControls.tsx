@@ -39,8 +39,8 @@ export function useActivityInboxRowControls(entry: ActivityInboxEntry): {
     handlers?.selection ?? NULL_SELECTION,
     news ? entry.key : NO_PICK_KEY
   )
-  if (entry.kind === 'agent' && entry.running) {
-    // Progress is not unread news, so it draws at the read weight.
+  if (entry.kind === 'agent' && (entry.running || entry.liveOnly)) {
+    // Progress, or a stale turn with nothing finished, is not unread news, so it draws at the read weight.
     return { readState: 'read' }
   }
   if (!handlers || !news) {

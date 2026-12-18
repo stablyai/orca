@@ -2,13 +2,13 @@
 // are answered, not read or cleared; a row kept only because you opened it (`gone`) has nothing left to mark.
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 
-/** Read/unread, clear and select apply: news, not a to-do or a running chat. */
+/** Read/unread, clear and select apply: news, not a to-do, a running chat or a live-only one. */
 export function isActivityInboxEntryNews(entry: ActivityInboxEntry): boolean {
   return (
     entry.kind !== 'access' &&
     !entry.todo &&
     !entry.gone &&
-    !(entry.kind === 'agent' && entry.running)
+    !(entry.kind === 'agent' && (entry.running || entry.liveOnly))
   )
 }
 

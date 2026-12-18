@@ -55,6 +55,8 @@ export type ActivityInboxEntry =
       todo?: true
       /** A live turn, listed only by Show all chats: progress, with nothing to read or clear. */
       running?: true
+      /** A stale turn with no finished one behind it, listed only by Show all chats: nothing to read or mark. */
+      liveOnly?: true
       /** The bot whose workspace the agent runs in: its row is the bot's. */
       bot: Bot | null
       gone?: true
@@ -125,6 +127,7 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
         a.ask === b.ask &&
         a.todo === b.todo &&
         a.running === b.running &&
+        a.liveOnly === b.liveOnly &&
         a.bot === b.bot
       )
     case 'item':
