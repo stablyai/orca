@@ -83,13 +83,13 @@ function makeController(): MobileSessionController {
 
 describe('MobileWorkerAutoCloseStrip', () => {
   it.each(['dark', 'light'] as const)(
-    'renders the inverted square Worker badge before running copy and invokes Keep open (%s)',
+    'renders the inverted square Worker badge before its countdown and invokes Keep open (%s)',
     (scheme) => {
       applyMobileColorScheme(scheme)
       const palette = paletteForScheme(scheme)
       const keepOpen = vi.fn()
       mockAutoClose.mockReturnValue({
-        state: { kept: false, closesAt: null },
+        state: { kept: false, closesAt: '2026-11-17T12:02:00.000Z' },
         nowMs: Date.parse('2026-11-17T12:00:00.000Z'),
         keepOpen
       })
@@ -115,7 +115,7 @@ describe('MobileWorkerAutoCloseStrip', () => {
       })
 
       const texts = tree!.root.findAll((node) => isHost(node, 'Text')).map((n) => n.props.children)
-      expect(texts).toEqual(['Worker', 'Closes 2m after finishing', 'Keep open'])
+      expect(texts).toEqual(['Worker', 'Closes in 2:00', 'Keep open'])
 
       const body = tree!.root.find(
         (node) => isHost(node, 'View') && styleOf(node).flexWrap === 'wrap'
@@ -135,6 +135,20 @@ describe('MobileWorkerAutoCloseStrip', () => {
       expect(keepOpen).toHaveBeenCalledTimes(1)
     }
   )
+
+  it('stays hidden while the worker still works', () => {
+    mockAutoClose.mockReturnValue({
+      state: { kept: false, closesAt: null },
+      nowMs: Date.parse('2026-11-17T12:00:00.000Z'),
+      keepOpen: vi.fn()
+    })
+
+    act(() => {
+      tree = create(createElement(MobileWorkerAutoCloseStrip, { controller: makeController() }))
+    })
+
+    expect(tree!.toJSON()).toBeNull()
+  })
 
   it('shows the Worker badge with countdown once the worker finishes', () => {
     mockAutoClose.mockReturnValue({

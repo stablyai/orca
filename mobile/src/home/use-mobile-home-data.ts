@@ -14,11 +14,13 @@ import {
   type AgentListInput
 } from '../agents/agent-list-rows'
 import { useAgentActivityWrites } from '../agents/use-agent-activity-writes'
+import { activityNeedsYouCount } from '../activity/activity-entries'
 import { accountsSnapshotOptions } from '../accounts/accounts-snapshot-stream'
 import type { AccountsSnapshot } from '../accounts/accounts-snapshot'
 import {
   HOST_LIST_TARGET,
   homeWorktreeCountsKey,
+  hostRepoCatalogQuery,
   NO_HOST_LIST_INPUT
 } from '../host-screen/catalog/host-list-queries'
 import { useNow } from '../hooks/use-now'
@@ -230,19 +232,14 @@ export function useMobileHomeData() {
         if (entry.client.getState() !== 'connected') {
           return
         }
-        // Pull-to-refresh also recovers missed active WSL relayHostRowsChanged notices or failed row reads.
+        // Recover missed notifications and failed reads only for lists on screen.
         await Promise.all([
           refetchHostAgents(entry.hostId, false),
-          queryClient.refetchQueries(
-            { queryKey: [...hostScopeKey(entry.hostId), homeWslHostsQuery.family], type: 'active' },
-            { cancelRefetch: false, throwOnError: false }
-          ),
-          queryClient.refetchQueries(
-            {
-              queryKey: [...hostScopeKey(entry.hostId), homeWslHostRowsQuery.family],
-              type: 'active'
-            },
-            { cancelRefetch: false, throwOnError: false }
+          ...[hostRepoCatalogQuery, homeWslHostsQuery, homeWslHostRowsQuery].map(({ family }) =>
+            queryClient.refetchQueries(
+              { queryKey: [...hostScopeKey(entry.hostId), family], type: 'active' },
+              { cancelRefetch: false, throwOnError: false }
+            )
           )
         ])
       })
@@ -298,8 +295,15 @@ export function useMobileHomeData() {
     subscribed: homeFocused
   })
 
+  // Activity's badge from these counts alone, so it shows before that tab reads any items.
+  const activityNeedsYou = useMemo(
+    () => activityNeedsYouCount(agentsNeedingYou, bots.rows),
+    [agentsNeedingYou, bots.rows]
+  )
+
   return {
     ...connections,
+    activityNeedsYou,
     accountsByHost,
     applyAgentActivity: agentActivity.apply,
     activeAgents,
@@ -312,6 +316,7 @@ export function useMobileHomeData() {
     hostCatalogAuthoritative,
     hostCatalogLoaded,
     hostConnections,
+    homeFocused,
     hostsConnecting,
     needsYouByHost,
     refreshAgents,

@@ -279,20 +279,26 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     },
     []
   )
-  const onOpenFile = useCallback((path: string, toast: (message: string) => void) => {
-    const cur = actionsRef.current
-    if (!cur.hostId) {
-      return
-    }
-    openBotItemFile({
-      path,
-      router: cur.router,
-      hostId: cur.hostId,
-      worktreeId: cur.worktreeId,
-      t: cur.t,
-      toast
-    })
-  }, [])
+  const onOpenFile = useCallback(
+    (path: string, toast: (message: string) => void, current: () => boolean) => {
+      const cur = actionsRef.current
+      if (!cur.hostId) {
+        return
+      }
+      openBotItemFile({
+        path,
+        router: cur.router,
+        client: cur.client,
+        hostId: cur.hostId,
+        executionHost: cur.executionHost,
+        worktreeId: cur.worktreeId,
+        t: cur.t,
+        toast,
+        current
+      })
+    },
+    []
+  )
   const online = connState === 'connected'
   const hostName =
     (server ? server.name : controller.hostName) || t('bots.items.thisComputer', 'The computer')

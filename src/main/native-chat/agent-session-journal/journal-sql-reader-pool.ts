@@ -290,7 +290,12 @@ export class JournalSqlReaderPool {
     let slot = this.slots
       .filter((slot) => slot !== this.forkSlot && (!forFork || slot !== this.conversionSlot))
       .toSorted((a, b) => a.pendingCount - b.pendingCount)[0]
-    if ((!slot || slot.pendingCount > 0) && this.slots.length < JOURNAL_SQL_READERS) {
+    // Avoid opening a second worker for one cleanup page during PR watch discovery.
+    const opening = databaseRead?.kind === 'retired-heads' ? slot?.openingDatabaseRead : undefined
+    const shareWatchReader =
+      opening?.kind === 'pr-watch' && opening.operation.kind === 'watch-chats'
+    const busy = !slot || (slot.pendingCount > 0 && !shareWatchReader)
+    if (busy && this.slots.length < JOURNAL_SQL_READERS) {
       slot = new ReaderSlot(
         this.filename,
         this.originalFilename,

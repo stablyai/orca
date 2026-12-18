@@ -135,8 +135,6 @@
 5 src/main/browser/cookies/sources/browser-cookie-key.ts
 5 src/main/browser/cookies/sources/browser-cookie-safari-import.ts
 1 src/main/browser/cookies/sources/resolve-cookie-import-browser.ts # source profile lookup moved here from browser-route-partition-cookie-import.ts, shared with the site-list worker
-6 src/main/browser/cookies/staging/browser-cookie-staged-import.ts
-16 src/main/browser/cookies/staging/browser-session-cookie-staging.ts
 3 src/main/browser/extensions/api-runtime/browser-extension-worker-shim-source.ts
 3 src/main/browser/extensions/browser-extension-management.ts
 6 src/main/browser/extensions/installation/browser-extension-load-directory.ts
@@ -155,12 +153,10 @@
 1 src/main/browser/import/import-browser-data.ts # user-initiated import looks up one browser family and shares one keychain lookup across categories
 1 src/main/browser/network/execution-routes/ssh-browser-network-execution-route.ts
 4 src/main/browser/routing/partitions/browser-route-partition-binding-store.ts
-5 src/main/browser/routing/partitions/browser-route-partition-pending-deletes.ts
-1 src/main/browser/routing/partitions/browser-route-partition-storage-runtime.ts
 1 src/main/browser/sessions/browser-session-frame-preloads.ts
 1 src/main/browser/sessions/profiles/browser-session-meta-store.ts
 1 src/main/browser/sessions/profiles/browser-session-profile-retirement.ts
-5 src/main/browser/sessions/profiles/browser-session-registry.ts
+3 src/main/browser/sessions/profiles/browser-session-registry.ts
 1 src/main/browser/site-settings/browser-profile-site-store.ts
 1 src/main/browser/site-settings/display/browser-site-display-store.ts
 1 src/main/browser/site-settings/permissions/browser-site-permission-store.ts
@@ -398,7 +394,7 @@
 1 src/main/daemon/launch/daemon-protocol-cleanup.ts
 7 src/main/daemon/launch/daemon-replacement-preflight.ts
 6 src/main/daemon/launch/daemon-spawner.ts
-2 src/main/daemon/launch/daemon-stale-kill.ts
+1 src/main/daemon/launch/daemon-stale-kill.ts
 1 src/main/daemon/launch/local-terminal-daemon-stop.ts
 1 src/main/daemon/observability/daemon-file-log.ts
 2 src/main/daemon/permissions/daemon-tcc-attribution.ts
@@ -581,7 +577,7 @@
 1 src/main/ipc/preflight/preflight-local-env.ts
 1 src/main/ipc/preflight/preflight-wsl-agent-detection.ts
 1 src/main/ipc/preflight/preflight-wsl-command.ts
-11 src/main/ipc/profiles/orca-profile-action-handlers.ts # action charges moved from orca-profiles.ts; the module imports on first invoke, so the sync fs helpers never run at boot
+10 src/main/ipc/profiles/orca-profile-action-handlers.ts # action charges moved from orca-profiles.ts; the module imports on first invoke, so the sync fs helpers never run at boot
 2 src/main/ipc/profiles/orca-profiles.ts # eager list handler reads the profile index once; the action-handler name is only the lazy loader binding
 2 src/main/ipc/pty/delivery/producer-sync.ts
 2 src/main/ipc/pty/delivery/wire-session.ts

@@ -27,6 +27,8 @@ export type RestoredPaneTrigger = {
   byLayoutCommand?: true
   /** Record the replacement terminal as this pane's window start (used by restartPane). */
   trackAsWindowStart?: true
+  /** The local Codex terminal a Restart stopped: its replacement moves accounts only after its exit. */
+  replacesPtyId?: string
   /** A user open's client-held conversation, resumed only when the host holds no record. */
   resumeHint?: PaneResumeHint
 }
