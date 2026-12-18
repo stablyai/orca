@@ -17,6 +17,7 @@ export function McpAppPresentation({
   boxRef,
   themeScope,
   displayMode,
+  confirming,
   setDisplayMode,
   height,
   onCollapse
@@ -26,6 +27,7 @@ export function McpAppPresentation({
   boxRef: RefObject<HTMLDivElement | null>
   themeScope: RefObject<Element | null>
   displayMode: McpAppDisplayMode
+  confirming: boolean
   setDisplayMode: (mode: McpAppDisplayMode) => void
   height: number
   onCollapse: () => void
@@ -34,6 +36,7 @@ export function McpAppPresentation({
   const t = useTranslate()
   const windowFullScreen = useAppStoreKey('isFullScreen')
   const lifted = displayMode !== 'inline'
+  const visible = lifted && !confirming
   const fullscreen = displayMode === 'fullscreen'
   const pip = displayMode === 'pip'
   useLayoutEffect(() => {
@@ -41,32 +44,34 @@ export function McpAppPresentation({
     if (!lifted || !box) {
       return
     }
-    const release = holdNativeChatMcpAppViewRow(box)
+    return holdNativeChatMcpAppViewRow(box)
+  }, [lifted, boxRef])
+  useLayoutEffect(() => {
+    if (!visible) {
+      return
+    }
     const close = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented) {
         setDisplayMode('inline')
       }
     }
     document.addEventListener('keydown', close)
-    return () => {
-      release()
-      document.removeEventListener('keydown', close)
-    }
-  }, [lifted, displayMode, boxRef, setDisplayMode])
+    return () => document.removeEventListener('keydown', close)
+  }, [visible, setDisplayMode])
   // The box joins the top layer for full screen, so the frame keeps its parent and never reloads.
   useLayoutEffect(() => {
     const box = boxRef.current
     if (!box || !MCP_APP_FULLSCREEN_SUPPORTED) {
       return
     }
-    if (lifted !== box.matches(':popover-open')) {
-      if (lifted) {
+    if (visible !== box.matches(':popover-open')) {
+      if (visible) {
         box.showPopover()
       } else {
         box.hidePopover()
       }
     }
-  }, [lifted, displayMode, boxRef, setDisplayMode])
+  }, [visible, displayMode, boxRef])
 
   const reserveMacTrafficLights = hasMacTrafficLights && !windowFullScreen
   const exitLabel = pip
@@ -111,6 +116,7 @@ export function McpAppPresentation({
                 // Escape and a press outside close the popover without React.
                 onToggle: (event: React.ToggleEvent<HTMLDivElement>) => {
                   if (
+                    !confirming &&
                     event.newState === 'closed' &&
                     !event.currentTarget.matches(':popover-open')
                   ) {

@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { AgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store'
@@ -337,6 +337,13 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
     await readMcpAppSnapshot(saved, false, metadata)
     await readMcpAppSnapshot(saved, true, row)
     await writeFile(saved.snapshotPath, '{')
+    expect(await readMcpAppSnapshot(saved, true, metadata)).toBeNull()
+    expect(await readMcpAppSnapshot(saved, true, row)).toMatchObject({
+      html: '<p>Demo</p>',
+      input: null,
+      unavailable: true,
+      result: { isError: true }
+    })
     expect(await hasSuccessfulMcpAppResult(saved, metadata, 'resource')).toBe(false)
     expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(false)
     expect(await hasSuccessfulMcpAppResult(saved, row, 'resource')).toBe(true)
@@ -353,6 +360,7 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
     expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(false)
     await writeFile(saved.snapshotPath, '{')
     expect(await hasSuccessfulMcpAppResult(saved, row, 'resource')).toBe(false)
+    const validPreview = await readFile(app.snapshotPath)
     await writeFile(app.snapshotPath, '{')
     expect(await readMcpAppSnapshot(fallback, false)).toMatchObject({
       input: null,
@@ -372,7 +380,12 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
     )
     await attached.promise
     const fresh = { ...app, viewId: 'new', revision: 'new' }
-    expect(await previews.finish('recover', result, undefined, async () => fresh)).toEqual(fresh)
+    const delayed = Promise.withResolvers<typeof fresh>()
+    const terminal = previews.completing('recover')!
+    const recovery = previews.finish('recover', result, undefined, () => delayed.promise)
+    expect((await resolveMcpAppCompletion(terminal)).previewState).toBe('unavailable')
+    delayed.resolve(fresh)
+    expect(await recovery).toEqual(fresh)
     const remapped = Promise.withResolvers<void>()
     previews.start(
       'remapped',
@@ -386,6 +399,8 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
         server: 'other'
       }))
     ).toMatchObject({ viewId: app.viewId, previewState: 'unavailable' })
+    await writeFile(app.snapshotPath, validPreview)
+    expect(await finishMcpAppSnapshot(app, result)).not.toBeNull()
     await rm(app.documentPath)
     expect(await finishMcpAppSnapshot(app, result)).toBeNull()
   } finally {

@@ -1,6 +1,6 @@
 export type McpAppModelContextSend = Disposable & { readonly text: string; delivered: () => void }
 
-type DispatchEntry = { owner: symbol; writers: number; quoted: string }
+type DispatchEntry = { owner: { pins: number }; writers: number; quoted: string }
 
 export function reserveContextEntries<T extends DispatchEntry>(
   selected: Map<string, T>,
@@ -8,6 +8,7 @@ export function reserveContextEntries<T extends DispatchEntry>(
   current: () => boolean
 ): McpAppModelContextSend {
   for (const entry of selected.values()) {
+    entry.owner.pins++
     entry.writers++
   }
   let read = false
@@ -28,6 +29,7 @@ export function reserveContextEntries<T extends DispatchEntry>(
           next.writers++
           selected.set(key, next)
         } else {
+          previous.owner.pins--
           selected.delete(key)
         }
       }
@@ -46,6 +48,7 @@ export function reserveContextEntries<T extends DispatchEntry>(
     [Symbol.dispose]() {
       closed = true
       for (const entry of selected.values()) {
+        entry.owner.pins--
         entry.writers--
       }
       selected.clear()

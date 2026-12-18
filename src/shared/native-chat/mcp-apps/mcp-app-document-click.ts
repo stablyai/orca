@@ -13,6 +13,15 @@ Event.prototype.stopImmediatePropagation=function(){
 function hrefOf(link){
   return link.getAttribute('href')??link.getAttributeNS('http://www.w3.org/1999/xlink','href');
 }
+var fallbackBase=document.baseURI;
+function localFragment(link,href){
+  if(href===null)return true;
+  if(href.trimStart().startsWith('#')&&link.baseURI===fallbackBase)return true;
+  try{
+    var resolved=new URL(href,link.baseURI);
+    return resolved.href.includes('#')&&resolved.href.split('#')[0]===location.href.split('#')[0];
+  }catch(e){return false;}
+}
 function guardStopped(link){
   if(guards.has(link))return;
   var target=link.getAttribute('target'), guarded=false;
@@ -31,7 +40,7 @@ function guardStopped(link){
   function update(){
     observer.disconnect();
     var href=hrefOf(link);
-    if(href===null||href.trimStart().startsWith('#'))restore();
+    if(localFragment(link,href))restore();
     else if(!guarded&&target!=='_blank'){
       link.setAttribute('target','_blank');
       guarded=true;
@@ -97,7 +106,7 @@ listen.call(window,'click',function(event){
     if(!event.eventPhase)return;
     url=null;
     var href=hrefOf(link);
-    if(link.hasAttribute('download')||!href||!href.trim()||href.trimStart().startsWith('#'))return;
+    if(link.hasAttribute('download')||!href||!href.trim()||localFragment(link,href))return;
     try{
       var target=new URL(href,link.baseURI);
       if(target.protocol==='http:'||target.protocol==='https:'){
@@ -116,7 +125,7 @@ listen.call(window,'click',function(event){
     }
     sample();
     var href=hrefOf(link);
-    if(!event.defaultPrevented&&href!==null&&!href.trimStart().startsWith('#')){
+    if(!event.defaultPrevented&&!localFragment(link,href)){
       event.preventDefault();
       blocked=event.defaultPrevented;
     }
@@ -140,7 +149,9 @@ listen.call(window,'click',function(event){
       coordinates='?'+x+','+y;
     }
     var control=targets.slice(0,targets.indexOf(link)).some(function(node){
-      return node.matches&&(node.matches('input,select,textarea,button')||node.matches('label')&&node.control);
+      if(!node.matches)return false;
+      if(node.matches('details > summary')&&node.parentNode.querySelector(':scope > summary')===node)return true;
+      return node.matches('input,select,textarea,button')||node.matches('label')&&node.control;
     });
     if(control){guardStopped(link);return;}
     sample();

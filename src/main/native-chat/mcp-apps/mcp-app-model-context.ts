@@ -32,10 +32,6 @@ export type McpAppModelContextUpdate = {
   text: string
 }
 
-function canEvict(entry: { writers: number; validating: number }): boolean {
-  return entry.writers === 0 && entry.validating === 0
-}
-
 function makeRoom<T>(
   entries: Map<string, T>,
   limit: number,
@@ -58,7 +54,7 @@ class McpAppModelContext {
     string,
     {
       id: string
-      owner: symbol
+      owner: { pins: number }
       server: string
       tool: string
       itemId: string
@@ -67,7 +63,6 @@ class McpAppModelContext {
       capture?: McpAppModelContextUpdate['capture']
       raw: string
       quoted: string
-      validating: number
       writers: number
     }
   >()
@@ -98,7 +93,7 @@ class McpAppModelContext {
     if (text.trim() === '') {
       return
     }
-    makeRoom(this.latest, MAX_APPS, canEvict)
+    makeRoom(this.latest, MAX_APPS, (entry) => entry.owner.pins === 0)
     // The row id needs no escaping; server and tool names are free text, so they stay out of the tag.
     const id = itemId.replace(/[^\w.:-]/g, '_')
     const body = text.replaceAll('</mcp-app-context', '<\\/mcp-app-context')
@@ -113,12 +108,11 @@ class McpAppModelContext {
         previous.server === server &&
         previous.tool === tool
           ? previous.owner
-          : Symbol(),
+          : { pins: 0 },
       itemId,
       viewId,
       legacyRow,
       capture,
-      validating: 0,
       writers: 0,
       raw: text,
       quoted: `<mcp-app-context id="${id}">\nThe ${server} app (${tool}) in this chat reports:\n${body}\n</mcp-app-context>`
@@ -137,7 +131,7 @@ class McpAppModelContext {
   }
 
   evictable(): boolean {
-    return [...this.latest.values()].every(canEvict)
+    return [...this.latest.values()].every((entry) => entry.owner.pins === 0)
   }
 
   empty(): boolean {
@@ -149,7 +143,7 @@ class McpAppModelContext {
     const read = new Map(this.latest)
     const current = await Promise.all(
       [...read.values()].map(async (entry) => {
-        entry.validating++
+        entry.owner.pins++
         try {
           let generation = entry.legacyRow
           let valid = await owns(sessionId, entry.itemId, entry.viewId, generation)
@@ -164,9 +158,9 @@ class McpAppModelContext {
       })
     )
     for (const entry of read.values()) {
-      entry.validating--
+      entry.owner.pins--
     }
-    if (replacingMcpAppEpoch(sessionId) || contexts.get(sessionId) !== this) {
+    if (contexts.get(sessionId) !== this) {
       return null
     }
     let index = 0
@@ -286,7 +280,7 @@ export async function reserveMcpAppModelContext(
   sessionId: string | undefined,
   owns: CurrentView = currentView
 ): Promise<McpAppModelContextSend | null> {
-  if (sessionId === undefined || replacingMcpAppEpoch(sessionId)) {
+  if (sessionId === undefined) {
     return null
   }
   const context = contexts.get(sessionId)
