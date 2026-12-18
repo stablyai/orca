@@ -1,12 +1,7 @@
 import { ipcMain, type IpcMainEvent } from 'electron'
 import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { parseBotOpenTarget } from '../../../shared/window-ownership/bot-open-request'
-import {
-  MAIN_WINDOW_KEY,
-  workspaceIdentityOf,
-  type WindowWorkspaceRef,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+import * as claims from '../../../shared/window-ownership/window-claims'
 import {
   OWNERSHIP_LAUNCH_AGENT_CHANNEL,
   OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL,
@@ -26,20 +21,20 @@ import { registerBotOpenRoutingIpc, resetBotOpenRoutingState } from './bot-open-
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
 import { createWorkspaceAgentLaunchRouter } from './workspace-agent-launch-router'
 import { safelyRevealWindow } from '../activation/focus-existing-window'
-import { openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
+import { isFolderReveal, openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
 
 const FOLLOW_UP_RELEASE_TTL_MS = 10_000
 
 type PendingRelease = {
   readonly webContentsId: number
-  readonly workspaces: ReadonlySet<WorkspaceIdentity>
+  readonly workspaces: ReadonlySet<claims.WorkspaceIdentity>
   readonly resolve: (response: MainOwnershipReleaseResponse | null) => void
   readonly cleanup: () => void
 }
 
 type FollowUpRelease = {
   readonly webContentsId: number
-  readonly workspaces: ReadonlySet<WorkspaceIdentity>
+  readonly workspaces: ReadonlySet<claims.WorkspaceIdentity>
   readonly timer: ReturnType<typeof setTimeout>
 }
 
@@ -110,7 +105,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
   const rememberFollowUpRelease = (
     transferId: string,
     webContentsId: number,
-    workspaces: ReadonlySet<WorkspaceIdentity>
+    workspaces: ReadonlySet<claims.WorkspaceIdentity>
   ): void => {
     const existing = followUpReleases.get(transferId)
     if (existing) {
@@ -132,7 +127,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
     if (!entry) {
       return Promise.resolve(null)
     }
-    const allowedWorkspaces = new Set<WorkspaceIdentity>(request.workspaces)
+    const allowedWorkspaces = new Set<claims.WorkspaceIdentity>(request.workspaces)
     return new Promise<MainOwnershipReleaseResponse | null>((resolve) => {
       let settled = false
       const win = entry.window
@@ -202,7 +197,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
   })
   bindHandler('ownership:listOtherWindowTabs', (event) => {
     assertFullTrust('ownership:listOtherWindowTabs', event.sender)
-    const askingWindowKey = windowOfSender(event.sender)?.windowKey ?? MAIN_WINDOW_KEY
+    const askingWindowKey = windowOfSender(event.sender)?.windowKey ?? claims.MAIN_WINDOW_KEY
     return core.listOtherWindowTabs(askingWindowKey)
   })
 
@@ -210,8 +205,8 @@ export function installDesktopWindowOwnershipIpc(deps: {
     'ownership:select',
     async (
       event,
-      workspace: WindowWorkspaceRef,
-      options?: { focus?: boolean; tabId?: string; portUrl?: string }
+      workspace: claims.WindowWorkspaceRef,
+      options?: { focus?: boolean; tabId?: string; portUrl?: string; revealFolderPath?: string }
     ): Promise<{ ok: boolean }> => {
       assertFullTrust('ownership:select', event.sender)
       if (
@@ -235,13 +230,18 @@ export function installDesktopWindowOwnershipIpc(deps: {
           return { ok: false }
         }
       }
-      const identity = workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)
+      const path = options?.revealFolderPath
+      if (path !== undefined && !isFolderReveal(workspace.hostId, options)) {
+        return { ok: false }
+      }
+      const identity = claims.workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)
       const tabId =
         typeof options?.tabId === 'string' && options.tabId.length > 0 ? options.tabId : undefined
       // Use the gated main-window opener registered by main-window-actions (N2).
       const ok = await selectWorkspace(identity, {
         focus: options?.focus !== false,
         ...(portUrl ? { portUrl } : {}),
+        ...(path ? { revealFolderPath: path } : {}),
         ...(tabId ? { tabId } : {})
       })
       return { ok }
