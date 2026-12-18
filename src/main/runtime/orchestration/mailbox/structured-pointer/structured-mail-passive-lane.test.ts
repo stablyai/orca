@@ -41,6 +41,7 @@ class PassiveTestChat {
   idle = true
   queues = false
   canJoinTurn = false
+  waiters = new Set<{ typeFilter: string[] | undefined }>()
   private readonly journalWatchers = new Set<() => void>()
 
   host(): StructuredMailboxPointerHost {
@@ -104,7 +105,7 @@ class PassiveTestChat {
 function createLane(db: OrchestrationDb, chat: PassiveTestChat, mailbox = MAILBOX) {
   return new OrchestrationStructuredMailboxPointerDelivery({
     getDb: () => db,
-    getMessageWaiters: () => undefined,
+    getMessageWaiters: () => chat.waiters,
     resolveStructuredTarget: (handle) =>
       handle === mailbox ? { sessionId: SESSION, dispatchId: null } : null,
     mailboxEnded: () => false,
@@ -214,9 +215,9 @@ describe('structured mail passive lane', () => {
     expect(chat.handed()).toEqual([[id]])
   })
 
-  it('parked passive mail never marks a chat busy to question-reconcile or follow-up readers', () => {
+  const admitReadQuestion = (rootKey: string) => {
     const admitted = db.admitBotRequest({
-      rootKey: 'passive-reconcile',
+      rootKey,
       fromBotId: 'asker',
       toBotId: 'taker',
       purpose: 'question',
@@ -224,29 +225,30 @@ describe('structured mail passive lane', () => {
       record: '{}',
       message: { from: 'orca_session_id:asker', to: MAILBOX, subject: 'q', type: 'question' }
     })
-    const questionId = admitted.kind === 'sent' ? admitted.message.id : ''
-    db.markAsRead([questionId], { kind: 'session', sessionId: SESSION })
+    const id = admitted.kind === 'sent' ? admitted.message.id : ''
+    db.markAsRead([id], { kind: 'session', sessionId: SESSION })
+    return id
+  }
+  const idleFacts = (party: string): QuestionPartyFacts => ({
+    running: () => false,
+    mailboxes: (p) => (p === party ? [MAILBOX] : []),
+    handingOver: () => false,
+    dispatchParty: () => null
+  })
+  const markUnanswered = (notice: { messageId: string }) => {
+    db.recordBotRequestOutcome(notice.messageId, 'unanswered')
+    return 'told' as const
+  }
+
+  it('parked passive mail never marks a chat busy to question-reconcile or follow-up readers', () => {
+    const questionId = admitReadQuestion('passive-reconcile')
 
     send('plain status')
     expect(hasDeliverableFollowUpMail(db, [MAILBOX])).toBe(false)
     expect(hasPendingFollowUpMail(db, [MAILBOX], [])).toBe(false)
 
     const party = `session:${SESSION}`
-    const facts: QuestionPartyFacts = {
-      running: () => false,
-      mailboxes: (p) => (p === party ? [MAILBOX] : []),
-      handingOver: () => false,
-      dispatchParty: () => null
-    }
-    const told = reconcileQuestions(
-      db,
-      facts,
-      (notice) => {
-        db.recordBotRequestOutcome(notice.messageId, 'unanswered')
-        return 'told'
-      },
-      party
-    )
+    const told = reconcileQuestions(db, idleFacts(party), markUnanswered, party)
     expect(told.map((n) => n.messageId)).toEqual([questionId])
 
     // Contrast: waking mail still counts as deliverable and pending follow-up mail.
@@ -290,17 +292,7 @@ describe('structured mail passive lane', () => {
   })
 
   it('parked passive mail past 50 rows never hides waking mail from question-reconcile or follow-up readers', () => {
-    const admitted = db.admitBotRequest({
-      rootKey: 'passive-reconcile-overflow',
-      fromBotId: 'asker',
-      toBotId: 'taker',
-      purpose: 'question',
-      depth: 1,
-      record: '{}',
-      message: { from: 'orca_session_id:asker', to: MAILBOX, subject: 'q', type: 'question' }
-    })
-    const questionId = admitted.kind === 'sent' ? admitted.message.id : ''
-    db.markAsRead([questionId], { kind: 'session', sessionId: SESSION })
+    admitReadQuestion('passive-reconcile-overflow')
 
     for (let i = 0; i < 55; i++) {
       send(`parked status ${i}`)
@@ -314,40 +306,21 @@ describe('structured mail passive lane', () => {
     expect(hasPendingFollowUpMail(db, [MAILBOX], [])).toBe(true)
 
     const party = `session:${SESSION}`
-    const facts: QuestionPartyFacts = {
-      running: () => false,
-      mailboxes: (p) => (p === party ? [MAILBOX] : []),
-      handingOver: () => false,
-      dispatchParty: () => null
-    }
-    const toldWhileDonePending = reconcileQuestions(
-      db,
-      facts,
-      (notice) => {
-        db.recordBotRequestOutcome(notice.messageId, 'unanswered')
-        return 'told'
-      },
-      party
-    )
-    expect(toldWhileDonePending).toEqual([])
+    const facts = idleFacts(party)
+    expect(reconcileQuestions(db, facts, markUnanswered, party)).toEqual([])
 
     // Swap worker_done for a reply behind the same 55 passive rows: still keeps chat busy.
     db.markAsRead([done], { kind: 'session', sessionId: SESSION })
-    db.insertMessage({
-      from: 'orca_session_id:peer',
-      to: MAILBOX,
-      subject: 're: q',
-      body: 'answer',
-      type: 'status',
-      replyTo: 'msg_other'
-    })
+    send('re: q', 'status', { body: 'answer', replyTo: 'msg_other' })
     expect(hasDeliverableFollowUpMail(db, [MAILBOX])).toBe(true)
     expect(hasPendingFollowUpMail(db, [MAILBOX], [])).toBe(true)
     expect(reconcileQuestions(db, facts, () => 'told', party)).toEqual([])
   })
 
-  it('scanUnread ignores unacked check batches, reserved escalations, pointer_enter_pending, and legacy contracts', async () => {
+  it('scanUnread ignores unacked check batches, reserved escalations, pointer_enter_pending, legacy contracts, and excluded waiter/reserved types', async () => {
     const delivery = createLane(db, chat)
+    chat.waiters.add({ typeFilter: ['question'] })
+    const waitedQuestion = send('waited q', 'question')
     const passive1 = send('status 1')
     delivery.deliverForHandle(MAILBOX)
     await drain()
@@ -392,9 +365,20 @@ describe('structured mail passive lane', () => {
     expect(chat.handed()).toEqual([])
     expect([passive1, passive2].map((id) => db.getMessageById(id)?.read)).toEqual([0, 0])
 
+    // reservedTypes also keeps parked passive mail parked; clearing exclusions wakes with waitedQuestion.
+    chat.waiters.clear()
+    delivery.deliverForHandle(MAILBOX, new Set(['question']))
+    await drain()
+    expect(chat.handed()).toEqual([])
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
+    expect(chat.handed()).toEqual([[waitedQuestion, passive1, passive2]])
     // forgetSession drops parked passive state cleanly.
+    const passive3 = send('status 3')
+    delivery.deliverForHandle(MAILBOX)
+    await drain()
     delivery.forgetSession(SESSION)
-    expect(db.getMessageById(passive1)?.read).toBe(0)
+    expect(db.getMessageById(passive3)?.read).toBe(0)
   })
 
   it('botRequestView omits NO_REPLY only for passive plain status and keeps it for waking status', () => {

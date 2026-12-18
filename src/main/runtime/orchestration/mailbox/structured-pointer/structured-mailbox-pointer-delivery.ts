@@ -284,10 +284,11 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         offerable: (message) =>
           !outstanding?.has(message.id) && !offered.has(`${message.id}:${selectedFor}`)
       }
+      const exclude = () => StructuredMailPassiveWait.excludedTypes(this.deps, selection)
       // A working chat holds later mail behind the mailbox's waiting card (an escalation goes past
       // it at once); passive-only mail stays parked until waking mail or a turn it can join.
       const hold = await this.hold.check(target, selection, offered, senderSnapshot, outstanding)
-      if (hold.held || (await this.passive.holding(db, mailboxHandle, selectedFor))) {
+      if (hold.held || (await this.passive.holding(db, mailboxHandle, selectedFor, exclude()))) {
         this.parkIfStillOwned(mailboxHandle, selectedFor, currentReservedTypes)
         return
       }
@@ -306,7 +307,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         return
       }
       const idle = await this.hold.idleNow(mailboxHandle, selectedFor, batch.length, hold.idle)
-      const passiveMode = await this.passive.waits(db, mailboxHandle, target.sessionId, batch)
+      const passiveMode = await this.passive.waits(db, mailboxHandle, selectedFor, batch, exclude())
       if (passiveMode === 'park') {
         // Redriven when waking mail arrives or the chat starts a turn that can take it mid-turn.
         this.parkIfStillOwned(mailboxHandle, target.sessionId, currentReservedTypes)
