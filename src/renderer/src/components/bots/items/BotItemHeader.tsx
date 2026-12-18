@@ -1,7 +1,8 @@
 // The open item's top: number and title, when and where it was made, its status (and snooze) and its links. It
 // stays at the top of the item's scroll the whole time (CSS sticky, nothing read on scroll), so the
 // links are in view while the owner reads the activity or answers a question below.
-import { AlarmClock, Check, ChevronDown } from 'lucide-react'
+import { useState } from 'react'
+import { AlarmClock, Check, ChevronDown, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -27,7 +28,11 @@ import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
 import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 import { botItemPickName, botItemStatusName } from './bot-item-status-name'
 import { botHostTakes } from '../bot-host-capability'
-import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import {
+  BOTS_ITEM_OWNER_EDIT_CAPABILITY,
+  BOTS_ITEM_WAITING_CAPABILITY
+} from '../../../../../shared/bot-runtime-capabilities'
+import { BotItemEditDialog } from './BotItemEditDialog'
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { cn } from '@/lib/class-names'
 import { BOT_ITEM_GUTTER } from './bot-item-gutter'
@@ -54,6 +59,8 @@ export function BotItemHeader({
   const t = useTranslate()
   const now = useNow(60_000)
   const snoozed = isBotItemSnoozed(item, now)
+  const [editOpen, setEditOpen] = useState(false)
+  const canEdit = !deleted && botHostTakes(bot, BOTS_ITEM_OWNER_EDIT_CAPABILITY)
   return (
     <div
       ref={headerRef}
@@ -63,15 +70,33 @@ export function BotItemHeader({
       )}
     >
       <div>
-        <h2
-          title={item.title}
-          className="line-clamp-2 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
-        >
-          <span className="font-normal tabular-nums text-muted-foreground">
-            {formatBotItemNumber(item.number)}
-          </span>{' '}
-          {item.title}
-        </h2>
+        <div className="flex items-start justify-between gap-2">
+          <h2
+            title={item.title}
+            className="line-clamp-2 min-w-0 flex-1 break-words text-[15px] font-semibold leading-[21px] text-foreground [@media(max-height:620px)]:line-clamp-1"
+          >
+            <span className="font-normal tabular-nums text-muted-foreground">
+              {formatBotItemNumber(item.number)}
+            </span>{' '}
+            {item.title}
+          </h2>
+          {canEdit ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="h-6 shrink-0 gap-1 px-1.5 text-xs text-muted-foreground hover:text-foreground"
+              onClick={() => setEditOpen(true)}
+              aria-label={t('botTasks.edit.button', 'Edit task')}
+            >
+              <Pencil className="size-3" aria-hidden />
+              <span>{t('common.edit', 'Edit')}</span>
+            </Button>
+          ) : null}
+        </div>
+        {canEdit ? (
+          <BotItemEditDialog open={editOpen} onOpenChange={setEditOpen} bot={bot} item={item} />
+        ) : null}
         <div className="mt-1 flex min-w-0 items-center gap-2">
           <StatusMenu
             item={item}
