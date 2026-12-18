@@ -16,6 +16,7 @@ import {
   getSidebarLineageParentsByIdentity,
   type SidebarLineageParentIdentities
 } from '../lineage/worktree-lineage-projection'
+import { sortWorktreesByRank } from './sort-worktrees-by-rank'
 
 export type VisibleSidebarWorktreeInputs = {
   /** Every catalog row, one per host-qualified identity. */
@@ -34,6 +35,8 @@ export type VisibleSidebarWorktreeInputs = {
   injectLineageAncestors?: boolean
   preserveLineageParentOrder?: boolean
   forcedVisibleWorktreeIds?: readonly string[]
+  /** Identities hidden by Hide bot workspaces; excluded from lineage ancestor injection. */
+  botListedWorktreeIdentities?: ReadonlySet<string>
 }
 
 /** The sidebar's visible worktrees, in display order, before grouping. */
@@ -49,7 +52,8 @@ export function selectVisibleSidebarWorktrees({
   filterRepoIds,
   injectLineageAncestors,
   preserveLineageParentOrder,
-  forcedVisibleWorktreeIds
+  forcedVisibleWorktreeIds,
+  botListedWorktreeIdentities
 }: VisibleSidebarWorktreeInputs): Worktree[] {
   const rowFacts = {
     ...projectFacts,
@@ -78,7 +82,9 @@ export function selectVisibleSidebarWorktrees({
   const selectedRepoIds = listedFilterIds.length > 0 ? new Set(listedFilterIds) : null
   // Hidden projects are no filter: neither a reveal nor a child's lineage brings their rows back;
   // only a folder workspace or a shown folder project's row above them lists them.
-  const ancestorByIdentity = withoutHiddenProjectRows(everyAncestorByIdentity, facts)
+  const ancestorByIdentity = withoutExcludedAncestors(everyAncestorByIdentity, (_, row) =>
+    facts.isInHiddenProject(row)
+  )
   const isExcludedAncestor = (row: Worktree) => isHiddenByWorkspaceStatus(filters, facts, row)
 
   let all = filterWorkspaceRows(rows, filters, facts)
@@ -96,11 +102,15 @@ export function selectVisibleSidebarWorktrees({
     }
   }
 
+  const lineageAncestorByIdentity = botListedWorktreeIdentities?.size
+    ? withoutExcludedAncestors(ancestorByIdentity, (id) => botListedWorktreeIdentities.has(id))
+    : ancestorByIdentity
+
   // Append unranked/new rows until the next sortEpoch. Manual placement follows the parent, even if a hidden child ranks higher.
   if (injectLineageAncestors !== false && preserveLineageParentOrder) {
     all = addVisibleLineageAncestors(
       all,
-      ancestorByIdentity,
+      lineageAncestorByIdentity,
       worktreeLineageById,
       selectedRepoIds,
       lineageParentIdentities,
@@ -113,82 +123,12 @@ export function selectVisibleSidebarWorktrees({
     ? all
     : addVisibleLineageAncestors(
         all,
-        ancestorByIdentity,
+        lineageAncestorByIdentity,
         worktreeLineageById,
         selectedRepoIds,
         lineageParentIdentities,
         isExcludedAncestor
       )
-}
-
-const MAX_PACKED_RANK = 0xffff
-
-function sortWorktreesByRank(
-  worktrees: Worktree[],
-  rankOf: (worktree: Worktree) => number | undefined
-): Worktree[] {
-  const count = worktrees.length
-  if (count <= 1) {
-    return worktrees
-  }
-  if (count <= MAX_PACKED_RANK) {
-    const packed = new Uint32Array(count)
-    let alreadySorted = true
-    let allPackable = true
-    let previousRank = -1
-    for (let i = 0; i < count; i += 1) {
-      const raw = rankOf(worktrees[i])
-      let packedRank: number
-      if (raw === undefined) {
-        packedRank = MAX_PACKED_RANK
-      } else if (Number.isInteger(raw) && raw >= 0 && raw < MAX_PACKED_RANK) {
-        packedRank = raw
-      } else {
-        allPackable = false
-        break
-      }
-      packed[i] = ((packedRank << 16) | i) >>> 0
-      if (packedRank < previousRank) {
-        alreadySorted = false
-      }
-      previousRank = packedRank
-    }
-    if (allPackable) {
-      if (alreadySorted) {
-        return worktrees
-      }
-      packed.sort()
-      const sorted: Worktree[] = []
-      for (let i = 0; i < count; i += 1) {
-        sorted.push(worktrees[packed[i] & 0xffff])
-      }
-      return sorted
-    }
-  }
-  const ranks = new Float64Array(count)
-  let alreadySorted = true
-  let previousRank = -Infinity
-  for (let i = 0; i < count; i += 1) {
-    const rank = rankOf(worktrees[i]) ?? Infinity
-    ranks[i] = rank
-    if (rank < previousRank) {
-      alreadySorted = false
-    }
-    previousRank = rank
-  }
-  if (alreadySorted) {
-    return worktrees
-  }
-  const order: number[] = []
-  for (let i = 0; i < count; i += 1) {
-    order.push(i)
-  }
-  order.sort((a, b) => ranks[a] - ranks[b])
-  const sorted: Worktree[] = []
-  for (let i = 0; i < count; i += 1) {
-    sorted.push(worktrees[order[i]])
-  }
-  return sorted
 }
 
 /** Lineage ancestors are injected despite ordinary filters, so only these boundaries apply to them. */
@@ -240,13 +180,13 @@ function sameStoreParentIdentityOf(
   }
 }
 
-function withoutHiddenProjectRows(
+function withoutExcludedAncestors(
   rows: ReadonlyMap<string, Worktree>,
-  facts: WorkspaceRowFactReader<Worktree>
+  shouldExclude: (identity: string, worktree: Worktree) => boolean
 ): ReadonlyMap<string, Worktree> {
   let kept: Map<string, Worktree> | null = null
   for (const [identity, worktree] of rows) {
-    if (facts.isInHiddenProject(worktree)) {
+    if (shouldExclude(identity, worktree)) {
       kept ??= new Map(rows)
       kept.delete(identity)
     }

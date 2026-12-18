@@ -33,7 +33,7 @@ import type { SidebarWorktreeFilters } from './use-filters'
 import { useReusedArrayIdentity } from './use-reused-array-identity'
 import { useSleepingSweepRetention } from './use-sleeping-sweep-retention'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import { useBotListedWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
+import { useBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import {
   canHidePoppedOut,
   currentWindowKey
@@ -108,7 +108,7 @@ export function useVisibleSidebarWorktrees(args: {
   const statusColumns = useWorkspaceStatusColumns()
   const hidePoppedOutWorkspaces = rawHidePoppedOutWorkspaces === true && canHidePoppedOut()
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
-  const botListedWorktreeIdentities = useBotListedWorktreeIdentities()
+  const botListedWorktreeIdentities = useBotHiddenWorktreeIdentities()
   const repos = useAppStoreKey('repos')
   const agentStatusEpoch = useAppStoreKey('agentStatusEpoch', (agentStatusEpoch) =>
     !showSleepingWorkspaces ? agentStatusEpoch : 0
