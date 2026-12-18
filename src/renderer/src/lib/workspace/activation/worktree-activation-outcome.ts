@@ -37,6 +37,11 @@ export type FolderWorkspaceActivationOptions = WorkspaceRevealOptions & {
   runtimeEnvironmentId?: string | null
 }
 
+/** Navigation can be delegated. Local follow-up actions still require an opened workspace. */
+export function workspaceNavigationRequested(outcome: WorkspaceActivationOutcome): boolean {
+  return 'opened' in outcome || outcome.refused.reason === 'owned-by-other-window'
+}
+
 export function workspaceActivationResult(
   outcome: WorkspaceActivationOutcome
 ): ActivateAndRevealResult | false {

@@ -7,7 +7,7 @@ import {
   currentWindowKey
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
-import { useBotListedWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
+import { useBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-listed-worktree-identities'
 import { useDesktopSidebarFeed } from '@/components/sidebar/sidebar-feed/desktop-sidebar-feed'
 import {
   overlaySidebarPendingLayer,
@@ -177,7 +177,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   })
   const { importedWorktreesByRepo, newExternalWorktreesInboxByRepo } = externalWorktreeCards
   // The window-model list leaves these out too (compute-visible-worktrees.ts).
-  const botListedWorktreeIdentities = useBotListedWorktreeIdentities()
+  const botListedWorktreeIdentities = useBotHiddenWorktreeIdentities()
   const forcedVisible = useForcedVisibleSidebarRows(args.agentSendTargetWorktreeId)
   const needsWindowOwnership = !filterState.showSleepingWorkspaces || hidePoppedOutWorkspaces
   const windowOwnershipForPlan = needsWindowOwnership ? ownershipIndex : undefined

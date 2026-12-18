@@ -160,6 +160,7 @@ export function computeVisibleWorktreesMarkingHidden(
       resolveHostId,
       opts.thisWindowKey
     ),
+    botListedWorktreeIdentities: opts.botListedWorktreeIdentities,
     rankOf: (worktree) => rankByKey.get(keyOf(worktree)),
     filters: sidebarWorkspaceRowFilters(opts),
     facts: buildDesktopWorkspaceRowFactReader(opts),

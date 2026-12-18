@@ -43,7 +43,6 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     handlePointerDown,
     handlePointerEnter,
     handlePointerLeave,
-    handleDoubleClick,
     handleDragStart,
     handleDragEnd,
     handleContextMenuSelect,
@@ -137,7 +136,6 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       onPointerDown={affiliateListMode ? undefined : handlePointerDown}
       onPointerEnter={affiliateListMode ? undefined : handlePointerEnter}
       onPointerLeave={affiliateListMode ? undefined : handlePointerLeave}
-      onDoubleClick={affiliateListMode ? undefined : handleDoubleClick}
       draggable={!affiliateListMode && nativeDragEnabled && !isDeleting && !titleRenaming}
       onDragStart={!affiliateListMode && nativeDragEnabled ? handleDragStart : undefined}
       onDragEnd={!affiliateListMode && nativeDragEnabled ? handleDragEnd : undefined}

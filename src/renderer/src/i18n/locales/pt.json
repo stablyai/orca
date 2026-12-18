@@ -3074,7 +3074,7 @@
         }
       },
       "about": {
-        "title": "Atualizações do Orca",
+        "title": "Atualizações",
         "version": "Orca {{version}}"
       },
       "confirmations": {
@@ -3130,6 +3130,7 @@
           "indentation": "indentação",
           "long_lines": "linhas longas",
           "about": "sobre",
+          "orcaUpdates": "Atualizações do Orca",
           "aboutTitle": "Sobre",
           "nest": "aninhar",
           "nonOrca": "fora do Orca",
@@ -4468,6 +4469,17 @@
           "performance": "desempenho",
           "startup": "inicialização"
         }
+      },
+      "slackQuestionCards": {
+        "title": "Cartões de perguntas do Slack para Bots",
+        "description": "Quando um item precisa da sua resposta, os bots enviam a pergunta em um cartão no Slack.",
+        "kw": {
+          "slack": "slack",
+          "question": "pergunta",
+          "cards": "cartões",
+          "bots": "bots",
+          "items": "itens"
+        }
       }
     },
     "recoverServer": {
@@ -5249,6 +5261,7 @@
         "nonConnectableDestination": "Este link de acesso contém um destino não conectável.",
         "loopback": "Loopback",
         "tailscale": "Endereço Tailscale",
+        "vpn": "Endereço de VPN",
         "lan": "Endereço de LAN privada",
         "public": "Endereço público",
         "custom": "Hostname personalizado",
@@ -5580,23 +5593,37 @@
             "toast": {
               "undecryptableAppBound": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app. Você pode importar cookies de um arquivo usando “De um Arquivo…”.",
               "undecryptableAppBoundMixed": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app; mais {{value1}} não puderam ser descriptografados por outro motivo. Você pode importar cookies de um arquivo usando “De um Arquivo…”.",
-              "undecryptableKeyring": "{{value0}} cookies não puderam ser descriptografados porque o keyring do sistema não estava disponível. Desbloqueie seu keyring de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
-              "undecryptableKeyringMixed": "{{value0}} cookies não puderam ser descriptografados porque o keyring do sistema não estava disponível; mais {{value1}} não puderam ser descriptografados por outro motivo. Desbloqueie seu keyring de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
-              "undecryptableUnknown": "{{value0}} cookies não puderam ser descriptografados e foram ignorados. Encerre completamente o navegador de origem e tente a importação novamente.",
+              "undecryptableKeyring_one": "{{value0}} cookies não puderam ser descriptografados porque o keyring do sistema não estava disponível. Desbloqueie seu keyring de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
+              "undecryptableKeyring_other": "{{value0}} cookies não puderam ser descriptografados porque o keyring do sistema não estava disponível. Desbloqueie seu keyring de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
+              "undecryptableKeyring_many": "{{value0}} cookies não puderam ser descriptografados porque o keyring do sistema não estava disponível. Desbloqueie seu keyring de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
+              "undecryptableKeyringMixed_one": "{{value0}} cookies não puderam ser descriptografados porque o keyring do sistema não estava disponível; mais {{value1}} não puderam ser descriptografados por outro motivo. Desbloqueie seu keyring de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
+              "undecryptableKeyringMixed_other": "{{value0}} cookies não puderam ser descriptografados porque o keyring do sistema não estava disponível; mais {{value1}} não puderam ser descriptografados por outro motivo. Desbloqueie seu keyring de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
+              "undecryptableKeyringMixed_many": "{{value0}} cookies não puderam ser descriptografados porque o keyring do sistema não estava disponível; mais {{value1}} não puderam ser descriptografados por outro motivo. Desbloqueie seu keyring de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
+              "undecryptableUnknown_one": "{{value0}} cookies não puderam ser descriptografados e foram ignorados. Encerre completamente o navegador de origem e tente a importação novamente.",
+              "undecryptableUnknown_other": "{{value0}} cookies não puderam ser descriptografados e foram ignorados. Encerre completamente o navegador de origem e tente a importação novamente.",
+              "undecryptableUnknown_many": "{{value0}} cookies não puderam ser descriptografados e foram ignorados. Encerre completamente o navegador de origem e tente a importação novamente.",
               "unrecognizedWarning": "A importação de cookies terminou com um aviso que esta versão do Orca não reconhece. Atualize o Orca para ver os detalhes e depois verifique este perfil antes de confiar em seus cookies.",
-              "undecryptableUnrecognizedReason": "{{value0}} cookies não puderam ser descriptografados e foram ignorados por um motivo que esta versão do Orca não reconhece. Atualize o Orca para ver os detalhes e tente a importação novamente.",
-              "partitionSkipped": "{{value0}} cookies não foram importados porque sua partição de site não pôde ser lida. Entre novamente nesses sites no Orca.",
+              "undecryptableUnrecognizedReason_one": "{{value0}} cookies não puderam ser descriptografados e foram ignorados por um motivo que esta versão do Orca não reconhece. Atualize o Orca para ver os detalhes e tente a importação novamente.",
+              "undecryptableUnrecognizedReason_other": "{{value0}} cookies não puderam ser descriptografados e foram ignorados por um motivo que esta versão do Orca não reconhece. Atualize o Orca para ver os detalhes e tente a importação novamente.",
+              "undecryptableUnrecognizedReason_many": "{{value0}} cookies não puderam ser descriptografados e foram ignorados por um motivo que esta versão do Orca não reconhece. Atualize o Orca para ver os detalhes e tente a importação novamente.",
+              "partitionSkipped_one": "{{value0}} cookies não foram importados porque sua partição de site não pôde ser lida. Entre novamente nesses sites no Orca.",
+              "partitionSkipped_other": "{{value0}} cookies não foram importados porque sua partição de site não pôde ser lida. Entre novamente nesses sites no Orca.",
+              "partitionSkipped_many": "{{value0}} cookies não foram importados porque sua partição de site não pôde ser lida. Entre novamente nesses sites no Orca.",
               "locationClientHosted": "Salvo neste dispositivo para {{value0}}.",
               "locationRemoteHost": "Lido e salvo em {{value0}}.",
               "googleCookiesSkippedLocal": "Os cookies do Google não foram importados. Abra um navegador no Orca com este perfil e entre no Google.",
               "googleCookiesSkippedClientHosted": "Os cookies do Google não foram importados. Abra uma aba do navegador no espaço de trabalho {{value0}} com este perfil — ela abre neste dispositivo — e entre no Google.",
               "googleCookiesSkippedRemoteWorkspace": "Os cookies do Google não foram importados. Abra uma aba do navegador no espaço de trabalho {{value0}} com este perfil e entre no Google.",
-              "cookiesSkipped": "{{value0}} cookies ignorados.",
+              "cookiesSkipped_one": "{{value0}} cookies ignorados.",
+              "cookiesSkipped_other": "{{value0}} cookies ignorados.",
+              "cookiesSkipped_many": "{{value0}} cookies ignorados.",
               "partitionSkippedCounts": "Cookies com partições de site ilegíveis: {{value0}}. Cookies relacionados também ignorados: {{value1}}. Verifique esses sites neste perfil antes de entrar novamente.",
               "secretToolMissing": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque o secret-tool não está instalado. Instale o libsecret-tools (ou o equivalente da sua distribuição) e importe novamente.",
               "cookieKeyLocked": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque o acesso ao keyring do sistema estava bloqueado ou foi negado. Desbloqueie seu keyring de login, permita o acesso se solicitado e importe novamente.",
               "cookieKeyUnavailable": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque a chave de criptografia dos cookies não pôde ser lida. Tente importar novamente, importe os cookies usando “De um Arquivo…” ou faça login diretamente no Orca.",
-              "otherUndecryptableCookies": "Outros {{count}} cookies não puderam ser descriptografados por outro motivo."
+              "otherUndecryptableCookies_one": "Outros {{count}} cookies não puderam ser descriptografados por outro motivo.",
+              "otherUndecryptableCookies_other": "Outros {{count}} cookies não puderam ser descriptografados por outro motivo.",
+              "otherUndecryptableCookies_many": "Outros {{count}} cookies não puderam ser descriptografados por outro motivo."
             }
           }
         }
@@ -7471,8 +7498,7 @@
           "bd16d363ed": "Contas do Codex",
           "4d274a02f0": "Cookie de Sessão do OpenCode Go",
           "4d41177f74": "Cookie de Sessão do MiniMax",
-          "109431f707": "ID do espaço de trabalho do OpenCode Go",
-          "340d6f7a85": "O login de cada conta fica separado e neste dispositivo."
+          "109431f707": "ID do espaço de trabalho do OpenCode Go"
         },
         "appearance": {
           "search": {
@@ -8804,7 +8830,8 @@
                 "dsh": "dsh",
                 "balance": "saldo"
               }
-            }
+            },
+            "claudePolling": "consulta periódica"
           }
         },
         "AppearancePane": {
@@ -12581,6 +12608,7 @@
           "updateFailedLead": "A última atualização não foi concluída.",
           "unreachableHint": "Verifique se o Orca está em execução no servidor e se este computador consegue acessar o endereço dele.",
           "tailscaleTip": "Este é um endereço Tailscale, então os dois computadores precisam estar conectados à mesma tailnet.",
+          "vpnTip": "Este endereço é de uma VPN, como o Tailscale. Os dois computadores precisam estar conectados à mesma VPN.",
           "loopbackTip": "Um endereço 127.0.0.1 funciona apenas por um túnel SSH.",
           "lastSeen": "Visto pela última vez {{when}}",
           "retry": "Tentar novamente",
@@ -15903,9 +15931,12 @@
           "removeWithChildrenMixed_one": "Remove este espaço de trabalho e {{count}} filho do Orca. Worktrees Git e branches mescladas são excluídos do disco; espaços de trabalho de pasta permanecem no disco.",
           "removeWithChildrenMixed_other": "Remove este espaço de trabalho e {{count}} filhos do Orca. Worktrees Git e branches mescladas são excluídos do disco; espaços de trabalho de pasta permanecem no disco.",
           "removeWithChildrenMixed_many": "Remove este espaço de trabalho e {{count}} filhos do Orca. Worktrees Git e branches mescladas são excluídos do disco; espaços de trabalho de pasta permanecem no disco.",
-          "removeWithChildrenGit_one": "Exclui este espaço de trabalho e {{count}} filho do disco. Branches mescladas também são excluídas.",
-          "removeWithChildrenGit_other": "Exclui este espaço de trabalho e {{count}} filhos do disco. Branches mescladas também são excluídas.",
-          "removeWithChildrenGit_many": "Exclui este espaço de trabalho e {{count}} filhos do disco. Branches mescladas também são excluídas.",
+          "alsoDeletesChildren_one": "Também exclui {{count}} espaço de trabalho filho.",
+          "alsoDeletesChildren_many": "Também exclui {{count}} espaços de trabalho filhos.",
+          "alsoDeletesChildren_other": "Também exclui {{count}} espaços de trabalho filhos.",
+          "keepsChildren_one": "Mantém {{count}} espaço de trabalho filho.",
+          "keepsChildren_many": "Mantém {{count}} espaços de trabalho filhos.",
+          "keepsChildren_other": "Mantém {{count}} espaços de trabalho filhos.",
           "removeSingleFolderFromOrca": "Remove-o do Orca. A pasta no disco é mantida.",
           "deleteSingleWorktreeAndBranch": "Exclui este espaço de trabalho do disco. Branches mescladas também são excluídas."
         },
@@ -25466,6 +25497,8 @@
         "paused": "Pausada",
         "resume": "Retomar",
         "fromSender": "De",
+        "automationSender": "Automação",
+        "couldNotSendRetryAfterTurn": "Não foi possível enviar · Tente novamente após este turno",
         "pausedSendFailedWaiting": "Não foi possível enviar — pressione Enviar para tentar novamente quando o agente terminar.",
         "save": "Salvar",
         "editChanged": "Esta mensagem mudou durante a edição. Sua versão está no campo de texto do chat.",
@@ -27175,7 +27208,13 @@
         "claudeArtifactToolSearchTokens": "tokens",
         "claudeArtifactToolTitle": "Artefatos do Claude",
         "continueInTerminalButtonTitle": "Mostrar o botão “Continuar no terminal”",
-        "continueInTerminalButtonSearchCli": "CLI"
+        "continueInTerminalButtonSearchCli": "CLI",
+        "backgroundCompactionToggleLabel": "Ativar ou desativar a compactação em segundo plano",
+        "backgroundCompactionTitle": "Compactação em segundo plano",
+        "backgroundCompactionCopy": "Prepara resumos do contexto enquanto o agente trabalha no Codex, Claude, Pi e OpenCode 2.3.1 ou posterior. Os resumos preparados com antecedência contam para o limite de uso mesmo que o chat termine antes da compactação do contexto.",
+        "backgroundCompactionSearchCompact": "compactar",
+        "backgroundCompactionSearchBackground": "segundo plano",
+        "backgroundCompactionSearchContext": "contexto"
       },
       "voice": {
         "dictationLanguage": {
@@ -28763,7 +28802,6 @@
       "signIn": "Entrar",
       "moreSignInOptions": "Mais opções de login",
       "copySignInLink": "Copiar link de login",
-      "signInLinkCopied": "Link de login copiado. Abra-o em uma janela privativa para entrar com outra conta.",
       "signInLinkCopyFailed": "Não foi possível copiar o link.",
       "switchSessions": {
         "title": "Conta alterada para {{account}}",
@@ -28944,7 +28982,6 @@
       "busy": "Aguarde a conclusão da atualização da conta.",
       "checkWsl": "Verificando disponibilidade do WSL…",
       "codexSessions": "Apenas novas sessões do Codex usam a conta selecionada.",
-      "copyClaude": "Copiar link de login do Claude",
       "details": "Detalhes",
       "done": "Concluído",
       "include": "Incluir na troca automática",
@@ -32961,19 +32998,22 @@
       "confirmApproveOne": "{{person}} pode aprovar as solicitações dele",
       "confirmComputer": "Executar comandos e alterar arquivos",
       "confirmGitHub": "Comentar e fazer push no GitHub como você",
+      "confirmApproveOwnerOnly": "Só você pode aprovar as solicitações do bot",
+      "confirmApproveOnlyOne": "Só você e {{person}} podem aprovar as solicitações do bot",
+      "confirmApproveOnlyInvited": "Só você e as pessoas convidadas podem aprovar as solicitações do bot",
       "confirmGoogle": "Usar sua conta do Google",
       "confirmLinear": "Atualizar issues do Linear como você",
       "confirmMaySkipApprovals": "Pode agir sem perguntar antes",
       "confirmNoApprovals": "Age sem perguntar antes",
-      "confirmWarning": "Eles vão agir como você em {{computer}}.",
+      "confirmWarning": "Eles vão agir como você. Dispositivo: {{computer}}.",
       "controlBrief": "Eles podem agir como você aqui.",
       "controlBriefIfAdded": "Qualquer pessoa que você adicionar pode agir como você aqui.",
       "controlBriefIfAddedOnHost": "Qualquer pessoa que você adicionar pode agir como você em {{computer}}.",
       "actsAsYou": "Eles agem como você em {{computer}}.",
-      "controlBriefOnHost": "Eles podem agir como você em {{computer}}.",
+      "controlBriefOnHost": "Eles podem agir como você. Dispositivo: {{computer}}.",
       "controlMany": "Eles podem usar {{name}} para trabalhar em {{computer}} como você: executar comandos, abrir e alterar arquivos e usar suas contas conectadas.",
       "controlNone": "Qualquer pessoa que você adicionar pode usar {{name}} para trabalhar em {{computer}} como você: executar comandos, abrir e alterar arquivos e usar suas contas conectadas.",
-      "controlOne": "{{person}} pode usar {{name}} para trabalhar em {{computer}} como você: executar comandos, abrir e alterar arquivos e usar suas contas conectadas.",
+      "controlOne": "{{person}} pode usar {{name}} para trabalhar como você: executar comandos, abrir e alterar arquivos e usar suas contas conectadas. Dispositivo: {{computer}}.",
       "executionComputer": "o computador em que este agente é executado",
       "yourComputer": "seu computador",
       "here": "aqui",
@@ -32982,10 +33022,16 @@
       "there": "lá",
       "thisComputer": "este computador",
       "thisServer": "este servidor",
+      "titleManyGroups": "Conceder a {{count}} grupos acesso a {{name}}?",
+      "titleManyRoles": "Conceder a {{count}} cargos acesso a {{name}}?",
+      "titleMixed": "Conceder acesso a {{name}}?",
       "confirm": "Conceder acesso",
       "place": "{{connector}} ({{workspace}})",
       "titleMany": "Conceder acesso a {{count}} pessoas para {{name}}?",
       "titleOne": "Conceder acesso a {{person}} para {{name}}?",
+      "confirmRoleScope": "Quem tiver um dos seguintes cargos em {{server}} pode fazer pedidos a {{name}}, mesmo que seja adicionado depois: {{roles}}.",
+      "confirmGroupScopeOne": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesse grupo, mas não por mensagem direta.",
+      "confirmGroupScopeMany": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesses grupos, mas não por mensagem direta.",
       "whoCanAsk": "Quem pode pedir para {{name}}",
       "summaryOnlyYou": "Apenas você pode pedir para {{name}}.",
       "summaryOne": "Você e {{person}} podem pedir para {{name}}.",
@@ -33001,6 +33047,8 @@
       "codexOwnSandbox": "Codex usa sua sandbox configurada.",
       "codexNoSandbox": "Sem sandbox do Codex.",
       "whoeverAskedApproves": "Se perguntar, quem pediu pode aprovar.",
+      "onlyYouApprove": "Se o bot pedir aprovação, só você poderá aprovar.",
+      "peopleOrOwnerApprove": "Se o bot pedir aprovação, só você e as pessoas convidadas poderão aprovar.",
       "reachLinear": "Comentar, atualizar e criar issues do Linear como você",
       "reachGitHub": "Comentar, revisar e fazer push no GitHub como você",
       "trust": "Adicione apenas pessoas em quem você confiaria no seu teclado.",
@@ -34554,7 +34602,8 @@
       "removeAllPrompt_one": "Remover {{count}}?",
       "removeAllPrompt_many": "Remover todos os {{count}}?",
       "removeAllPrompt_other": "Remover todos os {{count}}?",
-      "showLess": "Mostrar menos"
+      "showLess": "Mostrar menos",
+      "addSelected": "Adicionar {{count}}"
     },
     "firstScreen": {
       "namesMore": "{{names}} e mais {{count}}",
@@ -35206,12 +35255,29 @@
         "qrGeneric": "Não foi possível conectar ao {{service}}.",
         "appAlreadyLinkedHost": "Este app do {{service}} já está conectado em {{host}}. Desconecte-o lá ou use outro app.",
         "appAlreadyLinkedLocal": "Este app do {{service}} já está conectado neste computador. Desconecte-o primeiro ou use outro app.",
-        "appAlreadyLinked": "Este app do {{service}} já está conectado em outro computador. Desconecte-o lá ou use outro app."
+        "appAlreadyLinked": "Este app do {{service}} já está conectado em outro computador. Desconecte-o lá ou use outro app.",
+        "manualGeneric": "Não foi possível conectar ao {{service}}. Tente novamente.",
+        "apiRefused": "O {{service}} recusou a conexão: {{reason}}",
+        "platformPolicy": "O {{service}} bloqueou este app (política da plataforma).",
+        "botFeatureDisabled": "Ative o recurso de bot para este app no Console de Desenvolvedor do {{service}}.",
+        "network": "Não foi possível acessar o {{service}} (rede ou proxy)."
       },
       "whoCanAsk": {
         "peopleIn": "Pessoas em {{org}}",
         "outsiders": "Todos os outros em {{org}} são informados de que apenas o proprietário ou pessoas convidadas podem fazer solicitações.",
-        "notYet": "Reconecte o {{service}} para adicionar pessoas de {{org}}."
+        "notYet": "Reconecte o {{service}} para adicionar pessoas de {{org}}.",
+        "groupTag": "Grupo",
+        "addOneGroup": "Adicionar 1 grupo",
+        "addManyGroups": "Adicionar {{count}} grupos",
+        "loadFailedWithGroups": "Não foi possível carregar as pessoas ou os grupos de {{service}}. Tente novamente.",
+        "searchInWithGroups": "Buscar grupos ou pessoas em {{org}}",
+        "groupsHeading": "Grupos de {{service}}",
+        "addPeopleOrGroups": "Adicionar pessoas ou grupos",
+        "noMatchWithGroups": "Nenhum grupo ou pessoa corresponde a “{{query}}”",
+        "noMatchWithGroupsDetail": "Aqui aparecem os grupos dos quais {{name}} participa e as pessoas que o bot já viu em {{org}}.",
+        "outsidersWithGroups": "As demais pessoas de {{org}} que não fazem parte de {{groups}} são informadas de que só o proprietário e as pessoas convidadas podem fazer pedidos.",
+        "groupNoteOne": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesse grupo. Não podem enviar mensagens diretas ao bot nem aprovar ações.",
+        "groupNoteMany": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesses grupos. Não podem enviar mensagens diretas ao bot nem aprovar ações."
       },
       "connection": {
         "diagnosticsCopied": "Diagnóstico copiado para a área de transferência",
@@ -35239,7 +35305,10 @@
         "adminLinkCopied": "Link de aprovação de administrador copiado para a área de transferência",
         "adminLinkCopyFailed": "Não foi possível copiar o link de aprovação de administrador",
         "appNotEnabled": "Aplicativo não ativado",
-        "appNotEnabledDetail": "Um administrador da organização em {{org}} deve ativar {{name}} antes que mensagens diretas ou menções a <code>@{{name}}</code> funcionem."
+        "appNotEnabledDetail": "Um administrador da organização em {{org}} deve ativar {{name}} antes que mensagens diretas ou menções a <code>@{{name}}</code> funcionem.",
+        "cantSendReplies": "Não é possível enviar respostas",
+        "cantSendRepliesDetail": "{{name}} não poderá responder em {{service}} até que você ative a permissão “Send messages as an app” e publique a alteração.",
+        "openPermissions": "Abrir permissões de {{service}}"
       }
     },
     "toolOauth": {
