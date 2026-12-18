@@ -1310,10 +1310,10 @@
 1 src/main/tray/system-tray.ts
 2 src/main/updater/lifecycle/main-window-updater.ts
 1 src/main/updater/lifecycle/updater-check-state.ts
-1 src/main/updater/lifecycle/updater-download-install.ts
+2 src/main/updater/lifecycle/updater-download-install.ts # guard cross-volume macOS update download before ShipIt staging (#72889)
 5 src/main/updater/lifecycle/updater-install-execution.ts
-2 src/main/updater/lifecycle/updater-remote-status.ts
-4 src/main/updater/lifecycle/updater-setup.ts
+3 src/main/updater/lifecycle/updater-remote-status.ts # exclude cross-volume macOS bundles from self-installable updates (#72889)
+3 src/main/updater/lifecycle/updater-setup.ts
 1 src/main/updater/lifecycle/windows-update-install-directory.ts
 14 src/main/updater/linux-package/appimage-descriptor.ts # one-shot AppImage O_NOFOLLOW descriptor helpers split out of appimage-runtime-identity.ts (#17321)
 10 src/main/updater/linux-package/appimage-runtime-identity.ts
@@ -1322,6 +1322,8 @@
 2 src/main/updater/linux-package/linux-package-update-recovery.ts
 4 src/main/updater/linux-package/linux-update-package-type.ts
 1 src/main/updater/linux-package/updater-package-recovery.ts
+4 src/main/updater/mac-install/macos-external-volume-install.ts # stat bundle, parent dir, and ShipIt cache device IDs on macOS (#72889)
+1 src/main/updater/mac-install/updater-mac-install-preflight.ts # block cross-volume macOS quitAndInstall before ShipIt runs (#72889)
 8 src/main/updater/serve-update-handoff.ts
 1 src/main/updater/update-install-exit-watchdog.ts
 3 src/main/updater/updater-events.ts

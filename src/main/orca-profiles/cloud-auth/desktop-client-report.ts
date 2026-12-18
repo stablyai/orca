@@ -31,7 +31,8 @@ function updateReportFields(status: UpdateStatus | undefined): string[] {
     (status?.state === 'available' && status.externallyManaged) ||
     (status?.state === 'error' &&
       (status.recovery?.reason === 'manual-install-required' ||
-        status.messageCode === 'linuxPackageExternallyManaged'))
+        status.messageCode === 'linuxPackageExternallyManaged' ||
+        status.messageCode === 'macExternalVolumeManualUpdate'))
   ) {
     return ['upd=manual']
   }

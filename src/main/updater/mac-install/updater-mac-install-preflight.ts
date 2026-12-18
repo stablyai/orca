@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 import { getMacUpdateRunningInstances } from './macos-update-running-instances'
+import { isMacCrossVolumeInstall } from './macos-external-volume-install'
 import { setMacInstallPreflightInProgress } from './updater-mac-install'
 import { macCoordinationRoot } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
@@ -15,6 +16,29 @@ import {
 import { UpdaterPackageRecovery } from '../linux-package/updater-package-recovery'
 
 export abstract class UpdaterMacInstallPreflight extends UpdaterPackageRecovery {
+  protected blockMacExternalVolumeInstall(version: string): boolean {
+    if (!isMacCrossVolumeInstall()) {
+      return false
+    }
+    recordUpdaterLifecycle(
+      'macos_external_volume_install_blocked',
+      { version: version || null },
+      {
+        level: 'warn',
+        message:
+          'macOS app bundle is on a different volume than ShipIt cache; native install blocked'
+      }
+    )
+    this.sendToMainWindow('updater:quitAndInstallAborted')
+    this.sendInstallFailureStatus({
+      state: 'error',
+      ...updaterCodedMessage('macExternalVolumeManualUpdate'),
+      ...(version ? { version } : {}),
+      retryable: false
+    })
+    return true
+  }
+
   protected async preflightMacInstall(pendingVersion: string): Promise<boolean> {
     if (process.platform !== 'darwin') {
       return true

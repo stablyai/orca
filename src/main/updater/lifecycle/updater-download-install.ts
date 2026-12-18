@@ -20,6 +20,7 @@ import {
 import { UpdaterInstallAdmission } from './updater-install-admission'
 import { prepareElectronUpdaterProxySession } from './electron-updater-proxy-session'
 import { prepareThisProcessShipItStaging } from '../mac-install/shipit-leftover-recovery'
+import { isMacCrossVolumeInstall } from '../mac-install/macos-external-volume-install'
 import type { UpdateInstallTrigger } from './updater-state'
 
 export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
@@ -47,6 +48,9 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
       return { accepted: false, reason: 'team-policy' }
     }
     if (this.deferHeadlessServeInstall('install', version)) {
+      return { accepted: false, reason: 'unsupported-install' }
+    }
+    if (this.blockMacExternalVolumeInstall(version)) {
       return { accepted: false, reason: 'unsupported-install' }
     }
     // A queued check must not repoint the feed while native staging or installation is pending.
@@ -223,6 +227,33 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
         state: 'error',
         ...updaterCodedMessage('linuxPackageExternallyManaged'),
         version,
+        retryable: false
+      })
+      return
+    }
+    if (isMacCrossVolumeInstall()) {
+      recordUpdaterLifecycle(
+        'macos_external_volume_download_blocked',
+        { version },
+        {
+          level: 'warn',
+          message:
+            'macOS app bundle is on a different volume than ShipIt cache; manual update required'
+        }
+      )
+      if (this.activeUpdateSource === 'local') {
+        this.sendLocalBuildErrorAndRestore(updaterCodedMessage('macExternalVolumeManualUpdate'))
+        return
+      }
+      const required = this.isRequiredTeamUpdate(version)
+      this.clearAvailableUpdateContext()
+      this.restoreReleaseUpdateSource()
+      this.sendStatus({
+        state: 'error',
+        failurePhase: 'download',
+        ...updaterCodedMessage('macExternalVolumeManualUpdate'),
+        version,
+        ...(required ? this.requiredUpdateStatusFields() : {}),
         retryable: false
       })
       return

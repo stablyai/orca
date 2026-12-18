@@ -461,6 +461,7 @@
 4 src/main/updater/linux-package/appimage-runtime-identity.ts
 1 src/main/updater/linux-package/linux-package-install-command.ts
 2 src/main/updater/linux-package/linux-update-package-type.ts
+1 src/main/updater/mac-install/macos-external-volume-install.ts # stat bundle, parent dir, and ShipIt cache device IDs before macOS update download/install (#72889)
 6 src/main/updater/serve-update-handoff.ts
 1 src/main/usage/scan-worker/usage-scan-worker-spawn.ts
 1 src/main/warp-themes/discovery.ts

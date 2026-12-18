@@ -33,6 +33,11 @@ const COPY: Record<UpdaterFailureCode, (param: Param, count: CountParam) => stri
     ),
   macStagingTimeout: () =>
     translate('updates.failure.macStagingTimeout', UPDATER_FAILURE_COPY.macStagingTimeout),
+  macExternalVolumeManualUpdate: () =>
+    translate(
+      'updates.failure.macExternalVolumeManualUpdate',
+      UPDATER_FAILURE_COPY.macExternalVolumeManualUpdate
+    ),
   automaticInstallCheckpointFailed: () =>
     translate(
       'updates.failure.automaticInstallCheckpointFailed',
