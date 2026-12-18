@@ -172,6 +172,7 @@ async function sendStructuredSessionTurn(
     operationId: turn.operationId,
     body: turn.body,
     ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {}),
+    ...(turn.targetSelection ? { agent: turn.targetSelection.agent } : {}),
     readRecord: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.getRecord(sessionId) ?? null
   })

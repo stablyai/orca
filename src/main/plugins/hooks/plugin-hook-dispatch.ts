@@ -16,6 +16,8 @@ export type PluginHookRunner = {
   /** Synchronous so the common case (no plugin lists the hook) adds no await. */
   wants(event: PluginHookName): boolean
   run(event: PluginHookName, payload: unknown): Promise<PluginHookChainOutcome>
+  /** The first plugin listing `event` with `onError: "deny"`, if any. */
+  failsClosedOn?(event: PluginHookName): string | null
 }
 
 let runner: PluginHookRunner | null = null
@@ -26,6 +28,11 @@ export function setPluginHookRunner(next: PluginHookRunner | null): void {
 
 export function pluginHookWanted(event: PluginHookName): boolean {
   return runner?.wants(event) === true
+}
+
+/** Who refuses `event` when the caller stops waiting before plugins decide. */
+export function pluginHookFailingClosed(event: PluginHookName): string | null {
+  return runner?.failsClosedOn?.(event) ?? null
 }
 
 /** A plugin hook refused the action; the message names the plugin and its reason. */
