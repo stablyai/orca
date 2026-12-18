@@ -120,7 +120,7 @@ export async function performAttach(
 ): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   const { params, store } = input
   const sessionId = params.envelope.sessionId
-  const admitted = admitAttachOrRefuse(params)
+  const admitted = admitAttachOrRefuse(params, input.authority.launchDirectory)
   if (!admitted.ok) {
     return admitted
   }

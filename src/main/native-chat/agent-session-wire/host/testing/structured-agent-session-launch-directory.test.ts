@@ -12,17 +12,27 @@ import {
   REST_TEST_CALLER
 } from './structured-agent-session-rest-test-rig.test-fixture'
 
-it('never follows a redirected workspace root after an explicit canonical launch', async () => {
+it('rejects changing a canonical launch folder on retry or redirecting it on resume', async () => {
   const rig = await createRestTestRig()
   onTestFinished(() => rig.dispose())
   const root = join(await realpath(rig.root), 'project')
   await mkdir(root)
-  const params = hostTestAttachParams(null, {
-    providerHandle: undefined,
-    launchDirectoryIsCanonical: true
-  })
+  const params = hostTestAttachParams(
+    null,
+    { providerHandle: undefined, launchDirectoryIsCanonical: true },
+    root
+  )
   const result = await rig.host.attach(REST_TEST_CALLER, params, { hostLaunchDirectory: root })
   expect(result).toMatchObject({ ok: true })
+  const other = join(await realpath(rig.root), 'other')
+  await mkdir(other)
+  const retry = hostTestAttachParams(null, params, other)
+  expect(
+    await rig.host.attach(REST_TEST_CALLER, retry, { hostLaunchDirectory: other })
+  ).toMatchObject({
+    ok: false,
+    refusal: { code: 'agent_session_operation_conflict' }
+  })
   await rig.restart()
   const saved = rig.store.requireWritableRecord(HOST_TEST_SESSION)
   const resume = () =>

@@ -1,7 +1,5 @@
-import { realpath, stat } from 'node:fs/promises'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { agentSessionOperationDirectory } from '../../runtime/agent-session/launch/agent-session-launch-directory'
-import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
+import { agentSessionRewindDirectory } from '../../runtime/agent-session/launch/agent-session-launch-directory'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
@@ -97,22 +95,11 @@ export function createStructuredAgentSessionRewindCheckpoints(
       ? createRestoreFenceDeadline(signal, ACTIVE_RESTORE_SCOPE_TIMEOUT_MS)
       : null
     try {
-      const pin = isFloatingWorkspaceId(record.location.workspaceId)
-        ? undefined
-        : record.launchDirectory
-      const launch = pin ? launches.get(sessionId) : undefined
-      // A running provider already has a verified folder. Don't wait for another catalog scan.
-      const resolved =
-        pin && launch
-          ? realpath(pin).then(async (cwd) =>
-              cwd === launch.cwd && (await stat(cwd)).isDirectory() ? cwd : null
-            )
-          : agentSessionOperationDirectory(deps, record)
-      const waitSignal = deadline?.signal ?? signal
-      const cwd = await (waitSignal ? waitForPromiseWithSignal(resolved, waitSignal) : resolved)
-      // A pin alone identifies the checkout, never the full write scope during startup.
-      const workspaceRoot = pin ? (launch?.workspaceRoot ?? null) : cwd
-      return cwd ? { cwd, workspaceRoot, wslDistro } : null
+      const dir = await waitForPromiseWithSignal(
+        agentSessionRewindDirectory(deps, record, launches.get(sessionId)),
+        deadline?.signal ?? signal
+      )
+      return dir ? { ...dir, wslDistro } : null
     } catch {
       if (deadline?.timedOut() && !signal?.aborted && service?.hasActiveRestore(sessionId)) {
         throw new WorkspaceRestoreWaitTimeoutError()

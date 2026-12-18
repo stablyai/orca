@@ -49,7 +49,8 @@ export function hostTestMessage(text: string): ReturnType<typeof structuredAgent
 
 export function hostTestAttachParams(
   expectedRuntimeFence: number | null,
-  overrides: Partial<AgentSessionAttachParams> = {}
+  overrides: Partial<AgentSessionAttachParams> = {},
+  launchDirectory?: string
 ): AgentSessionAttachParams {
   const params: AgentSessionAttachParams = {
     envelope: overrides.envelope ?? {
@@ -73,7 +74,7 @@ export function hostTestAttachParams(
       payloadFingerprint: computeAgentSessionPayloadFingerprint({
         method: 'agentSession.attach',
         sessionId: params.envelope.sessionId,
-        fields: attachFingerprintFields(params)
+        fields: attachFingerprintFields(params, launchDirectory)
       })
     }
   }

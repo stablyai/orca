@@ -104,10 +104,14 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     ...(args.resumeFrom ? { resumeFrom: args.resumeFrom } : {}),
     ...(args.forkFrom ? { forkFrom: args.forkFrom } : {})
   })
+  const canonical = args.hostLaunchDirectory ? { launchDirectoryIsCanonical: true as const } : {}
   const attachFingerprint = computeAgentSessionPayloadFingerprint({
     method: 'agentSession.attach',
     sessionId: args.envelope.sessionId,
-    fields: attachFingerprintFields({ ...resolved, envelope: args.envelope })
+    fields: attachFingerprintFields(
+      { ...resolved, ...canonical, envelope: args.envelope },
+      resolved.hostLaunchDirectory
+    )
   })
   host ??= await args.ensureHost()
   const priorOperation =
@@ -149,7 +153,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     ...(hostLaunchDirectory ? { hostLaunchDirectory } : {}),
     attachParams: {
       ...resolvedAttach,
-      ...(args.hostLaunchDirectory ? { launchDirectoryIsCanonical: true } : {}),
+      ...canonical,
       ...(picked ? { options: picked } : {}),
       ...(args.tabId ? { surfaceTabId: args.tabId } : {}),
       provider: resolved.provider,

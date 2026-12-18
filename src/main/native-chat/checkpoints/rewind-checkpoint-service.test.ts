@@ -132,7 +132,7 @@ async function fileExists(target: string): Promise<boolean> {
 }
 
 describe('RewindCheckpointService', () => {
-  it.each(['subfolder', 'root', '.git'])('blocks rewind after replacing %s', async (change) => {
+  it.each(['api', 'link', 'root', '.git'])('blocks rewind after replacing %s', async (change) => {
     const repo = await realpath(await createRepo())
     const cwd = path.join(repo, 'api')
     const sibling = path.join(repo, 'web')
@@ -160,11 +160,11 @@ describe('RewindCheckpointService', () => {
       db.prepare("SELECT 1 FROM journal_rewind_checkpoints WHERE status='ready'").get()
     ).toBeUndefined()
 
-    if (change === 'subfolder') {
+    if (change === 'link') {
       await rename(cwd, path.join(repo, 'moved'))
       await symlink(sibling, cwd, 'junction')
     } else {
-      const dir = change === 'root' ? repo : path.join(repo, '.git')
+      const dir = change === 'root' ? repo : path.join(repo, change)
       const old = `${repo}-old`
       await rename(dir, old)
       cleanupDirs.push(old)
@@ -173,13 +173,13 @@ describe('RewindCheckpointService', () => {
         await rename(path.join(old, name), path.join(dir, name))
       }
     }
-    const edited = change === 'subfolder' ? file : path.join(cwd, 'file')
+    const edited = change === 'link' ? file : path.join(cwd, 'file')
     await writeFile(edited, 'unsaved edits')
     const restarted = new RewindCheckpointService(storage, silentLogger)
+    expect(await restarted.preflightRestoreForRewind(input)).toBe('checkpoint-unavailable')
     const result = await restarted.restoreForRewind({ ...input, operationId: 'attempt' })
     expect(await readFile(edited, 'utf8')).toBe('unsaved edits')
     expect(result).toEqual({ ok: false, reason: 'checkpoint-unavailable' })
-    expect(await restarted.preflightRestoreForRewind(input)).toBe('checkpoint-unavailable')
   })
 
   it('restores a nested checkout after index-only changes and skips an empty submodule', async () => {
@@ -239,7 +239,7 @@ describe('RewindCheckpointService', () => {
     expect(result).toEqual({ ok: false, reason: 'checkpoint-unavailable' })
   })
 
-  it('keeps a pinned writer visible to rewind during a cold workspace scan', async () => {
+  it('keeps a pinned writer visible to rewind across cold scans and workspace changes', async () => {
     const workspace = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-multi-')))
     onTestFinished(() => rm(workspace, { recursive: true, force: true }))
     const repo = await realpath(await createRepo(workspace))
@@ -255,13 +255,14 @@ describe('RewindCheckpointService', () => {
     })
     const target = agentSessionRecordFixture({ sessionId: 'target' })
     let online = true
+    let writerRoot = repo
     const rig = await createRestTestRig({
       agents: claudeAndCodexDeclared(),
       resolveWorkspacePath: async (id) => {
         if (id === 'other' && !online) {
           throw new Error('selector_not_found')
         }
-        return repo
+        return id === 'other' ? writerRoot : repo
       }
     })
     onTestFinished(() => rig.dispose())
@@ -342,6 +343,20 @@ describe('RewindCheckpointService', () => {
       await checkpoints.preflightRestoreForRewind('writer', agentJournalSubmissionKey('scoped'))
     ).toBe(scopedPreflight)
     expect(await checkpoints.preflightRestoreForRewind('target', item)).toBe('workspace-busy')
+
+    // Widen a folder registration while the same provider is still running.
+    online = true
+    writer.location.workspaceKind = 'folder'
+    writerRoot = sibling
+    await launch(sibling)
+    expect(await checkpoints.preflightRestoreForRewind('target', item)).toBeNull()
+    writerRoot = workspace
+    expect(await checkpoints.preflightRestoreForRewind('target', item)).toBe('workspace-busy')
+    expect(await checkpoints.restoreForRewind('target', item, 'widened')).toEqual({
+      ok: false,
+      reason: 'workspace-busy'
+    })
+    expect(await readFile(file, 'utf8')).toBe('in progress')
   })
 
   it('captures and restores tracked edits, deletions, untracked files, and gitignore-hidden files without mutating HEAD or user index', async () => {

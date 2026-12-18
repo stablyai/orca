@@ -94,9 +94,15 @@ export type AgentSessionAttachAuthority = {
 }
 
 /** Exclude transient spawn/probe evidence and re-resolved defaults so unknown-outcome retries still replay. */
-export function attachFingerprintFields(params: AgentSessionAttachParams): Record<string, unknown> {
+export function attachFingerprintFields(
+  params: AgentSessionAttachParams,
+  launchDirectory?: string
+): Record<string, unknown> {
   return {
     location: params.location,
+    // Only an explicit canonical folder is part of the create intent. Defaults can change.
+    launchDirectory: params.launchDirectoryIsCanonical ? launchDirectory : undefined,
+    launchDirectoryIsCanonical: params.launchDirectoryIsCanonical,
     provider: params.provider,
     agent: params.agent,
     accountHome: params.accountHome,
@@ -131,7 +137,8 @@ export function attachParamsForRecord(
 }
 
 export function admitAttachOrRefuse(
-  params: AgentSessionAttachParams
+  params: AgentSessionAttachParams,
+  launchDirectory?: string
 ): { ok: true; fingerprint: string } | { ok: false; refusal: AgentSessionWireRefusal } {
   // Record validation and adapter routing must agree on the agent.
   if (params.agent !== params.provider) {
@@ -163,7 +170,7 @@ export function admitAttachOrRefuse(
   const fingerprint = computeAgentSessionPayloadFingerprint({
     method: 'agentSession.attach',
     sessionId: params.envelope.sessionId,
-    fields: attachFingerprintFields(params)
+    fields: attachFingerprintFields(params, launchDirectory)
   })
   const conflict = agentSessionFingerprintConflict(params.envelope, fingerprint)
   return conflict ? { ok: false, refusal: conflict } : { ok: true, fingerprint }

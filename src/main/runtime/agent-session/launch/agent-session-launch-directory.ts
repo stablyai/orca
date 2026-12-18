@@ -12,6 +12,7 @@ import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/flo
 import { isLocalBotHomeDirectory } from '../../../workspaces/cleanup/chat-history/deleted-bot-home-paths'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../workspaces/catalog/workspace-selector-candidates'
+import { isCanonicalPathContained } from '../../workspaces/task-folder/task-folder-symlink'
 import { canonicalWorkspaceDirectory, type ChatLaunchDirectory } from './chat-workspace-directory'
 
 /** Resuming a chat elsewhere would change its project context. */
@@ -127,6 +128,31 @@ export async function agentSessionOperationDirectory(
   return record.launchDirectory === undefined
     ? sessionWorkspaceRoot(deps, record)
     : existingAgentSessionDirectory(deps, record)
+}
+
+/** A scoped chat snapshots its own checkout but can write anywhere in the workspace. */
+export async function agentSessionRewindDirectory(
+  deps: WorkspacePathSource,
+  record: SessionFolder,
+  launch?: ChatLaunchDirectory
+) {
+  const pin = !isFloatingWorkspaceId(record.location.workspaceId) && record.launchDirectory
+  if (!pin || !launch) {
+    const cwd = await agentSessionOperationDirectory(deps, record)
+    // During startup a pin identifies the checkout, but its full write scope is unknown.
+    return cwd ? { cwd, workspaceRoot: pin ? null : cwd } : null
+  }
+  if (record.location.workspaceKind === 'git-worktree') {
+    // Keep an active writer visible even during a cold Git catalog scan.
+    const cwd = await realpath(pin)
+    return cwd === launch.cwd && (await stat(cwd)).isDirectory() ? launch : null
+  }
+  // A folder registration can move without restarting the writer. Protect both roots.
+  const current = await existingSessionFolders(deps, record, { allowSavedRoot: true })
+  if (current?.cwd !== launch.cwd) {
+    return null
+  }
+  return isCanonicalPathContained(current.workspaceRoot, launch.workspaceRoot) ? launch : current
 }
 
 /** Launch also repairs legacy unpinned floating chats and bot homes. */

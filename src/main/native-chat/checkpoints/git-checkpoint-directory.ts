@@ -9,6 +9,7 @@ import {
   realpath,
   rename,
   rm,
+  rmdir,
   symlink,
   writeFile
 } from 'node:fs/promises'
@@ -21,6 +22,7 @@ import type { CheckpointGitTarget } from './git-checkpoint-env'
 import {
   canSafelyOverwriteForRollback,
   copyFileNoFollow,
+  pathStatFingerprint,
   type RollbackCandidateEntry
 } from './git-checkpoint-file-identity'
 import { isHostPathContainedIn } from './git-checkpoint-path-containment'
@@ -102,14 +104,28 @@ export async function restoreMovedPath(
     return restoreBackupFile({ ...entry, mode: info.mode & 0o7777 }, verifyTarget)
   }
   if (info.isDirectory() || (process.platform === 'win32' && info.isSymbolicLink())) {
-    // POSIX rename can replace an empty directory. Claim the name first.
-    if (process.platform !== 'win32') {
-      await mkdir(hostPath, { mode: 0o700 })
-    } else if (!(await lstat(hostPath).then(() => false, isDefinitiveAbsence))) {
-      throw new Error(`Rollback destination already exists: ${hostPath}`)
+    if (process.platform === 'win32') {
+      if (await statIfPresent(hostPath)) {
+        throw new Error(`Rollback destination already exists: ${hostPath}`)
+      }
+      // Moving the original Windows reparse point keeps junctions and permissions intact.
+      return rename(backupPath, hostPath)
     }
-    // Moving the original Windows reparse point keeps junctions and their permissions intact.
-    await rename(backupPath, hostPath)
+    // POSIX rename can replace an empty directory. Claim the name first.
+    await mkdir(hostPath, { mode: 0o700 })
+    const reserved = await pathStatFingerprint(hostPath)
+    if (reserved === 'absent') {
+      throw new Error(`Cannot verify rollback directory: ${hostPath}`)
+    }
+    try {
+      await rename(backupPath, hostPath)
+    } catch (error) {
+      await verifyTarget()
+      if ((await pathStatFingerprint(hostPath)) === reserved) {
+        await rmdir(hostPath).catch(logCleanupFailure)
+      }
+      throw error
+    }
   } else {
     await (info.isSymbolicLink()
       ? symlink(await readlink(backupPath, { encoding: 'buffer' }), hostPath)
