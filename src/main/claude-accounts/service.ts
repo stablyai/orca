@@ -183,14 +183,15 @@ export class ClaudeAccountService {
   }
 
   removeAccount(accountId: string, expectedEmail?: string): Promise<ClaudeRateLimitAccountsState> {
-    this.supersedePendingLogin()
-    return this.mutateAccounts(() =>
-      this.trackSelection(() =>
-        this.registration.removeWithStagedCleanup(accountId, (cleanupStaged) =>
-          this.selection.remove(accountId, expectedEmail, cleanupStaged)
+    // A refused removal must not cancel a pending re-auth; the queued remove checks again.
+    return this.registration.assertRemovalEmail(accountId, expectedEmail).then(() => {
+      this.supersedePendingLogin()
+      return this.mutateAccounts(() =>
+        this.trackSelection(() =>
+          this.registration.removeWithStagedCleanup(accountId, expectedEmail)
         )
       )
-    )
+    })
   }
 
   // Outside the mutation queue: a pending sign-in can hold it for minutes, and this

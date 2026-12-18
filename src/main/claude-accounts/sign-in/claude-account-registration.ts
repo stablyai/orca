@@ -19,6 +19,7 @@ import type {
 import type { ClaudeAccountFolder } from '../runtime-auth-service'
 import type { ClaudeCommandConfig } from './claude-command-process'
 import { findDuplicateClaudeAccount } from './claude-duplicate-account'
+import { assertClaudeRemovalEmail } from '../selection/claude-removal-identity'
 import {
   commitClaudeReauthStagingFolder,
   createClaudeReauthStagingFolder,
@@ -235,11 +236,20 @@ export class ClaudeAccountRegistration {
     return selection.list()
   }
 
-  /** `remove` calls the cleanup once its identity check passes, so a refused removal keeps a pending re-auth. */
-  async removeWithStagedCleanup<T>(
+  /** Checks before a removal cancels a pending re-auth; `remove` repeats it once queued. */
+  async assertRemovalEmail(accountId: string, expectedEmail: string | undefined): Promise<void> {
+    const account = expectedEmail !== undefined && this.deps.selection.findAccount(accountId)
+    if (account) {
+      const home = this.deps.runtimeAuth.router.accountHome(accountId)
+      await assertClaudeRemovalEmail(expectedEmail, account, home)
+    }
+  }
+
+  /** Cleans up only once the identity check passes, so a refused removal keeps a pending re-auth. */
+  async removeWithStagedCleanup(
     accountId: string,
-    remove: (cleanupStaged: () => Promise<void>) => Promise<T>
-  ): Promise<T> {
+    expectedEmail: string | undefined
+  ): Promise<ClaudeRateLimitAccountsState> {
     const cleanupStaged = (): Promise<void> =>
       this.cleanupStagedReauth(accountId).then(
         () => undefined,
@@ -248,7 +258,7 @@ export class ClaudeAccountRegistration {
         }
       )
     try {
-      return await remove(cleanupStaged)
+      return await this.deps.selection.remove(accountId, expectedEmail, cleanupStaged)
     } finally {
       if (!this.deps.selection.findAccount(accountId)) {
         this.forgetStagedReauth(accountId)

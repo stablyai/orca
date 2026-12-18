@@ -8,7 +8,7 @@ import { createEmptyRateLimitState } from '../../../shared/agent-usage/rate-limi
 import { ClaudeProfileRouter } from '../profiles/routing/claude-profile-router'
 import { ClaudeAccountService } from '../service'
 import { CLAUDE_SIGN_IN_NOT_FINISHED_MESSAGE } from './claude-account-registration'
-import type { ClaudeCommandConfig } from './claude-command-process'
+import type { runClaudeCommandProcess } from './claude-command-process'
 
 vi.mock('../../macos-keychain/generic-password', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -56,7 +56,7 @@ it('isolates refused/failed re-auth and merges mcpOAuth only on same-account re-
     ...getDefaultSettings('/tmp'),
     claudeManagedAccounts: [row('a'), row('b')]
   }
-  const runLogin = vi.fn(async (_args: string[], _cfg: ClaudeCommandConfig) => '')
+  const runLogin = vi.fn<typeof runClaudeCommandProcess>(async () => '')
   const router = new ClaudeProfileRouter({
     getSettings: () => settings,
     dataRoot: root,
@@ -147,5 +147,25 @@ it('isolates refused/failed re-auth and merges mcpOAuth only on same-account re-
   await service.finishSignIn({ accountId: 'b', runtime: 'host' })
   expect(readJson(join(home('b'), '.credentials.json')).claudeAiOauth).toEqual({
     accessToken: 'tok-b2'
+  })
+
+  // Nor may it cancel an in-flight hidden re-auth, whose failure deletes its staged login.
+  const release = Promise.withResolvers<void>()
+  runLogin.mockImplementationOnce(async (_a, cfg, _t, opts) => {
+    writeLogin(cfg.windowsPath, oauth('b'), { claudeAiOauth: { accessToken: 'tok-b3' } })
+    const aborted = new Promise((r) => opts?.signal?.addEventListener('abort', r))
+    await Promise.race([release.promise, aborted])
+    if (opts?.signal?.aborted) {
+      throw new Error('cancelled')
+    }
+    return ''
+  })
+  const hidden = service.reauthenticateAccount('b')
+  await vi.waitFor(() => expect(runLogin).toHaveBeenCalledTimes(6))
+  await expect(service.removeAccount('b', 'stale@example.test')).rejects.toThrow()
+  release.resolve()
+  await hidden
+  expect(readJson(join(home('b'), '.credentials.json')).claudeAiOauth).toEqual({
+    accessToken: 'tok-b3'
   })
 })
