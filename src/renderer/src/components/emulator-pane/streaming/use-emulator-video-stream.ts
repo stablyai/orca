@@ -133,7 +133,10 @@ export function useEmulatorVideoStream(
         fatal('Video stream did not deliver a frame.')
       }, 10_000)
     }
-    armFirstFrameTimeout()
+    // A shared Android handset may have its screen asleep until the viewer selects Wake screen.
+    if (!streamUrl?.endsWith('/stream.scrcpy')) {
+      armFirstFrameTimeout()
+    }
 
     const stopStream = (): void => {
       if (streamId) {
@@ -266,15 +269,15 @@ export function useEmulatorVideoStream(
       if (decoder.state === 'closed') {
         return
       }
+      if (waitingForKeyFrame && !msg.keyFrame) {
+        return
+      }
+      waitingForKeyFrame = false
       if (avcc) {
-        if (waitingForKeyFrame && !msg.keyFrame) {
-          return
-        }
         if (decoder.decodeQueueSize >= AVCC_MAX_DECODE_QUEUE) {
           resyncFromNewConnection()
           return
         }
-        waitingForKeyFrame = false
       }
       let chunkData = data
       if (msg.keyFrame && configBytes) {

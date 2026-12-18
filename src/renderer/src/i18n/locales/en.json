@@ -30701,6 +30701,7 @@
   "emulator": {
     "share": {
       "with": "Share with",
+      "wake": "Wake screen",
       "server": "Paired server",
       "stop": "Stop sharing",
       "start": "Share device",

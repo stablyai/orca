@@ -24,6 +24,8 @@ import {
   type EmulatorGesturePoint,
   type PointerSample
 } from '../input/emulator-screen-gesture'
+import { useTranslate } from '@/i18n/use-translate'
+import { Button } from '@/components/ui/button'
 import { PhoneHardwareButtons } from './emulator-phone-hardware-buttons'
 import { EmulatorScreenSurface } from '../streaming/emulator-screen-surface'
 import { useEmulatorControlStream } from '../streaming/use-emulator-control-stream'
@@ -72,6 +74,7 @@ export function EmulatorDeviceFrame({
   onGesture,
   onStreamLost
 }: EmulatorDeviceFrameProps) {
+  const t = useTranslate()
   const { ref: paneRef, size: paneSize } = useElementSize<HTMLDivElement>()
   const pointerSamplesRef = useRef<PointerSample[] | null>(null)
   const activePointerIdRef = useRef<number | null>(null)
@@ -357,6 +360,15 @@ export function EmulatorDeviceFrame({
             borderRadius: frameLayout ? `${frameLayout.outerRadius}px` : '54px'
           }}
         >
+          {showStream && !streamSize && previewUrl?.endsWith('/stream.scrcpy') && (
+            <Button
+              className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2"
+              disabled={!controlStream.connected}
+              onClick={() => controlStream.scrcpyKeyboard?.sendKey('wake', false)}
+            >
+              {t('emulator.share.wake', 'Wake screen')}
+            </Button>
+          )}
           <EmulatorScreenSurface
             deviceId={deviceId}
             frameLayout={frameLayout}
