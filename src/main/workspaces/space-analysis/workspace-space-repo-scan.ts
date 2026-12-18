@@ -1,4 +1,4 @@
-import type { Store } from '../../persistence/loading-store/store'
+import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { platform } from 'node:process'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -31,6 +31,7 @@ import {
 } from './workspace-space-scan-control'
 import { createUnavailableWorkspaceSpaceRow } from './workspace-space-worktree-row'
 import { scanLocalWorkspaceSpaceWorktreeViaWorker } from './workspace-space-scan-worker-client'
+import { heavyWorkersPauseMessage } from '../../utility-worker-host/heavy-worker-spawn'
 
 const WORKTREE_SCAN_CONCURRENCY = 3
 
@@ -41,6 +42,7 @@ type WorktreeListResult =
 export type WorkspaceSpaceAnalyzeOptions = {
   signal?: AbortSignal
   scanId?: string
+  hostOwnedOnly?: boolean
   onProgress?: (progress: WorkspaceSpaceScanProgress) => void
 }
 
@@ -81,7 +83,7 @@ export function summarizeWorkspaceSpaceRows(
 }
 
 async function listWorktreesForSpaceScan(
-  store: Store,
+  store: RuntimeStore,
   repo: Repo,
   signal?: AbortSignal
 ): Promise<WorktreeListResult> {
@@ -135,7 +137,11 @@ function reportProgress(
   })
 }
 
-function mergeForSpaceScan(repo: Repo, gitWorktree: GitWorktreeInfo, store: Store): Worktree {
+function mergeForSpaceScan(
+  repo: Repo,
+  gitWorktree: GitWorktreeInfo,
+  store: RuntimeStore
+): Worktree {
   const worktreeId = `${repo.id}::${gitWorktree.path}`
   const executionHostId = getRepoExecutionHostId(repo)
   const repoOwnerCount = store.getRepos().filter((candidate) => candidate.id === repo.id).length
@@ -151,7 +157,7 @@ function mergeForSpaceScan(repo: Repo, gitWorktree: GitWorktreeInfo, store: Stor
 export async function scanWorkspaceSpaceRepo(args: {
   repo: Repo
   scannedAt: number
-  store: Store
+  store: RuntimeStore
   limiters: WorkspaceSpaceScanLimiters
   progress: WorkspaceSpaceScanProgress
   options: WorkspaceSpaceAnalyzeOptions
@@ -219,6 +225,11 @@ export async function scanWorkspaceSpaceRepo(args: {
               : `Host ${filesystemRoute.hostId} is not reachable from this process.`
           )
         : await limiters.localWorktree(async () => {
+            // A host paused mid-scan refuses every remaining worktree; don't `du` each one first.
+            const paused = heavyWorkersPauseMessage()
+            if (paused) {
+              return createUnavailableWorkspaceSpaceRow(repo, worktree, scannedAt, 'error', paused)
+            }
             let duOutput: string | null = null
             if (platform !== 'win32') {
               try {

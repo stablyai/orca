@@ -4,6 +4,7 @@ import { tryResolveGitOperationTarget } from './git-operation-target'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
 import { invalidateAutomaticPushTargetUpstreamStatusCache } from '@/components/right-sidebar/source-control/sync/push-target-upstream-refresh-cache'
 import { areUpstreamStatusesEqual } from './git-status-reconciliation'
+import { preserveVerifiedDivergenceFields } from '../../../../../../shared/git/remotes/git-upstream-status'
 
 export function createGitRemoteStatus(
   set: EditorSet,
@@ -21,13 +22,17 @@ export function createGitRemoteStatus(
     remoteStatusesByWorktree: {},
     setUpstreamStatus: (worktreeId, status) =>
       set((s) => {
-        if (areUpstreamStatusesEqual(s.remoteStatusesByWorktree[worktreeId], status)) {
+        const next = preserveVerifiedDivergenceFields(
+          s.remoteStatusesByWorktree[worktreeId],
+          status
+        )
+        if (areUpstreamStatusesEqual(s.remoteStatusesByWorktree[worktreeId], next)) {
           return s
         }
         return {
           remoteStatusesByWorktree: {
             ...s.remoteStatusesByWorktree,
-            [worktreeId]: status
+            [worktreeId]: next
           }
         }
       }),
@@ -59,7 +64,11 @@ export function createGitRemoteStatus(
             worktreePath,
             connectionId
           },
-          pushTarget
+          pushTarget,
+          {
+            background: options?.background,
+            ...(options?.divergedProbeMode ? { divergedProbeMode: options.divergedProbeMode } : {})
+          }
         )
         if (options?.applyUpstreamStatus !== false) {
           get().setUpstreamStatus(worktreeId, status)

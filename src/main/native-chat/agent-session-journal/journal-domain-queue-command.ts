@@ -30,6 +30,11 @@ import {
 } from './queued-messages/queued-message-table'
 import { queuedMessageUpdateDecision } from './queued-messages/queued-message-update'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
+import { STOP_WITHDRAWAL } from './journal-domain-control-command'
+import {
+  recordJournalConnectorReplies,
+  withdrawJournalConnectorReplies
+} from './connector-replies/journal-connector-replies'
 
 type Target = { sessionId: string; epoch: string }
 
@@ -39,6 +44,7 @@ export type JournalDomainQueueResult =
   | { kind: 'queue-insert'; card: QueuedMessageRow }
   | { kind: 'queue-update'; update: AgentSessionQueuedMessageUpdateResult }
   | { kind: 'queue-hold' }
+  | { kind: 'queue-return' }
   | { kind: 'queue-withdraw'; cards: QueuedMessageRow[] }
   | { kind: 'queue-move'; move: AgentSessionQueuedMessageMoveResult }
   | { kind: 'queue-steer'; card: QueuedMessageRow | null }
@@ -131,11 +137,15 @@ export function applyJournalDomainQueueCommand(
         consumedAs: null,
         queuedAt: cursor,
         ...(options ? { options } : {}),
+        ...(options && input.optionsAgent ? { optionsAgent: input.optionsAgent } : {}),
+        ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
+        ...(input.steerIntoTurnItemId ? { steerIntoTurnItemId: input.steerIntoTurnItemId } : {}),
         ...(input.deliveryMode !== undefined ? { deliveryMode: input.deliveryMode } : {}),
         ...(input.unattended !== undefined ? { unattended: input.unattended } : {})
       }
       changes = [{ prior: null, card }]
       result = { kind: 'queue-insert', card }
+      recordJournalConnectorReplies(db, target, input.messageId, true, input.body)
       break
     }
     case 'queue-update': {
@@ -170,6 +180,25 @@ export function applyJournalDomainQueueCommand(
       )
       result = { kind: 'queue-hold' }
       break
+    case 'queue-return':
+      changes = addressed(operation.messageIds, current).flatMap((prior) =>
+        prior.card.state === 'waiting'
+          ? [
+              {
+                prior,
+                card: {
+                  ...prior.card,
+                  state: 'returned' as const,
+                  holdReason: null,
+                  returnedReason: STOP_WITHDRAWAL.reason,
+                  returnedRejection: STOP_WITHDRAWAL.rejection
+                }
+              }
+            ]
+          : []
+      )
+      result = { kind: 'queue-return' }
+      break
     case 'queue-withdraw':
       changes = addressed(operation.messageIds, current).flatMap((prior) =>
         isUnsettledQueuedMessage(prior.card)
@@ -177,6 +206,7 @@ export function applyJournalDomainQueueCommand(
           : []
       )
       retire = changes.map(({ card }) => card.messageId)
+      withdrawJournalConnectorReplies(db, target, retire, Date.now())
       result = { kind: 'queue-withdraw', cards: changes.map(({ card }) => card) }
       break
     case 'queue-move': {
@@ -200,12 +230,13 @@ export function applyJournalDomainQueueCommand(
     }
     case 'queue-steer': {
       const prior = current(operation.messageId)
+      const deliveryMode = operation.keepQueued ? prior?.card.deliveryMode : 'steer'
       if (
         prior?.card.state === 'waiting' &&
         !prior.card.body.command &&
-        prior.card.deliveryMode !== 'steer'
+        (prior.card.deliveryMode !== deliveryMode || prior.card.holdReason !== null)
       ) {
-        changes = [{ prior, card: { ...prior.card, deliveryMode: 'steer' } }]
+        changes = [{ prior, card: { ...prior.card, deliveryMode, holdReason: null } }]
       }
       result = { kind: 'queue-steer', card: changes[0]?.card ?? prior?.card ?? null }
       break

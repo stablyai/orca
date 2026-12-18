@@ -1,47 +1,50 @@
+import { journalChatEpoch } from './journal-sql-read-transaction'
 import type Database from '../../sqlite/sync-database'
-import {
-  readPRWatchStorage,
-  type PRWatchRead,
-  type PRWatchReadValues
-} from '../../github/pr-watch/pr-watch-storage'
+import { readPRWatchStorage } from '../../github/pr-watch/pr-watch-storage'
+import { readRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
 import { loadAgentSessionStoreRows } from '../../runtime/agent-session/records/agent-session-record-rows'
-import type { AgentSessionStoreState } from '../../runtime/agent-session/records/agent-session-store-state'
+import { storedAgentSessionBackground } from '../../runtime/agent-session/records/agent-session-tab-table'
 import { readCommandReceipt } from './writing/command-receipt-table'
-import type { CommandReceiptScope } from './writing/command-receipt-schema'
+import {
+  journalLegacyCopySourceKey,
+  journalLegacyFailureKey
+} from './database/journal-legacy-source'
+import { pendingJournalLegacyCompares } from './database/journal-legacy-compare'
 import { readForgottenJournalChats } from './journal-forgotten-chats'
+import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './database/journal-legacy-source-receipt'
+import { JOURNAL_LEGACY_REVISIONS_KEPT } from './database/journal-legacy-reconcile'
+import { readMeta } from './database/journal-legacy-reconcile-marks'
+import { readDeletedChats } from './journal-deleted-chats'
+import {
+  hasUnsentJournalConnectorReply,
+  readJournalConnectorReplies,
+  readOwedJournalConnectorReplies
+} from './connector-replies/journal-connector-replies-read'
+import { prepareOversizedStoredOutputRow } from './journal-stored-output-oversized'
+import {
+  readJournalSqlRunningRootChats,
+  readJournalSqlUsageLimitChats
+} from './journal-sql-usage-limit-lookup'
+import { readJournalSqlBotPeer } from './journal-sql-bot-peer-reads'
+import { journalRowSizeExpression } from './journal-domain-import-discard'
+import { JOURNAL_EPOCH_TABLES } from './journal-domain-maintenance'
+import type {
+  JournalSqlDatabaseRead,
+  JournalSqlDatabaseReadResult
+} from './journal-sql-database-read-types'
 
-export type JournalSqlStoredRecords = Omit<AgentSessionStoreState, 'sessionTabs'> & {
-  sessionTabs: [tabId: string, sessionId: string][] | null
-}
+export type {
+  JournalRetiredHead,
+  JournalSqlDatabaseRead,
+  JournalSqlDatabaseReadResult,
+  JournalSqlStoredRecords
+} from './journal-sql-database-read-types'
 
-export type JournalSqlDatabaseRead =
-  | { kind: 'pr-watch'; operation: PRWatchRead }
-  | { kind: 'records'; unreconciled?: true }
-  | { kind: 'receipt'; scope: CommandReceiptScope; operationId: string }
-  | { kind: 'epoch'; sessionId: string }
-  | { kind: 'sessions'; after: string | null }
-  | { kind: 'retired-heads'; after: string | null; through: string | null }
-  | { kind: 'attachment-claims'; after: number }
-  | { kind: 'attachment-sweeps'; after: string | null }
-  | { kind: 'forgotten-chats'; after: string | null }
-
-export type JournalSqlDatabaseReadResult =
-  | { kind: 'pr-watch'; value: PRWatchReadValues[PRWatchRead['kind']] }
-  | { kind: 'records'; records: JournalSqlStoredRecords }
-  | { kind: 'receipt'; receipt: ReturnType<typeof readCommandReceipt> }
-  | { kind: 'epoch'; epoch: string | null }
-  | { kind: 'sessions'; sessionIds: string[] }
-  | {
-      kind: 'retired-heads'
-      heads: { sessionId: string; epoch: string }[]
-      through: string | null
-    }
-  | {
-      kind: 'attachment-claims'
-      claims: { rowid: number; uploadId: string; sessionId: string }[]
-    }
-  | { kind: 'attachment-sweeps'; uploadIds: string[] }
-  | { kind: 'forgotten-chats'; sessionIds: string[] }
+/** Background conversion leaves a copy whose history failed to convert to an open. */
+const UNFAILED_COPY = `NOT EXISTS (SELECT 1 FROM agent_session_store_meta f
+  WHERE f.key='${journalLegacyFailureKey('')}'||c.session_id
+    AND EXISTS (SELECT 1 FROM agent_session_store_meta m
+      WHERE m.key='${journalLegacyCopySourceKey('')}'||c.session_id))`
 
 /** Profile metadata has no chat projection prerequisite; all reads still share one WAL snapshot. */
 export function readJournalSqlDatabase(
@@ -66,11 +69,20 @@ function read(
   switch (operation.kind) {
     case 'pr-watch':
       return { kind: 'pr-watch', value: readPRWatchStorage(db, operation.operation) }
+    case 'rewind-checkpoints':
+      return {
+        kind: 'rewind-checkpoints',
+        value: readRewindCheckpointStorage(db, operation.operation)
+      }
     case 'records': {
       const records = loadAgentSessionStoreRows(db, operation.unreconciled)
       return {
         kind: 'records',
-        records: { ...records, sessionTabs: records.sessionTabs?.entries() ?? null }
+        records: {
+          ...records,
+          sessionTabs: records.sessionTabs?.entries() ?? null,
+          backgroundSessions: storedAgentSessionBackground(records.sessionTabs)
+        }
       }
     }
     case 'receipt':
@@ -78,54 +90,97 @@ function read(
         kind: 'receipt',
         receipt: readCommandReceipt(db, operation.scope, operation.operationId)
       }
-    case 'epoch':
+    case 'connector-replies':
       return {
-        kind: 'epoch',
-        epoch:
-          db
-            .prepare(
-              'SELECT epoch FROM journal_chat_state WHERE session_id=? AND epoch IS NOT NULL'
-            )
-            .get(operation.sessionId)
-            ?.epoch?.toString() ?? null
+        kind: 'connector-replies',
+        rows: readJournalConnectorReplies(
+          db,
+          operation.sessionId,
+          operation.keys !== undefined || operation.unfilledOnly
+            ? {
+                ...(operation.keys === undefined ? {} : { keys: operation.keys }),
+                ...(operation.unfilledOnly ? { unfilledOnly: true as const } : {})
+              }
+            : undefined
+        )
+      }
+    case 'connector-reply-unsent':
+      return {
+        kind: 'connector-reply-unsent',
+        unsent: hasUnsentJournalConnectorReply(
+          db,
+          operation.sessionId,
+          operation.conversation,
+          operation.turnStartedAt
+        )
+      }
+    case 'connector-replies-owed':
+      return {
+        kind: 'connector-replies',
+        rows: readOwedJournalConnectorReplies(
+          db,
+          operation.account,
+          operation.after,
+          operation.limit
+        )
+      }
+    case 'epoch':
+      return { kind: 'epoch', epoch: journalChatEpoch(db, operation.sessionId) }
+    case 'legacy-compares':
+      return {
+        kind: 'legacy-compares',
+        compares: pendingJournalLegacyCompares(db, operation.after)
+      }
+    case 'legacy-absorbed':
+      // The original as the last complete older-Orca reconcile absorbed it.
+      return {
+        kind: 'legacy-absorbed',
+        receipt: readMeta(db, JOURNAL_LEGACY_SOURCE_RECEIPT) ?? null,
+        kept: readMeta(db, JOURNAL_LEGACY_REVISIONS_KEPT) !== undefined
       }
     case 'sessions': {
       const rows =
         operation.after === null
           ? db
-              .prepare('SELECT session_id FROM journal_chat_state ORDER BY session_id LIMIT 32')
+              .prepare(
+                `SELECT session_id,epoch FROM journal_chat_state c WHERE ${UNFAILED_COPY} ORDER BY session_id LIMIT 32`
+              )
               .all()
           : db
-              .prepare(`SELECT session_id FROM journal_chat_state
-                WHERE session_id>? ORDER BY session_id LIMIT 32`)
+              .prepare(`SELECT session_id,epoch FROM journal_chat_state c
+                WHERE session_id>? AND ${UNFAILED_COPY} ORDER BY session_id LIMIT 32`)
               .all(operation.after)
-      return { kind: 'sessions', sessionIds: rows.map((row) => String(row.session_id)) }
+      return {
+        kind: 'sessions',
+        sessions: rows.map((row) => ({
+          sessionId: String(row.session_id),
+          epoch: row.epoch == null ? null : String(row.epoch)
+        }))
+      }
     }
     case 'retired-heads': {
+      // A pass ends at the highest key pending when it began, so later arrivals can't extend it.
       const through =
         operation.through ??
-        db
-          .prepare(
-            'SELECT session_id FROM journal_chat_state WHERE epoch IS NOT NULL ORDER BY session_id DESC LIMIT 1'
-          )
-          .get()?.session_id
-      if (through === undefined) {
+        db.prepare('SELECT max(session_id) AS through FROM journal_retire_pending').get()?.through
+      if (through === null || through === undefined) {
         return { kind: 'retired-heads', heads: [], through: null }
       }
-      const rows =
-        operation.after === null
-          ? db
-              .prepare(`SELECT session_id,epoch FROM journal_chat_state
-                WHERE epoch IS NOT NULL AND session_id<=? ORDER BY session_id LIMIT 16`)
-              .all(through)
-          : db
-              .prepare(`SELECT session_id,epoch FROM journal_chat_state
-                WHERE epoch IS NOT NULL AND session_id>? AND session_id<=? ORDER BY session_id LIMIT 16`)
-              .all(operation.after, through)
+      // The first page has no lower bound; later pages keep an indexed range from the cursor.
+      const after = operation.after === null ? '' : 'pending.session_id>? AND '
+      const rows = db
+        .prepare(`SELECT pending.session_id,pending.generation,head.epoch FROM journal_retire_pending AS pending
+          LEFT JOIN journal_chat_state AS head ON head.session_id=pending.session_id
+          WHERE ${after}pending.session_id<=? ORDER BY pending.session_id LIMIT 16`)
+        .all(...(operation.after === null ? [through] : [operation.after, through]))
       return {
         kind: 'retired-heads',
-        heads: rows.map((row) => ({ sessionId: String(row.session_id), epoch: String(row.epoch) })),
-        through: String(through)
+        through: String(through),
+        heads: rows.map((row) => ({
+          sessionId: String(row.session_id),
+          epoch: row.epoch === null || row.epoch === undefined ? null : String(row.epoch),
+          generation: Number(row.generation)
+        }))
       }
     }
     case 'attachment-claims':
@@ -140,6 +195,14 @@ function read(
             uploadId: String(row.upload_id),
             sessionId: String(row.session_id)
           }))
+      }
+    case 'attachment-sessions':
+      return {
+        kind: 'attachment-sessions',
+        sessionIds: db
+          .prepare('SELECT session_id FROM agent_session_attachment_claims WHERE upload_id=?')
+          .all(operation.uploadId)
+          .map((row) => String(row.session_id))
       }
     case 'attachment-sweeps': {
       const rows =
@@ -156,5 +219,94 @@ function read(
     }
     case 'forgotten-chats':
       return { kind: 'forgotten-chats', sessionIds: readForgottenJournalChats(db, operation.after) }
+    case 'chat-copy-state':
+      return { kind: 'chat-copy-state', state: readJournalChatCopyState(db, operation.sessionId) }
+    case 'chat-exists':
+      return {
+        kind: 'chat-exists',
+        exists: readJournalChatCopyState(db, operation.sessionId) !== 'absent'
+      }
+    case 'deleted-chats':
+      return { kind: 'deleted-chats', chats: readDeletedChats(db) }
+    case 'message-chats':
+      return { kind: 'message-chats', sessionIds: readMessageChats(db, operation.messageId) }
+    case 'chat-bytes':
+      return { kind: 'chat-bytes', bytes: readJournalDomainChatBytes(db, operation.sessionIds) }
+    case 'stored-output-prepare-oversized':
+      return prepareOversizedStoredOutputRow(db, operation.rowid)
+    case 'usage-limit-chats':
+      return {
+        kind: 'usage-limit-chats',
+        sessionIds: readJournalSqlUsageLimitChats(db, operation.sessionIds)
+      }
+    case 'running-root-chats':
+      return {
+        kind: 'running-root-chats',
+        sessionIds: readJournalSqlRunningRootChats(db, operation.sessionIds)
+      }
+    case 'turn-overlaps':
+    case 'turns-ran-since':
+    case 'bot-memory-sources-batch':
+      return readJournalSqlBotPeer(db, operation)
   }
+}
+
+/** Measures the same rows as background discard without reading their overflow payload pages. */
+function readJournalDomainChatBytes(
+  db: Database.Database,
+  sessionIds: readonly string[]
+): [string, number][] {
+  const totals = new Map(sessionIds.map((sessionId) => [sessionId, 0]))
+  // NULL cannot match an ID here. Bucketing 1–32 IDs keeps all 15 tables within the statement cache.
+  let width = 1
+  while (width < sessionIds.length) {
+    width *= 2
+  }
+  const ids =
+    width === sessionIds.length
+      ? sessionIds
+      : [...sessionIds, ...Array<null>(width - sessionIds.length).fill(null)]
+  const parameters = ids.map(() => '?').join(',')
+  for (const { name, key, payload } of JOURNAL_EPOCH_TABLES) {
+    const sizes = journalRowSizeExpression([
+      'session_id',
+      'epoch',
+      ...(key ? key.split(',') : []),
+      ...(payload ?? [])
+    ])
+    const rows = db
+      .prepare(`SELECT session_id,SUM(${sizes}) AS bytes FROM ${name}
+        WHERE session_id IN (${parameters}) GROUP BY session_id`)
+      .all(...ids)
+    for (const row of rows) {
+      const id = String(row.session_id)
+      totals.set(id, (totals.get(id) ?? 0) + Number(row.bytes))
+    }
+  }
+  return [...totals]
+}
+
+/** Chats whose current history holds a message by this id, sent or queued. No index leads with it:
+ *  callers read this once per run Orca lost track of, never per message. */
+function readMessageChats(db: Database.Database, messageId: string): string[] {
+  const current = 'JOIN journal_chat_state c ON c.session_id=r.session_id AND c.epoch=r.epoch'
+  return db
+    .prepare(
+      `SELECT r.session_id FROM journal_submission_attempts r ${current} WHERE r.message_id=?1 AND r.current=1
+      UNION SELECT r.session_id FROM journal_queue_cards r ${current} WHERE r.message_id=?1`
+    )
+    .all(messageId)
+    .map((row) => String(row.session_id))
+}
+
+/**
+ * Whether a cleanup may delete the chat now: its rows are in this store (`copied`), it never had
+ * any (`absent`), or an older Orca's copy of it is still being converted (`pending`).
+ */
+function readJournalChatCopyState(
+  db: Database.Database,
+  sessionId: string
+): 'copied' | 'absent' | 'pending' {
+  const row = db.prepare('SELECT epoch FROM journal_chat_state WHERE session_id=?').get(sessionId)
+  return !row ? 'absent' : row.epoch === null ? 'pending' : 'copied'
 }

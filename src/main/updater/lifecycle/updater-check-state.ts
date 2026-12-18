@@ -5,6 +5,7 @@ import { getRetainedLinuxPackageManualInstallStatus } from '../linux-package/lin
 import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/update-status-types'
 import type { UpdateCheckVariant } from './updater-types'
 import { UpdaterStatus } from './updater-status'
+import { prepareElectronUpdaterProxySession } from './electron-updater-proxy-session'
 import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import {
   AUTO_UPDATE_CHECK_INTERVAL_MS,
@@ -26,6 +27,10 @@ export abstract class UpdaterCheckState extends UpdaterStatus {
   }
 
   protected getUpdateCheckVariant(options?: UpdateCheckOptions): UpdateCheckVariant {
+    const teamChannel = this.getTeamUpdatePolicy?.()?.updateChannel
+    if (teamChannel) {
+      return teamChannel === 'rc' ? 'prerelease' : 'default'
+    }
     if (options?.includePerfPrerelease) {
       return 'perf'
     }
@@ -83,13 +88,8 @@ export abstract class UpdaterCheckState extends UpdaterStatus {
   }
 
   protected getActiveUpdateCheckEventAttemptId(): number | null {
-    if (this.activeUpdateCheckAttemptId === null) {
-      return null
-    }
-    if (this.activeUpdateCheckEventAttemptId !== this.activeUpdateCheckAttemptId) {
-      return null
-    }
-    return this.activeUpdateCheckAttemptId
+    const attemptId = this.activeUpdateCheckAttemptId
+    return this.activeUpdateCheckEventAttemptId === attemptId ? attemptId : null
   }
 
   protected isActiveUpdateCheckAttempt(attemptId: number): boolean {
@@ -107,11 +107,13 @@ export abstract class UpdaterCheckState extends UpdaterStatus {
     return true
   }
 
-  protected markUpdateCheckLaunched(attemptId: number): void {
+  protected async launchUpdateCheck(attemptId: number): Promise<unknown> {
     if (!this.isActiveUpdateCheckAttempt(attemptId)) {
       return
     }
+    prepareElectronUpdaterProxySession()
     this.activeUpdateCheckLaunchAttemptId = attemptId
+    return this.getAutoUpdater().checkForUpdates()
   }
 
   protected markUpdateAvailableEventPending(attemptId: number | null): void {
@@ -288,7 +290,12 @@ export abstract class UpdaterCheckState extends UpdaterStatus {
         message: 'Windows update signature check could not run'
       })
     }
-    this.sendStatus({ state: 'error', ...coded, userInitiated })
+    this.sendStatus({
+      state: 'error',
+      ...coded,
+      userInitiated,
+      ...(this.currentStatus.state === 'downloading' ? { failurePhase: 'download' } : {})
+    })
   }
 
   /** Retain the distro-package manual-install card when settling a check; ordinary status would erase it. */

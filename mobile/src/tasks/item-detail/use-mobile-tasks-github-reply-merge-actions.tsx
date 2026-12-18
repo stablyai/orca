@@ -1,3 +1,5 @@
+import { translate } from '../../i18n/mobile-i18n'
+import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
 import { githubTaskKey, requireGitHubTaskTarget } from './github-task-identity'
 import type { GithubCheckFileActionsModel } from './use-mobile-tasks-github-check-file-actions'
 import { useCallback } from 'react'
@@ -44,6 +46,7 @@ export function useMobileTasksGithubReplyMergeActions<
   const {
     claimPublication,
     client,
+    detailPayload,
     itemReplyDrafts,
     captureTaskListRefresh,
     setActionItem,
@@ -54,8 +57,13 @@ export function useMobileTasksGithubReplyMergeActions<
     tryBeginMutation,
     taskUiReady
   } = model
-  const { commentSendNotice, beginCommentSend, holdUnconfirmedCommentSend, noteCommentNotSent } =
-    useMobileTaskCommentSendOutcome(model)
+  const {
+    commentSendNotice,
+    beginCommentSend,
+    holdUnconfirmedCommentSend,
+    refreshIfReopened,
+    noteCommentNotSent
+  } = useMobileTaskCommentSendOutcome(model)
   const replyToGitHubComment = useCallback(
     async (
       item: Extract<TaskItem, { provider: 'github' }>,
@@ -127,10 +135,13 @@ export function useMobileTasksGithubReplyMergeActions<
               )
             )
         if (replyResult.ok === false) {
-          throw new Error(replyResult.error ?? 'Failed to reply')
+          throw new Error(
+            replyResult.error ?? translate('tasks.itemActions.replyFailed', 'Failed to reply')
+          )
         }
         clearDraft()
         if (!isCurrent()) {
+          refreshIfReopened(send)
           return
         }
         const reply: DetailComment = replyResult.comment ?? {
@@ -156,7 +167,12 @@ export function useMobileTasksGithubReplyMergeActions<
         if (!isCurrent()) {
           return
         }
-        setError(err instanceof Error ? err.message : 'Failed to reply')
+        triggerError()
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.itemActions.replyFailed', 'Failed to reply')
+        )
       } finally {
         finish()
       }
@@ -179,7 +195,12 @@ export function useMobileTasksGithubReplyMergeActions<
         return
       }
       if (item.provider === 'github' && isGitHubPrMergeBlocked(item)) {
-        setError('GitHub reports merge conflicts. Open in GitHub to continue.')
+        setError(
+          translate(
+            'tasks.itemActions.githubMergeConflicts',
+            'GitHub reports merge conflicts. Open in GitHub to continue.'
+          )
+        )
         return
       }
       const finish = tryBeginMutation()
@@ -199,7 +220,12 @@ export function useMobileTasksGithubReplyMergeActions<
                     repo: `id:${item.source.repoId}`,
                     prNumber: item.source.number,
                     prRepo: requireGitHubTaskTarget(item.source).repository,
-                    method
+                    method,
+                    expectedHeadSha:
+                      (detailPayload?.provider === 'github' &&
+                      detailPayload.targetKey === githubTaskKey(item.source)
+                        ? detailPayload.headSha
+                        : undefined) ?? item.source.headSha
                   },
                   { timeoutMs: 60_000 }
                 )
@@ -217,8 +243,11 @@ export function useMobileTasksGithubReplyMergeActions<
                 )
               )
         if (merged.ok === false) {
-          throw new Error(merged.error ?? 'Failed to merge')
+          throw new Error(
+            merged.error ?? translate('tasks.itemActions.mergeFailed', 'Failed to merge')
+          )
         }
+        triggerSuccess()
         refreshList()
         if (!isCurrent()) {
           return
@@ -228,12 +257,17 @@ export function useMobileTasksGithubReplyMergeActions<
         if (!isCurrent()) {
           return
         }
-        setError(err instanceof Error ? err.message : 'Failed to merge')
+        triggerError()
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.itemActions.mergeFailed', 'Failed to merge')
+        )
       } finally {
         finish()
       }
     },
-    [claimPublication, client, captureTaskListRefresh, tryBeginMutation]
+    [claimPublication, client, captureTaskListRefresh, detailPayload, tryBeginMutation]
   )
 
   const setLinearStatus = useCallback(
@@ -284,19 +318,28 @@ export function useMobileTasksGithubReplyMergeActions<
         })
         refreshList()
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to update Linear issue')
+        triggerError()
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate(
+                'tasks.itemActions.updateLinearIssueFailed',
+                'Failed to update Linear issue'
+              )
+        )
       } finally {
         finish()
       }
     },
-    [claimPublication, client, captureTaskListRefresh, tryBeginMutation, taskUiReady]
+    [client, captureTaskListRefresh, tryBeginMutation, taskUiReady]
   )
-  return Object.assign(model, {
+  return {
+    ...model,
     replySendNotice: commentSendNotice,
     replyToGitHubComment,
     mergeHostedReview,
     setLinearStatus
-  })
+  }
 }
 
 export type GithubReplyMergeActionsModel = GithubCheckFileActionsModel &

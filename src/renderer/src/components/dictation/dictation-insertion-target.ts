@@ -15,35 +15,63 @@ import {
   dictationSeparators
 } from '../../../../shared/speech/dictation/dictation-transcript-spacing'
 import { focusedBrowserPageId } from '@/app-shell/chrome/resolve-zoom-target'
-import { DICTATION_FOCUS_INPUT_EVENT } from './dictation-control-events'
+import { BROWSER_KEYBOARD_PROXY_SELECTOR } from '@/lib/text-input/focus/editable-target'
+import {
+  getDictationComposerTarget,
+  registerDictationComposerTarget,
+  type ComposerInsert
+} from './dictation-composer-registry'
 
-/** Each returns whether the text landed. */
-type ComposerInsert = (text: string) => boolean
+export { registerDictationComposerTarget }
+
 type TerminalInput = {
   insert: (text: string, paneId: number) => Promise<boolean>
   /** Enter as if typed, once the pane has taken the dictated text and if the send still stands. */
-  pressEnter: (paneId: number, stillQueued: () => boolean) => Promise<void>
+  pressEnter: (paneId: number, stillQueued: () => boolean, pasteBytes: number) => Promise<void>
 }
 
 export type DictationInsertionTarget =
-  | { kind: 'composer'; insert: ComposerInsert; root: HTMLElement }
+  | { kind: 'composer'; insert: ComposerInsert; root: HTMLElement; scopeKey?: string }
   | { kind: 'terminal'; tabId: string; paneId: number; pane: HTMLElement }
   | { kind: 'browser'; browserPageId: string }
   | { kind: 'text'; element: HTMLInputElement | HTMLTextAreaElement }
   | { kind: 'contentEditable'; element: HTMLElement }
 
-const composerTargets = new WeakMap<HTMLElement, ComposerInsert>()
 const terminalTargets = new Map<string, TerminalInput>()
 
-/** A late transcript lands in the composer's draft even after focus left its editor; the composer spaces it. */
-export function registerDictationComposerTarget(
+type DictationInputOwner = {
+  focusInput: () => void
+  /** Claims focus outside its root that no other pane owns, such as the page body. */
+  ownsOutsideFocus?: (active: Element | null) => boolean
+}
+const inputOwners = new Map<HTMLElement, DictationInputOwner>()
+
+/** Dictation started with no field focused goes to the input of the innermost owning pane that holds focus. */
+export function registerDictationInputOwner(
   root: HTMLElement,
-  insert: ComposerInsert
+  owner: DictationInputOwner
 ): () => void {
-  composerTargets.set(root, insert)
+  inputOwners.set(root, owner)
   return () => {
-    if (composerTargets.get(root) === insert) {
-      composerTargets.delete(root)
+    if (inputOwners.get(root) === owner) {
+      inputOwners.delete(root)
+    }
+  }
+}
+
+function focusOwnedInput(): void {
+  const active = document.activeElement
+  for (let node = active; node; node = node.parentElement) {
+    const owner = node instanceof HTMLElement ? inputOwners.get(node) : undefined
+    if (owner) {
+      owner.focusInput()
+      return
+    }
+  }
+  for (const owner of inputOwners.values()) {
+    if (owner.ownsOutsideFocus?.(active)) {
+      owner.focusInput()
+      return
     }
   }
 }
@@ -60,9 +88,10 @@ export function registerDictationTerminalTarget(tabId: string, input: TerminalIn
 
 export async function pressDictationTerminalEnter(
   target: Extract<DictationInsertionTarget, { kind: 'terminal' }>,
-  stillQueued: () => boolean
+  stillQueued: () => boolean,
+  pasteBytes: number
 ): Promise<void> {
-  await terminalTargets.get(target.tabId)?.pressEnter(target.paneId, stillQueued)
+  await terminalTargets.get(target.tabId)?.pressEnter(target.paneId, stillQueued, pasteBytes)
 }
 
 export function captureInsertionTarget(): DictationInsertionTarget | null {
@@ -70,8 +99,20 @@ export function captureInsertionTarget(): DictationInsertionTarget | null {
   if (focused) {
     return focused
   }
-  document.dispatchEvent(new Event(DICTATION_FOCUS_INPUT_EVENT))
+  focusOwnedInput()
   return readFocusedInsertionTarget()
+}
+
+export function focusedDictationComposer() {
+  for (let root = document.activeElement; root; root = root.parentElement) {
+    if (root instanceof HTMLElement) {
+      const target = getDictationComposerTarget(root)
+      if (target) {
+        return { kind: 'composer' as const, ...target, root }
+      }
+    }
+  }
+  return null
 }
 
 function readFocusedInsertionTarget(): DictationInsertionTarget | null {
@@ -81,11 +122,9 @@ function readFocusedInsertionTarget(): DictationInsertionTarget | null {
     return null
   }
 
-  for (let root: Element | null = activeElement; root; root = root.parentElement) {
-    const insert = root instanceof HTMLElement ? composerTargets.get(root) : undefined
-    if (insert && root instanceof HTMLElement) {
-      return { kind: 'composer', insert, root }
-    }
+  const composer = focusedDictationComposer()
+  if (composer) {
+    return composer
   }
 
   if (activeElement.classList.contains('xterm-helper-textarea')) {
@@ -96,6 +135,11 @@ function readFocusedInsertionTarget(): DictationInsertionTarget | null {
     if (paneElement && tabId && Number.isFinite(paneId)) {
       return { kind: 'terminal', tabId, paneId, pane: paneElement }
     }
+    return null
+  }
+
+  // A streamed page's keyboard proxy is cleared after each insertion, so it can't space dictation.
+  if (activeElement.matches(BROWSER_KEYBOARD_PROXY_SELECTOR)) {
     return null
   }
 

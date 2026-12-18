@@ -1,3 +1,4 @@
+import { LiveBackgroundWorkSignal } from '../../../../shared/agent-status/child-work/agent-background-work'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import {
   deferredStructuredAgentSessionLogger,
@@ -24,6 +25,7 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
   sessions: ReadonlyMap<string, StatusFeedSession & { journal: AgentSessionJournal }>
   starting?: (sessionId: string) => boolean
   readUsageLimitContinue?: StructuredAgentSessionStatusFeedDeps['readUsageLimitContinue']
+  switchHoldsEnd?: StructuredAgentSessionStatusFeedDeps['switchHoldsEnd']
   now: () => number
   currentWork: StructuredAgentSessionSubagentRowsDeps['currentWork']
   deps: () => {
@@ -36,11 +38,13 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
     onSessionStatusChanged?: StructuredAgentSessionStatusFeedDeps['onStatusChanged']
     statusSink?: StructuredAgentSessionStatusSink
     conversationNaming?: StructuredAgentSessionConversationNaming
+    quietTurnEnd?: StructuredAgentSessionStatusFeedDeps['quietTurnEnd']
+    isBotHome?: StructuredAgentSessionStatusFeedDeps['isBotHome']
   }
   onPublished?: StructuredAgentSessionStatusFeedDeps['onPublished']
   onAgentStarted?: (sessionId: string) => void
   onChildWorkChanged?: (sessionId: string) => void
-}): StructuredAgentSessionStatusFeed {
+}): StructuredAgentSessionStatusFeed & { backgroundWork: LiveBackgroundWorkSignal } {
   const subagentRows = new StructuredAgentSessionSubagentRows({
     journal: (sessionId) => args.sessions.get(sessionId)?.journal,
     fence: (sessionId) => structuredAgentSessionConversationFence(args.deps().store, sessionId),
@@ -65,15 +69,28 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
         error
       })
   })
+  const backgroundWork = new LiveBackgroundWorkSignal(
+    (sessionId) => feed.readChildWorkRecords(sessionId),
+    (sessionId, error) =>
+      args.deps().logger.warn('background work listener failed', {
+        scope: 'background-work-listener',
+        sessionId,
+        error
+      })
+  )
   const feed = new StructuredAgentSessionStatusFeed({
     sessions: args.sessions,
     starting: args.starting,
     readUsageLimitContinue: args.readUsageLimitContinue,
+    switchHoldsEnd: args.switchHoldsEnd,
     runningPermissionMode: (sessionId) => args.deps().adapter?.runningPermissionMode?.(sessionId),
     onPublished: args.onPublished,
     getConversation: (sessionId) => args.deps().store.getConversation(sessionId),
     listConversations: () => args.deps().store.listConversations(),
     replacedRuntime: (sessionId) => args.deps().store.replacedRuntime(sessionId),
+    quietTurnEnd: (sessionId, outcome, usageLimited) =>
+      args.deps().quietTurnEnd?.(sessionId, outcome, usageLimited) === true,
+    isBotHome: (workspaceId) => args.deps().isBotHome?.(workspaceId) === true,
     // A closed chat's agent can still run (a send, a worker); its row shows while it does.
     rowRetired: (sessionId) =>
       !args.sessions.get(sessionId)?.child && args.deps().store.isSessionTabRetired(sessionId),
@@ -86,9 +103,15 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
     ...(args.onAgentStarted ? { onAgentStarted: args.onAgentStarted } : {}),
     onChildWorkChanged: (sessionId, producer) => {
       subagentRows.changed(sessionId, producer)
+      backgroundWork.sync(sessionId)
       args.onChildWorkChanged?.(sessionId)
     },
-    drainChildWork: (sessionId) => subagentRows.drain(sessionId)
+    drainChildWork: (sessionId) => subagentRows.drain(sessionId),
+    // Forget removes the subject's children, which can withdraw a reader's exact command.
+    onSubjectForgotten: (sessionId) => {
+      backgroundWork.sync(sessionId)
+      args.onChildWorkChanged?.(sessionId)
+    }
   })
-  return feed
+  return Object.assign(feed, { backgroundWork })
 }

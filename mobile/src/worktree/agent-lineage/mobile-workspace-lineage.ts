@@ -22,11 +22,12 @@ import {
   type WorktreeHostContextOf
 } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
+import { getWorktreeLineageGroupKey } from '../../../../src/shared/sidebar-list/sections/group-keys'
 
 type WorktreeLineageIdentitySource = Pick<Worktree, 'worktreeId' | 'hostId'>
 
 export function getMobileWorkspaceLineageGroupKey(worktree: WorktreeLineageIdentitySource): string {
-  return `workspace-lineage:${encodeURIComponent(getWorktreeRowIdentity(worktree))}`
+  return getWorktreeLineageGroupKey({ id: worktree.worktreeId, hostId: worktree.hostId })
 }
 
 /** The row fields lineage reads; a caller may resolve over a projection of its rows. */
@@ -130,7 +131,9 @@ function getCrossStoreView(
 export function getMobileWorkspaceLineageChildren<Row extends MobileLineageRow>(
   listed: readonly Row[],
   stores?: MobileLineageStores,
-  filterRepoIds: readonly string[] = []
+  filterRepoIds: readonly string[] = [],
+  /** A host's own folder record for a row that does not report its folder parent itself. */
+  folderRecordOf?: (row: Row) => WorkspaceLineageEdge | undefined
 ): Map<string, Row[]> {
   const rows = getResolutionRows(listed)
   // The shared policy: worktree parent, then folder workspace, then another store. The phone trusts
@@ -146,7 +149,7 @@ export function getMobileWorkspaceLineageChildren<Row extends MobileLineageRow>(
         : undefined
     },
     crossStoreLineage: getCrossStoreView(rows, stores),
-    folderRecordOf: (row) => readFolderEdge(row.worktree),
+    folderRecordOf: (row) => readFolderEdge(row.worktree) ?? folderRecordOf?.(row.worktree),
     keepSameStoreCycles: true
   })
   const parentByChild = new Map([...resolved].map(([child, parent]) => [child, parent.worktree]))

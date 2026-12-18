@@ -1,4 +1,11 @@
 import { getBrowserPageIdleDiscard } from './browser-page-idle-discard'
+import { isDebuggerHeldOnlyForViewport } from '../cdp/debugger/electron-debugger-lease'
+import {
+  hasScheduledAgentBrowserPageHold,
+  holdAgentBrowserPage,
+  scheduleAgentBrowserPageHold,
+  unscheduleAgentBrowserPageHold
+} from './browser-page-agent-hold'
 import { BrowserError } from '../browser-error'
 import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { getActiveRpcCaller } from '../../runtime/rpc/callers/active-call'
@@ -9,18 +16,23 @@ import {
   pages,
   retiredGuests,
   renewHeldThrottle,
-  type History,
   type Claim
 } from './browser-page-memory-state'
 import { forgetBrowserPageAttach, guestLoads } from './browser-page-attach'
+export {
+  canReserveBrowserPageDiscard,
+  reserveBrowserPageDiscard
+} from './browser-page-discard-reservation'
 export {
   prepareBrowserPageAttach,
   admitBrowserPageAttach,
   isBrowserPageAttachMarker,
   associateBrowserPageAttach,
   startBrowserPageAttach,
-  hasPendingBrowserPageAttach
+  hasPendingBrowserPageAttach,
+  claimBrowserPageFirstLoad
 } from './browser-page-attach'
+import { noteBrowserPageClosed } from './browser-page-partition-presence'
 
 export function bindBrowserPageMemoryInvalidation(
   pageId: string,
@@ -53,24 +65,26 @@ export function clearBrowserPageMemoryInvalidation(pageId: string, guestId: numb
   }
 }
 
+/** `freedByOwner`: a This-device guest, which its executor frees without a page-memory entry. */
 export function readBrowserMemoryPageDiscardProtection(
   pageId: string,
   guest: Electron.WebContents,
-  rendererId: number | undefined
+  rendererId: number | undefined,
+  freedByOwner = false
 ): ReturnType<typeof readBrowserGuestDiscardProtection> {
   const protection = readBrowserGuestDiscardProtection(guest)
   if (protection.protection !== 'discardable') {
     return protection
   }
   const page = pages.get(pageId)
-  if (!page || page.guest !== guest || page.rendererId !== rendererId) {
+  if (!freedByOwner && (!page || page.guest !== guest || page.rendererId !== rendererId)) {
     return { ...protection, protection: 'unknown', reason: 'observer' }
   }
-  if (page.claim.held) {
+  if (page?.claim.held) {
     return { ...protection, protection: 'protected', reason: 'held' }
   }
   try {
-    if (guest.debugger.isAttached()) {
+    if (guest.debugger.isAttached() && !isDebuggerHeldOnlyForViewport(guest)) {
       return { ...protection, protection: 'protected', reason: 'debugger' }
     }
     if (guest.isDevToolsOpened()) {
@@ -94,7 +108,7 @@ export function claimBrowserMemoryPage(
   const wasHeld = claim.held
   claim.operations++
   if (ownership === 'agent' && pages.has(pageId) && isAgentRpcCaller(getActiveRpcCaller())) {
-    claim.held = true
+    holdAgentBrowserPage(pageId, claim)
   }
   const page = pages.get(pageId)
   if (page) {
@@ -120,24 +134,33 @@ export function claimBrowserMemoryPage(
       claim.pendingRendererId === undefined &&
       claims.get(pageId) === claim
     ) {
+      unscheduleAgentBrowserPageHold(pageId)
       claims.delete(pageId)
+    } else if (
+      !claim.operations &&
+      claim.held &&
+      claims.get(pageId) === claim &&
+      !hasScheduledAgentBrowserPageHold(pageId)
+    ) {
+      scheduleAgentBrowserPageHold(pageId, claim)
     }
   }
 }
 
+/** `creatorRendererId` null means the creating renderer is already gone, so nothing is retained. */
 export function retainBrowserMemoryPageForAgent(
   pageId: string,
-  creator?: Electron.WebContents
+  creatorRendererId?: number | null
 ): void {
-  if (!isAgentRpcCaller(getActiveRpcCaller()) || creator?.isDestroyed()) {
+  if (!isAgentRpcCaller(getActiveRpcCaller()) || creatorRendererId === null) {
     return
   }
   const claim: Claim = claims.get(pageId) ?? { held: false, operations: 0 }
   const wasHeld = claim.held
-  if (creator && !pages.has(pageId)) {
-    claim.pendingRendererId = creator.id
+  if (creatorRendererId !== undefined && !pages.has(pageId)) {
+    claim.pendingRendererId = creatorRendererId
   }
-  claim.held = true
+  holdAgentBrowserPage(pageId, claim)
   claims.set(pageId, claim)
   const page = pages.get(pageId)
   if (page) {
@@ -151,6 +174,7 @@ export function retainBrowserMemoryPageForAgent(
 export function closeBrowserMemoryRenderer(rendererId: number): void {
   for (const [pageId, claim] of claims) {
     if (!pages.has(pageId) && claim.pendingRendererId === rendererId) {
+      unscheduleAgentBrowserPageHold(pageId)
       claims.delete(pageId)
     }
   }
@@ -163,59 +187,6 @@ export function closeBrowserMemoryRenderer(rendererId: number): void {
 
 export function isRetiredBrowserGuest(pageId: string, guestId: number): boolean {
   return pages.get(pageId)?.retired.has(guestId) === true
-}
-
-export function reserveBrowserPageDiscard(pageId: string, guest: Electron.WebContents): boolean {
-  const page = pages.get(pageId)
-  if (
-    !page ||
-    page.guest !== guest ||
-    page.claim.held ||
-    page.claim.operations ||
-    page.restoring ||
-    page.retired.size ||
-    guest.isDestroyed() ||
-    guest.isLoading() ||
-    guest.isDevToolsOpened() ||
-    guest.debugger.isAttached() ||
-    readBrowserGuestDiscardProtection(guest).protection !== 'discardable'
-  ) {
-    return false
-  }
-  let history: History
-  try {
-    // pageState restores scroll and form contents; it can hold typed secrets, so it stays in memory only.
-    const entries = guest.navigationHistory
-      .getAllEntries()
-      .map((entry) => ({ url: entry.url, title: entry.title, pageState: entry.pageState }))
-    const index = guest.navigationHistory.getActiveIndex()
-    if (
-      !entries.length ||
-      !Number.isInteger(index) ||
-      index < 0 ||
-      index >= entries.length ||
-      entries.some((entry) => !entry.url)
-    ) {
-      return false
-    }
-    history = { entries, index }
-  } catch {
-    return false
-  }
-  page.history = history
-  page.retired.set(guest.id, { guest, rendererId: page.rendererId })
-  retiredGuests.set(guest.id, { pageId, guest, rendererId: page.rendererId })
-  page.guest = null
-  getBrowserPageIdleDiscard().retired(pageId, guest.id)
-  delete page.invalidation
-  const releaseThrottle = page.releaseThrottle
-  page.releaseThrottle = null
-  try {
-    releaseThrottle?.()
-  } catch {
-    console.warn('[BrowserManager] Retired guest throttle release failed')
-  }
-  return true
 }
 
 export async function acknowledgeBrowserPageRemoval(
@@ -250,23 +221,23 @@ export async function acknowledgeBrowserPageRemoval(
 export function closeBrowserMemoryPage(pageId: string): void {
   getBrowserPageIdleDiscard().close(pageId)
   const page = pages.get(pageId)
+  unscheduleAgentBrowserPageHold(pageId)
   claims.delete(pageId)
   if (!page) {
     return
   }
+  page.discardAbort?.abort()
+  page.discardAbort = null
   page.releaseThrottle?.()
   forgetBrowserPageAttach(page)
   page.history = null
   pages.delete(pageId)
+  noteBrowserPageClosed(page.partition)
   for (const retired of page.retired.values()) {
     if (!retired.guest.isDestroyed()) {
       retired.guest.close({ waitForBeforeUnload: false })
     }
   }
-}
-
-export function browserMemoryGeneration(pageId: string): number | undefined {
-  return pages.get(pageId)?.generation
 }
 
 export async function waitForBrowserPageReady(

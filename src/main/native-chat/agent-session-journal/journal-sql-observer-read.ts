@@ -4,7 +4,8 @@ import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import type { JournalObserverRead, JournalObserverResult } from './journal-observer-read'
 import { readJournalSqlStatusState } from './journal-sql-status-state'
 import { readJournalSqlStatusIndicators } from './journal-sql-status-indicators'
-import { readJournalSqlUsageLimitCut, readJournalSqlOrcaStopCut } from './journal-sql-status-cuts'
+import { latestRequestBoundary, usageLimitCutForBoundary } from './journal-sql-status-cuts'
+import { readJournalSqlSignedOutContinue } from './journal-sql-signed-out-continue'
 import { readJournalSqlGoalRows } from './journal-sql-item-reads'
 import { agentSessionThreadGoalStartsTurns } from '../../../shared/agent-session/thread-goals/agent-session-thread-goal'
 
@@ -16,7 +17,12 @@ export function readJournalSqlObserver(
   const { authority } = input
   const work = readJournalSqlCurrentWork(context, authority)
   const state = withStructuredAgentSessionDiedTurnVerdict(
-    readJournalSqlStatusState(context, authority.record?.currentFence, work.scope),
+    readJournalSqlStatusState(
+      context,
+      authority.record?.currentFence,
+      work.scope,
+      input.botSession === true
+    ),
     work.diedTurn()
   )
   // A dead generation starts no next turn, so its active goal cannot hold completion.
@@ -25,6 +31,8 @@ export function readJournalSqlObserver(
     agentSessionThreadGoalStartsTurns(
       readJournalSqlGoalRows(context.scope.db, context.scope.prefix)[0]
     )
+  const latest = latestRequestBoundary(context, 0)
+  const usageLimitCut = usageLimitCutForBoundary(context, latest, 0)
   return {
     cursor: { epoch: context.epoch, sequence: context.sequence },
     physicalCursor: { epoch: context.scope.epoch, sequence: context.sequence },
@@ -41,8 +49,11 @@ export function readJournalSqlObserver(
       work.scope,
       input.firstInputSubmissionKey
     ),
-    usageLimitCut: readJournalSqlUsageLimitCut(context),
-    orcaStopCut: readJournalSqlOrcaStopCut(context),
-    work: readJournalSqlWorkState(context, work)
+    usageLimitCut,
+    signedOutContinue: readJournalSqlSignedOutContinue(context, 0, latest, usageLimitCut),
+    ...(input.includeLatestRequestTurnId
+      ? { latestRequestTurnItemId: latest.kind === 'turn' ? latest.item.itemId : null }
+      : {}),
+    work: readJournalSqlWorkState(context, work, input.authority)
   }
 }

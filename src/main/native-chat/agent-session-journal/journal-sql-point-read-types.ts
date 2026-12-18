@@ -1,4 +1,9 @@
+import type { CodexHistoryJournalView } from '../../codex/history/journal-views/codex-history-journal-view'
+import type { CodexHistoryRead } from './journal-domain-codex-history'
+import type { ClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
+import type { readJournalDomainPiHistory } from './journal-domain-pi-history'
 import type { JournalOutlineCache } from './journal-domain-outline'
+import type { JournalBotAsk } from '../../../shared/bots/bot-ask-row'
 import type { JournalMailAttempt, JournalMailObservation } from './journal-mail-observation'
 import type { JournalRequestFailureRead } from './journal-request-failure'
 import type { JournalRewindCut, JournalRewindSelection } from './journal-domain-rewind-cut'
@@ -37,10 +42,26 @@ import type {
 import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
 import type { JournalSqlQueueRead, JournalSqlQueueReadResult } from './journal-sql-queued-messages'
 import type { JournalSqlItemRead, JournalSqlItemReadResult } from './journal-sql-item-reads'
+import type {
+  JournalFindRowsRead,
+  JournalFindRowsResult,
+  JournalFindTextsRead,
+  JournalFindTextsResult
+} from './journal-find-reads'
+import type {
+  JournalAcpHistory,
+  JournalAcpHistoryItems,
+  JournalAcpHistoryItemsRead,
+  JournalAcpHistoryRead,
+  JournalAcpHistoryRow,
+  JournalAcpHistoryRowsRead
+} from './journal-domain-acp-history'
 
 export type JournalSqlPointRead = {
   sessionId: string
   operation:
+    | JournalFindRowsRead
+    | JournalFindTextsRead
     | { kind: 'mail-observation'; attempt: JournalMailAttempt }
     | {
         kind: 'fork-boundary'
@@ -53,21 +74,36 @@ export type JournalSqlPointRead = {
     | { kind: 'rewind-target'; itemId: string }
     | { kind: 'rewind-cut'; target: JournalRewindSelection }
     | { kind: 'history-source-items'; clientMessageIds: readonly string[] }
+    | { kind: 'bot-asks'; limit: number }
     | { kind: 'provider-turn-in-namespace'; namespace: string; sinceFence?: number }
     | { kind: 'saved-item-ids'; itemIds: readonly string[] }
+    | {
+        kind: 'turn-answers-conversation'
+        turnId: string
+        conversation: { source: string; externalId: string }
+      }
+    | ({ kind: 'codex-history' } & CodexHistoryRead)
+    | { kind: 'pi-history'; lineage: readonly string[] }
+    | { kind: 'claude-history-head'; sessionId: string }
+    | JournalAcpHistoryRead
+    | JournalAcpHistoryItemsRead
+    | JournalAcpHistoryRowsRead
     | { kind: 'generation'; input: JournalGenerationRead }
     | { kind: 'observer'; input: JournalObserverRead }
     | { kind: 'work'; input: JournalSqlWorkRead }
     | { kind: 'status-indicators'; input: JournalStatusIndicatorRead }
     | { kind: 'status-state'; currentFence?: number | null }
+    | { kind: 'terminal-usage-limit-status'; turnItemId: string }
     | { kind: 'usage-limit-cut' }
+    | { kind: 'usage-limit-sweep-cut' }
+    | { kind: 'usage-limit-cut-bounded'; maxRows: number }
     | { kind: 'orca-stop-cut' }
     | { kind: 'input-read'; operation: JournalInputRead }
     | { kind: 'metadata' }
     | { kind: 'item'; itemId: string }
     | { kind: 'item-detail'; itemId: string }
     | { kind: 'submission'; clientMessageId: string }
-    | { kind: 'submission-body'; clientMessageId: string }
+    | { kind: 'submission-body'; clientMessageId: string; family?: true }
     | { kind: 'acceptance'; clientMessageId: string }
     | { kind: 'item-provenance'; itemId: string }
     | { kind: 'has-recorded-item'; itemId: string }
@@ -86,6 +122,8 @@ export type JournalSqlPointRead = {
 }
 
 export type JournalSqlPointReadResult =
+  | JournalFindRowsResult
+  | JournalFindTextsResult
   | { kind: 'mail-observation'; observation: JournalMailObservation }
   | { kind: 'rewind-cut'; cut: JournalRewindCut | null }
   | { kind: 'fork-boundary'; boundary: JournalForkBoundary }
@@ -98,14 +136,25 @@ export type JournalSqlPointReadResult =
   | JournalRequestFailureResult
   | { kind: 'rewind-target'; target: JournalRewindTarget }
   | { kind: 'history-source-items'; items: AgentJournalRenderItem[] }
+  | { kind: 'bot-asks'; asks: JournalBotAsk[] }
   | { kind: 'provider-turn-in-namespace'; present: boolean }
   | { kind: 'saved-item-ids'; itemIds: string[] }
+  | { kind: 'turn-answers-conversation'; answered: boolean }
+  | { kind: 'codex-history'; history: CodexHistoryJournalView }
+  | { kind: 'pi-history'; history: ReturnType<typeof readJournalDomainPiHistory> }
+  | { kind: 'claude-history-head'; head: ClaudeHistoryHead }
+  | { kind: 'acp-history'; history: JournalAcpHistory }
+  | ({ kind: 'acp-history-items' } & JournalAcpHistoryItems)
+  | { kind: 'acp-history-rows'; rows: JournalAcpHistoryRow[] }
   | { kind: 'generation'; generation: JournalGenerationResult }
   | { kind: 'observer'; observation: JournalObserverResult }
   | { kind: 'work'; answer: JournalSqlWorkResult }
   | { kind: 'status-indicators'; indicators: JournalStatusIndicators }
   | { kind: 'status-state'; status: JournalStatusState }
+  | { kind: 'terminal-usage-limit-status'; status: { observedAt?: number } | null }
   | { kind: 'usage-limit-cut'; cut: HostUsageLimitCut | null }
+  | { kind: 'usage-limit-sweep-cut'; cut: HostUsageLimitCut | null }
+  | { kind: 'usage-limit-cut-bounded'; bounded: boolean; cut: HostUsageLimitCut | null }
   | { kind: 'orca-stop-cut'; cut: NativeChatOrcaStopCut | null }
   | { kind: 'input-read'; result: JournalInputReadResult }
   | {
@@ -115,6 +164,7 @@ export type JournalSqlPointReadResult =
       oldestSequence: number
       highestFence: number
       queueRevision: string
+      queueWaitingCount: number
       lastActivityAt: number
       historyOrigin: JournalReducerState['historyOrigin']
     }

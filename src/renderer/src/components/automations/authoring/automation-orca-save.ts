@@ -1,4 +1,3 @@
-import { completeAutomationSave } from './automation-save-completion'
 import {
   recordedAutomationRunContext,
   isSameAutomationWorkspace
@@ -24,7 +23,7 @@ import {
   dispatchAutomationReread,
   type AutomationDispatchResult
 } from '../hosts/automation-row-action-dispatch'
-import { buildDraftPrecheck, buildDraftSchedule } from './automation-draft-model'
+import { buildDraftPrecheck, buildDraftSchedule, draftEdits } from './automation-draft-model'
 import { buildAutomationRunContextForRepo } from './automation-run-context'
 import { resolveAutomationSetupDecisionForSave } from './automation-setup-decision'
 import { confirmAutomationSaveSetup } from './automation-setup-review'
@@ -35,6 +34,7 @@ import {
   saveExistingAutomation
 } from './automation-orca-save-operations'
 import type { AutomationSaveContext } from './automation-save-context'
+import { completeAutomationSave } from './automation-save-completion'
 
 /** Saves an Orca automation, including destination validation and host moves. */
 export async function saveOrcaAutomation(
@@ -89,10 +89,8 @@ export async function saveOrcaAutomation(
     }
   }
 
-  const edited = (key: keyof typeof draft): boolean =>
-    !draftAtOpen || draft[key] !== draftAtOpen[key]
+  const { edited, scheduleEdited } = draftEdits(draft, draftAtOpen)
   const targetEdited = !currentAutomation || local.targetEdited
-  const scheduleEdited = (['preset', 'time', 'dayOfWeek', 'customSchedule'] as const).some(edited)
   const timezone = currentAutomation?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const { rrule, missedRunGraceMinutes } = buildDraftSchedule(draft, time)
   const precheck = buildDraftPrecheck(draft)

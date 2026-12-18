@@ -5,6 +5,10 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import type { GitHubProjectViewError } from '../../../../../shared/github/projects/project-result-types'
 import type { GhAuthDiagnostic } from '../../../../../shared/github/accounts/auth-types'
+import {
+  ghAuthLoginCommand,
+  ghAuthRefreshCommand
+} from '../../../../../shared/github/projects/project-gh-auth-commands'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { projectViewErrorMessage } from './project-view-error-copy'
@@ -12,20 +16,17 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 type AuthErrorKind = 'auth_required' | 'scope_missing'
 
-const REFRESH_CMD = 'gh auth refresh -s project -s read:org -s repo'
-const LOGIN_CMD = 'gh auth login'
+// Scope commands to the Enterprise host; signing in to github.com cannot repair GHES credentials.
+function enterpriseHost(host: string | null | undefined): string | undefined {
+  return host && host.toLowerCase() !== 'github.com' ? host : undefined
+}
 
-// Scope login to the Enterprise host; signing in to github.com cannot repair GHES credentials.
 function loginCommandForHost(host: string | null | undefined): string {
-  return host && host.toLowerCase() !== 'github.com'
-    ? `gh auth login --hostname ${host}`
-    : LOGIN_CMD
+  return ghAuthLoginCommand(enterpriseHost(host))
 }
 
 function refreshCommandForHost(host: string | null | undefined): string {
-  return host && host.toLowerCase() !== 'github.com'
-    ? `gh auth refresh --hostname ${host} -s project -s read:org -s repo`
-    : REFRESH_CMD
+  return ghAuthRefreshCommand(enterpriseHost(host))
 }
 
 // Environment cleanup commands differ between PowerShell on Windows and bash/zsh on macOS/Linux.
@@ -328,8 +329,10 @@ export function GhAuthErrorHelp({
   if (variant === 'banner') {
     return (
       <div className="border-b border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
-        <div className="font-medium">{remedy.summary}</div>
-        {remedy.detail ? <div className="mt-0.5 opacity-80">{remedy.detail}</div> : null}
+        <div className="font-medium wrap-anywhere">{remedy.summary}</div>
+        {remedy.detail ? (
+          <div className="mt-0.5 opacity-80 wrap-anywhere">{remedy.detail}</div>
+        ) : null}
         <div className="mt-1 flex flex-wrap gap-1">
           {remedy.commands.map((c) => (
             <button
@@ -368,8 +371,10 @@ export function GhAuthErrorHelp({
 
   return (
     <div className="flex flex-col gap-2 text-sm">
-      <div className="text-foreground">{remedy.summary}</div>
-      {remedy.detail ? <div className="text-muted-foreground">{remedy.detail}</div> : null}
+      <div className="text-foreground wrap-anywhere">{remedy.summary}</div>
+      {remedy.detail ? (
+        <div className="text-muted-foreground wrap-anywhere">{remedy.detail}</div>
+      ) : null}
       <div className="flex flex-wrap gap-2">
         {remedy.commands.map((c) => (
           <Button

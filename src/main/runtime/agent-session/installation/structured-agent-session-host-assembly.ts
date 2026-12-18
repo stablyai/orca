@@ -1,5 +1,9 @@
+import { pruneSharedCodexProofs } from '../../../codex/app-server/shared-servers/codex-shared-server-pool'
 // Loaded on first host install: the host, router and every provider adapter stay out of startup.
 
+import { writeStructuredAgentSessionOrcaNote } from '../../../native-chat/agent-session-wire/structured-agent-session-orca-note'
+import { subscribeTurnContextFeeds } from './structured-agent-session-turn-context-feeds'
+import { subscribeAccountRecoveryFeed } from './account-recovery-turn-feed'
 import { bindAtRestCommandContexts } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { StructuredAgentSessionAdapterRouter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
@@ -9,8 +13,18 @@ import {
   withProviderNaming
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-naming'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { scheduleNativeChatVisualsSweep } from '../../../native-chat/conversation-files/native-chat-visuals-sweep'
-import type { InstalledRuntime } from './structured-agent-session-runtime-teardown'
+import { areKeptSharedToolCallersReady } from './kept-shared-tool-callers-ready'
+import { createAgentHomeSessionFileEntry } from '../../../native-chat/chat-files/agent-home-session-file-cleanup'
+import {
+  bindHostChatFileCleanup,
+  createChatFileCleanup,
+  type ChatFileCleanup
+} from '../../../native-chat/chat-files/chat-file-cleanup'
+import { sharedToolProcessCaller } from '../environment/shared-tool-process-callers'
+import {
+  createPendingWritesDrainer,
+  type InstalledRuntime
+} from './structured-agent-session-runtime-teardown'
 import { AgentSessionRecoveryCapsule } from '../records/agent-session-recovery-capsule'
 import type { OpenedAgentSessionRecordStore } from '../records/agent-session-record-store-slot'
 import { installAgentSessionAttachments } from './structured-agent-session-attachment-wiring'
@@ -18,6 +32,8 @@ import {
   createStructuredAgentSessionOwnerProbe,
   createStructuredAgentSessionOwnerProbes
 } from '../ownership/structured-agent-session-owner-probe'
+import { installProviderRelayDurability } from '../../../provider-relay/app-provider-relays'
+import { installProviderRelayRecords } from '../../../provider-relay/provider-relay-placed-records'
 import type { StructuredAgentAdapterContext } from './structured-agent-runtime-registration-types'
 import { STRUCTURED_AGENT_RUNTIME_REGISTRATIONS } from './structured-agent-runtime-registrations'
 import { createStructuredAgentSessionLifecycleDelivery } from '../lifecycle/structured-agent-session-lifecycle-delivery'
@@ -34,8 +50,10 @@ export async function installOnJournal(
 ): Promise<InstalledRuntime> {
   const envResolvers = catalogOwner.environment
   let host: StructuredAgentSessionHost | null = null
+  let chatFileCleanup: ChatFileCleanup | null = null
   const lifecycle = createStructuredAgentSessionLifecycleDelivery({
     handle: (event) => host?.handleAdapterEvent(event),
+    noteOutcomeLost: (event) => host?.eventRecovery.noteLost(event),
     logger: deps.logger,
     // An agent that publishes an observed exit only after its own close work drains it here.
     drainObservedExits: async () => {
@@ -67,36 +85,98 @@ export async function installOnJournal(
     adapter,
     logger: deps.logger
   })
-  const nameProvider = (record: AgentSessionRecord): void => void providerNaming.push(record)
+  const isReadOnly = (sessionId: string): boolean =>
+    (deps.readOnlySession?.(sessionId) ?? null) !== null
+  const nameProvider = (record: AgentSessionRecord): void => {
+    if (!isReadOnly(record.sessionId)) {
+      void providerNaming.push(record)
+    }
+  }
   host = new StructuredAgentSessionHost({
     store,
     adapter,
-    nameProviderConversation: (record) => void providerNaming.push(record, true),
+    nameProviderConversation: (record) => {
+      if (!isReadOnly(record.sessionId)) {
+        void providerNaming.push(record, true)
+      }
+    },
     agents,
     recoveryCapsule: new AgentSessionRecoveryCapsule(deps.stateDirectory),
     journalDatabase,
     claimKeyId: deps.claimKeyId,
     usageLimitAutoContinue: deps.usageLimitAutoContinue,
+    ...(deps.assertQueuedMessageAllowed
+      ? { assertQueuedMessageAllowed: deps.assertQueuedMessageAllowed }
+      : {}),
     ...(deps.idleSweep ? { idleSweep: deps.idleSweep } : {}),
+    ...(deps.idleCompaction ? { idleCompaction: deps.idleCompaction } : {}),
     probeOwner: createStructuredAgentSessionOwnerProbe(deps.hostId),
     probeOwners: createStructuredAgentSessionOwnerProbes(deps.hostId),
     resolveWorkspacePath: deps.resolveWorkspacePath,
+    ...(deps.isWorkspaceGone ? { isWorkspaceGone: deps.isWorkspaceGone } : {}),
+    ...(deps.resolveSwitchAccountHome
+      ? { resolveSwitchAccountHome: deps.resolveSwitchAccountHome }
+      : {}),
+    ...(deps.canSwitchAntigravityAccount
+      ? { canSwitchAntigravityAccount: deps.canSwitchAntigravityAccount }
+      : {}),
     logger: deps.logger,
     ...(deps.onRequestFailure ? { onRequestFailure: deps.onRequestFailure } : {}),
+    ...(deps.onIdleProviderDeath ? { onIdleProviderDeath: deps.onIdleProviderDeath } : {}),
+    ...(deps.onUserClosedProvider ? { onUserClosedProvider: deps.onUserClosedProvider } : {}),
+    ...(deps.onProviderSwitched ? { onProviderSwitched: deps.onProviderSwitched } : {}),
+    ...(deps.resolveDefaultTargetSelection
+      ? { resolveDefaultTargetSelection: deps.resolveDefaultTargetSelection }
+      : {}),
+    ...(deps.configuredPermissionMode
+      ? { configuredPermissionMode: deps.configuredPermissionMode }
+      : {}),
+    onChildEnded: (sessionId) => {
+      const record = store.getRecord(sessionId)
+      return record && chatFileCleanup ? chatFileCleanup.chatAgentEnded(record) : Promise.resolve()
+    },
     observeCommittedRows: observePRWatchCommittedRows,
     ...(deps.onSessionStatusChanged ? { onSessionStatusChanged: deps.onSessionStatusChanged } : {}),
+    bindWorkerRuntime: deps.bindWorkerRuntime,
+    ...(deps.readWorkerDockPresence ? { readWorkerDockPresence: deps.readWorkerDockPresence } : {}),
+    ...(deps.sessionMembershipCurrent
+      ? { sessionMembershipCurrent: deps.sessionMembershipCurrent }
+      : {}),
     ...(deps.statusSink ? { statusSink: deps.statusSink } : {}),
     ...(deps.conversationNaming
       ? { conversationNaming: withProviderNaming(deps.conversationNaming, nameProvider) }
       : {}),
+    ...(deps.turnContext ? { turnContext: deps.turnContext } : {}),
     ...(deps.hasOpenDispatch ? { hasOpenDispatch: deps.hasOpenDispatch } : {}),
+    ...(deps.autoVersionFallback ? { autoVersionFallback: deps.autoVersionFallback } : {}),
+    ...(deps.quietTurnEnd ? { quietTurnEnd: deps.quietTurnEnd } : {}),
+    ...(deps.isBotHome ? { isBotHome: deps.isBotHome } : {}),
+    ...(deps.teammateListsChat ? { teammateListsChat: deps.teammateListsChat } : {}),
     ...(deps.queuedAgentMessageOwed ? { queuedAgentMessageOwed: deps.queuedAgentMessageOwed } : {}),
     ...(deps.startupLimits ? { startupLimits: deps.startupLimits } : {}),
     ...(deps.onSessionTabHidden ? { onSessionTabHidden: deps.onSessionTabHidden } : {}),
+    ...(deps.onMessageAdmitted ? { onMessageAdmitted: deps.onMessageAdmitted } : {}),
+    ...(deps.onPermissionPicked ? { onPermissionPicked: deps.onPermissionPicked } : {}),
     ...(deps.launchAccountHome ? { launchAccountHome: deps.launchAccountHome } : {}),
+    ...(deps.launchTools ? { launchTools: deps.launchTools } : {}),
+    isReadOnlySession: isReadOnly,
+    ephemeralSession: isReadOnly,
     ...(deps.assertNoTerminalWriter ? { assertNoTerminalWriter: deps.assertNoTerminalWriter } : {}),
     ...(catalogOwner.modelCatalog ? { modelCatalog: catalogOwner.modelCatalog } : {})
   })
+  // Relayed output is acked once the writes covering it landed; streamed text is flushed only on
+  // ask. A forced ack (the daemon's ask, a hand-off) saves all streamed text, deferrable included.
+  installProviderRelayDurability((sessionId, force) =>
+    force ? host.flushStreamedEvents(sessionId) : host.flushStreamedEvents(sessionId, true)
+  )
+  // A kept shared agent reads which chats' runs it still carries.
+  installProviderRelayRecords({
+    get: store.getRecord,
+    list: store.listRecords,
+    endPooledRunPart: (sessionId, workload) =>
+      store.updateRecord(sessionId, { kind: 'pooled-run-part-ended', workload })
+  })
+  const stopCodexProofPruning = store.onRecordsChanged(pruneSharedCodexProofs)
   if (deps.attentionDelivery) {
     const installed = host
     const delivery = deps.attentionDelivery
@@ -114,14 +194,30 @@ export async function installOnJournal(
       onState: delivery.reconcile
     })
   }
+  const turnContextHost = host
+  subscribeTurnContextFeeds(
+    turnContextHost,
+    deps.turnContext,
+    (sessionId, clientMessageId, body) =>
+      writeStructuredAgentSessionOrcaNote(turnContextHost, sessionId, clientMessageId, body),
+    (sessionId, keys) =>
+      void store.updateRecord(sessionId, { kind: 'bot-context-keys', keys }).catch(() => {})
+  )
   let turnAttention:
     | ReturnType<NonNullable<StructuredAgentSessionRuntimeDeps['createTurnAttention']>>
     | undefined
+  let stopAccountRecovery: (() => void) | undefined
   let stopTurnAttention: (() => void) | undefined
-  let stopVisualsSweep: (() => void) | undefined
+  let stopChatFileSweep: (() => void) | undefined
   let stopCommands: (() => void) | undefined
   let detachCatalog: (() => void) | undefined
   try {
+    stopAccountRecovery = subscribeAccountRecoveryFeed(
+      host,
+      store,
+      deps.usageLimitAutoContinue?.noteTurnSucceeded,
+      deps.usageLimitAutoContinue?.subscribeFallbackCooldownUsageRecovery
+    )
     turnAttention = deps.createTurnAttention?.()
     if (turnAttention) {
       const installed = host
@@ -136,15 +232,33 @@ export async function installOnJournal(
       stateDirectory: deps.stateDirectory,
       store,
       journalDatabase,
+      retainedUploadIds: deps.owedItemAttachmentUploads
+        ? (root) => deps.owedItemAttachmentUploads!(deps.stateDirectory, root)
+        : undefined,
       logger: deps.logger
     })
-    stopVisualsSweep = deps.nativeChatVisuals
-      ? scheduleNativeChatVisualsSweep({
+    const installedHost = host
+    chatFileCleanup = createChatFileCleanup({
+      stateDirectory: deps.stateDirectory,
+      listHeldSessionIds: () => (store.readOnly ? null : store.listHeldSessionIds()),
+      listRecords: () => (store.readOnly ? null : store.listRecords()),
+      getRecord: (sessionId) => store.getRecord(sessionId),
+      hasLiveChild: (sessionId) => installedHost.agentRunning(sessionId),
+      serialize: (sessionId, task) => installedHost.serialize(sessionId, task),
+      reconcileRestartLeases: () => installedHost.reconcileRestartLeases(),
+      deleteSessionCheckpoints: (sessionId) => installedHost.deleteSessionCheckpoints(sessionId),
+      extraEntries: [
+        createAgentHomeSessionFileEntry({
           stateDirectory: deps.stateDirectory,
-          listHeldSessionIds: () => (store.readOnly ? null : store.listHeldSessionIds()),
-          logger: deps.logger
+          listRecords: () => (store.readOnly ? null : store.listRecords()),
+          isTokenLive: (token) => sharedToolProcessCaller(token) !== null,
+          isCallerSetReady: areKeptSharedToolCallersReady
         })
-      : undefined
+      ],
+      logger: deps.logger
+    })
+    bindHostChatFileCleanup(installedHost, chatFileCleanup)
+    stopChatFileSweep = chatFileCleanup.start()
     stopCommands = bindAtRestCommandContexts(
       registrations.map(({ adapter }) => adapter.atRestCommands)
     )
@@ -153,11 +267,14 @@ export async function installOnJournal(
     setStructuredAgentSessionHost(host)
     turnAttention?.start()
   } catch (error) {
+    stopAccountRecovery?.()
+    stopCodexProofPruning()
     turnAttention?.stop()
     stopTurnAttention?.()
     detachCatalog?.()
     stopCommands?.()
-    stopVisualsSweep?.()
+    stopChatFileSweep?.()
+    deps.turnContext?.dispose?.()
     await providerNaming.stop()
     throw error
   }
@@ -166,13 +283,21 @@ export async function installOnJournal(
     adapter,
     journalDatabase,
     waitForRecovery: lifecycle.drain,
+    drainPendingWrites: createPendingWritesDrainer(
+      registrations.map(({ adapter }) => adapter),
+      store,
+      deps.logger
+    ),
     stopBackgroundWork: () => {
+      stopAccountRecovery?.()
+      stopCodexProofPruning()
       turnAttention?.stop()
       stopTurnAttention?.()
       const namingStopped = providerNaming.stop()
       detachCatalog?.()
       stopCommands?.()
-      stopVisualsSweep?.()
+      stopChatFileSweep?.()
+      deps.turnContext?.dispose?.()
       return namingStopped
     }
   }

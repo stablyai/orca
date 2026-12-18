@@ -8,15 +8,15 @@ import { sessionSortTime } from '../../parsing/session-scanner-accumulator'
 // Bridging and backfill expose one rollout through multiple roots; list only its canonical alias (#7521).
 
 // Legacy names require content proof; canonical names encode immutable rollout identity.
-const CODEX_ROLLOUT_FILE_NAME_PATTERN = /^rollout-.+\.jsonl(?:\.zst)?$/
+export const CODEX_ROLLOUT_FILE_NAME_PATTERN = /^rollout-.+\.jsonl(?:\.zst)?$/
 
 // Hosts can scan foreign-platform paths, so handle both separators independently of node:path.
-function lastPathSegment(filePath: string): string {
+export function lastPathSegment(filePath: string): string {
   return filePath.split(/[\\/]/).at(-1) ?? ''
 }
 
 // Codex archives idle rollouts as .jsonl.zst and restores the .jsonl on resume, so both names alias one rollout.
-function codexRolloutAliasName(fileName: string): string {
+export function codexRolloutAliasName(fileName: string): string {
   return fileName.endsWith('.zst') ? fileName.slice(0, -'.zst'.length) : fileName
 }
 
@@ -28,21 +28,60 @@ function codexLiveAliasBeats(filePath: string, bestPath: string): boolean | null
 
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 const CANONICAL_ROLLOUT = new RegExp(
-  `^rollout-(\\d{4}-\\d{2}-\\d{2})T(\\d{2})-(\\d{2})-(\\d{2})-${UUID}(?:_${UUID})?\\.jsonl$`
+  `^rollout-(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2})-(\\d{2})-(\\d{2})-${UUID}(_${UUID})?\\.jsonl$`
 )
 
-export function canonicalCodexRolloutKey(filePath: string): string | null {
+function isValidCalendarTimestamp(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  second: number
+): boolean {
+  if (month < 1 || month > 12 || day < 1 || hour > 23 || minute > 59 || second > 59) {
+    return false
+  }
+  const maxDay =
+    month === 2
+      ? year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+        ? 29
+        : 28
+      : month === 4 || month === 6 || month === 9 || month === 11
+        ? 30
+        : 31
+  return day <= maxDay
+}
+
+/** Validates a canonical rollout filename once and reports its execution namespace and root status. */
+export function parseCanonicalCodexRollout(
+  filePath: string
+): { namespace: string; name: string; isRoot: boolean } | null {
   const name = codexRolloutAliasName(lastPathSegment(filePath))
   const match = CANONICAL_ROLLOUT.exec(name)
-  if (!match) {
+  if (
+    !match ||
+    !isValidCalendarTimestamp(
+      Number(match[1]),
+      Number(match[2]),
+      Number(match[3]),
+      Number(match[4]),
+      Number(match[5]),
+      Number(match[6])
+    )
+  ) {
     return null
   }
-  const iso = `${match[1]}T${match[2]}:${match[3]}:${match[4]}.000Z`
-  const time = Date.parse(iso)
-  if (!Number.isFinite(time) || new Date(time).toISOString() !== iso) {
-    return null
+  return {
+    namespace: sessionFileExecutionNamespace(filePath),
+    name,
+    isRoot: match[7] === undefined
   }
-  return `${sessionFileExecutionNamespace(filePath)}\0${name}`
+}
+
+export function canonicalCodexRolloutKey(filePath: string): string | null {
+  const parsed = parseCanonicalCodexRollout(filePath)
+  return parsed ? `${parsed.namespace}\0${parsed.name}` : null
 }
 
 export function codexRolloutHardlinkIdentity(file: {
@@ -84,12 +123,7 @@ export function codexSessionRootRank(codexHome: string | null): number {
  */
 export function dedupeCodexRolloutFileAliases<T>(
   candidates: T[],
-  accessors: {
-    isCodex: (candidate: T) => boolean
-    getFilePath: (candidate: T) => string
-    getCodexHome: (candidate: T) => string | null
-    getHardlinkIdentity: (candidate: T) => string | null
-  }
+  accessors: CodexAliasAccessors<T>
 ): T[] {
   let bestByAlias: Map<string, { candidate: T; rank: number; filePath: string }> | undefined
   let aliased = false
@@ -138,18 +172,23 @@ export function dedupeCodexRolloutFileAliases<T>(
 // Match parse batch width; the WSL transcript gate separately serializes UNC reads.
 const COPY_PROOF_READ_CONCURRENCY = 8
 
-/** Bounded metadata must prove copy identity; unreadable or ambiguous files stay for full parsing. */
-export async function dedupeCodexRolloutCopyAliases<T>(
+type CodexAliasAccessors<T> = {
+  isCodex: (candidate: T) => boolean
+  getFilePath: (candidate: T) => string
+  getCodexHome: (candidate: T) => string | null
+  getHardlinkIdentity: (candidate: T) => string | null
+}
+
+/**
+ * Bounded metadata must prove copy identity; unreadable or ambiguous files stay alone.
+ * Outranked copies are keyed by the surviving copy they fold into, so callers can retire their rows.
+ */
+export async function groupCodexRolloutCopyAliases<T>(
   candidates: readonly T[],
-  accessors: {
-    isCodex: (candidate: T) => boolean
-    getFilePath: (candidate: T) => string
-    getCodexHome: (candidate: T) => string | null
-    getHardlinkIdentity: (candidate: T) => string | null
-  },
+  accessors: CodexAliasAccessors<T>,
   readSessionMetaId: (filePath: string) => Promise<string | null>,
   signal?: AbortSignal
-): Promise<T[]> {
+): Promise<{ survivors: readonly T[]; outranked: ReadonlyMap<T, readonly T[]> }> {
   const groups = new Map<string, T[]>()
   for (const candidate of candidates) {
     if (!accessors.isCodex(candidate)) {
@@ -169,8 +208,8 @@ export async function dedupeCodexRolloutCopyAliases<T>(
     }
   }
 
-  // Proven hardlinks need no read; compare inodes only within same-name groups.
-  const aliasesToDrop = new Set<T>()
+  // Outranked copy -> the copy it folds into; proven hardlinks need no read.
+  const outrankedBy = new Map<T, T>()
   const contested: T[] = []
   for (const [key, group] of groups) {
     if (group.length < 2) {
@@ -178,10 +217,12 @@ export async function dedupeCodexRolloutCopyAliases<T>(
     }
     const physical = dedupeCodexRolloutFileAliases(group, accessors)
     if (physical !== group) {
-      const kept = new Set(physical)
+      const twinByInode = new Map(physical.map((kept) => [hardlinkKey(kept, accessors), kept]))
       for (const candidate of group) {
-        if (!kept.has(candidate)) {
-          aliasesToDrop.add(candidate)
+        const inode = hardlinkKey(candidate, accessors)
+        const twin = inode === null ? undefined : twinByInode.get(inode)
+        if (twin !== undefined && twin !== candidate) {
+          outrankedBy.set(candidate, twin)
         }
       }
       groups.set(key, physical)
@@ -190,11 +231,6 @@ export async function dedupeCodexRolloutCopyAliases<T>(
     if (physical.length > 1) {
       contested.push(...physical)
     }
-  }
-  if (contested.length === 0) {
-    return aliasesToDrop.size === 0
-      ? [...candidates]
-      : candidates.filter((candidate) => !aliasesToDrop.has(candidate))
   }
   const identifiedIds = await mapWithConcurrency(
     contested,
@@ -232,12 +268,40 @@ export async function dedupeCodexRolloutCopyAliases<T>(
     }
     for (const candidate of group) {
       const id = idByCandidate.get(candidate)
-      if (id && bestById.get(id)?.candidate !== candidate) {
-        aliasesToDrop.add(candidate)
+      const best = id ? bestById.get(id)?.candidate : undefined
+      if (best !== undefined && best !== candidate) {
+        outrankedBy.set(candidate, best)
       }
     }
   }
-  return candidates.filter((candidate) => !aliasesToDrop.has(candidate))
+
+  const outranked = new Map<T, T[]>()
+  for (const [candidate, outranker] of outrankedBy) {
+    let preferred = outranker
+    for (let next = outrankedBy.get(preferred); next !== undefined; next = outrankedBy.get(next)) {
+      preferred = next
+    }
+    const copies = outranked.get(preferred)
+    if (copies) {
+      copies.push(candidate)
+    } else {
+      outranked.set(preferred, [candidate])
+    }
+  }
+  return {
+    survivors:
+      outrankedBy.size === 0
+        ? candidates
+        : candidates.filter((candidate) => !outrankedBy.has(candidate)),
+    outranked
+  }
+}
+
+function hardlinkKey<T>(candidate: T, accessors: CodexAliasAccessors<T>): string | null {
+  const identity = accessors.getHardlinkIdentity(candidate)
+  return identity === null
+    ? null
+    : `${lastPathSegment(accessors.getFilePath(candidate))}\0${identity}`
 }
 
 export function codexSessionAliasKey(session: AiVaultSession): string | null {

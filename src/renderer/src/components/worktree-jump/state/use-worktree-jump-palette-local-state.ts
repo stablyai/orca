@@ -1,53 +1,71 @@
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import type { ExplicitPaletteSelection } from '../selection/palette-enter-action'
+import type { PaletteSettingsState } from './palette-settings-load'
 import type { WorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
-import {
-  buildPaletteFilterFromSidebarScope,
-  type PaletteFilterState
-} from '@/components/cmd-j/palette-filter'
-import { useAppStore } from '@/store/index'
+import { prepareCmdJMiddleQuery } from '@/components/cmd-j/palette-results'
+import type { PaletteFilterSelection } from '@/components/cmd-j/palette-filter'
+import { readWorktreeJumpPaletteOpeningFilter } from '@/components/cmd-j/palette-opening-filter'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { parseCmdJTaskSourceUrl } from '@/lib/workspace/search/worktrees/worktree-palette-task-url-match'
 import { getWorktreePaletteCreateActionState } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import type { CmdJActiveGroupSnapshot } from '@/components/cmd-j/quick-action-context'
 import type { WorkspaceVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { PaletteItem } from '../worktree-jump-palette-model'
 
 export function useWorktreeJumpPaletteLocalState({
-  createLookupGuard,
-  visible
+  createLookupGuard
 }: {
   createLookupGuard: WorktreePaletteRequestGuard
-  visible: boolean
 }) {
-  const sidebarScope = useAppStore(
-    useShallow((state) => ({
-      filterRepoIds: state.filterRepoIds,
-      visibleWorkspaceHostIds: state.visibleWorkspaceHostIds,
-      workspaceHostScope: state.workspaceHostScope
-    }))
+  const openSession = useAppStoreFields(['activeModal', 'modalData'], (state) =>
+    state.activeModal === 'worktree-palette' ? state.modalData : null
   )
-  const [query, setQuery] = useState('')
-  const deferredQuery = useDeferredValue(query)
+  const seededQuery = typeof openSession?.query === 'string' ? openSession.query : ''
+  const [query, setQuery] = useState(seededQuery)
+  const [settingsState, setSettingsState] = useState<PaletteSettingsState>('loading')
+  // 'bots' while the @ scope is on; the @ itself is never part of the query.
+  const [scope, setScope] = useState<'all' | 'bots'>('all')
+  // What the other sections last searched, held while scoped so their work stays memoized.
+  const [scopeHeldQuery, setScopeHeldQuery] = useState('')
+  const scoped = scope === 'bots'
   const liveQueryRef = useRef(query)
   // Keyboard handlers must see the current query before effects flush.
   // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   liveQueryRef.current = query
-  const taskSourceUrl = useMemo(() => parseCmdJTaskSourceUrl(query), [query])
-  const paletteSearchQuery = taskSourceUrl ? query.trim() : deferredQuery.trim()
+  // Showing only bots, a link is searched as a bot name; the recovery row hands it back.
+  const taskSourceUrl = useMemo(
+    () => (scoped ? null : parseCmdJTaskSourceUrl(query)),
+    [query, scoped]
+  )
+  const includesSettings = useMemo(
+    () => !scoped && !taskSourceUrl && prepareCmdJMiddleQuery(query) !== null,
+    [query, scoped, taskSourceUrl]
+  )
+  const search = useMemo(() => ({ openSession, query }), [openSession, query])
+  const deferredSearch = useDeferredValue(search)
+  const [urgentSearch, setUrgentSearch] = useState<typeof search>()
+  // Keep new sessions, clearing, bot scope and task links immediate. Settings eligibility stays live.
+  const deferredQuery =
+    urgentSearch !== search &&
+    deferredSearch.openSession === openSession &&
+    !scoped &&
+    !taskSourceUrl &&
+    query.trim()
+      ? deferredSearch.query
+      : query
+  const paletteSearchQuery = deferredQuery.trim()
   const deferredCreateAction = useMemo(
     () => getWorktreePaletteCreateActionState({ query: deferredQuery }),
     [deferredQuery]
   )
   const createWorktreeName = taskSourceUrl ? query.trim() : deferredCreateAction.createWorktreeName
-  const showCreateAction = deferredCreateAction.showCreateAction || taskSourceUrl !== null
+  const showCreateAction =
+    !scoped && (deferredCreateAction.showCreateAction || taskSourceUrl !== null)
   const [selectedItemId, setSelectedItemId] = useState('')
   const latestQueryRef = useRef('')
   const autoSelectedItemIdRef = useRef<string | null>(null)
-  // Create is armed by an explicit keyboard/pointer move, except for task URLs.
-  const selectionMovedByUserRef = useRef(false)
-  const digitShortcutItemsRef = useRef<readonly PaletteItem[]>([])
-  const [filter, setFilter] = useState<PaletteFilterState>(() =>
-    buildPaletteFilterFromSidebarScope(sidebarScope)
+  const explicitSelectionRef = useRef<ExplicitPaletteSelection | null>(null)
+  const [filterSelection, setFilter] = useState<PaletteFilterSelection>(
+    readWorktreeJumpPaletteOpeningFilter
   )
   const [dialogElement, setDialogElement] = useState<HTMLElement | null>(null)
   const previousWorktreeIdRef = useRef<string | null>(null)
@@ -56,7 +74,6 @@ export function useWorktreeJumpPaletteLocalState({
   const previousBrowserFocusTargetRef = useRef<'webview' | 'address-bar'>('webview')
   const previousFocusElementRef = useRef<HTMLElement | null>(null)
   const activeGroupSnapshotRef = useRef<CmdJActiveGroupSnapshot | null>(null)
-  const wasVisibleRef = useRef(false)
   const skipRestoreFocusRef = useRef(false)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -66,21 +83,36 @@ export function useWorktreeJumpPaletteLocalState({
   const [expandedSectionCaps, setExpandedSectionCaps] = useState<Record<string, number>>({})
 
   // Reset expansion and seed each open before the palette paints.
-  const [previousQuery, setPreviousQuery] = useState(query)
-  const [previousVisible, setPreviousVisible] = useState(visible)
-  const visibilityChanged = previousVisible !== visible
-  if (previousQuery !== query || visibilityChanged) {
-    setPreviousQuery(query)
-    setPreviousVisible(visible)
-    setExpandedSectionCaps({})
-    if (visibilityChanged && visible) {
-      setFilter(buildPaletteFilterFromSidebarScope(sidebarScope))
+  const [opening, setOpening] = useState({ session: openSession, key: 0 })
+  if (opening.session !== openSession) {
+    setOpening({ session: openSession, key: openSession ? opening.key + 1 : opening.key })
+    if (openSession) {
+      if (!Array.isArray(settingsState)) {
+        setSettingsState('loading')
+      }
+      setExpandedSectionCaps({})
+      setQuery(seededQuery)
+      setSelectedItemId('')
+      setFilter(readWorktreeJumpPaletteOpeningFilter())
+      setScope('all')
+      setScopeHeldQuery('')
     }
   }
   return {
+    openSession,
+    openingKey: opening.key,
+    settingsState,
+    setSettingsState,
+    includesSettings,
+    showingRecents: !scoped && !query.trim() && !paletteSearchQuery,
     query,
     setQuery,
+    scope,
+    setScope,
+    scopeHeldQuery,
+    setScopeHeldQuery,
     deferredQuery,
+    revealSearchNow: () => setUrgentSearch(search),
     liveQueryRef,
     taskSourceUrl,
     paletteSearchQuery,
@@ -90,9 +122,8 @@ export function useWorktreeJumpPaletteLocalState({
     setSelectedItemId,
     latestQueryRef,
     autoSelectedItemIdRef,
-    selectionMovedByUserRef,
-    digitShortcutItemsRef,
-    filter,
+    explicitSelectionRef,
+    filterSelection,
     setFilter,
     dialogElement,
     setDialogElement,
@@ -102,7 +133,6 @@ export function useWorktreeJumpPaletteLocalState({
     previousBrowserFocusTargetRef,
     previousFocusElementRef,
     activeGroupSnapshotRef,
-    wasVisibleRef,
     skipRestoreFocusRef,
     listRef,
     inputRef,

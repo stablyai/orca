@@ -2,8 +2,15 @@ import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspec
 import { isAgentForegroundProcess } from '../../../../../../shared/agent-status/process/agent-process-recognition'
 import { resolveDraftPasteReadyTimeoutMs } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
 import { createDraftPasteReadyScanner } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
+import {
+  createSetupWaitGate,
+  SETUP_WAIT_GATE_MAX_MS
+} from '../../../../../../shared/agent-launch/startup/setup-wait-output-gate'
 import { sendAgentDraftPasteContent } from '@/lib/agent-session/messaging/paste/agent-draft-paste-content'
-import { writeTerminalPastePtyInput } from '../../input/paste/terminal-pty-paste-writer'
+import {
+  writeTerminalPastePtyInput,
+  writeTerminalPastePtyInputBatch
+} from '../../input/paste/terminal-pty-paste-writer'
 import { createPasteReadinessTimeoutNotice } from '@/lib/agent-session/launch/prompt/launch-agent-paste-timeout-notice'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
@@ -17,12 +24,15 @@ export function bindStartupDraftPaste(session: ConnectPanePtySession): void {
       : null
     : null
   const startupSource = session.paneStartup?.resumeSource
-  const startupDraftReadyScanner = session.ownsStartupDraftPaste
-    ? createDraftPasteReadyScanner(
-        session.startupDraftAgentConfig?.draftPasteReadySignal ??
-          'render-quiet-after-bracketed-paste'
-      )
+  const createStartupDraftReadyScanner = (): ReturnType<typeof createDraftPasteReadyScanner> =>
+    createDraftPasteReadyScanner(
+      session.startupDraftAgentConfig?.draftPasteReadySignal ?? 'render-quiet-after-bracketed-paste'
+    )
+  let startupDraftReadyScanner = session.ownsStartupDraftPaste
+    ? createStartupDraftReadyScanner()
     : null
+  // A wait-for-setup pane's Setup time does not count toward the draft deadline.
+  const setupWaitGate = createSetupWaitGate()
   let startupDraftReadinessArmed = false
   let startupDraftPasteSettled = !session.ownsStartupDraftPaste
   let startupDraftPasteInFlight = false
@@ -69,19 +79,38 @@ export function bindStartupDraftPaste(session: ConnectPanePtySession): void {
     startupDraftPasteSettled = true
     session.startupDraftPasteAttempted = true
     session.cleanupStartupDraftPasteTimers()
-    // Share the transport queue with focus replies so ConPTY cannot race CSI I into the draft as a literal prefix.
-    void sendAgentDraftPasteContent(ptyId, session.startupDraftPrompt, 'launch', async (data) => {
-      if (getStartupDraftPtyId() !== ptyId) {
-        return false
-      }
-      const accepted = await writeTerminalPastePtyInput(session.transport, data, 'launch')
+    const recordStartupDraftInput = (accepted: boolean): boolean => {
       if (accepted && !startupDraftInputRecorded) {
         // Transport paste bypasses xterm’s input signal; record it so hibernation cannot discard the composed draft.
         startupDraftInputRecorded = true
         session.recordTerminalInputForHibernation()
       }
       return accepted
-    })
+    }
+    // Share the transport queue with focus replies so ConPTY cannot race CSI I into the draft as a literal prefix.
+    void sendAgentDraftPasteContent(
+      ptyId,
+      session.startupDraftPrompt,
+      'launch',
+      async (data) => {
+        if (getStartupDraftPtyId() !== ptyId) {
+          return false
+        }
+        return recordStartupDraftInput(
+          await writeTerminalPastePtyInput(session.transport, data, 'launch')
+        )
+      },
+      session.transport.sendInputBatchAccepted
+        ? async (chunks) => {
+            if (getStartupDraftPtyId() !== ptyId) {
+              return false
+            }
+            return recordStartupDraftInput(
+              await writeTerminalPastePtyInputBatch(session.transport, chunks, 'launch')
+            )
+          }
+        : undefined
+    )
       .catch(() => false)
       .finally(() => {
         startupDraftPasteInFlight = false
@@ -106,30 +135,41 @@ export function bindStartupDraftPaste(session: ConnectPanePtySession): void {
       // Best-effort fallback; the primary path is the PTY readiness marker.
     }
   }
-  const armStartupDraftHardTimer = (): void => {
+  /** Settles without pasting and tells the user their notes weren't sent. */
+  const abandonStartupDraft = (): void => {
+    startupDraftHardTimer = null
+    const agent = session.startupDraftAgent
+    if (!getStartupDraftPtyId() || !agent) {
+      return
+    }
+    startupDraftPasteSettled = true
+    // A timed-out launch stays consumed across pane disposal and remount.
+    session.startupDraftPasteAttempted = true
+    session.cleanupStartupDraftPasteTimers()
+    createPasteReadinessTimeoutNotice({
+      worktreeId: session.deps.worktreeId,
+      tabId: session.deps.tabId,
+      agent,
+      submitted: false
+    }).onTimeout()
+  }
+  const onStartupDraftDeadline = (): void => {
+    if (session.startupDraftAgent === 'codex') {
+      return abandonStartupDraft()
+    }
+    startupDraftHardTimer = null
+    if (getStartupDraftPtyId()) {
+      void deliverStartupDraftIfAgentOwnsPty()
+    }
+  }
+  const armStartupDraftHardTimer = (
+    ms = resolveDraftPasteReadyTimeoutMs(session.startupDraftAgent),
+    onDeadline = onStartupDraftDeadline
+  ): void => {
     if (!startupDraftReadyScanner || startupDraftPasteSettled || startupDraftHardTimer !== null) {
       return
     }
-    startupDraftHardTimer = setTimeout(() => {
-      startupDraftHardTimer = null
-      if (!getStartupDraftPtyId()) {
-        return
-      }
-      if (session.startupDraftAgent === 'codex') {
-        startupDraftPasteSettled = true
-        // A timed-out launch stays consumed across pane disposal and remount.
-        session.startupDraftPasteAttempted = true
-        session.cleanupStartupDraftPasteTimers()
-        createPasteReadinessTimeoutNotice({
-          worktreeId: session.deps.worktreeId,
-          tabId: session.deps.tabId,
-          agent: 'codex',
-          submitted: false
-        }).onTimeout()
-        return
-      }
-      void deliverStartupDraftIfAgentOwnsPty()
-    }, resolveDraftPasteReadyTimeoutMs(session.startupDraftAgent))
+    startupDraftHardTimer = setTimeout(onDeadline, ms)
   }
   const armStartupDraftQuietTimer = (): void => {
     if (!startupDraftReadyScanner || startupDraftPasteSettled) {
@@ -154,7 +194,22 @@ export function bindStartupDraftPaste(session: ConnectPanePtySession): void {
     if (!startupDraftReadyScanner || !startupDraftReadinessArmed || startupDraftPasteSettled) {
       return
     }
-    const scanned = startupDraftReadyScanner.observe(data)
+    const gated = setupWaitGate.observe(data)
+    if (gated.phase) {
+      // Output before Setup ended was the wrapper's, so the scan and timers start over.
+      startupDraftReadyScanner = createStartupDraftReadyScanner()
+      clearStartupDraftPasteTimers()
+      if (gated.phase === 'failed') {
+        // No agent will start, so later shell output must never receive the draft.
+        return abandonStartupDraft()
+      }
+      if (gated.phase === 'waiting') {
+        // Past the wrapper's own Setup limit no agent can start.
+        return armStartupDraftHardTimer(SETUP_WAIT_GATE_MAX_MS, abandonStartupDraft)
+      }
+      armStartupDraftHardTimer()
+    }
+    const scanned = startupDraftReadyScanner.observe(gated.output)
     if (scanned.ready) {
       sendStartupDraftPaste()
       return

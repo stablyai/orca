@@ -1,3 +1,4 @@
+import type { AutomationPageBack } from '../AutomationsPageFrame'
 import React from 'react'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import type {
@@ -8,7 +9,10 @@ import type {
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { AutomationDetail } from './AutomationDetail'
-import { AutomationDetailActions } from './AutomationDetailActions'
+import {
+  AutomationDetailActions,
+  COPY_URL_COMPACT_HEADER_WIDTH_PX
+} from './AutomationDetailActions'
 import { AutomationRunHistory, formatAutomationRunCountSummary } from '../runs/AutomationRunHistory'
 import { ExternalAutomationManagers } from '../external/ExternalAutomationManagers'
 import type { ExternalAutomationListEntry } from '../external/external-automation-list-entries'
@@ -18,11 +22,18 @@ import type { AutomationHostRecoveryAction } from '../hosts/automation-host-stat
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import type { AutomationTargetAvailability } from '../hosts/automation-target-availability-types'
 import type { AutomationPaneTab, AutomationRunPageOrigin } from '../automation-page-state'
-import { AutomationsPageFrame, AutomationsPageTitle } from '../AutomationsPageFrame'
+import {
+  AutomationsPageFrame,
+  AutomationsPageTitle,
+  COMPACT_HEADER_WIDTH_PX
+} from '../AutomationsPageFrame'
+import { automationWebhookUrlCopy } from '@/components/bots/webhooks/automation-webhook-url'
+import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useTranslate } from '@/i18n/use-translate'
 
 type AutomationsDetailPaneProps = {
   /** Breadcrumb for the current sub-page, built by the page so every path agrees. */
+  back: AutomationPageBack
   nav: React.ReactNode
   selected: Automation | null
   selectedExternal: ExternalAutomationListEntry | null
@@ -60,6 +71,7 @@ type AutomationsDetailPaneProps = {
 }
 
 export function AutomationsDetailPane({
+  back,
   nav,
   selected,
   selectedExternal,
@@ -88,12 +100,14 @@ export function AutomationsDetailPane({
   recoverSelectedRuns
 }: AutomationsDetailPaneProps): React.JSX.Element {
   const t = useTranslate()
+  const bots = useBots(useBotsEnabled())
+  const copyUrl = selected ? automationWebhookUrlCopy(selected, bots) : null
 
   if (selectedExternal) {
     return (
       <AutomationsPageFrame nav={nav}>
         <div className="flex flex-col gap-4 pt-5">
-          <AutomationsPageTitle title={selectedExternal.job.name}>
+          <AutomationsPageTitle back={back} title={selectedExternal.job.name}>
             {selectedExternal.job.name}
           </AutomationsPageTitle>
           <ExternalAutomationManagers
@@ -121,7 +135,7 @@ export function AutomationsDetailPane({
     return (
       <AutomationsPageFrame nav={nav} bodyScroll="content">
         <div className="flex shrink-0 flex-col gap-1 pb-4 pt-5">
-          <AutomationsPageTitle>
+          <AutomationsPageTitle back={back}>
             {t('auto.components.automations.AutomationsPage.0e110a3469', 'Runs')}
           </AutomationsPageTitle>
           {/* A failed read knows no counts; "0 runs" would answer a question nobody asked the host. */}
@@ -146,6 +160,7 @@ export function AutomationsDetailPane({
   return (
     <AutomationsPageFrame
       nav={nav}
+      compactBelowPx={copyUrl ? COPY_URL_COMPACT_HEADER_WIDTH_PX : COMPACT_HEADER_WIDTH_PX}
       actions={
         selected
           ? ({ compact }) => (
@@ -158,12 +173,14 @@ export function AutomationsDetailPane({
                 onEdit={openEditDialog}
                 onToggle={toggleAutomation}
                 onDelete={requestDeleteAutomation}
+                onCopyUrl={copyUrl}
               />
             )
           : undefined
       }
     >
       <AutomationDetail
+        back={back}
         automation={selected}
         runs={selectedRuns}
         runsNotice={selectedRunsNotice}
@@ -173,6 +190,7 @@ export function AutomationsDetailPane({
         projectName={selectedRepoDisplayName}
         projectDefaultBaseRef={selectedRepoDefaultBaseRef}
         workspaceName={selectedWorkspaceName}
+        botName={bots.find((bot) => bot.id === selected?.bot?.botId)?.name}
         hostEntry={selectedHostEntry}
         hostLabelById={hostLabelById}
         runNowAvailability={selectedRunNowAvailability}

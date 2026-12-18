@@ -14,6 +14,7 @@ export function normalizeAgentStatusEvent(
     prompt: data.prompt,
     agentType: data.agentType,
     model: data.model,
+    modelSwitchCommand: data.modelSwitchCommand,
     toolName: data.toolName,
     toolInput: data.toolInput,
     interactivePrompt: data.interactivePrompt,
@@ -37,6 +38,7 @@ export function normalizeAgentStatusMetadata(
     data.launchConfig === undefined &&
     !authorityRestartId &&
     !data.paneOwner &&
+    data.executionHost !== 'shared' &&
     data.orcaSessionId === undefined
   ) {
     return undefined
@@ -47,6 +49,7 @@ export function normalizeAgentStatusMetadata(
     ...(data.orcaSessionId !== undefined ? { orcaSessionId: data.orcaSessionId } : {}),
     ...(data.launchToken ? { launchToken: data.launchToken } : {}),
     ...(data.launchConfig !== undefined ? { launchConfig: data.launchConfig } : {}),
-    ...(data.paneOwner ? { paneOwner: data.paneOwner } : {})
+    ...(data.paneOwner ? { paneOwner: data.paneOwner } : {}),
+    ...(data.executionHost === 'shared' ? { executionHost: 'shared' as const } : {})
   }
 }

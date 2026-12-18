@@ -12,6 +12,7 @@ import { noopUnsubscribe } from '../web-storage'
 export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
   return {
     spawn: () => Promise.reject(new Error('Local PTYs are unavailable in the web client.')),
+    attachPane: () => Promise.reject(new Error('Local PTYs are unavailable in the web client.')),
     write: () => {},
     writeAccepted: () => Promise.resolve(false),
     resize: () => {},
@@ -25,6 +26,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     // Likewise terminal.resetInputModes.
     resetInputModes: () => {},
     kill: () => Promise.resolve(),
+    sleepAdmitted: () => Promise.resolve({ admitted: true, terminalHandle: null }),
     killFenced: () => Promise.resolve({ outcome: 'refused', reason: 'unsupported' }),
     ackColdRestore: () => {},
     // Web panes never transit main's hidden-delivery gate, so there is no drop latch.
@@ -46,6 +48,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     hasChildProcesses: () => Promise.resolve(false),
     getForegroundProcess: () => Promise.resolve(null),
     inspectProcess: () => Promise.reject(new Error('terminal_liveness_unavailable')),
+    cancelRunningWorkCheck: () => {},
     // Why: paired web panes cannot provide a local post-boundary process scan.
     confirmForegroundProcess: () => Promise.resolve(null),
     // Why: a paired client's terminals belong to the host, whose Codex settings this client does not own.
@@ -101,6 +104,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     onData: () => noopUnsubscribe,
     onReplay: () => noopUnsubscribe,
     onModelRestoreNeeded: () => noopUnsubscribe,
+    onHiddenOutputActivity: () => noopUnsubscribe,
     onExit: () => noopUnsubscribe,
     onSpawned: () => noopUnsubscribe,
     onSerializeBufferRequest: () => noopUnsubscribe,
@@ -116,7 +120,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
       listSessions: () => Promise.resolve({ sessions: [], degraded: false }),
       killAll: () => Promise.resolve({ killedCount: 0, remainingCount: 0, killedSessionIds: [] }),
       killOne: () => Promise.resolve({ success: false }),
-      restart: () => Promise.resolve({ success: false }),
+      restart: () => Promise.resolve({ success: false, reason: 'failed' }),
       // Why: web clients can't inspect the host daemon's pid record; 'unknown' keeps the banner hidden.
       macTccAttribution: () =>
         Promise.resolve({ health: 'unknown' as const, folderAccessMismatch: null }),
@@ -156,6 +160,9 @@ export function createSshApi(): NonNullable<Partial<PreloadApi>['ssh']> {
     updateTarget: () =>
       Promise.reject(new Error('SSH target management is unavailable in the web client.')),
     removeTarget: () => Promise.resolve(),
+    // Refuses, so the web client never forgets workspaces for a removal it cannot make.
+    checkRemoveTarget: () =>
+      Promise.reject(new Error('SSH target management is unavailable in the web client.')),
     importConfig: () => Promise.resolve({ targets: [], repoReadoptions: [] }),
     listConfigHosts: () =>
       Promise.resolve({
@@ -196,6 +203,8 @@ export function createSshApi(): NonNullable<Partial<PreloadApi>['ssh']> {
       Promise.reject(new Error('SSH port forwarding is unavailable in the web client.')),
     updatePortForward: () =>
       Promise.reject(new Error('SSH port forwarding is unavailable in the web client.')),
+    // Explicit undefined keeps the web fallback proxy from claiming a browser can forward ports.
+    ensurePortForward: undefined,
     removePortForward: () => Promise.resolve(null),
     listPortForwards: () => Promise.resolve([]),
     listUnrestoredPortForwards: () => Promise.resolve([]),

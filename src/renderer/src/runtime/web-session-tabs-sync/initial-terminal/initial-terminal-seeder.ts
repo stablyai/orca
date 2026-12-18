@@ -1,5 +1,4 @@
 import { useAppStore } from '../../../store/index'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { isFrameDrawnServerWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
 import { isWebRuntimeInitialTerminalBootstrapInFlight } from './web-runtime-initial-terminal-bootstrap'
 import { dispatchWebRuntimeInitialTerminalBootstrap } from './web-runtime-initial-terminal-bootstrap-dispatch'
@@ -8,6 +7,12 @@ import { shouldBootstrapInitialWebRuntimeTerminal } from '../tracking/tracking-d
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { SessionTabsStreamEvent } from '../state'
 import { hasSplitLandingGroup } from '../../../store/slices/tabs/split-landing-groups'
+import { hasRecordIndependentRenderableTab } from '../../../store/slices/tabs/tabs-reconciliation'
+import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
+import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
+import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
+import { awaitsWorktreeDeleteRetry } from '@/lib/workspace/activation/initial-surface/automatic-default-surface'
+import { isTeammateViewOwner } from '../../../../../shared/workspace/identity/teammate-view-owner-name'
 
 type SessionTabsFrame = RuntimeMobileSessionTabsResult & { type: 'snapshot' | 'updated' }
 
@@ -38,9 +43,13 @@ export function createInitialTerminalSeeder(
   let disposed = false
 
   const decide = (event: SessionTabsStreamEvent, firstHostAnswer: boolean): boolean => {
-    // Switch point: ORCA_LAYOUT_OWNER_IS_MAIN && — a frame-drawn workspace's tabs are not the mirror's to create.
-    // Interim (ledger L240): seeding stays only for servers without `layout.intents.v1`, until Phase 2.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN && isFrameDrawnServerWorkspace(environmentId, worktreeId)) {
+    // A frame-drawn workspace's tabs are not the mirror's to create.
+    // Interim (ledger L240): seeding stays only for servers without `layout.remoteClient.v1`, until Phase 2.
+    if (isFrameDrawnServerWorkspace(environmentId, worktreeId)) {
+      return false
+    }
+    // Looking at a teammate's workspace is never its first open.
+    if (isTeammateViewOwner(environmentId)) {
       return false
     }
     const state = useAppStore.getState()
@@ -59,8 +68,20 @@ export function createInitialTerminalSeeder(
   }
 
   const seed = async (): Promise<void> => {
-    // Rechecked after the mirror applied: a waiting split chooser is the surface the user left.
-    if (hasSplitLandingGroup(useAppStore.getState(), worktreeId)) {
+    const state = useAppStore.getState()
+    if (
+      state.tabsByWorktree[worktreeId]?.length ||
+      isEmptyWorkspaceDefaultSurfacePending(worktreeId) ||
+      hasSplitLandingGroup(state, worktreeId) ||
+      hasRecordIndependentRenderableTab(state, worktreeId) ||
+      findPendingWorktreeCreationId(state.pendingWorktreeCreations, worktreeId) !== null ||
+      hasStructuredAgentLaunchInWorktree(worktreeId) ||
+      awaitsWorktreeDeleteRetry(worktreeId)
+    ) {
+      return
+    }
+    // A local surface can precede its publication in the host's empty snapshot.
+    if (state.reconcileWorktreeTabModel(worktreeId).renderableTabCount !== 0) {
       return
     }
     if (await dispatchWebRuntimeInitialTerminalBootstrap(environmentId, worktreeId)) {

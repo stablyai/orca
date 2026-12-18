@@ -2,6 +2,7 @@ import { realpathSync, statSync, type BigIntStats } from 'node:fs'
 import { realpath, stat } from 'node:fs/promises'
 import { basename, dirname, resolve } from 'node:path'
 import { subscribeViaWatcherProcess } from '../../ipc/filesystem/watcher-process/parcel-watcher-process'
+import { isWatcherSubscribeTimeoutFailure } from '../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
 import type { WatcherProcessSubscribeOptions } from '../../ipc/filesystem/watcher-process/parcel-watcher-process-protocol'
 import type { WatcherProcessSubscription } from '../../ipc/filesystem/watcher-process/parcel-watcher-process-subscription'
 import { resolveWatcherRootPaths } from '../../ipc/filesystem/watcher-process/root-paths/watcher-event-root-path-rewrite'
@@ -52,6 +53,7 @@ export class PluginDevWatcher {
   private readonly rootBindings = new Map<string, PluginRootBinding | null>()
   private refreshTimer: ReturnType<typeof setTimeout> | null = null
   private generation = 0
+  private timedOutForCurrentBinding = false
 
   constructor(private readonly subscribePath = subscribeViaWatcherProcess) {}
 
@@ -61,6 +63,7 @@ export class PluginDevWatcher {
     onWatcherError?: PluginDevWatcherError
   ): void {
     this.stopSubscriptions()
+    this.timedOutForCurrentBinding = false
     const requestedRoots = new Set(devPaths.map((path) => resolve(path)))
     for (const path of this.physicalRoots.keys()) {
       if (!requestedRoots.has(path)) {
@@ -174,16 +177,21 @@ export class PluginDevWatcher {
     let closed = false
     const isActive = (): boolean => generation === this.generation && !closed
     const requestRetry = (recovery?: PluginDevWatcherRecovery): void => {
-      if (isActive()) {
+      if (isActive() && (!this.timedOutForCurrentBinding || recovery === 'root')) {
         onWatcherError?.(true, recovery)
         this.scheduleRefresh(refresh)
       }
     }
-    const fail = (recovery?: PluginDevWatcherRecovery): void => {
+    const fail = (recovery?: PluginDevWatcherRecovery, retry = true): void => {
       if (!isActive()) {
         return
       }
-      requestRetry(recovery)
+      if (!retry) {
+        this.timedOutForCurrentBinding = true
+        onWatcherError?.(false)
+      } else {
+        requestRetry(recovery)
+      }
       closed = true
       if (subscription) {
         this.removeSubscription(subscription)
@@ -206,7 +214,7 @@ export class PluginDevWatcher {
           return
         }
         if (error) {
-          fail()
+          fail(undefined, !isWatcherSubscribeTimeoutFailure(error))
         } else if (events.some((event) => event.type === 'delete' && event.path === path)) {
           fail('root')
         } else if (parent) {
@@ -226,7 +234,7 @@ export class PluginDevWatcher {
       {
         onInterruption: () => requestRetry('interruption'),
         onOverflow: () => requestRetry('overflow'),
-        onTerminalError: () => fail()
+        onTerminalError: (error) => fail(undefined, !isWatcherSubscribeTimeoutFailure(error))
       }
     )
       .then((created) => {
@@ -242,11 +250,17 @@ export class PluginDevWatcher {
           this.scheduleRefresh(refresh)
         }
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (isActive()) {
           closed = true
-          // Missing roots recover through binding checks instead of refresh loops.
-          onWatcherError?.(retrySetupFailure)
+          // Missing roots recover through binding checks; crawl timeouts wait for a root change rather than looping.
+          const timedOut = isWatcherSubscribeTimeoutFailure(error)
+          if (timedOut) {
+            this.timedOutForCurrentBinding = true
+          }
+          if (timedOut || !this.timedOutForCurrentBinding) {
+            onWatcherError?.(timedOut ? false : retrySetupFailure)
+          }
         }
       })
   }

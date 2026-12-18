@@ -5,6 +5,7 @@ import {
   bundledSkillTargetKey,
   type BundledSkillTarget
 } from '@/lib/skills/runtime/bundled-skill-target'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   planBundledSkillsOnTarget,
   type BundledSkillPlanResult,
@@ -136,7 +137,7 @@ async function refreshPlan(force: boolean): Promise<void> {
       publishSnapshot({
         ...IDLE,
         targetKey,
-        error: cause instanceof Error ? cause.message : 'Could not inspect Orca skills.'
+        error: readIpcErrorDetail(cause) ?? 'Could not inspect Orca skills.'
       })
     }
   }
@@ -265,22 +266,5 @@ export function useSkillFreshness(target: BundledSkillTarget | null): SkillFresh
   return {
     ...(reenabled || (target && current.targetKey !== targetKey) ? REENABLING_SNAPSHOT : current),
     refresh: target ? refreshSkillFreshness : skipSkillFreshnessRefresh
-  }
-}
-
-export const _skillFreshnessCacheForTests = {
-  reset(): void {
-    activeTarget = null
-    cachedPlan = null
-    pendingPlan = null
-    invalidationRevision = 0
-    lastCompletedScanAt = 0
-    refreshSequence = 0
-    pendingReenableRefresh = null
-    if (scheduledFocusRescan !== null) {
-      window.clearTimeout(scheduledFocusRescan)
-      scheduledFocusRescan = null
-    }
-    snapshot = { ...IDLE, targetKey: null }
   }
 }

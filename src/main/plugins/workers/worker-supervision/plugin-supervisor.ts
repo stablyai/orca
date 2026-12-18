@@ -15,14 +15,19 @@ export type PluginSupervisionConfig = {
   maxRestarts: number
   /** Reuse the final delay after exhausting this nonempty schedule. */
   backoffMs: number[]
+  /** Only crashes this recent count toward maxRestarts, so a crash loop, not age, marks errored. */
+  crashWindowMs: number
 }
 
 const DEFAULT_CONFIG: PluginSupervisionConfig = {
   maxRestarts: 3,
-  backoffMs: [500, 2000, 5000]
+  backoffMs: [500, 2000, 5000],
+  // Same 5-minute window as VS Code's ExtensionHostCrashTracker.
+  crashWindowMs: 5 * 60_000
 }
 
-type Entry = { state: PluginRunState; restarts: number }
+/** `crashes` holds the times of crashes that were followed by a restart. */
+type Entry = { state: PluginRunState; crashes: number[] }
 
 export class PluginSupervisor {
   private readonly entries = new Map<string, Entry>()
@@ -44,7 +49,7 @@ export class PluginSupervisor {
   }
 
   restartCount(id: string): number {
-    return this.entries.get(id)?.restarts ?? 0
+    return this.entries.get(id)?.crashes.length ?? 0
   }
 
   /** Fresh activation resets crash history; restarts preserve it. */
@@ -52,27 +57,29 @@ export class PluginSupervisor {
     const prior = this.entries.get(id)
     this.entries.set(id, {
       state: 'running',
-      restarts: options.resetRestarts ? 0 : (prior?.restarts ?? 0)
+      crashes: options.resetRestarts ? [] : (prior?.crashes ?? [])
     })
   }
 
   markExited(id: string, info: PluginExitInfo): PluginRestartDecision {
     if (!info.crashed) {
-      this.entries.set(id, { state: 'inactive', restarts: 0 })
+      this.entries.set(id, { state: 'inactive', crashes: [] })
       return { restart: false, state: 'inactive' }
     }
     const entry = this.entries.get(id)
     if (!entry) {
       return { restart: false, state: 'inactive' }
     }
-    if (entry.restarts >= this.config.maxRestarts) {
-      this.entries.set(id, { state: 'errored', restarts: entry.restarts })
+    const now = Date.now()
+    const crashes = entry.crashes.filter((at) => now - at < this.config.crashWindowMs)
+    if (crashes.length >= this.config.maxRestarts) {
+      this.entries.set(id, { state: 'errored', crashes })
       return { restart: false, state: 'errored' }
     }
-    const attempt = entry.restarts + 1
-    const idx = Math.max(0, Math.min(entry.restarts, this.config.backoffMs.length - 1))
-    this.entries.set(id, { state: 'restarting', restarts: attempt })
-    return { restart: true, delayMs: this.config.backoffMs[idx]!, attempt }
+    const idx = Math.min(crashes.length, this.config.backoffMs.length - 1)
+    crashes.push(now)
+    this.entries.set(id, { state: 'restarting', crashes })
+    return { restart: true, delayMs: this.config.backoffMs[idx]!, attempt: crashes.length }
   }
 
   reset(id: string): void {

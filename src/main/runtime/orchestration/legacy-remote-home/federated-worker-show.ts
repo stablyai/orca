@@ -1,4 +1,7 @@
-import type { OrchestrationFleetWorker } from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
+import type {
+  FleetModelWait,
+  OrchestrationFleetWorker
+} from '../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { exposeDispatchContext } from '../../rpc/methods/orchestration/worker/observation/dispatch-context-exposure'
 import { OrchestrationError } from '../orchestration-error'
@@ -21,7 +24,12 @@ export function projectFederatedFleetWorker(args: {
   db: OrchestrationDb
   dispatchId: string
   environmentId: string
-  observation: { status?: string; exactWorker: boolean; reason?: string }
+  observation: {
+    status?: string
+    exactWorker: boolean
+    reason?: string
+    modelWait?: FleetModelWait
+  }
   autoReleaseAt: string | null
 }): OrchestrationFleetWorker | null {
   const fleet = projectFleetWorkerPage(args.runtime, args.db, args.dispatchId)
@@ -43,7 +51,8 @@ export function projectFederatedFleetWorker(args: {
                 : ('unverifiable' as const),
             exactWorker: observed.exactWorker,
             ...(observed.reason ? { reason: observed.reason } : {}),
-            ...(args.autoReleaseAt ? { autoReleaseAt: args.autoReleaseAt } : {})
+            ...(args.autoReleaseAt ? { autoReleaseAt: args.autoReleaseAt } : {}),
+            ...(observed.modelWait ? { modelWait: observed.modelWait } : {})
           }
         ]
       ]),

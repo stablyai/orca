@@ -1,4 +1,9 @@
-import { getBrowserProcessUserAgentIdentity } from '../../../identity/browser-process-user-agent'
+import { webContents } from 'electron'
+import type { BrowserViewportOverride } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import {
+  getBrowserProcessUserAgentIdentity,
+  isBrowserProcessUserAgentInitialized
+} from '../../../identity/browser-process-user-agent'
 import type { BrowserSessionRequestUserAgentResolver } from '../../../identity/requests/browser-session-ua'
 import {
   desktopUserAgentMetadata,
@@ -12,6 +17,10 @@ import type {
   CdpUserAgentOverrideState
 } from './browser-user-agent-override-state'
 import { BrowserManagerVisibility } from '../browser-manager-visibility'
+import { setBrowserGuestPageUserAgentDemand } from '../../../identity/requests/browser-session-ua-demand'
+import { teamsRequestUserAgent } from '../../../identity/browser-site-user-agent'
+import { isBlankBrowserPopupUrl } from '../../popups/browser-popup-new-tab-intent'
+import { urlWithoutHash } from '../../../../../shared/browser/navigation/browser-url-hash'
 
 export abstract class BrowserManagerNavigation extends BrowserManagerVisibility {
   resolveBrowserGuestRequestUserAgent(
@@ -68,6 +77,7 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
     sameDocument: boolean
   ): Promise<boolean> {
     const identity = this.resolveGuestTabIdentity(guest, url)
+    this.noteUserAgentDemand(guest, url, identity)
     // Mobile identity needs CDP metadata that setUserAgent cannot supply.
     const webContentsUserAgent =
       identity.kind === 'site' ? identity.userAgent : getBrowserProcessUserAgentIdentity().userAgent
@@ -80,10 +90,57 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
   }
 
   protected retargetTabIdentity(guest: Electron.WebContents, url: string): Promise<boolean> {
-    return this.writeTabIdentityOverride(
-      guest,
-      this.resolveGuestTabIdentity(guest, url),
-      guest.getUserAgent()
+    const identity = this.resolveGuestTabIdentity(guest, url)
+    this.noteUserAgentDemand(guest, url, identity)
+    return this.writeTabIdentityOverride(guest, identity, guest.getUserAgent())
+  }
+
+  /**
+   * Synchronous so the session's header policy listens before this navigation's request. Until
+   * the target commits, the current page (or a navigation that turns into a download) still needs
+   * its own rewrites.
+   */
+  private noteUserAgentDemand(
+    guest: Electron.WebContents,
+    url: string,
+    identity: BrowserTabIdentity
+  ): void {
+    const committed = guest.getURL()
+    setBrowserGuestPageUserAgentDemand(
+      guest.session,
+      guest.id,
+      rewritesRequestHeaders(url, identity) ||
+        rewritesRequestHeaders(committed, this.resolveGuestTabIdentity(guest, committed))
+    )
+  }
+
+  // Applying or clearing a mobile preset (CDP detach clears it) changes the page's header demand.
+  protected override recordAppliedViewportOverride(
+    browserTabId: string,
+    guestWebContentsId: number,
+    applied: BrowserViewportOverride | null
+  ): void {
+    super.recordAppliedViewportOverride(browserTabId, guestWebContentsId, applied)
+    const guest = webContents.fromId(guestWebContentsId)
+    if (guest && !guest.isDestroyed() && isBrowserProcessUserAgentInitialized()) {
+      // A navigation still in flight keeps its destination's demand alongside the committed page's.
+      const url = this.getInFlightNavigationUrl(guest) ?? guest.getURL()
+      this.noteUserAgentDemand(guest, url, this.resolveGuestTabIdentity(guest, url))
+    }
+  }
+
+  /** At commit: the new page's own demand; the old document's iframes are gone. */
+  protected settleUserAgentDemand(guest: Electron.WebContents): void {
+    // A commit can fire before startup sets the identity; nothing rewrites yet.
+    if (!isBrowserProcessUserAgentInitialized()) {
+      return
+    }
+    const url = guest.getURL()
+    setBrowserGuestPageUserAgentDemand(
+      guest.session,
+      guest.id,
+      rewritesRequestHeaders(url, this.resolveGuestTabIdentity(guest, url)),
+      'clear'
     )
   }
 
@@ -207,24 +264,45 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
     return succeeded
   }
 
-  protected startPendingNavigation(guestId: number, url: string): void {
+  protected startPendingNavigation(guestId: number, url: string, startedByOwnPage: boolean): void {
     const pending = this.pendingNavigationByGuestId.get(guestId)
     this.pendingNavigationByGuestId.set(guestId, {
       currentUrl: url,
-      supersededUrls: pending ? [...pending.supersededUrls, pending.currentUrl] : []
+      supersededUrls: pending ? [...pending.supersededUrls, pending.currentUrl] : [],
+      startedByOwnPage
     })
   }
 
-  protected updatePendingNavigationForRedirect(guestId: number, url: string): void {
+  protected updatePendingNavigationForRedirect(
+    guestId: number,
+    url: string,
+    startedByOwnPage: boolean
+  ): void {
     const pending = this.pendingNavigationByGuestId.get(guestId)
     if (!pending) {
       this.pendingNavigationByGuestId.set(guestId, {
         currentUrl: url,
-        supersededUrls: []
+        supersededUrls: [],
+        startedByOwnPage
       })
       return
     }
     pending.currentUrl = url
+  }
+
+  /** Whether a popup that has only held blank pages has a pending, not self-started load of url. */
+  isPopupInitialNavigationTo(guest: Electron.WebContents, url: string): boolean {
+    const pending = this.pendingNavigationByGuestId.get(guest.id)
+    return Boolean(
+      pending &&
+      !pending.startedByOwnPage &&
+      pending.supersededUrls.every(isBlankBrowserPopupUrl) &&
+      // A tab is its own owner root; an unowned guest is no popup.
+      (this.resolvePopupOwnerContext(guest.id)?.rootGuestWebContentsId ?? guest.id) !== guest.id &&
+      // A View link's #toolbar=0 may not survive into the download's URL chain.
+      urlWithoutHash(pending.currentUrl) === urlWithoutHash(url) &&
+      guest.navigationHistory.getAllEntries().every((entry) => isBlankBrowserPopupUrl(entry.url))
+    )
   }
 
   protected failPendingNavigation(guestId: number, failedUrl: string): boolean {
@@ -255,4 +333,13 @@ export abstract class BrowserManagerNavigation extends BrowserManagerVisibility 
   protected resolveTabNavigationUrl(guest: Electron.WebContents): string {
     return this.pendingNavigationByGuestId.get(guest.id)?.currentUrl ?? guest.getURL()
   }
+}
+
+export function rewritesRequestHeaders(url: string, identity: BrowserTabIdentity): boolean {
+  const processUserAgent = getBrowserProcessUserAgentIdentity().userAgent
+  return (
+    identity.kind === 'mobile' ||
+    identity.userAgent !== processUserAgent ||
+    teamsRequestUserAgent(url, processUserAgent) !== processUserAgent
+  )
 }

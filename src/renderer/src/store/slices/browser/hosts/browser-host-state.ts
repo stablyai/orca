@@ -16,6 +16,7 @@ import type {
   BrowserCookieImportExecutionResult,
   RemoteBrowserPageHandle
 } from '../browser-slice-contract'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 
 /** Seed restored handles only for client-hosted pages, without dead lease placement generations. Server-hosted pages may vanish during runtime restart; leaving their handle absent recreates the saved URL instead of adopting a missing page and deleting the row. First snapshot supplies live placement. */
@@ -36,7 +37,8 @@ export function buildRestoredRemoteBrowserPageHandles(
         environmentId: page.browserRuntimeEnvironmentId,
         remotePageId: page.remoteBrowserPageId,
         restoredFromSession: true,
-        restoredClientHosted: true
+        restoredClientHosted: true,
+        ...(page.remoteBrowserPagePlacedHere ? { placedHere: true as const } : {})
       }
     }
   }
@@ -44,11 +46,23 @@ export function buildRestoredRemoteBrowserPageHandles(
 }
 
 /** Staged/restored client-hosted rows must mount local guests before placement confirmation, never streamed panes. */
+/** A paired machine hosts its WSL host's pages and streams them here, like a server's own. */
 export function isClientHostedBrowserPageHandle(handle: RemoteBrowserPageHandle): boolean {
   return (
-    handle.placement?.kind === 'client' ||
-    (handle.staged === true && handle.stagedClientHosted === true) ||
-    handle.restoredClientHosted === true
+    !parseRelayedWslHostEnvironmentId(handle.environmentId) &&
+    (handle.placement?.kind === 'client' ||
+      (handle.staged === true && handle.stagedClientHosted === true) ||
+      handle.restoredClientHosted === true)
+  )
+}
+
+/** The page's guest is in this desktop's own window, so its webview actions run here. A relayed
+ *  WSL host's client-placed page is the paired machine's, reached through the runtime instead. */
+export function isBrowserPagePlacedOnThisDesktop(
+  handle: Pick<RemoteBrowserPageHandle, 'environmentId' | 'placement'>
+): boolean {
+  return (
+    handle.placement?.kind === 'client' && !parseRelayedWslHostEnvironmentId(handle.environmentId)
   )
 }
 
@@ -63,7 +77,8 @@ export function retainCookieImportExecutionHost(
     executionHostId,
     executionHostLabel,
     executionMachine,
-    executionRemoteEnvironment: parseExecutionHostId(executionHostId)?.kind === 'runtime'
+    // An SSH host's import (from Settings) lands in that host's jar, like its page's import.
+    executionRemoteEnvironment: (parseExecutionHostId(executionHostId)?.kind ?? 'local') !== 'local'
   }
 }
 
@@ -107,6 +122,28 @@ export function isLocalBrowserPageOwner(
       getBrowserSessionProfileHostId(state, worktreeId, browserRuntimeEnvironmentId)
     )?.kind !== 'runtime'
   )
+}
+
+/** True when this desktop hosts the page's live guest (local, SSH, or client-hosted This-device). */
+export function isDesktopActiveTrackedBrowserPage(
+  state: AppState,
+  worktreeId: string,
+  browserPageId: string,
+  browserRuntimeEnvironmentId: string | null | undefined,
+  options?: { surfaced?: boolean; scopeWorktreeId?: string }
+): boolean {
+  if (isLocalBrowserPageOwner(state, worktreeId, browserRuntimeEnvironmentId)) {
+    return true
+  }
+  // Client-hosted pages have no local per-worktree bridge; only a surfaced active-worktree page is globally active.
+  if (
+    options?.surfaced === false ||
+    (options?.scopeWorktreeId ?? worktreeId) !== state.activeWorktreeId
+  ) {
+    return false
+  }
+  const handle = state.remoteBrowserPageHandlesByPageId[browserPageId]
+  return Boolean(handle && isClientHostedBrowserPageHandle(handle))
 }
 
 export function profileListByHostUpdate(

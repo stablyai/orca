@@ -1,6 +1,7 @@
 import { LayoutDashboard } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
+import { SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME } from '@/components/sidebar/chrome/sidebar-nav-controls'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import {
   DASHBOARD_BUCKET_ORDER,
@@ -10,6 +11,7 @@ import { useAgentBucketCounts } from '@/components/dashboard/bucket-counts/useAg
 import { resolveAgentDashboardMode } from '@/components/dashboard/settings/agent-dashboard-open-mode'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 const DASHBOARD_BUCKET_DOT_CLASS: Record<'working' | 'done' | 'idle', string> = {
   working: 'bg-yellow-500',
@@ -67,10 +69,16 @@ function DashboardBucketCounts({
 export default function AgentDashboardSidebarEntry(): React.JSX.Element {
   const t = useTranslate()
   const dashboardBucketCounts = useAgentBucketCounts()
-  const showIdle = useAppStore((s) => s.settings?.experimentalAgentDashboardShowIdle === true)
-  const openAsPopout = useAppStore((s) => resolveAgentDashboardMode(s.settings) === 'popout')
-  const drawerOpen = useAppStore((s) => s.agentDashboardDrawerOpen)
-  const setAgentDashboardDrawerOpen = useAppStore((s) => s.setAgentDashboardDrawerOpen)
+  const showIdle = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalAgentDashboardShowIdle === true
+  )
+  const openAsPopout = useAppStoreKey(
+    'settings',
+    (settings) => resolveAgentDashboardMode(settings) === 'popout'
+  )
+  const drawerOpen = useAppStoreKey('agentDashboardDrawerOpen')
+  const setAgentDashboardDrawerOpen = appStoreActions.setAgentDashboardDrawerOpen
 
   return (
     <button
@@ -89,7 +97,7 @@ export default function AgentDashboardSidebarEntry(): React.JSX.Element {
       )}
     >
       <LayoutDashboard
-        className="size-4 shrink-0 text-worktree-sidebar-foreground/30"
+        className={`size-4 shrink-0 ${SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME}`}
         strokeWidth={1.75}
       />
       <span className="flex-1">{t('dashboard.sidebar.dashboardLabel', 'Agent Dashboard')}</span>

@@ -12,9 +12,11 @@ const STATUS_BAR_USAGE_PROVIDERS: ReadonlySet<string> = new Set<StatusBarUsagePr
   'grok',
   'antigravity',
   'cursor',
+  'copilot',
   'zcode',
   'muse',
-  'kiro'
+  'kiro',
+  'deepseek'
 ])
 
 /** User-defined footer usage text. Empty `template` means Orca's built-in rendering. */

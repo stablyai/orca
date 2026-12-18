@@ -1,4 +1,4 @@
-import { journalForkStageHeld } from './journal-fork-stage-state'
+import { journalForkAttachmentHeld, journalForkStageHeld } from './journal-fork-stage-state'
 import { journalChatBusy } from './journal-forgotten-chats'
 import { clearSuccessor } from '../../runtime/agent-session/records/agent-session-sender-identity-revision'
 import { pruneJournalWriterOperations } from './journal-writer-operation-expiry'
@@ -9,6 +9,7 @@ import {
   loadAgentSessionStoreRecordRow
 } from '../../runtime/agent-session/records/agent-session-record-rows'
 import type Database from '../../sqlite/sync-database'
+import { agentSessionTabIndexMayHold } from '../../runtime/agent-session/records/agent-session-tab-index-holds'
 import { encodeAgentSessionRecord } from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import {
   applyAgentSessionStoreMutation,
@@ -23,7 +24,7 @@ import type { AgentSessionStoreState } from '../../runtime/agent-session/records
 import { isReadableAgentSessionStoreOperation } from '../../runtime/agent-session/records/agent-session-store-row-rules'
 import { JournalSqlScope } from './journal-sql-scope'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
-import { readJournalSqlUsageLimitContinueIdentity } from './journal-sql-status-cuts'
+import { readJournalSqlUsageLimitStopWithdrawal } from './journal-sql-signed-out-continue'
 import {
   attributeAgentSessionRuntimeRecord,
   type AgentSessionRuntimeFacts
@@ -67,7 +68,13 @@ export function resolveJournalWriterStoreMutation(
   }
   const touched = emptyJournalWriterStoreRows()
   const identity = agentSessionStoreMutationKeys(mutation)
-  if (identity.tabs) {
+  // Main's word that a forgotten chat holds no tab is checked here; any doubt loads the index.
+  if (
+    identity.tabs ||
+    (mutation.kind === 'command' &&
+      mutation.command.kind === 'forget-idle' &&
+      agentSessionTabIndexMayHold(db, mutation.command.sessionId))
+  ) {
     state.sessionTabs = loadAgentSessionStoreTabs(db)
   }
   const recordIds = [
@@ -106,6 +113,14 @@ export function resolveJournalWriterStoreMutation(
     const successor = clearSuccessor(state.records.get(mutation.command.sessionId))
     if (successor !== null) {
       loadRecord(successor)
+    }
+  }
+  if (mutation.kind === 'command' && mutation.command.kind === 'forget-chat') {
+    for (const sessionId of mutation.command.sessionIds) {
+      const successor = clearSuccessor(state.records.get(sessionId))
+      if (successor !== null && !mutation.command.sessionIds.includes(successor)) {
+        loadRecord(successor)
+      }
     }
   }
   if (identity.pruneAt !== undefined) {
@@ -156,7 +171,7 @@ export function resolveJournalWriterStoreMutation(
       : undefined
   const continueCut =
     head && (action || mutation.kind === 'rewind-complete')
-      ? readJournalSqlUsageLimitContinueIdentity(
+      ? readJournalSqlUsageLimitStopWithdrawal(
           new JournalSqlStatusContext(
             new JournalSqlScope(
               db,
@@ -176,8 +191,14 @@ export function resolveJournalWriterStoreMutation(
       .get(mutation.sessionId)
   const forgetRefused =
     mutation.kind === 'command' &&
-    mutation.command.kind === 'forget-idle' &&
-    journalChatBusy(db, mutation.command.sessionId, mutation.command.idleBefore)
+    ((mutation.command.kind === 'forget-idle' &&
+      journalChatBusy(db, mutation.command.sessionId, mutation.command.idleBefore)) ||
+      (mutation.command.kind === 'forget-chat' &&
+        // Only a fork reading it holds a stopped chat; its queued text goes with it.
+        mutation.command.sessionIds.some(
+          (sessionId) =>
+            journalForkStageHeld(db, sessionId) || journalForkAttachmentHeld(db, sessionId)
+        )))
   let value = sleepingWithPendingInput
     ? null
     : forgetRefused
@@ -195,6 +216,7 @@ export function resolveJournalWriterStoreMutation(
               : undefined
         })
   if (runtime) {
+    let arrayReplacements: Map<unknown, unknown> | null = null
     for (const [id, after] of draft.records) {
       const before = state.records.get(id)
       const attributed = attributeAgentSessionRuntimeRecord(
@@ -203,12 +225,16 @@ export function resolveJournalWriterStoreMutation(
         runtime.ends,
         runtime.incarnation
       )
+      if (attributed === after) {
+        continue
+      }
       draft.records.set(id, attributed)
       if (value instanceof Map && value.get(id) === after) {
         value.set(id, attributed)
       }
       if (Array.isArray(value)) {
-        value = value.map((entry) => (entry === after ? attributed : entry))
+        arrayReplacements ??= new Map()
+        arrayReplacements.set(after, attributed)
       }
       if (value === after) {
         value = attributed
@@ -220,6 +246,9 @@ export function resolveJournalWriterStoreMutation(
       ) {
         value = { ...value, record: attributed }
       }
+    }
+    if (arrayReplacements && Array.isArray(value)) {
+      value = value.map((entry) => arrayReplacements.get(entry) ?? entry)
     }
   }
   const changed = agentSessionStoreRowChanges(state, draft)
@@ -234,13 +263,15 @@ export function resolveJournalWriterStoreMutation(
       )
     }
   }
+  const acknowledgedRecordIds = new Set(acknowledged.records.upsert.map(([key]) => key))
   for (const id of identity.recordIds) {
-    if (acknowledged.records.upsert.some(([key]) => key === id)) {
+    if (acknowledgedRecordIds.has(id)) {
       continue
     }
     const record = draft.records.get(id)
     if (record) {
       acknowledged.records.upsert.push([id, JSON.stringify(encodeAgentSessionRecord(record))])
+      acknowledgedRecordIds.add(id)
     } else if (!draft.unreadableRecords.has(id)) {
       acknowledged.records.remove.push(id)
     }

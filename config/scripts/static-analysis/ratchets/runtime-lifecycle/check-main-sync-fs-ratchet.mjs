@@ -2,7 +2,10 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { createGatedCallCollector } from '../../process-boundaries/gated-call-use-collector.mjs'
 import { runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
-import { readEventLoopSources } from '../../process-boundaries/main-blocking-import-graph.mjs'
+import {
+  getParsedEventLoopSource,
+  readEventLoopSources
+} from '../../process-boundaries/main-blocking-import-graph.mjs'
 
 // Sync fs on Electron main stalls every window (and in the daemon/orcad, every terminal); per-spawn/RPC/focus stat and read sweeps were a recurring lag source (#39805, #35967, #38481).
 
@@ -68,14 +71,22 @@ const collector = createGatedCallCollector(
   'main sync-fs'
 )
 
-export function countSyncFsCalls(rel, source) {
-  return collector.collectUses(rel, source).count
+export function countSyncFsCalls(rel, source, parsedSource = undefined) {
+  return collector.collectUses(rel, source, parsedSource).count
 }
 
-export async function collectMainSyncFsCounts(root = process.cwd()) {
+export async function collectMainSyncFsCounts(root = process.cwd(), sources = undefined) {
+  const eventLoopSources = sources ?? (await readEventLoopSources(root))
   const counts = new Map()
-  for (const [rel, source] of await readEventLoopSources(root, SCAN_ROOTS)) {
-    const count = countSyncFsCalls(rel, source)
+  for (const [rel, source] of eventLoopSources) {
+    if (!SCAN_ROOTS.some((scope) => rel.startsWith(`${scope}/`))) {
+      continue
+    }
+    const count = countSyncFsCalls(
+      rel,
+      source,
+      getParsedEventLoopSource(eventLoopSources, rel, source)
+    )
     if (count > 0) {
       counts.set(rel, count)
     }
@@ -83,8 +94,8 @@ export async function collectMainSyncFsCounts(root = process.cwd()) {
   return counts
 }
 
-export async function main(root = process.cwd(), arg = undefined) {
-  const counts = await collectMainSyncFsCounts(root)
+export async function main(root = process.cwd(), arg = undefined, sources = undefined) {
+  const counts = await collectMainSyncFsCounts(root, sources)
   return runCountRatchet(
     {
       name: 'main-sync-fs',

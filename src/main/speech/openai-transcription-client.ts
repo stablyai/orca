@@ -98,14 +98,20 @@ function languageField(model: string): string {
   return /^gpt-(live-)?transcribe/.test(model) ? 'languages[]' : 'language'
 }
 
+// OpenAI rejects the whole request when any keyword holds one of these.
+const KEYWORD_FORBIDDEN_CHARACTERS = /[<>\r\n]/
+// OpenAI's multipart parser caps total form parts near 1,000; leave room for model, languages[], and file.
+const MAX_OPENAI_KEYWORDS = 900
+
 export class OpenAiTranscriptionSession {
   private chunks: Float32Array[] = []
   private audioSamples = 0
   private readonly abortController = new AbortController()
 
   constructor(
-    private readonly readTarget: () => CloudTranscriptionTarget,
-    private readonly language?: string
+    private readonly readTarget: () => CloudTranscriptionTarget | Promise<CloudTranscriptionTarget>,
+    private readonly language?: string,
+    private readonly vocabulary: readonly string[] = []
   ) {}
 
   cancel(): void {
@@ -132,22 +138,45 @@ export class OpenAiTranscriptionSession {
       return ''
     }
 
-    const target = this.readTarget()
+    const target = await this.readTarget()
     const chunks = this.chunks
     this.chunks = []
     const wav = encodePcm16Wav(chunks, CLOUD_TRANSCRIPTION_SAMPLE_RATE)
-    // No response_format: JSON is the default everywhere, and not every provider accepts the field.
-    const form = new FormData()
-    form.append('model', target.model)
-    if (this.language) {
-      form.append(languageField(target.model), this.language)
+    const wavBlob = new Blob([wav], { type: 'audio/wav' })
+    const buildForm = (includeKeywords: boolean): { form: FormData; hasKeywords: boolean } => {
+      // No response_format: JSON is the default everywhere, and not every provider accepts the field.
+      const form = new FormData()
+      form.append('model', target.model)
+      if (this.language) {
+        form.append(languageField(target.model), this.language)
+      }
+      let appended = 0
+      if (includeKeywords && target.supportsKeywords) {
+        for (const term of this.vocabulary) {
+          if (appended >= MAX_OPENAI_KEYWORDS) {
+            break
+          }
+          const trimmed = term.trim()
+          if (trimmed && !KEYWORD_FORBIDDEN_CHARACTERS.test(term)) {
+            form.append('keywords[]', trimmed)
+            appended += 1
+          }
+        }
+      }
+      // A named WAV blob satisfies multipart uploads without temporary files.
+      form.append('file', wavBlob, 'dictation.wav')
+      return { form, hasKeywords: appended > 0 }
     }
-    // A named WAV blob satisfies multipart uploads without temporary files.
-    form.append('file', new Blob([wav], { type: 'audio/wav' }), 'dictation.wav')
 
+    const initial = buildForm(true)
     const timeout = AbortSignal.timeout(cloudTranscriptionTimeoutMs(this.audioSamples))
     try {
-      return await upload(target, form, AbortSignal.any([this.abortController.signal, timeout]))
+      return await upload(
+        target,
+        initial.form,
+        AbortSignal.any([this.abortController.signal, timeout]),
+        initial.hasKeywords ? () => buildForm(false).form : undefined
+      )
     } catch (error) {
       if (timeout.aborted && !this.abortController.signal.aborted) {
         throw new Error(
@@ -162,9 +191,20 @@ export class OpenAiTranscriptionSession {
 async function upload(
   target: CloudTranscriptionTarget,
   form: FormData,
-  signal: AbortSignal
+  signal: AbortSignal,
+  retryWithoutKeywords?: () => FormData
 ): Promise<string> {
-  const response = await postOpenAiTranscription(target.url, target.apiKey, form, signal)
+  let response = await postOpenAiTranscription(target.url, target.apiKey, form, signal)
+  // Retry once without keywords if OpenAI rejects the form on an undocumented keyword limit or character.
+  if (response.status === 400 && retryWithoutKeywords && !signal.aborted) {
+    void response.body?.cancel().catch(() => undefined)
+    response = await postOpenAiTranscription(
+      target.url,
+      target.apiKey,
+      retryWithoutKeywords(),
+      signal
+    )
+  }
   const data = (await response.json().catch(() => ({}))) as OpenAiTranscriptionResponse
   const error = readOpenAiErrorMessage(data, target.apiKey)
   if (!response.ok) {

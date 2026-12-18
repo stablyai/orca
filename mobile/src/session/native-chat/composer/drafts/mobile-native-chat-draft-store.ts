@@ -1,6 +1,7 @@
 import { useSyncExternalStore, type SetStateAction } from 'react'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import { appendReturnedDraftText } from '../../../../../../src/shared/native-chat/input/drafts/returned-draft-text'
+import { isNativeChatPickedSkillDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
 import {
   returnMobileNativeChatDraftAttachments,
   closeMobileNativeChatEditInputs,
@@ -27,6 +28,7 @@ import {
   dropMobileNativeChatOfflineSends,
   mobileNativeChatOfflineSendScopes,
   restoreMobileNativeChatOfflineSends,
+  returnMobileNativeChatInFlightToOfflineQueue,
   savedMobileNativeChatOfflineSends
 } from '../delivery/mobile-native-chat-offline-sends'
 import {
@@ -60,7 +62,8 @@ export const mobileNativeChatLaunchDraftSeeds = new Map<
 
 export function recordMobileNativeChatSkillPick(
   draftKey: string,
-  skill: { token: string; path?: string }
+  skill: { token: string; path?: string },
+  atCommandPosition = true
 ): void {
   const current = drafts.get(draftKey) ?? { text: '', editGeneration: 0 }
   const name = skill.token.slice(1)
@@ -69,7 +72,7 @@ export function recordMobileNativeChatSkillPick(
     const kept = inputs.skills.filter((held) => held.name !== name)
     return { ...inputs, skills: skill.path ? [...kept, { name, path: skill.path }] : kept }
   })
-  drafts.set(draftKey, { ...current, skillOrigin: skill.token })
+  drafts.set(draftKey, atCommandPosition ? { ...current, skillOrigin: skill.token } : current)
   saveMobileNativeChatDraft(draftKey, 'deferred')
 }
 
@@ -91,6 +94,16 @@ export function restoreMobileNativeChatPickedSkills(
   saveMobileNativeChatDraft(draftKey, 'deferred')
 }
 
+/** A later pick of Orca's same-named command row decides the send, as on desktop. */
+export function forgetMobileNativeChatSkillOrigin(draftKey: string, token: string): void {
+  const current = drafts.get(draftKey)
+  if (current?.skillOrigin !== token) {
+    return
+  }
+  drafts.set(draftKey, { ...current, skillOrigin: undefined })
+  saveMobileNativeChatDraft(draftKey, 'deferred')
+}
+
 export function readMobileNativeChatSkillOrigin(draftKey: string): string | null {
   return drafts.get(draftKey)?.skillOrigin ?? null
 }
@@ -101,9 +114,7 @@ export function readMobileNativeChatPickedSkills(draftKey: string): AgentJournal
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
+  return () => void listeners.delete(listener)
 }
 
 function writeDraft(
@@ -126,8 +137,8 @@ function writeDraft(
   if (userEdit) {
     pruneMobileNativeChatDraftSkills(draftKey, next)
   }
-  const skillOrigin =
-    userEdit && current?.skillOrigin !== next.split(/\s/, 1)[0] ? undefined : current?.skillOrigin
+  const origin = current?.skillOrigin
+  const skillOrigin = userEdit && !isNativeChatPickedSkillDraft(origin, next) ? undefined : origin
   drafts.set(draftKey, {
     text: next,
     editGeneration: (current?.editGeneration ?? 0) + 1,
@@ -149,6 +160,10 @@ export function setMobileNativeChatDraftText(
 
 export function editMobileNativeChatDraft(draftKey: string, update: SetStateAction<string>): void {
   writeDraft(draftKey, update, true)
+}
+
+export function readMobileNativeChatDraftText(draftKey: string): string {
+  return drafts.get(draftKey)?.text ?? ''
 }
 
 export function readMobileNativeChatDraftEditGeneration(draftKey: string): number {
@@ -187,6 +202,9 @@ export function returnMobileNativeChatInFlightSend(id: string): void {
   }
   const destination = mobileNativeChatDraftDestination(entry.scope)
   const { send } = entry
+  if (returnMobileNativeChatInFlightToOfflineQueue(entry.scope, destination.active, send)) {
+    return settleMobileNativeChatInFlightSend(id)
+  }
   setMobileNativeChatDraftText(destination, (current) =>
     appendReturnedDraftText(current, send.text, { preserveConversationCommands: send.command })
   )
@@ -256,10 +274,12 @@ setMobileNativeChatDraftSource({
         text,
         skills: text === '' ? [] : inputs.skills,
         skillOrigin: text === '' ? undefined : drafts.get(scope)?.skillOrigin,
-        images: inputs.images.flatMap(({ path }) => (sending.has(path) ? [] : [{ path }])),
+        // A photo still uploading (no path yet) is saved once it lands.
+        images: inputs.images.flatMap(({ path }) => (!path || sending.has(path) ? [] : [{ path }])),
         files: savedMobileNativeChatFiles(inputs.files).filter((file) => !sending.has(file.path)),
         inFlight,
-        queued: savedMobileNativeChatOfflineSends(scope, inFlight)
+        queued: savedMobileNativeChatOfflineSends(scope, inFlight),
+        ...(inputs.targetSelection ? { targetSelection: inputs.targetSelection } : {})
       }
       if (isSavedDraftKept(draft)) {
         saved.set(scope, draft)
@@ -272,6 +292,12 @@ setMobileNativeChatDraftSource({
     restoreMobileNativeChatOfflineSends(scope, saved.queued ?? [])
     const current = drafts.get(scope)
     const inputs = readMobileNativeChatDraftInputs(scope)
+    if (saved.targetSelection && !inputs.targetSelection && !inputs.targetSelectionTouched) {
+      updateMobileNativeChatDraftInputs(scope, (held) => ({
+        ...held,
+        targetSelection: saved.targetSelection
+      }))
+    }
     // Any write before the load finished, a clear or send included, outranks the saved draft; only untouched prefill yields.
     if (
       (current && current.text !== mobileNativeChatLaunchDraftSeeds.get(scope)?.text) ||
@@ -299,6 +325,11 @@ setMobileNativeChatDraftSource({
 
 export function useMobileNativeChatDraft(draftKey: string | null): string {
   const read = (): string => (draftKey ? (drafts.get(draftKey)?.text ?? '') : '')
+  return useSyncExternalStore(subscribe, read, read)
+}
+
+export function useMobileNativeChatDraftHasText(draftKey: string | null): boolean {
+  const read = (): boolean => (draftKey ? /\S/.test(drafts.get(draftKey)?.text ?? '') : false)
   return useSyncExternalStore(subscribe, read, read)
 }
 

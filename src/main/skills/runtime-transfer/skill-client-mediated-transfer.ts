@@ -11,21 +11,12 @@ import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/
 import { downloadSkillPackageGrant } from '../package-download/skill-package-download'
 import { startSkillPhaseOperation } from '../observability/skill-operation-observability'
 import { retrySkillTransferRpc, throwIfSkillTransferCancelled } from './skill-transfer-rpc-retry'
+import { skillPackageDownloadOrigins } from './skill-package-download-origins'
+
+export { skillPackageDownloadOrigins }
 
 const REMOTE_TRANSFER_TIMEOUT_MS = 5 * 60_000
 const REMOTE_TRANSFER_CLEANUP_TIMEOUT_MS = 15_000
-
-function allowedOrigins(allowConfiguredOrigins: boolean): string[] {
-  const origins = ['https://storage.googleapis.com']
-  if (allowConfiguredOrigins && process.env.ORCA_SKILL_PACKAGE_DOWNLOAD_ORIGINS) {
-    origins.push(
-      ...process.env.ORCA_SKILL_PACKAGE_DOWNLOAD_ORIGINS.split(',')
-        .map((origin) => origin.trim())
-        .filter(Boolean)
-    )
-  }
-  return [...new Set(origins)]
-}
 
 function retryableRemoteTransferError(error: unknown): boolean {
   return !(error instanceof Error && error.message.startsWith('skill-transfer-remote-'))
@@ -68,7 +59,7 @@ async function transferSkillPackageToRuntimeUnobserved(
     expectedArchiveSha256: input.package.archiveSha256,
     expectedCompressedBytes: input.package.compressedBytes,
     temporaryRoot: join(input.userDataPath, 'skill-installs', 'client-transfers'),
-    allowedOrigins: allowedOrigins(!input.requireHttps),
+    allowedOrigins: skillPackageDownloadOrigins(!input.requireHttps),
     requireHttps: input.requireHttps,
     signal: input.signal
   })

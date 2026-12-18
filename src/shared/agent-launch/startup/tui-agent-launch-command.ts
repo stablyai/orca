@@ -1,8 +1,13 @@
-import { analyzeAgentChoiceArgs } from '../choices/agent-choice-args'
+import { uniqueSourceArgValue } from '../choices/agent-choice-args'
+import { getAgentResumeLaunchModelArgs } from './agent-resume-argv'
 import {
   removeOverriddenAgentSessionArgs,
   resolveAgentSessionOptionLaunch
 } from '../../agent-session/options/launch/agent-session-option-launch'
+import {
+  isAntigravityDashLeveledModel,
+  removeAntigravityEffortArgs
+} from '../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { resolveAgentChoiceLayers, yieldAgentChoicesToArgs } from '../choices/agent-choice-layers'
 import { resolveTuiAgentLaunchRawArgs } from '../choices/tui-agent-launch-defaults'
 import {
@@ -21,26 +26,10 @@ import {
   type AgentStartupShell
 } from './tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
-
-// Why: Enter on Codex's "Update available" screen picks "Update now", which installs and exits.
-const STARTUP_UPDATE_PROMPT_SUPPRESSION_ARGS: Partial<Record<TuiAgent, readonly string[]>> = {
-  codex: ['-c', 'check_for_update_on_startup=false'],
-  aider: ['--no-check-update', '--no-show-release-notes'],
-  cursor: ['--disable-auto-update']
-}
-
-const STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV: Partial<
-  Record<TuiAgent, Readonly<Record<string, string>>>
-> = {
-  claude: { DISABLE_AUTOUPDATER: '1' },
-  'claude-agent-teams': { DISABLE_AUTOUPDATER: '1' },
-  opencode: { OPENCODE_DISABLE_AUTOUPDATE: 'true' },
-  opencode2: { OPENCODE_DISABLE_AUTOUPDATE: 'true' },
-  antigravity: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
-  grok: { GROK_DISABLE_AUTOUPDATER: '1' },
-  pi: { PI_SKIP_VERSION_CHECK: '1' },
-  kimi: { KIMI_CODE_NO_AUTO_UPDATE: '1', KIMI_CLI_NO_AUTO_UPDATE: '1' }
-}
+import {
+  STARTUP_UPDATE_PROMPT_SUPPRESSION_ARGS,
+  STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV
+} from './agent-startup-update-prompt'
 
 // Why not win32: Codex there reads console input records and needs its burst for pastes (windowsInputRecordPasteNewline).
 // Elsewhere Orca's terminals bracket every paste, so the burst can only misread relayed typing (#34496).
@@ -128,20 +117,22 @@ export function resolveAgentLaunchCommand(args: {
   if (!trailingTokens.ok) {
     return { ok: false, error: `CLI arguments are invalid: ${trailingTokens.error}` }
   }
-  const sourceModels =
+  const modelContext =
     args.sessionOptions && !args.sessionOptions.model && args.agentArgs
-      ? analyzeAgentChoiceArgs(args.agent, args.agentArgs).occurrences.filter(
-          (entry) => entry.key === 'model' && entry.source
-        )
-      : []
-  const modelContext = sourceModels.length === 1 ? sourceModels[0].value : undefined
+      ? uniqueSourceArgValue(args.agent, args.agentArgs, 'model')
+      : undefined
+  const effortContext =
+    args.agentArgs && isAntigravityDashLeveledModel(args.agent, args.sessionOptions?.model)
+      ? uniqueSourceArgValue(args.agent, args.agentArgs, 'effort')
+      : undefined
   const resolvedOptions = resolveAgentSessionOptionLaunch(
     args.agent,
     args.sessionOptions,
     args.sessionOptionsOverrideAgentArgs ? [] : trailingTokens.tokens,
     !args.sessionOptionsOverrideAgentArgs,
     trailingTokens.tokens,
-    modelContext
+    modelContext,
+    effortContext
   )
   if (override && args.sessionOptionsOverrideAgentArgs) {
     const overrideTokens = tokenizeStartupCommand(override, args.shell)
@@ -154,7 +145,8 @@ export function resolveAgentLaunchCommand(args: {
       overrideTokens.tokens,
       false,
       overrideTokens.tokens,
-      modelContext
+      modelContext,
+      effortContext
     )
     if (
       Object.entries(resolvedOptions.appliedValues).some(
@@ -183,10 +175,12 @@ export function resolveAgentLaunchCommand(args: {
     args.agent === 'aider'
       ? insertBeforeTerminator(args.agent, initialTokens, suppressionArgs)
       : initialTokens
-  // Restart retains explicit policy and surviving raw pins, while providers restore model seeds.
-  const resumeArgs = render(
-    insertBeforeTerminator(args.agent, keptTokens, resolvedOptions.permissionArgs ?? [])
-  )
+  // Claude resumes keep the launch model; agy also needs it, but must not replay --effort (#39556).
+  const resumeOptionArgs = [
+    ...getAgentResumeLaunchModelArgs(args.agent, resolvedOptions.args),
+    ...(resolvedOptions.permissionArgs ?? [])
+  ]
+  const resumeArgs = render(insertBeforeTerminator(args.agent, keptTokens, resumeOptionArgs))
   return {
     ok: true,
     command: withArgs(render(launchTokens), launchHead),
@@ -194,7 +188,8 @@ export function resolveAgentLaunchCommand(args: {
       agentCommand: withArgs(resumeArgs),
       ...(keptTokens.length !== rawTokens.length ||
       keptTokens.some((token, index) => token !== rawTokens[index]) ||
-      resolvedOptions.permissionArgs
+      resolvedOptions.permissionArgs ||
+      resumeOptionArgs.length > 0
         ? { agentArgs: resumeArgs }
         : {})
     },
@@ -295,6 +290,16 @@ export function terminalSessionOptionInputs(args: {
     ...choices.options,
     ...(choices.model ? { model: choices.model } : {}),
     ...(choices.permissionMode ? { permissionMode: choices.permissionMode } : {})
+  }
+  // A requested `-<level>` id keeps its level over default args it does not yield to (#66043).
+  if (
+    raw &&
+    args.agentArgs === undefined &&
+    !args.yieldToAgentArgs &&
+    isAntigravityDashLeveledModel(args.agent, args.sessionOptions?.model) &&
+    !extras?.kinds.has('effort')
+  ) {
+    raw = removeAntigravityEffortArgs(raw, args.shell)
   }
   return {
     agentArgs: raw,

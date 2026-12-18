@@ -25,13 +25,16 @@ import {
   launchHostProvesAgentInFront,
   nameLocalTypedLineShell
 } from '../../terminal/launch/agent-launch-typed-line-shell'
-import { detectAgentsOnHost } from '../../../preflight/workspace-agent-detection'
 import { agentCommandOverrideDetectionOptions } from '../../../preflight/installed-agent-detection'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
 
 export type WorktreeStartupDraftPaste = { agent: TuiAgent; content: string }
-export type WorktreeStartupFollowup = { agent: TuiAgent; prompt: string }
+export type WorktreeStartupFollowup = {
+  agent: TuiAgent
+  prompt: string
+  beforePaste?: (ptyId: string) => Promise<string | undefined>
+}
 
 /** Require agent_started attribution on every host-built fresh launch. */
 type AttributedWorktreeStartupLaunch = WorktreeStartupLaunch & {
@@ -73,6 +76,7 @@ export async function resolveWorktreeStartupDraftAgent(
   try {
     // Sparse launch environments may lack host detection dependencies.
     // Disabled agents cannot be picked here, so background detection never probes them (#34635).
+    const { detectAgentsOnHost } = await import('../../../preflight/workspace-agent-detection')
     detected = await detectAgentsOnHost(
       sshConnectionId ? { kind: 'ssh', connectionId: sshConnectionId } : { kind: 'local' },
       {
@@ -142,6 +146,7 @@ export async function buildWorktreeStartupForDraft(
           ? { startupCommandDelivery: draftPlan.startupCommandDelivery }
           : {}),
         ...(draftPlan.env ? { env: draftPlan.env } : {}),
+        ...(draftPlan.sessionOptions ? { sessionOptions: draftPlan.sessionOptions } : {}),
         telemetry
       },
       launchRuntime
@@ -164,6 +169,7 @@ export async function buildWorktreeStartupForDraft(
         ? { startupCommandDelivery: startupPlan.startupCommandDelivery }
         : {}),
       ...(startupPlan.env ? { env: startupPlan.env } : {}),
+      ...(startupPlan.sessionOptions ? { sessionOptions: startupPlan.sessionOptions } : {}),
       telemetry
     },
     draftPaste: { agent, content },
@@ -181,6 +187,8 @@ export async function buildWorktreeStartupForAgent(
     ) => Parameters<typeof buildAgentStartupPlan>[0]['sessionOptions'] | undefined
     /** Caller delivers any uncarried prompt; report typed-line carry. Absent preserves CLI behavior. */
     onPromptCarry?: (carried: boolean) => void
+    /** Plan the full line at any size; onPromptCarry still reports a prompt the plan moved after startup. */
+    forceLine?: true
   }
 ): Promise<{
   agent: TuiAgent
@@ -213,7 +221,7 @@ export async function buildWorktreeStartupForAgent(
   const planInputs = prepared.inputs
   const prompt = environment.prompt ?? ''
   let startupPlan: ReturnType<typeof buildAgentStartupPlan>
-  if (environment.onPromptCarry) {
+  if (environment.onPromptCarry && !environment.forceLine) {
     const offered = planStartupWithPromptCandidate(planInputs, prompt, {
       shellName: nameLocalTypedLineShell({
         isRemote: repoIsRemote(repo),
@@ -232,6 +240,9 @@ export async function buildWorktreeStartupForAgent(
     }
   } else {
     startupPlan = buildAgentStartupPlan({ ...planInputs, prompt, allowEmptyPromptLaunch: true })
+    if (startupPlan && prompt.trim()) {
+      environment.onPromptCarry?.(startupPlan.followupPrompt === null)
+    }
   }
   if (!startupPlan) {
     throw new Error(`Could not build launch command for ${agent}.`)
@@ -245,10 +256,12 @@ export async function buildWorktreeStartupForAgent(
         ? { startupCommandDelivery: startupPlan.startupCommandDelivery }
         : {}),
       ...(startupPlan.env ? { env: startupPlan.env } : {}),
+      ...(startupPlan.sessionOptions ? { sessionOptions: startupPlan.sessionOptions } : {}),
       telemetry: agentStartedTelemetry(agent, environment.launchSource)
     },
     launchRuntime,
-    ...(startupPlan.followupPrompt
+    // A carry-reporting caller delivers the uncarried prompt itself and observes the result.
+    ...(startupPlan.followupPrompt && !environment.onPromptCarry
       ? {
           followup: { agent, prompt: startupPlan.followupPrompt }
         }
@@ -269,6 +282,7 @@ export async function resolveWorktreeCreateAgentStartup(
       suppressStartupUpdatePrompt?: boolean
       launchSource?: string
       onPromptCarry?: (carried: boolean) => void
+      forceLine?: true
     }
   ) =>
     | Promise<{
@@ -293,7 +307,8 @@ export async function resolveWorktreeCreateAgentStartup(
     ...(args.startupExtraAgentArgs ? { extraAgentArgs: args.startupExtraAgentArgs } : {}),
     ...(args.startupSuppressUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),
     ...(args.startupLaunchSource ? { launchSource: args.startupLaunchSource } : {}),
-    ...(args.onStartupPromptCarry ? { onPromptCarry: args.onStartupPromptCarry } : {})
+    ...(args.onStartupPromptCarry ? { onPromptCarry: args.onStartupPromptCarry } : {}),
+    ...(args.startupPromptCarry === 'force-line' ? { forceLine: true as const } : {})
   })
   return args.startupAccountEnv
     ? {

@@ -9,6 +9,7 @@ import { openLinearIssueWorkspaceOrStart } from '@/lib/work-items/linear/linear-
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
@@ -31,7 +32,7 @@ export default function LinearItemDrawer({
 }: LinearItemDrawerProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const providerSettings = sourceContext ?? defaultScopeSource(settings)
   const scope = getLinearSourceScope(providerSettings)
   const publication = useLinearIssuePublication(issue, providerSettings)

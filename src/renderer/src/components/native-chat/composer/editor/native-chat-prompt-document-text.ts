@@ -6,9 +6,17 @@ import {
   splitImageReferences
 } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
 import { NATIVE_CHAT_PASTED_TEXT_TOKEN } from '../../paste/native-chat-pasted-text-reference'
+import {
+  BOT_MENTION_NODE,
+  botMentionContent,
+  botMentionText,
+  promptDocument
+} from '../../../../../../shared/native-chat/input/composer/dom/bot-mention'
 
+export const SKILL_NODE = 'nativeChatSkill'
 export const IMAGE_REFERENCE_NODE = 'nativeChatImageReference'
 export const FILE_REFERENCE_NODE = 'nativeChatFileReference'
+export { BOT_MENTION_NODE }
 
 export function promptLeafString(
   type: string | undefined,
@@ -25,30 +33,66 @@ export function promptLeafString(
   if (type === IMAGE_REFERENCE_NODE) {
     return imageReferenceToken(String(attrs?.attachmentId))
   }
+  if (type === BOT_MENTION_NODE) {
+    return botMentionText(attrs)
+  }
   return type === 'hardBreak' ? '\n' : (text ?? String(attrs?.token ?? ''))
 }
 
-/** All text-to-document paths must reconstruct image chips and pending-paste pills. */
-export function promptTextContent(text: string): JSONContent {
-  return {
-    type: 'doc',
-    content: text.split('\n').map((line) => ({
-      type: 'paragraph',
-      content: splitImageReferences(line).flatMap((part) =>
-        typeof part === 'string'
-          ? part
-              .split(NATIVE_CHAT_PASTED_TEXT_TOKEN)
-              .flatMap((piece, index): JSONContent[] =>
-                piece === ''
-                  ? []
-                  : index % 2 === 1
-                    ? [{ type: FILE_REFERENCE_NODE, attrs: { token: piece, path: '' } }]
-                    : [{ type: 'text', text: piece }]
-              )
-          : [{ type: IMAGE_REFERENCE_NODE, attrs: { attachmentId: part.attachmentId } }]
-      )
-    }))
+/** Upgrade only paragraph text in an adopted draft; existing atoms and unknown blocks stay intact. */
+export function restorePromptBotMentions(document: JSONContent): JSONContent {
+  if (document.type !== 'doc' || !Array.isArray(document.content)) {
+    return document
   }
+  let changed = false
+  const content = document.content.map((block) => {
+    if (block?.type !== 'paragraph' || !Array.isArray(block.content)) {
+      return block
+    }
+    let upgraded = false
+    const content = block.content.flatMap((node) => {
+      if (node?.type !== 'text' || typeof node.text !== 'string' || !node.text) {
+        return [node]
+      }
+      const parts = botMentionContent(node.text)
+      if (!parts.some((part) => part.type === BOT_MENTION_NODE)) {
+        return [node]
+      }
+      upgraded = true
+      return parts.map((part) =>
+        part.type === 'text' ? { ...node, text: part.text } : { ...part, marks: node.marks }
+      )
+    })
+    changed ||= upgraded
+    return upgraded ? { ...block, content } : block
+  })
+  return changed ? { ...document, content } : document
+}
+
+/** All text-to-document paths must reconstruct image chips, bot mentions and pending-paste pills. */
+/** The editor's opening content: an adopted draft's document with bot pills restored, else its text. */
+export function openingPromptContent(document: JSONContent | undefined, text: string): JSONContent {
+  return document
+    ? restorePromptBotMentions(promptParagraphLines(document))
+    : promptTextContent(text)
+}
+
+export function promptTextContent(text: string): JSONContent {
+  return promptDocument(text, (line) =>
+    splitImageReferences(line).flatMap((part) =>
+      typeof part === 'string'
+        ? part
+            .split(NATIVE_CHAT_PASTED_TEXT_TOKEN)
+            .flatMap((piece, index): JSONContent[] =>
+              piece === ''
+                ? []
+                : index % 2 === 1
+                  ? [{ type: FILE_REFERENCE_NODE, attrs: { token: piece, path: '' } }]
+                  : botMentionContent(piece)
+            )
+        : [{ type: IMAGE_REFERENCE_NODE, attrs: { attachmentId: part.attachmentId } }]
+    )
+  )
 }
 
 /** Drafts saved before Shift+Enter split paragraphs hold hard breaks; initial editor content skips the hard-break plugin, which only sees transactions. */

@@ -1,3 +1,4 @@
+import { getBrowserPageRuntimeEnvironmentId } from '../../../../../shared/browser/browser-page-runtime-owner'
 import type { AppState } from '@/store/types'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 
@@ -14,12 +15,12 @@ export type BrowserWorkspaceRemoteOwnership =
 /** The runtime environment a page runs on, or null for this desktop's own page. */
 export function getBrowserPageRemoteOwnerEnvironmentId(
   state: Pick<RemoteBrowserTabOwnershipState, 'remoteBrowserPageHandlesByPageId'>,
-  page: Pick<BrowserPage, 'id' | 'browserRuntimeEnvironmentId'>
+  page: Pick<BrowserPage, 'id' | 'browserRuntimeEnvironmentId'>,
+  inferredEnvironmentId?: string | null
 ): string | null {
   return (
     state.remoteBrowserPageHandlesByPageId[page.id]?.environmentId?.trim() ||
-    page.browserRuntimeEnvironmentId?.trim() ||
-    null
+    getBrowserPageRuntimeEnvironmentId(page, inferredEnvironmentId)
   )
 }
 
@@ -30,11 +31,12 @@ export function getBrowserPageRemoteOwnerEnvironmentId(
  */
 export function getBrowserWorkspaceRemoteOwnerEnvironmentIds(
   state: RemoteBrowserTabOwnershipState,
-  workspaceId: string
+  workspaceId: string,
+  inferredEnvironmentId?: string | null
 ): string[] {
   const environmentIds = new Set<string>()
   for (const page of state.browserPagesByWorkspace[workspaceId] ?? []) {
-    const environmentId = getBrowserPageRemoteOwnerEnvironmentId(state, page)
+    const environmentId = getBrowserPageRemoteOwnerEnvironmentId(state, page, inferredEnvironmentId)
     if (environmentId) {
       environmentIds.add(environmentId)
     }

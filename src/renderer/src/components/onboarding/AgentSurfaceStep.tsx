@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { Trans } from 'react-i18next'
 import { cn } from '@/lib/class-names'
+import { Badge } from '@/components/ui/badge'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -44,13 +45,14 @@ export function AgentSurfaceStep({
           value="chat"
           icon={MessagesSquare}
           label={t('components.onboarding.agentSurface.chat.label', 'Chat UI')}
+          badge={t('components.onboarding.agentSurface.chat.recommended', 'Recommended')}
           description={t(
             'components.onboarding.agentSurface.chat.description',
             'Agents reply in a chat, with rendered messages and diffs.'
           )}
           note={t(
             'components.onboarding.agentSurface.chat.terminalFallback',
-            'Agents without chat support and folders opened through SSH or WSL on this computer still open in a terminal.'
+            'Agents without chat support fall back to a terminal.'
           )}
           warning={
             noChatAgentDetected
@@ -61,6 +63,7 @@ export function AgentSurfaceStep({
               : undefined
           }
           preview={<ChatPreview />}
+          onSelect={onSelect}
           selected={agentSurface === 'chat'}
         />
         <SurfaceOption
@@ -72,6 +75,7 @@ export function AgentSurfaceStep({
             "Each agent's own CLI, exactly as it ships. Works with every CLI agent."
           )}
           preview={<TerminalPreview />}
+          onSelect={onSelect}
           selected={agentSurface === 'terminal'}
         />
       </RadioGroup>
@@ -98,23 +102,36 @@ function SurfaceOption({
   value,
   icon: Icon,
   label,
+  badge,
   description,
   note,
   warning,
+  onSelect,
   preview,
   selected
 }: {
   value: AgentSurface
   icon: LucideIcon
   label: string
+  badge?: string
   description: string
   note?: string
   warning?: string
+  onSelect: AgentSurfaceStepProps['onSelect']
   preview: React.ReactNode
   selected: boolean
 }) {
   return (
-    <RadioGroupItem value={value} variant="media">
+    <RadioGroupItem
+      value={value}
+      variant="media"
+      // A replay can explicitly choose the saved surface without changing the radio value.
+      onClick={() => {
+        if (selected) {
+          onSelect(value)
+        }
+      }}
+    >
       <div
         aria-hidden
         className="h-52 border-b border-border bg-muted/40 p-5 transition-colors group-data-[state=checked]:bg-muted/70"
@@ -127,6 +144,7 @@ function SurfaceOption({
         <div className="flex items-center gap-2 text-sm font-medium text-foreground">
           <Icon className="size-4 text-muted-foreground" />
           {label}
+          {badge ? <Badge variant="secondary">{badge}</Badge> : null}
           <span
             className={cn(
               'ml-auto grid size-4 shrink-0 place-items-center rounded-full border transition-colors',

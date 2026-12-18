@@ -3,6 +3,7 @@ import type {
   NativeChatToolCallBlock,
   NativeChatToolResultBlock
 } from '../native-chat-types'
+import { isNativeChatOrcaCard } from '../native-chat-orca-card'
 import { isWordlessProviderFrameBlock } from './notices/native-chat-provider-frame-summary'
 import { pairToolBlocks, type NativeChatToolPair } from '../tools/native-chat-tool-pairs'
 import { formatToolInputPreview } from '../tools/native-chat-tool-summary'
@@ -30,10 +31,18 @@ type ConversationMessage = {
 }
 
 /** Budget conversation messages separately from tool evidence, then restore transcript order. */
-export function buildAgentSessionHandoffContext(messages: readonly NativeChatMessage[]): string {
+export function buildAgentSessionHandoffContext(
+  messages: readonly NativeChatMessage[],
+  reservedChars = 0
+): string {
   const tools = selectToolEvidence(messages)
   const entries: ContextEntry[] = [...tools.entries]
-  let remaining = MAX_CONTEXT_CHARS - contextEntryChars(entries) - OMISSION_MARKER.length - 2
+  let remaining =
+    MAX_CONTEXT_CHARS -
+    Math.max(0, reservedChars) -
+    contextEntryChars(entries) -
+    OMISSION_MARKER.length -
+    2
   let omitted = false
   for (const candidate of prioritizeConversation(messages)) {
     if (remaining < MIN_ENTRY_CHARS) {
@@ -65,7 +74,7 @@ function contextEntryChars(entries: readonly { text: string }[]): number {
 
 function prioritizeConversation(messages: readonly NativeChatMessage[]): ConversationMessage[] {
   const candidates = messages.flatMap((message, messageIndex) => {
-    if (message.agentStart || message.role === 'reasoning') {
+    if (isNativeChatOrcaCard(message) || message.role === 'reasoning') {
       return []
     }
     const fallbacks = workerTranscriptBlockFallbacks(message.blocks)
@@ -87,10 +96,12 @@ function prioritizeConversation(messages: readonly NativeChatMessage[]): Convers
     return [{ messageIndex, message, entries }]
   })
   const delivered = candidates.filter(({ message }) => !message.queued && !message.unsent)
+  const firstUser = delivered.find(({ message }) => message.role === 'user')
   const latestUser = delivered.findLast(({ message }) => message.role === 'user')
   const latestAssistant = delivered.findLast(({ message }) => message.role === 'assistant')
   const priority = (candidate: ConversationMessage): number => {
-    if (candidate === latestUser || candidate === latestAssistant) {
+    // The original request frames everything after it, so it is kept beside the latest exchange.
+    if (candidate === latestUser || candidate === latestAssistant || candidate === firstUser) {
       return 0
     }
     return candidate.message.queued || candidate.message.unsent ? 2 : 1
@@ -113,7 +124,7 @@ function selectToolEvidence(messages: readonly NativeChatMessage[]): {
     () => []
   )
   messages.forEach((message, messageIndex) => {
-    if (message.agentStart || message.role === 'reasoning') {
+    if (isNativeChatOrcaCard(message) || message.role === 'reasoning') {
       return
     }
     message.blocks.forEach((block, blockIndex) => {

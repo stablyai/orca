@@ -1,64 +1,98 @@
-import { randomUUID } from 'node:crypto'
-import { ipcMain } from 'electron'
+import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
+import { captureRemoteCliBrowserRevocation } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import { captureActiveRpcCall } from '../../rpc/callers/active-call'
 import { retainBrowserMemoryPageForAgent } from '../../../browser/guest-lifecycle/browser-page-memory'
-import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
+import { BrowserError } from '../../../browser/browser-error'
+import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
 import type { BrowserTabCreateRequest } from '../../../../shared/browser/workspaces/browser-tab-create-request'
+import {
+  resolveReadyBrowserTargetWindow,
+  type BrowserTargetWindowHost
+} from './browser-target-window'
+
+// Covers placement probe (15s) + browser.tabCreate (15s) + snapshot refresh (15s) + materialization (8s).
+const CLIENT_HOSTED_TAB_CREATE_TIMEOUT_MS = 60_000
+const TAB_CREATE_TIMEOUT_MS = 10_000
+
+type BrowserTabCreatePlace = {
+  browserTabId?: string
+  afterTabId?: string
+  hostId?: ExecutionHostId
+  ownerPageId?: string
+}
 
 export async function createBrowserTabInRenderer(
-  host: Pick<RuntimeBrowserCommandHost, 'getAuthoritativeWindow'>,
+  host: BrowserTargetWindowHost,
   url: string,
   worktreeId: string | undefined,
   profileId: string | undefined,
   sessionPartition: string | undefined,
   activate?: boolean,
   requestedPageId?: string,
-  /** Used only when `worktreeId` is unset and no workspace is active in the renderer. */
   fallbackWorktreeId?: string,
-  split?: { direction: BrowserTabSplitDirection; fromTabId?: string }
+  split?: { direction: BrowserTabSplitDirection; fromTabId?: string },
+  clientHostedSourcePageId?: string,
+  place?: BrowserTabCreatePlace
 ): Promise<{ browserPageId: string }> {
-  const rendererWebContents = host.getAuthoritativeWindow().webContents
-  const requestId = randomUUID()
-  const withCaller = captureActiveRpcCall()
-
-  const browserPageId = await new Promise<string>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      ipcMain.removeListener('browser:tabCreateReply', handler)
-      reject(new Error('Tab creation timed out'))
-    }, 10_000)
-
-    const handler = (
-      event: Electron.IpcMainEvent,
-      reply: { requestId: string; browserPageId?: string; error?: string }
-    ): void => {
-      if (event.sender !== rendererWebContents || reply.requestId !== requestId) {
-        return
-      }
-      clearTimeout(timer)
-      ipcMain.removeListener('browser:tabCreateReply', handler)
-      if (reply.error) {
-        reject(new Error(reply.error))
-      } else {
-        withCaller(() => retainBrowserMemoryPageForAgent(reply.browserPageId!, rendererWebContents))
-        resolve(reply.browserPageId!)
-      }
-    }
-    ipcMain.on('browser:tabCreateReply', handler)
-    const request: BrowserTabCreateRequest = {
-      requestId,
-      url,
+  const assertNotRevoked = captureRemoteCliBrowserRevocation()
+  const desktop = getRuntimeDesktopSurface()
+  const ownerPageId = clientHostedSourcePageId ?? place?.browserTabId ?? place?.ownerPageId
+  const totalTimeoutMs = clientHostedSourcePageId
+    ? CLIENT_HOSTED_TAB_CREATE_TIMEOUT_MS
+    : TAB_CREATE_TIMEOUT_MS
+  const targetWindow = await resolveReadyBrowserTargetWindow(
+    host,
+    {
       worktreeId,
-      ...(requestedPageId ? { browserPageId: requestedPageId } : {}),
-      // undefined preserves renderer default-profile inheritance; null would override it.
-      sessionProfileId: profileId,
-      sessionPartition,
-      activate,
-      ...(fallbackWorktreeId ? { fallbackWorktreeId } : {}),
-      ...(split ? { split: split.direction, splitFromTabId: split.fromTabId } : {})
-    }
-    rendererWebContents.send('browser:requestTabCreate', request)
+      hostId: place?.hostId,
+      browserPageId: ownerPageId,
+      tabId: ownerPageId ? undefined : (split?.fromTabId ?? place?.afterTabId)
+    },
+    totalTimeoutMs
+  )
+  assertNotRevoked()
+  if (targetWindow.remainingMs <= 0) {
+    throw new Error('Tab creation timed out')
+  }
+  const windowId = targetWindow.windowId
+  if (profileId !== undefined && !browserSessionRegistry.resolveKnownPartition(profileId)) {
+    throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
+  }
+  const withCaller = captureActiveRpcCall()
+  const request: Omit<BrowserTabCreateRequest, 'requestId'> = {
+    url,
+    worktreeId,
+    ...(requestedPageId ? { browserPageId: requestedPageId } : {}),
+    // undefined preserves renderer default-profile inheritance; null would override it.
+    sessionProfileId: profileId,
+    sessionPartition,
+    activate,
+    ...(fallbackWorktreeId ? { fallbackWorktreeId } : {}),
+    ...(clientHostedSourcePageId ? { clientHostedSourcePageId } : {}),
+    ...(split ? { split: split.direction, splitFromTabId: split.fromTabId } : {}),
+    ...(place?.browserTabId ? { browserTabId: place.browserTabId } : {}),
+    ...(place?.afterTabId ? { afterTabId: place.afterTabId } : {})
+  }
+  const reply = await desktop.requestRenderer<{
+    requestId: string
+    browserPageId?: string
+    error?: string
+  }>(windowId, {
+    channel: 'browser:requestTabCreate',
+    replyChannel: 'browser:tabCreateReply',
+    payload: request,
+    timeoutMs: targetWindow.remainingMs,
+    timeoutMessage: 'Tab creation timed out'
   })
+  if (reply.error) {
+    throw new Error(reply.error)
+  }
+  const browserPageId = reply.browserPageId!
+  withCaller(() =>
+    retainBrowserMemoryPageForAgent(browserPageId, desktop.rendererIdOfWindow?.(windowId) ?? null)
+  )
 
   return { browserPageId }
 }

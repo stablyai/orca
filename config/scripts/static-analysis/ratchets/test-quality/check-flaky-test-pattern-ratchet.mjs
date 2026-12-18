@@ -47,6 +47,8 @@ function git(root, args, options = {}) {
     cwd: root,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
+    // A sync-sized diff (thousands of renames) overflows the 1 MB default with ENOBUFS.
+    maxBuffer: 256 * 1024 * 1024,
     ...options
   })
 }
@@ -137,7 +139,8 @@ export function main(root = process.cwd(), arg = undefined, matches = undefined)
       fix: [
         'Wait on the condition (expect.poll, vi.waitFor, locator assertions) instead of sleeping or',
         'polling, use fake timers or fixed timestamps instead of the wall clock, put',
-        '`// quarantine: #<issue> <reason>` above a skip, and a reason comment above a timeout bump.',
+        '`// quarantine: #<issue> <reason>` above a skip, a reason comment above a timeout bump, and',
+        'compare file bytes with a length check plus `expect(actual.equals(expected)).toBe(true)`.',
         'A deliberate exception takes `// ast-grep-ignore: <rule-id> -- <reason>` above the line.'
       ]
     },

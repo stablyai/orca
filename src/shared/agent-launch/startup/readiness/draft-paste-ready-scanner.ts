@@ -1,16 +1,33 @@
 // OpenCode show-cursor follows composer mount ~2s after paste mode; mimo-code shares this signal.
 import { CURSOR_SHOW_SEQUENCE as DECTCEM_SHOW_CURSOR } from '../../../terminal/protocol/escape/terminal-cursor-restore'
+import {
+  SYNCHRONIZED_OUTPUT_END_SEQUENCE,
+  SYNCHRONIZED_OUTPUT_START_SEQUENCE
+} from '../../../terminal/protocol/escape/terminal-synchronized-output-scan'
 import type { DraftPasteReadySignal, TuiAgentConfig } from '../../catalog/tui-agent-config-types'
 import { createOpenCodeAgentRowScanner } from './opencode-agent-row-scanner'
 import { createCodexComposerReadyScanner } from './codex-composer-ready-scanner'
+import {
+  advanceAnchorStreamTail,
+  DEC_PRIVATE_CSI_PREFIX,
+  hasPrivateCsiInChunkOrSeam,
+  scanAnchorVariant,
+  trailingPrivateCsiPrefix,
+  type AnchorScanState,
+  type MarkerAnchorVariant
+} from './draft-paste-anchor-prefilter'
 
 // Paste mode precedes composer readiness; per-agent markers avoid guessing from output silence.
 const DECSET_BRACKETED_PASTE = '\x1b[?2004h'
 const DECRST_BRACKETED_PASTE = '\x1b[?2004l'
 // Grok ❯ also appears in shell prompts: require alt screen. Legacy Windows > is too generic, so retain quiet/timeout fallback.
 const GROK_COMPOSER_PROMPT = '❯'
-// ZCode’s locale-independent round composer corner differs from square modal corners; anchor alt screen because powerline shell prompts also draw ╭.
+// ZCode’s round corner (the official composer's; npm zcode-app-cli's header card, drawn in the composer's frame) differs from
+// square modal corners; anchor a screen takeover because powerline shell prompts also draw ╭.
 const ZCODE_COMPOSER_BOX_CORNER = '╭'
+// npm zcode-app-cli renders inline: one synchronized frame erases the screen, then paints its ╭ header card and
+// composer. Shells and clear(1) never open such a frame. Evidence: zcode-app-cli-composer-ready.txt (3.18.2-47).
+const ZCODE_INLINE_FRAME_START = `${SYNCHRONIZED_OUTPUT_START_SEQUENCE}\x1b[2J`
 // Why: Claude Code's prompt-input mode indicator is `figures.pointer` + NBSP; its startup menus
 // (trust, theme) draw the same pointer followed by a cursor move, so the NBSP means the composer.
 const CLAUDE_COMPOSER_PROMPT = '❯\u00a0'
@@ -31,10 +48,8 @@ const DECSET_ALT_SCREEN = '\x1b[?1049h'
 const DECRST_ALT_SCREEN = '\x1b[?1049l'
 
 type DraftPasteReadySignalSpec = {
-  /** Bytes that must precede `marker` for it to count; null when there is no marker. */
-  markerAnchor: string | null
-  /** Bytes that revoke `markerAnchor` again, for anchors that describe a mode the agent can leave. */
-  markerAnchorEnd: string | null
+  /** Takeovers that each arm `marker` independently; null when there is no marker. */
+  markerAnchors: readonly MarkerAnchorVariant[] | null
   /** Composer-ready marker, or null for signals that only use the quiet window. */
   marker: string | RegExp | null
   /** Bytes that arm the quiet-window fallback, or null when the signal has none. */
@@ -55,38 +70,41 @@ type SingleSignal = Exclude<DraftPasteReadySignal, StructuralSignal>
 
 const DRAFT_PASTE_READY_SIGNALS: Record<SingleSignal, DraftPasteReadySignalSpec> = {
   'render-cursor-after-bracketed-paste': {
-    markerAnchor: DECSET_BRACKETED_PASTE,
-    // Shells toggle paste off before exec; later launcher cursor toggles must not count. OpenCode keeps paste enabled during boot.
-    markerAnchorEnd: DECRST_BRACKETED_PASTE,
+    markerAnchors: [
+      // Shells toggle paste off before exec; later launcher cursor toggles must not count. OpenCode keeps paste enabled during boot.
+      { enter: DECSET_BRACKETED_PASTE, exit: DECRST_BRACKETED_PASTE }
+    ],
     marker: DECTCEM_SHOW_CURSOR,
     quietAnchor: null
   },
   'grok-composer-prompt': {
-    markerAnchor: DECSET_ALT_SCREEN,
-    // Revoke on alt-screen exit so dead agents/rc pagers cannot authorize a later shell ❯ and receive the draft.
-    markerAnchorEnd: DECRST_ALT_SCREEN,
+    markerAnchors: [
+      // Revoke on alt-screen exit so dead agents/rc pagers cannot authorize a later shell ❯ and receive the draft.
+      { enter: DECSET_ALT_SCREEN, exit: DECRST_ALT_SCREEN }
+    ],
     marker: GROK_COMPOSER_PROMPT,
     // Inline/minimal grok lacks alt-screen entry; a separate 2004 quiet anchor preserves its delivery path instead of dropping drafts.
     quietAnchor: DECSET_BRACKETED_PASTE
   },
   // DSH-TUI’s animated intro needs marker/quiet behavior independently of Grok. Evidence: dsh-tui-ready-no-key.txt (2004 byte 6, 1049h byte 40, first ❯ byte 5910).
   'dsh-composer-prompt': {
-    markerAnchor: DECSET_ALT_SCREEN,
-    markerAnchorEnd: DECRST_ALT_SCREEN,
+    markerAnchors: [{ enter: DECSET_ALT_SCREEN, exit: DECRST_ALT_SCREEN }],
     marker: GROK_COMPOSER_PROMPT,
     quietAnchor: DECSET_BRACKETED_PASTE
   },
   // Why: Claude renders inline (no alt screen); the quiet window keeps the old delivery where the
   // glyph differs (Windows `figures` fallback).
   'claude-composer-prompt': {
-    markerAnchor: DECSET_COLOR_PALETTE_UPDATES,
-    markerAnchorEnd: DECRST_COLOR_PALETTE_UPDATES,
+    markerAnchors: [{ enter: DECSET_COLOR_PALETTE_UPDATES, exit: DECRST_COLOR_PALETTE_UPDATES }],
     marker: CLAUDE_COMPOSER_PROMPT,
     quietAnchor: DECSET_BRACKETED_PASTE
   },
   'zcode-composer-prompt': {
-    markerAnchor: DECSET_ALT_SCREEN,
-    markerAnchorEnd: DECRST_ALT_SCREEN,
+    markerAnchors: [
+      { enter: DECSET_ALT_SCREEN, exit: DECRST_ALT_SCREEN },
+      // A wipe holds no mode, so only the frame it opens may draw ╭.
+      { enter: ZCODE_INLINE_FRAME_START, exit: SYNCHRONIZED_OUTPUT_END_SEQUENCE }
+    ],
     marker: ZCODE_COMPOSER_BOX_CORNER,
     // ZCode banner animates indefinitely; keep quiet fallback for inline builds whose alt-screen marker never arms.
     quietAnchor: DECSET_BRACKETED_PASTE
@@ -94,29 +112,23 @@ const DRAFT_PASTE_READY_SIGNALS: Record<SingleSignal, DraftPasteReadySignalSpec>
   // agy's composer; its trust dialog, sign-in menu and a shell prompt never draw it. No quiet fallback:
   // the shell prompt's 2004h would arm it before agy starts. Evidence: agy 1.2.14 and 1.5.2 startups.
   'antigravity-composer-prompt': {
-    markerAnchor: DECSET_BRACKETED_PASTE,
-    markerAnchorEnd: DECRST_BRACKETED_PASTE,
+    markerAnchors: [{ enter: DECSET_BRACKETED_PASTE, exit: DECRST_BRACKETED_PASTE }],
     marker: ANTIGRAVITY_COMPOSER_READY,
     quietAnchor: null
   },
   // Its loading spinner and mascot keep the quiet window from settling for seconds after the composer accepts paste.
   'copilot-composer-prompt': {
-    markerAnchor: DECSET_ALT_SCREEN,
-    markerAnchorEnd: DECRST_ALT_SCREEN,
+    markerAnchors: [{ enter: DECSET_ALT_SCREEN, exit: DECRST_ALT_SCREEN }],
     marker: COPILOT_COMPOSER_READY,
     // Keep the quiet fallback for a build or platform whose composer row differs.
     quietAnchor: DECSET_BRACKETED_PASTE
   },
   'render-quiet-after-bracketed-paste': {
-    markerAnchor: null,
-    markerAnchorEnd: null,
+    markerAnchors: null,
     marker: null,
     quietAnchor: DECSET_BRACKETED_PASTE
   }
 }
-
-/** Longest anchor sequence minus one — the carry needed to rejoin one split across chunks. */
-const ANCHOR_CARRY_CHARS = 7
 
 /** Whether the signal has a composer marker, rather than only a quiet window after its anchor. */
 export function draftPasteReadySignalHasMarker(readySignal: DraftPasteReadySignal): boolean {
@@ -163,99 +175,96 @@ function isSingleSignal(signal: DraftPasteReadySignal): signal is SingleSignal {
   return !(signal in STRUCTURAL_SCANNERS)
 }
 
+/** Create per-variant anchor states for a single-signal spec, or null for structural scanners. */
+export function createSingleSignalMarkerAnchors(
+  signal: DraftPasteReadySignal
+): AnchorScanState[] | null {
+  if (!isSingleSignal(signal)) {
+    return null
+  }
+  const { markerAnchors, marker: signalMarker } = DRAFT_PASTE_READY_SIGNALS[signal]
+  return signalMarker === null
+    ? []
+    : (markerAnchors ?? []).map((variant) => ({
+        ...variant,
+        marker: signalMarker,
+        carryChars: Math.max(variant.enter.length, variant.exit.length) - 1,
+        sawMarkerAnchor: false,
+        postAnchorRecent: ''
+      }))
+}
+
 function createSingleSignalScanner(readySignal: SingleSignal): {
   observe: (data: string) => DraftPasteReadyScanResult
 } {
-  let recent = ''
-  let postAnchorRecent = ''
-  let anchorCarry = ''
-  let sawMarkerAnchor = false
   let sawQuietAnchor = false
+  let streamTail = ''
+  let tailHasPrivateCsi = false
+  let armedAnchorCount = 0
 
   const {
-    markerAnchor,
-    markerAnchorEnd,
+    markerAnchors,
     marker: signalMarker,
     quietAnchor
   } = DRAFT_PASTE_READY_SIGNALS[readySignal]
 
-  /** Track revocable anchors in stream order so markers count only while the mode is held; exit revokes and re-entry re-arms. */
-  const scanRevocableAnchorSegments = (
-    window: string,
-    carriedLength: number,
-    anchor: string,
-    end: string
-  ): boolean => {
-    let cursor = 0
-    while (cursor < window.length) {
-      if (!sawMarkerAnchor) {
-        const enterIndex = window.indexOf(anchor, cursor)
-        if (enterIndex === -1) {
-          return false
-        }
-        sawMarkerAnchor = true
-        postAnchorRecent = ''
-        cursor = enterIndex + anchor.length
-        continue
-      }
-      const leaveIndex = window.indexOf(end, cursor)
-      // Carry rejoins anchors only; replaying it into postAnchorRecent could fabricate a marker at the duplicated seam.
-      const segmentStart = Math.max(cursor, carriedLength)
-      const segment =
-        leaveIndex === -1 ? window.slice(segmentStart) : window.slice(segmentStart, leaveIndex)
-      if (signalMarker !== null && containsMarker(postAnchorRecent + segment, signalMarker)) {
-        return true
-      }
-      if (leaveIndex === -1) {
-        postAnchorRecent = (postAnchorRecent + segment).slice(-512)
-        return false
-      }
-      sawMarkerAnchor = false
-      postAnchorRecent = ''
-      cursor = leaveIndex + end.length
+  const anchorStates: AnchorScanState[] =
+    signalMarker === null
+      ? []
+      : (markerAnchors ?? []).map((variant) => ({
+          ...variant,
+          marker: signalMarker,
+          carryChars: Math.max(variant.enter.length, variant.exit.length) - 1,
+          sawMarkerAnchor: false,
+          postAnchorRecent: ''
+        }))
+
+  let maxCarryChars = quietAnchor !== null ? quietAnchor.length - 1 : 0
+  for (const state of anchorStates) {
+    if (state.carryChars > maxCarryChars) {
+      maxCarryChars = state.carryChars
     }
-    return false
   }
+  const canPrefilterPrivateCsi =
+    (quietAnchor === null || quietAnchor.startsWith(DEC_PRIVATE_CSI_PREFIX)) &&
+    anchorStates.every((state) => state.enter.startsWith(DEC_PRIVATE_CSI_PREFIX))
 
   return {
     observe(data: string): DraftPasteReadyScanResult {
-      const combined = recent + data
-      recent = combined.slice(-512)
-      if (!sawQuietAnchor && quietAnchor !== null && combined.includes(quietAnchor)) {
-        sawQuietAnchor = true
+      if (
+        canPrefilterPrivateCsi &&
+        armedAnchorCount === 0 &&
+        !hasPrivateCsiInChunkOrSeam(streamTail, tailHasPrivateCsi, data)
+      ) {
+        streamTail = trailingPrivateCsiPrefix(streamTail, data)
+        tailHasPrivateCsi = false
+        return { ready: false, armQuietTimer: sawQuietAnchor }
       }
-      if (signalMarker !== null && markerAnchor !== null) {
-        if (markerAnchorEnd !== null) {
-          // Carry only split-anchor bytes so prior output cannot create a second enter/leave transition.
-          const carriedLength = anchorCarry.length
-          const window = anchorCarry + data
-          anchorCarry = window.slice(-ANCHOR_CARRY_CHARS)
-          if (scanRevocableAnchorSegments(window, carriedLength, markerAnchor, markerAnchorEnd)) {
-            return { ready: true, armQuietTimer: false }
-          }
-        } else if (!sawMarkerAnchor) {
-          const anchorIndex = combined.indexOf(markerAnchor)
-          if (anchorIndex !== -1) {
-            sawMarkerAnchor = true
-            const postAnchorChunk = combined.slice(anchorIndex + markerAnchor.length)
-            if (containsMarker(postAnchorChunk, signalMarker)) {
-              return { ready: true, armQuietTimer: false }
-            }
-            postAnchorRecent = postAnchorChunk.slice(-512)
-          }
-        } else {
-          if (containsMarker(postAnchorRecent + data, signalMarker)) {
-            return { ready: true, armQuietTimer: false }
-          }
-          postAnchorRecent = (postAnchorRecent + data).slice(-512)
+      if (!sawQuietAnchor && quietAnchor !== null) {
+        const quietCarryChars = quietAnchor.length - 1
+        const quietCarry =
+          streamTail.length <= quietCarryChars ? streamTail : streamTail.slice(-quietCarryChars)
+        const window = quietCarry.length === 0 ? data : `${quietCarry}${data}`
+        sawQuietAnchor = window.includes(quietAnchor)
+      }
+      // Every variant sees every chunk, so one firing cannot leave another's exit unread.
+      let ready = false
+      for (const state of anchorStates) {
+        const wasArmed = state.sawMarkerAnchor
+        if (scanAnchorVariant(state, streamTail, data)) {
+          ready = true
         }
+        if (state.sawMarkerAnchor !== wasArmed) {
+          armedAnchorCount += state.sawMarkerAnchor ? 1 : -1
+        }
+      }
+      streamTail = advanceAnchorStreamTail(streamTail, data, maxCarryChars)
+      tailHasPrivateCsi = canPrefilterPrivateCsi && streamTail.includes(DEC_PRIVATE_CSI_PREFIX)
+      if (ready) {
+        return { ready: true, armQuietTimer: false }
       }
       // No quiet anchor for cursor/Codex signals: OpenCode startup silence can last ~3.9s before mount. Wait for markers within caller timeout/process-ownership fallback.
       return { ready: false, armQuietTimer: sawQuietAnchor }
     }
   }
-}
-
-function containsMarker(text: string, marker: string | RegExp): boolean {
-  return typeof marker === 'string' ? text.includes(marker) : marker.test(text)
 }

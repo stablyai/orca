@@ -3,12 +3,22 @@ import {
   defaultRangeExtractor,
   useVirtualizer,
   type Range,
-  type Rect,
-  type Virtualizer
+  type Rect
 } from '@tanstack/react-virtual'
 
 // Why: matches CommandList's `scroll-pt-4 scroll-pb-4`, which cmdk's native reveal honoured.
 const COMMAND_LIST_SCROLL_PADDING = 16
+
+type WindowedCommandOptions = {
+  /** One unique key per row, in order; the row count is its length. */
+  itemKeys: readonly string[]
+  scrollElement: () => HTMLDivElement | null
+  estimateSize: (index: number) => number
+  activeIndex: number
+  overscan: number
+  initialRect?: Rect
+  padding?: { start: number; end: number }
+}
 
 function isSameKeySequence(a: readonly string[], b: readonly string[]): boolean {
   if (a === b) {
@@ -37,6 +47,25 @@ function useRetainedKeySequence(itemKeys: readonly string[]): readonly string[] 
   return keys
 }
 
+// Isolate TanStack's mutating virtualizer instance so callers compile under React Compiler.
+export function useWindowedVirtualizer<TItemElement extends Element = Element>(
+  options: Parameters<typeof useVirtualizer<HTMLDivElement, TItemElement>>[0],
+  shouldAdjustScrollPositionOnItemSizeChange?: ReturnType<
+    typeof useVirtualizer<HTMLDivElement, TItemElement>
+  >['shouldAdjustScrollPositionOnItemSizeChange']
+) {
+  const virtualizer = useVirtualizer(options)
+  if (shouldAdjustScrollPositionOnItemSizeChange) {
+    virtualizer.shouldAdjustScrollPositionOnItemSizeChange =
+      shouldAdjustScrollPositionOnItemSizeChange
+  }
+  return {
+    virtualizer,
+    virtualItems: virtualizer.getVirtualItems(),
+    totalSize: virtualizer.getTotalSize()
+  }
+}
+
 /** Windows a command list whose surface owns selection; the active option stays mounted so aria-activedescendant names a real element. */
 export function useWindowedCommandVirtualizer({
   itemKeys,
@@ -44,16 +73,9 @@ export function useWindowedCommandVirtualizer({
   estimateSize,
   activeIndex,
   overscan,
-  initialRect
-}: {
-  /** One unique key per row, in order; the row count is its length. */
-  itemKeys: readonly string[]
-  scrollElement: () => HTMLDivElement | null
-  estimateSize: (index: number) => number
-  activeIndex: number
-  overscan: number
-  initialRect: Rect
-}): Virtualizer<HTMLDivElement, Element> {
+  initialRect,
+  padding
+}: WindowedCommandOptions) {
   const keys = useRetainedKeySequence(itemKeys)
   const count = keys.length
   const getItemKey = useCallback((index: number) => keys[index] ?? index, [keys])
@@ -68,7 +90,7 @@ export function useWindowedCommandVirtualizer({
     },
     [activeIndex, count]
   )
-  return useVirtualizer({
+  const { virtualizer, virtualItems, totalSize } = useWindowedVirtualizer({
     count,
     getScrollElement: scrollElement,
     estimateSize,
@@ -76,7 +98,17 @@ export function useWindowedCommandVirtualizer({
     overscan,
     rangeExtractor,
     initialRect,
-    scrollPaddingStart: COMMAND_LIST_SCROLL_PADDING,
-    scrollPaddingEnd: COMMAND_LIST_SCROLL_PADDING
+    paddingStart: padding?.start,
+    paddingEnd: padding?.end,
+    scrollPaddingStart: padding?.start ?? COMMAND_LIST_SCROLL_PADDING,
+    scrollPaddingEnd: padding?.end ?? COMMAND_LIST_SCROLL_PADDING
   })
+  // TanStack mutates the instance in place while scrolling.
+  return {
+    virtualItems,
+    viewportHeight: virtualizer.scrollRect?.height ?? 0,
+    totalSize,
+    scrollToIndex: virtualizer.scrollToIndex,
+    scrollToOffset: virtualizer.scrollToOffset
+  }
 }

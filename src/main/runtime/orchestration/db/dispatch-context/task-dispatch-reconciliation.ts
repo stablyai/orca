@@ -1,16 +1,32 @@
 import type { DispatchContextRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
+import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
 
 export function getActiveDispatchForTask(
   db: OrchestrationDb,
   taskId: string
 ): DispatchContextRow | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DISPATCH_CONTEXT_COLUMN_LIST names every DispatchContextRow column.
   return db.db
     .prepare(
-      "SELECT * FROM dispatch_contexts WHERE task_id = ? AND status IN ('pending', 'dispatched') ORDER BY rowid DESC LIMIT 1"
+      `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts WHERE task_id = ? AND status IN ('pending', 'dispatched') ORDER BY rowid DESC LIMIT 1`
     )
     .get(taskId) as DispatchContextRow | undefined
+}
+
+/** A start proven after it was left unknown lifts the block the unknown start put on its Task. */
+export function resumeTaskBlockedByUnknownStart(db: OrchestrationDb, taskId: string): void {
+  if (db.getTask(taskId)?.status !== 'blocked') {
+    return
+  }
+  transitionLifecycleWithDb(db.db, {
+    entity: 'task',
+    id: taskId,
+    from: 'blocked',
+    to: 'dispatched',
+    projection: { completed_at: null }
+  })
 }
 
 export function reconcileTaskAfterDispatchInterruption(

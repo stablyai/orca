@@ -16,7 +16,7 @@ import type {
   OrcadManagedStaleLockReclaimResult
 } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { restartManagedOrcadEnvironment } from '../../../managed-server/lifecycle/orcad-managed-launch-session'
-import { forgetManagedOrcadAutomaticFailures } from '../../../managed-server/lifecycle/orcad-managed-tunnel'
+import { forgetManagedOrcadAutomaticFailures } from '../../../managed-server/lifecycle/orcad-managed-loaded-state'
 import { runManagedOrcadStaleLockReclaim } from '../../../managed-server/lifecycle/orcad-managed-stale-lock-reclaim'
 import { clearLaunchSessionNote } from './runtime-environment-managed-tunnel'
 import { forgetLaunchSessionVerdict } from '../../ssh/ssh-host-launch-session-note'
@@ -25,6 +25,7 @@ import {
   resumeRuntimeEnvironmentStatus
 } from '../../ssh/ssh-host-user-disconnect'
 import { releaseUnlinkedHostTransport } from '../../ssh/ssh-session-teardown'
+import { forgetWslHostEnvironment } from '../../wsl/wsl-host-forget'
 import type { ManagedServerActions } from '../../../runtime/hosts/management/managed-server-actions-registry'
 import {
   retireRemovedRuntimeEnvironment,
@@ -57,13 +58,15 @@ export function createManagedOrcadActions(
     releaseHostTransport: releaseUnlinkedHostTransport
   }
   return {
-    status: (selector) => getManagedOrcadRuntimeStatus(userDataPath(), selector),
-    update: (selector, force, pastLiveTerminals) =>
+    status: (selector, options) =>
+      getManagedOrcadRuntimeStatus(userDataPath(), selector, undefined, options),
+    update: (selector, force, pastLiveTerminals, endInProcessTerminals) =>
       asExplicitServerAction(userDataPath(), selector, async () => {
         const result = await updateManagedOrcadEnvironment(userDataPath(), {
           selector,
           force,
-          ...(pastLiveTerminals ? { pastLiveTerminals } : {})
+          ...(pastLiveTerminals ? { pastLiveTerminals } : {}),
+          ...(endInProcessTerminals === true ? { endInProcessTerminals } : {})
         })
         if (result.outcome === 'updated') {
           await options.invalidateTransport(result.environment.id)
@@ -104,8 +107,12 @@ export function createManagedOrcadActions(
     },
     cancelStop: async (selector) => await cancelManagedOrcadStop(userDataPath(), { selector }),
     forget: async (selector) => {
+      const wslHost = await forgetWslHostEnvironment(userDataPath(), selector, unlinkPolicy)
+      if (wslHost) {
+        return wslHost
+      }
       const result = await forgetManagedOrcadEnvironment(userDataPath(), { selector }, unlinkPolicy)
-      if (result.outcome === 'forgotten') {
+      if (result.outcome === 'forgotten' && result.sshTargetId) {
         options.clearHostServerStatus(result.sshTargetId)
       }
       return result
@@ -116,7 +123,7 @@ export function createManagedOrcadActions(
         { selector },
         unlinkPolicy
       )
-      if (result.outcome === 'forgotten') {
+      if (result.outcome === 'forgotten' && result.sshTargetId) {
         options.clearHostServerStatus(result.sshTargetId)
       }
       return result

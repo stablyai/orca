@@ -6,6 +6,7 @@ import {
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { agentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
 import { ANTIGRAVITY_LAUNCH_GATE, antigravityChatSignIn } from './antigravity-chat-account'
+import { notifyAntigravityChatAuthChanged } from './antigravity-chat-route'
 import {
   assertAntigravityChatAuthPublished,
   publishAntigravityChatAuth
@@ -26,7 +27,7 @@ export function readAntigravityChatAuthConfig(store: AuthStore): AntigravityChat
 export function applyAntigravityChatAuthConfig(
   store: AuthStore,
   value: unknown,
-  stopLiveChats: () => Promise<void>
+  releaseIdleChats: () => Promise<void>
 ): Promise<AntigravityChatAuthConfig> {
   const next = { ...resolveAntigravityChatAuthConfig(value) }
   const read = ANTIGRAVITY_LAUNCH_GATE.enter(undefined)
@@ -52,20 +53,28 @@ export function applyAntigravityChatAuthConfig(
   }
   const flush = store.updateSettingsAndFlush.bind(store)
   const restore = store.updateSettings.bind(store)
-  return ANTIGRAVITY_LAUNCH_GATE.run(stopLiveChats, () => {
-    const previous = store.getSettings().antigravityChatAuth
-    return publishAntigravityChatAuth(next, async () => {
-      try {
-        await flush({ antigravityChatAuth: next }, { notifyListeners: true })
-      } catch (error) {
-        if (store.getSettings().antigravityChatAuth === next) {
-          restore({ antigravityChatAuth: previous })
+  return ANTIGRAVITY_LAUNCH_GATE.run(
+    releaseIdleChats,
+    () => {
+      const previous = store.getSettings().antigravityChatAuth
+      return publishAntigravityChatAuth(next, async () => {
+        try {
+          await flush({ antigravityChatAuth: next }, { notifyListeners: true })
+        } catch (error) {
+          if (store.getSettings().antigravityChatAuth === next) {
+            restore({ antigravityChatAuth: previous })
+          }
+          throw error
         }
-        throw error
-      }
-      antigravityChatSignIn.set({ auth: 'unknown', flow: null })
-      agentModelCatalogStore.expireAgent('antigravity')
-      return next
-    })
-  })
+        // Clear stale catalog failures before publishing so subscribers re-read the new method cleanly.
+        agentModelCatalogStore.expireAgent('antigravity')
+        agentModelCatalogStore.clearAgentUnavailable('antigravity', 'notSignedIn')
+        // agy's login and any sign-in under way are agy's, not the method's; surfaces just re-read.
+        antigravityChatSignIn.set({ ...antigravityChatSignIn.get().value })
+        notifyAntigravityChatAuthChanged()
+        return next
+      })
+    },
+    { stopRetained: false }
+  )
 }

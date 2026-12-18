@@ -47,7 +47,6 @@ export function fileTapOpenMountAdapters(
                 }
               ],
               pushPreviewRoute: (href) => effect('push-preview-route', href),
-              openBrowser: (url: string) => effect('open-browser', { url }),
               triggerOpenFeedback: () => effect('open-feedback', {}),
               fetchSessionTabs: () => {
                 effect('fetch-session-tabs', {})

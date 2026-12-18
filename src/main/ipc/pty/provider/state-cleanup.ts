@@ -1,6 +1,7 @@
 import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 import { unregisterPty } from '../../../memory/pty-registry'
 import { forgetCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
+import { forgetTerminalPaneAccount } from '../../../runtime/terminal/identity/terminal-pane-account-registry'
 import { openCodeHookService } from '../../../opencode/status-hooks/hook-service'
 import { piTitlebarExtensionService } from '../../../pi/managed-extensions/titlebar-extension-service'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
@@ -14,6 +15,7 @@ import { agentSessionOwners } from '../pane/agent-session-owners'
 import { paneKeyPtyId, paneKeyTeardownListeners, ptyPaneKey } from '../pane/key-state'
 import { getPtyIdsForConnection, ptyIncarnationById, ptyOwnership } from './ownership-state'
 import { clearBackgroundedDeliverySyncForPty } from './listener-lifecycle'
+import { clearPtyWindowHolder } from '../delivery/pty-window-holder'
 import {
   activeRendererPtys,
   interactiveOutputCharsByPty,
@@ -23,7 +25,8 @@ import {
   providerSnapshotRequiredPtys,
   ptySizes,
   rendererVisibilityKnownPtys,
-  visibleRendererPtys
+  visibleRendererPtys,
+  visibleRendererPtySince
 } from '../delivery/visibility-state'
 
 /** Clear provider-scoped state while preserving requested claim fences across reconnect. */
@@ -37,7 +40,7 @@ export function clearProviderPtyState(
     ? agentHookServer.getStatusSnapshotForPane(paneKey)[0]?.paneSleep
     : undefined
   const stillOwnsPaneKey = paneKey ? paneKeyPtyId.get(paneKey) === id : false
-  const preserveSleepingDone = Boolean(
+  const preserveSleepingAgent = Boolean(
     stillOwnsPaneKey &&
     paneKey &&
     ((existingSleep?.ptyId === id &&
@@ -50,6 +53,7 @@ export function clearProviderPtyState(
     agentSessionOwners.release(id)
     // Persisted launch-account identity survives reconnectable disconnects, but real teardown must prevent reuse.
     forgetCodexPaneAccount(id)
+    forgetTerminalPaneAccount(id)
   }
   // Release agent overlay/hook state even on teardown paths outside the local process table.
   openCodeHookService.clearPty(id)
@@ -60,6 +64,7 @@ export function clearProviderPtyState(
   interactiveOutputCharsByPty.delete(id)
   const activeChanged = activeRendererPtys.delete(id)
   visibleRendererPtys.delete(id)
+  visibleRendererPtySince.delete(id)
   rendererVisibilityKnownPtys.delete(id)
   // Hidden/interest state must not gate a later PTY reusing this ID.
   const deliveryPolicyChanged = isHiddenRendererPty(id)
@@ -71,6 +76,10 @@ export function clearProviderPtyState(
     invalidatePendingPtyDrainPolicy(id, false)
   }
   clearBackgroundedDeliverySyncForPty(id)
+  if (!opts.exitProven && !opts.preserveAgentSessionOwners) {
+    // Non-exit cleanup (e.g. failed spawn) never reaches finalizePtyExitForRenderer; drop holder here.
+    clearPtyWindowHolder(id)
+  }
   providerSnapshotRequiredPtys.delete(id)
   // Reused IDs must not inherit ConPTY startup-query state.
   clearNativeWindowsConptyPty(id)
@@ -81,7 +90,7 @@ export function clearProviderPtyState(
   clearMigrationUnsupportedPty(id)
   agentHookServer.clearPaneKeyAliasesForPty(id, {
     shouldClearStablePaneKey: (stablePaneKey) => {
-      if (preserveSleepingDone && stablePaneKey === paneKey) {
+      if (preserveSleepingAgent && stablePaneKey === paneKey) {
         return false
       }
       // Without rebuilt spawn mapping, alias ownership must protect a newer PTY on the same stable pane.
@@ -96,8 +105,8 @@ export function clearProviderPtyState(
   if (paneKey) {
     if (stillOwnsPaneKey) {
       // Preserve proven agent-exit evidence across reconnectable disconnects.
-      if (preserveSleepingDone) {
-        // Its accepted row now belongs to the sleeping pane, not this retired process.
+      if (preserveSleepingAgent) {
+        // Keep the sleeping turn or surviving shared conversation through runtime exit reconciliation.
       } else if (opts.preserveAgentSessionOwners) {
         agentHookServer.clearPaneState(paneKey)
       } else {

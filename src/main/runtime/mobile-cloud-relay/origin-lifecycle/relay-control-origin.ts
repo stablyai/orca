@@ -14,7 +14,13 @@ import {
   type OpenedControl
 } from './relay-control-failover'
 import { RelayObservedOpens } from './relay-observed-opens'
-import { openRacedControl, type ControlRaceLeg } from './relay-control-race'
+import { RelayPreActivationOpens } from './relay-pre-activation-opens'
+import {
+  CONTROL_RACE_DEGRADED_STAGGER_MS,
+  CONTROL_RACE_STAGGER_MS,
+  openRacedControl,
+  type ControlRaceLeg
+} from './relay-control-race'
 
 export class RelayControlOrigin {
   assignment: RelayAssignment
@@ -26,6 +32,7 @@ export class RelayControlOrigin {
     ReturnType<typeof setTimeout>
   >()
   private activeControl: RelayControlClient | null = null
+  private readonly preActivationOpens = new RelayPreActivationOpens<RelayControlClient>()
   private generation = 0
   private controlResumeSecret: string | null = null
   private leaseExpiresAt = 0
@@ -61,6 +68,8 @@ export class RelayControlOrigin {
       relayHostId: options.relayHostId,
       generation: 0,
       createSocket: options.createDataSocket,
+      prepareEarlyE2EE: (transport, metadata, e2eeHelloJson) =>
+        options.mobileSocketWiring.prepareEarlyRelayE2EE(transport, metadata, e2eeHelloJson),
       onConnectionClosed: (connectionId) => options.onConnectionReleased(connectionId, this),
       onDataDialSettled: (connectionId, openedAfterMs, attached) => {
         // Closing terminates sockets mid-dial; that is not evidence about the path.
@@ -128,13 +137,15 @@ export class RelayControlOrigin {
 
   // A fresh connect (first dial after an assign, director recovery onto a new origin) races the
   // primary against the first alternate; a control won on the alternate stays there until rotation.
-  async open(): Promise<void> {
+  // degraded (recovery is backing off) waits longer before the second dial.
+  async open({ degraded = false }: { degraded?: boolean } = {}): Promise<void> {
     await this.transport.start()
     const { control, ack, dialUrl } = await openRacedControl({
       primaryUrl: this.cellUrl,
       alternateUrl: this.alternateCellUrls[0],
       isClosed: () => this.closed,
-      open: (url, leg) => this.openControl(undefined, url, leg)
+      open: (url, leg) => this.openControl(undefined, url, leg),
+      staggerMs: degraded ? CONTROL_RACE_DEGRADED_STAGGER_MS : CONTROL_RACE_STAGGER_MS
     })
     this.activate(control, ack, dialUrl)
   }
@@ -151,7 +162,6 @@ export class RelayControlOrigin {
     this.relayJwt = relayJwt
     const previous = this.activeControl
     const { control, ack } = await this.openControl({
-      relayJwt,
       assignmentEpoch: assignment.assignmentEpoch,
       previousGeneration: this.generation,
       controlResumeSecret: this.controlResumeSecret
@@ -214,7 +224,8 @@ export class RelayControlOrigin {
     const watchStall = dialUrl === this.cellUrl && this.alternateCellUrls.length > 0
     const control: RelayControlClient = new RelayControlClient({
       cellUrl: dialUrl,
-      relayJwt: overrides?.relayJwt ?? this.options.relayJwt,
+      // Read at dial time: a failover resume waits out jitter and earlier alternates first.
+      relayJwt: this.relayJwt,
       relayHostId: this.options.relayHostId,
       assignmentEpoch: overrides?.assignmentEpoch ?? this.assignmentEpoch,
       identity: this.options.identity,
@@ -226,7 +237,7 @@ export class RelayControlOrigin {
             controlResumeSecret: overrides.controlResumeSecret
           }
         : {}),
-      onConnectionOpen: (message) => this.openConnection(message),
+      onConnectionOpen: (message) => this.openConnection(control, message),
       onDrain: (message) => this.options.onDrain(this, message),
       onPendingChanged: () => this.options.onPendingChanged?.(this),
       onClose: (code) => {
@@ -271,7 +282,6 @@ export class RelayControlOrigin {
     const ready = this.activeControl === stalled && this.controls.size === 1 && this.generation > 0
     return ready && this.controlResumeSecret
       ? {
-          relayJwt: this.relayJwt,
           assignmentEpoch: this.assignmentEpoch,
           previousGeneration: this.generation,
           controlResumeSecret: this.controlResumeSecret
@@ -300,31 +310,20 @@ export class RelayControlOrigin {
     for (const connectionId of ack.activeConnIds) {
       this.options.onConnectionOwned(connectionId, this)
     }
-    this.replayPendingConnections(ack)
+    const dials = this.preActivationOpens.activate(control, ack, this.observedOpens, (connId) =>
+      this.transport.hasConnection(connId)
+    )
+    dials.forEach((message) => this.dialConnection(message))
   }
 
-  // Rotation/rebind/failover must replay pending attaches because conn-open was emitted only once.
-  private replayPendingConnections(ack: RelayHostHelloAckMessage): void {
-    const active = new Set(ack.activeConnIds)
-    for (const pending of ack.pendingConns) {
-      if (active.has(pending.connId) || this.transport.hasConnection(pending.connId)) {
-        continue
-      }
-      const message = this.observedOpens.pendingConnectionOpen(pending)
-      if (!message) {
-        console.warn('[relay] pending connection not replayable: relay stated no kind/device')
-        continue
-      }
-      this.dialConnection(message)
-    }
-  }
-
-  private openConnection(message: RelayConnectionOpenMessage): void {
+  private openConnection(control: RelayControlClient, message: RelayConnectionOpenMessage): void {
     if (this.closed) {
       return
     }
     this.observedOpens.remember(message)
-    this.dialConnection(message)
+    if (this.preActivationOpens.admit(control, message)) {
+      this.dialConnection(message)
+    }
   }
 
   private dialConnection(message: RelayConnectionOpenMessage): void {

@@ -15,6 +15,8 @@ import type { OrcaBridge, OrcaDisposable } from './declarative-runtime-types'
 export function createDeclarativeStorageSync(options: {
   bridge: OrcaBridge | null
   report: (error: unknown) => void
+  /** Local edits that still wait to be written. */
+  queue: Pick<ReturnType<typeof createPersistQueue>, 'holds' | 'drop'>
 }): {
   /** Persist entries that are not storage atoms, after writing those that are. */
   write(entries: OrcaPersistedEntry[]): OrcaPersistedEntry[]
@@ -28,7 +30,7 @@ export function createDeclarativeStorageSync(options: {
   const writtenSince = new Map<string, number>()
   let generation = 0
 
-  function load(key: string): void {
+  function load(key: string, first: boolean): void {
     if (!storage) {
       return
     }
@@ -36,9 +38,18 @@ export function createDeclarativeStorageSync(options: {
     const task = storage
       .get(key)
       .then((value) => {
-        if ((writtenSince.get(key) ?? -1) < startedAt) {
-          applyStorageValue(key, value ?? undefined)
+        if ((writtenSince.get(key) ?? -1) >= startedAt) {
+          return
         }
+        // Why: a refresh landing before a queued edit is written would replace the value that
+        // write then saves. A first load still wins over an early edit, and that edit is dropped
+        // so its flush cannot write the stored value back over a newer write.
+        if (first) {
+          options.queue.drop(key)
+        } else if (options.queue.holds(key)) {
+          return
+        }
+        applyStorageValue(key, value ?? undefined)
       })
       .catch(options.report)
       .finally(() => loads.delete(task))
@@ -47,11 +58,11 @@ export function createDeclarativeStorageSync(options: {
 
   watchStorageAtoms((key) => {
     generation += 1
-    load(key)
+    load(key, true)
   })
   const subscription: OrcaDisposable | undefined = storage?.onDidChange(({ key }) => {
     generation += 1
-    load(key)
+    load(key, false)
   })
 
   return {
@@ -84,7 +95,6 @@ export function createDeclarativePersistence(options: {
   report: (error: unknown) => void
   post: (entries: OrcaPersistedEntry[]) => void
 }): { flush: () => void; loaded: () => Promise<void>; dispose: () => void } {
-  const storageSync = createDeclarativeStorageSync(options)
   const queue = createPersistQueue({
     report: options.report,
     post: (all) => {
@@ -94,6 +104,7 @@ export function createDeclarativePersistence(options: {
       }
     }
   })
+  const storageSync = createDeclarativeStorageSync({ ...options, queue })
   watchPersistedAtoms(queue.add)
   return {
     flush: queue.flush,

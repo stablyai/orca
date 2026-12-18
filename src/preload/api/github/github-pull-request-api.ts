@@ -63,6 +63,7 @@ export type GithubPullRequestApi = {
     candidates: GitHubPRRefreshCandidate[]
     generation: number
   }) => Promise<boolean>
+  onPRRefreshBackendReady?: (listener: () => void) => () => void
   onPRRefreshEvent: (callback: (event: GitHubPRRefreshEvent) => void) => () => void
   prFileContents: (
     args: GitHubRepoSelectorArgs & {
@@ -155,6 +156,8 @@ export type GithubPullRequestApi = {
       prNumber: number
       method?: 'merge' | 'squash' | 'rebase'
       prRepo?: GitHubOwnerRepo | null
+      /** The PR head the user reviewed; the merge is refused if GitHub's head moved past it. */
+      expectedHeadSha?: string | null
     }
   ) => Promise<{ ok: true } | { ok: false; error: string }>
   setPRAutoMerge: (

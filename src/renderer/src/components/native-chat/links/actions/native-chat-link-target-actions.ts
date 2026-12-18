@@ -22,7 +22,8 @@ import type { Translate } from '@/i18n/use-translate'
 
 export function resolveNativeChatHttpLinkRouting(
   state: AppState,
-  worktreeId: string
+  worktreeId: string,
+  url: string
 ): { sourceOwner: HttpLinkSourceOwner; destinations: HttpLinkActionDestinations } {
   const sourceOwner = resolveNativeChatHttpLinkSourceOwner(state, worktreeId)
   return {
@@ -30,7 +31,9 @@ export function resolveNativeChatHttpLinkRouting(
     destinations: httpLinkActionDestinationsFor(
       state.settings,
       sourceOwner,
-      canOpenRemoteLinkInWorkspaceBrowser(state, worktreeId, sourceOwner)
+      canOpenRemoteLinkInWorkspaceBrowser(state, worktreeId, sourceOwner),
+      url,
+      worktreeId
     )
   }
 }
@@ -46,7 +49,8 @@ export function nativeChatFileOpenDeps(
     runtimeEnvironmentId: context.runtimeEnvironmentId,
     hostFileOnly: true,
     sourceTabId: context.sourceTabId,
-    onOpenFailure: (failure) => showFileLinkOpenFailureToast(target.absolutePath, failure)
+    onOpenFailure: (failure) => showFileLinkOpenFailureToast(target.absolutePath, failure),
+    ...(context.openInOwnerWindow ? { openInOwnerWindow: context.openInOwnerWindow } : {})
   }
 }
 
@@ -82,38 +86,25 @@ export function nativeChatLinkActions(
   if (route.kind !== 'web' || !/^https?:/i.test(route.url)) {
     return null
   }
-  const routing = resolveNativeChatHttpLinkRouting(useAppStore.getState(), context.worktreeId)
+  const state = useAppStore.getState()
+  const { worktreeId, sourceTabId, openWebInOwnerWindow } =
+    context.resolveWebLinkSource?.(state) ?? context
+  const { sourceOwner, destinations } = resolveNativeChatHttpLinkRouting(
+    state,
+    worktreeId,
+    route.url
+  )
+  const source = { worktreeId, sourceTabId, sourceOwner, openWebInOwnerWindow }
   return {
     destination: route.url,
     kind: 'url',
     ...buildHttpLinkActions(
-      routing.destinations,
-      (destination) =>
-        openNativeChatWebLink(
-          route.url,
-          {
-            worktreeId: context.worktreeId,
-            sourceTabId: context.sourceTabId,
-            sourceOwner: routing.sourceOwner
-          },
-          destination
-        ),
+      destinations,
+      (destination) => openNativeChatWebLink(route.url, source, destination),
       {
-        worktreeId: context.worktreeId,
-        sourceTabId: context.sourceTabId,
-        sourceOwner: routing.sourceOwner,
+        ...source,
         url: route.url,
-        openInSourceGroup: () =>
-          openNativeChatWebLink(
-            route.url,
-            {
-              worktreeId: context.worktreeId,
-              sourceTabId: context.sourceTabId,
-              sourceOwner: routing.sourceOwner
-            },
-            'orca',
-            true
-          )
+        openInSourceGroup: () => openNativeChatWebLink(route.url, source, 'orca', true)
       },
       t
     )

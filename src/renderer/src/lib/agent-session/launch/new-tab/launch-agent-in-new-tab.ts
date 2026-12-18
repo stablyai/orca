@@ -20,7 +20,6 @@ import { pasteAgentLaunchPromptOnceReady } from '@/lib/agent-session/launch/prom
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { snapshotAgentTabLaunchArgs } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-args'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
-import { launchAgentInWebHostTab } from '@/lib/agent-session/launch/new-tab/launch-agent-web-host-tab'
 import { resolveAgentStartupPlanInputs } from '../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
@@ -31,7 +30,11 @@ import {
 import { launchStructuredAgentFromNewTab } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-structured-route'
 import '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { workspaceKindForWorktreeId } from '../../../../../../shared/agent-launch/contracts/workspace-launch-kind'
-import { launchOnceHostAnswered, routeNewTabLaunch } from './launch-agent-in-new-tab-host-agents'
+import {
+  launchOnceHostAnswered,
+  launchTerminalOnHost,
+  routeNewTabLaunch
+} from './launch-agent-in-new-tab-host-agents'
 import type { AgentTabLaunchOutcome } from './launch-agent-in-new-tab-host-agents'
 
 /**
@@ -180,35 +183,7 @@ function openAgentInNewTab(
   args.focusIntent?.cancel()
   const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(store, worktreeId)
   if (isWebRuntimeSessionActive(runtimeEnvironmentId)) {
-    if (beforeSurfaceOpen?.({ kind: 'host-published' }) === false) {
-      return null
-    }
-    const webHostDelivery = launchAgentInWebHostTab({
-      agent,
-      worktreeId,
-      environmentId: runtimeEnvironmentId,
-      workspaceExecutionHostId: args.workspaceExecutionHostId,
-      groupId,
-      cwd: initialCwd,
-      ...(trustWorktreeId ? { trustWorktreeId } : {}),
-      buildStartup,
-      sessionOptions,
-      prompt: trimmedPrompt,
-      promptDelivery,
-      agentArgs: args.actionAgentArgs === undefined ? agentArgs : undefined,
-      actionAgentArgs: args.actionAgentArgs,
-      launchPlatform: resolvedLaunchPlatform,
-      launchShell: queuedShell,
-      viewMode: 'terminal',
-      ...(activate === false ? { activate } : {}),
-      onPromptDelivered
-    })
-    return {
-      surface: { kind: 'host-published' },
-      terminalCompletion: webHostDelivery,
-      pasteDraftAfterLaunch: false,
-      ...(hasPrompt ? { promptDeliveryResult: webHostDelivery } : {})
-    }
+    return launchTerminalOnHost(args, runtimeEnvironmentId, executionContext, trimmedPrompt)
   }
 
   const { startupPlan, pasteDraftAfterLaunch, submitPastedPrompt } = buildStartup()
@@ -261,6 +236,7 @@ function openAgentInNewTab(
       ...(startupPlan.env ? { env: startupPlan.env } : {}),
       launchConfig: startupPlan.launchConfig,
       launchAgent: agent,
+      ...(startupPlan.sessionOptions ? { launchSessionOptions: startupPlan.sessionOptions } : {}),
       ...(agentArgs !== undefined ? { agentArgsOverride: agentArgs } : {}),
       ...(startupPlan.startupCommandDelivery
         ? { startupCommandDelivery: startupPlan.startupCommandDelivery }

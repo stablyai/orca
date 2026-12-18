@@ -1,5 +1,10 @@
+import { isWslHookRelayConnectionId } from '../../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import { resolveAgentPaneAuthorityKey } from '@/store/slices/agent-status/pane-authority/agent-pane-authority'
 import type { AppState } from '../../../store/types'
+import {
+  resolveWorktreeConnectionFromRoutingIndex,
+  type AgentStatusPaneRoutingIndex
+} from './agent-status-pane-routing-index'
 import { titleHasAgentName } from '../../../../../shared/agent-status/title/agent-name-token-match'
 import type {
   AgentStatusEntry,
@@ -36,7 +41,13 @@ export function isAgentStatusForRecentlyClosedTab(
 export function isSeenHostReplay(
   data: Pick<
     AgentStatusIpcPayload,
-    'isReplay' | 'stateStartedAt' | 'turnCompletedAt' | 'turnEndedAt'
+    | 'isReplay'
+    | 'paneSleep'
+    | 'interrupted'
+    | 'mainAgent'
+    | 'stateStartedAt'
+    | 'turnCompletedAt'
+    | 'turnEndedAt'
   >,
   state: string,
   existing:
@@ -48,6 +59,14 @@ export function isSeenHostReplay(
 ): boolean {
   if (data.isReplay !== true) {
     return false
+  }
+  // Sleep's own interruption is no new turn end; a completion it carries still counts.
+  if (
+    data.paneSleep &&
+    data.interrupted === true &&
+    (data.mainAgent === undefined || data.mainAgent.outcome === 'cancellation')
+  ) {
+    return true
   }
   // Why: with no row there is no proof the turn was unseen, so keep seeding (no reload re-fires).
   if (existing === undefined) {
@@ -161,4 +180,41 @@ export function isInheritedFromActivePane(
       now: data.receivedAt
     }).inheritedFromActivePane
   )
+}
+
+export function resolveFallbackAgentStatusOwnership(
+  data: AgentStatusIpcPayload,
+  authorityRestartId: string | undefined,
+  routingIndex: AgentStatusPaneRoutingIndex
+): {
+  readonly owningWorktreeId: string
+  readonly repoConnectionId: string | null
+  readonly repoConnectionResolved: boolean
+} | null {
+  if (
+    authorityRestartId ||
+    !data.worktreeId ||
+    (!hasRuntimeBackedWorktreeAttribution(data) && data.ownerWindowClosed !== true)
+  ) {
+    return null
+  }
+  const fallbackOwnership = resolveWorktreeConnectionFromRoutingIndex(routingIndex, data.worktreeId)
+  if (fallbackOwnership.worktreeExists) {
+    return {
+      owningWorktreeId: data.worktreeId,
+      repoConnectionId: fallbackOwnership.repoConnectionId,
+      repoConnectionResolved: fallbackOwnership.repoConnectionResolved
+    }
+  }
+  if (data.ownerWindowClosed === true) {
+    // Delegated closed-main workspace (e.g. folder workspace or unhydrated worktree): main already validated the hook.
+    return {
+      owningWorktreeId: data.worktreeId,
+      repoConnectionId: isWslHookRelayConnectionId(data.connectionId)
+        ? null
+        : (data.connectionId ?? null),
+      repoConnectionResolved: true
+    }
+  }
+  return null
 }

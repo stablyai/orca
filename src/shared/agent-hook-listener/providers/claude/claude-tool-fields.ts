@@ -31,7 +31,16 @@ export function extractClaudeToolFields(
         {
           toolName,
           toolInput: deriveToolInputPreview(toolName, hookPayload.tool_input),
-          interactivePrompt: deriveInteractivePrompt(toolName, hookPayload.tool_input, eventName)
+          interactivePrompt: deriveInteractivePrompt(
+            toolName,
+            hookPayload.tool_input,
+            eventName,
+            // Why: with no suggestions, Claude's option 2 is No or "switch to auto mode", not a saved rule.
+            Array.isArray(hookPayload.permission_suggestions) &&
+              hookPayload.permission_suggestions.length === 0
+              ? { noAlways: true }
+              : undefined
+          )
         },
         { hasToolInputField: hasOwnField(hookPayload, 'tool_input') }
       )

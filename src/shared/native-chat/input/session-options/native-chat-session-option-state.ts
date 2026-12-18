@@ -1,6 +1,8 @@
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
+import { baseModelId } from '../../../agent-session/options/model-catalog/model-id-label'
 import type {
   CatalogMidSessionApply,
+  CatalogModel,
   AgentSessionOptionCatalog
 } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import type { SessionOptionValue, SessionOptionValueSource } from '../native-chat-session-options'
@@ -14,6 +16,8 @@ export type NativeChatSessionOptionRecord = {
   agent: AgentType
   model?: TrackedNativeChatSessionOption
   valuesByModel: Record<string, Record<string, TrackedNativeChatSessionOption>>
+  /** Values the session runs while its model is unknown; tracked-option lookups use it while model is unset, and the first model report adopts them. */
+  valuesWithoutModel?: Record<string, TrackedNativeChatSessionOption>
 }
 
 export function createNativeChatSessionOptionRecord(
@@ -31,10 +35,19 @@ export function cloneNativeChatSessionOptionRecord(
     valuesByModel: Object.fromEntries(
       Object.entries(record.valuesByModel).map(([modelId, values]) => [
         modelId,
-        Object.fromEntries(Object.entries(values).map(([id, tracked]) => [id, { ...tracked }]))
+        cloneTrackedValues(values)
       ])
-    )
+    ),
+    ...(record.valuesWithoutModel
+      ? { valuesWithoutModel: cloneTrackedValues(record.valuesWithoutModel) }
+      : {})
   }
+}
+
+function cloneTrackedValues(
+  values: Record<string, TrackedNativeChatSessionOption>
+): Record<string, TrackedNativeChatSessionOption> {
+  return Object.fromEntries(Object.entries(values).map(([id, tracked]) => [id, { ...tracked }]))
 }
 
 export function isFlipOnlyMidSession(
@@ -45,17 +58,26 @@ export function isFlipOnlyMidSession(
 
 export function getTrackedSessionOption(
   record: NativeChatSessionOptionRecord,
-  modelId: string | null,
   optionId: string
 ): TrackedNativeChatSessionOption | undefined {
+  if (!record.model) {
+    return record.valuesWithoutModel?.[optionId]
+  }
+  const modelId = typeof record.model.value === 'string' ? record.model.value : null
   return modelId ? record.valuesByModel[modelId]?.[optionId] : undefined
 }
 
 export function clearTrackedSessionOption(
   record: NativeChatSessionOptionRecord,
-  modelId: string | null,
   optionId: string
 ): void {
+  if (!record.model) {
+    if (record.valuesWithoutModel) {
+      delete record.valuesWithoutModel[optionId]
+    }
+    return
+  }
+  const modelId = typeof record.model.value === 'string' ? record.model.value : null
   if (!modelId) {
     return
   }
@@ -75,6 +97,7 @@ export function clearTrackedSessionOption(
 export function clearNativeChatSessionModel(record: NativeChatSessionOptionRecord): void {
   const modelId = typeof record.model?.value === 'string' ? record.model.value : null
   record.model = undefined
+  delete record.valuesWithoutModel
   if (modelId) {
     delete record.valuesByModel[modelId]
   }
@@ -84,17 +107,16 @@ export function setTrackedSessionOption(
   record: NativeChatSessionOptionRecord,
   optionId: string,
   value: SessionOptionValue,
-  source: TrackedNativeChatSessionOption['source'],
-  /** Picker model when none is tracked; retain options dispatched under the CLI default. */
-  fallbackModelId: string | null = null
+  source: TrackedNativeChatSessionOption['source']
 ): string | null {
   if (optionId === 'model') {
     record.model = { value, source }
+    delete record.valuesWithoutModel
     return typeof value === 'string' ? value : null
   }
-  const modelId =
-    (typeof record.model?.value === 'string' ? record.model.value : null) ?? fallbackModelId
+  const modelId = typeof record.model?.value === 'string' ? record.model.value : null
   if (!modelId) {
+    record.valuesWithoutModel = { ...record.valuesWithoutModel, [optionId]: { value, source } }
     return null
   }
   record.valuesByModel[modelId] = {
@@ -127,18 +149,36 @@ export function applyNativeChatReportedSessionOptions(
 ): boolean {
   const sourceFor = (id: string): TrackedNativeChatSessionOption['source'] =>
     confirmed === undefined || confirmed.includes(id) ? 'reported' : 'dispatched'
-  const modelId = typeof values.model === 'string' ? values.model : null
+  // A report without a model (an effort change) applies to the session's current model.
+  if (typeof values.model !== 'string') {
+    const tracked = record.model?.value
+    return typeof tracked === 'string' && tracked
+      ? applyReportedModelValues(record, tracked, values, sourceFor)
+      : false
+  }
+  const modelId = values.model
   if (!modelId) {
     return false
   }
   const modelChanged = record.model?.value !== modelId
-  let changed = modelChanged || record.model?.source !== sourceFor('model')
+  const changed = modelChanged || record.model?.source !== sourceFor('model')
   record.model = { value: modelId, source: sourceFor('model') }
-  const modelValues = modelChanged ? {} : { ...record.valuesByModel[modelId] }
+  if (modelChanged) {
+    record.valuesByModel[modelId] = {}
+  }
+  const { model: _model, ...modelValues } = values
+  return applyReportedModelValues(record, modelId, modelValues, sourceFor) || changed
+}
+
+function applyReportedModelValues(
+  record: NativeChatSessionOptionRecord,
+  modelId: string,
+  values: Record<string, SessionOptionValue>,
+  sourceFor: (id: string) => TrackedNativeChatSessionOption['source']
+): boolean {
+  const modelValues = { ...record.valuesByModel[modelId] }
+  let changed = false
   for (const [id, value] of Object.entries(values)) {
-    if (id === 'model') {
-      continue
-    }
     const current = modelValues[id]
     if (current?.value !== value || current.source !== sourceFor(id)) {
       changed = true
@@ -149,30 +189,106 @@ export function applyNativeChatReportedSessionOptions(
   return changed
 }
 
-/** Match reported model by exact id, label, then longest contained id; retain raw reports for unseeded catalogs. Callers may keep unlisted selectors without fuzzy matching. */
+function routeSuffixes(id: string): string[] {
+  const suffixes: string[] = []
+  let slash = id.indexOf('/')
+  while (slash !== -1 && slash + 1 < id.length) {
+    suffixes.push(id.slice(slash + 1))
+    slash = id.indexOf('/', slash + 1)
+  }
+  return suffixes
+}
+
+const RELEASE_DATE_SUFFIX = /-\d{8}$/
+const isBedrockArn = (id: string): boolean => /^arn:/i.test(id)
+
+function matchesUndatedOrExact(candidateBase: string, reportedBase: string): boolean {
+  return (
+    candidateBase === reportedBase ||
+    (!RELEASE_DATE_SUFFIX.test(candidateBase) &&
+      reportedBase.replace(RELEASE_DATE_SUFFIX, '') === candidateBase)
+  )
+}
+
+function matchesResolvedOrUndated(candidateBase: string, reportedBase: string): boolean {
+  return (
+    matchesUndatedOrExact(candidateBase, reportedBase) ||
+    matchesUndatedOrExact(reportedBase, candidateBase)
+  )
+}
+
+/** True when a bare hook report (e.g. claude-sonnet-5-5) matches an already-selected provider route. */
+function selectedRouteMatchesBareReport(selected: CatalogModel, reported: string): boolean {
+  if (!selected.id.includes('/') || isBedrockArn(selected.id) || isBedrockArn(reported)) {
+    return false
+  }
+  const reportedLower = reported.toLowerCase()
+  const reportedBase = baseModelId(reported)
+  if (selected.resolvedModel) {
+    const resolvedLower = selected.resolvedModel.trim().toLowerCase()
+    const resolvedBase = baseModelId(selected.resolvedModel)
+    return (
+      resolvedLower === reportedLower ||
+      matchesResolvedOrUndated(resolvedBase, reportedBase) ||
+      routeSuffixes(resolvedLower).includes(reportedLower) ||
+      routeSuffixes(resolvedBase).some((suffix) => matchesResolvedOrUndated(suffix, reportedBase))
+    )
+  }
+  const idLower = selected.id.toLowerCase()
+  const idBase = baseModelId(selected.id)
+  return (
+    routeSuffixes(idLower).includes(reportedLower) ||
+    routeSuffixes(idBase).some((suffix) => matchesUndatedOrExact(suffix, reportedBase))
+  )
+}
+
+/** Match reported model by exact id, label, then longest contained id; retain raw reports for unseeded catalogs and explicit provider routes when requested. */
 export function matchNativeChatCatalogModelId(
   catalog: AgentSessionOptionCatalog,
   reported: string,
-  options?: { allowUnlisted?: boolean }
+  options?: { allowUnlisted?: boolean; allowUnlistedRoute?: boolean; selectedId?: string | null }
 ): string | null {
-  const normalized = reported.trim().toLowerCase()
+  const trimmed = reported.trim()
+  const normalized = trimmed.toLowerCase()
   if (!normalized) {
     return null
   }
   // OMP seeds no models; its reported provider/id is already the exact reusable CLI selector.
   if (catalog.models.length === 0) {
-    return reported.trim()
+    return trimmed
   }
-  const exact = catalog.models.find((model) => model.id.toLowerCase() === normalized)
-  if (exact) {
-    return exact.id
+  const exactCase = catalog.models.find((model) => model.id === trimmed)
+  const exactFold =
+    exactCase ?? catalog.models.find((model) => model.id.toLowerCase() === normalized)
+  const isArn = isBedrockArn(trimmed)
+  const isExplicitRoute = trimmed.includes('/') && !isArn
+  // An explicit provider route in the report always wins over any prior selection.
+  if (isExplicitRoute && exactFold) {
+    return exactFold.id
   }
-  const byLabel = catalog.models.find((model) => model.label.toLowerCase() === normalized)
-  if (byLabel) {
-    return byLabel.id
+  // Preserve an already-selected provider route (listed or unlisted/pre-discovery) when the hook reports only its bare upstream model id.
+  if (!isExplicitRoute && !isArn && options?.selectedId) {
+    const selected = catalog.models.find((model) => model.id === options.selectedId) ?? {
+      id: options.selectedId,
+      label: options.selectedId,
+      options: []
+    }
+    if (selectedRouteMatchesBareReport(selected, trimmed)) {
+      return selected.id
+    }
   }
-  if (options?.allowUnlisted && !/\s/.test(normalized)) {
-    return reported.trim()
+  if (exactFold) {
+    return exactFold.id
+  }
+  const labelMatches = catalog.models.filter((model) => model.label.toLowerCase() === normalized)
+  if (labelMatches.length === 1) {
+    return labelMatches[0].id
+  }
+  if (
+    (options?.allowUnlisted || (options?.allowUnlistedRoute && isExplicitRoute)) &&
+    !/\s/.test(trimmed)
+  ) {
+    return trimmed
   }
   let containingId: string | null = null
   for (const model of catalog.models) {

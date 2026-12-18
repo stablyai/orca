@@ -24,6 +24,13 @@ import {
   registerTerminalPaneMoveToNewTabHandler,
   resolvePaneMoveTargetGroup
 } from '../layout/detach/terminal-pane-move-request-routing'
+import { createTabWindowEventRouter } from './terminal-tab-window-event-router'
+
+const registerSetPaneTitleHandler = createTabWindowEventRouter<SetTerminalPaneTitleDetail>(
+  SET_TERMINAL_PANE_TITLE_EVENT
+)
+const registerClosePaneHandler =
+  createTabWindowEventRouter<CloseTerminalPaneDetail>(CLOSE_TERMINAL_PANE_EVENT)
 
 export function installTerminalPaneMountEvents(args: {
   manager: PaneManager
@@ -79,33 +86,28 @@ export function installTerminalPaneMountEvents(args: {
         ...(detail.ptyId ? { ptyId: detail.ptyId } : {}),
         ...(detail.activate === false ? { activate: false } : {})
       }
-      if (detail.command) {
-        const createdPane = splitPaneWithOneShotStartup(ptyDeps, { command: detail.command }, () =>
-          mgr.splitPane(sourcePaneId, detail.direction, splitOptions)
-        )
-        recordCreatedTerminalPaneSplit(createdPane, {
-          source: detail.telemetrySource ?? 'command',
-          direction: detail.direction
-        })
-      } else {
-        const createdPane = mgr.splitPane(sourcePaneId, detail.direction, splitOptions)
-        const telemetrySuppressed = createdPane
+      const split = () => mgr.splitPane(sourcePaneId, detail.direction, splitOptions)
+      const createdPane =
+        detail.command || detail.env
+          ? splitPaneWithOneShotStartup(
+              ptyDeps,
+              { command: detail.command, env: detail.env },
+              split
+            )
+          : split()
+      const telemetrySuppressed =
+        !detail.command && createdPane
           ? consumePendingWebRuntimeSplitMirrorTelemetry(detail.sourcePtyId, detail.direction)
           : false
-        recordCreatedTerminalPaneSplit(createdPane, {
-          source: detail.telemetrySource ?? 'command',
-          direction: detail.direction,
-          telemetrySuppressed
-        })
-      }
+      recordCreatedTerminalPaneSplit(createdPane, {
+        source: detail.telemetrySource ?? 'command',
+        direction: detail.direction,
+        telemetrySuppressed
+      })
     }
   )
 
-  const onCliClosePane = (event: Event): void => {
-    const detail = (event as CustomEvent<CloseTerminalPaneDetail>).detail
-    if (!detail?.tabId || detail.tabId !== deps.tabId) {
-      return
-    }
+  const unregisterClosePaneHandler = registerClosePaneHandler(deps.tabId, (detail) => {
     const mgr = deps.managerRef.current
     if (!mgr) {
       return
@@ -137,28 +139,19 @@ export function installTerminalPaneMountEvents(args: {
     deps.syncCanExpandState()
     deps.queueResizeAll(deps.isActive)
     deps.persistLayoutSnapshot()
-  }
+  })
 
-  const onSetPaneTitle = (event: Event): void => {
-    if (!(event instanceof CustomEvent)) {
-      return
-    }
-    const detail: SetTerminalPaneTitleDetail | null = event.detail
-    if (!detail || detail.tabId !== deps.tabId) {
-      return
-    }
+  const unregisterSetPaneTitleHandler = registerSetPaneTitleHandler(deps.tabId, (detail) => {
     const resolution = resolveLeafIdForManager(deps.tabId, detail.leafId, deps.managerRef.current)
     if (resolution.status === 'resolved') {
       deps.showPaneTitle(resolution.numericPaneId, detail.title)
     }
-  }
+  })
 
-  window.addEventListener(SET_TERMINAL_PANE_TITLE_EVENT, onSetPaneTitle)
-  window.addEventListener(CLOSE_TERMINAL_PANE_EVENT, onCliClosePane)
   return () => {
-    window.removeEventListener(SET_TERMINAL_PANE_TITLE_EVENT, onSetPaneTitle)
+    unregisterSetPaneTitleHandler()
     unregisterPaneMoveHandler()
     unregisterTerminalPaneSplitRequestHandler()
-    window.removeEventListener(CLOSE_TERMINAL_PANE_EVENT, onCliClosePane)
+    unregisterClosePaneHandler()
   }
 }

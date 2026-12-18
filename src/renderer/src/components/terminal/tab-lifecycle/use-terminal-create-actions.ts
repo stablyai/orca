@@ -30,7 +30,7 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
     setActiveTabType
   } = controller
   const handleNewTab = useCallback(
-    (shellOverride?: string) => {
+    (shellOverride?: string, options?: { autoFocus?: boolean }) => {
       if (!activeWorktreeId) {
         return
       }
@@ -45,6 +45,7 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
             environmentId: runtimeEnvironmentId,
             targetGroupId,
             shell: shellOverride,
+            autoFocus: options?.autoFocus,
             activate: true
           },
           { userAct: true }
@@ -52,14 +53,23 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
         return
       }
       if (!shellOverride && targetGroupId) {
-        void openNewTerminalTabInActiveWorkspace(targetGroupId)
+        void openNewTerminalTabInActiveWorkspace(targetGroupId, options)
         return
       }
       const tabId = createBrowserUuid()
-      createTab(activeWorktreeId, undefined, shellOverride, { id: tabId })
+      createTab(activeWorktreeId, undefined, shellOverride, { id: tabId, ...options })
+      if (
+        !(useAppStore.getState().tabsByWorktree[activeWorktreeId] ?? []).some(
+          (tab) => tab.id === tabId
+        )
+      ) {
+        return
+      }
       setActiveTabType('terminal', activeWorktreeId)
       persistAgentLaunchTabOrder(activeWorktreeId, tabId)
-      focusTerminalTabSurface(tabId)
+      if (options?.autoFocus !== false) {
+        focusTerminalTabSurface(tabId)
+      }
     },
     [activeWorktreeId, createTab, openNewTerminalTabInActiveWorkspace, setActiveTabType]
   )

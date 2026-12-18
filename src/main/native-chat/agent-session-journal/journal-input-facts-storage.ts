@@ -1,4 +1,4 @@
-import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
 import type { AgentJournalSubmission } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalInputPlaceStorage } from './journal-index-storage'
 import type { JournalKeyedMap, JournalKeyedSet } from './journal-keyed-storage'
@@ -26,7 +26,7 @@ export type JournalInputCardFacts = {
   /** Lowest and highest position any row has held, for append and send-now placement. */
   firstPosition: number
   lastPosition: number
-  floor: AgentJournalCursor | null
+  floor: JournalReopenFloor | null
 }
 
 export type JournalInputObservationFacts = {
@@ -53,6 +53,13 @@ export type JournalInputEvidenceFacts = {
   stoppedCandidates: JournalKeyedSet<string>
   carrierCoverage: JournalKeyedMap<string, readonly string[]>
   coveredBy: JournalKeyedMap<string, JournalKeyedSet<string>>
+  /** Known inputs per send fingerprint, ordered (submittedAt, ordinal) like the echo claimant's scan. */
+  echoCandidates: JournalKeyedMap<string, JournalInputPlaceStorage>
+  /** The same minus inputs found already echoed; a refresh re-admits one. */
+  openEchoCandidates: JournalKeyedMap<string, JournalInputPlaceStorage>
+  echoFingerprints: JournalKeyedMap<string, string>
+  /** Current /clear dividers by sequence; undefined until a query seeds it from the items. */
+  clearDividers: JournalInputPlaceStorage | undefined
   recoverableSubmissions: () => Iterable<AgentJournalSubmission>
   statusPendingIds: () => Iterable<string>
   nextOrdinal: number

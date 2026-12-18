@@ -3,6 +3,7 @@ import { MountedTerminalWorktrees } from '../workspace-mounting/split-group-moun
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useWorktreeMap } from '../../../store/slices/worktrees/listing/use-worktree-catalog'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import type { WorktreeTabBucketProjection } from '@/lib/workspace/tabs/worktree-tab-bucket-projection'
@@ -15,7 +16,28 @@ import { useReusedArrayIdentity } from '../../sidebar/worktree-list/listing/use-
 import { usePairedRuntimeParkingEnvironmentIds } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { createTerminalWorktreeTopologyProjection } from '../../terminal-pane/parking/retention/terminal-hidden-worktree-retention'
 import { isMainTerminalSideEffectAuthorityForPty } from '../../terminal-pane/pty-transport/output/terminal-side-effect-facts-handler'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
+import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { selectKnownWorktreeById } from '@/store/workspaces/selection/known-worktree-selection'
+import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+import type { AppState } from '../../../store/types'
+
+/** Activation admits detected rows the sidebar hides; without a surface the active workspace renders blank. */
+function selectUnlistedActiveWorktreePath(state: AppState): string | null {
+  const worktreeId = state.activeWorktreeId
+  if (
+    !worktreeId ||
+    getIndexedWorktreeMap(selectWorktreesByRepo(state)).has(worktreeId) ||
+    isFloatingWorkspaceId(worktreeId) ||
+    parseWorkspaceKey(worktreeId)?.type === 'folder'
+  ) {
+    return null
+  }
+  return selectKnownWorktreeById(state, worktreeId)?.path ?? null
+}
 
 export function useTerminalWorkspaceFoundation() {
   const terminalTopologyProjectionRef = useRef<WorktreeTabBucketProjection<
@@ -31,7 +53,7 @@ export function useTerminalWorkspaceFoundation() {
   const terminalWorktreeParkingTimersRef = useRef(new Map<string, number>())
   const worktreesById = useWorktreeMap()
   const folderWorkspaces = useAppStore((state) => selectFolderWorkspaces(state))
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const renderedActiveWorktreeId = activeWorktreeId
   const activeWorktreeDeferralHostId = useAppStore((state) =>
     getResolvedExecutionHostIdForWorktree(state, renderedActiveWorktreeId)
@@ -44,6 +66,9 @@ export function useTerminalWorkspaceFoundation() {
   // Without a resolved host, active workspace cannot affect projection; omit it to avoid rebuilding every surface on switches.
   const activeFolderSurfaceId = activeFolderSurfaceHostId ? renderedActiveWorktreeId : null
   const wslMovedSurfacesKey = useAppStore(selectWslMovedSurfacesKey)
+  const unlistedActivePath = useAppStore(selectUnlistedActiveWorktreePath)
+  // Null while a listed workspace is active, so ordinary switches keep the projection.
+  const unlistedActiveId = unlistedActivePath ? renderedActiveWorktreeId : null
   const workspaceSurfaces = useMemo(() => {
     const surfaces = projectWorkspaceSurfaces({
       worktreesById,
@@ -51,15 +76,24 @@ export function useTerminalWorkspaceFoundation() {
       activeWorkspaceId: activeFolderSurfaceId,
       activeWorkspaceResolvedHostId: activeFolderSurfaceHostId
     })
-    // A WSL-moved project's chats mount beside the catalog; it lists none of its workspaces.
-    const moved = parseWslMovedSurfacesKey(wslMovedSurfacesKey)
-    return moved.length > 0 ? [...surfaces, ...moved] : surfaces
+    // WSL-moved chats and a hidden active worktree mount beside the catalog, which lists neither.
+    const unlisted = parseWslMovedSurfacesKey(wslMovedSurfacesKey)
+    if (
+      unlistedActiveId &&
+      unlistedActivePath &&
+      !unlisted.some((surface) => surface.id === unlistedActiveId)
+    ) {
+      unlisted.push({ id: unlistedActiveId, path: unlistedActivePath })
+    }
+    return unlisted.length > 0 ? [...surfaces, ...unlisted] : surfaces
   }, [
     worktreesById,
     folderWorkspaces,
     activeFolderSurfaceId,
     activeFolderSurfaceHostId,
-    wslMovedSurfacesKey
+    wslMovedSurfacesKey,
+    unlistedActiveId,
+    unlistedActivePath
   ])
   // Reuse equal ID arrays across worktree row replacements to avoid restarting mount/park effects and rebuilding their Sets.
   const workspaceSurfaceIds = useReusedArrayIdentity(
@@ -69,25 +103,28 @@ export function useTerminalWorkspaceFoundation() {
     () => new Set(workspaceSurfaceIds),
     [workspaceSurfaceIds]
   )
-  const activeView = useAppStore((state) => state.activeView)
+  const activeView = useAppStoreKey('activeView')
   // Root subscriptions track mount/parking transitions; LiveTerminalTabBar alone consumes title-only updates.
-  const tabsByWorktree = useAppStore((state) =>
-    terminalTopologyProjectionRef.current!.project(state.tabsByWorktree)
+  const tabsByWorktree = useAppStoreKey('tabsByWorktree', (tabsByWorktree) =>
+    terminalTopologyProjectionRef.current!.project(tabsByWorktree)
   )
-  const pendingStartupByTabId = useAppStore((state) => state.pendingStartupByTabId)
-  const terminalParkingEnabled = useAppStore(
-    (state) => state.settings?.terminalHiddenViewParking !== false
+  const pendingStartupByTabId = useAppStoreKey('pendingStartupByTabId')
+  const terminalParkingEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalHiddenViewParking !== false
   )
-  const terminalSshParkingEnabled = useAppStore(
-    (state) => state.settings?.terminalSshViewParking !== false
+  const terminalSshParkingEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalSshViewParking !== false
   )
   const pairedRuntimeParkingEnvironmentIds = usePairedRuntimeParkingEnvironmentIds()
-  const terminalRetentionBudgetEnabled = useAppStore(
-    (state) => state.settings?.terminalHiddenWorktreeRetentionBudget !== false
+  const terminalRetentionBudgetEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.terminalHiddenWorktreeRetentionBudget !== false
   )
-  const terminalTitleSnapshotAuthorityEnabled = useAppStore((state) =>
+  const terminalTitleSnapshotAuthorityEnabled = useAppStoreKey('settings', (fieldValue) =>
     isMainTerminalSideEffectAuthorityForPty({
-      settings: state.settings,
+      settings: fieldValue,
       runtimeEnvironmentId: null
     })
   )

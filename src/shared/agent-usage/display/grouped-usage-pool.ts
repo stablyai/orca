@@ -23,9 +23,53 @@ function shortenGroup(group: string): string {
 // Structural so mobile's passthrough buckets, whose group is unknown, fit too; `name` keeps it from being a weak type.
 export type UsagePoolSibling = { name: string; group?: unknown }
 
-export function formatPoolGroupLabel(group: string, buckets: readonly UsagePoolSibling[]): string {
+export type PoolGroupLabelIndex = {
+  readonly rawGroups: ReadonlySet<string>
+  /** Unique raw group that shortens to each label, or null when multiple distinct groups collide. */
+  readonly shortenedToRaw: ReadonlyMap<string, string | null>
+}
+
+export type PoolGroupLabelContext = readonly UsagePoolSibling[] | PoolGroupLabelIndex
+
+function isPoolGroupLabelIndex(context: PoolGroupLabelContext): context is PoolGroupLabelIndex {
+  return !Array.isArray(context)
+}
+
+/** Precompute group collision lookup in O(B) so per-bucket labeling stays O(1). */
+export function createPoolGroupLabelIndex(
+  buckets: readonly UsagePoolSibling[]
+): PoolGroupLabelIndex {
+  const rawGroups = new Set<string>()
+  const shortenedToRaw = new Map<string, string | null>()
+  for (const bucket of buckets) {
+    if (typeof bucket.group !== 'string' || bucket.group.length === 0) {
+      continue
+    }
+    if (rawGroups.has(bucket.group)) {
+      continue
+    }
+    rawGroups.add(bucket.group)
+    const short = shortenGroup(bucket.group)
+    const existing = shortenedToRaw.get(short)
+    if (existing === undefined) {
+      shortenedToRaw.set(short, bucket.group)
+    } else if (existing !== bucket.group) {
+      shortenedToRaw.set(short, null)
+    }
+  }
+  return { rawGroups, shortenedToRaw }
+}
+
+export function formatPoolGroupLabel(group: string, context: PoolGroupLabelContext): string {
   const short = shortenGroup(group)
-  const collides = buckets.some(
+  if (isPoolGroupLabelIndex(context)) {
+    const shortenedOwner = context.shortenedToRaw.get(short)
+    const collides =
+      (short !== group && context.rawGroups.has(short)) ||
+      (shortenedOwner !== undefined && shortenedOwner !== group)
+    return collides ? group : short
+  }
+  const collides = context.some(
     (other) =>
       typeof other.group === 'string' &&
       other.group.length > 0 &&
@@ -52,10 +96,10 @@ export function formatPoolWindowName(
 
 export function formatPoolLabel(
   pool: GroupedUsagePool,
-  buckets: readonly UsagePoolSibling[],
+  context: PoolGroupLabelContext,
   formatMinutes: (minutes: number) => string
 ): string {
-  const group = formatPoolGroupLabel(pool.group, buckets)
+  const group = formatPoolGroupLabel(pool.group, context)
   const windowName = formatPoolWindowName(pool, formatMinutes)
   return windowName ? `${group} · ${windowName}` : group
 }

@@ -1,7 +1,6 @@
 import { useMemo } from 'react'
 import type React from 'react'
 import { toast } from 'sonner'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import type {
@@ -21,7 +20,6 @@ import {
   type SourceControlAiActionDefaults
 } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
 import { Label } from '../../ui/label'
-import { useAppStore } from '@/store/index'
 import { useRepos } from '@/store/repos/use-repository-catalog'
 import {
   summarizeReposOverridingActionRecipe,
@@ -31,16 +29,17 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { getRepositorySourceControlAiActionRecipeSectionId } from '../repository/repository-settings-targets'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SourceControlActionRecipeRow } from './SourceControlActionRecipeRow'
+import { getSourceControlAiActionRecipeSectionId } from './source-control-ai-settings-targets'
 import { SourceControlActionRepoOverrideNote } from './SourceControlActionRepoOverrideNote'
 import { retireActionLaunchPreferences } from './source-control-ai-action-recipe-draft'
 import { useSourceControlActionRecipeDraftState } from './source-control-action-recipe-draft-state'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSourceControlActionAgentInventory } from './use-source-control-action-agent'
+import { appStoreActions } from '@/store/actions'
 
 type SourceControlAiActionRecipeDefaultsProps = {
   config: SourceControlAiSettings
-  defaultTuiAgent: GlobalSettings['defaultTuiAgent']
   customPromptDiscardSignal?: number
   onCustomPromptDirtyChange?: (dirty: boolean) => void
   searchQuery: string
@@ -97,7 +96,6 @@ const ACTION_RECIPES_SEARCH_ENTRY = {
 
 export function SourceControlAiActionRecipeDefaults({
   config,
-  defaultTuiAgent,
   customPromptDiscardSignal,
   onCustomPromptDirtyChange,
   searchQuery,
@@ -120,8 +118,8 @@ export function SourceControlAiActionRecipeDefaults({
       ) as Record<SourceControlActionId, SourceControlActionRecipeOverrideSummary>,
     [repos]
   )
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const {
     actionRecipeDraftState,
     savingActionTemplateIds,
@@ -220,7 +218,7 @@ export function SourceControlAiActionRecipeDefaults({
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.SourceControlAiActionRecipeDefaults.bf84dea6af',
-            'Use variables only when you want Orca to inject context. Leave the agent as default to follow your normal agent preference.'
+            'Use variables to include context. Default follows your preferred agent.'
           )}
         </p>
       </div>
@@ -237,10 +235,10 @@ export function SourceControlAiActionRecipeDefaults({
               setupDiscardSignal={customPromptDiscardSignal}
               key={actionId}
               actionId={actionId}
+              sectionId={getSourceControlAiActionRecipeSectionId(actionId)}
               selectedAgent={selectedAgent as TuiAgent | CustomAgentId | null}
               draftValue={actionRecipeDraftState.values[actionId]}
               baseValue={actionRecipeDraftState.baseValues[actionId]}
-              defaultTuiAgent={defaultTuiAgent}
               isSavingTemplate={savingActionTemplateIds[actionId] === true}
               repoOverrideNote={
                 <SourceControlActionRepoOverrideNote

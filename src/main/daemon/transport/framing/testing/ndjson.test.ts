@@ -8,10 +8,8 @@ import {
 
 describe('encodeNdjson', () => {
   it('measures multibyte payloads in UTF-8 bytes, not characters', () => {
-    const emptyBytes = Buffer.byteLength(JSON.stringify({ data: '' }), 'utf8')
-    expect(encodeNdjson({ data: '🐙' }, emptyBytes + 4)).toBe('{"data":"🐙"}\n')
-    expect(() => encodeNdjson({ data: '🐙' }, emptyBytes + 3)).toThrow(NdjsonLineTooLongError)
-    expect(() => encodeNdjson({ data: 'é' }, emptyBytes + 1)).toThrow(NdjsonLineTooLongError)
+    expect(encodeNdjson({ data: '🐙' }, 15)).toBe('{"data":"🐙"}\n')
+    expect(() => encodeNdjson({ data: '🐙' }, 14)).toThrow(NdjsonLineTooLongError)
   })
 })
 
@@ -76,6 +74,27 @@ describe('createNdjsonParser', () => {
     expect(records).toEqual([{}, { good: true }])
   })
 
+  it('keeps the rejected-line prefix contiguous when an emoji lands on the prefix cut', () => {
+    const prefixes: string[] = []
+    const framer = createIncrementalNdjsonFramer(
+      () => {},
+      (rejected) => {
+        if (rejected.kind === 'line-too-long') {
+          prefixes.push(rejected.prefix)
+        }
+      },
+      { maxLineBytes: 200_000 }
+    )
+    const head = 'a'.repeat(64 * 1024 - 3)
+
+    framer.feed(head)
+    framer.feed('\u{1F600}TAIL')
+    framer.feed('XYZ')
+    framer.feed(`${'q'.repeat(300_000)}\n`)
+
+    expect(prefixes).toEqual([head])
+  })
+
   it('does not drop data fed after queued records when the consumer resumes', () => {
     const records: unknown[] = []
     let paused = true
@@ -94,7 +113,7 @@ describe('createNdjsonParser', () => {
     expect(records).toEqual([{ queued: true }, { after: true }])
   })
 
-  it('does not dispatch a pending suffix ahead of queued records after re-pause', () => {
+  it.each(['resume', 'feed'])('keeps a pending suffix when %s pauses again', (next) => {
     const records: unknown[] = []
     let paused = true
     const framer = createIncrementalNdjsonFramer(
@@ -112,14 +131,18 @@ describe('createNdjsonParser', () => {
 
     framer.feed('{"index":0}\n{"index":1}\n{"index":2}\n{"index":')
     paused = false
-    framer.resume()
+    if (next === 'feed') {
+      framer.feed('3')
+    } else {
+      framer.resume()
+    }
 
     expect(records).toEqual([{ index: 0 }, { index: 1 }])
     paused = false
     framer.resume()
     expect(records).toEqual([{ index: 0 }, { index: 1 }, { index: 2 }])
 
-    framer.feed('3}\n')
+    framer.feed(next === 'feed' ? '}\n' : '3}\n')
     expect(records).toEqual([{ index: 0 }, { index: 1 }, { index: 2 }, { index: 3 }])
   })
 

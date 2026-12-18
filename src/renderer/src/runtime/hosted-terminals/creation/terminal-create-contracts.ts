@@ -1,3 +1,4 @@
+import type { SettleMenuTerminalCreate } from '@/components/terminal-pane/input/focus/terminal-menu-handoff'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
@@ -12,8 +13,9 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import type { SessionOptionValue } from '../../../../../shared/native-chat/input/native-chat-session-options'
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 
+/** `mirroredTabId`: this client's id for a created tab, when the host named it. */
 export type WebRuntimeTerminalCreateOutcome =
-  | { status: 'created' }
+  | { status: 'created'; mirroredTabId?: string }
   | { status: 'failed'; message: string }
 
 export type CreateWebRuntimeSessionTerminalArgs = {
@@ -54,6 +56,9 @@ export type CreateWebRuntimeSessionTerminalArgs = {
   providerSession?: AgentProviderSessionMetadata
   viewMode?: 'terminal' | 'chat'
   activate?: boolean
+  /** A menu may select the tab while deferring DOM focus until its own close. */
+  autoFocus?: boolean
+  settleMenuFocus?: SettleMenuTerminalCreate
   selectWorktree?: boolean
 }
 

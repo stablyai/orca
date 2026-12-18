@@ -3,11 +3,29 @@ import {
   relativePathInsideRoot,
   resolveRuntimePath
 } from '../../../../src/shared/file-access/cross-platform-path'
+import { translate } from '../../i18n/mobile-i18n'
 import { routeMarkdownHref } from '../../components/markdown/links/markdown-href-routing'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { loadMobileFilePreview } from '../preview/mobile-file-preview-request'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
 import { svgMarkupDataUri } from '../../../../src/shared/file-preview/svg-document'
+import * as z from 'zod'
+import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
+import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
+
+// The shell refuses network requests, so the host fetches remote images and returns their bytes.
+const remoteImageRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'linkPreview.image-or-skip',
+    method: 'linkPreview.image',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant(
+      'link-preview-image',
+      z.object({ dataUri: z.string().startsWith('data:image/').nullable() })
+    )
+  })
+)
 
 // Absolute paths leave the workspace; an external-file tab's document has no workspace images.
 function isOutsideWorkspace(path: string): boolean {
@@ -21,7 +39,14 @@ export async function loadMarkdownPreviewImage(
   href: string
 ): Promise<string> {
   if (/^https?:\/\//i.test(href)) {
-    return href
+    if (!client) {
+      throw new Error('Waiting for host…')
+    }
+    const result = remoteImageRead.interpret(await remoteImageRead.request(client, { url: href }))
+    if (result.accepted && result.value.dataUri) {
+      return result.value.dataUri
+    }
+    throw new Error(translate('files.markdownPreviewImage.loadFailed', 'Unable to load image'))
   }
   const link = routeMarkdownHref(href)
   if (link.kind !== 'file') {
@@ -42,7 +67,7 @@ export async function loadMarkdownPreviewImage(
     throw new Error('Unsupported image location')
   }
   if (!client) {
-    throw new Error('Waiting for desktop...')
+    throw new Error('Waiting for host…')
   }
   const result = await loadMobileFilePreview(client, worktreeId, relativePath)
   if (result.status === 'ready' && result.kind === 'image') {
@@ -51,5 +76,9 @@ export async function loadMarkdownPreviewImage(
   if (result.status === 'ready' && result.kind === 'svg' && !result.truncated) {
     return svgMarkupDataUri(result.content)
   }
-  throw new Error('message' in result ? result.message : 'Unable to load image')
+  throw new Error(
+    'message' in result
+      ? result.message
+      : translate('files.markdownPreviewImage.loadFailed', 'Unable to load image')
+  )
 }

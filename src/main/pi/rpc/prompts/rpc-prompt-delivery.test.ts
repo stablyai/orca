@@ -1,107 +1,102 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PiRpcPromptDelivery } from './rpc-prompt-delivery'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+import { JsonlRpcTimelineLane } from '../../../jsonl-rpc/timeline-lane'
+import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-timeline/provider-timeline-event'
+import { PiRpcTurns } from '../rpc-turns'
+import { piRpcFailureFact } from './rpc-prompt-delivery'
 
-const deliveries: PiRpcPromptDelivery[] = []
-afterEach(() => {
-  for (const delivery of deliveries.splice(0)) {
-    delivery.end()
-  }
-  vi.useRealTimers()
+// #71448: a `models.json` gateway's own 401 body.
+const GATEWAY_401 = '401 {"code":"401","msg":"用户未登录!","data":{"Referer":""}}'
+// Pi 1.5.0 error text recorded by QA for a rejected Anthropic credential.
+const ANTHROPIC_401 =
+  '401 {"type":"error","error":{"type":"authentication_error","message":"Invalid bearer token"},"request_id":"req_011Cgmh94VzHrfkrvN866JGF"}'
+
+// Pi b556cfe5: auth/resolve.ts, utils/error-body.ts and api/bedrock-converse-stream.ts.
+it.each([
+  ANTHROPIC_401,
+  '401: Invalid bearer token',
+  'OpenAI API error (401): Unauthorized',
+  'UnrecognizedClientException: 401: Invalid security token'
+])('keeps a provider 401 on a credential Pi saved as notSignedIn: %s', (error) => {
+  expect(piRpcFailureFact(error, 'providerResponseFailed')).toEqual({
+    kind: 'notSignedIn',
+    detail: { text: error, audience: 'log' }
+  })
 })
-function rig() {
-  const send = vi.fn(async () => {}),
-    accepted = vi.fn(),
-    settled = vi.fn(),
-    beforeWrite = vi.fn()
-  const delivery = new PiRpcPromptDelivery({
-    send,
-    accepted,
-    settled,
-    beforeWrite,
-    commandOnly: vi.fn(),
-    rejectedAfterAcceptance: vi.fn(),
-    failed: vi.fn()
-  })
-  deliveries.push(delivery)
-  return { delivery, send, accepted, settled, beforeWrite }
-}
-const queued = {
-  type: 'response',
-  command: 'prompt',
-  success: true,
-  data: { disposition: 'queued' }
-}
 
-describe('Pi pending prompt delivery bounds and ownership', () => {
-  it('bounds queued prompts even after their acknowledgements arrive', async () => {
-    const h = rig()
-    for (let i = 0; i < 128; i++) {
-      await h.delivery.submit(`prompt:${i}`, i, { type: 'prompt', message: 'queued' })
-      h.delivery.reply(queued)
+it.each([
+  'No API key found for the selected model.\n\nUse /login to log into a provider via OAuth or API key.',
+  "Authentication failed for anthropic. Run '/login anthropic' to sign in.",
+  'OAuth refresh failed for openai-codex: token refresh failed (400): invalid_grant'
+])('keeps Pi sign-in failures as notSignedIn: %s', (error) => {
+  expect(piRpcFailureFact(error, 'providerResponseFailed').kind).toBe('notSignedIn')
+})
+
+it.each([
+  '403: Organization policy denies this model',
+  'OpenAI API error (503): upstream reported 401',
+  'The message mentions 401 but has no status envelope',
+  'OAuth refresh failed for openai-codex: 401: network unavailable'
+])('keeps non-sign-in provider failures as the fallback: %s', (error) => {
+  expect(piRpcFailureFact(error, 'providerRejected').kind).toBe('providerRejected')
+})
+
+let accountDir = ''
+beforeAll(async () => {
+  accountDir = await mkdtemp(join(tmpdir(), 'pi-auth-'))
+  await writeFile(join(accountDir, 'auth.json'), '{"anthropic":{"type":"oauth"}}')
+})
+afterAll(() => rm(accountDir, { recursive: true, force: true }))
+
+async function failedTurn(provider: string, errorMessage: string) {
+  const events: ProviderTimelineEvent[] = []
+  const lane = new JsonlRpcTimelineLane({
+    sink: { tryAppendTransition: () => ({ accepted: true }) },
+    sessionId: 'chat',
+    agent: 'pi',
+    generation: 'g',
+    namespace: 'chat',
+    pauseReading: () => {},
+    resumeReading: () => {},
+    onInputAccepted: () => {},
+    onFailed: (reason) => {
+      throw new Error(reason)
     }
-    const before = vi.fn(async () => {})
-    expect(
-      await h.delivery.submit('overflow', 129, { type: 'prompt', message: 'overflow' }, before)
-    ).toMatchObject({ state: 'rejected', rejection: { kind: 'queueFull' } })
-    expect(before).not.toHaveBeenCalled()
-    expect(h.send).toHaveBeenCalledTimes(128)
-    h.delivery.consumeNext()
-    await expect(
-      h.delivery.submit('after-consumption', 130, { type: 'prompt', message: 'next' })
-    ).resolves.toEqual({ state: 'admitted' })
   })
+  vi.spyOn(lane, 'apply').mockImplementation((batch) => void events.push(...batch))
+  const { promise: idle, resolve } = Promise.withResolvers<void>()
+  const turns = new PiRpcTurns({
+    lane,
+    generation: 'g',
+    send: async () => {},
+    request: async () => ({ sessionFile: '/s.jsonl', isStreaming: false, isCompacting: false }),
+    settled: () => {},
+    idle: resolve,
+    showsIdleRow: () => true,
+    failed: (error) => {
+      throw error
+    },
+    accountDir
+  })
+  turns.receive({ type: 'agent_start' })
+  turns.receive({
+    type: 'message_end',
+    message: { role: 'assistant', content: [], stopReason: 'error', errorMessage, provider }
+  })
+  turns.receive({ type: 'agent_settled' })
+  await idle
+  return events.flatMap((event) =>
+    event.type === 'item.close' && event.body.kind === 'status' ? [event.body.failure] : []
+  )
+}
 
-  it('bounds retained retry payload bytes before journal dispatch admission', async () => {
-    const h = rig()
-    const frame = { type: 'prompt', message: 'x'.repeat(32 * 1024 * 1024 - 128) }
-    for (let i = 0; i < 3; i++) {
-      await h.delivery.submit(`large:${i}`, i, frame)
-    }
-    const before = vi.fn(async () => {})
-    expect(await h.delivery.submit('overflow', 5, frame, before)).toMatchObject({
-      state: 'rejected',
-      rejection: { kind: 'queueFull' }
-    })
-    expect(before).not.toHaveBeenCalled()
-    h.delivery.consumeNext()
-    await expect(h.delivery.submit('fits-after-consumption', 6, frame)).resolves.toEqual({
-      state: 'admitted'
-    })
-  })
-
-  it('does not consume an input whose dispatch commit has not finished', async () => {
-    const h = rig()
-    const pending = Promise.withResolvers<void>()
-    const submitted = h.delivery.submit(
-      'pending',
-      1,
-      { type: 'prompt', message: 'pending' },
-      () => pending.promise
-    )
-    expect(h.delivery.consumeNext()).toBe(false)
-    expect(h.beforeWrite).not.toHaveBeenCalled()
-    pending.resolve()
-    await submitted
-    expect(h.delivery.consumeNext()).toBe(true)
-    expect(h.accepted).toHaveBeenCalledWith('pending', 1)
-  })
-
-  it('associates a later run with the prompt actually written while an auth retry waits', async () => {
-    vi.useFakeTimers()
-    const h = rig()
-    await h.delivery.submit('retrying', 1, { type: 'prompt', message: 'first' })
-    h.delivery.reply({
-      type: 'response',
-      command: 'prompt',
-      success: false,
-      error: 'No API key found for provider'
-    })
-    await h.delivery.submit('second', 2, { type: 'prompt', message: 'second' })
-    h.delivery.consumeNext()
-    expect(h.accepted).toHaveBeenCalledExactlyOnceWith('second', 2)
-    h.delivery.reply(queued)
-    await vi.advanceTimersByTimeAsync(250)
-    h.delivery.consumeNext()
-    expect(h.accepted).toHaveBeenLastCalledWith('retrying', 1)
-  })
+it("asks for Pi sign-in only when the 401's provider has a credential Pi saved", async () => {
+  expect(await failedTurn('anthropic', ANTHROPIC_401)).toEqual([
+    { kind: 'notSignedIn', detail: { text: ANTHROPIC_401, audience: 'log' } }
+  ])
+  expect(await failedTurn('cc-switch-scnet-api', GATEWAY_401)).toEqual([
+    { kind: 'providerResponseFailed', detail: { text: GATEWAY_401, audience: 'person' } }
+  ])
 })

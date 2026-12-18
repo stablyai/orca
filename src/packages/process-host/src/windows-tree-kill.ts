@@ -17,7 +17,13 @@ export type WindowsTreeKill = {
   settled: Promise<SettledWindowsTreeKillVerdict>
 }
 
-type TaskkillLauncher = (rootPid: number) => ChildProcess
+type Killer = Pick<ChildProcess, 'pid' | 'kill'> &
+  NodeJS.EventEmitter & {
+    cancelPendingSpawn?: () => void
+    recover?: (error: unknown) => Promise<(() => Killer | undefined) | undefined>
+    fallback?: () => void
+  }
+type TaskkillLauncher = (rootPid: number, root: ChildProcess) => Killer
 
 const launchSystemTaskkill: TaskkillLauncher = (rootPid) =>
   nodeSpawn(windowsSystem32Binary('taskkill.exe'), ['/pid', String(rootPid), '/t', '/f'], {
@@ -34,6 +40,11 @@ const treeKills = new WeakMap<ChildProcess, WindowsTreeKill>()
 export function trackedWindowsTreeKill(child: ChildProcess): WindowsTreeKill | undefined {
   const kill = treeKills.get(child)
   return kill && kill.verdict() !== 'unverifiable' ? kill : undefined
+}
+
+/** Any tree kill already started for this handle, settled or not: a second walk could hit a reused pid. */
+export function windowsTreeKillFor(child: ChildProcess): WindowsTreeKill | undefined {
+  return treeKills.get(child)
 }
 
 export function inFlightWindowsTreeKill(
@@ -60,7 +71,7 @@ export function startWindowsTreeKill(
   })
   const kill: WindowsTreeKill = { verdict: () => verdict, settled }
   treeKills.set(child, kill)
-  let killer: ChildProcess | undefined
+  let killer: Killer | undefined
   let deadline: ReturnType<typeof setTimeout> | undefined
   let afterRootExit: ReturnType<typeof setTimeout> | undefined
   const abandon = (): void => {
@@ -72,6 +83,8 @@ export function startWindowsTreeKill(
     finish('unverifiable')
   }
   const onRootExit = (): void => {
+    // A queued walk must not start against a pid Windows can now reuse.
+    killer?.cancelPendingSpawn?.()
     afterRootExit ??= setTimeout(abandon, WINDOWS_TASKKILL_AFTER_ROOT_EXIT_MS)
     afterRootExit.unref?.()
   }
@@ -84,17 +97,24 @@ export function startWindowsTreeKill(
     clearTimeout(afterRootExit)
     child.off('exit', onRootExit)
     if (next === 'unverifiable') {
-      killRoot()
+      if (killer?.fallback) {
+        killer.fallback()
+      } else {
+        killRoot()
+      }
     }
     resolveSettled(next)
   }
   try {
-    killer = launchTaskkill(rootPid)
+    killer = launchTaskkill(rootPid, child)
   } catch {
     finish('unverifiable')
     return kill
   }
-  if (process.platform === 'win32' && killer.pid !== undefined) {
+  const prioritize = (): void => {
+    if (process.platform !== 'win32' || killer?.pid === undefined) {
+      return
+    }
     try {
       // Tree termination must not inherit a background caller's scheduling penalty.
       if (getPriority(killer.pid) > constants.priority.PRIORITY_NORMAL) {
@@ -104,8 +124,35 @@ export function startWindowsTreeKill(
       /* Priority changes are best effort; keep tracking the original termination. */
     }
   }
-  killer.once('error', () => finish('unverifiable'))
-  killer.once('close', (code) => finish(code === 0 ? 'exited' : 'unverifiable'))
+  const watch = (walk: Killer): void => {
+    killer = walk
+    if (walk.pid === undefined) {
+      walk.once('spawn', prioritize)
+    } else {
+      prioritize()
+    }
+    const onClose = (code: number | null): void => finish(code === 0 ? 'exited' : 'unverifiable')
+    walk.once('close', onClose)
+    walk.once('error', (error) => {
+      walk.off('close', onClose)
+      if (verdict !== 'live' || !walk.recover) {
+        finish('unverifiable')
+        return
+      }
+      void walk
+        .recover(error)
+        .then((retry) => {
+          const replacement = verdict === 'live' ? retry?.() : undefined
+          if (replacement) {
+            watch(replacement)
+          } else {
+            finish('unverifiable')
+          }
+        })
+        .catch(() => finish('unverifiable'))
+    })
+  }
+  watch(killer)
   deadline = setTimeout(abandon, WINDOWS_TASKKILL_DEADLINE_MS)
   deadline.unref?.()
   child.once('exit', onRootExit)
@@ -137,7 +184,7 @@ function childProcessExited(child: ChildProcess): boolean {
   return (child.exitCode ?? null) !== null || (child.signalCode ?? null) !== null
 }
 
-/** Simulates taskkill delays seen on loaded Windows hosts. */
-export function _setWindowsTaskkillLauncherForTests(launcher: TaskkillLauncher | null): void {
+export function setDefaultWindowsTaskkillLauncher(launcher: TaskkillLauncher | null): void {
   launchTaskkill = launcher ?? launchSystemTaskkill
 }
+export const _setWindowsTaskkillLauncherForTests = setDefaultWindowsTaskkillLauncher

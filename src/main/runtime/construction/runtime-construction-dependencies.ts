@@ -1,4 +1,9 @@
-import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { PairedDeviceAccountLookup } from '../rpc/server/pairing/device-entry'
+import type { paneAgentIdentity } from '../../agent-hooks/server/pane-agent-identity'
+import type {
+  SleepingAgentSessionRecord,
+  AgentProviderSessionMetadata
+} from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { CliWriterObservation } from '../../agent-hooks/server/cli-writer-observation'
 import type { ExecutionHostScope } from '../../../shared/execution-host/execution-host'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
@@ -34,6 +39,11 @@ export type RuntimeConstructionDependencies = {
   onTerminalProgramStatusFacet?: (event: RuntimeTerminalProgramStatusFacetEvent) => void
   onTerminalSideEffects?: (batch: TerminalSideEffectBatch) => void
   onClaudeTerminalEvidence?: (paneKey: string, evidence: ClaudeTerminalEvidence) => void
+  /** `savedRecord` null: the caller already read it and found none. */
+  getPaneAgentIdentity?: (
+    paneKey: string,
+    savedRecord?: SleepingAgentSessionRecord | null
+  ) => ReturnType<typeof paneAgentIdentity>
   getAgentStatusSnapshot?: () => AgentStatusIpcPayload[]
   getAgentStatusSnapshotForPane?: (paneKey: string) => AgentStatusIpcPayload[]
   getPublicAgentStatusSnapshotForPane?: (
@@ -62,12 +72,23 @@ export type RuntimeConstructionDependencies = {
     connectionId: string | null
     terminalProvenance: 'current_runtime' | 'restored'
   }) => AgentHookAuthorityAttestation | null
-  retireAgentHookCompatibilityAuthority?: (paneKey: string) => void
+  /** `launchRetired`: a command finished after an earlier mark already retired the launch.
+   *  `userEnded`: the mark's status (0 or 130) says the user quit, ahead of what it retires; its
+   *  value is when the finished command started (0 when the shell did not say). */
+  retireAgentHookCompatibilityAuthority?: (
+    paneKey: string,
+    options?: { confirmedExit?: boolean; launchRetired?: true; userEnded?: number }
+  ) => void
+  /** Main committed the user's close of this split pane; retire its resume before teardown. */
+  retireUserClosedPaneResume?: (paneKey: string) => void
   readHookCliWriterObservation?: (row: AgentStatusIpcPayload) => CliWriterObservation | null
   /** `exitedSince`: also answer `exited` for an exit the hook store proved at or after it. */
+  /** `settleForSleep`: only settle the pane's exit proofs for a sleep capture (a fresh one for a
+   *  pane whose agent may have ended unseen); answers null without probing. */
   checkHookAgentPresence?: (
     paneKey: string,
-    exitedSince?: number
+    exitedSince?: number,
+    options?: { settleForSleep?: true }
   ) => Promise<'live' | 'unverifiable' | 'exited' | null>
   reconcileAgentStatusForEndedProcess?: (
     paneKeys: Iterable<string>,
@@ -78,17 +99,21 @@ export type RuntimeConstructionDependencies = {
   dropAgentStatusForRemovedWorktree?: (worktreeId: string, host?: ExecutionHostScope) => void
   canRecoverPersistentLocalPtys?: () => boolean
   getPairedDeviceName?: (pairedDeviceId: string) => string | null
+  /** The Orca account a paired device says it is signed in to (a phone: its desktop's), with its
+   *  computer; a desktop's comes from the sending connection's claim when one is given. */
+  getPairedDeviceAccount?: PairedDeviceAccountLookup
   getAdditionalAiVaultCodexHomePaths?: () => readonly string[]
   prepareAiVaultSessionResume?: (
     args: AiVaultPrepareSessionResumeArgs
   ) => Promise<AiVaultPrepareSessionResumeResult>
   prepareCodexStructuredLaunch?: (input: {
     launchEnv: NodeJS.ProcessEnv
+    pollWindowsSandboxMarker?: boolean
   }) => string | null | Promise<string | null>
   resolveCodexStructuredLaunchHome?: (input: {
     launchEnv: NodeJS.ProcessEnv
   }) => string | null | Promise<string | null>
-  prepareCodexCatalogProbeHome?: (homePath: string) => void
+  prepareCodexCatalogProbeHome?: (homePath: string) => void | Promise<void>
   buildAgentHookPtyEnv?: () => Record<string, string>
   getDesktopWindowStatus?: () => RuntimeDesktopWindowStatus
   /** Live headless-model depth; a host with no renderer to reveal from needs only its PTY provider's live window. */
@@ -98,6 +123,8 @@ export type RuntimeConstructionDependencies = {
   applySessionSearchSettings?: SessionSearchSettingsApply
   orchestrationEnvironmentTransport?: OrchestrationEnvironmentTransport
   workspaceSleepPlatform?: WorkspaceSleepPlatform
+  /** The Orca profile whose store this runtime serves; fixed for the process, unlike the active one. */
+  servedOrcaProfileId?: string
 }
 
 export type RuntimeConstructionBindings = Required<RuntimeConstructionDependencies>

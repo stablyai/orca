@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
@@ -16,7 +17,8 @@ import {
   isRuntimeOwnedSshTargetId,
   normalizeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { countOpenRepoTerminalTabs } from '@/store/repos/repo-removal'
+import { countOpenRepoTerminalTabs } from '@/store/repos/repo-worktree-ids'
+import { worktreeBelongsToHost } from '@/store/repos/repo-host-identity'
 import { getRecipeVmSshTargetForHost } from '@/runtime/ephemeral-vm/recipe-vm-managed-host'
 import { RemovalUnsavedFilesNotice } from './RemovalUnsavedFilesNotice'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
@@ -25,6 +27,7 @@ import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import { appStoreActions } from '@/store/actions'
 
 // NUL cannot occur in project names, so translated name-token splitting is unambiguous.
 const NAME_TOKEN = '\u0000'
@@ -32,10 +35,10 @@ const NAME_TOKEN = '\u0000'
 const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
   const t = useTranslate()
   useUiLanguageRevision()
-  const activeModal = useAppStore((s) => s.activeModal)
-  const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const removeProject = useAppStore((s) => s.removeProject)
+  const activeModal = useAppStoreKey('activeModal')
+  const modalData = useAppStoreKey('modalData')
+  const closeModal = appStoreActions.closeModal
+  const removeProject = appStoreActions.removeProject
 
   const isOpen = activeModal === 'confirm-remove-folder'
   const repoId = typeof modalData.repoId === 'string' ? modalData.repoId : ''
@@ -44,13 +47,14 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
     typeof modalData.hostId === 'string' ? normalizeExecutionHostId(modalData.hostId) : null
 
   // Remote files remain on the named host’s disk; ghost-host labels explain where recovery is possible.
-  const sshConnectionId = useAppStore(
-    (s) =>
-      s.repos
+  const sshConnectionId = useAppStoreKey(
+    'repos',
+    (repos) =>
+      repos
         .find((repo) => repo.id === repoId && (!hostId || getRepoExecutionHostId(repo) === hostId))
         ?.connectionId?.trim() ?? null
   )
-  const sshHostLabel = useAppStore((s) => {
+  const sshHostLabel = useAppStoreFields(['sshTargetLabels', 'removedSshTargetLabels'], (s) => {
     if (!sshConnectionId) {
       return null
     }
@@ -80,6 +84,28 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
       ),
     [detectedWorktreesByRepo, hostId, repoId, worktreesByRepo]
   )
+
+  // The main checkout is the project itself; every other row on this host leaves Orca with it (#17645).
+  const linkedWorkspaceCount = useMemo(
+    () =>
+      hostId
+        ? (worktreesByRepo[repoId] ?? []).filter(
+            (worktree) => !worktree.isMainWorktree && worktreeBelongsToHost(worktree, hostId)
+          ).length
+        : 0,
+    [hostId, repoId, worktreesByRepo]
+  )
+  const linkedWorkspaceWarning =
+    linkedWorkspaceCount === 0
+      ? null
+      : t(
+          'auto.components.sidebar.RemoveFolderDialog.linkedWorkspaceWarning',
+          '{{count}} workspaces in this project will also be removed from Orca.',
+          {
+            count: linkedWorkspaceCount,
+            defaultValue_one: '{{count}} workspace in this project will also be removed from Orca.'
+          }
+        )
 
   const openTerminalCount = useAppStore((s) =>
     repoId && hostId ? countOpenRepoTerminalTabs(s, repoId, hostId) : 0
@@ -150,6 +176,9 @@ const RemoveFolderDialog = React.memo(function RemoveFolderDialog() {
             <span className="break-all font-medium text-foreground">{displayName}</span>
             {descriptionAfterName}
           </DialogDescription>
+          {linkedWorkspaceWarning ? (
+            <p className="text-xs font-medium text-foreground">{linkedWorkspaceWarning}</p>
+          ) : null}
           {openTerminalWarning ? (
             <p className="text-xs font-medium text-foreground">{openTerminalWarning}</p>
           ) : null}

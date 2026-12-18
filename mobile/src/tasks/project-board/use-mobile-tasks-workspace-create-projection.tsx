@@ -5,16 +5,14 @@ import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import type { PickerOption } from '../../components/sheets/PickerModal'
 import {
   type WorkspaceAgentChoice,
-  filterWorkspaceAgents,
-  isWorkspaceAgentEnabled,
   workspaceAgentLabel
 } from '../../new-workspace/creation/workspace-agent-selection'
 import { deriveWorkspaceSshGate } from '../../new-workspace/creation/workspace-ssh-gate'
 import { parseSparsePresetDirectories } from '../../new-workspace/creation/sparse-preset-draft'
+import { readSparsePresetNameProblem } from '../../../../src/shared/worktree/creation/sparse-preset-draft-rules'
 import { resolveComposerBranchSelection } from '../../new-workspace/source-selection/mobile-composer-branch-selection'
 import { useCallback, useMemo } from 'react'
-import { TUI_AGENT_AUTO_PICK_ORDER as MOBILE_TUI_AGENT_AUTO_PICK_ORDER } from '../../../../src/shared/agent-launch/catalog/tui-agent-selection'
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
+import { listedAgentIds } from '../../../../src/shared/agent-launch/picker/agent-launch-picker-listing'
 import {
   type ActionableTaskItem,
   workspaceAgentIconId
@@ -104,31 +102,32 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
       workspaceCreateDraft?.item.provider === 'jira') &&
     workspaceRepos.length > 1
   const workspaceSparseCheckoutAvailable =
-    workspaceCreateTargetRepo != null && !workspaceCreateTargetRepo.connectionId
+    workspaceCreateTargetRepo != null &&
+    workspaceCreateTargetRepo.kind !== 'folder' &&
+    !workspaceCreateTargetRepo.connectionId
   const workspaceSparseDraftParsed = useMemo(
     () =>
       workspaceSparseDraft
-        ? parseSparsePresetDirectories(workspaceSparseDraft.directoriesText)
+        ? parseSparsePresetDirectories(t, workspaceSparseDraft.directoriesText)
         : null,
     [t, workspaceSparseDraft]
   )
   const workspaceSparseDraftName = workspaceSparseDraft?.name.trim() ?? ''
-  const workspaceSparseDraftNameCollision =
-    workspaceSparseDraft && workspaceSparseDraftName
-      ? (workspaceSparsePresets.find(
-          (preset) =>
-            preset.id !== workspaceSparseDraft.presetId &&
-            preset.name.toLowerCase() === workspaceSparseDraftName.toLowerCase()
-        ) ?? null)
-      : null
+  const workspaceSparseDraftNameProblem = workspaceSparseDraft
+    ? readSparsePresetNameProblem(
+        workspaceSparseDraft.name,
+        workspaceSparsePresets,
+        workspaceSparseDraft.presetId
+      )
+    : null
   const workspaceSparseDraftError =
-    workspaceSparseDraft && workspaceSparseDraftName.length === 0
+    workspaceSparseDraftNameProblem?.kind === 'required'
       ? t('tasks.workspaceCreateProjection.nameRequired', 'Name is required.')
-      : workspaceSparseDraftName.length > 80
+      : workspaceSparseDraftNameProblem?.kind === 'too-long'
         ? t('tasks.workspaceCreateProjection.nameTooLong', 'Name must be 80 characters or fewer.')
-        : workspaceSparseDraftNameCollision
+        : workspaceSparseDraftNameProblem?.kind === 'exists'
           ? t('tasks.workspaceCreateProjection.nameAlreadyExists', '"{{name}}" already exists.', {
-              name: workspaceSparseDraftNameCollision.name
+              name: workspaceSparseDraftNameProblem.name
             })
           : (workspaceSparseDraftParsed?.error ?? null)
   const canSaveWorkspaceSparseDraft =
@@ -142,33 +141,22 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
     workspaceSparseDraftParsed !== null
 
   const workspaceAgentOptions = useMemo<PickerOption<WorkspaceAgentChoice>[]>(() => {
-    const enabledAgents = filterWorkspaceAgents(
-      MOBILE_TUI_AGENT_AUTO_PICK_ORDER,
-      runtimeTaskSettings.disabledTuiAgents
-    )
-    const availableAgents =
-      workspaceDetectedAgentIds === null
-        ? new Set<TuiAgent>(enabledAgents)
-        : new Set<TuiAgent>(enabledAgents.filter((agent) => workspaceDetectedAgentIds.has(agent)))
-    if (
-      workspaceAgent &&
-      workspaceAgent !== 'blank' &&
-      isWorkspaceAgentEnabled(workspaceAgent, runtimeTaskSettings.disabledTuiAgents) &&
-      (workspaceDetectedAgentIds === null || workspaceDetectedAgentIds.has(workspaceAgent))
-    ) {
-      availableAgents.add(workspaceAgent)
-    }
-    const agents = MOBILE_TUI_AGENT_AUTO_PICK_ORDER.filter((agent) => availableAgents.has(agent))
+    const kept = workspaceAgent && workspaceAgent !== 'blank' ? workspaceAgent : null
+    const agents = listedAgentIds({
+      detected: workspaceDetectedAgentIds,
+      disabled: runtimeTaskSettings.disabledTuiAgents,
+      kept
+    })
     return [
       ...agents.map((agent) => ({
         value: agent,
-        label: workspaceAgentLabel(agent),
+        label: workspaceAgentLabel(t, agent),
         subtitle: agent,
         renderIcon: () => <MobileAgentIcon agentId={workspaceAgentIconId(agent)} size={18} />
       })),
       {
         value: 'blank' as const,
-        label: workspaceAgentLabel('blank'),
+        label: workspaceAgentLabel(t, 'blank'),
         subtitle: t('tasks.workspaceCreateProjection.openShell', 'Open a shell'),
         renderIcon: () => <MobileAgentIcon agentId="__blank__" size={18} />
       }
@@ -251,7 +239,8 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
     setWorkspaceBranchNameOverride(undefined)
     setShowWorkspaceBaseBranchPicker(false)
   }, [])
-  return Object.assign(model, {
+  return {
+    ...model,
     getWorkspaceTargetRepo,
     workspaceCreateTargetRepo,
     workspaceCreateTargetConnectionId,
@@ -264,7 +253,6 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
     workspaceSparseCheckoutAvailable,
     workspaceSparseDraftParsed,
     workspaceSparseDraftName,
-    workspaceSparseDraftNameCollision,
     workspaceSparseDraftError,
     canSaveWorkspaceSparseDraft,
     workspaceAgentOptions,
@@ -272,7 +260,7 @@ export function useMobileTasksWorkspaceCreateProjection(model: ProjectMetadataLo
     handleWorkspaceNameDraftChange,
     selectWorkspaceBaseBranch,
     clearWorkspaceBaseBranch
-  })
+  }
 }
 
 export type WorkspaceCreateProjectionModel = ReturnType<

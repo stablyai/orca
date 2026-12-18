@@ -2,14 +2,21 @@ import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agen
 import type { ClipboardImageThumbnail } from '../../../shared/clipboard/clipboard-image'
 import type { ReadClipboardTextOptions } from '../../../shared/clipboard/clipboard-text'
 import type {
+  ClipboardPasteContent,
+  ReadClipboardPasteContentOptions
+} from '../../../shared/clipboard/clipboard-paste-content'
+import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
+import type {
   RichMarkdownContextMenuCommandPayload,
   RichMarkdownContextMenuTableTarget
 } from '../../../shared/editor/markdown/rich-markdown-context-menu'
 
 export type UiWindowApi = {
   readClipboardText: (options?: ReadClipboardTextOptions) => Promise<string>
-  /** The clipboard's HTML when it may carry links; empty otherwise. */
-  readClipboardLinkHtml: () => Promise<string>
+  /** One clipboard read for a whole paste: text, copied files, link HTML and image presence. */
+  readClipboardPasteContent: (
+    options?: ReadClipboardPasteContentOptions
+  ) => Promise<ClipboardPasteContent>
   readSelectionClipboardText: (options?: ReadClipboardTextOptions) => Promise<string>
   saveClipboardImageAsTempFile: (args?: {
     connectionId?: string | null
@@ -21,6 +28,12 @@ export type UiWindowApi = {
     forStructuredChat?: boolean
     /** Web client only: the paste event's picture, since insecure origins have no async clipboard. */
     eventImage?: Blob
+    /** A marked notes image to save in place of the clipboard's image. */
+    png?: Uint8Array
+    /** The name a marked notes image is saved under, so its chip reads as which image it is. */
+    fileName?: string
+    /** Desktop only: the paste event's PNG as bytes (IPC cannot clone a Blob), saved before any native clipboard read. */
+    eventImageBytes?: Uint8Array
   }) => Promise<string | null>
   /** Saves paste text on the execution host so the agent can read it. */
   savePastedTextAsFile: (args: {
@@ -29,8 +42,6 @@ export type UiWindowApi = {
     agentSessionAttachment?: AgentSessionAttachmentClipboardTarget
   }) => Promise<string>
   clipboardHasImage: () => Promise<boolean | null>
-  /** Empty if no files were copied or the host cannot list them. */
-  readClipboardFilePaths: () => Promise<string[]>
   /** Only files inside Orca's paste folder count as kept. */
   restoreNativeChatPastes: (
     paths: string[]
@@ -40,10 +51,13 @@ export type UiWindowApi = {
   readClipboardImageThumbnail: () => Promise<ClipboardImageThumbnail | null>
   writeClipboardText: (text: string) => Promise<void>
   writeTerminalClipboardText: (text: string) => Promise<void>
+  /** For a secret: cleared after a minute if it's still there; clearsLater false where that isn't promised. */
+  writeSecretClipboardText: (text: string) => Promise<{ clearsLater: boolean }>
   writeSelectionClipboardText: (text: string) => Promise<void>
   writeClipboardImage: (dataUrl: string) => Promise<void>
   performNativePaste: (options?: { mode?: 'paste' | 'paste-and-match-style' }) => void
-  performNativeSelectionAction: (action: 'copy' | 'select-all') => void
+  /** Reports native action dispatch, not clipboard delivery. */
+  performNativeSelectionAction: (action: 'copy' | 'select-all') => Promise<boolean>
   writeClipboardFile: (
     args:
       | {
@@ -54,26 +68,35 @@ export type UiWindowApi = {
   ) => Promise<{ ok: boolean; reason?: string }>
   getZoomLevel: () => number
   setZoomLevel: (level: number) => void
-  syncTrafficLights: (zoomFactor: number) => void
+  /** True when the window was created with Electron's native Window Controls Overlay. */
+  hasNativeTitleBarOverlay?: boolean
+  syncWindowChrome: (zoomFactor: number, colors?: TitleBarOverlayColors) => void
   setMarkdownEditorFocused: (focused: boolean) => void
   setRichMarkdownContextMenuTarget: (target: RichMarkdownContextMenuTableTarget | null) => void
   markPlainTextContextMenuTarget: () => void
   setTerminalInputFocused: (focused: boolean) => void
   setFloatingFocus: (state: { panelFocused: boolean; terminalFocused: boolean }) => void
   setShortcutRecorderFocused: (focused: boolean) => void
+  setSandboxedFrameFocused: (focused: boolean) => void
   onRichMarkdownContextCommand: (
     callback: (payload: RichMarkdownContextMenuCommandPayload) => void
   ) => () => void
   onFullscreenChanged: (callback: (isFullScreen: boolean) => void) => () => void
+  /** Fires when the user starts dragging the window (macOS/Windows). */
+  onWindowWillMove?: (callback: () => void) => () => void
   minimize: () => void
   maximize: () => void
   isMaximized: () => Promise<boolean>
   onMaximizeChanged: (callback: (isMaximized: boolean) => void) => () => void
-  /** Focused, shown and not minimized, from the window itself. */
+  /** Focused, shown and not minimized, from the owning window itself. */
   isWindowActive: () => Promise<boolean>
   onWindowActiveChanged: (callback: (active: boolean) => void) => () => void
+  /** Shown and not minimized (includes unfocused visible windows), from the owning window itself. */
+  isWindowShown?: () => Promise<boolean>
+  onWindowShownChanged?: (callback: (shown: boolean) => void) => () => void
   requestClose: () => void
   popupMenu: () => void
+  openSettings: () => void
   onWindowCloseRequested: (callback: (data: { isQuitting: boolean }) => void) => () => void
   confirmWindowClose: () => void
   /** The user kept the window after a close request, which also cancels a pending quit. */

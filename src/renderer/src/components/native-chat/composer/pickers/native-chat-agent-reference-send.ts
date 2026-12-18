@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/react'
-import { imageReferenceToken } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
+import { promptLeafString } from '../editor/native-chat-prompt-document-text'
 import {
   agentReferenceNote,
   agentReferenceToken,
@@ -23,6 +23,15 @@ type SelectedReference = {
 
 function framedLabel(label: string): string {
   return printableAgentLabel(label).replace(/[\\"[\]]/g, '\\$&') || 'Agent'
+}
+
+/** Agent mentions inserted as pills; plain quoted text mentioning "(Orca agent" is not one. */
+export function promptHasAgentReferences(document: JSONContent | undefined): boolean {
+  return (
+    document !== undefined &&
+    (document.type === 'nativeChatAgentReference' ||
+      (document.content ?? []).some(promptHasAgentReferences))
+  )
 }
 
 /** Only a matching submitted document contributes targets; delivery owns the finished plain text. */
@@ -82,10 +91,7 @@ export function serializeNativeChatAgentReferences(
         })
         .join(node.type === 'doc' ? '\n' : '')
     }
-    const plain =
-      node.type === 'nativeChatImageReference'
-        ? imageReferenceToken(String(node.attrs?.attachmentId))
-        : (node.text ?? (typeof node.attrs?.token === 'string' ? node.attrs.token : ''))
+    const plain = promptLeafString(node.type, node.attrs, node.text)
     occurrences.push(plain)
     return plain
   }

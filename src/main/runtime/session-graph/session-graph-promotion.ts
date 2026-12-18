@@ -1,4 +1,5 @@
 import type { OrcaRuntimeWithResolveExitWaiters as ResolveExitWaitersMethods } from '../terminal/wait/terminal-wait-settlements'
+import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import type { OrcaRuntimeWithHasTerminalsForWorktree as HasTerminalsForWorktreeMethods } from './session-graph-reload-lifecycle'
 import type { OrcaRuntimeWithBindPtyIncarnationHandle as BindPtyIncarnationHandleMethods } from '../terminal/identity/terminal-handle-bindings'
 import type { OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees as CollectMobileVisibleGraphChangedWorktreesMethods } from '../session-tabs/inventory/session-tabs-inventory'
@@ -12,14 +13,24 @@ import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as ScheduleMobileS
 import type { OrcaRuntimeWithSyncMobileSessionTabs as SyncMobileSessionTabsMethods } from '../session-tabs/restoration/mobile-session-reconciliation'
 import { OrcaRuntimeWithNotifySshStateChanged } from '../workspaces/workspace-host-notifications'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ActiveGroupViewFacts } from '../view-facts/active-group-view-facts'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ReportedWorkspaceView } from '../../../shared/workspace-layout/workspace-layout-reported-view'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
-import type { SessionTitleAuthority } from '../session-tabs/publication/session-title-publisher'
+import type {
+  ScopedSessionTitleAuthority,
+  SessionTitleAuthority
+} from '../session-tabs/publication/session-title-publisher'
+import {
+  changedRelayKeys,
+  forgetDesktopRelayKeys
+} from '../../../shared/workspace-session/desktop-relay-ownership'
 
 export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifySshStateChanged {
   protected abstract captureSessionTitleAuthority(): SessionTitleAuthority
+  protected abstract beginScopedSessionTitleAuthority(
+    windowId: number,
+    rendererGeneration: string | null | undefined
+  ): ScopedSessionTitleAuthority | null
   protected abstract republishSessionTitleAuthorityChanges(
     before: SessionTitleAuthority,
     alreadyChanged?: ReadonlySet<string>
@@ -44,33 +55,95 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
   }
 
   /** Main-owned panes do not prove liveness or override certified exits; terminal records decide (L80). */
-  protected graphLeafConnected(ptyId: string | null, worktreeId: string): boolean {
+  protected graphLeafConnected(
+    ptyId: string | null,
+    worktreeId: string,
+    mainDecides = this.mainDecidesLiveness(worktreeId)
+  ): boolean {
     if (ptyId === null || this.getPtyLivenessVerdict(ptyId)?.status === 'exited') {
       return false
     }
-    return !this.mainDecidesLiveness(worktreeId) || this.ptysById.get(ptyId)?.connected === true
+    return !mainDecides || this.ptysById.get(ptyId)?.connected === true
   }
 
-  /** The group each workspace shows, as the attached window last reported it (syncWindowGraph). */
-  protected readonly activeGroupViewFacts = new ActiveGroupViewFacts()
+  /** A report changed what main-owned rows show (session-tabs-inventory.ts). */
+  protected abstract mainOwnedViewReported(workspaces: Iterable<string>): void
 
-  /** A paired desktop's `layout.reportView`: its reports count until its connection closes. */
+  /** Layout-owner builds: main, not a window frame, writes this workspace's rows. */
+  protected abstract mainWritesSessionRows(worktreeId: string): boolean
+
+  /** mainWritesSessionRows (and mainDecidesLiveness) read once for a loop over many workspaces. */
+  protected abstract captureMainOwnership(): (worktreeId: string) => boolean
+
+  protected hasHostWindow(): boolean {
+    if (
+      this.authoritativeWindowId !== null &&
+      this.authoritativeWindowId !== HEADLESS_RUNTIME_WINDOW_ID
+    ) {
+      return true
+    }
+    return this.windowPublishers.entries.size > 0
+  }
+
+  /** The window id currently reporting a desktop view for `worktreeId`, if any. */
+  windowIdReportingWorkspace(worktreeId: string): number | null {
+    return this.windowPublishers.views.windowIdFor(worktreeId)
+  }
+
+  /** Live PTY ids currently registered or mounted in `worktreeId`, for pre-O1 holder lookup. */
+  listPtyIdsForWorktree(worktreeId: string): string[] {
+    const ids: string[] = []
+    for (const pty of this.ptysById.values()) {
+      if (pty.worktreeId === worktreeId && pty.connected) {
+        ids.push(pty.ptyId)
+      }
+    }
+    return ids
+  }
+
+  /** A paired desktop's `layout.reportView`: its reports count until its view or connection closes. */
   reportClientView(
     connectionId: string,
     activeGroupByWorkspace: Readonly<Record<string, string | null>>,
-    refresh = false
+    viewByWorkspace?: Readonly<Record<string, ReportedWorkspaceView>>,
+    refresh = false,
+    viewId?: string,
+    closed = false,
+    liveViewIds?: readonly string[]
   ): void {
-    if (this.activeGroupViewFacts.mergeFromClient(connectionId, activeGroupByWorkspace, refresh)) {
+    if (closed) {
+      const affected = this.windowPublishers.views.dropClientView(connectionId, viewId)
+      if (affected.length > 0) {
+        this.mainOwnedViewReported(affected)
+      }
+      return
+    }
+    const beforeCursor = this.windowPublishers.views.changeCursor
+    if (
+      this.windowPublishers.views.reportFromClient(
+        connectionId,
+        activeGroupByWorkspace,
+        viewByWorkspace,
+        refresh,
+        viewId,
+        liveViewIds
+      )
+    ) {
       this.registerSubscriptionCleanup(
         `layout-view:${connectionId}`,
-        () => this.activeGroupViewFacts.dropClient(connectionId),
+        () => this.mainOwnedViewReported(this.windowPublishers.views.dropClient(connectionId)),
         connectionId
       )
     }
+    const changed = this.windowPublishers.views.changedWorkspacesSince(beforeCursor)
+    this.mainOwnedViewReported(
+      changed ??
+        new Set([...Object.keys(activeGroupByWorkspace), ...Object.keys(viewByWorkspace ?? {})])
+    )
   }
 
   protected editorOpenGroupFor(worktreeId: string): string | undefined {
-    return this.activeGroupViewFacts.groupFor(worktreeId, () => {
+    return this.windowPublishers.views.groupFor(worktreeId, this.hasHostWindow(), () => {
       const hostId = this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId)
       return hostId
         ? this.store?.getWorkspaceSession?.(hostId)?.activeGroupIdByWorktree?.[worktreeId]
@@ -154,7 +227,18 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
     ...args: Parameters<SyncMobileSessionTabsMethods['syncMobileSessionTabs']>
   ): ReturnType<SyncMobileSessionTabsMethods['syncMobileSessionTabs']>
 
+  protected abstract emitAbsorbedMobileSessionAliases(
+    absorbedAliases: ReadonlyMap<string, readonly string[]>,
+    changedWorktrees: Set<string>
+  ): void
+
   attachWindow(windowId: number): void {
+    if (windowId === HEADLESS_RUNTIME_WINDOW_ID) {
+      if (this.authoritativeWindowId === null) {
+        this.authoritativeWindowId = HEADLESS_RUNTIME_WINDOW_ID
+      }
+      return
+    }
     if (this.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID) {
       if (
         this.pendingHeadlessPromotionWindowId !== null &&
@@ -166,6 +250,7 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
       this.persistWindowlessPtyBindingsForDesktopAttach()
       this.pendingHeadlessPromotionWindowId = windowId
       this.authoritativeWindowId = windowId
+      this.windowPublishers.ensure(windowId)
       this.beginGraphReload(windowId)
       return
     }
@@ -174,6 +259,7 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
       this.persistWindowlessPtyBindingsForDesktopAttach()
       this.authoritativeWindowId = windowId
     }
+    this.windowPublishers.ensure(windowId)
   }
 
   protected persistWindowlessPtyBindingsForDesktopAttach(): void {
@@ -181,7 +267,7 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
       return
     }
     const partitions = new Map<
-      ExecutionHostId,
+      WorkspaceSessionPartitionId,
       {
         session: WorkspaceSessionState
         ptys: { pty: RuntimePtyWorktreeRecord; tabId: string }[]
@@ -236,7 +322,14 @@ export abstract class OrcaRuntimeWithAttachWindow extends OrcaRuntimeWithNotifyS
 
       this.store.setWorkspaceSession(
         {
-          ...session,
+          ...forgetDesktopRelayKeys(
+            session,
+            changedRelayKeys(
+              session.remoteSessionIdsByTabId,
+              remoteSessionIdsByTabId,
+              ptys.flatMap(({ tabId }) => (tabId ? [tabId] : []))
+            )
+          ),
           activeWorktreeIdsOnShutdown,
           ...(activeConnectionIdsAtShutdown.length > 0 ? { activeConnectionIdsAtShutdown } : {}),
           ...(Object.keys(remoteSessionIdsByTabId).length > 0 ? { remoteSessionIdsByTabId } : {})

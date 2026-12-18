@@ -26,13 +26,16 @@ type AutomationRuntimeDependencies = {
     'getGuestWebContentsId' | 'registerGuest' | 'unregisterGuest'
   >
   getAgentBrowserBridge(): Pick<AgentBrowserBridge, 'onTabClosed'> | null
-  executeRpc(
-    method: BrowserClientAutomationMethod,
-    params: Record<string, unknown>,
-    agent: boolean,
-    signal: AbortSignal
-  ): Promise<unknown>
+  executeRpc: BrowserClientPageAutomationRpc
 }
+
+export type BrowserClientPageAutomationRpc = (
+  method: BrowserClientAutomationMethod,
+  params: Record<string, unknown>,
+  agent: boolean,
+  signal: AbortSignal,
+  beforeInvoke?: () => void
+) => Promise<unknown>
 
 type AutomationRegistration = {
   pageHostGeneration: number
@@ -54,8 +57,20 @@ export class BrowserClientPageAutomationRuntime {
       input.method,
       { ...params, page: input.browserPageId },
       input.agent,
-      signal
+      signal,
+      () => this.assertRegistrationCurrent(input)
     )
+  }
+
+  private assertRegistrationCurrent(input: AutomationPageInput): void {
+    const current = this.registrations.get(input.browserPageId)
+    if (
+      !current ||
+      current.pageHostGeneration !== input.pageHostGeneration ||
+      current.webContentsId !== input.registration.webContentsId
+    ) {
+      throw new BrowserClientPageCommandError('browser_client_page_automation_registration_stale')
+    }
   }
 
   async retire(input: AutomationPageRetirement): Promise<void> {

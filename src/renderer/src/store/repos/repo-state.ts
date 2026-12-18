@@ -2,7 +2,7 @@ import type {
   FolderWorkspaceCreateInput,
   FolderWorkspaceCreateResult
 } from '../../../../shared/folder-workspaces/folder-workspace-create'
-import type { WslHostWindowsDriveRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+import type { AddRepoPathOptions } from './add-repo-path-options'
 import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import type { GhAccountBinding } from '../../../../shared/github/accounts/account-binding'
 import type { SshRepoReadoption } from '../../../../shared/remote-runtime/ssh/ssh-types'
@@ -37,7 +37,15 @@ import type {
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
 import type { ConfirmedUnsavedDiscards } from '../slices/worktrees/teardown/removed-workspace-unsaved-files'
+import type { HostCatalogIdentity } from '../host-catalog/host-catalog-fence'
 
+export type FolderWorkspaceDeleteOptions = {
+  executionHostId?: ExecutionHostId
+  /** Retry after the Archive script failed, removing the folder anyway. */
+  allowFailedArchiveHook?: boolean
+  /** The host call that removes the workspace, when its owner (a bot) must remove it; defaults to folder delete. */
+  remove?: () => Promise<boolean>
+}
 export const ERROR_TOAST_DURATION = 60_000
 
 export type RepoUpdate = Partial<
@@ -160,13 +168,7 @@ export type DeleteProjectGroupWithContainedProjectsResult =
 /** The owner of the folder being probed: its server's environment id, or `null` for this app. */
 export type FolderWorkspacePathStatusRouteOptions = { runtimeEnvironmentId: string | null }
 
-export type AddRepoPathOptions = {
-  runtimeEnvironmentId?: string | null
-  /** Overrides the host's basename naming for the new project. */
-  displayName?: string
-  /** The Add Project dialog shows a WSL host's Windows drive refusal inline; toasts above a modal cannot take clicks. */
-  onWindowsDriveRefusal?: (refusal: WslHostWindowsDriveRefusal) => void
-}
+export type { AddRepoPathOptions }
 
 export type RuntimeCatalogFetchOptions = {
   /** Whose catalog to fetch: a server's environment id, or `null` for this app's own. */
@@ -181,6 +183,8 @@ export type RepoSlice = {
   projectHostSetups: readonly ProjectHostSetup[]
   projectGroups: readonly ProjectGroup[]
   folderWorkspaces: readonly FolderWorkspace[]
+  repoCatalogByHost: Partial<Record<ExecutionHostId, HostCatalogIdentity>>
+  folderWorkspaceCatalogByHost: Partial<Record<ExecutionHostId, HostCatalogIdentity>>
   /** Local projects a WSL host now owns: never in `repos`/`folderWorkspaces`, read-only, chats only. */
   wslMovedProjects: readonly WslMovedProject[]
   fetchWslMovedProjects: () => Promise<void>
@@ -198,7 +202,10 @@ export type RepoSlice = {
   fetchRepos: (options: RuntimeCatalogFetchOptions) => Promise<void>
   fetchReposForAllHosts: (options?: AllHostRepoCatalogFetchOptions) => Promise<void>
   awaitLocalRepoCatalogSettlement: () => Promise<void>
-  fetchRuntimeEnvironmentRepos: (environmentId: string) => Promise<Repo[]>
+  fetchRuntimeEnvironmentRepos: (
+    environmentId: string,
+    discoverWorkspaces?: (repos: readonly Repo[]) => Promise<void>
+  ) => Promise<Repo[]>
   fetchProjectGroups: (options: RuntimeCatalogFetchOptions) => Promise<void>
   fetchProjectGroupsForAllHosts: (options?: AllHostCatalogFetchOptions) => Promise<void>
   fetchFolderWorkspaces: (options: RuntimeCatalogFetchOptions) => Promise<void>
@@ -236,7 +243,7 @@ export type RepoSlice = {
     connectionId?: string
     scanId?: string
     runtimeEnvironmentId: string | null
-    mode: 'group' | 'separate'
+    mode: 'project' | 'group' | 'separate'
   }) => Promise<ProjectGroupImportResult | null>
   /** `hostId` is the host of the project that seeds the group. */
   createProjectGroup: (name: string, hostId: ExecutionHostId) => Promise<ProjectGroup | null>
@@ -263,7 +270,7 @@ export type RepoSlice = {
   ) => Promise<boolean>
   deleteFolderWorkspace: (
     folderWorkspaceId: string,
-    options?: { executionHostId?: ExecutionHostId; allowFailedArchiveHook?: boolean }
+    options?: FolderWorkspaceDeleteOptions
   ) => Promise<boolean>
   // options.hostId targets a specific host's row + RPC target when the id exists on multiple hosts; else the group's own host owns the call.
   updateProjectGroup: (
@@ -283,7 +290,9 @@ export type RepoSlice = {
   moveProjectToGroup: (
     project: RepoHostTarget,
     groupId: string | null,
-    order?: number
+    order?: number,
+    // options.errorFeedback defaults to 'toast'; 'silent' is for bulk callers that report their own summary.
+    options?: { errorFeedback?: 'toast' | 'silent' }
   ) => Promise<boolean>
   // options.hostId is required: a bare id can resolve to another host's row (#13071). Removes nothing when that host has no row.
   // options.errorFeedback defaults to 'silent' so bulk/background callers keep their own aggregate reporting.

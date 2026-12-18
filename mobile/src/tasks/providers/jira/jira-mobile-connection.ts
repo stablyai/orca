@@ -1,4 +1,5 @@
 import type { JiraSite, JiraSiteSelection } from '../../../../../src/shared/jira/jira-types'
+import { translate } from '../../../i18n/mobile-i18n'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import { jiraConnectionStatusSchema } from './jira-reply-schema'
@@ -23,7 +24,13 @@ const DISCONNECTED: MobileJiraConnection = {
 export function extractJiraConnection(result: unknown): MobileJiraConnection {
   const decoded = jiraConnectionStatusSchema.safeParse(result)
   if (!decoded.success) {
-    return { ...DISCONNECTED, unavailableReason: 'Update Orca desktop to browse Jira on mobile.' }
+    return {
+      ...DISCONNECTED,
+      unavailableReason: translate(
+        'tasks.jiraConnect.updateHost',
+        'Update Orca on this host to browse Jira on mobile.'
+      )
+    }
   }
   const status = decoded.data
   const credentialError = status.credentialError?.trim() || null

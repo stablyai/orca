@@ -6,42 +6,57 @@ import type { NativeChatTaskListPredecessors } from '../../../../../../src/share
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
 import { isActionableStructuredAgentSessionPrompt } from '../../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
 import { nativeChatRowOffersRewind } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-rewind-eligibility'
+import type { MobileNativeChatTurnSummary } from '../turn-state/mobile-native-chat-turn-summary'
 import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { NativeChatTurnDiff } from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
 
 export type MobileNativeChatTurnRow = {
   turnDiff?: NativeChatTurnDiff
   turnStatus: NativeChatTurnStatus | null
+  /** What the turn did, for its settled line. */
+  turnSummary?: MobileNativeChatTurnSummary
   turnStatusAbove?: boolean
+  /** The live turn's line stands in for a bare "Working…" or "Waiting for <agent>…" live line under it, which is not drawn. */
+  turnStatusLive?: true
   turnExpanded: boolean
   turnKey?: string
   /** The row is the user message its turn starts from, whether or not the turn folds. */
   opensTurn?: true
+  /** An automation's row opened the turn. */
+  inAutomationTurn?: true
+  /** The turn said something or did something others see. */
+  inActingTurn?: true
   activeTurnIsWorking: boolean
+  /** Not a settled turn's last words, so its copy and ⋯ stay off. */
+  withoutMeta: boolean
   trailingRun: boolean
   workRun?: readonly NativeChatMessage[]
   joinsWorkRun?: boolean
+  /** The space above the row, from what the drawn row before it ends on. */
+  rowGap?: number
+  /** The space between the row's turn line and the rest of it. */
+  turnStatusGap?: number
   foldedAway?: boolean
+  hasReceipt?: boolean
   openReasoning?: ReadonlySet<string>
   mayStillGrow: boolean
   reasoningIsLive: boolean
   reasoningExpanded: boolean
   onToggleReasoning: (key: string) => void
-  // Pass roster disclosure only to roster rows so toggles cannot rerender every transcript row.
-  subagentGroupsOpen?: ReadonlySet<string>
-  onToggleSubagentGroup: (groupId: string) => void
   // Hold expanded user messages above recycled rows so scrolling away cannot collapse them.
   userMessageOpen: boolean
   onToggleUserMessage: (messageId: string) => void
 }
 
 /** The message and its derived render inputs share one reuse boundary. */
-export type MobileNativeChatRowProps = Omit<MobileNativeChatTurnRow, 'opensTurn'> & {
+export type MobileNativeChatRowProps = Omit<MobileNativeChatTurnRow, 'opensTurn' | 'hasReceipt'> & {
   message: NativeChatMessage
   rowKey: string
   previousTodoWrite: NativeChatToolCallBlock | undefined
   previousUpdatePlan: NativeChatToolCallBlock | undefined
   unsentNotice: string | undefined
+  /** The unsent notice is one only a newer Orca on the chat's computer fixes. */
+  unsentHostUpdate: boolean
   receipt: NativeChatResolvedPrompt | undefined
   awaiting: boolean
   runOwner: string | undefined
@@ -57,6 +72,7 @@ export type MobileNativeChatRowLookups = {
   /** The last plan each task-list tool wrote before each row, by row id. */
   taskListPredecessors: ReadonlyMap<string, NativeChatTaskListPredecessors>
   unsentNotices: ReadonlyMap<string, string>
+  unsentHostUpdates: ReadonlySet<string>
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   actionablePromptIds: readonly string[] | undefined
 }
@@ -68,7 +84,7 @@ export function resolveMobileNativeChatRowProps(
   lookups: MobileNativeChatRowLookups
 ): MobileNativeChatRowProps {
   const predecessors = lookups.taskListPredecessors.get(message.id)
-  const { opensTurn, ...turn } = lookups.resolveTurnRow(index, message)
+  const { opensTurn, hasReceipt: _hasReceipt, ...turn } = lookups.resolveTurnRow(index, message)
   const unsentNotice = message.unsent ? lookups.unsentNotices.get(message.id) : undefined
   // The phone nests no subagent sections; the chat's eligible ids still exclude other chats' rows.
   const rewindable = nativeChatRowOffersRewind(
@@ -83,6 +99,7 @@ export function resolveMobileNativeChatRowProps(
     previousTodoWrite: predecessors?.todowrite,
     previousUpdatePlan: predecessors?.update_plan,
     unsentNotice,
+    unsentHostUpdate: unsentNotice !== undefined && lookups.unsentHostUpdates.has(message.id),
     receipt: lookups.receipts?.get(message.id),
     awaiting: isActionableStructuredAgentSessionPrompt(message.id, lookups.actionablePromptIds),
     ...turn,

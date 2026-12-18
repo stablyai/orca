@@ -14,10 +14,7 @@ import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { isOrcaOwnedRemnant, removeManagedGrokHookEntries } from './grok-hook-config-cleanup'
-import {
-  removeGrokHookBackupEntries,
-  removeGrokHookBackupEntriesAsync
-} from './grok-hook-backup-cleanup'
+import { removeGrokHookBackupEntriesAsync } from './grok-hook-backup-cleanup'
 import { buildInstalledGrokConfig, GROK_EVENTS } from './grok-hook-config'
 import { installRemoteGrokHook } from './grok-hook-remote-install'
 import {
@@ -47,10 +44,6 @@ import {
 function getConfigPath(): string {
   // Use Grok's selected home and a dedicated managed file so unrelated user hook files stay untouched.
   return join(resolveGrokHomeDir(), 'hooks', 'orca-status.json')
-}
-
-export function getManagedCommandForTests(scriptPath: string): string {
-  return getGrokManagedCommand(scriptPath)
 }
 
 function isSymbolicLinkSync(configPath: string): boolean {
@@ -208,7 +201,7 @@ export class GrokHookService {
     )
   }
 
-  remove(): AgentHookInstallStatus {
+  async remove(): Promise<AgentHookInstallStatus> {
     const configPath = getConfigPath()
     if (process.platform === 'win32') {
       unregisterGrokHookOwnerSync()
@@ -235,7 +228,7 @@ export class GrokHookService {
     } else {
       writeHooksJson(configPath, cleanup.config)
     }
-    removeGrokHookBackupEntries(configPath)
+    await removeGrokHookBackupEntriesAsync(configPath)
     return notInstalledStatus(configPath)
   }
 

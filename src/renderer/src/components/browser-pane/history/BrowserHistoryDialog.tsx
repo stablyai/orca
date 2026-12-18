@@ -1,3 +1,4 @@
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useDeferredValue, useMemo, useRef, useState } from 'react'
 import { FileText, Trash2 } from 'lucide-react'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
@@ -18,13 +19,12 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { FooterKey } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
-import { getIntlLocale, translate } from '@/i18n/i18n'
+import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { useAppStore } from '@/store/index'
 import { requestBrowserFocus } from '../host-guest/input/browser-focus'
 import type { BrowserPageDocLocation } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { startOfLocalDay } from '../../../../../shared/automations/scheduling/automation-cron-occurrence'
+import { formatDayHeading, getHistoryFormats } from './browser-history-date-formats'
 import { formatKeybinding } from '../../../../../shared/keybindings/formatting'
 import type { RemovedBrowserHistory } from '@/store/slices/browser/browser-slice-contract'
 import type { BrowserAddressBarSuggestion } from '../assemble-chrome/address-bar/browser-address-bar-suggestions'
@@ -37,6 +37,7 @@ import {
   listBrowserHistoryRows,
   type BrowserHistoryClearRange
 } from './browser-history-view-rows'
+import { appStoreActions } from '@/store/actions'
 
 type BrowserHistoryDialogProps = {
   pageId: string
@@ -48,48 +49,13 @@ type BrowserHistoryDialogProps = {
 export default function BrowserHistoryDialog(
   props: BrowserHistoryDialogProps
 ): React.JSX.Element | null {
-  const open = useAppStore((s) => s.browserHistoryPageId === props.pageId)
+  const open = useAppStoreKey('browserHistoryPageId', (id) => id === props.pageId)
   return open ? <BrowserHistoryDialogContent {...props} /> : null
 }
 
-// Why cached per locale: the UI language can change while the app runs.
-let historyFormats: {
-  locale: string
-  dateFormat: Intl.DateTimeFormat
-  timeFormat: Intl.DateTimeFormat
-} | null = null
-
-function getHistoryFormats(
-  intlLocale: string = getIntlLocale()
-): NonNullable<typeof historyFormats> {
-  const locale = intlLocale
-  if (historyFormats?.locale !== locale) {
-    historyFormats = {
-      locale,
-      dateFormat: new Intl.DateTimeFormat(locale, { dateStyle: 'full' }),
-      timeFormat: new Intl.DateTimeFormat(locale, { timeStyle: 'short' })
-    }
-  }
-  return historyFormats
-}
-
-function formatDayHeading(
-  startsAt: number,
-  now: number,
-  dateFormat: Intl.DateTimeFormat,
-  t: Translate = translate
-): string {
-  const today = startOfLocalDay(now)
-  if (startsAt === today) {
-    return t('browser.history.today', 'Today')
-  }
-  if (startsAt === startOfLocalDay(today - 1)) {
-    return t('browser.history.yesterday', 'Yesterday')
-  }
-  return dateFormat.format(startsAt)
-}
-
 const CLEAR_RANGES: readonly BrowserHistoryClearRange[] = ['hour', 'today', 'all']
+const INITIAL_VISIBLE_HISTORY_ROWS = 150
+const HISTORY_ROWS_PAGE_SIZE = 200
 
 function clearRangeLabel(range: BrowserHistoryClearRange, t: Translate = translate): string {
   if (range === 'hour') {
@@ -107,13 +73,14 @@ function BrowserHistoryDialogContent({
 }: BrowserHistoryDialogProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const browserUrlHistory = useAppStore((s) => s.browserUrlHistory)
-  const workspaceDocHistory = useAppStore((s) => s.workspaceDocHistory)
-  const setBrowserHistoryPageId = useAppStore((s) => s.setBrowserHistoryPageId)
-  const clearBrowserHistory = useAppStore((s) => s.clearBrowserHistory)
-  const restoreBrowserHistory = useAppStore((s) => s.restoreBrowserHistory)
+  const browserUrlHistory = useAppStoreKey('browserUrlHistory')
+  const workspaceDocHistory = useAppStoreKey('workspaceDocHistory')
+  const setBrowserHistoryPageId = appStoreActions.setBrowserHistoryPageId
+  const clearBrowserHistory = appStoreActions.clearBrowserHistory
+  const restoreBrowserHistory = appStoreActions.restoreBrowserHistory
   const removeHistoryRow = useRemoveHistoryRow()
   const [query, setQuery] = useState('')
+  const [visibleLimit, setVisibleLimit] = useState(INITIAL_VISIBLE_HISTORY_ROWS)
   // Why in the footer and not a toast: the modal overlay covers the app's toaster.
   const [cleared, setCleared] = useState<RemovedBrowserHistory | null>(null)
   const deferredQuery = useDeferredValue(query)
@@ -122,7 +89,9 @@ function BrowserHistoryDialogContent({
     () => listBrowserHistoryRows(browserUrlHistory, workspaceDocHistory, deferredQuery),
     [browserUrlHistory, workspaceDocHistory, deferredQuery]
   )
-  const days = useMemo(() => groupBrowserHistoryRowsByDay(rows), [rows])
+  const visibleRows = useMemo(() => rows.slice(0, visibleLimit), [rows, visibleLimit])
+  const remainingCount = rows.length - visibleRows.length
+  const days = useMemo(() => groupBrowserHistoryRowsByDay(visibleRows), [visibleRows])
   const { dateFormat, timeFormat } = getHistoryFormats(intlLocale)
   const openedRowRef = useRef(false)
   const close = (): void => setBrowserHistoryPageId(null)
@@ -152,7 +121,7 @@ function BrowserHistoryDialogContent({
       onOpenChange={(next) => !next && close()}
       shouldFilter={false}
       onCloseAutoFocus={(event) => {
-        if (!openedRowRef.current) {
+        if (event.defaultPrevented || !openedRowRef.current) {
           return
         }
         // Request page focus after dialog teardown so its focus trap cannot pull it back.
@@ -185,7 +154,10 @@ function BrowserHistoryDialogContent({
       <CommandInput
         placeholder={t('browser.history.search', 'Search history')}
         value={query}
-        onValueChange={setQuery}
+        onValueChange={(next) => {
+          setQuery(next)
+          setVisibleLimit(INITIAL_VISIBLE_HISTORY_ROWS)
+        }}
         className="h-11 min-w-0 flex-1"
       />
       <CommandList className="max-h-[min(560px,calc(100vh-14rem))]">
@@ -234,6 +206,32 @@ function BrowserHistoryDialogContent({
             })}
           </CommandGroup>
         ))}
+        {remainingCount > 0 ? (
+          <div className="flex justify-center py-2">
+            <Button
+              variant="ghost"
+              size="xs"
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.stopPropagation()
+                }
+              }}
+              onClick={(event) => {
+                if (remainingCount <= HISTORY_ROWS_PAGE_SIZE) {
+                  event.currentTarget
+                    .closest('[cmdk-root]')
+                    ?.querySelector<HTMLInputElement>('[cmdk-input]')
+                    ?.focus()
+                }
+                setVisibleLimit((limit) => limit + HISTORY_ROWS_PAGE_SIZE)
+              }}
+            >
+              {t('browser.history.showMore', 'Show more ({{count}} remaining)', {
+                count: remainingCount
+              })}
+            </Button>
+          </div>
+        ) : null}
       </CommandList>
       <div
         className="flex items-center justify-between border-t border-border/60 px-3.5 py-2 text-2xs text-muted-foreground"
@@ -259,7 +257,7 @@ function BrowserHistoryDialogContent({
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="xs" disabled={!hasHistory}>
                 <Trash2 />
-                {t('browser.history.clear', 'Clear browsing history')}
+                {t('browser.history.clear', 'Clear history')}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" side="top">

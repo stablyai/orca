@@ -12,7 +12,7 @@ import { getRepoExecutionHostId } from '../../../../../shared/execution-host/exe
 import { useEffect, useMemo, useRef } from 'react'
 import { searchRuntimeRepoBaseRefDetails } from '@/runtime/source-control/references/runtime-repo-client'
 import { lookupLinearIssueUrl } from '@/lib/work-items/linear/linear-issue-url-lookup'
-import { searchJiraIssuesByKeyOrText } from '@/components/task-page/jira/listing/jira-key-or-text-search'
+import { searchJiraIssuesByKeyOrText } from '../../../../../shared/jira/jira-issue-input-search'
 import { linearWorkspaceScopeSignature } from '../../../../../shared/linear/workspace-types'
 import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
 import { getSmartWorkspaceLinearSearchQuery } from '../../../../../shared/new-workspace/smart-workspace-linear-intent'
@@ -23,6 +23,7 @@ import type { useWorkItemSourceFoundation } from './use-work-item-source-foundat
 
 export function useSmartWorkspaceSecondarySearches({
   foundation,
+  excludedBranchCount = 0,
   shouldQueryLinear,
   linearQuery,
   linearUrlIntent,
@@ -31,6 +32,7 @@ export function useSmartWorkspaceSecondarySearches({
   jiraSearchQuery
 }: {
   foundation: ReturnType<typeof useWorkItemSourceFoundation>
+  excludedBranchCount?: number
   shouldQueryLinear: boolean
   linearQuery: string
   linearUrlIntent: Parameters<typeof lookupLinearIssueUrl>[0]['intent'] | null
@@ -40,13 +42,7 @@ export function useSmartWorkspaceSecondarySearches({
 }): void {
   const {
     disabled,
-    jiraSource,
-    branchesEnabled,
-    repoBackedSourcesDisabled,
-    textOnly,
-    mode,
     selectedRepo,
-    debouncedQuery,
     setBranches,
     setBranchResultsSource,
     setBranchesLoading,
@@ -77,24 +73,26 @@ export function useSmartWorkspaceSecondarySearches({
   const branchSearchRequest = useMemo(
     () =>
       getBranchSearchRequest({
-        disabled: disabled || jiraSource.intent || linearUrlIntentOwnsInput,
-        branchesEnabled: branchesEnabled && !repoBackedSourcesDisabled,
-        textOnly,
-        mode,
+        disabled: disabled || foundation.jiraSource.intent || linearUrlIntentOwnsInput,
+        branchesEnabled: foundation.branchesEnabled && !foundation.repoBackedSourcesDisabled,
+        textOnly: foundation.textOnly,
+        mode: foundation.mode,
         selectedRepoId: selectedRepo?.id ?? null,
-        query: debouncedQuery,
-        limit: RESULT_LIMIT
+        query: foundation.debouncedQuery,
+        limit: RESULT_LIMIT,
+        excludedCount: excludedBranchCount
       }),
     [
-      branchesEnabled,
-      debouncedQuery,
+      foundation.branchesEnabled,
+      foundation.debouncedQuery,
       disabled,
-      jiraSource.intent,
+      excludedBranchCount,
+      foundation.jiraSource.intent,
       linearUrlIntentOwnsInput,
-      mode,
-      repoBackedSourcesDisabled,
+      foundation.mode,
+      foundation.repoBackedSourcesDisabled,
       selectedRepo?.id,
-      textOnly
+      foundation.textOnly
     ]
   )
 

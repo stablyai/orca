@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import { randomUUID } from 'node:crypto'
 import { observePtyForeground } from '../../pty/process-retirement/pty-master-foreground-observation'
 import type * as pty from 'node-pty'
@@ -17,20 +18,22 @@ import {
   inspectLocalPtyChildProcesses
 } from './local-pty-foreground-inspection'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
-import type { PtyProcessInspectionOptions } from '../pty/process-inspection'
+import {
+  steadyPollJudgesByJobMembership,
+  type PtyProcessInspectionOptions
+} from '../pty/process-inspection'
 import type { TerminalProcessInspection as PtyProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { TerminalOscColorQueryReplyColors } from '../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
-import {
-  _resetPtyOwnerHostColorsForTest,
-  setPtyOwnerHostColors
-} from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
+import { setPtyOwnerHostColors } from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
 import {
   advanceLoadGeneration,
-  clearPtyState,
-  pendingLocalPtySpawns,
-  ptyProcesses,
+  getLoadGeneration,
   ptyIncarnations,
-  resetLoadGeneration,
+  ptyLoadGeneration,
+  ptyProcesses,
+  ptyShutdownOperations,
+  ptyTerminationMode,
+  ptyWslDistroById,
   type DataCallback,
   type ExitCallback
 } from './local-pty-provider-state'
@@ -52,7 +55,6 @@ import {
   writeLocalPty
 } from './local-pty-session-operations'
 import { spawnLocalPty } from './local-pty-spawn'
-import { cancelAllPendingLocalPtySpawns } from './local-pty-spawn-state'
 import { killAllLocalPtys, killOrphanedLocalPtys, shutdownLocalPty } from './local-pty-termination'
 
 export class LocalPtyProvider implements IPtyProvider {
@@ -69,12 +71,24 @@ export class LocalPtyProvider implements IPtyProvider {
     this.opts = opts
   }
 
-  spawn(args: PtySpawnOptions): Promise<PtySpawnResult> {
-    return spawnLocalPty(args, () => this.opts)
+  async spawn(args: PtySpawnOptions): Promise<PtySpawnResult> {
+    const result = await spawnLocalPty(args, () => this.opts)
+    if (result.isReattach && ptyIncarnations.get(result.id) === result.incarnationId) {
+      this.refreshLoadGeneration(result.id)
+    }
+    return result
   }
 
-  // Local PTYs are always attached -- no-op. Remote providers use this to resubscribe.
-  async attach(_id: string): Promise<void> {}
+  async attach(id: string): Promise<void> {
+    this.refreshLoadGeneration(id)
+  }
+
+  private refreshLoadGeneration(id: string): void {
+    if (this.hasPty(id) && !ptyShutdownOperations.has(id) && !ptyTerminationMode.has(id)) {
+      ptyLoadGeneration.set(id, getLoadGeneration())
+    }
+  }
+
   hasPty(id: string): boolean {
     return ptyProcesses.has(id)
   }
@@ -88,8 +102,8 @@ export class LocalPtyProvider implements IPtyProvider {
   writeWithSettlement(id: string, data: string): WriteSettlement {
     return writeLocalPty(id, data) ? WRITE_ACCEPTED : writeRefused('provider_refused_write')
   }
-  resize(id: string, cols: number, rows: number): void {
-    resizeLocalPty(id, cols, rows)
+  resize(id: string, cols: number, rows: number, cell?: PtyCellSize): void {
+    resizeLocalPty(id, cols, rows, cell)
   }
 
   pauseProducer(id: string): void {
@@ -185,7 +199,10 @@ export class LocalPtyProvider implements IPtyProvider {
     const childProcessEvidence = await inspectLocalPtyChildProcesses(
       id,
       options?.steadyState !== true,
-      options?.ignoreDetached === true
+      options?.ignoreDetached === true,
+      // This provider never proves a shell idle, so the pane re-checks anyway; keep the cheap job-only read.
+      options?.jobMembershipOnly === true ||
+        steadyPollJudgesByJobMembership(options, foregroundProcess)
     )
     // Neither asynchronous inspection may publish a replacement pane's identity.
     if (ptyProcesses.get(id) !== proc || ptyIncarnations.get(id) !== incarnation) {
@@ -222,8 +239,17 @@ export class LocalPtyProvider implements IPtyProvider {
   }
 
   async listProcesses(opts?: { ptyIds?: readonly string[] }): Promise<PtyProcessInfo[]> {
-    const rows = await listLocalPtyProcesses()
-    return opts?.ptyIds ? rows.filter((row) => opts.ptyIds?.includes(row.id)) : rows
+    return listLocalPtyProcesses(opts?.ptyIds)
+  }
+
+  hasProvenWslPty(id: string, expectedIncarnationId?: string): boolean {
+    const incarnation = ptyIncarnations.get(id)
+    return (
+      ptyProcesses.has(id) &&
+      incarnation !== undefined &&
+      (expectedIncarnationId === undefined || expectedIncarnationId === incarnation) &&
+      Boolean(ptyWslDistroById.get(id)?.trim())
+    )
   }
 
   getDefaultShell(): Promise<string> {
@@ -247,8 +273,8 @@ export class LocalPtyProvider implements IPtyProvider {
     return onLocalPtyExit(callback)
   }
 
-  killOrphanedPtys(currentGeneration: number): { id: string }[] {
-    return killOrphanedLocalPtys(currentGeneration)
+  killOrphanedPtys(currentGeneration: number, canSweep: (id: string) => boolean): { id: string }[] {
+    return killOrphanedLocalPtys(currentGeneration, canSweep)
   }
 
   advanceGeneration(): number {
@@ -262,14 +288,4 @@ export class LocalPtyProvider implements IPtyProvider {
   killAll(): void {
     killAllLocalPtys()
   }
-}
-
-export function _resetLocalPtyProviderStateForTest(): void {
-  cancelAllPendingLocalPtySpawns()
-  pendingLocalPtySpawns.clear()
-  for (const id of ptyProcesses.keys()) {
-    clearPtyState(id)
-  }
-  resetLoadGeneration()
-  _resetPtyOwnerHostColorsForTest()
 }

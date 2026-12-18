@@ -5,6 +5,8 @@ import type { FleetAgentStatusEvidence } from '../../../../shared/orchestration/
 import type { OrchestrationDb } from '../db/orchestration-db'
 import type { AgentSessionRecordReader } from '../addressing/session-lineage/structured-session-lineage'
 
+export type CrewNamingAssignment = { dispatchId: string; taskTitle: string }
+
 export type CrewReadDependencies = {
   db: OrchestrationDb | null
   retainedDbExists: boolean
@@ -15,7 +17,7 @@ export type CrewReadDependencies = {
   paneForHandle: (handle: string) => string | null
   name: (
     party: AgentMessageSender['party'],
-    taskName: string | null,
+    assignment: CrewNamingAssignment | undefined,
     records: AgentSessionRecordReader | null
   ) => string | null
   callerPaneForHandle?: (handle: string) => string | null
@@ -23,7 +25,10 @@ export type CrewReadDependencies = {
   processForHandle?: (handle: string) => string | null
   callerProjection?: (handle: string) => DispatchCreator
   maxDepth?: () => number
+  /** Every pane's status evidence; a getter that projects the whole fleet on each read. */
   statuses: readonly FleetAgentStatusEvidence[]
+  /** These panes' evidence alone, as `statuses` reads it for them. */
+  statusesOfPanes?: (paneKeys: ReadonlySet<string>) => readonly FleetAgentStatusEvidence[]
   now?: number
   openIdentityRead?: () => CrewIdentityRead
   openRuntimeIdentityRead?: () => TerminalIdentityReadContext

@@ -1,4 +1,5 @@
-import { useAppStore } from '../../../store/index'
+import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getTerminalQuickCommandHostPromptMaxLength } from '@/lib/terminal/quick-commands/terminal-quick-command-host-prompt-limit'
 import {
   getRepoExecutionHostId,
@@ -11,16 +12,18 @@ export function TerminalQuickCommandEditorDialog({
   command,
   hostId,
   onOpenChange,
-  onSave
+  onSave,
+  onCloseAutoFocus
 }: {
   command: TerminalQuickCommand
   hostId: ExecutionHostId
   onOpenChange: (open: boolean) => void
   onSave: (command: TerminalQuickCommand) => Promise<boolean>
+  onCloseAutoFocus?: (event: Event) => void
 }): React.JSX.Element {
-  const repos = useAppStore((store) => store.repos)
-  const agentPromptMaxLength = useAppStore((store) =>
-    getTerminalQuickCommandHostPromptMaxLength(store, hostId)
+  const repos = useAppStoreKey('repos')
+  const agentPromptMaxLength = useAppStoreWithHostStatuses((_state, statuses) =>
+    getTerminalQuickCommandHostPromptMaxLength(statuses, hostId)
   )
   const hostRepos = hostId.startsWith('runtime:')
     ? repos.filter((repo) => getRepoExecutionHostId(repo) === hostId)
@@ -31,10 +34,12 @@ export function TerminalQuickCommandEditorDialog({
       open
       mode="add"
       command={command}
+      hostId={hostId}
       repos={hostRepos}
       agentPromptMaxLength={agentPromptMaxLength}
       onOpenChange={onOpenChange}
       onSave={onSave}
+      onCloseAutoFocus={onCloseAutoFocus}
     />
   )
 }

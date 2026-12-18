@@ -1,5 +1,6 @@
 import type { BaseRefSearchResult } from '../../../../shared/repository/repo-types'
 import { branchRefLabel } from '../../../../shared/git/refs/branch-ref-label'
+import { getRefSearchTokens } from '../../../../shared/git/refs/ref-search-tokens'
 import { isSafeGitRefName } from '../../../../shared/git/status/git-status-upstream-ref'
 import { isRemoteHeadRef } from '../../../../shared/source-control/hosted-review/hosted-review-refs'
 
@@ -39,20 +40,33 @@ export function parseBranchRef(line: string): BranchRef | null {
 
 export function resolveConfiguredRemoteBranchName(
   fullRef: string,
-  longestFirstRemoteNames: readonly string[]
+  remoteNames: readonly string[] | ReadonlySet<string>
 ): string | null {
   if (!fullRef.startsWith('refs/remotes/')) {
     return null
   }
   const remoteAndBranch = fullRef.slice('refs/remotes/'.length)
-  const remote = longestFirstRemoteNames.find((name) => remoteAndBranch.startsWith(`${name}/`))
+  if ('has' in remoteNames) {
+    for (
+      let slash = remoteAndBranch.lastIndexOf('/');
+      slash > 0;
+      slash = remoteAndBranch.lastIndexOf('/', slash - 1)
+    ) {
+      if (remoteNames.has(remoteAndBranch.slice(0, slash))) {
+        return remoteAndBranch.slice(slash + 1) || null
+      }
+    }
+    return null
+  }
+  // Snapshot callers already order their arrays by longest name first.
+  const remote = remoteNames.find((name) => remoteAndBranch.startsWith(`${name}/`))
   return remote ? remoteAndBranch.slice(remote.length + 1) || null : null
 }
 
 export function resolveLocalBranchName(
   fullRef: string,
   fallback: string,
-  remotes: string[]
+  remotes: readonly string[] | ReadonlySet<string>
 ): string {
   if (fullRef.startsWith('refs/heads/')) {
     return fullRef.slice('refs/heads/'.length) || fallback
@@ -67,8 +81,34 @@ export function resolveLocalBranchName(
   )
 }
 
-export function matchesBranchRef(ref: BranchRef, query: string, remoteOnly: boolean): boolean {
-  return (!remoteOnly || ref.refName.startsWith('refs/remotes/')) && ref.searchName.includes(query)
+// Substring match, or tokens matched per segment (git `*` never crosses `/`): without an edge
+// slash the ref has one segment per token; an edge slash requires a further segment on that side.
+function createBranchRefMatcher(query: string): (searchName: string) => boolean {
+  const tokens = getRefSearchTokens(query)
+  const leading = query.startsWith('/')
+  const trailing = query.endsWith('/')
+  const segmented = tokens.length > 1 || (tokens.length === 1 && (leading || trailing))
+  const matchesAt = (segments: string[], start: number): boolean =>
+    tokens.every((token, index) => segments[start + index].includes(token))
+  return (searchName) => {
+    if (searchName.includes(query)) {
+      return true
+    }
+    if (!segmented) {
+      return false
+    }
+    const segments = searchName.split('/')
+    const lastStart = segments.length - tokens.length - (trailing ? 1 : 0)
+    if (!leading && !trailing) {
+      return lastStart === 0 && matchesAt(segments, 0)
+    }
+    for (let start = leading ? 1 : 0; start <= lastStart; start += 1) {
+      if (matchesAt(segments, start)) {
+        return true
+      }
+    }
+    return false
+  }
 }
 
 export function projectBranchRefs(
@@ -101,10 +141,12 @@ export function createBranchRefProjection(
     .trim()
     .replace(/[*?[\]\\]/g, '')
     .toLowerCase()
+  const matches = createBranchRefMatcher(normalized)
   const longestFirst = [...remotes].sort((left, right) => right.length - left.length)
   return (ref) => {
     if (
-      !matchesBranchRef(ref, normalized, remoteOnly) ||
+      (remoteOnly && !ref.refName.startsWith('refs/remotes/')) ||
+      !matches(ref.searchName) ||
       isRemoteHeadRef(ref.refName, longestFirst)
     ) {
       return null

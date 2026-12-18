@@ -1,3 +1,4 @@
+import type { AttachmentInsertion } from '../../composer/editor/native-chat-composer-input'
 import { resolveContinuedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { translate } from '@/i18n/i18n'
 import type {
@@ -8,7 +9,9 @@ import type {
 export type NativeChatAttachmentFocusOptions = { focus?: boolean }
 
 export type NativeChatResolvedPathOperation = {
-  apply: (insertReferences: ((paths: string[]) => void) | null) => boolean
+  apply: (
+    insertReferences: ((paths: string[], placements?: AttachmentInsertion[]) => void) | null
+  ) => boolean
   cancel: () => void
 }
 
@@ -43,8 +46,13 @@ export function nativeChatAttachmentOwnerUnchanged(
     )
   }
   if (captured.kind === 'remote' && current.kind === 'remote') {
-    // Why: an image saved on one server is unreadable on another.
-    return captured.clipboardImageEnvironmentId === current.clipboardImageEnvironmentId
+    // Why: a file saved on one server or worktree is unreadable from another.
+    return (
+      captured.clipboardImageEnvironmentId === current.clipboardImageEnvironmentId &&
+      captured.staging?.environmentId === current.staging?.environmentId &&
+      captured.staging?.worktreeId === current.staging?.worktreeId &&
+      captured.staging?.executionHostId === current.staging?.executionHostId
+    )
   }
   return captured.kind === current.kind && captured.kind !== 'not-ready'
 }

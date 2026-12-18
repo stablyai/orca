@@ -13,6 +13,9 @@ import type { TerminalDocumentScope } from '../document-scope'
 import type { TerminalDocumentTerminal } from '../document-terminal-shape'
 import { scheduleDocumentFrame } from '../document-frame-registry'
 import { applyFitScale } from '../viewport/fit-scale'
+import { resizeTerminal } from '../viewport/resize-terminal'
+import { isTerminalOscLinkRanges } from '../../../../../src/shared/terminal/links/terminal-osc-link-ranges'
+import { setDocumentPredictiveInitReplaying } from './predictive-echo'
 import {
   isAltScreenActive,
   normalizeInitialData,
@@ -26,13 +29,11 @@ import {
   resetTerminalDataReplyAuthority
 } from './query-reply'
 import { cancelSelect } from '../selection/selection-mode'
-import { resetEvictionCounter } from '../selection/selection-state-and-eviction'
 import { beginTerminalSurfaceSwap, commitTerminalSurfaceSwap } from './surface-swap'
 import { attachTermObservers } from './term-observers'
 import { applyTerminalTheme } from './terminal-theme'
 import { attachWebglAddon, cancelWebglContextRecovery } from './webgl-recovery'
 import { afterWritesDrained, enqueueWrite, pumpWrites, resetWriteQueue } from './write-queue'
-import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../../../src/shared/terminal/replay/terminal-scrollback-policy'
 import { activateOrcaTerminalUnicodeProvider } from '../../../../../src/shared/terminal/appearance/terminal-unicode-provider'
 
 function openTerminal(scope: TerminalDocumentScope, cols: number, rows: number) {
@@ -43,7 +44,7 @@ function openTerminal(scope: TerminalDocumentScope, cols: number, rows: number) 
     minimumContrastRatio: scope.terminalMinimumContrastRatio,
     ...terminalFontOptions(scope),
     fontSize: terminalFontPxForScale(scope.currentTextScale),
-    scrollback: DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT,
+    scrollback: scope.scrollbackRows,
     // Parser query replies need stdin enabled; native still validates their grammar.
     disableStdin: false,
     cursorBlink: MOBILE_TERMINAL_CARET_OPTIONS.cursorBlink,
@@ -154,9 +155,13 @@ export function init(
   updateMouseModeFromData(scope, replayData)
   scope.activeAltScreenSnapshot = isAltScreenActive(replayData)
   scope.pendingReplayScrollAnchorRows = scope.activeAltScreenSnapshot ? null : scrollAnchorRows
-  scope.initialOscLinks = Array.isArray(nextOscLinks) ? nextOscLinks : []
+  // Row moves walk the links from the bottom up, so they are kept sorted by row.
+  scope.initialOscLinks = isTerminalOscLinkRanges(nextOscLinks)
+    ? [...nextOscLinks].sort((a, b) => a.row - b.row)
+    : []
   scope.initialOscLinkRowOffset = 0
   scope.initialOscLinkEvictionReady = false
+  setDocumentPredictiveInitReplaying(scope, true)
   // Pre-ready engines already occupy the committed surface; only replacements need hidden replay.
   const surfaceSwap = reused ? null : beginTerminalSurfaceSwap(scope)
 
@@ -166,6 +171,7 @@ export function init(
     nextTerm = reused
     scope.term = reused
     reused.reset()
+    reused.options.scrollback = scope.scrollbackRows
     reused.options.fontSize = terminalFontPxForScale(scope.currentTextScale)
     reused.resize(cols || 80, rows || 24)
     // Seed the reported grid so its first box change can trigger one DOM-column refit.
@@ -181,7 +187,6 @@ export function init(
     enqueueWrite(scope, ESC + '[0m' + replayData)
   }
 
-  resetEvictionCounter(scope)
   cancelSelect(scope)
   attachTermObservers(scope)
   attachTerminalQueryReplyBridge(scope, nextTerm, gen)
@@ -211,6 +216,7 @@ export function init(
       captureInitialOscLinkTexts(scope)
       scope.initialOscLinkRowOffset = 0
       scope.initialOscLinkEvictionReady = true
+      setDocumentPredictiveInitReplaying(scope, false)
       applyFitScale(scope, 'init-replay')
       // Hidden renderers may not paint yet; report the available box at ready too.
       reportLaidOutCellBox(scope)
@@ -242,7 +248,7 @@ export function resize(scope: TerminalDocumentScope, cols: number, rows: number)
     return
   }
   scope.initRows = rows || scope.initRows
-  scope.term.resize(cols || scope.term.cols, rows || scope.term.rows)
+  resizeTerminal(scope, cols || scope.term.cols, rows || scope.term.rows)
   emitKeyboardAvoidanceMetrics(scope)
   applyFitScale(scope, 'resize-msg')
   notify(scope, { type: 'ready', cols: cols, rows: rows })
@@ -251,6 +257,7 @@ export function resize(scope: TerminalDocumentScope, cols: number, rows: number)
 // Invalidate queued init frames by generation and dispose both committed and pending-swap engines, deduping identical instances.
 export function stopTerminalInit(scope: TerminalDocumentScope) {
   scope.terminalGeneration++
+  resetWriteQueue(scope)
   for (const terminal of new Set([scope.term, scope.committedTerm])) {
     try {
       terminal?.dispose()

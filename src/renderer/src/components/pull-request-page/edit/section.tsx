@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { ArrowRight, ChevronDown, CircleDashed, CircleDot, LoaderCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -19,6 +19,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { PullRequestPageProjectOrigin } from '../page-types'
 import { getStateTone } from '../presentation/state-badge'
 import { changeIssueState, toggleIssueAssignee, toggleIssueLabel } from './issue-updates'
+import { appStoreActions } from '@/store/actions'
 
 export function GHEditSection({
   item,
@@ -54,8 +55,8 @@ export function GHEditSection({
   const [localAssignees, setLocalAssignees] = useState<string[]>(assignees)
   const editedAssigneesItemKeyRef = useRef<string | null>(null)
   const assigneesItemKey = `${item.repoId}\0${item.id}`
-  const patchWorkItem = useAppStore((s) => s.patchWorkItem)
-  const patchProjectRowContent = useAppStore((s) => s.patchProjectRowContent)
+  const patchWorkItem = appStoreActions.patchWorkItem
+  const patchProjectRowContent = appStoreActions.patchProjectRowContent
   const ownerTarget = useAppStore(
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? repoId ?? null, sourceContext))
   )
@@ -220,7 +221,7 @@ export function GHEditSection({
         </PopoverTrigger>
         <PopoverContent className="popover-scroll-content scrollbar-sleek w-52 p-1" align="start">
           {repoLabels.error ? (
-            <div className="px-2 py-3 text-center text-[12px] text-destructive">
+            <div className="px-2 py-3 text-center text-[12px] text-destructive wrap-anywhere">
               {repoLabels.error}
             </div>
           ) : (
@@ -291,7 +292,7 @@ export function GHEditSection({
         </PopoverTrigger>
         <PopoverContent className="popover-scroll-content scrollbar-sleek w-52 p-1" align="start">
           {repoAssignees.error ? (
-            <div className="px-2 py-3 text-center text-[12px] text-destructive">
+            <div className="px-2 py-3 text-center text-[12px] text-destructive wrap-anywhere">
               {repoAssignees.error}
             </div>
           ) : (
@@ -347,9 +348,9 @@ export function GHEditSection({
         size="sm"
         onClick={() => onUse(item)}
         className="ml-auto gap-2"
-        aria-label={t('auto.components.PullRequestPage.61452f2143', 'Start workspace from issue')}
+        aria-label={t('auto.components.PullRequestPage.61452f2143', 'Start workspace')}
       >
-        {t('auto.components.PullRequestPage.61452f2143', 'Start workspace from issue')}
+        {t('auto.components.PullRequestPage.61452f2143', 'Start workspace')}
         <ArrowRight className="size-4" />
       </Button>
     </div>

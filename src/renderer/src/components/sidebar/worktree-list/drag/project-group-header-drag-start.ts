@@ -7,19 +7,20 @@ import type { PointerEvent } from 'react'
 import {
   getProjectGroupHeaderDragBucketKey,
   measureProjectGroupHeaderDragRects,
-  type ProjectGroupHeaderDragBucketKey
+  type ProjectGroupHeaderDragBucketKey,
+  type ProjectGroupHeaderDragItem
 } from './project-group-header-drop'
 import {
   isProjectGroupHeaderActionTarget,
   isProjectGroupHeaderDragHandleTarget,
   type ProjectGroupHeaderDragSession
 } from './project-group-header-drag-contract'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 
 export function createProjectGroupHeaderDragSession(args: {
   event: PointerEvent<HTMLElement>
+  allowWindowDrop?: boolean
   groupId: string
-  projectGroupById: ReadonlyMap<string, ProjectGroup>
+  projectGroupById: ReadonlyMap<string, ProjectGroupHeaderDragItem>
   sidebarProjectGroupHeaderIdsByBucket: ReadonlyMap<
     ProjectGroupHeaderDragBucketKey,
     readonly string[]
@@ -52,7 +53,7 @@ export function createProjectGroupHeaderDragSession(args: {
   const sidebarProjectGroupHeaderIds =
     rootProjectHeaderKeys ?? args.sidebarProjectGroupHeaderIdsByBucket.get(bucketKey) ?? []
   // Why: a lone group in a parent bucket cannot move without reparenting.
-  if (sidebarProjectGroupHeaderIds.length <= 1) {
+  if (sidebarProjectGroupHeaderIds.length <= 1 && !args.allowWindowDrop) {
     return null
   }
   const container = args.getScrollContainer()
@@ -66,6 +67,9 @@ export function createProjectGroupHeaderDragSession(args: {
     bucketKey,
     sidebarProjectGroupHeaderIds,
     pointerId: args.event.pointerId,
+    pointerType: args.event.pointerType,
+    aliasedPointerId: null,
+    ignoredPenPointerIds: new Set(),
     rootProjectHeaderKeys,
     rootProjectHeaderHostId,
     headerRects: rootProjectHeaderKeys

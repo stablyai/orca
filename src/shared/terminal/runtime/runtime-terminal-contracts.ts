@@ -1,4 +1,3 @@
-import type { TerminalLaunchResult } from '../../agent-session/lifecycle/agent-session-resume'
 import type * as AgentSessionResume from '../../agent-session/lifecycle/agent-session-resume'
 import type { StartupCommandDelivery } from '../../agent-launch/startup/codex-startup-delivery'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
@@ -57,6 +56,8 @@ export type RuntimeTerminalVisualTerminalNode = {
   tabId: string
   leafId: string
   title: string | null
+  /** A user's name for this pane from the host's saved layout; absent when unset or the host predates it. */
+  paneTitle?: string
   connected: boolean
   active: boolean
 }
@@ -110,6 +111,16 @@ export type RuntimeTerminalListResult = {
   truncated: boolean
   /** Absent from hosts that predate the field; treat that scope as unverifiable. */
   hostScope?: RuntimeTerminalListHostScope
+}
+
+/** A `terminal.list` row asked for with `includePreview: false`: the host leaves `preview` out. */
+export type RuntimeTerminalSummaryWithoutPreview = Omit<RuntimeTerminalSummary, 'preview'>
+
+export type RuntimeTerminalListResultWithoutPreview = Omit<
+  RuntimeTerminalListResult,
+  'terminals'
+> & {
+  terminals: RuntimeTerminalSummaryWithoutPreview[]
 }
 
 export type RuntimeTerminalOrphanAdoptionClaim = {
@@ -204,6 +215,12 @@ export type RuntimeTerminalRowMetadata = {
   trailingSpaces: number
 }
 
+export type RuntimeTerminalProjection = {
+  lines: string[]
+  draft?: string
+  tailRows?: RuntimeTerminalRowMetadata[]
+}
+
 export type RuntimeTerminalRead = {
   handle: string
   status: RuntimeTerminalState
@@ -257,6 +274,8 @@ type RuntimeTerminalCreateBaseRequestPayload = {
   resumeProviderSession?: AgentSessionResume.AgentProviderSessionMetadata
   launchToken?: string
   launchAgent?: TuiAgent
+  /** Options `command` applies; the window spawns with them so paired phones can show them. */
+  sessionOptions?: Record<string, string | boolean>
   trustWorktreeId?: string
   viewMode?: 'terminal' | 'chat'
   startupCommandDelivery?: StartupCommandDelivery
@@ -283,7 +302,7 @@ export type RuntimeTerminalSplit = {
   leafId?: string
 }
 
-export type RuntimeTerminalResolvePane = TerminalLaunchResult & {
+export type RuntimeTerminalResolvePane = AgentSessionResume.TerminalLaunchResult & {
   handle: string
   /** Host-owned PTY incarnation used to fence remote identity observations. */
   incarnationId?: string | null
@@ -333,6 +352,7 @@ export type RuntimeTerminalWaitBlockedReason =
   | 'agent-approval-prompt'
   | 'agent-sign-in-prompt'
   | 'agent-startup-menu-prompt'
+  | 'agent-unexpected-composer-text'
 
 export type RuntimeTerminalWait = {
   handle: string

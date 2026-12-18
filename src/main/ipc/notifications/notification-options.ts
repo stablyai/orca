@@ -1,30 +1,53 @@
 import { formatAgentTypeLabel } from '../../../shared/agent-status/presentation/agent-type-label'
 import type { NotificationDispatchRequest } from '../../../shared/notifications/notification-settings-types'
-
-type NotificationTranslator = (key: string, fallback: string) => string
+import {
+  hasSlackMentionMarkup,
+  transformWithPlainSlackMentions
+} from '../../../shared/connectors/slack-message-markup'
+import { markdownPlainText } from '../../../shared/markdown/markdown-plain-text'
+import { quietBotResultText } from '../../../shared/bot-quiet-result'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import {
+  buildAgentFailureNotificationText,
+  type NotificationTranslator
+} from './agent-failure-notification-body'
 
 const englishNotificationCopy: NotificationTranslator = (_key, fallback) => fallback
 
 const NOTIFICATION_AGENT_LABEL_MAX_LENGTH = 40
 const NOTIFICATION_TITLE_CONTEXT_MAX_LENGTH = 80
 const NOTIFICATION_BODY_PREVIEW_MAX_LENGTH = 180
+// Bound Markdown stripping on huge replies while leaving ample headroom before the 180-char cut.
+const NOTIFICATION_MARKDOWN_SCAN_LIMIT = 4_096
 
 export function buildNotificationOptions(
   args: NotificationDispatchRequest,
   translate: NotificationTranslator = englishNotificationCopy
-): {
-  title: string
-  body: string
-  silent?: boolean
-} {
+): { title: string; body: string; silent?: boolean } {
   if (args.source === 'terminal-bell') {
     const attention = translate('notifications.bell.attentionRequested', 'Attention requested')
+    const worktreeLabel = normalizeNotificationText(
+      args.worktreeLabel,
+      NOTIFICATION_TITLE_CONTEXT_MAX_LENGTH
+    )
+    const title = normalizeNotificationText(
+      args.terminalTitle,
+      NOTIFICATION_TITLE_CONTEXT_MAX_LENGTH
+    )
+    // Carry the pane title in the body unless it already names the workspace in the summary.
+    const titleContext = worktreeLabel && title !== worktreeLabel ? title : ''
     return {
       title: fillNotificationPlaceholders(
         translate('notifications.bell.title', 'Bell in {{worktree}}'),
-        { worktree: args.worktreeLabel ?? translateWorkspace(translate) }
+        { worktree: worktreeLabel || title || translateWorkspace(translate) }
       ),
-      body: args.repoLabel ? `${args.repoLabel} · ${attention}` : attention
+      body: titleContext
+        ? args.repoLabel
+          ? `${args.repoLabel} · ${titleContext}`
+          : titleContext
+        : args.repoLabel
+          ? `${args.repoLabel} · ${attention}`
+          : attention
     }
   }
 
@@ -43,15 +66,31 @@ export function buildNotificationOptions(
   return buildAgentTaskCompleteFallbackNotificationOptions(args, translate)
 }
 
+/** True only when `buildNotificationOptions` can rewrite Slack mention tokens in `agentLastAssistantMessage`. */
+export function notificationNeedsSlackReplyCheck(args: NotificationDispatchRequest): boolean {
+  return (
+    args.source === 'agent-task-complete' &&
+    !args.agentRepliesInSlack &&
+    Boolean(
+      args.agentLastAssistantMessage && hasSlackMentionMarkup(args.agentLastAssistantMessage)
+    ) &&
+    agentFailureSentence(args) === null
+  )
+}
+
 function translateWorkspace(translate: NotificationTranslator): string {
   return translate('notifications.workspaceFallback', 'workspace')
 }
 
 // Fill after translating: headless, pre-init and wrapped translators only map keys to templates.
-function fillNotificationPlaceholders(template: string, values: Record<string, string>): string {
-  return template.replace(/\{\{\s*(\w+)\s*\}\}/g, (placeholder, name: string) =>
-    Object.hasOwn(values, name) ? values[name] : placeholder
-  )
+function fillNotificationPlaceholders(
+  template: string,
+  values: Record<string, string | undefined>
+): string {
+  return template.replace(/\{\{\s*(\w+)\s*\}\}/g, (placeholder, name: string) => {
+    const value = Object.hasOwn(values, name) ? values[name] : undefined
+    return value !== undefined ? value : placeholder
+  })
 }
 
 function buildAgentTaskCompleteNotificationOptions(
@@ -62,13 +101,21 @@ function buildAgentTaskCompleteNotificationOptions(
     return null
   }
 
-  const agentLabel = formatNotificationAgentLabel(args.agentType)
+  const agentLabel = formatAgentTypeLabel(
+    normalizeNotificationText(args.agentType, NOTIFICATION_AGENT_LABEL_MAX_LENGTH),
+    translate('notifications.agentFallback', 'Agent')
+  )
   const worktreeContext = formatNotificationWorktreeContext(args, translate)
   const statusText = formatAgentNotificationStatusText(args, translate)
 
   return {
     title: `${worktreeContext} - ${agentLabel} ${statusText}`,
-    body: buildAgentTaskCompleteRichBody(args, translate) ?? `${agentLabel} ${statusText}.`
+    body:
+      buildAgentTaskCompleteRichBody(args, translate) ??
+      fillNotificationPlaceholders(
+        translate('notifications.agentTaskComplete.fallbackBody', '{{agentLabel}} {{statusText}}.'),
+        { agentLabel, statusText }
+      )
   }
 }
 
@@ -136,19 +183,57 @@ function buildAgentTaskCompleteRichBody(
   args: NotificationDispatchRequest,
   translate: NotificationTranslator
 ): string | null {
-  const assistantMessage = normalizeNotificationText(
-    args.agentLastAssistantMessage,
-    NOTIFICATION_BODY_PREVIEW_MAX_LENGTH
-  )
-  if (assistantMessage) {
-    return assistantMessage
+  const failure = agentFailureSentence(args, translate)
+  if (failure) {
+    return failure
   }
+  const pending = buildAgentPendingBody(args, translate)
+  if (pending !== undefined) {
+    return pending
+  }
+  const rawReply = args.agentLastAssistantMessage?.trim()
+  if (rawReply) {
+    const reply = args.agentBotSession ? quietBotResultText(rawReply).trim() : rawReply
+    if (!reply) {
+      return null
+    }
+    const bounded = sliceAtCodeUnitLimit(reply, NOTIFICATION_MARKDOWN_SCAN_LIMIT)
+    const plain = args.agentRepliesInSlack
+      ? transformWithPlainSlackMentions(bounded, markdownPlainText)
+      : markdownPlainText(bounded)
+    // Markup-only replies (e.g. a horizontal rule) fall back to the status line, not an older tool call.
+    return normalizeNotificationText(plain, NOTIFICATION_BODY_PREVIEW_MAX_LENGTH) || null
+  }
+  return buildAgentToolBody(args.agentToolName, args.agentToolInput, translate)
+}
 
-  const toolName = normalizeNotificationText(args.agentToolName, 60)
-  const toolInput = normalizeNotificationText(
-    args.agentToolInput,
-    NOTIFICATION_BODY_PREVIEW_MAX_LENGTH
-  )
+function buildAgentPendingBody(
+  args: NotificationDispatchRequest,
+  translate: NotificationTranslator
+): string | null | undefined {
+  const pending = args.agentPendingPrompt
+  if (!pending) {
+    return undefined
+  }
+  if ('question' in pending) {
+    const raw = pending.question?.trim()
+    return raw
+      ? normalizeNotificationText(
+          markdownPlainText(sliceAtCodeUnitLimit(raw, NOTIFICATION_MARKDOWN_SCAN_LIMIT)),
+          NOTIFICATION_BODY_PREVIEW_MAX_LENGTH
+        ) || null
+      : undefined
+  }
+  return buildAgentToolBody(args.agentToolName, args.agentToolInput, translate) ?? undefined
+}
+
+function buildAgentToolBody(
+  rawToolName: string | undefined,
+  rawToolInput: string | undefined,
+  translate: NotificationTranslator
+): string | null {
+  const toolName = normalizeNotificationText(rawToolName, 60)
+  const toolInput = normalizeNotificationText(rawToolInput, NOTIFICATION_BODY_PREVIEW_MAX_LENGTH)
   if (toolName && toolInput) {
     return fillNotificationPlaceholders(
       translate('notifications.agentTool.usingWithInput', 'Using {{tool}}: {{input}}'),
@@ -171,46 +256,38 @@ function buildAgentTaskCompleteRichBody(
   return null
 }
 
+function agentFailureSentence(
+  args: NotificationDispatchRequest,
+  translate: NotificationTranslator = englishNotificationCopy
+): string | null {
+  const text = buildAgentFailureNotificationText(
+    args,
+    translate,
+    translate === englishNotificationCopy,
+    fillNotificationPlaceholders
+  )
+  return text ? normalizeNotificationText(text, NOTIFICATION_BODY_PREVIEW_MAX_LENGTH) || null : null
+}
+
 function buildAgentTaskCompleteFallbackNotificationOptions(
   args: NotificationDispatchRequest,
   translate: NotificationTranslator
-): {
-  title: string
-  body: string
-} {
+): { title: string; body: string } {
   return {
     title: fillNotificationPlaceholders(
       translate('notifications.taskComplete.title', 'Task complete in {{worktree}}'),
       { worktree: args.worktreeLabel ?? translateWorkspace(translate) }
     ),
-    body: buildAgentTaskCompleteFallbackBody(args, translate)
-  }
-}
-
-function buildAgentTaskCompleteFallbackBody(
-  args: NotificationDispatchRequest,
-  translate: NotificationTranslator
-): string {
-  return args.repoLabel
-    ? `${args.repoLabel}${args.terminalTitle ? ` · ${args.terminalTitle}` : ''}`
-    : (args.terminalTitle ??
+    body: args.repoLabel
+      ? `${args.repoLabel}${args.terminalTitle ? ` · ${args.terminalTitle}` : ''}`
+      : (args.terminalTitle ??
         translate('notifications.taskComplete.body', 'A coding agent finished working.'))
-}
-
-function formatNotificationAgentLabel(agentType: string | null | undefined): string {
-  return formatAgentTypeLabel(
-    normalizeNotificationText(agentType, NOTIFICATION_AGENT_LABEL_MAX_LENGTH)
-  )
+  }
 }
 
 function normalizeNotificationText(value: string | null | undefined, maxLength: number): string {
   const normalized = value?.replace(/\s+/g, ' ').trim() ?? ''
-  if (normalized.length <= maxLength) {
-    return normalized
-  }
-  const truncated = normalized.slice(0, maxLength - 1)
-  const lastCode = truncated.charCodeAt(truncated.length - 1)
-  const safeTruncated =
-    lastCode >= 0xd800 && lastCode <= 0xdbff ? truncated.slice(0, -1) : truncated
-  return `${safeTruncated}…`
+  return normalized.length <= maxLength
+    ? normalized
+    : `${sliceAtCodeUnitLimit(normalized, maxLength - 1)}…`
 }

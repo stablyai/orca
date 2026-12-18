@@ -1,14 +1,24 @@
+import {
+  isResumableTuiAgent,
+  normalizeAgentProviderSession
+} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { clearMigrationUnsupportedPtysForPaneKey } from '../../../agent-hooks/observations/migration-unsupported-pty-state'
 import { registerPty } from '../../../memory/pty-registry'
+import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+import { peekCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
+import { publishSpawnAccount } from './spawn-account'
 import {
   codexReattachedHomeRouteField,
   recordCodexPaneAccountForSpawn
 } from '../host-env/codex-home'
 import { closeStartupQueryAuthorityForPty } from '../provider/registry'
+import { recordTerminalMcpPaneForSpawn } from '../../../mcp-servers/terminal/terminal-mcp-panes'
 import { commitAttachedPtySize } from '../delivery/attached-pty-size'
 import { ptySizes } from '../delivery/visibility-state'
+import { startGridToRecord } from '../../../runtime/terminal/layout/pane-grid-recording'
 import { rememberPaneKeyForPty } from '../pane/key-state'
 import {
   pendingByPaneKey,
@@ -50,6 +60,20 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     target: state.codexSelectionTarget,
     settings: deps.getSettings?.()
   })
+  publishSpawnAccount(
+    state,
+    input.paneKey,
+    input.resumeArgvDropped,
+    state.isDaemonHostSpawn ? peekCodexPaneAccount(result.id) : null,
+    input.registration.rendererLaunchAuthority?.launchToken ??
+      result.launchNote?.launchToken ??
+      input.codexLaunchEnv?.ORCA_AGENT_LAUNCH_TOKEN
+  )
+  recordTerminalMcpPaneForSpawn({
+    ptyId: result.id,
+    isReattach: result.isReattach === true,
+    pane: state.terminalMcp
+  })
   if (input.hiddenDelivery === 'renderer-scoped' && input.initiallyHidden) {
     markRendererScopedHiddenAtCommit(state)
   }
@@ -61,12 +85,22 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     }
   }
   // Admission must precede reflow: a replaced spawn cannot resize its successor's model.
-  commitAttachedPtySize({
+  const committedSize = commitAttachedPtySize({
     result,
     requested: { cols: args.cols, rows: args.rows },
     cachedBeforeAttach: state.provisionalPtySize?.cachedBeforeAttach,
     reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
   })
+  const start = result.isReattach
+    ? null
+    : startGridToRecord(
+        result.coldRestore,
+        committedSize,
+        state.provisionalPtySize?.startGridUnmeasured ?? true
+      )
+  if (start) {
+    runtime?.notePaneStartGrid?.(result.id, start.grid, start.keepSaved)
+  }
   if (state.effectiveSessionAppId !== undefined && state.effectiveSessionAppId !== result.id) {
     ptySizes.delete(state.effectiveSessionAppId)
   }
@@ -88,7 +122,14 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     !result.isReattach &&
     result.agentSessionEnsure?.disposition !== 'adopted'
   ) {
-    agentHookServer.retireSleepingPaneOnSpawn(rememberedPaneKey)
+    const providerSession =
+      !input.resumeArgvDropped && normalizeAgentProviderSession(args.resumeProviderSession)
+    agentHookServer.retireSleepingPaneOnSpawn(
+      rememberedPaneKey,
+      providerSession && isResumableTuiAgent(args.launchAgent)
+        ? { agentType: args.launchAgent, providerSession }
+        : undefined
+    )
   }
   if (input.paneKeyAliases) {
     registerSpawnPaneKeyAliases(result, input.paneKey, input.paneKeyAliases)
@@ -114,6 +155,16 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     resumeArgvDropped: input.resumeArgvDropped,
     result
   })
+  const boundTarget = spawnWorktreeTarget(
+    input.registration.worktreeId ?? undefined,
+    args.connectionId
+  )
+  if (boundTarget) {
+    runtime?.windowOwnership?.bindPty(
+      result.id,
+      workspaceIdentityOf(boundTarget.hostId, boundTarget.id)
+    )
+  }
   // Inventory cannot infer background/reattached PTYs from mounted views.
   deps.sendPtySpawnedToRenderer(result.id)
   deps.options?.onCodexHomePtySpawned?.({
@@ -132,6 +183,14 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
         ? { launchEnv: input.codexLaunchEnv }
         : {})
   })
+  if (
+    result.isReattach === true &&
+    input.paneKey &&
+    !args.connectionId &&
+    state.codexSelectionTarget.runtime !== 'wsl'
+  ) {
+    runtime?.reconcileHydratedTerminalLimit?.(input.paneKey)
+  }
   return { kind: 'committed', result: input.response }
 }
 

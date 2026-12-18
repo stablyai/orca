@@ -1,4 +1,4 @@
-/* oxlint-disable anti-slop/no-module-mocking -- Vitest support module for the runtime-home specs, not shipped code, and it falls outside the *.test / *.spec / tests glob set.
+/* Vitest support module for the runtime-home specs, not shipped code.
    setupRuntimeHomeTest() stubs the Windows registry so the PowerShell profile probe reads only the fake
    home; inlining that stub into every spec that routes a launch would duplicate it many times. */
 import { expect, vi } from 'vitest'

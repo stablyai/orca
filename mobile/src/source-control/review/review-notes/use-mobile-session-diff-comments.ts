@@ -6,7 +6,7 @@ import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refus
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { sessionWorktreeRecordRead } from '../../../worktree/catalog/session-worktree-record-operations'
 import { sessionWorktreeNotesWrite } from './mobile-review-notes-operations'
-import { triggerSelection, triggerSuccess, triggerError } from '../../../platform/haptics/haptics'
+import { triggerSelection, triggerError } from '../../../platform/haptics/haptics'
 import {
   addMobileDiffComment,
   normalizeMobileDiffComments,
@@ -24,6 +24,7 @@ import {
 import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
 import type { DiffNotesDelivery } from './mobile-review-comment-state'
 import type { MobileSessionDocumentReadersModel } from '../../../files/session-documents/use-mobile-session-document-readers'
+import { recomputeOn } from '../../../hooks/recompute-on'
 
 // Why: a queued request must not wait untimed for a reconnect and stall the notes behind it.
 const NOTES_REQUEST_OPTIONS: SendRequestOptions = { failWhenDisconnected: true }
@@ -50,7 +51,10 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
     sendingDiffCommentIdsRef.current
   )
   // Why: a reply or failure for another workspace or connection must not touch these notes.
-  const notesSync = useMemo(() => createReviewNotesSync(), [client, worktreeId])
+  const notesSync = useMemo(
+    () => recomputeOn([client, worktreeId], () => createReviewNotesSync()),
+    [client, worktreeId]
+  )
   const showDiffComments = useCallback(
     (sync: ReviewNotesSync): void => {
       if (!sync.active) {
@@ -96,9 +100,7 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
       try {
         await enqueueReviewNotesRequest(sync, async () => {
           if (!client || connState !== 'connected') {
-            throw new Error(
-              translate('session.useDiffComments.waitingForDesktop', 'Waiting for desktop...')
-            )
+            throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
           }
           // Why: send the host's list plus only this change; an older host stores the list whole.
           const base = sync.host
@@ -162,9 +164,9 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
         return false
       }
       setDiffCommentBusy(true)
+      triggerSelection()
       try {
         await saveDiffComments(result.comments)
-        triggerSuccess()
         showToast(translate('session.useDiffComments.noteAdded', 'Note added'))
         return true
       } catch (err) {
@@ -194,9 +196,9 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
         return
       }
       setDiffCommentBusy(true)
+      triggerSelection()
       try {
         await saveDiffComments(next)
-        triggerSelection()
       } catch (err) {
         triggerError()
         showToast(
@@ -219,7 +221,6 @@ export function useMobileSessionDiffComments(scope: MobileSessionDocumentReaders
     }
     try {
       await clipboard.writeText(formatDiffComments(comments))
-      triggerSuccess()
       showToast(translate('session.useDiffComments.notesCopied', 'Notes copied'))
     } catch {
       triggerError()

@@ -1,14 +1,15 @@
 import type { TaskPageGitHubCacheReconciliationModel } from '../cache/use-task-page-github-cache-reconciliation'
 import { useState, useMemo, useEffect } from 'react'
 import type { GitHubAssignableUser } from '../../../../../../shared/github/pull-requests/pull-request-types'
-import { useAppStore } from '@/store/index'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { useRepoLabels, useRepoAssignees } from '@/lib/work-items/github/useGitHubRepoMetadata'
 import {
   resolveVanishedNewIssueRepoReset,
   isNewIssueDraftContentful
 } from '@/components/task-page/task-page-new-issue-draft'
+import { effectiveIssueSource } from '@/components/github/IssueSourceSelector'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
+import { appStoreActions } from '@/store/actions'
 export function useTaskPageGitHubIssueDraft(model: TaskPageGitHubCacheReconciliationModel) {
   const { settings, repos, selectedRepos } = model
   const [newIssueOpen, setNewIssueOpen] = useState(false)
@@ -19,8 +20,8 @@ export function useTaskPageGitHubIssueDraft(model: TaskPageGitHubCacheReconcilia
   const [newIssueSubmitting, setNewIssueSubmitting] = useState(false)
   const [newIssueRepoId, setNewIssueRepoId] = useState<string | null>(null)
   // Read the session draft imperatively so per-keystroke recovery writes cannot rerender all of Tasks.
-  const setNewIssueDraft = useAppStore((s) => s.setNewIssueDraft)
-  const clearNewIssueDraft = useAppStore((s) => s.clearNewIssueDraft)
+  const setNewIssueDraft = appStoreActions.setNewIssueDraft
+  const clearNewIssueDraft = appStoreActions.clearNewIssueDraft
 
   // Why: fall back to the first selected repo if the chosen id drops from the selection mid-dialog, so submit always has a valid target.
   const newIssueTargetRepo = useMemo(
@@ -70,6 +71,7 @@ export function useTaskPageGitHubIssueDraft(model: TaskPageGitHubCacheReconcilia
     setNewIssueRepoId(reset.repoId)
   }, [newIssueRepoId, selectedRepos])
 
+  const newIssueSource = effectiveIssueSource(newIssueTargetRepo?.issueSourcePreference)
   // Persist only contentful open drafts so dismissal preserves input without pinning an untouched form.
   useEffect(() => {
     if (!newIssueOpen) {
@@ -88,7 +90,8 @@ export function useTaskPageGitHubIssueDraft(model: TaskPageGitHubCacheReconcilia
         body: newIssueBody,
         labels: newIssueLabels,
         assignees: newIssueAssignees,
-        repoId: newIssueRepoId
+        repoId: newIssueRepoId,
+        issueSource: newIssueSource
       })
     } else {
       clearNewIssueDraft()
@@ -100,6 +103,7 @@ export function useTaskPageGitHubIssueDraft(model: TaskPageGitHubCacheReconcilia
     newIssueLabels,
     newIssueAssignees,
     newIssueRepoId,
+    newIssueSource,
     setNewIssueDraft,
     clearNewIssueDraft
   ])

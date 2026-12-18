@@ -1,51 +1,63 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useMemo, useState } from 'react'
 
 import { DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE } from '../../../../../../shared/agent-status/presentation/agent-activity-display-mode'
 import { getWorktreeCardDetails } from '../../../../../../shared/worktree/row-display/card-properties'
+import { workspacePortScanKeyForTarget } from '@/lib/workspace-ports/workspace-port-scan-requests'
 import {
-  isRuntimeOwnedSshTargetId,
-  parseExecutionHostId,
-  toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
-import { getWorkspacePortsByWorktreeId } from '@/lib/workspace-ports/workspace-port-groups'
-import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
-import { hydrateRuntimeEnvironmentSshState } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
-import { useRuntimeHostDisconnected } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+  getWorkspacePortsByWorktreeId,
+  workspacePortTargetForWorktree
+} from '@/lib/workspace-ports/workspace-port-groups'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
-  selectRuntimeAwareSshStatus,
-  selectRuntimeAwareSshTargetLabel,
-  selectRuntimeAwareSshTargetRemoved
-} from '@/store/slices/ssh/runtime-environment-ssh-selectors'
-import { EMPTY_WORKSPACE_PORTS, type WorktreeCardProps } from './worktree-card-model'
+  EMPTY_WORKSPACE_PORTS,
+  shouldBeginWorktreeRename,
+  type WorktreeCardProps
+} from './worktree-card-model'
 import { getDeleteStateForWorktreeHost } from '../../workspace-actions/deletion/worktree-delete-state-host-match'
-import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
+import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
+import { useWorktreeCardHostStatus } from './use-worktree-card-host-status'
+
+// Non-hook helper so React Compiler does not treat `useAppStore.getState()` as a bare hook reference.
+const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 
 export function useWorktreeCardFoundation({
   worktree,
-  repo
-}: Pick<WorktreeCardProps, 'worktree' | 'repo'>) {
-  const openModal = useAppStore((s) => s.openModal)
-  const openTaskPage = useAppStore((s) => s.openTaskPage)
-  const openAutomationsPage = useAppStore((s) => s.openAutomationsPage)
-  const setPendingAutomationRunNavigation = useAppStore((s) => s.setPendingAutomationRunNavigation)
-  const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
-  const setWorkspaceUnreadByUser = useAppStore((s) => s.setWorkspaceUnreadByUser)
-  const deleteFolderWorkspace = useAppStore((s) => s.deleteFolderWorkspace)
-  const setActiveWorktree = useAppStore((s) => s.setActiveWorktree)
-  const renamingWorktreeId = useAppStore((s) => s.renamingWorktreeId)
-  const setRenamingWorktreeId = useAppStore((s) => s.setRenamingWorktreeId)
-  const fetchHostedReviewForBranch = useAppStore((s) => s.fetchHostedReviewForBranch)
-  const settings = useAppStore((s) => s.settings)
-  const fetchIssue = useAppStore((s) => s.fetchIssue)
-  const fetchLinearIssue = useAppStore((s) => s.fetchLinearIssue)
-  const cardProps = useAppStore((s) => s.worktreeCardProperties)
+  repo,
+  compactLine = false,
+  renameRowKey
+}: Pick<WorktreeCardProps, 'worktree' | 'repo' | 'compactLine'> & { renameRowKey?: string }) {
+  // Static store actions never trigger re-renders; read once without registering 12 per-card subscriptions.
+  const {
+    openModal,
+    openTaskPage,
+    openAutomationsPage,
+    setPendingAutomationRunNavigation,
+    updateWorktreeMeta,
+    setWorkspaceUnreadByUser,
+    deleteFolderWorkspace,
+    setActiveWorktree,
+    setRenamingWorktreeId,
+    fetchHostedReviewForBranch,
+    fetchIssue,
+    fetchLinearIssue
+  } = getAppStoreState()
+  const shouldBeginRename = useAppStoreKey('renamingWorktreeId', (id) =>
+    shouldBeginWorktreeRename(id, worktree.id, renameRowKey)
+  )
+  const settings = useAppStoreKey('settings')
+  const cardProps = useAppStoreKey('worktreeCardProperties')
   const agentActivityDisplayMode =
-    useAppStore((s) => s.agentActivityDisplayMode) ?? DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE
-  const projectGroups = useAppStore((s) => s.projectGroups)
-  const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
-  const compactWorktreeCards = settings?.compactWorktreeCards === true
+    useAppStoreKey('agentActivityDisplayMode') ?? DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE
+  const hasProjectGroups = useAppStoreKey('projectGroups', (groups) => groups.length > 0)
+  // A one-line card is always the Compact card, which only the default style has.
+  const worktreeCardsIntroChoice = useAppStoreKey('worktreeCardsIntroChoice')
+  const drawnCardStyle = selectDrawnWorktreeCardStyle({ settings, worktreeCardsIntroChoice })
+  const newCardStyle = drawnCardStyle !== 'classic' && !compactLine
+  const newCardStyleV2 = drawnCardStyle === 'v2' && !compactLine
+  // A compact line keeps its own layout but takes the Minimal card's borderless active paint.
+  const v2ActivePaint = drawnCardStyle === 'v2' && compactLine
+  const compactWorktreeCards = compactLine || settings?.compactWorktreeCards === true
   const cardDetails = useMemo(
     () => getWorktreeCardDetails(cardProps, { compactWorktreeCards, newCardStyle }),
     [cardProps, compactWorktreeCards, newCardStyle]
@@ -148,67 +160,25 @@ export function useWorktreeCardFoundation({
     ]
   )
 
-  const deleteState = useAppStore((s) => {
-    return getDeleteStateForWorktreeHost(worktree, s.deleteStateByWorktreeId)
+  const deleteState = useAppStoreKey('deleteStateByWorktreeId', (map) =>
+    getDeleteStateForWorktreeHost(worktree, map)
+  )
+  const conflictOperation = useAppStoreKey(
+    'gitConflictOperationByWorktree',
+    (map) => map[worktree.id]
+  )
+  const remoteBranchConflict = useAppStoreKey(
+    'remoteBranchConflictByWorktreeId',
+    (map) => map[worktree.id]
+  )
+  const workspacePortTarget = workspacePortTargetForWorktree(worktree, repo)
+  const workspacePorts = useAppStoreKey('workspacePortScansByKey', (scans) => {
+    const scan = workspacePortTarget && scans[workspacePortScanKeyForTarget(workspacePortTarget)]
+    return getWorkspacePortsByWorktreeId(scan).get(worktree.id) ?? EMPTY_WORKSPACE_PORTS
   })
-  const conflictOperation = useAppStore((s) => s.gitConflictOperationByWorktree[worktree.id])
-  const remoteBranchConflict = useAppStore((s) => s.remoteBranchConflictByWorktreeId[worktree.id])
-  const workspacePorts = useAppStore(
-    (s) =>
-      getWorkspacePortsByWorktreeId(s.workspacePortScan?.result).get(worktree.id) ??
-      EMPTY_WORKSPACE_PORTS
-  )
 
-  // Avoid per-card host-qualified scans; twins use direct SSH status for this status-only chip.
-  const sshOwnerEnvironmentId = useAppStore((s) =>
-    repo?.connectionId ? runtimeEnvironmentIdUnlessTwin(s, worktree.id) : null
-  )
-  const sshStatus = useAppStore((s) => {
-    // Why: runtime-owned SSH targets suppress their ssh:state-changed broadcasts, so don't show a false "disconnected" chip for them.
-    if (!repo?.connectionId || isRuntimeOwnedSshTargetId(repo.connectionId)) {
-      return null
-    }
-    return selectRuntimeAwareSshStatus(s, sshOwnerEnvironmentId, repo.connectionId)
-  })
-  useEffect(() => {
-    if (sshOwnerEnvironmentId) {
-      void hydrateRuntimeEnvironmentSshState(sshOwnerEnvironmentId).catch(() => {})
-    }
-  }, [sshOwnerEnvironmentId])
-  const isSshDisconnected = sshStatus != null && sshStatus !== 'connected'
-  // Require positive removal evidence; runtime-owned targets are absent from listTargets by design.
-  const sshTargetRemoved = useAppStore((s) =>
-    repo?.connectionId && !isRuntimeOwnedSshTargetId(repo.connectionId)
-      ? selectRuntimeAwareSshTargetRemoved(s, sshOwnerEnvironmentId, repo.connectionId)
-      : false
-  )
-
-  const parsedRepoHost = parseExecutionHostId(repo?.executionHostId)
-  const runtimeOwnerEnvironmentId =
-    worktree.runtimeOwnerEnvironmentId ??
-    (parsedRepoHost?.kind === 'runtime' ? parsedRepoHost.environmentId : null)
-  const runtimeHostId = runtimeOwnerEnvironmentId
-    ? toRuntimeExecutionHostId(runtimeOwnerEnvironmentId)
-    : null
-  const runtimeEnvironmentName = useAppStore((s) =>
-    runtimeOwnerEnvironmentId
-      ? (s.runtimeEnvironments.find((environment) => environment.id === runtimeOwnerEnvironmentId)
-          ?.name ?? null)
-      : null
-  )
-  const runtimeHostLabel = runtimeHostId
-    ? (getHostDisplayLabelOverrides(settings).get(runtimeHostId) ?? runtimeEnvironmentName)
-    : null
-  // Missing runtime probe data means unknown, not disconnected.
-  const isRuntimeDisconnected = useRuntimeHostDisconnected(runtimeOwnerEnvironmentId || null)
+  const hostStatus = useWorktreeCardHostStatus({ worktree, repo, settings })
   const [titleRenaming, setTitleRenaming] = useState(false)
-  const [showRenameErrorDialog, setShowRenameErrorDialog] = useState(false)
-  // Why: read the target label from its owning host's store instead of exposing HUB-private SSH metadata as client-local state.
-  const sshTargetLabel = useAppStore((s) =>
-    repo?.connectionId
-      ? selectRuntimeAwareSshTargetLabel(s, sshOwnerEnvironmentId, repo.connectionId)
-      : ''
-  )
 
   return {
     openModal,
@@ -217,7 +187,7 @@ export function useWorktreeCardFoundation({
     setWorkspaceUnreadByUser,
     deleteFolderWorkspace,
     setActiveWorktree,
-    renamingWorktreeId,
+    shouldBeginRename,
     setRenamingWorktreeId,
     fetchHostedReviewForBranch,
     settings,
@@ -225,8 +195,10 @@ export function useWorktreeCardFoundation({
     fetchLinearIssue,
     cardProps,
     agentActivityDisplayMode,
-    projectGroups,
+    hasProjectGroups,
     newCardStyle,
+    newCardStyleV2,
+    v2ActivePaint,
     compactCards,
     cardDetails,
     handleEditIssue,
@@ -238,17 +210,9 @@ export function useWorktreeCardFoundation({
     conflictOperation,
     remoteBranchConflict,
     workspacePorts,
-    sshOwnerEnvironmentId,
-    sshStatus,
-    isSshDisconnected,
-    sshTargetRemoved,
-    parsedRepoHost,
-    runtimeHostLabel,
-    isRuntimeDisconnected,
+    workspacePortTarget,
+    ...hostStatus,
     titleRenaming,
-    setTitleRenaming,
-    showRenameErrorDialog,
-    setShowRenameErrorDialog,
-    sshTargetLabel
+    setTitleRenaming
   }
 }

@@ -2,7 +2,8 @@ import {
   normalizeAgentStatusPayload,
   type ParsedAgentStatusPayload
 } from '../../../agent-status/contracts/agent-status-types'
-import type { HermesPaneTurn, HookListenerState } from '../../listener-state'
+import type { HookListenerState } from '../../listener-state'
+import type { HermesPaneTurn } from './hermes-pane-turn'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { extractToolFields, isNewTurnEvent } from '../../provider-event-routing'
 
@@ -100,7 +101,8 @@ export function normalizeHermesEvent(
 ): ParsedAgentStatusPayload | null {
   const stateName = typeof eventName === 'string' ? HERMES_EVENT_STATES[eventName] : undefined
 
-  if (!stateName) {
+  // Why: smart approvals are decided by Hermes' guardian LLM; an escalation fires its own human-surface request.
+  if (!stateName || hookPayload.surface === 'smart') {
     return null
   }
 

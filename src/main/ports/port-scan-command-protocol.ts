@@ -11,6 +11,10 @@ export type PortScanCommandRequest = {
   command: string
   args: string[]
   darwinOperation?: DarwinPortScanOperation
+  /** Monotonic deadline shared by both Stop ownership checks. */
+  deadline?: number
+  /** Linux only: list holders of these socket inodes from /proc instead of running command/args. */
+  linuxSocketInodes?: number[]
 }
 
 export type PortScanCommandResponse =

@@ -5,7 +5,9 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import {
   ORCAD_PROVIDER_EXEC_FILENAME,
-  ORCAD_PROVIDER_EXEC_SLOT_FILE
+  ORCAD_PROVIDER_EXEC_SLOT_FILE,
+  ORCAD_TERMINAL_HOST_SLOT_FILE,
+  orcadTargetShipsTerminalHost
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 
 const require = createRequire(import.meta.url)
@@ -39,6 +41,11 @@ export function findCompatAddonGaps(targetFilenames, compatSources) {
 /** Every POSIX slot carries the provider exec helper its server launches agent CLIs through. */
 export function slotNeedsProviderExec(slot) {
   return !slot.startsWith('win32-')
+}
+
+/** Non-compat Linux glibc slots ship the Rust PTY host alongside node-pty. */
+export function slotNeedsTerminalHost(slot) {
+  return orcadTargetShipsTerminalHost(slot) && !isCompatSlot(slot)
 }
 
 export function isCompatSlot(slot) {
@@ -107,6 +114,7 @@ export function slotSourceFiles({ platform, arch, buildDir, nodePtyDir }) {
     const conptyRuntime = windowsConptyRuntimeDir(nodePtyDir, arch)
     const upstream = join(nodePtyDir, 'prebuilds', `win32-${arch}`)
     return [
+      ['journal-file-lock.exe', join(buildDir, 'journal-file-lock.exe')],
       ['conpty.node', join(buildDir, 'conpty.node')],
       ['conpty_console_list.node', join(upstream, 'conpty_console_list.node')],
       ['conpty/conpty.dll', join(conptyRuntime, 'conpty.dll')],
@@ -116,6 +124,7 @@ export function slotSourceFiles({ platform, arch, buildDir, nodePtyDir }) {
   }
   // macOS posix_spawns spawn-helper and builds it only there; Linux forks directly.
   return [
+    ['journal-file-lock', join(buildDir, 'journal-file-lock')],
     ['pty.node', join(buildDir, 'pty.node')],
     ...(platform === 'darwin' ? [['spawn-helper', join(buildDir, 'spawn-helper')]] : [])
   ]
@@ -208,7 +217,8 @@ export function findSlotProblems(manifest, prebuildsDir, requiredSlots) {
     }
     const required = [
       ...(isCompatSlot(slot) ? Object.keys(COMPAT_SLOT_ADDONS) : []),
-      ...(slotNeedsProviderExec(slot) ? [ORCAD_PROVIDER_EXEC_SLOT_FILE] : [])
+      ...(slotNeedsProviderExec(slot) ? [ORCAD_PROVIDER_EXEC_SLOT_FILE] : []),
+      ...(slotNeedsTerminalHost(slot) ? [ORCAD_TERMINAL_HOST_SLOT_FILE] : [])
     ]
     for (const file of required) {
       if (!Object.hasOwn(entry.files ?? {}, file)) {

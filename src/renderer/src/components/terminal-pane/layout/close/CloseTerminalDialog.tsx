@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
+import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalReturnFocus'
 
 export type CloseTerminalDialogCopyKind = 'command' | 'agent' | 'chat-agent'
 
@@ -20,7 +21,6 @@ export default function CloseTerminalDialog({
   copyKind = 'command',
   subjectKey,
   workspaceName,
-  onSleepInstead,
   onCancel,
   onConfirm
 }: {
@@ -28,14 +28,20 @@ export default function CloseTerminalDialog({
   copyKind?: CloseTerminalDialogCopyKind
   /** Names the workspace in a terminal agent's title. */
   workspaceName?: string
-  /** Offered only where sleeping keeps the agent's session resumable. */
-  onSleepInstead?: () => void
   /** Changing queued subject clears the previous tab’s opt-out without reopening the dialog. */
   subjectKey?: string
   onCancel: () => void
   onConfirm: (dontAskAgain: boolean) => void
 }): React.JSX.Element {
   const checkboxId = useId()
+  // Why: no Radix trigger, so dismiss would leave focus on body; Stop moves focus itself, and Cancel re-arms after a queued Stop.
+  const { captureReturnFocus, skipReturnFocus, rearmReturnFocus } = useModalReturnFocus(open, {
+    preferCapturedElement: true
+  })
+  const cancel = (): void => {
+    rearmReturnFocus()
+    onCancel()
+  }
   const [dontAskAgain, setDontAskAgain] = useState(false)
   const [previousOpen, setPreviousOpen] = useState(open)
   const [previousSubjectKey, setPreviousSubjectKey] = useState(subjectKey)
@@ -61,20 +67,22 @@ export default function CloseTerminalDialog({
       open={open}
       onOpenChange={(isOpen) => {
         if (!isOpen) {
-          onCancel()
+          cancel()
         }
       }}
     >
-      <DialogContent size="confirm" initialFocus="cancel">
+      <DialogContent size="confirm" initialFocus="cancel" onOpenAutoFocus={captureReturnFocus}>
         <CloseTerminalDialogBody
           copyKind={copyKind}
           workspaceName={workspaceName}
-          onSleepInstead={onSleepInstead}
           checkboxId={checkboxId}
           dontAskAgain={dontAskAgain}
           setDontAskAgain={setDontAskAgain}
-          onCancel={onCancel}
-          onConfirm={onConfirm}
+          onCancel={cancel}
+          onConfirm={(dontAskAgainChoice) => {
+            skipReturnFocus()
+            onConfirm(dontAskAgainChoice)
+          }}
         />
       </DialogContent>
     </Dialog>
@@ -85,7 +93,6 @@ export default function CloseTerminalDialog({
 function CloseTerminalDialogBody({
   copyKind,
   workspaceName,
-  onSleepInstead,
   checkboxId,
   dontAskAgain,
   setDontAskAgain,
@@ -94,7 +101,6 @@ function CloseTerminalDialogBody({
 }: {
   copyKind: CloseTerminalDialogCopyKind
   workspaceName?: string
-  onSleepInstead?: () => void
   checkboxId: string
   dontAskAgain: boolean
   setDontAskAgain: (value: boolean) => void
@@ -149,21 +155,7 @@ function CloseTerminalDialogBody({
           </DialogDescription>
         ) : null}
       </DialogHeader>
-      {onSleepInstead ? optOut : null}
-      <DialogFooter
-        start={
-          onSleepInstead ? (
-            <Button type="button" variant="ghost" size="sm" onClick={onSleepInstead}>
-              {t(
-                'components.terminal.pane.CloseTerminalDialog.sleepWorkspaceInstead',
-                'Sleep workspace instead'
-              )}
-            </Button>
-          ) : (
-            optOut
-          )
-        }
-      >
+      <DialogFooter start={optOut}>
         <DialogCancel
           onClick={(event) => {
             event.preventDefault()

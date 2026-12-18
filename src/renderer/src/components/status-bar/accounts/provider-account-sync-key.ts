@@ -1,6 +1,30 @@
-import { sameProviderAccountData } from '@/runtime/provider-accounts/observations/observed-provider-accounts'
+import type { CodexStatusAccountSettings } from './status-bar-codex-accounts'
 import type { ClaudeAccountSettings } from './status-bar-claude-accounts'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+
+function record(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function sameProviderAccountData(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) {
+    return true
+  }
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return (
+      left.length === right.length &&
+      left.every((item, index) => sameProviderAccountData(item, right[index]))
+    )
+  }
+  if (!record(left) || !record(right)) {
+    return false
+  }
+  const keys = Object.keys(left)
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every((key) => Object.hasOwn(right, key) && sameProviderAccountData(left[key], right[key]))
+  )
+}
 
 // Cache by settings identity because Zustand reevaluates selectors on every store write and roster serialization is expensive.
 const claudeKeyBySettings = new WeakMap<GlobalSettings, string>()
@@ -73,5 +97,44 @@ export function getClaudeAccountSettings(
       : next
   claudeProjectionBySettings.set(settings, stable)
   previousClaudeProjection = stable
+  return stable
+}
+
+type CodexSwitcherSettings = CodexStatusAccountSettings &
+  Pick<
+    GlobalSettings,
+    'localAccountRuntime' | 'localAccountWslDistro' | 'localWindowsRuntimeDefault'
+  >
+
+const codexProjectionBySettings = new WeakMap<GlobalSettings, CodexSwitcherSettings>()
+let previousCodexProjection: CodexSwitcherSettings | null = null
+
+export function getCodexSwitcherSettings(
+  settings: GlobalSettings | null | undefined
+): CodexSwitcherSettings | null {
+  if (!settings) {
+    previousCodexProjection = null
+    return null
+  }
+  const cached = codexProjectionBySettings.get(settings)
+  if (cached) {
+    previousCodexProjection = cached
+    return cached
+  }
+  const next: CodexSwitcherSettings = {
+    codexManagedAccounts: settings.codexManagedAccounts,
+    activeCodexManagedAccountId: settings.activeCodexManagedAccountId,
+    activeCodexManagedAccountIdsByRuntime: settings.activeCodexManagedAccountIdsByRuntime,
+    managedAccountDisplayNames: { codex: settings.managedAccountDisplayNames?.codex },
+    localAccountRuntime: settings.localAccountRuntime,
+    localAccountWslDistro: settings.localAccountWslDistro,
+    localWindowsRuntimeDefault: settings.localWindowsRuntimeDefault
+  }
+  const stable =
+    previousCodexProjection !== null && sameProviderAccountData(previousCodexProjection, next)
+      ? previousCodexProjection
+      : next
+  codexProjectionBySettings.set(settings, stable)
+  previousCodexProjection = stable
   return stable
 }

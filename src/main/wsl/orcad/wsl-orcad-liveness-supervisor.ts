@@ -1,27 +1,34 @@
 /** D2c/C6 classify watch exits against fresh running lists and guest incarnation, publishing through onChange. Boot only for visible demand; background work waits for running evidence. Use monotonic timers and reverify after resume. */
 import type { WslOrcadConnection } from './wsl-orcad-connection-types'
 import { settleExitedDistroRunning } from './wsl-orcad-liveness-stopping-poll'
-import { isNoBootRefusal } from './wsl-orcad-connection-errors'
+import { settleFailedSupervisedConnect } from './wsl-orcad-liveness-connect-failure'
 import type { WslOrcadConnectIntent, WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { recoverWslOrcad, type WslOrcadRecoveryReason } from './wsl-orcad-liveness-recovery'
+import { supervisedRecoveryContext } from './wsl-orcad-liveness-recovery-context'
 import { confirmsRunning, gatherWslLivenessEvidence } from './wsl-orcad-liveness-evidence'
+import { settleSupervisedExit } from './wsl-orcad-liveness-exit'
 import {
   attachSupervisedWatch,
-  cancellableWait,
   defaultSchedule,
   ensureHolderQuietly,
+  livenessRunningTarget,
   probeOrcadPort,
+  recheckSupervisedArm,
   scheduleSupervisedHeartbeat,
   scheduleSupervisedVerify,
   subscribeWake
 } from './wsl-orcad-liveness-monitor'
 import {
+  admitSupervisedConnect,
+  forgetRefusalOnceOrcadProven,
   disarmSupervised,
   isSupervisedSettling,
   isWatchOrHolderExit,
   noteSupervisedExit,
-  newSupervised,
+  supervisedEntryFor,
+  noteSupervisedLaunchRefusal,
+  retireStoppedSupervised,
   WSL_ORCAD_HEARTBEAT_MS,
   type Supervised,
   type Trigger,
@@ -33,7 +40,6 @@ import {
   type WslLivenessEvidence,
   type WslLivenessVerdict
 } from './wsl-orcad-liveness-verdict'
-import { WslOrcadReconnectBackoff } from './wsl-orcad-reconnect-backoff'
 
 export class WslOrcadLivenessSupervisor {
   private readonly supervised = new Map<string, Supervised>()
@@ -57,34 +63,40 @@ export class WslOrcadLivenessSupervisor {
     })
   }
 
-  /** User-initiated, so it may boot the distro. Resolves once the watch is armed. */
+  /** User-initiated (unless `requireRunning`), so it may boot the distro. Resolves once armed. */
   async connect(distro: string, options: WslOrcadConnectIntent = {}): Promise<WslOrcadConnection> {
     const entry = this.entryFor(distro)
+    admitSupervisedConnect(entry, Boolean(options.background))
     // Clear prior failures even if the bridge offer is unchanged.
     const reportReady = entry.busy || (entry.state !== null && entry.state !== 'ready')
     // Explicit connect supersedes pending recovery/rechecks and owns rearming.
     const generation = (entry.generation += 1)
     disarmSupervised(entry)
+    // A no-boot connect is background work: its arm re-proves the distro runs, as recovery's does.
+    const recheck = options.requireRunning ? this.deps.assertStillRunning : undefined
     let connection: WslOrcadConnection
+    let deployed = false
     try {
       connection = await this.deps.manager.ensure(entry.distro, options)
-    } catch (error) {
-      // Rejected updates may leave the incumbent serving; keep it watched.
-      const incumbent = this.deps.manager.get(entry.distro)
-      if (isNoBootRefusal(error) && entry.generation === generation) {
-        // Arming would dial into the distro; liveness, not the refused poll, gives the verdict.
-        this.trigger(entry, { source: 'verify' })
-      } else if (incumbent && entry.generation === generation) {
-        await this.arm(entry, incumbent)
+      deployed = true
+      if (entry.generation === generation) {
+        entry.backoff.reset()
+        await this.arm(entry, connection, recheck)
       }
+    } catch (error) {
+      noteSupervisedLaunchRefusal(entry, error, generation)
+      await settleFailedSupervisedConnect(error, {
+        current: () => entry.generation === generation,
+        deployed,
+        incumbent: this.deps.manager.get(entry.distro),
+        armIncumbent: (incumbent) => this.arm(entry, incumbent, recheck),
+        onStopped: () => this.onDistroStopped(entry),
+        verify: () => this.trigger(entry, { source: 'verify' })
+      })
       throw error
     }
-    if (entry.generation === generation) {
-      entry.backoff.reset()
-      await this.arm(entry, connection)
-      if (reportReady && entry.generation === generation) {
-        this.publish(entry, { state: 'ready', census: null })
-      }
+    if (reportReady && entry.generation === generation) {
+      this.publish(entry, { state: 'ready', census: null })
     }
     return connection
   }
@@ -93,6 +105,19 @@ export class WslOrcadLivenessSupervisor {
     const entry = this.supervised.get(wslDistroHolderKey(distro))
     if (entry) {
       this.trigger(entry, { source: 'holder', code: exit.code })
+    }
+  }
+
+  /** The refusal background work may not launch past (see admitSupervisedConnect). */
+  heldLaunchRefusal(distro: string): Error | null {
+    return this.supervised.get(wslDistroHolderKey(distro))?.launchRefusal ?? null
+  }
+
+  /** The user opened work on the host, or its distro stopped: the next relaunch may try again. */
+  forgetLaunchRefusal(distro: string): void {
+    const entry = this.supervised.get(wslDistroHolderKey(distro))
+    if (entry) {
+      entry.launchRefusal = null
     }
   }
 
@@ -118,15 +143,7 @@ export class WslOrcadLivenessSupervisor {
   }
 
   private entryFor(distro: string): Supervised {
-    const key = wslDistroHolderKey(distro)
-    const existing = this.supervised.get(key)
-    if (existing) {
-      return existing
-    }
-    const backoff = new WslOrcadReconnectBackoff(this.deps.random)
-    const entry = newSupervised(distro, key, this.now(), backoff)
-    this.supervised.set(key, entry)
-    return entry
+    return supervisedEntryFor(this.supervised, distro, this.now(), this.deps.random)
   }
 
   private publish(entry: Supervised, status: WslOrcadConnectionStatus): void {
@@ -134,26 +151,38 @@ export class WslOrcadLivenessSupervisor {
     this.deps.manager.publish(entry.distro, status)
   }
 
-  /** Records who this orcad is and holds the watch; that identity anchors every later verdict. */
-  private async arm(entry: Supervised, connection: WslOrcadConnection): Promise<void> {
+  /**
+   * Records who this orcad is and holds the watch; that identity anchors every later verdict.
+   * `recheck` (recovery's arm) runs before the watch, the holder and the backoff reset.
+   */
+  private async arm(
+    entry: Supervised,
+    connection: WslOrcadConnection,
+    recheck?: (distro: string) => Promise<void>
+  ): Promise<void> {
     const generation = entry.generation
     const identity = await this.deps.readIdentity(entry.distro, connection.pid)
-    if (entry.generation !== generation) {
+    // A newer connect owns the entry's identity and watch once it started.
+    if (!(await recheckSupervisedArm(entry, recheck, generation))) {
       return
     }
     entry.expected = {
       distroInstance: identity?.distroInstance ?? null,
       orcad: identity?.orcad ?? null
     }
+    const watched = Boolean(entry.watch) || (await this.attachWatch(entry, connection)) === 'ready'
+    // The watch's probe may be what the terminate killed: then no watch, ready state, holder or
+    // backoff reset.
+    if (!(await recheckSupervisedArm(entry, recheck, generation))) {
+      return
+    }
     entry.state = 'ready'
     entry.verifyStreak = 0
     entry.backoff.noteReady(this.now())
-    if (!entry.watch && (await this.attachWatch(entry, connection)) !== 'ready') {
-      if (entry.generation === generation) {
-        this.scheduleVerify(entry)
-      }
-      return
+    if (!watched) {
+      return entry.generation === generation ? this.scheduleVerify(entry) : undefined
     }
+    forgetRefusalOnceOrcadProven(entry)
     // A holder that took the previous orcad's idle release just before this launch is gone now.
     await ensureHolderQuietly(this.deps.ensureHolder, entry.distro)
     // Do not overwrite the timer owned by a superseding connect.
@@ -213,7 +242,7 @@ export class WslOrcadLivenessSupervisor {
 
   private async run(entry: Supervised, trigger: Trigger): Promise<void> {
     const generation = entry.generation
-    let running = await this.deps.readRunning({ distro: entry.distro })
+    let running = await this.deps.readRunning(livenessRunningTarget(entry, trigger))
     if (entry.generation !== generation) {
       return
     }
@@ -252,6 +281,7 @@ export class WslOrcadLivenessSupervisor {
     switch (verdict.kind) {
       case 'live': {
         entry.verifyStreak = 0
+        forgetRefusalOnceOrcadProven(entry)
         const connection = this.deps.manager.get(entry.distro)
         if (!entry.watch && connection) {
           await this.attachWatch(entry, connection)
@@ -277,59 +307,31 @@ export class WslOrcadLivenessSupervisor {
       case 'distro-stopped':
         return this.onDistroStopped(entry)
       case 'distro-restarted':
-        disarmSupervised(entry)
-        return this.recover(entry, 'distro-restarted')
       case 'orcad-exited': {
-        disarmSupervised(entry)
-        const generation = entry.generation
-        const visible = await this.deps.hasUserVisibleWork(entry.distro)
-        if (entry.generation !== generation) {
-          return
-        }
-        if (!visible) {
-          // Relaunch without visible demand would defeat managed orcad idle exit.
-          this.publish(entry, { state: 'idle', terminals: 'unverifiable' })
-          return this.deps.manager.retireListener(entry.distro)
-        }
-        return this.recover(entry, 'orcad-exited')
+        const { kind } = verdict
+        const publish = (status: WslOrcadConnectionStatus) => this.publish(entry, status)
+        const recover = () => this.recover(entry, kind)
+        return settleSupervisedExit(entry, kind === 'distro-restarted', this.deps, publish, recover)
       }
     }
   }
 
-  private async onDistroStopped(entry: Supervised): Promise<void> {
-    disarmSupervised(entry)
-    // Holder and watch exit together; publish distro-stop once.
-    if (entry.state !== 'distro-stopped') {
-      this.publish(entry, { state: 'distro-stopped', terminals: 'exited', recovering: false })
-    }
-    // Read before the retire: a connect starting during it must make the deferred verify a no-op.
-    const { generation } = entry
-    await this.deps.manager.retireListener(entry.distro)
-    // A confirmed stop stays down, even with visible work, until the user or a running distro (E9).
-    const verify = () =>
-      entry.generation === generation && this.trigger(entry, { source: 'verify' })
-    this.deps.deferUntilRunning(entry.distro, `wsl-orcad-liveness:${entry.key}`, verify)
+  private onDistroStopped(entry: Supervised): Promise<void> {
+    const publish = (status: WslOrcadConnectionStatus) => this.publish(entry, status)
+    const verify = () => this.trigger(entry, { source: 'verify' })
+    return retireStoppedSupervised(entry, this.deps, publish, verify)
   }
 
   private async recover(entry: Supervised, reason: WslOrcadRecoveryReason): Promise<void> {
     const generation = entry.generation
-    // Recovery is never a user act: its reconnect re-checks the distro runs right before spawning.
-    const requireRunning = this.deps.requireRunning
-    const gated = await recoverWslOrcad(
-      {
-        distro: entry.distro,
-        backoff: entry.backoff,
-        now: this.now,
-        current: () => entry.generation === generation,
-        wait: (delayMs) => cancellableWait(entry, this.schedule, delayMs),
-        publish: (status) => this.publish(entry, status),
-        ensure: (options) => this.deps.manager.ensure(entry.distro, { ...options, requireRunning }),
-        collectCensus: this.deps.collectCensus,
-        arm: (connection) => this.arm(entry, connection),
-        readRunning: () => this.deps.readRunning({ distro: entry.distro })
-      },
-      reason
-    )
+    const context = supervisedRecoveryContext(entry, this.deps, {
+      now: this.now,
+      schedule: this.schedule,
+      publish: (status) => this.publish(entry, status),
+      // A read `wsl --terminate` killed returns before its stop note: arm re-proves the distro runs.
+      arm: (connection) => this.arm(entry, connection, this.deps.assertStillRunning)
+    })
+    const gated = await recoverWslOrcad(context, reason)
     if (gated && entry.generation === generation) {
       await this.act(entry, gated)
     }

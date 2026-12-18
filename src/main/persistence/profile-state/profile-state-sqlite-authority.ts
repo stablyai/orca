@@ -16,26 +16,25 @@ import {
   openWritableProfileStateDatabase,
   openProfileStateDatabaseReadOnly
 } from './database/profile-state-database'
-import { writeProfileStateDomains } from './documents/profile-state-domain-writes'
 import {
-  prepareProfileStateDomainMutation,
-  validateProfileStateDomainTransaction
-} from './documents/profile-state-domain-write-validation'
-import {
-  parseProfileStateRoot,
-  ProfileStateRevisionConflictError
-} from './documents/profile-state-document-validation'
+  writeProfileStateDomains,
+  type ProfileStateDomainTransaction
+} from './documents/profile-state-domain-writes'
+import { ProfileStateRevisionConflictError } from './documents/profile-state-document-validation'
 import { assertProfileStateRevisionOnDisk } from './database/profile-state-revision-readmission'
 import {
   quarantineProfileStateDatabase,
   type ProfileStateDatabaseQuarantine
 } from './recovery/profile-state-database-quarantine'
 import { writeProfileStateAuthorityJsonExport } from './legacy-json/profile-state-authority-exports'
-import { buildCompleteDocumentReplacements } from './documents/profile-state-complete-replacements'
+import {
+  planCompleteDomainWrite,
+  spliceProfileStateFragments,
+  splitProfileStatePayload
+} from './documents/profile-state-complete-replacements'
 import { ProfileStateBackupRotation } from './backup/profile-state-backup-rotation'
 import { ensureProfileStateAuthorityMarker } from './database/profile-state-authority-marker'
 import type { ProfileStateWriterInitialization } from './writer/profile-state-writer-protocol'
-import { ProfileStateLegacyDocumentRefresh } from './document-parts/profile-state-legacy-document-refresh'
 
 /** Reuse one writable handle; fenced domain commits preserve unchanged normalized rows. */
 export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
@@ -43,26 +42,27 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
   private observedRevision: number | undefined
   private writableDatabase: ReturnType<typeof openWritableProfileStateDatabase> | undefined
   private backupRotation: ProfileStateBackupRotation | undefined
-  private readonly legacyDocuments = new ProfileStateLegacyDocumentRefresh()
+  private backupsStopped = false
 
   constructor(
     private readonly databasePath: string,
-    private readonly profileId: string
+    private readonly profileId: string,
+    private readonly options: {
+      verifyBootstrapReadIntegrity?: boolean
+      disableBackups?: boolean
+    } = {}
   ) {}
 
   retireForWorker(): ProfileStateWriterInitialization {
     this.assertActive()
-    if (this.observedRevision === undefined || this.backupRotation !== undefined) {
+    const revision = this.observedRevision
+    if (revision === undefined || this.backupRotation !== undefined) {
       throw new Error('Profile state worker handoff requires an admitted bootstrap authority')
     }
-    const initialization = {
-      databasePath: this.databasePath,
-      profileId: this.profileId,
-      revision: this.observedRevision
-    }
+    const { databasePath, profileId } = this
     this.close()
     this.retired = true
-    return initialization
+    return { databasePath, profileId, revision }
   }
 
   initializeFromRevision(revision: number): void {
@@ -73,7 +73,6 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     assertProfileStateRevisionOnDisk(this.databasePath, this.profileId, revision)
     this.observedRevision = revision
     this.assertCurrentRevision()
-    this.legacyDocuments.startWriterThread(this.writableDatabase?.db)
   }
 
   get revision(): number {
@@ -89,10 +88,13 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     rawJson: string
   ): ProfileStateAuthorityInitialState<ProfileStateSqliteAuthority> | undefined {
     this.assertActive()
-    const opened = openProfileStateDatabaseReadOnly(this.databasePath, this.profileId)
+    const opened = this.openReadOnly(this.options.verifyBootstrapReadIntegrity)
     try {
       const snapshot = readAcceptedProfileStateParsedSnapshot(opened.db, rawJson)
       if (snapshot === undefined) {
+        if (this.options.verifyBootstrapReadIntegrity === false) {
+          this.openReadOnly(true).db.close()
+        }
         return undefined
       }
       return this.createInitialState(snapshot.revision, snapshot.state)
@@ -107,13 +109,10 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
       return this.createInitialState(0, undefined)
     }
     const opened =
-      this.writableDatabase ?? openProfileStateDatabaseReadOnly(this.databasePath, this.profileId)
+      this.writableDatabase ?? this.openReadOnly(this.options.verifyBootstrapReadIntegrity)
     try {
-      const snapshot = readProfileStateParsedSnapshot(opened.db)
-      return this.createInitialState(
-        snapshot.revision,
-        snapshot.revision === 0 ? undefined : snapshot.state
-      )
+      const { revision, state } = readProfileStateParsedSnapshot(opened.db)
+      return this.createInitialState(revision, revision === 0 ? undefined : state)
     } finally {
       if (opened !== this.writableDatabase) {
         opened.db.close()
@@ -128,8 +127,7 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
       this.observedRevision = 0
       return undefined
     }
-    const opened =
-      this.writableDatabase ?? openProfileStateDatabaseReadOnly(this.databasePath, this.profileId)
+    const opened = this.writableDatabase ?? this.openReadOnly()
     try {
       const snapshot = readProfileStateSnapshot(opened.db)
       this.observedRevision = snapshot.revision
@@ -143,7 +141,7 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
 
   writeSerializedDomains(
     replacements: readonly ProfileStateDomainReplacement[],
-    automationRunsAfter?: readonly unknown[]
+    changes: Partial<Parameters<typeof writeProfileStateDomains>[1]> = {}
   ): void {
     this.assertActive()
     if (this.observedRevision === undefined) {
@@ -151,13 +149,11 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
       this.readSerializedState()
     }
     const opened = this.openWritableDatabase()
-    this.legacyDocuments.catchUp(this.writableDatabase?.db)
     this.observedRevision = writeProfileStateDomains(opened.db, {
+      ...changes,
       expectedRevision: this.observedRevision ?? 0,
-      replacements,
-      automationRunsAfter
+      replacements
     }).revision
-    this.legacyDocuments.afterWrite(() => this.writableDatabase?.db)
   }
 
   assertCurrentRevision(): void {
@@ -171,80 +167,75 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     replacements: readonly ProfileStateDomainReplacement[],
     runs: readonly unknown[]
   ): void {
-    this.writeSerializedDomains(replacements, runs)
+    this.writeSerializedDomains(replacements, { automationRunsAfter: runs })
   }
 
   writeSerializedState(payload: Buffer): void {
     this.assertActive()
-    const serialized = payload.toString('utf8')
-    if (!Buffer.from(serialized, 'utf8').equals(payload)) {
-      throw new Error('Profile state payload is not valid UTF-8')
-    }
-    const parsed = parseProfileStateRoot(serialized)
-    this.writeCompleteSerializedDomains(
-      Object.entries(parsed).map(([domain, value]) => {
-        const payload = JSON.stringify(value)
-        if (payload === undefined) {
-          throw new Error(`Profile state domain payload is not serializable: ${domain}`)
-        }
-        return { domain, payload }
-      })
-    )
+    this.writeCompleteSerializedDomains(splitProfileStatePayload(payload))
   }
 
-  writeCompleteSerializedDomains(replacements: readonly ProfileStateDomainReplacement[]): void {
+  writeCompleteSerializedDomains(
+    replacements: readonly ProfileStateDomainReplacement[],
+    {
+      patches = [],
+      patching,
+      automationRunsPatch
+    }: Pick<ProfileStateDomainTransaction, 'patches' | 'patching' | 'automationRunsPatch'> = {}
+  ): void {
     this.assertActive()
     if (this.observedRevision === undefined) {
       this.readSerializedState()
     }
-    if (!Array.isArray(replacements) || replacements.length > 0) {
-      validateProfileStateDomainTransaction({
-        expectedRevision: this.observedRevision ?? 0,
-        replacements
-      })
-    }
     const opened = this.openWritableDatabase()
-    this.legacyDocuments.catchUp(this.writableDatabase?.db)
     const currentRevision = readProfileStateRevision(opened.db)
-    const complete = buildCompleteDocumentReplacements(opened.db, replacements)
-    if (currentRevision === 0 || complete.length === 0) {
-      // Validate fragments independently so splicing cannot conceal malformed JSON.
-      for (const replacement of replacements) {
-        prepareProfileStateDomainMutation(replacement)
-      }
-      const rawJson = `{${replacements
-        .filter(({ payload }) => payload !== null)
-        .map(({ domain, payload }) => `${JSON.stringify(domain)}:${payload}`)
-        .join(',')}}`
-      this.observedRevision = importProfileStateJson(opened.db, rawJson, {
-        expectedRevision: this.observedRevision
-      })
+    const plan = planCompleteDomainWrite(
+      opened.db,
+      this.observedRevision,
+      currentRevision,
+      replacements,
+      patches,
+      automationRunsPatch
+    )
+    if (plan.noop) {
+      this.assertCurrentRevision()
       return
     }
-    this.observedRevision = writeProfileStateDomains(opened.db, {
-      expectedRevision: this.observedRevision ?? currentRevision,
-      replacements: complete
-    }).revision
-    this.legacyDocuments.afterWrite(() => this.writableDatabase?.db)
+    // Patches need the stored copy, so they never take the empty-database import.
+    this.observedRevision = plan.useEmptyImport
+      ? importProfileStateJson(opened.db, spliceProfileStateFragments(replacements), {
+          expectedRevision: this.observedRevision
+        })
+      : writeProfileStateDomains(opened.db, {
+          expectedRevision: this.observedRevision ?? currentRevision,
+          replacements: plan.complete,
+          patches: plan.changedPatches,
+          patching,
+          ...(plan.appliedRunsPatch ? { automationRunsPatch: plan.appliedRunsPatch } : {})
+        }).revision
   }
 
   scheduleBackup(): void {
     this.assertActive()
+    if (this.options.disableBackups || this.backupsStopped) {
+      return
+    }
     this.backupRotation ??= new ProfileStateBackupRotation(this.databasePath, this.profileId)
     this.backupRotation.schedule()
   }
 
-  async drainBackups(): Promise<void> {
+  async drainBackups(cancel = false): Promise<void> {
     this.assertActive()
+    if (cancel) {
+      this.backupsStopped = true
+      this.backupRotation?.stop()
+    }
     await this.backupRotation?.drain()
   }
 
   writeJsonExport(targetPath: string): number {
-    return writeProfileStateAuthorityJsonExport(
-      this.openWritableDatabase().db,
-      targetPath,
-      this.observedRevision
-    )
+    const db = this.openWritableDatabase().db
+    return writeProfileStateAuthorityJsonExport(db, targetPath, this.observedRevision)
   }
 
   quarantineDatabase(quarantineRoot?: string, reason?: string): ProfileStateDatabaseQuarantine {
@@ -254,11 +245,13 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     return quarantineProfileStateDatabase(this.databasePath, this.profileId, quarantineRoot, reason)
   }
 
-  /** Only a graceful shutdown refreshes legacy rows; quarantine and maintenance closes must not write. */
-  close(options: { refreshLegacyDocuments?: boolean } = {}): void {
+  get openDatabase() {
+    return this.writableDatabase?.db
+  }
+
+  close(): void {
     this.assertActive()
     this.backupRotation?.stop()
-    this.legacyDocuments.beforeClose(this.writableDatabase?.db, options.refreshLegacyDocuments)
     this.writableDatabase?.db.close()
     this.writableDatabase = undefined
   }
@@ -277,6 +270,7 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
         assertProfileStateRevisionOnDisk(this.databasePath, this.profileId, revision)
         this.assertCurrentRevision()
         this.backupRotation = undefined
+        this.backupsStopped = false
       }
     }
   }
@@ -309,6 +303,10 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     if (this.retired) {
       throw new Error('Profile state authority was retired for worker ownership')
     }
+  }
+
+  private openReadOnly(verifyIntegrity = true) {
+    return openProfileStateDatabaseReadOnly(this.databasePath, this.profileId, { verifyIntegrity })
   }
 
   private openWritableDatabase(): NonNullable<ProfileStateSqliteAuthority['writableDatabase']> {

@@ -1,4 +1,4 @@
-import './assets/main.css'
+import './assets/renderer.css'
 import { StrictMode, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Toaster } from '@/components/ui/sonner'
@@ -8,7 +8,8 @@ import DeleteWorktreeDialog from './components/sidebar/workspace-actions/deletio
 import PreservedBranchBatchReviewModal from './components/sidebar/workspace-actions/deletion/PreservedBranchBatchReviewModal'
 import WorkspaceSpacePage from './components/workspace-space/WorkspaceSpacePage'
 import {
-  isSpaceWindowState,
+  fromSpaceWindowMessage,
+  isSpaceWindowMessage,
   selectSpaceWindowAnalysis
 } from './components/workspace-space/space-window-state'
 import { RecoverableRenderErrorBoundary } from './components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -17,9 +18,12 @@ import { useAppThemePaint } from './app-shell/appearance/use-app-theme-paint'
 import { buildAppFontFamily } from './app-shell/appearance/app-font-family'
 import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root'
 import { I18nProvider } from './i18n/I18nProvider'
+import { sanitizeDesktopWorkspaceSpaceAnalysis } from './store/slices/workspace-cleanup/workspace-space-scope'
 import { useAppStore } from './store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { installBodyOverlayAttributes } from './lib/overlay-interaction/body-overlay-attributes'
 import { useReduceVisualEffects } from './hooks/theme/use-reduce-visual-effects'
+import { registerBackgroundWorkerPausedIpcBridge } from './hooks/ipc-events/native-app/background-worker-paused-ipc-bridge'
 
 const disposeBodyOverlayAttributes = installBodyOverlayAttributes()
 import.meta.hot?.dispose(disposeBodyOverlayAttributes)
@@ -28,20 +32,26 @@ applyDocumentTheme('system', { disableTransitions: false })
 
 function SpaceWindowRoot(): React.JSX.Element {
   const { t } = useTranslation()
-  const settings = useAppStore((state) => state.settings)
-  const activeModal = useAppStore((state) => state.activeModal)
+  const settings = useAppStoreKey('settings')
+  const activeModal = useAppStoreKey('activeModal')
   useReduceVisualEffects(settings?.reduceVisualEffects)
   useAppThemePaint()
 
   useEffect(() => {
     const api = window.api.workspaceSpace
-    const offState = api.onWindowState?.((value) => {
-      if (!isSpaceWindowState(value)) {
+    const offState = api.onWindowState?.((message) => {
+      if (!isSpaceWindowMessage(message)) {
         return
       }
-      const currentAnalysis = useAppStore.getState().workspaceSpaceAnalysis
+      const value = fromSpaceWindowMessage(message)
+      const rawCurrentAnalysis = useAppStore.getState().workspaceSpaceAnalysis
+      const currentAnalysis = rawCurrentAnalysis
+        ? sanitizeDesktopWorkspaceSpaceAnalysis(rawCurrentAnalysis, value)
+        : null
       const currentScanning = useAppStore.getState().workspaceSpaceScanning
       const incomingAnalysis = value.workspaceSpaceAnalysis
+        ? sanitizeDesktopWorkspaceSpaceAnalysis(value.workspaceSpaceAnalysis, value)
+        : null
       useAppStore.setState({
         ...value,
         workspaceSpaceAnalysis: selectSpaceWindowAnalysis(currentAnalysis, incomingAnalysis),
@@ -60,6 +70,13 @@ function SpaceWindowRoot(): React.JSX.Element {
       offState?.()
       offProgress()
     }
+  }, [])
+
+  // A scan run from this window can pause background work; the notice belongs here too.
+  useEffect(() => {
+    const unsubs: (() => void)[] = []
+    registerBackgroundWorkerPausedIpcBridge(unsubs)
+    return () => unsubs.forEach((unsub) => unsub())
   }, [])
 
   useEffect(() => {

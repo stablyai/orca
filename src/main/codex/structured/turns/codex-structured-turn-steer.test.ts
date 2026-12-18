@@ -1,186 +1,126 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
-import { CodexAppServerTimeoutError } from '../../app-server/codex-app-server-session'
+import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
 import {
-  acquiredCodexAdapter,
-  codexTurnLifecycleRig,
-  echoUserMessage,
-  fakeCodexAppServer,
-  settledWithin,
-  startTurn,
-  CODEX_TEST_THREAD_ID,
-  CODEX_TEST_USER_MESSAGE,
-  type CodexTestRoute,
-  type LateSettlement
-} from './codex-structured-dispatch-test-support'
-import { CODEX_TURN_OPEN_WAIT_MS } from './codex-structured-turn-open-wait'
+  CODEX_TURN_OPEN_WAIT_MS,
+  createCodexTurnOpenWaits
+} from './codex-structured-turn-open-wait'
+import type { CodexTurnHost } from './codex-structured-turn-contract'
+import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
+import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 
-async function rig(routes: Record<string, CodexTestRoute>) {
-  const codex = fakeCodexAppServer(routes)
-  const settlements: LateSettlement[] = []
-  const adapter = await acquiredCodexAdapter({ codex, settlements })
-  const connection = codex.connections[0]!
-  const send = (clientMessageId: string) =>
-    adapter.dispatch({
-      sessionId: 'session-1',
-      clientMessageId,
-      body: CODEX_TEST_USER_MESSAGE,
-      fence: 7
-    })
-  const methods = () =>
-    connection.calls
-      .map(({ method }) => method)
-      .filter(
-        (method) => !['initialize', 'model/list', 'config/read', 'skills/list'].includes(method)
-      )
-  const endTurn = (turnId: string, status: 'completed' | 'interrupted') =>
-    connection.handlers.onNotification?.('turn/completed', {
-      threadId: CODEX_TEST_THREAD_ID,
-      turn: { id: turnId, status }
-    })
-  return { connection, settlements, send, methods, endTurn }
+vi.mock('./codex-structured-turn-permission', () => ({
+  admitCodexTurnPermission: async (
+    _host: unknown,
+    _admit: unknown,
+    write: (permission: Record<string, unknown>) => { response: Promise<unknown> }
+  ) => write({}).response
+}))
+
+import { dispatchCodexTurn } from './codex-structured-turn-start'
+
+const body = {
+  kind: 'message',
+  role: 'user',
+  blocks: [{ type: 'text', text: 'answer' }]
+} satisfies Parameters<typeof dispatchCodexTurn>[1]['body']
+
+function compactionRefusal(method: string): CodexAppServerRequestError {
+  return new CodexAppServerRequestError(method, -32603, 'cannot steer a compact turn', undefined, {
+    message: 'cannot steer a compact turn',
+    codexErrorInfo: { activeTurnNotSteerable: { turnKind: 'compact' } }
+  })
 }
 
-const refusedSteer = (message: string): CodexAppServerRequestError =>
-  new CodexAppServerRequestError(
-    'turn/steer',
-    -32600,
-    `codex app-server turn/steer failed: ${message}`,
-    message
-  )
-
-describe('a Codex send while a turn runs', () => {
-  it.each([true, false])(
-    'settles on its echo with client ID=%s when the turn completes with it',
-    async (tagged) => {
-      const { connection, settlements, send, endTurn } = await rig({
-        'turn/steer': () => ({ turnId: 'turn-1' })
-      })
-      startTurn(connection, 'turn-1')
-
-      expect(await send('client-1')).toMatchObject({ state: 'admitted' })
-      if (tagged) {
-        echoUserMessage(connection, { turnId: 'turn-1', itemId: 'item-u1', clientId: 'client-1' })
-      } else {
-        connection.handlers.onNotification?.('item/started', {
-          threadId: CODEX_TEST_THREAD_ID,
-          turn: { id: 'turn-1' },
-          item: {
-            type: 'userMessage',
-            id: 'item-u1',
-            clientId: null,
-            content: [{ type: 'text', text: 'ship it' }]
-          }
-        })
-      }
-      endTurn('turn-1', 'completed')
-
-      expect(settlements).toEqual([
-        expect.objectContaining({
-          clientMessageId: 'client-1',
-          providerIdentity: expect.objectContaining({ turnId: 'turn-1' })
-        })
-      ])
+function compactingHost() {
+  const activeTurnIds = new Set(['compact-turn'])
+  const turnOpenWaits = createCodexTurnOpenWaits()
+  const methods: string[] = []
+  const request = vi.fn(async (method: string) => {
+    methods.push(method)
+    if (activeTurnIds.has('compact-turn')) {
+      throw compactionRefusal(method)
     }
-  )
-
-  it('steers once more when Codex refuses because a turn Orca just heard of is running', async () => {
-    let steers = 0
-    const { connection, settlements, send, methods, endTurn } = await rig({
-      'turn/steer': () => {
-        steers += 1
-        if (steers === 1) {
-          endTurn('turn-1', 'completed')
-          startTurn(connection, 'turn-2')
-          throw refusedSteer('expected active turn id `turn-1` but found `turn-2`')
-        }
-        return { turnId: 'turn-2' }
-      }
-    })
-    startTurn(connection, 'turn-1')
-
-    expect(await send('client-1')).toMatchObject({ state: 'admitted' })
-    expect(methods()).toEqual(['thread/start', 'turn/steer', 'turn/steer'])
-    expect(connection.calls.at(-1)?.params).toMatchObject({ expectedTurnId: 'turn-2' })
-    endTurn('turn-2', 'interrupted')
-
-    expect(settlements).toEqual([])
+    return { turn: { id: 'next-turn' } }
   })
-
-  it('never re-sends a steer that may have landed, and keeps it armed for its echo', async () => {
-    const { connection, settlements, send, methods } = await rig({
-      'turn/steer': () => {
-        throw new CodexAppServerTimeoutError('codex app-server turn/steer exceeded 100ms')
-      }
-    })
-    startTurn(connection, 'turn-1')
-
-    await expect(send('client-1')).rejects.toThrow('turn/steer exceeded')
-    expect(methods()).toEqual(['thread/start', 'turn/steer'])
-    echoUserMessage(connection, { turnId: 'turn-1', itemId: 'item-u1', clientId: 'client-1' })
-
-    expect(settlements).toEqual([expect.objectContaining({ clientMessageId: 'client-1' })])
-  })
-})
-
-describe('a Codex send made after Codex answered an earlier one, before it opened that turn', () => {
-  async function answeredUnopened() {
-    const rig = await codexTurnLifecycleRig({ legacyStartAnswers: true })
-    expect(await rig.send('client-1')).toMatchObject({ state: 'admitted' })
-    const sending = rig.send('client-2')
-    expect(await settledWithin(sending)).toBe('held')
-    const methods = () =>
-      rig.codex.connections[0]!.calls.map(({ method }) => method).filter(
-        (method) => !['initialize', 'model/list', 'config/read', 'skills/list'].includes(method)
-      )
-    expect(methods()).toEqual(['thread/start', 'turn/start'])
-    return { ...rig, sending, methods }
+  const host: CodexTurnHost = {
+    threadId: 'thread',
+    options: new Map(),
+    dispatchEchoes: createCodexDispatchEchoes(),
+    connection: { request },
+    activeTurnIds,
+    turnOpenWaits
   }
+  const endCompaction = (): void => {
+    activeTurnIds.delete('compact-turn')
+    turnOpenWaits.observe('thread', 'turn/completed', { turn: { id: 'compact-turn' } })
+  }
+  const exitChild = (): void => {
+    turnOpenWaits.releaseAll()
+    host.ended = true
+  }
+  return { host, methods, endCompaction, exitChild }
+}
 
-  it('waits for that turn to open and steers it, with no delivery verdict from Stop', async () => {
-    const rig = await answeredUnopened()
-
-    rig.turns.start()
-
-    expect(await rig.sending).toMatchObject({ state: 'admitted' })
-    expect(rig.methods()).toEqual(['thread/start', 'turn/start', 'turn/steer'])
-    expect(await rig.adapter.cancelTurn({ sessionId: 'session-1', fence: 7 })).toEqual({
-      cancelled: true,
-      turnId: 'turn-1'
-    })
-    expect(rig.settlements).toEqual([])
-  })
-
-  it('starts its own turn when that turn ends without opening', async () => {
-    const rig = await answeredUnopened()
-
-    rig.turns.end('failed')
-
-    expect(await rig.sending).toMatchObject({ state: 'admitted' })
-    expect(rig.methods()).toEqual(['thread/start', 'turn/start', 'turn/start'])
-  })
-})
-
-describe('a Codex send after a turn Codex answered and never opened', () => {
+describe('sending while a Codex compaction turn runs', () => {
   afterEach(() => {
     vi.useRealTimers()
   })
 
-  it('waits for that turn once, and never again', async () => {
-    const rig = await codexTurnLifecycleRig({ legacyStartAnswers: true })
-    expect(await rig.send('client-1')).toMatchObject({ state: 'admitted' })
-    // Before 0.148 a turn that fails before it starts reports only an `error`.
-    rig.turns.failUnopened('invalid turn settings')
-
+  it('starts the turn once compaction ends, however long it runs', async () => {
     vi.useFakeTimers()
-    const waited = rig.send('client-2')
-    await vi.advanceTimersByTimeAsync(CODEX_TURN_OPEN_WAIT_MS)
-    expect(await waited).toMatchObject({ state: 'admitted' })
-    vi.useRealTimers()
-    rig.turns.start()
-    rig.turns.echo('client-2')
-    rig.turns.end('completed')
+    const { host, methods, endCompaction } = compactingHost()
+    const sent = dispatchCodexTurn(
+      host,
+      { body, clientMessageId: 'msg', sessionId: 'chat' },
+      undefined
+    )
+    await vi.advanceTimersByTimeAsync(CODEX_TURN_OPEN_WAIT_MS * 10)
+    expect(methods).toEqual(['turn/steer'])
 
-    expect(await settledWithin(rig.send('client-3'))).toMatchObject({ state: 'admitted' })
+    endCompaction()
+
+    await expect(sent).resolves.toMatchObject({ state: 'admitted' })
+    expect(methods).toEqual(['turn/steer', 'turn/start'])
+  })
+
+  it('withdraws the send when Stop interrupts the compaction', async () => {
+    const { host, methods, endCompaction } = compactingHost()
+    const stop = new AbortController()
+    const sent = dispatchCodexTurn(
+      host,
+      { body, clientMessageId: 'msg', sessionId: 'chat', signal: stop.signal },
+      undefined
+    )
+    await vi.waitFor(() => expect(methods).toEqual(['turn/steer']))
+
+    // Stop aborts handed-over sends before its interrupt ends the compaction turn.
+    stop.abort()
+    endCompaction()
+
+    const withdrawn = await sent.catch((error: unknown) => error)
+    expect(withdrawn).toBeInstanceOf(StructuredAgentSessionInputNotAdmitted)
+    expect(withdrawn).toMatchObject({
+      outcome: { state: 'rejected', rejection: { kind: 'cancelled' } }
+    })
+    expect(methods).toEqual(['turn/steer'])
+  })
+
+  it('withdraws the send when the child exits mid-compaction', async () => {
+    const { host, methods, exitChild } = compactingHost()
+    const sent = dispatchCodexTurn(
+      host,
+      { body, clientMessageId: 'msg', sessionId: 'chat', isCurrent: () => !host.ended },
+      undefined
+    )
+    await vi.waitFor(() => expect(methods).toEqual(['turn/steer']))
+
+    exitChild()
+
+    const withdrawn = await sent.catch((error: unknown) => error)
+    expect(withdrawn).toBeInstanceOf(StructuredAgentSessionInputNotAdmitted)
+    expect(withdrawn).toMatchObject({
+      outcome: { state: 'rejected', rejection: { kind: 'providerExited' } }
+    })
+    expect(methods).toEqual(['turn/steer'])
   })
 })

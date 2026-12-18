@@ -3,6 +3,7 @@ import type { AgentJournalRenderItem } from '../../../shared/agent-session/journ
 import type { JournalSqlScope } from './journal-sql-scope'
 import { removeJournalDomainItem } from './journal-domain-item-removal'
 import { retainedFailures } from './journal-domain-retained-failures'
+import { clearRewoundJournalConnectorReplies } from './connector-replies/journal-connector-replies'
 import {
   JOURNAL_REWIND_CONTEXT,
   JOURNAL_REWIND_JOINS,
@@ -30,9 +31,9 @@ export function removeJournalDomainRewindSuffix(
       turn_id TEXT,special INTEGER) WITHOUT ROWID;
     DELETE FROM journal_rewind_members; DELETE FROM journal_rewind_removals`)
   db.prepare(
-    `${rewindRetainedTurns(plan.claude)} INSERT INTO journal_rewind_members SELECT member FROM rewind_kept_turns`
+    `${rewindRetainedTurns(plan.byTurnRecord)} INSERT INTO journal_rewind_members SELECT member FROM rewind_kept_turns`
   ).run(...bindings)
-  const kept = rewindKept(plan.claude, 'temp.journal_rewind_members')
+  const kept = rewindKept(plan.byTurnRecord, 'temp.journal_rewind_members')
   if (childBoundary?.kind === 'item') {
     const anchor = db
       .prepare(`SELECT sequence,sequence_index,ordinal FROM journal_items
@@ -117,6 +118,7 @@ export function removeJournalDomainRewindSuffix(
       )
     }
   }
+  clearRewoundJournalConnectorReplies(db, scope, Date.now())
   db.exec('DELETE FROM journal_rewind_members; DELETE FROM journal_rewind_removals')
   return { childBoundary, failures, removedItemIds, removedTurnIds, items }
 }

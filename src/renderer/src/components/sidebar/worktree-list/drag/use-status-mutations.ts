@@ -1,139 +1,87 @@
-import { useCallback } from 'react'
-import { useAppStore } from '@/store'
+import { getCachedHasAnyWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { useCallback, useEffect } from 'react'
+import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import type {
   WorkspaceStatus,
   WorkspaceStatusDefinition
 } from '../../../../../../shared/worktree/types'
-import '../../workspace-status/presentation/workspace-status'
-import {
-  getWorkspaceStatus,
-  getWorkspaceStatusGroupKey
-} from '../../../../../../shared/workspace/status/workspace-statuses'
-import {
-  buildManualOrderUpdatesForGroupDrop,
-  buildManualOrderUpdatesForVisibleGroups,
-  shouldWriteManualOrderForGroupDrop
-} from './worktree-manual-order'
-import { buildWorkspaceKanbanSidebarDropUpdates } from '../../workspace-board/drag/workspace-kanban-sidebar-drop'
 import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
-import { switchSortToManualAfterDrop } from '../listing/manual-sort-switch-toast'
-import { isWorkspaceStatusAllowedOnHost } from '@/store/workspaces/status/host-workspace-status-columns'
 import type { WorktreeReorderArgs, WorktreeStatusDropAtIndexArgs } from './drop-commit-context'
-import type { WorktreeManualOrderCatalog } from './worktree-manual-order-catalog'
-import {
-  collectDropWrites,
-  dropWriteRows,
-  uniqueDraggedKeys,
-  type DraggedWorktreeCopies
-} from './dragged-worktree-copies'
+import type { DraggedWorktreeCopies } from './dragged-worktree-copies'
+import type * as WorktreeStatusMutationCommands from './worktree-status-mutation-commands'
 
-/** Drops cards that can't take this status (another paired host's column), so they aren't re-ranked either. */
-function idsAcceptingStatus(
-  rowsFor: ReturnType<typeof dropWriteRows>,
-  worktreeIds: readonly string[],
-  status: WorkspaceStatus
-): readonly string[] {
-  const state = useAppStore.getState()
-  return worktreeIds.filter((worktreeId) =>
-    rowsFor.status(worktreeId).some((row) => isWorkspaceStatusAllowedOnHost(state, row, status))
-  )
-}
+type Commands = typeof WorktreeStatusMutationCommands
 
-// Route every status/rank write through dropWriteRows because IDs repeat across hosts.
+let loadedCommands: Commands | null = null
+// Drop and status writes load with the first workspace row, so an empty Landing never fetches them.
+const commands = createLazyEventBridge(
+  () => import('./worktree-status-mutation-commands').then((module) => (loadedCommands = module)),
+  'worktree-status-mutation-commands'
+)
+// Writes made before the commands load run in arrival order once they do.
+const runCommand = commands.bind((module: Commands, run: (module: Commands) => void) => run(module))
+const preloadCommands = (): void => runCommand(() => {})
+
 export function useWorktreeStatusMutations(args: {
-  manualOrderCatalog: WorktreeManualOrderCatalog
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   sortBy: SortBy
 }) {
-  const { manualOrderCatalog, workspaceStatuses, sortBy } = args
-  const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
-  const updateWorktreesMeta = useAppStore((s) => s.updateWorktreesMeta)
-  const setWorktreesPinnedAndReveal = useAppStore((s) => s.setWorktreesPinnedAndReveal)
+  const { workspaceStatuses, sortBy } = args
+  const hasWorkspaces = useAppStoreFields(
+    ['worktreesByRepo', 'folderWorkspaces'],
+    (state) =>
+      selectFolderWorkspaces(state).length > 0 ||
+      getCachedHasAnyWorktrees(selectWorktreesByRepo(state))
+  )
+
+  useEffect(() => {
+    if (hasWorkspaces) {
+      preloadCommands()
+    }
+  }, [hasWorkspaces])
 
   const moveWorktreesToStatus = useCallback(
     (
       worktreeIds: readonly string[],
       status: WorkspaceStatus,
       draggedCopies?: DraggedWorktreeCopies
-    ) => {
-      const updates = collectDropWrites({
-        rowsFor: dropWriteRows(useAppStore.getState(), draggedCopies),
-        statusIds: worktreeIds,
-        status,
-        workspaceStatuses,
-        orderUpdatesByKey: new Map()
-      })
-      if (updates.length > 0) {
-        void updateWorktreesMeta(updates)
-      }
-    },
-    [updateWorktreesMeta, workspaceStatuses]
+    ) =>
+      runCommand((module) =>
+        module.moveWorktreesToStatus(
+          { workspaceStatuses, sortBy },
+          worktreeIds,
+          status,
+          draggedCopies
+        )
+      ),
+    [sortBy, workspaceStatuses]
   )
 
   const moveWorktreeToStatus = useCallback(
-    (worktreeId: string, status: WorkspaceStatus) => {
-      for (const row of dropWriteRows(useAppStore.getState(), undefined).status(worktreeId)) {
-        if (getWorkspaceStatus(row, workspaceStatuses) !== status) {
-          void updateWorktreeMeta(
-            worktreeId,
-            { workspaceStatus: status },
-            { executionHostId: row.hostId ?? 'local' }
-          )
-        }
-      }
-    },
-    [updateWorktreeMeta, workspaceStatuses]
+    (worktreeId: string, status: WorkspaceStatus) =>
+      runCommand((module) =>
+        module.moveWorktreeToStatus({ workspaceStatuses, sortBy }, worktreeId, status)
+      ),
+    [sortBy, workspaceStatuses]
   )
 
   const moveWorktreesToStatusAtIndex = useCallback(
-    (requestedDrop: WorktreeStatusDropAtIndexArgs) => {
-      const rowsFor = dropWriteRows(useAppStore.getState(), requestedDrop.draggedCopies)
-      const worktreeIds = idsAcceptingStatus(
-        rowsFor,
-        requestedDrop.worktreeIds,
-        requestedDrop.status
-      )
-      if (worktreeIds.length === 0) {
-        return
-      }
-      const dropArgs = { ...requestedDrop, worktreeIds }
-      // Sidebar lanes key their cards by host identity: rank only the copies this drop writes.
-      const draggedKeys = uniqueDraggedKeys(dropArgs.worktreeIds.flatMap(rowsFor.status))
-      const order = buildManualOrderUpdatesForGroupDrop({
-        groups: dropArgs.groups,
-        targetGroupKey: getWorkspaceStatusGroupKey(dropArgs.status),
-        draggedIds: draggedKeys,
-        dropIndex: dropArgs.dropIndex,
-        now: Date.now(),
-        rankByWorktreeId: manualOrderCatalog.rankByKey,
-        allWorktreeIds: manualOrderCatalog.orderedKeys
-      })
-      const dragged = new Set(draggedKeys)
-      const updates = collectDropWrites({
-        rowsFor,
-        statusIds: dropArgs.worktreeIds,
-        status: dropArgs.status,
-        workspaceStatuses,
-        orderUpdatesByKey: new Map([...order.updates].filter(([key]) => dragged.has(key)))
-      })
-      if (updates.length === 0) {
-        return
-      }
-      // Why: the insertion line promises exact placement, so persist manual order on a cross-status drop.
-      if (order.changed) {
-        switchSortToManualAfterDrop()
-      }
-      void updateWorktreesMeta(updates)
-    },
-    [manualOrderCatalog, updateWorktreesMeta, workspaceStatuses]
+    (requestedDrop: WorktreeStatusDropAtIndexArgs) =>
+      runCommand((module) =>
+        module.moveWorktreesToStatusAtIndex({ workspaceStatuses, sortBy }, requestedDrop)
+      ),
+    [sortBy, workspaceStatuses]
   )
 
   const pinWorktrees = useCallback(
-    (worktreeIds: readonly string[], draggedCopies?: DraggedWorktreeCopies) => {
-      const rowsFor = dropWriteRows(useAppStore.getState(), draggedCopies)
-      setWorktreesPinnedAndReveal(worktreeIds.flatMap(rowsFor.status), true)
-    },
-    [setWorktreesPinnedAndReveal]
+    (worktreeIds: readonly string[], draggedCopies?: DraggedWorktreeCopies) =>
+      runCommand((module) => module.pinWorktrees(worktreeIds, draggedCopies)),
+    []
   )
 
   const pinWorktree = useCallback(
@@ -142,80 +90,33 @@ export function useWorktreeStatusMutations(args: {
   )
 
   const reorderWorktrees = useCallback(
-    (reorderArgs: WorktreeReorderArgs) => {
-      const result = buildManualOrderUpdatesForVisibleGroups({
-        groups: reorderArgs.groups,
-        sourceGroupKey: reorderArgs.sourceGroupKey,
-        draggedIds: reorderArgs.draggedKeys,
-        dropIndex: reorderArgs.dropIndex,
-        now: Date.now(),
-        rankByWorktreeId: manualOrderCatalog.rankByKey,
-        allWorktreeIds: manualOrderCatalog.orderedKeys
-      })
-      const updates = collectDropWrites({
-        rowsFor: dropWriteRows(useAppStore.getState(), reorderArgs.draggedCopies),
-        statusIds: [],
-        status: null,
-        workspaceStatuses,
-        orderUpdatesByKey: result.updates
-      })
-      if (updates.length === 0) {
-        return
-      }
-      if (result.changed) {
-        switchSortToManualAfterDrop()
-      }
-      void updateWorktreesMeta(updates)
-    },
-    [manualOrderCatalog, updateWorktreesMeta, workspaceStatuses]
+    (reorderArgs: WorktreeReorderArgs) =>
+      runCommand((module) => module.reorderWorktrees({ workspaceStatuses, sortBy }, reorderArgs)),
+    [sortBy, workspaceStatuses]
   )
 
+  // Asked on every drag move; rows exist before any drag, so the commands have loaded by then.
   const shouldShowWorkspaceBoardDropIndicator = useCallback(
     (
       worktreeIds: readonly string[],
       status: WorkspaceStatus,
       draggedCopies?: DraggedWorktreeCopies
-    ) => {
-      const rowsFor = dropWriteRows(useAppStore.getState(), draggedCopies)
-      return shouldWriteManualOrderForGroupDrop({
-        sortBy,
-        sourceGroupKeys: worktreeIds.flatMap((worktreeId) =>
-          rowsFor.status(worktreeId).map((row) => getWorkspaceStatus(row, workspaceStatuses))
-        ),
-        targetGroupKey: status
-      })
-    },
+    ) =>
+      loadedCommands?.shouldShowWorkspaceBoardDropIndicator(
+        { workspaceStatuses, sortBy },
+        worktreeIds,
+        status,
+        draggedCopies
+      ) ?? false,
     [sortBy, workspaceStatuses]
   )
 
   const dropWorktreesOnWorkspaceBoard = useCallback(
-    (dropArgs: WorktreeStatusDropAtIndexArgs) => {
-      const rowsFor = dropWriteRows(useAppStore.getState(), dropArgs.draggedCopies)
-      const worktreeIds = idsAcceptingStatus(rowsFor, dropArgs.worktreeIds, dropArgs.status)
-      if (worktreeIds.length === 0) {
-        return
-      }
-      const result = buildWorkspaceKanbanSidebarDropUpdates({
-        ...dropArgs,
-        worktreeIds,
-        rowsFor,
-        workspaceStatuses,
-        sortBy,
-        now: Date.now(),
-        allWorktreeKeys: manualOrderCatalog.orderedKeys,
-        rankByKey: manualOrderCatalog.rankByKey
-      })
-      if (result.updates.length === 0) {
-        return
-      }
-      // Why: switch to Manual when the drop changes order so the placement stays visible.
-      if (result.shouldSwitchToManual) {
-        switchSortToManualAfterDrop()
-      }
-      useAppStore.getState().recordFeatureInteraction('workspace-board-actions')
-      void updateWorktreesMeta(result.updates)
-    },
-    [manualOrderCatalog, sortBy, updateWorktreesMeta, workspaceStatuses]
+    (dropArgs: WorktreeStatusDropAtIndexArgs) =>
+      runCommand((module) =>
+        module.dropWorktreesOnWorkspaceBoard({ workspaceStatuses, sortBy }, dropArgs)
+      ),
+    [sortBy, workspaceStatuses]
   )
 
   return {

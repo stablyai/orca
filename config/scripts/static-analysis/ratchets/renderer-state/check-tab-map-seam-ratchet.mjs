@@ -21,7 +21,7 @@ export const CONSUMERS = new Map([
     {
       coldPaths: new Set(['rebuildFromSnapshot']),
       helpers: { rebuildFromSnapshot: ['advance'] },
-      imports: new Set(['structuredAgentSessionPaneKey', 'isStructuredTab', 'readTabMapChanges'])
+      imports: new Set(['chatPaneKey', 'isStructuredTab', 'readTabMapChanges', 'readTabRowChanges'])
     }
   ],
   [
@@ -30,6 +30,8 @@ export const CONSUMERS = new Map([
       coldPaths: new Set(['reconcileFromSnapshot']),
       helpers: {
         getStructuredAgentSessionTabs: ['reconcileFromSnapshot'],
+        // A bot's tabless sessions plus every tab: the same whole-map walk.
+        withBotSessions: ['reconcileFromSnapshot'],
         reconcileFromSnapshot: ['reconcile']
       },
       imports: new Set([
@@ -44,6 +46,8 @@ export const CONSUMERS = new Map([
         'structuredAgentSessionStatusFeedKey',
         'getStructuredAgentSessionTabs',
         'getStructuredAgentSessionTabsInWorkspace',
+        // An index lookup per closed conversation, never a tab-map walk.
+        'structuredTabsShowingConversation',
         'readTabMapChanges',
         'createTabOwnerCache',
         'ownerInputChanged',
@@ -52,7 +56,13 @@ export const CONSUMERS = new Map([
         'createStructuredSessionStatusBurst',
         'sameCapturedInput',
         'sameStatusInput',
-        'sameSemanticTab'
+        'sameSemanticTab',
+        'readBotBackgroundSessionTabs',
+        'subscribeBotBackgroundSessionTabs',
+        'withBotSessions',
+        // Read only the named sessions' members, never a tab map.
+        'subscribeHostGroupStatus',
+        'sessionMembers'
       ])
     }
   ],
@@ -61,7 +71,7 @@ export const CONSUMERS = new Map([
     {
       coldPaths: new Set(),
       helpers: { getStructuredAgentSessionTabs: [] },
-      imports: new Set(['structuredAgentSessionPaneKey'])
+      imports: new Set(['chatPaneKey'])
     }
   ]
 ])

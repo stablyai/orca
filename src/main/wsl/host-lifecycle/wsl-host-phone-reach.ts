@@ -1,4 +1,4 @@
-import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
+import { isWslHostIdleStopped } from './wsl-host-idle-stop'
 import type { WslHostConnector, WslHostReachability } from './wsl-host-connector-contract'
 import {
   wslHostHiddenFromPhoneMessage,
@@ -6,9 +6,38 @@ import {
   wslHostUnavailableForPhoneMessage,
   wslHostRunRefusal
 } from './wsl-host-add-admission'
+import {
+  RelayedClientRefusal,
+  type RelayedClientAudience
+} from '../../../shared/remote-runtime/relay/relayed-client-audience'
 import { focusReachability } from './wsl-host-focus-reachability'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+
+/** A phone's call may wake a host Orca stopped idle; its status read only rarely (below). */
+export type PhoneWake = 'never' | 'status' | 'call'
+// Longer than the 5 min idle timeout, so a phone's status probes cannot keep a host awake.
+const PHONE_STATUS_WAKE_INTERVAL_MS = 15 * 60_000
+
+// Opened by a client on its own to follow a host, never because a person asked: like no method
+// at all, they never wake an idle-stopped host (E9). A person's next call does. A client reopens
+// its host-wide feeds the moment their host stops (QA: a status feed relaunched it every time).
+const FOLLOWING_STREAMS: ReadonlySet<string> = new Set([
+  'runtime.clientEvents.subscribe',
+  'agentSession.subscribeStatus',
+  'agentSession.subscribeAvailability',
+  'agentSession.subscribeTurnCompletions'
+])
+
+/** What a relayed request opening `method` may do to an idle-stopped host. `background`: its
+ *  client tagged it a poll (a catalog load, a status sync), so nobody asked for it (E9). */
+export function phoneWakeFor(method: string | undefined, background = false): PhoneWake {
+  // No method (a grant resync) is nobody asking, so it never wakes.
+  if (method === undefined || background || FOLLOWING_STREAMS.has(method)) {
+    return 'never'
+  }
+  return method === 'status.get' ? 'status' : 'call'
+}
 
 /** What a paired phone may know of a host: `stopped` only once a stop was confirmed. */
 export type WslHostPhoneReach = 'hidden' | 'ready' | 'stopped' | 'unavailable'
@@ -30,15 +59,19 @@ export function wslHostPhoneReach(host: {
 
 export function wslHostPhoneRefusal(
   reach: WslHostPhoneReach,
-  distro: string
-): RemoteRuntimeClientError {
-  return new RemoteRuntimeClientError(
+  distro: string,
+  audience: RelayedClientAudience = 'phone'
+): RelayedClientRefusal {
+  // Rewordable: a grant sync's status read is shared by every client opening a link to the host.
+  return new RelayedClientRefusal(
     'remote_runtime_unavailable',
-    reach === 'stopped'
-      ? wslHostStoppedForPhoneMessage(distro)
-      : reach === 'hidden'
-        ? wslHostHiddenFromPhoneMessage(distro)
-        : wslHostUnavailableForPhoneMessage(distro)
+    (worded) =>
+      reach === 'stopped'
+        ? wslHostStoppedForPhoneMessage(distro, worded)
+        : reach === 'hidden'
+          ? wslHostHiddenFromPhoneMessage(distro, worded)
+          : wslHostUnavailableForPhoneMessage(distro, worded),
+    audience
   )
 }
 
@@ -50,6 +83,7 @@ export class WslHostPhoneGate {
   // A stop a phone's check confirmed, tied to the host's own status at the check (undefined: none
   // yet). It holds only while that status is still the host's current one.
   private readonly confirmedStops = new Map<string, GateStatus | undefined>()
+  private readonly statusWakes = new Map<string, number>()
 
   constructor(
     private readonly host: {
@@ -58,17 +92,40 @@ export class WslHostPhoneGate {
       connector: Pick<WslHostConnector, 'get' | 'reachability'>
       isEnabled: () => boolean
       hasServerFiles: () => boolean
+      /** Wakes the host if Orca stopped it idle; false when it did not. */
+      wakeIdleStopped?: (environmentId: string) => Promise<boolean>
     }
   ) {}
 
   /** A paired phone's call: serve a host that already runs, never start its distro for it. */
-  async requireRunningWithoutStart(environmentId: string): Promise<void> {
+  async requireRunningWithoutStart(
+    environmentId: string,
+    wake: PhoneWake = 'never',
+    /** Who a refusal is worded for: a paired desktop/web client is not the phone. */
+    audience: RelayedClientAudience = 'phone'
+  ): Promise<void> {
     const record = (await this.host.records()).find(
       (entry) => entry.environmentId === environmentId
     )
     if (wslHostRunRefusal(this.host) || !record || record.pendingStop) {
       this.confirmedStops.delete(environmentId)
-      throw wslHostPhoneRefusal('hidden', record?.distro ?? environmentId)
+      throw wslHostPhoneRefusal('hidden', record?.distro ?? environmentId, audience)
+    }
+    if (wake === 'call') {
+      // A phone's own call proves someone is there: its next screen's status read may wake again.
+      this.statusWakes.delete(environmentId)
+    }
+    if (isWslHostIdleStopped(environmentId)) {
+      if (this.mayWake(environmentId, wake) && (await this.host.wakeIdleStopped?.(environmentId))) {
+        // Only a wake that worked uses up the status read's allowance.
+        if (wake === 'status') {
+          this.statusWakes.set(environmentId, Date.now())
+        }
+        this.confirmedStops.delete(environmentId)
+        return
+      }
+      // Asleep on purpose: no probe either, as a dial runs wsl.exe in a distro meant to stop.
+      throw wslHostPhoneRefusal('unavailable', record.distro, audience)
     }
     const before = this.statusOf(environmentId)
     // Why: no bridge in this process means nothing answers, so skip the running-list read.
@@ -88,7 +145,17 @@ export class WslHostPhoneGate {
       state: current?.state,
       confirmedStopped: this.isConfirmedStop(environmentId, current)
     })
-    throw wslHostPhoneRefusal(reach, record.distro)
+    throw wslHostPhoneRefusal(reach, record.distro, audience)
+  }
+
+  /** A phone opening a screen reads status first, but status also backs its reconnect probes:
+   *  that read may wake an idle-stopped host at most once per interval. */
+  private mayWake(environmentId: string, wake: PhoneWake): boolean {
+    if (wake !== 'status') {
+      return wake === 'call'
+    }
+    const last = this.statusWakes.get(environmentId)
+    return last === undefined || Date.now() - last >= PHONE_STATUS_WAKE_INTERVAL_MS
   }
 
   /** What a phone is told of this host; never probes or starts the distro. */
@@ -108,7 +175,8 @@ export class WslHostPhoneGate {
         record.environmentId,
         wslHostPhoneReach({
           mayRun: mayRun && !record.pendingStop,
-          state: status?.state,
+          // Orca's own idle stop is wakeable by a phone's call, so it lists as ready.
+          state: isWslHostIdleStopped(record.environmentId) ? 'ready' : status?.state,
           confirmedStopped: this.isConfirmedStop(record.environmentId, status)
         })
       )

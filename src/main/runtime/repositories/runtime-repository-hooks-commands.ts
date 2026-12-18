@@ -3,18 +3,18 @@ import {
   isRepoOnCatalogHost
 } from '../../../shared/execution-host/execution-host'
 import { scopeHooksToRepoKind } from '../../../shared/folder-workspaces/folder-workspace-hooks'
+import { projectGroupIdFromRepoId } from '../../../shared/folder-workspaces/folder-workspace-worktree'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import type { WorkspaceHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { OrcaHooks } from '../../../shared/workspace-setup/orca-yaml-hook-types'
+import { readHooksFileAsync } from '../../workspace-hooks/hooks'
+import { inspectWorkspaceHooks } from '../../workspace-hooks/workspace-hook-inspection'
 import {
-  getEffectiveHooks,
-  hasHooksFile,
-  hasUnrecognizedOrcaYamlKeys,
-  loadHooks
-} from '../../workspace-hooks/hooks'
-import { getEffectiveSetupRunPolicy } from '../../workspace-hooks/effective-hook-config'
+  getEffectiveHooksFromConfig,
+  getEffectiveSetupRunPolicy
+} from '../../workspace-hooks/effective-hook-config'
 import { resolveHookCommandSourcePolicy } from '../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import {
   getSetupConfig,
@@ -30,6 +30,7 @@ import type { SetupHooksCreateSource } from '../../../shared/worktree/setup-hook
 
 type RuntimeRepositoryHooksCommandsDeps<TRepo extends WorkspaceHookOwner> = {
   resolveRepo: (selector: string) => Promise<TRepo>
+  resolveProjectGroupOwner?: (groupId: string) => WorkspaceHookOwner | null
   readCreateSourceHooks: (
     repo: TRepo,
     source: SetupHooksCreateSource
@@ -43,7 +44,35 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
     repoSelector: string,
     options: { createSource?: SetupHooksCreateSource } = {}
   ) {
+    const groupId = projectGroupIdFromRepoId(
+      repoSelector.startsWith('id:') ? repoSelector.slice(3) : repoSelector
+    )
+    if (groupId && this.deps.resolveProjectGroupOwner) {
+      const owner = this.deps.resolveProjectGroupOwner(groupId)
+      if (!owner) {
+        return {
+          hasHooksFile: false,
+          hooks: null,
+          setupRunPolicy: 'ask' as const,
+          source: null,
+          archiveTrust: null
+        }
+      }
+      return this.readRepoHooks(owner, options)
+    }
     const repo = await this.deps.resolveRepo(repoSelector)
+    return this.readRepoHooks(repo, options, (source) =>
+      this.deps.readCreateSourceHooks(repo, source)
+    )
+  }
+
+  private async readRepoHooks(
+    repo: WorkspaceHookOwner,
+    options: { createSource?: SetupHooksCreateSource },
+    readCreateSourceHooks?: (
+      source: SetupHooksCreateSource
+    ) => Promise<{ hooks: OrcaHooks | null } | undefined>
+  ) {
     const connectionId = getRepoDialableSshTargetId(repo)
     // Why: an `ssh:` repo is not served here, nor a folder another host owns; neither reports hooks.
     if (connectionId || (isFolderRepo(repo) && !isRepoOnCatalogHost(repo))) {
@@ -54,15 +83,14 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
         source: null
       }
     }
-    const hasFile = hasHooksFile(repo.path)
-    const hooks = getEffectiveHooks(repo)
+    const { exists: hasFile, hooks: rawYamlHooks } = await readHooksFileAsync(repo.path)
+    const hooks = getEffectiveHooksFromConfig(repo, rawYamlHooks)
     // A create's setup prompt shows the orca.yaml of the ref it checks out; unreadable falls back to the checkout.
-    const created = options.createSource
-      ? await this.deps.readCreateSourceHooks(repo, options.createSource)
-      : undefined
-    const sharedHooks = created
-      ? created.hooks
-      : scopeHooksToRepoKind(repo, hasFile ? loadHooks(repo.path) : null)
+    const created =
+      readCreateSourceHooks && options.createSource
+        ? await readCreateSourceHooks(options.createSource)
+        : undefined
+    const sharedHooks = created ? created.hooks : scopeHooksToRepoKind(repo, rawYamlHooks)
     const setupConfig = getSetupConfig(repo, sharedHooks)
     return {
       hasHooksFile: hasFile,
@@ -93,20 +121,6 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
     if (connectionId) {
       return { status: 'error' as const, hasHooks: false, hooks: null, mayNeedUpdate: false }
     }
-    // As the desktop's hooks:check: a render-driven check must not open a stopped distro's UNC paths.
-    const blocked = options.background ? await blockedWslDistroForPath(repo.path) : null
-    if (blocked) {
-      return {
-        status: 'error' as const,
-        hasHooks: false,
-        hooks: null,
-        mayNeedUpdate: false,
-        unavailable:
-          blocked.state === 'stopped'
-            ? ('wsl-distro-stopped' as const)
-            : ('wsl-distro-unverifiable' as const)
-      }
-    }
     if (options.createSource && !options.background) {
       const created = await this.deps.readCreateSourceHooks(repo, options.createSource)
       if (created) {
@@ -118,36 +132,46 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
         }
       }
     }
-    const has = hasHooksFile(repo.path)
-    const hooks = scopeHooksToRepoKind(repo, has ? loadHooks(repo.path) : null)
-    return {
-      status: 'ok' as const,
-      hasHooks: has,
-      hooks,
-      mayNeedUpdate: has && !hooks && hasUnrecognizedOrcaYamlKeys(repo.path)
-    }
+    return inspectWorkspaceHooks(repo, options.background)
   }
 
   async inspectRepoSetupScriptImports(repoSelector: string) {
     const repo = await this.deps.resolveRepo(repoSelector)
     // A stopped distro's `\\wsl.localhost` paths would boot it for a background inspection (E9).
-    if (isFolderRepo(repo) || (await blockedWslDistroForPath(repo.path))) {
+    if (
+      isFolderRepo(repo) ||
+      getRepoDialableSshTargetId(repo) ||
+      (await blockedWslDistroForPath(repo.path))
+    ) {
       return []
     }
-    return inspectSetupScriptImportCandidates(async (relativePath) => {
-      const filePath = windowsFsPath(joinWorktreeRelativePath(repo.path, relativePath))
-      if (getRepoDialableSshTargetId(repo)) {
-        return null
-      }
-      try {
-        return await readFile(filePath, 'utf-8')
-      } catch (error) {
-        if (!isENOENT(error)) {
-          console.warn('[runtime] Failed to inspect setup script import candidate:', error)
+    return inspectSetupScriptImportCandidates(
+      async (relativePath) => {
+        const filePath = windowsFsPath(joinWorktreeRelativePath(repo.path, relativePath))
+        try {
+          return await readFile(filePath, 'utf-8')
+        } catch (error) {
+          if (!isENOENT(error)) {
+            console.warn('[runtime] Failed to inspect setup script import candidate:', error)
+          }
+          return null
         }
-        return null
+      },
+      {
+        fileExists: async (relativePath) => {
+          const filePath = windowsFsPath(joinWorktreeRelativePath(repo.path, relativePath))
+          try {
+            const fileStat = await stat(filePath)
+            return !fileStat.isDirectory()
+          } catch (error) {
+            if (!isENOENT(error)) {
+              console.warn('[runtime] Failed to stat setup script import candidate:', error)
+            }
+            return false
+          }
+        }
       }
-    })
+    )
   }
 }
 
@@ -158,11 +182,17 @@ function hookTrust(scriptContent: string): { contentHash: string; scriptContent:
 function archiveTrust(
   repo: WorkspaceHookOwner,
   sharedHooks: OrcaHooks | null
-): { contentHash: string; scriptContent: string } | null {
+): { contentHash: string; scriptContent: string; sharedFolder?: string } | null {
   const localArchive = repo.hookSettings?.scripts.archive?.trim()
   const policy = resolveHookCommandSourcePolicy(repo.hookSettings?.commandSourcePolicy, {
     hasLocalScript: Boolean(localArchive)
   })
   const sharedArchive = sharedHooks?.scripts.archive?.trim()
-  return policy === 'local-only' || !sharedArchive ? null : hookTrust(sharedArchive)
+  if (policy === 'local-only' || !sharedArchive) {
+    return null
+  }
+  // Clients ask for a folder's archive on its own: it runs in the folder every workspace shares.
+  return isFolderRepo(repo)
+    ? { ...hookTrust(sharedArchive), sharedFolder: repo.path }
+    : hookTrust(sharedArchive)
 }
