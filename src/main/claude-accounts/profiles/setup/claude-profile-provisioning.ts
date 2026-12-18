@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { updateClaudeGlobalConfig } from '../../../claude/configuration/claude-folder-trust-file'
@@ -20,7 +21,13 @@ import {
   syncClaudeProfileSettings,
   type ClaudeProfileSettingsWrite
 } from './claude-profile-settings'
-import { mergeClaudeProfileState, selectSharedClaudeProfileState } from './claude-profile-state'
+import {
+  mergeClaudeProfileState,
+  recordClaudeProfileState,
+  retireClaudeProfileState,
+  selectSharedClaudeProfileState,
+  type ClaudeProfileStateRecord
+} from './claude-profile-state'
 import { copyClaudeProfileFile, linkClaudeProfileDirectory } from './claude-profile-sharing'
 
 export const CLAUDE_PROFILE_MEMORY_IMPORT = '@~/.claude/CLAUDE.md\n'
@@ -135,19 +142,44 @@ function isSharedEntry(name: string): boolean {
   )
 }
 
-async function copyState(source: string, target: string): Promise<ClaudeProfileSurfaceOutcome> {
-  if (lstatIfPresent(target)?.isSymbolicLink()) {
+async function readStateRecord(path: string): Promise<ClaudeProfileStateRecord | null> {
+  try {
+    const parsed: unknown = JSON.parse(await readFile(path, 'utf8'))
+    return typeof parsed === 'object' && parsed !== null && 'keys' in parsed
+      ? (parsed as ClaudeProfileStateRecord)
+      : null
+  } catch {
+    // Without a record nothing is retired; the next write starts one.
+    return null
+  }
+}
+
+async function copyState(
+  source: string,
+  target: string,
+  recordPath: string
+): Promise<ClaudeProfileSurfaceOutcome> {
+  const existing = lstatIfPresent(target)
+  if (existing?.isSymbolicLink()) {
     return 'user-owned'
   }
   const input = readClaudeProfileObject(source)
   if (input.kind === 'unavailable') {
     throw new ClaudeProfileSurfaceError('unreadable', 'Personal Claude state is unreadable')
   }
-  if (input.kind === 'absent') {
+  const previous = await readStateRecord(recordPath)
+  if (input.kind === 'absent' && (!previous || !existing)) {
     return 'absent'
   }
-  const shared = selectSharedClaudeProfileState(input.value)
-  if (!lstatIfPresent(target)) {
+  const shared = input.kind === 'present' ? selectSharedClaudeProfileState(input.value) : {}
+  const record = `${JSON.stringify(recordClaudeProfileState(shared))}\n`
+  const saveRecord = async (outcome: ClaudeProfileSurfaceOutcome) => {
+    if (JSON.stringify(previous) !== JSON.stringify(JSON.parse(record))) {
+      await writeFile(recordPath, record, { mode: 0o600 })
+    }
+    return outcome
+  }
+  if (!existing) {
     const staged = `${target}.${process.pid}.${randomUUID()}.tmp`
     try {
       writeFileSync(staged, `${JSON.stringify(mergeClaudeProfileState({}, shared), null, 2)}\n`, {
@@ -156,15 +188,16 @@ async function copyState(source: string, target: string): Promise<ClaudeProfileS
       })
       // Publish atomically without replacing a file Claude created concurrently.
       if (publishFileWithoutOverwrite(staged, target)) {
-        return 'synced'
+        return saveRecord('synced')
       }
     } finally {
       rmSync(staged, { force: true })
     }
   }
-  // Preserve keys Claude added only in this account folder.
+  // Preserve keys Claude added only in this account folder; drop what only the old source gave.
   const outcome = await updateClaudeGlobalConfig(target, (current) => {
-    const config = mergeClaudeProfileState(current, shared)
+    const retired = previous ? retireClaudeProfileState(current, previous, shared) : current
+    const config = mergeClaudeProfileState(retired, shared)
     return JSON.stringify(config) === JSON.stringify(current)
       ? { kind: 'unchanged' }
       : { kind: 'changed', config }
@@ -175,7 +208,7 @@ async function copyState(source: string, target: string): Promise<ClaudeProfileS
       `Profile Claude state is ${outcome}`
     )
   }
-  return outcome === 'updated' ? 'merged' : 'unchanged'
+  return saveRecord(outcome === 'updated' ? 'merged' : 'unchanged')
 }
 
 /** Call after ownership checks on the execution host; preserve account-bound state and credentials. */
@@ -266,7 +299,12 @@ export async function provisionClaudeProfile(args: {
       style: platform === 'win32' ? 'win32' : 'posix'
     })
   await runClaudeProfileSurface(report, '.claude.json', async () =>
-    copyState(await statePath(args.userConfigDir), await statePath(args.profileHome))
+    copyState(
+      await statePath(args.userConfigDir),
+      await statePath(args.profileHome),
+      // Beside the setup marker, outside the folder Claude reads.
+      join(dirname(args.profileHome), 'state-sync.json')
+    )
   )
   return report
 }

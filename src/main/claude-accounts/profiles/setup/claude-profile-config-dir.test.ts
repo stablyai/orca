@@ -553,6 +553,34 @@ describe('Claude account config folder', () => {
     expect(JSON.parse(readFileSync(target, 'utf8'))).toEqual({ model: 'work', theme: 'dark' })
   })
 
+  it('retires MCP servers and project trust only the old folder gave after a switch', async () => {
+    const { userHome, personal, home, setUp } = fixture()
+    const server = { command: 'old-mcp' }
+    writeFileSync(
+      join(userHome, '.claude.json'),
+      JSON.stringify({
+        mcpServers: { old: server },
+        projects: { '/repo': { hasTrustDialogAccepted: true } }
+      })
+    )
+    writeFileSync(
+      join(personal, '.claude.json'),
+      JSON.stringify({ mcpServers: { mine: { command: 'b' } } })
+    )
+    expect((await setUp()).outcome).toBe('prepared')
+    const statePath = join(home, '.claude.json')
+    const before = JSON.parse(readFileSync(statePath, 'utf8'))
+    expect(before.mcpServers.old).toEqual(server)
+    // A server the account added itself stays through the switch.
+    before.mcpServers.own = { command: 'own' }
+    writeFileSync(statePath, JSON.stringify(before))
+
+    expect((await setUp(personal)).outcome).toBe('prepared')
+    const after = JSON.parse(readFileSync(statePath, 'utf8'))
+    expect(Object.keys(after.mcpServers).sort()).toEqual(['mine', 'own'])
+    expect(after.projects?.['/repo']?.hasTrustDialogAccepted).toBeUndefined()
+  })
+
   it('does not recreate a disappeared chosen folder during history setup or directory merge', async () => {
     const { userHome, home } = fixture()
     const missing = join(userHome, '.claude-gone')
