@@ -1,7 +1,19 @@
-import { access, link, mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import {
+  access,
+  chmod,
+  link,
+  mkdir,
+  mkdtemp,
+  rename,
+  rm,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import * as fs from '../../../filesystem/asar-transparent-fs'
+import * as wsl from '../../../wsl/filesystem/wsl-unc-access-gate'
 import * as fileIO from '../../../filesystem/local-file-io/local-regular-file-read'
 import { readArtifactAsset } from './read-artifact-asset'
 
@@ -28,6 +40,32 @@ it('reads only bounded regular assets beside a standalone document', async () =>
   await link(join(folder, 'img', 'x.png'), join(folder, 'other.png'))
   expect(await read('other.png')).toBeNull()
 })
+
+it('does not touch the filesystem when the mapped drive belongs to a stopped distro', async () => {
+  vi.spyOn(wsl, 'guardWslUncPathAccess').mockRejectedValueOnce(
+    new wsl.WslDistroStoppedError('Ubuntu')
+  )
+  const resolvePath = vi.spyOn(fs, 'realpath')
+  const stat = vi.spyOn(fs, 'lstatBigInt')
+  expect(await read('img/x.png')).toBeNull()
+  expect(resolvePath).not.toHaveBeenCalled()
+  expect(stat).not.toHaveBeenCalled()
+})
+
+it.skipIf(process.platform !== 'linux' || process.getuid?.() === 0)(
+  'reads known files under search-only directories',
+  async () => {
+    const img = join(folder, 'img')
+    try {
+      await chmod(img, 0o111)
+      await chmod(folder, 0o111)
+      expect(await read('img/x.png')).toEqual(new TextEncoder().encode('original'))
+    } finally {
+      await chmod(folder, 0o700)
+      await chmod(img, 0o700)
+    }
+  }
+)
 
 it('accepts case differences only when both names resolve on the host filesystem', async () => {
   const bytes = new TextEncoder().encode('original')

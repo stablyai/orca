@@ -98,18 +98,18 @@ export class ArtifactCloudService {
 
   // Keep gate failures asynchronous for callers’ promise chains.
   async share(request: ArtifactWriteRequest): Promise<ArtifactCloudOperation<ArtifactListItem>> {
-    const idempotencyKey = randomUUID()
+    const operation = { idempotencyKey: randomUUID() }
     return this.withSharingAuth(request, (token, apiUrl, auth) =>
-      this.publisher.share(request, token, apiUrl, auth, idempotencyKey)
+      this.publisher.share(request, token, apiUrl, auth, operation)
     )
   }
 
   async publish(
     request: ArtifactWriteRequest
   ): Promise<ArtifactCloudOperation<ArtifactPublishResult>> {
-    const idempotencyKey = randomUUID()
+    const operation = { idempotencyKey: randomUUID() }
     return this.withSharingAuth(request, (token, apiUrl, auth) =>
-      this.publisher.publish(request, token, apiUrl, auth, idempotencyKey)
+      this.publisher.publish(request, token, apiUrl, auth, operation)
     )
   }
 

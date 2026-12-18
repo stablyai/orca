@@ -5,7 +5,11 @@ import type {
 } from '../../shared/artifacts/artifacts'
 import { OrcaCloudRequestError } from '../orca-profiles/cloud-auth/profile-cloud-client'
 import { artifactRequest, artifactWriteBody } from './artifact-cloud-request'
-import { artifactWriteBodiesMatch, selectPendingCreate } from './artifact-create-recovery'
+import {
+  artifactWriteBodiesMatch,
+  discardsCreateIntent,
+  selectPendingCreate
+} from './artifact-create-recovery'
 import type { ArtifactAuthContext } from './artifact-cloud-auth-context'
 import {
   type ArtifactCreateIntent,
@@ -24,16 +28,15 @@ type ArtifactCreateResponse = ArtifactListItem & { editToken: string }
 
 type ArtifactCreateOutcome = {
   intent: ArtifactCreateIntent
+  editToken: string
   result: ArtifactPublishResult
 }
 
-function discardsCreateIntent(error: unknown): boolean {
-  return (
-    error instanceof OrcaCloudRequestError &&
-    error.statusCode >= 400 &&
-    error.statusCode < 500 &&
-    ![408, 409, 425, 429].includes(error.statusCode)
-  )
+// Owned by one cloud-service call. A session refresh re-enters the publisher with this same state.
+type WriteOperation = {
+  idempotencyKey: string
+  discard?: { source: string; target?: string | null }
+  recovered?: ArtifactCreateOutcome
 }
 
 function artifactOperationQueueKey(
@@ -62,14 +65,25 @@ export class ArtifactPublisher {
     token: string,
     apiUrl: string,
     auth: ArtifactAuthContext,
-    idempotencyKey: string
+    operation: WriteOperation
   ): Promise<ArtifactListItem> {
     return this.runForSource(request.sourceKey, auth, async () => {
       auth.assertCurrent()
-      const pending = await this.matchingIntent(request, auth)
-      const created = await this.create(request, token, apiUrl, auth, idempotencyKey, pending)
+      const pending = await this.matchingIntent(request, auth, operation, 'share')
+      const created =
+        operation.recovered ??
+        (await this.create(request, token, apiUrl, auth, operation.idempotencyKey, pending))
+      let item = created.result.item
+      if (request.recoverPendingCreate) {
+        // Keep the recovered target across a PUT auth retry. Never look it up by file again.
+        operation.recovered = created
+        item = await this.updateExisting(request, token, apiUrl, auth, {
+          slug: item.artifact.slug,
+          editToken: created.editToken
+        })
+      }
       await this.removeCreateIntent(request, auth, created.intent)
-      return created.result.item
+      return item
     })
   }
 
@@ -78,11 +92,12 @@ export class ArtifactPublisher {
     token: string,
     apiUrl: string,
     auth: ArtifactAuthContext,
-    idempotencyKey: string
+    operation: WriteOperation
   ): Promise<ArtifactPublishResult> {
     return this.runForSource(request.sourceKey, auth, async () => {
       auth.assertCurrent()
-      const pending = await this.matchingIntent(request, auth)
+      const { idempotencyKey } = operation
+      const pending = await this.matchingIntent(request, auth, operation, 'publish')
       if (pending) {
         const created = await this.create(request, token, apiUrl, auth, idempotencyKey, pending)
         await this.removeCreateIntent(request, auth, created.intent)
@@ -94,6 +109,14 @@ export class ArtifactPublisher {
         request.sourceKey,
         auth.scope
       )
+      // A different share can finish while the session refreshes outside the source queue.
+      if (operation.discard) {
+        const target = record?.slug ?? null
+        if (operation.discard.target !== undefined && operation.discard.target !== target) {
+          throw new Error('The shared link changed. Check the current link and try again.')
+        }
+        operation.discard.target = target
+      }
       if (record) {
         try {
           const item = await this.updateExisting(request, token, apiUrl, auth, record)
@@ -109,6 +132,9 @@ export class ArtifactPublisher {
             { sourceKey: request.sourceKey, slug: record.slug },
             auth.assertCurrent
           )
+          if (operation.discard) {
+            operation.discard.target = null
+          }
         }
       }
       const created = await this.create(request, token, apiUrl, auth, idempotencyKey, null)
@@ -161,18 +187,28 @@ export class ArtifactPublisher {
     })
   }
 
-  private async matchingIntent(request: ArtifactWriteRequest, auth: ArtifactAuthContext) {
+  private async matchingIntent(
+    request: ArtifactWriteRequest,
+    auth: ArtifactAuthContext,
+    operation: WriteOperation,
+    action: 'share' | 'publish'
+  ) {
     const pending = await getArtifactCreateIntent(
       auth.profileId,
       this.userDataPath,
       request.sourceKey,
       auth.scope
     )
-    if (selectPendingCreate(pending, request) !== 'discard' || !pending) {
+    const source = artifactOperationQueueKey('source', auth, request.sourceKey)
+    if (!pending && operation.discard?.source === source) {
+      return null
+    }
+    if (selectPendingCreate(pending, request, action) !== 'discard' || !pending) {
       return pending
     }
     auth.assertCanSend()
     await this.removeCreateIntent(request, auth, pending)
+    operation.discard = { source }
     return null
   }
 
@@ -218,13 +254,7 @@ export class ArtifactPublisher {
     } catch (error) {
       // A replay may outlive its server receipt, so never abandon a possibly committed artifact.
       if (!replaying && discardsCreateIntent(error)) {
-        await removeArtifactCreateIntent(
-          auth.profileId,
-          this.userDataPath,
-          request.sourceKey,
-          auth.scope,
-          intent.idempotencyKey
-        )
+        await this.removeCreateIntent(request, auth, intent)
       }
       throw error
     }
@@ -243,6 +273,7 @@ export class ArtifactPublisher {
     )
     return {
       intent,
+      editToken: response.editToken,
       result: {
         change: 'created',
         item: { artifact: response.artifact, shareUrl: response.shareUrl }

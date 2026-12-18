@@ -12,9 +12,13 @@ import {
   readFileHandleBytes
 } from '../../../filesystem/local-file-io/local-regular-file-read'
 import { isWindowsUnusableEntryName } from '../../../filesystem/windows-entry-name'
+import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 // Darwin's O_NOFOLLOW_ANY rejects a symlink anywhere in the path and cannot be combined with O_NOFOLLOW.
 const noFollow = process.platform === 'darwin' ? 0x20000000 : (constants.O_NOFOLLOW ?? 0)
+
+// Linux O_PATH pins a directory without requiring permission to list it. Node omits this flag.
+const directoryAccess = process.platform === 'linux' ? 0x200000 : LOCAL_READ_OPEN_FLAGS
 
 function matches(before: BigIntStats, current: BigIntStats): boolean {
   return (
@@ -39,7 +43,7 @@ async function openDirectory(path: string, lookup: string, dirs: Directory[]): P
   const handle =
     process.platform === 'win32'
       ? undefined
-      : await open(lookup, LOCAL_READ_OPEN_FLAGS | constants.O_DIRECTORY | noFollow)
+      : await open(lookup, directoryAccess | constants.O_DIRECTORY | noFollow)
   dirs.push({ path, stats, handle })
   return !handle || matches(stats, await handle.stat({ bigint: true }))
 }
@@ -113,9 +117,19 @@ export async function readArtifactAsset({
   if (parts.some(isWindowsUnusableEntryName)) {
     return null
   }
+  // A mapped drive can start a stopped WSL distro even on the first realpath.
+  const path = resolve(documentPath)
+  try {
+    return await guardWslUncPathAccess(path, () => readSnapshot(path, parts, maxBytes))
+  } catch {
+    return null
+  }
+}
+
+async function readSnapshot(documentPath: string, parts: string[], maxBytes: number) {
   const dirs: Directory[] = []
   try {
-    const folder = dirname(resolve(documentPath))
+    const folder = dirname(documentPath)
     const root = await realpath(folder)
     if (/^[\\/]{2}/.test(root) || !(await lstatBigInt(documentPath)).isFile()) {
       return null
@@ -145,8 +159,6 @@ export async function readArtifactAsset({
     } finally {
       await handle.close()
     }
-  } catch {
-    return null
   } finally {
     await Promise.allSettled(dirs.flatMap(({ handle }) => (handle ? [handle.close()] : [])))
   }

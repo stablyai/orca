@@ -3,8 +3,18 @@ import {
   ARTIFACT_RECOVERY_REQUIRED_CODE,
   type ArtifactWriteRequest
 } from '../../shared/artifacts/artifacts'
+import { OrcaCloudRequestError } from '../orca-profiles/cloud-auth/profile-cloud-client'
 import { artifactWriteBody, type ArtifactWriteBody } from './artifact-cloud-request'
 import type { ArtifactCreateIntent } from './artifact-create-intent-store'
+
+export function discardsCreateIntent(error: unknown): boolean {
+  return (
+    error instanceof OrcaCloudRequestError &&
+    error.statusCode >= 400 &&
+    error.statusCode < 500 &&
+    ![408, 409, 425, 429].includes(error.statusCode)
+  )
+}
 
 export function artifactWriteBodiesMatch(
   left: ArtifactWriteBody,
@@ -18,14 +28,27 @@ export function artifactWriteBodiesMatch(
   )
 }
 
+function recoveryMessage(confirmation: string, action: 'share' | 'publish'): string {
+  if (action === 'publish') {
+    return 'An earlier share may be public. Recover its saved version or discard recovery to publish this revision.'
+  }
+  return [
+    'An earlier share may be public.',
+    `Use --recover-pending ${confirmation} to resend the saved version and update that same link with this revision.`,
+    'The saved version may be public until the update succeeds.',
+    `Use --discard-pending ${confirmation} to abandon recovery and share the revision.`,
+    'Check "orca artifacts list" for earlier links that may still be live.'
+  ].join(' ')
+}
+
 class PendingArtifactCreateError extends Error {
   readonly code = ARTIFACT_RECOVERY_REQUIRED_CODE
   readonly data?: string
 
-  constructor(confirmation?: string) {
+  constructor(confirmation?: string, action?: 'share' | 'publish') {
     super(
-      confirmation
-        ? `An earlier share may be public. Use --recover-pending ${confirmation} to resend the saved version and recover its link. This may publish that version. Use --discard-pending ${confirmation} to abandon recovery and share the revision. Check "orca artifacts list" for earlier links that may still be live.`
+      confirmation && action
+        ? recoveryMessage(confirmation, action)
         : 'The pending share changed. Check the current link and retry without the old confirmation.'
     )
     this.data = confirmation
@@ -35,7 +58,8 @@ class PendingArtifactCreateError extends Error {
 // Run inside the source queue so another operation cannot consume the intent between check and use.
 export function selectPendingCreate(
   pending: ArtifactCreateIntent | null,
-  request: ArtifactWriteRequest
+  request: ArtifactWriteRequest,
+  action: 'share' | 'publish'
 ): 'normal' | 'recover' | 'discard' {
   const { recoverPendingCreate: recover, discardPendingCreate: discard } = request
   const revised = artifactWriteBody(request)
@@ -48,6 +72,7 @@ export function selectPendingCreate(
   const confirmation = createHash('sha256')
     .update(
       JSON.stringify([
+        action,
         pending.sourceKey,
         pending.scope,
         pending.idempotencyKey,
@@ -57,7 +82,7 @@ export function selectPendingCreate(
     )
     .digest('hex')
   if (recover === undefined && discard === undefined) {
-    throw new PendingArtifactCreateError(confirmation)
+    throw new PendingArtifactCreateError(confirmation, action)
   }
   if ((recover !== undefined && discard !== undefined) || (recover ?? discard) !== confirmation) {
     throw new PendingArtifactCreateError()
