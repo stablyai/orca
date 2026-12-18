@@ -1,9 +1,14 @@
+import type { BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../runtime/rpc/methods/bots-chats', () => ({ readBotChats: vi.fn() }))
 vi.mock('./bot-chat-tree-host', () => ({ readSharedBotChatTree: vi.fn() }))
 
-import { botRecentChatsSection, type BotRecentChat } from './bot-recent-chats'
+import {
+  botRecentChatsSection,
+  visibleBotRecentChats,
+  type BotRecentChat
+} from './bot-recent-chats'
 
 const now = 1_000_000_000
 const chat = (lastSaid: string | null): BotRecentChat => ({
@@ -13,6 +18,54 @@ const chat = (lastSaid: string | null): BotRecentChat => ({
   lastSaid,
   workers: [],
   self: false
+})
+
+describe('visibleBotRecentChats', () => {
+  const idle = { origin: 'automation', live: 'idle', runningTotal: 0, failedTotal: 0 } as const
+
+  it('keeps the same context when numbered quiet runs would fill the ten slots', () => {
+    const other = { ...chat('Review ready'), lastActivityAt: now - 1000 }
+    const runs = Array.from({ length: 10 }, (_, i) => ({
+      ...chat('NO_REPLY'),
+      id: `run-${i}`,
+      title: `Inspection run ${i}`
+    }))
+    const tree = new Map(runs.map((run) => [run.id, idle]))
+    const shown = visibleBotRecentChats([...runs, other], now, tree)
+    expect(botRecentChatsSection('Bot', shown, now)).toEqual(
+      botRecentChatsSection('Bot', [other], now)
+    )
+  })
+
+  it('keeps work, unanswered runs, and ordinary chats even with a run-like title', () => {
+    const rows = [
+      'side',
+      'unknown',
+      'busy',
+      'waiting',
+      'worker',
+      'failed',
+      'report',
+      'pending'
+    ].map((id) => ({
+      ...chat(id === 'report' ? 'Disk full' : id === 'pending' ? null : 'NO_REPLY'),
+      id,
+      title: 'Inspection run 24'
+    }))
+    const tree = new Map<
+      string,
+      Pick<BotChatTreeChat, 'origin' | 'live' | 'runningTotal' | 'failedTotal'>
+    >([
+      ['side', { ...idle, origin: 'side' }],
+      ['busy', { ...idle, live: 'replying' }],
+      ['waiting', { ...idle, live: 'needs-you' }],
+      ['worker', { ...idle, runningTotal: 1 }],
+      ['failed', { ...idle, failedTotal: 1 }],
+      ['report', idle],
+      ['pending', idle]
+    ])
+    expect(visibleBotRecentChats(rows, now, tree)).toEqual(rows)
+  })
 })
 
 describe('botRecentChatsSection', () => {

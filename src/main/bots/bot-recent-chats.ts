@@ -1,7 +1,8 @@
 // What a bot's other chats did lately, for each turn of one of its chats: so a chat knows what was
 // already settled elsewhere, whoever asked there.
 
-import { quietBotResultText } from '../../shared/bot-quiet-result'
+import type { BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
+import { isQuietBotResult, quietBotResultText } from '../../shared/bot-quiet-result'
 import type { BotAgent } from '../../shared/bot-types'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
 import { botAddressArgument } from '../../shared/bot-roster'
@@ -30,13 +31,35 @@ export type BotRecentChat = {
   self: boolean
 }
 
+function isRecentOther(chat: BotRecentChat, now: number): boolean {
+  return !chat.self && now - chat.lastActivityAt <= BOT_RECENT_CHATS.windowMs
+}
+
 /** The other chats a turn hears of, whoever it is for: newest first, within the window. */
 export function visibleBotRecentChats(
   chats: readonly BotRecentChat[],
-  now: number
+  now: number,
+  tree?: ReadonlyMap<
+    string,
+    Pick<BotChatTreeChat, 'origin' | 'live' | 'runningTotal' | 'failedTotal'>
+  >
 ): BotRecentChat[] {
   return chats
-    .filter((chat) => !chat.self && now - chat.lastActivityAt <= BOT_RECENT_CHATS.windowMs)
+    .filter((chat) => {
+      if (!isRecentOther(chat, now)) {
+        return false
+      }
+      // A silent inspection shouldn't evict interactive chats or change the turn's context key.
+      const row = tree?.get(chat.id)
+      return !(
+        row?.origin === 'automation' &&
+        row.live === 'idle' &&
+        row.runningTotal === 0 &&
+        row.failedTotal === 0 &&
+        chat.lastSaid &&
+        isQuietBotResult(chat.lastSaid)
+      )
+    })
     .toSorted((a, b) => b.lastActivityAt - a.lastActivityAt)
     .slice(0, BOT_RECENT_CHATS.max)
 }
@@ -105,20 +128,21 @@ export async function readBotRecentChats(
     workers: [],
     self: row.self
   }))
-  const shown = visibleBotRecentChats(candidates, now)
-  if (shown.length === 0) {
+  if (!candidates.some((chat) => isRecentOther(chat, now))) {
     return null
   }
   // Only a chat that will be shown needs its workers; an unreadable tree shows none.
   const tree = await readSharedBotChatTreeParts(runtime, { botId })
     .then((parts) => parts.tree)
     .catch(() => null)
-  const running = new Map(
-    (tree?.chats ?? []).map((chat) => [chat.chatId, chat.running.map((worker) => worker.title)])
-  )
+  const byId = new Map(tree?.chats.map((chat) => [chat.chatId, chat]))
+  const shown = visibleBotRecentChats(candidates, now, byId)
   return botRecentChatsSection(
     bot.name,
-    shown.map((chat) => ({ ...chat, workers: running.get(chat.id) ?? [] })),
+    shown.map((chat) => ({
+      ...chat,
+      workers: byId.get(chat.id)?.running.map((worker) => worker.title) ?? []
+    })),
     now,
     agent
   )
