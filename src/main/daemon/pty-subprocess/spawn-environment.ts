@@ -32,6 +32,7 @@ import { FIGTERM_SESSION_ENV_KEYS } from '../../pty/shell-startup/figterm-sessio
 import { REMOTE_VIEWER_CLIPBOARD_ENV } from '../../../shared/clipboard/remote-viewer-clipboard-env'
 import { ORCAD_SERVER_LAUNCH_ENV_KEYS } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
+import { applyAgentTerminalBrand } from '../../../shared/shell/launch/agent-terminal-brand'
 
 const PANE_IDENTITY_ENV_KEYS = [
   'ORCA_PANE_KEY',
@@ -193,6 +194,7 @@ export function createDaemonPtyEnvironment(opts: PtySubprocessOptions): Record<s
   }
   stripLegacyTerminalShimEnv(env, process.platform)
   stripInheritedAgentSessionEnv(env, { launchEnv: opts.env, envToDelete: opts.envToDelete })
+  applyAgentTerminalBrand(env, { launchAgent: opts.launchAgent, command: opts.command })
   composeGuardedDaemonGitConfigEnv(env, opts.env, opts.launchAgent)
   deleteRequestedDaemonEnvKeys(env, opts.envToDelete)
   if (opts.env?.TERM) {

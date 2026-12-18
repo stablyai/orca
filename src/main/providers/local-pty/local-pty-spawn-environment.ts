@@ -15,6 +15,7 @@ import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
 import type { LocalPtyProviderOptions } from './local-pty-provider-types'
 import type { PtySpawnOptions } from '../pty/provider-contract'
 import { stripInheritedAgentSessionEnv } from '../../../shared/agent-launch/startup/parent-agent-session-env'
+import { applyAgentTerminalBrand } from '../../../shared/shell/launch/agent-terminal-brand'
 
 /** Pane ownership must be fresh even when Orca itself was launched inside an agent. */
 export function buildLocalPtySpawnEnvironment(args: {
@@ -25,6 +26,8 @@ export function buildLocalPtySpawnEnvironment(args: {
 }): Record<string, string> | Promise<Record<string, string>> {
   const { id, spawn, getOptions, plan } = args
   const spawnEnv = buildInheritedLocalPtyEnvironment(spawn.env, spawn.envToDelete)
+  // Apply before buildSpawnEnv so WSL interop env can forward the brand through WSLENV.
+  applyAgentTerminalBrand(spawnEnv, { launchAgent: spawn.launchAgent, command: spawn.command })
 
   // Windows LANG cannot set Python console encoding; PYTHONUTF8 prevents garbled CJK stdio.
   if (process.platform === 'win32') {
@@ -103,6 +106,7 @@ export function enforceLocalPtySpawnEnvironmentOverrides(
     launchEnv: spawn.env,
     envToDelete: spawn.envToDelete
   })
+  applyAgentTerminalBrand(finalEnv, { launchAgent: spawn.launchAgent, command: spawn.command })
   for (const key of spawn.envToDelete ?? []) {
     delete finalEnv[key]
   }
