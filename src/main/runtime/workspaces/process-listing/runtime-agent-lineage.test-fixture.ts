@@ -10,6 +10,7 @@ import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catal
 import type { RuntimeWorktreeAgentSource } from './runtime-worktree-agent-source'
 import { testOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import type { AgentSessionRecordReader } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
@@ -21,8 +22,11 @@ export const LINEAGE_CHILD = testOrcaSessionId('ce3b9d15-2c4a-4f86-a0b1-5c9e2d7f
 export const canonicalChatRow = (id: string): string => chatPaneKey(id)
 
 /** Production assignment projection and host row attachment; no preassembled agent output. */
-export function publicLineageFixture(worktreeId = 'repo::/workspace') {
-  const db = new OrchestrationDb(':memory:')
+export function publicLineageFixture(
+  worktreeId = 'repo::/workspace',
+  options: { dbPath?: string; getSessionRecords?: () => AgentSessionRecordReader | null } = {}
+) {
+  let db = new OrchestrationDb(options.dbPath ?? ':memory:')
   const privateHandle = mintStructuredWorkerHandle()
   const privatePane = mintStructuredWorkerPaneKey(LINEAGE_CHILD)
   const run = db.createRun({
@@ -31,7 +35,7 @@ export function publicLineageFixture(worktreeId = 'repo::/workspace') {
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: LINEAGE_PARENT
   })
-  db.createDispatchContext({
+  const dispatch = db.createDispatchContext({
     taskId: db.createTask({ runId: run.id, spec: 'Build the worker result' }).id,
     assigneeHandle: privateHandle,
     assigneePaneKey: privatePane,
@@ -43,7 +47,7 @@ export function publicLineageFixture(worktreeId = 'repo::/workspace') {
     getDb: () => db,
     getLeaves: () => [],
     getPtys: () => [],
-    getSessionRecords: () => null,
+    getSessionRecords: options.getSessionRecords ?? (() => null),
     paneOf: () => ({ tabId: null, paneKey: null, recordedAtGraphSequence: 0 }),
     issueLeafHandle: () => '',
     issuePtyHandle: () => '',
@@ -117,7 +121,21 @@ export function publicLineageFixture(worktreeId = 'repo::/workspace') {
     })
     return row
   }
-  return { db, projection, build, privateHandle, privatePane, run }
+  return {
+    get db() {
+      return db
+    },
+    reopen: () => {
+      db.close()
+      db = new OrchestrationDb(options.dbPath ?? ':memory:')
+    },
+    projection,
+    build,
+    privateHandle,
+    privatePane,
+    run,
+    dispatch
+  }
 }
 
 export default {
