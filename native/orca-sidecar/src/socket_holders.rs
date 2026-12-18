@@ -1,40 +1,83 @@
-use serde_json::{json, Value};
+use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
+use std::io::{self, Read};
 
-// Each serialized row is at most 48 bytes. Never publish a truncated holder list.
+const MAX_INPUT: u64 = 64 * 1024;
 const MAX_HOLDERS: usize = 4096;
 
-pub fn list(input: Value) -> Option<Value> {
-    let wanted: HashSet<u64> = serde_json::from_value(input).ok()?;
-    let mut holders = Vec::new();
-    let mut seen = 0_u64;
-    for process in fs::read_dir("/proc").ok()? {
-        let process = process.ok()?;
+#[derive(Deserialize)]
+struct Request {
+    parent: i32,
+    inodes: Vec<u64>,
+}
+
+#[derive(Serialize)]
+struct Holder {
+    pid: u32,
+    inode: u64,
+}
+
+#[derive(Default, Serialize)]
+struct Listing {
+    holders: Vec<Holder>,
+    seen: u64,
+}
+
+pub fn run() -> io::Result<()> {
+    // SAFETY: these calls only configure this short-lived process and take scalar arguments.
+    unsafe {
+        libc::alarm(3);
+        if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL, 0, 0, 0) != 0 {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    let mut input = Vec::new();
+    io::stdin()
+        .lock()
+        .take(MAX_INPUT + 1)
+        .read_to_end(&mut input)?;
+    if input.len() > MAX_INPUT as usize {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let request: Request = serde_json::from_slice(&input)?;
+    // SAFETY: getppid has no arguments. Check for reparenting before the death signal was armed.
+    let parent = unsafe { libc::getppid() };
+    if request.parent != parent || request.inodes.is_empty() || request.inodes.len() > MAX_HOLDERS {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let listing = list(request.inodes.into_iter().collect())?;
+    serde_json::to_writer(io::stdout().lock(), &listing)?;
+    Ok(())
+}
+
+fn list(wanted: HashSet<u64>) -> io::Result<Option<Listing>> {
+    let mut listing = Listing::default();
+    for process in fs::read_dir("/proc")?.flatten() {
         let Ok(pid) = process.file_name().to_string_lossy().parse::<u32>() else {
             continue;
         };
-        // Processes can exit or deny access between listing /proc and opening fd.
+        // A process or descriptor can disappear between any two reads.
         let Ok(fds) = fs::read_dir(process.path().join("fd")) else {
             continue;
         };
-        for fd in fds {
-            let Ok(target) = fs::read_link(fd.ok()?.path()) else {
+        for fd in fds.flatten() {
+            let Ok(target) = fs::read_link(fd.path()) else {
                 continue;
             };
             let Some(inode) = target.to_str().and_then(socket_inode) else {
                 continue;
             };
-            seen += 1;
+            listing.seen += 1;
             if wanted.contains(&inode) {
-                if holders.len() >= MAX_HOLDERS {
-                    return None;
+                if listing.holders.len() >= MAX_HOLDERS {
+                    return Ok(None);
                 }
-                holders.push(json!({ "pid": pid, "inode": inode }));
+                listing.holders.push(Holder { pid, inode });
             }
         }
     }
-    Some(json!({ "holders": holders, "seen": seen }))
+    Ok(Some(listing))
 }
 
 fn socket_inode(target: &str) -> Option<u64> {

@@ -12,7 +12,6 @@ mod socket_holders;
 mod watcher;
 #[cfg(target_os = "windows")]
 mod windows_watcher;
-mod worker;
 
 use std::env;
 use std::process::ExitCode;
@@ -27,7 +26,8 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
-        Some("worker") => match worker::run() {
+        #[cfg(target_os = "linux")]
+        Some("socket-holders") => match socket_holders::run() {
             Ok(()) => ExitCode::SUCCESS,
             Err(_) => ExitCode::FAILURE,
         },

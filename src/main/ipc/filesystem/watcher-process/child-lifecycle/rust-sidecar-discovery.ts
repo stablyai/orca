@@ -143,6 +143,10 @@ export function awaitRustSidecarProbe(): Promise<string | null> {
   return startRustSidecarProbe()
 }
 
+if (isRustSidecarEnabled()) {
+  void startRustSidecarProbe()
+}
+
 export function resolveRustSidecarPath(allowRustSidecar: boolean): string | null {
   if (!allowRustSidecar || !isRustSidecarEnabled() || rustSidecarDisabledAfterFailure) {
     return null

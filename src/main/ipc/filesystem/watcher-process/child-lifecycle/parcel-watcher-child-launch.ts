@@ -27,14 +27,8 @@ import {
   resetRustSidecarStateForTest,
   resolveRustSidecarPath,
   rustSidecarCandidates,
-  startRustSidecarProbe,
   waitForRustSidecarBeforeLaunch
 } from './rust-sidecar-discovery'
-
-// Only the watcher prewarms discovery. Other clients can load before app setup.
-if (isRustSidecarEnabled()) {
-  void startRustSidecarProbe()
-}
 
 export {
   awaitRustSidecarProbe,

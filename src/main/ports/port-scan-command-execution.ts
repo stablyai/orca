@@ -36,18 +36,14 @@ export async function runPortScanCommandInProcess(
   if (stopping) {
     throw new Error('Port scanning is shutting down.')
   }
+  if (linuxSocketInodes) {
+    return runLinuxSocketHolderListing(linuxSocketInodes, (child) => {
+      activeChildren.add(child)
+      return () => activeChildren.delete(child)
+    })
+  }
   if (performance.now() >= deadline) {
     throw new Error('Port ownership verification timed out.')
-  }
-  if (linuxSocketInodes) {
-    return runLinuxSocketHolderListing(
-      linuxSocketInodes,
-      (child) => {
-        activeChildren.add(child)
-        return () => activeChildren.delete(child)
-      },
-      deadline
-    )
   }
   if (process.platform === 'darwin' && darwinOperation) {
     const fd = openDarwinPortScanLock(darwinOperation)

@@ -279,11 +279,10 @@ export const rustNativeDaemonLaunchSchema = lazyZodSchema(() =>
 export const rustSidecarWorkerSchema = lazyZodSchema(() =>
   z
     .object({
-      operation: z.enum(['directory', 'socket-holders', 'catalog']),
+      operation: z.literal('socket-holders'),
       outcome: z.enum([
         'ready',
         'unavailable',
-        'unsupported',
         'failure',
         'timeout',
         'disabled',
