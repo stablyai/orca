@@ -144,15 +144,18 @@ async function copyToHost(
     return
   }
   const before = await countAtChange
+  if (before === null) {
+    return
+  }
   // A count past the snapshot is a newer host copy, unless it is this watch's own last write.
   const unchanged = (count: number | null | undefined): boolean =>
-    before !== null && count != null && (count === before || count === ownWrite.changeCount)
+    count != null && (count === before || count === ownWrite.changeCount)
   // Loaded here so registering the emulator handlers at startup does not load the paste code.
   const { orcaStagedSimulatorTextCheck, readSimulatorPasteboard } =
     await import('./simulator-text-input')
   const isOrcaStaged = orcaStagedSimulatorTextCheck(udid)
   const text = await readSimulatorPasteboard(udid)
-  if (before === null || !text || isOrcaStaged(text) || !allowed()) {
+  if (!text || isOrcaStaged(text) || !allowed()) {
     return
   }
   // Host text is read only now, for a real guest copy. Simulator.app syncs host copies in; writing

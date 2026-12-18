@@ -27,11 +27,10 @@ export function createSecretClipboardClearer<Timer>(
       deps.readText().then((current) => current === text && scheduled === generation)
     pending = deps.setTimer(() => {
       pending = null
-      void stillSecret()
-        .then((current) => (current ? deps.clear(stillSecret) : undefined))
-        .catch((error: unknown) => {
-          console.error('[clipboard] secret clear failed', error)
-        })
+      // Checked only in the queue: a macOS read can block main (#58572), so it is not done twice.
+      void deps.clear(stillSecret).catch((error: unknown) => {
+        console.error('[clipboard] secret clear failed', error)
+      })
     }, SECRET_CLIPBOARD_CLEAR_MS)
   }
 }
