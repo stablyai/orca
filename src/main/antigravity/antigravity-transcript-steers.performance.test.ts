@@ -1,6 +1,11 @@
 // #60355, #70827. Reopening a chat must not reread the matched history for each missing steer.
 import { expect, it } from 'vitest'
-import { digestAntigravityText } from './antigravity-transcript-prompt-digests'
+import {
+  createAntigravityPromptMatchCache,
+  digestAntigravityText,
+  matchesAntigravityAttachmentPromptText,
+  matchesAntigravityPromptText
+} from './antigravity-transcript-prompt-digests'
 import { matchAntigravityTranscript } from './antigravity-transcript-steers'
 import type {
   AntigravityJournalTurn,
@@ -49,4 +54,24 @@ it('matches a repeated request once per recorded turn when agy omitted the inter
   expect(result.matchedPrefix).toBe(72)
   expect(result.journalTurns).toHaveLength(72)
   expect(prompts).toBeLessThanOrEqual(72)
+
+  // Length pruning in attachment matching stays active under prompt-match caching, and \n\n skips context-prefix parsing.
+  const lead = '@src/very/long/first.ts @src/very/long/second.ts fix'
+  const leadDigest = digestAntigravityText(lead)
+  const cached = createAntigravityPromptMatchCache()
+  const withSixRefs = `${lead} @1 @2 @3 @4 @5 @6`
+  expect(matchesAntigravityAttachmentPromptText(withSixRefs, leadDigest, lead.length)).toBe(true)
+  expect(matchesAntigravityAttachmentPromptText(withSixRefs, leadDigest, lead.length, cached)).toBe(
+    true
+  )
+  expect(
+    matchesAntigravityPromptText(
+      `[Orca: your live work now]\n<<<\nbody\n>>>\n\n${lead}`,
+      leadDigest,
+      lead.length,
+      false,
+      cached
+    )
+  ).toBe(true)
+  expect(cached.contextPrefixes.size).toBe(0)
 })
