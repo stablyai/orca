@@ -101,6 +101,8 @@ function openCodeLaunchSpec(
 ): AcpLaunchSpec {
   return {
     ...row,
+    // `acp` always starts its own private server and refuses the terminal's `--standalone`.
+    commandSettingArgs: (prefixArgs) => prefixArgs.filter((arg) => arg !== '--standalone'),
     // No bypass flag; full access approves permission requests individually.
     args: () => ['acp'],
     // 1.x cannot answer ACP questions; 2.x ignores this guard and negotiates form support.

@@ -242,14 +242,21 @@ it('keeps a waiting automation run out of the tray and shows it, as its automati
     working
   )
   expect(waiting.map((card) => card.messageId)).toEqual(['m1', 'm2'])
+  const paused = { ...working, queuePaused: true }
+  // A wake the queue pause doesn't block runs on its own; an older host's card omits the flag.
+  expect(
+    projectQueuedMessageCards([run({ unattended: true, queuePaused: false })], [], paused)
+  ).toEqual([])
   for (const held of [
     run({ paused: true }),
     run({ state: 'returned' }),
-    run()
+    run({ unattended: true, queuePaused: true }),
+    run({ unattended: true })
   ] satisfies AgentSessionQueuedMessage[]) {
     const queuePaused = held.state === 'waiting' && !held.paused
     const [card] = projectQueuedMessageCards([held], [], { ...working, queuePaused })
     expect([card?.automationRun, card?.displayText]).toEqual([true, 'Watch PR'])
+    expect(card?.hold).toBe(queuePaused ? 'queue-paused' : held.paused ? 'paused' : 'returned')
     // Its Send starts its own turn, so it shows only while the agent is idle, never into a running turn.
     expect(queuedMessageCardOffersSend(card!, false)).toBe(true)
     expect(queuedMessageCardOffersSend(card!, true)).toBe(false)

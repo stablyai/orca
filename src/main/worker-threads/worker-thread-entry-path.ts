@@ -1,4 +1,4 @@
-import { basename, dirname, isAbsolute, join } from 'node:path'
+import { basename, dirname, isAbsolute, join, posix, win32 } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
   isBunAotExecutable,
@@ -33,6 +33,9 @@ function readBunMain(): string | undefined {
   return undefined
 }
 
+const BUN_VIRTUAL_ROOT_RE =
+  /^(\/\$bunfs\/root|(?:\\\\\?\\)?[A-Za-z]:[\\/](?:~BUN|\$bunfs)[\\/]root)(?:[\\/]|$)/i
+
 export function resolveBundledBunAotWorkerPath(
   entryFileName: string,
   options: { hasBundledWorkers?: boolean; bunMain?: string | undefined } = {}
@@ -56,7 +59,11 @@ export function resolveBundledBunAotWorkerPath(
   if (!bunMain || !isBunVirtualPath(bunMain)) {
     return null
   }
-  return join(dirname(bunMain), relativePath)
+  // Under --compile --aot, Bun.main keeps its repo subpath while worker entries sit at the virtual root.
+  const virtualRoot = BUN_VIRTUAL_ROOT_RE.exec(bunMain)?.[1] ?? dirname(bunMain)
+  return bunMain.includes('\\')
+    ? win32.join(virtualRoot, relativePath)
+    : posix.join(virtualRoot, relativePath)
 }
 
 /** Keep this reachable from plain-Node entries; the build guard rejects Electron imports here. */
