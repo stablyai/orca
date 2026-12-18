@@ -34,6 +34,7 @@ import {
 import { finishAlreadyRemovedLocalWorktree } from '../../../workspaces/removal/already-removed-local-worktree'
 import { runSerializedWorktreeRemovalAcceptance } from '../../../workspaces/removal/worktree-removal-acceptance-queue'
 import { finishRuntimeLocalWorktreeRemoval } from './runtime-local-worktree-removal-finish'
+import { assertRegisteredCheckoutUnchanged } from '../../../workspaces/removal/worktree-removal-safety'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { assertStoredWorktreeCompanionsClean } from '../task-folder/project-worktree-companion-cleanup'
 import type { CallerStopAcceptedFields } from './reply-before-caller-stop'
@@ -218,13 +219,20 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   }
 
   const background = removesInBackground(canonicalPath, localOptions)
+  const verifyAcceptedCheckout = async (stopSignal?: AbortSignal) => {
+    await assertRegisteredCheckoutUnchanged(repo.path, refreshed, {
+      ...localOptions,
+      ...(stopSignal ? { signal: stopSignal } : {})
+    })
+    await guard.verify()
+  }
   const prepare = async (): Promise<RemoveWorktreeResult> => {
     const gate = await args.acquireWatcherRemoval(canonicalPath)
     let accepted = false
     try {
       await args.stopPtys(acceptedFields)
       if (args.beforeCheckoutDelete) {
-        await guard.verify()
+        await verifyAcceptedCheckout()
       }
       await args.beforeCheckoutDelete?.(refreshed)
       await removeLinkedPaths()
@@ -240,7 +248,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         refreshed,
         gate,
         stopSignal,
-        guard.verify,
+        () => verifyAcceptedCheckout(stopSignal),
         guard.markerOptions
       )
     if (!background) {
