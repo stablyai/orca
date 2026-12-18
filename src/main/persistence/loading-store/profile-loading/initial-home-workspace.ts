@@ -88,7 +88,9 @@ async function createHomeFolder(): Promise<HomeReservation> {
     return reservation
   } catch (error) {
     console.warn('[startup] Default projects directory unavailable, trying ~/Orca Home:', error)
-    return [await reserveWorkspaceFolder(home, 'Orca Home')]
+    const reservation: HomeReservation = [await reserveWorkspaceFolder(home, 'Orca Home')]
+    await assertUntouched(reservation)
+    return reservation
   }
 }
 
@@ -123,6 +125,12 @@ async function readReservedHomeFolder(reservationFile: string): Promise<string |
   try {
     const saved: unknown = JSON.parse(await readFile(reservationFile, 'utf-8'))
     if (isHomeReservation(saved)) {
+      const [, ...parents] = saved
+      for (const { path } of parents) {
+        if (await hasGitMarker(path)) {
+          return undefined
+        }
+      }
       return await assertUntouched(saved)
     }
   } catch {
