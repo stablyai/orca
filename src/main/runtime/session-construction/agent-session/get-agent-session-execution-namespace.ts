@@ -4,6 +4,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   OPENCODE_RESUME_PREFERENCES_REFUSAL,
+  type AgentSessionSurfaceBinding,
   type AgentLaunchPreferences,
   type RuntimeAgentSessionRpcCaller,
   type RuntimeEnsureAgentSessionRequest,
@@ -14,6 +15,7 @@ import {
   type ProviderExecutionNamespace
 } from '../../agent-session/ownership/agent-session-claim-identity'
 import { agentSessionClaimKey } from '../../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner-snapshot'
+import { assertClientConnected } from '../../client/runtime-client-disconnect'
 import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { createIdempotentCallback } from '../../terminal/launch/pty-spawn-commit-callback'
 import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
@@ -130,6 +132,54 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
 
   private readonly sessionResumes = new Map<string, PrioritySemaphore>()
 
+  private enabledResumeSettings(agent: TuiAgent) {
+    if (!this.store) {
+      throw new Error('runtime_unavailable')
+    }
+    const settings = this.store.getSettings()
+    if (!isTuiAgentEnabled(agent, settings.disabledTuiAgents)) {
+      throw new Error('Selected agent is disabled. Choose an enabled agent before resuming.')
+    }
+    return settings
+  }
+
+  private async acquireSessionRegistration(key: string, signal?: AbortSignal) {
+    const queue = this.sessionResumes.get(key) ?? new PrioritySemaphore(1)
+    this.sessionResumes.set(key, queue)
+    const release = await queue.acquire(0, signal).catch((error: unknown) => {
+      assertClientConnected(signal)
+      throw error
+    })
+    return () => {
+      if (queue.pendingCount === 0) {
+        this.sessionResumes.delete(key)
+      }
+      release()
+    }
+  }
+
+  protected agentSessionRegistration(
+    { agentSessionClaim: claim, signal }: TerminalCreateOptions,
+    surface: AgentSessionSurfaceBinding
+  ) {
+    if (!claim) {
+      return
+    }
+    const key = `${agentSessionClaimKey(claim)}:${claim.worktreeScopeDigest}`
+    let finish: (() => void) | undefined
+    return {
+      // The claim can become visible before its pane. A fresh retry still holds the same turn.
+      afterAdmission: async () => {
+        assertClientConnected(signal)
+        finish ??= await this.acquireSessionRegistration(key, signal)
+        assertClientConnected(signal)
+        this.enabledResumeSettings(claim.agent)
+        return { agentSessionEnsure: { claim, surface } }
+      },
+      release: createIdempotentCallback(() => finish?.())
+    }
+  }
+
   async ensureAgentSession(
     request: RuntimeEnsureAgentSessionRequest,
     _caller: RuntimeAgentSessionRpcCaller = {}
@@ -166,10 +216,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
       identity,
       canonicalWorktreeId: workspace.id
     })
-    const settings = this.store.getSettings()
-    if (!isTuiAgentEnabled(request.agent, settings.disabledTuiAgents)) {
-      throw new Error('Selected agent is disabled. Choose an enabled agent before resuming.')
-    }
+    const settings = this.enabledResumeSettings(request.agent)
     const launchRuntime = this.resolveAgentLaunchRuntime(workspace, request.agent)
     const { platform } = launchRuntime
     const shell = agentLaunchQuotingShell(launchRuntime)
@@ -203,10 +250,8 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     if (!startup) {
       throw new Error('agent_session_identity_required')
     }
-    if (_caller.signal?.aborted) {
-      throw new Error('client_disconnected')
-    }
-    const options: TerminalCreateOptions = {
+    assertClientConnected(_caller.signal)
+    const terminal = await this.createTerminal(`id:${workspace.id}`, {
       ...(_caller.holder ? { holder: _caller.holder } : {}),
       // Only the agent-session RPC reaches here: the caller's own act.
       wslUserAct: true,
@@ -229,34 +274,10 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
       agentSessionClaim: claim,
       ...(request.spawnIntent ? { spawnIntent: request.spawnIntent } : {}),
       signal: _caller.signal
-    }
-    // A second client can see the claim before its pane is registered. Only wait for registration.
-    const key = `${agentSessionClaimKey(claim)}:${claim.worktreeScopeDigest}`
-    const queue = this.sessionResumes.get(key) ?? new PrioritySemaphore(1)
-    this.sessionResumes.set(key, queue)
-    const release = await queue.acquire(0, options.signal).catch((error: unknown) => {
-      throw options.signal?.aborted ? new Error('client_disconnected') : error
     })
-    const onAgentSessionRegistered = createIdempotentCallback(() => {
-      if (queue.pendingCount === 0) {
-        this.sessionResumes.delete(key)
-      }
-      release()
-    })
-    try {
-      if (options.signal?.aborted) {
-        throw new Error('client_disconnected')
-      }
-      const terminal = await this.createTerminal(`id:${workspace.id}`, {
-        ...options,
-        onAgentSessionRegistered
-      })
-      return {
-        terminal,
-        disposition: terminal.agentSessionDisposition ?? 'created'
-      }
-    } finally {
-      onAgentSessionRegistered()
+    return {
+      terminal,
+      disposition: terminal.agentSessionDisposition ?? 'created'
     }
   }
 }
