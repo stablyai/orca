@@ -299,8 +299,14 @@ export function createNotificationDeliveryService(
           deps.platform !== 'darwin'
             ? deliverNative()
             : deps.readAuthorizationStatus().then((authorization) => {
+                // Opting out during the wait lets any covering read cancel it again.
+                const pending =
+                  request.displayedCompletion &&
+                  !deps.readNotificationSettings().notifyViewedConversationCompletion
+                    ? { ...request, displayedCompletion: undefined }
+                    : request
                 if (
-                  (!request.viewedPrompt && deps.wasRead?.(request)) ||
+                  (!pending.viewedPrompt && deps.wasRead?.(pending)) ||
                   reservation?.isCurrent() === false
                 ) {
                   return { delivered: false, reason: 'already-read' } as const

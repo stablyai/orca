@@ -173,7 +173,7 @@ it("settles only the settling session's kept banners, and forgets those already 
   expect(settled('s1')).toEqual([])
 })
 
-it('lets a later copy retry a displayed completion whose shown banner the OS failed', () => {
+it('keeps a displayed completion deduped only while a banner is pending or actually shown', () => {
   const registry = createAnnouncedNotificationRegistry()
   const completion = { ...origin, cause: { kind: 'completion', requestId: 'r1' } } as const
   const request = {
@@ -183,18 +183,17 @@ it('lets a later copy retry a displayed completion whose shown banner the OS fai
     structuredOrigin: completion,
     displayedCompletion: true as const
   }
-  const reservation = registry.reserveNative('chat:s1', 'turn:r1', completion, request)
+  const first = registry.reserveNative('chat:s1', 'turn:r1', completion, request)
+  const firstFailed = registry.desktopBannerAttempt('turn:r1')
   registry.record('chat:s1', 'turn:r1', completion, request, 'desktop')
-  reservation.release()
+  first.release()
   expect(registry.isDesktopDuplicate(request)).toBe(true)
 
-  // A failure of an earlier attempt leaves a newer reservation's claim alone.
-  const earlierFailed = registry.desktopBannerAttempt('turn:r1')
+  // The first banner fails while a retry waits: the retry still holds the id.
   const retry = registry.reserveNative('chat:s1', 'turn:r1', completion, request)
-  earlierFailed()
+  firstFailed()
   expect(registry.isDesktopDuplicate(request)).toBe(true)
+  // The retry ends unshown: nothing proves a banner, so a later copy may ring.
   retry.release()
-
-  registry.desktopBannerAttempt('turn:r1')()
   expect(registry.isDesktopDuplicate(request)).toBe(false)
 })

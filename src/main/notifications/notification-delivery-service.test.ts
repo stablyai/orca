@@ -194,11 +194,17 @@ it('keeps a displayed completion through views during the permission wait; only 
   authorize(1)
   expect(await marked).toEqual({ delivered: false, reason: 'already-read' })
 
-  // With the option off, a view cancels it as before.
-  disable()
-  const unmarked = service.dispatch(completion('r3', 12))
+  // Opting out during the wait lets that view cancel it.
+  const optedOut = service.dispatch(completion('r3', 12))
   announced.take('chat:s1', read(12))
+  disable()
   authorize(2)
+  expect(await optedOut).toEqual({ delivered: false, reason: 'already-read' })
+
+  // With the option off, a view cancels it as before.
+  const unmarked = service.dispatch(completion('r4', 13))
+  announced.take('chat:s1', read(13))
+  authorize(3)
   expect(await unmarked).toEqual({ delivered: false, reason: 'already-read' })
   expect(delivered()).toBe(1)
 })
