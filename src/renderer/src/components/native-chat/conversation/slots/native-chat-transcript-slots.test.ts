@@ -225,3 +225,31 @@ it("retires a reasoning block's answer row too when the live line discloses thei
   // Once the line stops disclosing, the block's row returns too; the answer paints below the fold.
   expect(drawn(build(null))).toEqual(['ask', 'm:reasoning', 'm'])
 })
+
+it("keeps an earlier turn's answer visible while a later turn reasons (#64312)", () => {
+  // Turn A finished with a shared-id reasoning block and answer; turn B now discloses its own block.
+  const rows = [
+    say('ask', 'user', 'Hi.'),
+    { ...say('a:reasoning', 'reasoning', 'Thinking hard.'), state: 'completed' as const },
+    say('a', 'assistant', 'First answer.'),
+    say('ask2', 'user', 'Again.'),
+    { ...say('b:reasoning', 'reasoning', 'Thinking again.'), state: 'running' as const }
+  ]
+  const slots = buildNativeChatTranscriptSlots({
+    messages: rows,
+    turnKeys: ['ask', 'ask', 'ask', 'ask2', 'ask2'],
+    liveTurnKey: 'ask2',
+    receipts: new Map(),
+    turnStatuses: { active: null, completedByTurn: {} },
+    turnDiffs: new Map(),
+    expandedTurnKeys: new Set(),
+    isWorking: true,
+    lifecycleWorking: false,
+    liveReasoningId: 'b:reasoning'
+  })
+  const drawn = slots.flatMap((slot) =>
+    slot.kind === 'message' && slot.drawsMessage ? [slot.message.id] : []
+  )
+  // Only turn B's disclosed block is retired; turn A's block and answer still paint.
+  expect(drawn).toEqual(['ask', 'a:reasoning', 'a', 'ask2'])
+})

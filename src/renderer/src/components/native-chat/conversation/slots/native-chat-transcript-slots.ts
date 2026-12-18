@@ -39,7 +39,7 @@ import {
   nativeChatAgentRowHasImages,
   nativeChatAgentRowWords
 } from '../../messages/rows/native-chat-message-row-words'
-import { nativeChatSemanticRowIds } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-semantic-rows'
+import { nativeChatSharedAnswerRowId } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-semantic-rows'
 
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import {
@@ -116,7 +116,6 @@ export type NativeChatMessageSlot = {
 } & BotChatSlotFields
 
 const NO_SUBAGENT_HEADS: readonly NativeChatSubagentHead[] = []
-const EMPTY_SEMANTIC_ROW_IDS: ReadonlySet<string> = new Set()
 
 export function buildNativeChatTranscriptSlots(
   input: NativeChatTranscriptSlotsInput,
@@ -218,9 +217,9 @@ export function buildNativeChatTranscript(
       })
     }
   }
-  // Rows a live line's open reasoning block also retires, when both share the provider's row id.
-  const sharedSemanticRows =
-    liveReasoningId === null ? EMPTY_SEMANTIC_ROW_IDS : nativeChatSemanticRowIds(messages)
+  // The answer row the disclosed block shares, so one reply paints once around the fold.
+  const sharedAnswerRowId =
+    liveReasoningId === null ? null : nativeChatSharedAnswerRowId(messages, liveReasoningId)
   for (const [index, message] of messages.entries()) {
     if (!input.unfoldBotUpdates && quiet.rows.has(index)) {
       continue
@@ -249,9 +248,8 @@ export function buildNativeChatTranscript(
         (isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks)) &&
         drawsNonSuppressedUsageLimitRow(message, usageLimitNoticeDraws) &&
         message.id !== liveReasoningId &&
-        // The line's open block also retires the answer sharing its provider row id, so one reply
-        // paints once around the fold instead of twice (#64312).
-        !sharedSemanticRows.has(message.id))
+        // The disclosed block also retires the answer sharing its provider row id (#64312).
+        message.id !== sharedAnswerRowId)
     if (drawsRow || status || turnDiff || openedPullRequests) {
       slots.push({
         kind: 'message',
