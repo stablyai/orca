@@ -66,6 +66,7 @@ function viewsOf(chats: BotChatTreeChat[]): BotSidebarChatView<Worktree>[] {
     foldable: false,
     open: false,
     trailing: null,
+    workers: [],
     lines: [],
     paging: null,
     steps: 0

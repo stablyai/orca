@@ -30,6 +30,8 @@ import { openAgentSessionHistoryModal } from '../right-sidebar/ai-vault/panel/ag
 import { openBotAutomation } from './bot-automation-open'
 import { openWorkspaceHomeChatRow, resolveWorkspaceAction } from './workspace-agent-target'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { terminalLayoutContainsLeaf } from '../../../../shared/workspace-session/workspace-session-pane-ownership'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
 /** A bot's home as the catalog stamps it: on the host that listed the bot, not only this computer. */
@@ -236,17 +238,35 @@ export function openBotSession(
   )
 }
 
+export function openBotChatRun(bot: Bot, run: NonNullable<BotChatTreeChat['run']>): void {
+  cancelPendingChatOpen()
+  const { worktreeId, paneKey = '' } = run
+  const host = parseExecutionHostId(bot.hostId)
+  // Paired terminals use mirrored tab IDs here, so only local runs can check the recorded ID.
+  if (host?.kind === 'runtime' && worktreeId && paneKey) {
+    revealWorkerPane(worktreeId, paneKey, host.id)
+    return
+  }
+  const pane = parsePaneKey(paneKey)
+  const state = useAppStore.getState()
+  // A run can retain its pane key after the tab or split closes.
+  if (
+    worktreeId &&
+    pane &&
+    state.tabsByWorktree[worktreeId]?.some((tab) => tab.id === pane.tabId) &&
+    terminalLayoutContainsLeaf(state.terminalLayoutsByTabId[pane.tabId]?.root, pane.leafId)
+  ) {
+    revealWorkerPane(worktreeId, paneKey)
+  } else {
+    openBotAutomation(bot.hostId, run.automationId, run.runId)
+  }
+}
+
 /** Opens a chat row from the Chats panel inside `workspaceId` (defaulting to the agent's Home). */
 export function openWorkspaceChatRow(bot: Bot, chat: BotChatTreeChat, workspaceId?: string): void {
   const { run } = chat
   if (run) {
-    // A terminal run has no chat: its terminal is what opens, else its run record.
-    const host = parseExecutionHostId(bot.hostId)
-    if (run.worktreeId && run.paneKey) {
-      revealWorkerPane(run.worktreeId, run.paneKey, host?.kind === 'runtime' ? host.id : undefined)
-    } else {
-      openBotAutomation(bot.hostId, run.automationId, run.runId)
-    }
+    openBotChatRun(bot, run)
     return
   }
   const resolved = resolveWorkspaceAction(bot, workspaceId)
