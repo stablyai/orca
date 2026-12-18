@@ -9,6 +9,8 @@ const MAX_OUTPUT: usize = 256 * 1024;
 const CAPABILITIES: &[&str] = &[
     #[cfg(not(target_os = "macos"))]
     "directory",
+    #[cfg(target_os = "linux")]
+    "socket-holders",
 ];
 
 #[derive(Deserialize)]
@@ -56,6 +58,8 @@ fn directory(input: Value) -> Option<Value> {
 fn dispatch(op: &str, input: Value) -> Option<Value> {
     match op {
         "directory" if !cfg!(target_os = "macos") => directory(input),
+        #[cfg(target_os = "linux")]
+        "socket-holders" => crate::socket_holders::list(input),
         _ => None,
     }
 }

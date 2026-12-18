@@ -7,6 +7,8 @@ mod macos_path_cache;
 #[cfg(target_os = "macos")]
 mod macos_shallow_kqueue;
 mod protocol;
+#[cfg(target_os = "linux")]
+mod socket_holders;
 mod watcher;
 #[cfg(target_os = "windows")]
 mod windows_watcher;

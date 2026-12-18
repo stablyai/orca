@@ -78,7 +78,8 @@ export class LinuxSocketHolderFilter {
 /** Run the listing as one process; `track` registers it for shutdown kills and returns its release. */
 export function runLinuxSocketHolderListing(
   inodes: readonly number[],
-  track: (child: ChildProcess) => () => void
+  track: (child: ChildProcess) => () => void,
+  deadline = Infinity
 ): Promise<{ stdout: string; spawnMs: number }> {
   const filter = new LinuxSocketHolderFilter(new Set(inodes))
   const startedAt = Date.now()
@@ -109,7 +110,7 @@ export function runLinuxSocketHolderListing(
     }
     const timer = setTimeout(
       () => settle(new PortScanCommandTimeoutError('Linux socket listing timed out')),
-      PORT_SCAN_COMMAND_TIMEOUT_MS
+      Math.max(1, Math.min(PORT_SCAN_COMMAND_TIMEOUT_MS, Math.ceil(deadline - performance.now())))
     )
     child.once('error', (error) => settle(error))
     child.stdout?.setEncoding('utf8')

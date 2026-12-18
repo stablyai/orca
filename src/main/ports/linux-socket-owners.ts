@@ -1,8 +1,61 @@
 import { readdir, readlink } from 'node:fs/promises'
-import { runPortScanCommand } from './port-scan-command-client'
+import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
+import { requestSidecarWorker } from '../sidecar-worker/client'
+import { MAX_QUEUED_CALLS, runPortScanCommand } from './port-scan-command-client'
+import { PORT_SCAN_COMMAND_TIMEOUT_MS } from './port-scan-command-protocol'
 
 const LISTING_RETRY_SCANS = 9
+const listings = new PrioritySemaphore(1)
 let scansUntilListingRetry = 0
+
+type SocketListing = { holders: { pid: number; inode: number }[]; seen: number }
+
+function isSocketListing(input: unknown, wanted: Set<number>): input is SocketListing {
+  return (
+    typeof input === 'object' &&
+    input !== null &&
+    'holders' in input &&
+    Array.isArray(input.holders) &&
+    'seen' in input &&
+    typeof input.seen === 'number' &&
+    Number.isSafeInteger(input.seen) &&
+    input.seen >= input.holders.length &&
+    input.holders.every(
+      (row) => Number.isSafeInteger(row?.pid) && row.pid > 0 && wanted.has(row.inode)
+    )
+  )
+}
+
+// Keep the same serial admission and timeout across a native attempt and its worker fallback.
+async function listHolders(inodes: Set<number>): Promise<SocketListing | null> {
+  if (listings.pendingCount >= MAX_QUEUED_CALLS) {
+    return null
+  }
+  const release = await listings.acquire(0)
+  try {
+    const wanted = [...inodes]
+    const deadline = performance.now() + PORT_SCAN_COMMAND_TIMEOUT_MS
+    if (
+      process.platform === 'linux' &&
+      wanted.length <= 4096 &&
+      wanted.every(Number.isSafeInteger)
+    ) {
+      const reply = await requestSidecarWorker(
+        'socket-holders',
+        wanted,
+        PORT_SCAN_COMMAND_TIMEOUT_MS,
+        (value): value is SocketListing => isSocketListing(value, inodes)
+      )
+      if (reply) {
+        return reply
+      }
+    }
+    const listing = await runPortScanCommand('/bin/ls', [], undefined, wanted, deadline)
+    return parseSocketHolderListing(listing.stdout)
+  } finally {
+    release()
+  }
+}
 
 /** Map listening socket inodes to the pid a full /proc walk keeps: the last holder in /proc's listing order. */
 export async function resolveLinuxSocketOwners(
@@ -27,10 +80,7 @@ export async function resolveLinuxSocketOwners(
     scansUntilListingRetry -= 1
     return walkProcSocketOwners(pids, inodes)
   }
-  // One ls in the port-scan worker replaces ~one readlink promise per fd on Electron main.
-  // The worker lists `<pid> socket:[<inode>]` holders of these inodes, then `seen <n>` well-formed socket rows.
-  const listing = await runPortScanCommand('/bin/ls', [], undefined, [...inodes]).catch(() => null)
-  const parsed = listing ? parseSocketHolderListing(listing.stdout) : null
+  const parsed = await listHolders(inodes).catch(() => null)
   if (!parsed || parsed.seen === 0) {
     scansUntilListingRetry = LISTING_RETRY_SCANS
     return walkProcSocketOwners(pids, inodes)
@@ -39,9 +89,7 @@ export async function resolveLinuxSocketOwners(
 }
 
 /** Holder lines and the `seen` total from the worker's listing; null when the total line is missing. */
-export function parseSocketHolderListing(
-  output: string
-): { holders: { pid: number; inode: number }[]; seen: number } | null {
+export function parseSocketHolderListing(output: string): SocketListing | null {
   const holders: { pid: number; inode: number }[] = []
   let seen: number | null = null
   for (const line of output.split('\n')) {
