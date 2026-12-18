@@ -1,6 +1,6 @@
 import { serializeNativeChatAgentReferences } from '../pickers/native-chat-agent-reference-send'
 import {
-  readNativeChatReplyTarget,
+  readNativeChatReplyTargetFor,
   nativeChatReplyCustody,
   restoreNativeChatReplyTarget,
   settleNativeChatReplySend
@@ -151,11 +151,12 @@ export function useNativeChatStructuredComposerSend({
         text = parseAgentSessionInteractionCommand(agent, text)?.prompt ?? interactionPrefix.prompt
       }
       // A reply is part of the message, quoted once here. Only a listed command (the chat's own or
-      // the agent's, such as /review) and a picked mode skill go without it, keeping it for the next
-      // message: words that merely start like one, such as a path or $HOME, are a message.
+      // the agent's, such as /review), the chat's call (/call) and a picked mode skill go without it,
+      // keeping it for the next message: words that merely start like one, such as a path or $HOME,
+      // are a message.
       const reply =
         !hostCommand && !pickedModeSkill && classifySend(text) !== 'command'
-          ? readNativeChatReplyTarget(draftScopeKey)
+          ? readNativeChatReplyTargetFor(draftScopeKey, text)
           : null
       if (reply) {
         const body = structuredTransport.addressReply?.(text, reply.groupBotId) ?? { text }

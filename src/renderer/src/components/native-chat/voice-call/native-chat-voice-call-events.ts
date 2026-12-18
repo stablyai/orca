@@ -16,6 +16,11 @@ export function requestNativeChatVoiceCall(detail: NativeChatVoiceCallStartDetai
 
 const VOICE_CALL_COMMAND = /^\/(voice|call)(\s+call)?$/i
 
+/** `/voice` or `/call`, typed alone: the chat's call, never a message (and never quoted in a reply). */
+export function isNativeChatVoiceCallCommand(text: string): boolean {
+  return VOICE_CALL_COMMAND.test(text.trim())
+}
+
 /** `/voice` and `/call` start the chat's call: the agent behind a chat cannot take them. Only a
  *  surface with its own call starts one ('started'); elsewhere, a bot group's composer, they are
  *  refused ('refused') and the draft stays. 'none' for any other text. */
@@ -23,7 +28,7 @@ export function requestNativeChatVoiceCallForCommand(
   surface: { sessionId: string; voiceCalls?: boolean },
   text: string
 ): 'none' | 'started' | 'refused' {
-  if (!VOICE_CALL_COMMAND.test(text.trim())) {
+  if (!isNativeChatVoiceCallCommand(text)) {
     return 'none'
   }
   if (!surface.voiceCalls) {

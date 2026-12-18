@@ -5,6 +5,7 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { BOT_CALL_RING_MS, type BotCallOutcome } from '../../shared/bots/bot-voice-call'
+import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 export type BotCallResult = { outcome: BotCallOutcome | 'ringing' | 'muted' }
 
@@ -34,9 +35,10 @@ export const BOT_CALL_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', "Run orca bot call from the bot's chat.")
     }
     const params = botCallParams(flags)
+    const botToken = readInjectedBotToken()
     const result = await client.call<BotCallResult>(
       'bots.call',
-      { ...caller, ...params },
+      { ...caller, ...(botToken ? { botToken } : {}), ...params },
       params.wait ? { timeoutMs: CALL_TIMEOUT_MS } : undefined
     )
     printResult(result, json, (value) => OUTCOME_LINES[value.outcome])

@@ -6,6 +6,7 @@ import { useNativeChatComposerKeyDown } from '../editor/use-native-chat-composer
 import {
   NATIVE_CHAT_REPLY_TARGETS_MAX,
   readNativeChatReplyTarget,
+  readNativeChatReplyTargetFor,
   releaseNativeChatReplyScope,
   resetNativeChatReplyTargetsForTests,
   nativeChatReplyTargetFromSentText,
@@ -61,6 +62,14 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe('reply targets', () => {
+  it('never quotes the reply in the chat’s call, and keeps it for the next message', () => {
+    setNativeChatReplyTarget('scope-call', reply('r-call'))
+    expect(readNativeChatReplyTargetFor('scope-call', ' /call ')).toBeNull()
+    expect(readNativeChatReplyTargetFor('scope-call', '/voice call')).toBeNull()
+    expect(readNativeChatReplyTargetFor('scope-call', '/call me later')?.id).toBe('r-call')
+    expect(readNativeChatReplyTarget('scope-call')?.id).toBe('r-call')
+  })
+
   it('tells a mounted chat when its reply is dropped to make room for newer ones', () => {
     setNativeChatReplyTarget('scope-old', reply('old'))
     const mounted = renderHook(() => useNativeChatReplyTarget('scope-old'))

@@ -133,6 +133,8 @@ export const BotChatOpen = lazyZodSchema(() =>
 /** `orca bot call`: the calling chat rings its owner; with `wait`, answers once they pick up or not. */
 export const BotCall = lazyZodSchema(() =>
   z.object({
+    /** The token Orca handed the bot's run: it, not a session id, says which bot is calling. */
+    botToken: OptionalString,
     callerSessionId: OptionalString,
     message: z.string().trim().min(1).max(500, 'Keep the message under 500 characters').optional(),
     wait: OptionalBoolean

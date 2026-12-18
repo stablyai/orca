@@ -7,6 +7,7 @@ import type { NativeChatComposerDraftOwner } from '../../drafts/native-chat-comp
 import { nativeChatReplyExcerpt, nativeChatReplyQuoteOf } from './native-chat-reply-quote'
 import { resolveNativeChatComposerDraftOwner } from '../../drafts/native-chat-composer-draft-memory'
 import type { NativeChatReplySource } from './native-chat-reply-context'
+import { isNativeChatVoiceCallCommand } from '../../voice-call/native-chat-voice-call-events'
 
 export type NativeChatReplyTarget = {
   /** Unique per Reply click: a send consumes only the target it captured, never a newer one. */
@@ -272,4 +273,12 @@ export function resetNativeChatReplyTargetsForTests(): void {
   ephemeral.clear()
   cancelled.clear()
   listeners.clear()
+}
+
+/** The reply `text` quotes when sent: none for the chat's call (/call), which is no message. */
+export function readNativeChatReplyTargetFor(
+  scopeKey: string,
+  text: string
+): NativeChatReplyTarget | null {
+  return isNativeChatVoiceCallCommand(text) ? null : readNativeChatReplyTarget(scopeKey)
 }

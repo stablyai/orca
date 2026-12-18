@@ -7,7 +7,7 @@ import {
 
 export type RungCall = { botId: string; sessionId: string; message?: string }
 
-type RingingCall = RungCall & { settle: (outcome: BotCallOutcome) => void }
+export type RingingCall = RungCall & { settle: (outcome: BotCallOutcome) => void }
 
 export class BotCallRinger {
   private readonly lastRingAt = new Map<string, number>()
@@ -39,13 +39,23 @@ export class BotCallRinger {
     })
   }
 
-  /** The call answered, or null when it was already answered or never rang. */
-  answer(callId: string, outcome: BotCallOutcome): RungCall | null {
+  /** Takes a call off the ring, to settle once its outcome is known (an accepted call may still
+   *  fail to start). Null when it was already answered or never rang. */
+  take(callId: string): RingingCall | null {
     const call = this.ringing.get(callId)
     if (!call) {
       return null
     }
     this.ringing.delete(callId)
+    return call
+  }
+
+  /** The call answered, or null when it was already answered or never rang. */
+  answer(callId: string, outcome: BotCallOutcome): RungCall | null {
+    const call = this.take(callId)
+    if (!call) {
+      return null
+    }
     const { settle, ...rung } = call
     settle(outcome)
     return rung

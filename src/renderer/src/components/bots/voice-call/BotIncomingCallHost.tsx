@@ -121,19 +121,27 @@ export function BotIncomingCallHost(): React.JSX.Element | null {
     }
   }, [])
 
-  const ringing = calls.length > 0
-  useEffect(() => (ringing ? startBotCallRingTone() : undefined), [ringing])
+  // One tone, ringing until the last pending call's deadline: a call that rings later extends it.
+  const ringUntil = calls.reduce<number | null>(
+    (latest, call) => (latest === null ? call.deadline : Math.max(latest, call.deadline)),
+    null
+  )
+  useEffect(
+    () => (ringUntil === null ? undefined : startBotCallRingTone(ringUntil - Date.now())),
+    [ringUntil]
+  )
 
   const clear = useCallback(
     (callId: string) => setCalls((current) => current.filter((entry) => entry.callId !== callId)),
     []
   )
 
-  if (!ringing) {
+  if (calls.length === 0) {
     return null
   }
+  // The body never scrolls, so the stack does: every pending call keeps its Accept and Decline.
   return createPortal(
-    <div className="fixed right-4 bottom-4 z-50 flex w-[min(340px,calc(100vw-32px))] flex-col gap-2">
+    <div className="fixed right-4 bottom-4 z-50 flex max-h-[calc(100vh-32px)] w-[min(340px,calc(100vw-32px))] flex-col gap-2 overflow-y-auto scrollbar-sleek">
       {calls.map((call) => (
         <BotIncomingCallCard key={call.callId} call={call} onAnswered={clear} />
       ))}
