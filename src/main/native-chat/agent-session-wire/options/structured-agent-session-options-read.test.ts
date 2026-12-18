@@ -604,7 +604,8 @@ it('hides a pre-switch Codex goal after switching to Claude and restores it on s
           adapter: {},
           agents: {
             definition: definitionFor,
-            capabilities: (agent: string) => definitionFor(agent).capabilities
+            capabilities: (agent: string) => definitionFor(agent).capabilities,
+            registration: () => undefined
           },
           store: hostTestOptionsReadStore(() => record),
           modelCatalog: {
