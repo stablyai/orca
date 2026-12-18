@@ -30,6 +30,8 @@ type StartAudioCaptureOptions = {
   microphoneDeviceLabel?: string | null
   /** Fires when the live input device disappears mid-capture */
   onCaptureLost?: () => void
+  /** Fires when recovery after a lost track switches capture to the system default input */
+  onMicrophoneFallback?: () => void
   /** Fires when the host's session accepts no more audio (cloud upload cap) */
   onAudioLimitReached?: () => void
   /** Sees every 16 kHz frame as it's captured, before any buffering */
@@ -229,13 +231,16 @@ export function useAudioCapture(publishMeter?: DictationMeterPublisher) {
           trackLostCleanupRef.current = watchMicrophoneTrack(
             audioTrack,
             usedDeviceId ?? normalizeMicrophoneDeviceId(options.microphoneDeviceId),
-            (replacement) => {
+            (replacement, fellBackToDefault) => {
               const next = audioContext.createMediaStreamSource(replacement)
               next.connect(worklet)
               sourceRef.current?.disconnect()
               streamRef.current?.getTracks().forEach((track) => track.stop())
               sourceRef.current = next
               streamRef.current = replacement
+              if (fellBackToDefault) {
+                options.onMicrophoneFallback?.()
+              }
             },
             options.onCaptureLost
           )
@@ -317,15 +322,7 @@ export function useAudioCapture(publishMeter?: DictationMeterPublisher) {
     [cleanupCaptureResources, resetBufferedAudio, resetMeter]
   )
 
-  const stopAfterTail = useAudioCaptureStopTail(isCapturingRef, startRequestRef, stop)
-  const finish = useCallback(
-    (options?: StopCaptureOptions) => {
-      trackLostCleanupRef.current?.()
-      trackLostCleanupRef.current = null
-      return stopAfterTail(options)
-    },
-    [stopAfterTail]
-  )
+  const finish = useAudioCaptureStopTail(isCapturingRef, startRequestRef, trackLostCleanupRef, stop)
 
   return {
     start,

@@ -260,6 +260,12 @@ export function DictationController() {
     try {
       // Capture and buffer before slow worker startup so speech during model load is retained.
       const preferredMicrophoneDeviceId = voice?.microphoneDeviceId ?? null
+      const notifyMicrophoneFallback = (): void => {
+        if (micFallbackNotifiedForRef.current !== preferredMicrophoneDeviceId) {
+          micFallbackNotifiedForRef.current = preferredMicrophoneDeviceId
+          showMicrophoneFallbackToast()
+        }
+      }
       const captureResult = await startCapture({
         bufferAudio: true,
         sessionId,
@@ -272,6 +278,7 @@ export function DictationController() {
             void stopDictation()
           }
         },
+        onMicrophoneFallback: () => isCurrent() && notifyMicrophoneFallback(),
         onAudioLimitReached: () => {
           kept.reachedHostLimit()
           if (isCurrent()) {
@@ -281,14 +288,11 @@ export function DictationController() {
         }
       })
       captureStarted = true
-      if (captureResult?.fellBackToDefaultMicrophone) {
-        // Suppress fallback notices when a queued stop will tear down this startup capture.
-        if (!stopQueued() && micFallbackNotifiedForRef.current !== preferredMicrophoneDeviceId) {
-          micFallbackNotifiedForRef.current = preferredMicrophoneDeviceId
-          showMicrophoneFallbackToast()
-        }
-      } else {
+      if (!captureResult?.fellBackToDefaultMicrophone) {
         micFallbackNotifiedForRef.current = null
+      } else if (!stopQueued()) {
+        // Suppress fallback notices when a queued stop will tear down this startup capture.
+        notifyMicrophoneFallback()
       }
       if (stopQueued()) {
         stopCapture({ preserveBufferedAudio: true })

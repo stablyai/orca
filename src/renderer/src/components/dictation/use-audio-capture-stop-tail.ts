@@ -11,10 +11,14 @@ const STOP_TAIL_MS = 250
 export function useAudioCaptureStopTail(
   isCapturingRef: MutableRefObject<boolean>,
   startRequestRef: MutableRefObject<number>,
+  trackLostCleanupRef: MutableRefObject<(() => void) | null>,
   stop: (options?: StopCaptureOptions) => void
 ): (options?: StopCaptureOptions) => Promise<void> {
   return useCallback(
     (options: StopCaptureOptions = {}) => {
+      // The user is stopping, so a microphone lost during the tail needs no recovery.
+      trackLostCleanupRef.current?.()
+      trackLostCleanupRef.current = null
       if (!isCapturingRef.current) {
         stop(options)
         return Promise.resolve()
@@ -30,6 +34,6 @@ export function useAudioCaptureStopTail(
         }, STOP_TAIL_MS)
       })
     },
-    [isCapturingRef, startRequestRef, stop]
+    [isCapturingRef, startRequestRef, trackLostCleanupRef, stop]
   )
 }

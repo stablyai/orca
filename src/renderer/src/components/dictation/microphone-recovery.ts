@@ -7,7 +7,7 @@ const RETRY_MS = 200
 export function watchMicrophoneTrack(
   initialTrack: MediaStreamTrack,
   preferredDeviceId: string | null,
-  replaceStream: (stream: MediaStream) => void,
+  replaceStream: (stream: MediaStream, fellBackToDefault: boolean) => void,
   onCaptureLost: () => void
 ): () => void {
   const devices = navigator.mediaDevices
@@ -55,7 +55,7 @@ export function watchMicrophoneTrack(
         stream = await devices.getUserMedia(buildAudioCaptureConstraints(deviceId))
         const next = stream.getAudioTracks()[0]
         if (!cancelled && next?.readyState === 'live') {
-          replaceStream(stream)
+          replaceStream(stream, preferredDeviceId !== null && deviceId === null)
           cancelRecovery?.()
           cancelRecovery = undefined
           track = next
