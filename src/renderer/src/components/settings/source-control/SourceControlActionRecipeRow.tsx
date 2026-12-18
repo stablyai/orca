@@ -218,7 +218,7 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
       </div>
       <div className="mt-3 grid min-w-0 grid-cols-1 items-start gap-3">
         {isLaunchAction ? <div ref={setLaunchFields} className="min-w-0 empty:hidden" /> : null}
-        {!isLaunchAction ? (
+        {!isLaunchAction && actionId !== 'promptRewrite' ? (
           <SourceControlActionOptionField
             label={t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments')}
             controlId={`${fieldIdPrefix}-arguments`}

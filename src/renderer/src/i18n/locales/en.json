@@ -1123,7 +1123,7 @@
         "keyword": "rewrite",
         "description": "Only the selected text or draft goes to this computer’s chosen agent, even in remote chats. Keep {basePrompt} in the template.",
         "off": "Off",
-        "custom": "Shared custom command. Only use a command you trust with your drafts.",
+        "custom": "Only used for prompt enhancement. Choose a command you trust with your drafts.",
         "saveFailed": "Could not save prompt settings."
       },
       "names": {

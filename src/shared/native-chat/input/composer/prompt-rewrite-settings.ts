@@ -3,69 +3,61 @@ import { normalizeSourceControlAiSettings } from '../../../source-control/ai/set
 import type { CustomAgentId } from '../../../source-control/ai/generation/commit-message-agent-spec'
 import type {
   SourceControlAiModelChoice,
-  SourceControlAiSettings
+  SourceControlAiSettings,
+  SourceControlAiSettingsPatch
 } from '../../../source-control/ai/settings/source-control-ai-settings-types'
 import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
 
 export type NativeChatPromptRewriteSettings = {
   agentId?: TuiAgent | CustomAgentId | null
   commandInputTemplate?: string
-  agentArgs?: string
-  customAgentCommand?: string
+  rewriteCommand?: string
   modelChoice?: SourceControlAiModelChoice
 }
 
+type RewriteSettings = Pick<
+  GlobalSettings,
+  'sourceControlAi' | 'commitMessageAi' | 'nativeChatPromptRewrite'
+>
+
 export function resolvePromptRewriteSourceControlAi(
-  settings: Pick<GlobalSettings, 'sourceControlAi' | 'commitMessageAi' | 'nativeChatPromptRewrite'>
+  settings: RewriteSettings
 ): SourceControlAiSettings {
   const source = normalizeSourceControlAiSettings(
     settings.sourceControlAi,
     settings.commitMessageAi
   )
   const saved = settings.nativeChatPromptRewrite
-  if (!saved) {
-    return source
-  }
+  const legacy = source.actions?.promptRewrite
+  const agentId = saved?.agentId === undefined ? legacy?.agentId : saved.agentId
   return {
     ...source,
-    ...(saved.customAgentCommand !== undefined
-      ? { customAgentCommand: saved.customAgentCommand }
-      : {}),
+    customAgentCommand: saved?.rewriteCommand ?? '',
     actions: {
       ...source.actions,
       promptRewrite: {
-        ...source.actions?.promptRewrite,
-        ...(saved.agentId !== undefined ? { agentId: saved.agentId } : {}),
-        ...(saved.commandInputTemplate !== undefined
-          ? { commandInputTemplate: saved.commandInputTemplate }
-          : {}),
-        ...(saved.agentArgs !== undefined ? { agentArgs: saved.agentArgs } : {})
+        agentId,
+        commandInputTemplate: saved?.commandInputTemplate ?? legacy?.commandInputTemplate
       }
     },
-    ...(saved.modelChoice
-      ? {
-          modelOverridesByOperation: {
-            ...source.modelOverridesByOperation,
-            promptRewrite: saved.modelChoice
-          }
-        }
-      : {})
+    modelOverridesByOperation: {
+      ...source.modelOverridesByOperation,
+      promptRewrite: saved ? saved.modelChoice : source.modelOverridesByOperation?.promptRewrite
+    }
   }
 }
 
-export function promptRewriteSettingsFromSourceControlAi(
-  source: SourceControlAiSettings
+export function applyPromptRewritePatch(
+  settings: RewriteSettings,
+  patch: SourceControlAiSettingsPatch
 ): NativeChatPromptRewriteSettings {
+  const current = resolvePromptRewriteSourceControlAi(settings)
+  const source = { ...current, ...(typeof patch === 'function' ? patch(current) : patch) }
   const recipe = source.actions?.promptRewrite
   return {
-    ...(recipe?.agentId !== undefined ? { agentId: recipe.agentId } : {}),
-    ...(recipe?.commandInputTemplate !== undefined
-      ? { commandInputTemplate: recipe.commandInputTemplate }
-      : {}),
-    ...(recipe?.agentArgs !== undefined ? { agentArgs: recipe.agentArgs } : {}),
-    ...(source.customAgentCommand ? { customAgentCommand: source.customAgentCommand } : {}),
-    ...(source.modelOverridesByOperation?.promptRewrite
-      ? { modelChoice: source.modelOverridesByOperation.promptRewrite }
-      : {})
+    agentId: recipe?.agentId ?? null,
+    commandInputTemplate: recipe?.commandInputTemplate,
+    rewriteCommand: source.customAgentCommand,
+    modelChoice: source.modelOverridesByOperation?.promptRewrite
   }
 }

@@ -32,12 +32,10 @@ export function usePromptRewrite(
   composing: () => boolean
 ) {
   const t = useTranslate()
-  const agent = useAppStoreKey(
-    'settings',
-    (settings) =>
-      settings?.nativeChatPromptRewrite?.agentId ??
-      settings?.sourceControlAi?.actions?.promptRewrite?.agentId
-  )
+  const agent = useAppStoreKey('settings', (settings) => {
+    const saved = settings?.nativeChatPromptRewrite?.agentId
+    return saved === undefined ? settings?.sourceControlAi?.actions?.promptRewrite?.agentId : saved
+  })
   const bindings = useAppStoreKey('keybindings')
   const pending = useRef<string | null>(null)
   const [running, setRunning] = useState(false)

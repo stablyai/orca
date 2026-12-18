@@ -1,6 +1,5 @@
 import { useRef } from 'react'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import { normalizeSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
@@ -229,8 +228,7 @@ export const draft390 = scene(390, typed)
 export const draft720 = scene(720, typed)
 function rewriteStore() {
   const settings = getDefaultSettings('/home/fixture')
-  settings.sourceControlAi = normalizeSourceControlAiSettings(settings.sourceControlAi)
-  settings.sourceControlAi.actions = { promptRewrite: { agentId: 'codex' } }
+  settings.nativeChatPromptRewrite = { agentId: 'claude' }
   return { settings }
 }
 

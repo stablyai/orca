@@ -2,6 +2,7 @@ import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime
 import { applyClaudeLaunchPreparation } from '../../claude-accounts/runtime-auth/environment'
 import { readShellStartupEnvVar } from '../../pty/shell-startup/shell-startup-env'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import {
   textGenerationFailure,
   type TextGenerationFailureFields
@@ -124,12 +125,17 @@ export async function prepareLocalCommitMessageAgentEnv(
 
 export async function prepareDraftAgentEnv(
   agentId: string,
-  resolvers: CommitMessageAgentEnvironmentResolvers | undefined
+  resolvers: CommitMessageAgentEnvironmentResolvers | undefined,
+  signal: AbortSignal
 ) {
-  const base = await resolvers?.resolveBaseEnvironment?.()
-  return (
-    prepareShellConfigDirEnv(agentId, base) ??
-    prepareAccountEnv(agentId, resolvers, { runtime: 'host' }, base && { ...base })
+  signal.throwIfAborted()
+  const base = resolvers?.resolveBaseEnvironment
+    ? await waitForPromiseWithSignal(resolvers.resolveBaseEnvironment(), signal)
+    : undefined
+  signal.throwIfAborted()
+  return waitForPromiseWithSignal(
+    prepareAccountEnv(agentId, resolvers, { runtime: 'host' }, base && { ...base }),
+    signal
   )
 }
 
