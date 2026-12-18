@@ -64,23 +64,27 @@ type LocalCommandSelection = {
 
 const localCommandSelections = new Map<string, LocalCommandSelection>()
 
+/** Spawning a bare command resolves relative or empty PATH entries against the child's cwd. */
+export function commandPathNeedsCwd(env: NodeJS.ProcessEnv, platform = process.platform): boolean {
+  const isWin = platform === 'win32'
+  const pathApi = isWin ? path.win32 : path.posix
+  return readDiscoveryPathEnv(env, platform)
+    .split(isWin ? ';' : ':')
+    .some((dir) => !pathApi.isAbsolute(isWin ? stripWindowsPathQuotes(dir) : dir))
+}
+
 function selectionScope(options: ResolveCommandOptions): string {
   const platform = options.platform ?? process.platform
   const env = options.env ?? process.env
   const isWin = platform === 'win32'
-  const pathValue = readDiscoveryPathEnv(env, platform)
-  const pathApi = isWin ? path.win32 : path.posix
-  const needsCwd = pathValue
-    .split(isWin ? ';' : ':')
-    .some((dir) => !pathApi.isAbsolute(isWin ? stripWindowsPathQuotes(dir) : dir))
   return JSON.stringify([
     platform,
-    pathValue,
+    readDiscoveryPathEnv(env, platform),
     isWin ? readEnvCaseInsensitive(env, 'PATHEXT') : null,
     env.HOME,
     env.USERPROFILE,
     homedir(),
-    needsCwd ? (options.cwd ?? process.cwd()) : null
+    commandPathNeedsCwd(env, platform) ? (options.cwd ?? process.cwd()) : null
   ])
 }
 

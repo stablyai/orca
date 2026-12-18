@@ -2,9 +2,10 @@ import { posix, win32 } from 'node:path'
 import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { codeHostReadExecutionScope } from '../../source-control/code-host-read-execution-scope'
+import { commandPathNeedsCwd } from '../../ipc/command-path/command-path-resolver'
 import type { GhExecOptions } from '../client/github-exec-scope'
 
-/** gh reads its credentials from its config dir, so worktrees share a scope unless that dir is relative to cwd or set inside WSL. */
+/** gh reads its credentials from its config dir, so worktrees share a scope unless that dir or gh itself depends on cwd, or WSL sets the dir. */
 export function githubWorktreeSharedReadScope(
   options: GhExecOptions,
   environment: NodeJS.ProcessEnv = options.env ?? process.env
@@ -22,13 +23,14 @@ export function githubWorktreeSharedReadScope(
       ? configEnvironment?.APPDATA || configEnvironment?.USERPROFILE
       : configEnvironment?.HOME)
   // A WSL guest picks gh's config dir from its own env, which the host env cannot show.
-  const configNeedsCwd =
+  const needsCwd =
     Boolean(wslDistro) ||
+    commandPathNeedsCwd(environment) ||
     !configDir ||
     !configPaths.isAbsolute(configDir) ||
     (configPaths === win32 && configPaths.parse(configDir).root.length === 1)
   return codeHostReadExecutionScope(
-    { ...shared, wslDistro, ...(configNeedsCwd ? { cwd } : {}) },
+    { ...shared, wslDistro, ...(needsCwd ? { cwd } : {}) },
     environment
   )
 }
