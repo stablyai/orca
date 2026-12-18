@@ -1,3 +1,4 @@
+import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import {
   invalidateWorkspaceNavigation,
@@ -15,8 +16,14 @@ export function registerWorktreeActivationIpcBridge(
   unsubs.push(
     () => controller.abort(),
     window.api.ui.onActivateWorktree((request) => {
-      const { repoId, worktreeId, executionHostId, tabId, setup, startup, defaultTabs } = request
-      const { providesInitialSurface } = request
+      if (request.portUrl) {
+        void import('@/lib/workspace-ports/workspace-port-actions')
+          .then(({ openRoutedWorkspacePort }) => openRoutedWorkspacePort(request))
+          .catch(() => false)
+          .then((opened) => opened || showBrowserOpenFailure(null))
+        return
+      }
+      const { repoId, worktreeId, executionHostId, tabId, providesInitialSurface } = request
       const state = useAppStore.getState()
       if (
         tabId &&
@@ -45,15 +52,7 @@ export function registerWorktreeActivationIpcBridge(
       const allowRuntimeEnvironment = Boolean(executionHostId?.startsWith('runtime:'))
       void worktreeRuntime
         .activateNotifiedWorktree(
-          {
-            type: 'activateWorktree',
-            repoId,
-            worktreeId,
-            ...(setup ? { setup } : {}),
-            ...(startup ? { startup } : {}),
-            ...(defaultTabs ? { defaultTabs } : {}),
-            ...(providesInitialSurface ? { providesInitialSurface } : {})
-          },
+          { ...request, type: 'activateWorktree', repoId },
           {
             allowRuntimeEnvironment,
             ...(executionHostId ? { executionHostId } : {}),
