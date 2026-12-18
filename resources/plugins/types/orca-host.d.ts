@@ -306,9 +306,9 @@ declare module 'orca/host' {
 
   /** Worker `orca.events.on(event, handler)` payloads. */
   export type PluginEvents = {
-    /** A worktree workspace was created; `workspaceListId` (host API 1.7) is the id `workspace.list` gives it. */
+    /** A worktree or folder workspace was created; `workspaceListId` (host API 1.7) is the id `workspace.list` gives it. */
     "workspace.created": { workspaceId: string; workspaceListId?: string; kind: "worktree" | "folder"; path: string; branch: string }
-    /** A worktree workspace was removed; `workspaceListId` (host API 1.7) is the id `workspace.list` gave it. */
+    /** A worktree or folder workspace was removed; `workspaceListId` (host API 1.7) is the id `workspace.list` gave it. */
     "workspace.removed": { workspaceId: string; workspaceListId?: string; kind: "worktree" | "folder"; path: string }
     /** An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, and `sessionId` (host API 1.8) is what `agent.resume` takes. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent. */
     "agent.status.changed": { workspaceId: string | null; workspaceListId?: string; paneKey: string; terminalId?: string; title?: string; state: "working" | "blocked" | "waiting" | "done"; receivedAt: number; mainAgent?: { state: "working" | "blocked" | "waiting" | "done"; outcome?: "success" | "failure" | "cancellation" | "superseded" | "interruption" | "unconfirmed"; stateStartedAt: number }; sessionId?: string }

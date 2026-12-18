@@ -39,6 +39,7 @@ import {
   workspaceLifecycleKey
 } from '../../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
+import { repoWorktreeLifecycleKind } from '../../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
 
 export function registerWorktreeRemovalHandlers(
   context: WorktreeIpcContext,
@@ -137,7 +138,8 @@ export function registerWorktreeRemovalHandlers(
           kind: 'removed',
           worktreeId: args.worktreeId,
           path: worktreePath,
-          ...removedIdentity
+          ...removedIdentity,
+          ...repoWorktreeLifecycleKind(repo)
         })
       }
       // Stamp inside the shared promise so coalesced callers receive the same resulting catalog.

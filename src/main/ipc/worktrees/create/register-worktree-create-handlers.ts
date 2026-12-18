@@ -34,7 +34,10 @@ import { beginWorkspaceCreateTelemetry } from '../../../workspaces/creation/work
 import { assertWslMoveRepoWritable } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { applyWorkspaceCreatePluginHook } from '../../../plugins/hooks/workspace-create-plugin-hook'
 import { withProjectWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
-import { createdWorktreeLifecycleIdentity } from '../../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
+import {
+  createdWorktreeLifecycleIdentity,
+  repoWorktreeLifecycleKind
+} from '../../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
 import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../../../../shared/window-ownership/window-ownership-contracts'
 import {
   MAIN_WINDOW_KEY,
@@ -172,7 +175,8 @@ export function registerWorktreeCreateHandlers(
             worktreeId: result.worktree.id,
             path: result.worktree.path,
             branch: result.worktree.branch,
-            ...createdWorktreeLifecycleIdentity(result.worktree)
+            ...createdWorktreeLifecycleIdentity(result.worktree),
+            ...repoWorktreeLifecycleKind(repo)
           })
 
           // Register the fresh row and flush placement before reading ownerOf (N6, Owner Decision 5, F8/R3).

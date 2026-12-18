@@ -51,13 +51,10 @@ import { notifyWorkspaceCreatedPluginHook } from '../../plugins/hooks/workspace-
 import { pluginListedWorkspaceId } from '../../plugins/workers/host-api/plugin-workspace-projection'
 
 export function emitPluginWorktreeLifecycle(event: RuntimeWorktreeLifecycleEvent): void {
-  const folder = parseWorkspaceKey(event.worktreeId)?.type === 'folder'
+  const folder =
+    event.workspaceKind === 'folder' || parseWorkspaceKey(event.worktreeId)?.type === 'folder'
   if (event.kind === 'created') {
     notifyWorkspaceCreatedPluginHook({ ...event, folder })
-  }
-  // Public worktree events retain their Git-only scope.
-  if (folder) {
-    return
   }
   const workspaceListId = pluginListedWorkspaceId({
     id: event.worktreeId,
@@ -66,13 +63,13 @@ export function emitPluginWorktreeLifecycle(event: RuntimeWorktreeLifecycleEvent
   const identity = {
     workspaceId: event.worktreeId,
     ...(workspaceListId ? { workspaceListId } : {}),
-    kind: 'worktree',
+    kind: folder ? 'folder' : 'worktree',
     path: event.path
   }
   state.core.pluginService?.emitEvent(
     event.kind === 'created' ? 'workspace.created' : 'workspace.removed',
     event.kind === 'created'
-      ? { ...identity, branch: shortPluginBranchName(event.branch) }
+      ? { ...identity, branch: folder ? '' : shortPluginBranchName(event.branch) }
       : identity
   )
 }
