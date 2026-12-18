@@ -115,17 +115,27 @@ export function ContextualTourOverlaySurface({
     null
   )
   const panelHostSlot = panelHost?.getAttribute('data-slot')
+  // A lone step with only a title is a one-line tip: the card hugs its title, which never wraps.
+  const isOneLine =
+    !renderState.body &&
+    renderState.progress.total === 1 &&
+    !renderState.badge &&
+    !renderState.control &&
+    !renderState.secondaryAction
   const hostedPanelClass = cn(
     PANEL_BASE_CLASSES,
     PANEL_ANIMATION_CLASSES,
-    panelHostSlot === 'sheet-content'
-      ? 'absolute z-[80] w-[min(20rem,calc(100%-1.5rem))]'
-      : 'absolute z-[80] w-[min(20rem,calc(100%-2rem))]'
+    'absolute z-[80]',
+    isOneLine
+      ? 'w-max'
+      : panelHostSlot === 'sheet-content'
+        ? 'w-[min(20rem,calc(100%-1.5rem))]'
+        : 'w-[min(20rem,calc(100%-2rem))]'
   )
   const floatingPanelClass = cn(
     PANEL_BASE_CLASSES,
     PANEL_ANIMATION_CLASSES,
-    'fixed w-[min(20rem,calc(100vw-1.5rem))]'
+    isOneLine ? 'fixed w-max' : 'fixed w-[min(20rem,calc(100vw-1.5rem))]'
   )
 
   const stepKey = `${activeTourId}-${renderState.progress.current}`
@@ -188,7 +198,13 @@ export function ContextualTourOverlaySurface({
         placement={floatingPosition?.panelPlacement ?? renderState.preferredPlacement ?? 'right'}
         style={floatingPosition?.arrowPosition ?? { visibility: 'hidden' }}
       />
-      <div key={stepKey} className="animate-in fade-in-0 duration-150 ease-out p-4">
+      <div
+        key={stepKey}
+        className={cn(
+          'animate-in fade-in-0 duration-150 ease-out',
+          isOneLine ? 'py-2.5 pl-4 pr-10' : 'p-4'
+        )}
+      >
         <Button
           type="button"
           variant="ghost"
@@ -210,63 +226,71 @@ export function ContextualTourOverlaySurface({
         >
           <X />
         </Button>
-        <h2 className="flex items-center gap-2 pr-6 text-sm font-semibold tracking-tight text-foreground">
-          {renderState.badge === 'new' ? (
-            <Badge variant="secondary">{t('components.contextualTours.badgeNew', 'New')}</Badge>
-          ) : null}
-          <span className="min-w-0">{renderState.title}</span>
-        </h2>
-        <p className="mt-1.5 text-xs leading-5 text-muted-foreground">{renderState.body}</p>
-        {renderState.control ? <ContextualTourControl control={renderState.control} /> : null}
-        <div className="mt-3.5 flex items-center justify-between gap-3">
-          <ContextualTourProgressDots
-            current={renderState.progress.current}
-            total={renderState.progress.total}
-          />
-          <div className="flex items-center gap-1.5">
-            {!renderState.isFirstStep ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                aria-label={t(
-                  'auto.components.contextual.tours.ContextualTourOverlaySurface.4a9568f773',
-                  'Back'
-                )}
-                onClick={onBack}
-              >
-                <ArrowLeft />
-                {t(
-                  'auto.components.contextual.tours.ContextualTourOverlaySurface.4a9568f773',
-                  'Back'
-                )}
-              </Button>
-            ) : null}
-            {renderState.secondaryAction ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                onClick={() => onStepAction(renderState.secondaryAction!)}
-              >
-                {renderState.secondaryAction.label}
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              size="xs"
-              onClick={
-                primaryAction.kind === defaultPrimaryAction.kind &&
-                primaryAction.label === defaultPrimaryAction.label
-                  ? onNext
-                  : () => onStepAction(primaryAction)
-              }
-            >
-              {primaryAction.label}
-              {primaryAction.kind === 'next' && !renderState.isLastStep ? <ArrowRight /> : null}
-            </Button>
-          </div>
-        </div>
+        {isOneLine ? (
+          <h2 className="whitespace-nowrap text-sm font-semibold tracking-tight text-foreground">
+            {renderState.title}
+          </h2>
+        ) : (
+          <>
+            <h2 className="flex items-center gap-2 pr-6 text-sm font-semibold tracking-tight text-foreground">
+              {renderState.badge === 'new' ? (
+                <Badge variant="secondary">{t('components.contextualTours.badgeNew', 'New')}</Badge>
+              ) : null}
+              <span className="min-w-0">{renderState.title}</span>
+            </h2>
+            <p className="mt-1.5 text-xs leading-5 text-muted-foreground">{renderState.body}</p>
+            {renderState.control ? <ContextualTourControl control={renderState.control} /> : null}
+            <div className="mt-3.5 flex items-center justify-between gap-3">
+              <ContextualTourProgressDots
+                current={renderState.progress.current}
+                total={renderState.progress.total}
+              />
+              <div className="flex items-center gap-1.5">
+                {!renderState.isFirstStep ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    aria-label={t(
+                      'auto.components.contextual.tours.ContextualTourOverlaySurface.4a9568f773',
+                      'Back'
+                    )}
+                    onClick={onBack}
+                  >
+                    <ArrowLeft />
+                    {t(
+                      'auto.components.contextual.tours.ContextualTourOverlaySurface.4a9568f773',
+                      'Back'
+                    )}
+                  </Button>
+                ) : null}
+                {renderState.secondaryAction ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => onStepAction(renderState.secondaryAction!)}
+                  >
+                    {renderState.secondaryAction.label}
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  size="xs"
+                  onClick={
+                    primaryAction.kind === defaultPrimaryAction.kind &&
+                    primaryAction.label === defaultPrimaryAction.label
+                      ? onNext
+                      : () => onStepAction(primaryAction)
+                  }
+                >
+                  {primaryAction.label}
+                  {primaryAction.kind === 'next' && !renderState.isLastStep ? <ArrowRight /> : null}
+                </Button>
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </section>
   )

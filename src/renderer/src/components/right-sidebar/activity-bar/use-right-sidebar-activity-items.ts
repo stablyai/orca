@@ -44,6 +44,8 @@ import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner
 
 export type RightSidebarActivityItems = {
   visibleItems: ActivityBarItem[]
+  /** The sidebar is open and the active workspace has a PR. */
+  hasPullRequest: boolean
   activeFolderWorkspaceKey: string | null
   pluginSystemEnabled: boolean
   pluginFetchStatus: PluginPanelsFetchStatus
@@ -226,6 +228,7 @@ export function useRightSidebarActivityItems({
 
   return {
     visibleItems,
+    hasPullRequest: pullRequestTab !== null,
     activeFolderWorkspaceKey,
     pluginSystemEnabled,
     pluginFetchStatus,

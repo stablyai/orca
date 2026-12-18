@@ -26,6 +26,7 @@ export type FeatureInteractionId =
   | 'markdown-file-created'
   | 'workspace-creation'
   | 'projects-collapse-all'
+  | 'pull-request-page'
   | 'app-rail'
   | 'agent-browser-setup'
   | 'agent-browser-use'
@@ -104,6 +105,7 @@ export const FEATURE_INTERACTIONS = [
     id: 'projects-collapse-all',
     interaction: 'all sidebar projects collapsed or expanded at once'
   },
+  { id: 'pull-request-page', interaction: 'right sidebar Pull request page shown with a PR' },
   { id: 'app-rail', interaction: 'App rail turned on' },
   { id: 'agent-browser-setup', interaction: 'Agent Browser Use setup enabled or opened' },
   { id: 'agent-browser-use', interaction: 'agent browser runtime method used' },

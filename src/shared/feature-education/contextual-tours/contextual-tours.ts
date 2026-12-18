@@ -1,4 +1,5 @@
 import { BROWSER_EXTENSION_DISCOVERY_TOUR } from '../../browser/extensions/browser-extension-discovery-tour'
+import { PULL_REQUEST_PAGE_TOUR } from './pull-request-page-tour'
 import { APP_RAIL_TOUR } from './app-rail-tour'
 import type { FeatureInteractionId } from '../interactions/feature-interaction-catalog'
 
@@ -13,6 +14,7 @@ export type ContextualTourId =
   | 'floating-workspace'
   | 'workspace-creation'
   | 'projects-collapse-all'
+  | 'pull-request-page'
   | 'app-rail'
 
 export type ContextualTourStepControl =
@@ -251,6 +253,7 @@ export const CONTEXTUAL_TOURS = [
       }
     ]
   },
+  PULL_REQUEST_PAGE_TOUR,
   {
     id: 'workspace-creation',
     allowedActiveModals: ['new-workspace-composer'],

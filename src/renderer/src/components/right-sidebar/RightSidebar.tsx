@@ -54,6 +54,7 @@ import {
   RIGHT_SIDEBAR_WINDOWS_TOP_ACTIVITY_STRIP_PADDING
 } from './layout/right-sidebar-titlebar-drag-regions'
 import { useRightSidebarBotActivityItems } from './activity-bar/use-right-sidebar-bot-activity-items'
+import { usePullRequestPageTip } from './activity-bar/use-pull-request-page-tip'
 import { useRightSidebarTabRouting } from './activity-bar/use-right-sidebar-tab-routing'
 import { useRightSidebarPanelWidth } from './layout/use-right-sidebar-panel-width'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
@@ -91,6 +92,7 @@ function RightSidebarInner(): React.JSX.Element {
   const [topActivityStripWidth, setTopActivityStripWidth] = useState<number | null>(null)
   const {
     visibleItems: availableItems,
+    hasPullRequest,
     activeFolderWorkspaceKey,
     pluginSystemEnabled,
     pluginFetchStatus,
@@ -246,6 +248,13 @@ function RightSidebarInner(): React.JSX.Element {
         Boolean(hiddenActiveItem)
       ),
     [visibleItems, topActivityStripWidth, effectiveTab, hasDesktopWindowChrome, hiddenActiveItem]
+  )
+  // The tip points at the tab, so it needs the tab on screen: not hidden, and not under More.
+  usePullRequestPageTip(
+    hasPullRequest &&
+      (activityBarPosition === 'top' ? topActivityLayout.visibleItems : visibleItems).some(
+        (item) => item.id === 'checks'
+      )
   )
 
   const sideActivityBarIcons = visibleItems.map((item) => (

@@ -23,6 +23,7 @@ const TOUR_SOURCES = {
   'floating-workspace': 'floating_workspace_visible',
   'workspace-creation': 'workspace_creation_visible',
   'projects-collapse-all': 'project_header_collapsed',
+  'pull-request-page': 'pull_request_page_visible',
   'app-rail': 'app_rail_intro'
 } satisfies Record<ContextualTourId, string>
 
