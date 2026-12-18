@@ -16,6 +16,10 @@ export const OBJECT_STORE_TABLES = [
   'relay_rate_windows'
 ] as const
 
+export function renderObjectStoreSchemaModule(statements: readonly string[]): string {
+  return `// GENERATED from the relay's SQLite schema (sqlite_master) by test/generate-object-store-schema.ts.\n// Do not edit; regenerate with UPDATE_OBJECT_STORE_SCHEMA=1 ./node_modules/.bin/tsx test/generate-object-store-schema.ts.\nexport const OBJECT_STORE_SCHEMA: readonly string[] = ${JSON.stringify(statements, null, 2)}\n`
+}
+
 export async function relayObjectStoreSchema(): Promise<string[]> {
   const database = await openInMemoryRelayDatabase()
   try {
