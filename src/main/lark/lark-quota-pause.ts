@@ -15,6 +15,7 @@ export const isLarkQuotaExceededError = (error: unknown): boolean =>
 export class LarkQuotaPause {
   private pausedUntil = 0
   private attempts = 0
+  private generation = 0
 
   constructor(
     private readonly appId: string,
@@ -30,9 +31,10 @@ export class LarkQuotaPause {
     if (this.delayMs() !== null) {
       throw new LarkQuotaPausedError(this.pausedUntil)
     }
+    const gen = this.generation
     try {
       const result = await work()
-      if (this.delayMs() === null) {
+      if (this.generation === gen) {
         this.attempts = 0
       }
       return result
@@ -54,6 +56,7 @@ export class LarkQuotaPause {
     const resumeAt = nowMs + delayMs
     this.attempts += 1
     this.pausedUntil = resumeAt
+    this.generation += 1
     console.warn('[lark] Feishu/Lark monthly API quota exceeded; pausing sends', {
       appId: this.appId,
       code: LARK_QUOTA_EXCEEDED_CODE,

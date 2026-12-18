@@ -541,7 +541,41 @@ describe('LarkRestClient', () => {
       )
       expect(raceClient.quotaPause()).toBe(2 * HOUR_MS)
 
-      // After 2h expires, a fresh request that starts and succeeds resets the backoff back to 1h.
+      // After 2h expires, a wall-clock jump before an earlier in-flight request finishes must still
+      // not reset backoff because its admission generation predates the refusal.
+      const jumpGate = Promise.withResolvers<Response>()
+      let jumpCalls = 0
+      const jumpClient = makeClient('cli_quota_jump_0001', () => {
+        jumpCalls += 1
+        if (jumpCalls === 1) {
+          return jumpGate.promise
+        }
+        return new Response(JSON.stringify({ code: 99991403, msg: 'monthly quota exceeded' }), {
+          status: 429,
+          headers: { 'content-type': 'application/json' }
+        })
+      })
+      const admittedBeforeRefusal = jumpClient.patchCardMessage('om_jump_slow', {})
+      await Promise.resolve()
+      await expect(jumpClient.patchCardMessage('om_jump_refused', {})).rejects.toBeInstanceOf(
+        LarkApiError
+      )
+      expect(jumpClient.quotaPause()).toBe(HOUR_MS)
+      // Clock jumps past pausedUntil while the earlier request is still in flight.
+      nowMs += HOUR_MS
+      jumpGate.resolve(
+        new Response(JSON.stringify({ code: 0, data: {} }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+      )
+      await admittedBeforeRefusal
+      await expect(jumpClient.patchCardMessage('om_jump_refused_2', {})).rejects.toBeInstanceOf(
+        LarkApiError
+      )
+      expect(jumpClient.quotaPause()).toBe(2 * HOUR_MS)
+
+      // A fresh request that starts and succeeds after a pause expires resets the backoff back to 1h.
       nowMs += 2 * HOUR_MS
       raceMode = 'ok'
       await raceClient.patchCardMessage('om_recovered', {})

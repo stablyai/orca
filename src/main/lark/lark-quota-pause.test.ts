@@ -557,4 +557,114 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
       vi.useRealTimers()
     }
   })
+
+  it('replays a prompt that arrived during a quota pause once the pause expires', async () => {
+    vi.useFakeTimers()
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    warnSpy.mockClear()
+    const appId = 'cli_quota_prompt_01'
+    const externalId = `${appId}:oc_dm_prompt`
+    let mode: 'quota' | 'ok' = 'quota'
+    const sentCards: string[] = []
+    let watchCalls = 0
+    let activeListener: ConversationWatchListener | undefined
+    const pendingPrompt = {
+      promptId: 'pr_quota_1',
+      kind: 'approval' as const,
+      tool: 'Bash',
+      summary: 'Run tests',
+      options: [{ id: 'approve', label: 'Approve' }]
+    }
+
+    const client = new LarkRestClient({
+      appId,
+      appSecret: 'sec_prompt',
+      region: 'feishu',
+      fetchImpl: async (input, init) => {
+        const url = new URL(String(input))
+        if (url.pathname.includes('/tenant_access_token/')) {
+          return jsonResp({ code: 0, tenant_access_token: 'tok_prompt', expire: 7200 })
+        }
+        if (mode === 'quota') {
+          return jsonResp({ code: 99991403, msg: 'monthly quota exceeded' }, 429)
+        }
+        sentCards.push(String(init?.body ?? ''))
+        return jsonResp({ code: 0, data: { message_id: `om_prompt_${sentCards.length}` } })
+      }
+    })
+    const store = new LarkStateStore(':memory:')
+    const router = new LarkRouter({
+      stateStore: store,
+      getApp: () => null,
+      getBot: () => null,
+      onAuthorizedMessage: async () => {},
+      sendNotice: async () => true,
+      sendNote: async () => {},
+      onOwnerPaired: async () => {},
+      onPromptAnswer: async () => false,
+      onStopRequested: async () => false
+    })
+    const emptyJournal: ConnectorReplyJournal = {
+      read: async () => [],
+      readOwed: async () => [],
+      fillOutcomes: async () => true,
+      sent: async () => {}
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; LarkBridge only calls watch here
+    const seam = {
+      watch: (_host: unknown, cb: ConversationWatchListener) => {
+        watchCalls += 1
+        activeListener = cb
+        if (watchCalls > 1) {
+          cb({
+            kind: 'prompt',
+            conversation: { source: 'lark', externalId },
+            worktreeId: 'ws-1',
+            paneKey: 'pane:1',
+            prompt: pendingPrompt
+          })
+        }
+        return () => {}
+      }
+    } as unknown as ExternalConversationSeam
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this test never reads the host
+    const emptyHost = () => ({}) as never
+    const bridge = new LarkBridge({
+      seam: () => seam,
+      host: emptyHost,
+      stateStore: store,
+      getClient: (id) => (id === appId ? client : null),
+      listConnectedAppIds: () => [appId],
+      getBotNameForApp: () => 'Scout',
+      getRouter: () => router,
+      replyJournal: () => emptyJournal
+    })
+
+    try {
+      bridge.startWatching()
+      activeListener?.({
+        kind: 'prompt',
+        conversation: { source: 'lark', externalId },
+        worktreeId: 'ws-1',
+        paneKey: 'pane:1',
+        prompt: pendingPrompt
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(client.quotaPause()).toBe(HOUR_MS)
+      expect(sentCards).toEqual([])
+      expect(watchCalls).toBe(1)
+
+      // Once quota recovers and the 1h pause expires, rewatch replays and posts the pending prompt.
+      mode = 'ok'
+      await vi.advanceTimersByTimeAsync(HOUR_MS)
+      expect(sentCards).toHaveLength(1)
+      expect(watchCalls).toBe(2)
+      expect(sentCards[0]).toContain('Approve Bash')
+    } finally {
+      warnSpy.mockRestore()
+      bridge.stopWatching()
+      store.close()
+      vi.useRealTimers()
+    }
+  })
 })

@@ -50,6 +50,7 @@ export type LarkReplyDrainerDeps = {
   ) => Promise<void>
   clearAckReactions?: (appId: string, messageIds: readonly string[]) => Promise<void>
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
+  onQuotaResume?: () => void
   retryBaseMs?: number
 }
 
@@ -189,7 +190,7 @@ export class LarkReplyDrainer {
       return false
     }
     clearTimeout(this.retryTimers.get(appId))
-    this.armTimer(appId, Math.max(1, delayMs))
+    this.armTimer(appId, Math.max(1, delayMs), this.deps.onQuotaResume)
     return true
   }
 
@@ -287,9 +288,10 @@ export class LarkReplyDrainer {
     this.armTimer(appId, Math.min(OUTBOX_RETRY_MAX_MS, this.retryBaseMs * 2 ** attempt))
   }
 
-  private armTimer(appId: string, delayMs: number): void {
+  private armTimer(appId: string, delayMs: number, onFire?: () => void): void {
     const timer = setTimeout(() => {
       this.retryTimers.delete(appId)
+      onFire?.()
       void this.drain(appId)
     }, delayMs)
     timer.unref?.()
