@@ -30826,6 +30826,10 @@
       "loading": "Loading device settings…",
       "sharing": "Emulator sharing on {{host}}",
       "audience": "Who can use this device",
+      "devicesSharedBy": "Devices shared by {{host}}",
+      "devicesSharedHere": "Devices shared by this computer",
+      "refreshDevices": "Refresh",
+      "unavailable": "Unavailable",
       "relayConsent": "Start a relay from the Orca desktop connected to this device.",
       "manage": "Manage device sharing on this host",
       "empty": "Connect an Android device or create a simulator on this host to configure access."

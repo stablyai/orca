@@ -4,7 +4,6 @@ import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/wind
 import { isRepoOnCatalogHost } from '../../../../../../shared/execution-host/execution-host'
 import { useEffect, useState } from 'react'
 import { Button } from '../../../ui/button'
-import { Label } from '../../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -35,7 +34,6 @@ export function AndroidProjectDeviceSettings({
   setAudience
 }: Props) {
   const t = useTranslate()
-  const [selected, setSelected] = useState('')
   const [peers, setPeers] = useState<{ deviceId: string; name: string }[]>([])
   const [requests, setRequests] = useState<Workspace[]>([])
   const [revision, setRevision] = useState(0)
@@ -69,10 +67,9 @@ export function AndroidProjectDeviceSettings({
     ...devices,
     ...Object.keys(settings.androidProjectDevices ?? {})
       .filter((key) => !known.has(key))
-      .map((udid) => ({ name: udid, udid }))
+      .map((udid) => ({ name: udid, udid, available: false }))
   ]
-  const d = rows.find((row) => row.udid === selected) ?? rows[0]
-  if (!d) {
+  if (!rows.length) {
     return (
       <p className="text-sm text-muted-foreground">
         {t(
@@ -82,6 +79,47 @@ export function AndroidProjectDeviceSettings({
       </p>
     )
   }
+  const projects =
+    projectsOnHost ??
+    repos
+      .filter(isRepoOnCatalogHost)
+      .flatMap((r) => (r.gitRemoteIdentity ? [r.gitRemoteIdentity.canonicalKey] : []))
+  return (
+    <ul className="divide-y divide-border">
+      {rows.map((device) => (
+        <DeviceSharingRow
+          key={device.udid}
+          d={device}
+          settings={settings}
+          target={target}
+          projectsOnHost={projects}
+          setAudience={setAudience}
+          peers={peers}
+          requests={requests}
+          refreshRequests={() => setRevision((r) => r + 1)}
+        />
+      ))}
+    </ul>
+  )
+}
+
+function DeviceSharingRow({
+  d,
+  settings,
+  target,
+  projectsOnHost,
+  setAudience,
+  peers,
+  requests,
+  refreshRequests
+}: Pick<Props, 'settings' | 'target' | 'setAudience'> & {
+  d: Device
+  projectsOnHost: string[]
+  peers: { deviceId: string; name: string }[]
+  requests: Workspace[]
+  refreshRequests: () => void
+}) {
+  const t = useTranslate()
   const rule = settings.androidProjectDevices?.[d.udid]
   const save = (rule?: AndroidProjectRule) => void setAudience(d.udid, rule ?? null)
   const workspaces = rule?.mode === 'workspaces' ? rule.workspaces : []
@@ -92,160 +130,130 @@ export function AndroidProjectDeviceSettings({
     )
   ]
   const projects = [
-    ...new Set([
-      ...(projectsOnHost ??
-        repos
-          .filter(isRepoOnCatalogHost)
-          .map((r) => r.gitRemoteIdentity?.canonicalKey)
-          .filter((k): k is string => !!k)),
-      ...(rule?.mode === 'projects' ? rule.projects : [])
-    ])
+    ...new Set([...projectsOnHost, ...(rule?.mode === 'projects' ? rule.projects : [])])
   ]
 
   return (
-    <div className="space-y-3 py-3">
-      <Label>{t('emulator.project.heading', 'Device access')}</Label>
-      <p className="text-xs text-muted-foreground">
-        {t(
-          'emulator.project.description',
-          'Choose who can discover and open each device. Specific hosts and workspaces lets you approve requests individually.'
+    <li className="space-y-2 py-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="break-all text-sm font-medium">{d.name}</span>
+        {d.available === false && (
+          <span className="text-xs text-muted-foreground">
+            {t('emulator.host.unavailable', 'Unavailable')}
+          </span>
         )}
-      </p>
-      <Select value={d.udid} onValueChange={setSelected}>
-        <SelectTrigger aria-label={t('emulator.project.chooseDevice', 'Device to configure')}>
-          <SelectValue />
-        </SelectTrigger>
+      </div>
+      <Select
+        value={rule?.mode ?? 'matching'}
+        onValueChange={(v) => {
+          if (v === 'matching') {
+            save()
+          }
+          if (v === 'paired') {
+            save({ mode: 'paired' })
+          }
+          if (v === 'hidden') {
+            save({ mode: 'hidden' })
+          }
+          if (v === 'projects') {
+            save({ mode: 'projects', projects: [] })
+          }
+          if (v === 'workspaces') {
+            save({ mode: 'workspaces', workspaces: [] })
+          }
+        }}
+      >
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm">{t('emulator.host.audience', 'Who can use this device')}</span>
+          <SelectTrigger aria-label={d.name} size="sm">
+            <SelectValue />
+          </SelectTrigger>
+        </div>
         <SelectContent>
-          {rows.map((d) => (
-            <SelectItem key={d.udid} value={d.udid}>
-              {d.name}
-            </SelectItem>
-          ))}
+          <SelectItem value="matching">
+            {settings.autoShareProjectEmulators === false
+              ? t('emulator.project.defaultOff', 'Use host default (off)')
+              : t('emulator.project.match', 'Use host default (matching Git projects)')}
+          </SelectItem>
+          <SelectItem value="paired">
+            {t('emulator.project.paired', 'All paired desktops')}
+          </SelectItem>
+          <SelectItem value="projects">
+            {t('emulator.project.select', 'Selected Git projects')}
+          </SelectItem>
+          <SelectItem value="workspaces">
+            {t('emulator.project.exact', 'Specific hosts and workspaces')}
+          </SelectItem>
+          <SelectItem value="hidden">
+            {t('emulator.project.hidden', 'Hidden from paired workspace pickers')}
+          </SelectItem>
         </SelectContent>
       </Select>
-      <div className="space-y-2" key={d.udid}>
-        <Select
-          value={rule?.mode ?? 'matching'}
-          onValueChange={(v) => {
-            if (v === 'matching') {
-              save()
-            }
-            if (v === 'paired') {
-              save({ mode: 'paired' })
-            }
-            if (v === 'hidden') {
-              save({ mode: 'hidden' })
-            }
-            if (v === 'projects') {
-              save({ mode: 'projects', projects: [] })
-            }
-            if (v === 'workspaces') {
-              save({ mode: 'workspaces', workspaces: [] })
-            }
-          }}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-sm">
-              {t('emulator.host.audience', 'Who can use this device')}
-            </span>
-            <SelectTrigger aria-label={d.name} size="sm">
-              <SelectValue />
-            </SelectTrigger>
-          </div>
-          <SelectContent>
-            <SelectItem value="matching">
-              {settings.autoShareProjectEmulators === false
-                ? t('emulator.project.defaultOff', 'Use host default (off)')
-                : t('emulator.project.match', 'Use host default (matching Git projects)')}
-            </SelectItem>
-            <SelectItem value="paired">
-              {t('emulator.project.paired', 'All paired desktops')}
-            </SelectItem>
-            <SelectItem value="projects">
-              {t('emulator.project.select', 'Selected Git projects')}
-            </SelectItem>
-            <SelectItem value="workspaces">
-              {t('emulator.project.exact', 'Specific hosts and workspaces')}
-            </SelectItem>
-            <SelectItem value="hidden">
-              {t('emulator.project.hidden', 'Hidden from paired workspace pickers')}
-            </SelectItem>
-          </SelectContent>
-        </Select>
-        {target.kind === 'local' && d.backend && d.available !== false && (
-          <AndroidDeviceShare key={d.udid} device={d.udid} name={d.name} backend={d.backend} />
-        )}
-        {target.kind === 'environment' && (
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'emulator.host.relayConsent',
-              'Start a relay from the Orca desktop connected to this device.'
-            )}
-          </p>
-        )}
-        {rule?.mode === 'projects' &&
-          projects.map((project) => (
-            <label key={project} className="flex items-center gap-2 text-xs">
+      {rule?.mode === 'projects' &&
+        projects.map((project) => (
+          <label key={project} className="flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={rule.projects.includes(project)}
+              onChange={(e) =>
+                save({
+                  mode: 'projects',
+                  projects: e.target.checked
+                    ? [...rule.projects, project]
+                    : rule.projects.filter((p) => p !== project)
+                })
+              }
+            />
+            {project}
+          </label>
+        ))}
+      {rule?.mode === 'workspaces' && (
+        <>
+          {' '}
+          <Button size="xs" variant="outline" onClick={refreshRequests}>
+            {t('emulator.project.refresh', 'Refresh requesting workspaces')}
+          </Button>
+          {requests.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              {t('emulator.project.requestCount', 'Requesting workspaces: {{count}}', {
+                count: requests.length
+              })}
+            </p>
+          )}
+        </>
+      )}
+      {rule?.mode === 'workspaces' &&
+        choices.map((w) => {
+          const checked = workspaces.some(
+            (item) => item.peer === w.peer && item.workspace === w.workspace
+          )
+          const peer = peers.find((p) => p.deviceId === w.peer)
+          return (
+            <label
+              key={JSON.stringify([w.peer, w.workspace])}
+              className="flex items-center gap-2 text-xs"
+            >
               <input
                 type="checkbox"
-                checked={rule.projects.includes(project)}
+                checked={checked}
                 onChange={(e) =>
                   save({
-                    mode: 'projects',
-                    projects: e.target.checked
-                      ? [...rule.projects, project]
-                      : rule.projects.filter((p) => p !== project)
+                    mode: 'workspaces',
+                    workspaces: e.target.checked
+                      ? [...workspaces, { peer: w.peer, workspace: w.workspace }]
+                      : workspaces.filter(
+                          (item) => item.peer !== w.peer || item.workspace !== w.workspace
+                        )
                   })
                 }
               />
-              {project}
+              {peer?.name || w.peer} · {w.workspace}
             </label>
-          ))}
-        {rule?.mode === 'workspaces' && (
-          <>
-            {' '}
-            <Button size="xs" variant="outline" onClick={() => setRevision((r) => r + 1)}>
-              {t('emulator.project.refresh', 'Refresh requesting workspaces')}
-            </Button>
-            {requests.length > 0 && (
-              <p className="text-xs text-muted-foreground">
-                {t('emulator.project.requestCount', 'Requesting workspaces: {{count}}', {
-                  count: requests.length
-                })}
-              </p>
-            )}
-          </>
-        )}
-        {rule?.mode === 'workspaces' &&
-          choices.map((w) => {
-            const checked = workspaces.some(
-              (item) => item.peer === w.peer && item.workspace === w.workspace
-            )
-            const peer = peers.find((p) => p.deviceId === w.peer)
-            return (
-              <label
-                key={JSON.stringify([w.peer, w.workspace])}
-                className="flex items-center gap-2 text-xs"
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={(e) =>
-                    save({
-                      mode: 'workspaces',
-                      workspaces: e.target.checked
-                        ? [...workspaces, { peer: w.peer, workspace: w.workspace }]
-                        : workspaces.filter(
-                            (item) => item.peer !== w.peer || item.workspace !== w.workspace
-                          )
-                    })
-                  }
-                />
-                {peer?.name || w.peer} · {w.workspace}
-              </label>
-            )
-          })}
-      </div>
-    </div>
+          )
+        })}
+      {target.kind === 'local' && d.backend && d.available !== false && (
+        <AndroidDeviceShare key={d.udid} device={d.udid} name={d.name} backend={d.backend} />
+      )}
+    </li>
   )
 }

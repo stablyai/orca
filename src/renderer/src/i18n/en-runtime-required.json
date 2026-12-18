@@ -3332,6 +3332,13 @@
       "simulatorToolsUnavailable": "Xcode Simulator tools are unavailable. Install full Xcode, open it once, then select it with `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`.",
       "unknownDeviceOrAvd": "\"{{device}}\" is not a running device or a known AVD.",
       "workspaceChanged": "The workspace changed while the emulator was starting. Reattach the emulator."
+    },
+    "project": {
+      "chooseDevice": "Device to configure",
+      "description": "Choose who can discover and open each device. Specific hosts and workspaces lets you approve requests individually.",
+      "heading": "Device access",
+      "hostFilter": "Filter paired hosts",
+      "requestHeading": "Workspace access"
     }
   },
   "ephemeralVm": {

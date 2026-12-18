@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AndroidProjectRule } from '../../../../../../shared/emulator/android-project-sharing'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/window-visibility-timeout-poller'
+import { RefreshCw } from 'lucide-react'
+import { Button } from '../../../ui/button'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { AndroidProjectDeviceSettings } from '../../mobile/emulator/AndroidProjectDeviceSettings'
@@ -30,12 +32,15 @@ export function RemoteEmulatorSharing({
   const t = useTranslate()
   const workspace = useAppStoreKey('activeWorktreeId')
   const [devices, setDevices] = useState<RawEmulatorDevice[] | null>(null)
+  const refresh = useRef<() => void>(() => {})
+  const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
   useEffect(() => {
     let active = true
     const stop = installWindowVisibilityTimeoutPoller({
-      getDelayMs: () => 10000,
+      getDelayMs: () => 5000,
       run: async () => {
+        setRefreshing(true)
         try {
           const rows = await callRuntimeRpc<RawEmulatorDevice[]>(target, 'emulator.listDevices', {})
           if (active) {
@@ -47,9 +52,14 @@ export function RemoteEmulatorSharing({
             setDevices(null)
             setError(cause instanceof Error ? cause.message : String(cause))
           }
+        } finally {
+          if (active) {
+            setRefreshing(false)
+          }
         }
       }
     })
+    refresh.current = stop.refresh
     return () => {
       active = false
       stop()
@@ -83,6 +93,25 @@ export function RemoteEmulatorSharing({
         checked={settings.autoShareProjectEmulators !== false}
         onChange={(value) => void update({ autoShareProjectEmulators: value })}
       />
+      <div className="flex items-center justify-between gap-3 pt-3">
+        <h4 className="text-sm font-medium">
+          {hostName
+            ? t('emulator.host.devicesSharedBy', 'Devices shared by {{host}}', { host: hostName })
+            : t('emulator.host.devicesSharedHere', 'Devices shared by this computer')}
+        </h4>
+        <Button variant="outline" size="xs" disabled={refreshing} onClick={() => refresh.current()}>
+          <RefreshCw aria-hidden="true" className="size-3.5" />
+          {t('emulator.host.refreshDevices', 'Refresh')}
+        </Button>
+      </div>
+      {target.kind === 'environment' && !!devices?.length && (
+        <p className="text-xs text-muted-foreground">
+          {t(
+            'emulator.host.relayConsent',
+            'Start a relay from the Orca desktop connected to this device.'
+          )}
+        </p>
+      )}
       {error && (
         <p role="alert" className="text-xs text-destructive">
           {error}
@@ -108,11 +137,11 @@ export function RemoteEmulatorSharing({
           }))}
         />
       )}
-      {workspace && (
+      {workspace && target.kind === 'environment' && (
         <AndroidDeviceAccessRequests
           key={workspace}
           worktreeId={workspace}
-          hostId={target.kind === 'environment' ? target.environmentId : undefined}
+          hostId={target.environmentId}
         />
       )}
     </SettingsGroup>
