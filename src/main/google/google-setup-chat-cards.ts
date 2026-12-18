@@ -110,7 +110,18 @@ export function googleSetupWaitingCard(run: GoogleSetupRun): GoogleSetupCardRef 
 // The run revision each run's waiting card was last written again at, so a bot that keeps asking
 // before its owner does anything doesn't fill the chat with copies.
 // Keyed by bot, so it holds one entry per bot rather than one per run ever started.
-const rewrittenAt = new Map<string, { runId: string; revision: number }>()
+const rewrittenAt = new Map<string, { runId: string; revision: number; chat: string }>()
+
+// The chat each bot's run last had a card written in, so a chat that never got one (a Home Chat
+// replaced mid-setup) is told apart from one that did. Not kept across a restart: the first call
+// then writes one copy, and older copies go quiet.
+const cardsIn = new Map<string, { runId: string; chat: string }>()
+
+function noteCardIn(botId: string, runId: string, chatSessionId: string | undefined): void {
+  if (chatSessionId) {
+    cardsIn.set(botId, { runId, chat: chatSessionId })
+  }
+}
 
 /**
  * Writes the waiting card again at the bottom of the chat, once per run revision: the copy higher up
@@ -123,16 +134,40 @@ export function rewriteGoogleSetupWaitingCard(
   const card = googleSetupWaitingCard(run)
   const last = rewrittenAt.get(run.botId)
   // No chat to write in: stamping a copy no one sees would quiet the one already there.
-  if (!chatSessionId || !card || (last?.runId === run.id && last.revision === run.revision)) {
+  if (
+    !chatSessionId ||
+    !card ||
+    (last?.runId === run.id && last.revision === run.revision && last.chat === chatSessionId)
+  ) {
     return
   }
   const [stamped] = googleSetupRuns().stampCards(run.botId, [card])
   // Stamping is itself a change; the next ask on this same run sees its revision and writes nothing.
   rewrittenAt.set(run.botId, {
     runId: run.id,
-    revision: googleSetupRuns().get(run.botId)?.revision ?? run.revision
+    revision: googleSetupRuns().get(run.botId)?.revision ?? run.revision,
+    chat: chatSessionId
   })
+  noteCardIn(run.botId, run.id, chatSessionId)
   writeInChat(chatSessionId, googleSetupCardBody(stamped ?? card), 'google-setup')
+}
+
+/**
+ * The waiting card, written into the chat when none of this run's cards were written there: a Home
+ * Chat replaced mid-setup, or a bot picking the run up in it. A chat that has them gets nothing.
+ */
+export function ensureGoogleSetupWaitingCard(
+  chatSessionId: string | undefined,
+  run: GoogleSetupRun | null | undefined
+): void {
+  if (!run || run.state !== 'running' || !chatSessionId) {
+    return
+  }
+  const there = cardsIn.get(run.botId)
+  if (there?.runId === run.id && there.chat === chatSessionId) {
+    return
+  }
+  rewriteGoogleSetupWaitingCard(chatSessionId, run)
 }
 
 /** Writes the cards a change calls for into the bot's chat and returns them; a failed write is
@@ -149,5 +184,6 @@ export function writeGoogleSetupCards(
   for (const ref of googleSetupRuns().stampCards(next.botId, due)) {
     writeInChat(chatSessionId, googleSetupCardBody(ref), 'google-setup')
   }
+  noteCardIn(next.botId, next.id, chatSessionId)
   return due
 }

@@ -123,6 +123,8 @@ beforeEach(() => {
   mocks.openBotWorkspacePromises.length = 0
   clearRuntimeCompatibilityCache()
   useAppStore.setState(useAppStore.getInitialState(), true)
+  // The catalog is the Home an open goes by, so one test's agents mustn't reach the next.
+  publishBots([], { threadReplies: false, webhooks: undefined })
   seedHomeWorkspace()
 })
 

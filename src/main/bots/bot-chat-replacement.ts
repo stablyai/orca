@@ -3,7 +3,7 @@
 import type { Bot, BotAgent } from '../../shared/bot-types'
 import { botOnSetup } from '../../shared/bots/bot-agent-setup'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import type { BotHomeOf } from '../../shared/bots/bot-home-of'
+import { sameBotHome, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   closeStructuredAgentSessionChild,
@@ -12,6 +12,8 @@ import {
 import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { retireChatRuns } from '../runtime/orchestration/db/runs/retired-coordinator-runs'
 import { findLinkForSession } from '../external-conversations/external-conversation-links'
+import { ensureGoogleSetupWaitingCard } from '../google/google-setup-chat-cards'
+import { googleSetupRuns } from '../google/google-setup-runs'
 import { handOverBotChatToHome } from './bot-side-chat-handover'
 
 type Closed = Pick<StructuredAgentSessionCloseOutcome, 'stopped' | 'reason'>
@@ -34,6 +36,9 @@ export async function handOverReplacedBotChatRuns(
   nextSessionId: string,
   homeOf?: BotHomeOf
 ): Promise<void> {
+  if (homeOf) {
+    carryGoogleSetupToNewHome(bot.id, homeOf, nextSessionId)
+  }
   if (!replacedSessionId || replacedSessionId === nextSessionId) {
     return
   }
@@ -49,6 +54,20 @@ export async function handOverReplacedBotChatRuns(
   })
   // After a handover no Run is bound here; if handover returned early, retire as before.
   retireChatRuns(runtime, replacedSessionId)
+}
+
+/** A Google setup running in this person's Home carries on in the new one: its waiting card is
+ *  written there, since the cards it wrote before stay in the replaced Chat. Another person's run
+ *  (a teammate's Home) and a finished one are left alone. */
+export function carryGoogleSetupToNewHome(
+  botId: string,
+  of: BotHomeOf,
+  nextSessionId: string
+): void {
+  const run = googleSetupRuns().get(botId)
+  if (run?.state === 'running' && run.home && sameBotHome(run.home, of)) {
+    ensureGoogleSetupWaitingCard(nextSessionId, run)
+  }
 }
 
 /** `/new` and an agent change alike: nothing reads the replaced Chat's unread mail again. */
