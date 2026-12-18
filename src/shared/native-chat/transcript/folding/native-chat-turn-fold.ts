@@ -63,7 +63,7 @@ export type NativeChatTurnFoldRow = {
   failedHook: boolean
 }
 
-const rowFacts = new WeakMap<NativeChatMessage, NativeChatTurnFoldRow>()
+const rowFacts = new WeakMap<NativeChatMessage, Omit<NativeChatTurnFoldRow, 'turnKey'>>()
 
 /** Hosts store a failed hook as a red row carrying the hook's frame; the turn itself completed. */
 function isFailedHookBlock(block: NativeChatBlock): boolean {
@@ -106,10 +106,9 @@ export function nativeChatTurnFoldRow(
   }
 }
 
-function deriveTurnFoldRow(message: NativeChatMessage): NativeChatTurnFoldRow {
+function deriveTurnFoldRow(message: NativeChatMessage): Omit<NativeChatTurnFoldRow, 'turnKey'> {
   const content = deriveNativeChatRowContent(message.blocks)
   const facts = {
-    turnKey: undefined,
     role: message.role,
     rendersProse: nativeChatRowRendersProse(message) && !message.blocks.some(isImageOperation),
     draws: isNativeChatOrcaCard(message) || nativeChatRowRendersContent(message.blocks),
@@ -285,9 +284,12 @@ export function nativeChatTurnAnswerRows(
   for (const [turnKey, index] of latest) {
     retainReply(index)
     // A delivery without another reply leaves its trailing tool run visible.
-    const next = rows[index + 1]
-    if (rows[index]?.beforeDelivery && next?.turnKey === turnKey && next.toolRun) {
-      answers.add(index + 1)
+    let next = index + 1
+    while (rows[next]?.turnKey === turnKey && !rows[next].draws) {
+      next++
+    }
+    if (rows[index]?.beforeDelivery && rows[next]?.turnKey === turnKey && rows[next].toolRun) {
+      answers.add(next)
     }
   }
   for (const answer of answers) {
