@@ -100,6 +100,14 @@ const AGENT_COOKIE_RPC_METHODS = new Set([
   'browser.cookie.delete'
 ])
 
+const COOKIE_IMPORT_RPC_METHODS = new Set([
+  'browser.profileImportFromBrowser',
+  'browser.profileImportSitesFromBrowser',
+  'browser.profileListSourceSites',
+  'browser.profileCookieRefreshSource',
+  'browser.profileRefreshCookies'
+])
+
 export function isTeamBrowserUseBlocked(): boolean {
   return isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserUse)
 }
@@ -135,7 +143,7 @@ export function assertTeamAllowsBrowserRpc(
   if (!method.startsWith('browser.')) {
     return
   }
-  if (method === 'browser.profileImportFromBrowser' && isTeamBrowserCookieImportBlocked()) {
+  if (COOKIE_IMPORT_RPC_METHODS.has(method) && isTeamBrowserCookieImportBlocked()) {
     throw new BrowserError(
       'browser_cookie_import_disabled',
       'Cookie import is turned off by your team.'

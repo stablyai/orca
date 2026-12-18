@@ -2144,6 +2144,7 @@
           "tab_characters": "sekme karakterleri",
           "command_line": "komut satırı",
           "about": "hakkında",
+          "orcaUpdates": "Orca Güncellemeleri",
           "aboutTitle": "Hakkında",
           "update": "güncelleme",
           "version": "sürüm",
@@ -2242,7 +2243,7 @@
         }
       },
       "about": {
-        "title": "Orca Güncellemeleri",
+        "title": "Güncellemeler",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Satır içi Git blame",
@@ -9018,8 +9019,10 @@
           "removeWithChildrenFolder_other": "Bu çalışma alanını ve {{count}} alt çalışma alanını Orca’dan kaldırır. Diskteki klasörler korunur.",
           "removeWithChildrenMixed_one": "Bu çalışma alanını ve {{count}} alt öğeyi Orca'dan kaldırır. Git worktree'leri ve birleştirilmiş dallar diskten silinir; klasör çalışma alanları diskte kalır.",
           "removeWithChildrenMixed_other": "Bu çalışma alanını ve {{count}} alt öğeyi Orca'dan kaldırır. Git worktree'leri ve birleştirilmiş dallar diskten silinir; klasör çalışma alanları diskte kalır.",
-          "removeWithChildrenGit_one": "Bu çalışma alanını ve {{count}} alt öğeyi diskten siler. Birleştirilmiş dallar da silinir.",
-          "removeWithChildrenGit_other": "Bu çalışma alanını ve {{count}} alt öğeyi diskten siler. Birleştirilmiş dallar da silinir.",
+          "alsoDeletesChildren_one": "{{count}} alt çalışma alanını da siler.",
+          "alsoDeletesChildren_other": "{{count}} alt çalışma alanını da siler.",
+          "keepsChildren_one": "{{count}} alt çalışma alanını korur.",
+          "keepsChildren_other": "{{count}} alt çalışma alanını korur.",
           "removeSingleFolderFromOrca": "Orca'dan kaldırır. Diskteki klasör korunur.",
           "deleteSingleWorktreeAndBranch": "Bu çalışma alanını diskten siler. Birleştirilmiş dallar da silinir."
         },
@@ -23022,8 +23025,6 @@
       },
       "agentSurface": {
         "chat": {
-          "shortLabel": "Sohbet",
-          "shortDescription": "Biçimlendirilmiş mesajlar ve farklar",
           "label": "Sohbet arayüzü",
           "description": "Ajanlar sohbette yanıt verir; mesajlar ve kod değişiklikleri biçimlendirilmiş olarak gösterilir.",
           "recommended": "Önerilen",
@@ -23031,7 +23032,6 @@
           "noneDetected": "Algılanan ajanlarınızın hiçbiri sohbet arayüzünde çalışmıyor."
         },
         "terminal": {
-          "shortDescription": "Her ajanın kendi CLI’ı",
           "label": "Terminal",
           "description": "Her ajanın kendi CLI'si, yayımlandığı haliyle. Tüm CLI ajanlarıyla çalışır."
         },
@@ -28260,7 +28260,6 @@
       "signIn": "Oturum aç",
       "moreSignInOptions": "Diğer oturum açma seçenekleri",
       "copySignInLink": "Bunun yerine oturum açma bağlantısını kopyala",
-      "signInLinkCopied": "Oturum açma bağlantısı kopyalandı. Farklı bir hesapla oturum açmak için bağlantıyı gizli pencerede açın.",
       "signInLinkCopyFailed": "Bağlantı kopyalanamadı.",
       "switchSessions": {
         "title": "{{account}} hesabına geçildi",
@@ -34493,7 +34492,12 @@
         "qrGeneric": "{{service}} ile bağlantı kurulamadı.",
         "appAlreadyLinkedHost": "Bu {{service}} uygulaması {{host}} üzerinde zaten bağlı. Orada bağlantısını kesin veya ayrı bir uygulama kullanın.",
         "appAlreadyLinkedLocal": "Bu {{service}} uygulaması bu bilgisayarda zaten bağlı. Önce bağlantısını kesin veya ayrı bir uygulama kullanın.",
-        "appAlreadyLinked": "Bu {{service}} uygulaması başka bir bilgisayarda zaten bağlı. Orada bağlantısını kesin veya ayrı bir uygulama kullanın."
+        "appAlreadyLinked": "Bu {{service}} uygulaması başka bir bilgisayarda zaten bağlı. Orada bağlantısını kesin veya ayrı bir uygulama kullanın.",
+        "manualGeneric": "{{service}} ile bağlantı kurulamadı. Yeniden deneyin.",
+        "apiRefused": "{{service}} bağlantıyı reddetti: {{reason}}",
+        "platformPolicy": "{{service}} bu uygulamayı engelledi (platform politikası).",
+        "botFeatureDisabled": "{{service}} Developer Console'da bu uygulama için bot özelliğini açın.",
+        "network": "{{service}} ile iletişim kurulamadı (ağ veya proxy)."
       },
       "whoCanAsk": {
         "peopleIn": "{{org}} içindeki kişiler",
