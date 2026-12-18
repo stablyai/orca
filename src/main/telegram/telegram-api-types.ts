@@ -211,13 +211,13 @@ export function classifyTelegramApiError(
   description: string
 ): TelegramApiErrorKind {
   const code = errorCode ?? httpStatus
-  if (code === 429) {
+  if (httpStatus === 429 || code === 429) {
     return 'rate_limit'
   }
   if (code === 409) {
     return 'conflict'
   }
-  if (code === 401) {
+  if (httpStatus === 401 || code === 401) {
     return 'unauthorized'
   }
   return code === 400 && /can'?t parse entities/i.test(description) ? 'entity_parse' : 'api_error'

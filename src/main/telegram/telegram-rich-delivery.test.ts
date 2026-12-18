@@ -418,6 +418,9 @@ describe('Telegram Rich Message delivery & fallback', () => {
       botName: 'Scout'
     }).catch((error: unknown) => error)
     expect(err429).toBeInstanceOf(TelegramApiError)
+    if (err429 instanceof TelegramApiError) {
+      expect(err429.kind).toBe('rate_limit')
+    }
     expect(rig.fake.recordedCalls.slice(before429).map((c) => c.method)).toEqual([
       'sendRichMessage'
     ])
@@ -515,5 +518,67 @@ describe('Telegram Rich Message delivery & fallback', () => {
     expect(rig.fake.recordedCalls.map((c) => String(c.body.text))).toEqual(
       expectedChunks.slice(fromChunk)
     )
+  })
+
+  it('preserves original Markdown when an empty-data-row table produces no HTML chunks', async () => {
+    const rig = await createRig()
+    cleanups.push(rig.cleanup)
+    rig.fake.injectNextError(TOKEN, 'sendRichMessage', {
+      status: 400,
+      errorCode: 400,
+      description: 'Bad Request: RICH_MESSAGE_INVALID'
+    })
+    const markdown = '| A | B |\n| --- | --- |\n| | |'
+    const sent = await deliverTelegramAnswer({
+      client: rig.client,
+      stateStore: rig.stateStore,
+      externalId: 'ext:dm:empty-row-fallback',
+      target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+      markdown,
+      botName: 'Scout'
+    })
+    expect(sent).toHaveLength(1)
+    expect(rig.fake.recordedCalls.map((c) => c.method)).toEqual(['sendRichMessage', 'sendMessage'])
+    const html = String(rig.fake.recordedCalls[1]!.body.text)
+    expect(html).toContain('| A | B |')
+    expect(html).toContain('| --- | --- |')
+    expect(html).toContain('| | |')
+  })
+
+  it('records an accepted Rich Message even when its HTML fallback has no chunks and never reposts', async () => {
+    const rig = await createRig()
+    cleanups.push(rig.cleanup)
+    const markdown = '| A | B |\n| --- | --- |\n| | |'
+    let acceptedChunks = 0
+    vi.spyOn(rig.stateStore, 'addMessageToThread').mockRejectedValueOnce(
+      new Error('state read failed')
+    )
+    await expect(
+      deliverTelegramAnswer({
+        client: rig.client,
+        stateStore: rig.stateStore,
+        externalId: 'ext:dm:empty-row-state-failure',
+        target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+        markdown,
+        botName: 'Scout',
+        onChunkSent: () => {
+          acceptedChunks += 1
+        }
+      })
+    ).rejects.toThrow('state read failed')
+    expect(rig.fake.recordedCalls.map((c) => c.method)).toEqual(['sendRichMessage'])
+    expect(acceptedChunks).toBe(1)
+
+    const retried = await deliverTelegramAnswer({
+      client: rig.client,
+      stateStore: rig.stateStore,
+      externalId: 'ext:dm:empty-row-state-failure',
+      target: { telegramBotId: BOT_ID, chatId: 500001, kind: 'dm' },
+      markdown,
+      botName: 'Scout',
+      fromChunk: acceptedChunks
+    })
+    expect(retried).toEqual([])
+    expect(rig.fake.recordedCalls.map((c) => c.method)).toEqual(['sendRichMessage'])
   })
 })

@@ -120,7 +120,7 @@ export function evaluateTelegramRichMessage(
     return { useRich: true, reason: 'collapsible_block', richMessage: { blocks }, stats }
   }
   const isLong =
-    normalized.length > TELEGRAM_RICH_LONG_REPLY_MIN_CHARS ||
+    Buffer.byteLength(normalized, 'utf8') > TELEGRAM_RICH_LONG_REPLY_MIN_CHARS ||
     (options.htmlChunks !== undefined && options.htmlChunks.length > 1)
   if (isLong) {
     return features.hasStructure

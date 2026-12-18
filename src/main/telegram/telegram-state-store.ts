@@ -15,6 +15,7 @@ import {
   type TelegramBotRuntimeState,
   type TelegramPendingStatusMessage,
   type TelegramSeenPerson,
+  type TelegramSentAnswerProgressUpdate,
   type TelegramTrackedThread
 } from './telegram-state-codec'
 
@@ -23,6 +24,7 @@ export {
   type TelegramPendingStatusMessage,
   type TelegramSeenPerson,
   type TelegramSentAnswerProgress,
+  type TelegramSentAnswerProgressUpdate,
   type TelegramTrackedThread
 } from './telegram-state-codec'
 
@@ -226,7 +228,7 @@ export class TelegramStateStore {
   async saveAnswerProgress(
     telegramBotId: string,
     answerKey: string,
-    progress: { chunksSent: number; posted: boolean },
+    progress: TelegramSentAnswerProgressUpdate,
     now = Date.now()
   ): Promise<void> {
     await this.load()

@@ -260,4 +260,10 @@ describe('telegram-format', () => {
     expect(shouldAttachReplyDocument(shortMd, ['1', '2', '3', '4'])).toBe(true)
     expect(buildReplyDocumentSummary('a '.repeat(500), 100).length).toBeLessThanOrEqual(100)
   })
+
+  it('preserves a trailing escaped pipe in overflow table cells', () => {
+    const html = markdownToTelegramHtml('| A | B |\n| --- | --- |\n| x | y | foo\\|')
+    expect(html).toContain('foo|')
+    expect(html).not.toContain('foo\\')
+  })
 })
