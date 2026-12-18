@@ -81,3 +81,5 @@
 **/__snapshots__/*.snap text eol=lf
 # Generated, minified bundles (config/scripts/build-plugin-declarative-runtime.mjs).
 /resources/plugins/declarative/orca-test*.mjs linguist-generated=true -diff
+# Bundled plugin contentHash is computed over file bytes.
+/resources/plugins/launch/** text eol=lf

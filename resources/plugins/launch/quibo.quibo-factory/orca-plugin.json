@@ -5,7 +5,9 @@
   "name": "Quibo Factory",
   "version": "0.1.0",
   "description": "Connects Quibo to the software factory: tickets, agent sessions and inbox.",
-  "engines": { "orca": ">=1.4.0" },
+  "engines": {
+    "orca": ">=1.4.0"
+  },
   "pluginApi": 1,
   "main": "worker/main.mjs",
   "contributes": {
@@ -17,7 +19,31 @@
         "entry": "src/panel.tsx",
         "ui": "components"
       }
+    ],
+    "settings": [
+      {
+        "key": "envFile",
+        "title": "Database env file",
+        "description": "Path to a file with LH_FACTORY_DB or DATABASE_URL. Empty uses the macOS Keychain entry quibo-factory-dsn, then the local default.",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "phaseColumns",
+        "title": "Phase columns",
+        "description": "One phase=column per line. Columns: queued, spec, in-progress, review, done.",
+        "type": "string",
+        "multiline": true,
+        "default": ""
+      }
     ]
   },
-  "capabilities": [{ "kind": "storage:own" }]
+  "capabilities": [
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
+    }
+  ]
 }
