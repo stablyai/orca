@@ -7,6 +7,7 @@ import type { AgentHookEventPayload, ToolSnapshot } from '../../listener-event'
 import { clearPaneTurnCacheState, type HookListenerState } from '../../listener-state'
 import { resolvePrompt, resolveToolState } from '../../prompt-fields'
 import { readString, toolUpdate } from '../../tool-input-preview'
+import { unwrapLumoPastedText } from './lumo-pasted-text'
 
 const LUMO_TOOLS = new Map([
   ['filesystem__fs_read', { name: 'Read', inputKey: 'path' }],
@@ -90,7 +91,7 @@ export function normalizeLumoEvent(
   const snapshot = resolveToolState(state, paneKey, extractLumoToolFields(eventName, hookPayload), {
     resetOnNewTurn
   })
-  const prompt = resolvePrompt(state, paneKey, promptText, { resetOnNewTurn })
+  const prompt = resolvePrompt(state, paneKey, unwrapLumoPastedText(promptText), { resetOnNewTurn })
   if (eventName === 'session_end') {
     clearPaneTurnCacheState(state, paneKey)
   }

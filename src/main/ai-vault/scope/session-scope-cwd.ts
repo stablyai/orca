@@ -38,6 +38,7 @@ import { listedKiroMetadata } from '../scanners/kiro/session-scanner-kiro-parser
 import { kiroV3ManifestCwd } from '../scanners/kiro/session-scanner-kiro-v3-parser'
 import { openCodeSessionCwd } from '../scanners/opencode/session-scanner-opencode-parser'
 import { geminiSessionContext } from '../scanners/gemini/session-scanner-gemini-parsers'
+import { lumoSessionHeader } from '../../lumo/lumo-session-transcript'
 
 type HeadRecord = Record<string, unknown>
 
@@ -156,10 +157,7 @@ export const AI_VAULT_SCOPE_CWD_SOURCES: Record<AiVaultAgent, SessionScopeCwdSou
   'prime-agent': SESSION_HEADER,
   openclaw: SESSION_HEADER,
   dsh: SESSION_HEADER,
-  lumo: head(
-    (record) => (record.kind === 'session' ? asRecord(record.body)?.cwd : undefined),
-    64 * 1024
-  ),
+  lumo: head((record) => lumoSessionHeader(record)?.cwd, 64 * 1024),
   droid: head((record) => (record.type === 'session_start' ? record.cwd : undefined)),
   gemini: GEMINI,
   grok: {

@@ -1,5 +1,7 @@
+import { unwrapLumoPastedText } from '../../shared/agent-hook-listener/providers/lumo/lumo-pasted-text'
 import { LUMO_SESSION_ID } from '../../shared/agent-launch/startup/agent-resume-argv'
 import { stripAntigravityOrcaContextPrefix } from '../../shared/agent-session/view/messages/antigravity-orca-context-prefix'
+import { stripWin32LongPathPrefix } from '../../shared/file-access/windows-path-access'
 import type { NativeChatBlock, NativeChatMessage } from '../../shared/native-chat/native-chat-types'
 import { orcaDispatchTaskBodyOffset } from '../../shared/orchestration/workers/orca-dispatch-status-prompt'
 import { extractString } from '../../shared/text/trimmed-string'
@@ -24,7 +26,7 @@ export function lumoSessionHeader(
   ) {
     return null
   }
-  return { sessionId, cwd, model: extractString(body.model) }
+  return { sessionId, cwd: stripWin32LongPathPrefix(cwd), model: extractString(body.model) }
 }
 
 export function lumoMessageText(role: 'user' | 'assistant', value: unknown): string | null {
@@ -33,7 +35,7 @@ export function lumoMessageText(role: 'user' | 'assistant', value: unknown): str
     return text
   }
   const prompt = stripAntigravityOrcaContextPrefix(text)
-  return extractString(prompt.slice(orcaDispatchTaskBodyOffset(prompt) ?? 0))
+  return extractString(unwrapLumoPastedText(prompt.slice(orcaDispatchTaskBodyOffset(prompt) ?? 0)))
 }
 
 export function decodeLumoTranscriptMessage(

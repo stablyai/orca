@@ -5,6 +5,6 @@ import type { LumoUsageDailyAggregate, LumoUsageSession } from './types'
 export const lumoUsageProvider = {
   id: 'lumo',
   label: 'Lumo Code',
-  schemaVersion: 1,
+  schemaVersion: 2,
   scan: (worktrees, sourceCache) => scanTokenUsageFilesViaWorker('lumo', worktrees, sourceCache)
 } satisfies UsageProvider<LumoUsageSession, LumoUsageDailyAggregate>
