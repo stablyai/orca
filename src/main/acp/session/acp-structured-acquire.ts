@@ -27,7 +27,10 @@ import { disposeAcpPermissionMode } from '../options/acp-deferred-permission-mod
 import { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
 import { AcpPermissionReview } from '../requests/acp-permission-review'
 import { acpToolFreeRun, stopAtToolWork } from './acp-tool-free-run'
-import * as sessionEvents from '../timeline/acp-session-event-routing'
+import {
+  reportAcpReadySessionUpdate,
+  routeAcpSessionEvent
+} from '../timeline/acp-session-event-routing'
 import { AcpSessionTitleTracker } from '../timeline/acp-session-title'
 import type { AcpStructuredSessionAdapterDeps } from './acp-structured-session-adapter-deps'
 import type { AcpStructuredTurnsDeps } from '../turns/acp-turn-dispatch-contract'
@@ -123,7 +126,8 @@ export async function acquireAcpStructuredSession(input: {
         if (slot.reattaching) {
           slot.history?.keep('session/update', update)
         }
-        steeringChanged = sessionEvents.routeAcpSessionEvent(
+        prompts.review?.observeEvent(event, session, slot.reattaching)
+        steeringChanged = routeAcpSessionEvent(
           { lane: slot.lane, options, turns: session?.turns },
           event,
           now(),
@@ -136,15 +140,11 @@ export async function acquireAcpStructuredSession(input: {
           slot.observeChildUpdate(event.notification.update, isReplay)
           const providerSessionId = slot.lane.translator.providerSessionId
           if (!session?.ended && event.notification.sessionId === providerSessionId) {
-            const live = childState.isAcpReadySession(session) && !slot.reattaching && !isReplay
-            if (live && !session?.resumed && session?.turns?.running) {
-              prompts.review?.observe(slot.lane.openTurnId, event.notification.update)
-            }
             titleTracker.observeUpdate({
               sessionId,
               providerSessionId,
               update: event.notification.update,
-              live,
+              live: childState.isAcpReadySession(session) && !slot.reattaching && !isReplay,
               resumed: session?.resumed === true,
               requestedRename: session?.turns?.requestedRename(options.readCommands()) ?? null,
               providerTitle: deps.providerTitle,
@@ -160,7 +160,7 @@ export async function acquireAcpStructuredSession(input: {
         }
       }
       if (childState.isAcpReadySession(session) && !session.ended && event.kind === 'known') {
-        sessionEvents.reportAcpReadySessionUpdate(
+        reportAcpReadySessionUpdate(
           session,
           event.notification.update,
           deps.onEvent,

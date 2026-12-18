@@ -173,15 +173,20 @@ export class AcpStructuredPrompts {
     }
   }
 
+  private invalidateReviews(): void {
+    this._withdrawalGeneration += 1
+    this.review?.withdraw()
+  }
+
   /** Cancel unclaimed requests; let claimed answers finish saving. */
   withdrawAll(cause?: ProviderTimelineWithdrawalCause): void {
-    this._withdrawalGeneration += 1
+    this.invalidateReviews()
     this.withdrawWhere(() => true, cause)
   }
 
   /** Cancel requests the agent abandoned when this prompt ended. */
   withdrawPrompt(clientMessageId: string): void {
-    this._withdrawalGeneration += 1
+    this.invalidateReviews()
     this.withdrawWhere((entry) => entry.abandonedWithPrompt === clientMessageId)
   }
 
@@ -209,7 +214,7 @@ export class AcpStructuredPrompts {
   }
 
   clear(): void {
-    this._withdrawalGeneration += 1
+    this.invalidateReviews()
     this.open.clear()
     this.lane()?.agentTurn.awaitRequests(false)
   }

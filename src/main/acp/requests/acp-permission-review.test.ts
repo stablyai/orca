@@ -1,4 +1,6 @@
 import { expect, it } from 'vitest'
+import { readAcpSessionEvent } from '../protocol/acp-session-events'
+import { AcpStructuredPrompts } from './acp-structured-prompts'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { AcpPermissionReview, type DshDeliveryReviewer } from './acp-permission-review'
 
@@ -19,9 +21,23 @@ const request = {
   ]
 } as const
 
+const session = {
+  lane: { openTurnId: 'turn', translator: { providerSessionId: 'provider' } },
+  turns: { running: true },
+  ended: false
+}
+
+function observe(review: AcpPermissionReview, update: unknown, replay = false): void {
+  const event = readAcpSessionEvent({ sessionId: 'provider', update, _meta: { isReplay: replay } })
+  if (!event) {
+    throw new Error('Expected a routable session update')
+  }
+  review.observeEvent(event, session, false)
+}
+
 function start(reviewer: DshDeliveryReviewer) {
   const review = new AcpPermissionReview('chat', reviewer)
-  review.observe('turn', write)
+  observe(review, write)
   return {
     review,
     evaluate: (params: unknown = request) => {
@@ -56,7 +72,7 @@ it('invalidates a pending approval when the same tool call changes', async () =>
     decide: async () => 'allow-once'
   }))
   const pending = evaluate()
-  review.observe('turn', { ...write, rawInput: { ...write.rawInput, content: 'changed' } })
+  observe(review, { ...write, rawInput: { ...write.rawInput, content: 'changed' } })
   expect((await pending)?.()).toBeUndefined()
 })
 
@@ -73,3 +89,65 @@ it('does not consume a revoked proof after the reviewer finishes', async () => {
   active = false
   expect(settle?.()).toBeUndefined()
 })
+
+it('aborts a pending review on withdrawal even if the provider keeps the RPC open', async () => {
+  let signal: AbortSignal | undefined
+  const { review, evaluate } = start(() => ({
+    valid: () => true,
+    decide: (pending) => {
+      signal = pending
+      return new Promise(() => {})
+    }
+  }))
+  const prompts = new AcpStructuredPrompts(
+    () => null,
+    () => true,
+    review
+  )
+  const pending = evaluate()
+  prompts.withdrawAll('turnEnded')
+  expect(signal?.aborted).toBe(true)
+  expect(await pending).toBeUndefined()
+})
+
+it('rejects a change observed during the final proof check', async () => {
+  let settling = false
+  const { review, evaluate } = start(() => ({
+    valid: () => {
+      if (settling) {
+        observe(review, { ...write, rawInput: { ...write.rawInput, content: 'changed' } })
+      }
+      return true
+    },
+    decide: async () => 'allow-once'
+  }))
+  const settle = await evaluate()
+  settling = true
+  expect(settle?.()).toBeUndefined()
+})
+
+it.each([
+  { kind: 'unrecognized', sessionUpdate: 'tool_call', status: 123, replay: false },
+  {
+    kind: 'new provider',
+    sessionUpdate: 'future_tool_update',
+    status: 'in_progress',
+    replay: false
+  },
+  { kind: 'replayed', sessionUpdate: 'tool_call', status: 'in_progress', replay: true }
+])(
+  'invalidates a claim on a $kind update even with unchanged host proof',
+  async ({ sessionUpdate, status, replay }) => {
+    const { review, evaluate } = start(() => ({
+      valid: () => true,
+      decide: async () => 'allow-once'
+    }))
+    const pending = evaluate()
+    observe(
+      review,
+      { ...write, sessionUpdate, status, rawInput: { ...write.rawInput, content: 'changed' } },
+      replay
+    )
+    expect((await pending)?.()).toBeUndefined()
+  }
+)

@@ -15,8 +15,10 @@ import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runti
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { noteWslDistroMayHaveStopped } from '../discovery/wsl-background-distro-gate'
 import type * as HostTransport from './wsl-orcad-host-transport'
+import type * as DistroGate from '../discovery/wsl-background-distro-gate'
 import { openWslConnectStopFence, whileBackgroundFenced } from './wsl-orcad-connect-stop-fence'
 import {
+  _resetWslBackgroundStopFencesForTests,
   assertBackgroundStillRunning,
   assertNoHeldBackgroundStop,
   holdBackgroundStopFence,
@@ -48,7 +50,22 @@ vi.mock('./wsl-orcad-background-death-check', () => ({
   }
 }))
 
-const repairSpawns = vi.hoisted((): { guest: string[]; gates: number } => ({ guest: [], gates: 0 }))
+// A running list probed now, for a background repair's wsl.exe (no stop heard needed).
+const runningNow = vi.hoisted((): { state: 'running' | 'stopped' | 'unverifiable' } => ({
+  state: 'running'
+}))
+vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
+  ...(await importOriginal<typeof DistroGate>()),
+  readWslDistroRunningState: async () => runningNow.state
+}))
+
+const repairSpawns = vi.hoisted(
+  (): { guest: string[]; gates: number; noteAtFirstSpawnCheck: string | null } => ({
+    guest: [],
+    gates: 0,
+    noteAtFirstSpawnCheck: null
+  })
+)
 
 // The repair's real WSL transport, with every wsl.exe it would start recorded instead.
 vi.mock('./wsl-orcad-host-transport', async (importOriginal) => {
@@ -63,9 +80,17 @@ vi.mock('./wsl-orcad-host-transport', async (importOriginal) => {
       const transport = actual.createWslOrcadHostTransport({ ...options, spawn })
       const gateSpawns = transport.gateSpawns
       // Counted: a gated transport notes its loops' unasked exits as stops.
-      transport.gateSpawns = (check) => {
+      transport.gateSpawns = (check, prove) => {
         repairSpawns.gates += 1
-        return gateSpawns(check)
+        return gateSpawns(() => {
+          // A stop note landing right before a wsl.exe would start, past every earlier proof.
+          const distro = repairSpawns.noteAtFirstSpawnCheck
+          if (distro) {
+            repairSpawns.noteAtFirstSpawnCheck = null
+            noteWslDistroMayHaveStopped(distro)
+          }
+          check()
+        }, prove)
       }
       return transport
     }
@@ -306,6 +331,55 @@ describe("a no-boot connect's pairing repair", () => {
     }
   })
 
+  it('starts no wsl.exe for a stop note heard after its first proof, until a list proves it runs', async () => {
+    deathCheck.answer = 'stopped'
+    // Earlier tests' marks would refuse at the first proof, before any spawn.
+    _resetWslBackgroundStopFencesForTests()
+    const deps = liveWslOrcadPairingRepairDeps('/tmp/user-data')
+    const fence = openWslConnectStopFence('RepairDistro')
+    holdBackgroundStopFence('RepairDistro', fence)
+    try {
+      // `wsl --terminate` mid-repair: its note (a loop or link ending) proves nothing by itself.
+      repairSpawns.noteAtFirstSpawnCheck = 'RepairDistro'
+      repairSpawns.guest.length = 0
+      await expect(deps.readReadiness(await deps.connect(environment))).rejects.toThrow()
+      expect(repairSpawns.noteAtFirstSpawnCheck).toBeNull()
+      expect(repairSpawns.guest).toEqual([])
+    } finally {
+      repairSpawns.noteAtFirstSpawnCheck = null
+      fence.dispose()
+    }
+  })
+
+  // QA: `wsl --terminate` mid-repair, before Orca heard anything of it; the next wsl.exe booted it.
+  it.each(['stopped', 'unverifiable'] as const)(
+    'reads the running list before a wsl.exe, though no stop was heard (%s)',
+    async (state) => {
+      _resetWslBackgroundStopFencesForTests()
+      runningNow.state = state
+      // Only this read may prove a stop: a death check here would latch the fence by itself.
+      deathCheck.answer = 'running'
+      const deps = liveWslOrcadPairingRepairDeps('/tmp/user-data')
+      const fence = openWslConnectStopFence('RepairDistro')
+      holdBackgroundStopFence('RepairDistro', fence)
+      try {
+        repairSpawns.guest.length = 0
+        await expect(deps.readReadiness(await deps.connect(environment))).rejects.toThrow()
+        expect(repairSpawns.guest).toEqual([])
+        // A list that omits the distro proves the stop: the fence latches; no answer proves none.
+        if (state === 'stopped') {
+          expect(() => fence.assertNotStopped()).toThrow(WslDistroNotRunningError)
+        } else {
+          expect(() => fence.assertNotStopped()).not.toThrow()
+        }
+      } finally {
+        runningNow.state = 'running'
+        deathCheck.answer = 'stopped'
+        fence.dispose()
+      }
+    }
+  )
+
   it('reads as usual when no background sequence holds a fence', async () => {
     const deps = liveWslOrcadPairingRepairDeps('/tmp/user-data')
     repairSpawns.guest.length = 0
@@ -337,7 +411,7 @@ describe('a user connect that fails', () => {
   it('stops exempting the distro from background fences once it ends', async () => {
     const fence = openWslConnectStopFence('FailDistro')
     holdBackgroundStopFence('FailDistro', fence)
-    noteWslDistroMayHaveStopped('FailDistro')
+    noteWslDistroMayHaveStopped('FailDistro', { seen: true })
     const deploying = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
     const manager = new WslOrcadConnectionManager({
@@ -534,14 +608,12 @@ describe('a background wsl.exe killed before its stop note', () => {
     }
   })
 
-  it("verifies, rather than retire, when a no-boot connect's arm heard only a terminal close", async () => {
+  it('arms a no-boot connect whose arm heard only a terminal close', async () => {
     const run = await killDuringArm('ShellExitDistro', 'shell exit', 'no-boot connect')
-    // The held fence heard the note, so the arm is refused, but nothing proved the distro stopped:
-    // the user's other terminal keeps its session.
-    expect(run.connectError).toBeInstanceOf(WslDistroNotRunningError)
+    // A guest shell's own exit proves no stop: the connect is not refused.
+    expect(run.connectError).toBeNull()
     expect(run.published).not.toContain('distro-stopped')
     expect(run.retires).toBe(0)
-    expect(run.verifyReads).toBe(1)
   })
 })
 

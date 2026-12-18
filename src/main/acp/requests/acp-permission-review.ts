@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { acpNotificationEnvelopeSchema, type AcpSessionEvent } from '../protocol/acp-session-events'
 import { wasRepairedForPresentation } from '../protocol/acp-permission-requests'
 import type { RequestPermissionRequest, SessionUpdate } from '../generated/acp-protocol.generated'
 
@@ -65,11 +66,20 @@ function singleUsePair(request: RequestPermissionRequest): boolean {
   )
 }
 
+type ReviewSession = {
+  lane: { openTurnId: string | null; translator: { providerSessionId: string } } | null
+  turns: { running: boolean } | null
+  resumed?: boolean
+  ended: boolean
+}
+
 type Decision = 'allow-once' | 'reject-once' | undefined
 
 /** One acquisition. A duplicate call or partial update invalidates even a pending decision. */
 export class AcpPermissionReview {
   private readonly calls = new Map<string, string | symbol | undefined>()
+  private readonly pending = new Set<AbortController>()
+  private providerSessionId: string | undefined
   private turn: string | undefined
   private overflow = false
 
@@ -78,26 +88,58 @@ export class AcpPermissionReview {
     private readonly attest: DshDeliveryReviewer
   ) {}
 
-  observe(turn: string | null, update: SessionUpdate): void {
+  withdraw(): void {
+    for (const id of this.calls.keys()) {
+      this.calls.set(id, undefined)
+    }
+    for (const controller of this.pending) {
+      controller.abort()
+    }
+  }
+
+  observeEvent(event: AcpSessionEvent, session: ReviewSession | null, reattaching: boolean): void {
+    const frame = event.kind === 'known' ? event.notification : event.raw
+    const turn = session?.lane?.openTurnId
+    if (!session || !turn || frame.sessionId !== session.lane?.translator.providerSessionId) {
+      return
+    }
+    const id = 'toolCallId' in frame.update ? frame.update.toolCallId : undefined
+    const { sessionUpdate } = frame.update
     if (
-      !turn ||
-      (update.sessionUpdate !== 'tool_call' && update.sessionUpdate !== 'tool_call_update')
+      sessionUpdate !== 'tool_call' &&
+      sessionUpdate !== 'tool_call_update' &&
+      !(event.kind === 'unrecognized' && typeof id === 'string')
     ) {
       return
     }
-    if (turn !== this.turn) {
+    if (turn !== this.turn || frame.sessionId !== this.providerSessionId) {
       this.calls.clear()
       this.turn = turn
+      this.providerSessionId = frame.sessionId
       this.overflow = false
     }
-    if (this.calls.size >= 256) {
+    if (this.overflow) {
+      return
+    }
+    if (this.calls.size >= 256 || typeof id !== 'string' || !id || id.length > 256) {
       this.overflow = true
       this.calls.clear()
+      return
     }
-    const id = update.toolCallId
-    if (!this.overflow && id && id.length <= 256) {
-      this.calls.set(id, this.calls.has(id) ? undefined : deliveryHash(update))
-    }
+    // An ambiguous or replayed frame can revoke an earlier write but never authorize one.
+    const envelope = acpNotificationEnvelopeSchema.safeParse(frame)
+    const eligible =
+      !this.calls.has(id) &&
+      !reattaching &&
+      !session.ended &&
+      !session.resumed &&
+      session.turns?.running &&
+      envelope.success &&
+      !envelope.data._meta?.isReplay
+    this.calls.set(
+      id,
+      eligible && event.kind === 'known' ? deliveryHash(event.notification.update) : undefined
+    )
   }
 
   async evaluate(
@@ -116,11 +158,12 @@ export class AcpPermissionReview {
     // Claim once, before any asynchronous work. A second request voids the claim.
     const claim = Symbol()
     this.calls.set(id, claim)
-    if (signal.aborted || !singleUsePair(request)) {
+    if (signal.aborted || request.sessionId !== this.providerSessionId || !singleUsePair(request)) {
       return
     }
     const providerSessionId = request.sessionId
     const controller = new AbortController()
+    this.pending.add(controller)
     const abort = (): void => controller.abort()
     const deadline = performance.now() + 5000
     const timer = setTimeout(abort, 5000)
@@ -135,7 +178,7 @@ export class AcpPermissionReview {
           inputHash
         })
       )
-      if (proof?.valid() !== true || signal.aborted) {
+      if (proof?.valid() !== true || controller.signal.aborted) {
         return
       }
       const cancelled = new Promise<undefined>((resolve) => {
@@ -157,9 +200,18 @@ export class AcpPermissionReview {
         ) {
           return
         }
-        this.calls.set(id, undefined)
+        const settling = Symbol()
+        this.calls.set(id, settling)
         try {
-          return proof.valid() === true ? decision : undefined
+          if (
+            proof.valid() === true &&
+            this.calls.get(id) === settling &&
+            !signal.aborted &&
+            performance.now() < deadline
+          ) {
+            return decision
+          }
+          return undefined
         } catch {
           return undefined
         }
@@ -167,6 +219,7 @@ export class AcpPermissionReview {
     } catch {
       return undefined
     } finally {
+      this.pending.delete(controller)
       clearTimeout(timer)
       signal.removeEventListener('abort', abort)
     }
