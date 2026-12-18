@@ -1,6 +1,7 @@
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { resolveAbsoluteDirOverride } from '../../../shared/file-access/absolute-dir-override'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { markQoderWorkspaceTrusted } from '../../qoder/workspace-trust'
 import { markQwenWorkspaceTrusted } from '../../qwen-code/workspace-trust'
@@ -141,7 +142,7 @@ async function writePreset(
     case 'kimi':
       return markKimiWorkspaceTrusted(
         storedPath,
-        host.kimiHome || join(host.agentHome, '.kimi-code')
+        resolveAbsoluteDirOverride(host.kimiHome, join(host.agentHome, '.kimi-code'))
       )
   }
 }
