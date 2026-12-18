@@ -3,6 +3,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RemoteRuntimeSharedControlConnection } from './remote-runtime-shared-control-connection'
 import { remoteRuntimeUnavailableError } from '../requests/remote-runtime-request-frames'
+import {
+  clearRemoteRuntimeOneLink,
+  remoteRuntimeOneLinkFor,
+  setRemoteRuntimeOneLink
+} from './remote-runtime-one-link'
 
 const pairing = {
   endpoint: 'ws://127.0.0.1:9',
@@ -38,6 +43,31 @@ describe('shared control transport preparation', () => {
       await vi.advanceTimersByTimeAsync(10_000)
       expect(events.slice(0, 4)).toEqual(['tunnel down', 'tunnel down', 'tunnel up', 'dial'])
     } finally {
+      connection.close()
+    }
+  })
+
+  it('routes calls made while preparing off the host link that waits on them', async () => {
+    vi.useFakeTimers()
+    const during: string[] = []
+    const after: string[] = []
+    const route = (into: string[]) => () =>
+      void into.push(remoteRuntimeOneLinkFor(pairing) ? 'link' : 'own socket')
+    const connection = new RemoteRuntimeSharedControlConnection(pairing, {
+      binaryChannels: false,
+      prepareTransport: async () => {
+        route(during)()
+        setTimeout(route(after), 100)
+      },
+      openChannel: () => () => ({ ok: false, error: remoteRuntimeUnavailableError('refused') })
+    })
+    setRemoteRuntimeOneLink('env-1', pairing, () => connection)
+    try {
+      connection.reconnectNow()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect([during[0], after[0]]).toEqual(['own socket', 'link'])
+    } finally {
+      clearRemoteRuntimeOneLink('env-1')
       connection.close()
     }
   })

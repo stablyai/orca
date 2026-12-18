@@ -1,4 +1,5 @@
 import { prepareOpenRefusal } from './remote-runtime-shared-control-hold'
+import { runWithRemoteRuntimeOneLinksWithheld } from './remote-runtime-one-link'
 import type {
   RemoteRuntimeSharedControlConnectionOptions,
   SharedControlSocketCloseCause
@@ -155,7 +156,8 @@ async function prepareSharedControlTransport(
   options: Pick<RemoteRuntimeSharedControlConnectionOptions, 'prepareTransport'>
 ): Promise<RemoteRuntimeClientError | null> {
   try {
-    await options.prepareTransport?.()
+    // Its serving probes check the rebuilt transport, not the connection still waiting on them.
+    await runWithRemoteRuntimeOneLinksWithheld(async () => await options.prepareTransport?.())
     return null
   } catch (error) {
     return remoteRuntimeUnavailableError(error instanceof Error ? error.message : String(error))
