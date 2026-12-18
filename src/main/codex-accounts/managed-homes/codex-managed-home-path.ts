@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
@@ -216,8 +217,13 @@ export class CodexManagedHomePath {
     if (linuxPath.split('/').includes('..')) {
       throw new Error('Managed WSL Codex home is outside Orca account storage.')
     }
-    if (!existsSync(candidatePath)) {
-      throw new Error(MISSING_MANAGED_HOME_MESSAGE)
+    try {
+      statSync(candidatePath)
+    } catch (error) {
+      // Only a proven absence counts as missing; a permission or I/O failure must not drop the row.
+      throw isDefinitiveAbsence(error)
+        ? new Error(MISSING_MANAGED_HOME_MESSAGE)
+        : new Error('Could not read the managed WSL Codex home.', { cause: error })
     }
     const markerPath = join(candidatePath, '.orca-managed-home')
     if (!existsSync(markerPath)) {

@@ -3,6 +3,7 @@ import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/manage
 import { assertManagedAccountEmail } from '../../../shared/agent-accounts/managed-account-display-names'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { parseWslUncPath, toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+import { claudeGlobalConfigCandidates } from '../../claude/configuration/claude-folder-trust-file-async'
 import { getWslHomeAsync } from '../../wsl/discovery/wsl-home-probe'
 import {
   savedWslClaudeAccountHome,
@@ -32,6 +33,17 @@ async function claudeFolderEmail(
     }
     throw new Error(unverified)
   }
+  // Path resolution treats a legacy-file stat error as no legacy file, which could skip its login.
+  const { legacyFile } = claudeGlobalConfigCandidates({
+    env: { CLAUDE_CONFIG_DIR: folder },
+    homeDir: folder,
+    style: process.platform === 'win32' ? 'win32' : 'posix'
+  })
+  await stat(legacyFile).catch((error: unknown) => {
+    if (!isDefinitiveAbsence(error)) {
+      throw new Error(unverified)
+    }
+  })
   // Uncached and strict: the listing's read turns I/O failures into "no login".
   const state = await readClaudeStateObjectAsync(await claudeStateFileAsync(folder))
   if (state.kind === 'absent') {
@@ -43,15 +55,42 @@ async function claudeFolderEmail(
   return claudeStateLogin(state.value)?.email ?? savedEmail
 }
 
-/** Cleanup re-derives the folder from the distro's current home; it must be the one just checked. */
-async function assertWslCleanupTarget(home: string, distro: string, accountId: string) {
+/** The folder cleanup would delete, re-derived from the distro's current home; null when unresolvable. */
+async function wslCleanupTarget(distro: string, accountId: string): Promise<string | null> {
   const guestHome = parseWslUncPath((await getWslHomeAsync(distro)) ?? '')?.linuxPath
-  if (!guestHome?.startsWith('/')) {
-    throw new Error(CLAUDE_WSL_FOLDER_UNVERIFIED_MESSAGE)
+  return guestHome?.startsWith('/')
+    ? wslClaudeProfile(guestHome, distro, accountId).profile.home
+    : null
+}
+
+async function wslFolderEmail(account: ClaudeManagedAccount, home: string, distro: string) {
+  const held = await claudeFolderEmail(
+    toWindowsWslPath(home, distro),
+    account.email,
+    CLAUDE_WSL_FOLDER_UNVERIFIED_MESSAGE
+  )
+  const target = await wslCleanupTarget(distro, account.id)
+  if (held !== null) {
+    if (target === null) {
+      throw new Error(CLAUDE_WSL_FOLDER_UNVERIFIED_MESSAGE)
+    }
+    if (target !== home) {
+      throw new Error(CLAUDE_WSL_FOLDER_MOVED_MESSAGE)
+    }
+    return held
   }
-  if (wslClaudeProfile(guestHome, distro, accountId).profile.home !== home) {
-    throw new Error(CLAUDE_WSL_FOLDER_MOVED_MESSAGE)
+  // Saved folder is gone, but cleanup deletes the current home's folder: check the login there.
+  // An unresolvable home makes cleanup fail before deleting anything.
+  if (target === null || target === home) {
+    return account.email
   }
+  return (
+    (await claudeFolderEmail(
+      toWindowsWslPath(target, distro),
+      account.email,
+      CLAUDE_WSL_FOLDER_UNVERIFIED_MESSAGE
+    )) ?? account.email
+  )
 }
 
 /** Refuses a removal confirmed for a login the row's folder no longer holds or cannot be read. */
@@ -73,15 +112,7 @@ export async function assertClaudeRemovalEmail(
     const home = savedWslClaudeAccountHome(account)
     const distro = account.wslDistro?.trim()
     if (home && distro) {
-      const held = await claudeFolderEmail(
-        toWindowsWslPath(home, distro),
-        account.email,
-        CLAUDE_WSL_FOLDER_UNVERIFIED_MESSAGE
-      )
-      if (held !== null) {
-        await assertWslCleanupTarget(home, distro, account.id)
-      }
-      email = held ?? account.email
+      email = await wslFolderEmail(account, home, distro)
     }
   }
   assertManagedAccountEmail(expectedEmail, () => email)
