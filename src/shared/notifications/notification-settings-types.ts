@@ -41,6 +41,8 @@ export type NotificationSettings = {
   notifyHiddenWorkspaces: boolean
   /** macOS Dock unread-workspace count. Local only. */
   dockUnreadBadge: boolean
+  /** On: a finished agent turn leaves no unread marker; only permission and question prompts do. */
+  unreadOnlyWhenAgentNeedsInput: boolean
 }
 
 /** The switches a host applies to its own phone pushes; sounds and per-source mutes stay with each client. */

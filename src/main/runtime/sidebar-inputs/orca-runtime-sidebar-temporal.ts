@@ -79,6 +79,8 @@ export abstract class OrcaRuntimeWithSidebarTemporal extends OrcaRuntimeWithDete
     onClientEvent: (listener, options) => this.onClientEvent(listener, options),
     isViewing: (worktreeId, paneKey, hostId) =>
       this.workspaceViewers.isViewing(worktreeId, paneKey, hostId),
+    unreadOnlyWhenNeedsInput: () =>
+      this.store?.getSettings?.()?.notifications?.unreadOnlyWhenAgentNeedsInput === true,
     onStampsWritten: (worktreeId) => {
       this.invalidateResolvedWorktreeCache()
       this.sortStampNotices.schedule(worktreeId)

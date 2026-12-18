@@ -7,6 +7,7 @@ import type {
   AgentAttentionSurfaceSubject
 } from '@/attention/agent-attention-contract'
 import { isTabOnScreen, isWorkspaceOnScreen } from '@/attention/agent-auto-ack-targets'
+import type { AgentAttentionRequest } from '@/attention/agent-attention-policy'
 import { isWorkspaceNotificationMutedBySidebarFilters } from '@/attention/hidden-workspace-notification-mute'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -17,6 +18,7 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { readBotBackgroundSessionTabs } from '../../../bots/bot-background-sessions'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { isAgentNeedsInputAlert } from '../../../../../../shared/notifications/mobile-push-alert'
 
 type StoreSnapshot = ReturnType<typeof useAppStore.getState>
 
@@ -107,5 +109,16 @@ export function createStructuredAttentionSurface(state: StoreSnapshot): AgentAtt
         readBotBackgroundSessionTabs().find((candidate) => candidate.id === groupId)
       return tab && isStructuredTab(tab) ? chatPaneKey(tab.entityId) : null
     }
+  }
+}
+
+/** The "unread only when an agent needs input" fields of a settled chat turn's attention request. */
+export function needsInputUnread(
+  state: StoreSnapshot,
+  agentState: string | undefined
+): Pick<AgentAttentionRequest, 'needsInput' | 'unreadOnlyWhenNeedsInput'> {
+  return {
+    needsInput: isAgentNeedsInputAlert('agent-task-complete', agentState),
+    unreadOnlyWhenNeedsInput: state.settings?.notifications?.unreadOnlyWhenAgentNeedsInput === true
   }
 }
