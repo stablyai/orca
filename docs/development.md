@@ -57,6 +57,17 @@ pnpm dev:fresh [--keep] [--seed-from[=<profile dir>]]   # temporary profile, rem
 - Before a cross-architecture build (including `pnpm build:mac`, which builds x64 and arm64), run `pnpm install:release`.
 - On Linux, `pnpm build`, `pnpm build:native`, and packaging need a running Docker daemon for the clipboard helper. For native Wayland development, run `pnpm build:native` before `pnpm dev`. See the [clipboard build guide](../native/wayland-clipboard/README.md#building-and-testing).
 
+## Long Archive Hook Checks
+
+On macOS or Linux, opt in to checks that run real 125-second archive hooks against disposable Git worktrees. Install the mobile dependencies before running the mobile suite.
+
+```sh
+ORCA_TEST_LONG_ARCHIVE=1 ORCA_BACKGROUND_LAUNCH=1 pnpm test src/main/ipc/worktrees/removal/execute-worktree-removal-archive-hook.test.ts --maxWorkers=2
+ORCA_TEST_LONG_ARCHIVE=1 ORCA_BACKGROUND_LAUNCH=1 pnpm -C mobile test src/worktree/catalog/large-catalog-page.test.ts -t 'removes worktrees requested by mobile'
+```
+
+The first command covers local removal and recipe teardown with a disposable cleanup command. The second uses the mobile RPC client and paired desktop client over loopback WebSockets. Each command takes several minutes.
+
 ## Troubleshooting
 
 - Main-process source maps are off in local builds and `pnpm dev` to save disk space and build time; set `ORCA_DEV_MAIN_SOURCEMAPS=1` (or `ORCA_MAIN_SOURCEMAPS=1` for `pnpm build`) when you need them.

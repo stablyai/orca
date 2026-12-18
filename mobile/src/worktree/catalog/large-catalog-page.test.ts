@@ -1,10 +1,30 @@
 // A desktop with thousands of workspaces, read by the page a phone app hosts. Every hop is product
 // code: the desktop's RPC server and catalog method, the app's encrypted connection, the app-to-page
 // bridge with its fixed reply limit, and the page's own client.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { execFileSync } from 'node:child_process'
+import { WORKTREE_METHODS } from '@orca/test-host/main/runtime/rpc/methods/workspaces/worktree'
+import { Store } from '@orca/test-host/main/persistence/loading-store/store'
+import {
+  closeTestStores,
+  createSqliteTestStore
+} from '@orca/test-host/main/persistence/persistence-test-harness'
+import { requestWorktreeRemove } from '@orca/test-mobile/host-screen/workspace-actions/worktree-remove-request'
+import { RemoteRuntimeSharedControlConnection } from '@orca/test-host/shared/remote-runtime/control/remote-runtime-shared-control-connection'
+import { pairedRuntimeConnectionFromOffer } from '@orca/test-host/shared/remote-runtime/pairing/paired-runtime-connection'
+import { worktreeRemovalReplyTimeoutMs } from '@orca/test-host/shared/worktree/removal/archive-hook-removal-gate'
+import { installRealWorkerThreadChildProcesses } from '@orca/test-host/main/worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
+import { loadWorktreeRemovalRecords } from '@orca/test-host/main/workspaces/removal/worktree-background-removal'
+import { closeWorktreeRemovalRecords } from '@orca/test-host/main/workspaces/removal/worktree-removal-table'
+import { LocalPtyProvider } from '@orca/test-host/main/providers/local-pty/local-pty-provider'
+
+vi.mock('electron', () => ({
+  app: { getPath: () => tmpdir(), getVersion: () => '0.0.0-test', isPackaged: false },
+  safeStorage: { isEncryptionAvailable: () => false }
+}))
 
 const storage = new Map<string, string>()
 vi.mock('@react-native-async-storage/async-storage', () => ({
@@ -146,6 +166,107 @@ async function openPage(app: RpcClient): Promise<RpcClient> {
 }
 
 const WORKSPACES = 4_030
+
+describe.skipIf(process.env.ORCA_TEST_LONG_ARCHIVE !== '1' || process.platform === 'win32')(
+  'long archive hooks over paired transport',
+  () => {
+    installRealWorkerThreadChildProcesses()
+
+    // Two archive hooks can run serially and each sleeps for 125 seconds.
+    it(
+      'removes worktrees requested by mobile and paired desktop clients',
+      { timeout: 310_000 },
+      async () => {
+        const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-paired-long-archive-')))
+        cleanups.push(() => rmSync(root, { recursive: true, force: true }), closeTestStores)
+        await loadWorktreeRemovalRecords(root)
+        cleanups.push(closeWorktreeRemovalRecords)
+        const repoPath = join(root, 'repo')
+        const git = (args: string[]) => execFileSync('git', ['-C', repoPath, ...args])
+        execFileSync('git', ['init', '-q', '-b', 'main', repoPath])
+        writeFileSync(
+          join(repoPath, 'orca.yaml'),
+          'archiveTimeoutSeconds: 150\nscripts:\n  archive: sleep 125 && touch ../"$(basename "$PWD").finished"\n'
+        )
+        git(['add', 'orca.yaml'])
+        git([
+          '-c',
+          'user.name=Fixture',
+          '-c',
+          'user.email=fixture@example.invalid',
+          '-c',
+          'commit.gpgsign=false',
+          'commit',
+          '-qm',
+          'fixture'
+        ])
+        for (const name of ['phone', 'desktop']) {
+          git(['worktree', 'add', '-qb', name, join(root, name)])
+        }
+        const store = createSqliteTestStore(Store, { dataFile: join(root, 'state.json') })
+        store.addRepo({
+          id: 'repo',
+          path: repoPath,
+          displayName: 'Fixture',
+          badgeColor: '',
+          addedAt: 1
+        })
+        const provider = new LocalPtyProvider()
+        const server = new OrcaRuntimeRpcServer({
+          runtime: new OrcaRuntimeService(store, undefined, { getLocalProvider: () => provider }),
+          userDataPath: root,
+          enableWebSocket: true,
+          wsPort: 0,
+          methods: [...STATUS_METHODS, ...RUNTIME_CLIENT_CAPABILITY_METHODS, ...WORKTREE_METHODS]
+        })
+        await server.start()
+        cleanups.push(() => server.stop())
+        const pair = (scope: 'mobile' | 'runtime') => {
+          const offer = server.createPairingOffer({ address: '127.0.0.1', scope, name: scope })
+          if (!offer.available) {
+            throw new Error('pairing unavailable')
+          }
+          return parsePairingCode(offer.pairingUrl)!
+        }
+        const phone = await connectApp(pair('mobile'))
+        const desktop = new RemoteRuntimeSharedControlConnection(
+          pairedRuntimeConnectionFromOffer(pair('runtime'))
+        )
+        cleanups.push(() => desktop.close())
+        const [phoneReply, desktopReply] = await Promise.all([
+          requestWorktreeRemove(
+            phone,
+            { worktreeId: `repo::${join(root, 'phone')}` },
+            { runHooks: true }
+          ),
+          desktop.request(
+            'worktree.rm',
+            {
+              worktree: `id:repo::${join(root, 'desktop')}`,
+              runHooks: true,
+              waitForBackgroundRemoval: true
+            },
+            worktreeRemovalReplyTimeoutMs(true)
+          )
+        ])
+        expect(phoneReply).toEqual({ accepted: true })
+        if (!desktopReply.ok) {
+          throw new Error(JSON.stringify(desktopReply.error))
+        }
+        expect(desktopReply.result).toMatchObject({ removed: true, archiveHookRan: true })
+        await vi.waitFor(
+          () => {
+            for (const name of ['phone', 'desktop']) {
+              expect(existsSync(join(root, `${name}.finished`))).toBe(true)
+              expect(existsSync(join(root, name))).toBe(false)
+            }
+          },
+          { timeout: 10_000 }
+        )
+      }
+    )
+  }
+)
 
 // Each test starts a real desktop server, pairs a phone over an encrypted socket and moves a 10 MB list.
 describe('a phone page listing a desktop with thousands of workspaces', { timeout: 60_000 }, () => {

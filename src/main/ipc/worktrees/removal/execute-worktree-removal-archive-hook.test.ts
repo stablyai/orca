@@ -24,6 +24,21 @@ import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-lis
 import { removeRuntimeRegisteredLocalWorktree } from '../../../runtime/workspaces/removal/runtime-registered-local-worktree-removal'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { executeWorktreeRemoval } from './execute-worktree-removal'
+import { Store } from '../../../persistence/loading-store/store'
+import {
+  closeTestStores,
+  createSqliteTestStore
+} from '../../../persistence/persistence-test-harness'
+import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
+import { OrcaRuntimeRpcServer } from '../../../runtime/rpc/server/runtime-rpc'
+import { WORKTREE_METHODS } from '../../../runtime/rpc/methods/workspaces/worktree'
+import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import { removeRecipeWorkspace } from '../../../ephemeral-vm/workspace-removal'
+import { upsertEphemeralVmRuntime } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
+import { pairedRuntimeConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
+import { RECIPE_REMOVAL_REQUEST_TIMEOUT_MS } from '../../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 
 const execFileAsync = promisify(execFile)
 installRealWorkerThreadChildProcesses()
@@ -112,6 +127,117 @@ beforeEach(async () => {
   await mkdir(join(scratchDir, 'records'), { recursive: true })
   await loadWorktreeRemovalRecords(join(scratchDir, 'records'))
 })
+
+const longArchiveTest = it.skipIf(
+  process.env.ORCA_TEST_LONG_ARCHIVE !== '1' || process.platform === 'win32'
+)
+
+longArchiveTest(
+  'removes a local worktree after a 125-second archive',
+  { timeout: 175_000 },
+  async () => {
+    const marker = join(scratchDir, 'archive-finished')
+    const [worktree] = await setupFixture(
+      `archiveTimeoutSeconds: 150\nscripts:\n  archive: sleep 125 && touch "${marker}"\n`,
+      ['local-long'],
+      SHARED_AUTO
+    )
+    expect(await finishWt(worktree)).toMatchObject({ archiveHookRan: true })
+    expect(existsSync(marker)).toBe(true)
+    expect(existsSync(worktree)).toBe(false)
+  }
+)
+
+longArchiveTest(
+  'runs recipe teardown after a 125-second archive',
+  { timeout: 175_000 },
+  async () => {
+    const marker = join(scratchDir, 'archive-finished')
+    const destroyed = join(scratchDir, 'destroy-finished')
+    const [worktree] = await setupFixture(
+      `archiveTimeoutSeconds: 150\nscripts:\n  archive: sleep 125 && touch "${marker}"\n`,
+      ['recipe'],
+      SHARED_AUTO
+    )
+    const worktreeId = `repo::${worktree}`
+    const store = createSqliteTestStore(Store, { dataFile: join(scratchDir, 'state.json') })
+    store.addRepo(repo)
+    const provider = new LocalPtyProvider()
+    const server = new OrcaRuntimeRpcServer({
+      runtime: new OrcaRuntimeService(store, undefined, { getLocalProvider: () => provider }),
+      userDataPath: scratchDir,
+      enableWebSocket: true,
+      wsPort: 0,
+      methods: WORKTREE_METHODS
+    })
+    try {
+      const record = {
+        id: 'recipe-instance',
+        recipeId: 'fixture',
+        status: 'running' as const,
+        cleanupStatus: 'not_started' as const,
+        runtimeEnvironmentId: 'recipe-env',
+        workspaceId: worktreeId,
+        createdAt: 1000,
+        updatedAt: 1000,
+        recipeResult: {
+          schemaVersion: 1 as const,
+          connection: {
+            type: 'ssh' as const,
+            projectRoot: repo.path,
+            target: { label: 'Fixture', host: 'fixture.invalid', port: 22, username: 'fixture' }
+          },
+          userData: {}
+        }
+      }
+      upsertEphemeralVmRuntime(scratchDir, record)
+      await server.start()
+      const offer = server.createPairingOffer({
+        address: '127.0.0.1',
+        scope: 'runtime',
+        name: 'Recipe fixture'
+      })
+      if (!offer.available) {
+        throw new Error('pairing unavailable')
+      }
+      const connection = pairedRuntimeConnectionFromOffer(parsePairingCode(offer.pairingUrl)!)
+      const result = await removeRecipeWorkspace(
+        scratchDir,
+        {
+          worktree: `id:${worktreeId}`,
+          hostId: 'runtime:recipe-env',
+          destroyHost: true,
+          force: true,
+          runHooks: true
+        },
+        {
+          call: (_environmentId, method, params) =>
+            sendRemoteRuntimeRequestOnSocket(
+              connection,
+              method,
+              params,
+              RECIPE_REMOVAL_REQUEST_TIMEOUT_MS
+            ),
+          cleanup: async () => {
+            expect(existsSync(marker)).toBe(true)
+            expect(existsSync(worktree)).toBe(false)
+            await execFileAsync('/usr/bin/touch', [destroyed])
+            return { ...record, status: 'cleaned' }
+          }
+        }
+      )
+      expect(result).toMatchObject({
+        removed: true,
+        archiveHookRan: true,
+        host: { state: 'destroyed' }
+      })
+      expect(existsSync(destroyed)).toBe(true)
+    } finally {
+      await server.stop()
+      closeTestStores()
+    }
+  }
+)
 
 afterEach(async () => {
   pendingWorktreeRemovals.clear()

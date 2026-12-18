@@ -13,6 +13,7 @@ export type OrcaProjectCommand = {
 }
 
 export type OrcaHooks = {
+  archiveTimeoutSeconds?: number
   scripts: {
     setup?: string // Runs after worktree is created
     initialize?: string // Runs on fresh checkout / cloud snapshot build

@@ -55,6 +55,11 @@ export function getEffectiveHooksFromConfig(
 
   // The source policy arbitrates between committed orca.yaml and local Settings.
   return {
+    ...(archivePolicy !== 'local-only' &&
+    yamlHooks?.scripts.archive?.trim() &&
+    yamlHooks.archiveTimeoutSeconds !== undefined
+      ? { archiveTimeoutSeconds: yamlHooks.archiveTimeoutSeconds }
+      : {}),
     scripts: {
       ...(setup ? { setup } : {}),
       ...(archive ? { archive } : {})

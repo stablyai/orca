@@ -4,6 +4,7 @@ import { wslBridgeOfflineDistroOfPath } from '../wsl/host-lifecycle/wsl-bridge-o
 import { access, readFile } from 'node:fs/promises'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
 import { parseOrcaYaml } from '../../shared/workspace-setup/orca-yaml'
+import { ARCHIVE_HOOK_TIMEOUT_MS } from '../../shared/worktree/removal/archive-hook-removal-gate'
 import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { getHookRuntimeTarget, getHookWslContext } from './hook-runtime-target'
@@ -166,9 +167,12 @@ export async function runHook(
   } = {}
   // Failed hooks without an observed exit are unverifiable to the removal gate (#19334).
 ): Promise<{ success: boolean; output: string; exitCode?: number }> {
-  const timeoutMs = options.timeoutMs ?? HOOK_TIMEOUT
   // A caller that already resolved the hooks passes them, so orca.yaml is read once.
   const hooks = options.hooks ?? (await getEffectiveHooksAsync(repo, hooksPath))
+  const archiveTimeoutSeconds = hooks?.archiveTimeoutSeconds
+  const archiveTimeoutMs =
+    archiveTimeoutSeconds === undefined ? ARCHIVE_HOOK_TIMEOUT_MS : archiveTimeoutSeconds * 1000
+  const timeoutMs = options.timeoutMs ?? (hookName === 'archive' ? archiveTimeoutMs : HOOK_TIMEOUT)
   const script = hooks?.scripts[hookName]
 
   if (!script) {
