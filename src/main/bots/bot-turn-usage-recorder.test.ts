@@ -67,4 +67,46 @@ describe('bot chat turn usage', () => {
     expect(bot.summary.resumed).toMatchObject({ runs: 1, cacheReadTokens: 40_000 })
     expect(bot.summary.unknownRuns).toBe(0)
   })
+
+  it('records turns that end back to back in their ending order', async () => {
+    const start = Date.parse('2099-01-01T00:00:00Z')
+    vi.useFakeTimers({ now: start, toFake: ['Date'] })
+    const db = new OrchestrationDb(':memory:')
+    dbs.push(db)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder reads only these.
+    const runtime = {
+      bots: { list: () => [] },
+      listAutomationRuns: () => [],
+      getOrchestrationDb: () => db
+    } as unknown as OrcaRuntimeService
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder reads only getRecord.
+    vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+      getRecord: () => ({
+        sessionId: 'chat-2',
+        provider: 'claude',
+        createdAt: start,
+        providerHandleChain: [
+          { linkId: 'link-2', handle: { nativeId: 'claude-session-2' }, observedAt: start + 10 }
+        ]
+      })
+    } as unknown as ReturnType<typeof readAgentSessionRecordStore>)
+    const response = {
+      inputTokens: 100,
+      cacheReadInputTokens: 0,
+      cacheCreationInputTokens: 0,
+      outputTokens: 1
+    }
+
+    recordChatResponseUsage('claude-session-2', start + 100, response)
+    vi.setSystemTime(start + 1_000)
+    const first = recordBotTurnUsage(runtime, 'chat-2', 'turn-a')
+    recordChatResponseUsage('claude-session-2', start + 1_500, response)
+    vi.setSystemTime(start + 2_000)
+    const second = recordBotTurnUsage(runtime, 'chat-2', 'turn-b')
+    await Promise.all([first, second])
+
+    const [bot] = readBotTurnPromptCache(db, { now: start + 2_000 }).byBot
+    expect(bot.summary.short).toMatchObject({ runs: 2, promptTokens: 200 })
+    expect(bot.summary.unknownRuns).toBe(0)
+  })
 })
