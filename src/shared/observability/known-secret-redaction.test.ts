@@ -76,6 +76,7 @@ describe('known secret redaction', () => {
   })
 
   it('never rebuilds a value from a fallback run or a mask a later pass adds', () => {
+    rememberKnownSecret('EDGE', ']edgecase')
     rememberKnownSecret('COLON_EDGE', ']:canary')
     rememberKnownSecret('STAR', '*')
     expect(redactString('Bearer ]:canary:canary')).not.toContain(']:canary')
