@@ -24,6 +24,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  useAppStore.setState({ wslHostsAcceptNewWork: false, wslHostServerFiles: 'unknown' })
 })
 
 function boot(repoPaths: string[]): void {
@@ -70,6 +71,19 @@ it('never shows the global card to a WSL-only setup', async () => {
 it('shows the global card once a C: project runs in WSL', async () => {
   boot(['\\\\wsl.localhost\\Ubuntu\\home\\me\\app', 'C:\\src\\app'])
   expect(await screen.findByTestId('wsl-drive-runtime-ask-global')).toBeTruthy()
+})
+
+it('hides the global card while WSL hosts take new work: new C: projects already run on Windows', async () => {
+  vi.stubGlobal('api', {
+    ...window.api,
+    runtimeEnvironments: { ...window.api?.runtimeEnvironments, wslHosts: {} },
+    wslDriveProject: { mappedDrives: vi.fn(async () => []) }
+  })
+  saved = { ...saved, experimentalWslHosts: true }
+  useAppStore.setState({ wslHostsAcceptNewWork: true, wslHostServerFiles: 'present' })
+  boot(['\\\\wsl.localhost\\Ubuntu\\home\\me\\app', 'C:\\src\\app'])
+  await settle()
+  expect(screen.queryByTestId('wsl-drive-runtime-ask-global')).toBeNull()
 })
 
 it('keeps Don’t ask again across a restart, long after a Not now would lapse', async () => {

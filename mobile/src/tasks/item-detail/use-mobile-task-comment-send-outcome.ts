@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { translate } from '../../i18n/mobile-i18n'
 import { taskItemIdentity } from './github-task-identity'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
@@ -91,7 +92,10 @@ export function useMobileTaskCommentSendOutcome(model: {
       setOutcome({
         item: send.item,
         slot,
-        notice: COMMENT_SEND_UNCONFIRMED_NOTICE,
+        notice: translate(
+          'tasks.commentSend.unconfirmed',
+          'Not confirmed. Check the thread before sending again.'
+        ),
         unconfirmed: { send, postedBody, clearDraft }
       })
       requestDetailRefresh()
@@ -111,7 +115,12 @@ export function useMobileTaskCommentSendOutcome(model: {
 
   const noteCommentNotSent = useCallback(
     (send: CommentSend, slot: CommentDraftSlot) =>
-      setOutcome({ item: send.item, slot, notice: COMMENT_SEND_FAILED_NOTICE, unconfirmed: null }),
+      setOutcome({
+        item: send.item,
+        slot,
+        notice: translate('tasks.commentSend.failed', 'Not sent. Try sending it again.'),
+        unconfirmed: null
+      }),
     []
   )
 

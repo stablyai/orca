@@ -120,7 +120,8 @@ export async function importBrowserDataFromBrowser(
               request.sshTargetId,
               deps.isRegisteredSshTarget,
               getSharedKey,
-              deps.signal
+              deps.signal,
+              request.sites
             ),
           (error) => ({ status: 'error', importedCookies: 0, skippedCookies: 0, error })
         )

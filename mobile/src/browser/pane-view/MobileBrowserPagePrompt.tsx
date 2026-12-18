@@ -19,6 +19,48 @@ type Translate = ReturnType<typeof useMobileTranslation>
 function promptCopy(state: MobileBrowserPagePromptState, t: Translate) {
   const { request } = state
   switch (request.kind) {
+    case 'cookie-import': {
+      const { action, sites, moreSiteCount, sourceLabel } = request.details
+      const total = sites.length + (moreSiteCount ?? 0)
+      const single = total === 1 ? sites[0] : null
+      const siteList =
+        moreSiteCount && moreSiteCount > 0
+          ? `${sites.join(', ')} +${moreSiteCount}`
+          : sites.join(', ')
+      return {
+        title: single
+          ? t(
+              'browser.pagePrompt.cookieImportTitleSingle',
+              'An agent wants your {{site}} sign-in',
+              {
+                site: single
+              }
+            )
+          : t(
+              'browser.pagePrompt.cookieImportTitleMany',
+              'An agent wants sign-ins for {{count}} sites',
+              { count: total }
+            ),
+        lines: [
+          action === 'refresh'
+            ? t(
+                'browser.pagePrompt.cookieRefreshDescription',
+                "Refresh {{sites}} cookies from {{source}} into this profile. Other sites aren't touched.",
+                { sites: single ?? siteList, source: sourceLabel }
+              )
+            : t(
+                'browser.pagePrompt.cookieImportDescription',
+                "Import {{sites}} cookies from {{source}} into this profile. Other sites aren't touched.",
+                { sites: single ?? siteList, source: sourceLabel }
+              )
+        ],
+        cancel: t('browser.pagePrompt.dontAllow', "Don't allow"),
+        confirm:
+          action === 'refresh'
+            ? t('browser.pagePrompt.refresh', 'Refresh')
+            : t('browser.pagePrompt.import', 'Import')
+      }
+    }
     case 'site-permission': {
       const { origin, permissions } = request.details
       return {
@@ -128,10 +170,15 @@ export function MobileBrowserPagePrompt({
   }
   const accept = () =>
     respond(
-      kind === 'site-permission' ? 'allow' : kind === 'http-auth' ? { username, password } : true
+      kind === 'site-permission' || kind === 'cookie-import'
+        ? 'allow'
+        : kind === 'http-auth'
+          ? { username, password }
+          : true
     )
   // Block is remembered for the site, as on the desktop; Cancel only declines this time.
-  const decline = () => respond(kind === 'site-permission' ? 'block' : null)
+  const decline = () =>
+    respond(kind === 'site-permission' ? 'block' : kind === 'cookie-import' ? 'deny' : null)
   const [message, ...moreLines] = copy.lines
   return (
     <ConfirmModal

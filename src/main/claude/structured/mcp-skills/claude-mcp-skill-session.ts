@@ -15,6 +15,7 @@ import { readClaudeOAuthCredentials } from '../../../rate-limits/providers/claud
 import { claudeVersionReaches } from '../../cli-capabilities/claude-hook-event-versions'
 import { ClaudeDispatchContentError } from '../dispatch/claude-structured-dispatch-content'
 import { manageClaudeMcp } from '../lifecycle/claude-structured-mcp'
+import { claudeMcpToolIndex } from '../mcp-apps/claude-mcp-tool-index'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import * as S from './claude-mcp-skills'
 
@@ -99,10 +100,11 @@ export async function refreshClaudeMcpSkills(
   if (!claudeVersionReaches(meta.version, CLIENT_COMPOSED_MIN_VER) || conn.closed) {
     return
   }
+  const mcp = conn.mcp
   session.mcpSkills ??= new S.ClaudeMcpSkills()
   try {
     const changed = await session.mcpSkills.refresh({
-      status: conn.mcp.status,
+      status: () => claudeMcpToolIndex(mcp).refresh(),
       settings: () => conn.getSettings({ timeoutMs: SETTINGS_TIMEOUT_MS }).catch(() => null),
       account: async () => meta.account,
       planType: () => readSessionPlanType(session),
@@ -111,7 +113,7 @@ export async function refreshClaudeMcpSkills(
       ...(options?.probeStdioServer ? { probeStdioServer: options.probeStdioServer } : {})
     })
     if (changed && !conn.closed) {
-      session.events?.publish()
+      session.events?.publish({ activity: false })
     }
   } catch (error) {
     console.warn('[mcp-skills] could not read the chat’s MCP servers', error)
@@ -132,7 +134,7 @@ export async function manageClaudeMcpWithSkills(
       session?.mcpSkills?.clearCheckedServer(operation.server)
     }
     if (operation.action === 'toggle' && session?.mcpSkills?.dropServer(operation.server)) {
-      session.events?.publish()
+      session.events?.publish({ activity: false })
     }
     void refreshClaudeMcpSkills(session)
   }

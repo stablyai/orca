@@ -133,11 +133,10 @@ export function handleSharedControlSubscriptionResponse(
   }
   subscription.callbacks.onResponse(delivered)
   // A channel stream's error ended it on the host, which released its channel.
-  if (
-    (response.ok && isEndResult(response.result)) ||
-    (!response.ok && subscription.binaryChannel !== undefined)
-  ) {
+  if (response.ok && isEndResult(response.result)) {
     finishSharedControlSubscription(subscriptions, subscription, false)
+  } else if (!response.ok && subscription.binaryChannel !== undefined) {
+    finishSharedControlSubscription(subscriptions, subscription, true)
   }
 }
 

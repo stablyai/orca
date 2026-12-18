@@ -12,8 +12,10 @@ import {
 } from '../options/permissions/agent-session-interaction-mode'
 import {
   dispatchStructuredAgentSessionComposerCommand,
+  isBareStructuredAgentSessionClearCommand,
   isBareStructuredAgentSessionCompactCommand,
   isStructuredAgentSessionComposerCommand,
+  isStructuredAgentSessionHostCommand,
   structuredAgentSessionCommandChangesConversation,
   type StructuredAgentSessionComposerOptions
 } from './structured-agent-session-composer'
@@ -48,6 +50,19 @@ it('treats only a bare /compact, in any case, as the compaction command', () => 
   for (const text of [' /compact', '/compact now', '/compacted', 'compact']) {
     expect(isBareStructuredAgentSessionCompactCommand(text)).toBe(false)
   }
+})
+
+it('treats only a bare /clear (and /new on clear-alias agents) as the clear command', () => {
+  for (const text of ['/clear', '/CLEAR', '/Clear  \n']) {
+    expect(isBareStructuredAgentSessionClearCommand(text)).toBe(true)
+  }
+  for (const text of [' /clear', '/clear now', '/cleared', 'clear']) {
+    expect(isBareStructuredAgentSessionClearCommand(text)).toBe(false)
+  }
+  expect(isBareStructuredAgentSessionClearCommand('/new', 'codex')).toBe(true)
+  expect(isBareStructuredAgentSessionClearCommand('/NEW  ', 'antigravity')).toBe(true)
+  expect(isBareStructuredAgentSessionClearCommand('/new', 'claude')).toBe(false)
+  expect(isBareStructuredAgentSessionClearCommand('/new now', 'codex')).toBe(false)
 })
 
 describe('/new alias for clear', () => {
@@ -160,6 +175,91 @@ describe('/new alias for clear', () => {
       { kind: 'command', token: '/new' },
       { kind: 'skill', token: '/new' }
     ])
+  })
+})
+
+describe('agent-advertised /compact pass-through', () => {
+  // What an agent reports for its `/` menu; Orca adds the same rows for Claude and Codex.
+  const advertisedCommands = [
+    { name: 'clear', kind: 'command' as const, description: 'Clear context' },
+    { name: 'compact', kind: 'command' as const, description: 'Compact conversation context' }
+  ]
+
+  it('sends an advertised /compact, with or without instructions, as prompt text', async () => {
+    const { controller, ran } = makeController({
+      agent: 'kiro',
+      conversationCommands: ['clear'],
+      sessionCommands: advertisedCommands
+    })
+    for (const text of ['/compact', '/compact retain API decisions']) {
+      expect(isStructuredAgentSessionHostCommand(text, false, 'kiro', [], false, controller)).toBe(
+        false
+      )
+      expect(await dispatchStructuredAgentSessionComposerCommand(text, controller)).toEqual({
+        handled: false,
+        accepted: false,
+        error: null
+      })
+    }
+    expect(ran).toEqual([])
+  })
+
+  it('keeps /clear with the host even when the agent advertises it', async () => {
+    const { controller, ran } = makeController({
+      agent: 'kiro',
+      conversationCommands: ['clear'],
+      sessionCommands: advertisedCommands
+    })
+    expect(
+      isStructuredAgentSessionHostCommand('/clear', false, 'kiro', [], false, controller)
+    ).toBe(true)
+    await dispatchStructuredAgentSessionComposerCommand('/clear', controller)
+    expect(ran).toEqual([{ command: 'clear', instructions: undefined }])
+  })
+
+  it('does not pass through while the host has not reported its conversation commands', async () => {
+    const { controller, ran } = makeController({
+      agent: 'codex',
+      conversationCommands: undefined,
+      sessionCommands: advertisedCommands
+    })
+    expect(
+      isStructuredAgentSessionHostCommand('/compact', false, 'codex', [], false, controller)
+    ).toBe(true)
+    expect(
+      await dispatchStructuredAgentSessionComposerCommand('/compact', controller)
+    ).toMatchObject({ handled: true, accepted: false, errorCode: 'commandUnsupportedByHost' })
+    expect(ran).toEqual([])
+  })
+
+  it('runs /compact on the host when the host reports it', async () => {
+    const { controller, ran } = makeController({
+      agent: 'codex',
+      conversationCommands: ['clear', 'compact'],
+      sessionCommands: advertisedCommands
+    })
+    expect(
+      isStructuredAgentSessionHostCommand('/compact', false, 'codex', [], false, controller)
+    ).toBe(true)
+    await dispatchStructuredAgentSessionComposerCommand('/compact', controller)
+    expect(ran).toEqual([{ command: 'compact', instructions: undefined }])
+  })
+
+  it('still refuses /compact the agent did not advertise', async () => {
+    const { controller, ran } = makeController({
+      agent: 'kiro',
+      conversationCommands: ['clear'],
+      sessionCommands: [{ name: 'goal', kind: 'command', description: 'Set a goal' }]
+    })
+    expect(
+      await dispatchStructuredAgentSessionComposerCommand('/compact', controller)
+    ).toMatchObject({
+      handled: true,
+      accepted: false,
+      errorCode: 'commandUnsupportedByHost',
+      errorParams: { name: 'compact' }
+    })
+    expect(ran).toEqual([])
   })
 })
 

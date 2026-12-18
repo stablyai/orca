@@ -67,7 +67,7 @@ export async function codexThread(
   const { opened, leftOut } = await openWithoutRefusedCodexServers(
     codexBotToolsThreadConfig(tools, ownerStdioNames),
     (config) => rpc.request('thread/start', { cwd: cli.folder, ephemeral: true, config }),
-    onRefused
+    { onRefused }
   )
   const id = StartedThread.safeParse(opened).data?.thread.id
   if (!id) {
@@ -86,12 +86,12 @@ async function readCodexOwnerServers(
   }
 }
 
-/** The owner's own servers in their account's config.toml, which every Codex thread loads. */
-export async function readCodexInheritedToolNames(codexHome: string): Promise<string[]> {
-  return [...(await readCodexOwnerServers(codexHome)).names]
+/** Every server name in config.toml from the line scanner (fallback if strict TOML parsing fails). */
+export async function readCodexOwnedToolNames(codexHome: string): Promise<ReadonlySet<string>> {
+  return (await readCodexOwnerServers(codexHome)).names
 }
 
-/** The owner's stdio servers in that config.toml, which a bot's url server of the same name breaks. */
+/** The owner's stdio servers in config.toml, which a bot's url server of the same name breaks. */
 export async function readCodexStdioToolNames(codexHome: string): Promise<ReadonlySet<string>> {
   return (await readCodexOwnerServers(codexHome)).commandNames
 }

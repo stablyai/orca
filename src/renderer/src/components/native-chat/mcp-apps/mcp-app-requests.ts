@@ -98,3 +98,10 @@ export async function callMcpAppTool(
 export function readMcpAppResource(row: McpAppRow, uri: string): Promise<unknown> {
   return request(row, 'agentSession.mcpAppReadResource', { uri })
 }
+
+export function setMcpAppModelContext(
+  row: McpAppRow,
+  context: { content?: unknown[]; structuredContent?: Record<string, unknown> }
+): Promise<void> {
+  return request<null>(row, 'agentSession.mcpAppSetModelContext', context).then(() => {})
+}

@@ -16,6 +16,7 @@ import type { LookUsageLimit } from './bot-background-run-history'
 import type { BotLookAroundRunnerDeps } from './bot-look-around-runner-deps'
 import {
   beginRun,
+  continuable,
   endRun,
   lookHistory,
   withoutBackgroundRun,
@@ -133,7 +134,7 @@ export class BotLookAroundRunner {
         if (
           slot !== null &&
           !(
-            limited?.usageLimited &&
+            continuable(state, limited) &&
             limited.startedAt >= slot &&
             (await this.deps.usageLimitContinues(limited.sessionId).catch(() => false))
           )

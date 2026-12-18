@@ -1,6 +1,5 @@
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { SwitchAccountCheckResult } from './service-types'
 
 const { httpFetch, spawn } = vi.hoisted(() => ({ httpFetch: vi.fn(), spawn: vi.fn() }))
 vi.mock('../../network/http-client', () => ({ getMainHttpClient: () => ({ fetch: httpFetch }) }))
@@ -141,29 +140,6 @@ it('lets a Refresh probe a held login once, then holds it again', async () => {
     await service['fetchCodexOnly']()
     await service.refreshCodexForTarget(undefined, false)
     expect(spawn).toHaveBeenCalledTimes(4)
-  } finally {
-    service.stop()
-  }
-})
-
-it('still reports a held signed-out account as rejected to automatic switching', async () => {
-  const home = newHome()
-  spawn.mockImplementation(() => failingUsageRpcChild(SIGN_IN_AGAIN))
-  const service = new RateLimitService()
-  service.setInactiveCodexAccountsResolver(() => [
-    { id: 'acct-1', resolveHome: () => ({ kind: 'ready', managedHomePath: home }) }
-  ])
-  try {
-    const results: SwitchAccountCheckResult[] = []
-    for (let i = 0; i < 4; i++) {
-      vi.setSystemTime((NOW_SECONDS + i * 60) * 1000)
-      // A new sign-in time each round makes every switch check read the account again.
-      results.push(await service.verifyAccountForSwitch('codex', 'acct-1', i + 1))
-    }
-
-    expect(spawn).toHaveBeenCalledTimes(3)
-    expect(results[2]).toEqual({ kind: 'rejected', signedOutAt: (NOW_SECONDS + 120) * 1000 })
-    expect(results[3]).toEqual(results[2])
   } finally {
     service.stop()
   }

@@ -1,6 +1,7 @@
 import { useState, type MutableRefObject } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
@@ -120,12 +121,11 @@ export function useRuntimeEnvironmentMutationActions({
     } catch (error) {
       if (mountedRef.current) {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : t(
-                'auto.components.settings.RuntimeEnvironmentsPane.6cb6eae14f',
-                'Failed to save runtime environment.'
-              )
+          readIpcErrorDetail(error) ??
+            t(
+              'auto.components.settings.RuntimeEnvironmentsPane.6cb6eae14f',
+              'Failed to save runtime environment.'
+            )
         )
       }
     } finally {
@@ -166,7 +166,11 @@ export function useRuntimeEnvironmentMutationActions({
       return true
     } catch (error) {
       const message =
-        error instanceof Error ? error.message : 'Failed to remove runtime environment.'
+        readIpcErrorDetail(error) ??
+        t(
+          'auto.components.settings.RuntimeEnvironmentsPane.actionErrors.removeFailed',
+          'Failed to remove runtime environment.'
+        )
       if (mountedRef.current) {
         setRemoveError(message)
         toast.error(message)

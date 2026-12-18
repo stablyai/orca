@@ -171,6 +171,15 @@ describe('startBlurringOnKeyboardClose', () => {
     vi.advanceTimersByTime(1000)
     expect(document.activeElement).not.toBe(editor)
 
+    // Newline-only contenteditable (<p><br></p><p><br></p>) is non-empty, so a tap-hide reopens it.
+    editor.innerHTML = '<p><br></p><p><br></p>'
+    editor.focus()
+    shellReports(300)
+    editor.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 4 }))
+    shellReports(0)
+    vi.advanceTimersByTime(50)
+    expect(document.activeElement).toBe(editor)
+
     TextInputState.focusTextInput(field)
     shellReports(300)
     field.dispatchEvent(

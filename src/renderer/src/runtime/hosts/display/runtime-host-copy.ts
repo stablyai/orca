@@ -31,7 +31,10 @@ export function getExecutionHostHealthLabel(
     case 'provisioning':
       return t('runtime.health.provisioning', 'Provisioning')
     case 'suspended':
-      return t('runtime.health.suspended', 'Suspended')
+      // Without a VM, only a WSL host its paired machine stopped idle is suspended: it sleeps.
+      return vmState
+        ? t('runtime.health.suspended', 'Suspended')
+        : t('runtime.health.asleep', 'Asleep')
     case 'waking':
       return t('runtime.health.waking', 'Waking')
     case 'blocked':

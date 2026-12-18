@@ -3,6 +3,7 @@ import { getRuntimeTargetForWorktreeOwner } from '@/lib/files/access/file-owner-
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { toast } from 'sonner'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store'
 import { openDocPreviewSource } from '../workspace-doc/doc-preview-document-actions'
@@ -42,6 +43,6 @@ export async function openBrowserFileSource(worktreeId: string, filePath: string
       externalSshTargetId: null
     })
   } catch (error) {
-    toast.error(error instanceof Error ? error.message : String(error))
+    toast.error(readIpcErrorDetail(error) ?? String(error))
   }
 }

@@ -1,9 +1,7 @@
-import {
-  usageLimitResetsAt,
-  type AgentSessionUsageLimit
-} from '../../../shared/agent-session/failures/agent-session-usage-limit'
+import { usageLimitResetsAt } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { AcpTurnEnding } from './acp-dialect'
 import { providerResetWaitMs } from './provider-reset-wait'
+import { providerUsageLimitEnding } from './provider-usage-limit-ending'
 
 const FREE_MODEL_RATE_LIMIT = /\bReached free model rate limit\b/i
 const EXHAUSTED_QUOTA = /\busage quota has been exhausted\b/i
@@ -41,12 +39,5 @@ export function devinRateLimitFailure(
   const resetsAt =
     relativeResetsAt ??
     (absolute ? absoluteResetUtc(at, Number(absolute[1]), Number(absolute[2])) : undefined)
-  const usageLimit: AgentSessionUsageLimit = {
-    ...(WEEKLY_QUOTA.test(words) ? { window: 'weekly' as const } : {}),
-    ...(resetsAt === undefined ? {} : { resetsAt })
-  }
-  return {
-    stopReason: 'rate_limit',
-    ...(usageLimit.window !== undefined || usageLimit.resetsAt !== undefined ? { usageLimit } : {})
-  }
+  return providerUsageLimitEnding(WEEKLY_QUOTA.test(words), resetsAt)
 }

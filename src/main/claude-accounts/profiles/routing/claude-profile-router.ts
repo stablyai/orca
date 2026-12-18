@@ -349,7 +349,7 @@ export class ClaudeProfileRouter {
   }
 
   /** Async listing of every account folder on this host, cached by claude-profiles dir stat. */
-  accountHomesAsync(): Promise<string[]> {
-    return this.homesCache.accountHomesAsync()
+  accountHomesAsync(options?: { strictErrors?: boolean }): Promise<string[]> {
+    return this.homesCache.accountHomesAsync(options)
   }
 }

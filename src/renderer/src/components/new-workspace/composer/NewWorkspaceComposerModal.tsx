@@ -17,6 +17,7 @@ import {
   useManageProjectsSettingsAction
 } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   AgentSettingsDialog,
   DirectWorkItemSetupDialog,
@@ -55,12 +56,13 @@ import { getWorkspaceComposerInitialFocusTarget } from '@/lib/workspace/creation
 import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import { getFolderWorkspacePrimaryActionLabel } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
+import { useComposerAgentPreferences } from './use-composer-agent-preferences'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { appStoreActions } from '@/store/actions'
 
 export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
-  const visible = useAppStore((s) => s.activeModal === 'new-workspace-composer')
-  const modalData = useAppStore((s) => s.modalData as ComposerModalData | undefined)
-  const closeModal = useAppStore((s) => s.closeModal)
+  const visible = useAppStoreKey('activeModal', (s) => s === 'new-workspace-composer')
+  const modalData: ComposerModalData | undefined = useAppStoreKey('modalData')
 
   if (!visible) {
     return null
@@ -73,7 +75,7 @@ export default function NewWorkspaceComposerModal(): React.JSX.Element | null {
     )
   }
 
-  return <ComposerModalBody modalData={modalData ?? {}} onClose={closeModal} />
+  return <ComposerModalBody modalData={modalData ?? {}} onClose={appStoreActions.closeModal} />
 }
 
 function ComposerModalBody({
@@ -112,7 +114,6 @@ function ComposerModalBody({
           modalData={modalData}
           onClose={onClose}
           isSubmissionCancelled={isSubmissionCancelled}
-          active
         />
       </DialogContent>
     </Dialog>
@@ -122,16 +123,14 @@ function ComposerModalBody({
 function QuickTabBody({
   modalData,
   onClose,
-  isSubmissionCancelled,
-  active
+  isSubmissionCancelled
 }: {
   modalData: ComposerModalData
   onClose: () => void
   isSubmissionCancelled: () => boolean
-  active: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const {
     cardProps,
     composerRef,
@@ -179,33 +178,32 @@ function QuickTabBody({
     agentChoicePending(useAppStore.getState(), agent, launchWorkspace, detected)
   const observation = useAgentMenuObservation(
     cardProps.agentRows?.target ?? null,
-    active && Boolean(cardProps.agentRows),
+    Boolean(cardProps.agentRows),
     cardProps.agentRows?.detectionTarget
   )
-  // The rows' host list governs picks; until a paired server states it, preselect by this client's list.
-  const disabledTuiAgents = observation.preferences.disabledTuiAgents
+  const { disabledTuiAgents: hostDisabled } = observation.preferences
+  const agentPreferences = useComposerAgentPreferences(observation, settings)
   // Pending discovery preserves the existing catalog fallback; current facts settle the default.
   const preferredQuickAgent = pickQuickWorkspaceAgent(
-    settings?.defaultTuiAgent,
+    agentPreferences.defaultTuiAgent,
     cardProps.detectedAgentIds,
-    observation.preferencesInherited ? settings?.disabledTuiAgents : disabledTuiAgents,
+    agentPreferences.disabledTuiAgents,
     offeredAgentIds,
     choicePending
   )
   // An explicit pick stays valid where it opens as a chat without its CLI.
-  const resolvedQuickAgentSelection = resolveQuickWorkspaceAgentSelection({
+  const { quickAgent, quickAgentOverride: override } = resolveQuickWorkspaceAgentSelection({
     quickAgentOverride,
     preferredQuickAgent,
     detectedAgentIds: cardProps.detectedAgentIds,
     offeredAgentIds,
     selectedChoiceUnresolved: Boolean(quickAgentOverride && choicePending(quickAgentOverride)),
-    disabledTuiAgents
+    disabledTuiAgents: hostDisabled
   })
-  if (resolvedQuickAgentSelection.quickAgentOverride !== quickAgentOverride) {
+  if (override !== quickAgentOverride) {
     // Repair invalid picks before children render an unavailable option.
-    setQuickAgentOverride(resolvedQuickAgentSelection.quickAgentOverride)
+    setQuickAgentOverride(override)
   }
-  const quickAgent = resolvedQuickAgentSelection.quickAgent
   const chipAgentIds =
     offeredAgentIds &&
     new Set([...offeredAgentIds, ...(quickAgent && choicePending(quickAgent) ? [quickAgent] : [])])
@@ -308,7 +306,7 @@ function QuickTabBody({
   const nestedDialogOpen =
     agentSettingsOpen || addProject.addProjectOpen || addProject.nestedDialogCount > 0
   useEffect(() => {
-    if (!active || nestedDialogOpen) {
+    if (nestedDialogOpen) {
       // Nested dialogs own input; never submit the underlying composer through this capture handler.
       return
     }
@@ -328,7 +326,7 @@ function QuickTabBody({
     }
     addAppKeyListener('keydown', onKeyDown)
     return () => removeAppKeyListener('keydown', onKeyDown)
-  }, [active, composerRef, createDisabled, handleCreate, nestedDialogOpen])
+  }, [composerRef, createDisabled, handleCreate, nestedDialogOpen])
 
   const hasUnsavedDraft = hasComposerModalUnsavedDraft(cardProps, modalData, pickerDraft)
   const handleManageProjects = useManageProjectsSettingsAction(hasUnsavedDraft)
@@ -365,6 +363,7 @@ function QuickTabBody({
         nameInputRef={nameInputRef}
         quickAgent={quickAgent}
         agentPickerDraft={pickerDraft}
+        {...agentPreferences}
         agentSetupDisabled={
           observation.model.state !== 'settled' ||
           !composerAgentSetupAvailable({
@@ -376,6 +375,7 @@ function QuickTabBody({
         }
         onQuickAgentChange={handleQuickAgentChange}
         {...cardProps}
+        projectLocked={modalData.lockProject === true}
         // Chips list offered agents, keeping a pick whose chat is still being learned.
         detectedAgentIds={chipAgentIds}
         createDisabled={createDisabled}

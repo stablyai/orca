@@ -2,10 +2,10 @@
 
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import { getRepoIdFromWorktreeId } from '../../worktree/id'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../layout-owner-switch'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import { paneKeyOf, type WorkspaceLayout } from '../workspace-layout-model'
 import { CARRIED_SESSION_FIELDS, FACT_SESSION_FIELDS } from './workspace-layout-beside'
+import { setSafeProp } from './stored-record-fields'
 import { resolveWorktreeId } from './workspace-layout-load-records'
 
 /** The workspace-keyed maps, in the order that sets partition order (workspaceKeys). */
@@ -66,12 +66,47 @@ export function storedShareRefs(
     if (row.ptyId) {
       refs.add(`pty:${row.ptyId}`)
     }
+    const remoteSessionId = session.remoteSessionIdsByTabId?.[row.id]
+    if (remoteSessionId) {
+      refs.add(`pty:${remoteSessionId}`)
+    }
     for (const leafId of collectLayoutLeafIdsInOrder(layout.root ?? null)) {
       refs.add(leafShareRef(leafId))
     }
     for (const ptyId of Object.values(layout.ptyIdsByLeafId ?? {})) {
       if (ptyId) {
         refs.add(`pty:${ptyId}`)
+      }
+    }
+  }
+  return { refs, worktreeId }
+}
+
+/** Refs for a workspace holding a legacy row without a pane layout, so untouched peers stay incremental. */
+export function legacyStoredShareRefs(
+  session: WorkspaceSessionState,
+  key: string
+): StoredShareRefs {
+  const worktreeId = resolveWorktreeId({ session, key })
+  const refs = new Set([worktreeShareRef(worktreeId)])
+  for (const row of session.tabsByWorktree?.[key] ?? []) {
+    refs.add(rowShareRef(row.id))
+    if (row.ptyId) {
+      refs.add(`pty:${row.ptyId}`)
+    }
+    const remoteSessionId = session.remoteSessionIdsByTabId?.[row.id]
+    if (remoteSessionId) {
+      refs.add(`pty:${remoteSessionId}`)
+    }
+    const layout = session.terminalLayoutsByTabId?.[row.id]
+    if (layout) {
+      for (const leafId of collectLayoutLeafIdsInOrder(layout.root ?? null)) {
+        refs.add(leafShareRef(leafId))
+      }
+      for (const ptyId of Object.values(layout.ptyIdsByLeafId ?? {})) {
+        if (ptyId) {
+          refs.add(`pty:${ptyId}`)
+        }
       }
     }
   }
@@ -107,12 +142,7 @@ function pick<T>(
   const picked: Record<string, T> = {}
   for (const key of keys) {
     if (Object.hasOwn(record, key)) {
-      Object.defineProperty(picked, key, {
-        value: record[key],
-        enumerable: true,
-        configurable: true,
-        writable: true
-      })
+      setSafeProp(picked, key, record[key]!)
     }
   }
   return picked
@@ -160,12 +190,12 @@ export function sliceWorkspaceSession(
       }
     }
     // Main-owned commands never write activeTabIdByWorktree; window-owned rewriteSliceRecords may follow subsumed rows across workspaces.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      const activeTabs = pick(session.activeTabIdByWorktree, keys)
-      if (activeTabs) {
-        slice.activeTabIdByWorktree = activeTabs
-      }
+
+    const activeTabs = pick(session.activeTabIdByWorktree, keys)
+    if (activeTabs) {
+      slice.activeTabIdByWorktree = activeTabs
     }
+
     if (session.terminalTopologyRevisionByRepoId) {
       const repoIds = new Set([...worktreeIds].map(getRepoIdFromWorktreeId))
       const revisions = pick(session.terminalTopologyRevisionByRepoId, repoIds)

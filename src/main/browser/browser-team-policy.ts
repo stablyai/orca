@@ -55,6 +55,10 @@ const HUMAN_VIEWER_BROWSER_RPC_METHODS = new Set<string>([
   'browser.profileDelete',
   'browser.profileDetectBrowsers',
   'browser.profileImportFromBrowser',
+  'browser.profileImportSitesFromBrowser',
+  'browser.profileListSourceSites',
+  'browser.profileCookieRefreshSource',
+  'browser.profileRefreshCookies',
   'browser.profileClearGoogleCookies',
   'browser.profileClearDefaultCookies',
   'browser.profileClearCookies',
@@ -90,8 +94,34 @@ export function isAgentBrowserUseDisabledBySetting(): boolean {
   return agentBrowserUseEnabledResolver !== null && !agentBrowserUseEnabledResolver()
 }
 
+const AGENT_COOKIE_RPC_METHODS = new Set([
+  'browser.cookie.get',
+  'browser.cookie.set',
+  'browser.cookie.delete'
+])
+
+const COOKIE_IMPORT_RPC_METHODS = new Set([
+  'browser.profileImportFromBrowser',
+  'browser.profileImportSitesFromBrowser',
+  'browser.profileListSourceSites',
+  'browser.profileCookieRefreshSource',
+  'browser.profileRefreshCookies'
+])
+
 export function isTeamBrowserUseBlocked(): boolean {
   return isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserUse)
+}
+
+export function isTeamBrowserCookieImportBlocked(): boolean {
+  return isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserCookieImport)
+}
+
+export function isTeamBrowserPasswordImportBlocked(): boolean {
+  return isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserPasswordImport)
+}
+
+export function isTeamBrowserAgentCookieAccessBlocked(): boolean {
+  return isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserAgentCookieAccess)
 }
 
 export function assertTeamAllowsBrowserUse(): void {
@@ -112,6 +142,22 @@ export function assertTeamAllowsBrowserRpc(
 ): void {
   if (!method.startsWith('browser.')) {
     return
+  }
+  if (COOKIE_IMPORT_RPC_METHODS.has(method) && isTeamBrowserCookieImportBlocked()) {
+    throw new BrowserError(
+      'browser_cookie_import_disabled',
+      'Cookie import is turned off by your team.'
+    )
+  }
+  if (
+    AGENT_COOKIE_RPC_METHODS.has(method) &&
+    isAgentRpcCaller(caller) &&
+    isTeamBrowserAgentCookieAccessBlocked()
+  ) {
+    throw new BrowserError(
+      'browser_cookie_access_disabled',
+      'Agent cookie access is turned off by your team.'
+    )
   }
   const blockedByTeam = isTeamBrowserUseBlocked()
   const blockedBySetting = !blockedByTeam && isAgentBrowserUseDisabledBySetting()

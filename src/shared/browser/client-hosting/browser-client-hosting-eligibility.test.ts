@@ -7,6 +7,7 @@ import {
   BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES,
   expectsBrowserClientHosting
 } from './browser-client-hosting-eligibility'
+import { toRelayedWslHostEnvironmentId } from '../../remote-runtime/relay/relayed-wsl-host-id'
 
 const CAPABLE = [
   ...BROWSER_CLIENT_HOSTING_RUNTIME_CAPABILITIES,
@@ -30,5 +31,19 @@ describe('expectsBrowserClientHosting', () => {
     expect(
       expectsBrowserClientHosting({ ...serverSetting, preference: 'client', deviceScope: 'mobile' })
     ).toBe(false)
+  })
+
+  it("never expects this client to host a paired machine's WSL host pages, even when moved here", () => {
+    const capable = { enabled: true, deviceScope: 'desktop', capabilities: CAPABLE }
+    const environmentId = toRelayedWslHostEnvironmentId({
+      pairedEnvironmentId: 'windows-machine',
+      hostEnvironmentId: 'wsl:Ubuntu'
+    })
+    expect(expectsBrowserClientHosting({ ...capable, environmentId, preference: 'client' })).toBe(
+      false
+    )
+    expect(
+      expectsBrowserClientHosting({ ...capable, environmentId: 'server', preference: 'client' })
+    ).toBe(true)
   })
 })

@@ -5,6 +5,12 @@ import {
   type McpAppCsp,
   type McpAppToolResult
 } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import {
+  answerMcpAppExtraRequest,
+  mcpAppExtraCapabilities,
+  type McpAppDisplayMode,
+  type McpAppHostExtras
+} from './mcp-app-host-extras'
 import { jsonFitsBudget } from './mcp-app-json-budget'
 
 // Measured in JSON characters: counting UTF-8 bytes would encode every message once more.
@@ -20,9 +26,10 @@ type Params = Record<string, unknown>
 export type McpAppHostContext = {
   theme: 'light' | 'dark'
   styles: { variables: Record<string, string> }
-  displayMode: 'inline'
-  availableDisplayModes: ['inline']
-  containerDimensions: { width: number; maxHeight: number }
+  displayMode: McpAppDisplayMode
+  availableDisplayModes: McpAppDisplayMode[]
+  /** `maxHeight` while the frame grows to the app's height; `height` when it fills a fixed box. */
+  containerDimensions: { width: number; maxHeight: number } | { width: number; height: number }
   platform: 'desktop' | 'web'
   locale: string
   timeZone: string
@@ -36,11 +43,12 @@ export type McpAppHostOptions = {
   csp: McpAppCsp | undefined
   post: (message: unknown) => void
   hostContext: () => McpAppHostContext
-  callTool: (name: string, args: Params) => Promise<McpAppToolResult>
+  callTool: (name: string, args: Params, signal?: AbortSignal) => Promise<McpAppToolResult>
   readResource: (uri: string) => Promise<unknown>
   openLink: (url: string) => Promise<void>
   onSizeChanged: (height: number) => void
   onRequestTeardown: () => void
+  extras?: McpAppHostExtras
 }
 
 export type McpAppHost = {
@@ -68,9 +76,11 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
   let disposed = false
   let toolCall: { input: unknown; result: McpAppToolResult | null } | null = null
   let toolCallSent = false
-  let pending = 0
+  const pending = new Set<{ id: JsonRpcId; controller: AbortController }>()
   let sentContext: McpAppHostContext | null = null
   let nextHostRequest = 0
+  let appDisplayModes: string[] | undefined
+  const extras = options.extras ?? {}
   const hostRequests = new Map<string, () => void>()
 
   const post = (message: unknown): void => {
@@ -96,27 +106,34 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
     }
   }
 
-  const answer = (id: JsonRpcId, run: () => Promise<unknown>): void => {
-    if (pending >= MAX_PENDING_REQUESTS) {
+  const answer = (id: JsonRpcId, run: (signal: AbortSignal) => Promise<unknown>): void => {
+    if (pending.size >= MAX_PENDING_REQUESTS) {
       fail(id, -32000, 'Too many requests in flight.')
       return
     }
-    pending += 1
-    void run().then(
-      (result) => {
-        pending -= 1
-        respond(id, result)
-      },
-      (error: unknown) => {
-        pending -= 1
-        fail(id, -32000, errorMessage(error))
+    const request = { id, controller: new AbortController() }
+    pending.add(request)
+    const settle = (send: () => void): void => {
+      pending.delete(request)
+      if (!request.controller.signal.aborted) {
+        send()
       }
+    }
+    void run(request.controller.signal).then(
+      (result) => settle(() => respond(id, result)),
+      (error: unknown) => settle(() => fail(id, -32000, errorMessage(error)))
     )
   }
 
   const handleRequest = (id: JsonRpcId, method: string, params: Params): void => {
     switch (method) {
-      case 'ui/initialize':
+      case 'ui/initialize': {
+        const declared = isRecord(params.appCapabilities)
+          ? params.appCapabilities.availableDisplayModes
+          : undefined
+        appDisplayModes = Array.isArray(declared)
+          ? declared.filter((mode): mode is string => typeof mode === 'string')
+          : undefined
         sentContext = options.hostContext()
         respond(id, {
           protocolVersion: MCP_APP_PROTOCOL_VERSION,
@@ -126,11 +143,13 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
             serverTools: {},
             serverResources: {},
             logging: {},
+            ...mcpAppExtraCapabilities(extras),
             sandbox: options.csp ? { csp: options.csp } : {}
           },
           hostContext: sentContext
         })
         return
+      }
       case 'ping':
         respond(id, {})
         return
@@ -141,7 +160,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
           fail(id, -32602, 'tools/call needs a tool name and object arguments.')
           return
         }
-        answer(id, () => options.callTool(name, args))
+        answer(id, (signal) => options.callTool(name, args, signal))
         return
       }
       case 'resources/read': {
@@ -162,13 +181,30 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
         answer(id, () => options.openLink(url).then(() => ({})))
         return
       }
-      default:
-        fail(id, -32601, `Method not found: ${method}`)
+      default: {
+        const handled = answerMcpAppExtraRequest(
+          method,
+          params,
+          extras,
+          { current: () => options.hostContext().displayMode, appModes: () => appDisplayModes },
+          { answer: (run) => answer(id, run), fail: (code, message) => fail(id, code, message) }
+        )
+        if (!handled) {
+          fail(id, -32601, `Method not found: ${method}`)
+        }
+      }
     }
   }
 
   const handleNotification = (method: string, params: Params): void => {
-    if (method === 'ui/notifications/initialized' && !initialized) {
+    if (method === 'notifications/cancelled' && isId(params.requestId)) {
+      // The app dropped its response handler; keep the in-flight slot occupied until work settles.
+      pending.forEach((request) => {
+        if (request.id === params.requestId) {
+          request.controller.abort()
+        }
+      })
+    } else if (method === 'ui/notifications/initialized' && !initialized) {
       initialized = true
       sendToolCall()
       host.updateHostContext()
@@ -177,6 +213,11 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
     } else if (method === 'ui/notifications/request-teardown') {
       options.onRequestTeardown()
     }
+  }
+
+  const abortPending = (): void => {
+    pending.forEach((request) => request.controller.abort())
+    pending.clear()
   }
 
   const host: McpAppHost = {
@@ -258,6 +299,7 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
         const finish = (): void => {
           clearTimeout(timer)
           disposed = true
+          abortPending()
           resolve()
         }
         // An app that never initialized has nothing to save and may not be listening.
@@ -275,9 +317,8 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
       }),
     dispose: () => {
       disposed = true
-      for (const finish of hostRequests.values()) {
-        finish()
-      }
+      abortPending()
+      hostRequests.forEach((finish) => finish())
       hostRequests.clear()
     }
   }

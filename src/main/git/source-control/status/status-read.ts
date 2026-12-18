@@ -12,6 +12,7 @@ import {
   reuseOrRecomputeGitStatusLineStats
 } from '../../../../shared/git/status/git-status-line-stats-cache'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import { readStatusPorcelain } from './status-porcelain-stream'
 import { readIndexRowsPastLimit } from './status-index-past-limit'
@@ -80,7 +81,7 @@ const STATUS_READ_ERROR_MAX_LENGTH = 1_000
 function describeStatusReadError(error: unknown): string {
   const stderr = readGitCommandFailureStderr(error)?.trim()
   const text = stderr || (error instanceof Error ? error.message : String(error))
-  return text.slice(0, STATUS_READ_ERROR_MAX_LENGTH)
+  return sliceAtCodeUnitLimit(text, STATUS_READ_ERROR_MAX_LENGTH)
 }
 
 async function runGetStatus(
@@ -90,7 +91,7 @@ async function runGetStatus(
   const lineStatsCacheKey = getStatusLineStatsCacheKey(worktreePath, options)
   const lineStatsWriteToken =
     options.includeLineStats === false ? null : beginGitStatusLineStatsCacheWrite(lineStatsCacheKey)
-  let effectiveUpstreamStatus: GitUpstreamStatus | undefined
+  let upstreamProbe: Promise<GitUpstreamStatus | undefined> | undefined
   let statusSucceeded = false
   let readError: string | undefined
   const limit = resolveGitStatusLimit(options.limit)
@@ -175,19 +176,15 @@ async function runGetStatus(
         upstreamName,
         options
       )
-      try {
-        // Shared probes outlive individual callers; one abort must not reject other readers.
-        const { signal: _requestSignal, ...sharedProbeOptions } = options
-        effectiveUpstreamStatus = await readOrProbeEffectiveUpstreamStatus(
-          cacheKey,
-          worktreePath,
-          branchName,
-          sharedProbeOptions,
-          options.bypassEffectiveUpstreamNegativeCache === true
-        )
-      } catch {
-        // Polling tolerates upstream probe failures; explicit upstream actions surface them.
-      }
+      // Shared probes outlive individual callers and can run alongside line counts.
+      const { signal: _requestSignal, ...sharedProbeOptions } = options
+      upstreamProbe = readOrProbeEffectiveUpstreamStatus(
+        cacheKey,
+        worktreePath,
+        branchName,
+        sharedProbeOptions,
+        options.bypassEffectiveUpstreamNegativeCache === true
+      ).catch(() => undefined)
     }
   }
 
@@ -217,6 +214,7 @@ async function runGetStatus(
     clearGitStatusLineStatsCacheKey(lineStatsCacheKey, lineStatsWriteToken)
   }
 
+  const effectiveUpstreamStatus = upstreamProbe ? await upstreamProbe : undefined
   // Cancellation during follow-up probes must still reject.
   if (options.signal?.aborted) {
     const error = new Error('The operation was aborted.')

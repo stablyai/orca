@@ -30,6 +30,7 @@ import type { AgentSessionRecord } from './lifecycle/agent-session-record'
 import type { AgentProviderSessionMetadata } from './lifecycle/agent-session-resume'
 import type { NativeChatSubagentEntry } from '../native-chat/native-chat-types'
 import type { AgentSessionStatusPermissionFields } from './options/permissions/agent-session-status-permission-fields'
+import type { StructuredAgentSessionTargetSelection } from './requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionProjectedStatus } from './view/structured-agent-session-projection'
 
 import type {
@@ -56,11 +57,7 @@ export type AgentSessionLatestTurn = {
 
 export const AGENT_SESSION_ID_MAX_LENGTH = 512
 
-/** Use 40 rows to match mobile's rendered page without visible fill-in. */
-export const AGENT_SESSION_HISTORY_DEFAULT_LIMIT = 40
-/** Initial desktop chat open window; older history pages in on scroll. */
-export const AGENT_SESSION_INITIAL_HISTORY_LIMIT = 75
-export const AGENT_SESSION_HISTORY_MAX_LIMIT = 200
+export * from './agent-session-history-limits'
 
 export const AGENT_SESSION_HISTORY_DIRECTIONS = ['tail', 'before', 'after'] as const
 /** tail/before read reduced history and survive compaction; after catches up from replayable rows. */
@@ -241,6 +238,8 @@ export type AgentSessionStatusSummary = {
   reportedModel?: string
   /** The current child's provider fallback model; moving it makes clients re-read options. */
   fallbackModel?: string
+  /** Live steering mode when negotiated dynamically (e.g. Hermes /steer); moving it makes clients re-read options. */
+  steering?: 'inject' | 'queue'
   /** The chat's saved effort, Fast and speed picks, encoded; another device's pick moves them so a
    *  client re-reads options. Absent from older hosts. */
   effort?: string
@@ -248,6 +247,8 @@ export type AgentSessionStatusSummary = {
   serviceTier?: string
   /** Saved next-turn intent; moves clients' option stamps without a turn or model change. */
   interactionMode?: 'default' | 'plan'
+  /** Passive next-turn agent pick staged on the record; inherited by non-composer wakes. Absent from older hosts. */
+  stagedTargetSelection?: StructuredAgentSessionTargetSelection
   /** The tool the running turn is inside, else the last one it used. Absent unless `status`
    *  is 'working'. */
   toolName?: string
@@ -303,6 +304,8 @@ export type AgentSessionStatusSummary = {
   /** Host-path directory the session is held to regardless of its workspace's current directory
    *  (a floating chat's pinned folder). Absent means resolve the workspace id; older hosts omit it. */
   launchDirectory?: string
+  /** Closing this chat's tab only hides it and leaves the agent running (a bot's home chat). Absent from older hosts. */
+  keepRunningOnClose?: true
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number
@@ -410,6 +413,10 @@ export type AgentSessionOptionResult = {
   value: string
   /** Full effective next-turn values when the provider reconciled related options. */
   options?: Record<string, string>
+}
+
+export type AgentSessionTargetSelectionResult = {
+  stagedTargetSelection: StructuredAgentSessionTargetSelection | null
 }
 
 export type AgentSessionOptionChoice = {

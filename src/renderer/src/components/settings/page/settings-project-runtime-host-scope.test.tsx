@@ -66,7 +66,6 @@ it('offers a local C:\\ folder its runtime setting while Settings is scoped to a
     view: { isSectionMounted: () => true },
     // The Settings host picker is on a WSL host: its probe reports Linux; the desktop is Windows.
     terminal: {
-      isWindowsTerminalHost: false,
       windowsTerminalCapabilities: linuxHostCapabilities,
       localWslSupportedPlatform: true,
       localWindowsRuntimeCapabilities: desktopCapabilities

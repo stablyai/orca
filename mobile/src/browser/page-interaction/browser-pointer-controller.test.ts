@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createBrowserPointerController } from './browser-pointer-controller'
 import {
   accumulateBrowserWheelDelta,
@@ -25,11 +25,12 @@ const GEOMETRY: BrowserFrameGeometry = {
 function makeHarness(initialZoom: BrowserZoomState = { scale: 1, offsetX: 0, offsetY: 0 }) {
   let zoom = { ...initialZoom }
   let covered = false
+  let geometry = GEOMETRY
   const clicks: { point: BrowserPoint; button: 'left' | 'right' }[] = []
   const longPresses: BrowserPoint[] = []
   const wheels: { point: BrowserPoint; dx: number; dy: number; gestureId: number }[] = []
   const controller = createBrowserPointerController({
-    getGeometry: () => GEOMETRY,
+    getGeometry: () => geometry,
     getZoom: () => zoom,
     isPageCovered: () => covered,
     onZoom: (next) => {
@@ -45,13 +46,88 @@ function makeHarness(initialZoom: BrowserZoomState = { scale: 1, offsetX: 0, off
     longPresses,
     wheels,
     getZoom: () => zoom,
+    setGeometry: (next: BrowserFrameGeometry) => {
+      geometry = next
+    },
     setCovered: (next: boolean) => {
       covered = next
     }
   }
 }
 
+const finger = {
+  pointerId: 1,
+  pointerType: 'touch',
+  isPrimary: true,
+  button: 0,
+  x: 100,
+  y: 200,
+  now: 0
+}
+
 describe('createBrowserPointerController', () => {
+  it('includes the release sample without turning a tap or cancelled drag into a scroll', () => {
+    const { controller, clicks, wheels } = makeHarness()
+    controller.pointerDown(finger)
+    controller.pointerUp({ ...finger, y: 185, now: 20 })
+    controller.pointerDown(finger)
+    controller.pointerUp({ ...finger, y: 150, now: 20 })
+    controller.pointerDown(finger)
+    controller.pointerMove({ ...finger, y: 180, now: 25 })
+    controller.pointerMove({ ...finger, y: 165, now: 30 })
+    controller.pointerCancel(1)
+    expect(clicks).toEqual([{ point: { x: 100, y: 185 }, button: 'left' }])
+    expect(wheels.map((w) => w.dy)).toEqual([-50, -20])
+  })
+
+  it('pans first and sends only overflow on a zoomed lift', () => {
+    const h = makeHarness({ scale: 2, offsetX: 0, offsetY: -150 })
+    h.controller.pointerDown(finger)
+    h.controller.pointerMove({ ...finger, y: 170, now: 25 })
+    h.controller.pointerUp({ ...finger, y: 125, now: 30 })
+    expect(h.getZoom().offsetY).toBe(-200)
+    expect(h.wheels.map((w) => w.dy)).toEqual([-25])
+  })
+
+  it('latches the first in-frame point after a margin and reanchors after resize', () => {
+    const h = makeHarness()
+    h.setGeometry({ ...GEOMETRY, offsetY: 100, renderedHeight: 200 })
+    h.controller.pointerDown({ ...finger, y: 20 })
+    h.controller.pointerMove({ ...finger, y: 60, now: 30 })
+    h.controller.pointerMove({ ...finger, y: 120, now: 60 })
+    h.controller.pointerMove({ ...finger, y: 160, now: 90 })
+    h.setGeometry(GEOMETRY)
+    h.controller.pointerMove({ ...finger, y: 190, now: 120 })
+    h.controller.pointerUp({ ...finger, y: 210, now: 130 })
+    expect(h.wheels.map((w) => w.point.y)).toEqual([60, 120, 120, 190, 190])
+  })
+
+  it('leaves a two-finger midpoint behind and anchors at the remaining finger', () => {
+    const { controller, wheels } = makeHarness()
+    controller.pointerDown(finger)
+    const other = { ...finger, pointerId: 2, isPrimary: false, x: 200 }
+    controller.pointerDown(other)
+    controller.pointerMove({ ...finger, y: 170, now: 30 })
+    controller.pointerMove({ ...other, y: 170, now: 35 })
+    controller.pointerUp({ ...other, y: 170, now: 40 })
+    controller.pointerMove({ ...finger, y: 140, now: 70 })
+    controller.pointerUp({ ...finger, y: 110, now: 80 })
+    expect(wheels.map((w) => w.point)).toEqual([
+      { x: 150, y: 170 },
+      { x: 100, y: 170 },
+      { x: 100, y: 170 }
+    ])
+  })
+
+  it('ignores a distant lift after an undecided two-finger gesture', () => {
+    const { controller, wheels } = makeHarness()
+    controller.pointerDown(finger)
+    controller.pointerDown({ ...finger, pointerId: 2, isPrimary: false, x: 200 })
+    controller.pointerUp({ ...finger, pointerId: 2, x: 200, now: 30 })
+    controller.pointerUp({ ...finger, y: 100, now: 60 })
+    expect(wheels).toEqual([])
+  })
+
   it('distinguishes taps, slow mouse clicks, and drags with release flush', () => {
     const h = makeHarness()
 
@@ -99,8 +175,8 @@ describe('createBrowserPointerController', () => {
     h.controller.pointerMove({ pointerId: 3, x: 100, y: 160, now: 1040 })
     h.controller.pointerUp({ pointerId: 3, x: 100, y: 160, now: 1045 })
     expect(h.wheels).toEqual([
-      { point: { x: 100, y: 170 }, dx: 0, dy: -30, gestureId: 3 },
-      { point: { x: 100, y: 160 }, dx: 0, dy: -10, gestureId: 3 }
+      { point: { x: 100, y: 200 }, dx: 0, dy: -30, gestureId: 3 },
+      { point: { x: 100, y: 200 }, dx: 0, dy: -10, gestureId: 3 }
     ])
   })
 
@@ -211,7 +287,7 @@ describe('createBrowserPointerController', () => {
     expect(h.getZoom().scale).toBe(1)
     h.controller.pointerUp({ pointerId: 4, x: 200, y: 200, now: 200 })
     h.controller.pointerMove({ pointerId: 3, x: 105, y: 205, now: 230 })
-    h.controller.pointerUp({ pointerId: 3, x: 105, y: 205, now: 240 })
+    h.controller.pointerUp({ pointerId: 3, x: 105, y: 250, now: 240 })
 
     expect(h.wheels).toEqual([])
     expect(h.clicks).toEqual([])
@@ -245,7 +321,7 @@ describe('createBrowserPointerController', () => {
       ).toBe(false)
       h.controller.pointerMove({ pointerId: 1, x: 100, y: 160, now: 30 })
       h.controller.pointerUp({ pointerId: 1, x: 100, y: 160, now: 40 })
-      expect(h.wheels).toEqual([{ point: { x: 100, y: 160 }, dx: 0, dy: -40, gestureId: 1 }])
+      expect(h.wheels).toEqual([{ point: { x: 100, y: 200 }, dx: 0, dy: -40, gestureId: 1 }])
       h.wheels.length = 0
 
       // Long-press right-click suppresses subsequent finger drift before release.
@@ -354,5 +430,137 @@ describe('createBrowserPointerController', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('touch fling', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  // 160px up in 64ms: 2.5 px/ms at lift.
+  function flick(h: ReturnType<typeof makeHarness>, pointerId = 1) {
+    const f = { ...finger, pointerId, y: 300 }
+    h.controller.pointerDown(f)
+    for (const [y, now] of [
+      [260, 16],
+      [220, 32],
+      [180, 48]
+    ] as const) {
+      h.controller.pointerMove({ ...f, y, now })
+    }
+    h.controller.pointerUp({ ...f, y: 140, now: 64 })
+    return h.wheels.length
+  }
+  const sumDy = (wheels: { dy: number }[]) => wheels.reduce((sum, w) => sum + w.dy, 0)
+
+  it('glides past the finger on the same gesture and anchor, and survives lostpointercapture', () => {
+    const h = makeHarness()
+    const dragged = flick(h)
+    expect(sumDy(h.wheels)).toBe(-160)
+    h.controller.pointerCancel(1)
+    vi.advanceTimersByTime(3000)
+    const glide = h.wheels.slice(dragged)
+    expect(glide.length).toBeGreaterThan(10)
+    expect(new Set(h.wheels.map((w) => w.gestureId)).size).toBe(1)
+    expect(glide.every((w) => w.point.x === 100 && w.point.y === 300)).toBe(true)
+    // 2.5 px/ms decays to the 0.12 px/ms stop over a 500ms time constant.
+    expect(sumDy(glide)).toBeCloseTo(-500 * (2.5 - 0.12), 6)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('does not glide after a slow drag or a rest before lift', () => {
+    const h = makeHarness()
+    h.controller.pointerDown({ ...finger, y: 300 })
+    h.controller.pointerMove({ ...finger, y: 270, now: 300 })
+    h.controller.pointerUp({ ...finger, y: 240, now: 600 })
+    h.controller.pointerDown({ ...finger, y: 300, now: 1000 })
+    h.controller.pointerMove({ ...finger, y: 280, now: 1016 })
+    h.controller.pointerMove({ ...finger, y: 260, now: 1032 })
+    h.controller.pointerMove({ ...finger, y: 240, now: 1048 })
+    h.controller.pointerMove({ ...finger, y: 240, now: 1070 })
+    h.controller.pointerUp({ ...finger, y: 240, now: 1098 })
+    const lifted = h.wheels.length
+    expect(sumDy(h.wheels)).toBe(-120)
+    vi.advanceTimersByTime(3000)
+    expect(h.wheels.length).toBe(lifted)
+  })
+
+  it('stops on a catching touch without a tap or long press, and a catch can drag on', () => {
+    const h = makeHarness()
+    flick(h)
+    vi.advanceTimersByTime(100)
+    h.controller.pointerDown({ ...finger, now: 1000 })
+    const caught = h.wheels.length
+    vi.advanceTimersByTime(1000)
+    h.controller.pointerUp({ ...finger, now: 2000 })
+    expect(h.wheels.length).toBe(caught)
+    expect(h.clicks).toEqual([])
+    expect(h.longPresses).toEqual([])
+
+    flick(h)
+    vi.advanceTimersByTime(100)
+    h.controller.pointerDown({ ...finger, now: 3000 })
+    const before = h.wheels.length
+    h.controller.pointerMove({ ...finger, y: 140, now: 3400 })
+    h.controller.pointerUp({ ...finger, y: 140, now: 3500 })
+    expect(sumDy(h.wheels.slice(before))).toBe(-60)
+    expect(h.clicks).toEqual([])
+  })
+
+  it('stops for cancel, native wheel, and mouse or pen presses, keeping their clicks', () => {
+    const h = makeHarness()
+    const stop = [
+      () => h.controller.cancel(),
+      () => h.controller.wheel({ x: 50, y: 50, deltaX: 0, deltaY: 10, ctrlKey: false, now: 5000 }),
+      () => {
+        h.controller.pointerDown({ ...finger, pointerType: 'mouse', pointerId: 7, now: 5000 })
+        h.controller.pointerUp({ ...finger, pointerId: 7, now: 5010 })
+      },
+      () => {
+        h.controller.pointerDown({ ...finger, pointerType: 'pen', pointerId: 8, now: 6000 })
+        h.controller.pointerUp({ ...finger, pointerId: 8, now: 6010 })
+      }
+    ]
+    for (const run of stop) {
+      flick(h)
+      vi.advanceTimersByTime(100)
+      run()
+      vi.advanceTimersByTime(100)
+      const stopped = h.wheels.length
+      vi.advanceTimersByTime(3000)
+      expect(h.wheels.length).toBe(stopped)
+    }
+    expect(h.clicks.map((c) => c.button)).toEqual(['left', 'left'])
+  })
+
+  it('does not glide after a zoomed pan or a two-finger scroll', () => {
+    const zoomed = makeHarness({ scale: 2, offsetX: 0, offsetY: 0 })
+    flick(zoomed)
+    const panned = zoomed.wheels.length
+    vi.advanceTimersByTime(3000)
+    expect(zoomed.wheels.length).toBe(panned)
+
+    const h = makeHarness()
+    const other = { ...finger, pointerId: 2, isPrimary: false, x: 200, y: 300 }
+    h.controller.pointerDown({ ...finger, y: 300 })
+    h.controller.pointerDown(other)
+    for (const [y, now] of [
+      [260, 16],
+      [220, 32],
+      [180, 48]
+    ] as const) {
+      h.controller.pointerMove({ ...finger, y, now })
+      h.controller.pointerMove({ ...other, y, now })
+    }
+    h.controller.pointerUp({ ...other, y: 180, now: 56 })
+    h.controller.pointerUp({ ...finger, y: 180, now: 64 })
+    const scrolled = h.wheels.length
+    expect(scrolled).toBeGreaterThan(0)
+    vi.advanceTimersByTime(3000)
+    expect(h.wheels.length).toBe(scrolled)
   })
 })

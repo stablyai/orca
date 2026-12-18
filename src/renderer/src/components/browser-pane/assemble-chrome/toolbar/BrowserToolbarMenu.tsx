@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { emitBrowserCookieImportToast } from '@/lib/browser/cookies/browser-cookie-import-toast'
 import { useAppStore } from '@/store/index'
+import { useAppStoreEntry, useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { shouldShowBrowserImportHint } from '../profile-routing/browser-import-hint-visibility'
 import type {
@@ -19,6 +20,7 @@ import type { BrowserChromeOverflowMenuProps } from './browser-chrome-toolbar'
 import type { BrowserPageSiteDisplaySource } from './browser-page-site-display-source'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
 import { useBrowserPageCookieImport } from '../profile-routing/use-browser-page-cookie-import'
+import { useBrowserCookieRefresh } from '../profile-routing/use-browser-cookie-refresh'
 import { switchServerBrowserPageProfile } from '../profile-routing/server-browser-page-profile-switch'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -31,6 +33,8 @@ import {
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { browserCookieImportPageSite } from '@/lib/browser/cookies/browser-cookie-import-page-site'
+import { appStoreActions } from '@/store/actions'
 
 const NO_PROFILES: BrowserSessionProfile[] = []
 
@@ -87,19 +91,26 @@ export function BrowserToolbarMenu({
     ? toRuntimeExecutionHostId(profileEnvironmentId)
     : LOCAL_EXECUTION_HOST_ID
   const showsCookieImport = !streamedPage
-  const listedProfiles = useAppStore((s) => s.browserSessionProfilesByHostId[profileHostId])
+  const listedProfiles = useAppStoreEntry('browserSessionProfilesByHostId', profileHostId)
   const browserSessionProfiles = listedProfiles ?? NO_PROFILES
-  const fetchBrowserSessionProfiles = useAppStore((s) => s.fetchBrowserSessionProfiles)
-  const switchBrowserTabProfile = useAppStore((s) => s.switchBrowserTabProfile)
-  const createBrowserSessionProfile = useAppStore((s) => s.createBrowserSessionProfile)
-  const importCookiesFromBrowser = useAppStore((s) => s.importCookiesFromBrowser)
-  const importCookiesToProfile = useAppStore((s) => s.importCookiesToProfile)
-  const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
-  const browserCookieTourStepActive = useAppStore(
+  const fetchBrowserSessionProfiles = appStoreActions.fetchBrowserSessionProfiles
+  const switchBrowserTabProfile = appStoreActions.switchBrowserTabProfile
+  const createBrowserSessionProfile = appStoreActions.createBrowserSessionProfile
+  const importCookiesFromBrowser = appStoreActions.importCookiesFromBrowser
+  const readPageSite = (): string | null =>
+    browserCookieImportPageSite(
+      useAppStore
+        .getState()
+        .browserPagesByWorkspace[workspaceId]?.find((page) => page.id === browserPageId)?.url
+    )
+  const importCookiesToProfile = appStoreActions.importCookiesToProfile
+  const browserSessionImportState = useAppStoreKey('browserSessionImportState')
+  const browserCookieTourStepActive = useAppStoreFields(
+    ['activeContextualTourId', 'activeContextualTourStepIndex'],
     (s) => s.activeContextualTourId === 'browser' && s.activeContextualTourStepIndex === 1
   )
-  const browserImportHintHidden = useAppStore((s) => s.browserImportHintHidden)
-  const persistedUIReady = useAppStore((s) => s.persistedUIReady)
+  const browserImportHintHidden = useAppStoreKey('browserImportHintHidden')
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
   // Force the menu open for the tour unless a new tab page is already showing the Import hint.
   const importHintOnPage =
     isBlankTab && shouldShowBrowserImportHint({ persistedUIReady, browserImportHintHidden })
@@ -163,6 +174,12 @@ export function BrowserToolbarMenu({
   }
 
   const effectiveProfileId = currentProfileId ?? 'default'
+  const cookieRefresh = useBrowserCookieRefresh({
+    profileId: effectiveProfileId,
+    pageRoute,
+    enabled: showsCookieImport && menuOpen,
+    onChooseSource: () => setImportPickerOpen(true)
+  })
 
   const defaultProfile = browserSessionProfiles.find((p) => p.id === 'default')
   const allProfiles = defaultProfile
@@ -358,11 +375,15 @@ export function BrowserToolbarMenu({
                 onFetchDetectedBrowsers: () => void fetchDetectedBrowsers(),
                 browserSessionImportState,
                 pageRoute,
+                readPageSite,
                 pickerOpen: importPickerOpen,
                 onPickerOpenChange: setImportPickerOpen,
                 onImportFromBrowser: (browserFamily, browserProfile) =>
                   void handleImportFromBrowser(browserFamily, browserProfile),
-                onImportFromFile: () => void handleImportFromFile()
+                onImportFromFile: () => void handleImportFromFile(),
+                refreshSource: cookieRefresh.source,
+                isRefreshingCookies: cookieRefresh.refreshing,
+                onRefreshCookies: () => cookieRefresh.refresh(false)
               }
             : null
         }

@@ -10,6 +10,7 @@ import {
   isDrivingInputKind,
   type TerminalInputKind
 } from '../../../../shared/terminal/input/terminal-input-kind'
+import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 
 export type TerminalRunFacts = {
   /** This process was started for its pane, not reattached, adopted or cold-restored. */
@@ -36,6 +37,8 @@ type TerminalRunRecord = {
   /** When main committed a process it started (spawn, split or cold restore); null for one it
    *  attached to, whose start main never saw. */
   processStartedAt: number | null
+  /** Options on the command Orca started this process with. */
+  launchSessionOptions?: Readonly<Record<string, SessionOptionValue>>
 }
 
 // Why not the binding origin: a split outranks a reattach there, but only an attach keeps a process.
@@ -151,6 +154,34 @@ export class TerminalRunFactsRegister {
     if (run && isDrivingInputKind(inputKind)) {
       run.firstUserInputAt ??= now
     }
+  }
+
+  /** Attaches the launch options to the run main just committed for this incarnation. */
+  noteLaunchSessionOptions(
+    ptyId: string,
+    incarnationId: string | null,
+    values: Readonly<Record<string, SessionOptionValue>>
+  ): void {
+    const run = this.runsByPtyId.get(ptyId)
+    if (run && run.incarnationId === incarnationId) {
+      run.launchSessionOptions = values
+    }
+  }
+
+  /** The options Orca launched this process with, only while no input has driven it (pointer
+   *  reports included, as a click can pick in a TUI): after that they may no longer hold. */
+  readUntypedLaunchSessionOptions(
+    ptyId: string,
+    incarnationId: string | null
+  ): Readonly<Record<string, SessionOptionValue>> | undefined {
+    const run = this.runsByPtyId.get(ptyId)
+    const facts = this.read(ptyId, incarnationId)
+    return run?.incarnationId === incarnationId &&
+      facts.freshSpawn &&
+      facts.firstUserInputAt === null &&
+      !this.lastDrivingInputAtByPtyId.has(ptyId)
+      ? run.launchSessionOptions
+      : undefined
   }
 
   /** A client opened this PTY's tab by the user's act; a later process starts unopened. */

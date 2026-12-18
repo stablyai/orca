@@ -1,4 +1,7 @@
 // In-memory bounded ring buffer of recent seen group/topic messages (Telegram has no history API).
+import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { localConnectorContextItem } from '../local-connectors/admission'
 
 export const TELEGRAM_RECENT_CONTEXT_MAX_MESSAGES = 20
 export const TELEGRAM_RECENT_CONTEXT_MAX_RINGS = 256
@@ -6,8 +9,8 @@ export const TELEGRAM_RECENT_CONTEXT_MAX_CHARS = 1000
 
 export type TelegramRecentMessage = {
   messageId: number
+  senderId: string
   senderName: string
-  senderUsername?: string
   text: string
   timestampSec: number
 }
@@ -49,7 +52,7 @@ export class TelegramRecentContext {
       ...entry,
       text:
         text.length > TELEGRAM_RECENT_CONTEXT_MAX_CHARS
-          ? `${text.slice(0, TELEGRAM_RECENT_CONTEXT_MAX_CHARS - 1)}…`
+          ? `${sliceAtCodeUnitLimit(text, TELEGRAM_RECENT_CONTEXT_MAX_CHARS - 1)}…`
           : text
     }
     const next = [...existing.filter((m) => m.messageId !== clipped.messageId), clipped].slice(
@@ -77,21 +80,19 @@ export class TelegramRecentContext {
       : list.filter((m) => m.messageId !== excludeMessageId)
   }
 
-  formatContextBlock(
+  readContextItems(
     telegramBotId: string,
     chatId: number,
     topicId: number | undefined,
-    excludeMessageId?: number
-  ): string | null {
-    const items = this.readExcluding(telegramBotId, chatId, topicId, excludeMessageId)
-    if (items.length === 0) {
-      return null
-    }
-    const lines = items.map((item) => {
-      const handle = item.senderUsername ? ` (@${item.senderUsername})` : ''
-      return `- ${item.senderName}${handle}: ${item.text}`
-    })
-    return `<recent_context>\n${lines.join('\n')}\n</recent_context>`
+    excludeMessageId: number | undefined,
+    roleOf: (senderId: string) => 'owner' | 'member' | null
+  ): ConnectorContextItem[] {
+    return this.readExcluding(telegramBotId, chatId, topicId, excludeMessageId).map((m) =>
+      localConnectorContextItem(
+        { userId: m.senderId, name: m.senderName, text: m.text },
+        roleOf(m.senderId)
+      )
+    )
   }
 
   migrateChat(telegramBotId: string, oldChatId: number, newChatId: number): void {

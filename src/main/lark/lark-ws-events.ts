@@ -47,6 +47,27 @@ export type LarkBotChatEvent = {
   operatorOpenId?: string
 }
 
+export function decodeLarkMentions(raw: unknown): LarkMessageMention[] {
+  if (!Array.isArray(raw)) {
+    return []
+  }
+  const mentions: LarkMessageMention[] = []
+  for (const entry of raw) {
+    const rec = asLarkRecord(entry)
+    const key = asLarkString(rec?.key)
+    if (!rec || !key) {
+      continue
+    }
+    const idRec = asLarkRecord(rec.id)
+    mentions.push({
+      key,
+      openId: asLarkString(rec.id) ?? asLarkString(idRec?.open_id) ?? asLarkString(rec.open_id),
+      name: asLarkString(rec.name)
+    })
+  }
+  return mentions
+}
+
 export function decodeInboundMessageEvent(
   appId: string,
   raw: unknown
@@ -63,22 +84,6 @@ export function decodeInboundMessageEvent(
   if (!message || !messageId || !chatId) {
     return null
   }
-  const mentions: LarkMessageMention[] = []
-  if (Array.isArray(message.mentions)) {
-    for (const entry of message.mentions) {
-      const rec = asLarkRecord(entry)
-      const key = asLarkString(rec?.key)
-      if (!rec || !key) {
-        continue
-      }
-      const idRec = asLarkRecord(rec.id)
-      mentions.push({
-        key,
-        openId: asLarkString(idRec?.open_id) ?? asLarkString(rec.open_id),
-        name: asLarkString(rec.name)
-      })
-    }
-  }
   return {
     appId,
     eventId: asLarkString(root.event_id),
@@ -92,7 +97,7 @@ export function decodeInboundMessageEvent(
     content: asLarkString(message.content) ?? '',
     senderOpenId: asLarkString(senderId?.open_id) ?? '',
     senderType: asLarkString(sender?.sender_type) ?? 'user',
-    mentions,
+    mentions: decodeLarkMentions(message.mentions),
     createTime: asLarkString(message.create_time)
   }
 }

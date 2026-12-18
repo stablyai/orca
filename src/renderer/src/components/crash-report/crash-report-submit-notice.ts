@@ -37,7 +37,7 @@ function normalizedFailureMessage(error: unknown): string {
 }
 
 function asSentence(message: string): string {
-  return /[.!?]$/.test(message) ? message : `${message}.`
+  return /[.!?。！？]$/.test(message) ? message : `${message}.`
 }
 
 export function getCrashReportCopySubmissionFailure(

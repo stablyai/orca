@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { AttachmentTextRequest } from '../attachment-text/attachment-text-source'
 import {
   attachmentBase64Ranges,
@@ -198,4 +198,89 @@ it('propagates prefetched range failures and handles early cancellation without 
   } finally {
     process.off('unhandledRejection', onUnhandled)
   }
+})
+
+// Ranges answer only when the test releases them, so it can count how many are in flight.
+function heldHost(bytes: Buffer) {
+  const digest = createHash('sha256').update(bytes).digest('hex')
+  const reply = (request: AttachmentTextRequest) => {
+    const chunk = bytes.subarray(request.offset, request.offset + request.length)
+    return {
+      snapshot: digest,
+      size: bytes.length,
+      contentBase64: chunk.toString('base64'),
+      bytesRead: chunk.length,
+      eof: request.offset + chunk.length === bytes.length
+    }
+  }
+  const inFlight: (() => void)[] = []
+  return {
+    inFlight,
+    read: (request: AttachmentTextRequest): Promise<unknown> =>
+      request.length === 1
+        ? Promise.resolve({ ...reply(request), eof: false })
+        : new Promise((resolve) => {
+            inFlight.push(() => resolve(reply(request)))
+          })
+  }
+}
+
+const settled = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
+
+it('reads one range at a time until a range is fast, and again after a slow one', async () => {
+  const bytes = Buffer.from(Array.from({ length: 1_500_000 }, (_, index) => (index * 7) % 256))
+  const { read, inFlight } = heldHost(bytes)
+  let now = 0
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+  try {
+    const parts: string[] = []
+    const done = (async () => {
+      for await (const range of attachmentBase64Ranges(read, '/store/id/clip.mp4', 2_000_000, {
+        concurrency: 2,
+        slowRangeMs: 4_000
+      })) {
+        parts.push(range.base64)
+      }
+    })()
+    const inFlightAfter = async (elapsedMs: number): Promise<number> => {
+      now += elapsedMs
+      inFlight.shift()!()
+      await settled()
+      return inFlight.length
+    }
+    await settled()
+    expect(inFlight).toHaveLength(1)
+    expect(await inFlightAfter(1_000)).toBe(2)
+    expect(await inFlightAfter(1_000)).toBe(2)
+    expect(await inFlightAfter(5_000)).toBe(1)
+    // 6 s after its launch, but only 1 s after the range it queued behind: fast.
+    expect(await inFlightAfter(1_000)).toBe(2)
+    while (inFlight.length > 0) {
+      inFlight.shift()!()
+      await settled()
+    }
+    await done
+    expect(Buffer.from(parts.join(''), 'base64').equals(bytes)).toBe(true)
+  } finally {
+    clock.mockRestore()
+  }
+})
+
+it.each([0, -1, Number.NaN])('never widens with a slowRangeMs of %s', async (slowRangeMs) => {
+  const { read, inFlight } = heldHost(Buffer.alloc(900_000, 5))
+  const done = (async () => {
+    for await (const _range of attachmentBase64Ranges(read, '/store/id/clip.mp4', 2_000_000, {
+      concurrency: 2,
+      slowRangeMs
+    })) {
+      // drained
+    }
+  })()
+  await settled()
+  while (inFlight.length > 0) {
+    expect(inFlight).toHaveLength(1)
+    inFlight.shift()!()
+    await settled()
+  }
+  await done
 })

@@ -42,6 +42,7 @@ import {
   handBackRefused,
   pendingStructuredAgentSessionSendSettlement,
   reservations,
+  resetStructuredAgentSessionUploadTeardownForTests,
   retainUnconfirmed,
   runtimes,
   settleRecorded,
@@ -302,6 +303,7 @@ export function dropStructuredAgentSessionSends(sessionId: string): void {
 }
 
 export function resetStructuredAgentSessionSendsForTests(): void {
+  resetStructuredAgentSessionUploadTeardownForTests()
   resetStructuredAgentSessionReadOwnersForTests()
   for (const sessionId of structuredAgentSessionsWithPendingSends()) {
     publishStructuredAgentSessionSends(sessionId, { holds: 0 })
