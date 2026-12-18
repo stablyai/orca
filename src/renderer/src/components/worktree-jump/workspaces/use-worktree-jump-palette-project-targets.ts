@@ -15,6 +15,7 @@ import {
   buildCmdJSettingsResults
 } from '@/components/cmd-j/palette-results'
 import { getCmdJQuickActions } from '@/components/cmd-j/quick-actions'
+import { filterPaletteSettingsResults } from '@/components/cmd-j/palette-filter'
 import {
   buildPluginNewFileQuickActions,
   buildPluginQuickActions
@@ -47,6 +48,7 @@ export function useWorktreeJumpPaletteProjectTargets({
   hasQuery,
   deferredQuery,
   filterPredicate,
+  matchesProjectSettingsRepoId,
   groupHostIdByGroupId,
   defaultHostId
 }: WorktreeJumpPaletteProjectTargetsInput) {
@@ -54,9 +56,13 @@ export function useWorktreeJumpPaletteProjectTargets({
   const groupingSettings = useAppStoreKey('settings', (settings) =>
     getProjectGroupingSettings(settings)
   )
-  const settingsResults = useMemo(
+  const baseSettingsResults = useMemo(
     () => buildCmdJSettingsResults(settingsSections),
     [settingsSections]
+  )
+  const settingsResults = useMemo(
+    () => filterPaletteSettingsResults(baseSettingsResults, matchesProjectSettingsRepoId),
+    [baseSettingsResults, matchesProjectSettingsRepoId]
   )
   const t = useTranslate()
   const builtInActions = recomputeOn([t], getCmdJQuickActions)

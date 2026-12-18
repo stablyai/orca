@@ -467,6 +467,7 @@
     "hostStatus": {
       "continuedOutside": "Bu sohbetin dışında devam edildi.",
       "continuedOutsideRewound": "Bu sohbetin dışında devam edildi. Yukarıdaki önceki yanıtlar artık bu sohbetin geçmişinde yer almıyor.",
+      "continuedInNewHome": "Yeni bir ana sohbette devam edildi.",
       "antigravityOutdated": "Antigravity CLI sürümünüz 1.5.15'ten eski. Bu sohbet boşta kaldığında arka plandaki bir alt aracı durdurulabilir ve biten bir arka plan komutu bir sonraki mesajınıza kadar görünmeyebilir. \"agy update\" komutunu çalıştırın, ardından yeni bir sohbet başlatın.",
       "antigravityUpdated": "Antigravity CLI güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın.",
       "historyItemTooLarge": "Sohbetin bu bölümü gösterilemeyecek kadar büyüktü.",
@@ -507,6 +508,10 @@
     "nativeChatProse": {
       "attachedImage": "Ekli görsel",
       "openImageHint": "Görseli tam boyutta açar",
+      "imageUnavailable": "Görsel yüklenemedi",
+      "imageRetry": "Görsel yüklenemedi · Yeniden denemek için dokunun",
+      "imageLoading": "Görsel yükleniyor…",
+      "retryImageHint": "Görseli yeniden yüklemeyi dener",
       "pastedImage": "Yapıştırılan görsel",
       "imageCount": "{{count}} görsel"
     },
@@ -542,7 +547,8 @@
       "task": "Görev",
       "scheduling": "Planlanıyor",
       "scheduled": "Planlandı",
-      "opensDetails": "Ayrıntıları açar"
+      "opensDetails": "Ayrıntıları açar",
+      "loadedSkill": "{{value0}} becerisi yüklendi"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Tam mesajı yeniden yükle",
@@ -571,6 +577,10 @@
       "accountSwitch": "Bu tur {{from}} hesabıyla tamamlanıyor. Sonraki mesajınızda {{to}} kullanılacak.",
       "antigravityNativeAccountChanged": "Antigravity’nin kendi hesabı değişti. agy’yi başlatmadan önce hesabı “Hesaplar” bölümünden yeniden seçin.",
       "accountNotMoved": "Bu sohbet {{to}} hesabına taşınamadı: {{reason}}",
+      "accountSwitchFromUnknown": "Bu tur önceki hesapla tamamlanıyor. Sonraki mesajınızda {{to}} kullanılacak.",
+      "accountSwitchToUnknown": "Bu tur {{from}} ile tamamlanıyor. Sonraki mesajınızda seçilen hesap kullanılacak.",
+      "accountSwitchBothUnknown": "Bu tur önceki hesapla tamamlanıyor. Sonraki mesajınızda seçilen hesap kullanılacak.",
+      "accountNotMovedToUnknown": "Bu sohbet seçilen hesaba taşınamadı: {{reason}}",
       "modelFallback": "Claude model değiştirdi: {{from}} → {{to}}.",
       "signIn": "Oturum aç",
       "signInHint": "Bu sohbeti çalıştıran bilgisayarda bir terminal açar",
@@ -670,6 +680,8 @@
       "editInChatBox": "Düzenlemeniz sohbet kutusunda.",
       "queueChangedMove": "Bu kuyruk değişti. Mesajı taşımayı yeniden deneyin.",
       "reconnectToEdit": "Düzenlemek için yeniden bağlanın.",
+      "couldNotSend": "Gönderilemedi",
+      "couldNotSendRetryAfterTurn": "Gönderilemedi · Bu turdan sonra yeniden deneyin",
       "sendFailedWaitForAgent": "Gönderilemedi — ajan bitirdiğinde yeniden denemek için Gönder’e dokunun",
       "stoppedBeforeSent": "Gönderilmeden önce durduruldu"
     },
@@ -927,13 +939,21 @@
       "switchAccount": "Hesap değiştir",
       "accounts": "Hesaplar",
       "accountUnavailable": "Bu sohbet başka bir hesaba taşınamaz. Bunun yerine sohbeti başka bir ajana devredin.",
-      "autoContinueCancelFailed": "Otomatik devam iptal edilemedi. Tekrar deneyin.",
-      "autoContinueCancel": "Devam etme",
-      "statusResetAt": "{{time}} saatinde sıfırlandı",
-      "statusResetsAt": "{{time}} saatinde sıfırlanır",
-      "statusContinuesShortly": "Orca birazdan devam edecek",
-      "statusContinuesThen": "Orca o zaman devam edecek",
-      "statusWontContinue": "Orca otomatik olarak devam etmeyecek"
+      "title": "Kullanım sınırı",
+      "titleSession": "Oturum sınırı",
+      "titleWeekly": "Haftalık sınır",
+      "titleWeeklyModel": "Haftalık model sınırı",
+      "titleCredits": "Ek kullanım sınırı",
+      "metaReset": "Sıfırlandı",
+      "metaResets": "Sıfırlanma zamanı: {{time}}",
+      "metaLimitedAccount": "{{account}} · {{time}}",
+      "autoContinue": "Otomatik devam et",
+      "autoContinueAt": "Otomatik devam zamanı: {{time}}",
+      "autoContinueFailed": "Otomatik devam ayarı değiştirilemedi. Yeniden deneyin.",
+      "providerAccounts": "{{agent}} hesabı",
+      "providerAccountsNote": "Bu bilgisayardaki tüm {{agent}} sohbetlerinde kullanılan hesabı değiştirir.",
+      "accountOutUntil": "Sınır doldu · Yenilenme: {{time}}",
+      "accountPercentUsed": "%{{value}} kullanıldı"
     },
     "useImageUpload": {
       "attachFailed": "Eklenemedi",
@@ -1140,7 +1160,10 @@
         "message": "Mesaj",
         "handedOff": "Devredildi",
         "task": "Görev"
-      }
+      },
+      "agentWorker": "{{agent}} alt ajanı",
+      "openChat": "Sohbeti aç",
+      "openWorker": "Alt ajanı aç"
     },
     "urlRequest": {
       "title": "Oturum açmanız istendi",
@@ -1625,7 +1648,9 @@
       "planUpdated": "plan güncellendi",
       "tool": "1 araç",
       "tools": "{{value0}} araç",
-      "failed": "{{value0}} başarısız"
+      "failed": "{{value0}} başarısız",
+      "worker": "1 alt ajan",
+      "workers": "{{value0}} alt ajan"
     },
     "toolSheet": {
       "failed": "Başarısız",
@@ -1641,7 +1666,36 @@
       "copyAnswer": "Yanıtı kopyala",
       "headOnly": "Yalnızca başlangıç gösteriliyor. Kalanını yüklemek için yeniden açın.",
       "asked": "İstenen",
-      "answer": "Yanıt"
+      "answer": "Yanıt",
+      "taskResult": "Arka plan görevi"
+    },
+    "liveRail": {
+      "title": "Şu anda çalışanlar",
+      "failedSection": "Başarısız işlemler",
+      "planSection": "Plan",
+      "planProgress": "Tamamlanan: {{value0}}/{{value1}}",
+      "tasksSection": "Arka planda",
+      "workersSection": "Alt ajanlar",
+      "stopAll": "Tümünü durdur",
+      "asks": "Yanıtınız bekleniyor: {{value0}}",
+      "working": "Çalışıyor",
+      "failed": "İşlem başarısız",
+      "failedCount": "Başarısız: {{count}}",
+      "needsYou": "İlginizi bekliyor",
+      "needYouCount": "İlginizi bekleyen: {{count}}",
+      "running": "Çalışıyor",
+      "commandCount_one": "{{count}} komut",
+      "commandCount_other": "{{count}} komut",
+      "taskCount_one": "{{count}} görev",
+      "taskCount_other": "{{count}} görev",
+      "workerCount_one": "{{count}} alt ajan",
+      "workerCount_other": "{{count}} alt ajan"
+    },
+    "liveLine": {
+      "waitingOnCommands_one": "{{count}} komutun tamamlanması bekleniyor",
+      "waitingOnCommands_other": "{{count}} komutun tamamlanması bekleniyor",
+      "waitingOnTasks_one": "{{count}} arka plan görevinin tamamlanması bekleniyor",
+      "waitingOnTasks_other": "{{count}} arka plan görevinin tamamlanması bekleniyor"
     }
   },
   "common": {
@@ -1968,7 +2022,9 @@
       "noProjectsYet": "Henüz proje yok"
     },
     "newWorktreeModal": {
-      "remoteRepository": "Uzak repository"
+      "remoteRepository": "Uzak repository",
+      "agentDetectionFailed": "Yüklü ajanlar kontrol edilemedi",
+      "agentDetectionPending": "Yüklü ajanlar kontrol ediliyor…"
     },
     "newWorktreeModalDrawers": {
       "agent": "Ajan",
@@ -2329,15 +2385,7 @@
         "failed": "Başarısız oldu",
         "unexpected": "Beklenmedik şekilde durdu",
         "stopping": "Durduruluyor…",
-        "workerCount_one": "{{count}} alt ajan",
-        "workerCount_other": "{{count}} alt ajan",
-        "taskCount_one": "{{count}} görev",
-        "taskCount_other": "{{count}} görev",
-        "failedCount": "{{count}} başarısız",
-        "needsYouCount": "{{count}} sizi bekliyor",
-        "runningCount": "{{count}} çalışıyor",
-        "workersRegion": "Alt ajanlar",
-        "stopOnComputer": "Alt ajanları çalıştıkları bilgisayardan durdurun veya temizleyin"
+        "unavailable": "Durum bilinmiyor"
       },
       "steer": {
         "notAnswered": "Yanıtlanmadı",
@@ -2853,6 +2901,10 @@
       "emptyFile": "Boş dosya",
       "imageLabel": "{{title}} görseli"
     },
+    "filePreviewShare": {
+      "preparing": "Dosya paylaşıma hazırlanıyor…",
+      "retry": "Paylaşmayı yeniden dene"
+    },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} düzenleyicisi"
     },
@@ -3000,7 +3052,10 @@
       "usage": "Kullanım",
       "agents": "Ajanlar",
       "bots": "Botlar",
-      "chooseComputer": "{{desktop}}, başka bir masaüstü seçin"
+      "chooseComputer": "{{desktop}}, başka bir masaüstü seçin",
+      "more": "Diğer",
+      "activity": "Etkinlik",
+      "sessions": "Oturumlar"
     },
     "usage": {
       "active": "Etkin",
@@ -3068,13 +3123,17 @@
       "newBot": "Yeni bot",
       "workspaces": "Çalışma alanları",
       "agents": "Ajanlar",
-      "noResults": "“{{query}}” ile eşleşen bot, çalışma alanı veya ajan yok.",
-      "hint": "Tüm bilgisayarlardaki botları, çalışma alanlarını ve ajanları arayın."
+      "noResults": "“{{query}}” ile eşleşen Bots, çalışma alanı veya ajan yok.",
+      "hint": "Tüm bilgisayarlarda Bots, çalışma alanları ve ajanlar arasında arama yapın."
     },
     "start": {
       "title": "Başlat",
       "sideChatWith": "Yan sohbet başlat",
-      "allBots": "Tüm botlar"
+      "allBots": "Tüm Bots"
+    },
+    "more": {
+      "tasksNeedsComputer": "Görevlerini görmek için bir bilgisayar bağlayın",
+      "settings": "Ayarlar"
     }
   },
   "hooks": {
@@ -3164,6 +3223,8 @@
       "terminals_other": "{{count}} terminal",
       "upToDate": "Güncel",
       "alreadyCurrent": "Orca güncel",
+      "olderThanClient": "Bu uygulamadan daha eski",
+      "olderThanHost": "{{host}} sürümünden daha eski",
       "serverUpdateAnyway": "{{server}} yine de güncellensin mi?",
       "updateAnyway": "Yine de güncelle",
       "notNow": "Şimdi değil",
@@ -4341,7 +4402,8 @@
       "securing": "Güvenlik sağlanıyor"
     },
     "routeScreen": {
-      "openingWorkspace": "Çalışma alanı açılıyor"
+      "openingWorkspace": "Çalışma alanı açılıyor",
+      "openingItem": "Öğe açılıyor"
     },
     "sheets": {
       "browser": "Tarayıcı",
@@ -4668,7 +4730,6 @@
       "badge": "Çalışan",
       "badgeTooltip": "Orkestrasyon çalışanı",
       "keepOpen": "Açık tut",
-      "running": "Bitince 2 dk sonra kapanır",
       "finished": "{{countdown}} sonra kapanır"
     },
     "terminalLayoutSheet": {
@@ -7151,7 +7212,7 @@
     "section": {
       "title": "Botlar",
       "summary": "{{title}}: {{total}} bot; {{attention}} bot sizden işlem bekliyor, {{unread}} okunmamış, {{working}} bot çalışıyor",
-      "loadingStatus": "Botlar yükleniyor…",
+      "loadingStatus": "Bots yükleniyor…",
       "loadingShort": "Yükleniyor…",
       "newBot": "Yeni bot",
       "reorderTitle": "Botları yeniden sırala",
@@ -7169,7 +7230,7 @@
       "noBotsYet": "Henüz bot yok.",
       "offline": "Çevrimdışı",
       "offEnd": "{{host}} üzerinde botlar kapalı.",
-      "readFailed": "{{host}} üzerindeki botlar yüklenemedi. Yeniden denemek için aşağı çekin.",
+      "readFailed": "{{host}} üzerindeki Bots yüklenemedi. Yeniden denemek için aşağı çekin.",
       "updateToSee": "Botlarını görmek için {{host}} üzerinde Orca’yı güncelleyin.",
       "showMore": "{{count}} tane daha göster",
       "showMoreBots_one": "{{count}} bot daha göster",
@@ -8634,6 +8695,7 @@
         "copyLink": "Bağlantıyı kopyala",
         "copyPath": "Yolu kopyala",
         "fileOutside": "{{path}} bu botun klasöründe değil",
+        "fileInOtherWorkspace": "{{path}} bu botun klasöründe değil. Dosyayı ait olduğu çalışma alanının Dosyalar bölümünden açın.",
         "automation": "Otomasyon",
         "automationOn": "Bu öğe için ajanı uyandıracak",
         "watchingPr": "PR #{{number}} izleniyor"
@@ -9774,16 +9836,10 @@
       "actions": "{{title}} için işlemler",
       "workers_one": "{{count}} alt ajan",
       "workers_other": "{{count}} alt ajan",
-      "noMatches": "“{{query}}” ile eşleşen ajan yok",
-      "emptyTitle": "Çalışan ajan yok",
-      "emptyBody": "Herhangi bir çalışma alanında başlattığınız ajan burada görünür.",
       "unread": "Okunmadı",
       "hideWorkers": "Gizle: {{workers}}",
       "showWorkers": "Göster: {{workers}}",
-      "pairComputer": "Ajanlarını burada görmek için bir bilgisayar eşleştirin.",
       "noComputerTitle": "Bağlı bilgisayar yok",
-      "noComputerBody": "Bir bilgisayar bağlandığında ajanları burada görünür.",
-      "loading": "Ajanlar yükleniyor…",
       "showMore": "{{shown}} tane daha göster",
       "remaining": "{{left}} kaldı",
       "showMoreWorkspaces_one": "{{count}} çalışma alanı daha göster",
@@ -9820,9 +9876,6 @@
       "markAllRead": "Tümünü okundu işaretle",
       "clearFinished": "Tamamlananları temizle",
       "more": "Daha fazla"
-    },
-    "search": {
-      "placeholder": "Ajanlarda ara"
     },
     "sections": {
       "needsYou": "Sizi bekliyor",
@@ -10111,5 +10164,51 @@
     "claudeUnrenderableContent": "Claude, Orca’nın henüz görüntüleyemediği içerik gönderdi",
     "commandNotStarted": "Komut henüz başlamadı.",
     "piDialogTooLarge": "Pi çok büyük veya açık iletişim kutusu sınırını aşan bir iletişim kutusu istedi, bu nedenle Orca bunu iptal etti."
+  },
+  "activity": {
+    "access": {
+      "title": "{{person}}, {{bot}} adlı bota soru sormak istiyor"
+    },
+    "options": {
+      "localClear": "Burada temizlendi. Diğer cihazlarla eşitleme doğrulanamadı.",
+      "clearRead": "Okunanları temizle"
+    },
+    "empty": {
+      "itemsFailed": "Bazı bot öğeleri yüklenemedi",
+      "retry": "Yeniden dene",
+      "caughtUp": "Her şeyi gördünüz",
+      "pairComputer": "Etkinliğini burada görmek için bir bilgisayar eşleştirin.",
+      "loading": "Etkinlik yükleniyor…",
+      "noComputerBody": "Bir bilgisayar bağlandığında etkinliği burada görünür.",
+      "noUnread": "Okunmamış etkinlik yok",
+      "body": "İlginizi bekleyen ajanlar, tamamlanan turlar ve bot istekleri burada görünür."
+    },
+    "filter": {
+      "unread": "Okunmamış"
+    }
+  },
+  "homeSessions": {
+    "search": "Oturumlarda ara",
+    "noMatches": "“{{query}}” ile eşleşen oturum yok",
+    "emptyTitle": "Henüz oturum yok",
+    "pairComputer": "Oturumlarını burada görmek için bir bilgisayar eşleştirin.",
+    "loading": "Oturumlar yükleniyor…",
+    "noComputerBody": "Bir bilgisayar bağlandığında oturumlar burada görünür.",
+    "emptyBody": "Bir ajan başlatın, oturumu burada görünür.",
+    "segments": {
+      "workspaces": "Çalışma alanları"
+    }
+  },
+  "homeWorkspaces": {
+    "groupByComputer": "Bilgisayar",
+    "noMatches": "“{{query}}” ile eşleşen çalışma alanı yok",
+    "emptyTitle": "Çalışma alanı yok",
+    "pairComputer": "Çalışma alanlarını burada görmek için bir bilgisayar eşleştirin.",
+    "loading": "Çalışma alanları yükleniyor…",
+    "noComputerBody": "Bir bilgisayar bağlandığında çalışma alanları burada görünür.",
+    "filteredTitle": "Bu filtrelerle eşleşen çalışma alanı yok",
+    "clearFilters": "Filtreleri temizle",
+    "emptyBody": "Bir çalışma alanı oluşturun, burada görünür.",
+    "search": "Çalışma alanlarında ara"
   }
 }

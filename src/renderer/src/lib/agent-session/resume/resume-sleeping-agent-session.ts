@@ -1,13 +1,15 @@
 import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
 import { useAppStore } from '@/store/index'
-import { isWorkspaceSleepRecord } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
+import {
+  activationTreatsNoteAsFinished,
+  isWorkspaceSleepRecord
+} from '../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { agentProviderSessionsEqual } from '../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { getProviderSessionClaimKey } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
 import {
-  activationTreatsNoteAsFinished,
   isStrandedWorkspaceSleepRecord,
   recordPaneIsOwnedByPreservedPane,
   stablePaneHasLivePty
@@ -185,13 +187,11 @@ function replayParkedWorktreeResumeSweep(
 ): void {
   // Mirror verdicts can settle after navigation; replayed resumes must not steal the current surface.
   const { activeWorktreeId, focusOnlyWorktreeId } = useAppStore.getState()
+  const preserveSelection = activeWorktreeId !== worktreeId || focusOnlyWorktreeId === worktreeId
   // Drop park-time skipClaimKeys; an in-place wake that failed since parking must remain resumable.
   resumeSleepingAgentSessionsForWorktree(worktreeId, {
     ...(options?.onSessionLaunched ? { onSessionLaunched: options.onSessionLaunched } : {}),
-    suppressNavigation:
-      options?.suppressNavigation ||
-      activeWorktreeId !== worktreeId ||
-      focusOnlyWorktreeId === worktreeId
+    suppressNavigation: options?.suppressNavigation || preserveSelection
   })
 }
 
