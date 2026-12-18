@@ -66,6 +66,7 @@ export function isAgentStatusProjectionNoop(
     state.terminalLayoutsByTabId !== previous.terminalLayoutsByTabId ||
     state.paneForegroundAgentByPaneKey !== previous.paneForegroundAgentByPaneKey ||
     state.runtimeAgentOrchestrationByPaneKey !== previous.runtimeAgentOrchestrationByPaneKey ||
+    state.retainedTerminalParents !== previous.retainedTerminalParents ||
     state.migrationUnsupportedByPtyId !== previous.migrationUnsupportedByPtyId ||
     state.agentSenderPublicationsByHost !== previous.agentSenderPublicationsByHost ||
     state.acknowledgedAgentsByPaneKey !== previous.acknowledgedAgentsByPaneKey ||

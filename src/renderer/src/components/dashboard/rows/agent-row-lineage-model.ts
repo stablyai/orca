@@ -4,6 +4,7 @@ import type { AgentStatusEntry } from '../../../../../shared/agent-status/contra
 export type AgentLineageSourceRow = {
   paneKey: string
   entry: Pick<AgentStatusEntry, 'terminalHandle' | 'orchestration'>
+  retainedParentPaneKey?: string
 }
 
 export type AgentRowLineageTree<T extends AgentLineageSourceRow> = {
@@ -29,7 +30,7 @@ export function resolveAgentRowParentPaneKey<T extends AgentLineageSourceRow>(
   rowsByPaneKey: ReadonlyMap<string, T>,
   paneKeyByTerminalHandle: ReadonlyMap<string, string>
 ): string | undefined {
-  const explicitParentPaneKey = row.entry.orchestration?.parentPaneKey
+  const explicitParentPaneKey = row.entry.orchestration?.parentPaneKey ?? row.retainedParentPaneKey
   if (
     explicitParentPaneKey &&
     explicitParentPaneKey !== row.paneKey &&

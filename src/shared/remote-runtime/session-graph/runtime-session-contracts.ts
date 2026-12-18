@@ -219,6 +219,8 @@ export type RuntimeSyncWindowGraphResult = RuntimeStatus & {
   /** Sent instead of the publication when the window's base is still current. */
   agentSenderRevision?: AgentSenderRevision
   agentOrchestrationByPaneKey?: Record<string, AgentStatusOrchestrationContext>
+  /** Sidebar lineage only, never a reporting relationship for the current turn. */
+  retainedTerminalParents?: Record<string, string>
   /** Equal to the window's base when the projection is unchanged; an absent projection is then kept, not cleared. */
   agentOrchestrationRevision?: number
   nativeChatLaunchDraftResolutions?: RuntimeNativeChatLaunchDraftResolution[]
