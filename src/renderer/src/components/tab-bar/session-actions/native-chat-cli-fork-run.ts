@@ -124,6 +124,10 @@ export async function runNativeChatCliFork(args: {
   tab: { id: string; worktreeId: string }
   agent: AiVaultAgent
   onComplete?: () => void
+  /** The terminal tab the copy opened in, in the chat's workspace. */
+  onLaunched?: (terminal: { tabId: string; worktreeId: string }) => void
+  /** Added to the copy's terminal only. */
+  launchEnv?: Record<string, string>
 }): Promise<void> {
   const { subject, tab } = args
   const key = keyFor({ ...subject, executionHostScope: subject.request.executionHostScope })
@@ -217,7 +221,12 @@ export async function runNativeChatCliFork(args: {
     }
     stop()
     const terminalTabId = await launchAiVaultSessionAndReveal(
-      { agent: target.agent, worktreeId: subject.workspaceId, ...startup },
+      {
+        agent: target.agent,
+        worktreeId: subject.workspaceId,
+        ...startup,
+        ...(args.launchEnv ? { env: { ...startup.env, ...args.launchEnv } } : {})
+      },
       describeAiVaultCliForkFailure
     )
     if (terminalTabId) {
@@ -225,6 +234,7 @@ export async function runNativeChatCliFork(args: {
         sessionId: subject.sessionId,
         workspaceId: subject.workspaceId
       })
+      args.onLaunched?.({ tabId: terminalTabId, worktreeId: subject.workspaceId })
     }
   } catch (error) {
     if (pending.get(key) === controller) {

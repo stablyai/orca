@@ -74,6 +74,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     load: async () => (await import('./bot-post.js')).BOT_POST_HANDLERS
   },
   {
+    name: 'bot-call',
+    keys: ['bot call'],
+    load: async () => (await import('./bot-call.js')).BOT_CALL_HANDLERS
+  },
+  {
     name: 'bot-connectors',
     keys: ['bot connectors'],
     load: async () => (await import('./bot-connectors.js')).BOT_CONNECTORS_HANDLERS

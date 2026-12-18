@@ -25462,6 +25462,21 @@
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "voiceCall": {
+        "muted": "Muted",
+        "listening": "Listening",
+        "thinking": "Thinking",
+        "speaking": "Speaking",
+        "connecting": "Connecting",
+        "unmute": "Unmute",
+        "mute": "Mute",
+        "hangUp": "Hang up",
+        "start": "Start a voice call",
+        "modelNotReady": "Download the speech model in Settings > Voice to start a call.",
+        "identityRefused": "The call couldn't act as this chat, so it didn't start.",
+        "notHere": "Calls start from a single chat. Open the chat you want to call.",
+        "unavailable": "Turn on voice in Settings to call"
       }
     },
     "tab": {
@@ -34305,6 +34320,7 @@
       "folderMissing": "\"{{automation}}\" couldn't start because the bot's folder is missing.",
       "sessionRefused": "\"{{automation}}\" couldn't start.",
       "askedYou": "{{bot}} asked you",
+      "calling": "{{bot}} is calling",
       "accessAsked": "{{person}} asked to use {{bot}}",
       "webhookNeedsLook": "{{bot}}'s webhook needs a look",
       "webhookRefusals": "\"{{automation}}\" refused {{refused}} calls in the last 10 minutes. If you don't expect them, pause it.",
@@ -34888,6 +34904,12 @@
       "footnote": "Slack messages aren’t affected. You can change this anytime in Settings › Bots.",
       "usePrevious": "Use previous",
       "keepNew": "Keep new default"
+    },
+    "call": {
+      "openFailed": "Couldn't open {{bot}}'s chat.",
+      "incoming": "{{bot}} is calling",
+      "decline": "Decline",
+      "accept": "Accept"
     }
   },
   "plugins": {

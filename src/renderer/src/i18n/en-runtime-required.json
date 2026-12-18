@@ -2000,6 +2000,7 @@
     "notices": {
       "accessAsked": "{{person}} asked to use {{bot}}",
       "askedYou": "{{bot}} asked you",
+      "calling": "{{bot}} is calling",
       "couldNotFinish": "{{bot}} couldn't finish",
       "folderMissing": "\"{{automation}}\" couldn't start because the bot's folder is missing.",
       "notDelivered": "\"{{automation}}\" couldn't deliver its result.",

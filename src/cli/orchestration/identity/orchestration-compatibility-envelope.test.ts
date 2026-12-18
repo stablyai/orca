@@ -18,4 +18,12 @@ describe('the session a connector call names', () => {
       ).toBeUndefined()
     }
   })
+
+  it('is sent with a bot chat’s call, which the host rings only as the verified chat', () => {
+    const evidence = new OrchestrationRequestEvidence({ ORCA_AGENT_SESSION_ID: CHAT })
+    expect(
+      evidence.envelopeFor('bots.call', { remote: false, mutation: true, requestId: undefined })
+        .orchestrationCompatibilityEvidence?.agentSessionId
+    ).toBe(CHAT)
+  })
 })

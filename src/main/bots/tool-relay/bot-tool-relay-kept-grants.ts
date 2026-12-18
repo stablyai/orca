@@ -135,6 +135,11 @@ export class KeptRelayGrants {
     return this.grants.of(token)
   }
 
+  /** The owner's current token, as its chats carry it; null when none works now. Grants nothing. */
+  tokenOf(owner: string): string | null {
+    return this.grants.tokenOf(owner)
+  }
+
   /** Removes host MCP reach from existing tokens for `owner` without minting a new token. */
   dropHost(owner: string): void {
     this.grants.dropHost(owner)
