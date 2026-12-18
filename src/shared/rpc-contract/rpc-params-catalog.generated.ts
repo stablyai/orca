@@ -650,6 +650,16 @@ import {
   GoogleSetupWrite
 } from './google-setup-params'
 import {
+  SheetsClearParams,
+  SheetsDeleteParams,
+  SheetsInsertParams,
+  SheetsSortParams,
+  SheetsTabCreateParams,
+  SheetsTabDeleteParams,
+  SheetsTabDuplicateParams,
+  SheetsTabRenameParams
+} from './google-sheets-edit-params'
+import {
   CalendarCreateParams,
   CalendarDeleteParams,
   CalendarRespondParams,
@@ -2092,8 +2102,16 @@ export const RPC_PARAMS_BY_METHOD = {
   'google.gmail.search': GmailSearchParams,
   'google.gmail.send': GmailSendParams,
   'google.sheets.append': SheetsAppendParams,
+  'google.sheets.clear': SheetsClearParams,
   'google.sheets.create': SheetsCreateParams,
+  'google.sheets.delete': SheetsDeleteParams,
+  'google.sheets.insert': SheetsInsertParams,
   'google.sheets.read': SheetsReadParams,
+  'google.sheets.sort': SheetsSortParams,
+  'google.sheets.tabCreate': SheetsTabCreateParams,
+  'google.sheets.tabDelete': SheetsTabDeleteParams,
+  'google.sheets.tabDuplicate': SheetsTabDuplicateParams,
+  'google.sheets.tabRename': SheetsTabRenameParams,
   'google.sheets.upsert': SheetsUpsertParams,
   'google.sheets.write': SheetsWriteParams,
   'google.signIn.cancel': GoogleSignInFlowParams,

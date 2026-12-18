@@ -43,9 +43,11 @@ import {
   SheetsWriteParams
 } from '../../../../shared/rpc-contract/google-files-params'
 import { defineMethod } from '../core'
+import { GOOGLE_SHEETS_EDIT_METHODS } from './google-sheets-edit'
 import { attributedGoogleText, googleApiForCaller, googleWriteAskedBy } from '../google-caller-api'
 
 export const GOOGLE_FILES_METHODS = [
+  ...GOOGLE_SHEETS_EDIT_METHODS,
   defineMethod({
     name: 'google.drive.search',
     permission: 'workspace',

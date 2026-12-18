@@ -143,6 +143,20 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     load: async () => (await import('../google/google-files.js')).GOOGLE_FILES_HANDLERS
   },
   {
+    name: 'google-sheets-edit',
+    keys: [
+      'sheets clear',
+      'sheets insert',
+      'sheets delete',
+      'sheets sort',
+      'sheets tab-create',
+      'sheets tab-rename',
+      'sheets tab-duplicate',
+      'sheets tab-delete'
+    ],
+    load: async () => (await import('../google/google-sheets-edit.js')).GOOGLE_SHEETS_EDIT_HANDLERS
+  },
+  {
     name: 'google-write',
     keys: [
       'gmail draft',
