@@ -114,26 +114,31 @@ export function bindGoogleTriggersToAutomations(
 ): void {
   const stop = service.stop.bind(service)
   const pruneSavedState = async (snapshot?: ListenerSnapshot) => {
-    if (snapshot?.stopped()) {
+    const isCurrent = () => !snapshot?.stopped()
+    if (!isCurrent()) {
       return
     }
+    const path = googleTriggerStatePath()
     try {
-      await access(googleTriggerStatePath())
+      await access(path)
     } catch {
       return
     }
-    const { readGoogleTriggerState, writeGoogleTriggerState, pruneGoogleTriggerState } =
+    const { readGoogleTriggerStateAsync, writeGoogleTriggerStateAsync, pruneGoogleTriggerState } =
       await import('./google-trigger-state')
-    if (snapshot?.stopped()) {
+    if (!isCurrent()) {
       return
     }
-    const state = readGoogleTriggerState()
-    if (Object.keys(state.accounts).length === 0 && Object.keys(state.listeners).length === 0) {
+    const state = await readGoogleTriggerStateAsync(path)
+    if (
+      !isCurrent() ||
+      (Object.keys(state.accounts).length === 0 && Object.keys(state.listeners).length === 0)
+    ) {
       return
     }
     const targets = snapshot ? await restrictedTargets(snapshot) : []
-    if (!snapshot?.stopped() && pruneGoogleTriggerState(state, targets)) {
-      writeGoogleTriggerState(state)
+    if (isCurrent() && pruneGoogleTriggerState(state, targets)) {
+      await writeGoogleTriggerStateAsync(state, path, isCurrent)
     }
   }
   if (isDeviceRestricted('disableUnattendedAgents')) {
@@ -157,7 +162,7 @@ export function bindGoogleTriggersToAutomations(
   let checker: GoogleTriggerChecker | null = null
   let loading: Promise<GoogleTriggerChecker> | null = null
   let stopped = false
-  let reconciledIdleState = false
+  let idlePrune: Promise<void> | undefined
   const loadChecker = (): Promise<GoogleTriggerChecker> => {
     if (checker) {
       return Promise.resolve(checker)
@@ -167,14 +172,16 @@ export function bindGoogleTriggersToAutomations(
         import('./google-trigger-checker'),
         import('./google-api-client'),
         import('./google-credential-store'),
-        import('./google-trigger-state')
+        import('./google-trigger-state'),
+        // A rule restored during the idle prune must not read its old Gmail cursor.
+        idlePrune
       ])
         .then(
           ([
             { GoogleTriggerChecker },
             { googleApi },
             { listGoogleAccounts, readGoogleDefaultAccount },
-            { readGoogleTriggerState, writeGoogleTriggerState }
+            { readGoogleTriggerStateAsync, writeGoogleTriggerStateAsync }
           ]) => {
             const instance = new GoogleTriggerChecker({
               automations: () => store.listAutomations(),
@@ -184,8 +191,8 @@ export function bindGoogleTriggersToAutomations(
               api: (account) => googleApi(account),
               runForEvent: (automationId, event) =>
                 runtime.runAutomationForEvent(automationId, event),
-              readState: () => readGoogleTriggerState(),
-              writeState: (state) => writeGoogleTriggerState(state),
+              readState: readGoogleTriggerStateAsync,
+              writeState: writeGoogleTriggerStateAsync,
               now: () => Date.now(),
               tickMs: TICK_MS
             })
@@ -217,12 +224,11 @@ export function bindGoogleTriggersToAutomations(
       return
     }
     if (!hasEnabledGoogleRule(store)) {
-      if (!reconciledIdleState && !loading) {
-        reconciledIdleState = true
+      if (!idlePrune && !loading) {
         // The eager checker pruned saved history on its first no-listener tick ("the next one
         // starts from now"); without this, a later re-enable would replay mail from the gap.
         // No saved state reads as empty, so there is nothing to prune or load the Google closure for.
-        void pruneSavedState().catch(() => undefined)
+        idlePrune = pruneSavedState().catch(() => undefined)
       }
       return
     }

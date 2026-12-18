@@ -20,7 +20,9 @@ import { bindGoogleTriggersToAutomations } from './google-trigger-runtime'
 import {
   pruneGoogleTriggerState,
   readGoogleTriggerState,
+  readGoogleTriggerStateAsync,
   writeGoogleTriggerState,
+  writeGoogleTriggerStateAsync,
   type GoogleTriggerState
 } from './google-trigger-state'
 
@@ -233,8 +235,8 @@ it.each([
       defaultAccount: readGoogleDefaultAccount,
       api: (email) => api.googleApi(email),
       runForEvent,
-      readState: readGoogleTriggerState,
-      writeState: writeGoogleTriggerState,
+      readState: readGoogleTriggerStateAsync,
+      writeState: writeGoogleTriggerStateAsync,
       now: () => now,
       tickMs: 60_000
     })
@@ -278,6 +280,24 @@ it('drops queued snapshots on stop and starts a fresh restricted reconciliation 
     )
     expect(runs).toEqual([])
     expect(api.googleApi).not.toHaveBeenCalled()
+  } finally {
+    service.stop()
+  }
+})
+
+it('does not replay gap mail when a rule returns before the idle prune finishes', async () => {
+  writeGoogleTriggerState({
+    accounts: { [A]: { historyId: '100' } },
+    listeners: { 'A a@x.com': 1000 }
+  })
+  const { service, runs, automations } = host(false, false)
+  try {
+    const rules = automations.splice(0)
+    service.onTick?.()
+    automations.push(...rules)
+    service.onTick?.()
+    await vi.waitFor(() => expect(readGoogleTriggerState().accounts[A]?.historyId).toBe('101'))
+    expect(runs).toEqual([])
   } finally {
     service.stop()
   }

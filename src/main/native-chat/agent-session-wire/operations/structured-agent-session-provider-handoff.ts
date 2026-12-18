@@ -293,16 +293,11 @@ export async function buildStructuredAgentSessionProviderHandoffText(
   if (priorItems.length === 0) {
     return null
   }
-  const priorSubmissions = context.submissions.filter(
+  const submissions = context.submissions.filter(
     (submission) => submission.clientMessageId !== currentClientMessageId
   )
   const project = (entries: typeof priorItems) =>
-    projectStructuredAgentSessionMessages(
-      entries,
-      [],
-      priorSubmissions,
-      projectSavedChatContextItems
-    )
+    projectStructuredAgentSessionMessages(entries, [], submissions, projectSavedChatContextItems)
   const stateMessages = project(priorItems)
   const excerptItems = priorItems.filter((item) => item.body.kind !== 'status')
   const excerptMessages =

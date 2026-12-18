@@ -3,10 +3,13 @@
 // not with the shared sign-ins: another Orca on this machine (orca serve, a dev build) has its own
 // rules and must not prune these.
 import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { writeFileAtomically } from '../filesystem/atomic-file-publication'
+import { durableWriteTempPath, writeFileDurableIfCurrent } from '../filesystem/durable-file-write'
+import { readSidecarSnapshot } from '../filesystem/sidecar-snapshot-file'
 import { googleTriggerStatePath } from './google-trigger-state-path'
 import type { GoogleRuleTarget } from './google-trigger-match'
 
@@ -60,16 +63,41 @@ export function pruneGoogleTriggerState(
   return changed
 }
 
+function parseState(value: unknown): GoogleTriggerState {
+  const parsed = StateSchema.safeParse(value)
+  return parsed.success ? parsed.data : { accounts: {}, listeners: {} }
+}
+
+const serializeState = (state: GoogleTriggerState) => `${JSON.stringify(state)}\n`
+
+export async function readGoogleTriggerStateAsync(
+  path = googleTriggerStatePath()
+): Promise<GoogleTriggerState> {
+  return parseState(await readSidecarSnapshot(path))
+}
+
+export async function writeGoogleTriggerStateAsync(
+  state: GoogleTriggerState,
+  path = googleTriggerStatePath(),
+  isCurrent: () => boolean = () => true
+): Promise<void> {
+  await mkdir(dirname(path), { recursive: true })
+  await writeFileDurableIfCurrent(
+    durableWriteTempPath(path),
+    path,
+    serializeState(state),
+    isCurrent
+  )
+}
+
 export function readGoogleTriggerState(path = googleTriggerStatePath()): GoogleTriggerState {
+  let value: unknown
   try {
-    const parsed = StateSchema.safeParse(JSON.parse(readFileSync(path, 'utf-8')))
-    if (parsed.success) {
-      return parsed.data
-    }
+    value = JSON.parse(readFileSync(path, 'utf-8'))
   } catch {
     // Nothing saved yet, or unreadable: start from now.
   }
-  return { accounts: {}, listeners: {} }
+  return parseState(value)
 }
 
 export function writeGoogleTriggerState(
@@ -77,5 +105,5 @@ export function writeGoogleTriggerState(
   path = googleTriggerStatePath()
 ): void {
   mkdirSync(dirname(path), { recursive: true })
-  writeFileAtomically(path, `${JSON.stringify(state)}\n`)
+  writeFileAtomically(path, serializeState(state))
 }

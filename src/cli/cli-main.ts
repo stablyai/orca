@@ -290,13 +290,7 @@ async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {
   try {
     // Forward Claude Code arguments verbatim so new flags work without Orca changes.
     const client = new (await loadRuntimeClientClass())(undefined, undefined, null, null)
-    await dispatch(['claude-teams'], {
-      flags: new Map(),
-      client,
-      cwd,
-      json: false,
-      rawArgs: argv
-    })
+    await dispatch(['claude-teams'], { flags: new Map(), client, cwd, json: false, rawArgs: argv })
   } catch (error) {
     reportCliError(error, false, { commandPath: ['claude-teams'] })
     process.exitCode = 1
