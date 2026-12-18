@@ -68,8 +68,46 @@ async function runNativeScripts(
       })
     })
   // A failed restore retires this owner; partially restored registrations are never called ready.
-  for (const script of restore) {
-    await call('registerContentScripts', [[script]])
+  if (restore.length > 0) {
+    const readRegisteredIds = async (): Promise<Set<string>> => {
+      const registered = await call('getRegisteredContentScripts', [])
+      const ids = new Set<string>()
+      if (!Array.isArray(registered)) {
+        return ids
+      }
+      for (const item of registered) {
+        const entry: unknown = item
+        if (entry && typeof entry === 'object' && 'id' in entry && typeof entry.id === 'string') {
+          ids.add(entry.id)
+        }
+      }
+      return ids
+    }
+    let registeredIds = await readRegisteredIds()
+    for (const script of restore) {
+      const id = typeof script.id === 'string' ? script.id : null
+      if (id !== null && registeredIds.has(id)) {
+        continue
+      }
+      try {
+        await call('registerContentScripts', [[script]])
+        if (id !== null) {
+          registeredIds.add(id)
+        }
+      } catch (error) {
+        if (id !== null) {
+          try {
+            registeredIds = await readRegisteredIds()
+          } catch {
+            throw error
+          }
+          if (registeredIds.has(id)) {
+            continue
+          }
+        }
+        throw error
+      }
+    }
   }
   let value: unknown
   try {
