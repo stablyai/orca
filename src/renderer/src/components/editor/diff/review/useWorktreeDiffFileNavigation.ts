@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import { editorViewPlacement } from '@/store/slices/editor/tabs/editor-view-placement'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -68,14 +68,14 @@ export function useWorktreeDiffFileNavigation({
 } {
   const [arrival, setArrival] = useState<WorktreeDiffFileArrival | null>(null)
   const worktreeId = activeFile?.worktreeId
-  const activeWorktreeRoot = useAppStore((s) => {
+  const activeWorktreeRoot = useAppStoreKey('worktreesByRepo', (worktreesByRepo) => {
     if (!activeFile || !worktreeId) {
       return null
     }
     const hostId = hasOpenFileExecutionHostEvidence(activeFile)
       ? getOpenFileExecutionHostId(activeFile)
       : undefined
-    return getWorktreeOnHostFromState(s, worktreeId, hostId)?.path ?? null
+    return getWorktreeOnHostFromState({ worktreesByRepo }, worktreeId, hostId)?.path ?? null
   })
   const visibleRows = useAppStoreEntry('sourceControlVisibleRowsByWorktree', worktreeId ?? null)
   const navigationRows = useMemo(
