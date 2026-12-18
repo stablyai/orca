@@ -1,6 +1,11 @@
 // Outbound Telegram answer delivery: Rich Messages -> reply.md -> balanced HTML chunks.
+import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-duration'
 import { isPrivateTelegramChatId, type TelegramConversationTarget } from './telegram-addressing'
-import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
+import {
+  TelegramApiError,
+  type TelegramInlineKeyboardMarkup,
+  type TelegramMessage
+} from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
   chunkTelegramHtml,
@@ -28,6 +33,22 @@ export function isTelegramFileRefusedError(error: unknown): error is TelegramApi
   )
 }
 
+export function formatTelegramAnswer(p: {
+  target: TelegramConversationTarget
+  markdown: string
+  botName: string
+  durationSec?: number
+}): { html: string; footer: string } {
+  const dur = p.durationSec !== undefined ? ` · ${formatNativeChatDuration(p.durationSec)}` : ''
+  const footer = isPrivateTelegramChatId(p.target.chatId)
+    ? ''
+    : `\n\n<i>${escapeTelegramHtml(p.botName)}${dur}</i>`
+  const formatted = markdownToTelegramHtml(p.markdown)
+  // Why: Markdown can format to nothing (a bare `>`), and a reply never sent must not count as sent.
+  const body = stripTelegramHtml(formatted).trim() ? formatted : escapeTelegramHtml(p.markdown)
+  return { html: `${body}${footer}`, footer }
+}
+
 export async function deliverTelegramAnswer(p: {
   client: TelegramBotApiClient
   stateStore: TelegramStateStore
@@ -37,19 +58,24 @@ export async function deliverTelegramAnswer(p: {
   botName: string
   replyToMessageId?: number
   durationSec?: number
+  /** Goes under the last chunk. */
+  replyMarkup?: TelegramInlineKeyboardMarkup
   /** Chunks a failed earlier try already posted; they are not sent again. */
   fromChunk?: number
   onChunkSent?: () => void | Promise<void>
+  /** Called after Telegram accepts a send, before thread tracking indexes its message id. */
+  onMessageAccepted?: (
+    messageId: number,
+    wholeReply: boolean,
+    trackThread?: boolean
+  ) => void | Promise<void>
 }): Promise<TelegramMessage[]> {
-  const dur = p.durationSec !== undefined ? ` · ${p.durationSec}s` : ''
+  const dur = p.durationSec !== undefined ? ` · ${formatNativeChatDuration(p.durationSec)}` : ''
   const isPrivate = isPrivateTelegramChatId(p.target.chatId)
   const richFooter = isPrivate ? undefined : `${p.botName}${dur}`
-  const footer = isPrivate ? '' : `\n\n<i>${escapeTelegramHtml(p.botName)}${dur}</i>`
-  const chunks = chunkTelegramHtml(
-    `${markdownToTelegramHtml(p.markdown)}${footer}`,
-    TELEGRAM_MAX_MESSAGE_CHARS
-  )
-  const messageThreadId = p.target.kind === 'topic' ? p.target.threadId : undefined
+  const { html: answer, footer } = formatTelegramAnswer(p)
+  const chunks = chunkTelegramHtml(answer, TELEGRAM_MAX_MESSAGE_CHARS)
+  const messageThreadId = p.target.threadId
   let chatId = p.target.chatId
   let replyId =
     p.replyToMessageId ?? (p.target.kind === 'chain' ? p.target.rootMessageId : undefined)
@@ -68,6 +94,12 @@ export async function deliverTelegramAnswer(p: {
       return await post(chatId, undefined)
     }
   }
+  // The new chat numbers its messages itself: such a number in the old conversation names another one.
+  const noteInThread = async ({ message_id: id }: TelegramMessage): Promise<void> => {
+    if (chatId === p.target.chatId) {
+      await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, id)
+    }
+  }
   const trySingle = async (
     post: (id: number, reply?: number) => Promise<TelegramMessage>,
     canFallback: (error: unknown) => error is TelegramApiError,
@@ -83,11 +115,12 @@ export async function deliverTelegramAnswer(p: {
       console.warn(`[telegram-bridge] ${label}; falling back:`, error.description)
       return null
     }
+    await p.onMessageAccepted?.(msg.message_id, true, chatId === p.target.chatId)
     // Mark every covered chunk first so a state-read failure during thread tracking never reposts.
     for (let i = 0; i < chunks.length; i += 1) {
       await p.onChunkSent?.()
     }
-    await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, msg.message_id)
+    await noteInThread(msg)
     return [msg]
   }
   if ((p.fromChunk ?? 0) === 0) {
@@ -102,7 +135,8 @@ export async function deliverTelegramAnswer(p: {
             chatId: id,
             richMessage,
             messageThreadId,
-            replyToMessageId: reply
+            replyToMessageId: reply,
+            replyMarkup: p.replyMarkup
           }),
         shouldFallbackFromRichMessageError,
         'sendRichMessage rejected'
@@ -111,7 +145,7 @@ export async function deliverTelegramAnswer(p: {
         return richSent
       }
     }
-    if (shouldAttachReplyDocument(p.markdown, chunks)) {
+    if (!p.replyMarkup && shouldAttachReplyDocument(p.markdown, chunks)) {
       const docSent = await trySingle(
         (id, reply) =>
           sendReplyDocument({ ...p, target: { chatId: id } }, footer, messageThreadId, reply),
@@ -133,12 +167,14 @@ export async function deliverTelegramAnswer(p: {
         plainFallback: stripTelegramHtml(html),
         disableWebPagePreview: true,
         messageThreadId,
-        replyToMessageId: i === 0 ? reply : undefined
+        replyToMessageId: i === 0 ? reply : undefined,
+        replyMarkup: i === chunks.length - 1 ? p.replyMarkup : undefined
       })
     )
+    await p.onMessageAccepted?.(msg.message_id, false, chatId === p.target.chatId)
     await p.onChunkSent?.()
     sent.push(msg)
-    await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, msg.message_id)
+    await noteInThread(msg)
   }
   return sent
 }

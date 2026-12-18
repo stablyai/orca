@@ -1,12 +1,13 @@
 // Markdown -> Telegram InputRichBlock[] parser (headings, lists, tables, code, quotes, dividers).
+import { HEADING_RE, QUOTE_RE, isBlockStart } from './telegram-rich-block-starts'
 import { DIVIDER_RE, leadingIndent, matchListLine } from './telegram-rich-lists'
-import { readFencedCodeBlock } from './telegram-markdown-code'
-import { parseInlineRichText } from './telegram-rich-inline'
 import {
-  isTableBodyLine,
-  parseTableAlignments,
-  readMarkdownTableBlock
-} from './telegram-rich-tables'
+  isFenceOpener,
+  readFencedCodeBlock,
+  readFencedCodeBlockFromContent
+} from './telegram-markdown-code'
+import { parseInlineRichText } from './telegram-rich-inline'
+import { readMarkdownTableBlock } from './telegram-rich-tables'
 import type {
   TelegramInputRichBlock,
   TelegramInputRichBlockListItem,
@@ -29,23 +30,8 @@ export type RichBlockParseFeatures = {
   exceededParseDepth: boolean
 }
 
-const HEADING_RE = /^(#{1,6})\s+(.+)$/
 const HEADING_SIZES: readonly (1 | 2 | 3 | 4 | 5 | 6)[] = [1, 2, 3, 4, 5, 6]
-const QUOTE_RE = /^\s*>\s?/
 const TASK_ITEM_RE = /^\[([ xX])\]\s+(.+)$/
-
-function isBlockStart(lines: readonly string[], i: number): boolean {
-  const line = lines[i] ?? ''
-  return (
-    !line.trim() ||
-    DIVIDER_RE.test(line) ||
-    HEADING_RE.test(line) ||
-    QUOTE_RE.test(line) ||
-    matchListLine(line) !== null ||
-    readFencedCodeBlock(lines, i) !== null ||
-    (parseTableAlignments(line, lines[i + 1] ?? '') !== null && isTableBodyLine(lines[i + 2] ?? ''))
-  )
-}
 
 function makeCodeBlock(
   lang: string,
@@ -90,7 +76,7 @@ function parseList(
     const task = ordered ? null : TASK_ITEM_RE.exec(item.content.trim())
     const content = (task ? (task[2] ?? '') : item.content).trim()
     const itemBlocks: TelegramInputRichBlock[] = []
-    const paraLines: string[] = content ? [content] : []
+    const paraLines: string[] = []
     const flushPara = (): void => {
       if (paraLines.length === 0) {
         return
@@ -99,6 +85,21 @@ function parseList(
       paraLines.length = 0
     }
     i += 1
+    if (content) {
+      const fenced = readFencedCodeBlockFromContent(content, lines, i, {
+        minIndent: item.contentIndent,
+        indent: item.contentIndent
+      })
+      if (fenced) {
+        const codeBlock = makeCodeBlock(fenced.lang, fenced.codeLines, features)
+        if (codeBlock) {
+          itemBlocks.push(codeBlock)
+        }
+        i = fenced.nextLine
+      } else {
+        paraLines.push(content)
+      }
+    }
     while (i < lines.length) {
       const next = lines[i] ?? ''
       if (!next.trim()) {
@@ -114,7 +115,7 @@ function parseList(
           k < lines.length &&
           peekIndent > baseIndent &&
           (matchListLine(peek) !== null ||
-            readFencedCodeBlock(lines, k) !== null ||
+            isFenceOpener(peek, { minIndent: item.contentIndent }) ||
             isIndentedParagraph)
         ) {
           flushPara()

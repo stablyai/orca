@@ -5,9 +5,22 @@ import { SentPostSchema } from '../external-conversations/external-conversation-
 import { noteMovedGroup, readMovedGroups, type MovedGroups } from '../local-connectors/moved-groups'
 
 // Serialization/validation helpers for ~/.orca/telegram/state.json.
-export const TELEGRAM_SEEN_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000
+import {
+  TELEGRAM_SEEN_MESSAGE_TTL_MS,
+  parseSentAnswers,
+  type TelegramSentAnswerProgress
+} from './telegram-state-answer-progress'
+
+export { TELEGRAM_SEEN_MESSAGE_TTL_MS }
+export {
+  MAX_SENT_ANSWERS_PER_BOT,
+  pruneSentAnswers,
+  recordSentAnswerProgress,
+  type TelegramSentAnswerProgress,
+  type TelegramSentAnswerProgressUpdate
+} from './telegram-state-answer-progress'
+
 export const MAX_SEEN_MESSAGES_PER_BOT = 5_000
-export const MAX_SENT_ANSWERS_PER_BOT = 500
 export const MAX_PENDING_STATUS_MESSAGES_PER_BOT = 500
 
 export type TelegramPendingStatusMessage = {
@@ -16,13 +29,6 @@ export type TelegramPendingStatusMessage = {
   messageId: number
   deliveryIds: string[]
   createdAt: number
-}
-
-export type TelegramSentAnswerProgress = {
-  chunksSent: number
-  posted: boolean
-  updatedAt: number
-  lastHandledMessageId?: number
 }
 
 const ReplyChoices = lazyZodSchema(() =>
@@ -161,39 +167,6 @@ export function pruneSeenMessages(map: Record<string, number>, now: number): voi
   }
 }
 
-export function pruneSentAnswers<T extends { updatedAt: number }>(
-  map: Record<string, T>,
-  now: number
-): void {
-  const cutoff = now - TELEGRAM_SEEN_MESSAGE_TTL_MS
-  const entries = Object.entries(map).filter(([, entry]) => entry.updatedAt >= cutoff)
-  const kept =
-    entries.length > MAX_SENT_ANSWERS_PER_BOT
-      ? entries.sort((a, b) => b[1].updatedAt - a[1].updatedAt).slice(0, MAX_SENT_ANSWERS_PER_BOT)
-      : entries
-  for (const key of Object.keys(map)) {
-    delete map[key]
-  }
-  for (const [key, entry] of kept) {
-    map[key] = entry
-  }
-}
-
-export function recordSentAnswerProgress(
-  map: Record<string, TelegramSentAnswerProgress>,
-  answerKey: string,
-  progress: { chunksSent: number; posted: boolean },
-  now: number
-): void {
-  pruneSentAnswers(map, now)
-  const prev = map[answerKey]
-  map[answerKey] = {
-    chunksSent: Math.max(prev?.chunksSent ?? 0, progress.chunksSent),
-    posted: Boolean(prev?.posted || progress.posted),
-    updatedAt: now
-  }
-}
-
 function parseThreads(raw: unknown): Record<string, TelegramTrackedThread> {
   if (!isPlainRecord(raw)) {
     return {}
@@ -327,22 +300,4 @@ function parsePendingStatusMessages(raw: unknown): TelegramPendingStatusMessage[
       }
     ]
   })
-}
-
-function parseSentAnswers(raw: unknown): Record<string, TelegramSentAnswerProgress> {
-  if (!isPlainRecord(raw)) {
-    return {}
-  }
-  const out: Record<string, TelegramSentAnswerProgress> = {}
-  for (const [k, v] of Object.entries(raw)) {
-    if (
-      isPlainRecord(v) &&
-      typeof v.chunksSent === 'number' &&
-      typeof v.posted === 'boolean' &&
-      typeof v.updatedAt === 'number'
-    ) {
-      out[k] = { chunksSent: v.chunksSent, posted: v.posted, updatedAt: v.updatedAt }
-    }
-  }
-  return out
 }

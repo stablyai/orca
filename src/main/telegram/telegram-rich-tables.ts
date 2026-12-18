@@ -1,5 +1,7 @@
 // GFM Markdown table parser -> Telegram InputRichBlockTable (official 20-column cap + is_compact).
+import { isFenceOpener } from './telegram-markdown-code'
 import { parseInlineRichText } from './telegram-rich-inline'
+import { DIVIDER_RE, matchListLine } from './telegram-rich-lists'
 import { TELEGRAM_RICH_MAX_BLOCKS } from './telegram-rich-metrics'
 import type {
   TelegramInputRichBlockTable,
@@ -12,10 +14,23 @@ export const TELEGRAM_RICH_COMPACT_TABLE_MIN_COLUMNS = 4
 export const TELEGRAM_RICH_MAX_TABLE_BODY_ROWS = TELEGRAM_RICH_MAX_BLOCKS - 2
 
 const TABLE_DELIM_CELL_RE = /^:?-+:?$/
-const TABLE_BLOCK_BREAK_RE = /^\s*(?:#{1,6}\s|>|[-*+]\s|\d+\.\s|```|~~~)/
+const TABLE_HEADING_RE = /^\s*#{1,6}\s/
+const TABLE_QUOTE_RE = /^\s*>/
 
 export function isTableBodyLine(line: string): boolean {
-  return line.includes('|') && line.trim() !== '' && !TABLE_BLOCK_BREAK_RE.test(line)
+  if (line.trim() === '') {
+    return false
+  }
+  if (
+    TABLE_HEADING_RE.test(line) ||
+    TABLE_QUOTE_RE.test(line) ||
+    DIVIDER_RE.test(line) ||
+    matchListLine(line) !== null ||
+    isFenceOpener(line)
+  ) {
+    return false
+  }
+  return true
 }
 
 function parseTableRow(line: string): string[] {

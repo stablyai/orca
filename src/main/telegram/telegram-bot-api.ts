@@ -7,6 +7,7 @@ import {
   type TelegramEditMessageTextParams,
   type TelegramFile,
   type TelegramGetUpdatesParams,
+  type TelegramInlineKeyboardMarkup,
   type TelegramMediaUploadCommon,
   type TelegramMessage,
   type TelegramSendMessageParams,
