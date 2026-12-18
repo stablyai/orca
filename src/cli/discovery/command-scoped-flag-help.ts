@@ -114,8 +114,6 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'worktree create': {
     'parent-worktree':
       '--parent-worktree <selector> Parent selector such as identity:<identity>, active/current, id:<repo-id>::<path>, branch:<branch>, issue:<number>, path:<path>, folder:<id>, or worktree:<worktreeId>',
-    'mute-notifications':
-      '--mute-notifications   Mute the new workspace: no banners, sounds, phone pushes or tray dot',
     branch: '--branch <name>        Git branch name to use instead of the prefixed default',
     reference:
       '--reference <url-or-jira-key> Attach an issue/review URL or Jira key; repeat for several',
@@ -129,7 +127,9 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     'project-host-setup':
       '--project-host-setup <id> Create on this project host setup (see orca project setups)',
     'run-hooks':
-      '--run-hooks            Legacy alias for --setup run that also reveals the worktree'
+      '--run-hooks            Legacy alias for --setup run that also reveals the worktree',
+    'mute-notifications':
+      '--mute-notifications   Mute the new workspace: no banners, sounds, phone pushes or tray dot'
   },
   'skills get': {
     full: '--full                 Print the full guide with bundled references',

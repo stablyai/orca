@@ -52,7 +52,7 @@ import {
 } from './worktree-create-parent-selector'
 import { getOptionalLinearIssueLinkFlag } from './worktree-linear-issue-link'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
-import { applyWorktreeSetMute, muteCreatedWorkspace } from './worktree-notification-mute'
+import { muteAfterSet, muteCreated, muteOnlySet } from './worktree-notification-mute'
 import { getReviewTargetLinkFlags } from './worktree-review-link-flags'
 import {
   createWorktreeIdempotently,
@@ -194,7 +194,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       ...result,
       result: {
         ...(await withFolderSetupSupportWarning(client, result.result, create)),
-        ...(await muteCreatedWorkspace(client, result.result.worktree?.id, flags))
+        ...(await muteCreated(client, result.result.worktree?.id, flags))
       }
     }
     printHookWarning(created.result, json)
@@ -213,7 +213,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       allowNull: true
     })
     const worktree = await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
-    if (await applyWorktreeSetMute(client, flags, worktree, json)) {
+    if (await muteOnlySet(client, flags, worktree, json)) {
       return
     }
     if (await setIfFolderWorkspace(client, flags, worktree, json)) {
@@ -239,6 +239,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
         ? worktreeSetSelectorNextSteps(worktree, parentSelector, flags)
         : []
     )
+    await muteAfterSet(client, flags, result.result.worktree.id)
     if (!json) {
       for (const warning of result.result.warnings ?? []) {
         console.error(`warning: ${warning.message}`)
