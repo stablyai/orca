@@ -162,7 +162,34 @@ export const COMMIT_MESSAGE_AGENT_SPECS: Partial<Record<TuiAgent, CommitMessageA
     parseCursorModels,
     parseAntigravityModels,
     parseLineModels
-  })
+  }),
+  'mistral-vibe': {
+    id: 'mistral-vibe',
+    label: 'Mistral Vibe',
+    binary: 'vibe',
+    // Empty `--prompt=` selects headless mode and reads stdin without consuming adjacent flags or hitting argv limits.
+    promptDelivery: 'stdin',
+    buildArgs: ({ model, thinkingLevel }) => [
+      '--prompt=',
+      '--output',
+      'text',
+      '--max-turns',
+      '1',
+      '--approval-policy',
+      'ask',
+      '--disabled-tools',
+      '*',
+      ...(model && model !== 'default' ? ['--model', model] : []),
+      ...(thinkingLevel ? ['--thinking', thinkingLevel] : [])
+    ],
+    singletonOptions: [['--model'], ['--thinking']],
+    modelFlag: [{ aliases: ['--model'] }],
+    effortFlag: [{ aliases: ['--thinking'] }],
+    modelSource: 'static',
+    // `vibe` has no model-listing CLI subcommand; `default` omits `--model` so Vibe's configured active_model and auth apply.
+    models: [{ id: 'default', label: 'Config default' }],
+    defaultModelId: 'default'
+  }
 }
 
 export const DEFAULT_COMMIT_MESSAGE_AGENT_ID: TuiAgent = 'claude'

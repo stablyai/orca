@@ -32,6 +32,37 @@ export const KIMI_VALUE_OPTIONS = [
   '--add-dir'
 ]
 
+export const MISTRAL_VIBE_VALUE_OPTIONS = [
+  '--model',
+  '--thinking',
+  '--output',
+  '--max-turns',
+  '--max-price',
+  '--max-tokens',
+  '--time-limit',
+  '--output-dir',
+  '--prompt-file',
+  '--system-prompt-file',
+  '--agent',
+  '--approval-policy',
+  '--enabled-tools',
+  '--disabled-tools',
+  '--add-dir',
+  '--session-id',
+  '--workdir',
+  '--agent-socket'
+] as const
+
+export function agentRecipeValueOptions(agentId: string): readonly string[] {
+  if (agentId === 'kimi') {
+    return KIMI_VALUE_OPTIONS
+  }
+  if (agentId === 'mistral-vibe') {
+    return MISTRAL_VIBE_VALUE_OPTIONS
+  }
+  return []
+}
+
 export function findRecipeOption(
   tokens: readonly GenerationArgument[],
   aliases: readonly string[],

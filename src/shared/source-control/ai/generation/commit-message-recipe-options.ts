@@ -1,7 +1,35 @@
 import { generationOptionTokens, type GenerationArgument } from './generation-argument'
 import { findOptionOccurrence } from '../../../cli/command-option-occurrence'
 import { stripAntigravityPolicyArgs } from './antigravity-recipe-options'
-import { compactRecipeOptions, findRecipeOption } from './commit-message-generation-options'
+import {
+  MISTRAL_VIBE_VALUE_OPTIONS,
+  compactRecipeOptions,
+  findRecipeOption
+} from './commit-message-generation-options'
+
+const MISTRAL_VIBE_REQUIRED_POLICY_FLAGS = [
+  '--approval-policy',
+  '--agent',
+  '--enabled-tools',
+  '--disabled-tools',
+  '--output',
+  '--prompt-file',
+  '--agent-socket',
+  '--max-turns'
+] as const
+
+const MISTRAL_VIBE_OPTIONAL_POLICY_FLAGS = ['-p', '--prompt', '--resume', '--worktree'] as const
+
+const MISTRAL_VIBE_BOOLEAN_POLICY_FLAGS = [
+  '--auto-approve',
+  '--yolo',
+  '--smart-approve',
+  '--trust',
+  '-c',
+  '--continue',
+  '--setup',
+  '--check-upgrade'
+] as const
 
 export function taskPolicyRecipeArgs(
   agent: string,
@@ -18,6 +46,29 @@ export function taskPolicyRecipeArgs(
   }
   if (agent === 'jcode') {
     return compactRecipeOptions(args, ['--tool-profile', '--tools'])
+  }
+  if (agent === 'mistral-vibe') {
+    const withoutRequired = compactRecipeOptions(
+      args,
+      MISTRAL_VIBE_REQUIRED_POLICY_FLAGS,
+      MISTRAL_VIBE_VALUE_OPTIONS,
+      false,
+      'required'
+    )
+    const withoutOptional = compactRecipeOptions(
+      withoutRequired,
+      MISTRAL_VIBE_OPTIONAL_POLICY_FLAGS,
+      MISTRAL_VIBE_VALUE_OPTIONS,
+      false,
+      true
+    )
+    return compactRecipeOptions(
+      withoutOptional,
+      MISTRAL_VIBE_BOOLEAN_POLICY_FLAGS,
+      MISTRAL_VIBE_VALUE_OPTIONS,
+      false,
+      false
+    )
   }
   if (agent === 'codex') {
     const result = compactRecipeOptions(args, ['--sandbox', '-s']).filter(
