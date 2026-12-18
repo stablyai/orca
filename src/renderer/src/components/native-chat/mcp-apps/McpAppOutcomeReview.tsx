@@ -1,7 +1,7 @@
+// @protected-copy: clearing a receipt can allow the same tool to run again.
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { getIntlLocale } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useStructuredAgentSessionHostCapability } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
@@ -73,6 +73,7 @@ async function loadOutcomes(
 
 function ChatOutcomes({ target, sessionId }: Props) {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const [page, setPage] = useState<Page>()
   const [confirm, setConfirm] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -110,7 +111,7 @@ function ChatOutcomes({ target, sessionId }: Props) {
         <div key={call.receipt} className="border-t border-border py-1">
           <div className="break-all">
             <bdi>{call.tool}</bdi>{' '}
-            {call.startedAt ? new Date(call.startedAt).toLocaleString(getIntlLocale()) : null}
+            {call.startedAt ? new Date(call.startedAt).toLocaleString(intlLocale) : null}
           </div>
           <div className="break-all text-muted-foreground">{call.receipt}</div>
           {call.running ? (

@@ -32,6 +32,7 @@ export type MobileNativeChatMcpAppViewCall =
       message?: string
     }
 
+const UNSUPPORTED_VIEW = 'unsupported'
 const READ_TIMEOUT_MS = 30_000
 // A view's tool call may wait for the person to answer a permission ask on the host.
 const CALL_TIMEOUT_MS = 10 * 60_000 + 15_000
@@ -143,7 +144,7 @@ export async function readMobileNativeChatMcpAppView(
   viewId: string | undefined
 ): Promise<MobileNativeChatMcpAppViewRead> {
   if (!viewId && !source.legacyRow) {
-    return { kind: 'refused', error: 'unsupported' }
+    return { kind: 'refused', error: UNSUPPORTED_VIEW }
   }
   let error = 'not_found'
   try {
@@ -155,7 +156,7 @@ export async function readMobileNativeChatMcpAppView(
       )
       const refusal = response.ok ? undefined : response.error
       if (refusal && isMobileMethodUnavailableError(refusal.code, refusal.message)) {
-        error = 'unsupported'
+        error = UNSUPPORTED_VIEW
         return { ok: false, reason: 'gone' }
       }
       const reply = viewRead.interpret(response)
@@ -163,7 +164,7 @@ export async function readMobileNativeChatMcpAppView(
         throw new Error('No app document reply.')
       }
       if (reply.ok && !viewId && reply.legacyRow !== source.legacyRow) {
-        error = reply.legacyRow ? 'not_found' : 'unsupported'
+        error = reply.legacyRow ? 'not_found' : UNSUPPORTED_VIEW
         return { ok: false, reason: 'not-an-app' }
       }
       if (reply.ok && !page.htmlOffset) {
