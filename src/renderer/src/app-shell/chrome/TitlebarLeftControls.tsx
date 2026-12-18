@@ -148,6 +148,8 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
   } = layout
   // Collapsed hands the wordmark's width to the toggle and tabs; saved state keeps rail pages from shifting the toggle.
   const showAppName = showTitlebarAppName && savedSidebarOpen
+  // Same rule for the Windows/Linux logo; pages without the workspace sidebar keep it.
+  const showLogo = !showSidebar || savedSidebarOpen
 
   return (
     // Measure the whole row for tab-strip spacing. w-max prevents the collapsed w-0 wrapper shrinking Windows text to one glyph.
@@ -165,11 +167,12 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
           <>
             {/* Clears native buttons the desktop layout puts on the left (e.g. GNOME "close:"). */}
             <div className="window-controls-leading-spacer" aria-hidden />
-            <img src={logo} alt="" aria-hidden className="titlebar-logo" />
+            {showLogo ? <img src={logo} alt="" aria-hidden className="titlebar-logo" /> : null}
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
-                  className="titlebar-icon-button"
+                  // Keep the logo's leading inset so the menu never hugs the window edge or native buttons.
+                  className={`titlebar-icon-button${showLogo ? '' : ' ml-2.5'}`}
                   ref={menuButtonRef}
                   aria-label={t('auto.App.8b0b8eb54f', 'Application menu')}
                   onClick={() => window.api.ui.popupMenu()}
