@@ -17,6 +17,7 @@ import type { ReaderGesture } from '../../viewport/scroll/native-chat-autoscroll
 import { useNativeChatVisualTheme } from './use-native-chat-visual-theme'
 import { useWebviewDragPassthroughActive } from '../../../browser-pane/host-guest/drag/use-webview-drag-passthrough-active'
 import { useNativeChatVisualPanZoom } from './use-native-chat-visual-pan-zoom'
+import { NATIVE_CHAT_CONTEXT_MENU_EXEMPT_PROPS } from '../../pane/actions/native-chat-context-menu-targets'
 
 /** Height reserved before a visual reports its own, so the reply below does not jump far. */
 export const NATIVE_CHAT_VISUAL_RESERVED_HEIGHT = 160
@@ -101,6 +102,17 @@ export function NativeChatVisualFrame({
     }
   }, [allowExternalOrigins, visual.html])
 
+  const {
+    viewportRef,
+    overlayRef,
+    offset,
+    dragging,
+    zoomAtPagePoint,
+    onPointerDown,
+    onPointerMove,
+    onPointerUp
+  } = useNativeChatVisualPanZoom({ zoom, onZoomChange, height })
+
   // Attach before paint so an early postMessage from srcDoc cannot land before the listener exists.
   useLayoutEffect(() => {
     const frame = frameRef.current
@@ -149,6 +161,10 @@ export function NativeChatVisualFrame({
         }
         return
       }
+      if (message.kind === 'zoom') {
+        zoomAtPagePoint(message.deltaY, message.deltaMode, { x: message.x, y: message.y })
+        return
+      }
       if (message.kind === 'reader-scroll') {
         onReaderGestureRef.current?.(
           message.input === 'wheel'
@@ -183,7 +199,7 @@ export function NativeChatVisualFrame({
         clearTimeout(deferred)
       }
     }
-  }, [built.channel])
+  }, [built.channel, zoomAtPagePoint])
 
   // A frame rebuilt for a new revision, hidden, or unmounted owes no answer.
   useEffect(
@@ -204,9 +220,6 @@ export function NativeChatVisualFrame({
       )
     }
   }, [built.channel, theme])
-
-  const { viewportRef, overlayRef, offset, dragging, onPointerDown, onPointerMove, onPointerUp } =
-    useNativeChatVisualPanZoom({ zoom, onZoomChange, height })
 
   return (
     <div
@@ -261,6 +274,7 @@ export function NativeChatVisualFrame({
         // Above the page while zoomed: the frame would otherwise swallow the drag and the pinch.
         <div
           ref={overlayRef}
+          {...NATIVE_CHAT_CONTEXT_MENU_EXEMPT_PROPS}
           className={cn(
             'absolute inset-0 touch-none',
             dragging ? 'cursor-grabbing' : 'cursor-grab'
@@ -270,7 +284,6 @@ export function NativeChatVisualFrame({
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
-          onContextMenu={(event) => event.preventDefault()}
           onDoubleClick={() => onZoomChange?.(1)}
         />
       ) : null}

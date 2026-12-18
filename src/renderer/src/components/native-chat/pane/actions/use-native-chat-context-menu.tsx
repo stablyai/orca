@@ -32,10 +32,14 @@ import { isMacPlatform } from '../routing/native-chat-shortcut'
 import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
-import { findEditablePrimarySelectionPasteTarget } from '@/lib/clipboard/primary-selection/primary-selection-paste'
 import { NativeChatCopyOrcaSessionIdMenuItem } from './NativeChatCopyOrcaSessionIdMenuItem'
 import { NativeChatSelectionQuote } from '../../selection-quotes/NativeChatSelectionQuote'
 import { NativeChatPaneMenuItems } from './NativeChatPaneMenuItems'
+import {
+  isNativeChatContextMenuExempt,
+  keepSelectionThroughMenuPress,
+  opensNativeEditableMenu
+} from './native-chat-context-menu-targets'
 import { NativeChatStructuredPaneMenuItems } from './NativeChatStructuredPaneMenuItems'
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
 import { AgentSessionContinuationMenuItem } from '@/components/agent-session-continuation/AgentSessionContinuationMenuItem'
@@ -193,6 +197,10 @@ export function useNativeChatContextMenu({
   const onContextMenuCapture = useCallback(
     (event: React.MouseEvent<HTMLElement>) => {
       event.stopPropagation()
+      if (isNativeChatContextMenuExempt(event.target)) {
+        event.preventDefault()
+        return
+      }
       if (opensNativeEditableMenu(event.target)) {
         // A cancelled event opens no native menu that could consume the hint.
         if (!event.defaultPrevented) {
@@ -367,16 +375,6 @@ export function useNativeChatContextMenu({
   }
 }
 
-function keepSelectionThroughMenuPress(event: React.PointerEvent<HTMLElement>): void {
-  // Preserve selection on menu-opening presses; otherwise it collapses before contextmenu fires.
-  if (
-    (event.button === 2 || (isMacPlatform() && event.ctrlKey)) &&
-    !opensNativeEditableMenu(event.target)
-  ) {
-    event.preventDefault()
-  }
-}
-
 // Native menus act on what was pressed, so a selection the press missed is not offered.
 function menuPointMissesSelection(x: number, y: number): boolean {
   const selection = window.getSelection()
@@ -398,11 +396,6 @@ function menuPointMissesSelection(x: number, y: number): boolean {
     return false
   }
   return !(shadow?.range ?? selection.getRangeAt(0)).isPointInRange(caret.offsetNode, caret.offset)
-}
-
-// Why: only Chromium's own menu for a typing target carries the OS spellchecker's suggestions.
-function opensNativeEditableMenu(target: EventTarget | null): boolean {
-  return findEditablePrimarySelectionPasteTarget(target) !== null
 }
 
 function getNativeChatSelectedText(root: HTMLElement | null): string {

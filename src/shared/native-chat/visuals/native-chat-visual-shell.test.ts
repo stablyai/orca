@@ -7,8 +7,10 @@ import {
 import {
   NATIVE_CHAT_VISUAL_CDN_ORIGINS,
   NATIVE_CHAT_VISUAL_CSP,
+  NATIVE_CHAT_VISUAL_ZOOM_TYPE,
   buildNativeChatVisualDocument,
-  nativeChatVisualIsolatedCsp
+  nativeChatVisualIsolatedCsp,
+  readNativeChatVisualFrameMessage
 } from './native-chat-visual-shell'
 
 const THEME = { colorScheme: 'dark' as const, tokens: {} }
@@ -213,5 +215,31 @@ describe('native chat visual CSP isolation (STA-23203)', () => {
       unsupported.hasRetryableImageFailure,
       denied.hasRetryableImageFailure
     ]).toEqual([true, false, false])
+  })
+})
+
+describe('native chat visual zoom message', () => {
+  it('accepts only finite Ctrl+wheel deltas at a finite page point on its own channel', () => {
+    const zoom = {
+      channel: 'c1',
+      type: NATIVE_CHAT_VISUAL_ZOOM_TYPE,
+      deltaY: -30,
+      deltaMode: 0,
+      x: 12,
+      y: 40
+    }
+    expect(readNativeChatVisualFrameMessage(zoom, 'c1')).toEqual({
+      kind: 'zoom',
+      deltaY: -30,
+      deltaMode: 0,
+      x: 12,
+      y: 40
+    })
+    expect(readNativeChatVisualFrameMessage(zoom, 'other')).toBeNull()
+    expect(readNativeChatVisualFrameMessage({ ...zoom, deltaY: 0 }, 'c1')).toBeNull()
+    expect(readNativeChatVisualFrameMessage({ ...zoom, deltaY: Infinity }, 'c1')).toBeNull()
+    expect(readNativeChatVisualFrameMessage({ ...zoom, deltaMode: 3 }, 'c1')).toBeNull()
+    expect(readNativeChatVisualFrameMessage({ ...zoom, x: '12' }, 'c1')).toBeNull()
+    expect(readNativeChatVisualFrameMessage({ ...zoom, y: Number.NaN }, 'c1')).toBeNull()
   })
 })

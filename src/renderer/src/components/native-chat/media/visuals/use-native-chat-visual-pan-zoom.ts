@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { getPinchZoomFactor } from '../../../editor/viewer-viewport/image-viewer-zoom'
 import { clampArtifactZoom } from '../../../artifacts/artifact-zoom'
 
@@ -40,6 +40,8 @@ export function useNativeChatVisualPanZoom({
   onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void
   onPointerMove: (event: React.PointerEvent<HTMLDivElement>) => void
   onPointerUp: (event: React.PointerEvent<HTMLDivElement>) => void
+  /** Ctrl+wheel or pinch reported from inside the page, at an unscaled page point. */
+  zoomAtPagePoint: (deltaY: number, deltaMode: number, page: Point) => void
 } {
   const viewportRef = useRef<HTMLDivElement | null>(null)
   const overlayRef = useRef<HTMLDivElement | null>(null)
@@ -67,6 +69,24 @@ export function useNativeChatVisualPanZoom({
     return () => observer.disconnect()
   }, [])
 
+  // Zoom keeping `page` (unscaled page coordinates) under the same viewport point. Stable: reads only refs.
+  const zoomAtPagePoint = useCallback(
+    (deltaY: number, deltaMode: number, page: Point): { zoom: number; focus: Point } => {
+      const latest = latestRef.current
+      const next = clampArtifactZoom(latest.zoom * getPinchZoomFactor(deltaY, deltaMode))
+      const anchor = {
+        x: latest.offset.x + page.x * latest.zoom,
+        y: latest.offset.y + page.y * latest.zoom
+      }
+      const nextOffset = { x: anchor.x - page.x * next, y: anchor.y - page.y * next }
+      const nextFocus = focusFor(nextOffset, next, latest.width, latest.height)
+      setFocus(nextFocus)
+      latest.onZoomChange?.(next)
+      return { zoom: next, focus: nextFocus }
+    },
+    []
+  )
+
   // Non-passive so Ctrl+wheel zooms the visual instead of the whole window.
   useEffect(() => {
     const overlay = overlayRef.current
@@ -80,35 +100,28 @@ export function useNativeChatVisualPanZoom({
       event.preventDefault()
       const latest = latestRef.current
       const rect = overlay.getBoundingClientRect()
-      const anchor = { x: event.clientX - rect.left, y: event.clientY - rect.top }
-      const next = clampArtifactZoom(
-        latest.zoom * getPinchZoomFactor(event.deltaY, event.deltaMode)
-      )
-      // Keep the page point under the pointer where it is.
       const page = {
-        x: (anchor.x - latest.offset.x) / latest.zoom,
-        y: (anchor.y - latest.offset.y) / latest.zoom
+        x: (event.clientX - rect.left - latest.offset.x) / latest.zoom,
+        y: (event.clientY - rect.top - latest.offset.y) / latest.zoom
       }
-      const nextOffset = { x: anchor.x - page.x * next, y: anchor.y - page.y * next }
-      const nextFocus = focusFor(nextOffset, next, latest.width, latest.height)
-      setFocus(nextFocus)
+      const zoomed = zoomAtPagePoint(event.deltaY, event.deltaMode, page)
       // Rebase an active drag so its next move starts from the zoomed offset, not the old one.
       const drag = dragRef.current
       if (drag) {
         drag.start = { x: event.clientX, y: event.clientY }
-        drag.offset = offsetFor(nextFocus, next, latest.width, latest.height)
+        drag.offset = offsetFor(zoomed.focus, zoomed.zoom, latest.width, latest.height)
       }
-      latest.onZoomChange?.(next)
     }
     overlay.addEventListener('wheel', onWheel, { passive: false })
     return () => overlay.removeEventListener('wheel', onWheel)
-  }, [overlayActive])
+  }, [overlayActive, zoomAtPagePoint])
 
   return {
     viewportRef,
     overlayRef,
     offset,
     dragging,
+    zoomAtPagePoint,
     onPointerDown: (event) => {
       if (event.button !== SECONDARY_BUTTON) {
         return
