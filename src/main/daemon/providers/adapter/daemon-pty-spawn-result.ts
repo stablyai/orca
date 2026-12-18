@@ -280,6 +280,7 @@ export abstract class DaemonPtySpawnResult extends DaemonPtySpawnRequest {
 
     if (result.isNew || !result.snapshot) {
       return finalizeSpawnResult({
+        ...(result.appliedCell ? { appliedCell: result.appliedCell } : {}),
         id: sessionId,
         ...daemonSpawnResultIdentity(result),
         pid,

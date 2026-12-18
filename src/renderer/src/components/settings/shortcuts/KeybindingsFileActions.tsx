@@ -4,6 +4,7 @@ import { ChevronDown, Code2, ExternalLink, FileText, FolderOpen, RefreshCw } fro
 import { toast } from 'sonner'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { revealFloatingWorkspacePanel } from '../../floating-terminal/workspace/floating-workspace-panel-reveal'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { Button } from '../../ui/button'
@@ -45,17 +46,18 @@ function openFailureMessage(reason: string, t: Translate): string {
 
 export function KeybindingsFileActions(): React.JSX.Element {
   const t = useTranslate()
-  const keybindingSnapshot = useAppStore((state) => state.keybindingSnapshot)
+  const keybindingSnapshot = useAppStoreKey('keybindingSnapshot')
   const ensureKeybindingsFile = appStoreActions.ensureKeybindingsFile
   const openKeybindingsFile = appStoreActions.openKeybindingsFile
   const revealKeybindingsFile = appStoreActions.revealKeybindingsFile
   const reloadKeybindings = appStoreActions.reloadKeybindings
-  const openFiles = useAppStore((state) => state.openFiles)
+  const openFiles = useAppStoreKey('openFiles')
   const openFile = appStoreActions.openFile
   const closeFile = appStoreActions.closeFile
   const updateSettings = appStoreActions.updateSettings
-  const floatingTerminalEnabled = useAppStore(
-    (state) => state.settings?.floatingTerminalEnabled === true
+  const floatingTerminalEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.floatingTerminalEnabled === true
   )
   const floatingTerminalToggleFrameRef = React.useRef<number | null>(null)
 

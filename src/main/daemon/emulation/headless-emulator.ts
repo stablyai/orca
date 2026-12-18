@@ -1,8 +1,8 @@
 import { buildFreshShellAfterHistorySequence } from '../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
-import './xterm-env-polyfill'
-import { Terminal, type ITerminalOptions } from '@xterm/headless'
-import { SerializeAddon } from '@xterm/addon-serialize'
+import type { ITerminalOptions, Terminal } from '@xterm/headless'
+import type { SerializeAddon } from '@xterm/addon-serialize'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
+import { loadXtermHeadless, loadXtermSerialize } from './headless-xterm-lazy'
 import { activateOrcaTerminalUnicodeProvider } from '../../../shared/terminal/appearance/terminal-unicode-provider'
 import { advancePreScannedPartialEscapeTail } from '../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import { CONPTY_DA1_RESPONSE } from '../../../shared/terminal/protocol/queries/conpty-device-attributes'
@@ -11,8 +11,10 @@ import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../shared/termin
 import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import {
   canSuspendHeadlessTerminal,
+  flushHeadlessParseBarrier,
   trackModifyOtherKeys,
-  trackProtectedContent
+  trackProtectedContent,
+  writeHeadlessParseBarrier
 } from './headless-emulator-modes'
 import {
   readHeadlessExtraSuspendState,
@@ -85,7 +87,7 @@ export class HeadlessEmulator {
       wslDistro: opts.wslDistro,
       uncHost: opts.uncHost
     })
-    this.terminal = new Terminal({
+    this.terminal = new (loadXtermHeadless().Terminal)({
       cols: opts.cols,
       rows: opts.rows,
       scrollback: opts.scrollback ?? DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT,
@@ -112,7 +114,7 @@ export class HeadlessEmulator {
 
   protected get serializer(): SerializeAddon {
     if (!this._serializer) {
-      this._serializer = new SerializeAddon()
+      this._serializer = new (loadXtermSerialize().SerializeAddon)()
       this.terminal.loadAddon(this._serializer)
     }
     return this._serializer
@@ -189,15 +191,16 @@ export class HeadlessEmulator {
   }
 
   write(data: string, opts?: HeadlessEmulatorWriteOptions): Promise<void> {
-    if (this.disposed || this.tryWriteSync(data, opts)) {
+    if (this.disposed || (data && this.tryWriteSync(data, opts))) {
       return Promise.resolve()
+    }
+    if (!data) {
+      return flushHeadlessParseBarrier(this.terminal, this.pendingAsyncWrites)
     }
     const forward = opts?.forwardQueryReplies === true
     this.oscText.scanOrApplyPreScanned(data, opts?.preScannedOscTitle)
     if (forward) {
-      this.terminal.write('', () => {
-        this.queryReplyForwardingDepth += 1
-      })
+      writeHeadlessParseBarrier(this.terminal, () => (this.queryReplyForwardingDepth += 1))
     }
     this.pendingAsyncWrites += 1
     return new Promise<void>((resolve) => {
@@ -268,11 +271,12 @@ export class HeadlessEmulator {
   }
 
   getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot {
+    const { cwd, lastTitle } = this.oscText
     return buildHeadlessTerminalSnapshot(
       this.terminal,
       this.serializer,
-      this.oscText.cwd,
-      this.oscText.lastTitle,
+      cwd,
+      lastTitle,
       this.restoredOscLinks,
       this.partialEscapeTail,
       opts

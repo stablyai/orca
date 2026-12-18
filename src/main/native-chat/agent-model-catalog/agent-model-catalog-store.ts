@@ -63,7 +63,7 @@ export type { AgentModelCatalogSessionAccess } from './agent-model-catalog-liste
 
 export class AgentModelCatalogStore {
   private readonly entries = new Map<string, AgentModelCatalogEntry>()
-  private readonly failures: AgentModelCatalogFailures
+  readonly failures: AgentModelCatalogFailures
   private readonly refreshes = new Map<string, InFlightListing>()
   private readonly listingWaiters = new AgentModelCatalogListingWaiters(
     (fingerprint) => this.get(fingerprint),

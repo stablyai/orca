@@ -25,6 +25,7 @@ async function mockAppStoreModule() {
   const useAppStore = (selector: (state: typeof store.state) => unknown): unknown =>
     useSyncExternalStore(subscribe, () => selector(store.state))
   useAppStore.getState = () => store.state
+  useAppStore.subscribe = subscribe
   return { useAppStore }
 }
 vi.mock('@/store/index', () => mockAppStoreModule())

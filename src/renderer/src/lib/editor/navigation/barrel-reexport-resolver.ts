@@ -1,6 +1,7 @@
-import { isRelativeSpecifier } from './import-candidate-paths'
+import { isRelativeSpecifier, toModuleStartTarget } from './import-candidate-paths'
 import { resolveGrammarForFile, type TreeSitterGrammarId } from './language-grammar-registry'
 import { readModuleExports } from './navigation-worker-client'
+import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
 const MAX_REEXPORT_HOPS = 2
@@ -27,7 +28,7 @@ export type ResolveBarrelReexportParams = {
  */
 export async function resolveThroughBarrelReexports(
   params: ResolveBarrelReexportParams
-): Promise<(ModuleTarget & SymbolDefinitionSite)[]> {
+): Promise<SymbolDefinitionTarget[]> {
   const maxHops = params.passive ? 1 : MAX_REEXPORT_HOPS
   const visitedMaxHops = new Map<string, number>([
     [`${params.startFilePath}\0${params.symbolName}`, maxHops]
@@ -41,7 +42,7 @@ export async function resolveThroughBarrelReexports(
     symbolName: string,
     hopsLeft: number,
     requireExport: boolean
-  ): Promise<(ModuleTarget & SymbolDefinitionSite)[]> => {
+  ): Promise<SymbolDefinitionTarget[]> => {
     if (params.signal?.aborted) {
       return []
     }
@@ -86,7 +87,7 @@ export async function resolveThroughBarrelReexports(
       }
       visitedMaxHops.set(visitKey, nextHops)
       if (link.isNamespace) {
-        return [{ ...nextTarget, line: 1, column: 1, endLine: 1, endColumn: 1 }]
+        return [toModuleStartTarget(nextTarget)]
       }
       totalReads += 1
       const fileData = await params.readFile(nextTarget.filePath).catch(() => null)

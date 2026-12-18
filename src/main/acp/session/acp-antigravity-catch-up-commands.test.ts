@@ -94,6 +94,10 @@ it('keeps slash commands in Antigravity catch-up history from running on the nex
       agent.on('session/new', (req) =>
         agent.reply(req, {
           sessionId: first ? LOST_SESSION : 'replacement-agy-session',
+          models: {
+            currentModelId: 'gemini-4-neon-high',
+            availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+          },
           configOptions: CONFIG_OPTIONS
         })
       )

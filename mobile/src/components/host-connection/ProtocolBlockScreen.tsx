@@ -21,6 +21,7 @@ export type BlockedVerdict =
   | Extract<CompatVerdict, { kind: 'blocked' }>
   | Extract<MobileWebBundleCompatVerdict, { kind: 'blocked' }>
   | PageRouteRefusalVerdict
+  | { readonly kind: 'blocked'; readonly reason: 'bundle-swap-deferred' }
 
 type Props = {
   verdict: BlockedVerdict
@@ -39,6 +40,8 @@ function blockRemedy(verdict: BlockedVerdict): BlockRemedy {
     case 'bundle-unavailable':
     case 'page-route-unlisted':
       return 'update-desktop'
+    case 'bundle-swap-deferred':
+      return 'refresh-bundle'
     case 'bundle-incompatible':
       return verdict.side === 'desktop' ? 'update-desktop' : 'refresh-bundle'
   }

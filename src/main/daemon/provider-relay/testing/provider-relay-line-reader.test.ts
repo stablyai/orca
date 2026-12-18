@@ -86,4 +86,40 @@ describe('provider relay line reader', () => {
       await vi.waitFor(() => expect(existsSync(spillPath)).toBe(false))
     }
   })
+
+  it('replaces only an oversized response with an error for its id, spilled or not', async () => {
+    for (const spillBytes of [4, 1024]) {
+      const spillPath = join(dir, `drop-${spillBytes}.line`)
+      const lines: string[] = []
+      const failed: string[] = []
+      const reader = new ProviderRelayLineReader({
+        spillPath,
+        onLine: (line) => lines.push(line),
+        onBusy: () => {},
+        onFailed: (reason) => failed.push(reason),
+        spillBytes,
+        maxLineBytes: 32
+      })
+      const bytes = Buffer.from(`ok\n{"id":7,"result":{"data":"${'x'.repeat(100)}"}}\nafter\n`)
+      for (let at = 0; at < bytes.length; at += 9) {
+        reader.push(bytes.subarray(at, at + 9))
+      }
+      await reader.end()
+      expect(failed).toEqual([])
+      expect(lines.map((line) => (line.startsWith('{') ? JSON.parse(line) : line))).toEqual([
+        'ok',
+        {
+          jsonrpc: '2.0',
+          id: 7,
+          error: {
+            code: -32001,
+            message: 'response over the 32 byte relay limit',
+            data: { orcaOversizedResponse: { observedBytes: 33, maxBytes: 32 } }
+          }
+        },
+        'after'
+      ])
+      expect(existsSync(spillPath)).toBe(false)
+    }
+  })
 })

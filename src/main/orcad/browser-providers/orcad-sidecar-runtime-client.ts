@@ -25,6 +25,10 @@ const RuntimeResponse = lazyZodSchema(() =>
   ])
 )
 
+function sidecarTransportError(message: string): BrowserError {
+  return new BrowserError(BROWSER_UNAVAILABLE_ERROR_CODE, message, { reason: 'transport' })
+}
+
 async function resolveTrustedSidecarEndpoint(metadata: RuntimeMetadata): Promise<string> {
   const transport = findTransport(metadata, 'unix', 'named-pipe')
   if (!transport) {
@@ -76,20 +80,10 @@ export async function sendOrcadSidecarRequest(
     timer.unref?.()
     socket.setEncoding('utf8')
     socket.once('error', () => {
-      finish(
-        new BrowserError(
-          BROWSER_UNAVAILABLE_ERROR_CODE,
-          'Could not connect to Electron browser sidecar.'
-        )
-      )
+      finish(sidecarTransportError('Could not connect to Electron browser sidecar.'))
     })
     socket.once('close', () => {
-      finish(
-        new BrowserError(
-          BROWSER_UNAVAILABLE_ERROR_CODE,
-          'Electron browser sidecar closed before responding.'
-        )
-      )
+      finish(sidecarTransportError('Electron browser sidecar closed before responding.'))
     })
     socket.on('data', (chunk: string) => {
       buffer += chunk
@@ -217,12 +211,7 @@ export async function openOrcadSidecarStream(
   }
   socket.setEncoding('utf8')
   socket.on('error', () =>
-    fail(
-      new BrowserError(
-        BROWSER_UNAVAILABLE_ERROR_CODE,
-        'Could not connect to Electron browser sidecar.'
-      )
-    )
+    fail(sidecarTransportError('Could not connect to Electron browser sidecar.'))
   )
   socket.once('close', () => {
     if (!closed) {

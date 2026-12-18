@@ -17,7 +17,7 @@ import { PTY_SESSION_ID_SEPARATOR } from '../../../../shared/terminal/pty/lifecy
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { getHistorySessionDirName } from '../../../daemon/history/storage/history-paths'
 import { isTerminalCheckpointFile } from '../../../daemon/history/restoration/terminal-history-checkpoint-reader'
-import type { SessionMeta } from '../../../daemon/history/storage/terminal-history-metadata'
+import { newTerminalHistoryMeta } from '../../../daemon/history/storage/terminal-history-metadata'
 import {
   durableWriteTempPath,
   syncDirectory,
@@ -35,9 +35,15 @@ export function orcadMigrationTerminalHistoryKey(paneKey: string): string {
   return createHash('sha256').update(paneKey).digest('hex').slice(0, 16)
 }
 
-/** The session a moved pane restores as on this host; minted for its worktree like any other. */
-export function movedPaneHistorySessionId(worktreeId: string, paneKey: string): string {
+/** The session a moved or parked pane restores as on this host; minted for its worktree like any other. */
+export function paneHistorySessionId(worktreeId: string, paneKey: string): string {
   return `${worktreeId}${PTY_SESSION_ID_SEPARATOR}${MOVED_PANE_HISTORY_SESSION_TAG}${orcadMigrationTerminalHistoryKey(paneKey)}`
+}
+
+export const movedPaneHistorySessionId = paneHistorySessionId
+
+export function paneHistorySessionDir(historyRoot: string, sessionId: string): string {
+  return join(historyRoot, getHistorySessionDirName(sessionId))
 }
 
 /** Before the commit: the bytes must be a checkpoint for a terminal pane this manifest moves. */
@@ -127,7 +133,7 @@ async function writeSessionFolder(
   document: OrcadMigrationTerminalHistoryDocument & { cwd: string },
   now: number
 ): Promise<void> {
-  const dir = join(historyRoot, getHistorySessionDirName(sessionId))
+  const dir = paneHistorySessionDir(historyRoot, sessionId)
   const metaPath = join(dir, 'meta.json')
   if (await pathExists(metaPath)) {
     return
@@ -143,15 +149,12 @@ async function writeSessionFolder(
     JSON.stringify({ ...document.checkpoint, cwd: document.cwd }),
     0o600
   )
-  const meta: SessionMeta = {
-    cwd: document.cwd,
-    cols: document.cols,
-    rows: document.rows,
-    startedAt: new Date(now).toISOString(),
-    // Why null: only an unended session cold-restores, and this one never ran on this host.
-    endedAt: null,
-    exitCode: null
-  }
+  // Why null endedAt: only an unended session cold-restores, and this one never ran on this host.
+  const meta = newTerminalHistoryMeta(
+    { cwd: document.cwd, cols: document.cols, rows: document.rows },
+    null,
+    now
+  )
   // Why last: meta.json is what makes the folder a session.
   await writeFileDurable(durableWriteTempPath(metaPath), metaPath, JSON.stringify(meta), 0o600)
 }

@@ -1,3 +1,4 @@
+import { createDraftOverlay } from '../../../status-transaction/draft-overlay'
 import {
   recordDraft,
   replaceRecordEntries,
@@ -230,7 +231,7 @@ export function createAgentStatusRuntime(
     const paneKeys = new Set<string>()
     batchedPaneKeys = paneKeys
     const revisionAtStart = batchedAgentStatusRevision
-    batchedAgentStatusState = { ...initialState }
+    batchedAgentStatusState = createDraftOverlay(initialState, Object.create(null))
     batchedAgentStatusTouchedKeys = touchedKeys
     batchedAgentStatusEffects = []
     batchedGeneratedTabTitleUpdates = []

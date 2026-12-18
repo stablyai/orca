@@ -35,7 +35,7 @@ export function mergeCurrentOrchestrationContext(
   existing: AgentStatusOrchestrationContext | undefined,
   current: AgentStatusOrchestrationContext
 ): AgentStatusOrchestrationContext {
-  if (!existing) {
+  if (!existing || existing === current) {
     return current
   }
   const sameDispatch =

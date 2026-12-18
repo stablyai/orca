@@ -1,8 +1,8 @@
-// L80: emulate the PTY host's binding commit before registration in layout-owner builds; switch-off writes nothing.
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+// L80: emulate the PTY host's binding commit before registration.
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import { asProfileSessionStore, storeOf } from './profile-session-store.test-fixture'
 import { reusedTerminalIdUnbinding } from '../../../persistence/loading-store/terminal-bindings/reused-terminal-id-unbind'
@@ -87,9 +87,6 @@ export function bindPaneFirst(
   pane: BoundPane,
   hostId = 'local'
 ): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
   const store = storeOf(runtime)
   if (!store) {
     throw new Error('bindPaneFirst needs a runtime with a store: main binds panes in its layout')
@@ -105,9 +102,6 @@ export function closeTabFirst(
   tab: { worktreeId: string; tabId: string },
   hostId = 'local'
 ): void {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return
-  }
   const store = storeOf(runtime)
   const session = store?.getWorkspaceSession?.(hostId)
   if (!store?.setWorkspaceSession || !session) {
@@ -166,18 +160,21 @@ export function registerLivePty(
   connectionId: string | null,
   binding: { tabId: string; leafId: string } & Record<string, unknown>
 ): void {
-  if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-    registerBoundPty(runtime, ptyId, worktreeId, connectionId, binding)
-  }
+  registerBoundPty(runtime, ptyId, worktreeId, connectionId, binding)
 }
 
 export function committingSpawn<
-  Args extends { worktreeId?: string; tabId?: string; leafId?: string },
+  Args extends {
+    worktreeId?: string
+    tabId?: string
+    leafId?: string
+    connectionId?: string | null
+  },
   Result extends { id: string }
 >(
   runtime: OrcaRuntimeService,
   spawn: (args: Args) => Promise<Result>,
-  hostId = 'local'
+  hostId?: string
 ): (args: Args) => Promise<Result> {
   return async (args) => {
     const result = await spawn(args)
@@ -190,7 +187,7 @@ export function committingSpawn<
           leafId: args.leafId,
           ptyId: result.id
         },
-        hostId
+        hostId ?? paneSessionPartition(args.worktreeId, args.connectionId)
       )
     }
     return result
@@ -222,9 +219,10 @@ function commitIntoWrittenPane(
       layoutContainsLeafId(session?.terminalLayoutsByTabId?.[tabId]?.root ?? null, leafId)
     )
   }
+  const partition = paneSessionPartition(worktreeId, args.connectionId) ?? 'local'
   const hostId = !Reflect.has(store, 'admitTerminalPane')
-    ? 'local'
-    : [getConnectionExecutionHostId(args.connectionId), 'local'].find(holdsPane)
+    ? partition
+    : [partition, getConnectionExecutionHostId(args.connectionId), 'local'].find(holdsPane)
   if (hostId) {
     bindPaneFirst(runtime, { worktreeId, tabId, leafId, ptyId }, hostId)
   }
@@ -288,10 +286,6 @@ export async function dropFromHostInventory(
   runtime: OrcaRuntimeService,
   ptyId: string
 ): Promise<void> {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    runtime.onPtyExit(ptyId, 0)
-    return
-  }
   const encoded = getPtyExecutionHost(ptyId)
   const hostId = encoded && encoded !== 'foreign' ? encoded : 'local'
   const controller = runtime['ptyController']

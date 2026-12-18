@@ -120,7 +120,6 @@ describe("the teammates' session partition", () => {
     }
     const controller = new RuntimeWorkspaceSessionController({
       getStore: () => store,
-      resolveFolderConnectionId: () => null,
       hasRuntimeOwnedPtyCandidate: () => true
     })
     expect(controller.getHydrationTargets(true).get(K)).toEqual(store.getWorkspaceSession(TEAM))

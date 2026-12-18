@@ -23,7 +23,8 @@ import { resolveXdgAppConfigDirectory } from '../../../shared/agent-launch/envir
 import {
   resolveDefaultHermesSkillsRoot,
   resolveEnvironmentHomeSkillsRoot,
-  resolveEnvironmentSkillProviderRoots
+  resolveEnvironmentSkillProviderRoots,
+  resolveQwenCodeSkillsRoot
 } from '../providers/skill-provider-runtime-roots'
 
 export type SkillScanRoot = Omit<SkillDiscoverySource, 'exists' | 'skippedReason'>
@@ -128,7 +129,8 @@ const PROJECT_SKILL_FOLDERS: readonly (readonly [AgentType, string, SkillProvide
   ['opencode', '.opencode', ['agent-skills']],
   ['prime-agent', '.prime/agent', ['agent-skills']],
   ['omp', '.omp', ['agent-skills']],
-  ['dsh', '.dsh', ['agent-skills']]
+  ['dsh', '.dsh', ['agent-skills']],
+  ['qwen-code', '.qwen', ['agent-skills']]
 ]
 
 export function buildSkillDiscoverySources(
@@ -148,7 +150,7 @@ export function buildSkillDiscoverySources(
   const cwd = args.cwd ?? process.cwd()
   const providerRootOverrides =
     args.providerRootOverrides ?? (args.pathApi ? {} : resolveEnvironmentSkillProviderRoots())
-  // Read HERMES_HOME, DSH_HOME and OpenCode's and Muse's XDG_CONFIG_HOME only on this process's host; a custom path adapter describes another host with POSIX defaults.
+  // Read HERMES_HOME, DSH_HOME, Qwen env overrides, and OpenCode's and Muse's XDG_CONFIG_HOME only on this process's host; a custom path adapter describes another host with POSIX defaults.
   const hermesSkillsRoot = args.pathApi
     ? pathApi.join(home, '.hermes', 'skills')
     : (resolveEnvironmentHomeSkillsRoot('HERMES_HOME') ??
@@ -156,6 +158,9 @@ export function buildSkillDiscoverySources(
   const dshSkillsRoot = args.pathApi
     ? pathApi.join(home, '.dsh', 'skills')
     : (resolveEnvironmentHomeSkillsRoot('DSH_HOME') ?? join(home, '.dsh', 'skills'))
+  const qwenCodeSkillsRoot = args.pathApi
+    ? pathApi.join(home, '.qwen', 'skills')
+    : resolveQwenCodeSkillsRoot(home)
   const openCodeSkillsRoot = args.pathApi
     ? pathApi.join(home, '.config', 'opencode', 'skills')
     : join(
@@ -213,6 +218,14 @@ export function buildSkillDiscoverySources(
       )
     ),
     source('home-dsh', 'DSH home', dshSkillsRoot, 'home', ['agent-skills'], 'dsh'),
+    source(
+      'home-qwen-code',
+      'Qwen Code home',
+      qwenCodeSkillsRoot,
+      'home',
+      ['agent-skills'],
+      'qwen-code'
+    ),
     source('home-muse', 'Muse home', museSkillsRoot, 'home', ['agent-skills'], 'muse'),
     source(
       'home-opencode',

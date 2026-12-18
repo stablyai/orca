@@ -489,6 +489,58 @@ describe('resolveSymbolDefinitions', () => {
     expect(results.map((r) => r.relativePath)).toEqual(['src/utils.ts', 'src/utils.test.ts'])
     expect(results[0]?.line).toBe(2)
   })
+
+  it('does not resolve a PHP local variable to a same-named class property', async () => {
+    const lineText = 'class A { public $name; function f() { $name = 1; echo $name; } }'
+    const host: DefinitionSearchHost = {
+      searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
+      pathsExist: async (paths) => paths.map(() => false),
+      readFile: async () => null
+    }
+
+    const results = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/A.php',
+        relativePath: 'src/A.php',
+        languageId: 'php',
+        sourceText: `<?php\n${lineText}\n`,
+        lineText,
+        lineNumber: 2,
+        column: lineText.lastIndexOf('$name') + 2,
+        symbolName: '$name'
+      },
+      host
+    )
+
+    expect(results).toEqual([])
+  })
+
+  it('resolves a PHP class named like its one-segment namespace to the class only', async () => {
+    const lineText = '$date = new Carbon();'
+    const host: DefinitionSearchHost = {
+      searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
+      pathsExist: async (paths) => paths.map(() => false),
+      readFile: async () => null
+    }
+
+    const results = await resolveSymbolDefinitions(
+      {
+        worktreePath: '/repo',
+        filePath: '/repo/src/Carbon.php',
+        relativePath: 'src/Carbon.php',
+        languageId: 'php',
+        sourceText: `<?php\nnamespace Carbon;\nclass Carbon {}\n${lineText}\n`,
+        lineText,
+        lineNumber: 4,
+        column: lineText.indexOf('Carbon') + 2,
+        symbolName: 'Carbon'
+      },
+      host
+    )
+
+    expect(results.map((r) => r.line)).toEqual([3])
+  })
 })
 
 describe('re-export declarations vs local imports', () => {

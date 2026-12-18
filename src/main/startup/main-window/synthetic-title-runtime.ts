@@ -17,6 +17,8 @@ import {
 import { shouldSendSyntheticTitleFrame } from '../../runtime/terminal/title/synthetic-title-visibility'
 import { shouldCopySyntheticTitleFrameToPtyData } from '../../runtime/terminal/title/synthetic-title-frame-routing'
 import { mainProcessState as state } from '../main-process-state'
+import { mainWindow } from '../../window/app-window-registry'
+import { resolvePtyHolderWindow } from '../../ipc/pty/delivery/pty-window-holder'
 import { CODEX_ASYNC_QUESTION_TOOL } from '../../../shared/native-chat/input/questions/codex-async-question-input'
 import { windowHearsPty } from '../../runtime/client/events/window-relay-guard'
 
@@ -39,8 +41,8 @@ type NeedsInputBellState = {
 // question stays open), so ringing on each restatement becomes an OS notification every few seconds.
 const needsInputBellByPaneKey = new Map<string, NeedsInputBellState>()
 
-function isSyntheticTitleWindowVisible(): boolean {
-  const window = state.mainWindow
+function isSyntheticTitleWindowVisible(ptyId?: string): boolean {
+  const window = (ptyId ? resolvePtyHolderWindow(ptyId) : null) ?? mainWindow()
   return window !== null && !window.isDestroyed() && window.isVisible() && !window.isMinimized()
 }
 
@@ -52,7 +54,7 @@ function sendSyntheticTitle(
   // Throttle decorative frames; force final/permission frames because they drive BEL.
   const deliverToWindow = shouldSendSyntheticTitleFrame({
     force: options.force === true,
-    windowVisible: isSyntheticTitleWindowVisible()
+    windowVisible: isSyntheticTitleWindowVisible(ptyId)
   })
   // Semantic updates must reach unseen/headless trackers or readiness retains stale ready titles.
   if (!deliverToWindow && options.semantic !== true) {
@@ -60,7 +62,7 @@ function sendSyntheticTitle(
   }
   // Feed the tracker before checking for windows; fabricated bytes must never enter emulator/tails/transcripts/stats.
   state.core.runtime?.ingestSyntheticTitleFrame(ptyId, data)
-  const window = state.mainWindow
+  const window = resolvePtyHolderWindow(ptyId) ?? mainWindow()
   if (!deliverToWindow || !window || window.isDestroyed() || !windowHearsPty(ptyId)) {
     return
   }
@@ -71,10 +73,24 @@ function sendSyntheticTitle(
 }
 
 function canSendDecorativeSyntheticTitle(): boolean {
-  return shouldSendSyntheticTitleFrame({
-    force: false,
-    windowVisible: isSyntheticTitleWindowVisible()
-  })
+  if (
+    shouldSendSyntheticTitleFrame({ force: false, windowVisible: isSyntheticTitleWindowVisible() })
+  ) {
+    return true
+  }
+  for (const paneKey of syntheticTitleSpinnerByPaneKey.keys()) {
+    const ptyId = getPtyIdForPaneKey(paneKey)
+    if (
+      ptyId &&
+      shouldSendSyntheticTitleFrame({
+        force: false,
+        windowVisible: isSyntheticTitleWindowVisible(ptyId)
+      })
+    ) {
+      return true
+    }
+  }
+  return false
 }
 
 export function stopSyntheticTitleSpinner(paneKey: string): void {

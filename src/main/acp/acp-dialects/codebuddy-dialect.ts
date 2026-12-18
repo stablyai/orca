@@ -3,6 +3,9 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpDialect } from './acp-dialect'
 
+const effortOptionsSchema = lazyZodSchema(() =>
+  z.array(z.object({ value: z.string().min(1), name: z.string().min(1) })).min(1)
+)
 const toolMetaSchema = lazyZodSchema(() =>
   z.looseObject({
     _meta: z.looseObject({ 'codebuddy.ai/toolName': z.string().min(1) })
@@ -19,6 +22,9 @@ const shellResponseSchema = lazyZodSchema(() =>
 )
 const skillMetaSchema = lazyZodSchema(() =>
   z.looseObject({ _meta: z.looseObject({ type: z.literal('skill') }) })
+)
+const steerReplySchema = lazyZodSchema(() =>
+  z.looseObject({ steered: z.boolean(), reason: z.string().optional() })
 )
 
 const SHELL_TAIL = /\nExit Code: -?\d+\nSignal: [^\n]*$/u
@@ -74,6 +80,43 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
 }
 
 export const CODEBUDDY_ACP_DIALECT: AcpDialect = {
+  // Versions before 2.134.0 lack `session/steer`; their method-not-found error falls back to
+  // cancelling and resending.
+  sessionSteering: {
+    supported: () => true,
+    steer: async (connection, _sessionId, { prompt, clientMessageId }) => {
+      if (!connection.steerSession) {
+        return 'failed'
+      }
+      const reply = steerReplySchema.safeParse(
+        await connection.steerSession(prompt, clientMessageId)
+      )
+      if (!reply.success) {
+        return undefined
+      }
+      return reply.data.steered
+        ? 'injected'
+        : reply.data.reason === 'idle'
+          ? 'promptRequired'
+          : 'failed'
+    }
+  },
+  modelEfforts: (model, hasModelOption) => {
+    // Only a config switch returns the new thought_level menu before a send sets its effort.
+    if (!hasModelOption) {
+      return undefined
+    }
+    const options = effortOptionsSchema.safeParse(model._meta?.effortOptions).data
+    if (!options) {
+      return undefined
+    }
+    // The ACP list omits CLI levels and live switches such as Off. Keep saved picks and CLI menus.
+    return {
+      efforts: [],
+      effortsKnown: false,
+      chatEfforts: options.map(({ value, name }) => ({ value, label: name }))
+    }
+  },
   normalizeToolUpdate,
   // Titles carry the call's input (`` `ls` ``); the tool itself is in `_meta`.
   toolName: (update) => toolMetaSchema.safeParse(update).data?._meta['codebuddy.ai/toolName'],

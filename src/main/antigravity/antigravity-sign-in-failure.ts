@@ -1,6 +1,11 @@
 import {
+  antigravityVerificationUrlFromLoginOutput,
+  isAntigravityVerificationRequiredText
+} from '../../shared/agent-accounts/antigravity/antigravity-account-verification'
+import {
   ANTIGRAVITY_ACCOUNT_INELIGIBLE,
-  ANTIGRAVITY_SUBSCRIPTION_REQUIRED
+  ANTIGRAVITY_SUBSCRIPTION_REQUIRED,
+  ANTIGRAVITY_VERIFICATION_REQUIRED_SIGN_IN
 } from '../../shared/agent-accounts/antigravity/antigravity-sign-in-sentences'
 import { redactString } from '../../shared/observability/redactor'
 import {
@@ -124,13 +129,77 @@ function agyPostLinkFailureDetail(output: string, truncated = false): string | n
   return null
 }
 
-/** What a failed `agy acp --login` says, from its output. */
+/** Whether agy rejected `agy login --no-browser` as syntax it predates. */
+export const isUnsupportedAgyLoginCommand = (output: string): boolean =>
+  /(?:unknown command|unexpected argument) "login"|(?:unknown flag|flag provided but not defined): --?no-browser(?![\w-])/i.test(
+    output
+  )
+
+export type AgyLoginFailureInfo = {
+  error: string
+  verificationRequired?: true
+  verificationUrl?: string
+}
+
+function verificationFailureInfo(
+  output: string,
+  options?: { beforeLink?: boolean; truncated?: boolean }
+): AgyLoginFailureInfo | null {
+  const plain = stripAnsiEscapeSequences(output).replace(TERMINAL_CONTROL_CHARACTER_PATTERN, '')
+  let candidateText = plain
+  if (!options?.beforeLink) {
+    const lines = plain.split(/\r?\n/)
+    const linkIndex = lines.findLastIndex((line) => agyLoginLink(line) !== null)
+    if (linkIndex !== -1) {
+      candidateText = lines.slice(linkIndex + 1).join('\n')
+    }
+  }
+  const verificationUrl = options?.truncated
+    ? null
+    : antigravityVerificationUrlFromLoginOutput(candidateText)
+  if (!verificationUrl && !isAntigravityVerificationRequiredText(candidateText)) {
+    return null
+  }
+  return {
+    error: ANTIGRAVITY_VERIFICATION_REQUIRED_SIGN_IN,
+    verificationRequired: true,
+    ...(verificationUrl ? { verificationUrl } : {})
+  }
+}
+
+/** Structured failure details from a failed `agy login` or `agy acp --login`. */
+export function agyLoginFailureInfo(
+  output: string,
+  options?: { beforeLink?: boolean; truncated?: boolean }
+): AgyLoginFailureInfo {
+  const verification = verificationFailureInfo(output, options)
+  if (verification) {
+    return verification
+  }
+  return { error: agyLoginFailure(output, options) }
+}
+
+/** What a failed `agy login` or `agy acp --login` says, from its output. */
 export function agyLoginFailure(
   output: string,
   options?: { beforeLink?: boolean; truncated?: boolean }
 ): string {
+  const verification = verificationFailureInfo(output, options)
+  if (verification) {
+    return verification.error
+  }
   if (output.includes('SUBSCRIPTION_REQUIRED')) {
     return ANTIGRAVITY_SUBSCRIPTION_REQUIRED
+  }
+  if (/unified Google session is active/i.test(output)) {
+    return 'Antigravity is signed in with a unified Google session. Run `agy login` in a terminal to sign in again.'
+  }
+  if (
+    /billing plan selection is required|select a plan(?:\s+for\b[^:\n]*)?:|enter plan number\s*\(/i.test(
+      output
+    )
+  ) {
+    return 'Antigravity needs a billing plan chosen for this account. Run `agy login` in a terminal to choose one, then try again.'
   }
   if (/onboarding failed|ineligible/i.test(output)) {
     return ANTIGRAVITY_ACCOUNT_INELIGIBLE
@@ -155,3 +224,18 @@ export function agyLoginFailure(
   }
   return SIGN_IN_FAILED
 }
+
+/** How one agy login run ended, null when it signed in. `exited`: agy ended with an exit code of
+ *  its own rather than a signal. */
+export type AgyLoginExit = null | {
+  tail: string
+  truncated: boolean
+  beforeLink: boolean
+  exited: boolean
+}
+
+export const agyLoginExitFailure = (exit: AgyLoginExit): string | null =>
+  exit && agyLoginFailure(exit.tail, exit)
+
+export const agyLoginExitFailureInfo = (exit: AgyLoginExit): AgyLoginFailureInfo | null =>
+  exit && agyLoginFailureInfo(exit.tail, exit)

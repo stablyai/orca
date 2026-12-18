@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { FitAddon } from '@xterm/addon-fit'
+import { StableCellFitAddon } from '@/lib/pane-manager/terminal-fit/terminal-stable-cell-fit-addon'
 import { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useEffectiveMacOptionAsAlt } from '@/lib/keyboard-layout/use-effective-mac-option-as-alt'
 import { composeActiveTerminalTheme } from '@/components/terminal-pane/appearance/terminal-appearance'
 import {
@@ -116,8 +116,8 @@ export function PlainSshTerminalView({
 }): React.JSX.Element {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const terminalRef = useRef<Terminal | null>(null)
-  const fitRef = useRef<FitAddon | null>(null)
-  const settings = useAppStore((s) => s.settings)
+  const fitRef = useRef<StableCellFitAddon | null>(null)
+  const settings = useAppStoreKey('settings')
   const terminalFontLoadKey = usePluginFontLoadKey(settings?.terminalFontFamily)
   const systemPrefersDark = useSystemPrefersDark()
   const forcedColors = useForcedColorsPalette()
@@ -188,11 +188,13 @@ export function PlainSshTerminalView({
       return
     }
     const { terminal } = standalone
-    const fit = new FitAddon()
+    const fit = new StableCellFitAddon()
     terminal.loadAddon(fit)
     terminalRef.current = terminal
     fitRef.current = fit
-    fit.fit()
+    if (container.offsetWidth > 0 && container.offsetHeight > 0 && fit.proposeDimensions()) {
+      fit.fit()
+    }
 
     let phase: 'opening' | 'open' | 'done' = 'opening'
     let disposed = false
@@ -296,14 +298,29 @@ export function PlainSshTerminalView({
         api.resize({ sessionId, cols, rows })
       }
     })
+    let pendingFitRafId: number | null = null
     const observer = new ResizeObserver(() => {
-      if (container.offsetWidth > 0 && container.offsetHeight > 0) {
-        fit.fit()
+      if (pendingFitRafId !== null) {
+        return
       }
+      pendingFitRafId = requestAnimationFrame(() => {
+        pendingFitRafId = null
+        if (disposed || container.offsetWidth <= 0 || container.offsetHeight <= 0) {
+          return
+        }
+        const proposed = fit.proposeDimensions()
+        if (proposed && (proposed.cols !== terminal.cols || proposed.rows !== terminal.rows)) {
+          terminal.resize(proposed.cols, proposed.rows)
+        }
+      })
     })
     observer.observe(container)
     return () => {
       disposed = true
+      if (pendingFitRafId !== null) {
+        cancelAnimationFrame(pendingFitRafId)
+        pendingFitRafId = null
+      }
       observer.disconnect()
       resizeListener.dispose()
       unsubscribe()
@@ -346,7 +363,6 @@ export function PlainSshTerminalView({
 
   useEffect(() => {
     if (!hidden) {
-      fitRef.current?.fit()
       terminalRef.current?.focus()
     }
   }, [hidden])

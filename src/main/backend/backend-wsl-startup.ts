@@ -41,7 +41,7 @@ export function backendWslMoveBrowserCookies(
  * that sent none (never, from this build) makes it read the disk as main's entry does.
  */
 export async function configureBackendWslHostsGate(
-  config: Pick<BackendBootstrap, 'wslHostsGate' | 'paths' | 'build'>
+  config: Pick<BackendBootstrap, 'wslHostsGate' | 'paths' | 'build' | 'isPackaged'>
 ): Promise<void> {
   if (config.wslHostsGate) {
     adoptWslHostsGate(config.wslHostsGate)
@@ -49,7 +49,9 @@ export async function configureBackendWslHostsGate(
   }
   const { configureWslHostsGateFromDisk } =
     await import('../wsl/host-lifecycle/wsl-host-gate-startup')
-  await configureWslHostsGateFromDisk(config.paths.userData, config.build)
+  await configureWslHostsGateFromDisk(config.paths.userData, config.build, {
+    isPackaged: config.isPackaged
+  })
 }
 
 /**

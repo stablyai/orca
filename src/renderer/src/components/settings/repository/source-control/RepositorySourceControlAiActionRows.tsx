@@ -216,7 +216,11 @@ const SelectedRepositoryActionRows = memo(
                     onActionModeChange(actionId, value)
                   }}
                 >
-                  <SelectTrigger size="sm" className="h-8 w-full shrink-0 text-xs sm:w-[150px]">
+                  <SelectTrigger
+                    aria-label={getSourceControlActionLabel(actionId, t)}
+                    size="sm"
+                    className="h-auto! min-h-8 max-w-full text-left whitespace-normal w-full shrink-0 sm:w-fit sm:min-w-[150px] sm:max-w-[45%]"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
