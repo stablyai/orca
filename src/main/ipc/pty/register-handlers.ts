@@ -205,7 +205,7 @@ export function installPtySession(
     stopReplacedPty: (id, options) => stopReplacedPanePty(killDeps, id, options)
   })
   installPtyWriteIpcHandlers(session)
-  installPtyResizeVisibilityIpc(session, !!desktop)
+  installPtyResizeVisibilityIpc(session, !!desktop, getLocalPtyProviderStartupPromise)
   installPtyCodexSharedServerIpcHandler({ getLocalPtyProviderStartupPromise })
   installPtyClaudeOldTerminalIpcHandler({ getLocalPtyProviderStartupPromise })
   installPtyClaudeDiffPanelNoticeIpcHandler({ getLocalPtyProviderStartupPromise })
@@ -271,7 +271,9 @@ export function disposePtyIpc(): void {
   clearDidFinishLoadHandler()
   const session = installedPtySession
   installedPtySession = null
+  setRebindProviderListeners(null)
   if (!session) {
+    disposeActivePtyWindowHolders()
     return
   }
   if (session.flushTimer) {
@@ -288,7 +290,6 @@ export function disposePtyIpc(): void {
     settleSerializeRequest(session, requestId, null)
   }
   session.clearPendingPtyData()
-  setRebindProviderListeners(null)
   setInvalidatePendingPtyDrainPriority(() => {})
   setInvalidatePendingPtyDrainPolicy(() => {})
   disposeActivePtyWindowHolders()

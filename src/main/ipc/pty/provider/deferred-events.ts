@@ -17,7 +17,8 @@ type Recovery = {
 
 export function deferProviderEvents(
   load: () => Promise<{ listeners: PtyProviderListeners }>,
-  reportError: (error: unknown) => void
+  reportError: (error: unknown) => void,
+  retireInput?: (id: string) => void
 ) {
   // Failed imports retain a single gap and exit per PTY, never the raw stream.
   const pending = new Map<string, Recovery>()
@@ -113,6 +114,7 @@ export function deferProviderEvents(
         return
       }
       record.exitQueued = true
+      retireInput?.(event.id)
       // A cold synthetic exit may have already reached the runtime while import was failing.
       const payload = record.synthetic ? { ...event, runtimeFed: true as const } : event
       defer(
@@ -148,6 +150,7 @@ export function deferProviderEvents(
       if (record.exitQueued || record.synthetic) {
         return
       }
+      retireInput?.(event.id)
       const deliver = () => {
         if (
           !record.exitQueued &&

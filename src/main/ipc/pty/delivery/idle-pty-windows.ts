@@ -21,6 +21,7 @@ export function installIdlePtyWindows(inputQueue: PtyInputQueue, drain: DrainHel
   const holders = new PtyWindowHolderRegistry()
   const counters = { rendererLifecycleResetCount: 0, rendererDispatcherReadyForcedCount: 0 }
   let session: PtyIpcSession | undefined
+  let disposed = false
   setReadPtyRendererDeliveryDebugSnapshot(() => ({
     ...EMPTY_PTY_RENDERER_DELIVERY_DEBUG_SNAPSHOT,
     ...counters,
@@ -64,12 +65,20 @@ export function installIdlePtyWindows(inputQueue: PtyInputQueue, drain: DrainHel
     resolveHolderWindow: (id) => holders.resolveLiveWindow(id),
     clearHolder: (id) => holders.clearHolder(id),
     setDefaultWindow,
-    dispose: () => holders.dispose(),
+    dispose() {
+      disposed = true
+      inputQueue.clear()
+      holders.dispose()
+    },
     movePtyToWindow: createPtyWindowMoveHandler(holders, inputQueue, watch, drain)
   })
 
   return {
     holders,
+    inputQueue,
+    get disposed() {
+      return disposed
+    },
     setDefaultWindow,
     markReady(sender: Parameters<typeof holders.resolveSlotForSender>[0]) {
       const slot = holders.resolveSlotForSender(sender)

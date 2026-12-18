@@ -56,7 +56,7 @@ function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTe
   let loaded: Loaded | undefined
   let loading: Promise<Loaded> | undefined
   let failed = false
-  const inputQueue = new PtyInputQueue(() => (loaded ? undefined : load()))
+  const inputQueue = new PtyInputQueue(() => (loaded ? undefined : load()), args.store)
   const windows = installIdlePtyWindows(inputQueue, (...params) =>
     loaded!.handlers.writeHeldInputAfterMove(loaded!.session, ...params)
   )
@@ -82,14 +82,16 @@ function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTe
       })
       void loading.catch((error) => {
         failed = true
-        reportError(error)
+        if (!windows.disposed) {
+          reportError(error)
+        }
       })
     }
     return loading
   }
 
   function install(handlers: Handlers): Loaded {
-    if (isHostShuttingDown()) {
+    if (windows.disposed || isHostShuttingDown()) {
       throw new LocalPtyHostShuttingDownError()
     }
     let controller!: PtySessionController
@@ -194,7 +196,7 @@ function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTe
   )
 
   // A retained daemon can publish exit or output before the inventory or renderer reaches us.
-  const events = deferProviderEvents(load, reportError)
+  const events = deferProviderEvents(load, reportError, (id) => inputQueue.delete(id))
   function bind(): void {
     subscribeToPtyProvider(events.listeners)
   }

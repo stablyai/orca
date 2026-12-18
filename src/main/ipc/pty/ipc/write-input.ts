@@ -1,4 +1,4 @@
-import { capturePtyInputTarget } from '../input-queue'
+import type { PtyInputQueue } from '../input-queue'
 import { isTerminalInputPaused } from '../../../runtime/terminal/input/terminal-input-admission'
 import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
@@ -30,6 +30,7 @@ export type PtyWritePayload = {
 export type PtyViewportClaimPayload = { id: string; cols: number; rows: number }
 
 export function createPtyWriteInput(deps: {
+  inputQueue: PtyInputQueue
   ptyWindowHolders: PtyWindowHolderRegistry
   runtime?: OrcaRuntimeService
 }): {
@@ -126,7 +127,7 @@ export function createPtyWriteInput(deps: {
       if (typeof tooLarge === 'boolean') {
         return tooLarge ? false : writePtyProviderInputWithinLimit(provider, args, verify)
       }
-      const isCurrent = capturePtyInputTarget(id)
+      const isCurrent = deps.inputQueue.captureTarget(id)
       return tooLarge
         .then((result) => {
           if (result || !isCurrent()) {
@@ -153,7 +154,7 @@ export function createPtyWriteInput(deps: {
     try {
       let chunk: IteratorResult<string> = { done: false, value: firstChunk }
       let nextChunk: IteratorResult<string> = { done: false, value: secondChunk }
-      const isCurrent = capturePtyInputTarget(id)
+      const isCurrent = deps.inputQueue.captureTarget(id)
       let wroteChunk = false
       while (!chunk.done) {
         const accepted = isCurrent() && writeChunk(provider, id, chunk.value, verify)

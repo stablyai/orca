@@ -1,4 +1,3 @@
-import { capturePtyInputTarget } from '../input-queue'
 import {
   BRACKETED_PASTE_START,
   BRACKETED_PASTE_END
@@ -88,7 +87,7 @@ export function writePtyFromRuntimeController(
     if (typeof options === 'function' && !options()) {
       return false
     }
-    const current = remaining && capturePtyInputTarget(ptyId)
+    const current = remaining && deps.inputQueue.captureTarget(ptyId)
     let closePaste = false
     try {
       if (!writeChunk(data)) {

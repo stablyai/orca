@@ -50,7 +50,6 @@ export function installPtyRendererInput(
   getSession: () => PtyIpcSession
 ): void {
   const ipcMain = getPtyIpc()
-  const hostViewportClaimTails = new Map<string, Promise<boolean>>()
   const submit = (
     event: IpcMainEvent | IpcMainInvokeEvent,
     args: unknown,
@@ -67,7 +66,7 @@ export function installPtyRendererInput(
         return acknowledged ? session.writePtyInputAccepted(args) : session.writePtyInput(args)
       },
       () => false,
-      hostViewportClaimTails.get(args.id)
+      inputQueue.viewportClaim(args.id)
     )
   }
   ipcMain.on('pty:write', (event, args: unknown) => {
@@ -84,25 +83,8 @@ export function installPtyRendererInput(
     ) {
       return
     }
-    const prior = hostViewportClaimTails.get(args.id)
-    // A second mirrored pane must join the in-flight resize claim before input, never replace it with a no-op.
-    const claim = (
-      prior
-        ? prior.then(
-            () => runtime.claimRemoteDesktopHost(args.id, args.cols, args.rows),
-            () => runtime.claimRemoteDesktopHost(args.id, args.cols, args.rows)
-          )
-        : runtime.claimRemoteDesktopHost(args.id, args.cols, args.rows)
-    ).catch((error) => {
-      // Claim failure drops gated input; surface it instead of failing silently.
-      console.error('[pty] remote desktop host claim failed; gated input will be discarded', error)
-      return false
-    })
-    hostViewportClaimTails.set(args.id, claim)
-    void claim.then(() => {
-      if (hostViewportClaimTails.get(args.id) === claim) {
-        hostViewportClaimTails.delete(args.id)
-      }
-    })
+    inputQueue.claimViewport(args.id, () =>
+      runtime.claimRemoteDesktopHost(args.id, args.cols, args.rows)
+    )
   })
 }

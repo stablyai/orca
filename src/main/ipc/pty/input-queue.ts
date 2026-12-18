@@ -1,17 +1,102 @@
 import { types } from 'node:util'
+import type { Store } from '../../persistence/loading-store/store'
 import { isHostShuttingDown, onHostShutdown } from '../../startup/quit/host-shutdown-state'
 import { capturePtyControlTarget } from './provider/control-target'
+import { ptyIncarnationById } from './provider/ownership-state'
+import { tryGetProviderForPty } from './provider/registry'
+import { savedPtyBinding } from './provider/restored-shutdown'
 
-export function capturePtyInputTarget(id: string): () => boolean {
-  const isCurrent = capturePtyControlTarget(id)
-  return () => !isHostShuttingDown() && isCurrent()
+function inputBinding(id: string, store?: Store) {
+  const saved = savedPtyBinding(id, store)
+  const expected = saved?.incarnationId
+  if (
+    expected &&
+    ((ptyIncarnationById.get(id) ?? expected) !== expected ||
+      tryGetProviderForPty(id)?.matchesPtyRoute?.(id, expected) === false)
+  ) {
+    return null
+  }
+  return saved
 }
 
-// Initial dispatch shares IPC's import promise. Only asynchronous input blocks the next write to this PTY.
-export class PtyInputQueue {
-  private readonly tails = new Map<string, Promise<void>>()
+type InputGeneration = {
+  tail?: Promise<void>
+  claim?: Promise<boolean>
+  pending?: Set<() => void>
+}
 
-  constructor(private readonly start?: () => Promise<unknown> | undefined) {}
+// An inventory-only PTY can exit and return with the same host and no attached incarnation.
+export class PtyInputQueue {
+  private readonly generations = new Map<string, InputGeneration>()
+
+  constructor(
+    private readonly start?: () => Promise<unknown> | undefined,
+    private readonly store?: Store
+  ) {}
+
+  private generation(id: string): InputGeneration {
+    let generation = this.generations.get(id)
+    if (!generation) {
+      generation = {}
+      this.generations.set(id, generation)
+    }
+    return generation
+  }
+
+  private release(id: string, generation: InputGeneration): void {
+    if (
+      !generation.tail &&
+      !generation.claim &&
+      !generation.pending?.size &&
+      this.generations.get(id) === generation
+    ) {
+      this.generations.delete(id)
+    }
+  }
+
+  captureTarget(id: string): () => boolean {
+    const generation = this.generations.get(id)
+    const current = capturePtyControlTarget(id, undefined, this.store, inputBinding)
+    return () => !isHostShuttingDown() && this.generations.get(id) === generation && current()
+  }
+
+  // Controls can interrupt a blocked write, but must retire with the same PTY.
+  watchControl(id: string, startup?: Promise<void>) {
+    const generation = this.generation(id)
+    const pending = (generation.pending ??= new Set())
+    const current = capturePtyControlTarget(id, startup, this.store)
+    const release = () => {
+      pending.delete(release)
+      this.release(id, generation)
+    }
+    pending.add(release)
+    return { current: () => pending.has(release) && current(), release }
+  }
+
+  viewportClaim(id: string): Promise<boolean> | undefined {
+    return this.generations.get(id)?.claim
+  }
+
+  claimViewport(id: string, claim: () => Promise<boolean>): void {
+    if (isHostShuttingDown() || inputBinding(id, this.store) === null) {
+      return
+    }
+    const generation = this.generation(id)
+    const prior = generation.claim
+    const current = this.captureTarget(id)
+    // Mirrored panes join any in-flight resize, but a replacement shell never inherits it.
+    const result = (prior ? prior.then(() => current() && claim()) : claim()).catch((error) => {
+      console.error('[pty] remote desktop host claim failed; gated input will be discarded', error)
+      return false
+    })
+    generation.claim = result
+    void result.then(() => {
+      if (generation.claim === result) {
+        generation.claim = undefined
+        this.release(id, generation)
+      }
+    })
+  }
 
   run<T>(
     id: string,
@@ -20,32 +105,39 @@ export class PtyInputQueue {
     claim?: Promise<boolean>,
     afterWait?: () => Promise<boolean>
   ): T | Promise<T> {
-    if (isHostShuttingDown()) {
+    if (isHostShuttingDown() || inputBinding(id, this.store) === null) {
       return refuse()
     }
     const ready = this.start?.()
-    if (!ready && !claim && !this.tails.has(id)) {
-      return this.track(id, write())
+    const generation = this.generation(id)
+    if (!ready && !claim && !generation.tail) {
+      try {
+        return this.track(generation, id, write())
+      } finally {
+        this.release(id, generation)
+      }
     }
-    const isCurrent = capturePtyInputTarget(id)
+    const isCurrent = this.captureTarget(id)
     const result = Promise.withResolvers<T>()
-    let pending = true
+    const pending = (generation.pending ??= new Set())
     let unsubscribe: (() => void) | undefined
     const finish = (accepted: boolean, track = false): void => {
-      if (!pending) {
+      if (!pending.delete(cancel)) {
         return
       }
-      pending = false
       // Once handed off, only the provider can settle this write.
       unsubscribe?.()
       try {
         const value = accepted && isCurrent() ? write() : refuse()
-        result.resolve(track ? this.track(id, value) : value)
+        result.resolve(track ? this.track(generation, id, value) : value)
       } catch (error) {
         result.reject(error)
+      } finally {
+        this.release(id, generation)
       }
     }
     const cancel = () => finish(false)
+    pending.add(cancel)
     unsubscribe = onHostShutdown(cancel)
     const send = async () => {
       try {
@@ -53,21 +145,21 @@ export class PtyInputQueue {
           return cancel()
         }
         // A delayed proof owns this queue slot. Recheck identity again after the read.
-        finish(!afterWait || (pending && isCurrent() && (await afterWait())))
+        finish(!afterWait || (pending.has(cancel) && isCurrent() && (await afterWait())))
       } catch {
         cancel()
       }
     }
     const dispatch = () => {
-      if (!pending) {
+      if (!pending.has(cancel)) {
         return
       }
-      const prior = this.tails.get(id)
+      const prior = generation.tail
       if (!prior && !claim && !afterWait) {
         finish(true, true)
         return
       }
-      this.track(id, result.promise)
+      this.track(generation, id, result.promise)
       if (prior) {
         void prior.then(send)
       } else {
@@ -82,24 +174,33 @@ export class PtyInputQueue {
     return result.promise
   }
 
-  private track<T>(id: string, result: T | Promise<T>): T | Promise<T> {
+  private track<T>(
+    generation: InputGeneration,
+    id: string,
+    result: T | Promise<T>
+  ): T | Promise<T> {
     if (types.isPromise(result)) {
       const release = (): void => {
-        if (this.tails.get(id) === tail) {
-          this.tails.delete(id)
+        if (generation.tail === tail) {
+          generation.tail = undefined
+          this.release(id, generation)
         }
       }
       const tail = result.then(release, release)
-      this.tails.set(id, tail)
+      generation.tail = tail
     }
     return result
   }
 
   delete(id: string): void {
-    this.tails.delete(id)
+    const generation = this.generations.get(id)
+    this.generations.delete(id)
+    generation?.pending?.forEach((cancel) => cancel())
   }
 
   clear(): void {
-    this.tails.clear()
+    for (const id of this.generations.keys()) {
+      this.delete(id)
+    }
   }
 }

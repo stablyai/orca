@@ -1,3 +1,7 @@
+import type { IpcMainEvent } from 'electron'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import { dispatchRoutedPtyControl } from '../provider/routed-control'
+import type { PtyRuntimeControllerDeps } from '../runtime/controller-deps'
 import { installPtyRendererGeometry } from './renderer-geometry'
 import { getPtyIpc } from '../pty-host-bindings'
 import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
@@ -9,7 +13,7 @@ import {
   shouldDropHiddenRendererPtyData,
   shouldVisibleViewRevealHiddenRendererPty
 } from '../delivery/pty-hidden-delivery-gate'
-import { tryGetProviderForPty, closeStartupQueryAuthorityForPty } from '../provider/registry'
+import { resolvePtyExecutionHost, closeStartupQueryAuthorityForPty } from '../provider/registry'
 import {
   activeRendererPtys,
   invalidatePendingPtyDrainPolicy,
@@ -31,7 +35,8 @@ import type { PtyIpcSession } from '../session'
 
 export function installPtyResizeVisibilityIpc(
   session: PtyIpcSession,
-  geometryInstalled = false
+  geometryInstalled = false,
+  getStartup?: PtyRuntimeControllerDeps['getLocalPtyProviderStartupPromise']
 ): void {
   if (!geometryInstalled) {
     installPtyRendererGeometry(session, (id) => invalidateHiddenRendererPtyTail(session, id))
@@ -161,52 +166,61 @@ export function installPtyResizeVisibilityIpc(
     }
   })
 
-  ipcMain.removeAllListeners('pty:signal')
-  ipcMain.on('pty:signal', (event, args: { id: string; signal: string }) => {
-    if (
-      typeof args?.id !== 'string' ||
-      !args.id ||
-      !ptyWindowHolders.isHoldingWindowEvent(event, args.id)
-    ) {
+  async function control(
+    event: IpcMainEvent,
+    id: string,
+    dispatch: (provider: IPtyProvider) => void | Promise<void>
+  ): Promise<void> {
+    if (typeof id !== 'string' || !id) {
       return
     }
-    tryGetProviderForPty(args.id)
-      ?.sendSignal(args.id, args.signal)
-      .catch(() => {})
+    const slot = ptyWindowHolders.resolveLiveSlot(id)
+    if (!slot || slot.webContents !== event.sender) {
+      return
+    }
+    const generation = slot.documentGeneration
+    const startup = getStartup?.(resolvePtyExecutionHost(id))
+    const { current, release } = session.inputQueue.watchControl(id, startup)
+    try {
+      if (startup) {
+        await startup
+      }
+      await dispatchRoutedPtyControl(
+        id,
+        session.store,
+        () =>
+          slot.documentGeneration === generation &&
+          ptyWindowHolders.resolveLiveSlot(id) === slot &&
+          current(),
+        dispatch
+      )
+    } finally {
+      release()
+    }
+  }
+
+  ipcMain.removeAllListeners('pty:signal')
+  ipcMain.on('pty:signal', (event, args: { id: string; signal: string }) => {
+    void control(event, args?.id, (provider) => provider.sendSignal(args.id, args.signal)).catch(
+      () => {}
+    )
   })
 
   ipcMain.removeAllListeners('pty:clearBuffer')
   ipcMain.on('pty:clearBuffer', (event, args: { id: string }) => {
-    if (
-      typeof args?.id !== 'string' ||
-      !args.id ||
-      !ptyWindowHolders.isHoldingWindowEvent(event, args.id)
-    ) {
-      return
-    }
-    // The cleared model no longer matches a view that replays pre-clear bytes.
-    invalidateHiddenRendererPtyTail(session, args.id)
-    // Clear provider-side state so prompt repaint cannot reuse a stale cursor row.
-    tryGetProviderForPty(args.id)
-      ?.clearBuffer(args.id)
-      .catch(() => {})
-    runtime?.clearHeadlessTerminalBuffer(args.id).catch(() => {})
+    void control(event, args?.id, (provider) => {
+      invalidateHiddenRendererPtyTail(session, args.id)
+      provider.clearBuffer(args.id).catch(() => {})
+      runtime?.clearHeadlessTerminalBuffer(args.id).catch(() => {})
+    }).catch(() => {})
   })
 
   ipcMain.removeAllListeners('pty:resetInputModes')
   ipcMain.on('pty:resetInputModes', (event, args: { id: string }) => {
-    if (
-      typeof args?.id !== 'string' ||
-      !args.id ||
-      !ptyWindowHolders.isHoldingWindowEvent(event, args.id)
-    ) {
-      return
-    }
-    invalidateHiddenRendererPtyTail(session, args.id)
-    // Older daemon/relay rejection leaves its model modes until reattach.
-    tryGetProviderForPty(args.id)
-      ?.resetInputModes(args.id)
-      .catch(() => {})
-    runtime?.resetHeadlessTerminalInputModes(args.id).catch(() => {})
+    void control(event, args?.id, (provider) => {
+      invalidateHiddenRendererPtyTail(session, args.id)
+      provider.resetInputModes(args.id).catch(() => {})
+      runtime?.resetHeadlessTerminalInputModes(args.id).catch(() => {})
+    }).catch(() => {})
   })
 }

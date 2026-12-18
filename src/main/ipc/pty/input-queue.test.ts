@@ -61,3 +61,28 @@ it('preserves input across a veto but refuses pending and new input after shutdo
     vi.resetModules()
   }
 })
+
+it('refuses queued commands on ID reuse and preserves in-flight settlement', async () => {
+  const { PtyInputQueue } = await import('./input-queue')
+  const queue = new PtyInputQueue()
+  const provider = Promise.withResolvers<boolean>()
+  const refused = () => false
+  const first = queue.run('shell', () => provider.promise, refused)
+  const writes: string[] = []
+  const submit = (data: string) =>
+    queue.run(
+      'shell',
+      () => {
+        writes.push(data)
+        return true
+      },
+      refused
+    )
+  const queued = submit('old command')
+  queue.delete('shell')
+  expect(submit('new command')).toBe(true)
+  expect(await queued).toBe(false)
+  provider.resolve(true)
+  expect(await first).toBe(true)
+  expect(writes).toEqual(['new command'])
+})

@@ -230,7 +230,7 @@ export function createPtyIpcSession(args: {
       resumeProducer: (id) => tryGetProviderForPty(id)?.resumeProducer?.(id)
     }),
     backgroundedDeliverySyncByPty: new Map(),
-    inputQueue: args.inputQueue ?? new PtyInputQueue(),
+    inputQueue: args.inputQueue ?? new PtyInputQueue(undefined, args.store),
     announcedSpawnedIncarnationByPty: new Map(),
     syntheticKillExitPtyIds: new Map(),
     retiredRejectedPtyIds: args.retiredRejectedPtyIds ?? new Map(),

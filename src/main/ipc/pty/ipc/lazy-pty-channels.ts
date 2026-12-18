@@ -1,4 +1,3 @@
-import { capturePtyControlTarget, dispatchRoutedPtyControl } from '../provider/control-target'
 import { resolvePtyExecutionHost } from '../provider/registry'
 import { captureReplacementAuthority } from './pane-authority'
 import { captureKillAuthority } from './kill-authority'
@@ -148,9 +147,14 @@ export function createLazyPtyChannels(
           channel === 'pty:resetInputModes')
       ) {
         const handoff = startup.getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(id))
-        const current = capturePtyControlTarget(id, handoff, store)
+        const { current, release } = windows.inputQueue.watchControl(id, handoff)
         void Promise.all([load(), handoff])
-          .then(() => dispatchRoutedPtyControl(id, store, current, deliver))
+          .then(() => {
+            if (current()) {
+              deliver()
+            }
+          })
+          .finally(release)
           .catch(reportError)
         return
       }

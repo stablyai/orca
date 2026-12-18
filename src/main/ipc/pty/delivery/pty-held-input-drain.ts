@@ -1,4 +1,3 @@
-import { capturePtyInputTarget } from '../input-queue'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import {
@@ -84,7 +83,7 @@ export function writeHeldInputAfterMove(
   if (heldInput.length === 0) {
     return
   }
-  const isCurrent = capturePtyInputTarget(ptyId)
+  const isCurrent = session.inputQueue.captureTarget(ptyId)
   const writeSegment = (segment: MainHeldPtyInputSegment): boolean | Promise<boolean> => {
     if (!isCurrent()) {
       return false
