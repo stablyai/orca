@@ -22,7 +22,7 @@ type ClaudeLine = {
   optionsEnd: number
 }
 
-/** One `claude` command whose options can be read; null for anything else, such as a newline that would run a second command. */
+/** One `claude` command whose options can be read; null for anything else, such as a newline that would run a second command or PowerShell's `--%`. */
 function readClaudeLine(line: string, shell: AgentStartupShell): ClaudeLine | null {
   const tokenized = tokenizeStartupCommand(line, shell)
   if (!tokenized.ok) {
@@ -34,6 +34,8 @@ function readClaudeLine(line: string, shell: AgentStartupShell): ClaudeLine | nu
   const claudeIndex = findClaudeExecutableIndex(tokens, shell)
   if (
     gaps.some((gap) => !/^[ \t]*$/.test(gap)) ||
+    // PowerShell's stop-parsing token passes every later quote literally; a side chat never needs it.
+    spans.some((span) => line.slice(span.start, span.end) === '--%') ||
     claudeIndex === -1 ||
     tokens.slice(0, claudeIndex + 1).some((token) => PERMISSION_TEXT.test(token))
   ) {
