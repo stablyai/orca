@@ -82,9 +82,7 @@ export function registerEmulatorVideoStreamHandlers(
               owner.send('emulator:frameStreamError', { streamId, message })
             }
           }
-          // simctl only reaches simulators on this computer, not a paired server's, and only a window
-          // allowed to write clipboard text may sync. Synced from the first keyframe, the first picture
-          // the pane can show; an error releases the watch.
+          // Local simulators only, for a window allowed to write clipboard text, from the first shown picture.
           const ticket =
             pairedForwardAvccUrl(streamUrl) === null && isTrustedClipboardTextSender(event)
               ? simulatorClipboardSyncTicket()

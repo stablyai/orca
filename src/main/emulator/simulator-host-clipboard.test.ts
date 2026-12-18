@@ -12,18 +12,23 @@ const device = vi.hoisted(() => ({
   simulatorReadGate: Promise.resolve(),
   copyReachesSimulator: true,
   readBackFails: false,
+  countReadFails: false,
   children: new Array<FakeChild>()
 }))
 
 vi.mock('./emulator-gesture-sender', () => ({ sendServeSimFrameSequence: async () => {} }))
 
 vi.mock('@orca/process-host', () => ({
-  runProcess: async (spec: { program: string; input?: string }) => {
+  runProcess: async (spec: { program: string; args: string[]; input?: string }) => {
     if (spec.program === '/usr/bin/osascript') {
       device.hostReads += 1
+      const countOnly = !spec.args.some((arg) => arg.includes('stringForType'))
+      if (countOnly && device.countReadFails) {
+        return { code: 1, stdout: '', timedOut: false, stdoutTruncated: false }
+      }
       return {
         code: 0,
-        stdout: JSON.stringify(device.host),
+        stdout: countOnly ? `${device.host.changeCount}\n` : JSON.stringify(device.host),
         timedOut: false,
         stdoutTruncated: false
       }
@@ -120,6 +125,17 @@ describe('watchSimulatorClipboard', () => {
     device.simulatorReadGate = Promise.resolve()
     device.copyReachesSimulator = true
     device.readBackFails = false
+    device.countReadFails = false
+  })
+
+  it('writes nothing when the host clipboard cannot be read right before the write', async () => {
+    const release = showSimulator()
+    device.countReadFails = true
+    copyInSimulator('copied by the person')
+
+    await vi.waitFor(() => expect(decisions).toEqual([false]))
+    expect(written).toEqual([])
+    release()
   })
 
   it('keeps a host copy made after a simulator copy that waited for an earlier read', async () => {

@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHmac, randomBytes } from 'node:crypto'
 import { runProcess } from '@orca/process-host'
 import {
   buildServeSimKeyboardFramesForCode,
@@ -41,17 +41,16 @@ function runPasteboard(
   })
 }
 
-// Texts Orca pasted that the guest pasteboard may still hold: until a paste is confirmed, the earlier
-// text may remain. No clock, since staging and the watcher's read can each take up to
-// PASTEBOARD_TIMEOUT_MS. Hashes, so pasted secrets do not stay in memory. Copying one of these texts
-// on the device is not synced.
+// Texts Orca pasted that the guest may still hold, kept as keyed hashes so a short secret cannot be guessed back.
 const MAX_STAGED_TEXTS = 4
 const stagedTextHashesByDevice = new Map<string, string[]>()
 // Past the cap the oldest staged text may still be on the guest, so nothing syncs until a paste is confirmed.
 const untrackedDevices = new Set<string>()
 
+const STAGED_TEXT_KEY = randomBytes(32)
+
 function textHash(text: string): string {
-  return createHash('sha256').update(text).digest('hex')
+  return createHmac('sha256', STAGED_TEXT_KEY).update(text).digest('hex')
 }
 
 function stagedTextHashes(udid: string): string[] {
@@ -69,10 +68,7 @@ function setStagedTextHashes(udid: string, hashes: string[]): void {
   }
 }
 
-/**
- * Call before reading the pasteboard. The returned check is true for text Orca put there to paste
- * it, which is no copy of the person's: text staged when the read began, or staged since.
- */
+/** Call before reading the pasteboard; the check is true for text Orca staged to paste, not a person's copy. */
 export function orcaStagedSimulatorTextCheck(udid: string): (text: string) => boolean {
   const stagedAtRead = stagedTextHashes(udid)
   const untrackedAtRead = untrackedDevices.has(udid)
@@ -105,8 +101,7 @@ async function stageSimulatorPasteboard(udid: string, text: string): Promise<voi
   const previousStaged = stagedTextHashes(udid)
   const wasUntracked = untrackedDevices.has(udid)
   const hash = textHash(text)
-  // Set before the copy, since the watcher can see its change before the command exits. Until the
-  // read-back confirms it, the guest may hold this text or still the earlier one.
+  // Set before the copy: the watcher can see the change before the command exits.
   setStagedTextHashes(udid, [...previousStaged.filter((other) => other !== hash), hash])
   let copied = false
   for (const route of pasteboardRoutes) {
@@ -123,8 +118,7 @@ async function stageSimulatorPasteboard(udid: string, text: string): Promise<voi
       return
     }
   }
-  // No copy ran, so the pasteboard still holds the earlier text; a later copy of this text is the
-  // person's. After an unconfirmed copy, either text may be there, so both stay.
+  // Unconfirmed, either text may be on the guest, so both stay; with no copy run, only the earlier one.
   if (!copied) {
     setStagedTextHashes(udid, previousStaged)
     if (!wasUntracked) {
