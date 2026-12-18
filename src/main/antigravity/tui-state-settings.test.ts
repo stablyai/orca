@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, it } from 'vitest'
 import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from '../../shared/agent-hook-listener/providers/antigravity/antigravity-event-rules'
+import { wrapWindowsGuardedBatchHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
 import * as tui from './tui-state-settings'
 
 const execFileAsync = promisify(execFile)
@@ -58,6 +59,24 @@ it('applies, falls back, respects opt-out, removes cleanly, and surfaces removal
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
   }
+})
+
+it('replaces the quoted Windows title guard that agy cannot launch and stays idempotent', () => {
+  const script = 'C:\\Users\\alice\\.orca\\agent-hooks\\antigravity-tui-state.cmd'
+  const legacy = `C:\\Windows\\System32\\cmd.exe /d /v:off /c "if exist ${script} (call ${script} 2>nul || exit /b 0)"`
+  const cmd = wrapWindowsGuardedBatchHookCommand(script, {
+    stdinMayStayOpen: true,
+    env: { SystemRoot: 'C:\\Windows' }
+  })
+  expect(cmd).not.toContain('"')
+  expect(tui.isManagedAntigravityTuiStateCommand(cmd)).toBe(true)
+  const repaired = tui.applyManagedAntigravityTuiState(
+    { title: { type: 'command', command: legacy } },
+    cmd
+  )
+  expect(repaired).toMatchObject({ changed: true, installed: true })
+  expect(repaired.config).toEqual({ title: { type: 'command', command: cmd } })
+  expect(tui.applyManagedAntigravityTuiState(repaired.config, cmd).changed).toBe(false)
 })
 
 it.skipIf(process.platform === 'win32')(
