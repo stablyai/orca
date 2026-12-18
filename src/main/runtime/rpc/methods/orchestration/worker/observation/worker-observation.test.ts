@@ -331,13 +331,9 @@ describe('starting worker terminal observation before handover binding', () => {
       dispatchId,
       state: 'failed'
     })
-    expect(
-      db.isRemoteAttachmentProcessCurrent({
-        dispatchId,
-        paneKey: workerPaneKey,
-        processIncarnation: workerIncarnation
-      })
-    ).toBe(true)
+    expect(db.getWorkerTerminalResourceByOwner(dispatchId)?.process_incarnation).toBe(
+      workerIncarnation
+    )
     expect(
       db.isRemoteAttachmentProcessCurrent({
         dispatchId,

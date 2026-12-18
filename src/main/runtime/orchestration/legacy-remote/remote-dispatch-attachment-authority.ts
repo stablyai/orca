@@ -1,10 +1,7 @@
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
 import { isEquivalentPaneKey } from '../db/pane-key-match'
-import {
-  hasCompetingActivePaneOwner,
-  isObservedRemoteAttachmentProcessCurrent
-} from '../db/worker-dispatch/worker-observed-process'
+import { isObservedRemoteAttachmentProcessCurrent } from '../db/worker-dispatch/worker-observed-process'
 import type { OrchestrationDb } from '../db/orchestration-db'
 
 export function prepareRemoteAttachmentAuthority(
@@ -195,60 +192,21 @@ export function failRemoteAttachment(
   unknown: boolean
 ): RemoteDispatchAttachmentRow {
   const state = unknown ? 'start_unknown' : 'failed'
-  const ownsTransaction = !this.db.isTransaction
-  if (ownsTransaction) {
-    this.db.exec('BEGIN IMMEDIATE')
+  const result = this.db
+    .prepare(
+      `UPDATE remote_dispatch_attachments
+       SET state = ?, stage = ?, last_error = ?, capability_hash = NULL,
+           updated_at = datetime('now')
+       WHERE dispatch_id = ? AND state = 'starting'`
+    )
+    .run(state, stage, reason, dispatchId)
+  if (result.changes !== 1) {
+    throw new OrchestrationError(
+      'dispatch_inactive',
+      `Remote Dispatch ${dispatchId} is not starting.`
+    )
   }
-  try {
-    const result = this.db
-      .prepare(
-        `UPDATE remote_dispatch_attachments
-         SET state = ?, stage = ?, last_error = ?, capability_hash = NULL,
-             updated_at = datetime('now')
-         WHERE dispatch_id = ? AND state = 'starting'`
-      )
-      .run(state, stage, reason, dispatchId)
-    if (result.changes !== 1) {
-      throw new OrchestrationError(
-        'dispatch_inactive',
-        `Remote Dispatch ${dispatchId} is not starting.`
-      )
-    }
-    const attachment = this.getRemoteDispatchAttachment(dispatchId) as RemoteDispatchAttachmentRow
-    if (!unknown) {
-      const resource = this.getWorkerTerminalResourceByOwner(dispatchId)
-      if (
-        resource &&
-        resource.ownership_state === 'owned' &&
-        resource.release_state !== 'released' &&
-        resource.terminal_handle === attachment.terminal_handle &&
-        (!resource.pane_key ||
-          !hasCompetingActivePaneOwner(
-            this,
-            dispatchId,
-            resource.terminal_handle,
-            resource.pane_key
-          ))
-      ) {
-        this.db
-          .prepare(
-            `UPDATE remote_dispatch_attachments
-             SET pane_key = ?, process_incarnation = ?
-             WHERE dispatch_id = ? AND state = 'failed' AND process_incarnation IS NULL`
-          )
-          .run(resource.pane_key, resource.process_incarnation, dispatchId)
-      }
-    }
-    if (ownsTransaction) {
-      this.db.exec('COMMIT')
-    }
-    return this.getRemoteDispatchAttachment(dispatchId) as RemoteDispatchAttachmentRow
-  } catch (error) {
-    if (ownsTransaction) {
-      this.db.exec('ROLLBACK')
-    }
-    throw error
-  }
+  return this.getRemoteDispatchAttachment(dispatchId) as RemoteDispatchAttachmentRow
 }
 
 export function isRemoteAttachmentProcessCurrent(

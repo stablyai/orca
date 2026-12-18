@@ -10,7 +10,7 @@ const PRE_BIND_OBSERVATION_STATES: ReadonlySet<string> = new Set([
 ])
 
 /** True when another active local dispatch or remote attachment already owns this pane. */
-export function hasCompetingActivePaneOwner(
+function hasCompetingActivePaneOwner(
   db: OrchestrationDb,
   dispatchId: string,
   terminalHandle: string,
