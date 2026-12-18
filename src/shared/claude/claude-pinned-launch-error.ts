@@ -1,4 +1,4 @@
-const CODES = ['account-missing', 'provenance', 'unsupported-host'] as const
+const CODES = ['account-missing', 'needs-sign-in', 'provenance', 'unsupported-host'] as const
 
 export type ClaudePinnedLaunchErrorCode = (typeof CODES)[number]
 

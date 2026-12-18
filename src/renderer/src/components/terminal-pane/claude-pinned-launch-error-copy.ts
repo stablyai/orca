@@ -14,6 +14,12 @@ const COPY: Record<
       'The saved Claude account for this project is no longer signed in. Change it in Settings → Repository, or start on the active account.',
     offerActiveAccount: true
   },
+  'needs-sign-in': {
+    key: 'auto.components.terminal.pane.ClaudePinnedLaunch.needsSignIn',
+    fallback:
+      "This project's saved Claude account is now signed in to a different login. Sign in to it again in Settings → Accounts, or start on the active account.",
+    offerActiveAccount: true
+  },
   provenance: {
     key: 'auto.components.terminal.pane.ClaudePinnedLaunch.provenance',
     fallback: "Couldn't confirm the Claude account for this session, so it wasn't started.",

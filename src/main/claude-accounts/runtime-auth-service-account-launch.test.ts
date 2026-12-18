@@ -9,6 +9,7 @@ const fakes = vi.hoisted(() => ({
       provenance: `profile:${accountId}:pinned`
     })
   ),
+  folderMismatched: vi.fn(async (_router: unknown, _accountId: string) => false),
   host: {
     prepareLaunch: vi.fn(async () => ({ provenance: 'profile:acct-a' })),
     coveredBySystemDefault: vi.fn(() => true),
@@ -26,6 +27,9 @@ vi.mock('./profiles/routing/claude-profile-router', () => ({
   ClaudeProfileRouter: function ClaudeProfileRouter() {
     return fakes.host
   }
+}))
+vi.mock('./profiles/routing/claude-account-usage-preparation', () => ({
+  isClaudeAccountFolderMismatchedAsync: fakes.folderMismatched
 }))
 vi.mock('./claude-pinned-account-launch', () => ({
   prepareClaudePinnedAccountLaunch: fakes.prepareClaudePinnedAccountLaunch
@@ -111,5 +115,18 @@ describe('ClaudeRuntimeAuthService --account launch', () => {
       '[claude_pinned:unsupported-host]'
     )
     expect(fakes.prepareClaudePinnedAccountLaunch).not.toHaveBeenCalled()
+  })
+
+  it('refuses an account whose folder is now signed in to a different login', async () => {
+    fakes.folderMismatched.mockResolvedValue(true)
+    const auth = service()
+    for (const accountId of ['acct-a', 'acct-b']) {
+      await expect(auth.prepareForClaudeLaunch(undefined, { accountId })).rejects.toThrow(
+        '[claude_pinned:needs-sign-in]'
+      )
+    }
+    expect(fakes.prepareClaudePinnedAccountLaunch).not.toHaveBeenCalled()
+    expect(fakes.host.prepareLaunch).not.toHaveBeenCalled()
+    fakes.folderMismatched.mockResolvedValue(false)
   })
 })

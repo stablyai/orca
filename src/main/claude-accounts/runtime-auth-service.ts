@@ -87,6 +87,12 @@ export class ClaudeRuntimeAuthService {
         'Claude --account launches are not supported for WSL terminals yet.'
       )
     }
+    if (await isClaudeAccountFolderMismatchedAsync(this.router, accountId)) {
+      throw claudePinnedLaunchError(
+        'needs-sign-in',
+        'That Claude account is now signed in to a different login. Sign in to it again, then retry.'
+      )
+    }
     if (getSelectedClaudeAccountIdForTarget(settings, { runtime: 'host' }) === accountId) {
       const preparation = await this.router.prepareLaunch()
       // Why rechecked: the selection can move while prepareLaunch waits for the login shell's env.
