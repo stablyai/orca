@@ -9,6 +9,7 @@ import { HistoryReader } from '../../../daemon/history/restoration/history-reade
 import { isValidTerminalHistorySize } from '../../../daemon/history/restoration/terminal-history-dimensions'
 import {
   isAltScreenOnlyLegacyScrollback,
+  isAltScreenOnlyLegacyScrollbackFile,
   legacyScrollbackIsAltScreenOnly
 } from '../../../daemon/history/restoration/terminal-history-legacy-scrollback-restore'
 import {
@@ -127,7 +128,10 @@ async function classifyInstalledPayload(
   ) {
     return 'restorable'
   }
-  if (await legacyScrollbackIsAltScreenOnly(historyRoot, sessionId)) {
+  if (
+    detection.status === 'restored' &&
+    (await legacyScrollbackIsAltScreenOnly(historyRoot, sessionId))
+  ) {
     return 'empty'
   }
   const entries = await readdir(paneHistorySessionDir(historyRoot, sessionId)).catch(() => null)
@@ -209,6 +213,9 @@ async function installLeaf(plan: LeafInstallPlan): Promise<string | null> {
   const sourcePath =
     !plan.inline && plan.ref ? await resolveSnapshotPath(plan.ref, plan.readRefPaths) : null
   if (!plan.inline && !sourcePath) {
+    return null
+  }
+  if (sourcePath && (await isAltScreenOnlyLegacyScrollbackFile(sourcePath))) {
     return null
   }
   await mkdir(historyRoot, { recursive: true, mode: 0o700 })
