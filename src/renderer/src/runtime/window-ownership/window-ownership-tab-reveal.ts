@@ -1,6 +1,52 @@
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { useAppStore } from '@/store/index'
+import type { PendingExplorerReveal } from '@/store/slices/editor/explorer/explorer-dir-state'
+import type { UiActivateWorktreePayload } from '../../../../preload/api/window-ui/ui-activate-worktree-payload'
+import { getRelativePathInsideRoot } from '@/lib/path'
+import {
+  captureWorkspaceSelection,
+  isWorkspaceSelected
+} from '@/lib/workspace/ownership/active-workspace-host'
+import * as ownership from '@/lib/workspace/ownership/window-ownership-client'
+
+let activationId = 0
+let queuedFolderReveal: PendingExplorerReveal | null = null
+
+export function prepareFolderReveal(request: UiActivateWorktreePayload) {
+  const { worktreeId, executionHostId, revealFolderPath: path } = request
+  const id = ++activationId
+  if (queuedFolderReveal) {
+    useAppStore.getState().clearPendingExplorerReveal(queuedFolderReveal)
+    queuedFolderReveal = null
+  }
+  if (!path || !executionHostId) {
+    return { isCurrent: () => id === activationId }
+  }
+  const previous = captureWorkspaceSelection(useAppStore.getState())
+  const owns = () =>
+    id === activationId &&
+    ownership.ownerWindowKeyOfWorkspace(worktreeId, executionHostId) ===
+      ownership.currentWindowKey()
+  return {
+    isCurrent: () => owns() && isWorkspaceSelected(useAppStore.getState(), previous),
+    reveal() {
+      const state = useAppStore.getState()
+      if (!owns() || !isWorkspaceSelected(state, { worktreeId, executionHostId })) {
+        return
+      }
+      const row = state.getKnownWorktreeById(worktreeId, executionHostId)
+      if (row && getRelativePathInsideRoot(path, row.path)) {
+        state.revealInExplorer(worktreeId, path)
+        const next = useAppStore.getState()
+        // A synchronous subscriber may have replaced the request before the action returned.
+        if (next.rightSidebarRouteRequestId === state.rightSidebarRouteRequestId + 1) {
+          queuedFolderReveal = next.pendingExplorerReveal
+        }
+      }
+    }
+  }
+}
 
 const DEFERRED_REVEAL_TIMEOUT_MS = 5_000
 let cancelPendingReveal: (() => void) | null = null

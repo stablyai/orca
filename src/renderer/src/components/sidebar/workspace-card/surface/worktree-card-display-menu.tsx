@@ -151,7 +151,7 @@ export function WorktreeCardDisplayMenuItem({
               {t('sidebar.cardDisplay.projectIcon', 'Project icon')}
             </SettingRow>
           ) : null}
-          {notGroupedByProject && multipleProjects ? (
+          {multipleProjects ? (
             <SettingRow setting="worktreeCardProjectName">
               {t('sidebar.cardProperties.projectName', 'Project name')}
             </SettingRow>
