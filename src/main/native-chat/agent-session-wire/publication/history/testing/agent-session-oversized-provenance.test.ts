@@ -37,4 +37,37 @@ describe('oversized history provenance', () => {
     expect(marker.bytes).toBeLessThanOrEqual(BOUNDED_FRAME_ROW_BYTES)
     expect(marker.item.body).toMatchObject({ typedByOmitted: true })
   })
+
+  it('retains authorship, omission, and original size across body-less envelopes and re-shortening', () => {
+    const source = message('device')
+    const first = oversizedHistoryItem(source)
+    expect(oversizedHistoryItem(first).body).toMatchObject({
+      typedBy: { by: 'device', deviceId: 'device' },
+      originalBytes: Buffer.byteLength(JSON.stringify(source))
+    })
+    const missing = oversizedHistoryItem(
+      { ...source, body: undefined },
+      { originalBytes: 1000000, typedByOmitted: true }
+    )
+    expect(oversizedHistoryItem(missing).body).toMatchObject({
+      typedByOmitted: true,
+      originalBytes: 1000000
+    })
+    const alreadyShortened = oversizedHistoryItem({ ...source, shortened: true })
+    expect(alreadyShortened.body).not.toHaveProperty('originalBytes')
+  })
+
+  it('excludes dropped providerParentRef when sizing typedBy for bounded frames', () => {
+    const source: AgentJournalRenderItem = {
+      ...message('device'),
+      providerParentRef: 'p'.repeat(BOUNDED_FRAME_ROW_BYTES)
+    }
+    expect(oversizedHistoryItem(source).body).toMatchObject({ typedByOmitted: true })
+    const frameMarker = boundedFrameItem(measureHistoryItem(source))
+    expect(frameMarker.bytes).toBeLessThanOrEqual(BOUNDED_FRAME_ROW_BYTES)
+    expect(frameMarker.item).not.toHaveProperty('providerParentRef')
+    expect(frameMarker.item.body).toMatchObject({
+      typedBy: { by: 'device', deviceId: 'device' }
+    })
+  })
 })

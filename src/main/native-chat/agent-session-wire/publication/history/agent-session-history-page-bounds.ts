@@ -8,6 +8,7 @@ import {
   agentJournalSubmissionKey,
   boundJournalKeyComponent
 } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalTypedBy } from '../../../../../shared/agent-session/journal/agent-journal-typed-by'
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalRenderItem,
@@ -88,27 +89,57 @@ export function submissionBytesByItemId(
   return bytes
 }
 
-export function oversizedHistoryItem(item: AgentJournalRenderItem): AgentJournalRenderItem {
-  const typedBy = item.body.kind === 'message' ? item.body.typedBy : undefined
+export function oversizedHistoryItem(
+  item: Omit<AgentJournalRenderItem, 'body'> & { body?: AgentJournalRenderItem['body'] },
+  metadata?: {
+    originalBytes: number
+    typedBy?: AgentJournalTypedBy
+    typedByOmitted?: true
+  },
+  options?: {
+    omitProviderParentRef?: boolean
+  }
+): AgentJournalRenderItem {
+  const previous =
+    item.body?.kind === 'status' && item.body.presentation === 'history-item-too-large'
+      ? item.body
+      : undefined
+  const typedBy =
+    metadata?.typedBy ??
+    previous?.typedBy ??
+    (item.body?.kind === 'message' ? item.body.typedBy : undefined)
+  const originalBytes =
+    metadata?.originalBytes ??
+    previous?.originalBytes ??
+    (item.shortened ? undefined : Buffer.byteLength(JSON.stringify(item), 'utf8'))
   const body = {
     ...agentSessionHostStatusBody('history-item-too-large'),
-    originalBytes: Buffer.byteLength(JSON.stringify(item), 'utf8')
+    ...(originalBytes === undefined ? {} : { originalBytes })
   }
   const marker = {
     ...item,
     itemId: boundJournalKeyComponent(item.itemId),
     shortened: true as const
   }
+  const measuredMarker = options?.omitProviderParentRef
+    ? (({ providerParentRef: _provenance, ...rest }) => rest)(marker)
+    : marker
   // Keep the fallback small enough for a bounded mobile frame.
   const provenanceFits =
     typedBy &&
-    Buffer.byteLength(JSON.stringify({ ...marker, body: { ...body, typedBy } }), 'utf8') <=
+    Buffer.byteLength(JSON.stringify({ ...measuredMarker, body: { ...body, typedBy } }), 'utf8') <=
       BOUNDED_FRAME_CONTENT_BUDGET_BYTES / 8
   return {
     ...marker,
     body: {
       ...body,
-      ...(typedBy ? (provenanceFits ? { typedBy } : { typedByOmitted: true as const }) : {})
+      ...(typedBy
+        ? provenanceFits
+          ? { typedBy }
+          : { typedByOmitted: true as const }
+        : metadata?.typedByOmitted || previous?.typedByOmitted
+          ? { typedByOmitted: true as const }
+          : {})
     }
   }
 }
