@@ -127,12 +127,14 @@ export type RuntimeApi = {
         name: string
         pairingCode: string
         allowLoopback?: boolean
+        requestId?: string
       },
       options?: {
-        signal?: AbortSignal
         onStage?: (stage: PairingVerificationStage) => void
       }
     ) => Promise<VerifyAndAddRuntimeEnvironmentResult>
+    /** Aborts an in-flight verifyAndAddFromPairingCode by its requestId; AbortSignal cannot cross contextBridge. */
+    cancelVerifyAndAddFromPairingCode: (args: { requestId: string }) => Promise<boolean>
     /** Replaces a revoked pairing in place; refuses a link for a different server. */
     repairFromPairingCode: (args: {
       selector: string

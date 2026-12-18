@@ -1,4 +1,4 @@
-import { useRef, useState, type MutableRefObject } from 'react'
+import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -7,6 +7,7 @@ import type { GlobalSettings } from '../../../../../../shared/settings/global-se
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PairingVerificationStage } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+import { verifyAndAddFromPairingCodeWithStages } from '@/lib/remote-pairing/verify-and-add-from-pairing-code'
 import { isRuntimeEnvironmentRemovalBlocked } from './runtime-environment-host-details'
 import { defaultServerNameForAccessLink } from '../../../../../../shared/remote-runtime/host-catalog/runtime-host-default-name'
 import { forgetCachedRuntimeHostDetails } from './use-runtime-environment-catalog'
@@ -39,6 +40,16 @@ export function useRuntimeEnvironmentMutationActions({
   const [name, setName] = useState('')
   const [pairingCode, setPairingCode] = useState('')
   const [addServerFailure, setAddServerFailure] = useState<RuntimeHostAccessFailure | null>(null)
+
+  useEffect(
+    () => () => {
+      saveGeneration.current += 1
+      const controller = saveRequest.current
+      saveRequest.current = null
+      controller?.abort()
+    },
+    []
+  )
 
   const closeAddServerForm = (): void => {
     const controller = saveRequest.current
@@ -78,7 +89,8 @@ export function useRuntimeEnvironmentMutationActions({
     setSaveStage('verifying')
     try {
       // Main distinguishes duplicate names from refreshing the same saved server.
-      const result = await window.api.runtimeEnvironments.verifyAndAddFromPairingCode(
+      const result = await verifyAndAddFromPairingCodeWithStages(
+        window.api.runtimeEnvironments,
         {
           name: trimmedName,
           pairingCode: trimmedPairingCode,

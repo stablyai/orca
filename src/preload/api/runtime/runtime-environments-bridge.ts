@@ -1,4 +1,5 @@
 import type { RelayedWslHostMachine } from '../../../shared/remote-runtime/relay/relayed-wsl-host-view'
+import { createNonSecureContextUuid } from '../../../shared/identifiers/non-secure-context-uuid'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import {
@@ -6,7 +7,6 @@ import {
   type RuntimeHostStatusSnapshot
 } from '../../../shared/remote-runtime/host-status/runtime-host-status'
 import {
-  cancelledPairingVerificationResult,
   PAIRING_VERIFICATION_CANCEL_CHANNEL,
   PAIRING_VERIFICATION_STAGE_CHANNEL,
   type PairingVerificationStageEvent,
@@ -81,17 +81,14 @@ export const runtimeEnvironmentsApi = {
       name: string
       pairingCode: string
       allowLoopback?: boolean
+      requestId?: string
     },
     options?: {
-      signal?: AbortSignal
       onStage?: (stage: PairingVerificationStageEvent['stage']) => void
     }
   ): Promise<VerifyAndAddRuntimeEnvironmentResult> => {
-    const signal = options?.signal
-    if (signal?.aborted) {
-      return cancelledPairingVerificationResult()
-    }
-    const requestId = globalThis.crypto.randomUUID()
+    // Why: AbortSignal loses its prototype across contextBridge; the renderer cancels by requestId.
+    const requestId = args.requestId ?? createNonSecureContextUuid()
     const onStage = options?.onStage
     const stageListener = onStage
       ? (_event: Electron.IpcRendererEvent, payload: PairingVerificationStageEvent): void => {
@@ -100,25 +97,22 @@ export const runtimeEnvironmentsApi = {
           }
         }
       : null
-    if (stageListener) {
-      ipcRenderer.on(PAIRING_VERIFICATION_STAGE_CHANNEL, stageListener)
-    }
-    const onAbort = (): void => {
-      void ipcRenderer.invoke(PAIRING_VERIFICATION_CANCEL_CHANNEL, { requestId })
-    }
-    signal?.addEventListener('abort', onAbort, { once: true })
     try {
+      if (stageListener) {
+        ipcRenderer.on(PAIRING_VERIFICATION_STAGE_CHANNEL, stageListener)
+      }
       return await ipcRenderer.invoke('runtimeEnvironments:verifyAndAddFromPairingCode', {
         ...args,
         requestId
       })
     } finally {
-      signal?.removeEventListener('abort', onAbort)
       if (stageListener) {
         ipcRenderer.removeListener(PAIRING_VERIFICATION_STAGE_CHANNEL, stageListener)
       }
     }
   },
+  cancelVerifyAndAddFromPairingCode: (args: { requestId: string }): Promise<boolean> =>
+    ipcRenderer.invoke(PAIRING_VERIFICATION_CANCEL_CHANNEL, { requestId: args.requestId }),
   repairFromPairingCode: (args: {
     selector: string
     pairingCode: string

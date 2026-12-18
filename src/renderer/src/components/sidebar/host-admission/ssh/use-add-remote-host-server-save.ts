@@ -1,9 +1,10 @@
 // Saving a remote server pairing: staged verification that Cancel aborts, then refreshing the catalog.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ParseHostAccessLinkResult } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import type { PairingVerificationStage } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+import { verifyAndAddFromPairingCodeWithStages } from '@/lib/remote-pairing/verify-and-add-from-pairing-code'
 import {
   translateHostAccessLinkError,
   translateRemotePairingFailureDescription
@@ -40,6 +41,16 @@ export function useAddRemoteHostServerSave({
   const generationRef = useRef(0)
   const setRuntimeEnvironments = appStoreActions.setRuntimeEnvironments
   const readRuntimeHostStatusSnapshots = appStoreActions.readRuntimeHostStatusSnapshots
+
+  useEffect(
+    () => () => {
+      generationRef.current += 1
+      const controller = request.current
+      request.current = null
+      controller?.abort()
+    },
+    []
+  )
 
   const cancel = (): boolean => {
     const controller = request.current
@@ -80,7 +91,8 @@ export function useAddRemoteHostServerSave({
     await runWithFinally(
       async () => {
         try {
-          const result = await window.api.runtimeEnvironments.verifyAndAddFromPairingCode(
+          const result = await verifyAndAddFromPairingCodeWithStages(
+            window.api.runtimeEnvironments,
             {
               name: trimmedName,
               pairingCode: trimmedPairingCode,
