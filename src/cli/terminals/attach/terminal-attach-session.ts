@@ -47,6 +47,9 @@ function localViewport(): { cols: number; rows: number } {
 
 const DETACH_FLUSH_LIMIT_MS = 1_000
 const CTRL_C = '\u0003'
+// An attached program leaving its alternate screen must not leave ours, or the rest lands in the user's own screen and scrollback.
+// oxlint-disable-next-line no-control-regex -- matches the ESC that starts the mode change
+const ALT_SCREEN_LEAVE_RE = /\u001b\[\?(?:1049|1047|47)l/g
 
 /** Mirrors one terminal into this one until detach, process exit, a lost link or an error. */
 export async function runTerminalAttach(
@@ -76,7 +79,7 @@ export async function runTerminalAttach(
     const type = text(raw, 'type')
     const chunk = text(raw, 'chunk')
     if (type === 'data' && chunk !== undefined) {
-      process.stdout.write(chunk)
+      process.stdout.write(chunk.replace(ALT_SCREEN_LEAVE_RE, '$&\u001b[?1049h'))
     } else if (type === 'scrollback') {
       process.stdout.write('\u001b[0m\u001b[H\u001b[2J\u001b[3J')
       process.stdout.write(text(raw, 'serialized') ?? lines(raw).join('\r\n'))
