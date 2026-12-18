@@ -19,6 +19,10 @@ import {
   type ParentDirectiveQueue,
   type SwarmSyncState
 } from './antigravity-child-directive-handler'
+import {
+  hasPendingParentDirectiveWork,
+  resetParentDirectiveQueue
+} from './antigravity-child-parent-messages'
 import type { PendingInvokeLabel } from './antigravity-child-parent-directives'
 import { AntigravityChildRoster } from './antigravity-child-roster'
 import { isChildTriggerUpdate } from './antigravity-child-transcript-codec'
@@ -128,7 +132,7 @@ export function createAntigravityChildSessionObserver(
       killWatch.hasPending() ||
       (swarmState.hasBlockedMembers && roster.hasAdmissionCapacity()) ||
       parentTail.offset < parentTail.size ||
-      parentDirectiveQueue.index < parentDirectiveQueue.items.length
+      hasPendingParentDirectiveWork(parentDirectiveQueue)
     const delay =
       hasPendingReads || currentNow < pendingUntil
         ? (options.activePollMs ?? ACTIVE_POLL_MS)
@@ -269,7 +273,8 @@ export function createAntigravityChildSessionObserver(
     parentTail,
     membersPath,
     swarmState,
-    activate
+    activate,
+    parentDirectiveQueue
   )
 
   return {
@@ -297,9 +302,7 @@ export function createAntigravityChildSessionObserver(
       killWatch.dispose()
       roster.clear()
       pendingInvokeLabels.length = 0
-      parentDirectiveQueue.items = []
-      parentDirectiveQueue.index = 0
-      parentDirectiveQueue.endOffset = undefined
+      resetParentDirectiveQueue(parentDirectiveQueue)
     },
     readyForTest: seedPromise,
     flushForTest: async () => {

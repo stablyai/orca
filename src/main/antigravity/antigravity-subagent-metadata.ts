@@ -47,7 +47,7 @@ export type SubagentMetadataRead =
       state?: string
     }
 
-async function readBoundedUtf8(
+export async function readBoundedUtf8(
   filePath: string,
   maxBytes: number
 ): Promise<{ kind: 'ok'; text: string } | { kind: 'oversized' | 'missing' | 'error' }> {

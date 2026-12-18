@@ -1,4 +1,4 @@
-// Apply parsed Antigravity parent transcript directives and Swarm roster snapshots to the child roster.
+// Apply parsed Antigravity parent transcript/inbox directives and Swarm snapshots to the child roster.
 
 import { stat } from 'node:fs/promises'
 import {
@@ -7,15 +7,11 @@ import {
   type FileTail
 } from './antigravity-brain-paths'
 import {
-  readAntigravitySubagentLabel,
-  readExistingSubagentSnapshots,
-  readSubagentWakeSnapshot
-} from './antigravity-subagent-metadata'
-import {
-  isTerminalChildState,
-  type AntigravityChildRoster,
-  type TrackedAntigravityChild
-} from './antigravity-child-roster'
+  ensureParentMessagesState,
+  pollAntigravityParentMessages,
+  seedAntigravityParentMessages,
+  type ParentMessagesState
+} from './antigravity-child-parent-messages'
 import {
   parseParentTranscriptEntry,
   prunePendingInvokeLabelAtStep,
@@ -24,13 +20,23 @@ import {
   type ParentTranscriptDirective,
   type PendingInvokeLabel
 } from './antigravity-child-parent-directives'
+import {
+  isTerminalChildState,
+  type AntigravityChildRoster,
+  type TrackedAntigravityChild
+} from './antigravity-child-roster'
 import { parseTranscriptLine } from './antigravity-child-transcript-codec'
+import type { CachedFileStat } from './antigravity-racy-stat'
+import {
+  readAntigravitySubagentLabel,
+  readExistingSubagentSnapshots,
+  readSubagentWakeSnapshot
+} from './antigravity-subagent-metadata'
 import {
   clearSettledStopAllFences,
   syncAntigravitySwarmMembers,
   type SubagentKillWatch
 } from './antigravity-swarm-kill-reconciliation'
-import type { CachedFileStat } from './antigravity-racy-stat'
 
 export { syncAntigravitySwarmMembers }
 
@@ -38,6 +44,7 @@ export type ParentDirectiveQueue = {
   items: ParentTranscriptDirective[]
   index: number
   endOffset?: number
+  messages?: ParentMessagesState
 }
 
 export type SwarmSyncState = {
@@ -207,11 +214,12 @@ export async function pollAntigravityParentTranscript(
     return
   }
   const truncated = status === 'observed' && tail.offset < prevOffset
+  const dedupe = ensureParentMessagesState(queue).dedupe
   const directives: ParentTranscriptDirective[] = []
   for (let index = 0; index < lines.length; index += 1) {
     const entry = parseTranscriptLine(lines[index])
     if (entry) {
-      directives.push(...parseParentTranscriptEntry(entry, lineEndOffsets?.[index]))
+      directives.push(...parseParentTranscriptEntry(entry, lineEndOffsets?.[index], dedupe))
     }
   }
   if (directives.length === 0) {
@@ -235,9 +243,17 @@ export async function seedAntigravityObserverState(
   parentTail: FileTail,
   membersPath: string,
   swarmState: SwarmSyncState,
-  onHasSwarmFile: () => void
+  onHasSwarmFile: () => void,
+  parentDirectiveQueue?: ParentDirectiveQueue
 ): Promise<void> {
   await seedFileTailAtEnd(parentTranscriptPath, parentTail)
+  if (parentDirectiveQueue) {
+    await seedAntigravityParentMessages(
+      ctx.brainDir,
+      ctx.providerSessionId,
+      ensureParentMessagesState(parentDirectiveQueue)
+    )
+  }
   const priorSubagents = await readExistingSubagentSnapshots(ctx.brainDir, ctx.providerSessionId)
   if (ctx.isDisposed()) {
     return
@@ -270,6 +286,10 @@ export async function runAntigravityChildPollTick(
     return
   }
   await pollAntigravityParentTranscript(ctx, parentTranscriptPath, parentTail, parentDirectiveQueue)
+  if (ctx.isDisposed() || ctx.isPaused()) {
+    return
+  }
+  await pollAntigravityParentMessages(ctx, parentDirectiveQueue, drainPendingParentDirectives)
   if (ctx.isDisposed() || ctx.isPaused()) {
     return
   }
