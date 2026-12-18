@@ -6,8 +6,6 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useOpenMobileAccounts } from '../accounts/use-open-mobile-accounts'
-import { homeRailBotsSource } from '../rail-usage/rail-bot-targets'
-import { useFocusedUsageRail } from '../rail-usage/use-shell-usage-rail'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { getHostListActionSheetActions } from '../host-list-action-sheet-actions'
@@ -34,6 +32,7 @@ import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-
 import { handOffPastedPairingCode } from '../pairing/pasted-pairing-code'
 import { useMobileHomeData } from './use-mobile-home-data'
 import { useHomeSparePage } from './use-home-spare-page'
+import { useHomeUsageRail } from './use-home-usage-rail'
 import { HOME_TABS, type HomeTabId } from './tabs/home-tabs'
 import { MobileHomeActivityTab } from './tabs/MobileHomeActivityTab'
 import { MobileHomeAgentsTab } from './tabs/MobileHomeAgentsTab'
@@ -205,15 +204,8 @@ export function MobileHomeScreen() {
             : router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost)),
     [openBotHome, router, t]
   )
-  const { bots, allClients, hostStates } = data
-  // prettier-ignore
-  const railBots = useMemo(() => homeRailBotsSource({ bots, allClients, hostStates, fallbackHostName: t('bots.items.thisComputer', 'The computer') }), [bots, allClients, hostStates, t])
-  // Every tab leaves the Duo's status column free; its rings show the first connected desktop's plans.
-  // prettier-ignore
-  useFocusedUsageRail(
-    data.sortedHosts.map((host) => data.accountsByHost[host.id]).find(Boolean) ?? null,
-    railBots
-  )
+  const { bots, allClients } = data
+  useHomeUsageRail(data)
   // + shows only when a connected computer takes a new bot; the tab's lines say why not.
   const canCreateBot = useMemo(
     () => homeNewBotComputers(bots, t).some((computer) => computer.refusal === undefined),
