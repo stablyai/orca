@@ -12,8 +12,15 @@ export const devices = defineFixture({
         updatedAt: 1,
         lastUsedAt: null,
         runtimeId: null,
-        endpoints: [],
-        preferredEndpointId: null
+        endpoints: [
+          {
+            id: 'fixture-ws',
+            kind: 'websocket',
+            label: 'Build host',
+            endpoint: 'ws://192.0.2.1:6768'
+          }
+        ],
+        preferredEndpointId: 'fixture-ws'
       }
     ]
   },
