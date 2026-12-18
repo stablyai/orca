@@ -28,11 +28,16 @@ export function composerEffortDescriptor(
   return pickable.length > 1 ? effort : null
 }
 
+/** Whether the agent reported the level; a catalog default is display only, not running evidence. */
+export function composerEffortReported(descriptor: SessionOptionDescriptor): boolean {
+  return descriptor.valueSource !== 'unknown' && descriptor.valueSource !== 'default'
+}
+
 /** The chip's short level text; an unreported effort names the option instead of claiming a level. */
 export function composerEffortChipText(
   descriptor: SessionOptionDescriptor,
   say: NativeChatSessionOptionSay
 ): string {
-  const choice = descriptor.valueSource === 'unknown' ? null : selectedNativeChatChoice(descriptor)
+  const choice = composerEffortReported(descriptor) ? selectedNativeChatChoice(descriptor) : null
   return choice ? nativeChatSessionChoiceShortLabel(choice, say, descriptor.id) : say('effort')
 }

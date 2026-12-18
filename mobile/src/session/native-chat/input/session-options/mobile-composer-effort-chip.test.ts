@@ -75,5 +75,7 @@ describe('composerEffortDescriptor', () => {
 describe('composerEffortChipText', () => {
   it('never claims a level the agent has not reported', () => {
     expect(composerEffortChipText(effort({ valueSource: 'unknown' }), say)).toBe(say('effort'))
+    expect(composerEffortChipText(effort({ valueSource: 'default' }), say)).toBe(say('effort'))
+    expect(composerEffortChipText(effort(), say)).not.toBe(say('effort'))
   })
 })

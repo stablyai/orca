@@ -11,7 +11,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { SessionOptionDescriptor } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
 import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
 import { mobileSessionOptionSummaryValue } from './mobile-native-chat-session-option-labels'
-import { composerEffortChipText } from './mobile-composer-effort-chip'
+import { composerEffortChipText, composerEffortReported } from './mobile-composer-effort-chip'
 
 /** The running effort beside the model pill; a tap opens the effort levels on their own. */
 export function MobileNativeChatEffortChip({
@@ -26,11 +26,16 @@ export function MobileNativeChatEffortChip({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const say = mobileNativeChatSessionOptionSay(t)
   return (
     <Pressable
-      accessibilityLabel={t('chat.sessionOptionPickers.effortChipLabel', 'Effort, {{value}}', {
-        value: mobileSessionOptionSummaryValue(descriptor, t)
-      })}
+      accessibilityLabel={
+        composerEffortReported(descriptor)
+          ? t('chat.sessionOptionPickers.effortChipLabel', 'Effort, {{value}}', {
+              value: mobileSessionOptionSummaryValue(descriptor, t)
+            })
+          : say('effort')
+      }
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       disabled={disabled}
@@ -50,7 +55,7 @@ export function MobileNativeChatEffortChip({
         strokeWidth={2.2}
       />
       <Text style={[styles.text, disabled && styles.textDisabled]} numberOfLines={1}>
-        {composerEffortChipText(descriptor, mobileNativeChatSessionOptionSay(t))}
+        {composerEffortChipText(descriptor, say)}
       </Text>
     </Pressable>
   )
