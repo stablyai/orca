@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-type RequestGuard = (details: object, answer: (response: { cancel?: boolean }) => void) => void
+type RequestGuard = (
+  details: { url: string },
+  answer: (response: { cancel?: boolean }) => void
+) => void
 
 let userData: string | undefined
 const fromPartition = vi.fn()
@@ -73,7 +76,9 @@ it('refuses an unseeded launch and retries the configured policy after a failed 
     }
   })
   const request = (): Promise<string> =>
-    new Promise((resolve) => guard({}, ({ cancel }) => resolve(cancel ? 'blocked' : route)))
+    new Promise((resolve) =>
+      guard({ url: 'https://updates.test/' }, ({ cancel }) => resolve(cancel ? 'blocked' : route))
+    )
 
   expect(() => prepareElectronUpdaterProxySession()).toThrow()
   expect(fromPartition).not.toHaveBeenCalled()
@@ -117,7 +122,7 @@ it.each(['darwin', 'linux', 'win32', 'windows-bridge'] as const)(
       }
     })
     const request = (): void =>
-      guard({}, ({ cancel }) => {
+      guard({ url: 'https://updates.test/' }, ({ cancel }) => {
         routes.push(cancel ? 'blocked' : (policies.at(-1) ?? 'direct'))
       })
     updater.checkForUpdates.mockImplementationOnce(async () => {
