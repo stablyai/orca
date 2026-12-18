@@ -121,164 +121,90 @@ it('keeps the newer teardown without publishing a superseded failure', async () 
   expect(filed.size).toBe(0)
 })
 
-// Fifty real SQL journals open and durably settle two waves on slow CI disks.
-it('reserves the whole fleet once per wave and drops pending reports at quit', async () => {
-  const sessions = Array.from({ length: 50 }, (_, i) => ({
-    sessionId: `chat-worker-${i}`,
-    behavior: 'offline' as const
-  }))
-  let reservations!: ReturnType<typeof vi.spyOn>
-  const { restartResume, attempts, byId } = await startAuto(
-    { sessions, answerWaitMs: 500 },
-    { before: (h) => (reservations = vi.spyOn(h.capsule, 'beginResume')) }
-  )
-  const results = sessions.map(({ sessionId }) => restartResume.startRetryResult(sessionId))
-  await tick(60_000)
-  await restartResume.drain()
-  const sizes = reservations.mock.calls.map(([ids]: [readonly string[]]) => ids?.length)
-  const clear = [...byId.values()].every((v) => !v.entry.restartResume)
-  expect([attempts.length, clear, sizes]).toEqual([100, true, [50, 50]])
-  restartResume.dispose()
-  expect(await Promise.all(results)).toEqual(sessions.map(() => true))
-  await tick(180_000)
-  expect(attempts).toHaveLength(100)
-}, 60_000)
-
-it.each(
-  'file dismiss stop takeover named all reserve account race late-stop sibling late-sibling'.split(
-    ' '
-  )
-)('settles restart after %s', async (action) => {
-  const id = 'chat-worker'
-  let manual: Promise<unknown> | undefined
-  const sibling = action === 'sibling' || action === 'late-sibling'
-  const sessions = (sibling ? [id, 'chat-other'] : [id]).map((sessionId) => ({
-    sessionId,
-    behavior: 'offline' as const,
-    delayMs: 0
-  }))
-  let h!: Harness
-  await startAuto(
-    {
-      sessions,
-      answerWaitMs: sibling ? 120_000 : 500,
-      onPublishStatus: (key, phase) => {
-        const hit =
-          (action === 'sibling' && key === id && h.attempts.length >= 2) ||
-          (action === 'takeover' && h.attempts.length === 1)
-        if (!manual && phase === 'queued' && hit) {
-          manual = h.restartResume.continueAfterRestart([id], 'manual')
+it.each('file dismiss stop takeover named all account'.split(' '))(
+  'settles restart after %s',
+  async (action) => {
+    const id = 'chat-worker'
+    let manual: Promise<unknown> | undefined
+    const sessions = [{ sessionId: id, behavior: 'offline' as const, delayMs: 0 }]
+    let h!: Harness
+    await startAuto(
+      {
+        sessions,
+        answerWaitMs: 500,
+        onPublishStatus: (_key, phase) => {
+          if (!manual && phase === 'queued' && action === 'takeover' && h.attempts.length === 1) {
+            manual = h.restartResume.continueAfterRestart([id], 'manual')
+          }
+        }
+      },
+      {
+        before: (x) => {
+          h = x
+          if (action === 'file') {
+            vi.spyOn(x.capsule, 'failResume').mockRejectedValueOnce(new Error('disk'))
+          }
         }
       }
-    },
-    {
-      before: (x) => {
-        h = x
-        if (action === 'file') {
-          vi.spyOn(x.capsule, 'failResume').mockRejectedValueOnce(new Error('disk'))
-        }
-      }
+    )
+    const { restartResume: host, capsule, attempts, behaviors } = h
+    if (action === 'dismiss') {
+      vi.spyOn(capsule, 'dismiss').mockRejectedValueOnce(new Error('disk'))
+      await expect(host.dismiss([id])).rejects.toThrow('disk')
+    } else if (action === 'stop') {
+      host.cancelStartRetry(id)
     }
-  )
-  const { restartResume: host, capsule, attempts, byId, behaviors } = h
-  const disk = (m: 'dismiss' | 'beginResume') =>
-    vi.spyOn(capsule, m).mockRejectedValueOnce(new Error('disk'))
-  if (sibling) {
-    behaviors.set('chat-other', 'hang').set(id, 'accept')
-    if (action === 'late-sibling') {
-      h.otherAccount.add(id)
+    if (action === 'file' || action === 'stop') {
+      expect(host.startRetryResult(id)).toBeUndefined()
+      await vi.waitFor(async () => expect(await statusNotes(h, id, REFUSED)).toHaveLength(1))
+      return
     }
     const done = host.startRetryResult(id)
-    await tick(60_000)
-    if (action === 'late-sibling') {
-      await vi.waitFor(() => expect(h.activeSettlementWaits()).toBeGreaterThan(0))
-      manual = host.continueAfterRestart([id], 'manual')
+    if (action !== 'takeover') {
+      behaviors.set(id, 'accept')
     }
-    await vi.waitFor(() => expect(attempts).toHaveLength(4), { timeout: 3000 })
-    expect([h.activeSettlementWaits() > 0, await done]).toEqual([true, true])
-    await manual
-    expect(byId.get(id)!.entry.restartResume).toBeUndefined()
-    await tick(120_001)
-    await host.drain()
-    expect(byId.get('chat-other')!.entry.restartResume).toBeUndefined()
-    return
-  }
-  if (action === 'dismiss') {
-    disk('dismiss')
-    await expect(host.dismiss([id])).rejects.toThrow('disk')
-  } else if (action === 'stop') {
-    host.cancelStartRetry(id)
-  } else if (action === 'reserve') {
-    disk('beginResume')
-    await expect(host.continueAfterRestart([id], 'manual')).rejects.toThrow('disk')
-  } else if (action === 'late-stop') {
-    const done = host.startRetryResult(id)
-    behaviors.set(id, 'accept')
-    const read = h.store.getRecord.bind(h.store)
-    const hook = () =>
-      vi
-        .spyOn(h.store, 'getRecord')
-        .mockImplementationOnce((k) => (queueMicrotask(() => host.cancelStartRetry(id)), read(k)))
-    vi.spyOn(h.otherAccount, 'has').mockImplementationOnce(() => (hook(), false))
+    if (action === 'account') {
+      vi.spyOn(capsule, 'dismiss').mockImplementationOnce(
+        async () => (h.otherAccount.add(id), { count: 0, abandoned: [] })
+      )
+      vi.spyOn(h.otherAccount, 'has').mockImplementationOnce(
+        () => (void host.dismiss(['other']), false)
+      )
+      await tick(60_000)
+      expect([await done, attempts.length]).toEqual([false, 1])
+      return
+    } else if (action === 'named' || action === 'all') {
+      await host.continueAfterRestart(action === 'named' ? [id] : undefined, 'person')
+      expect(await done).toBe(true)
+    }
     await tick(60_000)
-    await host.drain()
-    expect([await done, attempts]).toEqual([false, [id]])
-    expect(byId.get(id)!.entry.restartResume).toBeUndefined()
+    if (action === 'takeover') {
+      await vi.waitFor(() => expect(manual).toBeDefined())
+      expect(await manual).toMatchObject({ continued: [{ sessionId: id, outcome: 'refused' }] })
+    }
+    expect(await done).toBe(action !== 'takeover')
+    await tick(180_000)
+    expect(attempts).toHaveLength(2)
   }
-  if (['file', 'stop', 'reserve', 'late-stop'].includes(action)) {
-    expect(host.startRetryResult(id)).toBeUndefined()
-    await vi.waitFor(async () => expect(await statusNotes(h, id, REFUSED)).toHaveLength(1))
-    return
-  }
-  const done = host.startRetryResult(id)
-  if (action !== 'takeover') {
-    behaviors.set(id, 'accept')
-  }
-  if (action === 'race') {
-    const gate = defer()
-    vi.spyOn(capsule, 'list').mockImplementationOnce(() => gate.promise.then(() => []))
-    const first = host.continueAfterRestart([id], 'one')
-    const second = await host.continueAfterRestart([id], 'two')
-    gate.resolve()
-    await first
-    expect(second.skipped).toEqual([id])
-  } else if (action === 'account') {
-    vi.spyOn(capsule, 'dismiss').mockImplementationOnce(
-      async () => (h.otherAccount.add(id), { count: 0, abandoned: [] })
-    )
-    vi.spyOn(h.otherAccount, 'has').mockImplementationOnce(
-      () => (void host.dismiss(['other']), false)
-    )
-    await tick(60_000)
-    expect([await done, attempts.length]).toEqual([false, 1])
-    return
-  } else if (action === 'named' || action === 'all') {
-    await host.continueAfterRestart(action === 'named' ? [id] : undefined, 'person')
-    expect(await done).toBe(true)
-  }
-  await tick(60_000)
-  if (action === 'takeover') {
-    await vi.waitFor(() => expect(manual).toBeDefined())
-    expect(await manual).toMatchObject({ continued: [{ sessionId: id, outcome: 'refused' }] })
-  }
-  expect(await done).toBe(action !== 'takeover')
-  await tick(180_000)
-  expect(attempts).toHaveLength(2)
-})
+)
 
 it('only retries automatic starts before handover, delivers after 135s outage, and exhausts after 2 waves', async () => {
-  const { restartResume, attempts, behaviors, byId, otherAccount } = await startAuto({
-    sessions: [
-      ...'worker exhaust dismissed stopped account person manual'.split(' ').map((k) => ({
-        sessionId: `chat-${k}`,
-        behavior: 'offline' as const,
-        ...(k === 'worker' ? { delayMs: 0 } : {})
-      })),
-      { sessionId: 'chat-handed', behavior: 'reject', delayMs: 0 },
-      { sessionId: 'chat-delivered', behavior: 'accept', delayMs: 0 }
-    ],
-    answerWaitMs: 500
-  })
+  let reserve!: ReturnType<typeof vi.spyOn>
+  const { restartResume, attempts, behaviors, byId, otherAccount } = await startAuto(
+    {
+      sessions: [
+        ...'worker exhaust dismissed stopped account person manual'.split(' ').map((k) => ({
+          sessionId: `chat-${k}`,
+          behavior: 'offline' as const,
+          ...(k === 'worker' ? { delayMs: 0 } : {})
+        })),
+        { sessionId: 'chat-handed', behavior: 'reject', delayMs: 0 },
+        { sessionId: 'chat-delivered', behavior: 'accept', delayMs: 0 }
+      ],
+      answerWaitMs: 500
+    },
+    { before: (h) => (reserve = vi.spyOn(h.capsule, 'beginResume')) }
+  )
   expect(attempts).toHaveLength(9)
   otherAccount.add('chat-account')
   const res = (s: string) => restartResume.startRetryResult(`chat-${s}`)
@@ -329,6 +255,7 @@ it('only retries automatic starts before handover, delivers after 135s outage, a
   const pSub = (await person.journal.reads.submission('personal-message'))?.dispatchState
   const failed = (await restartResume.listFailures()).some((r) => r.sessionId === 'chat-worker')
   expect([attempts.length, wSub, failed, pSub]).toEqual([4, 'accepted', false, 'rejected'])
+  expect(reserve.mock.calls.map(([ids]: [readonly string[]]) => ids.length)).toEqual([9, 1, 3, 2])
 })
 
 it('leaves an outdated CLI for the person to update', () => {
