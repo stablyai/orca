@@ -26,14 +26,18 @@ import {
   registerBoundPty
 } from '../../terminal/layout/bind-first-pane.test-fixture'
 import * as installedRouter from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { readClaudeSystemDefaultSignInIssue } from '../../../claude-accounts/selection/claude-system-default-sign-in'
+import {
+  claudeSystemDefaultHasOtherLogin,
+  readClaudeSystemDefaultSignInIssue
+} from '../../../claude-accounts/selection/claude-system-default-sign-in'
 
 vi.mock('../../../plugins/installation/plugin-atomic-file-write', () => ({
   writePluginFileAtomically: async () => {}
 }))
 
 vi.mock('../../../claude-accounts/selection/claude-system-default-sign-in', () => ({
-  readClaudeSystemDefaultSignInIssue: vi.fn(async () => undefined)
+  readClaudeSystemDefaultSignInIssue: vi.fn(async () => undefined),
+  claudeSystemDefaultHasOtherLogin: vi.fn(async () => false)
 }))
 
 const WORKSPACE = 'folder:ws'
@@ -66,6 +70,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks()
   vi.mocked(readClaudeSystemDefaultSignInIssue).mockReset()
+  vi.mocked(claudeSystemDefaultHasOtherLogin).mockReset()
   vi.unstubAllEnvs()
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
@@ -469,32 +474,34 @@ describe('moveClaudeSessionToAccount', () => {
     expect(stopped).toEqual([])
   })
 
-  it('refuses a System default that signs out after its last awaited check, before the stop', async () => {
+  it('refuses a System default that loses its account after its last awaited check, unless another login stands in', async () => {
     const a = managedAccount('account-a')
-    const { runtime, stopped } = setupRuntime({
-      accounts: [a],
-      row: {
-        providerSession: {
-          key: 'session_id',
-          id: 's-a',
-          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, systemDefaultHome)
+    for (const otherLogin of [false, true]) {
+      const { runtime, stopped } = setupRuntime({
+        accounts: [a],
+        row: {
+          providerSession: {
+            key: 'session_id',
+            id: 's-a',
+            transcriptPath: sharedTranscript('s-a', a.managedAuthPath, systemDefaultHome)
+          }
         }
-      }
-    })
-    vi.mocked(readClaudeSystemDefaultSignInIssue).mockResolvedValue(undefined)
-    let signedIn = true
-    mockRouter({
-      prepared: systemDefaultHome,
-      systemDefaultLogin: () => (signedIn ? { email: 'me@example.com' } : null)
-    })
-    // The second scan follows the last awaited check, which found the login.
-    runtime.onLiveElsewhereScan((scan) => {
-      signedIn = scan < 2
-    })
-    expect(
-      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
-    ).toEqual({ ok: false, reason: 'needs_sign_in' })
-    expect(stopped).toEqual([])
+      })
+      vi.mocked(claudeSystemDefaultHasOtherLogin).mockResolvedValue(otherLogin)
+      let signedIn = true
+      mockRouter({
+        prepared: systemDefaultHome,
+        systemDefaultLogin: () => (signedIn ? { email: 'me@example.com' } : null)
+      })
+      // The second scan follows the last awaited check, which found the login.
+      runtime.onLiveElsewhereScan((scan) => {
+        signedIn = scan < 2
+      })
+      expect(
+        await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
+      ).toEqual(otherLogin ? { ok: true } : { ok: false, reason: 'needs_sign_in' })
+      expect(stopped).toEqual(otherLogin ? ['pty-1'] : [])
+    }
   })
 
   it('refuses an account whose folder cannot see the conversation, before the stop', async () => {
