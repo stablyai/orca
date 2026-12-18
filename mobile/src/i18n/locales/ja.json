@@ -164,7 +164,8 @@
       "stepProgress": "{{total}} ステップ中 {{step}} ステップ目"
     },
     "notifications": {
-      "description": "アプリを閉じていても Agent の通知を受け取れます。Orca のプッシュ通知サービスと Apple または Google を通じて配信されます。"
+      "description": "アプリを閉じていても Agent の通知を受け取れます。Orca のプッシュ通知サービスと Apple または Google を通じて配信されます。",
+      "localOnlyDescription": "このアプリが Wi-Fi、VPN、またはリレー経由でコンピューターに接続している間、エージェントの通知を受け取ります。"
     },
     "pair": {
       "backToHome": "ホームに戻る",
@@ -3486,7 +3487,8 @@
       "localOnly": "ローカル通知のみ",
       "localOnlyHint": "プッシュサービスなし。接続中のみ",
       "localOnlyFooter": "通知は、このアプリが Wi-Fi、VPN、またはリレー経由でコンピューターに接続している間だけ届きます。Apple や Google のプッシュは使いません。",
-      "localOnlyPendingFooter": "プッシュ登録が残っているコンピューター: {{hosts}} 台。各コンピューターがこの電話に再接続するまで、またはこのアプリを最後に開いてから最大 7 日間は、Apple や Google のプッシュで通知が送られる可能性があります。"
+      "localOnlyPendingFooter": "プッシュ登録が残っているコンピューター: {{hosts}} 台。各コンピューターがこの電話に再接続するまで、またはこのアプリを最後に開いてから最大 7 日間は、Apple や Google のプッシュで通知が送られる可能性があります。",
+      "localOnlyUnknownFooter": "以前にプッシュ登録したコンピューターは、この電話に再接続するまで、またはこのアプリを最後に開いてから最大 7 日間、Apple や Google のプッシュで通知を送る可能性があります。"
     }
   },
   "onboarding": {

@@ -164,7 +164,8 @@
       "stepProgress": "{{total}}단계 중 {{step}}단계"
     },
     "notifications": {
-      "description": "앱을 닫아도 에이전트 알림을 받을 수 있습니다. 알림은 Orca의 푸시 서비스와 Apple 또는 Google을 통해 전달됩니다."
+      "description": "앱을 닫아도 에이전트 알림을 받을 수 있습니다. 알림은 Orca의 푸시 서비스와 Apple 또는 Google을 통해 전달됩니다.",
+      "localOnlyDescription": "이 앱이 Wi-Fi, VPN 또는 릴레이로 컴퓨터에 연결된 동안 에이전트 알림을 받습니다."
     },
     "pair": {
       "backToHome": "홈으로 돌아가기",
@@ -3492,7 +3493,8 @@
       "localOnly": "로컬 알림만",
       "localOnlyHint": "푸시 서비스 없음, 연결된 동안만",
       "localOnlyFooter": "이 앱이 Wi-Fi, VPN 또는 릴레이로 컴퓨터에 연결된 동안에만 알림이 옵니다. Apple이나 Google 푸시를 거치지 않습니다.",
-      "localOnlyPendingFooter": "아직 푸시에 등록된 컴퓨터: {{hosts}}대. 각 컴퓨터는 이 휴대폰에 다시 연결될 때까지, 또는 이 앱을 마지막으로 연 뒤 최대 7일 동안 Apple이나 Google 푸시로 알림을 보낼 수 있습니다."
+      "localOnlyPendingFooter": "아직 푸시에 등록된 컴퓨터: {{hosts}}대. 각 컴퓨터는 이 휴대폰에 다시 연결될 때까지, 또는 이 앱을 마지막으로 연 뒤 최대 7일 동안 Apple이나 Google 푸시로 알림을 보낼 수 있습니다.",
+      "localOnlyUnknownFooter": "이전에 푸시에 등록된 컴퓨터는 이 휴대폰에 다시 연결될 때까지, 또는 이 앱을 마지막으로 연 뒤 최대 7일 동안 Apple이나 Google 푸시로 알림을 보낼 수 있습니다."
     }
   },
   "onboarding": {

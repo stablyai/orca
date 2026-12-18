@@ -1,11 +1,12 @@
 import { loadPushNotificationsEnabled } from '../../storage/preferences'
-import { loadNotificationDeliveryPreferences } from '../delivery-policy/notification-delivery-preferences'
+import { readNotificationDeliveryPreferences } from '../delivery-policy/notification-delivery-preferences'
 
 // Local-only keeps notifications on but registers no host for remote push.
+// An unreadable delivery mode throws: reconcile retries later instead of registering.
 export async function loadRemotePushAllowed(): Promise<boolean> {
   return (
     (await loadPushNotificationsEnabled()) &&
-    !(await loadNotificationDeliveryPreferences()).localOnly
+    !(await readNotificationDeliveryPreferences()).localOnly
   )
 }
 

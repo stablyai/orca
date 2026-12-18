@@ -164,7 +164,8 @@
       "stepProgress": "{{total}} adımın {{step}}. adımı"
     },
     "notifications": {
-      "description": "Uygulama kapalıyken bile ajan uyarıları alın. Uyarılar Orca'nın anlık bildirim hizmeti ve Apple veya Google üzerinden iletilir."
+      "description": "Uygulama kapalıyken bile ajan uyarıları alın. Uyarılar Orca'nın anlık bildirim hizmeti ve Apple veya Google üzerinden iletilir.",
+      "localOnlyDescription": "Bu uygulama bilgisayarınıza Wi-Fi, VPN veya aktarıcı üzerinden bağlıyken ajan uyarılarını alın."
     },
     "pair": {
       "backToHome": "Ana ekrana dön",
@@ -3490,7 +3491,8 @@
       "localOnly": "Yalnızca yerel bildirimler",
       "localOnlyHint": "Push hizmeti yok; yalnızca bağlıyken",
       "localOnlyFooter": "Uyarılar yalnızca bu uygulama bilgisayarınıza Wi-Fi, VPN veya aktarıcı üzerinden bağlıyken gelir. Apple veya Google push hizmeti kullanılmaz.",
-      "localOnlyPendingFooter": "Push için hâlâ kayıtlı bilgisayarlar: {{hosts}}. Her biri bu telefona yeniden bağlanana kadar veya bu uygulamayı son açışınızdan sonra en fazla 7 gün boyunca Apple veya Google push ile uyarı gönderebilir."
+      "localOnlyPendingFooter": "Push için hâlâ kayıtlı bilgisayarlar: {{hosts}}. Her biri bu telefona yeniden bağlanana kadar veya bu uygulamayı son açışınızdan sonra en fazla 7 gün boyunca Apple veya Google push ile uyarı gönderebilir.",
+      "localOnlyUnknownFooter": "Daha önce push için kaydedilen bilgisayarlar, bu telefona yeniden bağlanana kadar veya bu uygulamayı son açışınızdan sonra en fazla 7 gün boyunca Apple veya Google push ile uyarı gönderebilir."
     }
   },
   "onboarding": {

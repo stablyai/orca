@@ -164,7 +164,8 @@
       "stepProgress": "Schritt {{step}} von {{total}}"
     },
     "notifications": {
-      "description": "Benachrichtigungen von Agenten auch bei geschlossener App erhalten. Die Zustellung erfolgt über den Push-Dienst von Orca und Apple oder Google."
+      "description": "Benachrichtigungen von Agenten auch bei geschlossener App erhalten. Die Zustellung erfolgt über den Push-Dienst von Orca und Apple oder Google.",
+      "localOnlyDescription": "Agent-Benachrichtigungen erhalten, solange diese App über WLAN, VPN oder Relay mit deinem Computer verbunden ist."
     },
     "pair": {
       "backToHome": "Zurück zur Startseite",
@@ -3490,7 +3491,8 @@
       "localOnly": "Nur lokale Benachrichtigungen",
       "localOnlyHint": "Kein Push-Dienst; nur bei Verbindung",
       "localOnlyFooter": "Benachrichtigungen kommen nur an, solange diese App mit deinem Computer verbunden ist, über WLAN, VPN oder Relay. Nichts läuft über Push von Apple oder Google.",
-      "localOnlyPendingFooter": "Noch für Push registrierte Computer: {{hosts}}. Jeder davon kann weiter Benachrichtigungen über Push von Apple oder Google senden, bis er sich wieder mit diesem Telefon verbindet, oder bis zu 7 Tage nach dem letzten Öffnen dieser App."
+      "localOnlyPendingFooter": "Noch für Push registrierte Computer: {{hosts}}. Jeder davon kann weiter Benachrichtigungen über Push von Apple oder Google senden, bis er sich wieder mit diesem Telefon verbindet, oder bis zu 7 Tage nach dem letzten Öffnen dieser App.",
+      "localOnlyUnknownFooter": "Zuvor für Push registrierte Computer können weiter Benachrichtigungen über Push von Apple oder Google senden, bis sie sich wieder mit diesem Telefon verbinden, oder bis zu 7 Tage nach dem letzten Öffnen dieser App."
     }
   },
   "onboarding": {

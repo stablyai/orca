@@ -5,11 +5,12 @@ import {
   type HostPushState,
   type HostPushSupportCompletion
 } from './push-registration/host-push-registration-state'
-import { AppState, Platform } from 'react-native'
+import { AppState } from 'react-native'
 import { startMobilePushLeaseRenewal } from './push-registration/mobile-push-lease-renewal'
 import {
   loadNotificationDeliveryPreferences,
   notificationPreferencesFilter,
+  readNotificationDeliveryPreferences,
   saveNotificationDeliveryPreferences,
   type NotificationDeliveryPreferences
 } from './delivery-policy/notification-delivery-preferences'
@@ -32,6 +33,7 @@ import {
   type MobilePushToken
 } from './push-registration/push-token'
 import { clearAppIconBadge } from './push-registration/app-icon-badge'
+import { startIosBadgeResetOnOpen } from './push-registration/ios-badge-reset'
 import {
   applyRemotePushIntent,
   loadRemotePushAllowed,
@@ -246,7 +248,7 @@ export async function setRemotePushEnabled(enabled: boolean): Promise<void> {
   consentGeneration++
   await savePushNotificationsEnabled(enabled)
   try {
-    const allowed = enabled && !(await loadNotificationDeliveryPreferences()).localOnly
+    const allowed = enabled && !(await readNotificationDeliveryPreferences()).localOnly
     await mutateRecords((current) => applyRemotePushIntent(current, allowed))
   } finally {
     void reconcileAllHosts()
@@ -258,12 +260,18 @@ export async function setNotificationDeliveryPreferences(
 ): Promise<void> {
   consentGeneration++
   try {
-    // Queue unregisters first: a saved local-only without them would leave offline hosts registered.
-    if ((await loadNotificationDeliveryPreferences()).localOnly !== value.localOnly) {
-      const allowed = !value.localOnly && (await loadPushNotificationsEnabled())
-      await mutateRecords((current) => applyRemotePushIntent(current, allowed))
+    const changed = (await readNotificationDeliveryPreferences()).localOnly !== value.localOnly
+    const allowed = !value.localOnly && (await loadPushNotificationsEnabled())
+    // Revoke before saving and restore only after: a failed save must never leave a host registered.
+    if (changed && !allowed) {
+      await mutateRecords((current) => applyRemotePushIntent(current, false))
     }
     await saveNotificationDeliveryPreferences(value)
+    // A reconcile that read the old mode during the save must not keep its registration.
+    consentGeneration++
+    if (changed && allowed) {
+      await mutateRecords((current) => applyRemotePushIntent(current, true))
+    }
   } finally {
     await reconcileAllHosts()
   }
@@ -299,19 +307,7 @@ export async function unregisterPushForRemovedHost(hostId: string): Promise<() =
 
 // Provider token rollover invalidates delivery, so refresh every connected host immediately.
 export function startPushTokenSync(): () => void {
-  // Opening or returning to the app resets the iOS icon badge so handled or stale counts clear.
-  let stopAppState: (() => void) | undefined
-  if (Platform.OS === 'ios') {
-    if (AppState.currentState === 'active') {
-      clearAppIconBadge()
-    }
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        clearAppIconBadge()
-      }
-    })
-    stopAppState = () => sub.remove()
-  }
+  const stopAppState = startIosBadgeResetOnOpen()
   // Also covers a badge an app version without this clear left behind.
   void readRecords()
     .then(clearBadgeWithoutHosts)
@@ -322,7 +318,7 @@ export function startPushTokenSync(): () => void {
     void reconcileAllHosts()
   })
   return () => {
-    stopAppState?.()
+    stopAppState()
     stopLease()
     stopToken()
   }

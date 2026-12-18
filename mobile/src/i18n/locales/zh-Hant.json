@@ -164,7 +164,8 @@
       "stepProgress": "第 {{step}} 步，共 {{total}} 步"
     },
     "notifications": {
-      "description": "即使關閉應用程式，仍可收到代理程式提醒。通知透過 Orca 的推播服務與 Apple 或 Google 傳送。"
+      "description": "即使關閉應用程式，仍可收到代理程式提醒。通知透過 Orca 的推播服務與 Apple 或 Google 傳送。",
+      "localOnlyDescription": "在此 App 透過 Wi-Fi、VPN 或中繼連線到你的電腦時，接收代理通知。"
     },
     "pair": {
       "backToHome": "返回首頁",
@@ -3486,7 +3487,8 @@
       "localOnly": "僅限本機通知",
       "localOnlyHint": "不使用推播服務；僅在連線時",
       "localOnlyFooter": "只有在此 App 透過 Wi-Fi、VPN 或中繼連線到你的電腦時，才會收到通知。不會經過 Apple 或 Google 推播。",
-      "localOnlyPendingFooter": "仍登記推播的電腦：{{hosts}} 台。每台電腦在重新連線到此手機前，或在你最後一次開啟此 App 後最多 7 天內，仍可能透過 Apple 或 Google 推播傳送通知。"
+      "localOnlyPendingFooter": "仍登記推播的電腦：{{hosts}} 台。每台電腦在重新連線到此手機前，或在你最後一次開啟此 App 後最多 7 天內，仍可能透過 Apple 或 Google 推播傳送通知。",
+      "localOnlyUnknownFooter": "先前登記推播的電腦，在重新連線到此手機前，或在你最後一次開啟此 App 後最多 7 天內，仍可能透過 Apple 或 Google 推播傳送通知。"
     }
   },
   "onboarding": {

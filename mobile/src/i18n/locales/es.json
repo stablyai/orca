@@ -168,7 +168,8 @@
       "stepProgress": "Paso {{step}} de {{total}}"
     },
     "notifications": {
-      "description": "Recibe alertas de los agentes incluso cuando la app esté cerrada. Se envían a través del servicio de notificaciones push de Orca y de Apple o Google."
+      "description": "Recibe alertas de los agentes incluso cuando la app esté cerrada. Se envían a través del servicio de notificaciones push de Orca y de Apple o Google.",
+      "localOnlyDescription": "Recibe avisos de agentes mientras esta app está conectada a tu ordenador, por Wi-Fi, VPN o relé."
     },
     "pair": {
       "backToHome": "Volver al inicio",
@@ -3573,7 +3574,8 @@
       "localOnly": "Solo notificaciones locales",
       "localOnlyHint": "Sin servicio push; solo con conexión",
       "localOnlyFooter": "Los avisos llegan solo mientras esta app está conectada a tu ordenador, por Wi-Fi, VPN o relé. Nada pasa por el push de Apple o Google.",
-      "localOnlyPendingFooter": "Ordenadores aún registrados para push: {{hosts}}. Cada uno puede seguir enviando avisos por el push de Apple o Google hasta que vuelva a conectarse a este teléfono, o hasta 7 días después de la última vez que abriste esta app."
+      "localOnlyPendingFooter": "Ordenadores aún registrados para push: {{hosts}}. Cada uno puede seguir enviando avisos por el push de Apple o Google hasta que vuelva a conectarse a este teléfono, o hasta 7 días después de la última vez que abriste esta app.",
+      "localOnlyUnknownFooter": "Los ordenadores registrados antes para push pueden seguir enviando avisos por el push de Apple o Google hasta que vuelvan a conectarse a este teléfono, o hasta 7 días después de la última vez que abriste esta app."
     }
   },
   "onboarding": {

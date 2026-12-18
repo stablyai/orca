@@ -130,6 +130,57 @@ it('leaves local-only off when queueing the host unregisters fails', async () =>
   expect((await preferences.loadNotificationDeliveryPreferences()).localOnly).toBe(false)
 })
 
+it('keeps offline hosts queued for unregister when turning local-only off fails to save', async () => {
+  await registration.setRemotePushEnabled(true)
+  const detach = registration.attachPushRegistration('host-1', fakeClient())
+  await vi.waitFor(async () =>
+    expect((await storage.loadRemotePushHostRegistrations()).registeredHostIds).toEqual(['host-1'])
+  )
+  detach()
+  await setLocalOnly(true)
+  const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default
+  const setItem = AsyncStorage.setItem
+  vi.spyOn(AsyncStorage, 'setItem').mockImplementation(async (key, value) => {
+    if (key === 'orca:notificationDeliveryPreferences') {
+      throw new Error('disk full')
+    }
+    await setItem(key, value)
+  })
+  try {
+    await expect(setLocalOnly(false)).rejects.toThrow('disk full')
+  } finally {
+    vi.mocked(AsyncStorage.setItem).mockRestore()
+  }
+  expect((await storage.loadRemotePushHostRegistrations()).pendingUnregisterHostIds).toEqual([
+    'host-1'
+  ])
+})
+
+it('does not register a host while the saved delivery mode cannot be read', async () => {
+  await setLocalOnly(true)
+  await registration.setRemotePushEnabled(true)
+  const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default
+  const getItem = AsyncStorage.getItem
+  vi.spyOn(AsyncStorage, 'getItem').mockImplementation(async (key) => {
+    if (key === 'orca:notificationDeliveryPreferences') {
+      throw new Error('storage unavailable')
+    }
+    return getItem(key)
+  })
+  try {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    registration.attachPushRegistration('host-1', fakeClient())
+    // The reconcile after the probe either registers or gives up and retries later.
+    await vi.waitFor(() =>
+      expect(rpc.sendRegister.mock.calls.length + warn.mock.calls.length).toBeGreaterThan(0)
+    )
+    expect(rpc.sendRegister).not.toHaveBeenCalled()
+    warn.mockRestore()
+  } finally {
+    vi.mocked(AsyncStorage.getItem).mockRestore()
+  }
+})
+
 it('reads stored delivery preferences from before local-only as push delivery', async () => {
   const AsyncStorage = (await import('@react-native-async-storage/async-storage')).default
   await AsyncStorage.setItem(

@@ -415,7 +415,8 @@
       "stepProgress": "Step {{step}} of {{total}}"
     },
     "notifications": {
-      "description": "Get agent alerts even when the app is closed. Delivered through Orca’s push service and Apple or Google."
+      "description": "Get agent alerts even when the app is closed. Delivered through Orca’s push service and Apple or Google.",
+      "localOnlyDescription": "Get agent alerts while this app is connected to your computer, over Wi-Fi, VPN or relay."
     },
     "pairConfirm": {
       "pairingFailed": "Pairing failed: {{error}}",
@@ -1352,7 +1353,8 @@
       "localOnly": "Local notifications only",
       "localOnlyHint": "No push service; only while connected",
       "localOnlyFooter": "Alerts arrive only while this app is connected to your computer, over Wi-Fi, VPN or relay. Nothing goes through Apple or Google push.",
-      "localOnlyPendingFooter": "Desktops still registered for push: {{hosts}}. Each one can still send alerts through Apple or Google push until it connects to this phone again, or for up to 7 days after you last opened this app."
+      "localOnlyPendingFooter": "Desktops still registered for push: {{hosts}}. Each one can still send alerts through Apple or Google push until it connects to this phone again, or for up to 7 days after you last opened this app.",
+      "localOnlyUnknownFooter": "Desktops registered for push before can still send alerts through Apple or Google push until they connect to this phone again, or for up to 7 days after you last opened this app."
     },
     "desktopChannel": {
       "silentName": "Orca silent notifications",

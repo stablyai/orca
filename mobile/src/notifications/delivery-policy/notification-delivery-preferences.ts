@@ -20,23 +20,24 @@ export const DEFAULT_NOTIFICATION_DELIVERY: NotificationDeliveryPreferences = {
   localOnly: false
 }
 
-export async function loadNotificationDeliveryPreferences(): Promise<NotificationDeliveryPreferences> {
-  try {
-    const raw = await AsyncStorage.getItem(KEY)
-    if (!raw) {
-      return { ...DEFAULT_NOTIFICATION_DELIVERY }
-    }
-    const stored = JSON.parse(raw) as Record<string, unknown>
-    const result = { ...DEFAULT_NOTIFICATION_DELIVERY }
-    for (const key of Object.keys(result) as (keyof NotificationDeliveryPreferences)[]) {
-      if (typeof stored?.[key] === 'boolean') {
-        result[key] = stored[key]
-      }
-    }
-    return result
-  } catch {
+// Throws when saved preferences cannot be read, so consent checks can tell that apart from none saved.
+export async function readNotificationDeliveryPreferences(): Promise<NotificationDeliveryPreferences> {
+  const raw = await AsyncStorage.getItem(KEY)
+  if (!raw) {
     return { ...DEFAULT_NOTIFICATION_DELIVERY }
   }
+  const stored = JSON.parse(raw) as Record<string, unknown>
+  const result = { ...DEFAULT_NOTIFICATION_DELIVERY }
+  for (const key of Object.keys(result) as (keyof NotificationDeliveryPreferences)[]) {
+    if (typeof stored?.[key] === 'boolean') {
+      result[key] = stored[key]
+    }
+  }
+  return result
+}
+
+export async function loadNotificationDeliveryPreferences(): Promise<NotificationDeliveryPreferences> {
+  return readNotificationDeliveryPreferences().catch(() => ({ ...DEFAULT_NOTIFICATION_DELIVERY }))
 }
 
 export async function saveNotificationDeliveryPreferences(
