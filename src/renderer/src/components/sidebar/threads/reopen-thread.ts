@@ -146,7 +146,7 @@ export async function reopenThread(row: SavedThread, cancelled: () => boolean) {
       commandOverride: current.settings?.agentCmdOverrides?.[session.agent]
     })
     await launchAiVaultSessionAndReveal(
-      { agent: session.agent, worktreeId, ...startup },
+      { agent: session.agent, worktreeId, ...startup, deferWorkspaceSelection: true },
       undefined,
       () => !cancelled() && !intent.moved()
     )

@@ -133,6 +133,9 @@ export function useThreadHistory(
         visible.add(provisional)
         // Let the pending completion commit or roll back before retiring its key.
         if (saving.has(provisional)) {
+          if (prior.provider !== row.provider) {
+            updates.push({ ...prior, provider: row.provider })
+          }
           records.set(row.pane, prior)
           const list = prior.done ? doneThreads : threads
           list.push(thread)
@@ -174,7 +177,18 @@ export function useThreadHistory(
       ) {
         continue
       }
-      const record = settleInactive(row, now)
+      const canonical =
+        row.provider && !saving.has(row.key)
+          ? JSON.stringify([row.host, row.workspace, 'terminal', row.agent, row.provider])
+          : row.key
+      if (canonical !== row.key) {
+        removed.push(row.key)
+        if (rows.has(canonical) || visible.has(canonical)) {
+          continue
+        }
+        visible.add(canonical)
+      }
+      const record = settleInactive(canonical === row.key ? row : { ...row, key: canonical }, now)
       if (record !== row) {
         updates.push(record)
       }
