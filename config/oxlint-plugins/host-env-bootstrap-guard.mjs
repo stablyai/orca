@@ -1,15 +1,16 @@
-// Static checks cover conventional module requests and aliases. Layer 1 requires a live host token.
-// Layer 3's 198 CLI smoke probes use a Proxy to catch every protected env write during those runs.
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { unwrap } from '../build-plugins/node-invocation.mts'
-import { createBindings } from './host-env-bindings.mjs'
 
+const hostEnv = 'src/main/ipc/pty/host-env'
+const bootstrap = `${hostEnv}/host-process-bootstrap`
+const token = `${hostEnv}/host-process-token`
+const malloc = 'src/main/memory/host-malloc-tunables'
 const hostEntries = new Set([
   'src/main/daemon/daemon-entry.ts',
   'src/main/daemon/daemon-relay-entry.ts',
   'src/main/orcad/main.ts',
-  'src/main/ipc/pty/host-env/host-process-bootstrap.ts'
+  `${bootstrap}.ts`,
+  `${token}.ts`
 ])
 const launchEnvOwners = new Set([
   'src/cli/runtime/app-launch/packaged-cli-interpreter.ts',
@@ -17,127 +18,127 @@ const launchEnvOwners = new Set([
   'src/main/updater/serve-update-handoff.ts',
   'src/main/orcad/host-lifecycle/orcad-lifecycle.ts'
 ])
-const hostEnv = 'src/main/ipc/pty/host-env'
-const bootstrap = `${hostEnv}/host-process-bootstrap`
-const token = `${hostEnv}/host-process-token`
-const hostCalls = new Map([
-  ['withHostProcessBootstrap', [bootstrap]],
-  ['withLiveHostProcessToken', [token]],
-  ['dropInheritedOrcaIdentityEnv', [bootstrap, `${hostEnv}/inherited-orca-identity-env`]],
-  ['claimHostMallocTunables', ['src/main/memory/host-malloc-tunables']]
-])
-
-function bindings(context) {
-  const file = resolve(context.cwd, context.filename)
-  function modulePath(source, base = dirname(file)) {
-    try {
-      const path = /^file:/i.test(source)
-        ? fileURLToPath(source)
-        : decodeURIComponent(source.split(/[?#]/)[0])
-      const target = path.startsWith('@/')
-        ? resolve(context.cwd, 'src', path.slice(2))
-        : path.startsWith('.') || isAbsolute(path)
-          ? resolve(base, path)
-          : undefined
-      return target && filename(context, target).replace(/\.[cm]?[jt]sx?$/, '')
-    } catch {
-      return undefined
-    }
-  }
-  return { ...createBindings(context, file, { exports: hostCalls, modulePath }), modulePath }
-}
-
 const tests = /(?:^|\/)(?:tests|__tests__)\/|\.(?:test|spec)\./
 
 function filename(context, path = context.filename) {
   return relative(context.cwd, resolve(context.cwd, path)).replaceAll('\\', '/')
 }
 
+function modulePath(context, source) {
+  try {
+    const path = /^file:/i.test(source)
+      ? fileURLToPath(source)
+      : decodeURIComponent(source.split(/[?#]/)[0])
+    if (!path.startsWith('@/') && !path.startsWith('.') && !isAbsolute(path)) {
+      return
+    }
+    const target = path.startsWith('@/')
+      ? resolve(context.cwd, 'src', path.slice(2))
+      : resolve(context.cwd, dirname(context.filename), path)
+    return filename(context, target).replace(/\.[cm]?[jt]sx?$/, '')
+  } catch {
+    return undefined
+  }
+}
+
+function unwrap(node) {
+  while (node?.type === 'ChainExpression' || (node?.type.startsWith('TS') && node.expression)) {
+    node = node.expression
+  }
+  return node
+}
+
+function literal(node) {
+  return node?.type === 'TemplateLiteral' && !node.expressions.length
+    ? node.quasis[0].value.cooked
+    : node?.value
+}
+
+function definition(context, id) {
+  for (let scope = context.sourceCode.getScope(id); scope; scope = scope.upper) {
+    const variable = scope.set.get(id.name)
+    if (variable) {
+      return variable.defs[0]?.node
+    }
+  }
+}
+
 function typeOnly(node) {
-  return (
-    node.importKind === 'type' ||
-    node.exportKind === 'type' ||
-    (node.specifiers?.length > 0 &&
-      node.specifiers.every((s) => s.importKind === 'type' || s.exportKind === 'type'))
-  )
+  return node.importKind === 'type' || node.exportKind === 'type'
 }
 
 function entryOnly(context) {
   const file = filename(context)
-  if (
-    tests.test(file) ||
-    hostEntries.has(file) ||
-    !/host|%[a-f0-9]{2}|\\|\+|\${/i.test(context.sourceCode.text)
-  ) {
+  if (tests.test(file) || hostEntries.has(file) || !/host|%|\\/i.test(context.sourceCode.text)) {
     return {}
   }
 
-  const { strings, invocations, modulePath, skipped } = bindings(context)
-  function report(node) {
-    if (skipped(node)) {
+  function check(node) {
+    const source = node.source ?? node.moduleReference?.expression ?? node.arguments?.[0]
+    const name = literal(unwrap(source))
+    const path = typeof name === 'string' && modulePath(context, name)
+    if (typeOnly(node) || (path !== bootstrap && path !== token)) {
       return
     }
-    context.report({
-      node,
-      message:
-        'Only daemon-entry, daemon-relay-entry and orcad/main may acquire a host process bootstrap token (#71704).'
-    })
-  }
-  function check(node, source, base) {
-    const match = strings(source)
-      .map((path) => modulePath(path, base))
-      .find((path) => path === bootstrap || path === token)
-    if (!match) {
-      return
-    }
-    if (
-      match === token &&
-      node.type === 'ImportDeclaration' &&
-      node.specifiers.length &&
-      node.specifiers.every(
-        (s) => s.importKind === 'type' || s.imported?.name === 'assertLiveHostProcessBootstrap'
-      )
-    ) {
-      return
-    }
-    report(node)
-  }
-  function declaration(node) {
-    if (node.source && !typeOnly(node)) {
-      check(node, node.source)
+    // Only the malloc consumer needs the runtime token assertion.
+    const validates = file === `${malloc}.ts` && path === token && node.type === 'ImportDeclaration'
+    const allowed = (s) =>
+      typeOnly(s) || (validates && s.imported?.name === 'assertLiveHostProcessBootstrap')
+    if (!node.specifiers?.length || !node.specifiers.every(allowed)) {
+      context.report({
+        node,
+        message: 'Only the three host entries may acquire a host process bootstrap token (#71704).'
+      })
     }
   }
 
   return {
-    ImportDeclaration: declaration,
-    ExportNamedDeclaration: declaration,
-    ExportAllDeclaration: declaration,
-    TSImportEqualsDeclaration(node) {
-      if (!typeOnly(node)) {
-        check(node, node.moduleReference.expression)
-      }
-    },
-    ImportExpression: (node) => check(node, node.source),
-    CallExpression(node) {
-      for (const { target, args, bound } of invocations(node)) {
-        if (!bound && target?.method === 'require') {
-          check(node, args[0], target.base)
-        }
-        if (!bound && target === 'withHostProcessBootstrap') {
-          report(node)
-        }
+    ImportDeclaration: check,
+    ExportNamedDeclaration: check,
+    ExportAllDeclaration: check,
+    TSImportEqualsDeclaration: check,
+    ImportExpression: check,
+    'CallExpression[callee.name="require"]'(node) {
+      if (!definition(context, node.callee)) {
+        check(node)
       }
     }
   }
 }
 
-const mutators = new Set([
-  'Object.assign',
-  'Object.defineProperty',
-  'Object.defineProperties',
-  'Reflect.deleteProperty',
-  'Reflect.set',
-  'Reflect.defineProperty'
+const functions = new Set(['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration'])
+function eager(node) {
+  for (let child = node; child.parent; child = child.parent) {
+    const parent = child.parent
+    if (functions.has(parent.type)) {
+      let call = parent.parent
+      while (unwrap(call) === parent) {
+        call = call.parent
+      }
+      if (parent.generator || call.type !== 'CallExpression' || unwrap(call.callee) !== parent) {
+        return false
+      }
+    }
+    const field = parent.type === 'PropertyDefinition' || parent.type === 'AccessorProperty'
+    if (field && !parent.static && child === parent.value) {
+      return false
+    }
+  }
+  return true
+}
+
+function key(node) {
+  return node.computed ? literal(node.property) : node.property.name
+}
+
+const hostCalls = new Map([
+  ['withHostProcessBootstrap', bootstrap],
+  ['dropInheritedOrcaIdentityEnv', bootstrap],
+  ['claimHostMallocTunables', malloc]
+])
+const mutators = new Map([
+  ['Object', new Set(['assign', 'defineProperty', 'defineProperties'])],
+  ['Reflect', new Set(['deleteProperty', 'set', 'defineProperty'])]
 ])
 
 function noTopLevelMutation(context) {
@@ -146,92 +147,82 @@ function noTopLevelMutation(context) {
     tests.test(file) ||
     launchEnvOwners.has(file) ||
     /\/(?:test-harness|[^/]*test-(?:support|fixture))/.test(file) ||
-    !/process|%[a-f0-9]{2}|dropInheritedOrcaIdentityEnv|claimHostMallocTunables|\\|\+|\${/i.test(
-      context.sourceCode.text
-    )
+    !/process|host|%|\\/i.test(context.sourceCode.text)
   ) {
     return {}
   }
 
-  const { eager, invocations, key, strings, values } = bindings(context)
-  function report(node) {
-    context.report({
-      node,
-      message:
-        'Shared chunks may load into the CLI. Move process.env writes into an explicit host entry function (#71704).'
-    })
-  }
-
-  function writesEnv(input) {
-    const node = unwrap(input)
-    if (node?.type === 'MemberExpression') {
-      const receivers = values(node.object)
-      return receivers.includes('env') || (receivers.includes('process') && key(node) === 'env')
+  function processImport(id) {
+    const binding = id?.type === 'Identifier' && definition(context, id)
+    if (!binding) {
+      return id?.name === 'process' ? 'default' : undefined
     }
-    if (node?.type === 'ObjectPattern') {
-      return node.properties.some((p) => writesEnv(p.value ?? p.argument))
-    }
-    if (node?.type === 'ArrayPattern') {
-      return node.elements.some(writesEnv)
-    }
-    if (node?.type === 'AssignmentPattern') {
-      return writesEnv(node.left)
-    }
-    if (node?.type === 'RestElement') {
-      return writesEnv(node.argument)
-    }
-    return false
-  }
-
-  function checkWrite(node) {
-    if (eager(node) && writesEnv(node.left ?? node.argument)) {
-      report(node)
+    if (/^(?:node:)?process$/.test(binding.parent.source?.value)) {
+      return binding.imported?.name ?? binding.imported?.value ?? 'default'
     }
   }
 
-  function hasEnv(source, seen = new Set()) {
-    if (seen.has(source)) {
+  function isProcess(node) {
+    if (node?.type !== 'MemberExpression') {
+      return processImport(node) === 'default'
+    }
+    const global = unwrap(node.object)
+    return key(node) === 'process' && global.name === 'globalThis' && !definition(context, global)
+  }
+
+  function isEnv(node) {
+    return node?.type === 'MemberExpression'
+      ? key(node) === 'env' && isProcess(unwrap(node.object))
+      : processImport(node) === 'env'
+  }
+
+  function mutates({ callee, arguments: args }) {
+    const target = unwrap(callee)
+    const member = target.type === 'MemberExpression'
+    const owner = member ? unwrap(target.object) : target
+    if (owner.type !== 'Identifier') {
       return false
     }
-    seen.add(source)
-    return values(source).some((obj) =>
-      obj?.properties?.some((prop) =>
-        prop.type === 'SpreadElement' ? hasEnv(prop.argument, seen) : key(prop) === 'env'
+    const binding = definition(context, owner)
+    if (binding?.type === (member ? 'ImportNamespaceSpecifier' : 'ImportSpecifier')) {
+      const name = member ? key(target) : (binding.imported.name ?? binding.imported.value)
+      return (
+        hostCalls.has(name) &&
+        hostCalls.get(name) === modulePath(context, binding.parent.source.value)
       )
-    )
-  }
-
-  function mutates({ target, args, bound }) {
-    if (bound || !mutators.has(target)) {
-      return !bound && hostCalls.has(target)
     }
-    const receivers = values(args[0])
-    if (receivers.includes('env')) {
-      return true
-    }
-    if (!receivers.includes('process')) {
+    const method = member && key(target)
+    if (binding || !mutators.get(owner.name)?.has(method)) {
       return false
     }
-    return target === 'Object.assign' || target === 'Object.defineProperties'
-      ? args.slice(1).some((source) => hasEnv(source))
-      : strings(args[1]).includes('env')
+    const receiver = unwrap(args[0])
+    const setsKey = method !== 'assign' && method !== 'defineProperties'
+    return isEnv(receiver) || (setsKey && isProcess(receiver) && literal(unwrap(args[1])) === 'env')
+  }
+
+  function check(node) {
+    if (!eager(node)) {
+      return
+    }
+    const target = unwrap(node.left ?? node.argument)
+    const write =
+      target?.type === 'MemberExpression' && (isEnv(target) || isEnv(unwrap(target.object)))
+    if (write || (node.type === 'CallExpression' && mutates(node))) {
+      context.report({
+        node,
+        message:
+          'Shared chunks may load into the CLI. Move process.env writes into an explicit host entry function (#71704).'
+      })
+    }
   }
 
   return {
-    AssignmentExpression: checkWrite,
-    UpdateExpression: checkWrite,
-    ForInStatement: checkWrite,
-    ForOfStatement: checkWrite,
-    UnaryExpression(node) {
-      if (node.operator === 'delete') {
-        checkWrite(node)
-      }
-    },
-    CallExpression(node) {
-      if (eager(node) && invocations(node).some(mutates)) {
-        report(node)
-      }
-    }
+    AssignmentExpression: check,
+    UpdateExpression: check,
+    ForInStatement: check,
+    ForOfStatement: check,
+    'UnaryExpression[operator="delete"]': check,
+    CallExpression: check
   }
 }
 

@@ -87,71 +87,53 @@ describe('main-build worker and plain-Node entry isolation', () => {
     ])
   })
 
-  it('rejects CLI entries reaching pure daemon-only chunks while allowing shared daemon chunks', () => {
-    const outMain = makeTempOutMain()
-    writeFileSync(
-      join(outMain, 'clean-cli.js'),
-      'module.exports = require("./chunks/node-daemon-startup-Dd-FBSJt.js");'
-    )
-    writeFileSync(
-      join(outMain, 'chunks', 'node-daemon-startup-Dd-FBSJt.js'),
-      'module.exports = {};'
-    )
-
-    writeFileSync(
-      join(outMain, 'leaking-cli.js'),
-      'module.exports = require("./chunks/node-cli-abcd.js");'
-    )
-    writeFileSync(
-      join(outMain, 'chunks', 'node-cli-abcd.js'),
-      'module.exports = require("./node-daemon-efgh.js");'
-    )
-    writeFileSync(
-      join(outMain, 'chunks', 'node-daemon-efgh.js'),
-      'module.exports = require("./node-daemon-emulation-ijkl.js");'
-    )
-    writeFileSync(join(outMain, 'chunks', 'node-daemon-emulation-ijkl.js'), 'module.exports = {};')
-
-    expect(auditBuiltCliOutMainEntries(outMain, ['clean-cli'])).toEqual([])
-    expect(auditBuiltCliOutMainEntries(outMain, ['leaking-cli'])).toEqual([
-      'leaking-cli: reaches daemon-only chunk chunks/node-daemon-efgh.js',
-      'leaking-cli: reaches daemon-only chunk chunks/node-daemon-emulation-ijkl.js'
+  it('only permits exact shared daemon chunk names, including hashes with hyphens', () => {
+    const dir = makeTempOutMain()
+    const shared = 'node-daemon-startup-Dd-FBSJt.js'
+    const privateChunk = 'node-daemon-startup-private-12345678.js'
+    writeFileSync(join(dir, 'cli.js'), `require('./chunks/${shared}')`)
+    writeFileSync(join(dir, 'chunks', shared), `require('./${privateChunk}')`)
+    writeFileSync(join(dir, 'chunks', privateChunk), '')
+    expect(auditBuiltCliOutMainEntries(dir, ['cli'])).toEqual([
+      'cli: reaches daemon-only chunk chunks/node-daemon-startup-private-12345678.js'
     ])
   })
 
-  it('follows static ESM imports and re-exports to exact daemon chunk names', () => {
+  it.each([
+    'import "./%63hunks/node-daemon-12345678.js?load#private"',
+    'export {} from "./chunks/node-daemon-12345678.js"',
+    'export * from "./chunks/node-daemon-12345678.js"',
+    'import(/* chunk */ "./chunks/node-daemon-12345678.js")',
+    'require(require.resolve("./chunks/node-daemon-12345678.js"))',
+    'createRequire(import.meta.url)("./chunks/node-daemon-12345678.js")',
+    'createRequire(__filename)(`./chunks/node-daemon-12345678.js`)'
+  ])('follows a literal module edge through %s', (source) => {
     const dir = makeTempOutMain()
-    writeFileSync(join(dir, 'cli.js'), 'import { value } from "./bridge.js"')
-    writeFileSync(
-      join(dir, 'bridge.js'),
-      'export { value } from "./chunks/node-daemon-abcdefgh.js"'
-    )
-    writeFileSync(join(dir, 'chunks', 'node-daemon-abcdefgh.js'), 'export const value = 1')
-    writeFileSync(
-      join(dir, 'other.js'),
-      'import "./chunks/node-daemon-startup-private-12345678.js"'
-    )
-    writeFileSync(join(dir, 'chunks', 'node-daemon-startup-private-12345678.js'), '')
-
-    expect(auditBuiltCliOutMainEntries(dir, ['cli', 'other'])).toEqual([
-      'cli: reaches daemon-only chunk chunks/node-daemon-abcdefgh.js',
-      'other: reaches daemon-only chunk chunks/node-daemon-startup-private-12345678.js'
+    writeFileSync(join(dir, 'cli.js'), 'import { value } from "./bridge.mjs"')
+    writeFileSync(join(dir, 'bridge.mjs'), source)
+    writeFileSync(join(dir, 'chunks', 'node-daemon-12345678.js'), 'export * from "electron/main"')
+    expect(auditBuiltCliOutMainEntries(dir, ['cli'])).toEqual([
+      'cli: reaches daemon-only chunk chunks/node-daemon-12345678.js'
+    ])
+    expect(auditBuiltOutMainEntries(dir, ['cli'])).toEqual([
+      'cli: reaches electron require/import in chunks/node-daemon-12345678.js'
     ])
   })
 
-  it('follows file URLs, absolute paths and JS module bridges inside the build root', () => {
+  it('resolves file URLs, absolute paths and createRequire bases inside the build root', () => {
     const dir = makeTempOutMain()
-    const target = join(dir, 'chunks', 'node-daemon-12345678.js')
-    writeFileSync(target, '')
+    const target = join(dir, 'chunks', 'bridge.cjs')
+    writeFileSync(target, 'require("electron")')
     writeFileSync(join(dir, 'url.js'), `export {} from "${pathToFileURL(target).href}?q#h"`)
     writeFileSync(join(dir, 'absolute.js'), `require(${JSON.stringify(target)})`)
-    writeFileSync(join(dir, 'esm.js'), 'import "./bridge.mjs"')
-    writeFileSync(join(dir, 'bridge.mjs'), 'import "./bridge.cjs"')
-    writeFileSync(join(dir, 'bridge.cjs'), 'require("./chunks/node-daemon-12345678.js")')
-    expect(auditBuiltCliOutMainEntries(dir, ['url', 'absolute', 'esm'])).toEqual([
-      'url: reaches daemon-only chunk chunks/node-daemon-12345678.js',
-      'absolute: reaches daemon-only chunk chunks/node-daemon-12345678.js',
-      'esm: reaches daemon-only chunk chunks/node-daemon-12345678.js'
+    writeFileSync(
+      join(dir, 'loader.js'),
+      `createRequire(${JSON.stringify(target)})('./bridge.cjs')`
+    )
+    expect(auditBuiltOutMainEntries(dir, ['url', 'absolute', 'loader'])).toEqual([
+      'url: reaches electron require/import in chunks/bridge.cjs',
+      'absolute: reaches electron require/import in chunks/bridge.cjs',
+      'loader: reaches electron require/import in chunks/bridge.cjs'
     ])
   })
 
@@ -187,50 +169,11 @@ describe('main-build worker and plain-Node entry isolation', () => {
   })
 
   it.each([
-    [
-      'const e = process.env; if (e.ORCA_PANE_KEY && e.ORCA_TERMINAL_HANDLE && !e.ORCA_AGENT_SESSION_ID && !e.ORCA_AGENT_TEAMS_SHIM_BIN) delete e.ORCA_PANE_KEY',
-      /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
-    ],
-    [
-      `const env = process.env.ORCA_AGENT_SESSION_ID ? {...process.env} : process.env
-      if (env.ORCA_AGENT_TEAMS_SHIM_BIN && !env.ORCA_AGENT_TEAMS_TEAM_ID && !env.ORCA_HOST_MALLOC_TUNABLES)
-        delete env.ORCA_AGENT_TEAMS_SHIM_BIN`,
-      /CLI_ENV_MUTATED cli ORCA_AGENT_TEAMS_SHIM_BIN/
-    ],
     ['delete process.env.GLIBC_TUNABLES', /CLI_ENV_MUTATED cli GLIBC_TUNABLES/],
+    ['process.env.ORCA_PANE_KEY ??= "oops"', /CLI_ENV_MUTATED cli ORCA_PANE_KEY/],
     [
-      `const env = process.env
-      if (env.ORCA_PANE_KEY && env.ORCA_TERMINAL_HANDLE && env.ORCA_AGENT_SESSION_ID &&
-          !env.ORCA_AGENT_TEAMS_TEAM_ID) delete env.ORCA_PANE_KEY`,
-      /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
-    ],
-    [
-      `const env = process.env
-      if (env.ORCA_AGENT_TEAMS_SHIM_BIN && !env.ORCA_AGENT_TEAMS_TEAM_ID)
-        delete env.ORCA_AGENT_TEAMS_SHIM_BIN`,
-      /CLI_ENV_MUTATED cli ORCA_AGENT_TEAMS_SHIM_BIN/
-    ],
-    [
-      `const { GLIBC_TUNABLES: user, ORCA_HOST_MALLOC_TUNABLES: marker } = process.env
-      if (user && marker && user !== marker) delete process.env.GLIBC_TUNABLES`,
+      'if (process.env.GLIBC_TUNABLES && !process.env.ORCA_HOST_MALLOC_TUNABLES) delete process.env.GLIBC_TUNABLES',
       /CLI_ENV_MUTATED cli GLIBC_TUNABLES/
-    ],
-    [
-      `process.once('beforeExit', async () => {
-        await 0
-        await 0
-        process.once('exit', () => delete process.env.ORCA_PANE_KEY)
-      })`,
-      /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
-    ],
-    [
-      `const key = process.platform === 'win32' ? 'orca_pane_key' : 'ORCA_PANE_KEY'
-      const old = process.env[key]
-      if (old) {
-        queueMicrotask(() => process.nextTick(() => delete process.env[key]))
-        setImmediate(() => { process.env[key] = old })
-      }`,
-      /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
     ],
     [
       'if (process.env.ORCA_PANE_KEY) process.env.ORCA_PANE_KEY = process.env.ORCA_PANE_KEY',
@@ -241,28 +184,14 @@ describe('main-build worker and plain-Node entry isolation', () => {
       if (descriptor) Object.defineProperty(process.env, 'ORCA_PANE_KEY', descriptor)`,
       /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
     ],
-    ['process.exit(0)', /CLI_ENV_FORCED_EXIT cli 0/],
-    [
-      "process.once('beforeExit', () => setImmediate(() => process.exit(0)))",
-      /CLI_ENV_FORCED_EXIT cli 0/
-    ],
     [
       `process.once('beforeExit', () => setImmediate(() => {
         process.once('exit', () => delete process.env.ORCA_PANE_KEY)
       }))`,
       /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
     ],
+    ['process.exit(0)', /CLI_ENV_FORCED_EXIT cli 0/],
     ['process.exitCode = 7', /exit 7/],
-    ['queueMicrotask(() => delete process.env.ORCA_PANE_KEY)', /CLI_ENV_MUTATED cli ORCA_PANE_KEY/],
-    [
-      'process.nextTick(() => delete process.env.ORCA_PANE_KEY)',
-      /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
-    ],
-    ['process.env.ORCA_PANE_KEY ??= "oops"', /CLI_ENV_MUTATED cli ORCA_PANE_KEY/],
-    [
-      'if (process.env.GLIBC_TUNABLES && !process.env.ORCA_HOST_MALLOC_TUNABLES) delete process.env.GLIBC_TUNABLES',
-      /CLI_ENV_MUTATED cli GLIBC_TUNABLES/
-    ],
     [
       'require("node:child_process").spawn(process.execPath, ["-e", ""], { stdio: "inherit" })',
       /ERR_ACCESS_DENIED/

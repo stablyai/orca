@@ -1,10 +1,7 @@
-// Static checks cover conventional module requests and aliases. Layer 1 requires a live host token.
-// Layer 3's 198 CLI smoke probes use a Proxy to catch every protected env write during those runs.
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
-import { parseSync } from 'vite'
-import { visitBuiltModuleRequests } from './built-module-requests'
+import { fileURLToPath } from 'node:url'
+import { type ESTree, parseSync, Visitor } from 'vite'
 
 // Subpaths (electron/main) and node:electron are as unloadable as the bare module under plain Node.
 export const ELECTRON_REQUIRE_RE =
@@ -18,8 +15,6 @@ export const SHARED_DAEMON_CHUNK_NAMES: ReadonlySet<string> = new Set([
   'node-daemon-zod-isolated'
 ])
 
-// Pure daemon-only chunks (`node-daemon-<hash>.js`, `node-daemon-emulation-<hash>.js`) must stay
-// unreachable from CLI entries so daemon-only modules cannot execute inside the CLI (#71704).
 export function isDaemonOnlyChunkFile(relFileName: string): boolean {
   if (!/^chunks\/node-daemon-[^/]+\.[cm]?js$/.test(relFileName)) {
     return false
@@ -29,44 +24,94 @@ export function isDaemonOnlyChunkFile(relFileName: string): boolean {
   return !name || !SHARED_DAEMON_CHUNK_NAMES.has(name)
 }
 
-function resolveLocalJsTarget(base: string, root: string): string | undefined {
-  for (const candidate of [base, `${base}.js`, join(base, 'index.js')]) {
-    const rel = relative(root, candidate)
-    if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
-      continue
-    }
-    if (/\.[cm]?js$/.test(candidate) && existsSync(candidate) && statSync(candidate).isFile()) {
-      return candidate
-    }
-  }
-  return undefined
+function isFile(path: string) {
+  return statSync(path, { throwIfNoEntry: false })?.isFile()
 }
 
+function literal(node?: ESTree.Node | null) {
+  if (node?.type === 'Literal' && typeof node.value === 'string') {
+    return node.value
+  }
+  return node?.type === 'TemplateLiteral' && !node.expressions.length
+    ? node.quasis[0].value.cooked
+    : undefined
+}
+
+function named(node: ESTree.Node | undefined, name: string) {
+  return node?.type === 'Identifier' && node.name === name
+}
+
+function memberObject(node: ESTree.Node | undefined, key: string) {
+  return node?.type === 'MemberExpression' && !node.computed && named(node.property, key)
+    ? node.object
+    : undefined
+}
+
+function localPath(request: string) {
+  try {
+    return /^file:/i.test(request)
+      ? fileURLToPath(request)
+      : decodeURIComponent(request.split(/[?#]/)[0])
+  } catch {
+    return undefined
+  }
+}
+
+function loaderDirectory(base: ESTree.Node | undefined, file: string) {
+  const meta = memberObject(base, 'url')
+  if (named(base, '__filename') || (meta?.type === 'MetaProperty' && meta.meta.name === 'import')) {
+    return dirname(file)
+  }
+  const path = localPath(literal(base) ?? '')
+  if (!path || !isAbsolute(path)) {
+    return undefined
+  }
+  return path.endsWith('/') || path.endsWith(sep) ? path : dirname(path)
+}
+
+// Audit Rolldown's emitted static and literal module edges, including deferred requires.
+// plain-node-entry-smoke-guard.ts checks runtime env preservation across all 33 built CLI entries.
 function readChunk(file: string, root: string) {
-  const source = readFileSync(file, 'utf8')
   const targets = new Set<string>()
   let electron = false
-  function addRequest(request: string, kind: 'esm' | 'require', directory = dirname(file)) {
-    if (!request) {
+  function add(source?: ESTree.Node | null, directory = dirname(file)) {
+    const request = literal(source) ?? ''
+    electron ||= /^(?:node:)?electron(?:\/|$)/.test(request)
+    const path = localPath(request)
+    if (!path || (!path.startsWith('.') && !isAbsolute(path))) {
       return
     }
-    const fileUrl = /^file:/i.test(request)
-    if (!fileUrl && !request.startsWith('.') && !isAbsolute(request)) {
-      electron ||= /^(?:node:)?electron(?:\/|$)/.test(request)
-      return
-    }
-    // Native drive-letter paths would otherwise be parsed as URL schemes.
-    const base =
-      fileUrl || (kind === 'esm' && !/^[a-z]:/i.test(request))
-        ? fileURLToPath(new URL(request, pathToFileURL(file)))
-        : resolve(directory, request)
-    const target = resolveLocalJsTarget(base, root)
-    if (target) {
-      targets.add(target)
+    const base = resolve(directory, path)
+    for (const candidate of [base, `${base}.js`, join(base, 'index.js')]) {
+      const rel = relative(root, candidate)
+      if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+        continue
+      }
+      if (/\.[cm]?js$/.test(candidate) && isFile(candidate)) {
+        targets.add(candidate)
+        break
+      }
     }
   }
 
-  visitBuiltModuleRequests(parseSync(file, source).program, file, addRequest)
+  new Visitor({
+    ImportDeclaration: (node) => add(node.source),
+    ExportNamedDeclaration: (node) => add(node.source),
+    ExportAllDeclaration: (node) => add(node.source),
+    ImportExpression: (node) => add(node.source),
+    CallExpression({ callee, arguments: [arg] }) {
+      if (named(callee, 'require')) {
+        const nested =
+          arg?.type === 'CallExpression' && named(memberObject(arg.callee, 'resolve'), 'require')
+        add(nested ? arg.arguments[0] : arg)
+      } else if (callee.type === 'CallExpression' && named(callee.callee, 'createRequire')) {
+        const directory = loaderDirectory(callee.arguments[0], file)
+        if (directory) {
+          add(arg, directory)
+        }
+      }
+    }
+  }).visit(parseSync(file, readFileSync(file, 'utf8')).program)
   return { targets, electron }
 }
 
@@ -74,42 +119,35 @@ function readChunk(file: string, root: string) {
 export type BuiltChunkCache = Map<string, ReturnType<typeof readChunk>>
 
 function auditEntries(
+  scope: 'plain-node' | 'cli',
   outMainDir: string,
   entryNames: readonly string[],
-  scope: 'plain-node' | 'cli',
-  chunks: BuiltChunkCache
+  chunks: BuiltChunkCache = new Map()
 ): string[] {
   const root = resolve(outMainDir)
   const violations: string[] = []
   for (const name of entryNames) {
     const entry = resolve(root, `${name}.js`)
-    if (!existsSync(entry) || !statSync(entry).isFile()) {
+    if (!isFile(entry)) {
       const kind = scope === 'cli' ? 'CLI entry' : 'entry'
       violations.push(`${name}: missing built ${kind} ${relative(root, entry)}`)
       continue
     }
-    const visited = new Set<string>()
-    const stack = [entry]
-    while (stack.length > 0) {
-      const file = stack.pop()
-      if (!file || visited.has(file)) {
-        continue
-      }
-      visited.add(file)
+    const reachable = new Set([entry])
+    for (const file of reachable) {
       const rel = relative(root, file).replaceAll('\\', '/')
       const chunk = chunks.get(file) ?? readChunk(file, root)
       chunks.set(file, chunk)
-      stack.push(...chunk.targets)
-      if (scope === 'cli') {
-        if (isDaemonOnlyChunkFile(rel)) {
-          violations.push(`${name}: reaches daemon-only chunk ${rel}`)
-        }
-        continue
+      for (const target of chunk.targets) {
+        reachable.add(target)
       }
-      if (MAIN_ONLY_CHUNK_RE.test(rel)) {
+      if (scope === 'cli' && isDaemonOnlyChunkFile(rel)) {
+        violations.push(`${name}: reaches daemon-only chunk ${rel}`)
+      }
+      if (scope === 'plain-node' && MAIN_ONLY_CHUNK_RE.test(rel)) {
         violations.push(`${name}: reaches Electron-main chunk ${rel}`)
       }
-      if (chunk.electron) {
+      if (scope === 'plain-node' && chunk.electron) {
         violations.push(`${name}: reaches electron require/import in ${rel}`)
       }
     }
@@ -117,18 +155,5 @@ function auditEntries(
   return violations
 }
 
-export function auditBuiltOutMainEntries(
-  outMainDir: string,
-  entryNames: readonly string[],
-  chunks: BuiltChunkCache = new Map()
-): string[] {
-  return auditEntries(outMainDir, entryNames, 'plain-node', chunks)
-}
-
-export function auditBuiltCliOutMainEntries(
-  outMainDir: string,
-  cliEntryNames: readonly string[],
-  chunks: BuiltChunkCache = new Map()
-): string[] {
-  return auditEntries(outMainDir, cliEntryNames, 'cli', chunks)
-}
+export const auditBuiltOutMainEntries = auditEntries.bind(null, 'plain-node')
+export const auditBuiltCliOutMainEntries = auditEntries.bind(null, 'cli')
