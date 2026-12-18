@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { AppState } from '@/store/types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { PersistedTrustedTopoHooks } from '../../../../shared/workspace-setup/topo-yaml-hook-types'
 import {
   canUseRepoWideTrust,
   isTopoHookContentApproved,
@@ -12,6 +13,7 @@ import {
 import { MODAL_DISMISSED_KEY } from '@/store/slices/ui/modal-slot-dismissal'
 import { hashTopoHookScript } from './topo-hook-trust'
 import { findHookRepo, hookExecutionHostLabel } from './hook-owner-resolution'
+import { reposForPairedHookTrustHost } from './remote-topo-hook-trust'
 
 export const HOOK_SKIPPED_WARNING_TOAST_MS = 15_000
 
@@ -145,14 +147,27 @@ export async function confirmScriptContent(
   signal?: AbortSignal,
   skippedSetupReview?: SkippedSetupReview,
   context: HookTrustContext = 'workspace',
-  inspectedHostId: ExecutionHostId | undefined = hostId
+  inspectedHostId: ExecutionHostId | undefined = hostId,
+  effectiveTrustedTopoHooks?: PersistedTrustedTopoHooks
 ): Promise<HookTrustApproval> {
   if (isCancelled() || signal?.aborted) {
     return skipHookApproval('cancelled')
   }
+  const trustedTopoHooks = effectiveTrustedTopoHooks ?? state.trustedTopoHooks
+  const trustRepos = effectiveTrustedTopoHooks
+    ? [...reposForPairedHookTrustHost(state.repos, inspectedHostId)]
+    : state.repos
   const trustCheckKind: TopoHookTrustKind =
     skippedSetupReview === 'settings' ? 'archive' : scriptKind
-  if (isDesktopHookRepoTrusted(state, repoId, context, trustCheckKind, hostId)) {
+  if (
+    isDesktopHookRepoTrusted(
+      { ...state, repos: trustRepos, trustedTopoHooks },
+      repoId,
+      context,
+      trustCheckKind,
+      hostId
+    )
+  ) {
     return RUN_ANY
   }
 
@@ -162,14 +177,14 @@ export async function confirmScriptContent(
     return skipHookApproval('cancelled')
   }
   const approved: HookTrustApproval = { decision: 'run', approvedContentHash: contentHash }
-  const existingHash = state.trustedTopoHooks[repoId]?.[scriptKind]?.contentHash
+  const existingHash = trustedTopoHooks[repoId]?.[scriptKind]?.contentHash
   const sharedFolder = sharedArchiveFolder(state, repoId, scriptKind, hostId)
   // A folder archive's own approval of this content still counts, as on the phone.
   if (
     !scriptContent ||
     (skippedSetupReview !== 'settings' &&
       (versionOnly || sharedFolder !== null) &&
-      isTopoHookContentApproved(state.trustedTopoHooks, repoId, scriptKind, contentHash))
+      isTopoHookContentApproved(trustedTopoHooks, repoId, scriptKind, contentHash))
   ) {
     return approved
   }
@@ -214,6 +229,7 @@ export async function confirmScriptContent(
       repoWideTrust: !isTopoHookRepoIdOnSeveralHosts(state.repos, repoId),
       automation: context === 'automation',
       ...(executionHostName ? { executionHostName } : {}),
+      ...(inspectedHostId ? { hostId: inspectedHostId } : {}),
       ...(sharedFolder ? { sharedFolder } : {}),
       ...(skippedSetupReview ? { skippedSetupReview } : {}),
       onResolve: settle,

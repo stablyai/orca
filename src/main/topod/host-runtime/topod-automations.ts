@@ -1,7 +1,7 @@
 import type { Store } from '../../persistence/loading-store/store'
 import type { TopoRuntimeService } from '../../runtime/topo-runtime'
 import type { AutomationService } from '../../automations/automation-service'
-import { createRuntimeAutomationService } from '../../automations/runtime-automation-service'
+import { requireLoadedBotSubsystems } from '../../runtime/construction/bot-subsystems-slot'
 import type { TopodUsageClients } from './topod-usage-service'
 import { isFinalAutomationRunStatus } from '../../../shared/automations/history/automation-run'
 
@@ -15,7 +15,8 @@ export function startTopodAutomations(
   usage: TopodUsageClients,
   registerCleanup: (cleanup: () => void) => void
 ): AutomationService {
-  const service = createRuntimeAutomationService({
+  // Loaded before this host built its runtime.
+  const service = requireLoadedBotSubsystems().createRuntimeAutomationService({
     store,
     runtime,
     ...usage,

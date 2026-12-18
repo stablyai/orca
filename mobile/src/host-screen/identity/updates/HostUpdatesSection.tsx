@@ -16,6 +16,7 @@ import { REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY } from '../../../../../src/share
 import { canUpdateTopoFromPhone } from '../../../host-descriptors/host-topo-update-support'
 import { hasReachedAppVersion } from '../../../../../src/shared/app-lifecycle/identity/app-version'
 import { useRpcClientContext } from '../../../transport/connection/client-context'
+import { subscribeSharedClientEvents } from '../../../transport/connection/shared-client-events'
 import { useHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { LIST_LEADING_INSET, ListRow } from '../../../components/list/ListGroup'
 import { TopoLogo } from '../../../components/icons/TopoLogo'
@@ -97,6 +98,17 @@ export function HostUpdatesSection(props: {
   useEffect(() => {
     forgetDoneHostAgentCliUpdates(hostId)
   }, [hostId])
+  // A check during an update answers from before it, so its end is read even under a pushed screen.
+  useEffect(() => {
+    if (!cliUpdates || !online || !client) {
+      return
+    }
+    return subscribeSharedClientEvents(client, (event) => {
+      if (event.type === 'agentCliUpdateFinished') {
+        void checkHostAgentCliUpdates(hostId, client, { force: true })
+      }
+    })
+  }, [cliUpdates, online, client, hostId])
   // Only while Edit computer is in front: a screen pushed over it must not re-check on a reconnect.
   useFocusEffect(
     useCallback(() => {

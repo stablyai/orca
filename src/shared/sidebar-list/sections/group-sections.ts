@@ -144,6 +144,8 @@ export function appendOrderedGroups(
         header.hostRepos = hostScope.hostRepos
         header.hostWorktreeCounts = hostScope.hostWorktreeCounts
         header.hostWorktreeIds = hostScope.hostWorktreeIds
+      } else if (isCollapsed) {
+        header.worktreeIds = group.items.map((worktree) => worktree.id)
       }
     } else if (groupBy === 'workspace-status') {
       const workspaceStatus =

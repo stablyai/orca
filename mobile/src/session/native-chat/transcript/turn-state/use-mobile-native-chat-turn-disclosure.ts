@@ -19,7 +19,7 @@ import {
   nativeChatTurnBarRows
 } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-grouping'
 import { useMobileNativeChatTurnStatus } from './use-mobile-native-chat-turn-status'
-import { mobileNativeChatQuietTurns } from './mobile-native-chat-quiet-turns'
+import { useMobileNativeChatQuietTurns } from './mobile-native-chat-quiet-turns'
 import { useMobileNativeChatQuietAnswers } from './use-mobile-native-chat-quiet-answers'
 import { mobileNativeChatLiveLinePlacement } from './mobile-native-chat-live-line-placement'
 import { mobileNativeChatReplyActionIndices } from './mobile-native-chat-reply-actions'
@@ -102,10 +102,7 @@ export function useMobileNativeChatTurnDisclosure({
     turnKeys,
     partialTurnKey
   )
-  const quiet = useMemo(
-    () => (enabled ? mobileNativeChatQuietTurns(rows, turnKeys, completedByTurn, summaries) : null),
-    [completedByTurn, enabled, rows, summaries, turnKeys]
-  )
+  const quiet = useMobileNativeChatQuietTurns(enabled, rows, turnKeys, completedByTurn, summaries)
   const waiting = useMemo(
     () => mobileNativeChatListedRows(enabled, rows, quiet, stopping, turnJournal),
     [enabled, quiet, rows, stopping, turnJournal]

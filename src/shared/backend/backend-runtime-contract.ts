@@ -102,6 +102,8 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
   'repos:clone-progress',
   'projectGroups:scanNestedProgress',
+  'workspaceCleanup:scanProgress',
+  'workspaceSpace:progress',
   'aiVault:scanProgress',
   'aiVault:scanPartialSessions',
   'gh:prRefreshEvent',
@@ -128,6 +130,7 @@ export const BackendRuntimeCallParamsSchema = lazyZodSchema(() =>
       method: z.string().min(1).max(256),
       params: z.unknown().optional(),
       connectionId: z.string().min(1).max(256),
+      windowKey: z.string().min(1).optional(),
       orchestration: z
         .object({
           contractVersion: z.number().int().nonnegative(),

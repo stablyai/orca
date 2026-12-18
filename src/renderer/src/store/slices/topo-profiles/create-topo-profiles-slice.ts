@@ -11,10 +11,8 @@ import type {
   TransferTopoProfileProjectResult
 } from '../../../../../shared/topo-profiles/topo-profiles'
 import type { AppState } from '../../types'
-import {
-  createTopoProfilesAuthActions,
-  type TopoProfilesAuthActions
-} from './topo-profiles-auth-actions'
+import { deferAsyncActions } from '../../lazy-async-slice-actions'
+import type { TopoProfilesAuthActions } from './topo-profiles-auth-actions'
 
 export type TopoProfilesSlice = TopoProfilesAuthActions & {
   topoProfiles: TopoProfileSummary[]
@@ -45,6 +43,18 @@ function formatAuthStatusError(err: unknown): string {
       'Could not verify your organization sign-in status.'
     )
   )
+}
+
+// Auth actions never reject; a chunk that fails to load settles to their failure result with feedback.
+function authActionLoadFailure(error: unknown): null {
+  console.error('Failed to load Topo profile auth actions:', error)
+  toast.error(
+    translate('auto.store.slices.topo.profiles.33290e88ed', 'Failed to connect profile'),
+    {
+      description: readIpcErrorDetail(error) ?? String(error)
+    }
+  )
+  return null
 }
 
 // Main pushes session and team-policy changes as forced reads, so a surface mount just after a good read reuses it.
@@ -161,7 +171,27 @@ export const createTopoProfilesSlice: StateCreator<AppState, [], [], TopoProfile
     }
   },
 
-  ...createTopoProfilesAuthActions(set, get, api),
+  // Sign-in, sign-out and org actions run on user request, so their code loads on first call.
+  ...deferAsyncActions(
+    () =>
+      import('./topo-profiles-auth-actions').then((m) =>
+        m.createTopoProfilesAuthActions(set, get, api)
+      ),
+    [
+      'createCloudLinkedTopoProfile',
+      'connectCurrentTopoProfile',
+      'refreshCurrentTopoProfileAuth',
+      'signOutCurrentTopoProfile',
+      'selectTopoProfileOrg'
+    ],
+    {
+      createCloudLinkedTopoProfile: authActionLoadFailure,
+      connectCurrentTopoProfile: authActionLoadFailure,
+      refreshCurrentTopoProfileAuth: authActionLoadFailure,
+      signOutCurrentTopoProfile: authActionLoadFailure,
+      selectTopoProfileOrg: authActionLoadFailure
+    }
+  ),
 
   switchTopoProfile: async (profileId) => {
     if (!profileId || profileId === get().activeTopoProfileId) {

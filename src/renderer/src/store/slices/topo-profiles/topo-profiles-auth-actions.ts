@@ -11,8 +11,7 @@ import type {
   SignOutCurrentTopoProfileResult
 } from '../../../../../shared/topo-profiles/topo-profiles'
 import type { AppState } from '../../types'
-
-export const SIGN_IN_FAILED_TOAST_ID = 'topo-sign-in-failed'
+import { SIGN_IN_FAILED_TOAST_ID } from './topo-sign-in-failed-toast-id'
 
 function showSignInFailedToast(description: string): void {
   toast.error(

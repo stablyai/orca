@@ -31,7 +31,6 @@ import {
   createDesktopBrowserBridgeRpcDispatcher,
   dispatchDesktopBrowserBridgeRpc
 } from '../../browser/desktop-browser-bridge/desktop-browser-bridge-rpc-dispatcher'
-import { ensureTopodManagedTunnel } from '../../managed-server/lifecycle/topod-managed-tunnel'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
 import { getRuntimeEnvironmentStatus } from '../runtime-environments/status/runtime-environment-status-probe'
@@ -155,6 +154,8 @@ export function installDesktopBrowserBridge(options: {
       return (status.result.capabilities ?? []).includes(DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY)
     },
     subscribe: (environmentId) => async (callbacks) => {
+      const { ensureTopodManagedTunnel } =
+        await import('../../managed-server/lifecycle/topod-managed-tunnel')
       await ensureTopodManagedTunnel(userDataPath, environmentId)
       const connection = getPreferredPairedRuntimeConnection(
         await resolveEnvironment(userDataPath, environmentId)

@@ -125,6 +125,7 @@ export type FolderWorkspaceRow = {
   lineageDescendantIdentities?: WorktreeLineageSource
   type: 'folder-workspace'
   key: string
+  pinnedRowKey?: string
   folderWorkspace: FolderWorkspace
   projectGroup: ProjectGroup
   depth: number

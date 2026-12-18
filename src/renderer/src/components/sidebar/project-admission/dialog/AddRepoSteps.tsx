@@ -137,8 +137,11 @@ export function useRemoteRepo(
             runtimeEnvironmentId: serverEnvironmentId
           })
 
+          const ownerOptions = worktreeRefreshOptions(serverEnvironmentId)
           if (alreadyPresent) {
-            useAppStore.getState().clearTopoHookTrustForRepo(repo.id)
+            useAppStore
+              .getState()
+              .clearTopoHookTrustForRepo(repo.id, ownerOptions.executionHostId, { silent: true })
           }
 
           if (!mountedRef.current || gen !== remoteGenRef.current) {
@@ -152,7 +155,6 @@ export function useRemoteRepo(
             { description: repo.displayName }
           )
           // The repo is persisted; a non-authoritative SSH refresh must not strand the dialog.
-          const ownerOptions = worktreeRefreshOptions(serverEnvironmentId)
           await fetchWorktrees(repo.id, ownerOptions)
           if (!mountedRef.current || gen !== remoteGenRef.current) {
             return

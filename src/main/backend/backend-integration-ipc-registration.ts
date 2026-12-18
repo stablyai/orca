@@ -161,7 +161,16 @@ export function registerBackendIntegrationIpcHandlers(
       await import('../ipc/source-control/github-account-handlers')
     registerGitHubAccountHandlers(store, ipc)
   })
-  registerLazyBackendIpcGroup(registrar, channelsByPrefix('hostedReview:'), async (ipc) => {
+  // Populated boots poll PR status; its own group keeps it off the heavy lazy-workspace chunk.
+  registerLazyBackendIpcGroup(registrar, ['hostedReview:forBranch'], async (ipc) => {
+    const { registerHostedReviewForBranchHandler } =
+      await import('../ipc/source-control/hosted-review-for-branch')
+    registerHostedReviewForBranchHandler(store, services.stats, ipc)
+  })
+  const hostedReviewChannels = channelsByPrefix('hostedReview:').filter(
+    (channel) => channel !== 'hostedReview:forBranch'
+  )
+  registerLazyBackendIpcGroup(registrar, hostedReviewChannels, async (ipc) => {
     const { registerHostedReviewHandlers } = await import('../ipc/source-control/hosted-review')
     registerHostedReviewHandlers(store, services.stats, ipc)
   })

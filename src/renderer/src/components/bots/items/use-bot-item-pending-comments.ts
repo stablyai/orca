@@ -33,6 +33,10 @@ import {
 import { readNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
 import { botItemClearDeliveredAnswers, botItemHeldAnswersScope } from './bot-item-held-answers'
 import { botItemClearDeliveredOtherDrafts, botItemOtherDraftsScope } from './bot-item-other-drafts'
+import {
+  botItemClearDeliveredSkippedLines,
+  botItemSkippedLinesScope
+} from './use-bot-item-skipped-lines'
 import { rereadBotItemView } from './use-bot-item-view'
 
 const usePendingComments = createBotItemPendingCommentsHook({ useEffect, useSyncExternalStore })
@@ -158,8 +162,8 @@ export function useBotItemPendingComments(
     // The host has a question the item's view hasn't read: the view open now (maybe not the one this
     // was sent from, after Back and the item again) reads it, so its box stops naming the old one.
     refresh: () => rereadBotItemView(bot, uid),
-    // Its answers leave the ask's held picks and Other… words: the host has them.
-    delivered: ({ intent }) => {
+    // Its answers leave the ask's held picks, skipped lines and Other… words: the host has them.
+    delivered: ({ intent, skipped }) => {
       if (!intent) {
         return
       }
@@ -168,6 +172,11 @@ export function useBotItemPendingComments(
           botItemHeldAnswersScope(bot, uid, intent.askId),
           intent,
           scopeKey
+        )
+        botItemClearDeliveredSkippedLines(
+          botItemSkippedLinesScope(bot, uid, intent.askId),
+          intent,
+          skipped
         )
       }
       botItemClearDeliveredOtherDrafts(botItemOtherDraftsScope(bot, uid, intent.askId), intent)

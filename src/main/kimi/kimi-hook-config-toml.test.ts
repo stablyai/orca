@@ -5,7 +5,7 @@ import {
   applyManagedKimiHooks,
   buildManagedKimiHooksBlock,
   KIMI_HOOK_EVENTS,
-  readManagedKimiHookEvents,
+  inspectManagedKimiHooks,
   removeManagedKimiHooks,
   type ManagedCommandMatcher
 } from './kimi-hook-config-toml'
@@ -159,7 +159,7 @@ describe('TOML basic-string command ownership', () => {
     install(configText, posixCommand, isManagedPosix)
 
   it('counts every event in the POSIX block Topo writes', () => {
-    const events = readManagedKimiHookEvents(
+    const { events } = inspectManagedKimiHooks(
       buildManagedKimiHooksBlock(posixCommand),
       isManagedPosix
     )
@@ -172,4 +172,31 @@ describe('TOML basic-string command ownership', () => {
     expect(reinstalled).toBe(first)
     expect(reinstalled.match(/^\[\[hooks\]\]$/gm)).toHaveLength(9)
   })
+})
+
+it('round-trips hook examples in a user template when removing the real block', () => {
+  const user = [
+    "template = '''",
+    START_MARKER,
+    '[[hooks]]',
+    'event = "Stop"',
+    'command = "/home/u/.topo/agent-hooks/kimi-hook.sh"',
+    '# <<< topo-managed-kimi-hooks <<<',
+    "'''",
+    ''
+  ].join('\r\n')
+
+  expect(removeManagedKimiHooks(install(user), isManaged).text).toBe(user)
+})
+
+it('never splices a command-owned header away from a multiline value it cannot delimit', () => {
+  const text = [
+    '[[hooks]]',
+    'command = "/home/u/.topo/agent-hooks/kimi-hook.sh"',
+    'notes = """',
+    '[[hooks]]',
+    'event = "Stop"',
+    '"""'
+  ].join('\n')
+  expect(removeManagedKimiHooks(text, isManaged)).toEqual({ text, changed: false })
 })

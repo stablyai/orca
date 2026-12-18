@@ -14,11 +14,14 @@ import { parseTopodInstanceLockRecord, type TopodLockRecord } from './topod-inst
 import { readBoundedLockFile } from './topod-instance-lock-reclaim'
 import {
   currentTopodPeerMachine,
-  isSameBootForeignLinuxPidNamespace,
   topodLockHolderLocality,
   type TopodPeerMachine
 } from './topod-lock-holder-locality'
 import { TOPOD_LOCK_FRESH_MS, topodLockPeer, topodLockSelf } from './topod-lock-clone-machine'
+import {
+  sameBootForeignNamespaceRefusal,
+  type TopodEndedNamespaceReclaimHooks
+} from './topod-lock-ended-pid-namespace'
 import { topodDataRootIsOnLocalDisk } from './topod-data-root-locality'
 import { hasErrorCode } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import { resolveUserDataPath } from '../host-runtime/topod-app-paths'
@@ -42,7 +45,7 @@ const ENDPOINT_PROBE_TIMEOUT_MS = 1_500
 /** Silent requires OS-confirmed absence of a listener; errors leave ownership unknown. */
 export type TopodEndpointProbe = 'answers' | 'silent' | 'unknown'
 
-export type TopodStaleLockReclaimHooks = {
+export type TopodStaleLockReclaimHooks = TopodEndedNamespaceReclaimHooks & {
   now?: () => number
   hostname?: () => string
   bootId?: () => string | null
@@ -148,9 +151,10 @@ async function checkStaleLock(
   const bootId = peerSelf.bootId ?? null
   // Judge as a normal start does, so "a normal start reclaims it" stays true.
   const self = topodLockSelf(peerSelf, (hooks.now ?? Date.now)(), hooks.bootStartedAtMs?.())
-  const locality = topodLockHolderLocality(topodLockPeer(holder, lockPath), self, () =>
-    (hooks.dataRootIsOnLocalDisk ?? topodDataRootIsOnLocalDisk)(dataRoot)
-  )
+  const platform = hooks.platform ?? process.platform
+  const peer = topodLockPeer(holder, lockPath)
+  const dataRootLocal = () => (hooks.dataRootIsOnLocalDisk ?? topodDataRootIsOnLocalDisk)(dataRoot)
+  const locality = topodLockHolderLocality(peer, self, dataRootLocal, platform)
   if (locality === 'local') {
     return {
       refusal:
@@ -172,11 +176,9 @@ async function checkStaleLock(
   if (!holder.bootId || !bootId) {
     return { refusal: 'The lock or this machine has no boot id to compare.' }
   }
-  if (isSameBootForeignLinuxPidNamespace(holder, peerSelf)) {
-    return {
-      refusal:
-        'The lock belongs to another Linux PID namespace on the same boot, so its holder cannot be verified from here.'
-    }
+  const nsRefusal = sameBootForeignNamespaceRefusal(peer, self, dataRoot, dataRootLocal, hooks)
+  if (nsRefusal) {
+    return nsRefusal
   }
   const now = (hooks.now ?? Date.now)()
   const writtenMs = Math.max(Date.parse(holder.acquiredAt), statOrNull(lockPath)?.mtimeMs ?? now)

@@ -10,6 +10,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { TopoHookTrustKind } from '../../../../../../shared/workspace-setup/hooks/topo-hook-trust-entries'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
@@ -55,6 +56,9 @@ const TopoYamlTrustDialog = React.memo(function TopoYamlTrustDialog() {
   const sharedFolder = typeof modalData.sharedFolder === 'string' ? modalData.sharedFolder : ''
   const executionHostName =
     typeof modalData.executionHostName === 'string' ? modalData.executionHostName : ''
+  const hostId = parseExecutionHostId(
+    typeof modalData.hostId === 'string' ? modalData.hostId : undefined
+  )?.id
   const previouslyApproved = versionOnly && modalData.previouslyApproved === true
   const reviewCopy =
     modalData.skippedSetupReview === 'created-branch'
@@ -74,16 +78,16 @@ const TopoYamlTrustDialog = React.memo(function TopoYamlTrustDialog() {
     (decision: 'run' | 'trust' | 'skip') => {
       if (decision !== 'skip' && repoId) {
         if (versionOnly && contentHash) {
-          appStoreActions.markTopoHookScriptConfirmed(repoId, scriptKind, contentHash)
+          appStoreActions.markTopoHookScriptConfirmed(repoId, scriptKind, contentHash, hostId)
         }
         if (decision === 'trust') {
-          appStoreActions.markTopoHookRepoAlwaysTrusted(repoId)
+          appStoreActions.markTopoHookRepoAlwaysTrusted(repoId, hostId)
         }
       }
       onResolve?.(decision)
       appStoreActions.closeModal()
     },
-    [versionOnly, contentHash, onResolve, repoId, scriptKind]
+    [versionOnly, contentHash, hostId, onResolve, repoId, scriptKind]
   )
 
   const handleOpenChange = useCallback(

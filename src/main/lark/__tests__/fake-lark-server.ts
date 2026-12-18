@@ -12,6 +12,7 @@ import {
   type FakeLarkWsClientConfig,
   type RecordedMessageOp
 } from './fake-lark-http'
+import type { FakeLarkListMessagesRequest } from './fake-lark-messages'
 import { decodePbbp2Frame, encodePbbp2Frame, type Pbbp2Frame } from '../lark-pbbp2'
 
 export type {
@@ -47,6 +48,8 @@ export class FakeLarkServer {
   readonly pings: Pbbp2Frame[] = []
   readonly endpointOverrides: FakeLarkEndpointOverride[] = []
   readonly endpointCalls: { appId: string; locale?: string }[] = []
+  readonly listMessagesRequests: FakeLarkListMessagesRequest[] = []
+  readonly chatMemberRequests: { appId: string; chatId: string }[] = []
   wsClientConfig: FakeLarkWsClientConfig = {
     PingInterval: 30,
     ReconnectCount: -1,
@@ -76,7 +79,9 @@ export class FakeLarkServer {
             nextMessageId: (prefix) => `${prefix}_${this.msgCounter++}`,
             wsClientConfig: this.wsClientConfig,
             endpointOverrides: this.endpointOverrides,
-            endpointCalls: this.endpointCalls
+            endpointCalls: this.endpointCalls,
+            listMessagesRequests: this.listMessagesRequests,
+            chatMemberRequests: this.chatMemberRequests
           },
           req,
           Buffer.concat(chunks).toString('utf-8'),
@@ -112,6 +117,7 @@ export class FakeLarkServer {
 
   async close(): Promise<void> {
     this.wss.clients.forEach((client) => client.terminate())
+    this.server.closeAllConnections?.()
     await new Promise<void>((r) => this.wss.close(() => r()))
     await new Promise<void>((r) => this.server.close(() => r()))
   }
@@ -140,11 +146,7 @@ export class FakeLarkServer {
     const socket = this.socketsByApp.get(appId)
     if (socket) {
       this.socketsByApp.delete(appId)
-      if (code === 1006) {
-        socket.terminate()
-      } else {
-        socket.close(code)
-      }
+      void (code === 1006 ? socket.terminate() : socket.close(code))
     }
   }
 
@@ -265,24 +267,22 @@ export class FakeLarkServer {
       }
     })
     socket.on('message', (raw) => {
-      const buf = Buffer.isBuffer(raw) ? raw : Buffer.from(String(raw))
-      const frame = decodePbbp2Frame(buf)
+      const frame = decodePbbp2Frame(Buffer.isBuffer(raw) ? raw : Buffer.from(String(raw)))
       const headers = Object.fromEntries(frame.headers.map((h) => [h.key, h.value]))
       if (frame.method === 0 && headers.type === 'ping') {
         this.pings.push(frame)
-        if (this.suppressPong) {
-          return
+        if (!this.suppressPong) {
+          socket.send(
+            encodePbbp2Frame({
+              seqId: frame.seqId,
+              logId: frame.logId,
+              service: frame.service,
+              method: 0,
+              headers: [{ key: 'type', value: 'pong' }],
+              payload: Buffer.from(JSON.stringify(this.pongConfig ?? this.wsClientConfig), 'utf-8')
+            })
+          )
         }
-        socket.send(
-          encodePbbp2Frame({
-            seqId: frame.seqId,
-            logId: frame.logId,
-            service: frame.service,
-            method: 0,
-            headers: [{ key: 'type', value: 'pong' }],
-            payload: Buffer.from(JSON.stringify(this.pongConfig ?? this.wsClientConfig), 'utf-8')
-          })
-        )
         return
       }
       if (frame.method === 1 && headers.message_id) {

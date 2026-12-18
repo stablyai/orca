@@ -1,6 +1,7 @@
 // Every listed host's bots, read from its runtime; the catalog-change bridge refreshes the host that changed.
 import { useContext, useMemo, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../shared/bot-types'
+import { botHasSyncedConnector } from '../../../shared/bots/bot-synced-connector'
 import type { BotMemoryHistoryView } from '../../../shared/bots/bot-memory-history'
 import type { BotListWait } from '../../../shared/bots/bot-list-waits'
 import {
@@ -83,6 +84,23 @@ const readNoBots = (): readonly Bot[] => NO_BOTS
 export function useBots(enabled = true): readonly Bot[] {
   const read = enabled ? readBots : readNoBots
   return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
+}
+
+const readHasSyncedBot = (): boolean => readBots().some(botHasSyncedConnector)
+const readHasAnyBot = (): boolean => readBots().length > 0
+const readFalse = (): boolean => false
+
+/** Whether any listed bot is synced to Slack, GitHub or Discord. Passive: follows bots another
+ *  surface listed and starts no listing itself; reads nothing while disabled. */
+export function useHasSyncedConnectorBot(enabled: boolean): boolean {
+  const read = enabled ? readHasSyncedBot : readFalse
+  return useSyncExternalStore(enabled ? subscribeToBotChanges : subscribeToNothing, read, read)
+}
+
+/** Whether any bot is listed. Passive: starts no listing itself; reads nothing while disabled. */
+export function useHasListedBot(enabled: boolean): boolean {
+  const read = enabled ? readHasAnyBot : readFalse
+  return useSyncExternalStore(enabled ? subscribeToBotChanges : subscribeToNothing, read, read)
 }
 
 /** The bots' and groups' homes: the store's, and each away server's kept homes. Other folder
@@ -281,7 +299,12 @@ export const takeOverWorkspace = (
     ({ sessionId }) => sessionId
   )
 
-export { readBotAvatarPng, readBotGenerationRevision, uploadBotAvatar } from './bot-avatar-rpc'
+export {
+  readBotAvatarPng,
+  readBotAvatarUpload,
+  readBotGenerationRevision,
+  uploadBotAvatar
+} from './bot-avatar-rpc'
 
 export const deleteBot = async (
   bot: BotRef,

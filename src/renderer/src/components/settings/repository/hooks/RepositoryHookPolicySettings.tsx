@@ -12,7 +12,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { matchesSettingsSearch, type SettingsSearchEntry } from '../../search/settings-search'
 import { searchKeywordTranslator } from '../../search/settings-search-keywords'
 import { Switch } from '@/components/ui/switch'
-import { RepositoryHooksYamlStatus } from './RepositoryHooksYamlStatus'
+import { RepositoryHooksYamlStatus, type YamlHooksState } from './RepositoryHooksYamlStatus'
 import type { HookYamlPresentation } from './repository-hook-settings-draft'
 
 type PolicyOption<Policy> = { policy: Policy; label: string; description: string }
@@ -193,7 +193,7 @@ export function RepositoryHookCommandSourceSetting({
   selectedPolicy: HookCommandSourcePolicy
   setupOnly?: boolean
   yamlPresentation?: HookYamlPresentation
-  yamlState: string
+  yamlState: YamlHooksState
   yamlHooks: TopoHooks | null
   copiedTemplate: boolean
   isAdvancedOpen: boolean

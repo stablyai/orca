@@ -29,7 +29,11 @@ export type ManagedTopodPreloadApi = {
     sshTargetId: string
     force?: boolean
   }) => Promise<TopodManagedDeployResult>
-  getStatus: (args: { selector: string }) => Promise<TopodManagedRuntimeStatus>
+  /** `terminalCensus: false` skips asking the host for its terminal count. */
+  getStatus: (args: {
+    selector: string
+    terminalCensus?: false
+  }) => Promise<TopodManagedRuntimeStatus>
   update: (args: {
     selector: string
     force?: boolean

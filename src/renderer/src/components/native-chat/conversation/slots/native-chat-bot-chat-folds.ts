@@ -4,7 +4,6 @@
 // which survives a merge that replaces its first row. Anything that isn't an update (the owner's words,
 // the bot's turns and bars, receipts, diffs, Needs you cards, failures) ends the fold.
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { mergedRunFailures } from '../../../../../../shared/native-chat/transcript/events/native-chat-event-plan'
 import { agentMessageSessionWorker } from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
 import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
 import { mailNoticeMessageIds } from '../../../../../../shared/bots/bot-request-card-view'
@@ -67,8 +66,7 @@ export function nativeChatSlotIsBotUpdate(
   const kind = nativeChatBotChatRowKind(message)
   return (
     (kind === 'update' || (kind === 'ask' && resolvedAskMessageIds?.has(message.id) === true)) &&
-    !failedWorker(message, workers) &&
-    mergedRunFailures(message) === undefined
+    !failedWorker(message, workers)
   )
 }
 

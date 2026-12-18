@@ -16,7 +16,7 @@ import type {
   TopodManagedStaleLockReclaimResult
 } from '../../../../shared/remote-runtime/topod-lifecycle/topod-managed-runtime'
 import { restartManagedTopodEnvironment } from '../../../managed-server/lifecycle/topod-managed-launch-session'
-import { forgetManagedTopodAutomaticFailures } from '../../../managed-server/lifecycle/topod-managed-tunnel'
+import { forgetManagedTopodAutomaticFailures } from '../../../managed-server/lifecycle/topod-managed-loaded-state'
 import { runManagedTopodStaleLockReclaim } from '../../../managed-server/lifecycle/topod-managed-stale-lock-reclaim'
 import { clearLaunchSessionNote } from './runtime-environment-managed-tunnel'
 import { forgetLaunchSessionVerdict } from '../../ssh/ssh-host-launch-session-note'

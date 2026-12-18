@@ -4,7 +4,7 @@ import {
 } from '../window/visibility/main-window-visibility'
 import { hasLiveFullWindowOrFallback } from '../host/full-window-broadcast-port'
 import { notifyWatchedWorktreeCatalogChanged } from '../ipc/worktrees/listing/watched-worktree-catalog-notification'
-import { notifyWorktreeGitStatusMetadataChanged } from '../ipc/worktrees/worktree-remote'
+import { notifyWorktreeGitStatusMetadataChanged } from '../ipc/worktrees/worktree-change-notifications'
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -69,7 +69,7 @@ it('shares one catalog between desktop and runtime mutations and broadcasts each
     ...args: unknown[]
   ) => host.invoke({ channel, args, senderId: 41 }, new AbortController().signal)
   try {
-    expect(registered.size).toBe(84)
+    expect(registered.size).toBe(95)
     expect(registered).toEqual(new Set(BACKEND_CATALOG_IPC_INVOKE_CHANNELS))
     await invoke('projectGroups:create', { name: 'Desktop' })
     await runtime.createProjectGroup({ name: 'Remote' })
@@ -260,6 +260,12 @@ it('attributes folder creation to its sender and releases watcher signals on shu
         { channel: 'worktrees:listRetiredNames', senderId: 17, args: [{ repoId: 'folder' }] },
         signal
       )
+    ).rejects.toThrow('not registered')
+    await expect(
+      host.invoke({ channel: 'workspaceCleanup:getCachedScan', senderId: 17, args: [] }, signal)
+    ).rejects.toThrow('not registered')
+    await expect(
+      host.invoke({ channel: 'workspaceSpace:getCachedAnalysis', senderId: 17, args: [] }, signal)
     ).rejects.toThrow('not registered')
     events.length = 0
     runtime.notifyWorktreesChanged('folder')

@@ -32,7 +32,7 @@ import {
 } from './send-dispatch-target'
 import { assertLifecycleCallerIsNotAnotherParty } from './lifecycle-caller-fence'
 import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers/reports/reminted-worker-reporter'
-import { assertFollowUpForItem, splitForItem } from './worker-follow-up'
+import { assertFollowUpForItem, dropWorkingWorkerSameItem, splitForItem } from './worker-follow-up'
 import { finishedWorkerSend, refuseFinishedRemoteWorker } from './finished-worker-mail'
 import { admitPointToPointDelivery, finishPointToPointReceipt } from './send-delivery-admission'
 import { relayedDeliveryUnknownWarning } from './send-delivery-hold'
@@ -202,7 +202,7 @@ export const ORCHESTRATION_SEND_METHODS = [
         assertFollowUpForItem(forItem, !federatedTarget)
         if (addressedDispatchId && !federatedTarget) {
           // Immediate delivery is live-only: never resurrect a finished worker as a follow-up.
-          const target = resolveLocalDispatchSendTarget({
+          const targetArgs = {
             ctx: context,
             runtime,
             db,
@@ -211,7 +211,11 @@ export const ORCHESTRATION_SEND_METHODS = [
             params,
             forItem,
             planFollowUp: params.delivery === 'immediate' ? () => undefined : planFollowUp
-          })
+          }
+          if (targetArgs.forItem !== undefined) {
+            targetArgs.forItem = await dropWorkingWorkerSameItem(targetArgs)
+          }
+          const target = resolveLocalDispatchSendTarget(targetArgs)
           const resolved = target instanceof Promise ? await target : target
           if (resolved.kind === 'started') {
             return withUnavailableSendInterrupt(resolved.receipt, params.interrupt)

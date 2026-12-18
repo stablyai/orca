@@ -4,7 +4,7 @@ import {
   testConnectionProbes
 } from './ssh-connect-attempt-registry'
 import { connectionManager, portForwardManager } from './ssh-ipc-context'
-import { shutdownTopodManagedTunnels } from '../../managed-server/lifecycle/topod-managed-tunnel'
+import { loadedManagedTopodTunnels } from '../../managed-server/lifecycle/topod-managed-loaded-state'
 import { runSshShutdownListeners } from './ssh-target-teardown-listeners'
 import { closeAllPlainSshTerminals } from '../../ssh/plain-ssh-terminal/plain-ssh-terminal-sessions'
 
@@ -69,7 +69,7 @@ function sshShutdownTasks(): SshShutdownTask[] {
       targetId: '*forwards',
       promise: Promise.all([
         portForwardManager?.closeAll(),
-        shutdownTopodManagedTunnels(),
+        loadedManagedTopodTunnels()?.shutdown(),
         runSshShutdownListeners()
       ])
     },

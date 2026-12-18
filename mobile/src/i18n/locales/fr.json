@@ -604,7 +604,7 @@
       "explanation": "Continuez, et l'agent vérifiera d'abord si sa dernière étape s'est terminée."
     },
     "restartNote": {
-      "continued": "Topo a demandé à cet agent de poursuivre après un redémarrage. Votre propre message n'a pas été renvoyé.",
+      "continued": "Topo a demandé à l’agent de poursuivre après le redémarrage.",
       "refused": "Topo n'a pas pu poursuivre ce chat après le redémarrage. Envoyez un message pour le poursuivre.",
       "unconfirmed": "Topo a demandé à cet agent de poursuivre après le redémarrage, mais n'a pas pu confirmer qu'il l'a fait. Vérifiez sa dernière réponse avant d'envoyer un autre message.",
       "notConnected": "Topo n'a pas pu reconnecter ce chat après le redémarrage et n'a donc pas demandé à l'agent de poursuivre."
@@ -2218,7 +2218,7 @@
         "antigravityBrowser": "Invoquer un agent navigateur pour les tâches web",
         "antigravityCompact": "Compacter la conversation maintenant (résumer l’historique pour libérer la fenêtre de contexte)",
         "antigravityGoal": "Exécuter jusqu’à ce que l’objectif indiqué soit entièrement atteint",
-        "antigravityGrillMe": "Me poser des questions pour s’aligner sur un plan",
+        "antigravityGrillMe": "Me poser des questions pour nous aligner sur un plan",
         "antigravityLearn": "Analyser les réussites ou corrections récentes pour enregistrer des skills ou des règles réutilisables",
         "antigravityPlan": "Planifier soigneusement avant d’exécuter une tâche",
         "antigravitySchedule": "Exécuter une instruction selon une planification récurrente ou un minuteur unique",
@@ -4935,6 +4935,11 @@
         "heading": "POURCENTAGES D'UTILISATION",
         "description": "Les barres d'utilisation de l'Accueil et des Comptes indiquent la part utilisée ou restante de chaque limite. Enregistré sur ce téléphone."
       },
+      "files": {
+        "compactFolders": "Dossiers compacts",
+        "heading": "Fichiers",
+        "compactFoldersDescription": "Affiche les dossiers imbriqués sur une seule ligne, comme src/main/kotlin."
+      },
       "theme": {
         "dark": "Sombre",
         "description": "L'option Système utilise le thème clair ou sombre de cet appareil.",
@@ -7437,7 +7442,7 @@
       "continuedInNextMessage": "Poursuivi avec votre message suivant",
       "allBotsCount": "Tous les bots · {{count}}",
       "correctMention": "Corriger la mention",
-      "mentionedCount": "{{count}} bots mentionnés",
+      "mentionedCount": "Mentionnés : {{count}}",
       "unavailableBot": "Bot indisponible"
     },
     "templates": {
@@ -8797,7 +8802,8 @@
       "needsYouCount": "{{count}} à traiter",
       "open": "Ouvrir",
       "delete": "Supprimer le chat",
-      "noMessages": "Aucun message pour l’instant"
+      "noMessages": "Aucun message pour l’instant",
+      "kindConnector": "Chat {{source}}"
     },
     "panel": {
       "needYou_many": "{{count}} à traiter",
@@ -9736,10 +9742,16 @@
     },
     "list": {
       "cantReach": "Impossible de joindre {{host}}. Ses bots s’afficheront une fois la connexion rétablie.",
+      "waitingFor": "En attente de {{host}}…",
+      "notConnected": "{{host}} n’est pas connecté. Vérifiez-le sur votre ordinateur.",
+      "checkOnComputer": "Vérifiez {{host}} sur votre ordinateur.",
+      "wslStopped": "{{host}} est arrêté. Démarrez-le sur votre ordinateur.",
+      "wslUnavailable": "{{host}} n’est pas connecté. Ouvrez-le sur votre ordinateur.",
+      "discoveryFailed": "Impossible de vérifier les serveurs. Tirez vers le bas pour réessayer.",
       "noBotsYet": "Aucun bot pour l’instant.",
       "offline": "Hors ligne",
       "offEnd": "Les bots sont désactivés sur {{host}}.",
-      "readFailed": "Impossible de charger les bots de {{host}}.",
+      "readFailed": "Impossible de charger les bots de {{host}}. Tirez vers le bas pour réessayer.",
       "updateToSee": "Mettez à jour Topo sur {{host}} pour voir ses bots.",
       "showMore": "Afficher {{count}} de plus",
       "showMoreBots_one": "Afficher {{count}} bot de plus",
@@ -9758,6 +9770,8 @@
     "section": {
       "title": "Bots",
       "summary": "{{title}} · bots : {{total}} · à traiter : {{attention}} · non lus : {{unread}} · en activité : {{working}}",
+      "loadingStatus": "Chargement des bots…",
+      "loadingShort": "Chargement…",
       "newBot": "Nouveau bot",
       "reorderTitle": "Réordonner les bots",
       "reorder": "Réordonner…"

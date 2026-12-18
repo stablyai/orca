@@ -13,11 +13,6 @@ import {
   agentJournalTurnBody,
   readAgentJournalTurn
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import {
-  agentSessionFailureFact,
-  providerDiagnostic
-} from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { isStructuredAgentSessionCommandTurnId } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
 import {
@@ -27,11 +22,13 @@ import {
 } from '../../../../shared/agent-hook-listener/providers/codex/codex-turn-transcript'
 import type { JsonRecord } from '../../../../shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-format'
 import type { StructuredAgentSessionGoneRun } from '../../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
+import type * as pending from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-pending-gone-run-commit'
 import { isPermanentJournalFailure } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-recovery-retry'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
 import { CODEX_GONE_RUN_READ_TIMEOUT_MS } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-protocol'
 import { readCodexGoneRunRolloutFromWorker } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
+import { codexLimitProof } from './codex-limit-proof'
 import {
   canonicalCodexGoneRunThreadId,
   extractCodexDatedPlainRolloutSuffix,
@@ -48,24 +45,44 @@ const CATCH_UPS = new PrioritySemaphore(4)
 
 type MatchedCodexLimitEnd = { at: number; resetsAt?: number; message?: string }
 
+export async function proveCodexGoneRunUsageLimit(
+  input: pending.StructuredAgentSessionPendingGoneRunProofInput
+): Promise<pending.GoneRunUsageLimitProof> {
+  const r = await scanCodexGoneRun(input, input.rootItemId, input.turnId, input.began)
+  return typeof r === 'string' ? { kind: r } : codexLimitProof(input.rootItemId, input.began, r)
+}
+
 export async function catchUpCodexGoneRun(
   input: StructuredAgentSessionGoneRun
 ): Promise<'incomplete' | void> {
-  const { record, runningItem } = input
+  const item = input.runningItem
+  const t = readAgentJournalTurn(item?.body)
+  if (!item || !isRootAgentJournalItem(item) || t?.state !== 'running') {
+    return
+  }
+  const began = Math.max(t.requestedAt ?? 0, t.startedAt ?? 0)
+  const r = await scanCodexGoneRun(input, item.itemId, t.turnId, began, input.journal)
+  return r === 'unavailable' ? 'incomplete' : undefined
+}
+
+async function scanCodexGoneRun(
+  input: Pick<StructuredAgentSessionGoneRun, 'record' | 'assertCurrent' | 'signal'>,
+  itemId: string,
+  turnId: string,
+  began: number,
+  journal?: StructuredAgentSessionGoneRun['journal']
+): Promise<MatchedCodexLimitEnd | 'no-match' | 'unavailable'> {
+  const { record } = input
   const head = activeProviderContext(record).head
   const threadId =
     head?.handle.agent === 'codex' && canonicalCodexGoneRunThreadId(head.handle.nativeId)
-  const running = readAgentJournalTurn(runningItem?.body)
-  if (
+  const bad =
     record.provider !== 'codex' ||
     !supportsCodexStructuredLocation(record.location) ||
     !threadId ||
-    !runningItem ||
-    !isRootAgentJournalItem(runningItem) ||
-    running?.state !== 'running' ||
-    isStructuredAgentSessionCommandTurnId(running.turnId)
-  ) {
-    return
+    isStructuredAgentSessionCommandTurnId(turnId)
+  if (bad) {
+    return 'no-match'
   }
   const fence = record.currentFence
   const deadline = new AbortController()
@@ -93,11 +110,8 @@ export async function catchUpCodexGoneRun(
         signal
       )
       check()
-      if (selection.status === 'unavailable') {
-        return 'incomplete'
-      }
-      if (selection.status === 'unsupported') {
-        return
+      if (selection.status === 'unavailable' || selection.status === 'unsupported') {
+        return selection.status === 'unavailable' ? 'unavailable' : 'no-match'
       }
       if (selection.status === 'found') {
         indexed = true
@@ -109,7 +123,7 @@ export async function catchUpCodexGoneRun(
             ? undefined
             : hint
       if (selection.status === 'found' && !suffix) {
-        return
+        return 'no-match'
       }
       if (!suffix) {
         continue
@@ -122,31 +136,19 @@ export async function catchUpCodexGoneRun(
       if (tail === null) {
         continue
       }
-      const matched = findMatchedUsageLimitEnd(
-        tail,
-        running.turnId,
-        Math.max(running.requestedAt ?? 0, running.startedAt ?? 0),
-        indexed
-      )
-      if (matched) {
-        await settleUsageLimitTurn(
-          input.journal,
-          fence,
-          runningItem.itemId,
-          running.turnId,
-          matched,
-          signal,
-          check
-        )
+      const matched = findMatchedUsageLimitEnd(tail, turnId, began, indexed)
+      if (matched && journal) {
+        await settleUsageLimitTurn(journal, fence, itemId, turnId, matched, signal, check)
       }
-      return
+      return matched ?? 'no-match'
     }
+    return 'no-match'
   } catch (error) {
     input.assertCurrent?.()
     if (input.assertCurrent && isPermanentJournalFailure(error)) {
       throw error
     }
-    return isUnsupportedCodexGoneRunPath(error) && !signal.aborted ? undefined : 'incomplete'
+    return isUnsupportedCodexGoneRunPath(error) && !signal.aborted ? 'no-match' : 'unavailable'
   } finally {
     clearTimeout(timer)
     release?.()
@@ -276,10 +278,11 @@ async function settleUsageLimitTurn(
   )
   const { outcome: _outcome, completedAt: _completedAt, durationMs: _durationMs, ...kept } = turn
   const completedAt = Math.max(matched.at, turn.requestedAt ?? 0, turn.startedAt ?? 0)
-  const failure = agentSessionFailureFact('usageLimitReached', {
-    ...(matched.resetsAt !== undefined ? { usageLimit: { resetsAt: matched.resetsAt } } : {}),
-    ...(matched.message ? { detail: providerDiagnostic(matched.message, 'person') } : {})
-  })
+  const {
+    settlementId,
+    statusItemId: sId,
+    statusBody: sBody
+  } = codexLimitProof(item.itemId, completedAt, matched)
   const turnMutation = {
     kind: 'item' as const,
     itemId: item.itemId,
@@ -287,24 +290,11 @@ async function settleUsageLimitTurn(
     turnScope: AGENT_JOURNAL_THREAD_SCOPE
   }
   check()
+  const turnScope = { kind: 'turn' as const, turnItemId: item.itemId }
+  const st = { kind: 'item' as const, itemId: sId, body: sBody, turnScope, observedAt: completedAt }
   await journal.appendLifecycleBatch({
-    settlementId: `codex-rollout-turn-end:${item.itemId}`,
+    settlementId,
     fence,
-    mutations: hasStatus
-      ? [turnMutation]
-      : [
-          {
-            kind: 'item',
-            itemId: `codex-rollout-usage-limit:${item.itemId}`,
-            body: {
-              kind: 'status',
-              tone: 'warning',
-              ...agentSessionFailureWords(failure, { agentName: 'Codex', surface: 'row' })
-            },
-            turnScope: { kind: 'turn', turnItemId: item.itemId },
-            observedAt: completedAt
-          },
-          turnMutation
-        ]
+    mutations: hasStatus ? [turnMutation] : [st, turnMutation]
   })
 }

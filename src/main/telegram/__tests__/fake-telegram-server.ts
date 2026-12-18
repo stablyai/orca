@@ -226,8 +226,22 @@ export class FakeTelegramServer {
     if (method === 'getMe') {
       return sendJsonResponse(res, 200, { ok: true, result: bot.info })
     }
-    if (method === 'setMySettings' && typeof body.can_read_all_group_messages === 'boolean') {
-      bot.info = { ...bot.info, can_read_all_group_messages: body.can_read_all_group_messages }
+    if (method === 'setMySettings') {
+      bot.info = {
+        ...bot.info,
+        ...(typeof body.can_read_all_group_messages === 'boolean'
+          ? { can_read_all_group_messages: body.can_read_all_group_messages }
+          : {}),
+        ...(typeof body.has_topics_enabled === 'boolean'
+          ? { has_topics_enabled: body.has_topics_enabled }
+          : {}),
+        ...(typeof body.allows_users_to_create_topics === 'boolean'
+          ? { allows_users_to_create_topics: body.allows_users_to_create_topics }
+          : {}),
+        ...(typeof body.has_topic_sidebar === 'boolean'
+          ? { has_topic_sidebar: body.has_topic_sidebar }
+          : {})
+      }
     }
     if (method === 'getWebhookInfo') {
       return sendJsonResponse(res, 200, { ok: true, result: { url: bot.webhookUrl } })

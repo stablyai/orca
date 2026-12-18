@@ -93,31 +93,32 @@ describe('first run and SOUL.md', () => {
   it.each(OWNERS_SOULS)(
     'only lets the bot append "## How I work" to a SOUL.md that is %s',
     async (_label, soul) => {
-      for (const carried of [true, false]) {
-        const text = await firstRunTurn(soul, carried)
-        expect(text).toContain('## First run')
-        expect(text).toContain(APPEND_SOUL)
-        expect(text).not.toContain(WRITE_SOUL)
-      }
+      const text = await firstRunTurn(soul, true)
+      expect(text).toContain('## First run')
+      expect(text).toContain(APPEND_SOUL)
+      expect(text).not.toContain(WRITE_SOUL)
     }
   )
 
   it('asks to write a SOUL.md that is confirmed missing', async () => {
-    for (const carried of [true, false]) {
-      const text = await firstRunTurn(null, carried)
-      expect(text).toContain(WRITE_SOUL)
-      expect(text).not.toContain(APPEND_SOUL)
-    }
+    const text = await firstRunTurn(null, true)
+    expect(text).toContain(WRITE_SOUL)
+    expect(text).not.toContain(APPEND_SOUL)
   })
 
   it('only lets the bot append to a SOUL.md that exists but could not be read', async () => {
-    for (const carried of [true, false]) {
-      const text = await firstRunTurn('# Scout\n\nI triage the queue.\n', carried, {
-        unreadable: true
-      })
-      expect(text).toContain(APPEND_SOUL)
-      expect(text).not.toContain(WRITE_SOUL)
-    }
+    const text = await firstRunTurn('# Scout\n\nI triage the queue.\n', true, { unreadable: true })
+    expect(text).toContain(APPEND_SOUL)
+    expect(text).not.toContain(WRITE_SOUL)
+  })
+
+  it('does not prepend first-run rules on non-owner launchUpdate or automation/connector turns', async () => {
+    expect(await firstRunTurn(starterSoul('Scout'), false)).toBe('')
+    const chat = firstRunChat(starterSoul('Scout'))
+    expect(await chat.turn({ ...OWNER, memorySource: 'automation:nightly' })).not.toContain(
+      '## First run'
+    )
+    expect(await chat.turn({ ...OWNER, origin: 'connector' })).not.toContain('## First run')
   })
 
   it('picks the rule from SOUL.md as each turn starts', async () => {
@@ -156,6 +157,5 @@ describe('first run and SOUL.md', () => {
     ])
   ])('still asks to write SOUL.md while it is %s', async (_label, soul) => {
     expect(await firstRunTurn(soul, true)).toContain(WRITE_SOUL)
-    expect(await firstRunTurn(soul, false)).toContain(WRITE_SOUL)
   })
 })

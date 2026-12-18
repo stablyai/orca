@@ -31,3 +31,15 @@ export function agentCliVersionReadNote(
         { agent: product, version, location, latest }
       )
 }
+
+export function agentCliUnwritableInstallNote(
+  agent: AgentCliUpdateAgent,
+  directory: string
+): string {
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+  return translate(
+    'agentCliUpdate.unwritableInstall',
+    "Topo can't update {{agent}}: it's installed in {{directory}}, which this account can't write to. Update it with the tool that installed it.",
+    { agent: AGENT_CLI_PRODUCT_NAMES[agent], directory }
+  )
+}

@@ -17,7 +17,7 @@ import { agentMcpConfigServersIn } from '../agent-configs/agent-mcp-config-read'
 import { agentOwnMcpServerNames } from '../agent-own-mcp-server-names'
 import { setMcpAgentFileAllowed } from '../mcp-host-list'
 import { addMcpServers } from '../mcp-host-list-add'
-import { mcpAgentFileHeldPath } from './mcp-agent-file-entry'
+import { mcpAgentFileHeldPath, mcpAgentFileMarkers } from './mcp-agent-file-entry'
 import { McpAgentFileLedger } from './mcp-agent-file-ledger'
 import { syncMcpAgentFiles, type McpAgentFileSyncDeps } from './mcp-agent-file-sync'
 
@@ -186,6 +186,42 @@ describe("Topo's servers in agents' own MCP files", () => {
     expect(read(paths.cursor)).toBe(
       CURSOR_BEFORE.replace('"theme": "dark"', '"theme": "light",\n  "editor": "vim"')
     )
+  })
+
+  it('recovers the latest user text while a retired Grok block awaits repair', async () => {
+    const { homeDir, folder, paths } = await setUp()
+    const app = instance(folder, homeDir, join(homeDir, 'topo'))
+    await setMcpAgentFileAllowed('grok', true, folder)
+    await syncMcpAgentFiles(app)
+    const managed = read(paths.grok)
+    const { endMarker } = mcpAgentFileMarkers(app.userDataPath)
+    const example = `[example]\r\ntext = """\r\n${endMarker}\r\n"""`
+    writeFileSync(paths.grok, managed.replace(endMarker, example))
+    await addMcpServers(
+      [{ name: 'extra', command: 'npx', args: ['extra'] }],
+      { nameGiven: true },
+      folder
+    )
+    await syncMcpAgentFiles(app)
+    const revised = example.replace('[example]', '[revised]')
+    writeFileSync(paths.grok, read(paths.grok).replace(example, revised))
+
+    const moved = {
+      ...app,
+      context: { ...app.context, env: { GROK_HOME: join(homeDir, 'other') } }
+    }
+    await setMcpAgentFileAllowed('grok', false, folder)
+    await syncMcpAgentFiles(moved)
+    const remaining = managed.replace(endMarker, revised)
+    expect(read(paths.grok)).toBe(remaining)
+
+    writeFileSync(paths.grok, '\0'.repeat(300))
+    await syncMcpAgentFiles(moved)
+    expect(read(paths.grok)).toBe(remaining)
+
+    writeFileSync(paths.grok, managed + revised)
+    await syncMcpAgentFiles(moved)
+    expect(read(paths.grok)).toBe(`${GROK_BEFORE}\r\n${revised}`)
   })
 
   it('leaves no partial agent config when creating one fails partway', async () => {

@@ -40,9 +40,7 @@ import type {
   AutomationWorkspaceProvenance,
   CliWorkspaceProvenance,
   GitPushTarget,
-  GitStatusMetadataChangedEvent,
-  Worktree,
-  WorktreeHeadIdentity
+  Worktree
 } from '../../../shared/worktree/types'
 import { getLocalGitHubPrForBranch } from '../../github/client/lookup/local-worktree-branch-pr'
 import { isGitHubHostAuthenticated } from '../../github/repositories/github-enterprise-repository'
@@ -88,7 +86,7 @@ import { getProjectHostSetupWorktreeMeta } from '../../../shared/project/host-se
 import { getEffectiveHooksAsync, loadHooksAsync } from '../../workspace-hooks/hooks'
 import {
   createSetupRunnerScript,
-  resolveSetupRunnerShell
+  resolveSetupRunnerShellAsync
 } from '../../workspace-hooks/worktree-runner-script'
 import {
   getDefaultTabsLaunch,
@@ -100,7 +98,7 @@ import {
   defaultTabsWithoutCommands
 } from '../../workspace-hooks/created-worktree-setup-trust'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
-import { runWorktreeChangeInvalidators } from './listing/worktree-change-invalidators'
+import { notifyWorktreesChanged } from './worktree-change-notifications'
 import {
   extendTopoWorktreeSettle,
   runTopoWorktreeMutation
@@ -230,6 +228,10 @@ import {
   readWorktreeMetaForHost,
   worktreeRowTarget
 } from '../../persistence/host-qualified-worktree-meta'
+
+// Removal imports both from here; the notifier lives apart so light callers skip this module.
+export { notifyWorktreesChanged }
+
 // Bound network fetches so Windows credential-manager GUI hangs cannot wedge creation (STA-1292).
 const CREATE_BASE_FALLBACK_FETCH_TIMEOUT_MS = 60_000
 // Deferred materialization also fetches outside the create path and needs the same hang bound.
@@ -965,39 +967,6 @@ export async function configureCreatedWorktreePushTarget(
     branchName,
     target
   )
-}
-
-export function notifyWorktreesChanged(
-  mainWindow: BroadcastableWindow | null,
-  repoId: string
-): void {
-  // Invalidate before notifying so observer list requests see the changed catalog.
-  runWorktreeChangeInvalidators(repoId)
-  broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:changed', { repoId })
-}
-
-export function notifyWorktreeGitStatusMetadataChanged(
-  mainWindow: BroadcastableWindow | null,
-  repoId: string,
-  worktreePaths: readonly string[] | null = null
-): void {
-  // Index churn refreshes Source Control only; it must not mutate structural caches or runtime/mobile graphs.
-  const payload: GitStatusMetadataChangedEvent = worktreePaths
-    ? { repoId, worktreePaths: [...worktreePaths] }
-    : { repoId }
-  broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:gitStatusMetadataChanged', payload)
-}
-
-export function notifyWorktreeHeadIdentitiesChanged(
-  mainWindow: BroadcastableWindow | null,
-  repoId: string,
-  identities: WorktreeHeadIdentity[]
-): void {
-  // Background workspaces lack active status refresh; publish head moves through targeted events.
-  broadcastToFullWindowsOrFallback(mainWindow, 'worktrees:headIdentitiesChanged', {
-    repoId,
-    identities
-  })
 }
 
 // Report fetching/creating separately; checkout carries Git progress and null marks completion.
@@ -2157,7 +2126,7 @@ async function performLocalWorktreeCreate(
           worktreePath,
           setupScript,
           localWorktreeGitOptionArgs[0],
-          resolveSetupRunnerShell(settings),
+          await resolveSetupRunnerShellAsync(settings),
           createdYamlHooks?.setupAgentStartupPolicy
         )
       } catch (error) {

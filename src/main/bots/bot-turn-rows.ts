@@ -4,6 +4,7 @@ import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { isRootAgentJournalItem } from '../../shared/agent-session/journal/agent-session-journal-producer'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   structuredAgentTurnAnchors,
@@ -18,29 +19,24 @@ import {
   botMemorySourceLabel,
   botMemorySourcesOf
 } from '../../shared/bots/bot-memory-source'
-import type { Bot } from '../../shared/bot-types'
-import { typedByKnownOther } from './bot-typed-in-topo'
 
-/** The ended turn was opened by the owner's words or card click: not Topo's kickoff, a connector's
- *  message, an automation run's prompt, another agent's mail or a teammate's words. A turn id can repeat; the last is it. */
-export function ownerOpened(
-  journal: AgentJournalTurnOpenerRows,
-  turnId: string,
-  bot: Pick<Bot, 'shares'>
-): boolean {
+/** The ended turn was a completed real turn (any sender): not Topo's kickoff, a restart continuation, or a command. */
+export function realTurnCompleted(journal: AgentJournalTurnOpenerRows, turnId: string): boolean {
   const turn = journal.items.findLast(
     ({ body }) => body.kind === 'turn' && body.turnId === turnId && body.state !== 'running'
-  )
-  const opener = turn?.body.kind === 'turn' ? turn.body.userItemId : undefined
-  const body = opener ? agentJournalTurnOpener(journal, opener)?.body : undefined
+  )?.body
+  const ok =
+    turn?.kind === 'turn' &&
+    turn.state === 'completed' &&
+    (turn.outcome === undefined || turn.outcome === 'success')
+  const body = ok && turn.userItemId ? agentJournalTurnOpener(journal, turn.userItemId)?.body : null
   return (
     body?.kind === 'message' &&
     body.role === 'user' &&
-    !body.from &&
-    !body.memorySource &&
-    // A teammate's words, typed on their own device, are not the owner's.
-    !typedByKnownOther(bot, body.typedBy) &&
-    (body.origin === undefined || body.origin === 'card-answer')
+    body.origin !== 'bot-created' &&
+    body.origin !== 'restart-continuation' &&
+    body.command === undefined &&
+    body.sentAs === undefined
   )
 }
 
@@ -66,7 +62,7 @@ export function turnRows(
 }
 
 /** A user message with no from, origin or memorySource tag: not mail, a connector's or an
- *  automation run's. Looser than ownerOpened: a teammate's words pass, a card answer doesn't. */
+ *  automation run's. */
 export const isUntaggedUserMessage = (body: AgentJournalItemBody): boolean =>
   body.kind === 'message' &&
   body.role === 'user' &&
@@ -118,6 +114,7 @@ export type BotChatJournal = {
   /** Where the chat's person messages after `after` came from; all of them when null (a chat's
    *  first end since Topo started can't tell where its last end read through). Never its rows. */
   sourcesAfter: (sessionId: string, after: number | null) => Promise<BotMemorySources>
+  latestTurn: (sessionId: string) => Promise<readonly AgentJournalRenderItem[] | null>
   /** Whether any of the chat's turns ran at some point since `opened` (any, when that is unknown). */
   turnRanSince: (sessionId: string, opened: number | null) => Promise<boolean>
 }
@@ -126,7 +123,32 @@ export const NO_BOT_MEMORY_SOURCES: BotMemorySources = { places: [], urls: [] }
 
 export const NO_BOT_CHAT_JOURNAL: BotChatJournal = {
   sourcesAfter: async () => NO_BOT_MEMORY_SOURCES,
+  latestTurn: async () => [],
   turnRanSince: async () => false
+}
+
+/** Rows of an overlapping peer's latest active root turn after its last scanned sequence. */
+export function peerTurnRows(
+  rows: readonly AgentJournalRenderItem[],
+  peer: BotTurnBeside,
+  opened: number | null
+): readonly AgentJournalRenderItem[] {
+  const latest = rows.findLast((item) => isRootAgentJournalItem(item) && item.body.kind === 'turn')
+  if (
+    latest?.body.kind !== 'turn' ||
+    (latest.body.state !== 'running' &&
+      opened !== null &&
+      (latest.body.completedAt ?? opened) < opened)
+  ) {
+    return []
+  }
+  return rows.filter(
+    (item) =>
+      (peer.scannedThrough === null || item.sequence > peer.scannedThrough) &&
+      (item.turnScope?.kind === 'turn'
+        ? item.turnScope.turnItemId === latest.itemId
+        : item.sequence >= latest.sequence)
+  )
 }
 
 /** One of the bot's conversations at a turn end, and where its last end read through. */
@@ -141,11 +163,18 @@ export function besideTurn(
   opened: number | null,
   chats: BotChatJournal,
   conversations: () => readonly BotTurnBeside[]
-): { label: () => Promise<string | null>; alone: () => Promise<boolean> } {
+) {
   let listed: readonly BotTurnBeside[] | undefined
   const others = () => (listed ??= conversations())
   let source: Promise<string | null> | undefined
-  let ranAlone: Promise<boolean> | undefined
+  let concurrent: Promise<BotTurnBeside[]> | undefined
+  // An unreadable conversation may have run beside this one.
+  const alongside = () =>
+    (concurrent ??= Promise.all(
+      others().map(async (other) =>
+        (await chats.turnRanSince(other.sessionId, opened).catch(() => true)) ? [other] : []
+      )
+    ).then((peers) => peers.flat()))
   const turnSources = (): BotMemorySources => botMemorySourcesOf(own.turn.map(({ body }) => body))
   return {
     label: () =>
@@ -158,10 +187,7 @@ export function besideTurn(
           chats.sourcesAfter(sessionId, scannedThrough).catch(() => NO_BOT_MEMORY_SOURCES)
         )
       ]).then(botMemorySourceLabel)),
-    // A conversation that can't be read may have run beside it.
-    alone: () =>
-      (ranAlone ??= Promise.all(
-        others().map(({ sessionId }) => chats.turnRanSince(sessionId, opened).catch(() => true))
-      ).then((ran) => !ran.some(Boolean)))
+    alongside,
+    alone: async () => (await alongside()).length === 0
   }
 }

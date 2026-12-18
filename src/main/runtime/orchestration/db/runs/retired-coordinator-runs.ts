@@ -39,14 +39,18 @@ export function retireCoordinatorPaneRuns(db: OrchestrationDb, paneKey: string):
 
 /** A replaced or deleted chat; the replacement or delete stands even when its Runs can't be retired. */
 export function retireChatRuns(
-  runtime: Pick<TopoRuntimeService, 'getOrchestrationDb'>,
+  runtime: Pick<TopoRuntimeService, 'getExistingOrchestrationDb'>,
   sessionId: string | null | undefined
 ): void {
   if (!sessionId) {
     return
   }
   try {
-    retireCoordinatorChatRuns(runtime.getOrchestrationDb(), sessionId)
+    // No database, no Runs to retire.
+    const db = runtime.getExistingOrchestrationDb()
+    if (db) {
+      retireCoordinatorChatRuns(db, sessionId)
+    }
   } catch (error) {
     console.warn('[orchestration] could not retire a closed chat from its Runs', error)
   }

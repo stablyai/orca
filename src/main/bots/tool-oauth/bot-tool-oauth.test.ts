@@ -21,6 +21,7 @@ import { beginBotToolSignIn, createBotToolSignIn } from './bot-tool-oauth-sign-i
 import {
   botToolAccessToken,
   botToolSignInState,
+  endRefusedBotToolSignIn,
   refreshBotToolAccessToken
 } from './bot-tool-oauth-tokens'
 import { settleBotToolRevocations, signOutBotTool } from './bot-tool-oauth-revoke'
@@ -416,6 +417,24 @@ describe('Topo signing in to a bot’s app', () => {
     expect(await refreshBotToolAccessToken(key, 'access-1')).toBeNull()
     expect(botToolSignInState(key)).toEqual({ state: 'lost' })
     expect(stored()?.record.client).toMatchObject({ client_id: 'topo-client' })
+  })
+
+  it('ends a sign-in the app refused right after a refresh, never one a refresh replaced', async () => {
+    await signIn()
+    await refreshBotToolAccessToken(key, 'access-1')
+    const rotated = stored()
+
+    await endRefusedBotToolSignIn(key, 'access-1')
+    expect(stored()).toEqual(rotated)
+
+    await endRefusedBotToolSignIn(key, 'access-2')
+    expect(botToolSignInState(key)).toEqual({ state: 'lost' })
+    expect(stored()?.record.tokens).toBeUndefined()
+    expect(stored()?.record.obtainedAt).toBeUndefined()
+    expect(stored()?.record.client).toMatchObject({ client_id: 'topo-client' })
+    expect(stored()?.grant).toBe(rotated?.grant)
+    await settleBotToolRevocations()
+    expect(revoked()).toEqual([])
   })
 
   it('lets no refresh that finishes after a sign-out bring the sign-in back', async () => {

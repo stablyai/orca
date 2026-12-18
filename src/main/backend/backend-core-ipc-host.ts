@@ -211,24 +211,29 @@ export function createBackendCoreIpcHost(options?: {
         throw new Error(`Backend core IPC handler is not registered: ${params.channel}`)
       }
       const first = params.args[0]
-      const token =
+      const cancelCall =
         params.channel === 'aiVault:listSessions' &&
         typeof first === 'object' &&
         first !== null &&
         'requestToken' in first &&
         typeof first.requestToken === 'string'
-          ? first.requestToken
-          : null
-      const onAbort =
-        token !== null
-          ? () => {
-              const cancel = handlers.get('aiVault:cancelListSessions')
-              if (cancel) {
-                const ev = createEvent(senders.getExistingOrEphemeral(params.senderId))
-                void Promise.resolve(cancel(ev, { requestToken: token })).catch(() => {})
-              }
+          ? (['aiVault:cancelListSessions', { requestToken: first.requestToken }] as const)
+          : params.channel === 'workspaceCleanup:scan' &&
+              typeof first === 'object' &&
+              first !== null &&
+              'scanId' in first &&
+              typeof first.scanId === 'string'
+            ? (['workspaceCleanup:cancelScan', first.scanId] as const)
+            : null
+      const onAbort = cancelCall
+        ? () => {
+            const cancel = handlers.get(cancelCall[0])
+            if (cancel) {
+              const ev = createEvent(senders.getExistingOrEphemeral(params.senderId))
+              void Promise.resolve(cancel(ev, cancelCall[1])).catch(() => {})
             }
-          : undefined
+          }
+        : undefined
       if (onAbort) {
         activeCancellations.add(onAbort)
         signal.addEventListener('abort', onAbort, { once: true })

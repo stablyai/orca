@@ -40,12 +40,17 @@ function nativeChatQuietTurns(
     | 'claudeArtifacts'
     | 'turnStatuses'
     | 'leavingTurnKeys'
+    | 'botChat'
   >,
   rows: readonly NativeChatMessage[]
 ): { quiet: QuietTurns; leaving: QuietTurns } {
-  const { turnKeys, turnStatuses, leavingTurnKeys } = input
-  const all = quietTurns(rows, turnKeys, turnStatuses.completedByTurn, (key) =>
-    turnEndsWithCards(input, key)
+  const { turnKeys, turnStatuses, leavingTurnKeys, botChat } = input
+  const all = quietTurns(
+    rows,
+    turnKeys,
+    turnStatuses.completedByTurn,
+    (key) => turnEndsWithCards(input, key),
+    { botChat }
   )
   if (!leavingTurnKeys?.size) {
     return { quiet: all, leaving: NO_QUIET }

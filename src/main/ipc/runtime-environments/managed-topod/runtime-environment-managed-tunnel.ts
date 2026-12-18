@@ -9,25 +9,7 @@ import type {
   SshManagedServerUpdateNote,
   SshTarget
 } from '../../../../shared/remote-runtime/ssh/ssh-types'
-import { managedServerUpdateDeps } from '../../../ssh/host-server/managed-server-update-deps'
-import {
-  ensureTopodManagedTunnel,
-  rebuildTopodManagedTunnel
-} from '../../../managed-server/lifecycle/topod-managed-tunnel'
-import { verifyTopodManagedServing } from '../../../managed-server/lifecycle/topod-managed-serving-verify'
-import {
-  getManagedTopodCrashLoopBrake,
-  TopodCrashLoopError
-} from '../../../managed-server/lifecycle/topod-managed-crash-loop'
-import {
-  MANAGED_TOPOD_NOT_ACTIVATED_DETAIL,
-  setManagedTopodStartListener,
-  type TopodManagedServing
-} from '../../../managed-server/lifecycle/topod-managed-serving'
-import {
-  redeployStoppedManagedTopod,
-  updateManagedTopodOnRestore
-} from '../../../managed-server/lifecycle/topod-managed-update-on-restore'
+import { setManagedTopodStartListener } from '../../../managed-server/lifecycle/topod-managed-start-listener'
 import {
   getSshHostServerStatus,
   setSshHostServerStatus
@@ -169,10 +151,30 @@ async function prepareWslHostForCall(
   )
 }
 
+// Lazy: the managed tunnel/serving/update stack stays cold until a network or SSH server is called.
+function loadManagedServerStack() {
+  return Promise.all([
+    import('../../../managed-server/lifecycle/topod-managed-tunnel'),
+    import('../../../managed-server/lifecycle/topod-managed-serving-verify'),
+    import('../../../managed-server/lifecycle/topod-managed-crash-loop'),
+    import('../../../managed-server/lifecycle/topod-managed-serving'),
+    import('../../../managed-server/lifecycle/topod-managed-update-on-restore'),
+    import('../../../ssh/host-server/managed-server-update-deps')
+  ])
+}
+
 async function prepareNetworkServerForCall(
   userDataPath: string,
   environment: KnownRuntimeEnvironment
 ): Promise<void> {
+  const [
+    { ensureTopodManagedTunnel, rebuildTopodManagedTunnel },
+    { verifyTopodManagedServing },
+    { getManagedTopodCrashLoopBrake, TopodCrashLoopError },
+    { MANAGED_TOPOD_NOT_ACTIVATED_DETAIL },
+    { redeployStoppedManagedTopod, updateManagedTopodOnRestore },
+    { managedServerUpdateDeps }
+  ] = await loadManagedServerStack()
   await ensureTopodManagedTunnel(userDataPath, environment.id)
   restoreForwardsOverTunnel(environment)
   // Calls must restart managed servers stopped by idle timeout, kill or host reboot.
@@ -191,7 +193,9 @@ async function prepareNetworkServerForCall(
     },
     publish: publishRestoreUpdate
   })
-  if (isStoppedElsewhere(serving)) {
+  const stoppedElsewhere =
+    serving.state === 'unverifiable' && serving.detail === MANAGED_TOPOD_NOT_ACTIVATED_DETAIL
+  if (stoppedElsewhere) {
     // Await redeployment: another desktop can stop the server mid-session.
     if (await redeployStoppedManagedTopod(environment.id, createDeps)) {
       const targetId = getTopodSshDeployment(environment)?.sshTargetId
@@ -229,10 +233,6 @@ async function forgetLaunchSessionVerdictLazily(targetId: string): Promise<void>
   // Import lazily because the note module publishes through this module.
   const { forgetLaunchSessionVerdict } = await import('../../ssh/ssh-host-launch-session-note')
   forgetLaunchSessionVerdict(targetId)
-}
-
-function isStoppedElsewhere(serving: TopodManagedServing): boolean {
-  return serving.state === 'unverifiable' && serving.detail === MANAGED_TOPOD_NOT_ACTIVATED_DETAIL
 }
 
 function publishRestoreUpdate(

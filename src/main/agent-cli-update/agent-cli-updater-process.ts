@@ -1,16 +1,16 @@
-// Runs an agent CLI's own updater, stopping one that hangs without cutting off one that is slow.
+// Runs an agent CLI's own updater, stopping one that can never finish without cutting off one that is slow.
 
 import { runProcess, spawnProcess } from '@topo/process-host'
 
-// One waiting on a prompt goes quiet for good; installs silent while downloading opt out.
-export const UPDATER_IDLE_MS = 3 * 60_000
-// A working update on a slow link can take minutes; past this it stops regardless.
-export const UPDATER_MAX_MS = 10 * 60_000
-// One that downloads without printing progress has no idle stop, so a slow link gets longer.
-export const SILENT_DOWNLOAD_UPDATER_MAX_MS = 30 * 60_000
+// Going quiet is how a download looks, so only this limit stops an updater; it leaves a slow link room.
+const UPDATER_MAX_MS = 30 * 60_000
 // A child the updater left behind can hold its output open; its exit is what says it finished.
 const AFTER_EXIT_MS = 5_000
 const OUTPUT_BYTES = 64 * 1024
+// OpenCode 1.x, Kilo and MiMo ask this of an install they don't recognise, then wait whatever stdin is.
+const UNANSWERABLE_PROMPT = /Install anyways\?/
+// Longer than the question, so one split across two chunks is still seen.
+const PROMPT_CARRY_CHARS = 32
 
 export type UpdaterRun = Awaited<ReturnType<typeof runProcess>> & {
   /** Why Topo stopped it, in the words the failure dialog shows; null when it ended on its own. */
@@ -24,35 +24,33 @@ export async function runAgentCliUpdater(spec: {
   env: Record<string, string>
   valid: () => boolean
   onStart: () => void
-  /** False for an installer that stays silent while it downloads; the hard limit still applies. */
-  idleStop?: boolean
-  timeoutMs?: number
 }): Promise<UpdaterRun> {
-  const { idleStop = true, timeoutMs = UPDATER_MAX_MS, valid, onStart, ...run } = spec
+  const { valid, onStart, ...run } = spec
   const stop = new AbortController()
   let stoppedBecause: string | null = null
-  let idle: ReturnType<typeof setTimeout> | undefined
   let afterExit: ReturnType<typeof setTimeout> | undefined
   const stopFor = (reason: string): void => {
     stoppedBecause ??= reason
     stop.abort()
   }
-  const quiet = (): void => {
-    clearTimeout(idle)
-    if (!idleStop) {
-      return
+  const stopAtPrompt = (): ((chunk: Buffer | string) => void) => {
+    let tail = ''
+    return (chunk) => {
+      const text = tail + chunk.toString()
+      tail = text.slice(-PROMPT_CARRY_CHARS)
+      if (UNANSWERABLE_PROMPT.test(text)) {
+        stopFor(
+          "Stopped because the updater asked a question Topo can't answer. Update it the way you installed it, or run the command in a terminal."
+        )
+      }
     }
-    idle = setTimeout(
-      () => stopFor(`Stopped after ${UPDATER_IDLE_MS / 60_000} minutes without any output.`),
-      UPDATER_IDLE_MS
-    )
   }
   try {
     const result = await runProcess(
       {
         ...run,
         args: [...run.args],
-        timeoutMs,
+        timeoutMs: UPDATER_MAX_MS,
         maxOutputBytes: OUTPUT_BYTES,
         terminationBarrier: true,
         signal: stop.signal,
@@ -65,16 +63,14 @@ export async function runAgentCliUpdater(spec: {
           if (child.pid !== undefined && child.pid > 0) {
             onStart()
           }
-          child.stdout?.on('data', quiet)
-          child.stderr?.on('data', quiet)
+          child.stdout?.on('data', stopAtPrompt())
+          child.stderr?.on('data', stopAtPrompt())
           child.once('exit', () => {
-            clearTimeout(idle)
             afterExit = setTimeout(
               () => stopFor('The updater exited but left a process holding its output.'),
               AFTER_EXIT_MS
             )
           })
-          quiet()
           return { child, withdrawPendingLaunch: () => {} }
         }
       },
@@ -83,11 +79,10 @@ export async function runAgentCliUpdater(spec: {
     return {
       ...result,
       stoppedBecause: result.timedOut
-        ? `Stopped after ${timeoutMs / 60_000} minutes without finishing.`
+        ? `Stopped after ${UPDATER_MAX_MS / 60_000} minutes without finishing.`
         : stoppedBecause
     }
   } finally {
-    clearTimeout(idle)
     clearTimeout(afterExit)
   }
 }

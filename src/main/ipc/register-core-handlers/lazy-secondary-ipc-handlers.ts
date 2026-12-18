@@ -1,3 +1,6 @@
+import type { KeybindingOverrides } from '../../../shared/keybindings/types'
+import { WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS } from '../../../shared/backend/backend-worktree-ipc-channels'
+import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import type { KeybindingService } from '../../keybindings/keybinding-service'
 import type { Store } from '../../persistence/loading-store/store'
 import type { TopoRuntimeService } from '../../runtime/topo-runtime'
@@ -5,17 +8,12 @@ import type { StatsCollector } from '../../stats/collector'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 
 export const HOSTED_REVIEW_IPC_CHANNELS = [
-  'hostedReview:forBranch',
   'hostedReview:getCreationEligibility',
   'hostedReview:create',
   'hostedReview:createStacked'
 ] as const
 
-export const WORKSPACE_SPACE_IPC_CHANNELS = [
-  'workspaceSpace:analyze',
-  'workspaceSpace:getCachedAnalysis',
-  'workspaceSpace:cancel'
-] as const
+export const WORKSPACE_SPACE_IPC_CHANNELS = WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS
 
 export const WORKSPACE_SPACE_WINDOW_IPC_CHANNELS = [
   'workspaceSpace:openWindow',
@@ -26,6 +24,17 @@ export const WORKSPACE_SPACE_WINDOW_IPC_CHANNELS = [
   'workspaceSpace:requestIssueRefresh',
   'workspaceSpace:publishWindowAnalysis'
 ] as const
+
+export function registerLazyWorkspaceSpaceWindowHandlers(
+  nativeSettings: NativeSettingsProjection,
+  getKeybindings?: () => KeybindingOverrides | undefined
+): void {
+  registerLazyIpcHandleGroup(WORKSPACE_SPACE_WINDOW_IPC_CHANNELS, async (ipc) => {
+    const { registerWorkspaceSpaceWindowHandlers } =
+      await import('../workspace-space/workspace-space-window')
+    registerWorkspaceSpaceWindowHandlers(nativeSettings, getKeybindings, ipc)
+  })
+}
 
 export const TERMINAL_PREVIEW_IPC_CHANNELS = [
   'terminalPreview:connect',
@@ -73,6 +82,12 @@ export function registerLazySecondaryIpcHandlers(
   runtime: TopoRuntimeService,
   keybindings?: KeybindingService
 ): void {
+  // Populated boots poll PR status; its own group keeps it off the heavy lazy-workspace chunk.
+  registerLazyIpcHandleGroup(['hostedReview:forBranch'], async (ipc) => {
+    const { registerHostedReviewForBranchHandler } =
+      await import('../source-control/hosted-review-for-branch')
+    registerHostedReviewForBranchHandler(store, stats, ipc)
+  })
   registerLazyIpcHandleGroup(HOSTED_REVIEW_IPC_CHANNELS, async (ipc) => {
     const { registerHostedReviewHandlers } = await import('../source-control/hosted-review')
     registerHostedReviewHandlers(store, stats, ipc)
@@ -82,13 +97,26 @@ export function registerLazySecondaryIpcHandlers(
     registerWorkspaceSpaceHandlers(store, ipc)
   })
   registerLazyIpcHandleGroup(WORKSPACE_SPACE_WINDOW_IPC_CHANNELS, async (ipc) => {
-    const { registerWorkspaceSpaceWindowHandlers } =
-      await import('../workspace-space/workspace-space-window')
-    registerWorkspaceSpaceWindowHandlers(store, keybindings, ipc)
+    const [{ registerWorkspaceSpaceWindowHandlers }, { createStoreNativeSettingsProjection }] =
+      await Promise.all([
+        import('../workspace-space/workspace-space-window'),
+        import('../../core-desktop/native-settings-projection')
+      ])
+    registerWorkspaceSpaceWindowHandlers(
+      createStoreNativeSettingsProjection(store),
+      () => keybindings?.getOverrides(),
+      ipc
+    )
   })
   registerLazyIpcHandleGroup(TERMINAL_PREVIEW_IPC_CHANNELS, async (ipc) => {
     const { registerTerminalPreviewHandlers } = await import('../terminal-views/terminal-preview')
-    registerTerminalPreviewHandlers(runtime, ipc)
+    const { senderIs } = await import('../../window/app-window-registry')
+    const { isFullTrustUIRenderer } = await import('../ui')
+    const { abortWhenRendererGone } = await import('../renderer-requests/renderer-lifetime-abort')
+    registerTerminalPreviewHandlers<Electron.WebContents>(runtime, ipc, {
+      isAllowedRenderer: (sender) => senderIs(sender, 'dashboard') || isFullTrustUIRenderer(sender),
+      watchRendererGone: abortWhenRendererGone
+    })
   })
   registerLazyIpcHandleGroup(TERMINAL_RENDER_DESYNC_EVIDENCE_IPC_CHANNELS, async (ipc) => {
     const { registerTerminalRenderDesyncEvidenceHandler } =

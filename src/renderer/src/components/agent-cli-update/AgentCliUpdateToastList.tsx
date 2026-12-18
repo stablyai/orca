@@ -24,7 +24,7 @@ export type AgentCliUpdateToastItem = {
   from: string
   to: string
   status: 'idle' | 'queued' | 'running' | 'failed' | 'done'
-  /** Set for a CLI Topo can't update: the command the user runs in a terminal, or the page they update it from. */
+  /** Set for a CLI Topo can't update: a command, update page, or explanation when neither applies. */
   manual: AgentCliManualUpdate | null
   onOpenFailure?: () => void
 }
@@ -91,6 +91,9 @@ function OpenButton({ url }: { url: string }): React.JSX.Element {
 function Status({ item }: { item: AgentCliUpdateToastItem }): React.JSX.Element | null {
   const t = useTranslate()
   if (item.manual) {
+    if ('message' in item.manual) {
+      return null
+    }
     return 'url' in item.manual ? (
       <OpenButton url={item.manual.url} />
     ) : (

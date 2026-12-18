@@ -86,9 +86,13 @@ export function otherToposServerNames(
   )
 }
 
-/** Whether a JSON entry is identifiable as one this Topo wrote (for crash recovery without a ledger). */
-function isUnrecordedOwnJsonEntry(name: string, raw: unknown, userDataPath: string): boolean {
-  const entry = agentMcpConfigEntry(name, raw, 'mcp-json')
+function isOwnBridge(
+  edit: McpAgentFileEdit,
+  name: string,
+  raw: unknown,
+  userDataPath: string
+): boolean {
+  const entry = agentMcpConfigEntry(name, raw, edit.format === 'toml' ? 'grok-toml' : 'mcp-json')
   const server = entry?.server
   return Boolean(
     server &&
@@ -98,22 +102,18 @@ function isUnrecordedOwnJsonEntry(name: string, raw: unknown, userDataPath: stri
   )
 }
 
-/** Whether a JSON file holds any entry identifiable as this Topo's (when no ledger record exists). */
-export function hasOwnJsonEntries(
+export function hasOwnAgentFileEntries(
   edit: McpAgentFileEdit,
   text: string,
   userDataPath: string
 ): boolean {
-  if (edit.format !== 'json') {
-    return false
-  }
-  const parsed = parseAgentMcpConfigText(text, 'json')
+  const parsed = parseAgentMcpConfigText(text, edit.format)
   const servers = valueAtKeyPath(parsed, [SERVERS_KEY[edit.agent]])
   if (!parsed || typeof servers !== 'object' || servers === null || Array.isArray(servers)) {
     return false
   }
   return Object.entries(servers).some(([name, value]) =>
-    isUnrecordedOwnJsonEntry(name, value, userDataPath)
+    isOwnBridge(edit, name, value, userDataPath)
   )
 }
 
@@ -147,7 +147,7 @@ export function withoutTopoEntries(
         (Object.hasOwn(owned, name) && isDeepStrictEqual(value, owned[name])) ||
         (recognized.has(name) && isDeepStrictEqual(value, recognized.get(name))) ||
         (unrecordedUserDataPath !== undefined &&
-          isUnrecordedOwnJsonEntry(name, value, unrecordedUserDataPath))
+          isOwnBridge(edit, name, value, unrecordedUserDataPath))
     )
     .map(([name]) => name)
   const next = removeJsonProperties(text, [key], ours)
@@ -197,6 +197,20 @@ export function withTopoEntries(
   return hasMcpServersTable(edit, base)
     ? insertJsonProperties(base, [key], values)
     : insertJsonProperties(base, [], [[key, Object.fromEntries(values)]])
+}
+
+export function hasIncompleteMcpAgentBlock(
+  edit: McpAgentFileEdit,
+  text: string | null,
+  userDataPath: string
+): boolean {
+  return (
+    edit.format === 'toml' &&
+    text !== null &&
+    text.includes(edit.markers.startMarker) &&
+    findManagedTomlBlocks(text, edit.markers).some((block) => !block.terminated) &&
+    hasOwnAgentFileEntries(edit, text, userDataPath)
+  )
 }
 
 /** Whether the file already has a servers' table (Topo's TOML block never adds one). */

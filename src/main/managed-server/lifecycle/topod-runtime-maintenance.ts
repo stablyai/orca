@@ -123,6 +123,7 @@ export async function runManagedTopodUpdate(
         candidateVersion: result.fullVersion,
         code: result.code,
         reason: result.reason,
+        ...(result.liveTerminals !== undefined ? { liveTerminals: result.liveTerminals } : {}),
         // Force may override policy deferrals, including a newer host build.
         forceable:
           isForceableTopodDeferral(result) || result.code === TOPOD_ACTIVATION_POLICY_REFUSED_CODE

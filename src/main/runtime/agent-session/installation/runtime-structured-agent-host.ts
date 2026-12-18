@@ -33,6 +33,7 @@ import {
   hostShellEnvironment,
   hostShellEnvironmentRevision
 } from '../environment/structured-agent-shell-environment'
+import { createHostAccountRecovery } from './account-recovery-turn-feed'
 import {
   usageLimitAccountSources,
   usageLimitAutoContinueSwitchDeps,
@@ -45,10 +46,7 @@ import { hostSleepKey } from '../../terminal/stop/worktree-terminal-sleep-key'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import { createSupersededRunCheck } from '../../../native-chat/agent-session-wire/recovery/superseded-scheduled-automation-sessions'
 import type { AutomaticSwitchProvider } from '../../../providers/accounts/automatic-switch-adapter'
-import {
-  AutomaticPaneMover,
-  type AutomaticPaneMoveDeps
-} from '../../session-lifecycle/projection/automatic-pane-move'
+import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import {
   isCodexPaneAccountsWarm,
   peekCodexPaneAccount,
@@ -159,22 +157,20 @@ export abstract class RuntimeStructuredAgentHost extends TopoRuntimeWithStartTui
       claudeLaunchEnv: (value) => this.structuredAgentLaunchEnv('claude', value)
     })
     const accountSources = withSavedAccounts(sources, () => settings().antigravityChatAuth)
-    const stateKey = (provider: AutomaticAccountSwitchProvider, now: number, extra = '') => {
-      const activeCooldowns = Object.entries(settings().accountCooldowns?.[provider] ?? {})
-        .filter(([, until]) => Number.isFinite(until) && until > now)
-        .map(([key]) => key)
-        .sort()
-        .join(',')
-      return `${accountSources.accountWitness(provider)}:${activeCooldowns}${extra}`
-    }
-    const paneMove: AutomaticPaneMoveDeps = {
+    const recovery = createHostAccountRecovery(
+      settings,
+      (provider) => this.structuredAgentLaunchEnv(provider, settings()),
+      this.accounts
+    )
+    const stateKey = (provider: AutomaticAccountSwitchProvider, now: number, extra = '') =>
+      `${accountSources.accountWitness(provider)}:${recovery.activeCooldownKeys(provider, now).join(',')}${extra}`
+    const paneMover = new AutomaticPaneMover({
       isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
       continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),
       phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
       restartRefusalBeforeStop: (pty) => this.restartRefusalBeforeStop(pty),
       restartAgentPaneInPlace: (...args) => this.restartAgentPaneInPlace(...args)
-    }
-    const paneMover = new AutomaticPaneMover(paneMove)
+    })
     this.requireStore().onSettingsChanged?.((updates) => {
       if (
         'activeClaudeManagedAccountId' in updates ||
@@ -194,6 +190,7 @@ export abstract class RuntimeStructuredAgentHost extends TopoRuntimeWithStartTui
       launchAccountId: accountSources.launchAccountId,
       hostAccountSelection: (provider) => this.accounts.hostAccountSelection(provider),
       usageRateLimits: () => this.accounts.usageRateLimits(),
+      hasRecoveredAfter: recovery.hasRecoveredAfter,
       structuredAgentLaunchEnv: (provider, value) => this.structuredAgentLaunchEnv(provider, value),
       launchHome: (record) => this.resolveStructuredAgentLaunchAccountHome(record, 'identity'),
       hostLaunchHome: (provider) => this.resolveStructuredAgentAccountHome(provider, 'read'),
@@ -252,18 +249,20 @@ export abstract class RuntimeStructuredAgentHost extends TopoRuntimeWithStartTui
       adapters,
       paneMover,
       accountSources,
-      readCooldowns: (provider: AutomaticSwitchProvider) => settings().accountCooldowns?.[provider]
+      recovery,
+      readCooldowns: (p: AutomaticSwitchProvider) => recovery.readCooldowns(p)
     }
   }
 
   /** Read the setting live so turning it off stops every pending automatic continuation. */
   protected usageLimitAutoContinueHostDeps(): StructuredAgentSessionHostDeps['usageLimitAutoContinue'] {
-    const { adapters: automaticSwitchAdapters, accountSources } = this.getAutomaticSwitchRuntime()
+    const rt = this.getAutomaticSwitchRuntime()
     return {
       ...usageLimitAutoContinueSwitchDeps(
         () => this.requireStore().getSettings(),
         () => this.accounts.usageRateLimits(),
-        (patch) => this.requireStore().updateSettings?.(patch)
+        (patch) => this.requireStore().updateSettings?.(patch),
+        rt.recovery.options
       ),
       isAccountSwitchingEnabled: () => true,
       subscribe: (changed) => this.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
@@ -272,8 +271,8 @@ export abstract class RuntimeStructuredAgentHost extends TopoRuntimeWithStartTui
           ? this.isWorktreeTerminalSleepHeld(workspaceId)
           : this.terminalSleepStateByHostWorktree.has(hostSleepKey(hostId, workspaceId)),
       isSupersededRun: createSupersededRunCheck(() => this.store?.getAutomationRunsSnapshot?.()),
-      automaticSwitchAdapters,
-      ...accountSources
+      automaticSwitchAdapters: rt.adapters,
+      ...rt.accountSources
     }
   }
 

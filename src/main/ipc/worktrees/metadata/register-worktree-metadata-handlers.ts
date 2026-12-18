@@ -10,7 +10,7 @@ import {
   isWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
-import { notifyWorktreesChanged } from '../worktree-remote'
+import { notifyWorktreesChanged } from '../worktree-change-notifications'
 import { parseWorktreeId } from '../paths/worktree-logic'
 import {
   writeWorktreeSortOrder,

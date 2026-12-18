@@ -3,7 +3,7 @@ import {
   type BroadcastableWindow
 } from '../../../host/full-window-broadcast-port'
 import type { TopoRuntimeService } from '../../../runtime/topo-runtime'
-import { notifyWorktreesChanged } from '../worktree-remote'
+import { notifyWorktreesChanged } from '../worktree-change-notifications'
 import { runWorktreeChangeInvalidators } from './worktree-change-invalidators'
 
 type WorktreeCatalogRemoteClientNotifier = Pick<

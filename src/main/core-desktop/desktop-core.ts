@@ -12,7 +12,7 @@ import type { TopoRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
 import type { RelayHost } from '../runtime/mobile-cloud-relay/relay-host-install'
 import type { DesktopPushService } from '../runtime/push/desktop-push-service'
 import type { StarNagService } from '../star-nag/service'
-import type { AutomationService } from '../automations/automation-service'
+import type { AutomationServiceHandle } from './deferred-automation-service'
 import type { PluginService } from '../plugins/plugin-service'
 import type { PluginAutoUpdater } from '../plugins/catalog/plugin-auto-updater'
 import type { PluginUpdateReviewNotices } from '../plugins/catalog/plugin-update-review-notices'
@@ -56,7 +56,7 @@ export class DesktopCore {
   uninstallHookStatusRepublish: (() => void) | null = null
   repoMaintenanceShutdown: Promise<void> = Promise.resolve()
   watcherShutdownDone = false
-  automations: AutomationService | null = null
+  automations: AutomationServiceHandle | null = null
   pluginService: PluginService | null = null
   // Not yet reintroduced after the Orca plugin catalog removal (#110); always null today, kept so
   // the lazy plugin-startup disposal path below has somewhere safe to clear on an aborted init.

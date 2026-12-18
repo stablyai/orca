@@ -97,15 +97,7 @@ void import('./diagnostics/typing-latency/diagnostic')
   .then(({ installTypingLatencyDiagnostic }) => installTypingLatencyDiagnostic())
   .catch(() => {})
 
-// Defer pane-webgl-renderer and the 243KB WebGL addon until after first render; keeps pane-manager off boot’s import graph (matches web/main.tsx).
-const primeWebgl = (): void => {
-  void import('./lib/pane-manager/terminal-rendering/pane-webgl-renderer').then(
-    ({ primeTerminalWebglAddon }) => primeTerminalWebglAddon()
-  )
-}
 if (isBotWindow()) {
-  // Bot windows open straight to Home Chat; warm the lazy chat chunk in parallel with IPC hydration before WebGL.
-  void import('./components/native-chat/NativeChatView').catch(() => {}).finally(primeWebgl)
-} else {
-  primeWebgl()
+  // Bot windows open straight to Home Chat; warm the lazy chat chunk in parallel with IPC hydration.
+  void import('./components/native-chat/NativeChatView').catch(() => {})
 }

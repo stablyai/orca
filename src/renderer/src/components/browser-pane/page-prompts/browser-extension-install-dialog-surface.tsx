@@ -10,71 +10,238 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { useTranslate } from '@/i18n/use-translate'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
+import { browserExtensionHostWarning } from '../../../../../shared/browser/extensions/browser-extension-permission-warnings'
 import type { BrowserExtensionInstallPromptRequest } from '../../../../../shared/browser/extensions/browser-extension-webstore'
 import {
-  describeBrowserExtensionAccess,
-  describeUnsupportedBrowserExtensionFeatures
+  browserExtensionUnsupportedFeatureLabels,
+  describeBrowserExtensionAccess
 } from '../assemble-chrome/extensions/browser-extension-permission-messages'
 import { browserExtensionRemovalDescription } from '../assemble-chrome/extensions/browser-extension-removal-description'
 
-function InstallBody({
-  request
+const MAX_ICON_TILES = 8
+
+type PromptExtension = NonNullable<BrowserExtensionInstallPromptRequest['extensions']>[number]
+
+// Why an outline: an inset shadow paints under an <img>, an outline paints over it.
+const ICON_RING = 'outline-1 -outline-offset-1 outline-white/14'
+
+function ExtensionIcon({
+  extension,
+  className,
+  focusable = false
 }: {
-  request: BrowserExtensionInstallPromptRequest
+  extension: PromptExtension
+  className: string
+  focusable?: boolean
 }): React.JSX.Element {
-  const t = useTranslate()
-  const access = describeBrowserExtensionAccess(request.permissions, request.hostPermissions, t)
-  const unsupported = describeUnsupportedBrowserExtensionFeatures(request.permissions, t)
+  const shared = cn(
+    'shrink-0',
+    ICON_RING,
+    focusable &&
+      'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+    className
+  )
+  const label = focusable ? extension.name : undefined
+  return extension.iconDataUrl ? (
+    <img
+      src={extension.iconDataUrl}
+      alt={label ?? ''}
+      title={label}
+      tabIndex={focusable ? 0 : undefined}
+      className={shared}
+    />
+  ) : (
+    <span
+      role={focusable ? 'img' : undefined}
+      aria-label={label}
+      aria-hidden={focusable ? undefined : true}
+      title={label}
+      tabIndex={focusable ? 0 : undefined}
+      className={cn(shared, 'flex items-center justify-center bg-muted text-muted-foreground')}
+    >
+      <Puzzle className="size-3/5" />
+    </span>
+  )
+}
+
+function DetailsSection({
+  label,
+  children
+}: {
+  label: string
+  children: React.ReactNode
+}): React.JSX.Element {
   return (
-    <div className="space-y-2">
-      {access.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {t(
-            'browserExtensions.install.noAccess',
-            'It does not ask to read or change data on websites.'
-          )}
-        </p>
-      ) : (
-        <>
-          <p className="text-sm font-medium">
-            {t('browserExtensions.install.canHeading', 'It can:')}
-          </p>
-          <ul className="scrollbar-sleek max-h-48 list-disc space-y-1 overflow-y-auto pl-5 text-sm">
-            {access.map((message) => (
-              <li key={message}>{message}</li>
-            ))}
-          </ul>
-        </>
-      )}
-      {unsupported ? <p className="text-sm text-muted-foreground">{unsupported}</p> : null}
+    <div>
+      <div className="mb-1 text-xs text-muted-foreground">{label}</div>
+      {children}
     </div>
   )
 }
 
-function promptDescription(
-  request: BrowserExtensionInstallPromptRequest,
-  t: Translate = translate
-): string {
-  if (request.kind === 'permissions') {
-    return t(
-      'browserExtensions.permissions.description',
-      'It is asking for access it did not have when you added it.'
-    )
-  }
-  if (request.kind === 'uninstall') {
-    // Why the Settings wording: removing from the store page removes it from every profile too.
-    return browserExtensionRemovalDescription('webstore', t)
-  }
-  return request.profileLabel
-    ? t(
-        'browserExtensions.install.profileDescription',
-        'It runs in tabs that use the {{profile}} profile.',
-        { profile: translateBrowserSessionProfileLabel(request.profileLabel) }
-      )
-    : t('browserExtensions.install.description', 'It runs in Topo browser tabs.')
+/** Keyed by request so the details start closed for every prompt. */
+function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest }) {
+  const t = useTranslate()
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const { name } = request
+  const batch = request.kind === 'install' ? request.extensions : undefined
+  const asksAccess = request.kind !== 'uninstall'
+  const access = asksAccess
+    ? describeBrowserExtensionAccess(request.permissions, request.hostPermissions, t)
+    : []
+  const unsupported = asksAccess
+    ? browserExtensionUnsupportedFeatureLabels(request.permissions)
+    : []
+  const profile =
+    request.kind === 'install' && request.profileLabel
+      ? translateBrowserSessionProfileLabel(request.profileLabel)
+      : null
+  const summary =
+    access.length === 0
+      ? t('browserExtensions.install.noAccessSummary', 'No access to website data')
+      : browserExtensionHostWarning(request.hostPermissions)?.kind === 'allSites'
+        ? t('browserExtensions.install.allSitesSummary', 'Full access to all websites')
+        : access[0]
+  const moreCount = Math.max(access.length - 1, 0)
+  const shownIcons =
+    batch && batch.length > MAX_ICON_TILES ? batch.slice(0, MAX_ICON_TILES - 1) : batch
+  const hasDetails = moreCount > 0 || batch !== undefined || unsupported.length > 0
+
+  const accessLine = (
+    <span className="flex min-w-0 items-baseline">
+      <span className="truncate">{summary}</span>
+      {hasDetails ? (
+        <>
+          <span aria-hidden className="shrink-0 px-1">
+            ·
+          </span>
+          <Button
+            type="button"
+            variant="link-underlined"
+            size="inlineInherit"
+            aria-expanded={detailsOpen}
+            className="shrink-0"
+            onClick={() => setDetailsOpen((open) => !open)}
+          >
+            {detailsOpen
+              ? t('browserExtensions.install.hideDetails', 'Hide')
+              : moreCount > 0
+                ? t('browserExtensions.install.moreDetails', '{{count}} more', {
+                    count: moreCount
+                  })
+                : t('browserExtensions.install.details', 'Details')}
+          </Button>
+        </>
+      ) : null}
+    </span>
+  )
+
+  const title =
+    request.kind === 'permissions'
+      ? t('browserExtensions.permissions.title', 'Allow {{name}} more access?', { name })
+      : request.kind === 'uninstall'
+        ? t('browserExtensions.uninstall.title', 'Remove {{name}}?', { name })
+        : batch
+          ? t('browserExtensions.install.batchTitle', 'Add {{count}} extensions?', {
+              count: batch.length,
+              defaultValue_one: 'Add {{count}} extension?'
+            })
+          : t('browserExtensions.install.title', 'Add {{name}}?', { name })
+
+  return (
+    <>
+      <DialogHeader>
+        <div className="flex items-start gap-3">
+          {batch ? null : request.iconDataUrl ? (
+            <img src={request.iconDataUrl} alt="" className="size-10 shrink-0 rounded-md" />
+          ) : (
+            <Puzzle className="size-10 shrink-0 text-muted-foreground" />
+          )}
+          <div className="min-w-0 flex-1 space-y-1">
+            <DialogTitle title={batch ? undefined : name}>
+              <span className={cn(!batch && 'line-clamp-2')}>{title}</span>
+            </DialogTitle>
+            <DialogDescription>
+              {request.kind === 'install'
+                ? accessLine
+                : request.kind === 'permissions'
+                  ? t(
+                      'browserExtensions.permissions.description',
+                      'It is asking for access it did not have when you added it.'
+                    )
+                  : // Why the Settings wording: removing from the store page removes it from every profile too.
+                    browserExtensionRemovalDescription('webstore', t)}
+            </DialogDescription>
+          </div>
+        </div>
+      </DialogHeader>
+
+      {request.kind === 'permissions' ? (
+        <p className="text-[13px] text-muted-foreground">{accessLine}</p>
+      ) : null}
+
+      {batch && shownIcons ? (
+        <div className="flex flex-wrap gap-1.5">
+          {shownIcons.map((extension) => (
+            <ExtensionIcon
+              key={extension.name}
+              extension={extension}
+              focusable
+              className="size-7 rounded-[7px]"
+            />
+          ))}
+          {batch.length > shownIcons.length ? (
+            <span className="flex h-7 min-w-7 items-center justify-center rounded-[7px] bg-muted px-1.5 text-xs font-semibold text-muted-foreground">
+              +{batch.length - shownIcons.length}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
+
+      {detailsOpen ? (
+        <div className="scrollbar-sleek flex max-h-60 flex-col gap-3 overflow-y-auto text-[13px]">
+          {access.length > 0 ? (
+            <DetailsSection label={t('browserExtensions.install.accessLabel', 'Access')}>
+              <ul className="list-disc space-y-0.5 pl-5">
+                {access.map((message) => (
+                  <li key={message}>{message}</li>
+                ))}
+              </ul>
+            </DetailsSection>
+          ) : null}
+          {batch ? (
+            <DetailsSection label={t('browserExtensions.install.extensionsLabel', 'Extensions')}>
+              {batch.map((extension) => (
+                <div key={extension.name} className="flex min-w-0 items-center gap-2 py-0.5">
+                  <ExtensionIcon extension={extension} className="size-[18px] rounded-[5px]" />
+                  <span className="truncate">{extension.name}</span>
+                </div>
+              ))}
+            </DetailsSection>
+          ) : null}
+          {profile ? (
+            <DetailsSection label={t('browserExtensions.install.profileLabel', 'Profile')}>
+              {profile}
+            </DetailsSection>
+          ) : null}
+          {unsupported.length > 0 ? (
+            <DetailsSection
+              label={t('browserExtensions.install.unsupportedLabel', 'Not in Topo yet')}
+            >
+              {unsupported.map((feature) => (
+                <div key={feature} className="first-letter:uppercase">
+                  {feature}
+                </div>
+              ))}
+            </DetailsSection>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  )
 }
 
 export function BrowserExtensionInstallDialogSurface({
@@ -98,44 +265,19 @@ export function BrowserExtensionInstallDialogSurface({
   const isInstall = displayed?.kind !== 'uninstall'
   const isPermissionRequest = displayed?.kind === 'permissions'
   const busy = displayed !== null && respondingRequestId === displayed.requestId
-  const name = displayed?.name ?? ''
 
   return (
     <Dialog open={activeRequest !== null} onOpenChange={(open) => !open && respond(false)}>
       <DialogContent
         surface="security"
-        showCloseButton={false}
+        size="form"
         className="sm:max-w-md"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           confirmRef.current?.focus()
         }}
       >
-        <DialogHeader>
-          <div className="flex items-center gap-3">
-            {displayed?.iconDataUrl ? (
-              <img src={displayed.iconDataUrl} alt="" className="size-10 shrink-0 rounded-md" />
-            ) : (
-              <Puzzle className="size-10 shrink-0 text-muted-foreground" />
-            )}
-            <div className="min-w-0 space-y-1">
-              <DialogTitle className="break-words">
-                {isPermissionRequest
-                  ? t('browserExtensions.permissions.title', 'Allow {{name}} more access?', {
-                      name
-                    })
-                  : isInstall
-                    ? t('browserExtensions.install.title', 'Add {{name}}?', { name })
-                    : t('browserExtensions.uninstall.title', 'Remove {{name}}?', { name })}
-              </DialogTitle>
-              <DialogDescription>
-                {displayed ? promptDescription(displayed, t) : null}
-              </DialogDescription>
-            </div>
-          </div>
-        </DialogHeader>
-
-        {isInstall && displayed ? <InstallBody request={displayed} /> : null}
+        {displayed ? <PromptBody key={displayed.requestId} request={displayed} /> : null}
 
         <DialogFooter>
           <Button type="button" variant="ghost" disabled={busy} onClick={() => respond(false)}>
@@ -147,7 +289,7 @@ export function BrowserExtensionInstallDialogSurface({
             <Button ref={confirmRef} type="button" disabled={busy} onClick={() => respond(true)}>
               {isPermissionRequest
                 ? t('browserExtensions.permissions.confirm', 'Allow')
-                : t('browserExtensions.install.confirm', 'Add extension')}
+                : t('browserExtensions.install.add', 'Add')}
             </Button>
           ) : (
             <Button

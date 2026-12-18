@@ -12,10 +12,12 @@ type Logger = Pick<Console, 'warn'>
 type WindowsAwakeHoldOptions = {
   logger?: Logger
   loadAddon?: () => WindowsPowerAddon
+  omitDisplay?: boolean
+  onDisplayRefused?: () => void
 }
 
 let addonUnavailable = false
-let traditionalSleep = false
+let confirmedModernStandby = false
 let lastAcquireFailure: string | null = null
 
 /**
@@ -31,12 +33,13 @@ export function holdWindowsAwake(
   }
   const logger = options.logger ?? console
   let native: WindowsPowerAddon
-  let modernStandby: boolean | null
+  let modernStandby: boolean | null = false
   try {
     native = (options.loadAddon ?? loadWindowsPowerAddon)()
-    // First native call: it loads the binary, so a throw here means the addon is missing.
-    modernStandby = native.isModernStandbyCapable()
-    traditionalSleep = modernStandby === false
+    if (!options.omitDisplay) {
+      modernStandby = native.isModernStandbyCapable()
+      confirmedModernStandby = modernStandby ?? confirmedModernStandby
+    }
   } catch (error) {
     addonUnavailable = true
     logger.warn('[agent-awake] Windows power requests are unavailable', { error })
@@ -50,13 +53,18 @@ export function holdWindowsAwake(
       types |= native.POWER_REQUEST_DISPLAY
     }
     const request = native.acquirePowerRequest(reason, types)
-    lastAcquireFailure = null
+    if (!options.omitDisplay) {
+      lastAcquireFailure = null
+    }
     return () => native.releasePowerRequest(request)
   } catch (error) {
     const failure = String(error)
-    if (failure !== lastAcquireFailure) {
+    if (!options.omitDisplay && failure !== lastAcquireFailure) {
       lastAcquireFailure = failure
       logger.warn('[agent-awake] failed to hold a Windows power request', { error })
+    }
+    if (modernStandby !== false) {
+      options.onDisplayRefused?.()
     }
     return null
   }
@@ -66,15 +74,15 @@ function loadWindowsPowerAddon(): WindowsPowerAddon {
   return requireFromMain('@topo/windows-power')
 }
 
-/** Electron's blocker when no native request is held. App suspension is a system request only on Windows S3, known once the addon has run. */
+/** Electron holds only one request type, so only confirmed Modern Standby falls back to display sleep; unknown or missing-addon hosts keep app suspension for disconnected RDP (#63214). */
 export function windowsFallbackBlockerType(): 'prevent-app-suspension' | 'prevent-display-sleep' {
-  return traditionalSleep ? 'prevent-app-suspension' : 'prevent-display-sleep'
+  return confirmedModernStandby ? 'prevent-display-sleep' : 'prevent-app-suspension'
 }
 
 /** holdWindowsAwake, taken again whenever Windows may have ended it: on sleep entry, and on battery after the sleep timeout. */
 export function holdWindowsAwakeRenewed(
   reason: string,
-  options: { logger?: Logger; onLost?: () => void } = {}
+  options: WindowsAwakeHoldOptions & { onLost?: () => void } = {}
 ): (() => void) | null {
   let release = holdWindowsAwake(reason, options)
   if (!release) {
@@ -148,6 +156,7 @@ function onAcPower(listener: () => void): () => void {
   }
 }
 
+const KEEP_AWAKE_REASON = 'Topo is keeping this computer awake'
 const RETRY_MS = 30_000
 // Consecutive refusals double the retry delay up to this many base delays.
 const MAX_RETRY_BACKOFF_FACTOR = 16
@@ -160,6 +169,7 @@ type WindowsPowerRequestAssertionOptions = {
 /** Keep computer awake's own request; start() reports whether Windows granted it. */
 export class WindowsPowerRequestAssertion {
   private release: (() => void) | null = null
+  private releaseSystem: (() => void) | null = null
   private retryTimer: ReturnType<typeof setTimeout> | null = null
   private refusals = 0
 
@@ -173,8 +183,9 @@ export class WindowsPowerRequestAssertion {
     if (this.release || this.retryTimer) {
       return this.release !== null
     }
-    this.release = holdWindowsAwakeRenewed('Topo is keeping this computer awake', {
+    this.release = holdWindowsAwakeRenewed(KEEP_AWAKE_REASON, {
       logger: this.options.logger,
+      onDisplayRefused: () => this.keepSystemAwake(),
       onLost: () => {
         this.release = null
         this.scheduleRetry()
@@ -182,6 +193,8 @@ export class WindowsPowerRequestAssertion {
       }
     })
     if (this.release) {
+      this.releaseSystem?.()
+      this.releaseSystem = null
       this.refusals = 0
     } else {
       this.scheduleRetry()
@@ -194,6 +207,8 @@ export class WindowsPowerRequestAssertion {
       clearTimeout(this.retryTimer)
       this.retryTimer = null
     }
+    this.releaseSystem?.()
+    this.releaseSystem = null
     this.refusals = 0
     const release = this.release
     this.release = null
@@ -202,6 +217,16 @@ export class WindowsPowerRequestAssertion {
 
   dispose(): void {
     this.stop('dispose')
+  }
+
+  // A non-interactive session can deny DISPLAY but still honor SYSTEM and EXECUTION.
+  private keepSystemAwake(): void {
+    this.releaseSystem ??= holdWindowsAwakeRenewed(KEEP_AWAKE_REASON, {
+      omitDisplay: true,
+      onLost: () => {
+        this.releaseSystem = null
+      }
+    })
   }
 
   // Without this, On mode with no agent activity would stay on Electron's weaker blocker.

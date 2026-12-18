@@ -4208,6 +4208,8 @@
       "editInChatBox": "Your edit is in the chat box.",
       "queueChangedMove": "This queue changed. Try moving the message again.",
       "reconnectToEdit": "Reconnect to edit.",
+      "couldNotSend": "Couldn't send",
+      "couldNotSendRetryAfterTurn": "Couldn't send · retry after this turn",
       "sendFailedWaitForAgent": "Couldn't send — tap Send to retry once the agent finishes",
       "stoppedBeforeSent": "Stopped before it was sent"
     },
@@ -4468,7 +4470,7 @@
       "explanation": "Continue, and the agent first checks whether its last step finished."
     },
     "restartNote": {
-      "continued": "Topo asked this agent to continue after a restart. Your own prompt was not re-sent.",
+      "continued": "Topo asked the agent to continue after the restart.",
       "refused": "Topo couldn't continue this chat after the restart. Send a message to continue it.",
       "unconfirmed": "Topo asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message.",
       "notConnected": "Topo couldn't reconnect this chat after the restart, so it didn't ask the agent to continue."

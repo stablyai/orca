@@ -198,11 +198,11 @@ export class AcpSessionRuntime {
   }
 
   // This command's end_turn belongs only to its own request. Leave the primary prompt slot alone.
-  steerCommand(text: string, settled?: () => void): Promise<PromptResponse> {
-    const prompt: PromptRequest['prompt'] = [{ type: 'text', text: `/steer ${text}` }]
-    const params = { sessionId: this.sessionId(), prompt }
+  // With no deadline, an agent busy with its own work may answer late.
+  sideCommand(text: string, timeoutMs: number | null, settled: (outcome: unknown) => void) {
+    const params = { sessionId: this.sessionId(), prompt: [{ type: 'text', text }] }
     // Clear the receipt before another update in the same read can reach the primary prompt.
-    return this.call('session/prompt', params, PromptResponseSchema, settled, 30_000, {
+    return this.call('session/prompt', params, PromptResponseSchema, settled, timeoutMs, {
       rejected: settled
     })
   }

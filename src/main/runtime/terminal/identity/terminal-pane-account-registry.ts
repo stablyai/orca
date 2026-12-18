@@ -1,7 +1,12 @@
 import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { createHash, randomUUID } from 'node:crypto'
+import { rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import {
+  appendBatch,
+  readOptional,
+  writePaneAccountSnapshot
+} from './terminal-pane-account-storage'
 import { getTopoUserDataPath } from '../../../codex/configuration/homes/codex-home-paths'
 
 export type TerminalPaneAccountProvider = 'claude' | 'antigravity' | 'codex'
@@ -19,16 +24,24 @@ export type TerminalPaneAccountRecord = {
   sessionId?: string
 }
 
-type RegistryFile = { version: 1; panes: Record<string, TerminalPaneAccountRecord> }
+type Panes = Map<string, TerminalPaneAccountRecord>
+type Change = [string, TerminalPaneAccountRecord | null]
 
 const MAX_TRACKED_PANES = 2000
 
-let cached: RegistryFile | null = null
+let cached: Panes | null = null
+let generation = ''
+let loggedChanges = 0
+let checkpointAt = 0
 let warmInFlight: Promise<boolean> | null = null
 let flushInFlight: Promise<void> | null = null
 const pending = new Map<string, TerminalPaneAccountRecord | null>()
+// A failed append may still have committed its bytes, so the cache cannot vouch for these IDs.
+const uncertain = new Set<string>()
 
 const registryPath = (): string => join(getTopoUserDataPath(), 'terminal-pane-accounts.json')
+
+const journalPath = (): string => join(getTopoUserDataPath(), 'terminal-pane-accounts.jsonl')
 
 const isProvider = (v: unknown): v is TerminalPaneAccountProvider =>
   v === 'claude' || v === 'antigravity' || v === 'codex'
@@ -74,47 +87,91 @@ function parseRecord(raw: unknown): TerminalPaneAccountRecord | null {
   }
 }
 
-function parseRegistry(raw: string | null): RegistryFile {
-  const empty: RegistryFile = { version: 1, panes: {} }
-  if (!raw) {
-    return empty
-  }
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    if (!isRecord(parsed) || !isRecord(parsed.panes)) {
-      return empty
+function applyChanges(panes: Panes, changes: Change[]): void {
+  for (const [id, record] of changes) {
+    if (record) {
+      panes.set(id, record)
+    } else {
+      panes.delete(id)
     }
-    for (const [ptyId, value] of Object.entries(parsed.panes)) {
+  }
+  trimPanes(panes)
+}
+
+function parseJson(raw: string): unknown {
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return null
+  }
+}
+
+function parseRegistry(base: string, journal: string): Panes {
+  const panes: Panes = new Map()
+  const parsed = base && parseJson(base)
+  // A downgrade may replace the snapshot without knowing about the journal.
+  generation =
+    isRecord(parsed) && typeof parsed.generation === 'string'
+      ? parsed.generation
+      : createHash('sha256').update(base).digest('hex')
+  if (isRecord(parsed) && isRecord(parsed.panes)) {
+    for (const [id, value] of Object.entries(parsed.panes)) {
       const record = parseRecord(value)
       if (record) {
-        empty.panes[ptyId] = record
+        panes.set(id, record)
       }
     }
-  } catch {
-    return empty
+    trimPanes(panes)
   }
-  return trimPanes(empty)
+  checkpointAt = 2 * MAX_TRACKED_PANES - panes.size
+  loggedChanges = 0
+  for (const line of journal.split('\n')) {
+    if (!line) {
+      continue
+    }
+    const batch = parseJson(line)
+    if (!Array.isArray(batch) || batch[0] !== generation || !Array.isArray(batch[1])) {
+      continue
+    }
+    const changes: Change[] = []
+    for (const row of batch[1]) {
+      if (!Array.isArray(row) || typeof row[0] !== 'string') {
+        continue
+      }
+      const record = parseRecord(row[1])
+      if (record || row[1] === null) {
+        changes.push([row[0], record])
+      }
+    }
+    applyChanges(panes, changes)
+    loggedChanges += changes.length
+  }
+  return panes
 }
 
-function trimPanes(file: RegistryFile): RegistryFile {
-  const keys = Object.keys(file.panes)
-  if (keys.length <= MAX_TRACKED_PANES) {
-    return file
-  }
-  const next: Record<string, TerminalPaneAccountRecord> = {}
-  for (const key of keys.slice(keys.length - MAX_TRACKED_PANES)) {
-    next[key] = file.panes[key]!
-  }
-  return { version: 1, panes: next }
-}
-
-function trimPending(): void {
-  while (pending.size > MAX_TRACKED_PANES) {
-    const oldest = pending.keys().next().value
+function trimPanes(panes: Map<string, unknown> | Set<string>): void {
+  while (panes.size > MAX_TRACKED_PANES) {
+    const oldest = panes.keys().next().value
     if (oldest === undefined) {
       break
     }
-    pending.delete(oldest)
+    panes.delete(oldest)
+  }
+}
+
+async function compact(path: string, panes: Panes): Promise<void> {
+  const next = randomUUID()
+  try {
+    await writePaneAccountSnapshot(path, panes, next)
+    generation = next
+    loggedChanges = 0
+    checkpointAt = 2 * MAX_TRACKED_PANES - panes.size
+    uncertain.clear()
+    // After rename, even an interrupted cleanup leaves the old generation inert.
+    await rm(journalPath(), { force: true })
+  } catch (error) {
+    checkpointAt = loggedChanges + MAX_TRACKED_PANES
+    console.warn('[terminal-pane-accounts] Failed to compact registry:', error)
   }
 }
 
@@ -128,32 +185,30 @@ async function flushAsync(): Promise<boolean> {
     return false
   }
   const snapshot = [...pending.entries()]
-  let changed = false
-  const nextPanes: Record<string, TerminalPaneAccountRecord> = { ...cached.panes }
-  for (const [ptyId, record] of snapshot) {
-    if (record) {
-      if (!sameRecord(nextPanes[ptyId], record)) {
-        nextPanes[ptyId] = record
-        changed = true
-      }
-    } else if (ptyId in nextPanes) {
-      delete nextPanes[ptyId]
-      changed = true
-    }
-  }
-  if (changed) {
-    const next = trimPanes({ version: 1, panes: nextPanes })
-    const path = registryPath()
-    const tmp = `${path}.${process.pid}.${Date.now()}.tmp`
+  const panes = cached
+  const changes = snapshot.filter(
+    ([id, record]) =>
+      uncertain.has(id) || (record ? !sameRecord(panes.get(id), record) : panes.has(id))
+  )
+  if (changes.length) {
     try {
-      await mkdir(dirname(path), { recursive: true })
-      await writeFile(tmp, `${JSON.stringify(next)}\n`, { encoding: 'utf-8', mode: 0o600 })
-      await rename(tmp, path)
-      cached = next
+      await appendBatch(journalPath(), generation, changes)
     } catch (error) {
+      for (const [id] of changes) {
+        uncertain.delete(id)
+        uncertain.add(id)
+      }
+      trimPanes(uncertain)
       console.warn('[terminal-pane-accounts] Failed to persist registry:', error)
-      await rm(tmp, { force: true }).catch(() => {})
       return false
+    }
+    for (const [id] of changes) {
+      uncertain.delete(id)
+    }
+    applyChanges(panes, changes)
+    loggedChanges += changes.length
+    if (loggedChanges >= checkpointAt) {
+      await compact(registryPath(), panes)
     }
   }
   for (const [ptyId, record] of snapshot) {
@@ -186,13 +241,13 @@ export function recordTerminalPaneAccount(
   if (!ptyId) {
     return
   }
-  const current = pending.has(ptyId) ? pending.get(ptyId) : cached?.panes[ptyId]
+  const current = pending.has(ptyId) ? pending.get(ptyId) : cached?.get(ptyId)
   if (record === null ? cached !== null && current == null : sameRecord(current, record)) {
     return
   }
   pending.delete(ptyId)
   pending.set(ptyId, record)
-  trimPending()
+  trimPanes(pending)
   scheduleFlush()
 }
 
@@ -206,7 +261,7 @@ export function peekTerminalPaneAccount(ptyId: string): TerminalPaneAccountRecor
   if (!cached) {
     void warmTerminalPaneAccounts()
   }
-  return cached?.panes[ptyId] ?? null
+  return cached?.get(ptyId) ?? null
 }
 
 export const isTerminalPaneAccountsWarm = (): boolean => cached !== null
@@ -218,18 +273,15 @@ export function warmTerminalPaneAccounts(): Promise<boolean> {
   if (warmInFlight) {
     return warmInFlight
   }
-  const read = readFile(registryPath(), 'utf-8')
+  const path = registryPath()
+  const read = Promise.all([readOptional(path), readOptional(journalPath())])
     .then(
-      (raw) => {
+      ([base, journal]) => {
         if (warmInFlight === read && !cached) {
-          cached = parseRegistry(raw)
+          cached = parseRegistry(base, journal)
         }
       },
-      (error: unknown) => {
-        if (warmInFlight === read && !cached && isDefinitiveAbsence(error)) {
-          cached = { version: 1, panes: {} }
-        }
-      }
+      () => undefined
     )
     .finally(() => {
       if (warmInFlight === read) {
@@ -241,18 +293,42 @@ export function warmTerminalPaneAccounts(): Promise<boolean> {
   return read
 }
 
-export async function flushTerminalPaneAccounts(): Promise<void> {
+async function drainWrites(): Promise<void> {
   while (flushInFlight) {
     await flushInFlight
   }
+}
+
+export async function flushTerminalPaneAccounts(): Promise<void> {
+  await drainWrites()
   if (pending.size > 0) {
-    await flushAsync()
+    scheduleFlush()
+    await drainWrites()
   }
+}
+
+/** Publish a v1 snapshot for older builds before leaving the daemon running. */
+export async function checkpointTerminalPaneAccounts(): Promise<void> {
+  await flushTerminalPaneAccounts()
+  if (!cached || !loggedChanges || flushInFlight || pending.size) {
+    return
+  }
+  const run = compact(registryPath(), cached).finally(() => {
+    flushInFlight = null
+    if (pending.size) {
+      scheduleFlush()
+    }
+  })
+  flushInFlight = run
+  await run
+  await flushTerminalPaneAccounts()
 }
 
 export function resetTerminalPaneAccountRegistryForTests(): void {
   cached = null
+  loggedChanges = 0
   warmInFlight = null
   flushInFlight = null
   pending.clear()
+  uncertain.clear()
 }

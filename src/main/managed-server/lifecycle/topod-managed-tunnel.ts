@@ -3,11 +3,11 @@ import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/ru
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
 import { probeManagedTopodTunnel } from './topod-managed-tunnel-resume'
+import { ensureManagedTopodServing } from './topod-managed-serving'
 import {
-  ensureManagedTopodServing,
-  forgetManagedTopodServingVerdict
-} from './topod-managed-serving'
-import { getManagedTopodCrashLoopBrake } from './topod-managed-crash-loop'
+  noteManagedTopodTunnelsLoaded,
+  onForgetManagedTopodAutomaticFailures
+} from './topod-managed-loaded-state'
 import { TopodManagedTunnelManager } from './topod-managed-tunnel-manager'
 import { buildOnBindableLocalPort } from './topod-managed-tunnel-local-port'
 import { getRemoteRuntimeSharedControlAnsweredAt } from '../../ipc/runtime-environments/connections/runtime-environment-shared-control-answers'
@@ -114,15 +114,9 @@ export async function managedTopodPairingFailureStands(
   )
 }
 
-/** Explicit connect clears recent repair failures and re-arms automatic starts. */
-export function forgetManagedTopodAutomaticFailures(
-  userDataPath: string,
-  environmentId: string
-): void {
+onForgetManagedTopodAutomaticFailures((userDataPath, environmentId) =>
   pairingRepairs.get(userDataPath)?.forgetFailures(environmentId)
-  getManagedTopodCrashLoopBrake().forget(environmentId)
-  forgetManagedTopodServingVerdict(environmentId)
-}
+)
 
 async function resolveEnvironmentOrNull(userDataPath: string, id: string) {
   try {
@@ -155,6 +149,12 @@ export function recoverTopodManagedTunnelsAfterHostResume(
       await resolveEnvironmentOrNull(userDataPath, environmentId)
   })
 }
+
+noteManagedTopodTunnelsLoaded({
+  shutdown: shutdownTopodManagedTunnels,
+  close: (environmentId) => closeTopodManagedTunnel(environmentId),
+  recoverAfterHostResume: recoverTopodManagedTunnelsAfterHostResume
+})
 
 export function startTopodManagedTunnel(
   environmentId: string,

@@ -20,7 +20,7 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import {
   forgetLegacyRelayTarget,
   stopLegacyRelayBridge
-} from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-registry'
+} from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-loaded'
 
 export async function disconnectRegisteredSshTarget(targetId: string): Promise<void> {
   invalidateConnectAttempt(targetId)

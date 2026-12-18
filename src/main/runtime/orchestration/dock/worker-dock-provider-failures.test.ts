@@ -41,7 +41,7 @@ it.each(['agent', 'command'] as const)(
           publishChildWork: (_subject, evidence, provider) =>
             reconcileAgentChildWorkEvidence({ store, admission, parent, evidence, provider })
         },
-        { getOrchestrationDb: () => db }
+        { withOrchestrationDb: (write) => write(db) }
       )!
       const fail = (runId: string) => {
         const at = runId === 'first' ? 100 : 400
@@ -140,7 +140,7 @@ it('never keeps a failed foreground command, which only its transcript tool row 
         publishChildWork: (_subject, evidence, provider) =>
           reconcileAgentChildWorkEvidence({ store, admission, parent, evidence, provider })
       },
-      { getOrchestrationDb: () => db }
+      { withOrchestrationDb: (write) => write(db) }
     )!
     sink.publishChildWork!(
       parent,

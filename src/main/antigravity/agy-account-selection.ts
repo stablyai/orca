@@ -27,6 +27,10 @@ export class AgyAccountSelection {
   /** Undefined until the host's vault was first read. */
   private selected: string | null | undefined
   private revision = 0
+  private choice = 0
+  get choiceRevision() {
+    return this.choice
+  }
   private emails = new Map<string, string>()
   private labels = new Map<string, string>()
   private updatedAts = new Map<string, number>()
@@ -39,9 +43,9 @@ export class AgyAccountSelection {
   private readonly processCounts = new Map<string, number>()
   private readonly oldLoginsGone = new Set<() => void>()
   private readonly notMoved = new Set<(chat: AgyChatNotMoved) => void>()
-  // The selection the latest preparation failed to put agy's login on, until one reaches it or
-  // another is selected: relaunching a chat for it would only fail again.
-  private stuck: string | null = null
+  // The selection the latest preparation failed to put agy's login on and the login left on disk,
+  // until one reaches it or another is selected: relaunching a chat for it would only fail again.
+  private stuck: { target: string; holder: string } | null = null
   // A selection whose native drift repair wrote the credential but failed readback before cleanup ran.
   private pendingRepair: { accountId: string; from: string | null } | null = null
 
@@ -64,6 +68,7 @@ export class AgyAccountSelection {
     this.savedIds = nextSavedIds
     this.pruneRemovedIds()
     if (nextSavedIds.size === 0 && vault.selectedAccountId === null && this.processes.size === 0) {
+      this.stuck = null
       this.pendingRepair = null
     }
     this.emails = new Map(
@@ -85,6 +90,7 @@ export class AgyAccountSelection {
     const before = this.selected
     this.selected = vault.selectedAccountId
     if (before !== undefined && before !== vault.selectedAccountId) {
+      this.choice++
       this.stuck = null
       this.pendingRepair = null
       this.revision += 1
@@ -132,7 +138,7 @@ export class AgyAccountSelection {
     accountId: string,
     options?: { repaired?: boolean }
   ): { repaired: boolean; pendingFrom?: string | null } {
-    const wasStuck = this.stuck !== null && accountId === this.stuck
+    const wasStuck = this.stuck !== null && accountId === this.stuck.target
     if (wasStuck) {
       this.stuck = null
     }
@@ -169,16 +175,20 @@ export class AgyAccountSelection {
    *  fail. In memory only, so a send's check does no IO. */
   readonly target = (): string | null => {
     const current = this.current()
-    return current !== null && current === this.stuck ? null : current
+    return current !== null && current === this.stuck?.target ? null : current
   }
+
+  /** On-disk login holding `target` when its latest preparation failed, else null. */
+  readonly stuckHolder = (target: string): string | null =>
+    this.stuck?.target === target ? this.stuck.holder : null
 
   /** A failed preparation stops chats moving to its selection; the next evidence that agy's login
    *  holds it (a launch, listing, exit-time restore or the switch itself) lets them move again,
    *  each at its next send. */
   prepared(login: AgyPreparedLogin): void {
     if (login.failure !== undefined) {
-      this.stuck = login.target
-    } else if (this.stuck !== null && login.key === this.stuck) {
+      this.stuck = { target: login.target, holder: login.key }
+    } else if (this.stuck !== null && login.key === this.stuck.target) {
       this.stuck = null
       this.revision += 1
       this.notify()

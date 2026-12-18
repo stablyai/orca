@@ -30,7 +30,7 @@ export async function admitSystemSshLoopbackRoute(
   target: SshTarget,
   options: SystemSshBuildArgsOptions
 ): Promise<LoopbackRouteAdmission> {
-  const sshPath = findSystemSsh()
+  const sshPath = options.sshPath ?? findSystemSsh()
   if (!sshPath) {
     return refuse('no system ssh binary')
   }

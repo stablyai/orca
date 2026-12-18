@@ -18,7 +18,7 @@ import {
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { readSavedRuntimeEnvironmentIds } from '../runtime-environments/catalog/runtime-environment-saved-ids'
 import { listPendingManagedTopodMigrations } from '../../managed-server/lifecycle/topod-managed-migration-status'
-import { closeTopodManagedTunnel } from '../../managed-server/lifecycle/topod-managed-tunnel'
+import { loadedManagedTopodTunnels } from '../../managed-server/lifecycle/topod-managed-loaded-state'
 import { rotateSshProviderAuthority } from '../../ssh/connection/authority/ssh-provider-authority'
 import {
   getSshTargetRegistryStore,
@@ -173,7 +173,7 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
       !allowsDirectSshRelay(updated) &&
       (!before || fingerprintRuntimeSshTarget(before) !== fingerprintRuntimeSshTarget(updated))
     void runTargetLifecycle(id, async () => {
-      await closeTopodManagedTunnel(environmentId)
+      await loadedManagedTopodTunnels()?.close(environmentId)
       if (redial) {
         await connectionManager?.disconnect(id)
       }

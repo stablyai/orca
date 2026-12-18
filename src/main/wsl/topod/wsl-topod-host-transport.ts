@@ -16,7 +16,10 @@ import { writeStringViaExecStdin } from '../../ssh/file-transfer/ssh-exec-stdin-
 import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-directory'
 import { wrapWslCommandProcess } from '../execution/wsl-command-channel'
 import { WSL_COMMAND_LOOP_ARGV0, WSL_COMMAND_LOOP_SCRIPT } from '../execution/wsl-command-loop'
-import { createWslCommandLoopPool } from '../execution/wsl-command-loop-pool'
+import {
+  createWslCommandLoopPool,
+  type WslCommandLoopPoolOptions
+} from '../execution/wsl-command-loop-pool'
 import { uploadDirectoryIntoWsl, wslGuestSourcePath } from '../filesystem/wsl-directory-upload'
 import { resolveWslExecutablePath } from '../execution/wsl-executable-path'
 import { noteWslDistroLaunched } from '../discovery/wsl-background-distro-gate'
@@ -28,6 +31,7 @@ import {
 } from '../../../shared/remote-runtime/topod-lifecycle/topod-idle-exit'
 import type { WslTopodHostTarget } from './wsl-topod-host-target'
 import { pinnedWslHostLinuxUser } from './wsl-topod-host-user'
+import { WslDistroNotRunningError } from './wsl-topod-connection-errors'
 
 export type WslTopodHostTransport = TopodHostTransport & {
   getTarget(): WslTopodHostTarget
@@ -48,6 +52,8 @@ type WslTopodHostTransportOptions = {
   uploadSource?: 'tar' | 'guest-mount'
   /** Test seam: false runs every command on its own wsl.exe. */
   commandLoops?: boolean
+  /** Test seam for the loop pool's self-test timing. */
+  commandLoopTiming?: Pick<WslCommandLoopPoolOptions, 'readyTimeoutMs' | 'retryBackoffMs' | 'now'>
   /** Test seam; production shares the deploy's own registry read (no extra reg.exe). */
   readDistroRegistryId?: (distro: string) => Promise<string | null>
   /** Overrides the host's pinned account; null runs as the distro's default user. */
@@ -115,8 +121,12 @@ export function createWslTopodHostTransport(
     options.commandLoops === false
       ? null
       : createWslCommandLoopPool({
+          ...options.commandLoopTiming,
           spawnLoop: (marker) =>
-            spawnWsl(['sh', '-c', WSL_COMMAND_LOOP_SCRIPT, WSL_COMMAND_LOOP_ARGV0, marker])
+            spawnWsl(['sh', '-c', WSL_COMMAND_LOOP_SCRIPT, WSL_COMMAND_LOOP_ARGV0, marker]),
+          spawnRefused: (error) =>
+            error instanceof WslDistroNotRunningError ||
+            (error instanceof Error && error.name === 'AbortError')
         })
   const open = async (
     shellArgs: string[],

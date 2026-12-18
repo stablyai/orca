@@ -32,13 +32,31 @@ export type BotChatReads = {
 export function botChatJournal(
   reads: (
     sessionId: string
-  ) => Promise<Pick<JournalSqlReads, 'botMemorySources' | 'turnRanSince'> | null> = async (
-    sessionId
-  ) => (await getStructuredAgentSessionHost()?.journalReads(sessionId)) ?? null
+  ) => Promise<Pick<
+    JournalSqlReads,
+    'botMemorySources' | 'turnRanSince' | 'operationWindow'
+  > | null> = async (sessionId) =>
+    (await getStructuredAgentSessionHost()?.journalReads(sessionId)) ?? null
 ): BotChatJournal {
   return {
     sourcesAfter: async (sessionId, after) =>
       (await (await reads(sessionId))?.botMemorySources(after)) ?? NO_BOT_MEMORY_SOURCES,
+    latestTurn: async (sessionId) => {
+      const journal = await reads(sessionId)
+      if (!journal) {
+        return null
+      }
+      const { snapshot } = await journal.operationWindow({
+        latestTurns: 1,
+        anchorsOnly: true,
+        indexedOnly: true,
+        withoutSends: true,
+        withoutTurnAhead: true,
+        withoutToolOutput: true,
+        withoutReasoning: true
+      })
+      return snapshot.items
+    },
     turnRanSince: async (sessionId, opened) =>
       (await (await reads(sessionId))?.turnRanSince(opened)) ?? false
   }

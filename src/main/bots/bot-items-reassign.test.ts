@@ -322,6 +322,7 @@ describe('bot item reassignment', () => {
     const runtime = {
       ensureStructuredAgentSessionHost: async () => {},
       getOrchestrationDb: () => orchDb,
+      getExistingOrchestrationDb: () => orchDb,
       bots: { list: () => [BOT_A, BOT_B] },
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       notifyMessageArrived: (to: string) => woke.push(to),
@@ -453,6 +454,7 @@ describe('bot item reassignment', () => {
       bots: { enabled: () => true, assertEnabled: () => {}, list: () => [BOT_A, BOT_B] },
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       getOrchestrationDb: () => orchDb,
+      getExistingOrchestrationDb: () => orchDb,
       botItems: {
         store: () => store,
         changed,

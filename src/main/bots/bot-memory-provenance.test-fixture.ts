@@ -9,6 +9,7 @@ import type {
 import type { BotMemoryChange } from '../../shared/bot-memory-lines'
 import { botMemorySourcesOf } from '../../shared/bots/bot-memory-source'
 import { botMemoryEditorSave } from './bot-memory-editor-save'
+import { createBotMemoryHistory } from './bot-memory-history'
 import { createBotMemoryRecord } from './bot-memory-record'
 import { createBotTurnContext } from './bot-turn-context'
 
@@ -86,7 +87,13 @@ export function bot(memory: string, turnEndWaitMs?: number) {
     }
   }
   const journals = new Map<string, AgentJournalRenderItem[]>()
-  const record = createBotMemoryRecord(fs)
+  let stored: string | null = null
+  const history = createBotMemoryHistory({
+    read: async () => stored,
+    write: async (_, text) => void (stored = text),
+    bots: async () => ['bot-1']
+  })
+  const record = createBotMemoryRecord(fs, history)
   const context = createBotTurnContext(
     fs,
     undefined,
@@ -97,6 +104,7 @@ export function bot(memory: string, turnEndWaitMs?: number) {
             .filter((item) => after === null || item.sequence > after)
             .map(({ body }) => body)
         ),
+      latestTurn: async (sessionId) => journals.get(sessionId) ?? [],
       turnRanSince: async (sessionId, opened) =>
         (journals.get(sessionId) ?? []).some(
           ({ body }) =>
@@ -169,6 +177,14 @@ export function bot(memory: string, turnEndWaitMs?: number) {
       },
       /** Rows of a turn still running. */
       running: show,
+      /** A subagent row inside a running turn (non-root producer). */
+      runningSubagent: (agentId: string, ...bodies: AgentJournalItemBody[]) => {
+        const at = journal.length
+        show(bodies)
+        for (let i = at; i < journal.length; i += 1) {
+          journal[i] = { ...journal[i]!, agentId }
+        }
+      },
       /** Starts `turnEnded` whose `readItems` waits on `gate` before returning. */
       beginEnded: (gate: Promise<void>, ...bodies: AgentJournalItemBody[]) => {
         show(bodies)
@@ -185,9 +201,11 @@ export function bot(memory: string, turnEndWaitMs?: number) {
       /** Rows the conversation shows, then the end of what ran (one turn or a queued batch). */
       ended: async (...bodies: AgentJournalItemBody[]) => {
         show(bodies)
+        const turn = bodies.findLast((body) => body.kind === 'turn')
+        const turnId = turn?.kind === 'turn' ? turn.turnId : `t${journal.length}`
         context.turnEnded?.(
           sessionId,
-          `t${journal.length}`,
+          turnId,
           async () => ({ items: journal, openerIds: new Map() }),
           async (_id, body) => void notes.push(`${sessionId}: ${body.text}`)
         )
@@ -197,6 +215,7 @@ export function bot(memory: string, turnEndWaitMs?: number) {
   }
   return {
     conversation,
+    history: () => record.history('bot-1'),
     notes,
     read: () => files.get(MEMORY) ?? '',
     write: (text: string) => files.set(MEMORY, text),

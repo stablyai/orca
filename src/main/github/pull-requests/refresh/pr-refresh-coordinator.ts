@@ -73,6 +73,12 @@ export function addPRRefreshOutcomeObserver(observer: PRRefreshOutcomeObserver):
   return events.addOutcomeObserver(observer)
 }
 
+/** An automatic single-PR read outside the queue (a mergeability re-check) takes a start from the
+ *  queue's background budget; none while Auto-refresh is Off or the budget is spent. */
+export function takeBudgetedPRReadStart(): boolean {
+  return getPRAutoRefreshCadence() !== 'off' && pacing.takeBackgroundStart()
+}
+
 export function setPRRefreshRegistrationCheck(check: PRRefreshRegistrationCheck | null): void {
   drainer.registrationCheck = check
 }

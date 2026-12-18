@@ -9,8 +9,12 @@ import { applyJournalDomainSubmission } from './journal-domain-submission-admiss
 import { applyJournalDomainDispatch } from './journal-domain-dispatch'
 import { applyJournalDomainItem } from './journal-domain-item'
 import { readJournalDomainDispatchItem } from './journal-domain-dispatch-placement'
+import { readJournalSqlUsageLimitCut } from './journal-sql-status-cuts'
+import { JournalSqlStatusContext } from './journal-sql-status-context'
 import { journalDomainSubmission } from './journal-domain-status-inputs'
 import { JournalSqlScope } from './journal-sql-scope'
+import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import { codexTurnLifecycleIdentity } from '../../codex/structured/journal/codex-structured-journal-translation-turns'
 import { codexProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -76,7 +80,7 @@ function journal() {
       now++
     )
   }
-  const openTurn = (turnId: string, opener: string) =>
+  const openTurn = (turnId: string, opener: string, failedAt?: number) =>
     applyJournalDomainItem(
       db,
       target,
@@ -86,15 +90,15 @@ function journal() {
         body: {
           kind: 'turn',
           turnId,
-          state: 'running',
+          state: failedAt === undefined ? 'running' : 'completed',
+          ...(failedAt === undefined ? {} : { outcome: 'failure' as const, completedAt: failedAt }),
           userItemId: agentJournalSubmissionKey(opener)
         },
         options: { turnScope: { kind: 'thread' }, fence: 1 }
       },
       now++
     )
-  /** The agent took the message as a steer and answered it in `turnId`. */
-  const acceptSteer = (id: string, turnId: string) =>
+  const acceptSteer = (id: string, turnId: string, via: 'start' | 'steer' = 'steer') =>
     applyJournalDomainDispatch(
       db,
       target,
@@ -105,7 +109,7 @@ function journal() {
           fence: 1,
           state: 'accepted',
           providerIdentity: { provider: 'topo', clientMessageId: id },
-          answeredInTurn: { turn: codexTurnLifecycleIdentity('chat', turnId), via: 'steer' }
+          answeredInTurn: { turn: codexTurnLifecycleIdentity('chat', turnId), via }
         }
       },
       now++
@@ -134,7 +138,7 @@ function journal() {
   const answeringTurn = (id: string) =>
     journalDomainSubmission(new JournalSqlScope(db, target.sessionId, target.epoch), id)
       ?.answeredInTurn?.turnItemId
-  return { send, openTurn, acceptSteer, stopSteer, submission, scope, answeringTurn }
+  return { db, target, send, openTurn, acceptSteer, stopSteer, submission, scope, answeringTurn }
 }
 
 describe('a steer answered in a turn', () => {
@@ -146,8 +150,21 @@ describe('a steer answered in a turn', () => {
     chat.send('m2')
     const before = chat.scope('m2')
     chat.acceptSteer('m2', 't1')
-    expect(chat.answeringTurn('m2')).toBeDefined()
+    const turnItemId = chat.answeringTurn('m2')!
+    expect(turnItemId).toBeDefined()
     expect(chat.scope('m2')).toEqual(before)
+    chat.acceptSteer('m1', 't1', 'start')
+    const resetsAt = 1_800_003_600_000
+    chat.openTurn('t1', 'm1', 50)
+    const fact = agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt } })
+    const body = { kind: 'status' as const, ...agentSessionFailureWords(fact, { surface: 'row' }) }
+    const identity = { provider: 'topo' as const, clientMessageId: 't1-limit' }
+    const options = { turnScope: { kind: 'turn' as const, turnItemId }, fence: 1 }
+    applyJournalDomainItem(chat.db, chat.target, { kind: 'item', identity, body, options }, 51)
+    const ctx = new JournalSqlStatusContext(
+      new JournalSqlScope(chat.db, chat.target.sessionId, chat.target.epoch)
+    )
+    expect(readJournalSqlUsageLimitCut(ctx)).toMatchObject({ turnItemId, resetsAt, chain: 0 })
   })
 
   it('moves into the turn when that turn began after the message was sent', () => {

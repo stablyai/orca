@@ -1,3 +1,4 @@
+import { BackendTerminalPreview } from './backend-terminal-preview'
 import {
   installBackendWindowsGitEnvironment,
   registerBackendCatalogIpcHandlers
@@ -162,6 +163,8 @@ export async function startDesktopBackendRuntimeHost(args: {
   const { httpProxyUrl, httpProxyBypassRules } = store.getSettings()
   void notifyHost({ op: 'proxySettings', httpProxyUrl, httpProxyBypassRules })
   terminalIpcHost.attachRuntime(runtime)
+  const previews = new BackendTerminalPreview(runtime)
+  registerCleanup(() => previews.dispose())
   const hasLiveDesktopRenderer = (): boolean => coreIpcHost.syntheticSenderCount() > 0
   let onCoreIpcSenderCleanup: ((senderId: number) => void) | undefined
   const ipcOptions = {
@@ -192,7 +195,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
 
   return {
-    terminal: terminalIpcHost.direct,
+    terminal: previews.withPty(terminalIpcHost.direct),
     async invokeControl(method, params, signal) {
       if (method === BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD) {
         const { connectionId, senderId } = BackendRuntimeCleanupConnectionParamsSchema.parse(params)
@@ -237,7 +240,10 @@ export async function startDesktopBackendRuntimeHost(args: {
             method: rpc.method,
             params: rpc.params
           },
-          desktopRuntimeDispatchOptions(rpc.connectionId, signal, rpc.method)
+          {
+            ...desktopRuntimeDispatchOptions(rpc.connectionId, signal, rpc.method),
+            windowKey: rpc.windowKey
+          }
         )
       }
       if (method === BACKEND_RUNTIME_SUBSCRIBE_METHOD) {

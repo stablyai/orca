@@ -2621,6 +2621,12 @@
     },
     "tasksHeader": "Tareas",
     "taskCreate": "Crear espacio de trabajo",
+    "retrySettings": "Reintentar la búsqueda de ajustes",
+    "retryTasks": "Reintentar la búsqueda de tareas",
+    "settingsSearchFailed": "No se pudieron buscar los ajustes",
+    "settingsSearchTimedOut": "Se agotó el tiempo de búsqueda de ajustes",
+    "waitForSettings": "Seguir esperando los ajustes",
+    "waitAgain": "Seguir esperando",
     "taskSearchLoading": "Buscando tareas…",
     "taskSearchFailed": "No se pudieron buscar algunas fuentes de tareas",
     "taskSearchRetry": "Reintentar",
@@ -4946,6 +4952,9 @@
         "closeAsCompleted": "Cerrar como completado",
         "closeAsNotPlanned": "Cerrar como no planificado",
         "closeAsDuplicate": "Cerrar como duplicado",
+        "issueStateCompleted": "Completado",
+        "issueStateNotPlanned": "No planificado",
+        "issueStateDuplicate": "Duplicado",
         "duplicateIssueMissing": "Introduce un número de issue de este repositorio.",
         "duplicateIssueNotInteger": "Usa un número de issue entero.",
         "duplicateIssueNotPositive": "Usa un número de issue positivo.",
@@ -6265,7 +6274,9 @@
                   "097a982ee0": "Cargando archivos...",
                   "90eb94dc48": "Introduce una URL http:// o https://.",
                   "queryTooLarge": "El texto de búsqueda es demasiado grande.",
-                  "absolutePathRemoteBlocked": "Las rutas absolutas requieren un espacio de trabajo local."
+                  "absolutePathRemoteBlocked": "Las rutas absolutas requieren un espacio de trabajo local.",
+                  "checkingDomain": "Comprobando dominio…",
+                  "domainLookupFailed": "No se pudo verificar el dominio. Introduce una URL http:// o https://."
                 }
               },
               "menu": {
@@ -7391,6 +7402,7 @@
               "9365b14a4e": "Nueva entrada",
               "3de9bf87fc": "Aún no hay modelo",
               "recentCombinedActivity": "Actividad combinada reciente de tokens de Claude, Codex, OpenCode y Muse.",
+              "usageUnavailableForDay": "No hay datos de uso disponibles para el {{day}}.",
               "statusScanning": "Exploración",
               "statusEnabled": "Activado",
               "statusOff": "Apagado",
@@ -8018,6 +8030,9 @@
           "0ae45b8238": "my-project",
           "a8149a3a5a": "Nombre",
           "11fd2a7db8": "Repositorio Git",
+          "folder": "Carpeta",
+          "projectType": "Tipo de proyecto",
+          "gitRequiredForGitRepo": "Se necesita Git para un repositorio Git. Elige Carpeta para crear uno sin Git.",
           "5e97f0c4b9": "Proyecto creado",
           "2c12db1511": "Proyecto ya agregado",
           "875dda0995": "Introduce una ruta padre del host.",
@@ -8027,7 +8042,6 @@
           "b100311784": "Ponle un nombre y Topo creará un proyecto real con valores predeterminados sensatos.",
           "685b5eefe1": "{{kind}} en {{parent}}",
           "2a762f3b19": "Comprobando Git en este host...",
-          "fe1e616c5b": "Git es necesario para crear un proyecto.",
           "c234df77f7": "Elige o introduce una carpeta padre del host antes de crear.",
           "3a13f6e88b": "ubicación no seleccionada",
           "6ed14c0281": "carpeta del host no seleccionada"
@@ -8830,7 +8844,7 @@
                   "d72789705e": "Comenzar desde una carpeta vacía",
                   "c709860596": "Crear nuevo proyecto",
                   "serverSshTitle": "Proyecto en un host SSH de este servidor",
-                  "serverSshAddOnThisComputer": "No disponible desde un servidor. Añade el host SSH en este ordenador para abrir sus proyectos.",
+                  "serverSshManagedServerGuidance": "No está disponible a través de otro servidor. Conéctate directamente al servidor de Topo administrado de ese host o abre una carpeta en este servidor.",
                   "fb4fc5380e": "Proyecto local, repositorio de Git o carpeta con muchos repositorios",
                   "2281fdc8c7": "Explorar carpeta",
                   "runtimeBrowseDescription": "Repositorio Git o carpeta existente en este host",
@@ -15470,7 +15484,11 @@
           "updateAll": "Actualizar todo…",
           "notFromCatalog": "fuera de catálogo",
           "allInstalledTitle": "Todos los plugins del catálogo están instalados",
-          "showInstalled": "Mostrar plugins instalados"
+          "showInstalled": "Mostrar plugins instalados",
+          "namedSourceFailedTitle": "No se pudo cargar {{value0}}.",
+          "namedSourceStaleTitle": "No se pudo actualizar {{value0}}.",
+          "results": "Resultados",
+          "allPlugins": "Todos los plugins"
         },
         "PluginDetailPage": {
           "bundled": "Incluido con Topo",
@@ -16932,7 +16950,14 @@
             "aiVaultSessionHistory": "Agentes",
             "folderWorkspaces": "Worktrees adjuntos",
             "parentPrChecks": "Checks de PR",
-            "creatingWorkspace": "Disponible cuando el espacio de trabajo esté listo"
+            "creatingWorkspace": "Disponible cuando el espacio de trabajo esté listo",
+            "explorer": "Explorador",
+            "sourceControl": "Control de código fuente",
+            "checks": "Checks",
+            "ports": "Puertos",
+            "vault": "AI Vault",
+            "workspaces": "Espacios de trabajo",
+            "prChecks": "Checks de PR"
           },
           "right": {
             "panel": {
@@ -19704,7 +19729,10 @@
           },
           "diffCommentZoneCard": {
             "noteAlreadySent": "Nota ya enviada"
-          }
+          },
+          "displacedFailedSubmit": "No se pudo guardar el comentario en la línea {{line}}",
+          "restoreDraft": "Restaurar",
+          "discardDraft": "Descartar"
         }
       },
       "dictation": {
@@ -21823,10 +21851,25 @@
         },
         "PluginCatalogHighlights": {
           "justNow": "justo ahora",
-          "added": "Agregado {{value0}}"
+          "added": "Agregado {{value0}}",
+          "seeAll": "Ver todo",
+          "popular": "Populares",
+          "topThemes": "Temas destacados",
+          "seeAllLabel": "Ver todo: {{value0}}",
+          "popularDetail": "herramientas más instaladas",
+          "topThemesDetail": "temas e iconos",
+          "newThisWeek": "Nuevos esta semana"
         },
         "PluginsPage": {
           "close": "Cerrar plugins"
+        },
+        "PluginBrowseAll": {
+          "sortLabel": "Ordenar plugins",
+          "sortPopular": "Más instalados",
+          "sortNewest": "Más recientes",
+          "sortName": "Nombre",
+          "showMore": "Mostrar más · quedan {{value0}}",
+          "showEverything": "Todos los plugins"
         }
       },
       "agent-workspace-trust-decision": {
@@ -23572,7 +23615,7 @@
         "antigravityCompact": "Compactar la conversación ahora (resumir el historial para liberar la ventana de contexto)",
         "antigravityGoal": "Ejecutar hasta completar totalmente el objetivo indicado",
         "antigravityGrillMe": "Entrevistarme para acordar un plan",
-        "antigravityLearn": "Analizar aciertos o correcciones recientes para guardar skills o reglas reutilizables",
+        "antigravityLearn": "Analizar aciertos o correcciones recientes para guardar habilidades o reglas reutilizables",
         "antigravityPlan": "Planificar con cuidado antes de ejecutar una tarea",
         "antigravitySchedule": "Ejecutar una instrucción según una programación periódica o un temporizador único",
         "antigravityTeamwork": "Invocar a un equipo de agentes para abordar proyectos grandes de forma autónoma",
@@ -24459,6 +24502,8 @@
         "videoUnavailable": "Este vídeo no se puede reproducir aquí.",
         "zoomIn": "Acercar",
         "annotateTooLarge": "Esta imagen es demasiado grande para dibujar notas (más de 33 megapíxeles).",
+        "imageChanged": "La imagen cambió. Borra las notas para añadir otras nuevas.",
+        "imageChangedDraft": "La imagen cambió. Descarta esta nota para ver la imagen nueva.",
         "imageNotReady": "La imagen aún no está lista.",
         "closeNoMessageBox": "No hay cuadro de mensaje.",
         "closeNoImages": "Este chat no admite imágenes.",
@@ -26145,6 +26190,21 @@
         "agent": {
           "folderBody": "Se abre al crear este espacio de trabajo."
         }
+      },
+      "appRail": {
+        "activity": {
+          "title": "Entérate de cuándo te necesitan los agentes",
+          "body": "Las preguntas, las ejecuciones terminadas y las solicitudes de bots llegan a una sola bandeja. Un punto azul indica que hay algo pendiente."
+        },
+        "pages": {
+          "title": "Todas las páginas a un clic",
+          "body": "Tareas, Automatizaciones, Habilidades y más ahora están en la barra. Usa ••• para elegir cuáles se muestran."
+        },
+        "hide": {
+          "title": "¿Necesitas espacio? Escóndela",
+          "body": "Usa la pestaña del borde de la barra para activar o desactivar la ocultación automática. Después del recorrido, apunta al borde izquierdo de la ventana para mostrar la barra oculta.",
+          "action": "Listo"
+        }
       }
     },
     "dictation": {
@@ -26622,7 +26682,9 @@
     },
     "guestRecovery": {
       "title": "La página del navegador se detuvo",
-      "failed": "La página del navegador se detuvo inesperadamente. Reintenta para restaurarla."
+      "failed": "La página del navegador se detuvo inesperadamente. Reintenta para restaurarla.",
+      "keyringUnavailable": "Desbloquea tu llavero y reinicia Topo con --password-store=gnome-libsecret para GNOME Keyring o --password-store=kwallet6 para KWallet.",
+      "keychainUnavailable": "Configura y desbloquea el llavero del sistema y, después, reinicia Topo desde una sesión de escritorio iniciada."
     },
     "claimedDownload": {
       "saved": "Guardado en {{place}}"
@@ -27692,6 +27754,13 @@
       "chatBillingShort": "GCP",
       "addAdc": "Este host usa gcloud. Quita la variable AGY_ADC_AUTH para agregar una cuenta de Google.",
       "addCheck": "Comprobando disponibilidad de inicio de sesión de Antigravity…",
+      "replaceKeyMenu": "Reemplazar clave…",
+      "editSettingsMenu": "Editar ajustes…",
+      "useGoogleInstead": "Usar una cuenta de Google en su lugar",
+      "chatsUseKey": "Los chats nuevos usan esta clave",
+      "chatsUseLogin": "Los chats nuevos usan este inicio de sesión",
+      "terminalUses": "agy en la terminal usa esta cuenta",
+      "chatsUseActive": "Los chats nuevos usan la cuenta activa",
       "addExpired": "Vuelve a iniciar sesión en la cuenta caducada primero.",
       "addInstall": "Instala la CLI de agy en este host para agregar una cuenta.",
       "addPlatform": "Usa agy en una terminal para iniciar sesión en este host.",
@@ -27856,7 +27925,9 @@
     },
     "pause": {
       "pause": "Pausar cuenta del cambio automático",
-      "resume": "Reanudar cuenta para el cambio automático"
+      "resume": "Reanudar cuenta para el cambio automático",
+      "badge": "En pausa",
+      "badgeTooltip": "En pausa para el cambio automático"
     },
     "rowMenu": {
       "moreActions": "Más acciones",
@@ -27980,6 +28051,8 @@
       "quitDuringMoveDescription": "Un proyecto se está moviendo a su host WSL. ¿Salir de todos modos? El traslado se deshará en el próximo inicio.",
       "quitDuringMoveConfirm": "Salir de todos modos"
     },
+    "loadingActivity": "Cargando actividad…",
+    "loadingBots": "Cargando bots…",
     "startupWorktreeRefresh": {
       "loading": "Buscando espacios de trabajo…"
     },
@@ -28368,6 +28441,7 @@
   "common": {
     "new": "Nuevo",
     "search": "Buscar",
+    "loading": "Cargando…",
     "retry": "Reintentar",
     "cancel": "Cancelar",
     "unassigned": "Sin asignar",
@@ -28465,6 +28539,7 @@
     "fileDrop": {
       "copyUploadedPaths": "Copiar rutas",
       "copyUploadedPathsFailed": "No se pudieron copiar las rutas de los archivos subidos.",
+      "skippedControlPaths": "Este terminal de Windows omitió las rutas que contienen caracteres de control.",
       "uploadedWithoutPaste": "Subida completada, pero no se pudieron pegar las rutas en el terminal."
     },
     "newerDaemonBanner": {
@@ -30277,12 +30352,20 @@
     },
     "install": {
       "title": "¿Agregar {{name}}?",
-      "profileDescription": "Se ejecuta en las pestañas que usan el perfil {{profile}}.",
-      "description": "Se ejecuta en las pestañas del navegador de Topo.",
-      "noAccess": "No solicita leer ni cambiar datos en sitios web.",
-      "canHeading": "Puede:",
       "cancel": "Cancelar",
-      "confirm": "Agregar extensión"
+      "noAccessSummary": "Sin acceso a datos de sitios web",
+      "allSitesSummary": "Acceso total a todos los sitios web",
+      "hideDetails": "Ocultar",
+      "moreDetails": "{{count}} más",
+      "details": "Detalles",
+      "batchTitle_one": "¿Añadir {{count}} extensión?",
+      "batchTitle_many": "¿Añadir {{count}} extensiones?",
+      "batchTitle_other": "¿Añadir {{count}} extensiones?",
+      "accessLabel": "Acceso",
+      "extensionsLabel": "Extensiones",
+      "profileLabel": "Perfil",
+      "unsupportedLabel": "Aún no disponible en Topo",
+      "add": "Añadir"
     },
     "uninstall": {
       "title": "¿Eliminar {{name}}?",
@@ -31587,7 +31670,8 @@
       "needYou_many": "{{count}} te necesitan",
       "addAnotherServer": "Agregar otro servidor",
       "telegram": "Chatea con el bot desde grupos de Telegram, temas de foros y mensajes directos.",
-      "lark": "Chatea con el bot desde grupos y mensajes directos de Feishu o Lark."
+      "lark": "Chatea con el bot desde grupos y mensajes directos de Feishu o Lark.",
+      "title": "Conectores"
     },
     "files": {
       "tab": "Archivos"
@@ -32564,6 +32648,7 @@
       "wslWaking": "Activando {{distro}}…",
       "hostWaking": "Activando…",
       "upload": "Subir",
+      "usePicture": "Usar",
       "defaultHostAsleep": "Tu host predeterminado {{host}} está suspendido. Selecciónalo para activarlo y crear el bot allí.",
       "defaultHostNoBots": "Topo en tu host predeterminado {{host}} aún no puede ejecutar bots.",
       "defaultHostNotConnected": "Tu host predeterminado {{host}} no está conectado. Conéctalo para crear el bot allí.",
@@ -33270,7 +33355,8 @@
         "label": "Filtrar por persona",
         "you": "Tú",
         "everyone": "Todos"
-      }
+      },
+      "kindConnector": "Chat de {{source}}"
     },
     "needs": {
       "access": "{{person}} pidió acceso",
@@ -33542,7 +33628,8 @@
       },
       "connect": {
         "linked": "Slack vinculado."
-      }
+      },
+      "setupTitle": "Configurar Slack"
     },
     "whoCanAsk": {
       "searching": "Buscando…",
@@ -33721,7 +33808,6 @@
       "there": "allí",
       "executionComputer": "el ordenador en el que se ejecuta este agente",
       "yourComputer": "tu equipo",
-      "confirmRoleWarning": "Cualquier persona con los roles {{roles}} en {{server}} —incluidas las que se agreguen más adelante— puede hacerle peticiones a {{name}} y usar sus herramientas. Las aprobaciones siguen dependiendo de ti.",
       "reachDiscord": "Publicar en Discord como {{name}}",
       "reachTelegram": "Publicar en Telegram como {{name}}",
       "reachLark": "Publicar en Feishu / Lark como {{name}}"
@@ -35123,7 +35209,8 @@
         "title": "¿Cerrar sesión de Discord como @{{username}}?",
         "one": "{{bots}} responde actualmente en Discord. Dejará de responder hasta que vuelvas a iniciar sesión como @{{username}}.",
         "many": "{{bots}} responden actualmente en Discord. Dejarán de responder hasta que vuelvas a iniciar sesión como @{{username}}."
-      }
+      },
+      "setupTitle": "Configurar Discord"
     },
     "connectorBrowser": {
       "openIn": "Abrir en…",
@@ -35148,7 +35235,8 @@
       "shareButton": "Compartir",
       "viewing": "Viendo el espacio de trabajo de {{name}}",
       "back": "Atrás",
-      "backTip": "Atrás (Esc)"
+      "backTip": "Atrás (Esc)",
+      "title": "Personas"
     },
     "offline": "Sin conexión",
     "telegram": {
@@ -35232,7 +35320,8 @@
         "noMatchDetail": "Las personas que {{name}} ha visto en Telegram aparecen aquí. Pídeles que envíen primero un mensaje en un grupo compartido o por mensaje directo.",
         "outsiders": "Cualquier otra persona recibirá una respuesta amable indicándole que te pregunte a ti.",
         "notYet": "Vuelve a conectar Telegram para agregar personas."
-      }
+      },
+      "setupTitle": "Configurar Telegram"
     },
     "lark": {
       "setup": {
@@ -35329,13 +35418,9 @@
         "appAlreadyLinked": "Esta aplicación de {{service}} ya está conectada en otro equipo. Desconéctala allí o usa una aplicación diferente."
       },
       "whoCanAsk": {
-        "searchIn": "Buscar personas en {{org}}",
         "peopleIn": "Personas en {{org}}",
-        "noMatch": "Ninguna persona coincide con «{{query}}»",
-        "noMatchDetail": "Las personas que {{name}} ha visto en {{org}} aparecen aquí.",
         "outsiders": "Al resto de las personas en {{org}} se les indica que solo el propietario o las personas invitadas pueden preguntar.",
-        "notYet": "Vuelve a conectar {{service}} para agregar personas de {{org}}.",
-        "loadFailed": "No se pudieron cargar las personas de {{service}}. Inténtalo de nuevo."
+        "notYet": "Vuelve a conectar {{service}} para agregar personas de {{org}}."
       },
       "connection": {
         "diagnosticsCopied": "Diagnóstico copiado al portapapeles",
@@ -35776,6 +35861,8 @@
     "unreadAfterUpdate": "Topo no pudo leer la versión de {{location}} después de la actualización.",
     "readsVersion": "Topo lee {{agent}} {{version}} desde {{location}}.",
     "readsBehindLatest": "Topo lee {{agent}} {{version}} desde {{location}}; la versión más reciente es {{latest}}.",
+    "unwritableInstall": "Topo no puede actualizar {{agent}}: está instalado en {{directory}}, donde esta cuenta no puede escribir. Actualízalo con la herramienta que lo instaló.",
+    "npmReleaseTooNew": "Tu configuración de npm establece {{settings}}, lo que impide que npm instale versiones demasiado recientes, y la última versión de {{agent}} lo es. Para actualizar ahora, cambia ese ajuste.",
     "failedStatus": "Falló",
     "cliOnHost": "{{cli}} en {{host}}",
     "openInstructions": "Abrir instrucciones de actualización",
@@ -35880,7 +35967,33 @@
     "activityNew": "Actividad nueva",
     "autoHide": "Ocultar barra automáticamente",
     "keepOpen": "Mantener barra abierta",
-    "hide": "Ocultar barra"
+    "hide": "Ocultar barra",
+    "intro": {
+      "notNow": "Ahora no",
+      "eyebrow": "Novedad en Topo",
+      "title": "Conoce la Barra de apps",
+      "body": "Todas las páginas a un clic, y una bandeja de Actividad que te avisa en cuanto un agente te necesita.",
+      "preview": "Ver vista previa",
+      "heroActivity": "Actividad",
+      "heroNeedYou": "2 te necesitan",
+      "heroRow1Title": "Claude te necesita",
+      "heroRow1Detail": "¿Aprobar el plan de migración?",
+      "heroRow2Title": "Bot de lanzamientos",
+      "heroRow2Detail": "Elige un revisor para el PR",
+      "heroRow3Title": "Codex terminó",
+      "heroRow3Detail": "Las 42 pruebas pasaron",
+      "previewRegion": "Vista previa de la Barra de apps",
+      "previewTitle": "Estás viendo una vista previa de la Barra de apps",
+      "previewBody": "Elige Mantener para guardar tus opciones de la barra.",
+      "goBack": "Volver",
+      "keep": "Mantener",
+      "keepFailed": "No se pudo guardar la Barra de apps. Vuelve a intentarlo.",
+      "keptTitle": "La Barra de apps y el Centro de actividad están activados",
+      "keptDescription": "Puedes cambiarlos o desactivarlos cuando quieras en Ajustes › Experimental.",
+      "openSettings": "Abrir ajustes",
+      "declinedTitle": "La Barra de apps seguirá desactivada",
+      "declinedDescription": "Puedes activar la Barra de apps cuando quieras en Ajustes › Experimental."
+    }
   },
   "chats": {
     "delete": {
@@ -36359,6 +36472,10 @@
       "hostAsleep": "{{host}} está en reposo. Estos reenvíos volverán a funcionar cuando se reactive: abre una terminal en él para reactivarlo.",
       "hostNeedsUpdate": "{{host}} necesita una actualización en {{machine}} antes de que estos reenvíos funcionen."
     }
+  },
+  "rightSidebar": {
+    "loadingNamedPanel": "Cargando {{panel}}…",
+    "loadingPanel": "Cargando panel…"
   },
   "projectSetup": {
     "absolutePath": "La ruta del proyecto debe ser una ruta absoluta",

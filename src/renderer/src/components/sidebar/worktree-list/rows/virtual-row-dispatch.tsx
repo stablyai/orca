@@ -7,6 +7,8 @@ import type {
 } from '../../../../../../shared/worktree/types'
 import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
+import { isWorkspaceItemRow } from '../listing/renderable-rows'
+import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
@@ -330,11 +332,16 @@ export function renderActiveFamilyBackdrops(
           )
         : 0) ?? 0
     const familyVariant =
-      rootRow.type === 'item' &&
-      isActiveSidebarWorkspace(rootRow.worktree, {
-        worktreeId: ctx.item.activeWorktreeId,
-        hostId: ctx.item.activeWorkspaceExecutionHostId
-      })
+      isWorkspaceItemRow(rootRow) &&
+      isActiveSidebarWorkspace(
+        rootRow.type === 'item'
+          ? rootRow.worktree
+          : folderWorkspaceToWorktree(rootRow.folderWorkspace),
+        {
+          worktreeId: ctx.item.activeWorktreeId,
+          hostId: ctx.item.activeWorkspaceExecutionHostId
+        }
+      )
         ? ctx.item.getActiveSurfaceVariant(rootRow)
         : 'primary'
     backdrops.push(

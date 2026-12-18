@@ -4,6 +4,7 @@ import type {
   SwitchReset
 } from './structured-agent-session-usage-limit-chain'
 import {
+  isEligibleSwitchChain,
   switchFreeIdentity,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
 } from './structured-agent-session-usage-limit-chain'
@@ -167,7 +168,9 @@ export function resolvePublishedUsageLimitState(args: {
     return undefined
   }
   const published = publishedUsageLimitContinue(cut, hold, state)
-  const canSwitch = cut.chain === 0 && published?.state === 'scheduled' && !published.limitedAccount
+  const chainEligible =
+    args.record?.provider === 'antigravity' ? cut.chain === 0 : isEligibleSwitchChain(cut.chain)
+  const canSwitch = chainEligible && published?.state === 'scheduled' && !published.limitedAccount
   const earlier =
     canSwitch &&
     !hold.unknownReset &&

@@ -5,6 +5,7 @@ import type { AntigravityAccountSelectResult } from '../../../../../shared/agent
 import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
 import { antigravityChatSignIn } from '../../../../antigravity/antigravity-chat-account'
 import { antigravitySignInHoldsNativeLogin } from '../../../../antigravity/antigravity-chat-sign-in'
+import { duringAccountSelection } from '../../../../antigravity/agy-restart-selection'
 import { AGY_HOST_SELECTION } from '../../../../antigravity/agy-account-selection'
 import { retireAgySharedServers } from '../../../../antigravity/agy-direct-login-revision'
 import {
@@ -72,7 +73,12 @@ export async function applyAntigravityAccountSelection(
     switched.wroteNative = details?.wroteNative === true
   }
   const rateLimits = runtime.getUsageRateLimits?.()
-  const state = await service.selectAccount(accountId, wrote, guard).catch((error: unknown) => {
+  const select = () => service.selectAccount(accountId, wrote, guard)
+  const selection =
+    target.runtime === 'host'
+      ? duringAccountSelection(select, () => switched.wroteNative === true)
+      : select()
+  const state = await selection.catch((error: unknown) => {
     const from = switched.previous
     if (from !== undefined) {
       if (target.runtime === 'host') {

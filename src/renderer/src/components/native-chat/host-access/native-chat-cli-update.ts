@@ -78,7 +78,8 @@ export function nativeChatCliUpdateAction(
   t: Translate = translate
 ): NonNullable<NativeChatComposerNotice['action']> | undefined {
   const update = setup?.update
-  if (!tooOld || !update) {
+  // A row Topo can only explain has no update to start; the CLI updates list shows why.
+  if (!tooOld || !update || update.update?.message) {
     return undefined
   }
   const running = update.run?.phase === 'running'

@@ -596,7 +596,7 @@
       "explanation": "続行すると、Agent はまず最後の手順が完了したかどうかを確認します。"
     },
     "restartNote": {
-      "continued": "再起動後、Topo はこの Agent に続行を依頼しました。あなたのプロンプトは再送信されていません。",
+      "continued": "再起動後、Topo は Agent に続行を依頼しました。",
       "refused": "再起動後、Topo はこのチャットを続行できませんでした。続けるにはメッセージを送信してください。",
       "unconfirmed": "再起動後、Topo はこの Agent に続行を依頼しましたが、実行されたかどうか確認できませんでした。別のメッセージを送信する前に、最新の返信を確認してください。",
       "notConnected": "再起動後、Topo はこのチャットに再接続できなかったため、Agent に続行を依頼していません。"
@@ -4800,6 +4800,11 @@
         "heading": "使用率",
         "description": "「ホーム」と「アカウント」の使用量バーには、各上限の使用済みまたは残りの量が表示されます。このスマートフォンに保存されます。"
       },
+      "files": {
+        "compactFolders": "フォルダーをまとめて表示",
+        "heading": "ファイル",
+        "compactFoldersDescription": "ネストしたフォルダーを src/main/kotlin のように 1 行で表示します。"
+      },
       "theme": {
         "dark": "ダーク",
         "description": "「システム」はこのデバイスのライト／ダーク設定に従います。",
@@ -8596,6 +8601,7 @@
       "open": "開く",
       "delete": "チャットを削除",
       "noMessages": "まだメッセージはありません",
+      "kindConnector": "{{source}} チャット",
       "showMoreWorkers_one": "さらに {{count}} 個のワーカーを表示",
       "moreMatches_one": "他 {{count}} 件が一致しました。絞り込むには名前の続きを入力してください。"
     },
@@ -9532,10 +9538,16 @@
     },
     "list": {
       "cantReach": "{{host}} に接続できません。オンラインに戻るとボットが表示されます。",
+      "waitingFor": "{{host}} の接続待ち…",
+      "notConnected": "{{host}} は接続されていません。コンピュータで確認してください。",
+      "checkOnComputer": "コンピュータで {{host}} を確認してください。",
+      "wslStopped": "{{host}} は停止しています。コンピュータで起動してください。",
+      "wslUnavailable": "{{host}} は接続されていません。コンピュータで開いてください。",
+      "discoveryFailed": "サーバーを確認できませんでした。下に引いて再試行してください。",
       "noBotsYet": "ボットはまだありません。",
       "offline": "オフライン",
       "offEnd": "{{host}} のボットはオフです。",
-      "readFailed": "{{host}} のボットを読み込めませんでした。",
+      "readFailed": "{{host}} のボットを読み込めませんでした。下に引いて再試行してください。",
       "updateToSee": "ボットを表示するには、{{host}} の Topo を更新してください。",
       "showMore": "さらに {{count}} 件を表示",
       "showMoreBots_other": "さらに {{count}} 件のボットを表示",
@@ -9552,6 +9564,8 @@
     "section": {
       "title": "Bots",
       "summary": "{{title}}、ボット {{total}} 件、対応が必要 {{attention}} 件、未読 {{unread}} 件、作業中 {{working}} 件",
+      "loadingStatus": "ボットを読み込み中…",
+      "loadingShort": "読み込み中…",
       "newBot": "新規ボット",
       "reorderTitle": "ボットを並べ替え",
       "reorder": "並べ替え…"

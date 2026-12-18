@@ -81,9 +81,9 @@ export async function spawnLocalPty(
     const incarnationId = randomUUID()
     let plan = createLocalPtyLaunchPlan(args, getOptions)
     if (plan instanceof DeferredLocalPtyLaunchPlan) {
-      const pwsh = await plan.pwsh
+      const resolved = await plan.pending
       throwIfCanceled()
-      plan = plan.finish(pwsh)
+      plan = plan.finish(resolved)
     }
     throwIfCanceled()
     // Daemon-off (the daemon failed to start) a restore spawns here: same E9 hold as the daemon's.

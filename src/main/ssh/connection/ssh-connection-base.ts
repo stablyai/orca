@@ -10,6 +10,7 @@ import {
   hasPersistentUserConfiguredControlMaster,
   type SystemSshBuildArgsOptions
 } from '../system-transport/system-ssh-args'
+import type { SystemSshAskpassBridge } from '../system-transport/system-ssh-askpass'
 import type { SystemSshLoopbackRoute } from '../system-transport/forwarding/system-ssh-loopback-route'
 import { createSshOperationAbortError } from './ssh-exec-options'
 import type { SshConnectionCallbacks } from './ssh-connection-callbacks'
@@ -42,6 +43,8 @@ export abstract class SshConnectionBase {
   protected topoStorePinnedGeneration: number | null = null
   protected systemSshControlMasterDisabledForSession = false
   protected systemSshGssapiOnlyForSession = false
+  protected systemSshPath: string | null = null
+  protected systemSshAskpassBridge: SystemSshAskpassBridge | null = null
   protected systemSshLoopbackRoute: SystemSshLoopbackRoute | null = null
   protected systemSshLoopbackRouteStartingGeneration: number | null = null
   protected systemSshLoopbackRouteAbortController: AbortController | null = null
@@ -221,6 +224,12 @@ export abstract class SshConnectionBase {
     }
     if (this.systemSshLoopbackRoute) {
       options.loopbackRoute = this.systemSshLoopbackRoute.args
+    }
+    if (this.systemSshPath) {
+      options.sshPath = this.systemSshPath
+    }
+    if (this.systemSshAskpassBridge && !this.systemSshGssapiOnlyForSession) {
+      options.env = this.systemSshAskpassBridge.env
     }
     return options
   }

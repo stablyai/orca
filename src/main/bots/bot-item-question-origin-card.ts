@@ -54,7 +54,17 @@ function cutChars(text: string, max: number): string {
 }
 
 const ITEM_ASK_POST_ID_PREFIX = 'item-ask:'
+const ITEM_ASK_HASHED_POST_ID_PREFIX = 'item-ask-'
 const POSITIVE_INT = /^[1-9]\d*$/
+
+/** True for any legacy item-ask card postId (valid, malformed, or hashed) so it never falls through to chat. */
+export function isBotItemAskChoicePostId(choice: ConnectorChoiceRef | undefined): boolean {
+  return Boolean(
+    choice &&
+    (choice.postId.startsWith(ITEM_ASK_POST_ID_PREFIX) ||
+      choice.postId.startsWith(ITEM_ASK_HASHED_POST_ID_PREFIX))
+  )
+}
 
 export type ParsedBotItemAskChoice = {
   uid: string

@@ -16,6 +16,7 @@ export type WorkerThreadRole =
   | 'topo-foreign-sqlite-reader'
   | 'topo-github-cache-writer'
   | 'topo-google-pdf-text'
+  | 'topo-hang-pressure'
   | 'topo-journal-checkpoint'
   | 'topo-journal-sql-reader'
   | 'topo-journal-sql-writer'

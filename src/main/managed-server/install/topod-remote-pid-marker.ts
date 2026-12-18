@@ -16,6 +16,7 @@ import {
   posixProcessArgsShellFunction
 } from './topod-remote-host-support'
 import { posixCurrentBootIdentityAssignment } from './remote-install-lock-boot-identity'
+import { posixEndedPidNamespaceShellFunction } from './topod-ended-pid-namespace-shell'
 
 // A slot's PID marker can be empty or garbled after a crash; these shell pieces write it safely and judge it fail-closed (#51014).
 
@@ -219,6 +220,7 @@ export function posixSlotLaunchGuardCommands(args: {
       // Cleanly stopped legacy slot with pairing.available:false: boundEndpoint was already probed non-Topo/refused; require same local mount as slot.
       `${args.host.os === 'darwin' ? '' : '[ -n "$topod_pm" ] && '}{ [ -z "$topod_need_reboot_check" ] || [ "$topod_need_reboot_check" = "$topod_pm_file" ]; } && head -c ${TOPOD_READINESS_MAX_BYTES} "$topod_rfile" 2>/dev/null | grep -q '"boundEndpoint"[[:space:]]*:[[:space:]]*"ws://' && topod_path_is_local "$topod_sd" && topod_path_is_local "$topod_ud" && topod_sdev=$(stat ${devFlag} "$topod_sd" 2>/dev/null) && topod_udev=$(stat ${devFlag} "$topod_ud" 2>/dev/null) && [ -n "$topod_sdev" ] && [ "$topod_sdev" = "$topod_udev" ]; };`,
     // Require kernel reboot or verified same-PID-namespace identity before treating topod.lock as dead on Linux.
+    ...posixEndedPidNamespaceShellFunction(args.host),
     `topod_inst_lock_dead() { ` +
       'topod_lk_mid=$(topod_jstr machineIdentity "$topod_inst_lock"); ' +
       '{ [ -z "$topod_lk_mid" ] || { [ -n "$topod_lmid" ] && [ "$topod_lk_mid" = "$topod_lmid" ]; }; } || return 1; ' +
@@ -228,7 +230,7 @@ export function posixSlotLaunchGuardCommands(args: {
         args.host.os === 'darwin'
           ? 'topod_lk_pid=$(sed -n \'s/.*"pid"[[:space:]]*:[[:space:]]*\\([1-9][0-9]*\\).*/\\1/p\' "$topod_inst_lock" 2>/dev/null | head -n 1); case "$topod_lk_pid" in "" | 0* | *[!0-9]* | ??????????*) return 1 ;; esac; topod_pid_state "$topod_lk_pid"; [ $? -eq 1 ]; };'
           : 'topod_lk_bid=$(topod_jstr bootId "$topod_inst_lock"); topod_cur_bid=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null); [ -n "$topod_lk_bid" ] && [ -n "$topod_cur_bid" ] && [ "$topod_lk_bid" != "$topod_cur_bid" ] && return 0; ' +
-            'topod_lk_pns=$(topod_jstr linuxPidNs "$topod_inst_lock"); if [ -n "$topod_lk_pns" ]; then [ -n "$topod_pns" ] && [ "$topod_lk_pns" = "$topod_pns" ] || return 1; else topod_lk_host=$(topod_jstr host "$topod_inst_lock"); { [ -z "$topod_lk_host" ] || [ "$topod_lk_host" = "$topod_lnode" ]; } || return 1; case "$topod_lkm" in [0-9]*) [ "$(($(date +%s) - topod_lkm))" -ge 300 ] || return 1 ;; *) return 1 ;; esac; fi; ' +
+            'topod_lk_pns=$(topod_jstr linuxPidNs "$topod_inst_lock"); if [ -n "$topod_lk_pns" ]; then [ -n "$topod_pns" ] || return 1; if [ "$topod_lk_pns" != "$topod_pns" ]; then [ -n "$topod_lk_bid" ] && [ "$topod_lk_bid" = "$topod_cur_bid" ] && [ -n "$topod_lk_mid" ] && [ -n "$topod_lmid" ] && topod_pns_ended "$topod_lk_pns"; return $?; fi; else topod_lk_host=$(topod_jstr host "$topod_inst_lock"); { [ -z "$topod_lk_host" ] || [ "$topod_lk_host" = "$topod_lnode" ]; } || return 1; case "$topod_lkm" in [0-9]*) [ "$(($(date +%s) - topod_lkm))" -ge 300 ] || return 1 ;; *) return 1 ;; esac; fi; ' +
             'topod_lk_pid=$(sed -n \'s/.*"pid"[[:space:]]*:[[:space:]]*\\([1-9][0-9]*\\).*/\\1/p\' "$topod_inst_lock" 2>/dev/null | head -n 1); case "$topod_lk_pid" in "" | 0* | *[!0-9]* | ??????????*) return 1 ;; esac; ' +
             'topod_lk_st=$(topod_jstr linuxStartTicks "$topod_inst_lock"); case "$topod_lk_st" in *[!0-9]*) topod_lk_st= ;; esac; topod_pid_state "$topod_lk_pid"; topod_lks=$?; [ "$topod_lks" -eq 1 ] && return 0; [ "$topod_lks" -eq 0 ] && [ -n "$topod_lk_st" ] && { topod_lk_cs=$(topod_pstart "$topod_lk_pid" 2>/dev/null); [ -n "$topod_lk_cs" ] && [ "$topod_lk_cs" != "$topod_lk_st" ]; }; };'
       }`,

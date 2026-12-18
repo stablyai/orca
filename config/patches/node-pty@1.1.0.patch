@@ -170,7 +170,7 @@ index e2f9bc9131077b53ebc32d207207ad82804ff185..6c63bfaaf75128d88f9a2efece134763
      Terminal.prototype._parseEnv = function (env) {
          var keys = Object.keys(env || {});
 diff --git a/lib/unixTerminal.js b/lib/unixTerminal.js
-index 1ec12f796a822c78fba9ad7f6448c3987e325c23..2753191f1f2fa1688ebcdb4cc7baf54864ca8e73 100644
+index 1ec12f796a822c78fba9ad7f6448c3987e325c23..77713d732acace52f73e043efd5c4a1d05b608b0 100644
 --- a/lib/unixTerminal.js
 +++ b/lib/unixTerminal.js
 @@ -28,8 +28,12 @@ var native = utils_1.loadNativeModule('pty');
@@ -188,6 +188,15 @@ index 1ec12f796a822c78fba9ad7f6448c3987e325c23..2753191f1f2fa1688ebcdb4cc7baf548
  var DEFAULT_FILE = 'sh';
  var DEFAULT_NAME = 'xterm';
  var DESTROY_SOCKET_TIMEOUT_MS = 200;
+@@ -94,7 +98,7 @@ var UnixTerminal = /** @class */ (function (_super) {
+         if (encoding !== null) {
+             _this._socket.setEncoding(encoding);
+         }
+-        _this._writeStream = new CustomWriteStream(term.fd, (encoding || undefined));
++        _this._writeStream = new CustomWriteStream(term.fd, (encoding || undefined), _this._socket);
+         // setup
+         _this._socket.on('error', function (err) {
+             // NOTE: fs.ReadStream gets EAGAIN twice at first:
 @@ -229,11 +233,20 @@ var UnixTerminal = /** @class */ (function (_super) {
          }
          catch (e) { /* swallow */ }
@@ -228,7 +237,7 @@ index 1ec12f796a822c78fba9ad7f6448c3987e325c23..2753191f1f2fa1688ebcdb4cc7baf548
          this._cols = cols;
          this._rows = rows;
      };
-@@ -273,6 +291,13 @@ var UnixTerminal = /** @class */ (function (_super) {
+@@ -273,24 +291,42 @@ var UnixTerminal = /** @class */ (function (_super) {
      return UnixTerminal;
  }(terminal_1.Terminal));
  exports.UnixTerminal = UnixTerminal;
@@ -239,51 +248,120 @@ index 1ec12f796a822c78fba9ad7f6448c3987e325c23..2753191f1f2fa1688ebcdb4cc7baf548
 + * agent). Re-measure both before changing.
 + */
 +var EAGAIN_RETRY_DELAY_MS = 1;
++var IMMEDIATE_RETRIES = 3;
++var MAX_WRITE_BYTES = 1024;
  /**
   * A custom write stream that writes directly to a file descriptor with proper
   * handling of backpressure and errors. This avoids some event loop exhaustion
-@@ -285,10 +310,17 @@ var CustomWriteStream = /** @class */ (function () {
+  * issues that can occur when using the standard APIs in Node.
+  */
+ var CustomWriteStream = /** @class */ (function () {
+-    function CustomWriteStream(_fd, _encoding) {
++    function CustomWriteStream(_fd, _encoding, _socket) {
+         this._fd = _fd;
+         this._encoding = _encoding;
++        this._socket = _socket;
          this._writeQueue = [];
      }
      CustomWriteStream.prototype.dispose = function () {
 -        clearImmediate(this._writeImmediate);
-+        clearTimeout(this._writeImmediate);
-         this._writeImmediate = undefined;
+-        this._writeImmediate = undefined;
++        clearTimeout(this._writeRetry);
++        clearImmediate(this._writeSoon);
++        this._writeSoon = undefined;
++        this._writeRetry = undefined;
 +        // Topo: retire this stream's own copy of the master fd and drop what has
 +        // not shipped, so nothing queued here reaches a reused descriptor.
 +        this._fd = -1;
 +        this._writeQueue.length = 0;
      };
      CustomWriteStream.prototype.write = function (data) {
-+        if (this._fd < 0) {
+-        // Writes are put in a queue and processed asynchronously in order to handle
+-        // backpressure from the kernel buffer.
++        if (this._fd < 0 || this._socket.destroyed) {
 +            return;
 +        }
-         // Writes are put in a queue and processed asynchronously in order to handle
-         // backpressure from the kernel buffer.
++        // Preserve write order under backpressure.
          var buffer = typeof data === 'string'
-@@ -304,7 +336,8 @@ var CustomWriteStream = /** @class */ (function () {
-     CustomWriteStream.prototype._processWriteQueue = function () {
+             ? Buffer.from(data, this._encoding)
+             : Buffer.from(data);
+@@ -301,45 +337,43 @@ var CustomWriteStream = /** @class */ (function () {
+             }
+         }
+     };
+-    CustomWriteStream.prototype._processWriteQueue = function () {
++    CustomWriteStream.prototype._processWriteQueue = function (misses) {
++        if (misses === void 0) { misses = 0; }
          var _this = this;
-         this._writeImmediate = undefined;
+-        this._writeImmediate = undefined;
 -        if (this._writeQueue.length === 0) {
-+        // Topo: an in-flight fs.write can re-enter here after dispose().
-+        if (this._fd < 0 || this._writeQueue.length === 0) {
++        this._writeRetry = undefined;
++        this._writeSoon = undefined;
++        if (this._fd < 0 || this._socket.destroyed || this._writeQueue.length === 0) {
              return;
          }
          var task = this._writeQueue[0];
-@@ -314,9 +347,9 @@ var CustomWriteStream = /** @class */ (function () {
-         fs.write(this._fd, task.buffer, task.offset, function (err, written) {
-             if (err) {
-                 if ('code' in err && err.code === 'EAGAIN') {
+-        // Write to the underlying file descriptor and handle it directly, rather
+-        // than using the `net.Socket`/`tty.WriteStream` wrappers which swallow and
+-        // mask errors like EAGAIN and can cause the thread to block indefinitely.
+-        fs.write(this._fd, task.buffer, task.offset, function (err, written) {
+-            if (err) {
+-                if ('code' in err && err.code === 'EAGAIN') {
 -                    // `setImmediate` is used to yield to the event loop and re-attempt
 -                    // the write later.
 -                    _this._writeImmediate = setImmediate(function () { return _this._processWriteQueue(); });
-+                    // Paced, not `setImmediate`: a stalled reader keeps this branch EAGAIN-ing, and an
-+                    // immediate re-attempt turns the retry into a busy-loop on the daemon thread.
-+                    _this._writeImmediate = setTimeout(function () { return _this._processWriteQueue(); }, EAGAIN_RETRY_DELAY_MS);
-                 }
-                 else {
-                     // Stop processing immediately on unexpected error and log
+-                }
+-                else {
+-                    // Stop processing immediately on unexpected error and log
+-                    _this._writeQueue.length = 0;
+-                    console.error('Unhandled pty write error', err);
+-                }
++        // Topo: the Unix master is O_NONBLOCK. An async fs.write can run on a recycled fd.
++        var written;
++        try {
++            var length = Math.min(MAX_WRITE_BYTES, task.buffer.length - task.offset);
++            written = fs.writeSync(this._fd, task.buffer, task.offset, length);
++        }
++        catch (err) {
++            if (err.code !== 'EAGAIN' && err.code !== 'EWOULDBLOCK' && err.code !== 'EINTR') {
++                this._writeQueue.length = 0;
++                console.error('Unhandled pty write error', err);
+                 return;
+             }
+-            task.offset += written;
+-            if (task.offset >= task.buffer.byteLength) {
+-                _this._writeQueue.shift();
+-            }
+-            // Since there is more room in the kernel buffer, we can continue to write
+-            // until we hit EAGAIN or exhaust the queue.
+-            //
+-            // Note that old versions of bash, like v3.2 which ships in macOS, appears
+-            // to have a bug in its readline implementation that causes data
+-            // corruption when writes to the pty happens too quickly. Instead of
+-            // trying to workaround that we just accept it so that large pastes are as
+-            // fast as possible.
+-            // Context: https://github.com/microsoft/node-pty/issues/833
+-            _this._processWriteQueue();
+-        });
++            written = 0;
++        }
++        // Give an active reader three event-loop turns before pacing a stalled one.
++        if (!written && misses >= IMMEDIATE_RETRIES) {
++            // Only slow down for a blocked reader. Any partial write resets the delay.
++            var delay = misses >= IMMEDIATE_RETRIES + 32 ? 2 : EAGAIN_RETRY_DELAY_MS;
++            this._writeRetry = setTimeout(function () { return _this._processWriteQueue(misses + 1); }, delay);
++            return;
++        }
++        task.offset += written;
++        if (task.offset === task.buffer.length) {
++            this._writeQueue.shift();
++        }
++        if (this._writeQueue.length) {
++            this._writeSoon = setImmediate(function () { return _this._processWriteQueue(written ? 0 : misses + 1); });
++        }
+     };
+     return CustomWriteStream;
+ }());
 diff --git a/lib/utils.js b/lib/utils.js
 index af7918b6902a105a7c49813bc0bb4d687d87a7d4..3870bba49c32a3695d3ddbbf1bca9ecb56c7d700 100644
 --- a/lib/utils.js
@@ -1635,10 +1713,33 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
  }
  
 diff --git a/src/unixTerminal.ts b/src/unixTerminal.ts
-index 98733dc0cd752b554bd94e45904ca341ad141bba..4d5e2d9481f403e098faf6320307c6cfe62832bf 100644
+index 98733dc0cd752b554bd94e45904ca341ad141bba..9c08ed9302df0a2a4a5a0b76a10dbe4d13340a6f 100644
 --- a/src/unixTerminal.ts
 +++ b/src/unixTerminal.ts
-@@ -252,6 +252,15 @@ export class UnixTerminal extends Terminal {
+@@ -109,8 +109,7 @@ export class UnixTerminal extends Terminal {
+     if (encoding !== null) {
+       this._socket.setEncoding(encoding);
+     }
+-    this._writeStream = new CustomWriteStream(term.fd, (encoding || undefined) as BufferEncoding);
+-
++    this._writeStream = new CustomWriteStream(term.fd, (encoding || undefined) as BufferEncoding, this._socket);
+     // setup
+     this._socket.on('error', (err: any) => {
+       // NOTE: fs.ReadStream gets EAGAIN twice at first:
+@@ -166,6 +165,12 @@ export class UnixTerminal extends Terminal {
+     this._forwardEvents();
+   }
+
++  protected _close(): void {
++    super._close();
++    this._fd = -1;
++    this._writeStream?.dispose();
++  }
++
+   protected _write(data: string | Buffer): void {
+     this._writeStream.write(data);
+   }
+@@ -252,6 +257,15 @@ export class UnixTerminal extends Terminal {
      } catch (e) { /* swallow */ }
    }
  
@@ -1654,7 +1755,7 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..4d5e2d9481f403e098faf6320307c6cf
    /**
     * Gets the name of the process.
     */
-@@ -268,11 +277,11 @@ export class UnixTerminal extends Terminal {
+@@ -268,11 +282,11 @@ export class UnixTerminal extends Terminal {
     * TTY
     */
  
@@ -1668,7 +1769,7 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..4d5e2d9481f403e098faf6320307c6cf
      this._cols = cols;
      this._rows = rows;
    }
-@@ -306,6 +315,14 @@ interface IWriteTask {
+@@ -306,6 +320,16 @@ interface IWriteTask {
    offset: number;
  }
  
@@ -1679,28 +1780,36 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..4d5e2d9481f403e098faf6320307c6cf
 + * agent). Re-measure both before changing.
 + */
 +const EAGAIN_RETRY_DELAY_MS = 1;
++const IMMEDIATE_RETRIES = 3;
++const MAX_WRITE_BYTES = 1024;
 +
  /**
   * A custom write stream that writes directly to a file descriptor with proper
   * handling of backpressure and errors. This avoids some event loop exhaustion
-@@ -314,20 +331,28 @@ interface IWriteTask {
+@@ -314,22 +338,33 @@ interface IWriteTask {
  class CustomWriteStream implements IDisposable {
  
    private readonly _writeQueue: IWriteTask[] = [];
 -  private _writeImmediate: NodeJS.Immediate | undefined;
-+  private _writeImmediate: NodeJS.Timeout | undefined;
++  private _writeRetry: NodeJS.Timeout | undefined;
++  private _writeSoon: NodeJS.Immediate | undefined;
  
    constructor(
 -    private readonly _fd: number,
+-    private readonly _encoding: BufferEncoding
 +    private _fd: number,
-     private readonly _encoding: BufferEncoding
++    private readonly _encoding: BufferEncoding,
++    private readonly _socket: net.Socket
    ) {
    }
  
    dispose(): void {
 -    clearImmediate(this._writeImmediate);
-+    clearTimeout(this._writeImmediate);
-     this._writeImmediate = undefined;
+-    this._writeImmediate = undefined;
++    clearTimeout(this._writeRetry);
++    clearImmediate(this._writeSoon);
++    this._writeSoon = undefined;
++    this._writeRetry = undefined;
 +    // Topo: retire this stream's own copy of the master fd and drop what has
 +    // not shipped, so nothing queued here reaches a reused descriptor.
 +    this._fd = -1;
@@ -1708,36 +1817,94 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..4d5e2d9481f403e098faf6320307c6cf
    }
  
    write(data: string | Buffer): void {
-+    if (this._fd < 0) {
+-    // Writes are put in a queue and processed asynchronously in order to handle
+-    // backpressure from the kernel buffer.
++    if (this._fd < 0 || this._socket.destroyed) {
 +      return;
 +    }
 +
-     // Writes are put in a queue and processed asynchronously in order to handle
-     // backpressure from the kernel buffer.
++    // Preserve write order under backpressure.
      const buffer = typeof data === 'string'
-@@ -345,7 +370,8 @@ class CustomWriteStream implements IDisposable {
-   private _processWriteQueue(): void {
-     this._writeImmediate = undefined;
+       ? Buffer.from(data, this._encoding)
+       : Buffer.from(data);
+@@ -342,47 +377,41 @@ class CustomWriteStream implements IDisposable {
+     }
+   }
  
+-  private _processWriteQueue(): void {
+-    this._writeImmediate = undefined;
+-
 -    if (this._writeQueue.length === 0) {
-+    // Topo: an in-flight fs.write can re-enter here after dispose().
-+    if (this._fd < 0 || this._writeQueue.length === 0) {
++  private _processWriteQueue(misses = 0): void {
++    this._writeRetry = undefined;
++    this._writeSoon = undefined;
++    if (this._fd < 0 || this._socket.destroyed || this._writeQueue.length === 0) {
        return;
      }
  
-@@ -357,9 +383,9 @@ class CustomWriteStream implements IDisposable {
-     fs.write(this._fd, task.buffer, task.offset, (err, written) => {
-       if (err) {
-         if ('code' in err && err.code === 'EAGAIN') {
+     const task = this._writeQueue[0];
+-
+-    // Write to the underlying file descriptor and handle it directly, rather
+-    // than using the `net.Socket`/`tty.WriteStream` wrappers which swallow and
+-    // mask errors like EAGAIN and can cause the thread to block indefinitely.
+-    fs.write(this._fd, task.buffer, task.offset, (err, written) => {
+-      if (err) {
+-        if ('code' in err && err.code === 'EAGAIN') {
 -          // `setImmediate` is used to yield to the event loop and re-attempt
 -          // the write later.
 -          this._writeImmediate = setImmediate(() => this._processWriteQueue());
-+          // Paced, not `setImmediate`: a stalled reader keeps this branch EAGAIN-ing, and an
-+          // immediate re-attempt turns the retry into a busy-loop on the daemon thread.
-+          this._writeImmediate = setTimeout(() => this._processWriteQueue(), EAGAIN_RETRY_DELAY_MS);
-         } else {
-           // Stop processing immediately on unexpected error and log
-           this._writeQueue.length = 0;
+-        } else {
+-          // Stop processing immediately on unexpected error and log
+-          this._writeQueue.length = 0;
+-          console.error('Unhandled pty write error', err);
+-        }
++    // Topo: the Unix master is O_NONBLOCK. An async fs.write can run on a recycled fd.
++    let written: number;
++    try {
++      const length = Math.min(MAX_WRITE_BYTES, task.buffer.length - task.offset);
++      written = fs.writeSync(this._fd, task.buffer, task.offset, length);
++    } catch (err) {
++      const code = (err as NodeJS.ErrnoException).code;
++      if (code !== 'EAGAIN' && code !== 'EWOULDBLOCK' && code !== 'EINTR') {
++        this._writeQueue.length = 0;
++        console.error('Unhandled pty write error', err);
+         return;
+       }
+-
+-      task.offset += written;
+-      if (task.offset >= task.buffer.byteLength) {
+-        this._writeQueue.shift();
+-      }
+-
+-      // Since there is more room in the kernel buffer, we can continue to write
+-      // until we hit EAGAIN or exhaust the queue.
+-      //
+-      // Note that old versions of bash, like v3.2 which ships in macOS, appears
+-      // to have a bug in its readline implementation that causes data
+-      // corruption when writes to the pty happens too quickly. Instead of
+-      // trying to workaround that we just accept it so that large pastes are as
+-      // fast as possible.
+-      // Context: https://github.com/microsoft/node-pty/issues/833
+-      this._processWriteQueue();
+-    });
++      written = 0;
++    }
++    // Give an active reader three event-loop turns before pacing a stalled one.
++    if (!written && misses >= IMMEDIATE_RETRIES) {
++      // Only slow down for a blocked reader. Any partial write resets the delay.
++      const delay = misses >= IMMEDIATE_RETRIES + 32 ? 2 : EAGAIN_RETRY_DELAY_MS;
++      this._writeRetry = setTimeout(() => this._processWriteQueue(misses + 1), delay);
++      return;
++    }
++    task.offset += written;
++    if (task.offset === task.buffer.length) {
++      this._writeQueue.shift();
++    }
++    if (this._writeQueue.length) {
++      this._writeSoon = setImmediate(() => this._processWriteQueue(written ? 0 : misses + 1));
++    }
+   }
+ }
 diff --git a/src/utils.ts b/src/utils.ts
 index 81a70c77a18e25c50b26f0d80aa0e8d8c2672805..f23925ec12a9c36ed78bc82b263f3d588fdc2a3e 100644
 --- a/src/utils.ts

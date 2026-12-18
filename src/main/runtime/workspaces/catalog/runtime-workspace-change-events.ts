@@ -11,7 +11,7 @@ import { NativeChatLaunchDraftOwner } from '../../agent-session/launch/native-ch
 
 type CatalogDesktopSink = Pick<
   RuntimeNotifier,
-  'reposChanged' | 'worktreesChanged' | 'workspaceMetadataSet'
+  'reposChanged' | 'worktreesChanged' | 'workspaceMetadataSet' | 'workspaceCleanupRunFinished'
 >
 
 export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraftOwner {
@@ -91,7 +91,8 @@ export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraft
 
   /** The cleanup runner finished a run on this host; clients may toast. */
   notifyWorkspaceCleanupRunFinished(run: WorkspaceCleanupRunFinishedEvent['run']): void {
-    this.notifier?.workspaceCleanupRunFinished?.(run)
+    const desktop = this.notifier ?? this.catalogDesktopSink
+    desktop?.workspaceCleanupRunFinished?.(run)
     this.emitClientEvent({ type: 'workspaceCleanupRunFinished', run })
   }
 }

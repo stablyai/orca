@@ -122,7 +122,7 @@ export function createRepoAddActions(
         const repoIdentity = getRepoHostIdentity(repo)
         const alreadyAdded = get().repos.some((r) => getRepoHostIdentity(r) === repoIdentity)
         if (alreadyAdded) {
-          get().clearTopoHookTrustForRepo(repo.id)
+          get().clearTopoHookTrustForRepo(repo.id, getRepoExecutionHostId(repo), { silent: true })
         }
         set((s) => {
           const existing = s.repos.find((r) => getRepoHostIdentity(r) === repoIdentity)

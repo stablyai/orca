@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   clearManagedAgentHookOutcomes,
   mergeManagedAgentHookReport,
@@ -18,6 +18,13 @@ import { writeRuntimeEnvironmentSidecarEntry } from '../../../../../shared/remot
 import { parsePairingCode } from '../../../../../shared/remote-runtime/pairing/pairing'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { RpcContext } from '../../core'
+
+// Hook status reads the agent configs in the host home, independently of Topo's user data.
+const home = vi.hoisted(() => ({ dir: '' }))
+vi.mock('node:os', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  homedir: () => home.dir
+}))
 
 const cleanups: (() => Promise<void> | void)[] = []
 afterEach(async () => {
@@ -104,6 +111,7 @@ describe('agentHooks.status across managed SSH hosts (#27399)', () => {
 
   it('reports live, unsupported, and unavailable SSH-managed hosts over real E2EE RPC without remote recursion', async () => {
     const root = mkdtempSync(join(tmpdir(), 'agent-hooks-status-27399-'))
+    home.dir = root
     const liveUserData = join(root, 'live-ud')
     const oldUserData = join(root, 'old-ud')
     const downUserData = join(root, 'down-ud')

@@ -106,7 +106,9 @@
     },
     "guestRecovery": {
       "title": "Page du navigateur arrêtée",
-      "failed": "La page du navigateur s'est arrêtée de manière inattendue. Réessayez pour la restaurer."
+      "failed": "La page du navigateur s'est arrêtée de manière inattendue. Réessayez pour la restaurer.",
+      "keyringUnavailable": "Déverrouillez votre trousseau et redémarrez Topo avec --password-store=gnome-libsecret pour GNOME Keyring ou --password-store=kwallet6 pour KWallet.",
+      "keychainUnavailable": "Configurez et déverrouillez le trousseau du système, puis redémarrez Topo depuis une session de bureau ouverte."
     },
     "claimedDownload": {
       "saved": "Enregistré dans {{place}}"
@@ -3026,6 +3028,12 @@
     },
     "tasksHeader": "Tâches",
     "taskCreate": "Créer un espace de travail",
+    "retrySettings": "Relancer la recherche des paramètres",
+    "retryTasks": "Relancer la recherche des tâches",
+    "settingsSearchFailed": "Impossible de rechercher dans les paramètres",
+    "settingsSearchTimedOut": "La recherche dans les paramètres a expiré",
+    "waitForSettings": "Patienter encore pour les paramètres",
+    "waitAgain": "Patienter encore",
     "taskSearchLoading": "Recherche des tâches…",
     "taskSearchFailed": "Certaines sources de tâches n'ont pas pu être recherchées",
     "taskSearchRetry": "Réessayer",
@@ -5351,6 +5359,9 @@
         "closeAsCompleted": "Fermer comme terminée",
         "closeAsNotPlanned": "Fermer comme non planifiée",
         "closeAsDuplicate": "Fermer comme doublon",
+        "issueStateCompleted": "Terminé",
+        "issueStateNotPlanned": "Non planifié",
+        "issueStateDuplicate": "Doublon",
         "duplicateIssueMissing": "Saisissez un numéro d'issue de ce dépôt.",
         "duplicateIssueNotInteger": "Utilisez un numéro d'issue entier.",
         "duplicateIssueNotPositive": "Utilisez un numéro d'issue positif.",
@@ -6670,7 +6681,9 @@
                   "097a982ee0": "Chargement des fichiers...",
                   "90eb94dc48": "Saisissez une URL http:// ou https://.",
                   "queryTooLarge": "Le texte recherché est trop long.",
-                  "absolutePathRemoteBlocked": "Les chemins absolus nécessitent un espace de travail local."
+                  "absolutePathRemoteBlocked": "Les chemins absolus nécessitent un espace de travail local.",
+                  "checkingDomain": "Vérification du domaine…",
+                  "domainLookupFailed": "Impossible de vérifier le domaine. Saisissez une URL http:// ou https://."
                 }
               },
               "menu": {
@@ -7731,6 +7744,7 @@
               "statusEnabled": "Activé",
               "statusOff": "Désactivé",
               "recentCombinedActivity": "Activité récente combinée des tokens Claude, Codex, OpenCode et Muse.",
+              "usageUnavailableForDay": "Les données d’utilisation du {{day}} sont indisponibles.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "Tokens : {{tokens}}",
               "sessionCount_one": "{{formatted}} session",
@@ -8355,11 +8369,13 @@
           "0ae45b8238": "my-project",
           "a8149a3a5a": "Nom",
           "11fd2a7db8": "Dépôt Git",
+          "folder": "Dossier",
+          "projectType": "Type de projet",
+          "gitRequiredForGitRepo": "Git est requis pour un dépôt Git. Choisissez Dossier pour en créer un sans Git.",
           "c7b9f94456": "Créer un nouveau projet",
           "b100311784": "Nommez-le et Topo créera un vrai projet avec des valeurs par défaut sensées.",
           "685b5eefe1": "{{kind}} dans {{parent}}",
           "2a762f3b19": "Vérification de Git sur cet hôte...",
-          "fe1e616c5b": "Git est requis pour créer un projet.",
           "c234df77f7": "Choisissez ou saisissez un dossier parent sur l'hôte avant de créer.",
           "3a13f6e88b": "emplacement non sélectionné",
           "6ed14c0281": "dossier hôte non sélectionné",
@@ -9162,7 +9178,7 @@
                   "d72789705e": "Démarrer depuis un dossier vide",
                   "c709860596": "Créer un nouveau projet",
                   "serverSshTitle": "Projet sur un hôte SSH de ce serveur",
-                  "serverSshAddOnThisComputer": "Indisponible depuis un serveur. Ajoutez l’hôte SSH sur cet ordinateur pour ouvrir ses projets.",
+                  "serverSshManagedServerGuidance": "Indisponible via un autre serveur. Connectez-vous directement au serveur Topo géré de cet hôte, ou ouvrez un dossier sur ce serveur.",
                   "fb4fc5380e": "Projet local, dépôt Git ou dossier contenant plusieurs dépôts",
                   "2281fdc8c7": "Parcourir le dossier",
                   "runtimeBrowseDescription": "Dépôt Git existant ou dossier sur cette machine"
@@ -10505,7 +10521,7 @@
             "shellEnvCopy": "Claude et Codex héritent de toutes les variables exportées du shell de connexion. Désactivez pour choisir celles à partager.",
             "shellEnvToggleLabel": "Activer l'utilisation de l'environnement de votre shell",
             "resumeTitle": "Reprendre les chats en cours au redémarrage",
-            "resumeCopy": "Reprenez les chats en cours de travail à la fermeture ou à la mise à jour d’Topo.",
+            "resumeCopy": "Reprenez les chats qui étaient en cours lorsque Topo a été fermé ou mis à jour.",
             "resumeToggleLabel": "Activer la reprise automatique après un redémarrage"
           },
           "agentDashboard": {
@@ -15496,7 +15512,7 @@
           "stoppedServerRetry": "Le serveur Topo sur cet hôte s’est arrêté et n’a pas pu redémarrer. Relancez la mise à jour.",
           "stoppedServerConfirm": "Le serveur Topo sur cet hôte ne fonctionne pas, donc rien ne s’exécute à l’intérieur. La mise à jour démarre le nouveau serveur, et les terminaux du démon de terminal conservé continuent de fonctionner.",
           "connectOnLaunch": "Connecter au lancement",
-          "connectOnLaunchHelp": "Connectez au lancement uniquement si la distribution fonctionne déjà.",
+          "connectOnLaunchHelp": "Se connecter au lancement uniquement si la distribution est déjà en cours d’exécution.",
           "connectOnLaunchSaveFailed": "Impossible d’enregistrer Connecter au lancement.",
           "settingDescription": "Exécutez Git et les terminaux et accédez aux fichiers dans WSL 2. Désactiver bloque les nouveaux hôtes et les déplacements de projets. Les hôtes existants continuent de fonctionner."
         },
@@ -15792,7 +15808,11 @@
           "updateAll": "Tout mettre à jour…",
           "notFromCatalog": "hors catalogue",
           "allInstalledTitle": "Tous les plugins du catalogue sont installés",
-          "showInstalled": "Afficher les plugins installés"
+          "showInstalled": "Afficher les plugins installés",
+          "namedSourceFailedTitle": "Impossible de charger {{value0}}.",
+          "namedSourceStaleTitle": "Impossible d’actualiser {{value0}}.",
+          "results": "Résultats",
+          "allPlugins": "Tous les plugins"
         },
         "PluginDetailPage": {
           "bundled": "Fourni avec Topo",
@@ -17254,7 +17274,14 @@
             "aiVaultSessionHistory": "Agents",
             "folderWorkspaces": "Worktrees attachés",
             "parentPrChecks": "Vérifications de la PR",
-            "creatingWorkspace": "Disponible quand l'espace de travail sera prêt"
+            "creatingWorkspace": "Disponible quand l'espace de travail sera prêt",
+            "explorer": "Explorateur",
+            "sourceControl": "Contrôle de code source",
+            "checks": "Vérifications",
+            "ports": "Ports",
+            "vault": "AI Vault",
+            "workspaces": "Espaces de travail",
+            "prChecks": "Vérifications de la PR"
           },
           "right": {
             "panel": {
@@ -20026,7 +20053,10 @@
           },
           "diffCommentZoneCard": {
             "noteAlreadySent": "Note déjà envoyée"
-          }
+          },
+          "displacedFailedSubmit": "Impossible d’enregistrer le commentaire à la ligne {{line}}",
+          "restoreDraft": "Restaurer",
+          "discardDraft": "Abandonner"
         }
       },
       "dictation": {
@@ -22127,10 +22157,25 @@
         },
         "PluginCatalogHighlights": {
           "justNow": "à l'instant",
-          "added": "Ajouté {{value0}}"
+          "added": "Ajouté {{value0}}",
+          "seeAll": "Tout voir",
+          "popular": "Populaires",
+          "topThemes": "Thèmes populaires",
+          "seeAllLabel": "Tout voir : {{value0}}",
+          "popularDetail": "outils les plus installés",
+          "topThemesDetail": "thèmes et icônes",
+          "newThisWeek": "Nouveautés de la semaine"
         },
         "PluginsPage": {
           "close": "Fermer les plugins"
+        },
+        "PluginBrowseAll": {
+          "sortLabel": "Trier les plugins",
+          "sortPopular": "Les plus installés",
+          "sortNewest": "Les plus récents",
+          "sortName": "Nom",
+          "showMore": "Afficher plus · {{value0}} restants",
+          "showEverything": "Tous les plugins"
         }
       },
       "agent-workspace-trust-decision": {
@@ -23819,7 +23864,7 @@
         "antigravityBrowser": "Invoquer un agent navigateur pour les tâches web",
         "antigravityCompact": "Compacter la conversation maintenant (résumer l’historique pour libérer la fenêtre de contexte)",
         "antigravityGoal": "Exécuter jusqu’à ce que l’objectif indiqué soit entièrement atteint",
-        "antigravityGrillMe": "Me poser des questions pour s’aligner sur un plan",
+        "antigravityGrillMe": "Me poser des questions pour nous aligner sur un plan",
         "antigravityLearn": "Analyser les réussites ou corrections récentes pour enregistrer des skills ou des règles réutilisables",
         "antigravityPlan": "Planifier soigneusement avant d’exécuter une tâche",
         "antigravitySchedule": "Exécuter une instruction selon une planification récurrente ou un minuteur unique",
@@ -24707,6 +24752,8 @@
         "videoUnavailable": "Cette vidéo ne peut pas être lue ici.",
         "zoomIn": "Zoom avant",
         "annotateTooLarge": "Cette image est trop grande pour y dessiner des notes (plus de 33 mégapixels).",
+        "imageChanged": "L’image a changé. Effacez les notes pour en ajouter de nouvelles.",
+        "imageChangedDraft": "L’image a changé. Abandonnez cette note pour voir la nouvelle image.",
         "imageNotReady": "L’image n’est pas encore prête.",
         "closeNoMessageBox": "Aucune zone de message.",
         "closeNoImages": "Ce chat refuse les images.",
@@ -25373,7 +25420,7 @@
         "composerMarkdownCopy": "Prévisualisez la mise en forme dans la zone de message. L’agent reçoit votre Markdown d’origine.",
         "composerMarkdownSearchMarkdown": "markdown",
         "composerMarkdownSearchRichText": "texte enrichi",
-        "claudeArtifactToolCopy": "Autorisez Claude à publier sur claude.ai. Ajoute du contexte et de l’utilisation à chaque requête à partir du prochain lancement de l’agent.",
+        "claudeArtifactToolCopy": "Autorisez Claude à publier sur claude.ai. Ajoute du contexte à chaque requête, ce qui augmente l’utilisation, à partir du prochain lancement de l’agent.",
         "claudeArtifactToolSearchArtifacts": "artefacts",
         "claudeArtifactToolSearchPublish": "publier",
         "claudeArtifactToolSearchTokens": "jetons",
@@ -26279,6 +26326,21 @@
         "agent": {
           "folderBody": "S’ouvre à la création de cet espace de travail."
         }
+      },
+      "appRail": {
+        "activity": {
+          "title": "Sachez quand les agents ont besoin de vous",
+          "body": "Les questions, les exécutions terminées et les demandes des bots arrivent dans une seule boîte de réception. Un point bleu signale qu’un élément est en attente."
+        },
+        "pages": {
+          "title": "Chaque page à portée de clic",
+          "body": "Tâches, Automatisations, Skills et plus encore se trouvent désormais dans la barre. Utilisez ••• pour choisir ceux qui s’affichent."
+        },
+        "hide": {
+          "title": "Besoin de place ? Masquez-la",
+          "body": "Utilisez l’onglet sur le bord de la barre pour activer ou désactiver le masquage automatique. Après la visite, pointez le bord gauche de la fenêtre pour afficher la barre masquée.",
+          "action": "Terminé"
+        }
       }
     },
     "dictation": {
@@ -26857,6 +26919,8 @@
       "quitDuringMoveDescription": "Un projet est en cours de déplacement vers son hôte WSL. Quitter quand même ? Le déplacement sera annulé au prochain lancement.",
       "quitDuringMoveConfirm": "Quitter quand même"
     },
+    "loadingActivity": "Chargement de l’activité…",
+    "loadingBots": "Chargement des bots…",
     "startupWorktreeRefresh": {
       "loading": "Recherche des espaces de travail…"
     },
@@ -27754,6 +27818,7 @@
   "common": {
     "new": "Créer",
     "search": "Rechercher",
+    "loading": "Chargement…",
     "retry": "Réessayer",
     "cancel": "Annuler",
     "unassigned": "Non assigné",
@@ -28007,6 +28072,13 @@
       "chatBillingShort": "GCP",
       "addAdc": "Cet hôte utilise gcloud. Supprimez la variable AGY_ADC_AUTH pour ajouter un compte Google.",
       "addCheck": "Vérification de la disponibilité de la connexion Antigravity…",
+      "replaceKeyMenu": "Remplacer la clé…",
+      "editSettingsMenu": "Modifier les paramètres…",
+      "useGoogleInstead": "Utiliser plutôt un compte Google",
+      "chatsUseKey": "Les nouveaux chats utilisent cette clé",
+      "chatsUseLogin": "Les nouveaux chats utilisent cette connexion",
+      "terminalUses": "agy dans le terminal utilise ce compte",
+      "chatsUseActive": "Les nouveaux chats utilisent le compte actif",
       "addExpired": "Reconnectez-vous d’abord au compte expiré.",
       "addInstall": "Installez la CLI agy sur cet hôte pour ajouter un compte.",
       "addPlatform": "Utilisez agy dans un terminal pour vous connecter sur cet hôte.",
@@ -28171,7 +28243,9 @@
     },
     "pause": {
       "pause": "Mettre le compte en pause pour le basculement automatique",
-      "resume": "Réactiver le compte pour le basculement automatique"
+      "resume": "Réactiver le compte pour le basculement automatique",
+      "badge": "En pause",
+      "badgeTooltip": "En pause pour le basculement automatique"
     },
     "rowMenu": {
       "moreActions": "Plus d’actions",
@@ -28322,6 +28396,7 @@
     "fileDrop": {
       "copyUploadedPaths": "Copier les chemins",
       "copyUploadedPathsFailed": "Impossible de copier les chemins des fichiers téléversés.",
+      "skippedControlPaths": "Ce terminal Windows a ignoré les chemins contenant des caractères de contrôle.",
       "uploadedWithoutPaste": "Téléversement terminé, mais les chemins n’ont pas pu être collés dans le terminal."
     },
     "newerDaemonBanner": {
@@ -29679,12 +29754,20 @@
     },
     "install": {
       "title": "Ajouter {{name}} ?",
-      "profileDescription": "Elle s'exécute dans les onglets qui utilisent le profil {{profile}}.",
-      "description": "Elle s'exécute dans les onglets du navigateur Topo.",
-      "noAccess": "Elle ne demande pas à lire ni à modifier des données sur les sites Web.",
-      "canHeading": "Elle peut :",
       "cancel": "Annuler",
-      "confirm": "Ajouter l'extension"
+      "noAccessSummary": "Aucun accès aux données des sites",
+      "allSitesSummary": "Accès complet à tous les sites",
+      "hideDetails": "Masquer",
+      "moreDetails": "{{count}} de plus",
+      "details": "Détails",
+      "batchTitle_one": "Ajouter {{count}} extension ?",
+      "batchTitle_many": "Ajouter {{count}} extensions ?",
+      "batchTitle_other": "Ajouter {{count}} extensions ?",
+      "accessLabel": "Accès",
+      "extensionsLabel": "Extensions",
+      "profileLabel": "Profil",
+      "unsupportedLabel": "Pas encore dans Topo",
+      "add": "Ajouter"
     },
     "uninstall": {
       "title": "Supprimer {{name}} ?",
@@ -30989,7 +31072,8 @@
       "needYou_many": "{{count}} à traiter",
       "addAnotherServer": "Ajouter un autre serveur",
       "telegram": "Discutez avec le bot depuis des groupes Telegram, des sujets de forum et des messages privés.",
-      "lark": "Discutez avec le bot depuis des groupes Feishu ou Lark et des messages privés."
+      "lark": "Discutez avec le bot depuis des groupes Feishu ou Lark et des messages privés.",
+      "title": "Connecteurs"
     },
     "files": {
       "tab": "Fichiers"
@@ -31732,6 +31816,7 @@
       "wslWaking": "{{distro}} : réveil…",
       "hostWaking": "Réveil…",
       "upload": "Importer",
+      "usePicture": "Utiliser",
       "defaultHostAsleep": "Votre hôte par défaut {{host}} est en veille. Choisissez-le pour le réveiller et y créer le bot.",
       "defaultHostNoBots": "Topo sur votre hôte par défaut {{host}} ne peut pas encore exécuter de bots.",
       "defaultHostNotConnected": "Votre hôte par défaut {{host}} n’est pas connecté. Connectez-le pour y créer le bot.",
@@ -32438,7 +32523,8 @@
         "label": "Filtrer par personne",
         "you": "Vous",
         "everyone": "Tout le monde"
-      }
+      },
+      "kindConnector": "Chat {{source}}"
     },
     "needs": {
       "access": "{{person}} a demandé l’accès",
@@ -32675,7 +32761,6 @@
       "whoeverAskedApproves": "Si une approbation est demandée, la personne à l’origine de la requête peut l’accorder.",
       "reachLinear": "Commenter, mettre à jour et créer des issues Linear en votre nom",
       "yourComputer": "votre ordinateur",
-      "confirmRoleWarning": "Toute personne disposant de {{roles}} sur {{server}} — y compris celles ajoutées ultérieurement — peut envoyer des demandes à {{name}} et utiliser ses outils. Votre accord reste nécessaire pour les approbations.",
       "reachDiscord": "Publier sur Discord en tant que {{name}}",
       "reachTelegram": "Publier sur Telegram en tant que {{name}}",
       "reachLark": "Publier sur Feishu / Lark en tant que {{name}}"
@@ -34141,7 +34226,8 @@
       },
       "connect": {
         "linked": "Slack associé."
-      }
+      },
+      "setupTitle": "Configurer Slack"
     },
     "whoCanAsk": {
       "searching": "Recherche…",
@@ -34523,7 +34609,8 @@
         "title": "Se déconnecter de Discord en tant que @{{username}} ?",
         "one": "{{bots}} répond actuellement sur Discord. Il s’arrêtera jusqu’à ce que vous vous reconnectiez en tant que @{{username}}.",
         "many": "{{bots}} répondent actuellement sur Discord. Ils s’arrêteront jusqu’à ce que vous vous reconnectiez en tant que @{{username}}."
-      }
+      },
+      "setupTitle": "Configurer Discord"
     },
     "connectorBrowser": {
       "openIn": "Ouvrir dans…",
@@ -34548,7 +34635,8 @@
       "shareButton": "Partager",
       "viewing": "Affichage de l’espace de travail de {{name}}",
       "back": "Retour",
-      "backTip": "Retour (Échap)"
+      "backTip": "Retour (Échap)",
+      "title": "Personnes"
     },
     "offline": "Hors ligne",
     "telegram": {
@@ -34632,7 +34720,8 @@
         "noMatchDetail": "Les personnes que {{name}} a vues sur Telegram apparaissent ici. Demandez-leur d’envoyer d’abord un message dans un groupe partagé ou en message privé.",
         "outsiders": "Toute autre personne reçoit une réponse polie lui indiquant de s’adresser à vous.",
         "notYet": "Reconnectez Telegram pour ajouter des personnes."
-      }
+      },
+      "setupTitle": "Configurer Telegram"
     },
     "lark": {
       "setup": {
@@ -34681,7 +34770,7 @@
       },
       "manual": {
         "devConsole": "Ouvrir la console développeur {{service}}",
-        "step1Tail": "et cliquez sur <strong>Create Custom App</strong> nommée <strong>{{name}}</strong>, ou utilisez une application existante.",
+        "step1Tail": "et cliquez sur <strong>Create Custom App</strong> pour créer une application nommée <strong>{{name}}</strong>, ou utilisez une application existante.",
         "step2": "Dans <strong>Add Features</strong>, activez <strong>Bot</strong>. Dans <strong>Permissions & Scopes</strong>, importez par lot ce JSON d’autorisations :",
         "copyPermissions": "Copier le JSON d’autorisations",
         "step3": "Dans <strong>Credentials & Basic Info</strong>, collez <strong>App ID</strong> et <strong>App Secret</strong> ci-dessous, puis cliquez sur <strong>Connecter</strong>.",
@@ -34729,13 +34818,9 @@
         "appAlreadyLinked": "Cette application {{service}} est déjà connectée sur un autre ordinateur. Déconnectez-la là-bas ou utilisez une autre application."
       },
       "whoCanAsk": {
-        "searchIn": "Rechercher des personnes dans {{org}}",
         "peopleIn": "Personnes dans {{org}}",
-        "noMatch": "Aucune personne ne correspond à « {{query}} »",
-        "noMatchDetail": "Les personnes que {{name}} a vues dans {{org}} apparaissent ici.",
         "outsiders": "Toutes les autres personnes dans {{org}} sont informées que seuls le propriétaire ou les personnes invitées peuvent solliciter le bot.",
-        "notYet": "Reconnectez {{service}} pour ajouter des personnes depuis {{org}}.",
-        "loadFailed": "Impossible de charger les personnes depuis {{service}}. Réessayez."
+        "notYet": "Reconnectez {{service}} pour ajouter des personnes depuis {{org}}."
       },
       "connection": {
         "diagnosticsCopied": "Diagnostics copiés dans le presse-papiers",
@@ -35170,6 +35255,8 @@
     "unreadAfterUpdate": "Topo n'a pas pu lire la version de {{location}} après la mise à jour.",
     "readsVersion": "Topo lit {{agent}} {{version}} depuis {{location}}.",
     "readsBehindLatest": "Topo lit {{agent}} {{version}} depuis {{location}} ; la dernière version est {{latest}}.",
+    "unwritableInstall": "Topo ne peut pas mettre à jour {{agent}} : il est installé dans {{directory}}, où ce compte ne peut pas écrire. Mettez-le à jour avec l'outil qui l'a installé.",
+    "npmReleaseTooNew": "Votre configuration npm définit {{settings}}, ce qui empêche npm d'installer des versions trop récentes, et la dernière version de {{agent}} l'est. Pour mettre à jour maintenant, modifiez ce réglage.",
     "failedStatus": "Échec",
     "cliOnHost": "{{cli}} sur {{host}}",
     "openInstructions": "Ouvrir les instructions de mise à jour",
@@ -35274,7 +35361,33 @@
     "activityNew": "Nouvelle activité",
     "autoHide": "Masquer automatiquement le rail",
     "keepOpen": "Garder le rail ouvert",
-    "hide": "Masquer le rail"
+    "hide": "Masquer le rail",
+    "intro": {
+      "notNow": "Pas maintenant",
+      "eyebrow": "Nouveau dans Topo",
+      "title": "Découvrez la Barre d'application",
+      "body": "Chaque page à portée de clic, et une boîte de réception Activité qui vous prévient dès qu’un agent a besoin de vous.",
+      "preview": "Voir un aperçu",
+      "heroActivity": "Activité",
+      "heroNeedYou": "2 ont besoin de vous",
+      "heroRow1Title": "Claude a besoin de vous",
+      "heroRow1Detail": "Approuver le plan de migration ?",
+      "heroRow2Title": "Bot de livraison",
+      "heroRow2Detail": "Choisissez un relecteur pour la PR",
+      "heroRow3Title": "Codex a terminé",
+      "heroRow3Detail": "Les 42 tests sont réussis",
+      "previewRegion": "Aperçu de la Barre d'application",
+      "previewTitle": "Vous prévisualisez la Barre d'application",
+      "previewBody": "Choisissez Conserver pour enregistrer vos choix pour la barre.",
+      "goBack": "Revenir",
+      "keep": "Conserver",
+      "keepFailed": "Impossible d’enregistrer la Barre d'application. Réessayez.",
+      "keptTitle": "La Barre d'application et le Centre d'activité sont activés",
+      "keptDescription": "Vous pouvez les modifier ou les désactiver à tout moment dans Paramètres › Expérimental.",
+      "openSettings": "Ouvrir les paramètres",
+      "declinedTitle": "La Barre d'application reste désactivée",
+      "declinedDescription": "Vous pouvez activer la Barre d'application à tout moment dans Paramètres › Expérimental."
+    }
   },
   "chats": {
     "delete": {
@@ -35658,6 +35771,10 @@
       "hostAsleep": "{{host}} est en veille. Ces redirections fonctionneront à nouveau dès son réveil : ouvrez un terminal dessus pour le réveiller.",
       "hostNeedsUpdate": "{{host}} doit être mis à jour sur {{machine}} pour que ces redirections fonctionnent."
     }
+  },
+  "rightSidebar": {
+    "loadingNamedPanel": "Chargement de {{panel}}…",
+    "loadingPanel": "Chargement du panneau…"
   },
   "projectSetup": {
     "absolutePath": "Le chemin du projet doit être un chemin absolu",

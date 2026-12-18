@@ -303,6 +303,7 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
    *  owner's card answer: nothing, since the card shows its receipt. On Topo's turn handing the bot a
    *  workspace: a divider, and the owner's goal as their words. */
   topoNotice?: 'bot-created' | 'card-answer' | 'took-over'
+  restartContinuation?: true
   /** Beside `took-over`: what its divider and goal show. */
   tookOver?: TookOverNotice
   /** On a bot automation run's message: the run, drawn as the automation's row, never the person's. */

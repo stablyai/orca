@@ -211,6 +211,9 @@ async function deployHeldTopod(
       candidateVersion: deployResult.fullVersion,
       code: deployResult.code,
       reason: deployResult.reason,
+      ...(deployResult.liveTerminals !== undefined
+        ? { liveTerminals: deployResult.liveTerminals }
+        : {}),
       forceable:
         isForceableTopodDeferral(deployResult) ||
         deployResult.code === TOPOD_ACTIVATION_POLICY_REFUSED_CODE

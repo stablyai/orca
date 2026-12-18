@@ -150,6 +150,8 @@
       "quitDuringMoveDescription": "有專案正在移至其 WSL 主機。仍要結束嗎？下次啟動時會復原此次移動。",
       "quitDuringMoveConfirm": "仍要結束"
     },
+    "loadingActivity": "正在載入活動…",
+    "loadingBots": "正在載入機器人…",
     "createProject": {
       "errors": {
         "nameEmpty": "名稱不可為空白",
@@ -451,7 +453,9 @@
     },
     "guestRecovery": {
       "title": "瀏覽器頁面已停止",
-      "failed": "瀏覽器頁面意外停止。重試恢復它。"
+      "failed": "瀏覽器頁面意外停止。重試恢復它。",
+      "keyringUnavailable": "請解鎖金鑰環，然後使用 --password-store=gnome-libsecret（GNOME Keyring）或 --password-store=kwallet6（KWallet）重新啟動 Topo。",
+      "keychainUnavailable": "請設定並解鎖系統鑰匙圈，然後從已登入的桌面工作階段重新啟動 Topo。"
     },
     "claimedDownload": {
       "saved": "已儲存至 {{place}}"
@@ -1100,7 +1104,7 @@
         "app": "應用程式"
       },
       "general": "一般",
-      "plugins": "外掛程式",
+      "plugins": "外掛",
       "agents": "代理程式",
       "chatVoice": "聊天與語音",
       "bots": "機器人",
@@ -8237,6 +8241,7 @@
               "statusEnabled": "啟用",
               "statusOff": "關",
               "recentCombinedActivity": "近期 Claude、Codex、OpenCode 與 Muse 的 Token 活動。",
+              "usageUnavailableForDay": "{{day}} 的使用資料無法取得。",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "{{tokens}} token",
               "sessionCount_other": "{{formatted}} 個工作階段",
@@ -8831,11 +8836,13 @@
           "0ae45b8238": "my-project",
           "a8149a3a5a": "名稱",
           "11fd2a7db8": "Git 存放庫",
+          "folder": "資料夾",
+          "projectType": "專案類型",
+          "gitRequiredForGitRepo": "Git 存放庫需要 Git。選擇「資料夾」即可在不使用 Git 的情況下建立。",
           "c7b9f94456": "建立新專案",
           "b100311784": "為它命名，Topo 會使用合理的預設設定建立一個真實專案。",
           "685b5eefe1": "{{parent}} 中的 {{kind}}",
           "2a762f3b19": "正在檢查此主機上的 Git...",
-          "fe1e616c5b": "建立專案需要 Git。",
           "c234df77f7": "建立前請選擇或輸入主機父資料夾。",
           "3a13f6e88b": "未選擇位置",
           "6ed14c0281": "未選擇主機資料夾",
@@ -9609,7 +9616,7 @@
                   "d72789705e": "從空資料夾開始",
                   "c709860596": "建立新專案",
                   "serverSshTitle": "此伺服器 SSH 主機上的專案",
-                  "serverSshAddOnThisComputer": "無法從伺服器使用。請在此電腦上新增 SSH 主機，以開啟其專案。",
+                  "serverSshManagedServerGuidance": "無法透過其他伺服器使用。請直接連線至該主機的受管理 Topo 伺服器，或在此伺服器上開啟資料夾。",
                   "fb4fc5380e": "本機專案、Git 存放庫或包含多個存放庫的資料夾",
                   "2281fdc8c7": "瀏覽資料夾",
                   "runtimeBrowseDescription": "此主機上的現有 Git 存放庫或資料夾"
@@ -14759,7 +14766,7 @@
           "copy": "複製",
           "copied": "已複製",
           "recipes": "環境範本",
-          "recipesHelp": "使用 topo.yaml 或已啟用外掛程式中的方案啟動工作區。",
+          "recipesHelp": "使用 topo.yaml 或已啟用外掛中的環境範本啟動工作區。",
           "checking": "正在檢查環境範本...",
           "none": "還沒有找到環境範本。",
           "cloudVmSkillTitle": "雲端虛擬機器設定技能",
@@ -16148,7 +16155,7 @@
         },
         "claudeSubagentNavigation": {
           "title": "Claude CLI 子代理程式快速鍵",
-          "description": "使用 Topo 的 Claude CLI 外掛程式，從側邊欄開啟子代理程式。",
+          "description": "使用 Topo 的 Claude CLI 外掛，從側邊欄開啟子代理程式。",
           "search": {
             "subagent": "子代理程式",
             "navigation": "導覽",
@@ -16157,7 +16164,7 @@
             "shortcut": "快速鍵"
           },
           "helpLabel": "關於 Claude 外掛程式",
-          "helpTooltip": "Topo 會在新 Claude CLI 終端機中載入本機外掛程式並新增快速鍵。需要 Claude 2.1.300+ 與代理程式狀態掛鉤。已刪除的快速鍵不會復原。",
+          "helpTooltip": "Topo 會在新 Claude CLI 終端機中載入本機外掛並新增快速鍵。需要 Claude 2.1.300+ 與代理程式狀態掛鉤。已刪除的快速鍵不會復原。",
           "policyTitle": "已自動略過。",
           "policyBody": "你所屬組織的 Claude 原則封鎖了外掛程式，因此 Claude CLI 會在未載入該外掛程式的情況下正常啟動。"
         },
@@ -24356,7 +24363,7 @@
         "antigravityBrowser": "呼叫瀏覽器代理程式執行網頁任務",
         "antigravityCompact": "立即壓縮對話（摘要歷史記錄以釋放上下文視窗）",
         "antigravityGoal": "持續執行直至指定目標完全達成",
-        "antigravityGrillMe": "透過提問訪談對齊計畫",
+        "antigravityGrillMe": "透過提問與我確認計畫",
         "antigravityLearn": "回顧近期的成功或修正以整理成可重複使用的技能或規則",
         "antigravityPlan": "執行任務前先仔細規劃",
         "antigravitySchedule": "依定期排程或一次性計時器執行指令",
@@ -27720,6 +27727,7 @@
   "common": {
     "new": "新增",
     "search": "搜尋",
+    "loading": "載入中…",
     "retry": "重試",
     "cancel": "取消",
     "unassigned": "未指派",
@@ -27824,6 +27832,7 @@
     "fileDrop": {
       "copyUploadedPaths": "複製路徑",
       "copyUploadedPathsFailed": "無法複製已上傳檔案的路徑。",
+      "skippedControlPaths": "此 Windows 終端機已略過包含控制字元的路徑。",
       "uploadedWithoutPaste": "上傳完成，但無法將路徑貼上到終端機。"
     },
     "newerDaemonBanner": {
@@ -29195,12 +29204,19 @@
     },
     "install": {
       "title": "要新增 {{name}} 嗎？",
-      "profileDescription": "會在使用 {{profile}} 設定檔的分頁中執行。",
-      "description": "會在 Topo 瀏覽器分頁中執行。",
-      "noAccess": "不會要求讀取或變更網站上的資料。",
-      "canHeading": "可執行下列操作：",
       "cancel": "取消",
-      "confirm": "新增擴充功能"
+      "noAccessSummary": "不存取網站資料",
+      "allSitesSummary": "可存取所有網站的全部資料",
+      "hideDetails": "收合",
+      "moreDetails": "另外 {{count}} 項",
+      "details": "詳細資料",
+      "batchTitle_one": "要新增 {{count}} 個擴充功能嗎？",
+      "batchTitle_other": "要新增 {{count}} 個擴充功能嗎？",
+      "accessLabel": "權限",
+      "extensionsLabel": "擴充功能",
+      "profileLabel": "設定檔",
+      "unsupportedLabel": "Topo 尚未支援",
+      "add": "新增"
     },
     "uninstall": {
       "title": "要移除 {{name}} 嗎？",
@@ -32319,6 +32335,7 @@
         "you": "你",
         "everyone": "所有人"
       },
+      "kindConnector": "{{source}} 聊天",
       "moreMatches_one": "還有 {{count}} 個符合項目。請輸入更多名稱內容來縮小搜尋範圍。",
       "showMoreWorkers_one": "再顯示 {{count}} 個工作者"
     },
@@ -32730,7 +32747,6 @@
       "summaryOne": "你和 {{person}} 可以向 {{name}} 提問。",
       "summarySome": "你、{{people}} 和 {{last}} 可以向 {{name}} 提問。",
       "summaryMany": "你和其他 {{count}} 人可以向 {{name}} 提問。",
-      "confirmRoleWarning": "在 {{server}} 中擁有 {{roles}} 身分組的任何人（包括日後加入的人），都可以向 {{name}} 提出要求並使用其工具。核准仍須由你確認。",
       "reachDiscord": "以 {{name}} 的身分在 Discord 發文",
       "reachTelegram": "以 {{name}} 的身分在 Telegram 發文",
       "reachLark": "以 {{name}} 的身分在 Feishu / Lark 發文"
@@ -34457,13 +34473,9 @@
         "appAlreadyLinked": "此 {{service}} 應用程式已在另一台電腦上連線。請先在該處中斷連線，或使用個別的應用程式。"
       },
       "whoCanAsk": {
-        "searchIn": "搜尋 {{org}} 中的人員",
         "peopleIn": "{{org}} 中的人員",
-        "noMatch": "找不到符合「{{query}}」的人員",
-        "noMatchDetail": "{{name}} 在 {{org}} 中見過的人員會顯示於此。",
         "outsiders": "{{org}} 中的其他人會收到提示，說明只有擁有者或受邀人員可以提問。",
-        "notYet": "請重新連線 {{service}}，以從 {{org}} 新增人員。",
-        "loadFailed": "無法從 {{service}} 載入人員清單。請再試一次。"
+        "notYet": "請重新連線 {{service}}，以從 {{org}} 新增人員。"
       },
       "connection": {
         "diagnosticsCopied": "已將診斷資訊複製到剪貼簿",
@@ -35029,6 +35041,8 @@
     "unreadAfterUpdate": "更新後，Topo 無法讀取 {{location}} 的版本。",
     "readsVersion": "Topo 從 {{location}} 讀取到 {{agent}} {{version}}。",
     "readsBehindLatest": "Topo 從 {{location}} 讀取到 {{agent}} {{version}}；最新版本為 {{latest}}。",
+    "unwritableInstall": "Topo 無法更新 {{agent}}：它安裝在 {{directory}}，目前帳戶沒有該目錄的寫入權限。請使用安裝它的工具進行更新。",
+    "npmReleaseTooNew": "你的 npm 設定指定了 {{settings}}，因此 npm 不會安裝發布時間過近的版本，而 {{agent}} 的最新版本正是如此。若要立即更新，請變更該設定。",
     "statusCount_one": "{{count}} 個 CLI 更新",
     "toastUpdating_one": "正在更新第 {{current}} 個 CLI，共 {{count}} 個",
     "toastDone_one": "已更新 {{count}} 個 CLI",

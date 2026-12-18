@@ -73,6 +73,7 @@ async function createBotHarness(initial: Bot) {
     bots,
     chats: {
       sourcesAfter: async () => ({ places: [], urls: [] }),
+      latestTurn: async () => [],
       turnRanSince: async () => false
     },
     work: {
@@ -412,7 +413,8 @@ describe('stale bot.agent and connector link.agent fixes', () => {
       expect.anything(),
       true,
       expect.objectContaining({ delivered: true }),
-      false
+      false,
+      undefined
     )
   })
 

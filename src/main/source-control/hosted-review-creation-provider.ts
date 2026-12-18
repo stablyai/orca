@@ -55,7 +55,7 @@ async function isGitLabAuthenticated(
     { acquire: acquireGlab, release: releaseGlab },
     { glabRepoExecOptions }
   ] = await Promise.all([
-    import('../gitlab/merge-requests/merge-request-lookup'),
+    import('../gitlab/projects/gitlab-project-slug'),
     import('../gitlab/requests/glab-request-admission'),
     import('../gitlab/projects/gitlab-project-ref-resolution')
   ])

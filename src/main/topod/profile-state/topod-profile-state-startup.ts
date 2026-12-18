@@ -8,6 +8,7 @@ import { initTopodHeldFenceTokenFile } from '../../managed-server/activation/top
 import { emitTopodProfileStateAuthoritySelected } from './topod-profile-state-telemetry'
 import { isWslHostTopodProcess } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { recordTopodServedProfile } from '../topod-served-profile'
+import { loadOrchestrationDbClassIfPresent } from '../../runtime/orchestration/db/orchestration-db-class'
 
 /** WSL hosts are held to a per-distro memory budget; the idle writer thread costs ~13-15 MB. */
 export const WSL_HOST_PROFILE_WRITER_IDLE_STOP_MS = 60_000
@@ -86,6 +87,8 @@ export async function createTopodProfileStateStartup(
     initTopodHeldFenceTokenFile(profile.dataFile)
     emitTopodProfileStateAuthoritySelected(authority)
     recordTopodServedProfile(profile.profile.id)
+    // Restart recovery reads an existing orchestration database synchronously during construction.
+    await loadOrchestrationDbClassIfPresent(result.store, userDataPath)
     return { store: result.store, authority }
   } catch (error) {
     try {

@@ -264,14 +264,14 @@ export class AgentAwakeService {
   }
 
   private startBlocker(reason: string, runningStatusCount: number): boolean {
-    if (this.blockerId !== null) {
-      if (this.reconcileBlocker('start-reconcile')) {
-        return true
-      }
+    if (this.blockerId !== null && this.reconcileBlocker('start-reconcile')) {
+      return true
     }
     try {
-      // Fallback when no native hold took; display sleep everywhere but a Windows S3 machine (#63214, #68750).
-      this.blockerId = this.blocker.start(windowsFallbackBlockerType())
+      // Fallback when no native hold took; Windows chooses per sleep model, macOS/Linux keep display sleep (#63214, #68750).
+      const blockerType =
+        this.platform === 'win32' ? windowsFallbackBlockerType() : 'prevent-display-sleep'
+      this.blockerId = this.blocker.start(blockerType)
       return this.reconcileBlocker('post-start')
     } catch (err) {
       this.logger.warn('[agent-awake] failed to start blocker', {

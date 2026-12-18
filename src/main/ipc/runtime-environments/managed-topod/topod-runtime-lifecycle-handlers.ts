@@ -21,10 +21,15 @@ export function registerTopodRuntimeLifecycleHandlers(
   )
   ipc.handle(
     'runtimeEnvironments:getTopodStatus',
-    (_event, args: { selector: string }): Promise<TopodManagedRuntimeStatus> =>
+    (
+      _event,
+      args: { selector: string; terminalCensus?: false }
+    ): Promise<TopodManagedRuntimeStatus> =>
       getManagedTopodRuntimeStatus(
         options.getUserDataPath(),
-        requiredString(args?.selector, 'Server')
+        requiredString(args?.selector, 'Server'),
+        undefined,
+        args?.terminalCensus === false ? { terminalCensus: false } : {}
       )
   )
 }

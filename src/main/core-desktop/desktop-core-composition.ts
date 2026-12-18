@@ -17,7 +17,7 @@ import {
   initializeMainProcessRuntime,
   configureRuntimeServices
 } from '../startup/runtime-startup/main-process-runtime-service'
-import { createRuntimeAutomationService } from '../automations/runtime-automation-service'
+import { desktopAutomationService, loadBotSubsystemsForProfile } from './bot-subsystems-demand'
 import { createRendererShutdownCheckpointService } from './renderer-shutdown-checkpoint-service'
 import { setupMainProcessPlugins } from '../startup/plugin-startup/lazy-main-process-plugins'
 import { prepareWorktreeRemovalsForStore } from '../workspaces/removal/worktree-removal-records-load'
@@ -46,6 +46,7 @@ import type {
   DesktopCoreNative,
   DesktopCorePaths
 } from './desktop-core-composition-types'
+import { loadOrchestrationDbClassIfPresent } from '../runtime/orchestration/db/orchestration-db-class'
 export type { DesktopCoreComposition, DesktopCoreNative, DesktopCorePaths }
 
 function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreComposition): void {
@@ -115,6 +116,12 @@ export async function composeDesktopCore(
     isQuitting: native.isQuitting,
     openExternal: native.openExternal
   })
+  // Serve answers phones and paired desktops at once; a desktop profile without them loads them on demand.
+  // Restart recovery reads an existing orchestration database synchronously during construction.
+  await Promise.all([
+    loadBotSubsystemsForProfile(store, native.isServeMode()),
+    loadOrchestrationDbClassIfPresent(store)
+  ])
   const runtime = initializeMainProcessRuntime(core, {
     store,
     stats: core.stats!,
@@ -141,7 +148,7 @@ export async function composeDesktopCore(
       runtimeRehydration: runtime.windowOwnership.runtimeRehydration
     }
   )
-  core.automations = createRuntimeAutomationService({
+  core.automations = desktopAutomationService(runtime, {
     store,
     runtime,
     claudeUsage: core.claudeUsage!,

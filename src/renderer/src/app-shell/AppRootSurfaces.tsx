@@ -39,7 +39,7 @@ import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
 import { WorktreeJumpPalette } from '@/components/worktree-jump/worktree-jump-palette-preload'
 import { NewWorkspaceComposerModal } from '@/components/new-workspace/composer/new-workspace-composer-modal-preload'
 import { WorkspaceDialogLoading } from './root-surfaces/WorkspaceDialogLoading'
-import { usePreloadAfterInputQuiet } from './startup/use-preload-after-input-quiet'
+import { useWorkspaceDialogPreloads } from './root-surfaces/use-workspace-dialog-preloads'
 import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
 import { usePrefetchAvatarCapability } from '../components/bots/avatar-generation-capability-store'
 import { useLocalAgentCliUpdateCheck } from '../components/agent-cli-update/use-local-agent-cli-update-check'
@@ -108,8 +108,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
   const telemetryOptedIn = useAppStore(surfaceSettings.selectAppRootSurfaceTelemetryOptedIn)
   const statusBarVisible = useAppStoreKey('statusBarVisible')
   const persistedUIReady = useAppStoreKey('persistedUIReady')
-  usePreloadAfterInputQuiet(WorktreeJumpPalette.preload, persistedUIReady)
-  usePreloadAfterInputQuiet(NewWorkspaceComposerModal.preload, persistedUIReady)
+  useWorkspaceDialogPreloads(persistedUIReady)
   const petVisible = useAppStoreKey('petVisible')
   const shouldMountUpdateCard = useAppStoreKey('updateStatus', (updateStatus) =>
     shouldMountUpdateCardForStatus(updateStatus)

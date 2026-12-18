@@ -25,6 +25,8 @@ export type TopodManagedDeferral = {
   reason: string
   /** False when force cannot make the rejected lifecycle transition safe. */
   forceable?: boolean
+  /** Counted live terminals Update anyway carries across; absent when uncounted. */
+  liveTerminals?: number
 }
 
 /** The one deferral Update anyway may pass: counted terminals the daemon carries across. */
@@ -215,6 +217,15 @@ export type TopodManagedRuntimeStatus = {
   activeAppVersion?: string | null
   /** This desktop's bundled build when Update would move the host to it; absent from older desktops. */
   availableUpdate?: string | null
+}
+
+/** True when this desktop can update the host now: no recovery or migration, and a build to move to. */
+export function topodManagedStatusOffersUpdate(status: TopodManagedRuntimeStatus): boolean {
+  return (
+    status.recovery === null &&
+    status.migration === null &&
+    Boolean(status.availableUpdate || status.deferredUpdate)
+  )
 }
 
 export type TopodManagedConversionResult =

@@ -154,10 +154,15 @@ export type UISliceContextual = {
   markTopoHookScriptConfirmed: (
     repoId: string,
     kind: TopoHookTrustKind,
-    contentHash: string
+    contentHash: string,
+    hostId?: ExecutionHostId
   ) => void
-  markTopoHookRepoAlwaysTrusted: (repoId: string) => void
-  clearTopoHookTrustForRepo: (repoId: string) => void
+  markTopoHookRepoAlwaysTrusted: (repoId: string, hostId?: ExecutionHostId) => void
+  clearTopoHookTrustForRepo: (
+    repoId: string,
+    hostId?: ExecutionHostId,
+    options?: { silent?: boolean }
+  ) => void
   setupScriptPromptDismissedRepoIds: readonly string[]
   dismissSetupScriptPrompt: (repoHostIdentity: string) => void
   setupGuideSidebarDismissed: boolean

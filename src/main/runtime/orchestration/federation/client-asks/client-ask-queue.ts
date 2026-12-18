@@ -76,7 +76,10 @@ export function settleReplacedClientPairing(
   if (params.previousPairing === params.currentFingerprint) {
     return
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.getExistingOrchestrationDb()
+  if (!db) {
+    return
+  }
   const suffix = `/${params.installationId}`
   const environmentIds = db.db
     .prepare(
@@ -113,7 +116,11 @@ function settleRemovedClientDevice(
   device: { deviceId: string; name: string | null }
 ): void {
   forgetClientAskDevice(runtime, device.deviceId)
-  const db = runtime.getOrchestrationDb()
+  // No database, no asks sent under that pairing.
+  const db = runtime.getExistingOrchestrationDb()
+  if (!db) {
+    return
+  }
   const environmentIds = db.db
     .prepare(
       `SELECT DISTINCT environment_id FROM peer_mail_conversations
@@ -138,7 +145,10 @@ function settleRemovedClientDevice(
  *  forgotten, since no one is left to tell. A failure is logged, never thrown: the chat is gone. */
 export function withdrawClientAsksOf(runtime: TopoRuntimeService, askers: readonly string[]): void {
   try {
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.getExistingOrchestrationDb()
+    if (!db) {
+      return
+    }
     for (const asker of askers) {
       const conversations = db.db
         .prepare(

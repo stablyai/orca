@@ -63,8 +63,8 @@ export function getAddRepoLocalStartActions(
           "Project on this server's SSH host"
         ),
         description: t(
-          'auto.components.sidebar.add.repo.local.start.actions.serverSshAddOnThisComputer',
-          'Not available from a server. Add the SSH host on this computer to open its projects.'
+          'auto.components.sidebar.add.repo.local.start.actions.serverSshManagedServerGuidance',
+          "Not available through another server. Connect to that host's managed Topo server directly, or open a folder on this server."
         ),
         disabled: true,
         onClick: onOpenRemoteStep

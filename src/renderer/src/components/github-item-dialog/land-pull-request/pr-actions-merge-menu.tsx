@@ -49,16 +49,20 @@ export function PRActionsMergeMenu({
                 'w-full justify-center gap-2 bg-green-600 text-white hover:bg-green-700',
                 'disabled:cursor-not-allowed disabled:opacity-50'
               )}
+              // While checking, the menu still opens but the control reads as disabled (dimmed by its container).
+              data-checking={mergePresentation.checking || undefined}
             >
               {mergePending ? (
                 <LoaderCircle className="size-3.5 animate-spin" />
               ) : (
                 <GitMerge className="size-3.5" />
               )}
-              {mergePresentation.autoMergeAction?.label ??
-                (mergePresentation.directMergeAvailable
-                  ? getPullRequestMergeMethodLabel(mergeMethods.defaultMethod, t)
-                  : mergePresentation.label)}
+              {mergePresentation.checking
+                ? mergePresentation.label
+                : (mergePresentation.autoMergeAction?.label ??
+                  (mergePresentation.directMergeAvailable
+                    ? getPullRequestMergeMethodLabel(mergeMethods.defaultMethod, t)
+                    : mergePresentation.label))}
               <ChevronDown className="size-3 opacity-60" />
             </Button>
           </DropdownMenuTrigger>

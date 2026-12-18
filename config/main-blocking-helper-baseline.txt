@@ -107,10 +107,10 @@
 1 src/main/bots/sharing/bot-share-picks-store.ts
 3 src/main/bots/sharing/bot-share-sources.ts
 1 src/main/bots/team-share/bot-share-phone-credentials.ts # per phone key removal writeSecureFileAsync keeps only its renameSync, as bot-share-device-store does
-4 src/main/bots/tool-oauth/bot-tool-credential-source.ts
+5 src/main/bots/tool-oauth/bot-tool-credential-source.ts # +1: endRefusedBotToolSignIn, once per sign-in the app refuses right after a refresh
 1 src/main/bots/tool-oauth/bot-tool-oauth-revoke.ts
 4 src/main/bots/tool-oauth/bot-tool-oauth-sign-in.ts
-12 src/main/bots/tool-oauth/bot-tool-oauth-tokens.ts
+14 src/main/bots/tool-oauth/bot-tool-oauth-tokens.ts # +2: loseGrant, the existing lost-grant commit shared with the refused-fresh-token path (failure only)
 3 src/main/bots/tool-oauth/bot-tool-owned-sign-in.ts # +1 botOwnTool now reads the credential store in its own file; it always did, through botToolSignInState
 3 src/main/bots/tool-oauth/bot-tool-sign-in-attempts.ts
 7 src/main/bots/tool-oauth/bot-tool-sign-in-flows.ts
@@ -430,7 +430,7 @@
 1 src/main/daemon/pty-subprocess/native-pty-spawn.ts
 5 src/main/daemon/pty-subprocess/pty-subprocess.ts
 5 src/main/daemon/pty-subprocess/shell-launch-plan.ts # daemon PTY child: pwsh file checks replace the removed pwsh -Version launch probe
-3 src/main/daemon/pty-subprocess/spawn-file-child-processes.ts
+2 src/main/daemon/pty-subprocess/spawn-file-child-processes.ts
 2 src/main/daemon/pty-subprocess/spawn-file-foreground-process.ts
 10 src/main/daemon/pty-subprocess/spawn-preflight.ts
 1 src/main/daemon/server/daemon-request-router.ts
@@ -465,7 +465,7 @@
 4 src/main/emulator/serve-sim-execution.ts
 9 src/main/emulator/serve-sim-runtime-materializer.ts
 1 src/main/emulator/simctl-simulator-devices.ts
-2 src/main/environment-doctor/environment-doctor-host.ts
+1 src/main/environment-doctor/environment-doctor-host.ts
 4 src/main/environment-providers/shell-recipe-driver.ts
 2 src/main/ephemeral-vm/failed-start-cleanup.ts
 6 src/main/ephemeral-vm/owned-runtime-cleanup.ts
@@ -540,7 +540,7 @@
 3 src/main/ipc/accounts/zcode-plan-credentials.ts
 1 src/main/ipc/ai-vault/ai-vault-search.ts
 1 src/main/ipc/ai-vault/ai-vault-subagent-list.ts
-4 src/main/ipc/app.ts
+3 src/main/ipc/app.ts
 1 src/main/ipc/automations.ts
 1 src/main/ipc/browser/browser-extensions.ts
 1 src/main/ipc/browser/browser-passwords-import-ipc.ts
@@ -559,7 +559,7 @@
 4 src/main/ipc/ephemeral-vm/ephemeral-vm.ts
 2 src/main/ipc/ephemeral-vm/lazy-ephemeral-vm-handlers.ts # one-shot startup reconcile (only when VM state files exist) and first-invoke handler load; nothing blocks an empty boot
 13 src/main/ipc/filesystem/access/local-file-access-resolution.ts
-3 src/main/ipc/filesystem/filesystem.ts
+4 src/main/ipc/filesystem/filesystem.ts # git history handler registration moved from filesystem-git-status-handlers.ts
 2 src/main/ipc/filesystem/mutations/filesystem-mutations.ts
 2 src/main/ipc/filesystem/mutations/filesystem-write-handlers.ts
 1 src/main/ipc/filesystem/reads/filesystem-chunk-read-handler.ts
@@ -574,7 +574,7 @@
 7 src/main/ipc/filesystem/source-control/filesystem-git-index-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-model-discovery-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-pull-request-generation-handlers.ts
-4 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts
+3 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-source-control-ai-targets.ts
 2 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
 1 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-slot.ts
@@ -650,7 +650,7 @@
 1 src/main/ipc/worktrees/listing/ssh-worktree-fallback.ts
 1 src/main/ipc/worktrees/removal/registered-worktree-root-probes.ts
 1 src/main/ipc/worktrees/removal/worktree-removal-ownership.ts
-2 src/main/ipc/worktrees/worktree-remote.ts
+1 src/main/ipc/worktrees/worktree-remote.ts
 1 src/main/ipc/wsl/wsl-drive-project-handlers.ts
 4 src/main/ipc/wsl/wsl-drive-unc-conversion-handlers.ts
 2 src/main/ipc/wsl/wsl-host-automation-wake-wiring.ts
@@ -911,16 +911,14 @@
 1 src/main/provider-process/provider-ownership-journal.ts
 1 src/main/provider-process/provider-process-spawn.ts
 1 src/main/provider-process/supervised-provider-child-location.ts
-2 src/main/providers/foreground/agent-process.ts
+1 src/main/providers/foreground/agent-process.ts
 1 src/main/providers/foreground/windows/process-rows.ts
-1 src/main/providers/foreground/windows/shell-alone-in-job.ts
 5 src/main/providers/local-pty/local-pty-executable-spawn.ts
 3 src/main/providers/local-pty/local-pty-finalize-environment.ts
-8 src/main/providers/local-pty/local-pty-launch-plan.ts
+7 src/main/providers/local-pty/local-pty-launch-plan.ts
 2 src/main/providers/local-pty/local-pty-provider.ts
 1 src/main/providers/local-pty/local-pty-runtime-spawn.ts
 2 src/main/providers/local-pty/local-pty-session-activation.ts
-1 src/main/providers/local-pty/local-pty-session-operations.ts
 4 src/main/providers/local-pty/local-pty-shell-ready-wrapper-generation.ts
 8 src/main/providers/local-pty/local-pty-shell-ready.ts
 6 src/main/providers/local-pty/local-pty-spawn.ts
@@ -939,7 +937,7 @@
 3 src/main/pty/scrollback/overlay-mirror.ts
 2 src/main/pty/scrollback/terminal-scrollback-snapshots.ts
 1 src/main/pty/shell-startup/codex-shell-launch-preflight.ts
-3 src/main/pty/shell-startup/git-bash.ts
+2 src/main/pty/shell-startup/git-bash.ts
 4 src/main/pty/shell-startup/legacy-terminal-posix-tombstone.ts
 10 src/main/pty/shell-startup/legacy-terminal-shim-dir.ts
 1 src/main/pty/shell-startup/powershell-profile-env.ts
@@ -1082,8 +1080,6 @@
 1 src/main/runtime/rpc/methods/google-files.ts
 6 src/main/runtime/rpc/methods/harness/harness-flows.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
 1 src/main/runtime/rpc/methods/harness/harness.ts # Topo-only feature code that predates this upstream ratchet (re-sync grandfather)
-1 src/main/runtime/rpc/methods/host-management/environment-doctor.ts
-1 src/main/runtime/rpc/methods/host-management/host-capabilities.ts
 1 src/main/runtime/rpc/methods/host-management/managed-runtime-install.ts
 2 src/main/runtime/rpc/methods/mcp-servers-send.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
 1 src/main/runtime/rpc/methods/mcp-servers-sign-in.ts # the host MCP list reuses the bot tools file and its synchronous credential store, read per user action as bots-tools.ts does
@@ -1132,8 +1128,6 @@
 2 src/main/runtime/topo-runtime-bots.ts
 1 src/main/runtime/topo-runtime.ts
 1 src/main/runtime/workspaces/catalog/workspace-repo-scan-refresh.ts
-1 src/main/runtime/workspaces/creation/created-worktree-approved-setup.ts
-1 src/main/runtime/workspaces/creation/runtime-local-worktree-setup.ts
 1 src/main/runtime/workspaces/workspace-removal-target.ts
 1 src/main/server/serve-pairing-readiness.ts
 2 src/main/skills/cloud/skill-cloud-auth.ts
@@ -1328,11 +1322,12 @@
 2 src/main/topod/instance-lock/topod-instance-lock-hold.ts # journal legacy retirement: <=2 reads of the small (64 KiB-capped) profile lock file per attempt; attempts back off 1m->1h and stop once retired or refused
 14 src/main/topod/instance-lock/topod-instance-lock-reclaim.ts
 1 src/main/topod/instance-lock/topod-instance-lock-record.ts
-20 src/main/topod/instance-lock/topod-instance-lock.ts
+24 src/main/topod/instance-lock/topod-instance-lock.ts # one-shot topod start: lock acquisition is synchronous by design; +4 for the ended-PID-namespace reclaim (WSL distro restarted by wsl --terminate)
 1 src/main/topod/instance-lock/topod-lock-clone-machine.ts
+8 src/main/topod/instance-lock/topod-lock-ended-pid-namespace.ts # one-shot topod start and the stale-lock reclaim tool: WSL checks and the /proc namespace view, only for a same-boot lock from another PID namespace; status reads place processes whose ns link is unreadable (systemd --user)
 2 src/main/topod/instance-lock/topod-lock-holder-locality.ts
 7 src/main/topod/instance-lock/topod-process-start-time.ts
-12 src/main/topod/instance-lock/topod-stale-lock-reclaim.ts
+13 src/main/topod/instance-lock/topod-stale-lock-reclaim.ts # one-shot CLI reclaim tool: +1 for the ended-PID-namespace verdict a normal WSL host start would reach
 1 src/main/topod/instance-lock/topod-wsl-holder-release.ts
 2 src/main/topod/launcher.ts
 10 src/main/topod/main.ts # +1 one-shot: `--topod-native-preflight` prints one report and exits; the same node-pty check ran before behind a dynamic import this ratchet could not see
@@ -1395,7 +1390,6 @@
 2 src/main/workspace-hooks/hook-topo-cli-env.ts
 4 src/main/workspace-hooks/hooks.ts
 4 src/main/workspace-hooks/issue-command-file.ts
-1 src/main/workspace-hooks/worktree-runner-script.ts
 8 src/main/workspaces/catalog/folder-repo-git-conversion.ts
 1 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
 2 src/main/workspaces/catalog/provisioned-root-ssh-adoption.ts

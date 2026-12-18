@@ -9,6 +9,8 @@ export type GitHubPRMergeStateInput = GitHubPRAutoMergeAvailabilityInput & {
   checksStatus?: CheckStatus
   checksSummary?: ProviderCheckSummary
   viewerCanMerge?: boolean | null
+  /** The provider does not report mergeability, so UNKNOWN means "not reported" rather than "still computing". */
+  mergeableUnreported?: boolean
 }
 
 export type GitHubPRMergeStateKind =
@@ -119,8 +121,13 @@ function resolveMergeStateKind(item: GitHubPRMergeStateInput): GitHubPRMergeStat
     }
     return checkState === 'success' ? 'mergeable_checks_passed' : 'mergeable'
   }
-  // Main-process preflight rechecks blockers when GitHub mergeability is still intermediate despite green checks.
-  return checkState === 'success' ? 'checks_passed' : 'checking'
+  // GitHub's UNKNOWN means it is still computing; only providers that never report keep the checks fallback.
+  return item.mergeableUnreported && checkState === 'success' ? 'checks_passed' : 'checking'
+}
+
+/** GitHub is still computing this open PR's mergeability, so a short re-read can resolve it. */
+export function isGitHubMergeabilityComputing(item: GitHubPRMergeStateInput): boolean {
+  return item.mergeableUnreported !== true && resolveMergeStateKind(item) === 'checking'
 }
 
 const DIRECT_MERGE_KINDS: ReadonlySet<GitHubPRMergeStateKind> = new Set([

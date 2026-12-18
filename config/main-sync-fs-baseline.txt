@@ -340,7 +340,7 @@
 12 src/main/pty/scrollback/overlay-mirror.ts
 7 src/main/pty/scrollback/terminal-scrollback-snapshots.ts
 2 src/main/pty/shell-startup/codex-shell-launch-preflight.ts
-7 src/main/pty/shell-startup/git-bash.ts
+4 src/main/pty/shell-startup/git-bash.ts
 3 src/main/pty/shell-startup/legacy-terminal-posix-tombstone.ts
 9 src/main/pty/shell-startup/legacy-terminal-shim-dir.ts
 1 src/main/pty/shell-startup/managed-ssh-host-login-shell.ts
@@ -549,3 +549,4 @@
 1 src/shared/terminal/pty/native-process/pty-process-ceiling-state.ts
 2 src/shared/web-client/bundled-web-client-manifest.ts
 3 src/shared/web-client/bundled-web-client-root.ts
+8 src/main/topod/instance-lock/topod-lock-ended-pid-namespace.ts # one-shot topod start (and the stale-lock reclaim tool): stats the data root and / for their device, reads /proc (self status, then each pid's comm, cmdline, status, owner and ns link) only for a same-boot lock from another PID namespace on a WSL host topod

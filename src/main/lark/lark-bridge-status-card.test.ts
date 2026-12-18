@@ -25,7 +25,7 @@ function fakeClient(opts: { failChat?: string } = {}) {
   const client = {
     addReaction: vi.fn(async () => ({ reactionId: 'r' })),
     deleteReaction: vi.fn(async () => {}),
-    sendMessage: vi.fn(async (input: { receiveId: string }) => {
+    sendMessage: vi.fn(async (input: { receiveId: string; content?: unknown }) => {
       if (opts.failChat && input.receiveId === opts.failChat) {
         throw new LarkApiError({
           httpStatus: 400,
@@ -179,13 +179,17 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
       } as never)
     }
   }
-  const emitActivity = (text: string) => {
+  const emitActivity = (
+    text: string | undefined,
+    steps?: { title: string; status: 'pending' | 'in_progress' | 'completed' }[]
+  ) => {
     for (const listener of listeners) {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge reads only kind, conversation and text
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge reads only kind, conversation, text and steps
       listener({
         kind: 'activity',
         conversation: { source: 'lark', externalId },
-        text
+        ...(text !== undefined ? { text } : {}),
+        ...(steps !== undefined ? { steps } : {})
       } as never)
     }
   }
@@ -456,5 +460,273 @@ describe('LarkBridge status card recall', () => {
     )
     expect(raw.sendMessage).toHaveBeenCalledTimes(sendsBefore)
     close()
+  })
+
+  it('patches expanded deduplicated steps mid-turn and folds them into the done answer card', async () => {
+    const { bridge, routed, owed, emitActivity, advanceNow, endTurn, raw, close } = setup({
+      outcome: 'accepted'
+    })
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+
+    expect(raw.sendMessage.mock.calls[0]?.[0]).toEqual(
+      expect.objectContaining({
+        content: expect.objectContaining({
+          config: {
+            wide_screen_mode: true,
+            update_multi: true,
+            width_mode: 'compact',
+            summary: { content: 'Thinking…' }
+          },
+          body: { elements: [expect.objectContaining({ tag: 'column_set' })] }
+        })
+      })
+    )
+
+    // Throttled activity still records its step; later patches deduplicate repeated phases and plan snapshots.
+    advanceNow(1_000)
+    emitActivity('Reading files')
+    advanceNow(3_000)
+    emitActivity('Searching files', [
+      { title: 'Inspect export query', status: 'in_progress' },
+      { title: 'Summarize root cause', status: 'pending' }
+    ])
+    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(1))
+
+    advanceNow(3_500)
+    emitActivity('Reading files', [
+      { title: 'Inspect export query', status: 'completed' },
+      { title: 'Summarize root cause', status: 'in_progress' }
+    ])
+    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(2))
+
+    expect(raw.patchCardMessage.mock.calls[1]?.[1]).toEqual(
+      expect.objectContaining({
+        config: {
+          wide_screen_mode: true,
+          update_multi: true,
+          width_mode: 'compact',
+          summary: { content: 'Reading files' }
+        },
+        body: {
+          elements: [
+            expect.objectContaining({ tag: 'column_set' }),
+            expect.objectContaining({
+              tag: 'collapsible_panel',
+              expanded: true,
+              header: expect.objectContaining({
+                title: { tag: 'plain_text', content: 'Steps (4)' }
+              }),
+              elements: [
+                {
+                  tag: 'markdown',
+                  content:
+                    '✓ Searching files\n• **Reading files**\n✓ Inspect export query\n• **Summarize root cause**'
+                }
+              ]
+            })
+          ]
+        }
+      })
+    )
+
+    // End the turn BEFORE draining replies (shifting the in-memory queue) to verify persisted steps survive into Done.
+    endTurn()
+    owed.push({
+      ...answeredRow(1, 'oc_dm'),
+      fill: {
+        outcome: 'answered',
+        prose: 'Root cause: missing date filter on billing rollup.',
+        answerDeliveryId: 'om_msg_0001',
+        tookMs: 18_000,
+        filledAt: 1_700_000_018_000
+      }
+    })
+    await bridge.drainReplies(APP)
+
+    expect(raw.patchCardMessage).toHaveBeenCalledTimes(3)
+    const doneCard = raw.patchCardMessage.mock.calls[2]?.[1]
+    expect(JSON.stringify(doneCard)).not.toContain('"tag":"button"')
+    expect(doneCard).toEqual({
+      schema: '2.0',
+      config: {
+        wide_screen_mode: true,
+        update_multi: true,
+        summary: { content: 'Root cause: missing date filter on billing rollup.' }
+      },
+      body: {
+        elements: [
+          expect.objectContaining({
+            tag: 'collapsible_panel',
+            expanded: false,
+            header: expect.objectContaining({
+              title: { tag: 'plain_text', content: 'Worked for 18s · 4 steps' }
+            })
+          }),
+          {
+            tag: 'markdown',
+            content: 'Root cause: missing date filter on billing rollup.'
+          },
+          {
+            tag: 'markdown',
+            content: '<font color="grey">Scout</font>'
+          }
+        ]
+      }
+    })
+    close()
+  })
+
+  it('keeps the newest 20 steps and persists the full step count past 20 actions into the done card', async () => {
+    const { bridge, routed, owed, emitActivity, advanceNow, endTurn, raw, close } = setup({
+      outcome: 'accepted'
+    })
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+
+    for (let i = 0; i < 24; i += 1) {
+      advanceNow(100)
+      emitActivity(`Reading file-${i}.ts`)
+      await new Promise<void>((resolve) => setImmediate(resolve))
+    }
+    advanceNow(3_100)
+    emitActivity('Reading file-24.ts')
+    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(1))
+
+    expect(raw.patchCardMessage.mock.calls.at(-1)?.[1]).toEqual(
+      expect.objectContaining({
+        body: {
+          elements: [
+            expect.objectContaining({ tag: 'column_set' }),
+            expect.objectContaining({
+              tag: 'collapsible_panel',
+              expanded: true,
+              header: expect.objectContaining({
+                title: { tag: 'plain_text', content: 'Steps (25)' }
+              }),
+              elements: [
+                {
+                  tag: 'markdown',
+                  content: expect.stringMatching(
+                    /^✓ Reading file-5\.ts[\s\S]*\n• \*\*Reading file-24\.ts\*\*$/
+                  )
+                }
+              ]
+            })
+          ]
+        }
+      })
+    )
+
+    endTurn()
+    owed.push({
+      ...answeredRow(1, 'oc_dm'),
+      fill: {
+        outcome: 'answered',
+        prose: 'Reviewed all 25 files.',
+        answerDeliveryId: 'om_msg_0001',
+        tookMs: 80_000,
+        filledAt: 1_700_000_080_000
+      }
+    })
+    await bridge.drainReplies(APP)
+
+    expect(raw.patchCardMessage.mock.calls.at(-1)?.[1]).toEqual(
+      expect.objectContaining({
+        body: {
+          elements: [
+            expect.objectContaining({
+              tag: 'collapsible_panel',
+              expanded: false,
+              header: expect.objectContaining({
+                title: { tag: 'plain_text', content: 'Worked for 1m 20s · 25 steps' }
+              })
+            }),
+            { tag: 'markdown', content: 'Reviewed all 25 files.' },
+            { tag: 'markdown', content: '<font color="grey">Scout</font>' }
+          ]
+        }
+      })
+    )
+    close()
+  })
+
+  it('flushes throttled activity at the end of the 3s window and cancels the timer on turn end or dispose', async () => {
+    vi.useFakeTimers()
+    try {
+      const { bridge, routed, owed, emitActivity, advanceNow, endTurn, raw, close } = setup({
+        outcome: 'accepted'
+      })
+      await bridge.dispatchInbound(routed('om_msg_0001'))
+
+      // Two steps arrive within the initial 3s throttle window: neither patches immediately, one trailing timer schedules.
+      advanceNow(1_000)
+      emitActivity('Reading package.json')
+      await vi.advanceTimersByTimeAsync(500)
+      advanceNow(500)
+      emitActivity('Running ls -la')
+      await vi.advanceTimersByTimeAsync(1_400)
+      expect(raw.patchCardMessage).not.toHaveBeenCalled()
+
+      // At the end of the 3s window, a single trailing patch flushes both accumulated steps.
+      advanceNow(1_500)
+      await vi.advanceTimersByTimeAsync(150)
+      expect(raw.patchCardMessage).toHaveBeenCalledTimes(1)
+      expect(raw.patchCardMessage.mock.calls[0]?.[1]).toEqual(
+        expect.objectContaining({
+          config: expect.objectContaining({ summary: { content: 'Running ls -la' } }),
+          body: {
+            elements: [
+              expect.objectContaining({ tag: 'column_set' }),
+              expect.objectContaining({
+                tag: 'collapsible_panel',
+                expanded: true,
+                header: expect.objectContaining({
+                  title: { tag: 'plain_text', content: 'Steps (2)' }
+                }),
+                elements: [
+                  {
+                    tag: 'markdown',
+                    content: '✓ Reading package.json\n• **Running ls -la**'
+                  }
+                ]
+              })
+            ]
+          }
+        })
+      )
+
+      // Another throttled activity right before turn end must NOT fire after the turn settles.
+      advanceNow(500)
+      emitActivity('Editing report.md')
+      await vi.advanceTimersByTimeAsync(0)
+      endTurn()
+      owed.push({
+        ...answeredRow(1, 'oc_dm'),
+        fill: {
+          outcome: 'answered',
+          prose: 'Finished quickly.',
+          answerDeliveryId: 'om_msg_0001',
+          tookMs: 4_000,
+          filledAt: 1_700_000_004_000
+        }
+      })
+      await bridge.drainReplies(APP)
+      expect(raw.patchCardMessage).toHaveBeenCalledTimes(2)
+
+      advanceNow(5_000)
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(raw.patchCardMessage).toHaveBeenCalledTimes(2)
+
+      // Pending trailing timer on a new turn is also cancelled on dispose (stopWatching).
+      await bridge.dispatchInbound(routed('om_msg_0002'))
+      advanceNow(500)
+      emitActivity('Checking logs')
+      await vi.advanceTimersByTimeAsync(0)
+      close()
+      advanceNow(5_000)
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(raw.patchCardMessage).toHaveBeenCalledTimes(2)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

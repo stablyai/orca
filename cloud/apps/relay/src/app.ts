@@ -41,11 +41,13 @@ import type { AppliedControlFlags } from './cell/control-flags/relay-control-fla
 import { RELAY_MAX_CELL_CAPACITY_REQUESTS, type RelayConfig } from './config.js'
 import type { RelayCredentialStore } from './credentials/credential-store.js'
 import { isRelayDatabaseTransientError } from './database/database.js'
+import { postgresErrorCodeCategory } from './database/postgres-query-failure.js'
 import {
   EDGE_CELL_ID,
   EDGE_MOVE_BUSY_RETRY_AFTER_SECONDS,
   EdgeMoveDeferredError,
   EdgeMoveBusyError,
+  classifyEdgeAssignmentFailure,
   inEdgeCohort,
   mayBeOnEdge,
   mapEpochFloor,
@@ -73,6 +75,7 @@ import type {
   AssignmentAdmissionLane,
   AssignmentAdmissionOutcome,
   AssignmentUnavailableCause,
+  EdgeAssignmentDirection,
   RegionalRehomeSafetySnapshot,
   RelayRuntimeCounts
 } from './observability/relay-observability.js'
@@ -497,6 +500,34 @@ export function createRelayApp(
       edge?.ready === true &&
       body.data.regionCorrection?.action !== 'report' &&
       inEdgeCohort(edge.config, claims.relayHostId, requestedRegion, claims.sub)
+    const rejectEdgeAssignment = (
+      direction: EdgeAssignmentDirection,
+      error: unknown
+    ): Response => {
+      const cause = classifyEdgeAssignmentFailure(error)
+      const metricCause: AssignmentUnavailableCause = `edge-${direction}-${cause}`
+      operations.recordAssignmentUnavailable?.(metricCause)
+      console.warn(
+        JSON.stringify({
+          event: 'topo_relay_edge_assignment_rejected',
+          direction,
+          cause,
+          ...(error instanceof EdgeMoveBusyError ? { busyDetail: error.detail } : {}),
+          code: postgresErrorCodeCategory(error),
+          hinted: Boolean(body.data.reconnect)
+        })
+      )
+      logAssignmentRejection({
+        route: 'assign',
+        lane: 'none',
+        hinted: Boolean(body.data.reconnect),
+        relayHostId: claims.relayHostId,
+        reason: operationError(error),
+        cause: metricCause
+      })
+      context.header('Retry-After', String(EDGE_MOVE_BUSY_RETRY_AFTER_SECONDS))
+      return context.json({ error: 'assignment_temporarily_unavailable' }, 503)
+    }
     if (edge?.pushes && !toEdge && mayBeOnEdge(edge.config, claims.relayHostId, claims.sub)) {
       // Any lane below may re-place a host whose row is on the edge; its devices come back first.
       // Hosts that were never in a cohort skip this row read (most asks; the pool is small).
@@ -506,15 +537,7 @@ export function createRelayApp(
         if (!(error instanceof EdgeMoveBusyError) && !isRelayDatabaseTransientError(error)) {
           throw error
         }
-        logAssignmentRejection({
-          route: 'assign',
-          lane: 'none',
-          hinted: Boolean(body.data.reconnect),
-          relayHostId: claims.relayHostId,
-          reason: operationError(error)
-        })
-        context.header('Retry-After', String(EDGE_MOVE_BUSY_RETRY_AFTER_SECONDS))
-        return context.json({ error: 'assignment_temporarily_unavailable' }, 503)
+        return rejectEdgeAssignment('leave', error)
       }
     }
     if (edge && toEdge) {
@@ -538,15 +561,7 @@ export function createRelayApp(
           if (!(error instanceof EdgeMoveBusyError) && !isRelayDatabaseTransientError(error)) {
             throw error
           }
-          logAssignmentRejection({
-            route: 'assign',
-            lane: 'none',
-            hinted: Boolean(body.data.reconnect),
-            relayHostId: claims.relayHostId,
-            reason: operationError(error)
-          })
-          context.header('Retry-After', String(EDGE_MOVE_BUSY_RETRY_AFTER_SECONDS))
-          return context.json({ error: 'assignment_temporarily_unavailable' }, 503)
+          return rejectEdgeAssignment('enter', error)
         }
       }
       if (moved) {

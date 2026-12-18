@@ -34,6 +34,11 @@ export function getActiveTopoSessionAccount(): string | null {
   return getActiveCloudSession() ? (active?.profile.cloud?.userId ?? null) : null
 }
 
+/** The active profile's signed-in account, current on every index write; its session may still load. */
+export function getActiveTopoProfileAccount(): string | null {
+  return active?.profile.cloud?.userId ?? null
+}
+
 export function getActiveTeamCapabilities(): TopoCloudCapabilities | undefined {
   return getGoverningTeamCapabilities(getActiveCloudSession()?.capabilities)
 }

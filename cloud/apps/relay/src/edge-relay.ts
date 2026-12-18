@@ -3,6 +3,8 @@ import type { RelayRegion } from '@topo-cloud/relay-contract/relay-regions'
 import type { RelayAssignment } from './assignment/assignment-store.js'
 import { lockedSelector, registerExistingOnlyCell, requireSelectorMatchesAdmission } from './cell/admission/cell-admission-selector.js'
 import type { RelayDatabase, SqlRow } from './database/database.js'
+import { isPostgresPoolAcquireFailure } from './database/postgres-pool-pressure.js'
+import type { EdgeAssignmentFailureCause } from './observability/relay-observability.js'
 import {
   EDGE_ADMIN_LOCKED_TIMEOUT_MS,
   EdgeAdminUnavailableError,
@@ -38,8 +40,45 @@ export {
   inEdgeCohort,
   mapEpochFloor,
   mayBeOnEdge,
+  type EdgeMoveBusyDetail,
   type EdgeRelayConfig
 } from './edge-relay-cohort.js'
+
+const DIAL_ERRNOS = new Set(['ECONNREFUSED', 'ETIMEDOUT', 'EHOSTUNREACH'])
+const ACQUIRE_DIAL_ERRNOS = new Set([...DIAL_ERRNOS, 'ECONNRESET', 'EPIPE'])
+const CONNECTION_TERMINATED_CODES = new Set([
+  '57P01',
+  '57P02',
+  '57P03',
+  '25P03',
+  '08003',
+  '08006',
+  'ECONNRESET',
+  'EPIPE'
+])
+
+export function classifyEdgeAssignmentFailure(error: unknown): EdgeAssignmentFailureCause {
+  if (error instanceof EdgeMoveBusyError) {
+    return 'edge-move-busy'
+  }
+  const message = String((error as { message?: unknown } | null)?.message ?? '')
+  const code = String((error as { code?: unknown } | null)?.code ?? '')
+  if (message.includes('timeout exceeded when trying to connect')) {
+    return 'pool-wait'
+  }
+  if (
+    message.includes('Connection terminated due to connection timeout') ||
+    code === '08001' ||
+    DIAL_ERRNOS.has(code) ||
+    (isPostgresPoolAcquireFailure(error) && ACQUIRE_DIAL_ERRNOS.has(code))
+  ) {
+    return 'dial-failed'
+  }
+  if (message.includes('Connection terminated') || CONNECTION_TERMINATED_CODES.has(code)) {
+    return 'connection-terminated'
+  }
+  return 'other'
+}
 
 // Hosts the director has moved to the relay edge carry this cell id on their assignment row. The
 // relay_cells row exists only so cells resolve the row (a phone of a moved host gets WRONG_CELL,
@@ -137,7 +176,7 @@ export class EdgeAssignments {
           { failIfUnavailable: true }
         )
       } catch (error) {
-        if (error instanceof Error && error.message === 'database_lock_unavailable') { throw new EdgeMoveBusyError() }
+        if (error instanceof Error && error.message === 'database_lock_unavailable') { throw new EdgeMoveBusyError('lock_held') }
         throw error
       }
       const row = rows[0]
@@ -166,7 +205,7 @@ export class EdgeAssignments {
             [identity.userId, identity.relayHostId]
           )
         )[0]
-        if (!winner || text(winner, 'cell_id') !== EDGE_CELL_ID) { throw new EdgeMoveBusyError() }
+        if (!winner || text(winner, 'cell_id') !== EDGE_CELL_ID) { throw new EdgeMoveBusyError('insert_race') }
         return this.answer(identity, integer(winner, 'assignment_epoch'), integer(winner, 'lease_expires_at'))
       }
       if (text(row, 'cell_id') === EDGE_CELL_ID) {
@@ -280,14 +319,14 @@ export class EdgeAssignments {
       }
       this.exportLastFailureAt = now
       const failingForMs = now - (this.exportFailingSince ?? now)
-      if (failingForMs < (this.config.exportSkipAfterMs ?? EDGE_EXPORT_SKIP_AFTER_MS)) { throw new EdgeMoveBusyError() }
+      if (failingForMs < (this.config.exportSkipAfterMs ?? EDGE_EXPORT_SKIP_AFTER_MS)) { throw new EdgeMoveBusyError('export_unavailable') }
       // The edge has been unreachable too long: place the host anyway rather than refusing every
       // ask until the edge is back.
       return await this.skipExport(identity, error.message, failingForMs)
     }
     this.exportFailingSince = undefined
     this.exportLastFailureAt = undefined
-    if (exported.outcome === 'busy') { throw new EdgeMoveBusyError() }
+    if (exported.outcome === 'busy') { throw new EdgeMoveBusyError('export_busy') }
     // An object with no assignment never held this host's data (or was erased): keep Postgres.
     if (!exported.assignment) { return true }
     const devices = exported.devices.map((device) => {

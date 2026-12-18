@@ -1,8 +1,12 @@
-import type { TopoRuntimeService } from '../../runtime/topo-runtime'
 import { appWindowByKey } from '../app-window-registry'
 
+export type DesktopWindowReadinessSource = {
+  readonly hasLayoutSubscription: (windowKey: string) => boolean
+  readonly onLayoutSubscriptionReady: (listener: (windowKey: string) => void) => () => void
+}
+
 export function waitUntilDesktopWindowReady(
-  runtime: TopoRuntimeService,
+  readiness: DesktopWindowReadinessSource,
   windowKey: string,
   timeoutMs: number
 ): Promise<boolean> {
@@ -10,7 +14,7 @@ export function waitUntilDesktopWindowReady(
   if (!entry) {
     return Promise.resolve(false)
   }
-  if (runtime.hasLayoutSubscription(windowKey)) {
+  if (readiness.hasLayoutSubscription(windowKey)) {
     return Promise.resolve(true)
   }
   return new Promise<boolean>((resolve) => {
@@ -42,7 +46,7 @@ export function waitUntilDesktopWindowReady(
         settle(false)
       }
     }
-    const unsubscribeReady = runtime.onLayoutSubscriptionReady((readyKey) => {
+    const unsubscribeReady = readiness.onLayoutSubscriptionReady((readyKey) => {
       if (readyKey === windowKey) {
         settle(true)
       }
@@ -53,7 +57,7 @@ export function waitUntilDesktopWindowReady(
     contents.once('destroyed', onFailure)
     contents.once('render-process-gone', onFailure)
     contents.on('did-fail-load', onFailLoad)
-    if (runtime.hasLayoutSubscription(windowKey)) {
+    if (readiness.hasLayoutSubscription(windowKey)) {
       settle(true)
     }
   })

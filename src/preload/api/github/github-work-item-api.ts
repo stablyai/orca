@@ -77,6 +77,9 @@ export type GithubWorkItemApi = {
     host?: string
     number: number
     type: 'issue' | 'pr'
+    preview?: boolean
+    /** An automatic re-check: read only within the PR refresh budget and cadence. */
+    budgeted?: boolean
   }) => Promise<Omit<GitHubWorkItem, 'repoId'> | null>
   workItemDetails: (
     args: GitHubRepoSelectorArgs & {

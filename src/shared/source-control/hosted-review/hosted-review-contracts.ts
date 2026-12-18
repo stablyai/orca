@@ -39,6 +39,8 @@ export type HostedReviewInfo = {
   checksSummary?: ProviderCheckSummary
   updatedAt: string
   mergeable: PRMergeableState
+  /** Set by providers that do not report mergeability; their UNKNOWN never means "still computing". */
+  mergeableUnreported?: true
   reviewDecision?: PRReviewDecision | null
   autoMergeEnabled?: boolean
   autoMergeAllowed?: boolean | null

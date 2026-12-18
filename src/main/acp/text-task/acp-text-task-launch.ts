@@ -8,11 +8,20 @@ import type { AgentSessionAccountHome } from '../../../shared/agent-session/life
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { acpLaunchSpecForAccount } from '../launch/acp-launch-command'
 import { prepareAcpLaunch } from '../launch/acp-structured-launch-preparation'
-import {
-  resolveAcpLaunchInvocation,
-  type AcpLaunchInvocation,
-  type AcpLaunchInvocationDeps
+import type {
+  AcpLaunchInvocation,
+  AcpLaunchInvocationDeps
 } from '../launch/acp-structured-launch-resolution'
+
+// Loaded per run: the launch-time sweep needs none of the launch resolution.
+async function resolveAcpLaunchInvocation(
+  spec: AcpLaunchSpec,
+  accountHome: AgentSessionAccountHome,
+  deps: AcpLaunchInvocationDeps
+): Promise<AcpLaunchInvocation> {
+  const resolution = await import('../launch/acp-structured-launch-resolution')
+  return resolution.resolveAcpLaunchInvocation(spec, accountHome, deps)
+}
 
 /** Under Topo's data folder: per-agent run homes for `AcpLaunchSpec.textTaskHome`. */
 const TEXT_TASK_HOMES_FOLDER = 'acp-text-task-homes'

@@ -35,6 +35,7 @@ import {
   RepositorySetupAgentStartupSetting,
   RepositorySetupRunPolicySetting
 } from './RepositoryHookPolicySettings'
+import type { YamlHooksState } from './RepositoryHooksYamlStatus'
 import { TopoYamlApprovalRow } from './TopoYamlApprovalRow'
 import { RepositoryIssueCommandSetting } from './RepositoryIssueCommandSetting'
 import { useRepositoryHookSettingsDraft } from './use-repository-hook-settings-draft'
@@ -53,6 +54,7 @@ type RepositoryHooksSectionProps = {
   yamlHooks: TopoHooks | null
   hasHooksFile: boolean
   hooksInspectionReady: boolean
+  hooksInspectionError?: boolean
   mayNeedUpdate: boolean
   copiedTemplate: boolean
   forceVisible?: boolean
@@ -69,6 +71,7 @@ export function RepositoryHooksSection({
   yamlHooks,
   hasHooksFile,
   hooksInspectionReady,
+  hooksInspectionError = false,
   mayNeedUpdate,
   copiedTemplate,
   forceVisible = false,
@@ -84,13 +87,17 @@ export function RepositoryHooksSection({
   )
   const selectedHostId = getRepoExecutionHostId(repo)
   const repoHostIdentity = `${selectedHostId}\0${repo.id}`
-  const yamlState = yamlHooks
-    ? 'loaded'
-    : hasHooksFile
-      ? mayNeedUpdate
-        ? 'update-available'
-        : 'invalid'
-      : 'missing'
+  const yamlState: YamlHooksState = !hooksInspectionReady
+    ? 'checking'
+    : hooksInspectionError
+      ? 'error'
+      : yamlHooks
+        ? 'loaded'
+        : hasHooksFile
+          ? mayNeedUpdate
+            ? 'update-available'
+            : 'invalid'
+          : 'missing'
   const {
     hookSettingsDraft,
     updateScriptDraft,

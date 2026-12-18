@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process'
+import { ChildProcess, execFile } from 'node:child_process'
 import type * as ChildProcessModule from 'node:child_process'
 import { mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -19,41 +19,41 @@ const originalPlatform = process.platform
 let dir: string
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
   dir = await realpath(await mkdtemp(path.join(tmpdir(), 'topo-renewal-cache-')))
   Object.defineProperty(process, 'platform', { value: 'darwin' })
 })
 
 afterEach(async () => {
   Object.defineProperty(process, 'platform', { value: originalPlatform })
+  vi.useRealTimers()
   vi.mocked(execFile).mockReset()
   await rm(dir, { recursive: true, force: true })
 })
 
 function substituteSecurity(service: string, expiresAt?: number | 'unavailable') {
+  const login =
+    typeof expiresAt === 'number'
+      ? JSON.stringify({
+          claudeAiOauth: { accessToken: 'fixture', refreshToken: 'fixture', expiresAt }
+        })
+      : null
+  const code = expiresAt === 'unavailable' ? 36 : 44
+  const diagnostic = `find-generic-password: returned ${code === 36 ? '-25308' : '-25300'}`
+  // Only the alias lookup needs a real process with interactive stdin and stderr.
   const script = `
-    const readline = require('node:readline')
-    const args = process.argv.slice(1)
-    function lookup(command) {
-      if (command.includes(${JSON.stringify(service)}) && ${typeof expiresAt === 'number'}) {
-        console.log(JSON.stringify({ claudeAiOauth: {
-          accessToken: 'fixture', refreshToken: 'fixture', expiresAt: ${JSON.stringify(expiresAt)}
-        }}))
-        process.exitCode = 0
-      } else if (${expiresAt === 'unavailable'}) {
-        console.error('find-generic-password: returned -25308')
-        process.exitCode = 36
-      } else {
-        console.error('find-generic-password: returned -25300')
-        process.exitCode = 44
-      }
-    }
-    if (args[0] === '-i') {
-      readline.createInterface({ input: process.stdin }).on('line', line => {
-        if (line.startsWith('find-generic-password ')) lookup(line)
-        else if (line) console.error('security: unknown command "' + line + '"')
-        else process.exitCode = 0
-      })
-    } else lookup(args.join(' '))
+    require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+      if (line.startsWith('find-generic-password ')) {
+        if (line.includes(${JSON.stringify(service)}) && ${login !== null}) {
+          console.log(${JSON.stringify(login)})
+          process.exitCode = 0
+        } else {
+          console.error(${JSON.stringify(diagnostic)})
+          process.exitCode = ${code}
+        }
+      } else if (line) console.error('security: unknown command "' + line + '"')
+      else process.exitCode = 0
+    })
   `
   const processes: string[][] = []
   const started = Promise.withResolvers<void>()
@@ -61,6 +61,12 @@ function substituteSecurity(service: string, expiresAt?: number | 'unavailable')
     const securityArgs = [...(args ?? [])]
     processes.push(securityArgs)
     started.resolve()
+    if (securityArgs[0] === 'find-generic-password') {
+      const found = login !== null && securityArgs.includes(service)
+      const error = found ? null : Object.assign(new Error(diagnostic), { code })
+      queueMicrotask(() => callback?.(error, found ? login : '', found ? '' : diagnostic))
+      return new ChildProcess()
+    }
     return actualExecFile(
       process.execPath,
       ['-e', script, '--', ...securityArgs],

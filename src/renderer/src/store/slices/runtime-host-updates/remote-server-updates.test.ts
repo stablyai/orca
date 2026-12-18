@@ -432,3 +432,124 @@ it('binds desktop updater mutations to expectedEnvironmentRuntimeId with zero pr
     error: null
   })
 })
+
+it('updates an SSH-managed server over SSH, holds it for terminals, and sends Update anyway only from its own row', async () => {
+  const { state, call, list, getStatus } = setup()
+  list.mockResolvedValue([
+    publicRuntimeEnvironment({
+      id: HOST,
+      topodDeployment: { sshTargetId: 'ssh-1', sshTargetGeneration: 1, localPort: 1, remotePort: 2 }
+    })
+  ])
+  const response = createCompatibleRuntimeStatusResponse()
+  getStatus.mockResolvedValue({
+    ...response,
+    result: {
+      ...response.result,
+      appVersion: '1.4.214',
+      capabilities: [],
+      remoteUpdateSupport: {
+        automatic: false,
+        installMode: 'interactive',
+        reason: 'updater-unavailable'
+      }
+    }
+  })
+  const managedStatus = vi.fn(async () => ({
+    activeVersion: 'build-a',
+    recovery: null,
+    migration: null,
+    deferredUpdate: null,
+    availableUpdate: 'build-b'
+  }))
+  const update = vi.fn().mockResolvedValueOnce({
+    outcome: 'deferred',
+    candidateVersion: 'build-b',
+    code: 'topod_update_terminals_running',
+    reason: 'terminals running',
+    forceable: true,
+    liveTerminals: 2
+  })
+  Reflect.set(window.api.runtimeEnvironments, 'managedTopod', { getStatus: managedStatus, update })
+
+  const check = (await state().refreshRemoteServerUpdates())!
+  expect(managedStatus).toHaveBeenCalledWith({ selector: HOST, terminalCensus: false })
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
+    phase: 'available',
+    currentVersion: '1.4.214',
+    targetVersion: '1.4.276'
+  })
+
+  await state().startRemoteServerUpdates([HOST], check)
+  expect(update).toHaveBeenCalledExactlyOnceWith({ selector: HOST })
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
+    phase: 'available',
+    updateAnyway: { incumbentVersion: 'build-a' },
+    error: '2 live terminals will reconnect after restart.'
+  })
+
+  // Update all never grants the row's consent.
+  await state().startRemoteServerUpdates(undefined, check)
+  expect(update).toHaveBeenCalledOnce()
+
+  // A reopened dialog never grants consent from the host's stored, possibly stale hold.
+  const deferral = await update.mock.results[0]!.value
+  managedStatus.mockResolvedValue({
+    activeVersion: 'build-a',
+    recovery: null,
+    migration: null,
+    deferredUpdate: { ...deferral, deferredAt: '2026-01-01T00:00:00.000Z' },
+    availableUpdate: 'build-b'
+  })
+  let reopened = (await state().refreshRemoteServerUpdates())!
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({ phase: 'available', error: null })
+  expect(state().remoteServerUpdates.get(HOST)?.updateAnyway).toBeUndefined()
+  update.mockResolvedValueOnce(deferral)
+  await state().startRemoteServerUpdates([HOST], reopened, { updateAnyway: true })
+  expect(update).toHaveBeenLastCalledWith({ selector: HOST })
+  expect(state().remoteServerUpdates.get(HOST)?.updateAnyway).toEqual({
+    incumbentVersion: 'build-a'
+  })
+  reopened = (await state().refreshRemoteServerUpdates())!
+  update.mockResolvedValueOnce(deferral)
+  await state().startRemoteServerUpdates([HOST], reopened)
+  expect(update).toHaveBeenCalledTimes(3)
+
+  update.mockResolvedValueOnce({ outcome: 'updated', environment: {}, activeVersion: 'build-b' })
+  await state().startRemoteServerUpdates([HOST], reopened, { updateAnyway: true })
+  expect(update).toHaveBeenLastCalledWith({
+    selector: HOST,
+    pastLiveTerminals: { incumbentVersion: 'build-a' }
+  })
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({ phase: 'updated', error: null })
+  expect(state().remoteServerUpdates.get(HOST)?.updateAnyway).toBeUndefined()
+  expect(call).not.toHaveBeenCalled()
+
+  // Another desktop updated the host after this check: the row takes the host's new version.
+  const stale = (await state().refreshRemoteServerUpdates())!
+  update.mockResolvedValueOnce({
+    outcome: 'already-current',
+    environment: {},
+    activeVersion: 'build-b'
+  })
+  getStatus.mockResolvedValue({
+    ...response,
+    result: {
+      ...response.result,
+      runtimeId: 'runtime-after',
+      appVersion: '1.4.276',
+      capabilities: [],
+      remoteUpdateSupport: {
+        automatic: false,
+        installMode: 'interactive',
+        reason: 'updater-unavailable'
+      }
+    }
+  })
+  await state().startRemoteServerUpdates([HOST], stale)
+  expect(state().remoteServerUpdates.get(HOST)).toMatchObject({
+    phase: 'current',
+    currentVersion: '1.4.276',
+    runtimeId: 'runtime-after'
+  })
+})

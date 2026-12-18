@@ -2383,6 +2383,12 @@
     },
     "tasksHeader": "タスク",
     "taskCreate": "ワークスペースを作成",
+    "retrySettings": "設定の検索を再試行",
+    "retryTasks": "タスクの検索を再試行",
+    "settingsSearchFailed": "設定を検索できませんでした",
+    "settingsSearchTimedOut": "設定の検索がタイムアウトしました",
+    "waitForSettings": "設定の検索をもう一度待つ",
+    "waitAgain": "もう一度待つ",
     "taskSearchLoading": "タスクを検索しています…",
     "taskSearchFailed": "一部のタスクソースを検索できませんでした",
     "taskSearchRetry": "再試行",
@@ -4680,6 +4686,9 @@
         "closeAsCompleted": "完了として閉じる",
         "closeAsNotPlanned": "対応予定なしとして閉じる",
         "closeAsDuplicate": "重複として閉じる",
+        "issueStateCompleted": "完了",
+        "issueStateNotPlanned": "対応予定なし",
+        "issueStateDuplicate": "重複",
         "duplicateIssueMissing": "このリポジトリの issue 番号を入力してください。",
         "duplicateIssueNotInteger": "整数の issue 番号を使用してください。",
         "duplicateIssueNotPositive": "正の issue 番号を使用してください。",
@@ -5983,7 +5992,9 @@
                   "097a982ee0": "ファイルを読み込み中…",
                   "90eb94dc48": "http:// または https:// URL を入力します。",
                   "queryTooLarge": "検索テキストが大きすぎます。",
-                  "absolutePathRemoteBlocked": "絶対パスにはローカルワークスペースが必要です。"
+                  "absolutePathRemoteBlocked": "絶対パスにはローカルワークスペースが必要です。",
+                  "checkingDomain": "ドメインを確認中…",
+                  "domainLookupFailed": "ドメインを確認できませんでした。http:// または https:// で始まる URL を入力してください。"
                 }
               },
               "menu": {
@@ -7002,6 +7013,7 @@
               "9365b14a4e": "新規入力",
               "3de9bf87fc": "まだモデルがありません",
               "recentCombinedActivity": "最近の Claude、Codex、OpenCode、Muse のトークンアクティビティの組み合わせ。",
+              "usageUnavailableForDay": "{{day}} の使用状況データは利用できません。",
               "statusScanning": "走査",
               "statusEnabled": "有効",
               "statusOff": "オフ",
@@ -7579,6 +7591,9 @@
           "0ae45b8238": "my-project",
           "a8149a3a5a": "名前",
           "11fd2a7db8": "Git リポジトリ",
+          "folder": "フォルダー",
+          "projectType": "プロジェクトのタイプ",
+          "gitRequiredForGitRepo": "Git リポジトリには Git が必要です。Git なしで作成するには「フォルダー」を選択してください。",
           "5e97f0c4b9": "プロジェクトが作成されました",
           "2c12db1511": "プロジェクトはすでに追加されています",
           "875dda0995": "ホストの親パスを入力します。",
@@ -7588,7 +7603,6 @@
           "b100311784": "名前を付けると、Topo が適切な既定値で実際のプロジェクトを作成します。",
           "685b5eefe1": "{{parent}} の {{kind}}",
           "2a762f3b19": "このホストで Git を確認中…",
-          "fe1e616c5b": "プロジェクトを作成するには Git が必要です。",
           "c234df77f7": "作成する前に、ホストの親フォルダーを選択または入力してください。",
           "3a13f6e88b": "場所が選択されていません",
           "6ed14c0281": "ホストフォルダーが選択されていません"
@@ -8359,7 +8373,7 @@
                   "d72789705e": "空のフォルダーから開始する",
                   "c709860596": "新規プロジェクトを作成する",
                   "serverSshTitle": "このサーバーの SSH ホスト上のプロジェクト",
-                  "serverSshAddOnThisComputer": "サーバーからは利用できません。プロジェクトを開くには、このコンピューターに SSH ホストを追加してください。",
+                  "serverSshManagedServerGuidance": "別のサーバー経由では利用できません。そのホストの管理対象 Topo サーバーに直接接続するか、このサーバー上のフォルダーを開いてください。",
                   "fb4fc5380e": "ローカルプロジェクト、Git リポジトリ、または多数のリポジトリを含むフォルダー",
                   "2281fdc8c7": "フォルダーを参照",
                   "runtimeBrowseDescription": "このホスト上の既存の Git リポジトリまたはフォルダー"
@@ -10555,7 +10569,7 @@
           "custom-option": "{{address}}（カスタム）",
           "add-custom": "カスタムアドレスを使用…",
           "custom-title": "カスタム接続アドレス",
-          "custom-description": "到達可能な LAN・ Tailscale アドレス、または完全な ws(s):// URL を入力してください。",
+          "custom-description": "到達可能な LAN または Tailscale のアドレス、または完全な ws(s):// URL を入力してください。",
           "custom-hint": "ホスト、host:port、または ws(s):// URL を入力してください。",
           "custom-cancel": "キャンセル",
           "custom-use": "アドレスを使用",
@@ -14190,6 +14204,40 @@
           "09f41ce46c": "「成果物を表示」ボタン",
           "7b2b114099": "オープンアーティファクト"
         },
+        "topoAccount": {
+          "mdmManaged": "このデバイスでは、組織のポリシーによりサインインが必須になっています。",
+          "connected": "接続済み",
+          "reconnectRequired": "セッションの有効期限が切れました。クラウド機能を使用するには、再度サインインします。",
+          "unavailable": "このビルドでは Topo サインインは利用できません。",
+          "signedOut": "ログインして Artifacts、Topo Relay などのクラウド機能を使います。",
+          "checking": "アカウントのステータスを確認しています…",
+          "account": "Topo アカウント",
+          "signOut": "サインアウト",
+          "signInAgain": "再度サインインしてください",
+          "signIn": "Topo にサインインする",
+          "title": "Topo アカウント",
+          "description": "作業を即座に共有し、どこにいても Topo Mobile からデスクトップにアクセスできます。",
+          "searchDescription": "Artifacts と Topo Relay で使用されるアカウントにサインインまたはサインアウトします。",
+          "managed": "一部の Topo 設定はチームによって管理されています。",
+          "deviceReportNamedViewers": "{{teams}} のオーナーと管理者は、このデバイスからのレポートを表示できます。",
+          "deviceReportViewers": "チームのオーナーと管理者は、このデバイスからのレポートを表示できます。",
+          "reportingDetails": "デバイスレポートの詳細",
+          "reportingDisclosure": "「デバイス」ビューには、Topo のバージョン、リリースチャンネル、デバイス名、プラットフォーム、アップデートの状態、Topo がインストールできなかった必須プラグイン、デバイスが最後にレポートした日時が表示されます。",
+          "benefitsTitle": "アカウントに含まれています",
+          "artifactsTitle": "成果物の共有",
+          "artifactsDescription": "HTML ファイルと Markdown ファイルを公開し、Topo からのすべての共有リンクを管理します。",
+          "relayTitle": "Topo リレー",
+          "relayDescription": "Topo Mobile を携帯電話または Wi-Fi 経由でこのデスクトップに接続します。",
+          "skillsTitle": "スキルの共有",
+          "skillsDescription": "一覧に載らないリンクでスキルを共有し、他のデバイスにインストールします。",
+          "keywordAccount": "アカウント",
+          "keywordLogin": "ログイン",
+          "keywordLogout": "ログアウト",
+          "keywordSignIn": "サインイン",
+          "keywordSignOut": "サインアウト",
+          "keywordRelay": "リレー",
+          "keywordCloud": "雲"
+        },
         "automations": {
           "showButtonDescription": "サイドバーにオートメーションのショートカットを表示します。",
           "howItWorksTitle": "自動化の仕組み",
@@ -14979,7 +15027,11 @@
           "updateAll": "すべてアップデート…",
           "notFromCatalog": "カタログ外",
           "allInstalledTitle": "カタログのプラグインはすべてインストール済みです",
-          "showInstalled": "インストール済みのプラグインを表示"
+          "showInstalled": "インストール済みのプラグインを表示",
+          "namedSourceFailedTitle": "{{value0}} を読み込めませんでした。",
+          "namedSourceStaleTitle": "{{value0}} を更新できませんでした。",
+          "results": "結果",
+          "allPlugins": "すべてのプラグイン"
         },
         "PluginDetailPage": {
           "bundled": "Topo に同梱",
@@ -15459,39 +15511,6 @@
           "cursorSignedOutHelp": "{{server}} で Cursor IDE にサインインするか cursor-agent login を実行してから、ここで「使用状況を更新」をクリックしてください。",
           "copilotSignedOut": "{{server}} で GitHub Copilot CLI のサインインが見つかりません",
           "copilotSignedOutHelp": "{{server}} で copilot login を実行してから、ここで「使用状況を更新」をクリックしてください。"
-        },
-        "topoAccount": {
-          "connected": "接続済み",
-          "reconnectRequired": "セッションの有効期限が切れました。クラウド機能を使用するには、再度サインインします。",
-          "unavailable": "このビルドでは Topo サインインは利用できません。",
-          "signedOut": "ログインして Artifacts、Topo Relay などのクラウド機能を使います。",
-          "checking": "アカウントのステータスを確認しています…",
-          "account": "Topo アカウント",
-          "signOut": "サインアウト",
-          "signInAgain": "再度サインインしてください",
-          "signIn": "Topo にサインインする",
-          "title": "Topo アカウント",
-          "description": "作業を即座に共有し、どこにいても Topo Mobile からデスクトップにアクセスできます。",
-          "searchDescription": "Artifacts と Topo Relay で使用されるアカウントにサインインまたはサインアウトします。",
-          "managed": "一部の Topo 設定はチームによって管理されています。",
-          "deviceReportNamedViewers": "{{teams}} のオーナーと管理者は、このデバイスからのレポートを表示できます。",
-          "deviceReportViewers": "チームのオーナーと管理者は、このデバイスからのレポートを表示できます。",
-          "reportingDetails": "デバイスレポートの詳細",
-          "reportingDisclosure": "「デバイス」ビューには、Topo のバージョン、リリースチャンネル、デバイス名、プラットフォーム、アップデートの状態、Topo がインストールできなかった必須プラグイン、デバイスが最後にレポートした日時が表示されます。",
-          "benefitsTitle": "アカウントに含まれています",
-          "artifactsTitle": "成果物の共有",
-          "artifactsDescription": "HTML ファイルと Markdown ファイルを公開し、Topo からのすべての共有リンクを管理します。",
-          "relayTitle": "Topo リレー",
-          "relayDescription": "Topo Mobile を携帯電話または Wi-Fi 経由でこのデスクトップに接続します。",
-          "skillsTitle": "スキルの共有",
-          "skillsDescription": "一覧に載らないリンクでスキルを共有し、他のデバイスにインストールします。",
-          "keywordAccount": "アカウント",
-          "keywordLogin": "ログイン",
-          "keywordLogout": "ログアウト",
-          "keywordSignIn": "サインイン",
-          "keywordSignOut": "サインアウト",
-          "keywordRelay": "リレー",
-          "keywordCloud": "雲"
         },
         "RepositorySourceControlAiLabels": {
           "customizedForRepo": "このリポジトリ用にカスタマイズ済み",
@@ -16397,7 +16416,14 @@
             "aiVaultSessionHistory": "Agent",
             "folderWorkspaces": "添付ワークツリー",
             "parentPrChecks": "PR チェック",
-            "creatingWorkspace": "ワークスペースの準備ができると利用できます"
+            "creatingWorkspace": "ワークスペースの準備ができると利用できます",
+            "explorer": "エクスプローラー",
+            "sourceControl": "ソース管理",
+            "checks": "チェック",
+            "ports": "ポート",
+            "vault": "AI Vault",
+            "workspaces": "ワークスペース",
+            "prChecks": "PR チェック"
           },
           "right": {
             "panel": {
@@ -19144,7 +19170,10 @@
           },
           "diffCommentZoneCard": {
             "noteAlreadySent": "メモは送信済みです"
-          }
+          },
+          "displacedFailedSubmit": "{{line}} 行目のコメントを保存できませんでした",
+          "restoreDraft": "復元",
+          "discardDraft": "破棄"
         }
       },
       "dictation": {
@@ -21215,10 +21244,25 @@
         },
         "PluginCatalogHighlights": {
           "justNow": "たった今",
-          "added": "追加: {{value0}}"
+          "added": "追加: {{value0}}",
+          "seeAll": "すべて表示",
+          "popular": "人気",
+          "topThemes": "人気のテーマ",
+          "seeAllLabel": "すべて表示: {{value0}}",
+          "popularDetail": "インストール数の多いツール",
+          "topThemesDetail": "テーマとアイコン",
+          "newThisWeek": "今週の新着"
         },
         "PluginsPage": {
           "close": "プラグインを閉じる"
+        },
+        "PluginBrowseAll": {
+          "sortLabel": "プラグインを並べ替え",
+          "sortPopular": "インストール数順",
+          "sortNewest": "新しい順",
+          "sortName": "名前",
+          "showMore": "さらに表示 · 残り {{value0}} 件",
+          "showEverything": "すべてのプラグイン"
         }
       },
       "agent-workspace-trust-decision": {
@@ -23824,6 +23868,8 @@
         "videoUnavailable": "この動画はここでは再生できません。",
         "zoomIn": "拡大",
         "annotateTooLarge": "この画像は大きすぎるためメモを描けません（3,300万画素超）。",
+        "imageChanged": "画像が変更されました。新しいメモを追加するには、メモをクリアしてください。",
+        "imageChangedDraft": "画像が変更されました。新しい画像を表示するには、このメモを破棄してください。",
         "imageNotReady": "画像の準備がまだできていません。",
         "closeNoMessageBox": "メッセージ欄がありません。",
         "closeNoImages": "このチャットは画像を使えません。",
@@ -25249,6 +25295,21 @@
         "agent": {
           "folderBody": "このワークスペースの作成時に開きます。"
         }
+      },
+      "appRail": {
+        "activity": {
+          "title": "Agent があなたを待っているときにすぐ把握",
+          "body": "質問、完了した実行、ボットからのリクエストが 1 つの受信トレイに届きます。青い点は対応待ちの項目があることを示します。"
+        },
+        "pages": {
+          "title": "すべてのページにワンクリックで",
+          "body": "タスク、自動化、スキルなどがレールに移動しました。••• で表示する項目を選べます。"
+        },
+        "hide": {
+          "title": "スペースが必要なら、しまっておけます",
+          "body": "レールの端にあるタブで自動非表示を切り替えます。ツアーの後は、ウィンドウの左端にポインターを合わせると非表示のレールが表示されます。",
+          "action": "完了"
+        }
       }
     },
     "dictation": {
@@ -25556,7 +25617,9 @@
     },
     "guestRecovery": {
       "title": "ブラウザページが停止しました",
-      "failed": "ブラウザページが予期せず停止しました。復元を再試行してください。"
+      "failed": "ブラウザページが予期せず停止しました。復元を再試行してください。",
+      "keyringUnavailable": "キーリングのロックを解除し、GNOME Keyring の場合は --password-store=gnome-libsecret、KWallet の場合は --password-store=kwallet6 を付けて Topo を再起動してください。",
+      "keychainUnavailable": "システムのキーチェーンを設定してロックを解除し、サインイン済みのデスクトップセッションから Topo を再起動してください。"
     },
     "claimedDownload": {
       "saved": "{{place}} に保存しました"
@@ -26198,6 +26261,8 @@
       "quitDuringMoveDescription": "プロジェクトを WSL ホストへ移動しています。それでも終了しますか？移動は次回の起動時に取り消されます。",
       "quitDuringMoveConfirm": "終了する"
     },
+    "loadingActivity": "アクティビティを読み込み中…",
+    "loadingBots": "ボットを読み込み中…",
     "startupWorktreeRefresh": {
       "loading": "ワークスペースを検出中…"
     },
@@ -27247,6 +27312,7 @@
   "common": {
     "new": "新規",
     "search": "検索",
+    "loading": "読み込み中…",
     "retry": "再試行",
     "cancel": "キャンセル",
     "unassigned": "未割り当て",
@@ -27345,7 +27411,7 @@
       "description": "WSL 内の Topo が更新されるまで、そこの Agent はディストリビューションの既定の Claude と Codex アカウントを使用します。"
     },
     "managedData": {
-      "description": "Topo ホストでこのコマンドを実行してください。選択はそのホストでの新規明示的な起動に適用します。直接の SSH リレーや Windows 上の WSL からの起動には、それぞれの認証情報を使います。",
+      "description": "Topo ホストでこのコマンドを実行してください。選択内容は、そのホストで今後明示的に起動するものに適用されます。直接の SSH リレーや Windows 上の WSL からの起動には、それぞれの認証情報を使います。",
       "copied": "コピーしました",
       "add": "セットアップコマンドをコピー",
       "refresh": "アカウントを更新",
@@ -27491,6 +27557,13 @@
       "chatBillingShort": "GCP",
       "addAdc": "このホストでは gcloud が使用されています。Google アカウントを追加するには AGY_ADC_AUTH を解除してください。",
       "addCheck": "Antigravity のサインイン利用可否を確認しています…",
+      "replaceKeyMenu": "キーを置き換え…",
+      "editSettingsMenu": "設定を編集…",
+      "useGoogleInstead": "代わりに Google アカウントを使用",
+      "chatsUseKey": "新しいチャットではこのキーを使用します",
+      "chatsUseLogin": "新しいチャットではこのログインを使用します",
+      "terminalUses": "ターミナルの agy はこのアカウントを使用します",
+      "chatsUseActive": "新しいチャットではアクティブなアカウントを使用します",
       "addExpired": "先に期限切れのアカウントに再度サインインしてください。",
       "addInstall": "アカウントを追加するには、このホストに agy CLI をインストールしてください。",
       "addPlatform": "このホストでサインインするには、ターミナルで agy を使用してください。",
@@ -27652,7 +27725,9 @@
     },
     "pause": {
       "pause": "自動切り替えからアカウントを一時停止",
-      "resume": "自動切り替え用にアカウントを再開"
+      "resume": "自動切り替え用にアカウントを再開",
+      "badge": "一時停止中",
+      "badgeTooltip": "自動切り替えの対象外（一時停止中）"
     },
     "rowMenu": {
       "moreActions": "その他の操作",
@@ -27789,6 +27864,7 @@
     "fileDrop": {
       "copyUploadedPaths": "パスをコピー",
       "copyUploadedPathsFailed": "アップロードしたファイルのパスをコピーできませんでした。",
+      "skippedControlPaths": "この Windows ターミナルでは、制御文字を含むパスをスキップしました。",
       "uploadedWithoutPaste": "アップロードは完了しましたが、パスをターミナルに貼り付けられませんでした。"
     },
     "newerDaemonBanner": {
@@ -29127,12 +29203,19 @@
     },
     "install": {
       "title": "{{name}} を追加しますか？",
-      "profileDescription": "{{profile}} プロファイルを使用するタブで実行されます。",
-      "description": "Topo のブラウザタブで実行されます。",
-      "noAccess": "ウェブサイト上のデータの読み取りや変更は要求しません。",
-      "canHeading": "次のことができます:",
       "cancel": "キャンセル",
-      "confirm": "拡張機能を追加"
+      "noAccessSummary": "サイトのデータにはアクセスしません",
+      "allSitesSummary": "すべてのサイトへのフルアクセス",
+      "hideDetails": "閉じる",
+      "moreDetails": "他 {{count}} 件",
+      "details": "詳細",
+      "batchTitle_one": "{{count}} 個の拡張機能を追加しますか？",
+      "batchTitle_other": "{{count}} 個の拡張機能を追加しますか？",
+      "accessLabel": "アクセス",
+      "extensionsLabel": "拡張機能",
+      "profileLabel": "プロファイル",
+      "unsupportedLabel": "Topo では未対応",
+      "add": "追加"
     },
     "uninstall": {
       "title": "{{name}} を削除しますか？",
@@ -30472,7 +30555,8 @@
       "needYou_one": "{{count}} 件が要確認",
       "addAnotherServer": "別のサーバーを追加",
       "telegram": "Telegram のグループ、フォーラムトピック、ダイレクトメッセージからボットとチャットできます。",
-      "lark": "Feishu または Lark のグループやダイレクトメッセージからボットとチャットできます。"
+      "lark": "Feishu または Lark のグループやダイレクトメッセージからボットとチャットできます。",
+      "title": "コネクター"
     },
     "files": {
       "tab": "ファイル"
@@ -31438,6 +31522,7 @@
       "wslWaking": "{{distro}} を復帰中…",
       "hostWaking": "復帰中…",
       "upload": "アップロード",
+      "usePicture": "使用",
       "defaultHostAsleep": "デフォルトホスト {{host}} はスリープ中です。選択するとスリープを解除し、そこでボットを作成します。",
       "defaultHostNoBots": "デフォルトホスト {{host}} の Topo ではまだボットを実行できません。",
       "defaultHostNotConnected": "デフォルトホスト {{host}} に接続されていません。そこでボットを作成するには接続してください。",
@@ -32133,6 +32218,7 @@
         "you": "自分",
         "everyone": "全員"
       },
+      "kindConnector": "{{source}} チャット",
       "moreMatches_one": "他 {{count}} 件が一致しました。絞り込むには名前の続きを入力してください。",
       "showMoreWorkers_one": "さらに {{count}} 個のワーカーを表示"
     },
@@ -32391,7 +32477,8 @@
       },
       "connect": {
         "linked": "Slack を連携しました。"
-      }
+      },
+      "setupTitle": "Slack を設定"
     },
     "whoCanAsk": {
       "searching": "検索中…",
@@ -32569,7 +32656,6 @@
       "there": "そこ",
       "executionComputer": "この Agent が実行されるコンピュータ",
       "yourComputer": "自分のコンピュータ",
-      "confirmRoleWarning": "{{server}} で {{roles}} のロールを持つ人は、後から追加された人も含め、{{name}} に依頼してそのツールを利用できます。承認には引き続き本人の許可が必要です。",
       "reachDiscord": "{{name}} として Discord に投稿",
       "reachTelegram": "{{name}} として Telegram に投稿",
       "reachLark": "{{name}} として Feishu / Lark に投稿"
@@ -33963,7 +34049,8 @@
         "title": "@{{username}} として連携中の Discord からサインアウトしますか？",
         "one": "現在 Discord では {{bots}} が応答します。サインアウトすると、@{{username}} として再度サインインするまで応答が停止します。",
         "many": "現在 Discord では {{bots}} が応答します。サインアウトすると、@{{username}} として再度サインインするまで、すべて応答が停止します。"
-      }
+      },
+      "setupTitle": "Discord を設定"
     },
     "connectorBrowser": {
       "openIn": "次で開く…",
@@ -33988,7 +34075,8 @@
       "shareButton": "共有",
       "viewing": "{{name}} さんのワークスペースを表示中",
       "back": "戻る",
-      "backTip": "戻る（Esc）"
+      "backTip": "戻る（Esc）",
+      "title": "メンバー"
     },
     "offline": "オフライン",
     "telegram": {
@@ -34072,7 +34160,8 @@
         "noMatchDetail": "{{name}} が Telegram で確認したユーザーがここに表示されます。最初に共有グループまたは DM でメッセージを送ってもらってください。",
         "outsiders": "それ以外のユーザーには、オーナーに問い合わせるよう返信されます。",
         "notYet": "ユーザーを追加するには Telegram に再接続してください。"
-      }
+      },
+      "setupTitle": "Telegram を設定"
     },
     "lark": {
       "setup": {
@@ -34169,13 +34258,9 @@
         "appAlreadyLinked": "この {{service}} アプリはすでに別のコンピューターで接続されています。そちらで接続を解除するか、別のアプリを使用してください。"
       },
       "whoCanAsk": {
-        "searchIn": "{{org}} のユーザーを検索",
         "peopleIn": "{{org}} のユーザー",
-        "noMatch": "「{{query}}」に一致するユーザーが見つかりません",
-        "noMatchDetail": "{{name}} が {{org}} で確認したユーザーがここに表示されます。",
         "outsiders": "{{org}} のその他のユーザーには、オーナーまたは招待された人のみが依頼できる旨が返信されます。",
-        "notYet": "{{org}} のユーザーを追加するには {{service}} に再接続してください。",
-        "loadFailed": "{{service}} からユーザーを読み込めませんでした。もう一度お試しください。"
+        "notYet": "{{org}} のユーザーを追加するには {{service}} に再接続してください。"
       },
       "connection": {
         "diagnosticsCopied": "診断情報をクリップボードにコピーしました",
@@ -34537,6 +34622,8 @@
     "unreadAfterUpdate": "更新後、Topo は {{location}} のバージョンを読み取れませんでした。",
     "readsVersion": "Topo は {{location}} から {{agent}} {{version}} を読み取ります。",
     "readsBehindLatest": "Topo は {{location}} から {{agent}} {{version}} を読み取ります。最新リリースは {{latest}} です。",
+    "unwritableInstall": "Topo は {{agent}} を更新できません。{{directory}} にインストールされており、このアカウントには書き込み権限がありません。インストールに使ったツールで更新してください。",
+    "npmReleaseTooNew": "npm の設定で {{settings}} が指定されているため、npm は新しすぎるリリースをインストールしません。{{agent}} の最新リリースはこれに該当します。今すぐ更新するには、この設定を変更してください。",
     "statusCount_one": "{{count}} 件の CLI アップデート",
     "toastUpdating_one": "{{count}} 件中 {{current}} 件目の CLI を更新中",
     "toastDone_one": "{{count}} 件の CLI を更新しました",
@@ -34640,7 +34727,33 @@
     "activityNew": "新しいアクティビティ",
     "autoHide": "レールを自動で隠す",
     "keepOpen": "レールを常に表示",
-    "hide": "レールを隠す"
+    "hide": "レールを隠す",
+    "intro": {
+      "notNow": "後で",
+      "eyebrow": "Topo の新機能",
+      "title": "アプリレールのご紹介",
+      "body": "すべてのページにワンクリックで移動でき、Agent があなたの対応を必要とした瞬間に、アクティビティの受信トレイでお知らせします。",
+      "preview": "プレビュー",
+      "heroActivity": "アクティビティ",
+      "heroNeedYou": "2 件が対応待ち",
+      "heroRow1Title": "Claude が対応を求めています",
+      "heroRow1Detail": "移行計画を承認しますか？",
+      "heroRow2Title": "リリースボット",
+      "heroRow2Detail": "PR のレビュアーを選択",
+      "heroRow3Title": "Codex が完了しました",
+      "heroRow3Detail": "42 件のテストがすべて成功",
+      "previewRegion": "アプリレールのプレビュー",
+      "previewTitle": "アプリレールをプレビューしています",
+      "previewBody": "「保持する」を選ぶと、レールの設定が保存されます。",
+      "goBack": "戻る",
+      "keep": "保持する",
+      "keepFailed": "アプリレールを保存できませんでした。もう一度お試しください。",
+      "keptTitle": "アプリレールとアクティビティセンターがオンになりました",
+      "keptDescription": "「設定 › 実験的機能」からいつでも変更またはオフにできます。",
+      "openSettings": "設定を開く",
+      "declinedTitle": "アプリレールはオフのままです",
+      "declinedDescription": "アプリレールは「設定 › 実験的機能」からいつでもオンにできます。"
+    }
   },
   "chats": {
     "delete": {
@@ -35014,6 +35127,10 @@
       "hostAsleep": "{{host}} はスリープ中です。スリープを解除すると、これらの転送は再び機能します。解除するには、そのホストでターミナルを開いてください。",
       "hostNeedsUpdate": "これらの転送を機能させるには、{{machine}} で {{host}} を更新する必要があります。"
     }
+  },
+  "rightSidebar": {
+    "loadingNamedPanel": "{{panel}} を読み込み中…",
+    "loadingPanel": "パネルを読み込み中…"
   },
   "projectSetup": {
     "absolutePath": "プロジェクトのパスは絶対パスである必要があります",

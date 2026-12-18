@@ -1,4 +1,3 @@
-import type { RuntimeAutomationController } from '../../integrations/automations/runtime-automation-controller'
 import type { WebhookHostService } from '../../../webhooks/webhook-host-service'
 import { TopoRuntimeWithOrchestrationDatabaseBinding } from './orchestration-database-binding'
 import { topoSignInServer } from '../../../bots/topo-sign-in-server'
@@ -18,10 +17,5 @@ export abstract class TopoRuntimeWithWebhookOperations extends TopoRuntimeWithOr
     this.automation.webhooks.set(webhooks)
     // A headless server's signed-out save refusal names it and how it signs in.
     this.automation.webhooks.signInServer = () => topoSignInServer(this)
-  }
-
-  /** A connector event for a bot automation; null once the automation no longer takes it. */
-  runAutomationForEvent(...args: Parameters<RuntimeAutomationController['runForEvent']>) {
-    return this.automation.withExternalProbePriority(() => this.automation.runForEvent(...args))
   }
 }

@@ -1,0 +1,26 @@
+import type { BrowserSessionProfile } from '../../shared/browser/workspaces/browser-workspace-types'
+
+type LoadedBrowserManager = { getGuestWebContentsId(browserPageId: string): number | null }
+type LoadedBrowserSessionRegistry = {
+  getProfile(profileId: string): BrowserSessionProfile | null
+}
+
+// Why: startup hosts read these without loading the browser graph; before it initializes there are no guests or saved profiles.
+let manager: LoadedBrowserManager | null = null
+let registry: LoadedBrowserSessionRegistry | null = null
+
+export function setLoadedBrowserManager(loaded: LoadedBrowserManager): void {
+  manager = loaded
+}
+
+export function getLoadedBrowserManager(): LoadedBrowserManager | null {
+  return manager
+}
+
+export function setLoadedBrowserSessionRegistry(loaded: LoadedBrowserSessionRegistry): void {
+  registry = loaded
+}
+
+export function getLoadedBrowserSessionRegistry(): LoadedBrowserSessionRegistry | null {
+  return registry
+}

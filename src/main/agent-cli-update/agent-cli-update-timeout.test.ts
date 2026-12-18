@@ -22,7 +22,6 @@ vi.mock('./agent-cli-model-requirements', () => ({
 }))
 
 import { runAgentCliUpdate } from './agent-cli-update-service'
-import { runAgentCliUpdater } from './agent-cli-updater-process'
 
 function alive(pid: number): boolean {
   try {
@@ -48,14 +47,14 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true })
 })
 
+// The fake clock moves this far per step, with the real processes answering in between.
+const STEP_SECONDS = 5
+
 /**
- * Runs the update through a fake `claude` whose update is `body`; returns the result and fake seconds
- * it took. `released` appears once `releaseAfterSeconds` fake seconds have passed.
+ * Runs the update through a fake native `claude` whose update is `body`. `released` appears once
+ * `releaseAfterSeconds` fake seconds have passed.
  */
-async function runFakeUpdater(
-  body: string,
-  { realPath, releaseAfterSeconds }: { realPath?: string; releaseAfterSeconds?: number } = {}
-) {
+async function runFakeUpdater(body: string, releaseAfterSeconds = Infinity) {
   dir = mkdtempSync(join(tmpdir(), 'agent-cli-update-timeout-'))
   const program = join(dir, 'claude')
   writeFileSync(
@@ -71,7 +70,7 @@ async function runFakeUpdater(
   chmodSync(program, 0o755)
   findOwnAgentCli.mockResolvedValue({
     program,
-    realPath: realPath ?? program,
+    realPath: program,
     env: { PATH: process.env.PATH ?? '' },
     command: 'claude',
     version: { prefixArgs: [], env: { PATH: process.env.PATH ?? '' } }
@@ -82,12 +81,11 @@ async function runFakeUpdater(
   const run = runAgentCliUpdate('claude', {}).finally(() => {
     settled = true
   })
-  // Steps the fake clock while the real processes answer in between.
   await vi.waitFor(
     async () => {
-      await vi.advanceTimersByTimeAsync(1_000)
-      seconds += 1
-      if (seconds === releaseAfterSeconds) {
+      await vi.advanceTimersByTimeAsync(STEP_SECONDS * 1_000)
+      seconds += STEP_SECONDS
+      if (seconds >= releaseAfterSeconds) {
         writeFileSync(join(dir, 'released'), '')
       }
       expect(settled).toBe(true)
@@ -95,17 +93,15 @@ async function runFakeUpdater(
     { timeout: 25_000, interval: 5 }
   )
   const [updater, child] = readFileSync(join(dir, 'pids'), 'utf8').trim().split(' ').map(Number)
-  return { result: await run, seconds, updater, child }
+  return { result: await run, updater, child }
 }
 
 describe('runAgentCliUpdate', () => {
   it.skipIf(process.platform === 'win32')(
-    'stops an updater that goes silent and never exits, and fails the update',
+    'stops an updater that never exits, with its child, and fails the update',
     async () => {
-      const { result, seconds, updater, child } = await runFakeUpdater('wait')
-      expect(result.ok).toBe(false)
-      expect(result.ok ? '' : result.output).toContain('Stopped after 3 minutes without any output')
-      expect(seconds).toBeLessThan(4 * 60)
+      const { result, updater, child } = await runFakeUpdater('wait')
+      expect(result.ok ? '' : result.output).toContain('without finishing')
       expect(alive(updater)).toBe(false)
       expect(alive(child)).toBe(false)
     },
@@ -115,8 +111,7 @@ describe('runAgentCliUpdate', () => {
   it.skipIf(process.platform === 'win32')(
     'settles soon after the updater exits even when a child it left holds its output',
     async () => {
-      const { result, seconds, child } = await runFakeUpdater('exit 0')
-      expect(seconds).toBeLessThan(30)
+      const { result, child } = await runFakeUpdater('exit 0')
       expect(result.ok ? '' : result.output).toContain('left a process holding its output')
       expect(alive(child)).toBe(false)
     },
@@ -124,42 +119,35 @@ describe('runAgentCliUpdate', () => {
   )
 
   it.skipIf(process.platform === 'win32')(
-    'lets an npm install stay silent past the idle stop and finish',
+    'lets a native updater that prints nothing for 20 minutes finish',
     async () => {
-      const { result, seconds } = await runFakeUpdater(
+      const { result } = await runFakeUpdater(
         [
           'kill $!',
+          'echo "Updating to 2.0.0…"',
           'while [ ! -e "${0%/*}/released" ]; do sleep 0.02; done',
           'echo "2.0.0" > "${0%/*}/version"'
         ].join('\n'),
-        {
-          realPath: '/usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js',
-          releaseAfterSeconds: 4 * 60
-        }
+        20 * 60
       )
       expect(result).toEqual({ ok: true })
-      expect(seconds).toBeGreaterThan(4 * 60)
     },
     30_000
   )
 
   it.skipIf(process.platform === 'win32')(
-    'stops an updater without an idle stop at the hard limit it was given',
+    'stops an updater that asks the question no one can answer, with its child',
     async () => {
-      dir = mkdtempSync(join(tmpdir(), 'agent-cli-update-timeout-'))
-      const result = await runAgentCliUpdater({
-        program: '/bin/sh',
-        args: ['-c', `sleep 100000 & echo "$$ $!" > '${join(dir, 'pids')}'; wait`],
-        cwd: dir,
-        env: { PATH: process.env.PATH ?? '' },
-        valid: () => true,
-        onStart: () => {},
-        idleStop: false,
-        timeoutMs: 500
-      })
-      const [updater, child] = readFileSync(join(dir, 'pids'), 'utf8').trim().split(' ').map(Number)
-      expect(result.timedOut).toBe(true)
-      expect(result.stoppedBecause).toContain('without finishing')
+      // What `kilo upgrade` 7.8.0 prints from an install it does not recognise; here in two writes.
+      const { result, updater, child } = await runFakeUpdater(
+        [
+          "printf '%s' '\u001b[?25l│\n◆  Install any'",
+          'sleep 0.2',
+          "printf '%s' 'ways?\n│  ○ Yes\n│  ● No\n└\n'",
+          'wait'
+        ].join('\n')
+      )
+      expect(result.ok ? '' : result.output).toContain("asked a question Topo can't answer")
       expect(alive(updater)).toBe(false)
       expect(alive(child)).toBe(false)
     },

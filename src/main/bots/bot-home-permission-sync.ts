@@ -1,10 +1,4 @@
 // Carry a bot's Permissions choice into its existing Home chats, through the composer pill's own path.
-import {
-  AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
-  newChatPermissionMode,
-  newChatPermissionModeForSettings
-} from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import { computeAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { Bot } from '../../shared/bot-types'
 import type { BotHomeFollowChanges } from './bot-controller-store'
 import { botHomes } from '../../shared/bots/bot-home-of'
@@ -13,11 +7,8 @@ import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-seri
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { resolveCompatiblePermissionMode } from '../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { TopoRuntimeService } from '../runtime/topo-runtime'
-import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
-import { requireStructuredHost } from './bot-structured-host'
 
 type HomePermissionRuntime = Pick<
   TopoRuntimeService,
@@ -70,10 +61,17 @@ async function applyBotHomePermission(
     const settings = bot.permissionMode ? null : runtime.requireStore().getSettings()
     const host: StructuredAgentSessionHost | null = followOnly
       ? getStructuredAgentSessionHost()
-      : await requireStructuredHost(runtime)
+      : await (await import('./bot-structured-host')).requireStructuredHost(runtime)
     if (!host || host.deps.store.readOnly) {
       return changes
     }
+    const [
+      { newChatPermissionMode, newChatPermissionModeForSettings },
+      { resolveCompatiblePermissionMode }
+    ] = await Promise.all([
+      import('../../shared/agent-launch/permissions/agent-chat-permission-mode'),
+      import('../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff')
+    ])
     const { store } = host.deps
     for (const { sessionId } of botHomes(bot)) {
       const record =
@@ -127,6 +125,15 @@ async function setHomeMode(
   record: { lease: { runtimeFence: number | null } },
   mode: string
 ): Promise<boolean> {
+  const [
+    { AGENT_CHAT_PERMISSION_MODE_OPTION_ID },
+    { computeAgentSessionPayloadFingerprint },
+    { mintAgentSessionOperationId }
+  ] = await Promise.all([
+    import('../../shared/agent-launch/permissions/agent-chat-permission-mode'),
+    import('../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'),
+    import('../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id')
+  ])
   const fields = { key: AGENT_CHAT_PERMISSION_MODE_OPTION_ID, value: mode }
   const result = await host.mutations
     .setOption(

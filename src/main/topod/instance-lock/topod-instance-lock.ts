@@ -49,37 +49,43 @@ import {
   type TopodLockRecord
 } from './topod-instance-lock-record'
 import { holdTopodInstanceLock, type TopodInstanceLock } from './topod-instance-lock-hold'
+import {
+  topodLockHolderPidNamespaceEnded,
+  pathIsOnRootDevice,
+  type TopodEndedPidNamespaceHooks
+} from './topod-lock-ended-pid-namespace'
 
 export const TOPOD_LOCK_FILE_NAME = 'topod.lock'
 // Allow old torn writes time to complete before treating garbled records as abandoned.
 const GARBLED_LOCK_GRACE_MS = 10_000
 
-export type TopodInstanceLockHooks = TopodDataRootPrivacyHooks & {
-  identity?: () => string
-  version?: () => string
-  now?: () => Date
-  /** EPERM still proves the process exists. */
-  processIsAlive?: (pid: number) => boolean
-  startedAtMs?: (pid: number) => number | null
-  incarnation?: (pid: number) => TopodProcessIncarnation | null
-  ownerUid?: (pid: number) => number | null
-  processName?: (pid: number) => string | null
-  /** Only differs can reject a live PID’s identity. */
-  holderIdentity?: (record: TopodLockRecord) => TopodProcessIdentityVerdict
-  /** Desktop callers must first hold Electron’s single-instance lock to reclaim desktop records. */
-  role?: 'topod' | 'desktop'
-  /** Tighten and verify data-root permissions; defaults to on for the topod role only. */
-  enforcePrivateDataRoot?: boolean
-  machineIdentity?: () => string | null
-  /** Establishes locality for legacy machine-less records. */
-  dataRootIsOnLocalDisk?: (dataRoot: string) => boolean
-  /** Explicit stale-reclaim confirmation permits judging otherwise unverifiable PIDs locally. */
-  reclaimConfirmed?: (record: TopodLockRecord, role: 'holder' | 'recovery-owner') => boolean
-  reclaimHintRuntime?: TopodReclaimHintRuntime | null
-  bootStartedAtMs?: () => number | null
-  /** Another process now holds the lock, so this one no longer has the data root to itself. */
-  onExclusivityLost?: () => void
-}
+export type TopodInstanceLockHooks = TopodDataRootPrivacyHooks &
+  TopodEndedPidNamespaceHooks & {
+    identity?: () => string
+    version?: () => string
+    now?: () => Date
+    /** EPERM still proves the process exists. */
+    processIsAlive?: (pid: number) => boolean
+    startedAtMs?: (pid: number) => number | null
+    incarnation?: (pid: number) => TopodProcessIncarnation | null
+    ownerUid?: (pid: number) => number | null
+    processName?: (pid: number) => string | null
+    /** Only differs can reject a live PID’s identity. */
+    holderIdentity?: (record: TopodLockRecord) => TopodProcessIdentityVerdict
+    /** Desktop callers must first hold Electron’s single-instance lock to reclaim desktop records. */
+    role?: 'topod' | 'desktop'
+    /** Tighten and verify data-root permissions; defaults to on for the topod role only. */
+    enforcePrivateDataRoot?: boolean
+    machineIdentity?: () => string | null
+    /** Establishes locality for legacy machine-less records. */
+    dataRootIsOnLocalDisk?: (dataRoot: string) => boolean
+    /** Explicit stale-reclaim confirmation permits judging otherwise unverifiable PIDs locally. */
+    reclaimConfirmed?: (record: TopodLockRecord, role: 'holder' | 'recovery-owner') => boolean
+    reclaimHintRuntime?: TopodReclaimHintRuntime | null
+    bootStartedAtMs?: () => number | null
+    /** Another process now holds the lock, so this one no longer has the data root to itself. */
+    onExclusivityLost?: () => void
+  }
 
 function defaultIdentity(): string {
   // POSIX names can repeat across containers; filesystem permissions enforce numeric UIDs.
@@ -189,6 +195,15 @@ export function acquireTopodInstanceLock(
       locality === 'local' || (locality === 'unknown' && !!hooks.reclaimConfirmed?.(holder, role))
     )
   }
+  // A WSL distro restarted on the same kernel leaves its old namespace's records behind.
+  const namespaceEnded = (holder: TopodLockRecord, role: 'holder' | 'recovery-owner'): boolean =>
+    topodLockHolderPidNamespaceEnded(
+      topodLockPeer(holder, role === 'holder' ? lockPath : null),
+      self,
+      dataRootIsLocal,
+      platform,
+      { dataRootOnRootDevice: () => pathIsOnRootDevice(dataRoot), ...hooks }
+    )
   const recoveryOwner: TopodLockRecoveryOwner = {
     record: serialized,
     exited: (ownerRecord) => {
@@ -196,8 +211,9 @@ export function acquireTopodInstanceLock(
       return Boolean(
         owner &&
         owner.identity === identity &&
-        judgedHere(owner, 'recovery-owner') &&
-        (!isAlive(owner.pid) || holderIdentity(owner) === 'differs')
+        ((judgedHere(owner, 'recovery-owner') &&
+          (!isAlive(owner.pid) || holderIdentity(owner) === 'differs')) ||
+          namespaceEnded(owner, 'recovery-owner'))
       )
     }
   }
@@ -233,6 +249,13 @@ export function acquireTopodInstanceLock(
     )
   }
   const holder = topodLockPeer(existing, lockPath)
+  if (namespaceEnded(existing, 'holder')) {
+    reclaimAndPublish(lockPath, dataRoot, existingContents, publish, recoveryOwner)
+    return lockFor(
+      reclaimedUnexpectedExit(existing, record, self.bootStartedAtMs),
+      existingContents
+    )
+  }
   if (!judgedHere(existing, 'holder')) {
     // Foreign/unverifiable PIDs prove neither absence nor reuse here.
     throw topodLockHolderUnverifiableError({

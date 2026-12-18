@@ -23,7 +23,7 @@ import {
 } from './connections/runtime-environment-request-connections'
 import { setRefusedPairingHandlers } from './pairing/runtime-environment-pairing-refusal-registry'
 import { setManagedTopodPairingRepairedListener } from '../../managed-server/lifecycle/topod-managed-pairing-repaired-listener'
-import { forgetManagedTopodAutomaticFailures } from '../../managed-server/lifecycle/topod-managed-tunnel'
+import { forgetManagedTopodAutomaticFailures } from '../../managed-server/lifecycle/topod-managed-loaded-state'
 import {
   advanceRuntimeEnvironmentTransportGeneration,
   onRuntimeEnvironmentTransportGenerationRetired

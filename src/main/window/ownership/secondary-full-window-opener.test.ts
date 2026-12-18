@@ -65,8 +65,7 @@ function openWithHandler(handleWindowClosing: () => Promise<boolean>) {
   fakeWindows.length = 0
   const bypassCloseKeys = new Set<string>()
   const open = createSecondaryFullWindowOpener({
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: opener only calls runtime.windowOwnership.handleWindowClosing
-    runtime: { windowOwnership: { handleWindowClosing } } as never,
+    handleWindowClosing,
     nativeSettings: null,
     isQuitting: () => false,
     bypassCloseKeys

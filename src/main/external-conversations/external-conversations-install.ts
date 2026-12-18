@@ -18,6 +18,7 @@ import { SlackMirror } from './slack-mirror'
 import { connectorTurnImages } from './connector-turn-images'
 import type { SlackMirrorCloud } from './slack-mirror-cloud'
 import { DeliveryReceipts, type DeliveryReceiptDb } from './external-conversation-delivery-receipts'
+import { orchestrationDbClassLoading } from '../runtime/orchestration/db/orchestration-db-class'
 import {
   findLinkForSession,
   findLinksForSession,
@@ -61,6 +62,7 @@ export function installExternalConversations(
     | null,
   runtime: {
     getOrchestrationDb: () => DeliveryReceiptDb & OrchestrationDb
+    getExistingOrchestrationDb: BotConversationActsForSources['getExistingOrchestrationDb']
     listAutomationRuns: BotConversationActsForSources['listAutomationRuns']
     showAutomation: BotConversationActsForSources['showAutomation']
     onWorktreeLifecycle: (listener: (event: RuntimeWorktreeLifecycleEvent) => void) => () => void
@@ -152,7 +154,10 @@ export function installExternalConversations(
       replyFill: () => replyOutbox?.fill ?? null,
       replyAdmitted: (sessionId) => replyOutbox?.admitted(sessionId),
       store,
-      receipts: new DeliveryReceipts(() => runtime.getOrchestrationDb()),
+      receipts: new DeliveryReceipts(
+        () => runtime.getOrchestrationDb(),
+        orchestrationDbClassLoading
+      ),
       onWorkspaceRemoved: (listener) =>
         runtime.onWorktreeLifecycle((event) => {
           if (event.kind === 'removed') {

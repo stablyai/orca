@@ -7,7 +7,7 @@ import { parseTopoYaml } from '../../shared/workspace-setup/topo-yaml'
 import { MAX_TOPO_YAML_BYTES } from '../../shared/workspace-setup/topo-yaml-file-limit'
 import type { TopoHooks } from '../../shared/workspace-setup/topo-yaml-hook-types'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
-import { topoYamlPath } from './hooks'
+import { topoYamlPath } from './topo-yaml-path'
 
 const MAX_CACHED_TOPO_YAML_ENTRIES = 128
 

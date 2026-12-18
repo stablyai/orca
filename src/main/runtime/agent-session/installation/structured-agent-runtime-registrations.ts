@@ -258,6 +258,7 @@ function createAcpAdapter(
         }
       },
       ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {}),
+      hasActiveWorkerDispatch: deps.hasActiveWorkerDispatch,
       onDispatchSettledLate: followUps.onDispatchSettledLate,
       persistResumePoint: async ({ sessionId, fence, handle }) => {
         await context.store.updateRecord(sessionId, {

@@ -24,7 +24,6 @@ import { reportDailyRelayActivity, watchDailyRelayActivity } from './legacy-rela
 import {
   bridgeableLeasesByRelayId,
   isBridgeableLease,
-  listedAppPtyIds,
   listedLeasesByRelayId
 } from './legacy-relay-bridge-leases'
 import { LegacyRelayPaneOwners } from './legacy-relay-pane-owners'
@@ -320,12 +319,6 @@ export function resizeLegacyRelayPane(ptyId: string, cols: number, rows: number)
 
 export function setLegacyRelayOutputPaused(id: string, paused: boolean, replay = false): void {
   hiddenOutput?.setPaused(id, paused, replay)
-}
-
-/** Only the bridge stops PTYs it serves or owes a stop. */
-export function isLegacyRelayBridgedPty(ptyId: string): boolean {
-  const targetId = parseAppSshPtyId(ptyId)?.connectionId
-  return Boolean(targetId && host && listedAppPtyIds(targetId, host.leases(targetId)).has(ptyId))
 }
 
 /** Its tab closed: the relay stops the shell, or is asked once it can be reached. */

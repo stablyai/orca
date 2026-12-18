@@ -358,3 +358,25 @@ it('round-trips optional evictedIdle death evidence and reads older evidence wit
 
   expect(isPersistedAgentSessionRecord(withEvidence({ ...base, evictedIdle: false }))).toBe(false)
 })
+
+it('round-trips botContextKeys, preserves old rows without it, and drops malformed values', () => {
+  const keys = { soul: 'soul-hash', memory: 'memory-hash', recentChats: 'recent-hash' }
+  const withKeys = { ...agentSessionRecordFixture(), botContextKeys: keys }
+  const stored = encodeAgentSessionRecord(withKeys)
+  expect(decodePersistedAgentSessionRecord(stored)).toEqual({
+    record: withKeys,
+    normalized: false
+  })
+
+  const legacy = encodeAgentSessionRecord(agentSessionRecordFixture())
+  expect(decodePersistedAgentSessionRecord(legacy).record.botContextKeys).toBeUndefined()
+  expect(decodePersistedAgentSessionRecord(legacy).normalized).toBe(false)
+
+  const bad = decodePersistedAgentSessionRecord({
+    ...legacy,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: malformed stored JSON test input.
+    botContextKeys: { soul: '' } as unknown as NonNullable<typeof withKeys.botContextKeys>
+  })
+  expect(bad.record.botContextKeys).toBeUndefined()
+  expect(bad.normalized).toBe(true)
+})

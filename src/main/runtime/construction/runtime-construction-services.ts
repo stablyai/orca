@@ -54,6 +54,7 @@ import type { PtyPane, PtyPaneSource } from '../terminal/surface/pty-pane-query'
 export abstract class RuntimeConstructionServices extends RuntimeAgentStatusReadContract {
   abstract getOrchestrationDb(): OrchestrationDb
   abstract getExistingOrchestrationDb(): OrchestrationDb | null
+  abstract withOrchestrationDb(write: (db: OrchestrationDb) => void): void
   abstract listRepos(): Repo[]
   abstract invalidateResolvedWorktreeCache(): void
   abstract invalidateWorktreeScanCacheForRepo(repoId: string): void

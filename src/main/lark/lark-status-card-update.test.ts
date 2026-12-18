@@ -681,4 +681,76 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
     expect(server.ops.filter((op) => op.kind === 'send')).toHaveLength(1)
     expect(server.ops.filter((op) => op.kind === 'delete')).toEqual([])
   })
+
+  it('still patches pre-restart legacy pending status cards that have no saved steps', async () => {
+    const { statePath, server, service, buildService, rows } = await createHarness({
+      persistState: true
+    })
+    const externalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_legacy')
+
+    // Stop initial service and write a legacy version-1 state snapshot without `steps` on the pending card.
+    service.stop()
+    await service.stateStore.flush()
+    const { writeFileSync } = await import('node:fs')
+    writeFileSync(
+      statePath,
+      JSON.stringify({
+        version: 1,
+        threads: [],
+        seenPeople: [],
+        seenMessages: [],
+        pendingStatusCards: [
+          {
+            appId: APP_SCOUT,
+            externalId,
+            messageId: 'om_legacy_card_1',
+            deliveryIds: ['om_dm_legacy'],
+            createdAt: 1_700_000_000_000
+          }
+        ]
+      })
+    )
+
+    rows.push({
+      account: larkReplyAccount(APP_SCOUT),
+      deliveryId: 'om_dm_legacy',
+      conversation: { source: 'lark', externalId },
+      sessionId: 'sess_legacy',
+      epoch: 'ep_1',
+      messageId: 'm_legacy',
+      queued: false,
+      fill: {
+        outcome: 'answered',
+        answerDeliveryId: 'om_dm_legacy',
+        prose: 'Patched cleanly onto a pre-restart card.',
+        tookMs: 4_000,
+        filledAt: 1_700_000_004_000
+      }
+    })
+
+    const restarted = buildService()
+    await restarted.start()
+    await server.waitForClient(APP_SCOUT)
+    await vi.waitFor(() => expect(rows).toEqual([]))
+
+    const patch = server.ops.find(
+      (op) => op.kind === 'patch' && op.messageId === 'om_legacy_card_1'
+    )!
+    expect(patch).toBeDefined()
+    expect(JSON.parse(patch.content!)).toEqual({
+      schema: '2.0',
+      config: {
+        wide_screen_mode: true,
+        update_multi: true,
+        summary: { content: 'Patched cleanly onto a pre-restart card.' }
+      },
+      body: {
+        elements: [
+          { tag: 'markdown', content: 'Patched cleanly onto a pre-restart card.' },
+          { tag: 'markdown', content: '<font color="grey">Scout · Took 4s</font>' }
+        ]
+      }
+    })
+    expect(server.ops.filter((op) => op.kind === 'delete')).toEqual([])
+  })
 })

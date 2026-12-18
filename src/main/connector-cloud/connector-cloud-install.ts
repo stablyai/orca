@@ -31,6 +31,10 @@ import { botPlaceMigrationOnHello } from '../automations/bot-automation-ref-migr
 import { turnAutomations } from './connector-turn-automations'
 import { eventRun, takingAutomation } from '../automations/automation-trigger-runs'
 import { BotPrWaker } from '../bots/bot-pr-events'
+import {
+  handleBotItemAnswerDelivery,
+  runtimeBotItemAnswerDeps
+} from '../bots/bot-item-answer-admission'
 import { cancelConnectorConnectsForAccountChange } from './connector-connect'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
@@ -235,6 +239,8 @@ export function createConnectorCloud({
             ? await runtime.botShareDevices.deliverBotShareHeldMessage(delivery)
             : { outcome: 'refused', reason: 'unknown_device' }
       },
+      itemAnswer: (delivery) =>
+        handleBotItemAnswerDelivery(runtimeBotItemAnswerDeps(runtime), delivery),
       helloAnswered: (answer) => {
         webhooks.helloAnswered(answer)
         migratePlaces()

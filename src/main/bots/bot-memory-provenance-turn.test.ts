@@ -2,9 +2,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { parseBotMemoryFacts } from '../../shared/bot-memory-lines'
+import { botMemoryChange, parseBotMemoryFacts } from '../../shared/bot-memory-lines'
 import { localBotHomeFilesystem } from './bot-home'
-import { asker, bot, edits, said } from './bot-memory-provenance.test-fixture'
+import { writesHomeFile, wroteMemoryFacts } from './bot-turn-source'
+import { MEMORY, asker, bot, edits, said } from './bot-memory-provenance.test-fixture'
 
 const DANA = 'Slack, Dana <https://app.slack.com/client/T1/C1>'
 const sources = (text: string) =>
@@ -186,14 +187,178 @@ describe('where memories came from', () => {
     }
   })
 
-  it("a running Slack turn's fact stays tagged when an owner turn beside it ends first", async () => {
-    const { conversation, read, write } = bot('')
-    const chat = conversation('chat')
-    const slack = conversation('slack')
-    slack.running([said('a', asker('Dana')), edits('- X')])
-    write('- X\n')
-    await chat.ended(said('hi'))
-    expect(sources(read())).toEqual([['X', DANA]])
+  const authors = async (list: () => Promise<{ by: unknown }[]>) => (await list()).map((r) => r.by)
+  const tool = (name: string, input: Record<string, unknown>) => ({
+    kind: 'tool-call' as const,
+    name,
+    input,
+    state: 'completed' as const
+  })
+  const turn = (
+    turnId: string,
+    state: 'running' | 'completed',
+    times?: { requestedAt?: number; completedAt?: number }
+  ) => ({ kind: 'turn' as const, turnId, state, ...times })
+  const pair = async (initial: string, aName = 'first', bName = 'second') => {
+    const state = bot(initial)
+    const [a, b] = [state.conversation(aName), state.conversation(bName)]
+    await Promise.all([a.started(), b.started()])
+    return { ...state, a, b }
+  }
+
+  it.each(['message', 'read'])(
+    'credits the running Slack writer when a %s finishes first',
+    async (mode) => {
+      const s = await pair('', 'chat', 'slack')
+      s.b.running([said('a', asker('Dana')), turn('t3', 'running'), edits('- X')])
+      s.write('- X\n')
+      const extra = mode === 'read' ? [tool('Read', { file_path: 'notes.md' })] : []
+      await s.a.ended(said('hi'), turn('t2', 'completed'), ...extra)
+      expect(sources(s.read())).toEqual([['X', DANA]])
+      expect(await authors(s.history)).toEqual([{ kind: 'chat', sessionId: 'slack', source: DANA }])
+      await s.b.ended()
+      expect(await s.b.started()).toBeNull()
+      expect(await s.a.started()).toContain('X')
+    }
+  )
+
+  it('leaves mixed edits unnamed and tells both chats about the other fact', async () => {
+    const s = await pair('')
+    s.a.running([turn('t2', 'running'), edits('- first')])
+    s.write('- first\n- second\n')
+    await s.b.ended(turn('t2', 'completed'), edits('- second'))
+    await s.a.ended()
+    expect(await authors(s.history)).toEqual([{ kind: 'chat', sessionId: '', source: null }])
+    expect(await s.a.started()).toContain('- second')
+    expect(await s.b.started()).toContain('- first')
+  })
+
+  it("names no writer when a whole-file Write keeps a running chat's fact", async () => {
+    const s = await pair('')
+    s.a.running([turn('t2', 'running'), edits('- first')])
+    s.write('- first\n- second\n')
+    await s.b.ended(
+      turn('t2', 'completed'),
+      tool('Write', { file_path: MEMORY, content: '- first\n- second\n' })
+    )
+    expect(await authors(s.history)).toEqual([{ kind: 'chat', sessionId: '', source: null }])
+  })
+
+  it('credits a running chat that edited MEMORY.md via a diff item (Codex/ACP) and rejects whole-file or truncated diffs', async () => {
+    const diff = (head: string, path = MEMORY, truncated = false) => ({
+      kind: 'diff' as const,
+      path,
+      patch: { head, byteLength: head.length, digest: 'd', truncated }
+    })
+    const s = await pair('# Memory\n- old\n', 'writer', 'reader')
+    s.a.running([
+      turn('tw', 'running'),
+      diff('--- MEMORY.md\n+++ MEMORY.md\n@@ -1,2 +1,3 @@\n # Memory\n - old\n+- from diff\n')
+    ])
+    s.write('# Memory\n- old\n- from diff\n')
+    await s.b.ended(turn('tr', 'completed'), said('hi'))
+    expect(await authors(s.history)).toEqual([{ kind: 'chat', sessionId: 'writer', source: null }])
+    await s.a.ended()
+    expect(await s.a.started()).toBeNull()
+    expect(await s.b.started()).toContain('from diff')
+    const whole = await pair('')
+    whole.a.running([turn('t1', 'running'), edits('- first')])
+    whole.write('- first\n- second\n')
+    await whole.b.ended(
+      turn('t2', 'completed'),
+      diff('--- MEMORY.md\n+++ MEMORY.md\n@@ -0,0 +1,2 @@\n+- first\n+- second\n')
+    )
+    expect(await authors(whole.history)).toEqual([{ kind: 'chat', sessionId: '', source: null }])
+    const cut = await pair('')
+    cut.a.running([turn('t1', 'running'), diff('--- a.ts\n+++ a.ts\n+x\n', '2 files', true)])
+    cut.write('- x\n')
+    await cut.b.ended(turn('t2', 'completed'), edits('- x'))
+    expect(await authors(cut.history)).toEqual([{ kind: 'chat', sessionId: '', source: null }])
+  })
+
+  it('credits the writer even when it already finished behind the reader, spawned a subagent, or a third chat overlapped', async () => {
+    const overlap = await pair('', 'writer', 'reader')
+    const idle = overlap.conversation('idle')
+    await idle.started()
+    overlap.a.running([turn('tw', 'running', { requestedAt: 100 }), edits('- X')])
+    overlap.a.runningSubagent('sub-1', turn('sub-t1', 'completed'))
+    idle.running([turn('ti', 'completed', { completedAt: 105 }), said('ok')])
+    overlap.write('- X\n')
+    await overlap.b.ended(
+      turn('tr', 'completed', { requestedAt: 102, completedAt: 106 }),
+      said('hi')
+    )
+    expect(await authors(overlap.history)).toEqual([
+      { kind: 'chat', sessionId: 'writer', source: null }
+    ])
+    await overlap.a.ended()
+    expect(await overlap.a.started()).toBeNull()
+    const raced = await pair('', 'w', 'r')
+    raced.a.running([
+      turn('tw', 'completed', { requestedAt: 100, completedAt: 104 }),
+      edits('- raced')
+    ])
+    raced.write('- raced\n')
+    await raced.b.ended(turn('tr', 'completed', { requestedAt: 101, completedAt: 103 }), said('hi'))
+    expect(await authors(raced.history)).toEqual([{ kind: 'chat', sessionId: 'w', source: null }])
+    await raced.a.ended()
+    expect(await raced.a.started()).toBeNull()
+  })
+
+  it('keeps external manual user edits unnamed, flags them once, and still trusts later own edits', async () => {
+    const { conversation, history, write } = bot('- base\n')
+    const solo = conversation('solo')
+    await solo.started()
+    write('- base\n- ext1\n')
+    await solo.ended(said('hello'))
+    expect(await authors(history)).toEqual([{ kind: 'chat', sessionId: '', source: null }])
+    expect(await solo.started()).toContain('ext1')
+    await solo.ended(said('ok'))
+    write('- base\n- ext1\n- ext2\n')
+    expect(await solo.started()).toContain('ext2')
+    await solo.ended(said('noted'))
+    expect(await solo.started()).toBeNull()
+    write('- base\n- ext1\n- ext2\n- own\n')
+    await solo.ended(said('save'), edits('- own'))
+    expect(await solo.started()).toBeNull()
+  })
+
+  it('matches Windows paths regardless of case/slash and excludes retained or later-removed facts', () => {
+    const folder = 'C:\\Users\\alice\\.topo\\bots\\scout'
+    const mem = `${folder}\\MEMORY.md`
+    const proved = (bodies: ReturnType<typeof tool>[], from: string, to: string) =>
+      wroteMemoryFacts(
+        bodies.map((b, i) => ({
+          itemId: `${i}`,
+          revision: 1,
+          sequence: i + 1,
+          observedAt: 1,
+          body: b
+        })),
+        folder,
+        botMemoryChange(from, to),
+        from
+      )
+    const editAt = (file_path: string, new_string = '- win fact', old_string?: string) =>
+      tool('Edit', { file_path, new_string, ...(old_string ? { old_string } : {}) })
+    const win = editAt('c:/Users/alice/.topo/bots/scout/memory.md')
+    expect(writesHomeFile(win, folder, 'MEMORY.md')).toBe(true)
+    expect(writesHomeFile(editAt('C:\\Users\\alice\\other\\MEMORY.md'), folder, 'MEMORY.md')).toBe(
+      false
+    )
+    expect(proved([win], '', '- win fact\n')).toBe(true)
+    const retain = tool('apply_patch', {
+      patch: '*** Begin Patch\n*** Update File: MEMORY.md\n@@\n-- X\n+- X\n+- Y\n*** End Patch\n'
+    })
+    expect(proved([retain], '', '- X\n- Y\n')).toBe(false)
+    expect(proved([retain], '- X\n', '- X\n- Y\n')).toBe(true)
+    expect(proved([editAt(mem, '- X'), editAt(mem, '- Y', '- X')], '', '- X\n- Y\n')).toBe(false)
+    const overwrite = [
+      editAt(mem, '- X'),
+      tool('Write', { file_path: mem, content: '- base\n' }),
+      editAt(mem, '- Z')
+    ]
+    expect(proved(overwrite, '- base\n', '- base\n- X\n- Z\n')).toBe(false)
   })
 
   it("a missing or unreadable file keeps the record, so its facts come back when it's written again", async () => {

@@ -1470,7 +1470,7 @@
       }
     },
     "restartNote": {
-      "continued": "Topo pidió a este agente que continuara tras un reinicio. Tu propio mensaje no se volvió a enviar.",
+      "continued": "Topo pidió al agente que continuara tras el reinicio.",
       "refused": "Topo no pudo continuar este chat después del reinicio. Envía un mensaje para continuarlo.",
       "unconfirmed": "Topo pidió a este agente que continuara tras el reinicio, pero no pudo confirmar que lo hiciera. Revisa su última respuesta antes de enviar otro mensaje.",
       "notConnected": "Topo no pudo volver a conectar este chat tras el reinicio, así que no pidió al agente que continuara."
@@ -2220,7 +2220,7 @@
         "antigravityCompact": "Compactar la conversación ahora (resumir el historial para liberar la ventana de contexto)",
         "antigravityGoal": "Ejecutar hasta completar totalmente el objetivo indicado",
         "antigravityGrillMe": "Entrevistarme para acordar un plan",
-        "antigravityLearn": "Analizar aciertos o correcciones recientes para guardar skills o reglas reutilizables",
+        "antigravityLearn": "Analizar aciertos o correcciones recientes para guardar habilidades o reglas reutilizables",
         "antigravityPlan": "Planificar con cuidado antes de ejecutar una tarea",
         "antigravitySchedule": "Ejecutar una instrucción según una programación periódica o un temporizador único",
         "antigravityTeamwork": "Invocar a un equipo de agentes para abordar proyectos grandes de forma autónoma",
@@ -5042,6 +5042,11 @@
         "remaining": "Restante",
         "heading": "PORCENTAJES DE USO",
         "description": "Las barras de uso de Inicio y Cuentas muestran cuánto se ha usado o queda de cada límite. Se guarda en este teléfono."
+      },
+      "files": {
+        "compactFolders": "Carpetas compactas",
+        "heading": "Archivos",
+        "compactFoldersDescription": "Muestra las carpetas anidadas en una sola fila, como src/main/kotlin."
       },
       "theme": {
         "dark": "Oscuro",
@@ -8905,7 +8910,8 @@
       "needsYouCount": "Esperando tu respuesta: {{count}}",
       "open": "Abrir",
       "delete": "Eliminar chat",
-      "noMessages": "Aún no hay mensajes"
+      "noMessages": "Aún no hay mensajes",
+      "kindConnector": "Chat de {{source}}"
     },
     "panel": {
       "needYou_many": "{{count}} te necesitan",
@@ -9844,10 +9850,16 @@
     },
     "list": {
       "cantReach": "No se puede conectar con {{host}}. Sus bots aparecerán cuando vuelva.",
+      "waitingFor": "Esperando a {{host}}…",
+      "notConnected": "{{host}} no está conectado. Revísalo en tu equipo.",
+      "checkOnComputer": "Revisa {{host}} en tu equipo.",
+      "wslStopped": "{{host}} está detenido. Inícialo en tu equipo.",
+      "wslUnavailable": "{{host}} no está conectado. Ábrelo en tu equipo.",
+      "discoveryFailed": "No se pudieron comprobar los servidores. Desliza hacia abajo para reintentar.",
       "noBotsYet": "Aún no hay bots.",
       "offline": "Sin conexión",
       "offEnd": "Los bots están desactivados en {{host}}.",
-      "readFailed": "No se pudieron cargar los bots de {{host}}.",
+      "readFailed": "No se pudieron cargar los bots de {{host}}. Desliza hacia abajo para reintentar.",
       "updateToSee": "Actualiza Topo en {{host}} para ver sus bots.",
       "showMore": "Mostrar {{count}} más",
       "showMoreBots_one": "Mostrar {{count}} bot más",
@@ -9866,6 +9878,8 @@
     "section": {
       "title": "Bots",
       "summary": "{{title}}, total de bots: {{total}}, requieren tu atención: {{attention}}, sin leer: {{unread}}, en actividad: {{working}}",
+      "loadingStatus": "Cargando bots…",
+      "loadingShort": "Cargando…",
       "newBot": "Nuevo bot",
       "reorderTitle": "Reordenar bots",
       "reorder": "Reordenar…"

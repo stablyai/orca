@@ -1,4 +1,5 @@
 // What a bot chat's agent was given, as far as Topo knows: per session, in memory.
+import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { botContextNoteBody, type BotContextChange } from '../../shared/bots/bot-context-note'
 import type { BotMemoryTopics } from './bot-turn-memory-update'
 import {
@@ -26,9 +27,11 @@ export type BotTurnGiven = BotTurnSkills & {
   /** What the agent knows of MEMORY.md (`botMemoryKnown`), so a change sends only its lines; null:
    *  unknown. */
   memoryText: string | null
-  /** The files as the chat last had them. A resume leaves `soul` and `memory` unknown, so it sends
-   *  both; this only tells which of them changed. */
+  /** The files as the chat last had them, so a post-compaction or post-rewind resend names only a
+   *  file that actually changed. */
   lastHad: { soul: string | null; memory: string | null }
+  /** Home file keys rendered into this launch's prompt, persisted when a fresh or rebuilt open confirms. */
+  launchedHomeKeys: { soul: string; memory: string }
   /** memory/ as the agent has seen it; null: unknown, so the next turn takes it as seen. */
   topics: BotMemoryTopics | null
   /** memory/ when the running turn started (its key); null: unchecked. */
@@ -61,21 +64,38 @@ export function launchedBotTurnGiven(launch: {
   /** It carries on the earlier conversation; a fresh one (/clear, a provider switch, a portable
    *  rewind) has seen none of memory/. */
   resumed: boolean
+  /** Persisted keys from the session record for resumes across host restart. */
+  recordedKeys?: AgentSessionBotContextKeys
 }): BotTurnGiven {
-  const { files, delivered, prior } = launch
+  const { files, delivered, prior, resumed, recordedKeys } = launch
+  const launchedHomeKeys = { soul: fingerprint(files.soul), memory: fingerprint(files.memory) }
+  // A rewind wipes the record's rules receipt; ignore in-memory `prior` from before the rewind.
+  const rewound =
+    prior !== undefined && prior.topoRules.recorded !== null && launch.topoRules.recorded === null
+  const kept = resumed && !rewound ? prior : undefined
+  const resumedKey = <K extends keyof AgentSessionBotContextKeys>(k: K) =>
+    resumed ? (kept ? kept[k] : (recordedKeys?.[k] ?? null)) : null
+  const soul = delivered ? launchedHomeKeys.soul : resumedKey('soul')
+  const memory = delivered ? launchedHomeKeys.memory : resumedKey('memory')
   return {
     botId: launch.botId,
     folder: launch.folder,
-    soul: delivered ? fingerprint(files.soul) : null,
-    memory: delivered ? fingerprint(files.memory) : null,
-    memoryText: delivered ? botMemoryKnown(null, files.memory) : null,
+    soul,
+    memory,
+    memoryText: delivered
+      ? botMemoryKnown(null, files.memory)
+      : memory !== null && kept?.memory === memory
+        ? kept.memoryText
+        : null,
     lastHad: {
-      soul: prior?.soul ?? prior?.lastHad.soul ?? null,
-      memory: prior?.memory ?? prior?.lastHad.memory ?? null
+      soul: prior?.soul ?? prior?.lastHad.soul ?? (resumed ? (recordedKeys?.soul ?? null) : null),
+      memory:
+        prior?.memory ?? prior?.lastHad.memory ?? (resumed ? (recordedKeys?.memory ?? null) : null)
     },
-    topics: launch.resumed ? (prior?.topics ?? null) : null,
+    launchedHomeKeys,
+    topics: resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
-    recentChats: null,
+    recentChats: resumedKey('recentChats'),
     memoryRecord: launch.memoryRecord,
     memoryAtStart: null,
     receiptAtStart: null,
@@ -87,23 +107,24 @@ export function launchedBotTurnGiven(launch: {
   }
 }
 
-/** A rewind in place (Codex) drops the record's rules receipt (`held` null) without a relaunch. The
- *  rewound context may predate SOUL.md and MEMORY.md as its cut turns carried them, so the agent's
- *  copy turns unknown and the next turn sends both; the row still names only a file that changed
- *  since the chat last had it. */
-export function rewoundBotTurnFiles(entry: BotTurnGiven, held: Held): Partial<BotTurnGiven> {
-  if (held !== null || entry.topoRules.recorded === null) {
-    return {}
-  }
+/** Forget what the agent holds of home files and recent chats (compaction or rewind), keeping
+ *  `lastHad` so the UI row names only files that actually changed. */
+export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> {
   return {
     soul: null,
     memory: null,
     memoryText: null,
+    recentChats: null,
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
       memory: entry.memory ?? entry.lastHad.memory
     }
   }
+}
+
+/** A rewind in place (Codex) drops the record's rules receipt (`held` null) without a relaunch. */
+export function rewoundBotTurnFiles(entry: BotTurnGiven, held: Held): Partial<BotTurnGiven> {
+  return held === null && entry.topoRules.recorded !== null ? clearedBotTurnFiles(entry) : {}
 }
 
 /** SOUL.md, MEMORY.md and memory/ as a turn of any kind sends them: each that differs from what the
@@ -131,9 +152,12 @@ export function botTurnHomeUpdate(
     ...(soul !== hadSoul ? ['soul' as const] : []),
     ...((memoryNow && memory !== hadMemory) || topicsNow ? ['memory' as const] : [])
   ]
+  const contextKeys: AgentSessionBotContextKeys | undefined =
+    soul !== entry.soul || memory !== entry.memory ? { soul, memory } : undefined
   return {
     updates: [soulNow, memoryNow, topicsNow],
     note: changed.length > 0 ? botContextNoteBody({ botId: entry.botId, changed }) : null,
+    contextKeys,
     given: () => ({
       soul,
       memory,

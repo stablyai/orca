@@ -8,7 +8,6 @@ import {
   resolveAdoptedTranscriptFolder,
   adoptionChecksFolder
 } from '../../../native-chat/agent-session-journal/history-import/adopted-transcript-source'
-import { prepareAntigravityImport } from '../../../native-chat/agent-session-journal/history-import/journal-antigravity-import'
 import {
   LEGACY_IMPORT_BLOCK_LIMITS,
   MAX_LEGACY_IMPORT_RETAINED_BYTES
@@ -32,7 +31,9 @@ export abstract class TopoRuntimeWithStructuredResumeFolderCheck extends Structu
     )
     throwIfSignalAborted(signal)
     const prepared = source
-      ? await prepareAntigravityImport(
+      ? await (
+          await import('../../../native-chat/agent-session-journal/history-import/journal-antigravity-import')
+        ).prepareAntigravityImport(
           providerSessionId,
           { filePath: source.transcriptPath, signal, cachePrepared: true },
           LEGACY_IMPORT_BLOCK_LIMITS,

@@ -47,7 +47,7 @@ function underTopoPriority<T>(scheduler: ExternalAutomationProbeScheduler, run: 
 
 export function registerAutomationHandlers(
   store: Store,
-  service: AutomationService,
+  service: Pick<AutomationService, 'externalProbePriority'>,
   ipc: IpcHandleRegistrar
 ): void {
   // Cache TTL and probe concurrency need registration-long state, not per-request instances.

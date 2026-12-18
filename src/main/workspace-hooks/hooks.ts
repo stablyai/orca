@@ -2,9 +2,8 @@ import { readFileSync, existsSync } from 'node:fs'
 import { windowsComSpec } from '@topo/process-host/windows-system-binary'
 import { wslBridgeOfflineDistroOfPath } from '../wsl/host-lifecycle/wsl-bridge-offline'
 import { access, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import { parseTopoYaml } from '../../shared/workspace-setup/topo-yaml'
 import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containment'
+import { parseTopoYaml } from '../../shared/workspace-setup/topo-yaml'
 import { resolveHookCommandSourcePolicy } from '../../shared/workspace-setup/hooks/hook-command-source-policy'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { getHookRuntimeTarget, getHookWslContext } from './hook-runtime-target'
@@ -16,7 +15,7 @@ import { promptGuardShellEnv } from '../git/command-runner/git-environment/git-p
 import { dropIncoherentCondaActivationEnv } from '../pty/shell-startup/conda-activation-env'
 import { toLinuxPath } from '../../shared/file-access/wsl-paths'
 import { runWslProcess } from '../wsl/execution/wsl-runner'
-import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
+import { topoYamlPath } from './topo-yaml-path'
 import type { HookRuntimeTarget } from './hook-runtime-target'
 import type { TopoHooks } from '../../shared/workspace-setup/topo-yaml-hook-types'
 import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
@@ -61,10 +60,6 @@ async function getHookShell(): Promise<string> {
 }
 
 // A UNC drive-mount repo's file opens only through its drive path.
-export function topoYamlPath(repoPath: string): string {
-  return windowsFsPath(join(repoPath, 'topo.yaml'))
-}
-
 export function loadHooks(repoPath: string): TopoHooks | null {
   // An offline bridge project's topo.yaml is reached only over 9P (slice 10): it has no hooks now.
   if (wslBridgeOfflineDistroOfPath(repoPath)) {

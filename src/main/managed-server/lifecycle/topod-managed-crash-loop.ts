@@ -6,17 +6,12 @@ import {
   isTopodLaunchFailure,
   topodLaunchFailureRanProcess
 } from '../activation/topod-launch-failure'
-import { topodSlotDir, type TopodSlotOptions } from '../activation/topod-recovery-slot'
+import type { TopodSlotOptions } from '../activation/topod-recovery-slot'
 import { isWindowsRemoteHost, joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
-import { execTopodRemote } from '../install/topod-remote-runtime-control'
-import { readTopodActivationRecord } from '../activation/topod-activation-record-store'
 import { TOPOD_LOG_FILENAME } from '../install/topod-remote-host-support'
-import { withTopodLogTail } from '../install/topod-remote-log-tail'
-import { readBoundedTopodRemoteRecord } from '../install/topod-remote-record-file'
-import { TOPOD_LOCK_FILE_NAME } from '../../topod/instance-lock/topod-instance-lock'
-import { MAX_TOPOD_LOCK_BYTES } from '../../topod/instance-lock/topod-instance-lock-reclaim'
 import { ManagedTopodEventWindow } from './topod-managed-event-window'
-import { wakeStoppedManagedTopod } from './topod-managed-wake'
+import { onForgetManagedTopodAutomaticFailures } from './topod-managed-loaded-state'
+import type { wakeStoppedManagedTopod } from './topod-managed-wake'
 
 export const MAX_FAILED_RUNS_PER_WINDOW = 3
 export const FAILED_RUN_WINDOW_MS = 10 * 60_000
@@ -155,6 +150,8 @@ export function getManagedTopodCrashLoopBrake(): ManagedTopodCrashLoopBrake {
   return brake
 }
 
+onForgetManagedTopodAutomaticFailures((_userDataPath, environmentId) => brake.forget(environmentId))
+
 type ManagedTopodSlot = TopodSlotOptions
 
 type BrakedWake =
@@ -202,6 +199,7 @@ async function wakeUnlessEngaged(
   }
   try {
     // The brake refuses only a new launch, at the decision itself; live servers are reported as they are.
+    const { wakeStoppedManagedTopod } = await import('./topod-managed-wake')
     const wake = await wakeStoppedManagedTopod(
       slot,
       onStarting,
@@ -244,6 +242,7 @@ async function readMachineBoot(slot: ManagedTopodSlot): Promise<MachineBoot | nu
     return null
   }
   try {
+    const { execTopodRemote } = await import('../install/topod-remote-runtime-control')
     const lines = (await execTopodRemote(slot, TOPOD_MACHINE_BOOT_COMMAND)).trim().split('\n')
     const [bootId, hostname, machineId, bootedAt, readAt] = lines.map((line) => line.trim())
     const seconds = (value: string | undefined): number | null =>
@@ -290,6 +289,12 @@ async function latchedRunEndedWithoutCrash(
     return false
   }
   try {
+    const [{ readBoundedTopodRemoteRecord }, { TOPOD_LOCK_FILE_NAME }, { MAX_TOPOD_LOCK_BYTES }] =
+      await Promise.all([
+        import('../install/topod-remote-record-file'),
+        import('../../topod/instance-lock/topod-instance-lock'),
+        import('../../topod/instance-lock/topod-instance-lock-reclaim')
+      ])
     const lock = await readBoundedTopodRemoteRecord(
       slot,
       joinRemotePath(slot.host, slot.userDataDir, TOPOD_LOCK_FILE_NAME),
@@ -318,6 +323,12 @@ async function crashLoopDetail(
     crashLoopMessage(hostLabel, `the active server's ${TOPOD_LOG_FILENAME}`)
   )
   try {
+    const [{ readTopodActivationRecord }, { topodSlotDir }, { withTopodLogTail }] =
+      await Promise.all([
+        import('../activation/topod-activation-record-store'),
+        import('../activation/topod-recovery-slot'),
+        import('../install/topod-remote-log-tail')
+      ])
     const active = (await readTopodActivationRecord(slot)).active
     if (active) {
       const slotDir = topodSlotDir(slot, active)

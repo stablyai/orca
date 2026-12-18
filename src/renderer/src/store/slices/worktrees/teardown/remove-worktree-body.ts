@@ -7,12 +7,12 @@ import {
   resolveWorktreeOperationRouteResult,
   resolveWorktreeOperationRouteResultForHost
 } from '@/lib/workspace/ownership/worktree-operation-route'
+import type { HostQualifiedRemovalStart } from './host-qualified-worktree-removal'
 import {
   completeSameIdHostScopedRemoval,
   findWorktreeOnConfirmedHost,
-  refuseUnprovableRemoteHostRouting,
-  type HostQualifiedRemovalStart
-} from './host-qualified-worktree-removal'
+  refuseUnprovableRemoteHostRouting
+} from './host-qualified-worktree-removal-completion'
 import {
   resolveSameIdSurvivingHostId,
   prepareHostScopedRemovalCompletion

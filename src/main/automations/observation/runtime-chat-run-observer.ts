@@ -17,7 +17,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import type { AutomationRunCompletionObservation } from './run-completion-watcher'
 import { ChatRunWatchClock, type ChatRunInputWait } from './chat-run-watch-clock'
 import { createAutomationChatRunNoticeWatcher } from './automation-chat-run-notice-watcher'
-import { runtimeNoticeDeps } from './automation-run-owner-notice'
+import { ownerNoticeDatabaseLoading, runtimeNoticeDeps } from './automation-run-owner-notice'
 
 export const OBSERVE_DEADLINE_MS = 6 * 60 * 60 * 1000
 
@@ -51,6 +51,13 @@ export async function observeChatPromptReply(
   }
   const { sessionId, messageId, agent, sentByRunId } = target
   const sentByRun = sentByRunId !== undefined
+  if (inputWait.notice) {
+    await ownerNoticeDatabaseLoading(
+      inputWait.notice.run,
+      inputWait.notice.automation,
+      runtime.bots?.list() ?? []
+    )
+  }
   return new Promise((resolve, reject) => {
     let release: (() => void) | undefined
     let stopTurnEnds: (() => void) | undefined

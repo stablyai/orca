@@ -9,6 +9,8 @@ import {
   getManagedTopodCrashLoopBrake,
   wakeManagedTopodUnlessCrashLooping
 } from './topod-managed-crash-loop'
+import { getManagedTopodStartListener } from './topod-managed-start-listener'
+import { onForgetManagedTopodAutomaticFailures } from './topod-managed-loaded-state'
 
 export type TopodManagedServing =
   | { state: 'serving' }
@@ -46,18 +48,6 @@ function sameTransport(a: ServingTransport, b: ServingTransport): boolean {
     a.connection === b.connection && a.generation === b.generation && a.remotePort === b.remotePort
   )
 }
-export type ManagedTopodStartListener = {
-  starting: (target: SshTarget) => void
-  /** Unverifiable results include the reason and log tail. */
-  settled: (target: SshTarget, environmentId: string, serving: TopodManagedServing) => void
-}
-
-let startListener: ManagedTopodStartListener | null = null
-
-export function setManagedTopodStartListener(listener: ManagedTopodStartListener | null): void {
-  startListener = listener
-}
-
 export function ensureManagedTopodServing(
   input: TopodManagedServingInput,
   now: () => number = Date.now
@@ -106,6 +96,10 @@ export function forgetManagedTopodServingVerdict(environmentId: string): void {
   checks.delete(environmentId)
 }
 
+onForgetManagedTopodAutomaticFailures((_userDataPath, environmentId) =>
+  forgetManagedTopodServingVerdict(environmentId)
+)
+
 async function checkAndStart(input: TopodManagedServingInput): Promise<TopodManagedServing> {
   if (await input.probe(input.environment, PROBE_TIMEOUT_MS)) {
     getManagedTopodCrashLoopBrake().noteServing(input.environment.id)
@@ -116,10 +110,10 @@ async function checkAndStart(input: TopodManagedServingInput): Promise<TopodMana
   const braked = getManagedTopodCrashLoopBrake().engaged(input.environment.id)
   const serving = await wakeIfStopped(input, () => {
     starting = true
-    startListener?.starting(input.target)
+    getManagedTopodStartListener()?.starting(input.target)
   })
   if (starting || braked) {
-    startListener?.settled(input.target, input.environment.id, serving)
+    getManagedTopodStartListener()?.settled(input.target, input.environment.id, serving)
   }
   return serving
 }

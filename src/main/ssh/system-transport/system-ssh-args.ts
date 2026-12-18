@@ -16,6 +16,10 @@ export type SystemSshBuildArgsOptions = {
   loopbackRoute?: SystemSshLoopbackRouteArgs
   /** Server-alive probes for a long-lived unmultiplexed process, which no ControlMaster watches. */
   keepAlive?: boolean
+  /** Override the resolved system ssh binary for this connection (e.g. an `-sk`-capable OpenSSH). */
+  sshPath?: string
+  /** Environment overrides merged onto process.env for interactive system SSH spawns (e.g. SSH_ASKPASS). */
+  env?: NodeJS.ProcessEnv
 }
 
 export type SystemSshLoopbackRouteArgs = {
@@ -180,6 +184,12 @@ export function getSystemSshBuildArgsFromOperationOptions(
   }
   if (options?.loopbackRoute !== undefined) {
     buildArgsOptions.loopbackRoute = options.loopbackRoute
+  }
+  if (options?.sshPath !== undefined) {
+    buildArgsOptions.sshPath = options.sshPath
+  }
+  if (options?.env !== undefined) {
+    buildArgsOptions.env = options.env
   }
   return Object.keys(buildArgsOptions).length === 0 ? undefined : buildArgsOptions
 }

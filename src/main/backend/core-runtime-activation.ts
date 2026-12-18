@@ -182,6 +182,8 @@ export async function activateBackendRuntime(
   const { createTopodPairedEnvironmentOptions } =
     await import('../topod/host-runtime/topod-paired-environment-options')
   const pairedEnvironments = createTopodPairedEnvironmentOptions()
+  // A headless host runs its connectors and automations from startup.
+  await (await import('../runtime/construction/bot-subsystems-slot')).loadBotSubsystems()
   const getAdditionalCodexHomePaths = (): readonly string[] =>
     codexAccountHomes.listSessionHomes().concat(accountLaunch?.listCodexSessionHomes() ?? [])
   const { runtime } = createSharedTopoRuntime({

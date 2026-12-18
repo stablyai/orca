@@ -1,5 +1,5 @@
 import { onAgentCliUpdateFinished } from './agent-cli-update-events'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 const {
   expire,
@@ -109,31 +109,66 @@ describe('runAgentCliUpdate', () => {
     expect(await runAgentCliUpdate('claude', {})).toEqual({ ok: true })
   })
 
-  it('answers checks asked before and during an update with the updated version', async () => {
-    onDisk = new Map([['/slow/bin/claude', '1.0.0']])
-    found = '/slow/bin/claude'
-    update = () => onDisk.set('/slow/bin/claude', '2.0.0')
-    let lookupStarted = () => {}
-    const started = new Promise<void>((resolve) => {
-      lookupStarted = resolve
-    })
-    let answerLookup = () => {}
-    latestAgentCliRelease.mockImplementationOnce(() => {
-      lookupStarted()
-      return new Promise((resolve) => {
-        answerLookup = () => resolve('2.0.0')
+  it('answers checks while an update runs, and reads its CLI again only once it ends', async () => {
+    findOwnAgentCli.mockImplementation(async (agent) => cliAt(`/gate/${agent}`))
+    onDisk = new Map([
+      ['/gate/codebuddy', '1.0.0'],
+      ['/gate/goose', '1.0.0']
+    ])
+    const both = ['goose', 'codebuddy']
+    const offered = (agent: string) => expect.objectContaining({ agent, installedVersion: '1.0.0' })
+    const holdNextLookup = () => {
+      const asked = Promise.withResolvers<void>()
+      const answer = Promise.withResolvers<string>()
+      latestAgentCliRelease.mockImplementationOnce(() => {
+        asked.resolve()
+        return answer.promise
       })
+      return { asked: asked.promise, answer: () => answer.resolve('2.0.0') }
+    }
+    let finish = () => {}
+    // A failure here must not keep its installer slot from the next test.
+    onTestFinished(() => finish())
+    runProcess.mockImplementation(async () => {
+      await new Promise<void>((resolve) => {
+        finish = resolve
+      })
+      onDisk.set('/gate/codebuddy', '2.0.0')
+      return { code: 0, stdout: '', stderr: '', timedOut: false }
     })
 
-    const before = checkAgentCliUpdates({}, ['claude'])
-    await started
-    const run = runAgentCliUpdate('claude', {})
-    const during = checkAgentCliUpdates({}, ['claude'])
-    answerLookup()
+    // The update waits for a read of its CLI that is already out.
+    const first = holdNextLookup()
+    const before = checkAgentCliUpdates({}, ['codebuddy'])
+    await first.asked
+    const run = runAgentCliUpdate('codebuddy', {})
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(runProcess).not.toHaveBeenCalled()
+    first.answer()
+    expect(await before).toEqual({ updates: [offered('codebuddy')], current: [] })
+    await vi.waitFor(() => expect(runProcess).toHaveBeenCalledOnce())
 
+    findOwnAgentCli.mockClear()
+    expect(await checkAgentCliUpdates({}, both)).toEqual({
+      updates: [offered('goose'), offered('codebuddy')],
+      current: []
+    })
+    expect(findOwnAgentCli).not.toHaveBeenCalledWith('codebuddy', {})
+
+    // Still out for Goose's release when CodeBuddy's update ends.
+    const second = holdNextLookup()
+    const across = checkAgentCliUpdates({}, both)
+    await second.asked
+    finish()
     expect(await run).toEqual({ ok: true })
-    expect(await before).toEqual({ updates: [], current: ['claude'] })
-    expect(await during).toEqual({ updates: [], current: ['claude'] })
+    second.answer()
+    expect(await across).toEqual({ updates: [offered('goose')], current: ['codebuddy'] })
+
+    const again = runAgentCliUpdate('codebuddy', {})
+    await vi.waitFor(() => expect(runProcess).toHaveBeenCalledTimes(2))
+    expect(await checkAgentCliUpdates({}, ['codebuddy'])).toEqual({ updates: [], current: [] })
+    finish()
+    await again
   })
 
   it('reports success when the update fails but the CLI is already the latest', async () => {

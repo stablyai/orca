@@ -1,9 +1,12 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { tmpdir } from 'node:os'
+import { afterAll, expect, it, vi } from 'vitest'
 import Database from '../sqlite/sync-database'
 import type {
   AgentJournalItemBody,
+  AgentJournalMessageItem,
   AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { TopoRuntimeService } from '../runtime/topo-runtime'
 import { runJournalTransaction } from '../native-chat/agent-session-journal/database/journal-database'
 import { writeJournalDomainCurrentItem } from '../native-chat/agent-session-journal/journal-domain-current-item'
@@ -13,12 +16,17 @@ import {
 } from '../native-chat/agent-session-journal/journal-domain-operation-window'
 import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
 import { JournalSqlScope } from '../native-chat/agent-session-journal/journal-sql-scope'
-import { botChatReads } from './bot-chat-reads'
+import { botChatJournal, botChatReads } from './bot-chat-reads'
 import { ownerChatLines } from './bot-memory-tidy-up'
+import { NO_BOT_MEMORY_SOURCES } from './bot-turn-rows'
+import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
+import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
+import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { codexProviderHandle } from '../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
 const db = new Database(':memory:')
-afterEach(() => db.close())
+afterAll(() => db.close())
 
 vi.mock('./bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
@@ -86,4 +94,96 @@ it("reads Tidy-up's lines without tool calls or reasoning, but keeps a row of no
     { by: 'bot', text: 'On it.' },
     { by: 'owner', text: 'Thanks.' }
   ])
+})
+
+it('reads a real SQLite peer latest turn without hitting submissions or returning prior turns', async () => {
+  const peerDb = new Database(':memory:')
+  try {
+    migrateJournalDomainSchema(peerDb)
+    ensureAgentSessionAttachmentClaimTables(peerDb)
+    peerDb
+      .prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+      VALUES('chat','workspace','epoch',0,1)`)
+      .run()
+    const identity = {
+      sessionId: 'chat',
+      workspaceId: 'workspace',
+      hostId: 'host',
+      agent: 'codex' as const,
+      providerHandle: codexProviderHandle('thread')
+    }
+    const turnScope = { kind: 'thread' as const }
+    let seq = 1
+    const writeItem = (itemId: string, body: AgentJournalItemBody) =>
+      writeJournalDomainCurrentItem(peerDb, target, {
+        item: { itemId, revision: 1, sequence: seq++, observedAt: 10, body, turnScope },
+        hidden: false,
+        ownerFence: 1
+      })
+    runJournalTransaction(peerDb, () => {
+      for (const [i, state] of [
+        [1, 'completed'],
+        [2, 'running']
+      ] as const) {
+        const clientMessageId = `m${i}`
+        const body: AgentJournalMessageItem = {
+          kind: 'message',
+          role: 'user',
+          blocks: [{ type: 'text', text: `t${i}` }]
+        }
+        const input = {
+          clientMessageId,
+          body,
+          payloadFingerprint: agentSessionSendBodyFingerprint('chat', body),
+          fence: 1,
+          origin: 'client' as const,
+          source: { kind: 'user' as const },
+          handoverRecorded: true as const
+        }
+        applyJournalDomainSubmission(
+          peerDb,
+          tmpdir(),
+          target,
+          { kind: 'submission', input },
+          { identity },
+          1_800_000_000_000 + seq++
+        )
+        writeItem(`turn-${i}`, {
+          kind: 'turn',
+          turnId: `t${i}`,
+          state,
+          userItemId: agentJournalSubmissionKey(clientMessageId)
+        })
+        writeItem(`edit-${i}`, {
+          kind: 'tool-call',
+          name: 'Edit',
+          input: { file_path: 'MEMORY.md', new_string: `- f${i}` },
+          state: 'completed'
+        })
+      }
+      peerDb.prepare(`UPDATE journal_chat_state SET last_sequence=?`).run(seq)
+    })
+
+    let submissionQueries = 0
+    const prepare = peerDb.prepare.bind(peerDb)
+    peerDb.prepare = (sql: string) => {
+      submissionQueries += Number(sql.includes('journal_submission_attempts'))
+      return prepare(sql)
+    }
+    const journal = botChatJournal(async () => ({
+      botMemorySources: async () => NO_BOT_MEMORY_SOURCES,
+      turnRanSince: async () => true,
+      operationWindow: async (anchors) =>
+        readJournalDomainOperationWindow(
+          new JournalSqlScope(peerDb, target.sessionId, target.epoch),
+          anchors
+        )
+    }))
+    const items = await journal.latestTurn('chat')
+    expect(submissionQueries).toBe(0)
+    expect(items?.map((item) => item.body.kind)).toEqual(['turn', 'tool-call'])
+    expect(items?.[0]?.body.kind === 'turn' && items[0].body.turnId).toBe('t2')
+  } finally {
+    peerDb.close()
+  }
 })

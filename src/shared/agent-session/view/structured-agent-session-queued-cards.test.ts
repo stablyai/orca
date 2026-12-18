@@ -3,6 +3,7 @@ import type { AgentSessionQueuedMessage } from '../requests/agent-session-queued
 import {
   headSendableQueuedMessageCard,
   projectQueuedMessageCards,
+  queuedMessageCardOffersSend,
   queuedAgentSwitch,
   queuedMessageCardSteers
 } from './structured-agent-session-queued-cards'
@@ -187,5 +188,53 @@ it('marks Hermes messages ineligible for /steer as interrupting and gates busy h
     expect(
       headSendableQueuedMessageCard([{ ...imageHead, ...blocked }, pausedCards[1]!], false)
     ).toBeNull()
+  }
+})
+
+it('keeps a waiting automation run out of the tray and shows it, as its automation that sends only while the agent is idle, only when held', () => {
+  const run = (extra: Partial<AgentSessionQueuedMessage> = {}): AgentSessionQueuedMessage =>
+    message('run', 1, undefined, {
+      body: {
+        kind: 'message',
+        role: 'user',
+        origin: 'automation-run',
+        automationRun: {
+          runId: 'r1',
+          automation: {
+            id: 'a1',
+            name: 'Watch PR',
+            enabled: true,
+            nextRunAt: 0,
+            updatedAt: 0,
+            dtstart: 0,
+            rrule: '',
+            workspaceId: null
+          },
+          trigger: 'scheduled',
+          instructionsLength: 3
+        },
+        blocks: [{ type: 'text', text: 'run' }]
+      },
+      ...extra
+    })
+  const working = { chatAgent: 'claude', agentWorking: true }
+  const waiting = projectQueuedMessageCards(
+    [message('m1', 0), run(), message('m2', 2)],
+    [],
+    working
+  )
+  expect(waiting.map((card) => card.messageId)).toEqual(['m1', 'm2'])
+  for (const held of [
+    run({ paused: true }),
+    run({ state: 'returned' }),
+    run()
+  ] satisfies AgentSessionQueuedMessage[]) {
+    const queuePaused = held.state === 'waiting' && !held.paused
+    const [card] = projectQueuedMessageCards([held], [], { ...working, queuePaused })
+    expect([card?.automationRun, card?.displayText]).toEqual([true, 'Watch PR'])
+    // Its Send starts its own turn, so it shows only while the agent is idle, never into a running turn.
+    expect(queuedMessageCardOffersSend(card!, false)).toBe(true)
+    expect(queuedMessageCardOffersSend(card!, true)).toBe(false)
+    expect(headSendableQueuedMessageCard([card!], true, true)).toBeNull()
   }
 })
