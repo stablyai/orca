@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import {
   getRepoExecutionHostId,
   parseRoutableExecutionHostId
@@ -7,6 +8,7 @@ import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/r
 import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItemDetails } from '../../../../../../shared/github/work-items/work-item-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { translate } from '@/i18n/i18n'
 import { callGitHubTargetOperation } from '@/lib/work-items/github/github-work-item-target-request'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 
@@ -38,6 +40,13 @@ export function callSidebarGitHub<P extends Record<string, unknown>, T>(
     read: opts?.read,
     local: (exact) => localFn(exact.ownerRepo ? { ...base, ownerRepo: exact.ownerRepo } : base)
   })
+}
+
+export const copyText = (text: string, ok: string): void => {
+  void window.api.ui.writeClipboardText(text).then(
+    () => toast.success(ok),
+    () => toast.error(translate('pullRequestSidebar.copyFailed', 'Could not copy'))
+  )
 }
 
 export function usePullRequestSidebarDetails(

@@ -19,13 +19,12 @@ import {
   groupPRComments,
   isResolvedPRCommentGroup
 } from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
-import { ConflictingFilesSection, MergeConflictNotice } from './conflict-summary'
-import { ChecksList } from './checks-list'
 import { PRCommentsList } from '../comments/comments-list'
 import { openAnnotationLocation } from '@/components/editor/check-details/actions/check-annotation-open'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { PullRequestSidebarHeader } from './pull-request-sidebar-header'
+import { PullRequestProperties } from './pull-request-properties'
 import { PullRequestDescriptionSection } from './pull-request-description-section'
 import { usePullRequestSidebarDetails } from '../review-data/use-pull-request-sidebar-details'
 import { selectPullRequestAiActions } from '../../hosted-review/provider-actions/HostedReviewStateActions'
@@ -111,9 +110,7 @@ export function ChecksPanelActiveContent({
     fixChecksDisabledReason,
     canTargetPRComments,
     checks,
-    checksError,
     checksLoaded,
-    checksLoading,
     claimedCommentResolutionRef,
     commentResolutionLaunchAcceptedRef,
     comments,
@@ -121,15 +118,12 @@ export function ChecksPanelActiveContent({
     commentsDisabledReason,
     commentsLoading,
     commentsSelectionClearRequest,
-    conflictDetailsRefreshing,
     detachedHeadDisplay,
-    getGitLabProjectRef,
     gitLabPipelineCheck,
     handleAddPRComment,
     handleDeleteComment,
     handleEditComment,
     handleFixChecksWithAI,
-    handleLoadCheckDetails,
     handleOpenStackPR,
     handleReplyToComment,
     handleResolve,
@@ -138,7 +132,6 @@ export function ChecksPanelActiveContent({
     handleSetReaction,
     isFixingChecksWithAI,
     isPanelVisible,
-    isRefreshing,
     isResolvingConflictsWithAI,
     manualRefreshError,
     pendingCommentResolutionRef,
@@ -156,6 +149,7 @@ export function ChecksPanelActiveContent({
   const {
     details,
     loading: detailsLoading,
+    reloadDetails,
     setBody
   } = usePullRequestSidebarDetails(repo, githubPr, isPanelVisible)
   const stableReviewKey = checksPanelReviewStableKey(stateRequestKey)
@@ -245,34 +239,15 @@ export function ChecksPanelActiveContent({
         </div>
       )}
       <div className="h-px bg-border" />
-      {activeConflictReview && (
-        <>
-          <ConflictingFilesSection pr={activeConflictReview} />
-          <MergeConflictNotice
-            pr={activeConflictReview}
-            isRefreshingConflictDetails={isRefreshing || conflictDetailsRefreshing}
-          />
-        </>
-      )}
-      {/* Conflicts can prevent checks running; do not claim no checks are configured before resolving them. */}
-      {(!activeConflictReview ||
-        checks.length > 0 ||
-        gitLabPipelineCheck ||
-        coldChecks ||
-        (checksError && !manualRefreshError)) && (
-        <ChecksList
-          checks={checks}
-          pipelineCheck={gitLabPipelineCheck}
-          checksError={manualRefreshError ? null : checksError}
-          checksLoading={checksLoading}
-          loadingSkeleton={coldChecks}
-          checksRead={checksLoaded}
-          checkDetailsContextKey={stateRequestKey}
-          onLoadCheckDetails={handleLoadCheckDetails}
-          githubRepository={pr?.prRepo ?? null}
-          getGitLabProjectRef={getGitLabProjectRef}
-        />
-      )}
+      <PullRequestProperties
+        key={`props:${stableReviewKey}`}
+        model={model}
+        details={details}
+        detailsLoading={detailsLoading}
+        coldChecks={coldChecks}
+        unresolvedCommentCount={unresolvedCommentGroups.length}
+        onReviewersChanged={reloadDetails}
+      />
       <PullRequestDescriptionSection
         key={`desc:${stableReviewKey}`}
         repo={repo}
