@@ -152,7 +152,7 @@ function listedWorkspaces(
   const botHomes = new Set(botHomeIds)
   const listed: Worktree[] = []
   for (const row of rows) {
-    if (row.isArchived === true || botHomes.has(row.worktreeId)) {
+    if (row.isArchived === true || row.botHome === true || botHomes.has(row.worktreeId)) {
       continue
     }
     // Home accepts sparse catalog rows. The list searches and renders these fields as strings.
