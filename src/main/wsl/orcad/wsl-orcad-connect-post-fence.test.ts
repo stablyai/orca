@@ -17,6 +17,7 @@ import { noteWslDistroMayHaveStopped } from '../discovery/wsl-background-distro-
 import type * as HostTransport from './wsl-orcad-host-transport'
 import { openWslConnectStopFence, whileBackgroundFenced } from './wsl-orcad-connect-stop-fence'
 import {
+  _resetWslBackgroundStopFencesForTests,
   assertBackgroundStillRunning,
   assertNoHeldBackgroundStop,
   holdBackgroundStopFence,
@@ -48,7 +49,13 @@ vi.mock('./wsl-orcad-background-death-check', () => ({
   }
 }))
 
-const repairSpawns = vi.hoisted((): { guest: string[]; gates: number } => ({ guest: [], gates: 0 }))
+const repairSpawns = vi.hoisted(
+  (): { guest: string[]; gates: number; noteAtFirstSpawnCheck: string | null } => ({
+    guest: [],
+    gates: 0,
+    noteAtFirstSpawnCheck: null
+  })
+)
 
 // The repair's real WSL transport, with every wsl.exe it would start recorded instead.
 vi.mock('./wsl-orcad-host-transport', async (importOriginal) => {
@@ -63,9 +70,17 @@ vi.mock('./wsl-orcad-host-transport', async (importOriginal) => {
       const transport = actual.createWslOrcadHostTransport({ ...options, spawn })
       const gateSpawns = transport.gateSpawns
       // Counted: a gated transport notes its loops' unasked exits as stops.
-      transport.gateSpawns = (check) => {
+      transport.gateSpawns = (check, prove) => {
         repairSpawns.gates += 1
-        return gateSpawns(check)
+        return gateSpawns(() => {
+          // A stop note landing right before a wsl.exe would start, past every earlier proof.
+          const distro = repairSpawns.noteAtFirstSpawnCheck
+          if (distro) {
+            repairSpawns.noteAtFirstSpawnCheck = null
+            noteWslDistroMayHaveStopped(distro)
+          }
+          check()
+        }, prove)
       }
       return transport
     }
@@ -302,6 +317,26 @@ describe("a no-boot connect's pairing repair", () => {
       )
       expect(repairSpawns.guest).toEqual([])
     } finally {
+      fence.dispose()
+    }
+  })
+
+  it('starts no wsl.exe for a stop note heard after its first proof, until a list proves it runs', async () => {
+    deathCheck.answer = 'stopped'
+    // Earlier tests' marks would refuse at the first proof, before any spawn.
+    _resetWslBackgroundStopFencesForTests()
+    const deps = liveWslOrcadPairingRepairDeps('/tmp/user-data')
+    const fence = openWslConnectStopFence('RepairDistro')
+    holdBackgroundStopFence('RepairDistro', fence)
+    try {
+      // `wsl --terminate` mid-repair: its note (a loop or link ending) proves nothing by itself.
+      repairSpawns.noteAtFirstSpawnCheck = 'RepairDistro'
+      repairSpawns.guest.length = 0
+      await expect(deps.readReadiness(await deps.connect(environment))).rejects.toThrow()
+      expect(repairSpawns.noteAtFirstSpawnCheck).toBeNull()
+      expect(repairSpawns.guest).toEqual([])
+    } finally {
+      repairSpawns.noteAtFirstSpawnCheck = null
       fence.dispose()
     }
   })

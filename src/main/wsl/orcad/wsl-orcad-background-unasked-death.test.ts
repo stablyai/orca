@@ -58,7 +58,12 @@ import {
   noteUserConnectRunning
 } from './wsl-orcad-background-stop-fences'
 import { runAsWslUserAct } from '../discovery/wsl-user-act-scope'
-import { ADOPTED_HOLDER_POLL_MS, openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
+import {
+  ADOPTED_HOLDER_POLL_MS,
+  openWslConnectStopFence,
+  wslConnectDeploySpawns
+} from './wsl-orcad-connect-stop-fence'
+import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import {
   WslDistroConfirmedStoppedError,
   WslDistroNotRunningError,
@@ -298,6 +303,56 @@ describe('an unasked death mark', () => {
       fence.dispose()
     }
   })
+
+  it.each(['holder', 'command', 'deploy re-check'] as const)(
+    'proves the distro runs past a stop note before a no-boot connect starts its %s',
+    async (entry) => {
+      reset(['stopped'])
+      const distro = `NoBootEntry-${entry}`
+      const started: string[] = []
+      const { gated } = gatedDials(distro)
+      const transport: OrcadHostTransport = Object.create(gated, {
+        exec: { value: async () => started.push('command') }
+      })
+      const holder: WslDistroHolder = {
+        ensureHeld: async (_distro, options) => {
+          if (await options?.requireRunning?.()) {
+            started.push('holder')
+          }
+          throw new Error('no holder record in this test')
+        },
+        adoptHolders: async () => [],
+        release: async () => 'exited',
+        releaseAll: async () => [],
+        holderState: async () => 'exited'
+      }
+      const spawns = wslConnectDeploySpawns(
+        distro,
+        transport,
+        { holder },
+        { requireRunning: async () => true }
+      )
+      try {
+        // A link or loop ended: no proof of a stop, but the list read past it omits the distro.
+        noteWslDistroMayHaveStopped(distro)
+        const run = {
+          holder: () => spawns.options.holder!.ensureHeld(distro),
+          command: () =>
+            spawns.options.createTransport!({
+              kind: 'wsl',
+              id: `wsl:${distro}`,
+              distro,
+              label: distro
+            }).exec('true'),
+          'deploy re-check': () => spawns.options.requireRunning!()
+        }[entry]
+        await expect(run()).rejects.toBeInstanceOf(WslDistroConfirmedStoppedError)
+        expect(started).toEqual([])
+      } finally {
+        spawns.dispose()
+      }
+    }
+  )
 
   it("treats an adopted holder's exit as an unproven stop, noted once", async () => {
     reset(['running', 'running'])

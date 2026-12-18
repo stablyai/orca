@@ -157,6 +157,20 @@ describeOnPosix('WSL liveness transport and the stop fence', () => {
     expect(spawned).toHaveLength(1)
   })
 
+  it('latches a no-boot fence when a running list stops naming the distro', async () => {
+    const fence = openWslConnectStopFence(distro)
+    try {
+      await readSettledConfirmedRunningWslDistros(distro)
+      expect(() => fence.assertNotStopped()).not.toThrow()
+      // `wsl --terminate`: the next confirmed list omits it, which proves the stop.
+      wsl.listed = []
+      await readSettledConfirmedRunningWslDistros(distro, performance.now())
+      expect(() => fence.assertNotStopped()).toThrow(WslDistroNotRunningError)
+    } finally {
+      fence.dispose()
+    }
+  })
+
   it('reads identity with exactly one wsl.exe and no command loop', async () => {
     const { target, spawned, createTransport } = wslStandIn(distro)
     await withStopFencedWslLivenessTransport(

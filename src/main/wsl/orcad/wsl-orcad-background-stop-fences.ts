@@ -153,6 +153,12 @@ export function assertNoUnprovenWslStop(distro: string): void {
   }
 }
 
+/** A sync spawn gate for background work: a held fence's proven stop, or a stop not yet proven past. */
+export function assertNoBackgroundStopAtSpawn(distro: string): void {
+  assertNoHeldBackgroundStop(distro)
+  assertNoUnprovenWslStop(distro)
+}
+
 /**
  * `assertNoHeldBackgroundStop`, and past an unasked death, a running read that can't boot the
  * distro. Not running trips every held fence (a stop note); unverifiable refuses this spawn only.
