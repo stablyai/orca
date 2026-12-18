@@ -1,5 +1,8 @@
 import { existsSync } from 'node:fs'
 import type { Worker } from 'node:worker_threads'
+import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { directoryNameKey } from './command-path-directory'
+import { requestSidecarWorker } from '../../sidecar-worker/client'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import { LazyWorkerThreadHost } from '../../worker-threads/lazy-worker-thread-host'
 import type { WorkerThreadFactory } from '../../worker-threads/worker-thread-transport'
@@ -96,7 +99,53 @@ export class DetectionDirectoryWorkerClient {
 
 let client: DetectionDirectoryWorkerClient | undefined
 
-export function readDetectionDirectoryViaWorker(dir: string): Promise<Map<string, string> | null> {
-  client ??= new DetectionDirectoryWorkerClient()
-  return client.read(dir)
+function isDirectoryListing(names: unknown): names is string[] | null {
+  return (
+    names === null ||
+    (Array.isArray(names) &&
+      names.length <= 128 &&
+      names.every(
+        (name: unknown) =>
+          typeof name === 'string' &&
+          name !== '' &&
+          name !== '.' &&
+          name !== '..' &&
+          !/[^\p{ASCII}]|[\0/]/u.test(name) &&
+          (process.platform !== 'win32' || !name.includes('\\'))
+      ))
+  )
+}
+
+let listings = 0
+
+export async function readDetectionDirectoryViaWorker(
+  dir: string
+): Promise<Map<string, string> | null> {
+  if (listings >= MAX_PENDING_LISTINGS) {
+    return null
+  }
+  listings++
+  try {
+    const started = performance.now()
+    const names = await requestSidecarWorker(
+      'directory',
+      dir,
+      REQUEST_TIMEOUT_MS,
+      isDirectoryListing
+    )
+    if (names === null) {
+      return null
+    }
+    if (names) {
+      return new Map(names.map((name) => [directoryNameKey(name), name]))
+    }
+    const remaining = REQUEST_TIMEOUT_MS - (performance.now() - started)
+    if (remaining <= 0) {
+      return null
+    }
+    client ??= new DetectionDirectoryWorkerClient()
+    return await withTimeout(client.read(dir), remaining, null)
+  } finally {
+    listings--
+  }
 }

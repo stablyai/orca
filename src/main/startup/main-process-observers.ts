@@ -25,6 +25,7 @@ import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { initTelemetry, isTelemetryEnabled, track } from '../telemetry/client'
 import { setBunAotRuntimeHealthSink } from '../runtime/bun-aot-runtime-health'
 import { trackRustNativeDaemonLaunch } from '../telemetry/rust-native-daemon-telemetry'
+import { setSidecarWorkerTelemetry } from '../sidecar-worker/telemetry'
 import {
   getLastRustPtyHostLaunchStatus,
   setRustPtyHostLaunchObserver,
@@ -146,6 +147,7 @@ export function initializeMainProcessObservers(store: Store): void {
   initTelemetry(store, (start) =>
     runAfterFirstWindowShown(start, TELEMETRY_CLIENT_START_FALLBACK_MS)
   )
+  setSidecarWorkerTelemetry((props) => isTelemetryEnabled() && track('rust_sidecar_worker', props))
   setBunAotRuntimeHealthSink({
     isEnabled: isTelemetryEnabled,
     track: (payload) => track('bun_aot_runtime_health', payload)
