@@ -35820,7 +35820,6 @@
     "mergeMethod": "Merge method",
     "inMergeQueue": "In merge queue",
     "leaveQueue": "Leave queue",
-    "loadingDescription": "Loading description…",
     "checksPassed": "{{count}} passed",
     "checksCancelled": "{{count}} cancelled",
     "checksLoading": "Checking status…",
@@ -35852,7 +35851,12 @@
     "submitComment": "Submit comment",
     "resolvedBy": "Resolved · {{author}}",
     "botTag": "bot",
-    "writeReply": "Write a reply…"
+    "writeReply": "Write a reply…",
+    "loadingDescriptionLabel": "Loading description",
+    "noDescription": "No description",
+    "couldNotLoadDetails": "Couldn't load details",
+    "couldNotLoadDescription": "Couldn't load description",
+    "retry": "Retry"
   },
   "projectSetup": {
     "absolutePath": "Project path must be an absolute path",

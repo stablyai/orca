@@ -27,6 +27,7 @@ import { PullRequestSidebarHeader } from './pull-request-sidebar-header'
 import { PullRequestProperties } from './pull-request-properties'
 import { PullRequestDescriptionSection } from './pull-request-description-section'
 import { usePullRequestSidebarDetails } from '../review-data/use-pull-request-sidebar-details'
+import { derivePullRequestSidebarDetailsState } from '../review-data/pull-request-sidebar-detail-state'
 import { selectPullRequestAiActions } from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import {
   PullRequestPrimaryActionRow,
@@ -149,9 +150,28 @@ export function ChecksPanelActiveContent({
   const {
     details,
     loading: detailsLoading,
+    error: detailsError,
     reloadDetails,
     setBody
   } = usePullRequestSidebarDetails(repo, githubPr, isPanelVisible)
+  const detailStates = derivePullRequestSidebarDetailsState({
+    isGitHub: Boolean(githubPr && repo),
+    details,
+    detailsLoading,
+    detailsError,
+    reviewDecision: activeReview?.reviewDecision,
+    checks,
+    gitLabPipelineCheck,
+    checksLoaded,
+    checksLoading: model.checksLoading,
+    coldChecks,
+    checksError: manualRefreshError ? null : model.checksError,
+    commentsCount: comments.length,
+    commentsLoaded,
+    commentsLoading,
+    coldComments,
+    commentsError: manualRefreshError ? null : commentsError
+  })
   const stableReviewKey = checksPanelReviewStableKey(stateRequestKey)
   const unresolvedCommentGroups = useMemo(
     () => groupPRComments(comments).filter((group) => !isResolvedPRCommentGroup(group)),
@@ -251,9 +271,8 @@ export function ChecksPanelActiveContent({
         key={`desc:${stableReviewKey}`}
         repo={repo}
         pr={githubPr}
-        body={details ? details.body : null}
-        bodyImageUrls={details?.bodyImageUrls}
-        loading={detailsLoading}
+        descriptionState={detailStates.description}
+        onRetry={reloadDetails}
         onBodySaved={setBody}
       />
       <PullRequestActivitySection
