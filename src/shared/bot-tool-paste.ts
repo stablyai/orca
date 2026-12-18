@@ -10,6 +10,7 @@ import {
   tokenizeCustomCommandTemplate,
   type TokenizeCustomCommandResult
 } from './source-control/ai/generation/commit-message-prompt'
+import { hasUnexpandedTilde } from './bot-tool-paste-tilde'
 import { englishTranslate, type CopyTranslate } from './i18n/english-translate'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import {
@@ -57,6 +58,13 @@ function readPastedServer(
     }
     return { server: result.data, namedByPaste: false }
   }
+  const badCommand = (): Error =>
+    new Error(
+      t(
+        'bots.tools.paste.badCommand',
+        'Use a single start command with balanced quotes, or enter the details manually. Shell expressions are not supported.'
+      )
+    )
   const backslashEscapes = platform !== 'win32'
   const lines = joinLineContinuations(text, backslashEscapes)
   const line = lines.length === 1 && !/[\r\n]/.test(lines[0]) ? lines[0] : null
@@ -75,17 +83,14 @@ function readPastedServer(
     // Why: Orca runs the command without a shell, so `$TOKEN` would reach the server as those letters.
     expandsVariable(line, backslashEscapes)
   ) {
-    throw new Error(
-      t(
-        'bots.tools.paste.badCommand',
-        'Use a single start command with balanced quotes, or enter the details manually. Shell expressions are not supported.'
-      )
-    )
+    throw badCommand()
   }
-  const {
-    env,
-    rest: [command, ...args]
-  } = extractLeadingEnvAssignments(parsed.tokens)
+  const { env, rest } = extractLeadingEnvAssignments(parsed.tokens)
+  const [command, ...args] = rest
+  const commandIndex = parsed.tokens.length - rest.length
+  if (hasUnexpandedTilde(line, parsed, commandIndex, backslashEscapes)) {
+    throw badCommand()
+  }
   const input = {
     name: botToolNameFrom([command, ...args].join(' ')),
     command: command ?? '',
@@ -224,19 +229,22 @@ function mcpAddLineServer(
   backslashEscapes: boolean,
   t: CopyTranslate
 ): BotToolServer {
-  if (
-    parsed.spans.some((span) => span.divergesFromShell) ||
-    expandsVariable(line, backslashEscapes)
-  ) {
-    throw new Error(
+  const badCommand = (): Error =>
+    new Error(
       t(
         'mcpServers.paste.badCommand',
         'Put the values themselves in the mcp add command: Orca can’t fill in $VARIABLES or other shell expressions.'
       )
     )
+  if (
+    parsed.spans.some((span) => span.divergesFromShell) ||
+    expandsVariable(line, backslashEscapes)
+  ) {
+    throw badCommand()
   }
+  let server: BotToolServer
   try {
-    return parseMcpAddCommand(parsed.tokens).server
+    server = parseMcpAddCommand(parsed.tokens).server
   } catch (error) {
     if (error instanceof McpAddCommandError && error.reason === 'unsupported') {
       throw new Error(
@@ -250,6 +258,12 @@ function mcpAddLineServer(
       t('mcpServers.paste.badAddCommand', 'Check the mcp add command: a name and a URL or command.')
     )
   }
+  // Why: Orca spawns without a shell, so a `~` would reach the server as a literal; the launcher expands only the command's own `~/`.
+  const commandIndex = 'command' in server ? parsed.tokens.indexOf(server.command, 3) : -1
+  if (hasUnexpandedTilde(line, parsed, commandIndex, backslashEscapes)) {
+    throw badCommand()
+  }
+  return server
 }
 
 /**

@@ -279,6 +279,42 @@ describe('parseBotToolPaste', () => {
     })
   })
 
+  it('refuses an unquoted ~ in an argument or env value but keeps a quoted one and the command itself', () => {
+    for (const line of [
+      'node ~/tools/weather/index.js',
+      'npx -y acme-mcp --root ~/notes',
+      'NOTES_DIR=~/notes npx -y acme-mcp',
+      'claude mcp add w -- node ~/tools/w.js',
+      'claude mcp add w npx srv -- ~/data',
+      'claude mcp add w -e K=~/x -- node a.js',
+      'PATH=/usr/bin:~/bin node srv.js'
+    ]) {
+      expect(() => parseBotToolPaste(line, 'darwin'), line).toThrow(/shell expressions/i)
+    }
+    expect(() => parseBotToolPaste('node ~\\x.js', 'win32')).toThrow(/shell expressions/i)
+    for (const line of [
+      'npx semver -r ~1.2.3',
+      'node srv.js root=~/x',
+      'claude mcp add w -- node srv.js root=~/x',
+      'claude mcp add w ~/bin/srv --flag',
+      'claude mcp add --transport stdio w ~/bin/srv',
+      'codex mcp add w -- ~/bin/srv'
+    ]) {
+      expect(() => parseBotToolPaste(line, 'darwin'), line).not.toThrow()
+    }
+    expect(parseBotToolPaste("node '~/x.js'", 'darwin')).toMatchObject({ args: ['~/x.js'] })
+    expect(parseBotToolPaste('~/bin/srv --flag', 'darwin')).toMatchObject({
+      command: '~/bin/srv',
+      args: ['--flag']
+    })
+    expect(parseBotToolPaste('claude mcp add w -- ~/bin/srv', 'darwin')).toMatchObject({
+      command: '~/bin/srv'
+    })
+    expect(parseBotToolPaste('claude mcp add w ~/bin/srv', 'darwin')).toMatchObject({
+      command: '~/bin/srv'
+    })
+  })
+
   it('reads one mcp add line as the server it adds, not as a claude or codex command', () => {
     expect(
       parseBotToolPaste(
