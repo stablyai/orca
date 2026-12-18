@@ -177,7 +177,8 @@ export function CommentLocationLabel({
   }
   const lineRange = formatLineRange(comment)
   const label = `${basename(path)}${lineRange ? `:${lineRange}` : ''}`
-  if (!onOpenLocation || !line) {
+  // Why: LEFT threads count old-file lines, so the working copy has no matching line (as with inline placement).
+  if (!onOpenLocation || !line || comment.side === 'LEFT') {
     return (
       <span className={className} title={path}>
         {label}
